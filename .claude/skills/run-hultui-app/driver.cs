@@ -347,7 +347,9 @@ Aperture.Core.Testing.FakeMediaLibrary DemoLibrary()
         .AddLibrary("movies", "Films", Aperture.Core.LibraryKind.Movies)
         .AddLibrary("shows", "Series", Aperture.Core.LibraryKind.TvShows);
     string[] titles = ["Stonereach", "Soldrift", "The Glasswright", "Bellmaker's Year", "Farhome", "The Offering Tree",
-                       "A Boy at the Front", "Mirror of Days", "Northern Light", "The Long Take"];
+                       "A Boy at the Front", "Mirror of Days", "Northern Light", "The Long Take",
+                       // Past a "Latest in" row's twelve, so Home offers "See all".
+                       "Winterfold", "The Hushing", "Facework"];
     for (int i = 0; i < titles.Length; i++)
         fake.AddMovie("m" + i, titles[i], "movies", 1962 + i * 3, 96 + i * 7,
             resume: i == 1 ? TimeSpan.FromMinutes(58) : null, played: i == 2);
