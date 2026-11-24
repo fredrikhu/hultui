@@ -74,6 +74,8 @@ internal sealed class HeadlessPlatformWindow : IPlatformWindow, ISafeAreaSource,
         Text = text;
         _frame = options?.WindowsFrame;
         _raster = PinnedText ? PinnedFonts.CreateSurface(text) : new SkiaRasterRenderSurface(text);
+        // Before the first Resize, which then makes no pixels.
+        _raster.RecordOnly = options?.RecordOnly == true;
 
         // Recording wraps the raster surface rather than replacing it, so the
         // frame still renders and pixel capture keeps working.

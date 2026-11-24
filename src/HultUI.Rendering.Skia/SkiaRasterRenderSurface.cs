@@ -89,6 +89,23 @@ public sealed class SkiaRasterRenderSurface : IRenderSurface, ISkiaFrameCapture
     /// <summary>Whether frames are drawn into a target's memory rather than the surface's own.</summary>
     public bool DrawsIntoTarget => _target is not null;
 
+    /// <summary>
+    /// Paints each frame into a Skia picture recorder and throws the picture away when the frame
+    /// is presented: every draw call is made and recorded, and no pixel is rasterized. What the
+    /// CPU side of a GPU window pays to paint a frame, without the rasterization a CPU surface
+    /// adds (which a GPU does elsewhere, after the frame is handed over): the counterpart of other
+    /// toolkits' paint into a scene or display list, for comparing frame costs with them. Set it
+    /// before the first <see cref="Resize"/>: the surface then has no pixels at all, so
+    /// <see cref="Snapshot"/>, <see cref="ReadPixels"/> and <see cref="PresentCapturing"/> throw,
+    /// <see cref="PeekPixels"/> answers false, and a <see cref="PixelTarget"/> is not drawn into.
+    /// </summary>
+    public bool RecordOnly { get; set; }
+
+    // The recorder RecordOnly frames are painted into, made with the first, and whether a
+    // frame is being recorded (between BeginFrame and Present).
+    private SKPictureRecorder? _recorder;
+    private bool _recording;
+
     /// <summary>Draws text as outlines — see <see cref="SkiaRenderContext.TextAsOutlines"/>. With
     /// a pinned font collection, what is drawn is the same on every machine.</summary>
     public bool TextAsOutlines
@@ -106,6 +123,14 @@ public sealed class SkiaRasterRenderSurface : IRenderSurface, ISkiaFrameCapture
 
     public void Resize(int widthPx, int heightPx, float scaleFactor)
     {
+        if (RecordOnly)
+        {
+            // Only the size: each frame records into a picture of it.
+            _width = widthPx;
+            _height = heightPx;
+            _scaleFactor = scaleFactor;
+            return;
+        }
         if (_target is not null)
         {
             // The target says the size, at the start of each frame.
@@ -137,6 +162,13 @@ public sealed class SkiaRasterRenderSurface : IRenderSurface, ISkiaFrameCapture
     /// </summary>
     public bool BeginFrame()
     {
+        if (RecordOnly)
+        {
+            _recorder ??= new SKPictureRecorder();
+            _renderContext.SetCanvas(_recorder.BeginRecording(SKRect.Create(_width, _height)));
+            _recording = true;
+            return true;
+        }
         if (_target is null) return true;
         if (_target() is not { } target) return false;
         if (_surface is null || target != _drawingInto)
@@ -156,6 +188,13 @@ public sealed class SkiaRasterRenderSurface : IRenderSurface, ISkiaFrameCapture
 
     public void Present()
     {
+        if (_recording)
+        {
+            // The frame's picture is made and let go: recording it was the frame's work.
+            _recording = false;
+            _recorder!.EndRecording().Dispose();
+            return;
+        }
         _surface?.Canvas.Flush();
     }
 
@@ -235,6 +274,8 @@ public sealed class SkiaRasterRenderSurface : IRenderSurface, ISkiaFrameCapture
     public void Dispose()
     {
         _renderContext.Dispose();
+        _recorder?.Dispose();
+        _recorder = null;
         _surface?.Dispose();
         _surface = null;
         _pixmap.Dispose();
