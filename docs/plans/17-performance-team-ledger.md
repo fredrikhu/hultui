@@ -7,7 +7,7 @@ file after every step and commits it with the step's work. Full survey reports a
 - **Round:** 19
 - **Phase:** release — round 19 (build order done: 13 steps and step 10b; step 11 (a) waits for question 82, question 83
   open, neither blocks the release). The full suite passed 2026-11-25 at 5497f65d (Windows, Fedora, docfx; main's
-  42c83a20 merged as c0f88703). Merged into main 8130a03b; CI red on a test race (fixed d74c3c78); merging the fix.
+  42c83a20 merged as c0f88703). Merged into main 8130a03b; CI red on a test race (fixed d74c3c78); merged as 5dffc6c5; waiting for CI (runs 45559316130, 45559315389).
   Survey done 2026-11-24 in session e91920b9 (reports `17-reports/r19-*`; usage 33 → 40 % of the
   week, the 5-hour window 1 → 53 %).
   Round 18 RELEASED 2026-11-23: main a92f1c4f, CI run 45156444317 green on the first attempt. Round 19's files (the
@@ -1621,3 +1621,6 @@ From 2026-11-22 (round 18's survey); earlier entries are in the archive ([to 202
   to 600 ms, at 2-core affinity and a 1 ms timer; Aperture.Tests 473 on Windows, 2-core and Fedora. For the guidelines:
   a frame comparison in a test waits out toasts and other timed overlays, which run on the session's clock while a rest
   pumps by real time.
+- 2026-11-25: the fix merged into main 5dffc6c5 and pushed (gated: origin/main 8130a03b unchanged; the tree identical to
+  the branch; the primary checkout fast-forwarded behind the guard). Waiting for CI: runs 45559316130 (CI) and
+  45559315389 (Push on main).
