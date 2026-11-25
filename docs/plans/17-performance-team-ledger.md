@@ -7,11 +7,15 @@ file after every step and commits it with the step's work. Full survey reports a
 - **Round:** 20
 - **Phase:** survey — round 20 (start in a fresh context, with the resume command below). Round 19 RELEASED 2026-11-25:
   main 8130a03b and the test fix 5dffc6c5, CI run 45559316130 green on attempt 2 (attempt 1 hit a pre-round SaveFrame
-  test race, Waiting saveframe-request-png-race). Questions 82 (Aperture's hero band, pixels) and 83 (Junction's
-  row-menu lists and the focus) are open; neither blocks the survey. Round 19's files (the survey brief
-  `brief-r19-survey.md`, build briefs `brief-r19b<N>.md` with `brief-r19b10b.md` the HDR run, `brief-r19-presuite.md`,
-  `brief-r19-fullsuite.md`, `brief-r19-cifix.md`, `archive_r19.py`, `merge_r19.py`, `land_r19.py`, `desk.ps1`, agent ids
-  `r19-agents.txt`, probes `r19-<area>\` and `r19b<N>\`) are in session e91920b9's scratchpad
+  test race, Waiting saveframe-request-png-race). Questions 82 and 83 were answered 2026-11-25, (b) and (a): round 20's
+  build order starts with them as decided steps 1 and 2, whatever the survey ranks (step 1, Aperture's hero band, from
+  branch `claude/q82-hero-band` ad75ec20, the saved patch, unverified, applying on d9eed705: re-prove it with step-ab,
+  the real Jellyfin numbers and the tests, and reverse DECISIONS.md's "Aperture keeps a hero's whole picture" entry;
+  step 2, Junction's row-menu lists take the focus when nothing else holds it, its own commit with tests). The survey
+  need not survey them. Round 19's files (the survey brief `brief-r19-survey.md`, build briefs `brief-r19b<N>.md` with
+  `brief-r19b10b.md` the HDR run, `brief-r19-presuite.md`, `brief-r19-fullsuite.md`, `brief-r19-cifix.md`,
+  `archive_r19.py`, `merge_r19.py`, `land_r19.py`, `desk.ps1`, agent ids `r19-agents.txt`, probes `r19-<area>\` and
+  `r19b<N>\`) are in session e91920b9's scratchpad
   `C:\Users\fredr\AppData\Local\Temp\claude\eb4e2037ca05cb48\e91920b9-3793-496a-9a73-f017250d8772\scratchpad\`. Round
   18's are in session 00f54f03's scratchpad
   `C:\Users\fredr\AppData\Local\Temp\claude\eb4e2037ca05cb48\00f54f03-b511-4949-9273-30fe719e1bbb\scratchpad\`. Old
@@ -1207,6 +1211,10 @@ Round 19 questions (from the survey, 2026-11-24). Recommendations in brackets.
     until it does. (a) Keep the whole picture. (b) Cut to the band, with those pixel changes. [(b) if the images look
     the same to you, as with questions 68, 69 and 73: the frames are saved (`r19b11\hero-base\`, `hero-change\`) and can
     be shown with the differing pixels marked; the patch is `r19b11\hero-band.patch` in session e91920b9's scratchpad.]
+    → **(b)** (2026-11-25, the user, after seeing the 2 most-changed of 12 frame pairs, differing pixels marked: "The images
+    look the same to me so go ahead."): every differing pixel is 1 level in one channel, 0.009–0.206 % of a hero's
+    pixels, in rows. Round 20's decided step 1; the patch is on branch `claude/q82-hero-band` (ad75ec20; the Alt hunks
+    of the saved tests patch dropped, as 1cc5725f landed them).
 83. **Junction's row-menu lists and the keyboard focus** (round 19 step 13; not perf): since fa6f96e2, Shift+F10 and the
     Menu key open a focused list's current row menu, and in Junction that now works in History, the only view whose list
     holds the focus. The Files, Commit and Changes views and the 14 other lists with row menus (Branches, Tags, the
@@ -1214,6 +1222,7 @@ Round 19 questions (from the survey, 2026-11-24). Recommendations in brackets.
     list takes the focus when nothing else holds it, as History does (one more Tab stop and a reader focus event when a
     view opens). (b) Leave them. [(a): the row menus become reachable without a mouse; an app change in Junction, its
     own commit with tests.]
+    → **(a)** (2026-11-25, the user: "Sure go ahead."): round 20's decided step 2.
 
 Reminder (expert 8): Aperture signed in to jellyfin.home as device "aperture-survey" in earlier rounds, as "aperture-r13" in round 13 (and twice in round 15), and once in
 round 12 as "aperture-r12" (again in round 15); the user should remove those devices and revoke the API key when the work is done.
@@ -1641,3 +1650,7 @@ From 2026-11-22 (round 18's survey); earlier entries are in the archive ([to 202
   and Junction's TextArea resize −36…−75 % UI-thread time; with a screen reader, Vesper navigation 6.3 → 1.8 ms and no
   lost focus event entering a big folder; Alt draws no frame without a mnemonic. Usage 33 → about 64 % of the week.
   Round → 20, Phase survey; the loop stops here and round 20 starts in a fresh context.
+- 2026-11-25: questions 82 and 83 answered. 82 → (b): the user saw the two most-changed frames (round 19 step 11's
+  real-window saves, base and change, 1440×900 and filling the 4K, before / after / differing pixels marked, and a 12×
+  zoom) and found them the same. The saved patch outlives the scratchpad as branch `claude/q82-hero-band` (ad75ec20,
+  local, unverified). 83 → (a). Both head round 20's build order as decided steps 1 and 2.
