@@ -4,31 +4,29 @@ State of [the performance team](17-performance-team.md). The orchestrator update
 file after every step and commits it with the step's work. Full survey reports are in
 [`17-reports/`](17-reports/).
 
-- **Round:** 19
-- **Phase:** release — round 19 (build order done: 13 steps and step 10b; step 11 (a) waits for question 82, question 83
-  open, neither blocks the release). The full suite passed 2026-11-25 at 5497f65d (Windows, Fedora, docfx; main's
-  42c83a20 merged as c0f88703). Merged into main 8130a03b; CI red on a test race (fixed d74c3c78); merged as 5dffc6c5; waiting for CI (runs 45559316130, 45559315389).
-  Survey done 2026-11-24 in session e91920b9 (reports `17-reports/r19-*`; usage 33 → 40 % of the
-  week, the 5-hour window 1 → 53 %).
-  Round 18 RELEASED 2026-11-23: main a92f1c4f, CI run 45156444317 green on the first attempt. Round 19's files (the
-  survey brief `brief-r19-survey.md`, `merge_r19.py`, build briefs `brief-r19b<N>.md`, `archive_r19.py`, agent ids
-  `r19-agents.txt`, probes `r19-<area>\`) are in session e91920b9's scratchpad
+- **Round:** 20
+- **Phase:** survey — round 20 (start in a fresh context, with the resume command below). Round 19 RELEASED 2026-11-25:
+  main 8130a03b and the test fix 5dffc6c5, CI run 45559316130 green on attempt 2 (attempt 1 hit a pre-round SaveFrame
+  test race, Waiting saveframe-request-png-race). Questions 82 (Aperture's hero band, pixels) and 83 (Junction's
+  row-menu lists and the focus) are open; neither blocks the survey. Round 19's files (the survey brief
+  `brief-r19-survey.md`, build briefs `brief-r19b<N>.md` with `brief-r19b10b.md` the HDR run, `brief-r19-presuite.md`,
+  `brief-r19-fullsuite.md`, `brief-r19-cifix.md`, `archive_r19.py`, `merge_r19.py`, `land_r19.py`, `desk.ps1`, agent ids
+  `r19-agents.txt`, probes `r19-<area>\` and `r19b<N>\`) are in session e91920b9's scratchpad
   `C:\Users\fredr\AppData\Local\Temp\claude\eb4e2037ca05cb48\e91920b9-3793-496a-9a73-f017250d8772\scratchpad\`. Round
-  18's (the survey brief `brief-r18-survey.md`, build briefs `brief-r18b<N>.md`, `brief-r18-presuite.md`,
-  `brief-r18-fullsuite.md`, `desk.ps1`, `land_r18.py`, `merge_r18.py`, probes `r18-<area>\` and `r18b<N>\`) are in
-  session 00f54f03's scratchpad
-  `C:\Users\fredr\AppData\Local\Temp\claude\eb4e2037ca05cb48\00f54f03-b511-4949-9273-30fe719e1bbb\scratchpad\`. Older
-  scratch publishes have lost their DLLs (r18-8): re-publish rather than reuse them. Question 78 (not perf) is open. The
-  Jellyfin account to browse as is in memory `aperture-jellyfin` (never in committed docs). Read the desk at the start
-  and before every hold. To resume in a fresh context, run in this worktree: `/loop Run the next step of the performance
-  team: follow docs/plans/17-performance-team.md, with state in docs/plans/17-performance-team-ledger.md. Read both once
-  per session (afterwards only the ledger's Phase and the part the step needs), do the step the ledger's Phase calls
-  for, record it in the ledger, and commit.` Before resuming, `git fetch` and merge main if it moved; build steps use
-  `scripts/perf/step-ab.ps1`. Older rounds are in [the archive](17-performance-team-ledger-archive.md) (search it, don't
-  read it whole). History note: rewritten 2026-10-25 (every commit after 3353ce47 has a new ID; a pre-push hook refuses
-  pushes built on the old history).
+  18's are in session 00f54f03's scratchpad
+  `C:\Users\fredr\AppData\Local\Temp\claude\eb4e2037ca05cb48\00f54f03-b511-4949-9273-30fe719e1bbb\scratchpad\`. Old
+  scratchpads are thinned by a cleanup (publishes lose their DLLs, fixture repositories lose files): re-publish, and
+  `git reset --hard HEAD` a fixture copy before use. The Jellyfin account to browse as is in memory `aperture-jellyfin`
+  (never in committed docs). Read the desk at the start and before every hold (the 4K is an OLED with a pixel-refresh
+  cycle; keep the display awake during holds). To resume in a fresh context, run in this worktree: `/loop Run the next
+  step of the performance team: follow docs/plans/17-performance-team.md, with state in
+  docs/plans/17-performance-team-ledger.md. Read both once per session (afterwards only the ledger's Phase and the part
+  the step needs), do the step the ledger's Phase calls for, record it in the ledger, and commit.` Before resuming, `git
+  fetch` and merge main if it moved; build steps use `scripts/perf/step-ab.ps1`. Older rounds are in [the
+  archive](17-performance-team-ledger-archive.md) (search it, don't read it whole). History note: rewritten 2026-10-25
+  (every commit after 3353ce47 has a new ID; a pre-push hook refuses pushes built on the old history).
 - **Branch:** `claude/happy-wiles-1e3e0e` (worktree `distracted-mendel-5071ba`)
-- **Review commits since:** round 19's survey reviews round 18's build, `git log --no-merges 0467ec2b..a92f1c4f^2 ^5ea78f1e^2 ^3135bacc^2` (the survey merge to the round 18 release; 60 commits not merges), with main's 8 commits outside plan 17 that 5ea78f1e and 3135bacc merged (fc063ffb, 80212f73, 783be68f, 559aeffb, f8d069de, 05cbcb5e, 449de589, 74e7ba9c; ded8c471's merge). Earlier: round 18's survey reviewed round 17's build, `git log --no-merges fdf8d50c..1bd1b956^2 ^bfeea6cf^2` (the archive commit to the round 17 release; 41 commits not merges), with main's 13 commits outside plan 17 that bfeea6cf merged (82c5dd2d, 1ad9655a, 78beb90a, fe9e81d5 with their plan 19 notes and rows; 1fbacc51; 3c63f0dc) and main's 5 that 3360c7b3 merged (397d4d73, aa8b0c6c, 32821b24, e0f1fda7, 07390651). Earlier: round 17's survey reviewed round 16's build, 4d031cef..535da171 (the last survey report to the round 16 release; 50 commits not merges), with main's 8 commits outside plan 17 that its merges 96d20465 and 813fa305 brought in (0d5b3d02, 8edfe9d8, c626a0d2, b954a027, 0f72885a, 60024f7d, 8fa5e8bc, 4c371073); main gained nothing after 535da171. Earlier: round 16's survey reviewed round 15's build, f0c12681..e73f9d93 (the last survey report to the round 15 release; the one merge is round 15's own into main), and main's 41 commits outside plan 17 since that release, `git log --no-merges e73f9d93..47185618 ^306d408c` (42 with the ledger's c529db19) (SkiaSharp 4 45a1bb3a, SDL 3.5.0 9fb2a4ba, the app team's fixes; the screen-reader fix counts as reviewed). Earlier: round 15's survey reviewed round 14's build, 64e95dad..4a2d3d84 (the last survey report to the round 14 release; the one merge is round 14's own into main). Earlier: round 14's survey reviewed round 13's build, 20fe770f..de1206f5 (the last survey report to the round 13 release; its two merges are round 13's own into main). Round 13's survey reviewed round 12's build, bbb2f8be..a355122d (the last survey report to the round 12 release; the one merge is round 12's own into main). Round 12's survey reviewed round 11's build, 96dafcc5..21855d20 (the last survey report to the
+- **Review commits since:** round 20's survey reviews round 19's build, `git log --no-merges e3b7302b..5dffc6c5^2 ^c0f88703^2` (the survey merge to the round 19 release's fix; 55 commits not merges, 24 of them code), with main's 5 commits outside plan 17 that c0f88703 merged (42c83a20, e5c16a3c, 1a709404, a31a13d1, 00eb2bbf). Earlier: round 19's survey reviews round 18's build, `git log --no-merges 0467ec2b..a92f1c4f^2 ^5ea78f1e^2 ^3135bacc^2` (the survey merge to the round 18 release; 60 commits not merges), with main's 8 commits outside plan 17 that 5ea78f1e and 3135bacc merged (fc063ffb, 80212f73, 783be68f, 559aeffb, f8d069de, 05cbcb5e, 449de589, 74e7ba9c; ded8c471's merge). Earlier: round 18's survey reviewed round 17's build, `git log --no-merges fdf8d50c..1bd1b956^2 ^bfeea6cf^2` (the archive commit to the round 17 release; 41 commits not merges), with main's 13 commits outside plan 17 that bfeea6cf merged (82c5dd2d, 1ad9655a, 78beb90a, fe9e81d5 with their plan 19 notes and rows; 1fbacc51; 3c63f0dc) and main's 5 that 3360c7b3 merged (397d4d73, aa8b0c6c, 32821b24, e0f1fda7, 07390651). Earlier: round 17's survey reviewed round 16's build, 4d031cef..535da171 (the last survey report to the round 16 release; 50 commits not merges), with main's 8 commits outside plan 17 that its merges 96d20465 and 813fa305 brought in (0d5b3d02, 8edfe9d8, c626a0d2, b954a027, 0f72885a, 60024f7d, 8fa5e8bc, 4c371073); main gained nothing after 535da171. Earlier: round 16's survey reviewed round 15's build, f0c12681..e73f9d93 (the last survey report to the round 15 release; the one merge is round 15's own into main), and main's 41 commits outside plan 17 since that release, `git log --no-merges e73f9d93..47185618 ^306d408c` (42 with the ledger's c529db19) (SkiaSharp 4 45a1bb3a, SDL 3.5.0 9fb2a4ba, the app team's fixes; the screen-reader fix counts as reviewed). Earlier: round 15's survey reviewed round 14's build, 64e95dad..4a2d3d84 (the last survey report to the round 14 release; the one merge is round 14's own into main). Earlier: round 14's survey reviewed round 13's build, 20fe770f..de1206f5 (the last survey report to the round 13 release; its two merges are round 13's own into main). Round 13's survey reviewed round 12's build, bbb2f8be..a355122d (the last survey report to the round 12 release; the one merge is round 12's own into main). Round 12's survey reviewed round 11's build, 96dafcc5..21855d20 (the last survey report to the
   round 11 release; it includes the .NET 11 upgrade's step 0 only as already reviewed). Earlier: round 11's survey reviewed round 10's build and the .NET 11 upgrade, 9ac82c54..26589122
   (the last survey report to the upgrade's captures; round 10's merge into main e58a3e8b is in the range). Earlier: round 10's survey reviewed round 9's build, ad065c97..1cca8178 (the last survey report
   to the round 9 release; 82 commits, 81 not merges; no merge from main this round). Round 9's survey reviewed
@@ -462,6 +460,13 @@ Re-ranked by the next survey.
   cleared at frame end but the caches are not, so the next unrelated layout re-measures the whole chain above the list.
   Step 5 (ee20ace5) took the row-state drop's part. Count it on a wheel notch and a resize after scrolling. For the next
   survey.
+- **saveframe-request-png-race** (tests, maybe product; found at round 19's release) —
+  `HultUI.Headless.Tests.SaveFrameTests.ARequestFileFromATool_WritesThePrimaryWindowsFrame_WithoutInput` (da072679)
+  failed once on CI's windows-2025 runner (run 45559316130 attempt 1) with a NullReferenceException in
+  `AssertSamePixels`: `SKBitmap.Decode(png)` returned null, because the test waits for `desk.png` to exist and then
+  decodes it, so it can read a file still being written. If the frame-request writer writes the PNG in place, a tool
+  reading it can see the same half-written file: write to a temporary name and rename, as the request side already asks
+  of tools, and make the test wait on that. Small; for the next round's build or the framework backlog.
 
 Closed from Waiting by the round 19 survey (→ Examined unless named): skia-rest-purge-vulkan (→ step 4),
 a11y-item-renames-unfetched (→ step 10, question 80), label-focus-no-clipboard (→ step 5 (b)),
@@ -1624,3 +1629,15 @@ From 2026-11-22 (round 18's survey); earlier entries are in the archive ([to 202
 - 2026-11-25: the fix merged into main 5dffc6c5 and pushed (gated: origin/main 8130a03b unchanged; the tree identical to
   the branch; the primary checkout fast-forwarded behind the guard). Waiting for CI: runs 45559316130 (CI) and
   45559315389 (Push on main).
+- 2026-11-25: round 19 RELEASED. Merged into main 8130a03b and pushed (gated); CI run 45548652936 red twice on round
+  19's own `KeptPageTests` frame check (a "Marked watched" toast fading between the two compared frames on the slower
+  runner), fixed in the test (d74c3c78), merged 5dffc6c5 and pushed; CI run 45559316130 red on attempt 1 on a pre-round
+  SaveFrame test race (Waiting saveframe-request-png-race) and green on attempt 2 (test, test-linux, docs,
+  meridian-keyring on Ubuntu and macOS); "Push on main" 45559315389 green. Round 19 in sum: 13 build steps and the
+  approved HDR run (13 kept, one part measured and asked as question 82, F16 two images declined after a probe hang).
+  Real-app results: Aperture Back −88…−95 % (the kept page), GPU memory at rest −17…−44 % on Vulkan, stalled picture
+  downloads no longer leak; Vesper a Tab −80 %, a closed viewer's colour walk stopped and its memory given back;
+  Junction tree keys −85…−88 %, a big uncommitted change −36 % working set, keyboard row menus in History; Meridian's
+  and Junction's TextArea resize −36…−75 % UI-thread time; with a screen reader, Vesper navigation 6.3 → 1.8 ms and no
+  lost focus event entering a big folder; Alt draws no frame without a mnemonic. Usage 33 → about 64 % of the week.
+  Round → 20, Phase survey; the loop stops here and round 20 starts in a fresh context.
