@@ -949,7 +949,14 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     /// </summary>
     public event Action? InputActivity;
 
-    // The text of a key PreviewKeyDown ended, which arrives next as text input and is not typed.
+    /// <summary>True from the first non-empty composition until it is committed or cancelled,
+    /// text input is stopped, the keys leave a framework typing element (which ends its own
+    /// composition), or the window becomes active again. Each key down says it too
+    /// (<see cref="KeyDownEvent.IsComposing"/>).</summary>
+    public bool IsComposing => _composing;
+
+    // The text of a key PreviewKeyDown ended or a handler suppressed (KeyDownEvent.SuppressText),
+    // which arrives next as text input and is not typed.
     private string? _previewStoppedText;
 
     /// <summary>
@@ -3314,8 +3321,9 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
             or KeyCode.AltLeft or KeyCode.AltRight or KeyCode.SuperLeft or KeyCode.SuperRight
             or KeyCode.CapsLock or KeyCode.NumLock or KeyCode.ScrollLock;
 
-    // TargetTakesText from the element the key goes to (KeyChord.Matches: a letter typed there is no shortcut).
-    private static KeyDownEvent NewKeyDown(InputEvent.KeyInput key, Element? target) => new()
+    // TargetTakesText from the element the key goes to (KeyChord.Matches: a letter typed there is no
+    // shortcut); IsComposing from the window's input method.
+    private KeyDownEvent NewKeyDown(InputEvent.KeyInput key, Element? target) => new()
     {
         Key = key.KeyCode,
         Modifiers = key.Modifiers,
@@ -3325,6 +3333,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         ModifierKeys = key.ModifierKeys,
         Text = key.Text,
         TargetTakesText = target is { TakesTypedText: true },
+        IsComposing = _composing,
     };
 
     /// <summary><see cref="HandleInputEvent"/>, counted with its bytes for <see cref="FrameLog"/>.</summary>
@@ -3951,6 +3960,8 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
                     int before = _activeTextGroup?.Version ?? 0;
                     var down = NewKeyDown(key, target);
                     EventDispatcher.Dispatch(down, target);
+                    // A handler used the key and dropped what it types (KeyDownEvent.SuppressText).
+                    if (down.TextSuppressed) _previewStoppedText = key.Text;
                     if (_activeTextGroup is { } keyed && keyed.Version != before)
                         RepaintGroup(keyed);
                     // The Menu key and Shift+F10, when nothing took them: the context menu of the
@@ -3975,6 +3986,8 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
 
             case InputEvent.TextInputInput textInput:
             {
+                // Text committed: whatever the input method composed is done.
+                _composing = false;
                 // The text of a key PreviewKeyDown ended: not typed. Only the input right behind
                 // the key, and only the same text (an IME's commit is not the key's).
                 if (_previewStoppedText is { } stopped)
@@ -3999,6 +4012,8 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
 
             case InputEvent.TextEditingInput editInput:
             {
+                // An empty edit is a commit or a cancel.
+                _composing = editInput.Text.Length > 0;
                 // A composition under an open menu: the menu has the keys, so the field does not.
                 if (_contextMenuElement is not null) break;
                 var target = KeyTarget();
@@ -5943,7 +5958,8 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
             default:
                 var down = NewKeyDown(key, null);
                 if (IsContextMenuKey(down)) break;
-                char typed = chorded ? '\0' : ContextMenuElement.TypedChar(down);
+                // A key of a composition is the input method's, not a mnemonic or type-ahead.
+                char typed = chorded || _composing ? '\0' : ContextMenuElement.TypedChar(down);
                 if (typed == '\0' || char.IsControl(typed)) return false;
                 // Text that comes on its own after the key (key.Text null: the WinForms host's
                 // WM_CHAR, an input method's commit) is the menu's character: taken here, typed

@@ -377,6 +377,20 @@ and comes back within one pass (a `ClearFocus()` then `Focus()`) makes no call, 
 method does not restart. Code that calls `Window.TextInputHost.StartTextInput` or
 `StopTextInput` itself is overruled at the next run.
 
+Two things keep a key from doing two jobs on an element that takes text:
+
+- `KeyDownEvent.IsComposing` (and `Window.IsComposing`) is true while the input method shows a
+  composition: its Enter commits a candidate and its Escape cancels one, so a list's handler
+  that opens a file on Enter checks it first. It ends with the commit or cancel, a stop of text
+  input, the keys leaving a text box or typing control, or the window becoming active again.
+  Keys are still dispatched while it is true, as a browser's are. An open context menu takes no
+  type-ahead or mnemonic from such a key.
+- `KeyDownEvent.SuppressText()` drops the text the key typed, for a key a handler uses that also
+  types (Space marking a row). The text input right behind the key is dropped when it is the
+  key's `Text`, as for a key `Window.PreviewKeyDown` stops; when `Text` is null or empty (an input
+  method has the key, the WinForms host, a late character) nothing is dropped. `Handled` and
+  `StopPropagation` drop no text.
+
 ---
 
 ## What a screen reader is told has the focus

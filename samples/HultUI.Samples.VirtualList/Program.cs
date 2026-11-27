@@ -177,10 +177,12 @@ Element MakeStateRow(ItemData item, ListItemState state, bool isMarked)
 }
 
 // Up/Down/PageUp/PageDown/Home/End move the cursor; Space marks the current item, Insert marks it
-// and moves down. Chorded keys are someone else's.
+// and moves down; Enter activates it; Escape ends a search. Chorded keys are someone else's.
 void OnListKey(KeyDownEvent e)
 {
     if ((e.Modifiers & (KeyModifiers.Ctrl | KeyModifiers.Alt | KeyModifiers.Super)) != 0) return;
+    // An input method's Enter commits a candidate and its Escape cancels one: not the list's.
+    if (e.IsComposing) return;
     int current = virtualList.CurrentIndex, last = items.Count - 1;
     int page = Math.Max(1, (int)(virtualList.Layout.AbsoluteContentBox.Height / 48f) - 1);
     int next;
@@ -192,7 +194,11 @@ void OnListKey(KeyDownEvent e)
         case KeyCode.PageUp: next = current - page; break;
         case KeyCode.Home: next = 0; break;
         case KeyCode.End: next = last; break;
-        case KeyCode.Space: ToggleMark(current); next = current; break;
+        case KeyCode.Space:
+            ToggleMark(current);
+            e.SuppressText();   // Space marks; it does not search for " "
+            next = current;
+            break;
         case KeyCode.Insert: ToggleMark(current); next = current + 1; break;
         case KeyCode.Escape when search.Length > 0:
             search = "";

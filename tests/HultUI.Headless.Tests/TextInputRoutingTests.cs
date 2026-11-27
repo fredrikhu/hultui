@@ -515,6 +515,248 @@ public sealed class TextInputRoutingTests
         Assert.Equal("你好", field.Text);
     }
 
+    // ──── Composition and the key split ────
+
+    /// <summary>A control that types, written as one outside the framework writes it: the window
+    /// arms text input for it, and it does not cancel a composition on blur as the text boxes do.</summary>
+    private sealed class TypingView : BoxElement
+    {
+        public TypingView()
+        {
+            IsFocusable = true;
+            this.Width(Dimension.Px(60)).Height(Dimension.Px(30));
+        }
+
+        protected internal override bool WantsTextInput => true;
+    }
+
+    [Fact]
+    public void AKeyDuringAComposition_SaysSo_AndTheCommitEndsIt()
+    {
+        using var session = Session();
+        bool? composing = null, previewComposing = null;
+        string typed = "";
+        var list = List().AcceptsTextInput()
+            .OnKeyDown(e => composing = e.IsComposing)
+            .OnTextInput(e => typed += e.Text);
+        session.Window.SetRoot(Flex.Column().FlexGrow(1).Children(list));
+        session.PumpFrame();
+        session.Window.Window.PreviewKeyDown += e => previewComposing = e.IsComposing;
+        session.Window.Click(list);
+
+        session.Window.Compose("ni");
+        Assert.True(session.Window.Window.IsComposing);
+        session.Window.PressKey(KeyCode.Enter);
+        Assert.True(composing, "this Enter commits a candidate");
+        Assert.True(previewComposing);
+
+        session.Window.Compose("");
+        session.Window.CommitText("你");
+        Assert.False(session.Window.Window.IsComposing);
+        session.Window.PressKey(KeyCode.Enter);
+        Assert.False(composing);
+        Assert.Equal("你", typed);
+    }
+
+    [Fact]
+    public void ADisarmWhileComposing_CancelsTheComposition()
+    {
+        using var session = Session();
+        var list = List().AcceptsTextInput();
+        var button = Button.New("Go");
+        session.Window.SetRoot(Flex.Column().FlexGrow(1).Children(list, button));
+        session.PumpFrame();
+        session.Window.Click(list);
+        session.Window.Compose("ni");
+
+        button.Focus();
+        session.PumpFrame();
+
+        Assert.Equal(1, session.Window.TextInputHost.CompositionClearCount);
+        Assert.False(session.Window.Window.IsComposing);
+        Assert.False(session.Window.TextInputHost.IsTextInputActive);
+    }
+
+    [Fact]
+    public void ACompositionStartedOnAList_CarriesOverToATextBox()
+    {
+        using var session = Session();
+        var list = List().AcceptsTextInput();
+        var field = TextInput.New();
+        session.Window.SetRoot(Flex.Column().FlexGrow(1).Children(list, field));
+        session.PumpFrame();
+        session.Window.Click(list);
+        session.Window.Compose("ni");
+
+        field.Focus();
+        session.PumpFrame();
+
+        Assert.Equal(0, session.Window.TextInputHost.CompositionClearCount);
+        Assert.True(session.Window.Window.IsComposing);
+    }
+
+    [Fact]
+    public void LeavingATextBoxMidComposition_EndsIt_SoTheListsEnterIsItsOwn()
+    {
+        using var session = Session();
+        bool? composing = null;
+        var list = List().AcceptsTextInput().OnKeyDown(e => composing = e.IsComposing);
+        var field = TextInput.New();
+        session.Window.SetRoot(Flex.Column().FlexGrow(1).Children(field, list));
+        session.PumpFrame();
+        session.Window.Click(field);
+        session.Window.Compose("ni");
+
+        session.Window.Click(list);
+
+        Assert.False(session.Window.Window.IsComposing);
+        Assert.Equal(1, session.Window.TextInputHost.CompositionClearCount);   // the box's own, on blur
+        session.Window.PressKey(KeyCode.Enter);
+        Assert.False(composing);
+    }
+
+    [Fact]
+    public void LeavingATypingControlMidComposition_TheWindowCancelsIt()
+    {
+        using var session = Session();
+        var view = new TypingView();
+        var list = List().AcceptsTextInput();
+        session.Window.SetRoot(Flex.Column().FlexGrow(1).Children(view, list));
+        session.PumpFrame();
+        session.Window.Click(view);
+        session.Window.Compose("ni");
+
+        session.Window.Click(list);
+
+        Assert.False(session.Window.Window.IsComposing);
+        Assert.Equal(1, session.Window.TextInputHost.CompositionClearCount);
+    }
+
+    [Fact]
+    public void TheWindowBecomingActive_EndsAComposition()
+    {
+        using var session = Session();
+        var list = List().AcceptsTextInput();
+        session.Window.SetRoot(Flex.Column().FlexGrow(1).Children(list));
+        session.PumpFrame();
+        session.Window.Click(list);
+        session.Window.Compose("ni");
+
+        session.Window.Activate();
+        session.PumpFrame();
+
+        Assert.False(session.Window.Window.IsComposing);
+    }
+
+    [Fact]
+    public void SuppressText_DropsOnlyThatKeysText()
+    {
+        using var session = Session();
+        string typed = "";
+        var list = List().AcceptsTextInput()
+            .OnKeyDown(e => { if (e.Key == KeyCode.Space) e.SuppressText(); })
+            .OnTextInput(e => typed += $"[{e.Text}]");
+        session.Window.SetRoot(Flex.Column().FlexGrow(1).Children(list));
+        session.PumpFrame();
+        session.Window.Click(list);
+
+        session.Window.PressKey(KeyCode.Space, text: " ");
+        Assert.Equal("", typed);
+        session.Window.PressKey(KeyCode.A, text: "a");
+        Assert.Equal("[a]", typed);
+
+        // An input method's commit after a suppressed key is not the key's text.
+        session.Window.PressKey(KeyCode.Space, text: " ");
+        session.Window.CommitText("x");
+        Assert.Equal("[a][x]", typed);
+
+        // The held-back text is the suppressed key's only: the next key down clears it.
+        session.Window.PressKey(KeyCode.Space, text: " ");
+        session.Window.PressKey(KeyCode.A, text: "a");
+        session.Window.TypeText(" ");
+        Assert.Equal("[a][x][a][ ]", typed);
+
+        // A key whose text is not known (the WinForms host) holds nothing back.
+        session.Window.PressKey(KeyCode.Space);
+        session.Window.TypeText(" ");
+        Assert.Equal("[a][x][a][ ][ ]", typed);
+    }
+
+    [Fact]
+    public void WithoutSuppressText_AHandledKeysTextStillArrives()
+    {
+        using var session = Session();
+        string typed = "";
+        var list = List().AcceptsTextInput()
+            .OnKeyDown(e => e.StopPropagation = true)
+            .OnTextInput(e => typed += e.Text);
+        session.Window.SetRoot(Flex.Column().FlexGrow(1).Children(list));
+        session.PumpFrame();
+        session.Window.Click(list);
+
+        session.Window.PressKey(KeyCode.Space, text: " ");
+
+        Assert.Equal(" ", typed);
+    }
+
+    /// <summary>A focusable box that asks for text input and has a context menu, in a session.</summary>
+    private static (HeadlessSession Session, BoxElement Box, Func<int> Texts) MenuScene()
+    {
+        var session = Session();
+        var box = Focusable(60).AcceptsTextInput();
+        int texts = 0;
+        box.OnTextInput(_ => texts++);
+        box.ContextMenu(() =>
+        [
+            new() { Label = "Copy" },
+            new() { Label = "Rename" },
+            new() { Label = "Zip" },
+        ]);
+        session.Window.SetRoot(Flex.Column().FlexGrow(1).Children(box));
+        session.PumpFrame();
+        session.Window.Click(box);
+        session.Window.PressKey(KeyCode.F10, KeyModifiers.Shift);
+        session.PumpFrame();
+        return (session, box, () => texts);
+    }
+
+    private static ContextMenuElement? Menu(HeadlessSession session) =>
+        session.Window.OverlayContents.OfType<ContextMenuElement>().FirstOrDefault();
+
+    [Fact]
+    public void AMenuOverAnArmedElement_TakesItsTypeAhead_AndTheTextReachesNothing()
+    {
+        var (session, _, texts) = MenuScene();
+        using var _s = session;
+        Assert.True(session.Window.TextInputHost.IsTextInputActive, "a menu is no modal: input stays armed");
+
+        session.Window.PressKey(KeyCode.R, layoutKey: 'r', text: "r");
+        Assert.Equal(1, Menu(session)!.HoveredIndex);
+        Assert.Equal(0, texts());
+
+        session.Window.PressKey(KeyCode.Escape);
+        session.PumpFrame();
+        Assert.Null(Menu(session));
+        session.Window.PressKey(KeyCode.A, text: "a");
+        Assert.Equal(1, texts());
+    }
+
+    [Fact]
+    public void AKeyOfAComposition_IsNotTheMenusTypeAhead()
+    {
+        var (session, _, _) = MenuScene();
+        using var _s = session;
+        int hovered = Menu(session)!.HoveredIndex;
+
+        session.Window.Compose("ni");
+        session.Window.PressKey(KeyCode.R, layoutKey: 'r', text: "");
+        Assert.Equal(hovered, Menu(session)!.HoveredIndex);
+
+        session.Window.Compose("");
+        session.Window.CommitText("你");
+        Assert.NotNull(Menu(session));
+    }
+
     [Fact]
     public void WithoutRequireArmedTextInput_TextAlwaysArrives_AsBefore()
     {
