@@ -878,6 +878,11 @@ public sealed class Application : IDisposable
 
         bool anyRendered = allowRender && RenderDirtyWindows(forceRender);
 
+        // Text input a window's keys stopped asking for in this pass stops now, once: a move away
+        // and back within the pass made no call (Window.ResolveTextInput).
+        for (int i = 0; i < _windows.Count; i++)
+            if (_windows[i].IsOpen) _windows[i].ApplyPendingTextInputStop();
+
         // Clean up closed windows
         CleanupClosedWindows();
 

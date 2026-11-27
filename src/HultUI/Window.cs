@@ -806,9 +806,9 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         bool safeAreaChanged = now != _safeArea, keyboardChanged = keyboard != _keyboardInset;
         if (!safeAreaChanged && !keyboardChanged) return;
         if (keyboardChanged && keyboard > _keyboardInset) _revealAboveKeyboard = true;
-        // The keyboard went away with a field still focused: the system put it away
-        // (StartTextInputFor).
-        if (keyboardChanged && keyboard <= 0 && _keyboardInset > 0 && FocusedElement is { TakesTypedText: true })
+        // The keyboard went away with text input still armed: the system put it away
+        // (ResolveTextInput).
+        if (keyboardChanged && keyboard <= 0 && _keyboardInset > 0 && _armedTextInput is not null)
         {
             _keyboardPutAway = true;
             _textInputOpenFor = null;   // on a D-pad, OK opens it again
@@ -1032,6 +1032,9 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
             _accessibilityBridge.NotifyWindowActivated();
             _a11yFocusTold = true;
         }
+        // An input method ends a composition when the window loses the keyboard, and no key reaches
+        // an inactive window: whatever it was composing then is gone.
+        _composing = false;
         Activated?.Invoke();
     }
 
@@ -1090,6 +1093,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
 
         _focusManager.FocusChanged += OnFocusChanged;
         ArrowKeysMoveFocus = DefaultArrowKeysMoveFocus;
+        _focusManager.TextInputChanged = () => ResolveTextInput();
 
         // Platform accessibility bridge: inactive until an AT probes. On
         // Windows this wires an SDL message hook for WM_GETOBJECT; on Linux
@@ -1403,81 +1407,157 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     }
 
     /// <summary>
-    /// Asks for text input, and so a phone's keyboard, for <paramref name="element"/> when it takes
-    /// typed text; false when it takes none. As the focus moves, and again when a field that has
-    /// the focus is pressed or clicked: Android's Back puts the keyboard away with the field still
-    /// focused, and with no focus move nothing asked for it again (a Galaxy S25: a tap or TalkBack's
-    /// double tap on the field just left brought no keyboard; another field and back did).
-    /// <para>Once the keyboard went away with a field focused, input is stopped before it is started
+    /// What a framework typing element asks of the platform's text input for itself, read before
+    /// any <see cref="Element.AcceptsTextInput"/>: a text box its kind (a masked one a password),
+    /// a text area and the rich text editor several lines, a control that
+    /// <see cref="Element.WantsTextInput"/> its <see cref="Element.WantedInputKind"/>. Null for
+    /// anything else.
+    /// </summary>
+    private static (TextInputKind Kind, bool Multiline)? OwnTextInput(Element? element) => element switch
+    {
+        TextInputElement textInput => (textInput.RequestedInputKind, false),
+        TextAreaElement or ITextServicesClient => (TextInputKind.Text, true),
+        { WantsTextInput: true } => (element.WantedInputKind, false),
+        _ => null,
+    };
+
+    /// <summary>
+    /// Arms the platform's text input, and so a phone's keyboard, for the element the keys go to
+    /// (<see cref="KeyTarget"/>): what a framework typing element asks for itself
+    /// (<see cref="OwnTextInput"/>), else its own <see cref="Element.AcceptsTextInput"/>, else
+    /// the nearest ancestor's. Run as the focus moves, as a request or a field's kind changes, as
+    /// a modal overlay opens or closes and as the root is replaced. A request other than what is
+    /// armed starts input at once; no request stops it at the end of the pass
+    /// (<see cref="ApplyPendingTextInputStop"/>), so a move away and back within one pass makes
+    /// no call.
+    /// <para><paramref name="again"/> starts input even when it is what is armed: a field that
+    /// already has the focus, pressed or clicked from an assistive tool. Android's Back puts the
+    /// keyboard away with the field still focused, and with no focus move nothing asked for it
+    /// again (a Galaxy S25: a tap or TalkBack's double tap on the field just left brought no
+    /// keyboard; another field and back did).</para>
+    /// <para>Once the keyboard went away with input armed, input is stopped before it is started
     /// again. From Android 16 Back goes to the keyboard's own back callback, past the app, so SDL is
     /// never told the keyboard is gone (its onKeyPreIme sees no Back): it keeps input on, and a start
     /// for a field of the same kind showed nothing (Android 17 on the S25; the emulator's 15 tells
     /// SDL).</para>
+    /// <para>On a D-pad (<see cref="ArrowKeysMoveFocus"/>) input is armed only for the key target
+    /// that a press or OK opened (<see cref="_textInputOpenFor"/>): a field the arrows reach waits
+    /// for OK (<see cref="OpensKeyboardOnEnter"/>), as an Android TV's fields do. Asked at once, the
+    /// TV's keyboard came up over the page and took the D-pad.</para>
     /// </summary>
-    /// <param name="element">What has the focus now, or null.</param>
-    /// <param name="start">False readies the field (its clipboard and input host) and stops any input
-    /// without asking for the keyboard: on a D-pad a field the focus reaches waits for OK
-    /// (<see cref="OpensKeyboardOnEnter"/>), as an Android TV's fields do. Asked at once, the TV's
-    /// keyboard came up over the page and took the D-pad.</param>
-    private bool StartTextInputFor(Element? element, bool start = true)
+    private void ResolveTextInput(bool again = false)
     {
-        TextInputKind kind;
-        bool multiline;
-        switch (element)
+        var target = KeyTarget();
+        bool moved = !ReferenceEquals(target, _textInputTarget);
+        // Leaving a framework typing element ends its composition. The text boxes and the editor
+        // cancel theirs on blur, which may never come back as an event; the terminal and the web
+        // view do not cancel, so the window does.
+        if (_composing && moved && OwnTextInput(_textInputTarget) is not null)
         {
-            case TextInputElement textInput:
-                textInput.Clipboard = Clipboard;
-                textInput.TextInputHost = TextInputHost;
-                (kind, multiline) = (textInput.RequestedInputKind, false);
-                break;
-            case TextAreaElement textArea:
-                textArea.Clipboard = Clipboard;
-                textArea.TextInputHost = TextInputHost;
-                (kind, multiline) = (TextInputKind.Text, true);
-                break;
-            case ITextServicesClient client:
-                client.Clipboard = Clipboard;
-                client.TextInputHost = TextInputHost;
-                (kind, multiline) = (TextInputKind.Text, true);
-                break;
-            case { WantsTextInput: true }:
-                (kind, multiline) = (element.WantedInputKind, false);
-                break;
-            default:
-                _keyboardPutAway = false;
-                return false;
+            if (_textInputTarget is not (TextInputElement or TextAreaElement or ITextServicesClient))
+                TextInputHost.ClearComposition();
+            _composing = false;
         }
-        // A read-only text area or editor copies, and takes no typing: no input, so no keyboard. A
-        // phone showed its keyboard for the Fluent sample's read-only Markdown box (a Galaxy S25).
-        if (!element.TakesTypedText)
+        _textInputTarget = target;
+
+        // A framework typing element's own kind wins: a password field is never armed as text. A
+        // read-only text area or editor copies, and takes no typing: no input, so no keyboard (a
+        // phone showed its keyboard for the Fluent sample's read-only Markdown box, a Galaxy S25).
+        var wanted = OwnTextInput(target);
+        bool readOnly = wanted is not null && !target!.TakesTypedText;
+        if (readOnly) wanted = null;
+        Element? owner = null;
+        for (var e = target; !readOnly && wanted is null && e is not null; e = e.Parent)
+        {
+            if (e.AcceptsTextInput is { } asked)
+            {
+                wanted = (asked, false);
+                owner = e;
+            }
+        }
+        if (_arrowKeysMoveFocus && !ReferenceEquals(target, _textInputOpenFor))
+        {
+            wanted = null;
+            owner = null;
+        }
+        // Null whenever a framework typing element is the target: it places the candidate window
+        // at its own caret.
+        _textInputOwner = owner;
+
+        if (wanted is not { } request)
         {
             _keyboardPutAway = false;
-            return false;
+            if (_armedTextInput is not null) _textInputStopPending = true;
+            return;
         }
-        if (!start)
+        _textInputStopPending = false;
+        // Only a press or a move of the keys brings a put-away keyboard back: an overlay closing,
+        // a new root or a request changed elsewhere does not.
+        if (_keyboardPutAway && (again || moved))
         {
             _keyboardPutAway = false;
-            _textInputOpenFor = null;
+            _composing = false;
             TextInputHost.StopTextInput();
-            return true;
+            again = true;
         }
-        if (_keyboardPutAway)
+        if (again || _armedTextInput != request)
         {
-            _keyboardPutAway = false;
-            TextInputHost.StopTextInput();
+            // A switch restarts the input method, which drops a composition.
+            if (_armedTextInput != request) _composing = false;
+            TextInputHost.StartTextInput(request.Kind, request.Multiline);
+            _armedTextInput = request;
         }
-        TextInputHost.StartTextInput(kind, multiline);
-        _textInputOpenFor = element;
-        return true;
+        PushTextInputArea();
     }
+
+    /// <summary>A stop <see cref="ResolveTextInput"/> left for the end of the pass, made now:
+    /// <see cref="Application"/> calls it once per pass, after rendering.</summary>
+    internal void ApplyPendingTextInputStop()
+    {
+        if (!_textInputStopPending) return;
+        _textInputStopPending = false;
+        if (_composing)
+        {
+            TextInputHost.ClearComposition();
+            _composing = false;
+        }
+        TextInputHost.StopTextInput();
+        _armedTextInput = null;
+        _textInputOwner = null;
+    }
+
+    /// <summary>Places the input method's candidate window at the <see cref="Element.TextInputArea"/>
+    /// of the element whose request armed text input, or its content box: as it arms, and after
+    /// each layout, so it follows scrolling and an overlay's place.</summary>
+    private void PushTextInputArea()
+    {
+        if (_textInputOwner is not { IsDetached: false } owner || _textInputStopPending) return;
+        var box = owner.WindowContentBox;
+        var area = owner.TextInputArea is { } inBox
+            ? new Rect(box.X + inBox.X, box.Y + inBox.Y, inBox.Width, inBox.Height)
+            : box;
+        TextInputHost.SetInputArea(area, 0);
+    }
+
+    // What the window armed (ResolveTextInput): the kind and lines of the last start; null while stopped.
+    private (TextInputKind Kind, bool Multiline)? _armedTextInput;
+    // No request: input stops at the end of the pass (ApplyPendingTextInputStop), unless one comes back.
+    private bool _textInputStopPending;
+    // The element whose AcceptsTextInput armed input; its TextInputArea places the candidate window.
+    private Element? _textInputOwner;
+    // The key target of the last resolution, to tell when the keys leave a framework typing element.
+    private Element? _textInputTarget;
+    // True while the input method shows a composition (a non-empty TextEditingInput).
+    private bool _composing;
 
     // The keyboard went away while a field had the focus (OnPlatformSafeAreaChanged): the next start
     // stops input first.
     private bool _keyboardPutAway;
 
-    // The field text input was last started for, until it is stopped or its keyboard put away: on a
-    // D-pad, OK on a focused field opens its keyboard while this is not that field, and is the field's
-    // own Enter (a submit) while it is.
+    // What a press, OK or a focus move other than a D-pad's opened text input for, until the focus moves
+    // on or its keyboard is put away: on a D-pad input is armed only for this (ResolveTextInput), and
+    // OK on a focused field opens its keyboard while this is not that field, and is the field's own
+    // Enter (a submit) while it is.
     private Element? _textInputOpenFor;
 
     /// <summary>OK (Enter) on a D-pad, on a focused field whose keyboard is not open: it opens the
@@ -1490,14 +1570,18 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         if (_focusManager.FocusedElement is not { TakesTypedText: true } field
             || ReferenceEquals(field, _textInputOpenFor) || !ReferenceEquals(KeyTarget(), field))
             return false;
-        return StartTextInputFor(field);
+        _textInputOpenFor = field;
+        ResolveTextInput(again: true);
+        return true;
     }
 
     /// <summary>A field that already has the focus, pressed or clicked from an assistive tool: its
-    /// keyboard is asked for again (<see cref="StartTextInputFor"/>).</summary>
+    /// keyboard is asked for again (<see cref="ResolveTextInput"/>).</summary>
     internal void TextInputAgain(Element element)
     {
-        if (ReferenceEquals(_focusManager.FocusedElement, element)) StartTextInputFor(element);
+        if (!ReferenceEquals(_focusManager.FocusedElement, element)) return;
+        _textInputOpenFor = element;
+        ResolveTextInput(again: true);
     }
 
     private void OnFocusChanged(Element? element)
@@ -1519,13 +1603,25 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         if (element is TextElement { Selectable: true } label)
             label.Clipboard = Clipboard;
 
+        switch (element)
+        {
+            case TextInputElement textInput:
+                textInput.Clipboard = Clipboard;
+                textInput.TextInputHost = TextInputHost;
+                break;
+            case TextAreaElement textArea:
+                textArea.Clipboard = Clipboard;
+                textArea.TextInputHost = TextInputHost;
+                break;
+            case ITextServicesClient client:
+                client.Clipboard = Clipboard;
+                client.TextInputHost = TextInputHost;
+                break;
+        }
         // On a D-pad a field the keyboard's arrows reach waits for OK before its keyboard comes up; a
         // press (a mouse on a TV, a finger) still asks at once.
-        if (!StartTextInputFor(element, start: !_arrowKeysMoveFocus || !_focusFromKeyboard))
-        {
-            _textInputOpenFor = null;
-            TextInputHost.StopTextInput();
-        }
+        _textInputOpenFor = !_arrowKeysMoveFocus || !_focusFromKeyboard ? element : null;
+        ResolveTextInput();
 
         // Focus moved to another field while the keyboard is up (Next, a tap on a field under it):
         // the new one is scrolled above it after the next layout.
@@ -2340,6 +2436,8 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         root.AccessibilityObserver = _a11yObserver;
         _previousA11yTree = null;
         _a11yFocusElement = null;   // of the old tree: the next one's build marks what it marks
+        // With nothing focused the new root has the keys, and its request.
+        ResolveTextInput();
     }
 
     internal Element? Root => _root;
@@ -2811,6 +2909,9 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         // this frame, before the accessibility phase reads the boxes and before anything is drawn.
         if (_layoutEngine.HasLayoutChanges)
             DeliverLayoutChanges(theme, ref styleWasDirty, ref layoutWasDirty, ref overlayChanges);
+
+        // The candidate window follows the element whose request armed text input, now laid out.
+        PushTextInputArea();
 
         // Accessibility: rebuild + diff when the tree changed and something is
         // actually listening. The Null bridge's IsActive is false, so this is a
@@ -5189,6 +5290,8 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         _overlays.Add(entry);
         _root?.MarkPaintDirty();
         A11yOverlaysChanged(entry, opened: true);
+        // A modal overlay takes the keys, and with them what text input is armed for.
+        if (entry.IsModal) ResolveTextInput();
         return new OverlayHandle { Id = entry.Id };
     }
 
@@ -5286,8 +5389,10 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         // The slots its elements took for nodes of their own (a menu's items) go with it: the
         // content was never added to a parent, so no unmount gives them back.
         AccessibleOwnerSlots.ReleaseTree(entry.Content);
-        if (_focusManager.FocusedElement is not { } focused || TopOf(focused) != entry.Content) return;
-        _focusManager.SetFocus(entry.FocusBefore is { } before && IsInWindow(before) ? before : null);
+        if (_focusManager.FocusedElement is { } focused && TopOf(focused) == entry.Content)
+            _focusManager.SetFocus(entry.FocusBefore is { } before && IsInWindow(before) ? before : null);
+        // A modal overlay gone gives the keys back, and with them what text input is armed for.
+        ResolveTextInput();
 
         static Element TopOf(Element element)
         {

@@ -39,6 +39,7 @@ public class ThirdPartyTextInputTests
         Assert.True(session.Window.TextInputHost.IsTextInputActive);
 
         session.Window.Click(other);
+        session.PumpFrame();   // a stop waits for the end of the pass
         Assert.False(session.Window.TextInputHost.IsTextInputActive);
     }
 }
