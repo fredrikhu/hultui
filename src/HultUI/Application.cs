@@ -1511,10 +1511,11 @@ public sealed class Application : IDisposable
     }
 
     /// <summary>
-    /// Forces every component host across all windows to rebuild, then
-    /// marks all windows for re-render. Use after changing global state
-    /// (e.g. a theme palette swap) that components read but don't subscribe
-    /// to reactively. Hot reload also uses this when code changes apply.
+    /// Forces every component host across all windows to rebuild, those in open
+    /// overlays (a dialog, a popover) too, then marks all windows for re-render.
+    /// Use after changing global state (e.g. a theme palette swap) that components
+    /// read but don't subscribe to reactively. Hot reload also uses this when code
+    /// changes apply.
     /// </summary>
     public void RebuildAll()
     {
@@ -1522,6 +1523,9 @@ public sealed class Application : IDisposable
         {
             if (window.Root is not null)
                 ForceRebuildTree(window.Root);
+            // Copied first: a component's build may open or close an overlay.
+            foreach (var overlay in window.OverlayContents.ToArray())
+                ForceRebuildTree(overlay);
             window.MarkStyleDirty();
         }
     }

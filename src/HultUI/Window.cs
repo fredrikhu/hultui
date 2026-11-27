@@ -431,7 +431,8 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     /// <summary>The element with keyboard focus, or null. Keyboard events route here.</summary>
     public Element? FocusedElement => _focusManager.FocusedElement;
 
-    /// <summary>Open overlay content roots (tooltips, context menus, dialogs), in z-order. For test harnesses.</summary>
+    /// <summary>Open overlay content roots (tooltips, context menus, dialogs), in z-order. For test harnesses and
+    /// <see cref="Application.RebuildAll"/>.</summary>
     internal IEnumerable<Element> OverlayContents
     {
         get
@@ -2462,9 +2463,12 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     /// </summary>
     public bool IsInTree(Element element) => IsAttachedToRoot(element);
 
+    /// <summary>The root's tree, and every open overlay's, which is outside it, resolves its style again.</summary>
     internal void MarkStyleDirty()
     {
         _root?.MarkStyleDirty();
+        foreach (var overlay in _overlays)
+            overlay.Content.MarkStyleDirty();
     }
 
     /// <summary>
