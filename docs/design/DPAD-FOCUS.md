@@ -73,6 +73,8 @@ start from:
    keyboard came up at once and took the D-pad. OK (Enter) on a focused field whose keyboard is not
    open opens it and is not the field's Enter (which would submit the form); while it is open,
    Enter (the keyboard's Done) is the field's as always. A pointer press still opens it at once.
+   An element that accepts text input (`Element.AcceptsTextInput`, a list's type-to-search) the
+   D-pad reaches arms nothing either, and OK stays its own Enter; a press arms it.
 5. **A modal overlay that opened without taking the focus** gets it, at its first stop, so the
    D-pad never acts on the page behind a dialog.
 

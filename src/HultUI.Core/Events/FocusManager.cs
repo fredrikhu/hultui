@@ -27,6 +27,13 @@ public sealed class FocusManager
     /// </summary>
     public Action<Element?>? FocusChanged { get; set; }
 
+    /// <summary>Called when what the element with the keys asks of the platform's text input may
+    /// have changed without a focus move (<see cref="Element.AcceptsTextInput"/>, a field's kind).
+    /// The Window subscribes and arms or disarms text input.</summary>
+    internal Action? TextInputChanged { get; set; }
+
+    internal void NotifyTextInputChanged() => TextInputChanged?.Invoke();
+
     /// <param name="element">The element to focus; null clears focus.</param>
     /// <param name="reason">Why, carried on the <see cref="FocusEvent"/> the element gets.</param>
     public void SetFocus(Element? element, FocusReason reason = FocusReason.Programmatic)
