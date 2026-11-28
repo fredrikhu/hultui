@@ -1,7 +1,7 @@
 # Video on a TV: the remote's media keys, 4K, HDR and the frame rate — design note
 
 **Status (2026-11-28): media keys, the player's bar, the frame rate, 4K and HDR10 built and checked
-on the Shield; the user's look at HDR10 on the television left (§4).** Plan 20 phase 5, the Android TV
+on the Shield, HDR10 by the user's eyes too (§4).** Plan 20 phase 5, the Android TV
 build, after D-pad focus (`DPAD-FOCUS.md`). From the user's Shield TV (2019 Pro, Android 11, Tegra
 X1+, a 4K HDR10 television).
 
@@ -154,8 +154,8 @@ metadata passed on. Nothing public; `HULTUI_VIDEO_HDR=0` turns it off.
     stalls Wi-Fi causes.
   - Back: tagged sRGB, the display SRGB at 59.94 Hz, the page whole. A second round trip the same.
   - The SDR episode: the display stays SRGB at 23.976 Hz; 23.98 fps, none late.
-- **Not checked:** what the television shows. A screenshot is SurfaceFlinger's SDR conversion of the
-  PQ buffer, so the film's highlights need the user's eyes.
+- **On the television** (the user, 2026-11-28): HDR10 "looks great and not washed out". A screenshot
+  cannot show it: it is SurfaceFlinger's SDR conversion of the PQ buffer.
 
 ## 5. The frame rate (built, 2026-11-28; no public API)
 
@@ -177,5 +177,5 @@ metadata passed on. Nothing public; `HULTUI_VIDEO_HDR=0` turns it off.
 
 ## 6. Order
 
-Media keys, the player's bar, the frame rate, 4K and HDR10: all built and checked on the Shield.
-Left: the user's look at the television in HDR10.
+Media keys, the player's bar, the frame rate, 4K and HDR10: all built and checked on the Shield, and
+HDR10 on the television by the user.
