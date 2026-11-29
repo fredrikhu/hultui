@@ -41,6 +41,9 @@ public sealed class VideoPlayer : Component
     private static readonly double[] Rates = [0.5, 0.75, 1, 1.25, 1.5, 2];
 
     private readonly Signal<bool> _controlsVisible = new(true);
+    // Back on a D-pad put the controls away: they stay away over a paused picture too, which shows
+    // them otherwise, until anything shows them again (Show).
+    private readonly Signal<bool> _dismissed = new(false);
     private readonly Signal<TimeSpan> _jumpStep = new(TimeSpan.FromSeconds(10));   // the buttons carry it in their names
     // The bar's level while it fades. A tween writes it and the bar on screen (SetBarOpacity);
     // Build reads it as a plain field, so a fade frame rebuilds nothing.
@@ -192,8 +195,14 @@ public sealed class VideoPlayer : Component
         set => _fullscreen.Value = value;
     }
 
-    /// <summary>Whether the transport bar is showing. Always true while paused.</summary>
-    public bool ControlsVisible => _controlsVisible.Value || !Player.IsPlaying;
+    /// <summary>Whether the transport bar is showing. True while paused, unless Back on a D-pad put
+    /// it away.</summary>
+    public bool ControlsVisible => Shown(_controlsVisible.Value, Player.IsPlaying, _dismissed.Value);
+
+    /// <summary>The controls are on screen: shown and not faded out, or over a paused picture that
+    /// Back has not cleared.</summary>
+    private static bool Shown(bool controlsVisible, bool playing, bool dismissed) =>
+        controlsVisible || (!playing && !dismissed);
 
     // ──── Lifecycle ────
 
@@ -256,6 +265,7 @@ public sealed class VideoPlayer : Component
     {
         _hideTimer.Cancel();
         _fade.Cancel();
+        _dismissed.Value = false;
         _controlsVisible.Value = true;
         float from = _barOpacity;
         if (from >= 1f) return;
@@ -305,14 +315,30 @@ public sealed class VideoPlayer : Component
     {
         _barOpacity = level;
         // Read outside any effect: the tween steps from the frame loop.
+        bool playing = Player.IsPlaying;
         if (_bar.Current is { } bar)
-            bar.Opacity = BarOpacity(_controlsVisible.Peek(), Player.IsPlaying);
+            bar.Opacity = BarOpacity(Shown(_controlsVisible.Peek(), playing, _dismissed.Peek()), playing);
     }
 
     /// <summary>The bar's opacity: gone while hidden, whole while paused (the fade runs only
     /// while playing), otherwise the fade's level.</summary>
-    private float BarOpacity(bool controlsVisible, bool playing) =>
-        controlsVisible || !playing ? (playing ? _barOpacity : 1f) : 0f;
+    private float BarOpacity(bool shown, bool playing) =>
+        shown ? (playing ? _barOpacity : 1f) : 0f;
+
+    /// <summary>
+    /// Back on a D-pad with the controls on screen (docs/design/TV-VIDEO.md §2b, the user's choice):
+    /// they go at once, the title strip an app shows with them too, and the picture has the focus, so
+    /// the next Back leaves the film. Over a paused picture as well, which shows them otherwise.
+    /// </summary>
+    private void Dismiss()
+    {
+        _hideTimer.Cancel();
+        _fade.Cancel();
+        _root.Current?.Focus();
+        _barOpacity = 0f;
+        _dismissed.Value = true;
+        _controlsVisible.Value = false;
+    }
 
     // ──── Build ────
 
@@ -391,7 +417,7 @@ public sealed class VideoPlayer : Component
         var theme = _theme.Value;
         var player = Player;
         bool playing = player.IsPlaying;
-        bool controls = _controlsVisible.Value || !playing;
+        bool controls = Shown(_controlsVisible.Value, playing, _dismissed.Value);
         float opacity = BarOpacity(controls, playing);
 
         // Read before building: WithRef points a ref at the element just created, whose
@@ -576,7 +602,7 @@ public sealed class VideoPlayer : Component
         var previous = ReactiveScope.SetSubscriber(null);
         try
         {
-            bool controls = _controlsVisible.Peek() || !Player.IsPlaying;
+            bool controls = Shown(_controlsVisible.Peek(), Player.IsPlaying, _dismissed.Peek());
             var shown = PreviewFor(_previewAt, controls);
             if (shown.HasValue != _card.Current is not null)
             {
@@ -814,12 +840,21 @@ public sealed class VideoPlayer : Component
     /// On a D-pad (docs/design/TV-VIDEO.md §2b, the user's choice): from the picture, Up or Down shows
     /// the bar and puts the focus on its play button, where they changed the volume and no button
     /// could be reached; in the bar, the arrows walk its controls (the window's rule; a slider keeps
-    /// Left and Right), and Back gives the focus back to the picture before it would leave the film.
+    /// Left and Right). Back with the controls on screen puts them away and gives the picture the
+    /// focus (<see cref="Dismiss"/>); only with them away does it go on to leave the film.
     /// True when the key was taken.
     /// </summary>
     private bool OnDPadKey(KeyDownEvent e)
     {
         if ((e.Modifiers & (KeyModifiers.Shift | KeyModifiers.Ctrl | KeyModifiers.Alt | KeyModifiers.Super)) != 0) return false;
+        // Back closes what is open before it leaves: the controls first, from the bar or the picture,
+        // playing or paused; with them away it goes on, and the app leaves the film (the user's choice).
+        if (e.Key == KeyCode.Back)
+        {
+            if (!ControlsVisible) return false;
+            Dismiss();
+            return true;
+        }
         if (ReferenceEquals(e.Target, _root.Current))
         {
             if (e.Key is not (KeyCode.Up or KeyCode.Down) || _playButton.Current is not { } play) return false;
@@ -833,12 +868,6 @@ public sealed class VideoPlayer : Component
         {
             Reveal();   // the bar stays while it is walked; the window moves the focus
             return false;
-        }
-        if (e.Key == KeyCode.Back && _root.Current is { } picture)
-        {
-            picture.Focus();
-            Reveal();
-            return true;
         }
         return false;
     }

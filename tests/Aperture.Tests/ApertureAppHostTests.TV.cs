@@ -326,7 +326,9 @@ public partial class ApertureAppHostTests
 
     /// <summary>Escape (a TV remote's Back) with the picture focused stops the film and stays on its page.
     /// The sheet stopped the film, and the same key went on to the root, which with nothing playing any
-    /// more took it as Back and left the film's page too (seen on a Shield; the desktop's Escape did it).</summary>
+    /// more took it as Back and left the film's page too (seen on a Shield; the desktop's Escape did it).
+    /// On a D-pad the first Back puts the player's controls away, which show as the film starts (the
+    /// user's choice), and the second leaves.</summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -345,6 +347,13 @@ public partial class ApertureAppHostTests
             session.PumpFrame();   // the backend's last queued frame, before the film stops
             session.Window.FindByAutomationId("video-player")!.Focus();
 
+            if (dpad)
+            {
+                session.Window.PressKey(KeyCode.Back);
+                session.PumpFrame();
+                Assert.Equal("m1", app.PlayingItem?.Id);
+                Assert.Equal("video-player", FocusedId(session));
+            }
             session.Window.PressKey(dpad ? KeyCode.Back : KeyCode.Escape);
             for (int i = 0; i < 3; i++) session.PumpFrame();
             Assert.Null(app.PlayingItem);
@@ -353,6 +362,41 @@ public partial class ApertureAppHostTests
             // was nearest the middle of the screen, on the Shield the Favourite button.
             Assert.Equal("detail-play", FocusedId(session));
         }, () => backend, width: 960, height: 540, dpad: dpad);
+    }
+
+    /// <summary>Back closes what is open before it leaves the film (the user's choice): the player's
+    /// controls, then a side panel (the chapters here), and only then the film.</summary>
+    [Fact]
+    public void OnADPad_Back_ClosesTheControls_ThenThePanel_ThenLeaves()
+    {
+        var library = Library();
+        var backend = new FakeMediaBackend { Duration = TimeSpan.FromMinutes(162) };
+        Host(library, (session, app) =>
+        {
+            PumpUntilShown(session, "Films");
+            app.Play(library.Item("m2")!, TimeSpan.Zero);
+            for (int i = 0; i < 4; i++) session.PumpFrame();
+            PlayQuietly(session, backend, 1);
+            session.PumpFrame();   // the backend's last queued frame, before the film stops
+            app.ToggleChapters();
+            session.PumpFrame();
+            Assert.True(app.ChaptersOpen);
+            session.Window.FindByAutomationId("video-player")!.Focus();
+
+            session.Window.PressKey(KeyCode.Back);   // the controls
+            session.PumpFrame();
+            Assert.True(app.ChaptersOpen);
+            Assert.Equal("m2", app.PlayingItem?.Id);
+
+            session.Window.PressKey(KeyCode.Back);   // the panel
+            session.PumpFrame();
+            Assert.False(app.ChaptersOpen);
+            Assert.Equal("m2", app.PlayingItem?.Id);
+
+            session.Window.PressKey(KeyCode.Back);   // the film
+            for (int i = 0; i < 3; i++) session.PumpFrame();
+            Assert.Null(app.PlayingItem);
+        }, () => backend, width: 960, height: 540, dpad: true);
     }
 
     [Fact]

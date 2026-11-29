@@ -278,6 +278,67 @@ public class VideoPlayerTests
         Assert.Equal(7, f.Backend.SelectedSubtitle);
     }
 
+    /// <summary>
+    /// On a D-pad Back closes the controls before it leaves (the user's choice): with them on screen,
+    /// from the bar or from the picture, playing or paused, it puts them away, gives the picture the
+    /// focus and goes no further; with them away it goes on to the app, which leaves the film. Paused,
+    /// they stay away until anything shows them again.
+    /// </summary>
+    [Fact]
+    public void OnADPad_BackPutsTheControlsAway_ThenGoesOn()
+    {
+        using var session = HeadlessSession.Create(960, 540);
+        session.Window.Window.ArrowKeysMoveFocus = true;
+        var backend = new FakeMediaBackend();
+        using var player = new MediaPlayer(backend);
+        var video = new VideoPlayer(player);
+        var reached = new List<KeyCode>();
+        var host = Box.New().Children(video.Mount().Width(960f).Height(540f));
+        host.OnKeyDown(e => reached.Add(e.Key));
+        session.Application.SetRoot(host);
+        player.Open(Clip);
+        session.PumpFrames(2);
+        var w = session.Window;
+        string? Focused() => w.Window.FocusedElement?.AutomationId;
+        w.FindByAutomationId("video-player")!.Focus();
+        player.Play();
+        session.PumpFrame();
+
+        // Playing, the focus in the bar.
+        w.PressKey(KeyCode.Down);
+        session.PumpFrame();
+        Assert.Equal("video-play", Focused());
+        Assert.True(video.ControlsVisible);
+        w.PressKey(KeyCode.Back);
+        session.PumpFrame();
+        Assert.False(video.ControlsVisible);
+        Assert.Equal("video-player", Focused());
+        Assert.True(player.IsPlaying);
+        Assert.Empty(reached);
+
+        // With them away, Back goes on: the app's to leave the film with.
+        w.PressKey(KeyCode.Back);
+        Assert.Contains(KeyCode.Back, reached);
+
+        // Paused, which shows them: Back puts them away there too, and they stay away.
+        reached.Clear();
+        player.Pause();
+        session.PumpFrame();
+        Assert.True(video.ControlsVisible);
+        w.PressKey(KeyCode.Back);
+        session.PumpFrames(2);
+        Assert.False(video.ControlsVisible);
+        Assert.Empty(reached);
+        w.PressKey(KeyCode.Back);
+        Assert.Contains(KeyCode.Back, reached);
+
+        // Anything that shows them shows them again: Up from the picture.
+        w.PressKey(KeyCode.Up);
+        session.PumpFrame();
+        Assert.True(video.ControlsVisible);
+        Assert.Equal("video-play", Focused());
+    }
+
     /// <summary>The open menu's items, by name. Walked, not found: a query drops a node whose element
     /// it cannot resolve, as a menu item's.</summary>
     private static List<string> MenuItems(HeadlessWindow w) =>
