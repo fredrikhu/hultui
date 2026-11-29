@@ -923,7 +923,9 @@ public sealed class VideoPlayer : Component
             .Cursor(CursorType.Pointer)
             .AccessibleName(name).AutomationId(automationId).Tooltip(name)
             .ContextMenu(menu)
-            .Children(Text.New(label).TextColor(theme.MutedForeground));
+            // The icons' colour: in the muted one the speed and subtitle buttons read as disabled
+            // beside the white icons, the more so on a TV in HDR10, where white is 203 nits (the user).
+            .Children(Text.New(label).TextColor(theme.Foreground));
         // A left click opens the same menu a right click does. The window is the
         // overlay host; a host that is not one (a test double) just has no menu.
         Wire(button, theme, null);
