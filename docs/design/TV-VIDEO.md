@@ -43,6 +43,11 @@ ring (with Tab on the desktop as well). On a D-pad the bar is two rows at any wi
 the buttons: in one row the scrubber sat between them and took Left and Right, so the remote could not
 get past it to the volume, the speed or the subtitles.
 
+OK on the speed, subtitle or audio button opens its menu as the Menu key does: under the button, its
+first item highlighted, Up and Down to move, OK to pick, Back to close. Only a click had opened them,
+so on the Shield OK did nothing (the user, 2026-11-29); Enter after Tab on the desktop did nothing
+either. While a menu is open the bar stays under it instead of fading and taking the focus away.
+
 ## 3. 4K: a surface the size of the panel (built, 2026-11-28; the user's choice: always on a TV)
 
 On a TV (a D-pad and no touch screen), `HultUIActivity.DrawAtPanelSize`; nothing public. A spike

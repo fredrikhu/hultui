@@ -219,6 +219,82 @@ public class VideoPlayerTests
         Assert.NotEqual("video-seek", w.Window.FocusedElement?.AutomationId);
     }
 
+    /// <summary>
+    /// The speed and subtitle buttons open their menus from the keyboard, as the Menu key does: a TV
+    /// remote's OK on them did nothing (a Shield, Bleach), and neither did Enter after Tab on the
+    /// desktop; only a click opened them. The menu takes the D-pad, OK picks, and the bar stays under
+    /// an open menu rather than fading and taking the focus to the picture.
+    /// </summary>
+    [Fact]
+    public void OnADPad_OkOnTheSpeedAndSubtitleButtons_OpensTheirMenus()
+    {
+        using var f = new Fixture(open: false, dpad: true, width: 960);
+        f.Backend.SubtitleTracks.Add(new MediaTrack(7, "English", "en"));
+        f.Backend.SubtitleTracks.Add(new MediaTrack(8, "Svenska", "sv"));
+        f.Player.Open(Clip);
+        f.Session.PumpFrames(2);
+        f.FocusPlayer();
+        f.Player.Play();
+        f.Session.PumpFrame();
+        var w = f.Session.Window;
+        string? Focused() => w.Window.FocusedElement?.AutomationId;
+        void WalkTo(string id)
+        {
+            for (int i = 0; i < 8 && Focused() != id; i++)
+            {
+                w.PressKey(KeyCode.Right);
+                f.Session.PumpFrame();
+            }
+            Assert.Equal(id, Focused());
+        }
+
+        w.PressKey(KeyCode.Down);
+        f.Session.PumpFrame();
+        WalkTo("video-rate");
+        w.PressKey(KeyCode.Enter);
+        f.Session.PumpFrame();
+        Assert.Contains("1.5×", MenuItems(w));
+
+        // The menu stays, and so does the bar under it, past the time the bar would fade.
+        f.Elapse(f.VideoPlayer.AutoHideDelay.TotalSeconds + f.VideoPlayer.FadeDuration.TotalSeconds + 0.5);
+        Assert.Contains("1.5×", MenuItems(w));
+        Assert.Equal("video-rate", Focused());
+
+        // Down from the first item, which is highlighted, to the one after it; OK picks it.
+        string second = MenuItems(w)[1];
+        w.PressKey(KeyCode.Down);
+        w.PressKey(KeyCode.Enter);
+        f.Session.PumpFrame();
+        Assert.Empty(MenuItems(w));
+        Assert.Equal(second, RateLabelOf(f.Player.Rate));
+
+        WalkTo("video-subtitles");
+        w.PressKey(KeyCode.Enter);
+        f.Session.PumpFrame();
+        Assert.Equal(["Off", "English", "Svenska"], MenuItems(w));
+        w.PressKey(KeyCode.Down);   // Off, English
+        w.PressKey(KeyCode.Enter);
+        f.Session.PumpFrame();
+        Assert.Equal(7, f.Backend.SelectedSubtitle);
+    }
+
+    /// <summary>The open menu's items, by name. Walked, not found: a query drops a node whose element
+    /// it cannot resolve, as a menu item's.</summary>
+    private static List<string> MenuItems(HeadlessWindow w) =>
+        Walk(w.AccessibilityTree)
+            .Where(n => n.Role == AccessibilityRole.MenuItem)
+            .Select(n => n.Name ?? "").ToList();
+
+    private static IEnumerable<AccessibilityNode> Walk(AccessibilityNode node)
+    {
+        yield return node;
+        foreach (var child in node.Children)
+            foreach (var n in Walk(child)) yield return n;
+    }
+
+    private static string RateLabelOf(double rate) =>
+        rate.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + "×";
+
     /// <summary>A film over the window hands the window its frame rate, for a TV's display to match
     /// (docs/design/TV-VIDEO.md §5), and takes it back when it goes; a small video hands none.</summary>
     [Fact]
