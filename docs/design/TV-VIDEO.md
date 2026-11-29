@@ -60,8 +60,10 @@ measured it first, the numbers below.
   - A page's first frame (images arriving): up to 120 ms at 4K.
   - Bleach (1080p, scaled by mpv into a 4K target): 23.98 fps delivered, every frame 41.7 ms after the
     last (SurfaceFlinger's present times, none dropped), 8.7 ms a frame, app CPU 37 %.
-  - *2001* (4K HDR10 HEVC, decoded by `OMX.Nvidia.h265.decode`): about 10 ms a frame. It stalls only
-    to buffer: the stream outruns the Shield's 86 Mbps Wi-Fi at any surface size.
+  - *2001* (4K HEVC, Dolby Vision with an HDR10 base layer, decoded by `OMX.Nvidia.h265.decode`):
+    about 10 ms a frame. It stalls to buffer, at any surface size. Not for want of bandwidth on paper:
+    Jellyfin lists it at about 20 Mbps, and the Shield's Wi-Fi links at 86 Mbps. The cause is not
+    known yet.
   - Memory on Home: EGL 16 MB at 1080p, 37 MB at 4K; app PSS 419 MB and 488 MB.
 - **What Android hands over in view pixels.** SDL passes on the view's own coordinates for the mouse,
   normalises a finger by the surface's size, and HultUI.Platform.Android reads the insets and the
