@@ -92,7 +92,7 @@ public class RequestServerTests
       "episodeRunTime": [60], "voteAverage": 8.4, "status": "Ended",
       "genres": [{ "id": 18, "name": "Drama" }, { "id": 10765, "name": "Sci-Fi & Fantasy" }],
       "externalIds": { "tvdbId": 121361, "imdbId": "tt0944947" },
-      "credits": { "cast": [ { "id": 22970, "name": "Piet Danvers", "character": "Tyrion Lannister", "profilePath": "/pd.jpg" } ], "crew": [] },
+      "credits": { "cast": [ { "id": 22970, "name": "Piet Danvers", "character": "Torvald Ashcourt", "profilePath": "/pd.jpg" } ], "crew": [] },
       "seasons": [
         { "id": 3627, "seasonNumber": 0, "name": "Specials", "episodeCount": 14, "airDate": "2010-12-05" },
         { "id": 3624, "seasonNumber": 1, "name": "Season 1", "episodeCount": 10, "airDate": "2011-04-17" },

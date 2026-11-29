@@ -169,9 +169,9 @@ public class LiveRequestServerTests
         var drama = await server.DiscoverGenreAsync(DiscoverKind.Movie, genres.Value.First(g => g.Name == "Drama").Id, ct: Ct);
         Assert.NotEmpty(drama.Value.Items);
 
-        var keanu = await server.GetPersonAsync(6384, Ct);
-        Assert.True(keanu.Ok, keanu.Failure?.Message);
-        Assert.Contains(keanu.Value.Credits, c => c.TmdbId == 603);
+        var actor = await server.GetPersonAsync(6384, Ct);
+        Assert.True(actor.Ok, actor.Failure?.Message);
+        Assert.Contains(actor.Value.Credits, c => c.TmdbId == 603);
 
         var watchlist = await server.GetWatchlistAsync(ct: Ct);
         Assert.True(watchlist.Ok, watchlist.Failure?.Message);
