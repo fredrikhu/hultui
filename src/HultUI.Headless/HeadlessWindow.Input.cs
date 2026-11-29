@@ -190,10 +190,12 @@ public sealed partial class HeadlessWindow
     /// (<see cref="KeyDownEvent.ModifierKeys"/>).</param>
     /// <param name="text">The text the keystroke types (<see cref="KeyDownEvent.Text"/>). When it
     /// is not empty it is also sent after the key, as text input, the way SDL does; null leaves
-    /// it unknown and sends no text.</param>
+    /// it unknown and sends no text. With <see cref="RequireArmedTextInput"/> and text input not
+    /// armed, the key reads "" and no text follows it, as on a real window.</param>
     public void KeyDown(KeyCode key, KeyModifiers modifiers = KeyModifiers.None, bool repeat = false, ushort scanCode = 0,
         int layoutKey = 0, ModifierKeys modifierKeys = ModifierKeys.None, string? text = null)
     {
+        if (!TextArrives && text is not null) text = "";
         _platform.RaiseInput(new InputEvent.KeyInput(key, modifiers, IsDown: true, IsRepeat: repeat, ScanCode: scanCode,
             LayoutKey: layoutKey, ModifierKeys: modifierKeys, Text: text));
         if (!string.IsNullOrEmpty(text)) _platform.RaiseInput(new InputEvent.TextInputInput(text));
@@ -221,8 +223,37 @@ public sealed partial class HeadlessWindow
     /// </summary>
     public void TypeText(string text)
     {
+        if (!TextArrives) return;
         foreach (var ch in text)
             _platform.RaiseInput(new InputEvent.TextInputInput(ch.ToString()));
+    }
+
+    /// <summary>
+    /// True: typed text and composition arrive only while the window's text input is armed, as on
+    /// a real window, and a key typed while it is not reads <see cref="KeyDownEvent.Text"/> == "".
+    /// False (the default): text always arrives, as before.
+    /// </summary>
+    public bool RequireArmedTextInput { get; set; }
+
+    private bool TextArrives => !RequireArmedTextInput || TextInputHost.IsTextInputActive;
+
+    /// <summary>
+    /// The input method shows <paramref name="preedit"/>, its composition so far, as one
+    /// <see cref="TextEditingEvent"/>; "" ends it (a commit or a cancel), as SDL reports both. The
+    /// segment is the part being converted.
+    /// </summary>
+    public void Compose(string preedit, int segmentStart = 0, int segmentLength = 0)
+    {
+        if (!TextArrives) return;
+        _platform.RaiseInput(new InputEvent.TextEditingInput(preedit, segmentStart, segmentLength));
+    }
+
+    /// <summary>The input method commits <paramref name="text"/>: one <see cref="TextInputEvent"/>
+    /// with the whole string, with no key, as an input method's commit arrives.</summary>
+    public void CommitText(string text)
+    {
+        if (!TextArrives) return;
+        _platform.RaiseInput(new InputEvent.TextInputInput(text));
     }
 
     /// <summary>

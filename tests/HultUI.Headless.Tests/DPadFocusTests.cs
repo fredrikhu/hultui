@@ -249,6 +249,7 @@ public class DPadFocusTests
         Assert.Equal(1, enters);
 
         session.Window.PressKey(KeyCode.Down);
+        session.PumpFrame();   // a stop waits for the end of the pass
         Assert.False(session.Window.TextInputHost.IsTextInputActive);
     }
 

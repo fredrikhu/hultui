@@ -53,6 +53,25 @@ public sealed class KeyDownEvent : ElementEvent
     /// </summary>
     public bool TargetTakesText { get; init; }
 
+    /// <summary>
+    /// True while the input method is composing (a preedit is showing): the key belongs to the
+    /// composition, as a web page's KeyboardEvent.isComposing says. Enter commits a candidate and
+    /// Escape cancels one; a handler that acts on them checks this first.
+    /// </summary>
+    public bool IsComposing { get; init; }
+
+    /// <summary>
+    /// Drops the text this key typed: the <see cref="TextInputEvent"/> that follows the key is not
+    /// dispatched when it is <see cref="Text"/>, as the text of a key a Window.PreviewKeyDown
+    /// handler stops is not. For a key a handler uses that also types, such as Space marking a row
+    /// in a list that takes text. When Text does not say what the key typed (null: an input method
+    /// has the key, or the WinForms host; empty: the character is late), nothing is dropped.
+    /// </summary>
+    public void SuppressText() => TextSuppressed = true;
+
+    /// <summary>Whether a handler called <see cref="SuppressText"/>.</summary>
+    internal bool TextSuppressed { get; private set; }
+
     /// <summary>The digit key pressed, 0 to 9: the number row's, or the keypad's while NumLock is
     /// on. Null for any other key.</summary>
     public int? Digit => Key switch
@@ -86,6 +105,7 @@ public sealed class KeyDownEvent : ElementEvent
         ModifierKeys = ModifierKeys,
         Text = Text,
         TargetTakesText = TargetTakesText,
+        IsComposing = IsComposing,
     };
 }
 

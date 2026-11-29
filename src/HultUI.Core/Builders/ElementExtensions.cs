@@ -327,10 +327,22 @@ public static class ElementExtensions
     public static T OnPointerLeave<T>(this T el, Action<PointerLeaveEvent> handler) where T : Element { el.On(handler); return el; }
     public static T OnScroll<T>(this T el, Action<ScrollEvent> handler) where T : Element { el.On(handler); return el; }
     public static T OnKeyDown<T>(this T el, Action<KeyDownEvent> handler) where T : Element { el.On(handler); return el; }
+    /// <summary>Typed text, bubbling from the focused element; it arrives only while text input is
+    /// armed (<see cref="Element.AcceptsTextInput"/>).</summary>
+    public static T OnTextInput<T>(this T el, Action<TextInputEvent> handler) where T : Element { el.On(handler); return el; }
+    /// <summary>The input method's composition so far, bubbling from the focused element; "" when it ends.</summary>
+    public static T OnTextEditing<T>(this T el, Action<TextEditingEvent> handler) where T : Element { el.On(handler); return el; }
     /// <summary>Runs <paramref name="handler"/> after a frame's layout when this element's box changed,
     /// and after its first layout; what it changes is laid out in the same frame. See
     /// <see cref="LayoutChangedEvent"/>.</summary>
     public static T OnLayoutChanged<T>(this T el, Action<LayoutChangedEvent> handler) where T : Element { el.On(handler); return el; }
+
+    // ──── Text input ────
+    /// <summary>Asks for the platform's text input while the keys go to this element or anything
+    /// inside it; see <see cref="Element.AcceptsTextInput"/>. Null asks for nothing.</summary>
+    public static T AcceptsTextInput<T>(this T el, TextInputKind? kind = TextInputKind.Text) where T : Element { el.AcceptsTextInput = kind; return el; }
+    /// <summary>Where the input method's candidate window goes; see <see cref="Element.TextInputArea"/>.</summary>
+    public static T TextInputArea<T>(this T el, Rect? area) where T : Element { el.TextInputArea = area; return el; }
 
     // ──── Visual ────
     public static T Opacity<T>(this T el, float opacity) where T : Element { el.Opacity = opacity; return el; }

@@ -29,6 +29,9 @@ public sealed class HeadlessTextInputHost : ITextInputHost
     /// <summary>How many times text input was started, switches between kinds included.</summary>
     public int StartCount { get; private set; }
 
+    /// <summary>How many times text input was stopped.</summary>
+    public int StopCount { get; private set; }
+
     public void StartTextInput() => StartTextInput(TextInputKind.Text, multiline: false);
 
     public void StartTextInput(TextInputKind kind) => StartTextInput(kind, multiline: false);
@@ -46,9 +49,6 @@ public sealed class HeadlessTextInputHost : ITextInputHost
         IsTextInputActive = false;
         StopCount++;
     }
-
-    /// <summary>How many times text input was stopped.</summary>
-    internal int StopCount { get; private set; }
 
     public void SetInputArea(Rect caretRect, int cursorOffset) => LastInputArea = caretRect;
 

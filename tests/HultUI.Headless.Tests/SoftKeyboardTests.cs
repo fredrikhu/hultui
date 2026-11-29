@@ -66,10 +66,12 @@ public sealed class SoftKeyboardTests
         session.Window.Click(field);
         Assert.True(host.IsTextInputActive);
         session.Window.Click(area);
+        session.PumpFrame();   // a stop waits for the end of the pass
         Assert.False(host.IsTextInputActive, "the read-only area");
         Assert.Same(area, session.Window.Window.FocusedElement);
         session.Window.Click(field);
         session.Window.Click(editor);
+        session.PumpFrame();
         Assert.False(host.IsTextInputActive, "the read-only editor");
     }
 
