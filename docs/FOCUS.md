@@ -32,6 +32,7 @@ pane.On<BlurEvent>(_ => ...);
 | `Window.FocusedElement` | the current holder, or `null` |
 | `Window.MoveFocus(forward, wrap = true)`, `Window.FocusEdge(first)` | programmatic traversal |
 | `Window.ClearFocus()` | the only blur — there is no `Element.Blur()` |
+| `AcceptsTextInput` | asks for typed text and the input method while the keys go to this element or inside it (default `null`: none); see "Text input follows the keys" |
 
 Equal `TabIndex` values keep document order (pre-order over `Children`). Traversal
 does not look at visibility, opacity or `IsHitTestVisible`: an element that is
@@ -85,7 +86,9 @@ Down drive its list that way. Two things say what the field did with one:
   (an editable text field, area or rich text editor, a number field, a terminal; not a
   read-only viewer). A key there that types a character (no Ctrl, Alt or Super) matches no
   `KeyChord`, so a one-letter window shortcut does not fire while the user types; Ctrl, Alt
-  and Super chords, function keys, Escape and Enter still do.
+  and Super chords, function keys, Escape and Enter still do. An element armed only by
+  `AcceptsTextInput`, such as a list with type-to-search, does not take typed text: its keys
+  match chords as before.
 - `Handled` is set on the keys a text field or area acted on: its caret's moves,
   Backspace, Delete, Enter in an area, Ctrl+A, the clipboard and undo. They bubble on; a
   handler that would act on the same key checks `e.Handled` and leaves it. A button sets it
@@ -318,15 +321,75 @@ else does, as History does, or handle the keys yourself, as Vesper and Aperture 
 
 ---
 
-## Text input follows focus
+## Text input follows the keys
 
-When focus lands on a `TextInputElement` or `TextAreaElement` the window arms the
-platform's text input (the IME, and on SDL the text-input events at all) and hands the
-element the clipboard. Any other element gets key downs only: **a custom element that
-types will see keys but no characters**. The opt-in, `Element.WantsTextInput`, is
-internal to the framework today — `NumericUpDownElement` is the one non-text-box that
-sets it — so a typing element written outside `HultUI.Core` should host a
-`TextInputElement` rather than draw its own caret.
+The window arms the platform's text input (the IME, dead keys, and on SDL the text-input
+events at all) for the element the keys go to: the focused element, or a modal overlay's
+content while the focus is behind it, or the root with nothing focused. Without it an
+element gets key downs only, and **a key that types sends no characters**. What is armed is,
+in order:
+
+1. what a framework typing element asks for itself: a `TextInputElement` its `InputKind` (a
+   masked one a password), a `TextAreaElement` and the rich text editor several lines of text,
+   a `NumericUpDownElement`, the terminal and a web view that takes keys theirs. A request set
+   on one of these is ignored, so a password field is never armed as text;
+2. else the element's own `AcceptsTextInput`;
+3. else the nearest ancestor's `AcceptsTextInput`.
+
+No request means none. A control's own type opts in by overriding the `protected internal`
+`WantsTextInput` (it asks for text); any element, a sealed list included, by
+`AcceptsTextInput`. Such a control's own request outranks its `AcceptsTextInput`, so one that
+needs a password asks with `AcceptsTextInput(TextInputKind.Password)` alone. The window hands a
+text box the clipboard as it takes the focus.
+
+```csharp
+var list = VirtualListElement<FileRow>.New().Items(rows).RenderWith(Row).FlexGrow(1);
+list.IsFocusable = true;
+
+var panel = Flex.Column().Children(list, statusLine)
+    .AcceptsTextInput()             // the focused list inside gets text, dead keys and the IME
+    .OnTextInput(e =>
+    {
+        search.Append(e.Text);      // "é", "ß", "你好": what the layout or the input method typed
+        JumpToFirstMatch(search.Text);
+        e.StopPropagation = true;
+    })
+    .OnTextEditing(e => statusLine.Content = $"Search: {search.Text}{e.Text}");
+// With no TextInputArea, the candidate window opens under the panel, beside its status line.
+```
+
+A request covers everything inside it: a focused button inside the panel also arms text
+input, and its typed text bubbles to the panel. A container that wants text from one child
+only checks `e.Target`, or the request goes on that child. While a request (not a framework
+typing element) has armed the input, the input method's candidate window goes to its
+`TextInputArea`, a rectangle in its content box, or the whole content box; the window pushes it
+as it arms and after each layout. The typing elements place it at their caret.
+
+A read-only text area or editor takes no typing, so it arms nothing, whatever its ancestors
+ask: it is a framework typing element, and its own answer (none) wins. On a D-pad
+(`ArrowKeysMoveFocus`) an element the arrows reach arms nothing until OK opens it (a field)
+or a press does; docs/design/DPAD-FOCUS.md §3.
+
+The window owns arming. It runs the rule as the focus moves, as a request or a field's kind
+changes, as a modal overlay opens or closes, and as `SetRoot` replaces the tree. A different
+request starts input at once; no request stops it at the end of the pass, so focus that leaves
+and comes back within one pass (a `ClearFocus()` then `Focus()`) makes no call, and the input
+method does not restart. Code that calls `Window.TextInputHost.StartTextInput` or
+`StopTextInput` itself is overruled at the next run.
+
+Two things keep a key from doing two jobs on an element that takes text:
+
+- `KeyDownEvent.IsComposing` (and `Window.IsComposing`) is true while the input method shows a
+  composition: its Enter commits a candidate and its Escape cancels one, so a list's handler
+  that opens a file on Enter checks it first. It ends with the commit or cancel, a stop of text
+  input, the keys leaving a text box or typing control, or the window becoming active again.
+  Keys are still dispatched while it is true, as a browser's are. An open context menu takes no
+  type-ahead or mnemonic from such a key.
+- `KeyDownEvent.SuppressText()` drops the text the key typed, for a key a handler uses that also
+  types (Space marking a row). The text input right behind the key is dropped when it is the
+  key's `Text`, as for a key `Window.PreviewKeyDown` stops; when `Text` is null or empty (an input
+  method has the key, the WinForms host, a late character) nothing is dropped. `Handled` and
+  `StopPropagation` drop no text.
 
 ---
 

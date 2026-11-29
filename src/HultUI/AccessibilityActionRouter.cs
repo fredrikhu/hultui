@@ -110,7 +110,7 @@ internal sealed class AccessibilityActionRouter : IAccessibilityActionHost, IAcc
         {
             EventDispatcher.DispatchDirect(ClickOn(element), element);
             // A field with the focus whose keyboard was put away (Android's Back) gets it back, as
-            // a finger's press on it does (Window.StartTextInputFor).
+            // a finger's press on it does (Window.ResolveTextInput).
             if (element.TakesTypedText) _window.TextInputAgain(element);
         }
     });

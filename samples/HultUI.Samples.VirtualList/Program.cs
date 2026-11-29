@@ -7,20 +7,24 @@ using HultUI.Core.Primitives;
 using HultUI.Core.Styling;
 
 // --marks: a keyboard cursor apart from the selection, and marks the app keeps (a file manager's
-// shape). --count N: how many items (100,000 by default).
+// shape), with type-to-search: what is typed on the list, dead keys and an input method's text
+// included, moves the cursor to the first label that holds it. --count N: how many items
+// (100,000 by default).
 bool marksMode = args.Contains("--marks");
 int countAt = Array.IndexOf(args, "--count");
 int count = countAt >= 0 && countAt + 1 < args.Length && int.TryParse(args[countAt + 1], out int n) && n > 0 ? n : 100_000;
 
-// Generate the dataset
-var items = Enumerable.Range(0, count)
-    .Select(i => new ItemData(i, $"Item #{i:N0}", GenerateColor(i)))
+// Generate the dataset; with --marks, after labels to search for with dead keys and input methods
+string[] typed = marksMode ? ["café", "naïve", "Ångström", "über", "façade", "smörgåsbord", "日本語", "中文", "你好", "한국어", "Ελληνικά", "Русский"] : [];
+var items = typed.Concat(Enumerable.Range(0, count).Select(i => $"Item #{i:N0}"))
+    .Select((label, i) => new ItemData(i, label, GenerateColor(i)))
     .ToList();
 
 var statusText = Text.New($"{items.Count:N0} items — scroll to explore");
 var selectedText = Text.New("No selection");
 var marks = new bool[items.Count];
 int marked = 0;
+string search = "";
 
 var virtualList = VirtualListElement<ItemData>.New()
     .ItemHeight(48)
@@ -42,6 +46,9 @@ if (marksMode)
     virtualList.IsFocusable = true;
     virtualList.CurrentIndex(0).RenderWithState((item, state) => MakeStateRow(item, state, marks[item.Index]));
     virtualList.On<KeyDownEvent>(OnListKey);
+    virtualList.AcceptsTextInput()
+        .OnTextInput(e => Search(search + e.Text))
+        .OnTextEditing(e => statusText.Content = $"Find: {search}{e.Text}");
     ShowCursor();
 }
 
@@ -170,10 +177,12 @@ Element MakeStateRow(ItemData item, ListItemState state, bool isMarked)
 }
 
 // Up/Down/PageUp/PageDown/Home/End move the cursor; Space marks the current item, Insert marks it
-// and moves down. Chorded keys are someone else's.
+// and moves down; Enter activates it; Escape ends a search. Chorded keys are someone else's.
 void OnListKey(KeyDownEvent e)
 {
     if ((e.Modifiers & (KeyModifiers.Ctrl | KeyModifiers.Alt | KeyModifiers.Super)) != 0) return;
+    // An input method's Enter commits a candidate and its Escape cancels one: not the list's.
+    if (e.IsComposing) return;
     int current = virtualList.CurrentIndex, last = items.Count - 1;
     int page = Math.Max(1, (int)(virtualList.Layout.AbsoluteContentBox.Height / 48f) - 1);
     int next;
@@ -185,10 +194,24 @@ void OnListKey(KeyDownEvent e)
         case KeyCode.PageUp: next = current - page; break;
         case KeyCode.Home: next = 0; break;
         case KeyCode.End: next = last; break;
-        case KeyCode.Space: ToggleMark(current); next = current; break;
+        case KeyCode.Space:
+            ToggleMark(current);
+            e.SuppressText();   // Space marks; it does not search for " "
+            next = current;
+            break;
         case KeyCode.Insert: ToggleMark(current); next = current + 1; break;
+        case KeyCode.Escape when search.Length > 0:
+            search = "";
+            ShowCursor();
+            e.StopPropagation = true;
+            return;
+        case KeyCode.Enter:
+            virtualList.OnItemActivate?.Invoke(items[current]);
+            e.StopPropagation = true;
+            return;
         default: return;
     }
+    search = "";
     next = Math.Clamp(next, 0, last);
     virtualList.CurrentIndex = next;
     virtualList.ScrollIndexIntoView(next);
@@ -202,6 +225,19 @@ void ToggleMark(int index)
     marks[index] = !marks[index];
     marked += marks[index] ? 1 : -1;
     virtualList.InvalidateRows();
+}
+
+// The cursor to the first label that holds the search, in any case.
+void Search(string text)
+{
+    search = text;
+    int found = items.FindIndex(item => item.Label.Contains(text, StringComparison.OrdinalIgnoreCase));
+    if (found >= 0)
+    {
+        virtualList.CurrentIndex = found;
+        virtualList.ScrollIndexIntoView(found);
+    }
+    statusText.Content = $"Find: {search}";
 }
 
 void ShowCursor() => statusText.Content = $"Item #{virtualList.CurrentIndex:N0} · {marked:N0} marked";

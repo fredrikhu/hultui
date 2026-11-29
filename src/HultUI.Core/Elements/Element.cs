@@ -802,6 +802,56 @@ public abstract class Element
     /// </summary>
     public int TabIndex { get; set; }
 
+    /// <summary>
+    /// Asks for the platform's text input (typed characters, dead keys, the input method) while
+    /// the keys go to this element or to anything inside it. Null (the default) asks for nothing
+    /// and leaves the question to the parent. The window arms text input for the element that
+    /// receives the keys: what a framework typing element asks for itself first (a TextInput, a
+    /// TextArea, a number field, the rich text editor, the terminal, a web view that takes keys;
+    /// a request set on one of those is ignored, so a password field is never armed as text),
+    /// then its own request, then the nearest ancestor's request. Typed text arrives as
+    /// <see cref="TextInputEvent"/> and composition as <see cref="TextEditingEvent"/>, dispatched
+    /// to the focused element and bubbling to this one. An element armed only by this does not
+    /// take typed text (<see cref="KeyDownEvent.TargetTakesText"/>): its keys match chords as before.
+    /// </summary>
+    public Platform.TextInputKind? AcceptsTextInput
+    {
+        get => _textInput?.Kind;
+        set
+        {
+            if (_textInput?.Kind == value) return;
+            (_textInput ??= new()).Kind = value;
+            FocusManager?.NotifyTextInputChanged();
+        }
+    }
+
+    /// <summary>
+    /// Where the input method's candidate window goes while this element's
+    /// <see cref="AcceptsTextInput"/> armed text input: a rectangle in this element's content box,
+    /// in layout units. Null means the whole content box. The framework's own typing elements
+    /// place it at their caret and ignore this.
+    /// </summary>
+    public Rect? TextInputArea
+    {
+        get => _textInput?.Area;
+        set
+        {
+            if (_textInput?.Area == value) return;
+            (_textInput ??= new()).Area = value;
+            FocusManager?.NotifyTextInputChanged();
+        }
+    }
+
+    // AcceptsTextInput and TextInputArea, made by the first set: few elements ask, and every element
+    // carries the reference.
+    private TextInputRequest? _textInput;
+
+    private sealed class TextInputRequest
+    {
+        public Platform.TextInputKind? Kind;
+        public Rect? Area;
+    }
+
     internal FocusManager? FocusManager { get; set; }
 
     /// <summary>
@@ -1898,6 +1948,8 @@ public abstract class Element
         else _inherited?.CopyFrom(InheritedStyle.Default);
         IsFocusable = source.IsFocusable;
         TabIndex = source.TabIndex;
+        AcceptsTextInput = source.AcceptsTextInput;
+        TextInputArea = source.TextInputArea;
         // Like focusability: an element built out of the pointer's reach once (a field shown off
         // until its checkbox is ticked) kept that for good, every later build asking for it back.
         IsHitTestVisible = source.IsHitTestVisible;

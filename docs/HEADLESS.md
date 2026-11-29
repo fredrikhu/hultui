@@ -168,7 +168,21 @@ press (and then the element it pressed, even if the wobble crossed onto a child 
 double tap is two taps within 300 ms and 32 DIP, hover ends at the release, and no tooltip
 opens. Time the double tap with `PumpFrame(TimeSpan)` between the taps, as for a double click.
 
-Events enter through the same single funnel as real SDL input, so hit-testing, capture, hover enter/leave, focus-on-click, drag thresholds, and click synthesis all exercise production code paths. `window.Clipboard` and `window.TextInputHost` are in-memory recorders — Ctrl+C lands in `Clipboard.Text`, and `TextInputHost.IsTextInputActive` asserts the IME was armed on focus.
+Events enter through the same single funnel as real SDL input, so hit-testing, capture, hover enter/leave, focus-on-click, drag thresholds, and click synthesis all exercise production code paths. `window.Clipboard` and `window.TextInputHost` are in-memory recorders — Ctrl+C lands in `Clipboard.Text`, and `TextInputHost.IsTextInputActive` asserts the IME was armed on focus. `TextInputHost.StartCount` and `StopCount` count the starts and stops, for a test that the input method is not restarted, and `CompositionClearCount` the compositions cancelled.
+
+By default text always arrives, armed or not, which a real window does not do: SDL sends no
+text while text input is off, and a key typed then reads `Text == ""`. A test of what is armed
+sets `window.RequireArmedTextInput = true`; then
+`TypeText`, a key's text, `Compose` and `CommitText` arrive only while text input is armed, as
+on a real window. The input method has two calls of its own:
+
+```csharp
+window.RequireArmedTextInput = true;
+window.Compose("ni");                     // the preedit so far: one TextEditingEvent
+window.Compose("nihao", 0, 5);            // with the segment being converted
+window.Compose("");                       // the composition ends (a commit or a cancel)
+window.CommitText("你好");                 // the commit: one TextInputEvent, no key
+```
 
 ## Queries
 

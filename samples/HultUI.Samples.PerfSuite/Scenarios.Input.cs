@@ -67,6 +67,28 @@ static partial class Scenarios
                 };
             });
 
+        yield return new Scenario("input/type to search a 10,000-row list",
+            "Type a letter on a focused list that accepts text input (AcceptsTextInput): the key and its text reach the list, which selects the first row that starts with it",
+            ctx =>
+            {
+                var labels = Enumerable.Range(0, 10_000).Select(i => $"{(char)('a' + i % 26)} row {i}").ToList();
+                var list = VirtualListElement<string>.New().ItemHeight(20)
+                    .RenderWith(t => Text.New(t).FontSize(12f))
+                    .Items(labels)
+                    .FlexGrow(1)
+                    .AcceptsTextInput();
+                list.IsFocusable = true;
+                list.OnTextInput(e => list.SelectedIndex = labels.FindIndex(l => l.StartsWith(e.Text, StringComparison.Ordinal)));
+                ctx.Mount(Flex.Column().FlexGrow(1).Children(list));
+                ctx.Window.Click(list);
+                ctx.Pump();
+                return new Op
+                {
+                    Run = step => ctx.Window.PressKey((KeyCode)((int)KeyCode.A + step % 26), text: ((char)('a' + step % 26)).ToString()),
+                    Check = step => list.SelectedIndex == step % 26 ? null : $"row {list.SelectedIndex} selected after typing '{(char)('a' + step % 26)}'",
+                };
+            });
+
         yield return new Scenario("input/type beside a 150-line diff, rows made in Build",
             "Type into a summary field beside a 150-line diff in a list, one component rebuilt per keystroke, whose Build flattens the diff anew (a record and word-diff spans per line) and whose one-argument template makes every row on screen again",
             ctx => TypeBesideDiffOp(ctx, kept: false));

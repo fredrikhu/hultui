@@ -171,8 +171,8 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing
             MarkPaintDirty();
             // A reveal toggle must reach a reader now, not on the next layout-driven rebuild.
             NotifyAccessibilityPropertyChanged(AccessibilityProperties.IsPassword);
-            // And the platform's input method, if the field has the keyboard.
-            if (_focused) TextInputHost?.StartTextInput(RequestedInputKind, multiline: false);
+            // And the platform's input method, if the field has the keyboard (the window arms it).
+            if (_focused) FocusManager?.NotifyTextInputChanged();
         }
     }
     private bool _masked;
@@ -190,7 +190,7 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing
         {
             if (_inputKind == value) return;
             _inputKind = value;
-            if (_focused) TextInputHost?.StartTextInput(RequestedInputKind, multiline: false);
+            if (_focused) FocusManager?.NotifyTextInputChanged();
         }
     }
     private TextInputKind _inputKind;

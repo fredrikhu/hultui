@@ -305,7 +305,7 @@ Four faults, each fixed, tested (each test failing without its fix) and checked 
   changed nothing. Only a field of another kind and back brought it. The window now notes the
   keyboard's inset falling to 0 under a focused field, and its next start stops input first;
   a press on the focused field, or a reader's click on it, asks again
-  (`Window.StartTextInputFor`). `SDL3Window.StartTextInput` also reads SDL's own state, for
+  (`Window.ResolveTextInput`). `SDL3Window.StartTextInput` also reads SDL's own state, for
   Android 15 and earlier, where SDL is told and stops input itself. The emulator (Android 15)
   shows only the second.
 - **A long press past the text's end selected the last word**, so nothing could be pasted after
@@ -326,4 +326,4 @@ inset and by SDL's stop).
 
 **Found the same day in the Fluent sample:** a read-only text area or editor brought the keyboard up
 as it took the focus (the Markdown box). It takes no typing, so it asks for no input now and puts away
-a keyboard another field had up; it still copies (`Window.StartTextInputFor`).
+a keyboard another field had up; it still copies (`Window.ResolveTextInput`).
