@@ -37,8 +37,14 @@ the chapters without one.
 OK on the picture plays and pauses (as a click), Left and Right seek. On a D-pad Up or Down from the
 picture shows the bar and puts the focus on its play button (where they changed the volume, and no
 button could be reached); in the bar the arrows walk its controls by the window's rule (a slider keeps
-Left and Right), and Back gives the focus back to the picture before it would leave the film. The bar
-fading with the focus in it gives the focus back to the picture too. The bar's buttons show the focus
+Left and Right). The bar fading with the focus in it gives the focus back to the picture too.
+
+Back closes what is open before it leaves (the user's choice, 2026-11-29): with the controls on screen
+(the bar, and the title strip Aperture shows with them), from the bar or the picture, playing or
+paused, Back puts them away and gives the picture the focus; a paused picture, which shows them
+otherwise, stays bare until a key shows them again. With them away Back goes on, and Aperture closes
+a side panel (chapters, queue, report) if one is open, else leaves the film for its page. Before,
+Back on the picture left the film with the bar showing. The bar's buttons show the focus
 ring (with Tab on the desktop as well). On a D-pad the bar is two rows at any width, the scrubber over
 the buttons: in one row the scrubber sat between them and took Left and Right, so the remote could not
 get past it to the volume, the speed or the subtitles.

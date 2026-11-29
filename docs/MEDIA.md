@@ -213,7 +213,7 @@ menu, full-screen button) that appears on pointer movement and fades out.
 | `JumpStep` | 10 s | J / L and the two buttons; signal-backed |
 | `FocusPicture()` | | hands the keyboard to the picture so the transport keys work without clicking it first. Takes effect on a later build when called before the player is mounted — a component's first build runs in its constructor, where there is no focus manager to ask |
 | `FullscreenRequested`, `IsFullscreen` | | the component knows no window: it raises the event and you set the flag once you have done whatever full screen means for the app. `Window.SetFullscreen` / `ToggleFullscreen` is the borderless kind — the window covers its display with no chrome and the display mode is left alone. An app that draws its own title bar must stop drawing it while `Window.IsFullscreen`; maximizing instead leaves the task bar over the picture |
-| `ControlsVisible` | | true whenever paused |
+| `ControlsVisible` | | true whenever paused, unless Back on a D-pad put them away |
 | `PreviewFrame`, `PreviewWidth` | null, 176 | the still over the scrubber, asked for the hovered position (see Scrubber previews above) |
 | `RefreshPreview()` | | asks `PreviewFrame` again for the hovered position: call it when a still the provider had no answer for arrives, so a pointer resting on the scrubber sees it. Nothing while nothing is hovered; UI thread |
 | `ChapterMarks` | empty | where chapters start; cuts the scrubber into pieces |
@@ -222,7 +222,8 @@ Keys: Space, K, Enter on the picture or the media play/pause key play/pause (med
 each do theirs), Left/Right and J/L seek, fast-forward and rewind as J/L, Up/Down volume, M mute, F
 full screen, Home/End, 0–9 jump to that tenth. Media stop, next and previous are the app's to bind.
 On a D-pad (`Window.ArrowKeysMoveFocus`) Up/Down from the picture go into the bar instead, the arrows
-walk its buttons, and Back comes back to the picture (`docs/design/TV-VIDEO.md` §2b). Enter or Space
+walk its buttons, and Back with the controls on screen puts them away (paused too) and gives the
+picture the focus; only with them away does Back go on to the app (`docs/design/TV-VIDEO.md` §2b). Enter or Space
 on the speed, subtitle or audio button opens its menu, as the Menu key does; the bar stays while a
 menu is open. Theme through `VideoPlayerTheme`
 (`Scrim`, `Foreground`, `Accent`, `BarHeight`, …): `Theme.Dark.With(new VideoPlayerTheme
