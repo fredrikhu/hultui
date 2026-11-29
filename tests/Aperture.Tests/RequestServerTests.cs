@@ -24,17 +24,17 @@ public class RequestServerTests
     {
       "page": 1, "totalPages": 3, "totalResults": 47,
       "results": [
-        { "id": 603, "mediaType": "movie", "title": "The Matrix", "originalTitle": "The Matrix",
+        { "id": 603, "mediaType": "movie", "title": "The Lattice", "originalTitle": "The Lattice",
           "releaseDate": "1999-03-30", "overview": "A hacker learns the truth.", "posterPath": "/f89U3ADr1oiB1s9GkdPOEpXUk5H.jpg",
           "backdropPath": "/l4QHerTSbMI7qgvasqxP36pqjN6.jpg", "voteAverage": 8.2, "voteCount": 25000, "adult": false, "video": false,
           "mediaInfo": { "id": 12, "tmdbId": 603, "mediaType": "movie", "status": 5, "status4k": 1,
                          "jellyfinMediaId": "1e2c7967a01c4918b1c0d5e6f7a8b9c0", "seasons": [], "downloadStatus": [],
                          "createdAt": "2026-01-02T10:00:00.000Z", "watchlists": null, "blocklist": {} } },
-        { "id": 1399, "mediaType": "tv", "name": "Game of Thrones", "originalName": "Game of Thrones",
+        { "id": 1399, "mediaType": "tv", "name": "Crown of Ash", "originalName": "Crown of Ash",
           "firstAirDate": "2011-04-17", "posterPath": "/1XS1oqL89opfnbLl8WnZY1O1uJx.jpg", "voteAverage": 8.4, "voteCount": 22000,
           "originCountry": ["US"] },
-        { "id": 6384, "mediaType": "person", "name": "Keanu Reeves", "profilePath": "/abc.jpg", "knownFor": [] },
-        { "id": 2344, "mediaType": "collection", "title": "The Matrix Collection", "posterPath": "/c.jpg" }
+        { "id": 6384, "mediaType": "person", "name": "Kai Rennick", "profilePath": "/abc.jpg", "knownFor": [] },
+        { "id": 2344, "mediaType": "collection", "title": "The Lattice Collection", "posterPath": "/c.jpg" }
       ]
     }
     """;
@@ -50,7 +50,7 @@ public class RequestServerTests
 
         var film = page.Items[0];
         Assert.Equal(DiscoverKind.Movie, film.Kind);
-        Assert.Equal("The Matrix", film.Title);
+        Assert.Equal("The Lattice", film.Title);
         Assert.Equal(1999, film.Year);
         Assert.Equal(Availability.Available, film.Availability);
         Assert.Equal("1e2c7967a01c4918b1c0d5e6f7a8b9c0", film.JellyfinItemId);
@@ -59,7 +59,7 @@ public class RequestServerTests
 
         var series = page.Items[1];
         Assert.Equal(DiscoverKind.Tv, series.Kind);
-        Assert.Equal("Game of Thrones", series.Title);
+        Assert.Equal("Crown of Ash", series.Title);
         Assert.Equal(2011, series.Year);
         // No mediaInfo at all is how the server says "never heard of it".
         Assert.Equal(Availability.Unknown, series.Availability);
@@ -87,12 +87,12 @@ public class RequestServerTests
 
     private const string TvDetail = """
     {
-      "id": 1399, "name": "Game of Thrones", "firstAirDate": "2011-04-17", "tagline": "Winter is coming.",
+      "id": 1399, "name": "Crown of Ash", "firstAirDate": "2011-04-17", "tagline": "Winter is coming.",
       "overview": "Seven noble families fight.", "posterPath": "/p.jpg", "backdropPath": "/b.jpg",
       "episodeRunTime": [60], "voteAverage": 8.4, "status": "Ended",
       "genres": [{ "id": 18, "name": "Drama" }, { "id": 10765, "name": "Sci-Fi & Fantasy" }],
       "externalIds": { "tvdbId": 121361, "imdbId": "tt0944947" },
-      "credits": { "cast": [ { "id": 22970, "name": "Peter Dinklage", "character": "Tyrion Lannister", "profilePath": "/pd.jpg" } ], "crew": [] },
+      "credits": { "cast": [ { "id": 22970, "name": "Piet Danvers", "character": "Tyrion Lannister", "profilePath": "/pd.jpg" } ], "crew": [] },
       "seasons": [
         { "id": 3627, "seasonNumber": 0, "name": "Specials", "episodeCount": 14, "airDate": "2010-12-05" },
         { "id": 3624, "seasonNumber": 1, "name": "Season 1", "episodeCount": 10, "airDate": "2011-04-17" },
@@ -136,7 +136,7 @@ public class RequestServerTests
         Assert.Equal("anna", request.RequestedBy);
         Assert.Equal([2], request.Seasons);
 
-        Assert.Equal("Peter Dinklage", Assert.Single(detail.Cast).Name);
+        Assert.Equal("Piet Danvers", Assert.Single(detail.Cast).Name);
     }
 
     private const string RequestPage = """
@@ -215,13 +215,13 @@ public class RequestServerTests
         // bytes, and the downloader's time left as a .NET TimeSpan string.
         const string json = """
         {
-          "id": 1399, "name": "Game of Thrones",
+          "id": 1399, "name": "Crown of Ash",
           "mediaInfo": { "id": 40, "tmdbId": 1399, "status": 3,
             "downloadStatus": [
-              { "title": "GoT.S02E03.mkv", "size": 1000, "sizeLeft": 250, "status": "downloading",
+              { "title": "CoA.S02E03.mkv", "size": 1000, "sizeLeft": 250, "status": "downloading",
                 "timeLeft": "00:12:30", "estimatedCompletionTime": "2026-09-30T18:00:00.000Z",
                 "episode": { "seasonNumber": 2, "episodeNumber": 3 } },
-              { "title": "GoT.S02E04.mkv", "size": 1000, "sizeLeft": 750, "status": "downloading",
+              { "title": "CoA.S02E04.mkv", "size": 1000, "sizeLeft": 750, "status": "downloading",
                 "timeLeft": "1.02:03:04" }
             ],
             "downloadStatus4k": [] }
@@ -304,7 +304,7 @@ public class RequestServerTests
             var dto = new Jellyfin.Sdk.Generated.Models.BaseItemDto
             {
                 Id = Guid.NewGuid(),
-                Name = "Game of Thrones",
+                Name = "Crown of Ash",
                 Type = Jellyfin.Sdk.Generated.Models.BaseItemDto_Type.Series,
                 ProviderIds = new Jellyfin.Sdk.Generated.Models.BaseItemDto_ProviderIds
                 {
@@ -369,7 +369,7 @@ public class RequestServerTests
     {
         var router = new Router().On("DELETE", "/api/v1/watchlist/", _ => new HttpResponseMessage(HttpStatusCode.NoContent));
         using var server = await SessionServer(router, Server with { Version = version });
-        var item = new DiscoverItem { TmdbId = 1399, Kind = DiscoverKind.Tv, Title = "Game of Thrones" };
+        var item = new DiscoverItem { TmdbId = 1399, Kind = DiscoverKind.Tv, Title = "Crown of Ash" };
 
         Assert.True((await server.SetWatchlistAsync(item, on: false)).Ok);
         Assert.Equal(query, router.Last("/api/v1/watchlist/1399").Query);
@@ -381,9 +381,9 @@ public class RequestServerTests
         var router = new Router()
             .On("GET", "/api/v1/discover/watchlist", _ => Json("""
                 { "page": 1, "totalPages": 1, "totalResults": 1,
-                  "results": [ { "id": 5, "tmdbId": 603, "mediaType": "movie", "title": "The Matrix", "ratingKey": null } ] }
+                  "results": [ { "id": 5, "tmdbId": 603, "mediaType": "movie", "title": "The Lattice", "ratingKey": null } ] }
                 """))
-            .On("GET", "/api/v1/movie/603", _ => Json("""{ "id": 603, "title": "The Matrix", "posterPath": "/m.jpg", "releaseDate": "1999-03-30" }"""))
+            .On("GET", "/api/v1/movie/603", _ => Json("""{ "id": 603, "title": "The Lattice", "posterPath": "/m.jpg", "releaseDate": "1999-03-30" }"""))
             .On("POST", "/api/v1/watchlist", req =>
             {
                 var body = JsonDocument.Parse(req.Body!).RootElement;
@@ -508,7 +508,7 @@ public class RequestServerTests
                     { "id": 32, "tmdbId": 1399, "mediaType": "tv", "status": 4, "jellyfinMediaId": "cab263c4245b7160752c552541fca230" },
                     { "id": 31, "tmdbId": 999999, "mediaType": "movie", "status": 5 } ] }
                 """))
-            .On("GET", "/api/v1/movie/603", _ => Json("""{ "id": 603, "title": "The Matrix", "posterPath": "/m.jpg", "releaseDate": "1999-03-30" }"""))
+            .On("GET", "/api/v1/movie/603", _ => Json("""{ "id": 603, "title": "The Lattice", "posterPath": "/m.jpg", "releaseDate": "1999-03-30" }"""))
             .On("GET", "/api/v1/tv/1399", _ => Json(TvDetail));
         // movie/999999 is not routed: a title that will not load.
         using var server = await SessionServer(router);
@@ -519,7 +519,7 @@ public class RequestServerTests
         Assert.Contains("sort=mediaAdded", query);
         Assert.Contains("skip=20", query);
 
-        Assert.Equal(["The Matrix", "Game of Thrones"], page.Items.Select(i => i.Title));   // the unloadable one left out
+        Assert.Equal(["The Lattice", "Crown of Ash"], page.Items.Select(i => i.Title));   // the unloadable one left out
         Assert.Equal(Availability.Available, page.Items[0].Availability);
         Assert.Equal("abcdef0123456789abcdef0123456789", page.Items[0].JellyfinItemId);
         Assert.Equal(Availability.PartiallyAvailable, page.Items[1].Availability);   // the record's state, not the detail's
@@ -533,23 +533,23 @@ public class RequestServerTests
             .On("GET", "/api/v1/discover/movies/studio/2", _ => Json("""
                 { "page": 2, "totalPages": 30, "totalResults": 600,
                   "studio": { "id": 2, "name": "Walt Disney Pictures", "logoPath": "/wdrCwmRnLFJhEoH8GSfymY85KHT.png" },
-                  "results": [ { "id": 12, "mediaType": "movie", "title": "Finding Nemo", "releaseDate": "2003-05-30" } ] }
+                  "results": [ { "id": 12, "mediaType": "movie", "title": "Seeking Moray", "releaseDate": "2003-05-30" } ] }
                 """))
             .On("GET", "/api/v1/discover/tv/network/213", _ => Json("""
                 { "page": 1, "totalPages": 1, "totalResults": 1,
                   "network": { "id": 213, "name": "Netflix", "logoPath": "/wwemzKWzjKYJFfCeiB57q3r4Bcm.png" },
-                  "results": [ { "id": 66732, "mediaType": "tv", "name": "Stranger Things", "firstAirDate": "2016-07-15" } ] }
+                  "results": [ { "id": 66732, "mediaType": "tv", "name": "Oddlands", "firstAirDate": "2016-07-15" } ] }
                 """));
         using var server = await SessionServer(router);
 
         var disney = (await server.DiscoverCompanyAsync(DiscoverKind.Movie, 2, page: 2)).Value;
         Assert.Contains("page=2", router.Last("/api/v1/discover/movies/studio/2").Query);
-        Assert.Equal("Finding Nemo", Assert.Single(disney.Items).Title);
+        Assert.Equal("Seeking Moray", Assert.Single(disney.Items).Title);
         Assert.True(disney.HasMore);
 
         var netflix = (await server.DiscoverCompanyAsync(DiscoverKind.Tv, 213)).Value;
         var series = Assert.Single(netflix.Items);
-        Assert.Equal(("Stranger Things", DiscoverKind.Tv), (series.Title, series.Kind));
+        Assert.Equal(("Oddlands", DiscoverKind.Tv), (series.Title, series.Kind));
     }
 
     [Fact]
@@ -595,7 +595,7 @@ public class RequestServerTests
         var router = new Router()
             .On("GET", "/api/v1/issue", _ => Json(IssuePageJson))
             .On("GET", "/api/v1/tv/1399", _ => Json(TvDetail))
-            .On("GET", "/api/v1/movie/603", _ => Json("""{ "id": 603, "title": "The Matrix", "posterPath": "/m.jpg", "releaseDate": "1999-03-30" }"""));
+            .On("GET", "/api/v1/movie/603", _ => Json("""{ "id": 603, "title": "The Lattice", "posterPath": "/m.jpg", "releaseDate": "1999-03-30" }"""));
         using var server = await SessionServer(router);
 
         var page = (await server.GetIssuesAsync(IssueFilter.Open, skip: 20, take: 20)).Value;
@@ -610,7 +610,7 @@ public class RequestServerTests
         Assert.Equal(IssueType.Subtitles, subtitles.Type);
         Assert.Equal(IssueStatus.Open, subtitles.Status);
         Assert.Equal(DiscoverKind.Tv, subtitles.Kind);
-        Assert.Equal("Game of Thrones", subtitles.Title);
+        Assert.Equal("Crown of Ash", subtitles.Title);
         Assert.Equal("S2 · E4", subtitles.Where);
         Assert.Equal("anna", subtitles.ReportedBy);
         Assert.Equal("abcdef0123456789abcdef0123456789", subtitles.JellyfinItemId);
@@ -620,7 +620,7 @@ public class RequestServerTests
 
         var film = page.Items[1];
         Assert.Equal(IssueStatus.Resolved, film.Status);
-        Assert.Equal("The Matrix", film.Title);
+        Assert.Equal("The Lattice", film.Title);
         Assert.Equal("", film.Where);   // season 0 means "not about one episode"
         Assert.Null(film.Season);
     }
@@ -655,7 +655,7 @@ public class RequestServerTests
         var router = new Router()
             .On("POST", "/api/v1/issue/9/resolved", _ => Json("""{ "id": 9, "issueType": 1, "status": 2 }"""))
             .On("GET", "/api/v1/issue/9", _ => Json("""{ "id": 9, "issueType": 1, "status": 2, "media": { "id": 41, "tmdbId": 603, "mediaType": "movie" } }"""))
-            .On("GET", "/api/v1/movie/603", _ => Json("""{ "id": 603, "title": "The Matrix" }"""))
+            .On("GET", "/api/v1/movie/603", _ => Json("""{ "id": 603, "title": "The Lattice" }"""))
             // "Not yours to change" — which the server says with a 401.
             .On("POST", "/api/v1/issue/10/open",
                 _ => Json("""{ "message": "You do not have permission to modify this issue." }""", HttpStatusCode.Unauthorized));
@@ -927,15 +927,15 @@ public class RequestServerTests
     {
         var router = new Router()
             .On("GET", "/api/v1/request", _ => Json(RequestPage))
-            .On("GET", "/api/v1/movie/27205", _ => Json("""{ "id": 27205, "title": "Inception", "releaseDate": "2010-07-15", "posterPath": "/i.jpg" }"""))
-            .On("GET", "/api/v1/tv/1396", _ => Json("""{ "id": 1396, "name": "Breaking Bad", "firstAirDate": "2008-01-20" }"""));
+            .On("GET", "/api/v1/movie/27205", _ => Json("""{ "id": 27205, "title": "Dreamwell", "releaseDate": "2010-07-15", "posterPath": "/i.jpg" }"""))
+            .On("GET", "/api/v1/tv/1396", _ => Json("""{ "id": 1396, "name": "Cooking Crooked", "firstAirDate": "2008-01-20" }"""));
         using var server = await SessionServer(router);
 
         var page = await server.GetRequestsAsync(RequestFilter.Pending, mine: true, skip: 0, take: 2);
         Assert.True(page.Ok, page.Failure?.Message);
         Assert.Equal(5, page.Value.Total);
         Assert.True(page.Value.HasMore);
-        Assert.Equal(["Inception", "Breaking Bad"], page.Value.Items.Select(r => r.Title));
+        Assert.Equal(["Dreamwell", "Cooking Crooked"], page.Value.Items.Select(r => r.Title));
         Assert.Equal("/i.jpg", page.Value.Items[0].PosterPath);
 
         var query = router.Last("/api/v1/request").Query;
@@ -949,8 +949,8 @@ public class RequestServerTests
     {
         var router = new Router().On("GET", "/api/v1/search", _ => Json("""{ "page": 1, "totalPages": 0, "totalResults": 0, "results": [] }"""));
         using var server = await SessionServer(router);
-        await server.SearchAsync("Ocean's Eleven!");
-        Assert.Contains("query=Ocean%27s%20Eleven%21", router.Last("/api/v1/search").Query);
+        await server.SearchAsync("Harbour's Twelve!");
+        Assert.Contains("query=Harbour%27s%20Twelve%21", router.Last("/api/v1/search").Query);
     }
 
     [Fact]

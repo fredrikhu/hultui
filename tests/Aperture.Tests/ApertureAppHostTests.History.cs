@@ -43,7 +43,7 @@ public partial class ApertureAppHostTests
     {
         PumpUntilShown(session, "Films");
         session.Window.FindByAutomationId("rail-films")!.Click();
-        PumpUntilShown(session, "Stalker");
+        PumpUntilShown(session, "Stonereach");
     }
 
     /// <summary>Films by key 2, with the keyboard taken to the rail's Films button before the grid's
@@ -73,7 +73,7 @@ public partial class ApertureAppHostTests
         {
             OpenFilms(session);
             session.Window.FindByAutomationId("card-m1")!.Click();
-            PumpUntilShown(session, "Stalker is a fixture.");
+            PumpUntilShown(session, "Stonereach is a fixture.");
 
             Press(session, KeyCode.Left, KeyModifiers.Alt);
             Assert.Equal(ApertureView.Library, app.Current.View);
@@ -91,7 +91,7 @@ public partial class ApertureAppHostTests
 
             // Back, then somewhere new: what was ahead is gone, as in a browser.
             Press(session, KeyCode.Left, KeyModifiers.Alt);
-            PumpUntilShown(session, "Solaris");
+            PumpUntilShown(session, "Soldrift");
             session.Window.FindByAutomationId("card-m2")!.Click();
             for (int i = 0; i < 4; i++) session.PumpFrame();
             Assert.Equal("m2", app.Current.Id);
@@ -108,7 +108,7 @@ public partial class ApertureAppHostTests
         {
             OpenFilms(session);
             session.Window.FindByAutomationId("card-m1")!.Click();
-            PumpUntilShown(session, "Stalker is a fixture.");
+            PumpUntilShown(session, "Stonereach is a fixture.");
 
             SideButton(session, MouseButton.Back);
             Assert.Equal(ApertureView.Library, app.Current.View);
@@ -444,8 +444,8 @@ public partial class ApertureAppHostTests
                 PumpUntilShown(session, "Films");
                 if (from != "Home")
                 {
-                    app.Navigate(new Route(ApertureView.Detail, "m1", "Stalker"));
-                    PumpUntilShown(session, "Stalker is a fixture.");
+                    app.Navigate(new Route(ApertureView.Detail, "m1", "Stonereach"));
+                    PumpUntilShown(session, "Stonereach is a fixture.");
                 }
                 int before = reader?.Raised.Count ?? 0;
                 if (how == "the rail") session.Window.FindByAutomationId("rail-films")!.Click();
@@ -500,22 +500,22 @@ public partial class ApertureAppHostTests
     }
 
     /// <summary>Play's name says the film, so a reader hears what Enter on a card opened ("Play
-    /// Stalker", not "Play"); Resume's the same. The labels on screen stay the verbs alone.</summary>
+    /// Stonereach", not "Play"); Resume's the same. The labels on screen stay the verbs alone.</summary>
     [Fact]
     public void PlayAndResume_NameTheFilm_ForAScreenReader()
     {
         Host(Library(), (session, app) =>
         {
-            app.Navigate(new Route(ApertureView.Detail, "m1", "Stalker"));
-            PumpUntilShown(session, "Stalker is a fixture.");
+            app.Navigate(new Route(ApertureView.Detail, "m1", "Stonereach"));
+            PumpUntilShown(session, "Stonereach is a fixture.");
             var play = session.Window.FindByAutomationId("detail-play")!.Element;
-            Assert.Equal("Play Stalker", play.AccessibleName);
+            Assert.Equal("Play Stonereach", play.AccessibleName);
             Assert.Contains(AllOf(play).OfType<TextElement>(), t => t.Content == "Play");
 
-            app.Navigate(new Route(ApertureView.Detail, "m2", "Solaris"));
-            PumpUntilShown(session, "Solaris");
+            app.Navigate(new Route(ApertureView.Detail, "m2", "Soldrift"));
+            PumpUntilShown(session, "Soldrift");
             var resume = session.Window.FindByAutomationId("detail-play")!.Element;
-            Assert.Equal("Resume Solaris, 58 minutes in", resume.AccessibleName);
+            Assert.Equal("Resume Soldrift, 58 minutes in", resume.AccessibleName);
             Assert.Contains(AllOf(resume).OfType<TextElement>(), t => t.Content == "Resume 58 m in");
         });
     }
@@ -602,7 +602,7 @@ public partial class ApertureAppHostTests
             Press(session, KeyCode.Space);
             for (int i = 0; i < 6; i++) session.PumpFrame();
 
-            Assert.False(Shows(session, "The Mirror"), "the watched film survived the filter");
+            Assert.False(Shows(session, "The Glasswright"), "the watched film survived the filter");
             Assert.Null(app.PlayingItem);
         });
     }
@@ -641,7 +641,7 @@ public partial class ApertureAppHostTests
     {
         Host(Library(), (session, app) =>
         {
-            app.Navigate(new Route(ApertureView.Detail, "s1", "Bleach"));
+            app.Navigate(new Route(ApertureView.Detail, "s1", "Brackwell"));
             PumpUntilShown(session, "Season 1");
             TabUntil(session, e => e?.AutomationId == "card-se1");
             Press(session, KeyCode.Enter);

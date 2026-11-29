@@ -60,7 +60,7 @@ public partial class ApertureAppHostTests
         {
             PumpUntilShown(session, "Films");
             session.Window.FindByAutomationId("rail-films")!.Click();
-            PumpUntilShown(session, "Stalker");
+            PumpUntilShown(session, "Stonereach");
             // The last card in reading order: Back to the first would prove nothing.
             var cards = Walk(session.Window.AccessibilityTree)
                 .Where(n => n.AutomationId?.StartsWith("card-", StringComparison.Ordinal) == true).ToList();
@@ -92,7 +92,7 @@ public partial class ApertureAppHostTests
         {
             PumpUntilShown(session, "Films");
             session.Window.FindByAutomationId("rail-films")!.Click();
-            PumpUntilShown(session, "Stalker");
+            PumpUntilShown(session, "Stonereach");
             var chip = session.Window.FindByAutomationId("filter-unwatched")!.Element;
             Assert.False(session.Window.FindByAutomationId("filter-unwatched")!.Node.IsToggled);
 
@@ -113,8 +113,8 @@ public partial class ApertureAppHostTests
         Host(Library(), (session, app) =>
         {
             PumpUntilShown(session, "Films");
-            app.Navigate(new Route(ApertureView.Detail, "m1", "Stalker"));
-            PumpUntilShown(session, "Stalker is a fixture.");
+            app.Navigate(new Route(ApertureView.Detail, "m1", "Stonereach"));
+            PumpUntilShown(session, "Stonereach is a fixture.");
             session.Window.FindByAutomationId("detail-play")!.Click();
             for (int i = 0; i < 6; i++) session.PumpFrame();
             var back = session.Window.FindByAutomationId("player-back");

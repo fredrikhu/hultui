@@ -15,7 +15,7 @@ namespace HdrInterop;
 /// <para>Run it with no arguments for the interop test alone, or with a path to a video
 /// file to also have mpv decode a frame into the shared image:</para>
 /// <code>
-/// dotnet run --project spikes/HdrInterop -- "D:\films\Stalker.mkv"
+/// dotnet run --project spikes/HdrInterop -- "D:\films\Stonereach.mkv"
 /// </code>
 /// </summary>
 internal static class Program

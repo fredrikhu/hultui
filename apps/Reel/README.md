@@ -6,7 +6,7 @@ overlay [Aperture](../Aperture/README.md) uses, so what lives here is only what 
 needs and a library does not.
 
 ```bash
-dotnet run --project apps/Reel -- "D:\films\Stalker.mkv"
+dotnet run --project apps/Reel -- "D:\films\Stonereach.mkv"
 ```
 
 Reel plays through **libmpv**. Without one it starts anyway and says where it looks (see

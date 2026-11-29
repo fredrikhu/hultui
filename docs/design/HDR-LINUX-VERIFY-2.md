@@ -283,7 +283,7 @@ is a second driver rather than the Mesa data point the brief hoped for.
 
 ### 0. Synchronisation validation: clean on both paths and both display servers, with controls that fired
 
-**Real runs.** VideoPlayer, 2001 at 20:00, `HULTUI_RENDERER=vulkan`, 90 s each with 21 KWin-driven
+**Real runs.** VideoPlayer, the HDR film at 20:00, `HULTUI_RENDERER=vulkan`, 90 s each with 21 KWin-driven
 resizes and moves between DP-2 and DP-3 (24–31 swapchain rebuilds a run). Every run showed
 `VO: [libmpv] 3840x1746 cuda[p010]` (zero-copy NVDEC) and the ordering it claimed in the trace.
 

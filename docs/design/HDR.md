@@ -442,7 +442,7 @@ A check that reports the same thing whether the code works or not reads as evide
 **Build the positive control first.**
 
 - **A frame with nothing in it looks exactly like a pipeline that lost the picture.** Both report a
-  maximum of 0.0 or 1.0. Three wrong conclusions came from capturing 2001 during its black
+  maximum of 0.0 or 1.0. Three wrong conclusions came from capturing the HDR film during its black
   overture, twice after the lesson was written down. Take several spaced samples and prove the
   content was there.
 - **A maximum cannot see dithering**, and **an 8-bit test clip cannot show 8-bit quantisation**. It

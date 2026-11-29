@@ -148,17 +148,17 @@ public class SeasonWatchTests
     // ── One look against a library ──────────────────────────────────────
 
     /// <summary>
-    /// Three series: Severance caught up on two seasons with a third added two days ago; Stalker Hill
+    /// Three series: Overtime caught up on two seasons with a third added two days ago; Stonereach Hill
     /// with season 2 unwatched for two months; Done Show watched through.
     /// </summary>
     private static FakeMediaLibrary Shows()
     {
         var fake = new FakeMediaLibrary().AddLibrary("shows", "Series", LibraryKind.TvShows);
-        fake.AddItem(new MediaItem { Id = "sev", Name = "Severance", Kind = MediaKind.Series, TmdbId = 95396, TvdbId = 371980 }, "shows");
+        fake.AddItem(new MediaItem { Id = "sev", Name = "Overtime", Kind = MediaKind.Series, TmdbId = 95396, TvdbId = 371980 }, "shows");
         fake.AddSeason("sev", 1, 9, watched: 9, added: fake.Made.AddDays(-700));
         fake.AddSeason("sev", 2, 10, watched: 10, added: fake.Made.AddDays(-300));
         fake.AddSeason("sev", 3, 8, watched: 0, added: fake.Made.AddDays(-2));
-        fake.AddItem(new MediaItem { Id = "hill", Name = "Stalker Hill", Kind = MediaKind.Series }, "shows");
+        fake.AddItem(new MediaItem { Id = "hill", Name = "Stonereach Hill", Kind = MediaKind.Series }, "shows");
         fake.AddSeason("hill", 1, 6, watched: 6, added: fake.Made.AddDays(-400));
         fake.AddSeason("hill", 2, 6, watched: 0, added: fake.Made.AddDays(-60));
         fake.AddItem(new MediaItem { Id = "done", Name = "Done Show", Kind = MediaKind.Series, TmdbId = 1 }, "shows");
@@ -184,7 +184,7 @@ public class SeasonWatchTests
 
         Assert.True(look.Swept);
         var notice = Assert.Single(look.Notices);
-        Assert.Equal(("sev", "Severance"), (notice.SeriesId, notice.SeriesName));
+        Assert.Equal(("sev", "Overtime"), (notice.SeriesId, notice.SeriesName));
         Assert.Equal(new[] { 3 }, notice.Seasons);
         Assert.Equal(("sev-s3", 8, (int?)95396, (int?)371980), (notice.FirstSeasonId, notice.Episodes, notice.TmdbId, notice.TvdbId));
         Assert.Equal(fake.Made.AddDays(-2), notice.Added);
@@ -274,9 +274,9 @@ public class SeasonWatchTests
     {
         var fake = Shows();
         // Muted under the id it had before the library was added again; the TMDB id is the same.
-        var muted = new MutedSeries { SeriesId = "old-jellyfin-id", Name = "Severance", TmdbId = 95396 };
+        var muted = new MutedSeries { SeriesId = "old-jellyfin-id", Name = "Overtime", TmdbId = 95396 };
         Assert.Empty(Look(fake, null, muted: [muted]).Notices);
-        var byTvdb = new MutedSeries { SeriesId = "old-jellyfin-id", Name = "Severance", TvdbId = 371980 };
+        var byTvdb = new MutedSeries { SeriesId = "old-jellyfin-id", Name = "Overtime", TvdbId = 371980 };
         Assert.Empty(Look(fake, null, muted: [byTvdb]).Notices);
         var other = new MutedSeries { SeriesId = "old-jellyfin-id", Name = "Something else", TmdbId = 7 };
         Assert.Single(Look(fake, null, muted: [other]).Notices);
@@ -398,7 +398,7 @@ public class SeasonWatchTests
         [
             Tmdb(1, Availability.Available), Tmdb(2, Availability.Available), Tmdb(3, Availability.Unknown, airedDaysAgo: 5),
         ]);
-        requests.AddSeries(95396, "Severance", 2022, Availability.PartiallyAvailable, "sev", seasons:
+        requests.AddSeries(95396, "Overtime", 2022, Availability.PartiallyAvailable, "sev", seasons:
         [
             Tmdb(1, Availability.Available), Tmdb(2, Availability.Available), Tmdb(3, Availability.Available),
             Tmdb(4, Availability.Unknown),
@@ -424,8 +424,8 @@ public class SeasonWatchTests
         var finding = Assert.Single(look.Findings);
         Assert.Equal("done", finding.Series.Id);
         Assert.Equal(new[] { 3 }, finding.Seasons.Select(s => s.Number));
-        // Every series and season read once; then Done Show alone — Severance has a season to
-        // watch, Stalker Hill is half-way, and neither is asked about.
+        // Every series and season read once; then Done Show alone — Overtime has a season to
+        // watch, Stonereach Hill is half-way, and neither is asked about.
         Assert.Equal(2, look.LibraryCalls);
         Assert.Equal(1, look.RequestCalls);
         Assert.Equal(new[] { "GetDetail(tv:1)" }, requests.Calls.Where(c => c.StartsWith("GetDetail", StringComparison.Ordinal)));
@@ -501,14 +501,14 @@ public class SeasonWatchTests
             Assert.Equal(folder, settings.Folder);
             var mine = settings.SeasonWatchFor("server-1", "user-1");
             mine.Dismissed.Add("sev:3");
-            mine.Muted.Add(new MutedSeries { SeriesId = "hill", Name = "Stalker Hill", TvdbId = 9 });
+            mine.Muted.Add(new MutedSeries { SeriesId = "hill", Name = "Stonereach Hill", TvdbId = 9 });
             mine.Notices.Add(new SeasonNotice { SeriesId = "done", SeriesName = "Done Show", Seasons = [3], Added = Now });
             settings.Save();
 
             var again = new ApertureSettings(new InMemoryCredentialStore(), path);
             var kept = again.SeasonWatchFor("server-1", "user-1");
             Assert.Equal(new[] { "sev:3" }, kept.Dismissed);
-            Assert.Equal("Stalker Hill", Assert.Single(kept.Muted).Name);
+            Assert.Equal("Stonereach Hill", Assert.Single(kept.Muted).Name);
             Assert.Equal(new[] { 3 }, Assert.Single(kept.Notices).Seasons);
             Assert.Empty(again.SeasonWatchFor("server-1", "user-2").Notices);
         }

@@ -249,8 +249,8 @@ Delete the file?" as the dialog closes. The dialog's message is a label to swipe
 **Aperture's main views,** read through the bridge on the desktop
 (`tests/Aperture.Tests/ApertureAppHostTests.TalkBack.cs`). The bridge is installed as the window's
 own, over the tests' fake library. Home, a library's grid, a detail page and search each read with
-every stop saying something, for example "Resume Solaris, 1972, part-watched, 1 h 49 m left" and
-"Play Stalker". What the reading shows for Aperture's phone build (phase 5's app changes):
+every stop saying something, for example "Resume Soldrift, 1972, part-watched, 1 h 49 m left" and
+"Play Stonereach". What the reading shows for Aperture's phone build (phase 5's app changes):
 - **A separator dot** between the server's name and the app's name ("·") is a stop of its own.
 - **The window's caption buttons** (Minimize, Maximize, Close) are read; a phone has none.
 - **Keyboard shortcuts are part of the names:** "Home (1)", "Search (/)", "Back (Esc)", "Refresh (F5)".

@@ -48,7 +48,7 @@ from mpv.io's installation page; take the `mpv-dev-x86_64-*` archive, which hold
 package could pick it up.**
 
 ```powershell
-$film = '<2001 on the media share: 2001.A.Space.Odyssey.1968.2160p.MAX.WEB-DL.DDP5.1.DV.HDR.H.265-RegEdits.mkv>'
+$film = '<the HDR film on the media share:a 4K Dolby Vision (HDR10) HEVC .mkv>'
 $env:HULTUI_MPV_PATH = 'C:\path\to\mpv-dev\libmpv-2.dll'
 $env:HULTUI_RENDERER = 'vulkan'; $env:HULTUI_STARTUP = '1'; $env:HULTUI_A11Y = '0'
 $env:HULTUI_MPV_LOG = 'v'
@@ -117,7 +117,7 @@ Everything with `HULTUI_MPV_PATH` pointing at the new DLL, no `HULTUI_MPV_HWDEC`
 not the app, so its CPU time measures nothing. The Linux brief had exactly that bug.
 
 - **VO format** as in step 1, on both renderers: `cuda[p010]`.
-- **CPU**, 2001 at 20:00, 12 s warm-up, 20 s window, two rounds:
+- **CPU**, the HDR film at 20:00, 12 s warm-up, 20 s window, two rounds:
 
   ```powershell
   foreach ($mode in 'auto','auto-copy','no') {
@@ -144,7 +144,7 @@ not the app, so its CPU time measures nothing. The Linux brief had exactly that 
   and should read **~455, ~758**. If the 10-bit ramp reads like the control, something quantised.
   And read the `hwdec` and VO lines for *this* file — the ramp is where Linux caught a silent
   software fallback.
-- **Range**, 2001 at 20:00, `HULTUI_VIDEO_HDR_PROBE=120`, six samples, prove none is black: at
+- **Range**, the HDR film at 20:00, `HULTUI_VIDEO_HDR_PROBE=120`, six samples, prove none is black: at
   the display's own peak (455 nits here) the shared image max should be **~2.240**; with
   `HULTUI_VULKAN_PEAK_NITS=1000`, **4.926**. Same as `auto-copy` on both counts.
 - **Handles** over 45 s of playback, with `GetProcessHandleCount` — **not**
@@ -213,7 +213,7 @@ renderers, after the D3D and EGL drivers fail as expected in a plain WGL context
 
 `cuda[p010]` on the Vulkan renderer (our hidden context) **and** on GL (Skia's own context).
 
-**CPU**, 2001 at 20:00, release exe, 12 s settle, 20 s window:
+**CPU**, the HDR film at 20:00, release exe, 12 s settle, 20 s window:
 
 | renderer | `auto` (nvdec) | `auto-copy` |
 |---|---|---|

@@ -221,7 +221,7 @@ public class VideoPlayerTests
 
     /// <summary>
     /// The speed and subtitle buttons open their menus from the keyboard, as the Menu key does: a TV
-    /// remote's OK on them did nothing (a Shield, Bleach), and neither did Enter after Tab on the
+    /// remote's OK on them did nothing (a Shield), and neither did Enter after Tab on the
     /// desktop; only a click opened them. The menu takes the D-pad, OK picks, and the bar stays under
     /// an open menu rather than fading and taking the focus to the picture.
     /// </summary>

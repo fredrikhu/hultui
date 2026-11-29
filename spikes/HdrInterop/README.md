@@ -40,7 +40,7 @@ That does steps 1–4 and needs nothing but a GPU. For step 5, pass a video file
 trimmed and has no lavfi to generate a test source with:
 
 ```bash
-dotnet run --project spikes/HdrInterop -- "D:\films\Stalker.mkv"
+dotnet run --project spikes/HdrInterop -- "D:\films\Stonereach.mkv"
 ```
 
 `HULTUI_MPV_PATH` points at a libmpv if one is not beside the binary.

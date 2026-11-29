@@ -159,7 +159,7 @@ the interop stripped (and `cuda-interop` is not a GPL feature, so it should surv
 
 utime+stime of the app process over 20 s, after 12 s of warm-up, `--start=1200`. Two rounds at 4K:
 
-| `hwdec` | resolves to | 4K (2001, 3840x1746 HEVC 10-bit PQ) | 1080p (Queen's Gambit, HEVC 10-bit PQ) |
+| `hwdec` | resolves to | 4K (an HDR film,3840x1746 HEVC 10-bit PQ) | 1080p (an HDR series, HEVC 10-bit PQ) |
 |---|---|---|---|
 | `auto-copy` (today's default) | **`vulkan-copy`** | 393, 416 ms/s | 227 ms/s |
 | `nvdec` | `nvdec` | **151, 161 ms/s** | **130 ms/s** |
@@ -211,7 +211,7 @@ and so is AMD/Intel in general.
   ```
 - **Range survives, with a trap.** At this display's own peak the shared image max is exactly
   1.000 on both paths. That is not a failure: SDL reports a headroom of ~1.0 here, so the peak
-  is 203 nits and nothing is meant to exceed 1. With `HULTUI_VULKAN_PEAK_NITS=1000`, 2001 at
+  is 203 nits and nothing is meant to exceed 1. With `HULTUI_VULKAN_PEAK_NITS=1000`, the HDR film at
   20:00, six samples each, none black (hundreds to thousands of levels per row):
 
   | | shared image max | swapchain |
@@ -236,7 +236,7 @@ and so is AMD/Intel in general.
 
 ### Default changed to `auto` (2026-09-27)
 
-Run with no override on each path, 2001 at 20:00: Vulkan renderer `nvdec` (shared image 925
+Run with no override on each path, the HDR film at 20:00: Vulkan renderer `nvdec` (shared image 925
 levels a row, real content); GL renderer `nvdec`, 265 → 117 ms/s against `auto-copy`, picture
 checked by screenshot; Vulkan with `HULTUI_VULKAN_INTEROP=0` (mpv's software renderer) plays,
 at the same CPU as `auto-copy` (1658 against 1651 ms/s).
@@ -268,7 +268,7 @@ zero-copy itself rests on the runs on this machine.
   `NEEDED`. mpv 0.41's `x11-clipboard` is detected on its own and does not follow `-Dx11`, so it
   links X11 on any host that has the X11 and Xfixes headers. The Ubuntu runner most likely does
   not, which is why no shipped build had it; `-Dx11-clipboard=disabled` now says so explicitly.
-- **VO format**, 2001 at 20:00: `cuda[p010]` on the Vulkan renderer **and** on GL.
+- **VO format**, the HDR film at 20:00: `cuda[p010]` on the Vulkan renderer **and** on GL.
 - **Ramps:** 10-bit **879 levels / 22 reversals**, VO `cuda[p010]`; 8-bit control 455 / 758, VO
   `cuda[nv12]`. Identical to the system library.
 - **Range**, peak forced to 1000: shared image max **4.926**, 628k samples above SDR white at the

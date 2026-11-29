@@ -184,7 +184,7 @@ drive it against the real pair.
 | Watchlist | a bookmark on the title page and a "Your watchlist" row; the list carries only ids, so titles and artwork come from the detail cache |
 | Advanced requests | for `REQUEST_ADVANCED` (or managers): a "Request with options…" button beside Request, and the same chips in the season picker — server (when there is more than one), quality profile, root folder with the room left in it |
 | Report a problem | from the player's title strip: picture / sound / subtitles / something else, this episode or the whole series, a description; filed against the request server's own record of the title |
-| Arrival toast | "Dune: Part Two is in your library", with Open — polled every five minutes (the server has no push); the first look announces nothing, and what was announced is kept in the settings file |
+| Arrival toast | "Sandline: Part Two is in your library", with Open — polled every five minutes (the server has no push); the first look announces nothing, and what was announced is kept in the settings file |
 | CSRF protection | the `_csrf` secret and `XSRF-TOKEN` are kept from any response and sent back on writes; a first write refused for CSRF fetches them and is sent again once |
 
 Traps on the way:
@@ -234,7 +234,7 @@ the mapping of a real one rests on the wire tests, written from the server's sou
 own. The list shows everything by default (a resolve is news to a reporter, not something
 done with) and leaves their name off every row. News is a report with more messages than
 when its reporter last read it here, or resolved or reopened since: a dot on the row, the
-badge, and — on the arrival watch's five-minute look — a toast, "Your report on Stalker has
+badge, and — on the arrival watch's five-minute look — a toast, "Your report on Stonereach has
 an answer", said once per change. The server keeps no read state, so it is in the settings
 file (`SeenIssues`, per request server); a report never read here counts as read at one
 message and open, which is how it was filed, and the first look records everything without

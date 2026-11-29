@@ -15,14 +15,14 @@ namespace Aperture.Tests;
 /// </summary>
 public partial class ApertureAppHostTests
 {
-    /// <summary>The usual fixture, plus Severance — two seasons watched, a third added two days ago —
+    /// <summary>The usual fixture, plus Overtime — two seasons watched, a third added two days ago —
     /// and, with <paramref name="second"/>, Northern Light the same way.</summary>
     private static FakeMediaLibrary WithNewSeason(bool second = false)
     {
         var library = Library();
         library.AddItem(new MediaItem
         {
-            Id = "sev", Name = "Severance", Kind = MediaKind.Series, TmdbId = 95396, TvdbId = 371980,
+            Id = "sev", Name = "Overtime", Kind = MediaKind.Series, TmdbId = 95396, TvdbId = 371980,
             PrimaryImageTag = "tag-sev",
         }, "shows");
         library.AddSeason("sev", 1, 9, watched: 9, added: library.Made.AddDays(-700));
@@ -70,7 +70,7 @@ public partial class ApertureAppHostTests
         var library = WithNewSeason();
         Host(library, (session, app) =>
         {
-            PumpUntilShown(session, "Stalker");
+            PumpUntilShown(session, "Stonereach");
             Assert.DoesNotContain(library.Calls, c => c.StartsWith("GetSeriesByEpisodeAdded", StringComparison.Ordinal));
             Assert.Null(session.Window.FindByAutomationId("new-season-sev"));
 
@@ -80,7 +80,7 @@ public partial class ApertureAppHostTests
             Assert.Equal(2, library.Calls.Count(c => c.StartsWith("GetSeriesByEpisodeAdded", StringComparison.Ordinal)));
             Assert.Equal(1, library.Calls.Count(c => c.StartsWith("GetSeasons(all", StringComparison.Ordinal)));
             Assert.NotNull(session.Window.FindByAutomationId("new-season-sev"));
-            Assert.True(Shows(session, "Severance"));
+            Assert.True(Shows(session, "Overtime"));
             Assert.True(Shows(session, "Season 3 · 8 episodes"));
             Assert.True(Shows(session, "added 2 days ago"));
             Assert.True(Shows(session, "New season"));
@@ -96,7 +96,7 @@ public partial class ApertureAppHostTests
     {
         Host(WithNewSeason(), (session, app) =>
         {
-            PumpUntilShown(session, "Stalker");
+            PumpUntilShown(session, "Stonereach");
             LookNow(session);
             var rows = HomeRowKeys(session);
             Assert.Equal("resume", rows[0]);
@@ -110,7 +110,7 @@ public partial class ApertureAppHostTests
         var backend = new FakeMediaBackend { Duration = TimeSpan.FromMinutes(45) };
         Host(WithNewSeason(), (session, app) =>
         {
-            PumpUntilShown(session, "Stalker");
+            PumpUntilShown(session, "Stonereach");
             LookNow(session);
 
             // Continue watching holds two cards; the walk goes on into the next row.
@@ -135,7 +135,7 @@ public partial class ApertureAppHostTests
     {
         Host(WithNewSeason(), (session, app) =>
         {
-            PumpUntilShown(session, "Stalker");
+            PumpUntilShown(session, "Stonereach");
             LookNow(session);
             for (int i = 0; i < 3; i++) Press(session, KeyCode.Right);
             int place = app.CursorIndex;
@@ -160,7 +160,7 @@ public partial class ApertureAppHostTests
     {
         Host(WithNewSeason(second: true), (session, app) =>
         {
-            PumpUntilShown(session, "Stalker");
+            PumpUntilShown(session, "Stonereach");
             LookNow(session);
             Assert.Equal(2, app.NewSeasonNotices.Count);
             Assert.NotNull(session.Window.FindByAutomationId("new-season-north"));
@@ -179,24 +179,24 @@ public partial class ApertureAppHostTests
     {
         Host(WithNewSeason(), (session, app) =>
         {
-            PumpUntilShown(session, "Stalker");
+            PumpUntilShown(session, "Stonereach");
             LookNow(session);
             var card = app.NewSeasonItems.Single();
 
-            app.CardMenu(card).Single(m => m.Label == "Stop watching Severance for new seasons").Action!();
+            app.CardMenu(card).Single(m => m.Label == "Stop watching Overtime for new seasons").Action!();
             for (int i = 0; i < 4; i++) session.PumpFrame();
 
             Assert.Empty(app.NewSeasonNotices);
             var muted = Assert.Single(app.MutedForNewSeasons);
             // The provider ids go with it, so a library added again does not unmute it.
-            Assert.Equal(("sev", "Severance", (int?)95396, (int?)371980), (muted.SeriesId, muted.Name, muted.TmdbId, muted.TvdbId));
+            Assert.Equal(("sev", "Overtime", (int?)95396, (int?)371980), (muted.SeriesId, muted.Name, muted.TmdbId, muted.TvdbId));
             LookNow(session);
             Assert.Empty(app.NewSeasonNotices);
 
             // Settings lists it, with a way back.
             session.Window.FindByAutomationId("rail-settings")!.Click();
             PumpUntilShown(session, "Not watched for new seasons. Watching one again tells you about seasons that arrive from now on.");
-            Assert.True(Shows(session, "Severance"));
+            Assert.True(Shows(session, "Overtime"));
             for (int i = 0; i < 2; i++) session.PumpFrame();
             session.Window.FindByAutomationId("settings-unmute-sev")!.Click();
             for (int i = 0; i < 4; i++) session.PumpFrame();
@@ -211,7 +211,7 @@ public partial class ApertureAppHostTests
         var library = WithNewSeason();
         Host(library, (session, app) =>
         {
-            PumpUntilShown(session, "Stalker");
+            PumpUntilShown(session, "Stonereach");
             LookNow(session);
             var card = app.NewSeasonItems.Single();
 
@@ -232,9 +232,9 @@ public partial class ApertureAppHostTests
         var backend = new FakeMediaBackend { Duration = TimeSpan.FromMinutes(45) };
         Host(WithNewSeason(), (session, app) =>
         {
-            PumpUntilShown(session, "Stalker");
+            PumpUntilShown(session, "Stonereach");
             LookNow(session);
-            Assert.Equal("Severance: Season 3 is in your library", app.Toasts.Message);
+            Assert.Equal("Overtime: Season 3 is in your library", app.Toasts.Message);
             Assert.Equal(1, app.NewSeasonToasts);
 
             var (label, run) = app.Toasts.Action!.Value;
@@ -256,12 +256,12 @@ public partial class ApertureAppHostTests
     {
         Host(WithNewSeason(second: true), (session, app) =>
         {
-            PumpUntilShown(session, "Stalker");
+            PumpUntilShown(session, "Stonereach");
             LookNow(session);
             Assert.Equal("2 series you'd finished have new seasons", app.Toasts.Message);
 
             session.Window.FindByAutomationId("rail-films")!.Click();
-            PumpUntilShown(session, "Solaris");
+            PumpUntilShown(session, "Soldrift");
             app.Toasts.Action!.Value.Run();
             for (int i = 0; i < 6; i++) session.PumpFrame();
 
@@ -278,7 +278,7 @@ public partial class ApertureAppHostTests
         var backend = new FakeMediaBackend { Duration = TimeSpan.FromMinutes(167) };
         Host(WithNewSeason(), (session, app) =>
         {
-            PumpUntilShown(session, "Stalker");
+            PumpUntilShown(session, "Stonereach");
             session.Window.FindByAutomationId("resume-m2")!.Click();
             for (int i = 0; i < 6; i++) session.PumpFrame();
             Assert.Equal("m2", app.PlayingItem?.Id);
@@ -291,7 +291,7 @@ public partial class ApertureAppHostTests
             app.StopPlayback(report: false);
             for (int i = 0; i < 4; i++) session.PumpFrame();
             Assert.Equal(1, app.NewSeasonToasts);
-            Assert.Equal("Severance: Season 3 is in your library", app.Toasts.Message);
+            Assert.Equal("Overtime: Season 3 is in your library", app.Toasts.Message);
         }, () => backend);
     }
 
@@ -302,7 +302,7 @@ public partial class ApertureAppHostTests
         library.NextUpIds.Add("sev-s3e1");
         Host(library, (session, app) =>
         {
-            PumpUntilShown(session, "Stalker");
+            PumpUntilShown(session, "Stonereach");
             app.SetHomeRowHidden(ApertureApp.NewSeasonsRowKey, true);
             LookNow(session);
 
@@ -325,7 +325,7 @@ public partial class ApertureAppHostTests
         var library = WithNewSeason();
         Host(library, (session, app) =>
         {
-            PumpUntilShown(session, "Stalker");
+            PumpUntilShown(session, "Stonereach");
             LookNow(session);
             app.Open(library.Item("sev")!);
             PumpUntilShown(session, "Season 3 is new · added 2 days ago");
@@ -345,7 +345,7 @@ public partial class ApertureAppHostTests
         var library = Library();
         Host(library, (session, app) =>
         {
-            PumpUntilShown(session, "Stalker");
+            PumpUntilShown(session, "Stonereach");
             LookNow(session);
             Assert.Empty(app.NewSeasonNotices);
             Assert.DoesNotContain("newseasons", HomeRowKeys(session));

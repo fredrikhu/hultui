@@ -22,7 +22,7 @@ public class RequestServerHostTests
         var library = new FakeMediaLibrary()
             .AddLibrary("movies", "Films", LibraryKind.Movies)
             .AddLibrary("shows", "Series", LibraryKind.TvShows);
-        library.AddMovie("0123456789abcdef0123456789abcdef", "Stalker", "movies", 1979, 162);
+        library.AddMovie("0123456789abcdef0123456789abcdef", "Stonereach", "movies", 1979, 162);
         return library;
     }
 
@@ -30,10 +30,10 @@ public class RequestServerHostTests
         RequestServerInfo? info = null)
     {
         var server = new FakeRequestServer(info, new RequestUser(1, "tester", permissions));
-        server.AddMovie(603, "The Matrix", 1999, shelves: [DiscoverShelf.Trending, DiscoverShelf.PopularMovies]);
-        server.AddMovie(1398, "Stalker", 1979, Availability.Available, "0123456789abcdef0123456789abcdef",
+        server.AddMovie(603, "The Lattice", 1999, shelves: [DiscoverShelf.Trending, DiscoverShelf.PopularMovies]);
+        server.AddMovie(1398, "Stonereach", 1979, Availability.Available, "0123456789abcdef0123456789abcdef",
             DiscoverShelf.Trending);
-        server.AddSeries(1399, "Game of Thrones", 2011, seasons:
+        server.AddSeries(1399, "Crown of Ash", 2011, seasons:
         [
             new DiscoverSeason(1, "Season 1", 10, 2011, Availability.Available, Availability.Unknown),
             new DiscoverSeason(2, "Season 2", 10, 2012, Availability.Unknown, Availability.Unknown),
@@ -152,7 +152,7 @@ public class RequestServerHostTests
             Assert.True(Shows(session, "Popular films"));
             Assert.True(Shows(session, "Popular series"));
             // The badge's words ride on the card's accessible name.
-            Assert.True(Shows(session, "Stalker, film, 1979, in your library"), session.Window.DumpAccessibilityTree());
+            Assert.True(Shows(session, "Stonereach, film, 1979, in your library"), session.Window.DumpAccessibilityTree());
         });
     }
 
@@ -233,7 +233,7 @@ public class RequestServerHostTests
 
             Click(session, "discover-card-movie:603");
             Assert.Equal(ApertureView.DiscoverTitle, app.Current.View);
-            PumpUntilShown(session, "The Matrix is a fixture film.");
+            PumpUntilShown(session, "The Lattice is a fixture film.");
 
             Click(session, "discover-request");
             Assert.Contains("Request(movie:603)", requests.Calls);
@@ -253,7 +253,7 @@ public class RequestServerHostTests
             // cover fit — 512 device pixels high, 911 wide — and TMDB's size for that is w1280,
             // where the window's width alone asked for w780.
             session.Window.SetClientSize(700, 900);
-            app.Navigate(new Route(ApertureView.DiscoverTitle, "movie:603", "The Matrix"));
+            app.Navigate(new Route(ApertureView.DiscoverTitle, "movie:603", "The Lattice"));
             session.PumpUntil(() => artwork.Asked("/backdrop-603.jpg"), TimeSpan.FromSeconds(5));
             Assert.True(artwork.Asked("/t/p/w1280/backdrop-603.jpg"), artwork.Log());
 
@@ -278,8 +278,8 @@ public class RequestServerHostTests
             PumpUntilShown(session, "Films");
             // Straight to the page: the series shelf is the third, below the fold of an
             // unscrolled headless window, where a synthesized click lands on nothing.
-            app.Navigate(new Route(ApertureView.DiscoverTitle, "tv:1399", "Game of Thrones"));
-            PumpUntilShown(session, "Game of Thrones is a fixture series.");
+            app.Navigate(new Route(ApertureView.DiscoverTitle, "tv:1399", "Crown of Ash"));
+            PumpUntilShown(session, "Crown of Ash is a fixture series.");
 
             Click(session, "discover-request");
             PumpUntilShown(session, "Request 2 seasons");
@@ -306,7 +306,7 @@ public class RequestServerHostTests
             Click(session, "rail-discover");
             PumpUntilShown(session, "Trending");
             Click(session, "discover-card-movie:603");
-            PumpUntilShown(session, "The Matrix is a fixture film.");
+            PumpUntilShown(session, "The Lattice is a fixture film.");
             Assert.Null(session.Window.FindByAutomationId("discover-request"));
         });
     }
@@ -324,13 +324,13 @@ public class RequestServerHostTests
 
             Click(session, "rail-requests");
             Assert.Equal(ApertureView.Requests, app.Current.View);
-            PumpUntilShown(session, "The Matrix, requested by anna, waiting for approval");
+            PumpUntilShown(session, "The Lattice, requested by anna, waiting for approval");
 
             Click(session, $"request-{waiting.Id}-approve");
             Assert.Contains($"Approve({waiting.Id})", requests.Calls);
             // Approving does not also open the title under the button.
             Assert.Equal(ApertureView.Requests, app.Current.View);
-            PumpUntilShown(session, "The Matrix, requested by anna, on its way");
+            PumpUntilShown(session, "The Lattice, requested by anna, on its way");
             Assert.Equal(Availability.Processing, requests.Title("movie:603")!.Item.Availability);
         });
     }
@@ -360,11 +360,11 @@ public class RequestServerHostTests
         {
             PumpUntilShown(session, "Films");
             app.Navigate(new Route(ApertureView.Search));
-            app.SetSearchTerm("Matrix");
+            app.SetSearchTerm("Lattice");
             PumpUntilShown(session, "Nothing in your library matches");
             PumpUntilShown(session, "Not in your library");
             Assert.NotNull(session.Window.FindByAutomationId("discover-card-movie:603"));
-            Assert.Contains("Search(Matrix)", requests.Calls);
+            Assert.Contains("Search(Lattice)", requests.Calls);
         });
     }
 
@@ -375,30 +375,30 @@ public class RequestServerHostTests
         {
             PumpUntilShown(session, "Films");
             app.Navigate(new Route(ApertureView.Search));
-            app.SetSearchTerm("Stalker");
+            app.SetSearchTerm("Stonereach");
             PumpUntilShown(session, "1 result in your library");
             Pump(session);
-            // The request server knows Stalker too, as available — it is not offered twice.
+            // The request server knows Stonereach too, as available — it is not offered twice.
             Assert.Null(session.Window.FindByAutomationId("discover-card-movie:1398"));
         });
     }
 
     // ── Slice 7b ─────────────────────────────────────────────────────────
 
-    /// <summary>The library, with Game of Thrones in it — season 1 only, and the TMDB id
+    /// <summary>The library, with Crown of Ash in it — season 1 only, and the TMDB id
     /// Jellyfin scraped for it, which is what joins it to the request server's record.</summary>
     private static FakeMediaLibrary LibraryWithSeries()
     {
         var library = Library();
         library.AddItem(new MediaItem
         {
-            Id = "got", Name = "Game of Thrones", Kind = MediaKind.Series, TmdbId = 1399, ChildCount = 1,
+            Id = "got", Name = "Crown of Ash", Kind = MediaKind.Series, TmdbId = 1399, ChildCount = 1,
             Overview = "Seven noble families fight.",
         }, "shows");
         library.AddItem(new MediaItem
         {
             Id = "got-s1", Name = "Season 1", Kind = MediaKind.Season, SeriesId = "got",
-            SeriesName = "Game of Thrones", IndexNumber = 1, ChildCount = 10,
+            SeriesName = "Crown of Ash", IndexNumber = 1, ChildCount = 10,
         }, "got");
         return library;
     }
@@ -410,7 +410,7 @@ public class RequestServerHostTests
         Host(LibraryWithSeries(), requests, (session, app) =>
         {
             PumpUntilShown(session, "Films");
-            app.Navigate(new Route(ApertureView.Detail, "got", "Game of Thrones"));
+            app.Navigate(new Route(ApertureView.Detail, "got", "Crown of Ash"));
             // Seasons 2 and 3 are the request server's and not the library's.
             PumpUntilShown(session, "Request Seasons 2–3");
             Assert.Contains("GetDetail(tv:1399)", requests.Calls);
@@ -432,7 +432,7 @@ public class RequestServerHostTests
         Host(LibraryWithSeries(), requests, (session, app) =>
         {
             PumpUntilShown(session, "Films");
-            app.Navigate(new Route(ApertureView.Detail, "got", "Game of Thrones"));
+            app.Navigate(new Route(ApertureView.Detail, "got", "Crown of Ash"));
             PumpUntilShown(session, "Season 2 requested, waiting for approval");
             // Only the season nobody has asked for is offered.
             PumpUntilShown(session, "Request Season 3");
@@ -446,8 +446,8 @@ public class RequestServerHostTests
         Host(Library(), requests, (session, app) =>
         {
             PumpUntilShown(session, "Films");
-            app.Navigate(new Route(ApertureView.Detail, "0123456789abcdef0123456789abcdef", "Stalker"));
-            PumpUntilShown(session, "Stalker is a fixture.");
+            app.Navigate(new Route(ApertureView.Detail, "0123456789abcdef0123456789abcdef", "Stonereach"));
+            PumpUntilShown(session, "Stonereach is a fixture.");
             Assert.DoesNotContain(requests.Calls, c => c.StartsWith("GetDetail", StringComparison.Ordinal));
             Assert.Null(session.Window.FindByAutomationId("detail-request-seasons"));
         });
@@ -463,14 +463,14 @@ public class RequestServerHostTests
         Host(Library(), requests, (session, app) =>
         {
             PumpUntilShown(session, "Films");
-            app.Navigate(new Route(ApertureView.DiscoverTitle, "movie:603", "The Matrix"));
+            app.Navigate(new Route(ApertureView.DiscoverTitle, "movie:603", "The Lattice"));
             PumpUntilShown(session, "Downloading · 75% · about 12 min left");
 
             // The title page keeps re-reading itself while something downloads…
             Assert.True(app.RefreshingProgress);
 
             Click(session, "rail-requests");
-            PumpUntilShown(session, "The Matrix, requested by tester, on its way, downloading 75% · about 12 min left");
+            PumpUntilShown(session, "The Lattice, requested by tester, on its way, downloading 75% · about 12 min left");
         });
     }
 
@@ -480,8 +480,8 @@ public class RequestServerHostTests
         Host(Library(), Requests(), (session, app) =>
         {
             PumpUntilShown(session, "Films");
-            app.Navigate(new Route(ApertureView.DiscoverTitle, "movie:603", "The Matrix"));
-            PumpUntilShown(session, "The Matrix is a fixture film.");
+            app.Navigate(new Route(ApertureView.DiscoverTitle, "movie:603", "The Lattice"));
+            PumpUntilShown(session, "The Lattice is a fixture film.");
             // …and one with nothing on its way costs the server nothing after it has loaded.
             Assert.False(app.RefreshingProgress);
         });
@@ -497,7 +497,7 @@ public class RequestServerHostTests
         Host(Library(), requests, (session, app) =>
         {
             PumpUntilShown(session, "Films");
-            app.Navigate(new Route(ApertureView.DiscoverTitle, "movie:603", "The Matrix"));
+            app.Navigate(new Route(ApertureView.DiscoverTitle, "movie:603", "The Lattice"));
             PumpUntilShown(session, "No film requests left this week (the limit is 5)");
 
             var button = (HultUI.Core.Elements.ButtonElement)session.Window.FindByAutomationId("discover-request")!.Element;
@@ -518,7 +518,7 @@ public class RequestServerHostTests
         Host(Library(), requests, (session, app) =>
         {
             PumpUntilShown(session, "Films");
-            app.Navigate(new Route(ApertureView.DiscoverTitle, "tv:1399", "Game of Thrones"));
+            app.Navigate(new Route(ApertureView.DiscoverTitle, "tv:1399", "Crown of Ash"));
             PumpUntilShown(session, "1 of 3 season requests left this week");   // under the button, before opening it
             Click(session, "discover-request");
             PumpUntilShown(session, "Request 1 season");
@@ -540,8 +540,8 @@ public class RequestServerHostTests
         {
             PumpUntilShown(session, "Films");
             Click(session, "rail-discover");
-            PumpUntilShown(session, "The Matrix, film, 1999");
-            Assert.Null(session.Window.FindByAutomationId("discover-card-movie:1398"));   // Stalker: in the library
+            PumpUntilShown(session, "The Lattice, film, 1999");
+            Assert.Null(session.Window.FindByAutomationId("discover-card-movie:1398"));   // Stonereach: in the library
         });
     }
 
@@ -575,7 +575,7 @@ public class RequestServerHostTests
 
             Click(session, "genre-movie-18");
             Assert.Equal(ApertureView.DiscoverGenre, app.Current.View);
-            PumpUntilShown(session, "The Matrix, film, 1999");
+            PumpUntilShown(session, "The Lattice, film, 1999");
             Assert.Contains("DiscoverGenre(Movie,18,1)", requests.Calls);
         });
     }
@@ -585,7 +585,7 @@ public class RequestServerHostTests
     {
         var requests = Requests();
         requests.SliderPageSize = 1;   // so two titles make two pages
-        requests.AddMovie(604, "The Matrix Reloaded", 2003, shelves: [DiscoverShelf.PopularMovies]);
+        requests.AddMovie(604, "The Lattice Reloaded", 2003, shelves: [DiscoverShelf.PopularMovies]);
         requests.Layout = [new DiscoverSlider(1, SliderKind.PopularMovies, null, null, Enabled: true, Order: 0)];
         requests.AddCustomRow(new DiscoverSlider(5, SliderKind.MovieKeyword, "Mind-benders", "4565", true, 1),
             "movie:603", "movie:604");
@@ -603,11 +603,11 @@ public class RequestServerHostTests
             Click(session, "discover-row-slider-5-see-all");
             Assert.Equal(ApertureView.DiscoverAll, app.Current.View);
             Assert.Equal("5", app.Current.Id);
-            PumpUntilShown(session, "The Matrix, film, 1999");
-            Assert.False(Shows(session, "The Matrix Reloaded"));
+            PumpUntilShown(session, "The Lattice, film, 1999");
+            Assert.False(Shows(session, "The Lattice Reloaded"));
 
             Click(session, "see-all-view-more");
-            PumpUntilShown(session, "The Matrix Reloaded, film, 2003");
+            PumpUntilShown(session, "The Lattice Reloaded, film, 2003");
             Assert.Contains("GetSlider(MovieKeyword,5,p2)", requests.Calls);
 
             // Back is Discover, with the rail still saying so.
@@ -622,7 +622,7 @@ public class RequestServerHostTests
     {
         var requests = Requests();
         requests.SliderPageSize = 1;
-        requests.AddMovie(604, "The Matrix Reloaded", 2003, shelves: [DiscoverShelf.PopularMovies]);
+        requests.AddMovie(604, "The Lattice Reloaded", 2003, shelves: [DiscoverShelf.PopularMovies]);
         requests.Layout = [new DiscoverSlider(1, SliderKind.PopularMovies, null, null, Enabled: true, Order: 0)];
         Host(Library(), requests, (session, app) =>
         {
@@ -631,9 +631,9 @@ public class RequestServerHostTests
             PumpUntilShown(session, "See all of Popular films");
             Click(session, "discover-row-slider-1-see-all");
             Assert.Equal(ApertureView.DiscoverAll, app.Current.View);
-            PumpUntilShown(session, "The Matrix, film, 1999");
+            PumpUntilShown(session, "The Lattice, film, 1999");
             Click(session, "see-all-view-more");
-            PumpUntilShown(session, "The Matrix Reloaded, film, 2003");
+            PumpUntilShown(session, "The Lattice Reloaded, film, 2003");
             Assert.Contains("GetSlider(PopularMovies,1,p2)", requests.Calls);
         });
     }
@@ -646,7 +646,7 @@ public class RequestServerHostTests
             HideAvailable: true));
         requests.SliderPageSize = 1;
         requests.AddToWatchlist("movie:603");
-        requests.AddToWatchlist("movie:1398");   // Stalker: available
+        requests.AddToWatchlist("movie:1398");   // Stonereach: available
         requests.Layout = [new DiscoverSlider(3, SliderKind.Watchlist, null, null, Enabled: true, Order: 0)];
         Host(Library(), requests, (session, app) =>
         {
@@ -654,9 +654,9 @@ public class RequestServerHostTests
             Click(session, "rail-discover");
             PumpUntilShown(session, "See all of Your watchlist");
             Click(session, "discover-row-watchlist-see-all");
-            PumpUntilShown(session, "The Matrix, film, 1999");
+            PumpUntilShown(session, "The Lattice, film, 1999");
             Click(session, "see-all-view-more");
-            PumpUntilShown(session, "Stalker");
+            PumpUntilShown(session, "Stonereach");
             Assert.Contains("GetWatchlist(p2)", requests.Calls);
             Assert.DoesNotContain(requests.Calls, c => c.StartsWith("GetSlider(Watchlist", StringComparison.Ordinal));
         });
@@ -680,7 +680,7 @@ public class RequestServerHostTests
             Assert.Equal(ApertureView.Requests, app.Current.View);
             Assert.Equal(RequestFilter.All, app.RequestListFilter);
             Assert.False(app.RequestListMine);
-            PumpUntilShown(session, "The Matrix, requested by anna, waiting for approval");
+            PumpUntilShown(session, "The Lattice, requested by anna, waiting for approval");
         });
     }
 
@@ -700,7 +700,7 @@ public class RequestServerHostTests
             PumpUntilShown(session, "See all of Your requests");
             Click(session, "discover-row-requests-see-all");
             Assert.Equal(ApertureView.Requests, app.Current.View);
-            PumpUntilShown(session, "The Matrix, requested by tester");
+            PumpUntilShown(session, "The Lattice, requested by tester");
             Assert.False(Shows(session, "requested by anna"), "someone else's request on a user's own list");
             Assert.Contains("GetRequests(All,mine,0)", requests.Calls);
         });
@@ -741,7 +741,7 @@ public class RequestServerHostTests
         var requests = Requests(RequestPermission.ManageRequests,
             new RequestServerInfo("http://jellyseerr.test:5055", "Jellyseerr", "2.7.3", HideAvailable: true));
         requests.SliderPageSize = 1;
-        requests.AddMovie(1399_000, "Andrei Rublev", 1966, Availability.Available, "rublev", []);
+        requests.AddMovie(1399_000, "Bellmaker's Year", 1966, Availability.Available, "rublev", []);
         requests.AddRecentlyAdded("movie:1398", "movie:1399000");
         requests.Layout = [new DiscoverSlider(1, SliderKind.RecentlyAdded, null, null, Enabled: true, Order: 0)];
         Host(Library(), requests, (session, app) =>
@@ -753,9 +753,9 @@ public class RequestServerHostTests
 
             // And its "See all" pages through the rest, still unthinned.
             Click(session, "discover-row-slider-1-see-all");
-            PumpUntilShown(session, "Stalker");
+            PumpUntilShown(session, "Stonereach");
             Click(session, "see-all-view-more");
-            PumpUntilShown(session, "Andrei Rublev");
+            PumpUntilShown(session, "Bellmaker's Year");
             Assert.Contains("GetSlider(RecentlyAdded,1,p2)", requests.Calls);
         });
     }
@@ -889,7 +889,7 @@ public class RequestServerHostTests
             Click(session, "company-tv-213");
             Assert.Equal(ApertureView.DiscoverCompany, app.Current.View);
             Assert.Equal("tv:213", app.Current.Id);
-            PumpUntilShown(session, "Game of Thrones");
+            PumpUntilShown(session, "Crown of Ash");
             Assert.Contains("DiscoverCompany(Tv,213,1)", requests.Calls);
             Assert.True(Shows(session, "Netflix series"));   // the page's heading
         });
@@ -902,12 +902,12 @@ public class RequestServerHostTests
         Host(Library(), requests, (session, app) =>
         {
             PumpUntilShown(session, "Films");
-            app.Navigate(new Route(ApertureView.DiscoverTitle, "movie:603", "The Matrix"));
+            app.Navigate(new Route(ApertureView.DiscoverTitle, "movie:603", "The Lattice"));
             PumpUntilShown(session, "Fixture Actor as The Lead");
             Click(session, "cast-9603");
             Assert.Equal(ApertureView.DiscoverPerson, app.Current.View);
             PumpUntilShown(session, "Fixture Actor is a fixture actor.");
-            PumpUntilShown(session, "The Matrix, film, 1999");
+            PumpUntilShown(session, "The Lattice, film, 1999");
         });
     }
 
@@ -918,7 +918,7 @@ public class RequestServerHostTests
         Host(Library(), requests, (session, app) =>
         {
             PumpUntilShown(session, "Films");
-            app.Navigate(new Route(ApertureView.DiscoverTitle, "movie:603", "The Matrix"));
+            app.Navigate(new Route(ApertureView.DiscoverTitle, "movie:603", "The Lattice"));
             PumpUntilShown(session, "Add to your watchlist");
             Click(session, "discover-watchlist");
             Assert.Contains("Watchlist(movie:603)", requests.Calls);
@@ -936,8 +936,8 @@ public class RequestServerHostTests
         Host(Library(), requests, (session, app) =>
         {
             PumpUntilShown(session, "Films");
-            app.Navigate(new Route(ApertureView.DiscoverTitle, "movie:603", "The Matrix"));
-            PumpUntilShown(session, "The Matrix is a fixture film.");
+            app.Navigate(new Route(ApertureView.DiscoverTitle, "movie:603", "The Lattice"));
+            PumpUntilShown(session, "The Lattice is a fixture film.");
             Click(session, "discover-request-options");
             // The chips say what the server would use: its default profile and folder.
             PumpUntilShown(session, "Quality: HD-1080p");
@@ -955,8 +955,8 @@ public class RequestServerHostTests
         Host(Library(), Requests(), (session, app) =>
         {
             PumpUntilShown(session, "Films");
-            app.Navigate(new Route(ApertureView.DiscoverTitle, "movie:603", "The Matrix"));
-            PumpUntilShown(session, "The Matrix is a fixture film.");
+            app.Navigate(new Route(ApertureView.DiscoverTitle, "movie:603", "The Lattice"));
+            PumpUntilShown(session, "The Lattice is a fixture film.");
             Assert.Null(session.Window.FindByAutomationId("discover-request-options"));
         });
     }
@@ -965,7 +965,7 @@ public class RequestServerHostTests
     public void AProblemIsReportedFromThePlayerAgainstTheRequestServersRecord()
     {
         var library = Library();
-        // Stalker, as Jellyfin scraped it: the TMDB id is what finds it on the request server.
+        // Stonereach, as Jellyfin scraped it: the TMDB id is what finds it on the request server.
         library.Update(library.Item("0123456789abcdef0123456789abcdef")! with { TmdbId = 1398 });
         var requests = Requests(RequestPermission.Request | RequestPermission.CreateIssues);
         var backend = new HultUI.Media.Testing.FakeMediaBackend { Duration = TimeSpan.FromMinutes(162) };
@@ -977,7 +977,7 @@ public class RequestServerHostTests
             Assert.NotNull(app.PlayingItem);
 
             app.ToggleReport();
-            PumpUntilShown(session, "What's wrong with Stalker?");
+            PumpUntilShown(session, "What's wrong with Stonereach?");
             Click(session, "report-type-audio");
             session.Window.FindByAutomationId("report-message")!.Element.Focus();
             session.Window.TypeText("No sound after the first reel");
@@ -999,7 +999,7 @@ public class RequestServerHostTests
     {
         var requests = Requests(RequestPermission.Request | RequestPermission.AutoApprove);
         requests.RequestAsync(new NewRequest(DiscoverKind.Movie, 603, [])).GetAwaiter().GetResult();
-        requests.AddMovie(604, "The Matrix Reloaded", 2003, shelves: []);
+        requests.AddMovie(604, "The Lattice Reloaded", 2003, shelves: []);
         requests.RequestAsync(new NewRequest(DiscoverKind.Movie, 604, [])).GetAwaiter().GetResult();
         requests.Arrive("movie:604", "reloaded");   // already here before the first look
         Host(Library(), requests, (session, app) =>
@@ -1012,13 +1012,13 @@ public class RequestServerHostTests
 
             requests.Arrive("movie:603", "matrix");
             app.CheckArrivalsAsync().GetAwaiter().GetResult();
-            PumpUntilShown(session, "The Matrix is in your library");
+            PumpUntilShown(session, "The Lattice is in your library");
 
             // And only once.
             Pump(session, 400);   // past the toast
             app.CheckArrivalsAsync().GetAwaiter().GetResult();
             Pump(session, 3);
-            Assert.False(Shows(session, "The Matrix is in your library"));
+            Assert.False(Shows(session, "The Lattice is in your library"));
         });
     }
 
@@ -1026,12 +1026,12 @@ public class RequestServerHostTests
     public void ASeasonYouAskedForIsOneToastNotTwo()
     {
         var library = Library();
-        library.AddItem(new MediaItem { Id = "sev", Name = "Severance", Kind = MediaKind.Series, TmdbId = 95396 }, "shows");
+        library.AddItem(new MediaItem { Id = "sev", Name = "Overtime", Kind = MediaKind.Series, TmdbId = 95396 }, "shows");
         library.AddSeason("sev", 1, 9, watched: 9, added: library.Made.AddDays(-700));
         library.AddSeason("sev", 2, 10, watched: 10, added: library.Made.AddDays(-300));
         library.AddSeason("sev", 3, 8, added: library.Made.AddDays(-2));
         var requests = Requests(RequestPermission.Request | RequestPermission.AutoApprove);
-        requests.AddSeries(95396, "Severance", 2022);
+        requests.AddSeries(95396, "Overtime", 2022);
         requests.RequestAsync(new NewRequest(DiscoverKind.Tv, 95396, [3])).GetAwaiter().GetResult();
         Host(library, requests, (session, app) =>
         {
@@ -1041,7 +1041,7 @@ public class RequestServerHostTests
 
             requests.Arrive("tv:95396", "sev");
             app.CheckArrivalsAsync().GetAwaiter().GetResult();
-            PumpUntilShown(session, "Severance is in your library");
+            PumpUntilShown(session, "Overtime is in your library");
 
             // The season watch finds the same season: on the row, but not said again.
             app.LookForNewSeasons();
@@ -1164,7 +1164,7 @@ public class RequestServerHostTests
     {
         var requests = Requests();
         requests.SliderPageSize = 1;
-        requests.AddMovie(604, "The Matrix Reloaded", 2003, shelves: []);
+        requests.AddMovie(604, "The Lattice Reloaded", 2003, shelves: []);
         requests.AddToWatchlist("movie:603");
         requests.AddToWatchlist("movie:604");
         // Discover's layout has no watchlist row: the list is the user's, and opens anyway.
@@ -1175,9 +1175,9 @@ public class RequestServerHostTests
             Click(session, "row-watchlist-see-all");
             Assert.Equal(ApertureView.DiscoverAll, app.Current.View);
             Assert.Equal(ApertureApp.WatchlistRouteId, app.Current.Id);
-            PumpUntilShown(session, "The Matrix, film, 1999");
+            PumpUntilShown(session, "The Lattice, film, 1999");
             Click(session, "see-all-view-more");
-            PumpUntilShown(session, "The Matrix Reloaded, film, 2003");
+            PumpUntilShown(session, "The Lattice Reloaded, film, 2003");
             Assert.Contains("GetWatchlist(p2)", requests.Calls);
             Assert.False(Shows(session, "That row is gone"));
             // The row's menu is still there beside it.
@@ -1206,7 +1206,7 @@ public class RequestServerHostTests
     {
         var requests = Requests();
         requests.AddToWatchlist("movie:603");    // not in the library
-        requests.AddToWatchlist("movie:1398");   // Stalker: arrived, playable now
+        requests.AddToWatchlist("movie:1398");   // Stonereach: arrived, playable now
         Host(Library(), requests, (session, app) =>
         {
             PumpUntilShown(session, "Your watchlist");
@@ -1251,7 +1251,7 @@ public class RequestServerHostTests
         Host(Library(), requests, (session, app) =>
         {
             PumpUntilShown(session, "Films");
-            app.Navigate(new Route(ApertureView.DiscoverTitle, "movie:603", "The Matrix"));
+            app.Navigate(new Route(ApertureView.DiscoverTitle, "movie:603", "The Lattice"));
             PumpUntilShown(session, "Add to your watchlist");
             Click(session, "discover-watchlist");
             PumpUntilShown(session, "On your watchlist");
@@ -1299,10 +1299,10 @@ public class RequestServerHostTests
             PumpUntilShown(session, "Your reports");
             Click(session, "rail-your-reports");
             Assert.Equal(ApertureView.Issues, app.Current.View);
-            PumpUntilShown(session, "The Matrix, picture problem, reported by tester, open");
+            PumpUntilShown(session, "The Lattice, picture problem, reported by tester, open");
             // All of them by default: a resolve is news to whoever reported it.
-            PumpUntilShown(session, "Game of Thrones, subtitles problem, S2 E3, reported by tester, resolved");
-            Assert.False(Shows(session, "Stalker"), "someone else's report was on a reporter's list");
+            PumpUntilShown(session, "Crown of Ash, subtitles problem, S2 E3, reported by tester, resolved");
+            Assert.False(Shows(session, "Stonereach"), "someone else's report was on a reporter's list");
             // The first look calls nothing new.
             Assert.False(Shows(session, ", new"), "the first look called a report new");
             // Their own is theirs to add to.
@@ -1326,10 +1326,10 @@ public class RequestServerHostTests
             requests.AddComment(blocky.Id, "Swapped the file — try it now");
             app.CheckMyIssues();
             PumpUntilShown(session, "Your reports, 1 new");
-            PumpUntilShown(session, "Your report on The Matrix has an answer");
+            PumpUntilShown(session, "Your report on The Lattice has an answer");
 
             Click(session, "rail-your-reports");
-            PumpUntilShown(session, "The Matrix, picture problem, reported by tester, open, 1 reply, new");
+            PumpUntilShown(session, "The Lattice, picture problem, reported by tester, open, 1 reply, new");
 
             Click(session, "issue-" + blocky.Id);
             PumpUntilShown(session, "Swapped the file — try it now");
@@ -1351,7 +1351,7 @@ public class RequestServerHostTests
         Host(Library(), requests, (session, app) =>
         {
             PumpUntilShown(session, "Your reports");
-            app.Navigate(new Route(ApertureView.Issue, blocky.Id.ToString(), "The Matrix"));
+            app.Navigate(new Route(ApertureView.Issue, blocky.Id.ToString(), "The Lattice"));
             PumpUntilShown(session, "Blocky picture");
             session.Window.FindByAutomationId("issue-reply")!.Element.Focus();
             session.Window.TypeText("Only in the dark scenes");
@@ -1370,7 +1370,7 @@ public class RequestServerHostTests
             requests.SetIssueStatusAsync(blocky.Id, IssueStatus.Resolved).GetAwaiter().GetResult();
             requests.User = new RequestUser(1, "tester", RequestPermission.Request | RequestPermission.CreateIssues);
             app.CheckMyIssues();
-            PumpUntilShown(session, "Your report on The Matrix was resolved");
+            PumpUntilShown(session, "Your report on The Lattice was resolved");
             PumpUntilShown(session, "Your reports, 1 new");
         });
     }
@@ -1394,7 +1394,7 @@ public class RequestServerHostTests
             requests.AddComment(blocky.Id, "Fixed");
             app.CheckMyIssues();
             PumpUntilShown(session, "Your reports, 1 new");
-            app.Navigate(new Route(ApertureView.Issue, blocky.Id.ToString(), "The Matrix"));
+            app.Navigate(new Route(ApertureView.Issue, blocky.Id.ToString(), "The Lattice"));
             PumpUntilShown(session, "Fixed");
             Pump(session);
             Assert.Equal(3, Assert.Single(account.SeenIssues!).Comments);
@@ -1414,16 +1414,16 @@ public class RequestServerHostTests
         var issue = new MediaIssue
         {
             Id = 4, Type = IssueType.Audio, Status = IssueStatus.Resolved, Kind = DiscoverKind.Movie, TmdbId = 603,
-            Title = "The Matrix",
+            Title = "The Lattice",
             Comments = [new IssueComment(1, "a", 1, "tester", default), new IssueComment(2, "b", 2, "anna", default)],
         };
         var filed = new SeenIssue { Id = 4, Comments = 1, Resolved = false };
-        Assert.Equal("Your report on The Matrix was answered and resolved", ApertureApp.NewsPhrase(issue, filed));
-        Assert.Equal("Your report on The Matrix was resolved",
+        Assert.Equal("Your report on The Lattice was answered and resolved", ApertureApp.NewsPhrase(issue, filed));
+        Assert.Equal("Your report on The Lattice was resolved",
             ApertureApp.NewsPhrase(issue, new SeenIssue { Id = 4, Comments = 2 }));
-        Assert.Equal("Your report on The Matrix was reopened",
+        Assert.Equal("Your report on The Lattice was reopened",
             ApertureApp.NewsPhrase(issue with { Status = IssueStatus.Open }, new SeenIssue { Id = 4, Comments = 2, Resolved = true }));
-        Assert.Equal("Your report on The Matrix has an answer",
+        Assert.Equal("Your report on The Lattice has an answer",
             ApertureApp.NewsPhrase(issue with { Status = IssueStatus.Open }, filed));
     }
 
@@ -1439,9 +1439,9 @@ public class RequestServerHostTests
 
             Click(session, "rail-issues");
             Assert.Equal(ApertureView.Issues, app.Current.View);
-            PumpUntilShown(session, "The Matrix, picture problem, reported by anna, open");
+            PumpUntilShown(session, "The Lattice, picture problem, reported by anna, open");
             // The list starts at the open ones.
-            Assert.False(Shows(session, "Game of Thrones"), "a resolved report was on the open list");
+            Assert.False(Shows(session, "Crown of Ash"), "a resolved report was on the open list");
 
             Click(session, $"issue-{blocky.Id}-resolve");
             Assert.Contains($"SetIssueStatus({blocky.Id},Resolved)", requests.Calls);
@@ -1451,8 +1451,8 @@ public class RequestServerHostTests
             Assert.False(Shows(session, "1 open"), "the badge still counted the resolved report");
 
             Click(session, "issues-filter-resolved");
-            PumpUntilShown(session, "Game of Thrones, subtitles problem, S2 E3, reported by anna, resolved");
-            PumpUntilShown(session, "The Matrix, picture problem, reported by anna, resolved");
+            PumpUntilShown(session, "Crown of Ash, subtitles problem, S2 E3, reported by anna, resolved");
+            PumpUntilShown(session, "The Lattice, picture problem, reported by anna, resolved");
         });
     }
 
@@ -1498,7 +1498,7 @@ public class RequestServerHostTests
         {
             PumpUntilShown(session, "Issues");
             Assert.False(Shows(session, "1 open"), "the rail counted reports this user cannot act on");
-            app.Navigate(new Route(ApertureView.Issue, blocky.Id.ToString(), "The Matrix"));
+            app.Navigate(new Route(ApertureView.Issue, blocky.Id.ToString(), "The Lattice"));
             PumpUntilShown(session, "Blocky picture");
             Assert.NotNull(session.Window.FindByAutomationId("issue-read-only"));
             Assert.Null(session.Window.FindByAutomationId("issue-reply"));
@@ -1524,11 +1524,11 @@ public class RequestServerHostTests
     public void AReportAboutATitleInTheLibraryOpensTheLibrarysPage()
     {
         var requests = Requests(RequestPermission.ManageIssues);
-        var stalker = requests.AddIssue("movie:1398", IssueType.Audio, "No sound");
+        var report = requests.AddIssue("movie:1398", IssueType.Audio, "No sound");
         Host(Library(), requests, (session, app) =>
         {
             PumpUntilShown(session, "Issues");
-            app.Navigate(new Route(ApertureView.Issue, stalker.Id.ToString(), "Stalker"));
+            app.Navigate(new Route(ApertureView.Issue, report.Id.ToString(), "Stonereach"));
             PumpUntilShown(session, "No sound");
             Click(session, "issue-open-library");
             Assert.Equal(ApertureView.Detail, app.Current.View);
@@ -1561,7 +1561,7 @@ public class RequestServerHostTests
         Host(Library(), requests, (session, app) =>
         {
             PumpUntilShown(session, "Issues");
-            app.Navigate(new Route(ApertureView.Issue, blocky.Id.ToString(), "The Matrix"));
+            app.Navigate(new Route(ApertureView.Issue, blocky.Id.ToString(), "The Lattice"));
             PumpUntilShown(session, "Blocky picture");
             session.Window.FindByAutomationId("issue-reply")!.Element.Focus();
             Pump(session);
@@ -1604,7 +1604,7 @@ public class RequestServerHostTests
             app.Play(library.Item("0123456789abcdef0123456789abcdef")!, TimeSpan.Zero);
             Pump(session, 10);
             app.ToggleReport();
-            PumpUntilShown(session, "What's wrong with Stalker?");
+            PumpUntilShown(session, "What's wrong with Stonereach?");
             Click(session, "report-type-audio");
             session.Window.FindByAutomationId("report-message")!.Element.Focus();
             Pump(session);
@@ -1652,7 +1652,7 @@ public class RequestServerHostTests
             Assert.Equal(ApertureView.Search, app.Current.View);
             Assert.Equal("a", session.Window.FindByAutomationId("search-input")!.Value);
 
-            app.Navigate(new Route(ApertureView.Issue, blocky.Id.ToString(), "The Matrix"));
+            app.Navigate(new Route(ApertureView.Issue, blocky.Id.ToString(), "The Lattice"));
             PumpUntilShown(session, "Blocky picture");
             session.Window.FindByAutomationId("issue-reply")!.Element.Focus();
             session.Window.TypeText("ab");

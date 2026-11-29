@@ -19,7 +19,7 @@ public class JellyfinSerializationTests
     private static readonly Guid ParentId = Guid.ParseExact("f137a2dd21bbc1b99aa5c0f6bf02a805", "N");
 
     private static readonly string Item =
-        $$"""{"Name":"Arrival","Id":"{{ItemId:N}}","ParentId":"{{ParentId:N}}","Type":"Movie"}""";
+        $$"""{"Name":"Landfall","Id":"{{ItemId:N}}","ParentId":"{{ParentId:N}}","Type":"Movie"}""";
 
     private static async Task<BaseItemDto?> Read(IParseNodeFactory factory, string json)
     {
@@ -34,7 +34,7 @@ public class JellyfinSerializationTests
         var item = await Read(JellyfinSerialization.ParseNodeFactory, Item);
 
         Assert.NotNull(item);
-        Assert.Equal("Arrival", item.Name);
+        Assert.Equal("Landfall", item.Name);
         Assert.Equal(ItemId, item.Id);
         Assert.Equal(ParentId, item.ParentId);
     }
@@ -43,7 +43,7 @@ public class JellyfinSerializationTests
     public async Task DashedIds_AreReadToo()
     {
         var item = await Read(JellyfinSerialization.ParseNodeFactory,
-            $$"""{"Name":"Arrival","Id":"{{ItemId:D}}"}""");
+            $$"""{"Name":"Landfall","Id":"{{ItemId:D}}"}""");
 
         Assert.Equal(ItemId, item?.Id);
     }
@@ -73,7 +73,7 @@ public class JellyfinSerializationTests
     public async Task AnIdWrittenBack_IsReadBackAsTheSameId()
     {
         using var writer = JellyfinSerialization.SerializationWriterFactory.GetSerializationWriter("application/json");
-        writer.WriteObjectValue(null, new BaseItemDto { Id = ItemId, Name = "Arrival" });
+        writer.WriteObjectValue(null, new BaseItemDto { Id = ItemId, Name = "Landfall" });
         using var content = writer.GetSerializedContent();
         var json = new StreamReader(content).ReadToEnd();
 

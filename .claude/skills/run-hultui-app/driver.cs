@@ -292,7 +292,7 @@ Aperture.Core.Testing.FakeRequestServer DemoRequests(bool reporter = false)
         };
         fake.AddMovie(1000 + i, names[i], 2019 + i % 6, availability, null, trending, i % 2 == 0 ? films : upcoming);
     }
-    fake.AddMovie(990, "Stalker", 1979, Aperture.Core.Requests.Availability.Available, "m0", trending, films);
+    fake.AddMovie(990, "Stonereach", 1979, Aperture.Core.Requests.Availability.Available, "m0", trending, films);
     fake.AddSeries(2000, "The Long Way Home", 2019, Aperture.Core.Requests.Availability.PartiallyAvailable, "s1",
     [
         new Aperture.Core.Requests.DiscoverSeason(1, "Season 1", 8, 2019, Aperture.Core.Requests.Availability.Available, Aperture.Core.Requests.Availability.Unknown),
@@ -358,10 +358,10 @@ Aperture.Core.Testing.FakeMediaLibrary DemoLibrary()
     var fake = new Aperture.Core.Testing.FakeMediaLibrary()
         .AddLibrary("movies", "Films", Aperture.Core.LibraryKind.Movies)
         .AddLibrary("shows", "Series", Aperture.Core.LibraryKind.TvShows);
-    string[] titles = ["Stalker", "Solaris", "The Mirror", "Andrei Rublev", "Nostalghia", "The Sacrifice",
-                       "Ivan's Childhood", "Mirror of Days", "Northern Light", "The Long Take",
+    string[] titles = ["Stonereach", "Soldrift", "The Glasswright", "Bellmaker's Year", "Farhome", "The Offering Tree",
+                       "A Boy at the Front", "Mirror of Days", "Northern Light", "The Long Take",
                        // Past a "Latest in" row's twelve, so Home offers "See all".
-                       "Winter Light", "The Silence", "Persona"];
+                       "Winterfold", "The Hushing", "Facework"];
     for (int i = 0; i < titles.Length; i++)
         fake.AddMovie("m" + i, titles[i], "movies", 1962 + i * 3, 96 + i * 7,
             resume: i == 1 ? TimeSpan.FromMinutes(58) : null, played: i == 2);

@@ -79,7 +79,7 @@ public partial class ApertureAppHostTests
                 AssertEveryStopSaysSomething(bridge, "Home");
                 var said = ReadAll(bridge).Select(Says).ToList();
                 // A card is one stop that says its title.
-                Assert.Contains(said, s => s.Contains("Solaris", StringComparison.Ordinal));
+                Assert.Contains(said, s => s.Contains("Soldrift", StringComparison.Ordinal));
             });
         });
     }
@@ -91,7 +91,7 @@ public partial class ApertureAppHostTests
         {
             PumpUntilShown(session, "Films");
             session.Window.FindByAutomationId("rail-films")!.Click();
-            PumpUntilShown(session, "Stalker");
+            PumpUntilShown(session, "Stonereach");
             WithTalkBack(session, bridge => AssertEveryStopSaysSomething(bridge, "Films"));
         });
     }
@@ -103,11 +103,11 @@ public partial class ApertureAppHostTests
         {
             PumpUntilShown(session, "Films");
             session.Window.FindByAutomationId("rail-films")!.Click();
-            PumpUntilShown(session, "Stalker");
+            PumpUntilShown(session, "Stonereach");
             session.Window.FindByAutomationId("card-m1")!.Click();
             for (int i = 0; i < 6; i++) session.PumpFrame();
-            PumpUntilShown(session, "Stalker is a fixture.");
-            WithTalkBack(session, bridge => AssertEveryStopSaysSomething(bridge, "Stalker's page"));
+            PumpUntilShown(session, "Stonereach is a fixture.");
+            WithTalkBack(session, bridge => AssertEveryStopSaysSomething(bridge, "Stonereach's page"));
         });
     }
 
@@ -119,9 +119,9 @@ public partial class ApertureAppHostTests
             PumpUntilShown(session, "Films");
             session.Window.PressKey(KeyCode.Slash);
             for (int i = 0; i < 6; i++) session.PumpFrame();
-            session.Window.TypeText("sta");
+            session.Window.TypeText("sto");
             for (int i = 0; i < 8; i++) session.PumpFrame();
-            PumpUntilShown(session, "Stalker");
+            PumpUntilShown(session, "Stonereach");
             WithTalkBack(session, bridge => AssertEveryStopSaysSomething(bridge, "Search"));
         });
     }

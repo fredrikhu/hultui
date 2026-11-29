@@ -155,7 +155,7 @@ public sealed partial class ApertureApp
         }
     }
 
-    /// <summary>"Your report on Stalker has an answer" — or was resolved, or both.</summary>
+    /// <summary>"Your report on Stonereach has an answer" — or was resolved, or both.</summary>
     internal static string NewsPhrase(MediaIssue issue, SeenIssue was)
     {
         var title = issue.Title ?? "a title";

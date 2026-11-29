@@ -112,7 +112,7 @@ public sealed class SeasonWatchAccount
 }
 
 /// <summary>
-/// "Season 3 of Severance is new": a series whose every other season had been watched when one
+/// "Season 3 of Overtime is new": a series whose every other season had been watched when one
 /// (or several) more arrived, none of it watched yet.
 /// </summary>
 public sealed class SeasonNotice

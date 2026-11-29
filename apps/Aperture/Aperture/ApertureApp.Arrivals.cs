@@ -6,7 +6,7 @@ using HultUI.Core.Elements;
 namespace Aperture;
 
 /// <summary>
-/// "Dune: Part Two is in your library" — said once, when something this user asked for
+/// "Sandline: Part Two is in your library" — said once, when something this user asked for
 /// arrives. The request server has no push channel (no WebSocket, no server-sent events),
 /// so this looks, on a slow timer: once shortly after connecting, then every few minutes.
 ///

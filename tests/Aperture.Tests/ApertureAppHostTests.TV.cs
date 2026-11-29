@@ -104,7 +104,7 @@ public partial class ApertureAppHostTests
             session.PumpFrames(2);
             Assert.Equal("search-input", FocusedId(session));
             session.Window.TypeText("So");
-            PumpUntilShown(session, "Solaris");
+            PumpUntilShown(session, "Soldrift");
             session.PumpFrames(2);
 
             session.Window.PressKey(KeyCode.Down);
@@ -194,7 +194,7 @@ public partial class ApertureAppHostTests
             app.Navigate(new Route(ApertureView.Search));
             session.PumpFrames(2);
             session.Window.TypeText("So");
-            PumpUntilShown(session, "Solaris");
+            PumpUntilShown(session, "Soldrift");
             session.PumpFrames(2);
             Assert.Equal("search-input", FocusedId(session));
 
@@ -251,8 +251,8 @@ public partial class ApertureAppHostTests
             int was = app.CursorIndex;
 
             // Away to its page and back, the row reordered meanwhile, as watching it does.
-            app.Navigate(new Route(ApertureView.Detail, "m1", "Stalker"));
-            PumpUntilShown(session, "Stalker");
+            app.Navigate(new Route(ApertureView.Detail, "m1", "Stonereach"));
+            PumpUntilShown(session, "Stonereach");
             library.ResumeIds.Remove("e1");
             library.ResumeIds.Insert(0, "e1");
             app.Refresh();
@@ -302,8 +302,8 @@ public partial class ApertureAppHostTests
         Host(library, (session, app) =>
         {
             PumpUntilShown(session, "Films");
-            app.Navigate(new Route(ApertureView.Detail, "m1", "Stalker"));
-            PumpUntilShown(session, "Alexander Kaidanovsky");
+            app.Navigate(new Route(ApertureView.Detail, "m1", "Stonereach"));
+            PumpUntilShown(session, "Ilya Marten");
             app.Play(library.Item("m1")!, TimeSpan.Zero);
             for (int i = 0; i < 4; i++) session.PumpFrame();
             PlayQuietly(session, backend, 1);
@@ -339,8 +339,8 @@ public partial class ApertureAppHostTests
         Host(library, (session, app) =>
         {
             PumpUntilShown(session, "Films");
-            app.Navigate(new Route(ApertureView.Detail, "m1", "Stalker"));
-            PumpUntilShown(session, "Alexander Kaidanovsky");
+            app.Navigate(new Route(ApertureView.Detail, "m1", "Stonereach"));
+            PumpUntilShown(session, "Ilya Marten");
             app.Play(library.Item("m1")!, TimeSpan.Zero);
             for (int i = 0; i < 4; i++) session.PumpFrame();
             PlayQuietly(session, backend, 1);
@@ -405,8 +405,8 @@ public partial class ApertureAppHostTests
         Host(Library(), (session, app) =>
         {
             PumpUntilShown(session, "Films");
-            app.Navigate(new Route(ApertureView.Detail, "m1", "Stalker"));
-            PumpUntilShown(session, "Alexander Kaidanovsky");
+            app.Navigate(new Route(ApertureView.Detail, "m1", "Stonereach"));
+            PumpUntilShown(session, "Ilya Marten");
             session.PumpFrames(3);
             Assert.Equal("detail-play", FocusedId(session));
         }, dpad: true);

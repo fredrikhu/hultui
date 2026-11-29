@@ -284,11 +284,11 @@ public class ApertureUnitTests
     [Fact]
     public void ACardsAccessibleNameCarriesWhatTheTickAndSliverShowVisually()
     {
-        var watched = new MediaItem { Id = "1", Name = "Solaris", Kind = MediaKind.Movie, ProductionYear = 1972, Played = true };
-        Assert.Equal("Solaris, 1972, watched", ApertureApp.AccessibleNameFor(watched));
+        var watched = new MediaItem { Id = "1", Name = "Soldrift", Kind = MediaKind.Movie, ProductionYear = 1972, Played = true };
+        Assert.Equal("Soldrift, 1972, watched", ApertureApp.AccessibleNameFor(watched));
 
         var partWatched = watched with { Played = false, ResumePosition = TimeSpan.FromMinutes(20) };
-        Assert.Equal("Solaris, 1972, partly watched", ApertureApp.AccessibleNameFor(partWatched));
+        Assert.Equal("Soldrift, 1972, partly watched", ApertureApp.AccessibleNameFor(partWatched));
     }
 
     // ── Track matching ───────────────────────────────────────────────────

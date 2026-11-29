@@ -88,7 +88,7 @@ second semaphore, `GL_EXT_semaphore_win32`, and `glWaitSemaphoreEXT` on WGL.
 
 ### What to check
 
-Build Release, then run VideoPlayer on the Vulkan renderer on 2001 at 20:00 as in
+Build Release, then run VideoPlayer on the Vulkan renderer on the HDR film at 20:00 as in
 `HDR-WINDOWS-CUDA.md`, with `HULTUI_STARTUP=1`:
 
 - **The trace still says `(semaphore ordering)`.** If the second semaphore failed to import, both

@@ -34,7 +34,7 @@ public partial class ApertureAppHostTests
         {
             PumpUntilShown(session, "Films");
             session.Window.FindByAutomationId("rail-films")!.Click();
-            PumpUntilShown(session, "Stalker");
+            PumpUntilShown(session, "Stonereach");
         }
 
         Host(Library(), (session, app) =>
@@ -70,7 +70,7 @@ public partial class ApertureAppHostTests
         {
             PumpUntilShown(session, "Films");
             session.Window.FindByAutomationId("rail-films")!.Click();
-            PumpUntilShown(session, "Stalker");
+            PumpUntilShown(session, "Stonereach");
             float Row(string id)
             {
                 var box = session.Window.FindByAutomationId(id)!.Node.BoundingRect;

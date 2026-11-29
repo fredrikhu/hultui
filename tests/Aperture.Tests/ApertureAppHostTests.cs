@@ -26,22 +26,22 @@ public partial class ApertureAppHostTests
             .AddLibrary("movies", "Films", LibraryKind.Movies)
             .AddLibrary("shows", "Series", LibraryKind.TvShows);
 
-        library.AddMovie("m1", "Stalker", "movies", 1979, 162);
-        library.AddMovie("m2", "Solaris", "movies", 1972, 167, resume: TimeSpan.FromMinutes(58));
-        library.AddMovie("m3", "The Mirror", "movies", 1975, 107, played: true);
+        library.AddMovie("m1", "Stonereach", "movies", 1979, 162);
+        library.AddMovie("m2", "Soldrift", "movies", 1972, 167, resume: TimeSpan.FromMinutes(58));
+        library.AddMovie("m3", "The Glasswright", "movies", 1975, 107, played: true);
         // Genres, so the filter has something to filter on.
         library.Update(library.Item("m1")! with { Genres = ["Science Fiction"] });
         library.Update(library.Item("m2")! with { Genres = ["Science Fiction"] });
         library.Update(library.Item("m3")! with { Genres = ["Drama"] });
         library.AddItem(new MediaItem
         {
-            Id = "s1", Name = "Bleach", Kind = MediaKind.Series, PrimaryImageTag = "tag-s1",
+            Id = "s1", Name = "Brackwell", Kind = MediaKind.Series, PrimaryImageTag = "tag-s1",
             ChildCount = 2, UnplayedItemCount = 3,
         }, "shows");
         library.AddItem(new MediaItem
         {
             Id = "e1", Name = "I Went to Market", Kind = MediaKind.Episode,
-            SeriesId = "s1", SeriesName = "Bleach", ParentIndexNumber = 1, IndexNumber = 4,
+            SeriesId = "s1", SeriesName = "Brackwell", ParentIndexNumber = 1, IndexNumber = 4,
             RunTime = TimeSpan.FromMinutes(24), ResumePosition = TimeSpan.FromMinutes(20),
             PrimaryImageTag = "tag-e1",
         }, "s1");
@@ -51,8 +51,8 @@ public partial class ApertureAppHostTests
         {
             People =
             [
-                new MediaPerson("p1", "Alexander Kaidanovsky", PersonKind.Actor, "Stalker", null),
-                new MediaPerson("p2", "Andrei Tarkovsky", PersonKind.Director, null, null),
+                new MediaPerson("p1", "Ilya Marten", PersonKind.Actor, "Stonereach", null),
+                new MediaPerson("p2", "Lev Ostrander", PersonKind.Director, null, null),
             ],
         });
         library.Update(library.Item("m3")! with { IsFavorite = true });
@@ -70,13 +70,13 @@ public partial class ApertureAppHostTests
         library.AddItem(new MediaItem
         {
             Id = "se1", Name = "Season 1", Kind = MediaKind.Season, SeriesId = "s1",
-            SeriesName = "Bleach", IndexNumber = 1, ChildCount = 3,
+            SeriesName = "Brackwell", IndexNumber = 1, ChildCount = 3,
         }, "s1");
         for (int n = 1; n <= 3; n++)
             library.AddItem(new MediaItem
             {
                 Id = "s1e" + n, Name = "Season one, episode " + n, Kind = MediaKind.Episode,
-                SeriesId = "s1", SeriesName = "Bleach", ParentIndexNumber = 1, IndexNumber = n,
+                SeriesId = "s1", SeriesName = "Brackwell", ParentIndexNumber = 1, IndexNumber = n,
                 RunTime = TimeSpan.FromMinutes(24), PrimaryImageTag = "tag-s1e" + n,
             }, "se1");
 
@@ -86,7 +86,7 @@ public partial class ApertureAppHostTests
             library.AddItem(new MediaItem
             {
                 Id = "e" + n, Name = "Episode " + n, Kind = MediaKind.Episode,
-                SeriesId = "s1", SeriesName = "Bleach", ParentIndexNumber = 1, IndexNumber = n,
+                SeriesId = "s1", SeriesName = "Brackwell", ParentIndexNumber = 1, IndexNumber = n,
                 RunTime = TimeSpan.FromMinutes(24), PrimaryImageTag = "tag-e" + n,
             }, "s1");
 
@@ -257,7 +257,7 @@ public partial class ApertureAppHostTests
 
             Assert.Equal(ApertureView.Library, app.Current.View);
             Assert.Equal("movies", app.Current.Id);
-            PumpUntilShown(session, "Stalker");
+            PumpUntilShown(session, "Stonereach");
         });
     }
 
@@ -268,13 +268,13 @@ public partial class ApertureAppHostTests
         {
             PumpUntilShown(session, "Films");
             session.Window.FindByAutomationId("rail-films")!.Click();
-            PumpUntilShown(session, "The Mirror");
+            PumpUntilShown(session, "The Glasswright");
 
             session.Window.FindByAutomationId("filter-unwatched")!.Click();
             for (int i = 0; i < 6; i++) session.PumpFrame();
 
-            Assert.True(Shows(session, "Stalker"), "an unwatched film disappeared");
-            Assert.False(Shows(session, "The Mirror"), "a watched film survived the filter");
+            Assert.True(Shows(session, "Stonereach"), "an unwatched film disappeared");
+            Assert.False(Shows(session, "The Glasswright"), "a watched film survived the filter");
         });
     }
 
@@ -285,14 +285,14 @@ public partial class ApertureAppHostTests
         {
             PumpUntilShown(session, "Films");
             session.Window.FindByAutomationId("rail-films")!.Click();
-            PumpUntilShown(session, "Stalker");
+            PumpUntilShown(session, "Stonereach");
 
             session.Window.FindByAutomationId("card-m1")!.Click();
             for (int i = 0; i < 6; i++) session.PumpFrame();
 
             Assert.Equal(ApertureView.Detail, app.Current.View);
             Assert.Equal("m1", app.Current.Id);
-            PumpUntilShown(session, "Stalker is a fixture.");
+            PumpUntilShown(session, "Stonereach is a fixture.");
 
             session.Window.PressKey(HultUI.Core.Events.KeyCode.Escape);
             session.PumpFrame();
@@ -308,7 +308,7 @@ public partial class ApertureAppHostTests
         {
             PumpUntilShown(session, "Series");
             session.Window.FindByAutomationId("rail-series")!.Click();
-            PumpUntilShown(session, "Bleach");
+            PumpUntilShown(session, "Brackwell");
 
             session.Window.FindByAutomationId("card-s1")!.Click();
             for (int i = 0; i < 8; i++) session.PumpFrame();
@@ -333,7 +333,7 @@ public partial class ApertureAppHostTests
         {
             PumpUntilShown(session, "Films");
             session.Window.FindByAutomationId("rail-films")!.Click();
-            PumpUntilShown(session, "Stalker");
+            PumpUntilShown(session, "Stonereach");
 
             // The page opens with its first card under the cursor and the keyboard on it, however
             // it was opened (question 77, plan 17 round 18): the first press moves on from there.
@@ -363,7 +363,7 @@ public partial class ApertureAppHostTests
         {
             PumpUntilShown(session, "Films");
             session.Window.FindByAutomationId("rail-films")!.Click();
-            PumpUntilShown(session, "Stalker");
+            PumpUntilShown(session, "Stonereach");
 
             session.Window.PressKey(HultUI.Core.Events.KeyCode.Right);
             for (int i = 0; i < 3; i++) session.PumpFrame();
@@ -383,7 +383,7 @@ public partial class ApertureAppHostTests
         {
             PumpUntilShown(session, "Films");
             session.Window.FindByAutomationId("rail-films")!.Click();
-            PumpUntilShown(session, "Stalker");
+            PumpUntilShown(session, "Stonereach");
             session.Window.PressKey(HultUI.Core.Events.KeyCode.Right);
             for (int i = 0; i < 3; i++) session.PumpFrame();
             Assert.Equal(1, app.CursorIndex);
@@ -405,9 +405,9 @@ public partial class ApertureAppHostTests
             PumpUntilShown(session, "Films");
             session.Window.PressKey(HultUI.Core.Events.KeyCode.Slash);
             for (int i = 0; i < 6; i++) session.PumpFrame();
-            session.Window.TypeText("sta");
+            session.Window.TypeText("sto");
             for (int i = 0; i < 8; i++) session.PumpFrame();
-            PumpUntilShown(session, "Stalker");
+            PumpUntilShown(session, "Stonereach");
 
             // The caret keys belong to the field while it has the keyboard.
             session.Window.PressKey(HultUI.Core.Events.KeyCode.Left);
@@ -425,13 +425,13 @@ public partial class ApertureAppHostTests
         {
             PumpUntilShown(session, "Films");
             session.Window.FindByAutomationId("rail-films")!.Click();
-            PumpUntilShown(session, "Stalker");
+            PumpUntilShown(session, "Stonereach");
             session.Window.FindByAutomationId("card-m1")!.Click();
-            PumpUntilShown(session, "Stalker is a fixture.");
+            PumpUntilShown(session, "Stonereach is a fixture.");
 
             // An actor is named with the character; the crew is a line of names.
-            Assert.True(Shows(session, "Alexander Kaidanovsky"), session.Window.DumpAccessibilityTree());
-            Assert.True(Shows(session, "Andrei Tarkovsky"), "the director is not credited");
+            Assert.True(Shows(session, "Ilya Marten"), session.Window.DumpAccessibilityTree());
+            Assert.True(Shows(session, "Lev Ostrander"), "the director is not credited");
             Assert.NotNull(session.Window.FindByAutomationId("person-p1"));
         });
     }
@@ -444,9 +444,9 @@ public partial class ApertureAppHostTests
         {
             PumpUntilShown(session, "Films");
             session.Window.FindByAutomationId("rail-films")!.Click();
-            PumpUntilShown(session, "Stalker");
+            PumpUntilShown(session, "Stonereach");
             session.Window.FindByAutomationId("card-m1")!.Click();
-            PumpUntilShown(session, "Alexander Kaidanovsky");
+            PumpUntilShown(session, "Ilya Marten");
 
             session.Window.FindByAutomationId("person-p1")!.Click();
             for (int i = 0; i < 8; i++) session.PumpFrame();
@@ -454,7 +454,7 @@ public partial class ApertureAppHostTests
             Assert.Equal(ApertureView.Person, app.Current.View);
             Assert.Equal("p1", app.Current.Id);
             Assert.Contains(library.Calls, c => c.Contains("person=p1", StringComparison.Ordinal));
-            PumpUntilShown(session, "Stalker");
+            PumpUntilShown(session, "Stonereach");
         });
     }
 
@@ -468,9 +468,9 @@ public partial class ApertureAppHostTests
             for (int i = 0; i < 8; i++) session.PumpFrame();
 
             Assert.Equal(ApertureView.Favourites, app.Current.View);
-            PumpUntilShown(session, "The Mirror");
+            PumpUntilShown(session, "The Glasswright");
             // Only the hearted one.
-            Assert.False(Shows(session, "Stalker"), "an unhearted film is in favourites");
+            Assert.False(Shows(session, "Stonereach"), "an unhearted film is in favourites");
         });
     }
 
@@ -485,9 +485,9 @@ public partial class ApertureAppHostTests
         {
             PumpUntilShown(session, "Films");
             session.Window.FindByAutomationId("rail-films")!.Click();
-            PumpUntilShown(session, "Stalker");
+            PumpUntilShown(session, "Stonereach");
             session.Window.FindByAutomationId("card-m1")!.Click();
-            PumpUntilShown(session, "Stalker is a fixture.");
+            PumpUntilShown(session, "Stonereach is a fixture.");
 
             session.Window.FindByAutomationId("detail-play")!.Click();
             for (int i = 0; i < 10; i++) session.PumpFrame();
@@ -973,7 +973,7 @@ public partial class ApertureAppHostTests
             app.Play(new MediaItem
             {
                 Id = "gone", Name = "Gone", Kind = MediaKind.Episode,
-                SeriesId = "s1", SeriesName = "Bleach", RunTime = TimeSpan.FromMinutes(24),
+                SeriesId = "s1", SeriesName = "Brackwell", RunTime = TimeSpan.FromMinutes(24),
             }, TimeSpan.Zero, countsAsDeliberate: false, keepQueue: true);
             for (int i = 0; i < 6; i++) session.PumpFrame();
 
@@ -1125,13 +1125,13 @@ public partial class ApertureAppHostTests
         {
             PumpUntilShown(session, "Films");
             session.Window.FindByAutomationId("rail-films")!.Click();
-            PumpUntilShown(session, "Stalker");
+            PumpUntilShown(session, "Stonereach");
 
             app.SetLayout(LibraryLayout.List);
             for (int i = 0; i < 8; i++) session.PumpFrame();
 
             // Same items, same cards by id — a different shape.
-            Assert.True(Shows(session, "Stalker"), session.Window.DumpAccessibilityTree());
+            Assert.True(Shows(session, "Stonereach"), session.Window.DumpAccessibilityTree());
             Assert.NotNull(session.Window.FindByAutomationId("card-m1"));
             Assert.Equal(LibraryLayout.List, app.Settings.Data.Layout);
 
@@ -1149,7 +1149,7 @@ public partial class ApertureAppHostTests
         {
             PumpUntilShown(session, "Films");
             session.Window.FindByAutomationId("rail-films")!.Click();
-            PumpUntilShown(session, "Stalker");
+            PumpUntilShown(session, "Stonereach");
 
             app.Settings.Data.ShowCardTitles = false;
             app.Refresh();
@@ -1158,7 +1158,7 @@ public partial class ApertureAppHostTests
             // The caption is gone; the card still says what it is to a screen reader.
             var card = session.Window.FindByAutomationId("card-m1");
             Assert.NotNull(card);
-            Assert.Contains("Stalker", card!.Name);
+            Assert.Contains("Stonereach", card!.Name);
         });
     }
 
@@ -1183,7 +1183,7 @@ public partial class ApertureAppHostTests
     [Fact]
     public void AFullContinueWatchingRowsSeeAllIsEverythingPartWatched()
     {
-        var library = Library();   // two part-watched already: Solaris and an episode
+        var library = Library();   // two part-watched already: Soldrift and an episode
         for (int i = 4; i <= 14; i++)
         {
             library.AddMovie("m" + i, "Film " + i, "movies", 2000 + i, 90, resume: TimeSpan.FromMinutes(i));
@@ -1251,7 +1251,7 @@ public partial class ApertureAppHostTests
     [Fact]
     public void FavouritesHaveARowOnHomeAfterWhatIsBeingWatched()
     {
-        Host(Library(), (session, app) =>   // The Mirror is hearted
+        Host(Library(), (session, app) =>   // The Glasswright is hearted
         {
             PumpUntilShown(session, "Your favourites");
             for (int i = 0; i < 4; i++) session.PumpFrame();
@@ -1280,7 +1280,7 @@ public partial class ApertureAppHostTests
             for (int i = 0; i < 4; i++) session.PumpFrame();
 
             Assert.Equal(ApertureView.Favourites, app.Current.View);
-            Assert.Equal(14, app.Favourites.Count);   // The Mirror and thirteen more
+            Assert.Equal(14, app.Favourites.Count);   // The Glasswright and thirteen more
         });
     }
 
@@ -1414,7 +1414,7 @@ public partial class ApertureAppHostTests
         {
             PumpUntilShown(session, "Films");
             session.Window.FindByAutomationId("rail-films")!.Click();
-            PumpUntilShown(session, "Stalker");
+            PumpUntilShown(session, "Stonereach");
 
             // Put the cursor somewhere, then act on that card the way the menu does.
             session.Window.PressKey(HultUI.Core.Events.KeyCode.Right);
@@ -1442,7 +1442,7 @@ public partial class ApertureAppHostTests
         {
             PumpUntilShown(session, "Films");
             session.Window.FindByAutomationId("rail-films")!.Click();
-            PumpUntilShown(session, "Stalker");
+            PumpUntilShown(session, "Stonereach");
 
             session.Window.PressKey(HultUI.Core.Events.KeyCode.Right);
             for (int i = 0; i < 4; i++) session.PumpFrame();
@@ -1479,7 +1479,7 @@ public partial class ApertureAppHostTests
 
             // An episode can jump to its series; a film has nowhere to jump.
             var episode = app.CardMenu(library.Item("e1")!).Select(m => m.Label).ToList();
-            Assert.Contains("Go to Bleach", episode);
+            Assert.Contains("Go to Brackwell", episode);
             Assert.DoesNotContain(labels, l => l!.StartsWith("Go to", StringComparison.Ordinal));
         });
     }
@@ -1494,13 +1494,13 @@ public partial class ApertureAppHostTests
         {
             PumpUntilShown(session, "Films");
             session.Window.FindByAutomationId("rail-films")!.Click();
-            PumpUntilShown(session, "The Mirror");
+            PumpUntilShown(session, "The Glasswright");
 
             app.SetGridGenre(app.Genres.First(g => g.Name == "Science Fiction"));
             for (int i = 0; i < 8; i++) session.PumpFrame();
 
-            Assert.True(Shows(session, "Stalker"));
-            Assert.False(Shows(session, "The Mirror"), "a drama survived the science-fiction filter");
+            Assert.True(Shows(session, "Stonereach"));
+            Assert.False(Shows(session, "The Glasswright"), "a drama survived the science-fiction filter");
             Assert.True(Shows(session, "matching"), session.Window.DumpAccessibilityTree());
         });
     }
@@ -1512,13 +1512,13 @@ public partial class ApertureAppHostTests
         {
             PumpUntilShown(session, "Films");
             session.Window.FindByAutomationId("rail-films")!.Click();
-            PumpUntilShown(session, "Stalker");
+            PumpUntilShown(session, "Stonereach");
 
             session.Window.FindByAutomationId("filter-favourites")!.Click();
             for (int i = 0; i < 8; i++) session.PumpFrame();
 
-            Assert.True(Shows(session, "The Mirror"), session.Window.DumpAccessibilityTree());
-            Assert.False(Shows(session, "Stalker"), "an unhearted film survived the favourites filter");
+            Assert.True(Shows(session, "The Glasswright"), session.Window.DumpAccessibilityTree());
+            Assert.False(Shows(session, "Stonereach"), "an unhearted film survived the favourites filter");
         });
     }
 
@@ -1530,7 +1530,7 @@ public partial class ApertureAppHostTests
         {
             PumpUntilShown(session, "Films");
             session.Window.FindByAutomationId("rail-films")!.Click();
-            PumpUntilShown(session, "Stalker");
+            PumpUntilShown(session, "Stonereach");
 
             session.Window.FindByAutomationId("filter-unwatched")!.Click();
             for (int i = 0; i < 6; i++) session.PumpFrame();
@@ -1542,7 +1542,7 @@ public partial class ApertureAppHostTests
             for (int i = 0; i < 8; i++) session.PumpFrame();
 
             Assert.False(app.GridHasFilters);
-            Assert.True(Shows(session, "The Mirror"), "the watched drama did not come back");
+            Assert.True(Shows(session, "The Glasswright"), "the watched drama did not come back");
         });
     }
 
@@ -1553,15 +1553,15 @@ public partial class ApertureAppHostTests
         {
             PumpUntilShown(session, "Films");
             session.Window.FindByAutomationId("rail-films")!.Click();
-            PumpUntilShown(session, "Stalker");
+            PumpUntilShown(session, "Stonereach");
 
             session.Window.FindByAutomationId("filter-unwatched")!.Click();
             for (int i = 0; i < 6; i++) session.PumpFrame();
-            Assert.False(Shows(session, "The Mirror"));
+            Assert.False(Shows(session, "The Glasswright"));
 
             session.Window.FindByAutomationId("filter-unwatched")!.Click();
             for (int i = 0; i < 8; i++) session.PumpFrame();
-            Assert.True(Shows(session, "The Mirror"), "the chip did not toggle back off");
+            Assert.True(Shows(session, "The Glasswright"), "the chip did not toggle back off");
         });
     }
 
@@ -1572,7 +1572,7 @@ public partial class ApertureAppHostTests
     {
         PumpUntilShown(session, "Series");
         session.Window.FindByAutomationId("rail-series")!.Click();
-        PumpUntilShown(session, "Bleach");
+        PumpUntilShown(session, "Brackwell");
         session.Window.FindByAutomationId("card-s1")!.Click();
         PumpUntilShown(session, "Season 1");
         session.Window.FindByAutomationId("card-se1")!.Click();
@@ -1640,9 +1640,9 @@ public partial class ApertureAppHostTests
             session.Window.PressKey(HultUI.Core.Events.KeyCode.Escape);
             for (int i = 0; i < 6; i++) session.PumpFrame();
             session.Window.FindByAutomationId("rail-films")!.Click();
-            PumpUntilShown(session, "Stalker");
+            PumpUntilShown(session, "Stonereach");
             session.Window.FindByAutomationId("card-m1")!.Click();
-            PumpUntilShown(session, "Stalker is a fixture.");
+            PumpUntilShown(session, "Stonereach is a fixture.");
             session.Window.FindByAutomationId("detail-play")!.Click();
             for (int i = 0; i < 10; i++) session.PumpFrame();
 
@@ -1960,9 +1960,9 @@ public partial class ApertureAppHostTests
         {
             PumpUntilShown(session, "Films");
             session.Window.FindByAutomationId("rail-films")!.Click();
-            PumpUntilShown(session, "Stalker");
+            PumpUntilShown(session, "Stonereach");
             session.Window.FindByAutomationId("card-m1")!.Click();
-            PumpUntilShown(session, "Stalker is a fixture.");
+            PumpUntilShown(session, "Stonereach is a fixture.");
             session.Window.FindByAutomationId("detail-play")!.Click();
             for (int i = 0; i < 10; i++) session.PumpFrame();
 
@@ -1994,9 +1994,9 @@ public partial class ApertureAppHostTests
         {
             PumpUntilShown(session, "Films");
             session.Window.FindByAutomationId("rail-films")!.Click();
-            PumpUntilShown(session, "Stalker");
+            PumpUntilShown(session, "Stonereach");
             session.Window.FindByAutomationId("card-m1")!.Click();
-            PumpUntilShown(session, "Stalker is a fixture.");
+            PumpUntilShown(session, "Stonereach is a fixture.");
             session.Window.FindByAutomationId("detail-play")!.Click();
             for (int i = 0; i < 10; i++) session.PumpFrame();
             app.Player!.Pause();                  // the bar stays up while paused
@@ -2033,9 +2033,9 @@ public partial class ApertureAppHostTests
         {
             PumpUntilShown(session, "Films");
             session.Window.FindByAutomationId("rail-films")!.Click();
-            PumpUntilShown(session, "Stalker");
+            PumpUntilShown(session, "Stonereach");
             session.Window.FindByAutomationId("card-m1")!.Click();
-            PumpUntilShown(session, "Stalker is a fixture.");
+            PumpUntilShown(session, "Stonereach is a fixture.");
             session.Window.FindByAutomationId("detail-play")!.Click();
             for (int i = 0; i < 10; i++) session.PumpFrame();
 
@@ -2059,9 +2059,9 @@ public partial class ApertureAppHostTests
         {
             PumpUntilShown(session, "Films");
             session.Window.FindByAutomationId("rail-films")!.Click();
-            PumpUntilShown(session, "Solaris");
+            PumpUntilShown(session, "Soldrift");
             session.Window.FindByAutomationId("card-m2")!.Click();
-            PumpUntilShown(session, "Solaris is a fixture.");
+            PumpUntilShown(session, "Soldrift is a fixture.");
             session.Window.FindByAutomationId("detail-play")!.Click();
             for (int i = 0; i < 10; i++) session.PumpFrame();
 
@@ -2176,7 +2176,7 @@ public partial class ApertureAppHostTests
         {
             PumpUntilShown(session, "Films");
             session.Window.FindByAutomationId("rail-films")!.Click();
-            PumpUntilShown(session, "Stalker");
+            PumpUntilShown(session, "Stonereach");
             session.PumpUntil(() => CardPicture(session, "card-m1") is { IsLoaded: true }, TimeSpan.FromSeconds(5));
 
             // At 100 % a poster card 168 wide asks for 168 pixels: one per screen pixel, not
@@ -2247,7 +2247,7 @@ public partial class ApertureAppHostTests
         Host(library, (session, app) =>
         {
             const string Backdrop = "/Items/m1/Images/Backdrop?tag=bd-m1&";
-            app.Navigate(new Route(ApertureView.Detail, "m1", "Stalker"));
+            app.Navigate(new Route(ApertureView.Detail, "m1", "Stonereach"));
             session.PumpUntil(() => Hero(session)?.Source is { IsLoaded: true, IntrinsicSize.Width: > 400f },
                 TimeSpan.FromSeconds(5));
 
@@ -2407,7 +2407,7 @@ public partial class ApertureAppHostTests
             // 636 x 396 is narrower than 16:9, so the backdrop's height decides the cover fit:
             // by width it would arrive 640 x 360 and be drawn larger than it is.
             session.Window.SetClientSize(700, 900);
-            app.Navigate(new Route(ApertureView.Detail, "m1", "Stalker"));
+            app.Navigate(new Route(ApertureView.Detail, "m1", "Stonereach"));
             session.PumpUntil(() => Hero(session)?.Source is { IsLoaded: true, IntrinsicSize.Width: > 400f },
                 TimeSpan.FromSeconds(5));
             Assert.Equal(396f, LayoutProbe.Painted(Hero(session)!).Height);
@@ -2429,7 +2429,7 @@ public partial class ApertureAppHostTests
         var artwork = new SizedArtworkHandler();
         Host(library, (session, app) =>
         {
-            app.Navigate(new Route(ApertureView.Detail, "m1", "Stalker"));
+            app.Navigate(new Route(ApertureView.Detail, "m1", "Stonereach"));
             session.PumpUntil(() => Hero(session)?.Source is { IsLoaded: true, IntrinsicSize.Width: > 400f },
                 TimeSpan.FromSeconds(5));
             for (int i = 0; i < 3; i++) session.PumpFrame();
@@ -2467,9 +2467,9 @@ public partial class ApertureAppHostTests
         {
             PumpUntilShown(session, "Films");
             session.Window.FindByAutomationId("rail-films")!.Click();
-            PumpUntilShown(session, "Stalker");
+            PumpUntilShown(session, "Stonereach");
             session.Window.FindByAutomationId("card-m1")!.Click();
-            PumpUntilShown(session, "Stalker is a fixture.");
+            PumpUntilShown(session, "Stonereach is a fixture.");
 
             session.Window.FindByAutomationId("detail-play")!.Click();
             for (int i = 0; i < 10; i++) session.PumpFrame();

@@ -62,7 +62,7 @@ REVIEW: none.
 - **aperture-hero-scrim-seam** (approved by the user 2026-10-11). Halide.cs:90 is still
   `Gradient.Horizontal(Alpha(Bg, 0.96), Alpha(Bg, 0.15))`, used by the item-page hero
   (ApertureApp.Detail.cs:116) and Discover (ApertureApp.Discover.cs:753); end it at 0 %. No perf bar;
-  removes a visible seam (luma 144 → 169 and 135 → 154 across x 998/999 on Eternals). Small; Aperture
+  removes a visible seam (luma 144 → 169 and 135 → 154 across x 998/999 on a film's page). Small; Aperture
   pixels change on purpose.
 - **paint-menu-rows-outside-window** (code in Elements → owner expert 1). `ContextMenuElement.Render`
   (ContextMenuElement.cs:320-405) measures and draws every item every frame, including items below the

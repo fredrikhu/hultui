@@ -230,7 +230,7 @@ dotnet run --project spikes/HdrInterop -- --probe /path/to/film.mkv
 
 **`pq` or `hlg` is HDR**; `bt.1886` and friends are SDR whatever the filename says. Prefer one
 that reports a real `max luma`, since `target-peak` is otherwise assumed. The file used on
-Windows was 2001 (`pq`, `bt.2020`, max luma 1000.6 nits), on the Proxmox media share — which is
+Windows was the HDR film (`pq`, `bt.2020`, max luma 1000.6 nits), on the Proxmox media share — which is
 mounted on the Linux box too, so the same file is reachable there.
 
 ### 5a. Does the range reach the swapchain?
@@ -563,7 +563,7 @@ DP-3 455 against 456**. That matters for 5b and is the subject of a note at the 
 `env | grep -i HULTUI` was empty. Window placement and "which output" came from the same KWin
 script as before; every by-eye item below was on **DP-2**, Wayland, unless it says otherwise.
 
-**The file.** 2001 was *not* mounted on this box, contrary to the brief; it was mounted by
+**The file.** The HDR film was *not* mounted on this box, contrary to the brief; it was mounted by
 hand (`mount -t cifs //proxmox.home/Media`). `--probe`: `pq`, `bt.2020`, 3840x1746 p010,
 colormatrix `dolbyvision`, max luma 1000.603 nits, max CLL 992 — the same file Windows used.
 
@@ -634,7 +634,7 @@ its white background being UI white.
 - **X11:** `SDL_VIDEODRIVER=x11`, Vulkan — `B8G8R8A8Unorm/SrgbNonLinear`, `hdrDisplay=off`,
   `video target encoded`, six samples max 1.000. Capture looks normal.
 - **SDR display — Fredrik looked.** Both outputs HDR off (`kscreen-doctor … hdr.disable`),
-  2001 at 20:00, GL beside Vulkan on DP-2 (KWin-confirmed). Vulkan: 8-bit swapchain, `video
+  the HDR film at 20:00, GL beside Vulkan on DP-2 (KWin-confirmed). Vulkan: 8-bit swapchain, `video
   target encoded`. "Both look about the same … nothing is washed out or blown out"; a
   *maybe* of more detail in bright areas on Vulkan, which renders through a half-float image.
   HDR re-enabled afterwards; `kscreen-doctor` showed 408/455 kept.
@@ -664,7 +664,7 @@ swapchain conversion), and the check is the same side-by-side on a dark theme.
 ### Also found
 
 - **No HDR headroom on this machine's settings.** With SDR brightness at the panel's peak
-  (408/409, 455/456), everything above reference white clips: the 1000-nit sun in 2001
+  (408/409, 455/456), everything above reference white clips: the 1000-nit sun in the HDR film
   cannot look brighter than the interface. Phase 5 delivers the range to the compositor
   (12.48 on the swapchain); the settings spend it all on SDR. Lowering SDR brightness is
   what makes HDR video visibly HDR here.
@@ -683,10 +683,10 @@ carries the choice, true on Wayland and false on Windows, whose path is unchange
   against a predicted (6, 16, 37) — the 2.2 decode re-encoded by the capture's piecewise
   curve; 94% of the top bar's pixels within 1 of the prediction, the rest text edges, where
   blending is now in encoded space as it is on GL. Video unchanged: on the band clip the
-  swapchain max is 3.572 against 3.568 and the band centres are byte-identical; on 2001 the
+  swapchain max is 3.572 against 3.568 and the band centres are byte-identical; on the HDR film the
   shared image still reads 4.926.
 - **By eye — Fredrik looked**, the same setup as the finding (GL beside Vulkan
-  `HULTUI_VIDEO_HDR=0`, 2001 at 20:00, both on DP-2, HDR on, 408 nits): **"They look
+  `HULTUI_VIDEO_HDR=0`, the HDR film at 20:00, both on DP-2, HDR on, 408 nits): **"They look
   identical."** Before the change the Vulkan navy was lighter and greyer and space was
   brighter.
 - `HultUI.Rendering.Skia.Tests` 140, `HultUI.Core.Tests` 905, `HultUI.Media.Tests` 54: all pass.

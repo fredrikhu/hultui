@@ -39,10 +39,10 @@ public partial class ApertureAppHostTests
         {
             PumpUntilShown(session, "Films");
             session.Window.FindByAutomationId("rail-films")!.Click();
-            PumpUntilShown(session, "Stalker");
+            PumpUntilShown(session, "Stonereach");
             session.Window.FindByAutomationId("card-m1")!.Click();
             for (int i = 0; i < 6; i++) session.PumpFrame();
-            PumpUntilShown(session, "Stalker is a fixture.");
+            PumpUntilShown(session, "Stonereach is a fixture.");
 
             var play = session.Window.FindByAutomationId("detail-play")!;
             // The title's block, and so Play, starts at the page's edge, not beside a poster 150 wide.
@@ -125,7 +125,7 @@ public partial class ApertureAppHostTests
         {
             PumpUntilShown(session, "Films");
             session.Window.FindByAutomationId("rail-films")!.Click();
-            PumpUntilShown(session, "Stalker");
+            PumpUntilShown(session, "Stonereach");
 
             var genre = session.Window.FindByAutomationId("filter-genre")!;
             var refresh = session.Window.FindByAutomationId("library-refresh")!;
@@ -206,7 +206,7 @@ public partial class ApertureAppHostTests
         {
             PumpUntilShown(session, "Films");
             session.Window.FindByAutomationId("rail-films")!.Click();
-            PumpUntilShown(session, "Stalker");
+            PumpUntilShown(session, "Stonereach");
             string[] ids = ["filter-genre", "filter-unwatched", "filter-favourites"];
             var before = ids.Select(id => session.Window.FindByAutomationId(id)!.Node.BoundingRect.X).ToArray();
             Assert.Null(session.Window.FindByAutomationId("filter-clear"));

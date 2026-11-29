@@ -72,7 +72,7 @@ public sealed partial class ApertureApp
     /// toast's "Show".</summary>
     private string? _homeCursorToRow;
 
-    /// <summary>Series a toast has named this session — the arrival watch's ("Severance is in your
+    /// <summary>Series a toast has named this session — the arrival watch's ("Overtime is in your
     /// library", for a season someone asked for) or this one's — so one arrival is one toast.</summary>
     private readonly HashSet<string> _seriesToasted = new(StringComparer.Ordinal);
 

@@ -519,7 +519,7 @@ machine has.
 `MpvBackend` sets `target-prim`/`target-trc`/`target-peak` and reports libplacebo's 203;
 `WrapFrame` declares the image linear and scales it into the canvas.
 
-**Measured end to end on a real HDR10 film** (2001, PQ/BT.2020, mastering peak 1000.6 nits),
+**Measured end to end on a real HDR10 film** (PQ/BT.2020, mastering peak 1000.6 nits),
 at two points in the pipeline in the same run:
 
 | | shared image | swapchain |
@@ -531,7 +531,7 @@ at two points in the pipeline in the same run:
 intact. And the 0..1 offscreen does **not** clamp — 7.18 passed through it — so the worry that
 phase 2's design would block this was unfounded.
 
-**Two false conclusions on the way there, both from the same mistake.** 2001 opens on a
+**Two false conclusions on the way there, both from the same mistake.** The film opens on a
 three-minute black overture, and several measurements were taken at frame 60, about 2.5 seconds
 in. A black frame reports a maximum of 0.000 or 1.000 and reads exactly like a producer that
 tone-mapped everything away, so the pipeline was twice declared broken when it was working and
@@ -615,7 +615,7 @@ HDR, which GL cannot do at all — that asymmetry is the reason this project exi
 number offsets it.
 
 **A caveat on comparing to the earlier table:** these runs are a different clip (a 3840x1608 HEVC
-HDR film on a local disk, not 2001 over the share), so the absolute figures are not comparable to
+HDR film on a local disk, not the HDR film over the share), so the absolute figures are not comparable to
 the 56/62 recorded earlier. Only the GL-versus-Vulkan comparison *within* this run is.
 
 **The second window corrected a theory.** Every `SdlVulkanHost` builds its own `VkInstance` and

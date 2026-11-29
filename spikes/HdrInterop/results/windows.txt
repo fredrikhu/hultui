@@ -214,7 +214,7 @@ nits here, so 3.0), so UI white and video reference white would sit 240/203 =
 
 ═══════════════════════════════════════════════════════
 Phase 5 end to end, 2026-09-26, RTX 4080, Windows
-2001 (PQ/BT.2020, mastering peak 1000.6 nits), at 20:00
+The HDR film (PQ/BT.2020, mastering peak 1000.6 nits), at 20:00
 ═══════════════════════════════════════════════════════
 
 Two points in the pipeline, same run. The shared image is read through GL inside
@@ -268,7 +268,7 @@ black texture above about 2560x1440 without it — no GL error, complete
 framebuffer, every 4K film black. Windows happened to work regardless, so the
 flag was added there untested.
 
-It is correct on Windows too. 2001 at 3840x1746, HDR on, after the flag:
+It is correct on Windows too. The HDR film at 3840x1746, HDR on, after the flag:
 
   vulkan interop image 3840x1746 RGBA16F (55050240 bytes)
   shared image max 4,926 (555196 above 1.0)

@@ -9,7 +9,7 @@ SATISFIED: no
 REVIEW: none.
 
 - Steady and hover frames allocate 0 B in the render pass, JIT and AOT: Junction diff (Changes: 22
-  spanned lines, 31 paragraphs), Vesper reader, Aperture item page on the real library (Eternals: hero,
+  spanned lines, 31 paragraphs), Vesper reader, Aperture item page on the real library (a 4K film's page:hero,
   2 cached scrims, 30 images), Junction History. A whole hover frame is 0.22 KB (input events).
 - Wheel frames are list realization (layout's): Junction diff 12.2 KB/frame (AOT 12.0), realization
   12.2 KB, 1 new paragraph 0.31 KB; Vesper reader 16.8 KB/frame (AOT 16.4), realization 16.25 KB,
@@ -109,7 +109,7 @@ REVIEW: none.
 
 ## Needs the user
 
-1. **aperture-hero-scrim-seam:** re-confirmed on the real Eternals page. Luma jumps 144 → 169 (row 80)
+1. **aperture-hero-scrim-seam:** re-confirmed on a real film's page. Luma jumps 144 → 169 (row 80)
    and 135 → 154 (row 150) across x 998/999, where the horizontal scrim ends at 15 % alpha
    (Halide.cs:90). End it at 0 %? Changes Aperture's pixels on purpose; not a perf change.
 2. **paint-native-blob-handles:** allow HultUI.Rendering.Skia to call three libSkiaSharp C functions
