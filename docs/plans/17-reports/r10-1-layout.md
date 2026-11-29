@@ -2,32 +2,32 @@
 
 SATISFIED: no
 
-I measured at 3462f18e (JIT Release, headless, `HULTUI_A11Y=0`), counting calls and bytes only. I reapplied round 9's
+I measured at 12ecc47a (JIT Release, headless, `HULTUI_A11Y=0`), counting calls and bytes only. I reapplied round 9's
 probe without its three prototypes, which have since landed. I added counters for hover settles and re-hit-tests, the
 walk in `IsShownInWindow`, and `ForEachGroupLabel` visits.
 - **Suite probe:** 40 warm-up steps, then 20 measured, on 221 rows (214 shared with round 9).
 - **App walks:** round 9's driver plus three new probes: a Vesper Brief scrollbar walk, a Meridian Discovery map probe
   (60, 600 and 2,000 endpoints, using round 9 step 11's spec files), and a heap check with `dotnet-dump` and `gcroot`.
 - **Clean-up:** every edit was reversed with `git apply -R` and the probe file removed. The worktree is clean at
-  3462f18e.
+  12ecc47a.
 
 REVIEW: none.
 - **Suite:** no layout counter rose on the 214 shared rows. The only changes are drops on a11y rows, from the landed
-  5c9d6b8b.
+  3c98e1ba.
 - **App walks against round 9:** equal, except for landed drops:
   - Aperture resize: 13.9 → 5.3 KB a step, 12.5 → 2.9 elements made.
   - Aperture step across a column change: 63.0 KB, 58 made.
   - Vesper viewer drag move: 1.2 → 0.0 KB. Held below the view: 3.7 → 2.6 KB.
   - Brief Down/Up across columns: 4.6 KB, 12 builds in 480 keys, 0 steps with a blank column.
-- **ff6125a6 (hover settle):** in the suite, at most 2 settles a step, on 13 rows, and at most 8 parents walked. On
+- **35a973cb (hover settle):** in the suite, at most 2 settles a step, on 13 rows, and at most 8 parents walked. On
   Junction's Changes wheel walk the hovered row is re-hit-tested once in 10 notches: hit visits rise 32.9 → 36.2 a notch,
   with 0 B. No objection.
-- **25a96234 (`KeptElements` prune):** each new element costs amortized O(1), since the prune runs at 64 entries and
+- **5a541132 (`KeptElements` prune):** each new element costs amortized O(1), since the prune runs at 64 entries and
   then each time the count doubles.
-- **0a9a9c64:** `CanTakeCard` is O(1).
+- **38d05999:** `CanTakeCard` is O(1).
 - **Kept grid across a change of columns:** only the new cards miss the measure cache (3.5 cards a step: 7 text and 3.5
   image misses). Kept cards hit.
-- **6801d779:** 290 visits a move in Vesper's viewer and 1,202 on the suite's 400-line viewer, at 0 B. Round 9 declined
+- **a47a57db:** 290 visits a move in Vesper's viewer and 1,202 on the suite's 400-line viewer, at 0 B. Round 9 declined
   the scoped walk.
 
 CANDIDATES:
@@ -120,7 +120,7 @@ EXAMINED, NOT WORTH IT:
 - **Junction Files search Down's 96 TextArea measure misses a key:** one non-growing TextArea is measured at 4 widths
   times about 12 heights or forced heights in each layout. Its `MeasureContent` returns `Size.Zero`, so each miss is
   O(1) and 0 B. The box misses around it belong to expert 8's Waiting document-switch item (149 misses a key).
-- **ff6125a6's per-frame cost:** one flag read a frame, plus one walk up of about 7 parents in a frame that changed the
+- **35a973cb's per-frame cost:** one flag read a frame, plus one walk up of about 7 parents in a frame that changed the
   tree. 0 B.
 - **Kept rows in Meridian's tree and Aperture's grid:** a moved kept card hits its measure cache. Only new elements
   miss.

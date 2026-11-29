@@ -1,26 +1,26 @@
 SATISFIED: no
 
 **Method.**
-- **Shared publishes:** the five apps were published on NativeAOT at f9c44628 into `r12-apps\aot\<App>\<App>Host.exe`, and READY.txt was written first. All five published with exit 0 and passed the smoke test.
+- **Shared publishes:** the five apps were published on NativeAOT at ebfbd96d into `r12-apps\aot\<App>\<App>Host.exe`, and READY.txt was written first. All five published with exit 0 and passed the smoke test.
 - **Extended build:** `r12-apps\aotx\` holds the same hosts plus in-process scripted input (UnsafeAccessor `HandleInputEvent`, `BenchStep`, `NavigateTo`), SetWindowPos resizes, and a per-frame log of PerformanceCounters and UI/all-thread bytes. It replaces the `claude/render-probe` branch.
 - **Headless counterpart:** the same scenes ran headless with the same instrument (walk host `R12.cs`).
-- **Same-day walks:** 68 AOT walks per side, round 10's release cc55bdcc against f9c44628, plus a 2-point AOT bisect.
+- **Same-day walks:** 68 AOT walks per side, round 10's release e58a3e8b against ebfbd96d, plus a 2-point AOT bisect.
 - **Driver:** it counts context switches per thread from NtQuerySystemInformation, named by thread description or start module. It also counts processes started in a job object (git runs), I/O operations and TCP connections per pid.
 
 REVIEW: none. Round 11 helped the real apps; nothing regressed.
 - **Same day, AOT, 67 walks:** geometric mean after/base 0.964; UI-thread KB summed −1.0 %.
-- **6fb8ff07 (Meridian keeps 4 bodies):**
+- **9c584d26 (Meridian keeps 4 bodies):**
   - Tab switch HTML+JSON, all threads: 29,289 → 213 KB a click (−99.3 %); to HTML 52,281 → 249. GCs 36/7/2 → 0/0/0.
   - Pretty/raw toggle, all threads: HTML 27,373 → 89 KB, JSON 5,933 → 40, XML 5,994 → 78. GCs 32/5/0 → 0.
   - UI thread −35…−68 %; builds a toggle 2.5–3 → 1.
-- **1879ba78 (map list draws the selection):** click at 600 endpoints 23.3 → 14.8 KB (−36.5 %); layout visits 70.3 → 20.3; measure misses 70.4 → 37.0.
-- **a72ed576 (the only layout commit):** measure misses fell on 14 walks while bytes stayed flat.
+- **116ffda3 (map list draws the selection):** click at 600 endpoints 23.3 → 14.8 KB (−36.5 %); layout visits 70.3 → 20.3; measure misses 70.4 → 37.0.
+- **e40b7d83 (the only layout commit):** measure misses fell on 14 walks while bytes stayed flat.
   - Meridian History Down 67.6 → 45.6 a key; Runner at 200 requests 14,440 → 10,656 a run.
   - Junction diff find 96.1 → 76.1; Files Down 149.1 → 140.1.
   - Vesper partner 15.9 → 12.0; insert 18.4 → 14.5.
 - **Moves that are not regressions:**
-  - **7d823b34, WordCache fill timing.** Junction review-comment typing 3.114 → 3.399 KB a key (+9.2 %), review Enter +8.3 %, Meridian find-Enter 9.37 → 9.84 (+5 %).
-    - The bisect pins it on that commit: c99e23bf reads 3.114, 7d823b34 reads 3.399.
+  - **5e439ac8, WordCache fill timing.** Junction review-comment typing 3.114 → 3.399 KB a key (+9.2 %), review Enter +8.3 %, Meridian find-Enter 9.37 → 9.84 (+5 %).
+    - The bisect pins it on that commit: 40b3c332 reads 3.114, 5e439ac8 reads 3.399.
     - It is the table doubling inside the measured window: about 23 KB once per pipeline. Other walks moved down (summary typing −2.2 %, URL typing −3.4 %), and the commit's own fill cost is 166.6 → 104.0 B a word.
   - **Vesper thumbnails +13.9 %:** decode-landing timing. Re-runs read 5.14–5.35 KB on both sides.
   - **Vesper transfer-frames +30 %:** a timing walk.
@@ -103,10 +103,10 @@ WAITING, RE-RANKED:
 - **junction-narrow-gitlab-glyphs:** untouched by round 11; not exercised.
 - **meridian-pane-choice-not-persisted:** still reproduces (MeridianApp.cs:126; flipped at :318, never saved).
 - **meridian-min-width-wraps:** not re-shot (no captures allowed). Round 11 did not touch the tab strip or the Send bar, so round 10's shots stand.
-- **junction-chromeparttests-load:** CI green on cc55bdcc and b0dd1954; keep watching.
+- **junction-chromeparttests-load:** CI green on e58a3e8b and 21855d20; keep watching.
 
 EXAMINED, NOT WORTH IT:
-- **WordCache fill (7d823b34):** +0.28–0.47 KB a key on 3 walks; it is fill timing once per pipeline (see REVIEW).
+- **WordCache fill (5e439ac8):** +0.28–0.47 KB a key on 3 walks; it is fill timing once per pipeline (see REVIEW).
 - **The repaint when another window opens over an app:** 1 frame, 24 B, no layout.
 - **Proposed suite scenarios (rows the suite lacks):**
   - an idle Vulkan window counting every thread's wakes, not only the UI loop's;
@@ -134,7 +134,7 @@ FILES: in `C:\Users\fredr\AppData\Local\Temp\claude\eb4e2037ca05cb48\0bab04ae-e7
   - data: `runs\walks.jsonl`, `effect.txt`, `runs\bisect.jsonl`, `runs\thumbs.jsonl`;
   - headless scenes: `walk\src\R12.cs`, `runs\r12-*.frames.csv`.
 - **Trees, hosts and fixtures:**
-  - trees `tree-r10rel` (cc55bdcc), `tree-now`, `tree-xc99e23bf`, `tree-x7d823b34`;
+  - trees `tree-r10rel` (e58a3e8b), `tree-now`, `tree-xc99e23bf`, `tree-x7d823b34`;
   - walk hosts `walk\aot-*`;
   - fixtures `fx\` (jrepo copy, bigrepo from `mkbig.py`, the rest of r11u's fx) and `www\`.
-- **State left:** the fixture server is stopped, build servers are shut down, and the worktree is clean at f9c44628.
+- **State left:** the fixture server is stopped, build servers are shut down, and the worktree is clean at ebfbd96d.

@@ -1,7 +1,7 @@
 {
   "label": "after: a run of words finds its text blob by its text (NativeAOT, 2 idle-gated runs)",
   "date": "2026-10-27 11:38 +01:00 / 2026-10-27 11:40 +01:00",
-  "commit": "160cc2e5+blobtext",
+  "commit": "a67dfb5d+blobtext",
   "machine": "SPELDATOR",
   "cpu": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
   "cores": 28,

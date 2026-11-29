@@ -1,14 +1,14 @@
 SATISFIED: no
 
-I measured at 2ced4e26 (.NET 11.0.100) and report counts and bytes only. I used the round 12 layout probe plus new counters for why each move draws a frame and for frames that actually draw. The probe was reversed with `git apply -R`; the worktree is clean at 2ced4e26 and the build servers are shut down.
+I measured at 9d127a45 (.NET 11.0.100) and report counts and bytes only. I used the round 12 layout probe plus new counters for why each move draws a frame and for frames that actually draw. The probe was reversed with `git apply -R`; the worktree is clean at 9d127a45 and the build servers are shut down.
 
 REVIEW: none.
-- **c0ce9387 (`DrawsChildHover`, `DrawnHoverChanges`): no hover look misses its repaint.**
+- **8ac198f1 (`DrawsChildHover`, `DrawnHoverChanges`): no hover look misses its repaint.**
   - **Code check:** only `VirtualListElement` draws from a child's `IsHovered` (covered by `DrawsChildHover`). The only app read is Aperture's card check in ApertureApp.Library.cs:439, which is data, not drawing. Every Core enter/leave handler marks its own element: SplitterHandle, Calendar, ContextMenu, Slider, NumericUpDown, Terminal links, and MenuBar (an ordinary handler, so it is counted). InteractionStyles.Recompute marks its owner. A menu entry's reader selection gets its own accessibility frame.
   - **Pixels:** headless, after each of 72 keys under a resting pointer (Junction commit walk with the pointer on the diff and on the files, History walk; Vesper panes), the shown frame equals a fresh full render: 0 stale.
   - **Real window:** in Junction's commit walk the settle ran 2 times a key and drew no frame of its own.
-- **3f93d54c (`LeadDiffWidth`):** O(1) per resize. A wrong guess (a breakpoint crossing or a scale change) is corrected by the after-frame check, as before. Real window, steps on the window's own thread: 1 drawn frame per size change.
-- **67fc0884 (appends told to a reader):** one `Array.Resize` of the kept labels to the item count per append past the window (VirtualListElement.cs:1659), only while a reader keeps labels. That is 24 B per item (40 B for Vesper's `PaneRowItem`). `GetItemLabel` already made the same resize at the next walk, so the order of work is unchanged. No objection.
+- **a6ed812b (`LeadDiffWidth`):** O(1) per resize. A wrong guess (a breakpoint crossing or a scale change) is corrected by the after-frame check, as before. Real window, steps on the window's own thread: 1 drawn frame per size change.
+- **da84f4a9 (appends told to a reader):** one `Array.Resize` of the kept labels to the item count per append past the window (VirtualListElement.cs:1659), only while a reader keeps labels. That is 24 B per item (40 B for Vesper's `PaneRowItem`). `GetItemLabel` already made the same resize at the next walk, so the order of work is unchanged. No objection.
 
 CANDIDATES:
 - id: layout-hover-move-frames (Waiting: hover-move-frames-nothing-shows)
@@ -51,7 +51,7 @@ CANDIDATES:
 
   real app: Vesper's viewer (Shift+F3) or diff (F3) with wrap (W) on, while the window is resized, maximized or snapped. Occasional; −50 % frames and builds per step there.
   expected: time bar (half the frames per step) and churn (−17 %).
-  cost: small, app code in Vesper (the misuse LAYOUT.md now warns about since 3f93d54c). The transient first frame shows correct heights instead of stale ones. Settled pixels were not compared.
+  cost: small, app code in Vesper (the misuse LAYOUT.md now warns about since a6ed812b). The transient first frame shows correct heights instead of stale ones. Settled pixels were not compared.
 
 REAL WINDOW:
 - **Setup:**
@@ -66,7 +66,7 @@ REAL WINDOW:
   - 2 drawn: the key's build and the async diff load's build. The headless loader lands before the frame.
   - 1 accessibility-only frame.
   - Revisits draw 1 frame. This is for expert 8.
-- **Every discrete size change ends with an accessibility-only frame 100 ms later:** this is a6bfb1fc's rest. It draws nothing: 14–16 such frames per 18 steps.
+- **Every discrete size change ends with an accessibility-only frame 100 ms later:** this is a80941fd's rest. It draws nothing: 14–16 such frames per 18 steps.
 - **Hover transitions draw at 120 Hz:** a sweep across the window drew 22–23 frames for 8–9 moves that drew.
 - **Opening Vesper's viewer:** 2 frames per open, as headless, plus 420 KB of accessibility bytes per open in the real window (0 headless). This is for expert 7.
 
@@ -75,11 +75,11 @@ WAITING, RE-RANKED:
 - **size-change-restore-second-frame:** close it; it is a harness artifact. With `SetWindowPos` from another thread each restore draws 2 frames (one exposed paint each). From the window's own thread, where the OS makes drags, maximize, restore and snap, it draws 1. Over 18 steps that is 20 against 18 drawn frames; headless 18.
 - **after-layout-callback:** yes, another app needs a laid-out value: Vesper's wrapped viewer and diff (above). But a width lead fixes it without a hook (prototype numbers above), so the public hook is still not needed.
   - Other after-frame reads are reveals or focus once rows exist, not width guesses: Aperture (ApertureApp.Library.cs:139, Cursor.cs:299) and Junction (JunctionApp.cs:1081/1087, History.cs:652/674/1215).
-- **layout-virtuallist-spacer-stale, dropdown-follow-control-on-resize, controls-menu-max-height-scroll, vesper-brief-filter-clear-reveal:** round 12 changed only c0ce9387 and 67fc0884 in my area, neither touching this code. Still not perf.
+- **layout-virtuallist-spacer-stale, dropdown-follow-control-on-resize, controls-menu-max-height-scroll, vesper-brief-filter-clear-reveal:** round 12 changed only 8ac198f1 and da84f4a9 in my area, neither touching this code. Still not perf.
 
 EXAMINED, NOT WORTH IT:
 - **Bytes per pointer move that draws nothing:** 0.15–0.85 KB on all threads in real windows (0.23–0.59 KB headless), with no frame. Below every bar.
-- **The label resize in 67fc0884:** 24–40 B per item, once per append, only with a reader. Below every bar.
+- **The label resize in da84f4a9:** 24–40 B per item, once per append, only with a reader. Below every bar.
 
 NEEDS THE USER: none.
 

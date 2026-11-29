@@ -2,7 +2,7 @@
 
 SATISFIED: no
 
-**Method.** Worktree detached at 56d9a3f6 (SDK 11.0.100). My own NativeAOT host is r18b8's scripted host with Aperture
+**Method.** Worktree detached at 65cb94dc (SDK 11.0.100). My own NativeAOT host is r18b8's scripted host with Aperture
 over a fake library: 300 films, and posters served as JPEGs at the size the URL asks for (expert 2's fixture). It adds
 three steps:
 
@@ -17,12 +17,12 @@ bytes only.
 
 REVIEW: none.
 
-- **49fd9b1e (two images):**
+- **e3831bd3 (two images):**
   - Reel playing on Vulkan at 200 Hz: `images=2`, acquire wait 0.0030–0.0040 ms a frame in 6 reports of 120 frames over
     2 launches. That is no waits.
   - DXGI local 244.58 MB, the same as round 18's figure after the change.
   - Aperture builds `x2`. Under MAILBOX the restore and a `SetWindowPos` resize rebuild with x2. FIFO keeps x3.
-- **d335159e (pixel frame uploaded once per version):** no effect on Reel or Aperture here.
+- **74e7ba9c (pixel frame uploaded once per version):** no effect on Reel or Aperture here.
   - Their video takes the GPU-source path: Vulkan interop ("interop image 320x180 RGBA16F"), and GL GpuFrameSink.
     Posters are `SkiaImageSource`. Neither path changed.
   - The new path (SkiaRenderContext.cs:1853–1908) applies only without interop, and to WebView/CEF frames.
@@ -30,9 +30,9 @@ REVIEW: none.
     memory as the old per-frame upload, whose texture went to scratch.
   - `EndFrame` iterates the dictionary and removes entries during the loop (allowed in .NET Core 3+) and allocates
     nothing.
-- **1951019d (light/dark):** nothing GPU-side. It sets a static flag in the event pump and raises an event; no app
+- **fc063ffb (light/dark):** nothing GPU-side. It sets a static flag in the event pump and raises an event; no app
   subscribes, and HultUI never changes the theme itself.
-- **1ddec166 / 0ec5182c:** round 18 measured DXGI local −9 to −30 %. The ghost's small layer stays in Skia's scratch
+- **c690d047 / d83d41f4:** round 18 measured DXGI local −9 to −30 %. The ghost's small layer stays in Skia's scratch
   pool (~0.16 MB) until the next scratch purge. No objection.
 
 CANDIDATES:
@@ -109,19 +109,19 @@ WAITING, RE-RANKED:
     failure.
 - **vk-instance-extensions-once:** unchanged (SdlVulkanHost.cs:532); 7.1–7.4 ms, below the bar. It can ride with the
   rest-purge build only if that build touches Init, which it does not need to.
-- **gl-threaded-optimization-profile:** information only. GL code moved by one line (d335159e's `SetGpuContext`); not
+- **gl-threaded-optimization-profile:** information only. GL code moved by one line (74e7ba9c's `SetGpuContext`); not
   measured again.
 - **f16-held-drag-post-stall:** not run (not allowed). The 4K was not attached.
 - **f16-two-images-hdr-run:** still owed to a build step. The 4K was not attached at either hold; not run.
 - **Suite (a)** (idle Vulkan wakes guard): low. Today's count is ~111 NVIDIA wakes a second against the app's ~0.6.
-- **Suite (f):** close. `VulkanProbeTests.AfterSizeChangesRest_TheWindowKeepsOneStencil` already guards 4fdb56cb's
+- **Suite (f):** close. `VulkanProbeTests.AfterSizeChangesRest_TheWindowKeepsOneStencil` already guards 4059ceef's
   mechanism: one stencil kept, and the frame after the purge equal to the one before. A DXGI-local count would add
   nothing.
 
 EXAMINED, NOT WORTH IT:
 
 - **Rest purge on GL:** returns no GPU memory (DXGI local 82.5 → 80.0, private −2.2 MB), though Skia's cache drops 45 MB.
-- **d335159e's texture per source:** same memory as before. Reel and Aperture on NVIDIA never take that path.
+- **74e7ba9c's texture per source:** same memory as before. Reel and Aperture on NVIDIA never take that path.
 - **Reel's per-frame UI bytes in playback:** 0.17 KB a frame, near the 0.1 KB target. No single source found in the
   counts.
 
@@ -142,7 +142,7 @@ FILES (in `C:\Users\fredr\AppData\Local\Temp\claude\eb4e2037ca05cb48\e91920b9-37
   - `rw\hold1.ps1`, `rw\hold2.ps1`; `rw\an19.py` (`python -I an19.py <runs> <tag> [markA markB]`).
 - **Data:** `rw\runs\h1-*`, `rw\runs\h2-*` (`.out.txt`, `.frames.csv`, `.startup.txt`, `.err.txt`, `.cover.txt`,
   `h1.jsonl` / `h2.jsonl`), `rw\h1.log`, `rw\h2.log`, `locks.log`, `gate.log`.
-- **State:** the worktree is clean at 56d9a3f6. The Vulkan probe was built in Release (bin only). Build servers are shut
+- **State:** the worktree is clean at 65cb94dc. The Vulkan probe was built in Release (bin only). Build servers are shut
   down. Nothing of mine is running. The jrepo copy and temp config folders are deleted.
 - **For PERFORMANCE.md:**
   - On NVIDIA Vulkan a purge's private bytes fall 2–4 s later.

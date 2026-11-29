@@ -1,24 +1,24 @@
 SATISFIED: yes. Nothing in .NET-runtime code clears a bar: 0 B and 0 GCs at rest, and the word cache allocates 0 B once full. The two candidates below are leads I measured. They belong to expert 3 (GL/Vulkan) and expert 7 (accessibility).
 
-The worktree is detached at f9c44628, SDK 11.0.100, and clean. The probe patch was removed by `git apply -R`; a copy is in the scratchpad. Build servers are shut down. No timings are reported; everything below is a count or a byte figure.
+The worktree is detached at ebfbd96d, SDK 11.0.100, and clean. The probe patch was removed by `git apply -R`; a copy is in the scratchpad. Build servers are shut down. No timings are reported; everything below is a count or a byte figure.
 
 REVIEW: none.
-- **7d823b34 / 6274c26c (`WordCache`).** Measured with an out-of-repo probe (`wordcache\`), JIT and NativeAOT, 3 rounds each, identical results.
+- **5e439ac8 / 187e981b (`WordCache`).** Measured with an out-of-repo probe (`wordcache\`), JIT and NativeAOT, 3 rounds each, identical results.
   - Filling to 8,192 entries: 851,960 B total, 104.0 B a put. All of it is the doublings: stages 53,296 / 106,544 / 213,144 / 426,168 B at 1k/2k/4k/8k entries, 0 GCs.
   - At full size, 0 B for each of these: 100,000 evicting puts, 999,424 span hits, 1,000 replacing puts, 10,000 puts evicting by weight.
   - The last entry array is 393 KB, below the apps' 512 KB large-object threshold, so it stays in gen 0.
-- **6fb8ff07 (Meridian's kept bodies).** Code read only.
+- **9c584d26 (Meridian's kept bodies).** Code read only.
   - Capped at 4. Dropped on a send or a Runner replacement (`ForgetReplacedBodies`), on a tab close, on a workspace switch or app close (`StopResponseWork`), by least-recently-shown eviction, and after a theme change.
   - The theme drop is lazy: the old bodies (≤ ~4.6 MB, the step's figure) stay until a body is next shown. Bounded, and theme changes are rare: no objection.
-- **635d6c53..e280bd82 (views let go).** Code read only; no new holder. The step's path search on 11 switches stands.
-- **0ed79e8a (`TextSearch.Version`).**
+- **81bda29a..ec5cd528 (views let go).** Code read only; no new holder. The step's path search on 11 switches stands.
+- **28766d66 (`TextSearch.Version`).**
   - The version is an int bump. `Service` adds one comparison per owner build.
   - `RewriteCount` runs only when the version moved while the bar is open. That is the 32 B enumerator plus the count string, once per switch.
 - **Others.**
-  - 1c7dc920: `Thickness?` on a record goes through `EqualityComparer` and does not box on .NET 11 (round 11 probe).
-  - 4cced183: at most 2,000 comparisons per patch, 0 B.
-  - 9fcf3696: when off, one static bool per pass.
-  - a72ed576: no new allocation.
+  - 9b4d0037: `Thickness?` on a record goes through `EqualityComparer` and does not box on .NET 11 (round 11 probe).
+  - 6aebcfd6: at most 2,000 comparisons per patch, 0 B.
+  - 7d46f48a: when off, one static bool per pass.
+  - e40b7d83: no new allocation.
 
 CANDIDATES:
 - id: gl-vulkan-resize-keeps-native-memory (lead; owner 3)
@@ -44,7 +44,7 @@ CANDIDATES:
   expected: Scaling bar, if raising bounds changes only for the focused or selected element is acceptable to a reader.
   cost: small to medium. Reader-visible, so it may need the user.
 
-REAL WINDOW (1440p at 100 % (96 dpi), 200 Hz, HDR on; NativeAOT probe hosts built from f9c44628 plus counters):
+REAL WINDOW (1440p at 100 % (96 dpi), 200 Hz, HDR on; NativeAOT probe hosts built from ebfbd96d plus counters):
 - **Runs and guards.**
   - 13 launches in 4 holds: 199, 211, 205 and 185 s, after waits of 0, 293, 600 and 280 s.
   - 0 foreground takes, 0 refused activations, the guard never fired. Every app closed on WM_CLOSE with exit 0; 0 nvlddmkm events.
@@ -84,7 +84,7 @@ REAL WINDOW (1440p at 100 % (96 dpi), 200 Hz, HDR on; NativeAOT probe hosts buil
   - Likely another UIA client's behaviour at that time, not HultUI. Not reproduced, so no candidate.
 
 WAITING, RE-RANKED:
-- findbar-countonscreen-foreach: still a nit, still there. `FindBar.cs:208–215` still loops `foreach` over `bar.Children` (the interface enumerator, 32 B on AOT). 0ed79e8a added a second caller, `RewriteCount`, which runs only on a switch with the bar open. 32 B per Enter or per such switch, against ≥ 8 KB per Enter. Fix it when FindBar is next touched.
+- findbar-countonscreen-foreach: still a nit, still there. `FindBar.cs:208–215` still loops `foreach` over `bar.Children` (the interface enumerator, 32 B on AOT). 28766d66 added a second caller, `RewriteCount`, which runs only on a switch with the bar open. 32 B per Enter or per such switch, against ≥ 8 KB per Enter. Fix it when FindBar is next touched.
 
 EXAMINED, NOT WORTH IT:
 - Bytes per resize step (6.6–46.5 KB): re-layout at each new width, where caches miss by design. Not a steady-state frame, and 0 GCs in 40 steps.

@@ -1,9 +1,9 @@
 SATISFIED: no
 
-One candidate (dead-size stencils on Vulkan). The worktree is clean at 2ced4e26: the probe was reverse-applied and PaintProbe.cs deleted, and `dotnet build-server shutdown` has run. No PaintHost or PaintHeadless process is left. Counts and bytes only, no timings.
+One candidate (dead-size stencils on Vulkan). The worktree is clean at 9d127a45: the probe was reverse-applied and PaintProbe.cs deleted, and `dotnet build-server shutdown` has run. No PaintHost or PaintHeadless process is left. Counts and bytes only, no timings.
 
 REVIEW: none.
-- **c0ce9387 (the hover settle draws only when something shows hover):** no control misses its frame.
+- **8ac198f1 (the hover settle draws only when something shows hover):** no control misses its frame.
   - **What reads hover at paint time:** only `VirtualListElement.RenderUnderContent` and `RenderOverStickyRow` (both covered by `DrawsChildHover`), DevTools (covered), and the a11y menu-entry IsSelected (it notifies a11y itself, no frame needed).
   - **Hover styles:** they go through `InteractionStyles.Recompute`, which always calls `owner.MarkPaintDirty()`.
   - **Owned enter handlers:** in a settle, only `SplitterHandleElement` has one, and it marks.
@@ -11,7 +11,7 @@ REVIEW: none.
   - **Hover drawn from a move's position** (menus, calendar days, slider fill, links): it needs a move event either way, so the commit changes nothing there.
   - **Dynamic check:** headless twin, pointer in the window. After every settle that asked for no frame, I forced one more frame and compared the pixels with SHA-256. Junction: 7 such settles checked, 0 differ. Vesper and Meridian have no settles in this script.
   - **Real window:** Junction's settle counts equal headless (12 declined, 3 marked). Draws stay 1 frame a key.
-- **2d18a361 (8-bit until an HDR video):** paint path unchanged. Aperture signed in, real window, every phase:
+- **f228357a (8-bit until an HDR video):** paint path unchanged. Aperture signed in, real window, every phase:
   - Frames, draws, SaveLayers and layer pixels are identical on 8-bit, F16 and GL. Example: wheel ×40 is 28 frames, 885 text runs, 47 SaveLayers, 0.114 Mpx in all three; hover ×30 is 10 frames, 201 text runs, 10 SaveLayers.
   - Reel is identical on 8-bit and F16.
   - Glyph atlas: one 4 MB A8 page on all three.
@@ -22,7 +22,7 @@ REVIEW: none.
 - **Perf suite with the probe, JIT, 232 rows against round 12's:**
   - No draw counter moved ≥5 %.
   - Render/overlay KB: 10 rows up by 0.2–1.6 KB, 1 down.
-  - The largest relative move: palette typing overlay 3.17 → 3.37 KB (+6.3 %). The TextInputElement fill grew 1,820.8 → 2,025.6 B a step: 7a753337's word-cache entry (48 → 56 B) while a fresh pipeline fills. Steady state 0. Below the bar.
+  - The largest relative move: palette typing overlay 3.17 → 3.37 KB (+6.3 %). The TextInputElement fill grew 1,820.8 → 2,025.6 B a step: d84cc784's word-cache entry (48 → 56 B) while a fresh pipeline fills. Steady state 0. Below the bar.
 
 CANDIDATES:
 - id: painting-vk-dead-size-stencils (code in `SkiaVulkanRenderSurface`; expert 3's file, Skia cache policy mine; the orchestrator assigns)
@@ -90,7 +90,7 @@ WAITING, RE-RANKED:
     | Meridian map | 0 / 30 (all tint) | – |
 
   - Junction's and Vesper's click-to-select passes are 10 of 19–20 and 10 of 30 such frames.
-  - Still worth it. The fix belongs in the window's input net, like c0ce9387: count the hover change as a reason only when `DrawnHoverChanges` moved or DevTools is open. Handlers are already their own clause. Every owned leave handler marks what it changes.
+  - Still worth it. The fix belongs in the window's input net, like 8ac198f1: count the hover change as a reason only when `DrawnHoverChanges` moved or DevTools is open. Handlers are already their own clause. Every owned leave handler marks what it changes.
 
 EXAMINED, NOT WORTH IT:
 - **Capping short UI tweens below the display's rate:** frames scale with refresh (a 0.12 s tween is 15 frames at 120 Hz, 24 at 200 Hz). A cap would change smoothness on the user's high-refresh displays; with damage rects declined, each of these frames is simply a full frame. No candidate.

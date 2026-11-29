@@ -1,18 +1,18 @@
 SATISFIED: no
 
-**Method.** Worktree detached at 0df5e3ea (SDK 11.0.100). I used my own NativeAOT publishes of round 16's scripted host (r16b10's `Script.cs`), built at 0df5e3ea for all five apps (`pub\aot17`). The host gained one probe, `HOST_SWAP=<n>`: after the first frame it calls `SDL_GL_SetSwapInterval(n)` on the UI thread and logs the interval it actually got. The driver is round 16's: per-thread context switches, memory by class, and DXGI `QueryVideoMemoryInfo` plus Skia's cache at each `gpu` step. All numbers below are bytes and counts; MB means MiB as DXGI reports it.
+**Method.** Worktree detached at fdf8d50c (SDK 11.0.100). I used my own NativeAOT publishes of round 16's scripted host (r16b10's `Script.cs`), built at fdf8d50c for all five apps (`pub\aot17`). The host gained one probe, `HOST_SWAP=<n>`: after the first frame it calls `SDL_GL_SetSwapInterval(n)` on the UI thread and logs the interval it actually got. The driver is round 16's: per-thread context switches, memory by class, and DXGI `QueryVideoMemoryInfo` plus Skia's cache at each `gpu` step. All numbers below are bytes and counts; MB means MiB as DXGI reports it.
 
 REVIEW: none. No commit in either range regresses GL or Vulkan.
-- **96d00ab3 (dialog fade):** checked in every app that calls it. The only callers are the command palettes of Junction, Vesper and Meridian; apps' own modals have no fade, and Aperture and Reel have no palette. First Ctrl+P, DXGI local:
+- **0569a17d (dialog fade):** checked in every app that calls it. The only callers are the command palettes of Junction, Vesper and Meridian; apps' own modals have no fade, and Aperture and Reel have no palette. First Ctrl+P, DXGI local:
   - Vesper GL 1860×1230: +8.0 MB (39.14 → 47.14).
   - Vesper Vulkan: +5.0 MB.
   - Meridian Vulkan: +4.07 MB.
   - Near-maximized at 3778×2044: Junction Vulkan +4.0 MB, Vesper GL +8.0 MB.
   - A second open adds +0 local on all of them.
   - So the layer is the panel's own size in every app and at every size.
-- **5766a137 (Aperture/Reel fullscreen order):** counted from code; nothing was toggled. A toggle draws 2 frames and rebuilds the swapchain once. The second frame's `ResizePending` reaches `SkiaVulkanRenderSurface.Resize`, which returns early when the size is unchanged (SkiaVulkanRenderSurface.cs:499). This is the same as before the commit; Aperture builds once instead of twice.
-- **23b552d8 (app id):** no app calls `Application.SetAppMetadata`, so start-up is untouched. It adds one static bool set in the window constructor; HULTUI_STARTUP shows no new phase.
-- **Main's other 7 commits:** none touch my area. No commit in 32c85e81..b131ae85 touches SdlVulkanHost, SkiaVulkanRenderSurface or SkiaGLRenderSurface.
+- **e00e1501 (Aperture/Reel fullscreen order):** counted from code; nothing was toggled. A toggle draws 2 frames and rebuilds the swapchain once. The second frame's `ResizePending` reaches `SkiaVulkanRenderSurface.Resize`, which returns early when the size is unchanged (SkiaVulkanRenderSurface.cs:499). This is the same as before the commit; Aperture builds once instead of twice.
+- **c626a0d2 (app id):** no app calls `Application.SetAppMetadata`, so start-up is untouched. It adds one static bool set in the window constructor; HULTUI_STARTUP shows no new phase.
+- **Main's other 7 commits:** none touch my area. No commit in 4d031cef..535da171 touches SdlVulkanHost, SkiaVulkanRenderSurface or SkiaGLRenderSurface.
 
 CANDIDATES:
 - id: media-bar-fade-window-layer (owner 3 with 2)
@@ -31,7 +31,7 @@ CANDIDATES:
   - cost: small.
     - Fix: give `SliderElement` exact bounds: its content box joined with the thumb's ring square (thumbX ± (r+o+1), cy ± (r+o+1)). Everything it draws lies inside that (SliderElement.cs:222–296).
     - No new API (an existing virtual's return value changes).
-    - It also covers the remaining Dialog case 96d00ab3 left open: a panel holding a slider.
+    - It also covers the remaining Dialog case 0569a17d left open: a panel holding a slider.
     - Pixels: the same content, but the layer's origin moves, so antialiased edges in the bar may differ by a few levels during fade frames only (the known layer-origin effect). See NEEDS THE USER.
 - id: vk-swapchain-two-images (lead, owner 3; measure before building)
   - what: A windowed Vulkan window on this NVIDIA card costs about 19.5 bytes of DXGI local per pixel; GL costs about 13.
@@ -55,7 +55,7 @@ REAL WINDOW:
 - **Start-up (NativeAOT, warm shader cache):**
   - At the first frame: 3.7–5.5 MB allocated; 18 threads on GL (23 for Junction), 25–30 on Vulkan.
   - Phase order is as in rounds 11–16: on GL the driver loads inside `SDL_CreateWindow`; on Vulkan the instance and device are made before "present scaling".
-  - Nothing new at 0df5e3ea.
+  - Nothing new at fdf8d50c.
 - **GPU memory after a minute of normal use** (DXGI local / nonlocal, start → end):
   - Junction GL: 46.6/19.4 → 54.9/29.4. Skia's cache 53 → 121 resources, 15.5 → 19.8 MB.
   - Vesper GL: 39.1/16.5 → 47.1/28.5.
@@ -64,25 +64,25 @@ REAL WINDOW:
   - Aperture (sign-in page): flat at 69.0/24.6.
   - Reel playing: 272.2/103.6 → 284.2/111.6 (+12 is the bar layer).
   - Local growth on GL is the palette panel's own layer (+8; +5 on Vulkan); nonlocal growth is NVIDIA's pool, which levels off. Process working set: Junction +48 MB (managed heap 23 MB), Vesper +60 MB, Meridian +12 MB.
-- **5da967d2's lever, swap interval 1 (`got=1` confirmed), 50 scrollbar visits, swap 1 against swap 0:**
+- **1ff728c0's lever, swap interval 1 (`got=1` confirmed), 50 scrollbar visits, swap 1 against swap 0:**
   - Vesper GL: nonlocal 16.03 → 28.52 at visit 5, then flat to visit 50 and through the rest, on both sides. A new 12.0 MB write-combined allocation appears at visit 5 on both.
   - Junction GL: 20.38 → 29.36 on both sides.
   - Frames per 5 visits: 90–94 on both, so pacing is not halved. The lever changes nothing.
 - **Only the real window showed:** the bar fade's kept window-sized texture, Vulkan's per-pixel cost against GL's, the pool's indifference to swap interval, the 100 ms poll's wakes, and NVIDIA cache writes (Aperture and Reel on GL, the first palette open in Vesper, Meridian on Vulkan).
 
 WAITING, RE-RANKED:
-- **5da967d2's "not tried" lever (swap interval 1 during tweens):** closed by the probe above; no effect on the pool or on frames.
+- **1ff728c0's "not tried" lever (swap interval 1 during tweens):** closed by the probe above; no effect on the pool or on frames.
 - **gl-threaded-optimization-profile:** information only, unchanged. NVIDIA's GL worker is still the only thread awake at rest, 10.0–11.2/s in all five apps.
 - **vk-instance-extensions-once:** keep low. `HasInstanceExtension` (SdlVulkanHost.cs:532) still enumerates per call, 8 times at Init; the code is untouched in both ranges. It affects Aperture and Reel start-up only and stays below the 10 ms bar.
 - **f16-held-drag-post-stall:** not run; it needs the user's approval. No Vulkan host or surface change in either range. Keep low.
-- **Open: 8a38ef4 and 4315c4b on AMD/Intel and on Linux:** unchanged, and this desk has neither GPU. Nothing in either range touches the destroy-first path (SdlVulkanHost.cs:845) or the depth/stencil request. Suggest moving them to "needs other hardware" so surveys stop carrying them.
+- **Open: 46d60d9 and 77686c5 on AMD/Intel and on Linux:** unchanged, and this desk has neither GPU. Nothing in either range touches the destroy-first path (SdlVulkanHost.cs:845) or the depth/stencil request. Suggest moving them to "needs other hardware" so surveys stop carrying them.
 
 EXAMINED, NOT WORTH IT:
 - **A Vulkan swapchain "leftover" after a resize:** a first reading looked like a spare 35 MB swapchain. Two up/down cycles return exactly (68.61 MB both times); it is the per-pixel cost above, not a leak.
 - **The 100 ms display-colour poll on Vulkan without events:** 13–15 UI wakes/s, but only when a GL-default app is forced onto Vulkan by environment variable. The apps that ship on Vulkan (Aperture, Reel) use events. No real-app case.
 - **The palette layer kept after the fade:** 8 MB on GL (a Skia purge does not return NVIDIA's memory, round 16), 4–5 MB on Vulkan, only in GL-default apps. Below the bar.
 - **Reel's ~270 MB local while playing:** the CUDA/GL interop, already examined (mpv-cuda-context-at-rest, media-interop-context-release).
-- **23b552d8:** nothing at start-up; there is no caller.
+- **c626a0d2:** nothing at start-up; there is no caller.
 
 NEEDS THE USER:
 - **media-bar-fade-window-layer pixels:** with exact slider bounds the bar's content is unchanged, but the layer's new origin may move antialiased edges by up to a few levels (Linux up to 8), and only during the 0.45 s of fade frames. The frames before and after a fade are untouched. Accept that (recommended), or ask for before/after images: a headless capture of Reel's bar at α = 0.5 on both builds. Decide this only if the build finds any difference.
@@ -98,5 +98,5 @@ FILES (all in `C:\Users\fredr\AppData\Local\Temp\claude\eb4e2037ca05cb48\35903ed
 - **Analysis:** `rw\an17.py` (`python -I an17.py <tag> [label] --wakes r0 r1 --frames`).
 - **Data:** `rw\runs\h1..h4.jsonl`, `*.frames.csv`, `*.startup.txt`, `*.out.txt`, `h*-windows.log`; `locks.log`, `gate.log`, `rw\h1..h4.log`.
 - **Fixtures:** `fx\jrepo`, `fx\coll25`, `fx\bands.y4m` (copies).
-- **State:** no repo file changed (the worktree is clean at 0df5e3ea); build servers are shut down; nothing of mine is running.
+- **State:** no repo file changed (the worktree is clean at fdf8d50c); build servers are shut down; nothing of mine is running.
 - **For PERFORMANCE.md:** an element that fades by `Opacity` gets a window-sized layer whenever any descendant has null `PaintBounds` (Slider, Toggle, Checkbox, Dropdown and the rest). Check Skia's cache for a texture the window's approximate-fit size after the first fade.

@@ -1,7 +1,7 @@
 {
   "label": "after: a line, an ellipsis and a measure cut one string or none (JIT, 2 idle-gated runs)",
   "date": "2026-10-27 10:01 +01:00 / 2026-10-27 10:04 +01:00",
-  "commit": "d8b342a1+linestrings",
+  "commit": "13c85b61+linestrings",
   "machine": "SPELDATOR",
   "cpu": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
   "cores": 28,

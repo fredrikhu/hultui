@@ -1,26 +1,26 @@
 SATISFIED: no
 
-Measured at ea3e57ab, detached. Headless, JIT, Release, pinned to P-cores. Each step is a key (or click) and two frames. Bytes come from `GetAllocatedBytesForCurrentThread` in round 8's buckets (`apply9.py` = `apply8.py` retargeted; all anchors still match). No timings. Prototypes were gated by environment variables in the same binary. Everything was reversed with `git apply -R final9.patch` and the probe file deleted; the worktree is clean.
+Measured at 34d6f01f, detached. Headless, JIT, Release, pinned to P-cores. Each step is a key (or click) and two frames. Bytes come from `GetAllocatedBytesForCurrentThread` in round 8's buckets (`apply9.py` = `apply8.py` retargeted; all anchors still match). No timings. Prototypes were gated by environment variables in the same binary. Everything was reversed with `git apply -R final9.patch` and the probe file deleted; the worktree is clean.
 
 REVIEW:
-- **41f48bd3** (main's merge 3a15b5b1: "requests, folders and environments are renamed and deleted in the app") makes every full Meridian build dearer.
+- **84d4998c** (main's merge 2a3b30e7: "requests, folders and environments are renamed and deleted in the app") makes every full Meridian build dearer.
   - Each request row in the tree gained a "⋯" `RowActionsButton` and a `RowContextMenu` (MeridianApp.Requests.cs:185–190). Each folder row gained three buttons.
   - The tree part is rebuilt on every `MarkDirty`: opening a request, a send (two: MeridianApp.cs:603 and :635), a save, each toast.
   - Tree part bytes per full build, with the new row actions gated off → on: 25 requests 142.0 → 202.3 KB (+42 %); 200 requests 920.8 → 1,389.7 KB (+51 %), about +2.35 KB per request.
   - This becomes candidate apps-meridian-tree-rows-kept, which removes it and more.
 - Round 8's own commits: no objection.
-  - **80f31170 `Restyle`:** `VisualState` is a struct, so a restyle allocates nothing unless the element has box shadows. It cancels in-flight tweens and lays the hover state back on.
-  - **4048e35b Vesper rings:** `SettleRing` runs in `BeginFit` before every pane build. `_ringMoved` holds at most the two moved cells. Rows made in a frame read the live cursor (`ThumbCursor`). Thumbnail tiles use `KeptElements` with no `Begin`, pruned when the count doubles.
-  - **d366505b / 24d63eb5 Aperture rings:** the ring is an `Outline`, which hover styles do not snapshot, so no `Restyle` is needed. The focus callback is one delegate per build.
-  - **7a12f5a9 Home shelves:** the kept shelf's menu captures the old `all`, but it only reads the row's place and count from it, and both are in `HomeShelfState`. `MoveHomeRow` reads `AvailableHomeRows()` fresh.
-  - **2e10b549 picture addresses:** the memo is bounded at 1,024 entries.
-  - **ad8e6fbd / 4960997d landing coalescing:** each flag is cleared with `Interlocked.Exchange` (a full fence) before the build reads the cache, so a later landing still posts a build.
-  - **62a67257 Meridian History:** the archive part reads `_partRevision` with `Peek` and writes its own signal only while the list and the archive are hosted.
-  - **e7d10c63, 4fc94836 (framework):** `TickSelectionEdgeScroll` reads the clock once a frame, allocates nothing, and asks for frames only while a drag is past the edge. PaneSplitter has no reactivity change.
+  - **6d3024c0 `Restyle`:** `VisualState` is a struct, so a restyle allocates nothing unless the element has box shadows. It cancels in-flight tweens and lays the hover state back on.
+  - **dc8f9322 Vesper rings:** `SettleRing` runs in `BeginFit` before every pane build. `_ringMoved` holds at most the two moved cells. Rows made in a frame read the live cursor (`ThumbCursor`). Thumbnail tiles use `KeptElements` with no `Begin`, pruned when the count doubles.
+  - **254e84c1 / 44db08de Aperture rings:** the ring is an `Outline`, which hover styles do not snapshot, so no `Restyle` is needed. The focus callback is one delegate per build.
+  - **fc05e56d Home shelves:** the kept shelf's menu captures the old `all`, but it only reads the row's place and count from it, and both are in `HomeShelfState`. `MoveHomeRow` reads `AvailableHomeRows()` fresh.
+  - **bf8d91ce picture addresses:** the memo is bounded at 1,024 entries.
+  - **222f7dd7 / d64424e7 landing coalescing:** each flag is cleared with `Interlocked.Exchange` (a full fence) before the build reads the cache, so a later landing still posts a build.
+  - **138c0d78 Meridian History:** the archive part reads `_partRevision` with `Peek` and writes its own signal only while the list and the archive are hosted.
+  - **b0ae053b, d45c3047 (framework):** `TickSelectionEdgeScroll` reads the clock once a frame, allocates nothing, and asks for frames only while a drag is past the edge. PaneSplitter has no reactivity change.
 
 CANDIDATES:
 - id: apps-meridian-typing-builds-nothing
-  what: A character in an Environments value cell, a header field or the body builds nothing when nothing else on screen moves, as the URL box already does (e0ace9c9).
+  what: A character in an Environments value cell, a header field or the body builds nothing when nothing else on screen moves, as the URL box already does (870635f0).
   evidence:
   - **Environments cell** (MeridianApp.Environments.cs:341: `doc.SetValue(key, v); MarkViewDirty()`) rebuilds the whole compare table on every character, one `TextInput` per cell, all patched:
 
@@ -53,7 +53,7 @@ CANDIDATES:
   - A Meridian toast (flash to gone) at 25 requests drops 654.5 → 315.8 KB.
   - A send makes 2 full builds (start and end). At 200 requests that is about 3.2 MB a send, about 0.47 MB with rows kept (derived from the full-build numbers; a send itself was not run).
   - The row closures are safe to keep: they capture the path, and `RequestActions(path)` reads live state when the menu opens.
-  expected: churn −52 % (25 requests) to −85 % (200 requests) per full build, on every send, open, save and toast. It also removes O(requests) work per full build (scaling bar). The 41f48bd3 regression goes with it.
+  expected: churn −52 % (25 requests) to −85 % (200 requests) per full build, on every send, open, save and toast. It also removes O(requests) work per full build (scaling bar). The 84d4998c regression goes with it.
   cost: medium, app (RequestRow, maybe folder rows). No API change, same pixels.
 
 - id: vesper-brief-scroll-before-build (was Waiting brief-columns-lag-a-key)
@@ -99,7 +99,7 @@ WAITING, RE-RANKED:
 
 EXAMINED, NOT WORTH IT:
 - Meridian prompt dialogs (new request, folder or collection; rename; secret values; Discover URL): 0.59 KB a character, 0 builds. `OnTextChanged` only writes `_dialogValue`, and the check runs on OK.
-- Web preview (180d2579): `NavigateToString` runs once per response (reference check, WebPreview.cs:95). The Request tab (967ce1ac) is built inside the response part, only while it is the tab shown (code read).
+- Web preview (7f542079): `NavigateToString` runs once per response (reference check, WebPreview.cs:95). The Request tab (eb7af475) is built inside the response part, only while it is the tab shown (code read).
 - Windows keyring memo on its own: the cell no-build fix leaves 0 keyring Gets while typing. The rest happen once per Environments build (10–36 Gets), and their cost is time I can't measure here, not bytes. Fold it into the first candidate if the build agent sees the time.
 
 NEEDS THE USER:
@@ -110,4 +110,4 @@ FILES: all in `C:\Users\fredr\AppData\Local\Temp\claude\eb4e2037ca05cb48\c484f5a
 - Driver: `drv\Program.cs`, `drv\R9Drv.csproj`. Modes: menv, mfields, mdialog, mdisc, mtree, mtoast, vbriefwalk, atoast.
 - `final9.patch`: the probe and the prototypes, gated by R9_ENVFIX (env cell, header, body), R9_TREEKEEP, R9_NOROWACTIONS, R9_BRIEFFIX.
 - Outputs: `run-menv.txt`, `run-menv-fix.txt`, `run-menv-a11y.txt`, `run-menv-a11y-fix.txt`, `run-mfields-dialog-disc.txt`, `run-mfields-fix.txt`, `run-mdisc.txt`, `run-mtree.txt`, `run-mtree-noactions.txt`, `run-mtree-keep.txt`, `run-mtoast.txt`, `run-vbrief-atoast.txt`.
-- Review diffs: `show-4048e35b.diff`, `show-24d63eb5.diff`, `show-d366505b-cursor.diff`.
+- Review diffs: `show-dc8f9322.diff`, `show-44db08de.diff`, `show-254e84c1-cursor.diff`.

@@ -2,7 +2,7 @@
 
 SATISFIED: no
 
-**Setup.** I measured at 56d9a3f6 (detached, SDK 11.0.100). I used round 18 step 13's text probe (probe3-check.patch)
+**Setup.** I measured at 65cb94dc (detached, SDK 11.0.100). I used round 18 step 13's text probe (probe3-check.patch)
 plus a new probe in TextArea `WrapLines` (TaProbe). For each searched hard line it hashes the line's rows and compares
 them with that line's rows at its previous search. Runs were headless (JIT and AOT) plus one real-window hold. All
 probes are now reverse-applied: the worktree is clean, the build servers are shut down and no host is running.
@@ -13,20 +13,20 @@ and the Junction numbers stand.
 
 REVIEW:
 
-- **e546143d, 3191b065: no objection.** Vesper's zh reader drag after the return to 1,440 is 24.5 KB a step, with
+- **0f3134f1, 0908851f: no objection.** Vesper's zh reader drag after the return to 1,440 is 24.5 KB a step, with
   364,749 characters itemized (round 17's count) and 846 size breaks. The restore cannot help where the 4 MB
   width-keyed cache no longer holds the opening layouts (see EXAMINED).
   - **Nit (CS0419, `MeasurementCache.cs:393`):** `<see cref="TryGet"/>` should be `TryGet(TKey, out TValue)`.
-  - **Second nit (CS1574 at :358, older: from 41884e7a):** in `InPlace`, the cref should be
+  - **Second nit (CS1574 at :358, older: from 12b30c48):** in `InPlace`, the cref should be
     `LruCache{TKey, TValue}.TryGet(TKey, out TValue)`.
   - Built HultUI.Text with both edits: both warnings go; the 4 other CS0419s in HultUI.Text stay. The edits are undone;
     they are in cref-fix.patch.
-- **eec26ffd: no objection.** Vesper ar drag is 20.2 KB a step: 85 BiDi layouts and 20,475 answers from a range, the
+- **5d11e2f4: no objection.** Vesper ar drag is 20.2 KB a step: 85 BiDi layouts and 20,475 answers from a range, the
   build's numbers. he is 12.0 KB.
-- **fd943d6f: no objection.** I read the code and did not recount the calls. `NumLabel` has a fixed 46/44 px width and
+- **d8799dbb: no objection.** I read the code and did not recount the calls. `NumLabel` has a fixed 46/44 px width and
   FlexShrink(0). A number of up to 5 digits at 11 px mono fits the 38 px content width, so it takes the one-line answer.
   The build measured the measure calls equal.
-- **bd3605ff (DrawTextLine, ScrollbarElement): no objection, and no app caller yet** (`git grep apps`: 0).
+- **449de589 (DrawTextLine, ScrollbarElement): no objection, and no app caller yet** (`git grep apps`: 0).
   - A line is laid out at +inf width with 1 line, answered by the width-independent shape cache (0 entries in the
     width-keyed cache).
   - Probe: a 1,440×900 canvas of 13 px mono lines (50 visible), the real documents, JIT.
@@ -118,9 +118,9 @@ WAITING, RE-RANKED:
   characters, ~5.0 MB in WrapLine); the new candidate does not change it.
 - **text-cjk-row-start-suffix: low, unchanged.** HarfBuzz calls a 40-step drag at 1,440 / 960: zh 1,577 / 3,006 (39 /
   75 a step), ja 1,441 / 2,992.
-- **syntax-shared-registry-rest: parked.** No change under src/HultUI.Syntax since 49bd5d81.
-- **textarea-chunked-document: parked.** No TextArea storage change; the range touched it only in 3442c3f5 (the menu)
-  and bd3605ff (scrollbar paint). Not measured again. text-textarea-wrap-ranges is independent of storage.
+- **syntax-shared-registry-rest: parked.** No change under src/HultUI.Syntax since 0467ec2b.
+- **textarea-chunked-document: parked.** No TextArea storage change; the range touched it only in b5d33fd3 (the menu)
+  and 449de589 (scrollbar paint). Not measured again. text-textarea-wrap-ranges is independent of storage.
 - **suite-bidi-rows-fresh-session: what the rows should do.**
   - **The change:** an untimed 40-step sweep in setup at widths 2 px off the timed ones (`DragWidth(i, from: 1042)`).
     Each paragraph's memo and range, and the fill of the width-keyed cache's 2,048 entries, are then paid before
@@ -143,7 +143,7 @@ WAITING, RE-RANKED:
 
 EXAMINED, NOT WORTH IT:
 
-- **A return to a width laid out before, on documents bigger than the 4 MB layout cache:** e546143d's restore finds no
+- **A return to a width laid out before, on documents bigger than the 4 MB layout cache:** 0f3134f1's restore finds no
   layout there.
   - **Vesper archive:** the return costs 1,063 KB headless and 1,106 KB in a real window (188–196 re-breaks, 620k
     characters).

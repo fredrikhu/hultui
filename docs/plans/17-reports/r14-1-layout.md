@@ -1,26 +1,26 @@
 SATISFIED: no
 
-I measured at e6f7b5aa (.NET 11.0.100) on NativeAOT probe hosts, headless and in real windows, and report counts and bytes only. The probe is reversed with `git apply -R`, the worktree is clean, and the build servers are shut down.
+I measured at af648826 (.NET 11.0.100) on NativeAOT probe hosts, headless and in real windows, and report counts and bytes only. The probe is reversed with `git apply -R`, the worktree is clean, and the build servers are shut down.
 
 REVIEW: none.
-- **0da9f80e: no hover look misses its repaint.**
-  - Rechecked at e6f7b5aa: only `VirtualListElement` reads `IsHovered` while painting (counted by `DrawsChildHover`).
+- **b0afee8b: no hover look misses its repaint.**
+  - Rechecked at af648826: only `VirtualListElement` reads `IsHovered` while painting (counted by `DrawsChildHover`).
   - TableView headers, Expander headers and buttons use `AddHoverStyle`/InteractionStyles, which mark their own frames. VideoPlayer's buttons mark paint in their own enter and leave handlers.
   - A menu entry's reader selection (`ResolveIsSelected` → `IsHovered`) goes into `_a11yOwnSelection`, which `NeedsAccessibilityFrame` counts, so it still gets its frame.
   - In real windows a wheel notch with a resting pointer drew 1 frame in every app.
-  - Older and not caused by 0da9f80e: hover is not hit-tested again after a scroll (see NEEDS THE USER).
-- **154a7ca3 (`LeadWrappedBodyWidth`) holds on the 4K at 150 %.**
+  - Older and not caused by b0afee8b: hover is not hit-tested again after a scroll (see NEEDS THE USER).
+- **ebe605a8 (`LeadWrappedBodyWidth`) holds on the 4K at 150 %.**
   - 1 drawn frame per step at 4 logical px, 1 physical px and 3 physical px steps, where the logical widths are fractional (1205.333 and so on).
   - 0 rows of 300 with a stale height after any of the 60 steps, and 0 after a DPI round trip.
   - Left over: a height-only resize with wrap on still builds the whole shell (64 PatchFroms, 62–65 KB a step against ~8 KB with wrap off). This is folded into candidate 1.
-- **8f9f2683 / d413e001: frames per Junction event.**
+- **ff40e46b / 7c77cbca: frames per Junction event.**
   - A save over History: 0 builds and 0 frames, headless and real. Good.
   - A save over Changes: 2.25 builds and 2.25 frames. The first frame draws the pixels already on screen (candidate 2). This is not a regression: the Changes path is unchanged by these commits.
-- **d73b1439:** the walk-only frame comes only when a click handler is added outside a build, and no app does that. `CopyAppHandlersFrom` gains two bool ORs per handler (O(handlers), 0 B). No walk gained a frame.
+- **6ac6a675:** the walk-only frame comes only when a click handler is added outside a build, and no app does that. `CopyAppHandlersFrom` gains two bool ORs per handler (O(handlers), 0 B). No walk gained a frame.
 
 CANDIDATES:
 - id: layout-junction-wrap-resize-lead
-  what: Give Junction's wrapped diff the width lead Vesper got in 154a7ca3, and on a resize build only what needs it.
+  what: Give Junction's wrapped diff the width lead Vesper got in ebe605a8, and on a resize build only what needs it.
     - A window resize hands the build the body's laid-out width plus the window's change; a drag of the file-list splitter hands it the width minus the splitter's change.
     - A resize that crosses no breakpoint and changes no scale rebuilds only the view (`RerenderView`), not the chrome.
     - A resize that leaves the width alone builds nothing.
@@ -41,7 +41,7 @@ CANDIDATES:
     - **Pixels:** 18 of 18 led steps (12 width steps including 120 px jumps, 6 height steps) equal a full render.
   real app: Junction's Commit and Changes views with "Wrap long lines" on (a saved setting). Every resize, maximize or snap step, and every drag step of the file-list splitter, which users do more often than resizing.
   expected: time bar (frames per step 2 → 1) and churn bar (−30 to −49 % a step; −98 % on a height-only step).
-  cost: small, app code only, the same pattern as 154a7ca3. No API. Settled pixels unchanged, and the first frame of a step shows correct heights instead of stale ones.
+  cost: small, app code only, the same pattern as ebe605a8. No API. Settled pixels unchanged, and the first frame of a step shows correct heights instead of stale ones.
 - id: junction-changes-save-same-frame (layout + reactivity; owner 6 if the fix goes in `Reload`, 1 if in `PatchFrom`)
   what: A save in the working tree while Changes is on screen draws 2 frames, and the first one draws the pixels already on screen.
   evidence:
@@ -86,8 +86,8 @@ REAL WINDOW:
 WAITING, RE-RANKED:
 - **junction-commit-first-visit-frames (with expert 8):** close it from the layout side. The second frame is the colours landing, which is by design; the accessibility-only frame is the bounds rest (expert 7). Keying the rows was prototyped and is not worth it (see below). The real cost is the 6.4–10.5 MB tokenize, which is expert 5's.
 - **after-layout-callback:** still not needed. Junction's wrapped diff is another reader of a laid-out width, but a lead fixes it without a hook (candidate 1). Round 13 added no `RequestPostFrameCallback` calls.
-- **dropdown-follow-control-on-resize, controls-menu-max-height-scroll, vesper-brief-filter-clear-reveal:** their code was not touched in round 13 (Dropdown, DatePicker, ContextMenu and CommanderApp.Views.cs last changed before 8f01b6fd). Still not perf.
-- **layout-virtuallist-spacer-stale:** round 13 changed VirtualListElement only for labels (505123d7). Still invisible; keep it low.
+- **dropdown-follow-control-on-resize, controls-menu-max-height-scroll, vesper-brief-filter-clear-reveal:** their code was not touched in round 13 (Dropdown, DatePicker, ContextMenu and CommanderApp.Views.cs last changed before 20fe770f). Still not perf.
+- **layout-virtuallist-spacer-stale:** round 13 changed VirtualListElement only for labels (50d83282). Still invisible; keep it low.
 
 EXAMINED, NOT WORTH IT:
 - **Keying Junction's diff rows so the colours landing patches them** (prototype `ProbeJKey`): text measures 137 → 4 and layouts 342 → 77, but patches go 0 → 299 and bytes 312 → 320 KB (+2.5 %). It is a time-only bet on monospace measures that are already arithmetic. 0 stale.

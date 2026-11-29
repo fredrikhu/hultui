@@ -2,7 +2,7 @@
 
 SATISFIED: no
 
-I measured at 3462f18e, headless and JIT, counting calls and bytes only (no timings). I opened no real windows, so no
+I measured at 12ecc47a, headless and JIT, counting calls and bytes only (no timings). I opened no real windows, so no
 monitor was involved. Round 8's paint probe applied again: `probe-r8-tracked.patch` plus `PaintProbe.cs`, with the
 three hunks that collide with round 9's line cull re-applied by hand and a count added in `TryDrawImage`. I also tried
 one env-gated prototype, `PROBE_LINESEEK`. The whole diff is saved as `probe-r10.patch`, then undone with
@@ -20,9 +20,9 @@ REVIEW: none. Round 9's paint commits hold:
       23.5 KB.
     - The viewer drag rows: 0.06 / 0.38 KB.
     - The minified TextArea row: 49 lines, 38 KB (its first draw).
-- **b4f182b5 / 3a08f828:** both `DrawText` overloads skip off-clip lines before reading their runs. The probe counts
+- **0b294047 / 8991e37c:** both `DrawText` overloads skip off-clip lines before reading their runs. The probe counts
   1,836 lines a step whose runs are never made.
-- **f9a7cc74 (faded images), checked with vdrv at 1240×820:**
+- **349249e3 (faded images), checked with vdrv at 1240×820:**
   - Detail, every entry cut: 26.6 images fade themselves, 0 layers (round 9: 26.6 layers). Images drawn 79, as when
     nothing is cut.
   - Brief: 61 → 0 layers, images drawn 111 either way.
@@ -31,16 +31,16 @@ REVIEW: none. Round 9's paint commits hold:
     - A non-Skia source draws nothing, as `DrawImage` does.
     - The alpha byte is computed as `PushOpacity` computes it (`(byte)(opacity * 255)`).
     - A transform is popped on the early return (ElementRenderer.cs:73-78).
-- **8a6d7bb7 (Sync's Equal rows):** with Show equal on, 0 layers on Down/Up, wheel and hover (round 9: 26.2 / 23.1 /
+- **843d75f1 (Sync's Equal rows):** with Show equal on, 0 layers on Down/Up, wheel and hover (round 9: 26.2 / 23.1 /
   20). The colours are set at build time, so render is 0 B on Down/Up and hover. The wheel's 0.43 KB a frame is rows
   being realized.
 - **Cut thumbnails:** 24 layers for 24 tiles, as the user decided (question 22).
-- **58aeb965:** a frame with nothing to release reads one volatile count (`AnyToRelease`). `WebViewElement.Render` adds
+- **1c69d82a:** a frame with nothing to release reads one volatile count (`AnyToRelease`). `WebViewElement.Render` adds
   one `NeedsShowing` read. No paint cost.
-- **ae32c9d8 / bf74fbca:** same-colour tokens are still merged into one span (SyntaxHighlighter.cs:604-608). Only 2,335
+- **a9f32fb4 / aa1e1841:** same-colour tokens are still merged into one span (SyntaxHighlighter.cs:604-608). Only 2,335
   of 1.75 M corpus lines change colour (Dark+/Light+). No change in the number of colour stretches to draw is expected.
-- **Other commits:** only b4f182b5, f9a7cc74, 58aeb965 and 7e964aeb touch `src/HultUI.Rendering.Skia` or
-  `src/HultUI.Core/Rendering`; 7e964aeb (the held-resize post) is expert 3's area. No commit touches HultUI.Terminal.
+- **Other commits:** only 0b294047, 349249e3, 1c69d82a and 04238474 touch `src/HultUI.Rendering.Skia` or
+  `src/HultUI.Core/Rendering`; 04238474 (the held-resize post) is expert 3's area. No commit touches HultUI.Terminal.
 
 CANDIDATES:
 - id: paint-text-lines-seek
@@ -100,7 +100,7 @@ NEEDS THE USER: none.
 
 FILES: all in `C:\Users\fredr\AppData\Local\Temp\claude\eb4e2037ca05cb48\3484c586-c631-4af0-957d-95e7a03cac41\scratchpad\r10-painting\`
 - Probe:
-  - `probe-r10.patch`: round 8's probe re-applied to 3462f18e, the `seekProbes` counter, and the `PROBE_LINESEEK`
+  - `probe-r10.patch`: round 8's probe re-applied to 12ecc47a, the `seekProbes` counter, and the `PROBE_LINESEEK`
     prototype. Copy `PaintProbe.cs` to `src/HultUI.Core/Rendering/` first, then `git apply` the patch from the
     worktree.
   - `PaintProbe.cs`.

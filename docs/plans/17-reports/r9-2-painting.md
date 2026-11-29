@@ -1,36 +1,36 @@
 SATISFIED: no
 
-Measured at ea3e57ab, headless, JIT. Counts and bytes only, no timings. I reused round 8's paint probe (`probe-r8-tracked.patch` + `PaintProbe.cs`, which applied cleanly) and ran it over all 214 suite rows, round 8's R8Probe modes, the Meridian History driver, and two new drivers: Vesper layers and the Meridian Request tab. I also tried two env-gated prototypes, `PROBE_TEXTCULL` and `PROBE_IMGFADE`. Afterwards I undid every edit by reverse edit plus `git apply -R`; the worktree is clean.
+Measured at 34d6f01f, headless, JIT. Counts and bytes only, no timings. I reused round 8's paint probe (`probe-r8-tracked.patch` + `PaintProbe.cs`, which applied cleanly) and ran it over all 214 suite rows, round 8's R8Probe modes, the Meridian History driver, and two new drivers: Vesper layers and the Meridian Request tab. I also tried two env-gated prototypes, `PROBE_TEXTCULL` and `PROBE_IMGFADE`. Afterwards I undid every edit by reverse edit plus `git apply -R`; the worktree is clean.
 
 REVIEW:
-- **967ce1ac** (main's Meridian Request tab, merged in 3a15b5b1): this is an objection, carried as candidate paint-label-lines-cull below.
+- **eb7af475** (main's Meridian Request tab, merged in 2a3b30e7): this is an objection, carried as candidate paint-label-lines-cull below.
   - The sent body is one plain `Text` (`Ui.Mono(...)`, MeridianApp.Response.cs:646) inside a ScrollView.
   - A plain label paints through `SkiaRenderContext.DrawText` (SkiaRenderContext.cs:815/861), which draws every line every frame. Only `DrawParagraph` (:924) culls lines by the clip, so a selectable label culls and the same plain label does not.
   - Test: the coll25 "Notes Big" body is 89,000 chars, a label 23,785 px tall. The send fails, which still leaves a `SentRequest`.
   - Wheel over the tab: 1,898 lines and 1,903 text runs drawn a frame, 1,706 of the lines off the clip.
   - Opening the tab: 538 KB of render, 1,771 new text blobs, 3,783 KB for the step.
-- **f3302209 holds.**
+- **dcf748a7 holds.**
   - Clip probe: a canvas clipped to 1200×800 at save count 2 and handed over as the Vulkan surface does (`SetCanvas(canvas, 2)`) keeps its device clip through `BeginFrame`. `ClipBounds` is 801×535 layout px. Handed over at 1 (the old behaviour) it is 1601×1068.
   - A 200-row menu with 28 px rows (culled by `ClipBounds`, ContextMenuElement.cs:393) draws rows 0–19 instead of 0–38.
   - `SetCanvas` callers: GL and raster pass 1, Vulkan passes the surface's count. Nothing else swaps the canvas.
-- **307ee07c holds.** Meridian History, 1440×900:
+- **4f31c37a holds.** Meridian History, 1440×900:
   - Layers a frame went from 29.0 / 29.4 / 30.0 to 0 (Down/Up, wheel, hover).
   - All other draws are unchanged: 230.8 runs, 48 rounded rects, 205 text lines.
-  - One more element is rendered (317, was 316): the archive part's group from 62a67257.
+  - One more element is rendered (317, was 316): the archive part's group from 138c0d78.
   - On Down/Up, render bytes went from 0 to 0.38 KB a frame. That is one 13 KB `TextElement` layout every ~33 frames (the archive panel's new text); the key totals 18.7 KB.
-- **80f31170 `Element.Restyle` and the restyled cursor rings:** paint only.
+- **6d3024c0 `Element.Restyle` and the restyled cursor rings:** paint only.
   - `Recompute` ends in `MarkPaintDirty` (InteractionStyles.cs:105). A restyle repaints one frame, like any change (no damage rects, by decision).
   - Vesper's `ShowCursor` sets only border and background colours; transparent ones draw nothing (BoxElement.cs:143).
   - `VisualState` copies the shadow list only when there are shadows (:210, :227). Vesper's cells have none.
-- **180d2579 (web preview):**
+- **7f542079 (web preview):**
   - `WebViewElement.Render` makes one `DrawImage` and one clip a frame.
   - Capture frames arrive only when the page changes (VisualCapture.cs remarks), and placement is posted after the frame.
   - It cannot run headless without an engine. No objection.
 - **Suite, 214 rows against round 8's 213:** no paint counter rose.
   - Render KB a step fell on rich text (step 3): open 3,145 → 2,245, enter 40.3 → 0.9, resize 652 → 464.
-  - Rich text typing rows rose by 48 B a key (424 → 472; 0 → 48 inside a VirtualList row). bc007ae8's `TextLineBox[]` is now made on first read, in render; step 3's net is still lower.
+  - Rich text typing rows rose by 48 B a key (424 → 472; 0 → 48 inside a VirtualList row). b10afe9d's `TextLineBox[]` is now made on first read, in render; step 3's net is still lower.
   - The worker tick rows rose 0.12 → 0.18 KB of render, but their total bytes (55 / 193) are unchanged, so that is attribution only.
-- **Others:** e7d10c63 and 4fc94836 touch no paint code. No paint objection to the rest of round 8.
+- **Others:** b0ae053b and d45c3047 touch no paint code. No paint objection to the rest of round 8.
 
 CANDIDATES:
 - id: paint-label-lines-cull
@@ -53,7 +53,7 @@ CANDIDATES:
   expected: like step 9b. Round 8 step 9 measured ~8–10 µs CPU a layer and 20–32 % of a frame for 29 row layers. These are 16–24 px layers, so the GPU fill is smaller, but each layer still splits the render pass. A real-window GL/Vulkan timing (step 9's harness) decides whether it clears 5 %. It also covers Vesper's dimmed thumbnail placeholder (Views.cs:401).
   cost: small to medium. Needs a Core→Skia internal seam (IVT or an internal interface; no public API). Pixels change by ≤2/255 on faded images.
 - id: apps-vesper-faded-rows
-  what: Vesper fades the colours of Sync's Equal rows (Sync.cs:313, `row.Opacity = 0.55f` on a 7-cell Grid row) and of cut thumbnail tiles (Views.cs:419), not the whole row or tile, as 307ee07c did for Meridian History.
+  what: Vesper fades the colours of Sync's Equal rows (Sync.cs:313, `row.Opacity = 0.55f` on a 7-cell Grid row) and of cut thumbnail tiles (Views.cs:419), not the whole row or tile, as 4f31c37a did for Meridian History.
   evidence: vdrv, 67-row sync of two copies with "Show equal" on, layers a frame: Down/Up 26.2, wheel 23.1, hover 20 (0 with Show equal off, the default). Thumbnails with every tile cut: 29.5.
   expected: like step 9b (20–30 row- or tile-sized layers a frame). Only while "Show equal" is on or a cut is pending. Below the two framework candidates.
   cost: small, app only. Pixels change: glyph edges, plus wherever a tile's badge or mark chip overlaps its picture. Needs the user, as question 13 did.
@@ -61,7 +61,7 @@ CANDIDATES:
 WAITING, RE-RANKED:
 - terminal-noop-scrollback-wheel: unchanged. A no-op notch still draws a whole frame (1.00 a notch): 5,440 / 5,682 glyphs, 836 / 882 draws, 112 B a notch with 12 listings. Only the terminal sample (and the PerfSuite) reference HultUI.Terminal. Keep low.
 - terminal-row-strings-by-content: unchanged, 10,276 B of render a streamed line, all in TerminalElement. Same reason; keep low.
-- controls-menu-max-height-scroll: the Vulkan-drag half is gone since f3302209 (the menu now culls at the window, rows 0–19 instead of 0–38; see REVIEW). What remains, no maximum height or scrolling, is not perf and is expert 1's.
+- controls-menu-max-height-scroll: the Vulkan-drag half is gone since dcf748a7 (the menu now culls at the window, rows 0–19 instead of 0–38; see REVIEW). What remains, no maximum height or scrolling, is not perf and is expert 1's.
 
 EXAMINED, NOT WORTH IT:
 - Other row-level `Opacity` in the apps, all transient or a few layers:

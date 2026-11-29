@@ -1631,7 +1631,7 @@ public class RequestServerHostTests
     }
 
     /// <summary>Backspace in a text field erases and stays on the page: it went back as well, out of
-    /// Search or away from a half-written reply (question 27 (a); since da0676d0). Outside a field
+    /// Search or away from a half-written reply (question 27 (a); since af1546ff). Outside a field
     /// it still goes back, and so does Escape from a field.</summary>
     [Fact]
     public void BackspaceInAField_ErasesAndStays_AndOnThePageGoesBack()

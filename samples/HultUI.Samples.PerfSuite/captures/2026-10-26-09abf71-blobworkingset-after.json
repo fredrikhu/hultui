@@ -1,7 +1,7 @@
 {
   "label": "paint-blob-maps-frame-working-set, JIT, 2 idle-gated runs",
   "date": "2026-10-26 00:22 +01:00 / 2026-10-26 00:24 +01:00",
-  "commit": "09abf712 + blob maps keep the last two frames' blobs",
+  "commit": "cddf3591 + blob maps keep the last two frames' blobs",
   "machine": "SPELDATOR",
   "cpu": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
   "cores": 28,

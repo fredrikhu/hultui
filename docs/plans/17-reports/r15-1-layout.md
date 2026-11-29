@@ -1,18 +1,18 @@
 SATISFIED: no
 
-All numbers are counts and bytes, measured at 5a212f3e (.NET 11.0.100) on NativeAOT probe hosts, headless and in real windows. The probe was reversed with `git apply -R`, the worktree is clean, and the build servers are shut down.
+All numbers are counts and bytes, measured at ce88584f (.NET 11.0.100) on NativeAOT probe hosts, headless and in real windows. The probe was reversed with `git apply -R`, the worktree is clean, and the build servers are shut down.
 
 REVIEW: none.
-- **b62e22cf (hover follows a scroll):** cost is small and no extra frame is drawn.
+- **9de116fc (hover follows a scroll):** cost is small and no extra frame is drawn.
   - The follow's own hit test per wheel notch, in visits: Junction History 26.1, Commit file list 37.1, diff 34.7; Vesper Detail 37.7, wrapped reader 25–30. That doubles the wheel's own hit test. It allocates 0 B.
   - The Commit file list is a virtual list, so 432 files still cost only 37 visits.
   - Every series drew 1 frame per notch, and after every series the hover sat on the row under the pointer. The real window showed the same.
   - The longest plain (non-virtual) scroll list in the apps is Junction's reflog, capped at 200 rows (`GetReflog(maxCount = 200)`). So the follow costs at most about 200 visits per scroll frame anywhere.
   - `ContentMoves` counts across all windows. A scroll in one window costs every other window one hit test on its next drawn frame. Harmless.
-- **27ee5bda / 835adab9 / b3355310 (Junction wrapped diff):** they hold.
+- **d577e9db / 3e76c688 / 28c2364d (Junction wrapped diff):** they hold.
   - A 4 px width step is 1 frame and 286–292 KB on the UI thread headless; step 4 recorded 279 KB.
   - Each width step still remakes every visible row (`InvalidateRows`, JunctionApp.Diff.cs:548–549). See candidate 2.
-- **a3ebdfca, 6a4c778d, ae8429d3, 1b019826:** no layout objection. The code read clean and none of the frames I measured was affected. I did not re-measure them; their counts belong to experts 6 and 1 in round 14.
+- **0bb00a28, 0fdd59a6, c8b16601, 4c6b3658:** no layout objection. The code read clean and none of the frames I measured was affected. I did not re-measure them; their counts belong to experts 6 and 1 in round 14.
 
 CANDIDATES:
 - id: layout-vesper-wrap-resize-no-build (closes Waiting apps-vesper-wrapped-drag-bytes)
@@ -64,7 +64,7 @@ CANDIDATES:
   evidence: Commit view, docs/aaa-long.md wrapped, 16 steps of 4 px, alternated ×2.
     - **Headless, AOT, 1440×900:** 286–292 → 156.6 KB per step on the UI thread (−45 %). Rows made 18 → 0, style resolves 192 → 54, leaf measures 687 → 394, text measures 152 → 99. PatchFroms 52.5 either way. 1 frame per step.
     - **Pixels:** kept rows equal rows made fresh at the same width in 52 of 52 comparisons, 160 px jumps included. The measured width equals the laid-out width after every step.
-    - **Caveat:** since 835adab9, a row's flex basis is the code width it was made at. A kept row keeps its old basis and is first measured at it. During a 16-step drag that measure is a cache hit, but a long drag could push it out of the 4 MB layout cache. Count over a 400 px drag before building, or keep rows only while the basis is within a few pixels of the new width.
+    - **Caveat:** since 3e76c688, a row's flex basis is the code width it was made at. A kept row keeps its old basis and is first measured at it. During a 16-step drag that measure is a cache hit, but a long drag could push it out of the 4 MB layout cache. Count over a 400 px drag before building, or keep rows only while the basis is within a few pixels of the new width.
   real app: Junction's Commit and Changes views with wrap on: every resize step, and every step of the file-list splitter drag (it goes through the same line).
     - Real window, all-thread KB per step: 280.7–289.0 → 154.7–154.8.
   expected: churn bar, −45 % per step.
@@ -88,8 +88,8 @@ WAITING, RE-RANKED:
   - So with review cards on and wrap off, a window resize never re-measures the cards. A splitter drag builds at the old width, and the after-frame check corrects it with a second build.
   - Fix: treat `ReviewRowsActive` (Commit view only) like wrap in both places. It costs one view build per resize step, only while reviewing.
   - Not measured live: it needs a GitLab review open.
-- **dropdown-follow-control-on-resize, controls-menu-max-height-scroll, vesper-brief-filter-clear-reveal:** no change in round 14 (Dropdown*, DatePicker*, ContextMenu* and CommanderApp.Views.cs untouched in 06d4db59..5a212f3e). Still not perf.
-- **layout-virtuallist-spacer-stale:** b62e22cf touched VirtualListElement only to route offsets through `SetOffsets`. Still invisible; keep it low.
+- **dropdown-follow-control-on-resize, controls-menu-max-height-scroll, vesper-brief-filter-clear-reveal:** no change in round 14 (Dropdown*, DatePicker*, ContextMenu* and CommanderApp.Views.cs untouched in 64e95dad..ce88584f). Still not perf.
+- **layout-virtuallist-spacer-stale:** 9de116fc touched VirtualListElement only to route offsets through `SetOffsets`. Still invisible; keep it low.
 - **after-layout-callback:** still not needed. Round 14 added no `RequestPostFrameCallback` calls, and candidate 1 fixes another width reader without a hook.
 
 EXAMINED, NOT WORTH IT:

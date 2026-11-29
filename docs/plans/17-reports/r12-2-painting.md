@@ -1,18 +1,18 @@
 SATISFIED: yes (painting). One cross-area candidate for the Junction owner is listed below; it is not paint code.
 
-Setup: worktree at f9c44628, SDK 11.0.100. Round 11's probe (probe-r11.patch) applied cleanly. I added layer pixels, the GR context, presents and GL object counts on top. Everything was reverse-applied and PaintProbe.cs deleted; `git status` is clean and `dotnet build-server shutdown` has run. Counts and bytes only, no timings.
+Setup: worktree at ebfbd96d, SDK 11.0.100. Round 11's probe (probe-r11.patch) applied cleanly. I added layer pixels, the GR context, presents and GL object counts on top. Everything was reverse-applied and PaintProbe.cs deleted; `git status` is clean and `dotnet build-server shutdown` has run. Counts and bytes only, no timings.
 
 REVIEW: none.
 - **Suite, JIT, 230 rows shared with round 11:**
   - No paint counter moved ≥5 % (`cmp.py`).
   - Strict KB diff: 46 rows down (the word cache), 5 up.
-  - Up rows: `richtext/open 5,000 blocks` +2.6 KB (first open); `virtual/section walk` ×2 +1.2 KB, which is 7d823b34's table doubling while it fills (known).
-  - `a11y/command palette typing` UIA/AT-SPI went 1.94 → 3.17 KB overlay render: TextInputElement 560 → 1,820.8 B a step, stable over 5 and 20 rounds. Bisected to 7d823b34 by reverse patch. It is the same fill effect, because each round has a fresh pipeline: with the table made at 8,192 slots the row reads 480 B, below round 11's 560. Not an objection.
-- **91e5559c (merged theme):** 0 paint cost.
+  - Up rows: `richtext/open 5,000 blocks` +2.6 KB (first open); `virtual/section walk` ×2 +1.2 KB, which is 5e439ac8's table doubling while it fills (known).
+  - `a11y/command palette typing` UIA/AT-SPI went 1.94 → 3.17 KB overlay render: TextInputElement 560 → 1,820.8 B a step, stable over 5 and 20 rounds. Bisected to 5e439ac8 by reverse patch. It is the same fill effect, because each round has a fresh pipeline: with the table made at 8,192 slots the row reads 480 B, below round 11's 560. Not an objection.
+- **dfe03789 (merged theme):** 0 paint cost.
   - Dark+ spans before/after on 8 files (Window.cs, SkiaRenderContext.cs, JunctionApp.cs, a 3,692-line JSON, CSS, JS, Python, Markdown): span counts identical (13,942 / 8,917 / 4,359 / 6,461 / 996 / 6,588 / 707 / 1,151). Only the colours change (hashes differ).
   - 0 touching same-colour spans either way, so no sub-draw is added or merged.
   - The suite's JSON rows use hard-coded spans and are byte-identical.
-- **1c7dc920 + 1879ba78 (the per-side ring):** headless Meridian map, 600 endpoints, the rows drawing the selection (1879ba78 reversed) against the list drawing it.
+- **9b4d0037 + 116ffda3 (the per-side ring):** headless Meridian map, 600 endpoints, the rows drawing the selection (116ffda3 reversed) against the list drawing it.
   - Every phase's draws are identical: click10 911 text runs, 409 rrects, 54 borders, 9 frames either way.
   - The rounded per-side ring is 1 fill + 3 save/clip/stroke pairs (1 rect clip, 2 antialiased triangle clips), the same calls the row's own box made.
   - Render bytes are down: 812 → 759.5 KB per 10 clicks, 872.6 → 809.5.
@@ -20,7 +20,7 @@ REVIEW: none.
 
 CANDIDATES:
 - id: apps-junction-diff-width-follow-same-frame (owner: Junction/HorizontalPan, expert 8 or 1; not paint code)
-  what: In Junction's diff view, 7ca2b3db's after-frame width follow (`FollowDiffWidthAfterFrame`, JunctionApp.Diff.cs:724) draws a second full frame after every window size change; the thumb could be given its width before that frame renders.
+  what: In Junction's diff view, f9094bf7's after-frame width follow (`FollowDiffWidthAfterFrame`, JunctionApp.Diff.cs:724) draws a second full frame after every window size change; the thumb could be given its width before that frame renders.
   evidence:
   - Real window: Junction after a commit click, 9 size changes 200 ms apart (SetWindowPos, SWP_NOACTIVATE), twice. 20 frames each time (1,693 text runs). Vesper and Meridian draw 10 for the same steps.
   - Headless with real time between steps gives the same 20.
@@ -83,4 +83,4 @@ FILES: all in `C:\Users\fredr\AppData\Local\Temp\claude\eb4e2037ca05cb48\0bab04a
 - **Outputs (`runs\`):** `<App>-b3.out.txt` (real window), `<App>-haot3.out.txt` (headless AOT), `*-hjit*.out.txt`. Variants: `MeridianMap-hjit2-rowsel` (rows draw the selection), `Junction-hjit-rsettle(-nopan)` (resize with real time between steps, the width follow off).
 - **Suite:** `suite-probe-r12.txt`, `palette-r5/r20/nowc/fullsize.txt`.
 - **Spans probe:** `spans\`, `spans-before.txt`, `spans-after.txt`.
-- **Scripts and patches:** `tab.py`, `cmp.py`, `kbdiff.py`, `wordcache-7d823b34.patch`, `merged-theme-91e5559c.patch`, `map-1879ba78.patch`, `pan-7ca2b3db.patch`.
+- **Scripts and patches:** `tab.py`, `cmp.py`, `kbdiff.py`, `wordcache-5e439ac8.patch`, `merged-theme-dfe03789.patch`, `map-116ffda3.patch`, `pan-f9094bf7.patch`.

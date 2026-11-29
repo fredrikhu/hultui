@@ -867,7 +867,7 @@ public class ReviewTests
     /// <summary>A control Tab reached in a review's row keeps the focus when the diff's colours land
     /// after the rows' first frame: the woven rows are kept and recoloured where they are (plan 17
     /// round 17). The landing used to weave again and make every row on screen again, and the focus
-    /// went with its row (found by a32c8b9f's diagnosis: the control Tab had just focused was in a
+    /// went with its row (found by ae2020d2's diagnosis: the control Tab had just focused was in a
     /// remade row).</summary>
     [Fact]
     public void AControlFocusedInARow_KeepsTheFocus_WhenTheColoursLand()
@@ -969,7 +969,7 @@ public class ReviewTests
     /// screen again, in colour. Left to the clock it lands a frame or two after the review shows, inside
     /// whatever a test does next: a key that makes two rows made 18-22, a focus held in a row's control
     /// was lost with the row, a typed character built twice (plan 17 round 15, 3 of 14 class runs on
-    /// Windows: ACaretMove..., TheKeyboardReachesTheCommentAgain; TypingAComment... before a5039b25's
+    /// Windows: ACaretMove..., TheKeyboardReachesTheCommentAgain; TypingAComment... before ed2d0fb6's
     /// fix of its own).
     /// </summary>
     private static void SettleColours(HeadlessSession session, JunctionApp app)
@@ -1043,7 +1043,7 @@ public class ReviewTests
             // the repository reloads, and the window builds again as five loads land. Left alone, that
             // lands inside whatever a test counts then: on Fedora, whose git starts in a few
             // milliseconds, in AResizeMeasuresTheCardsAgain's first splitter step every time, three builds
-            // and three frames where the step makes one (1d852da7, that test's own fix until this one). No
+            // and three frames where the step makes one (9e470e7d, that test's own fix until this one). No
             // test here is about the repository changing on disk, so the watchers are let go before any
             // body runs (disposed, still listed, so a build does not start them again), as
             // ChromePartTests does; what the fetch brings, the review reads itself.

@@ -2,7 +2,7 @@
 
 SATISFIED: no
 
-**Setup.** My worktree was detached at 56d9a3f6. The probe was saved as `probe-r19.patch` plus `LayerProbe.cs`, then
+**Setup.** My worktree was detached at 65cb94dc. The probe was saved as `probe-r19.patch` plus `LayerProbe.cs`, then
 reverse-applied; `git status` is clean, the build server is shut down, and no probe processes are running. Headless runs
 used JIT and real windows used NativeAOT. The numbers are counts and bytes only.
 
@@ -15,7 +15,7 @@ used JIT and real windows used NativeAOT. The numbers are counts and bytes only.
 
 REVIEW: none in paint. Notes per commit:
 
-- **d335159e (a pixel frame uploaded once per version): no objection.**
+- **74e7ba9c (a pixel frame uploaded once per version): no objection.**
   - On this desk, Reel's and Aperture's video never takes this path. With NVIDIA's GL interop on, GL and Vulkan both draw
     video through `DrawGpuFrame`. Meridian's WebView2 preview uses the GPU sink too.
   - The path is reached only when interop is off (`HULTUI_VULKAN_INTEROP=0`, or a driver without GL interop), by the
@@ -30,13 +30,13 @@ REVIEW: none in paint. Notes per commit:
   - What it keeps: one texture per drawn source, released at the end of the first frame that does not draw it.
   - Per frame it costs a dictionary lookup and a loop over an empty map, with no allocation. The upload simply moves from
     flush to draw time, with the same bytes.
-- **bd3605ff (canvas text lines): no objection.**
+- **449de589 (canvas text lines): no objection.**
   - No app uses `DrawTextLine` or `ScrollbarElement`. Measured on the suite's 60×160 canvas with 4 spans a line:
     - Scrolling a line makes about 3 native blobs a frame; the 59 kept lines reuse theirs. Render costs 2.1 KB a frame.
     - A jump makes 360 blobs a frame (6 a line, all text shaped cold) and 224 KB render a frame; that cost is text
       shaping.
   - Lines go through the label pipeline's layout cache and the sub-blob map, as labels do.
-- **1951019d (desktop light/dark preference): no objection.**
+- **fc063ffb (desktop light/dark preference): no objection.**
   - It only reads SDL's value and raises an event; no app subscribes to it.
   - A theme switch itself (Junction, Options > Appearance, measured in a real GL window, 10 switches):
     - Each switch draws 1–2 frames and makes 0 new text blobs (glyph runs carry no colour).
@@ -45,13 +45,13 @@ REVIEW: none in paint. Notes per commit:
     - After 10 switches Skia is +0.02 MB and DXGI local is flat at 26.2 MB.
   - About 200 KB of render-phase bytes per switch frame are the VirtualList re-making its rows inside
     `UpdateContentSize`, not painting.
-- **0ec5182c (NumericUpDown paint bounds): no objection.**
+- **d83d41f4 (NumericUpDown paint bounds): no objection.**
   - `ValueStyle` is a struct `with`, so it allocates nothing. The bounds cost one `TextPaintBounds` and one `MeasureText`
     per field per faded frame, both cache hits.
-- **1ddec166 (the drag ghost's own layer): no objection.**
+- **c690d047 (the drag ghost's own layer): no objection.**
   - The source subtree is walked once per drag frame; Junction's sidebar row is small.
 - Main's other commits have no paint cost. Mnemonic underlines draw through spans only while Alt is held, and no app uses
-  `UseMnemonic`. No new `Opacity` was added anywhere since 49bd5d81.
+  `UseMnemonic`. No new `Opacity` was added anywhere since 0467ec2b.
 
 CANDIDATES:
 
@@ -74,7 +74,7 @@ CANDIDATES:
   real app: Aperture item pages: every film or series page opened, and each Back to a kept hero. At least 2 heroes are
   kept (`HeroesAlwaysKept`), each held twice: decoded pixels plus a texture that Skia keeps while the picture lives.
   - 1440×900 at 150 % (r18b6's desk), arithmetic: about −4.9 MB per hero × 2 heroes × (pixels + GPU) ≈ −19 MB. Back at
-    Home that is about −6 % of private (302.5 MB measured after 678a786c).
+    Home that is about −6 % of private (302.5 MB measured after db783234).
   - Maximized on the 4K: about −23 MB per hero × 4 ≈ −90 MB.
   - Not measured on the real server: only expert 8 signs in. Expert 8 should confirm the backdrop shapes on real items.
   expected: the retained-memory bar (≥5 % working set or GPU memory) on Aperture at 150 %. Far more in a maximized window
@@ -117,7 +117,7 @@ REAL WINDOW:
 WAITING, RE-RANKED:
 
 - **painting-controls-paint-bounds:** still not worth it.
-  - All 9 `Opacity` calls in `apps/*` at 56d9a3f6 were re-checked, and none is new since round 18. None fades a
+  - All 9 `Opacity` calls in `apps/*` at 65cb94dc were re-checked, and none is new since round 18. None fades a
     Checkbox, Toggle, Dropdown, picker, Spinner, ProgressBar, Canvas or `Fit.None` image.
   - Meridian's response fade covers a TextArea or WebView; both are bounded.
   - Every real-window and headless walk drew 0 unbounded layers.
@@ -125,7 +125,7 @@ WAITING, RE-RANKED:
 - **skia-rest-purge-vulkan (expert 3's), comment:** safe for the paint path on Vulkan, with three conditions.
   1. The time handed to Skia must reach back no later than the start of the last presented frame, as
      `SizeRestPurge.TakeDue` does. Then nothing on screen is re-uploaded (measured: 0).
-  2. Every picture is raster-backed (`SkiaImageSource` keeps its pixels). GPU frames and d335159e's kept textures are
+  2. Every picture is raster-backed (`SkiaImageSource` keeps its pixels). GPU frames and 74e7ba9c's kept textures are
      held references that a purge never frees. So a purged picture re-uploads from its kept pixels in the frame it
      returns: no decode and no blank frame. That frame does pay the upload (+11.5 MB for a fixture page).
   3. It needs a scratch purge as well. Upload staging (12 MB here, 12 MB in r18b6) becomes purgeable only when Skia
@@ -154,7 +154,7 @@ NEEDS THE USER:
 
 FILES (in `C:\Users\fredr\AppData\Local\Temp\claude\eb4e2037ca05cb48\e91920b9-3793-496a-9a73-f017250d8772\scratchpad\r19-painting\`):
 
-- **Probe:** `probe-r19.patch` and `LayerProbe.cs` (apply at 56d9a3f6). Switches: `PAINT_BYTYPE`, `PAINT_OWNERS`.
+- **Probe:** `probe-r19.patch` and `LayerProbe.cs` (apply at 65cb94dc). Switches: `PAINT_BYTYPE`, `PAINT_OWNERS`.
 - **Hosts:** `headless\` (JIT `LayerHeadless19`; walks theme, open, wheel, canvas-line, canvas-jump, apages, vrename)
   and `rw\` (AOT `PaintRW19`: Aperture rest purge with `PAINT_PURGE`, Junction, Reel procedural; Skia cache by kind,
   largest picture textures, on-screen picture scales). Shared fixture in `shared\Fixture.cs`.

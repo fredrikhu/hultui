@@ -2,7 +2,7 @@
 
 SATISFIED: no
 
-Measured at 27020cdb (detached), headless only. I report bytes, counts and complexity, no timings. Probe: round 7's `types` probe, rebuilt against this worktree. Each run is 8 warm-up steps, then 24 measured steps, with allocations by type from GCAllocationTick. Ticks arrive late, so a small row's type split can include the tail of the row before it; the totals are exact. Three prototypes were applied, measured and reverted with `git apply -R` run from the worktree; the worktree is clean. Linux and AOT were not checked.
+Measured at 8ba9c889 (detached), headless only. I report bytes, counts and complexity, no timings. Probe: round 7's `types` probe, rebuilt against this worktree. Each run is 8 warm-up steps, then 24 measured steps, with allocations by type from GCAllocationTick. Ticks arrive late, so a small row's type split can include the tail of the row before it; the totals are exact. Three prototypes were applied, measured and reverted with `git apply -R` run from the worktree; the worktree is clean. Linux and AOT were not checked.
 
 REVIEW: none.
 - **No text row rose against round 7.** Figures are KB/step, round 7 survey → now:
@@ -17,13 +17,13 @@ REVIEW: none.
   - 600-span typing 327.7 → 326.2
   - Every TextArea typing and reader row is the same to 0.1 KB (2,000-line 206.5, wrapped 900-line 254.1, undo-redo 204.6, with a reader 309.2).
 - **Layout dump unchanged.** The 48,000-layout hash is still 7A18AF8DE8E05271 at the tip (1,004,690 lines, 22,578,320 glyphs).
-- **45628641, d748b316, 73819ebd, 49509afd, 4fcc9663, 18fe58a0:** no objection.
-  - 49509afd slices `ReadOnlyMemory` and adds no per-line work for lines under P.
-  - 73819ebd clears its kept line list and caps it at 1,024 lines.
-- **f64e4674 (app-support), text parts:**
-  - caf2e17f `GrowsWithContent` is off by default; a non-growing area pays one field read in `InvalidateLines` and one virtual call to the base measure. No app or sample uses it.
-  - 0a47dded's `Select` and `SetValueFromAssistiveTool` are not on a hot path.
-  - 94d27324's halo text makes an SKPath on each halo draw, but only `ICanvasDrawingContext` uses it, and no app does.
+- **2512117d, 159cce89, 82d872c0, 630df13a, 89697b3a, 8cb108ae:** no objection.
+  - 630df13a slices `ReadOnlyMemory` and adds no per-line work for lines under P.
+  - 82d872c0 clears its kept line list and caps it at 1,024 lines.
+- **4b1f0370 (app-support), text parts:**
+  - ee6212f5 `GrowsWithContent` is off by default; a non-growing area pays one field read in `InvalidateLines` and one virtual call to the base measure. No app or sample uses it.
+  - b959ed82's `Select` and `SetValueFromAssistiveTool` are not on a hot path.
+  - ec3e12a6's halo text makes an SKPath on each halo draw, but only `ICanvasDrawingContext` uses it, and no app does.
   - The merge has no RichText changes.
 
 CANDIDATES:
@@ -91,7 +91,7 @@ WAITING, RE-RANKED:
 - Question 10 (`TokenizeDiff` public) stays the user's.
 
 EXAMINED, NOT WORTH IT:
-- **text/open highlighted JSON (77.3 KB/step, 95 % `Int32[]`):** this is d748b316's touched-rows list, one 76 KB array for each replacement of a 19,000-line text.
+- **text/open highlighted JSON (77.3 KB/step, 95 % `Int32[]`):** this is 159cce89's touched-rows list, one 76 KB array for each replacement of a 19,000-line text.
   - Keeping it, by swapping it with the line-start list, would hold +76 KB per large TextArea in exchange for −76 KB per replacement.
   - That trades retained memory for churn and saves Meridian only −6.7 % per send (76 of 1,140 KB): under the bar.
 - **A long-line P for each grammar (round 7's Left open):** DECISIONS.md already declined it.

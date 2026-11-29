@@ -81,8 +81,8 @@ public class ScrollbarRegressionTests
         Assert.Equal(Baselines.TextArea.ReplaceLineEndings("\n"), log);
     }
 
-    /// <summary>Captured at upstream fe8f4ecf, before the extraction; the text area's in the pinned
-    /// fonts at 549a4980 (plan 17's branch, also before it).</summary>
+    /// <summary>Captured at upstream 397d4d73, before the extraction; the text area's in the pinned
+    /// fonts at a47b9ac3 (plan 17's branch, also before it).</summary>
     private static class Baselines
     {
         public const string ScrollViewScrolled = """

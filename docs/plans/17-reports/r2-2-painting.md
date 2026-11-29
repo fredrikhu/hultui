@@ -1,17 +1,17 @@
 # Round 2 survey: 2. SkiaSharp: painting
 
 Paint probes (render-pass bytes per element type; paragraph, blob, glyph, stretch, shader,
-mask-filter counters) JIT and AOT on 6ba7e2d, reverted; a real GL window for the image-memory
+mask-filter counters) JIT and AOT on de8db3f, reverted; a real GL window for the image-memory
 lead. Probes in the session scratchpad `r2paint/`.
 
 SATISFIED: no
 
-REVIEW: none. a2f6051's pooled corner SKPath is safe (Skia's clip copies the path); steady
-paint frames allocate 0 B in the render pass on JIT and AOT. 615d75d: GL texture bytes per
-photo unchanged (35.16 MB plain, 46.88 MB mipped for 3840×2400). Aperture artwork (ebefa29,
-a9b6970, e18b689) is drawn at 0.9–1.0 device px per source px, so Skia builds no mips.
-7e6fd57 Vulkan-only; 4315c4b keeps the stencil. 81be6ca's narrow-label check: 0–1 cached
-measures per frame. 4030012 slider: same pieces, same order, 0 B.
+REVIEW: none. 414e192's pooled corner SKPath is safe (Skia's clip copies the path); steady
+paint frames allocate 0 B in the render pass on JIT and AOT. 96e48c5: GL texture bytes per
+photo unchanged (35.16 MB plain, 46.88 MB mipped for 3840×2400). Aperture artwork (e808b23,
+8925601, 0b4f9c8) is drawn at 0.9–1.0 device px per source px, so Skia builds no mips.
+5b439f9 Vulkan-only; 77686c5 keeps the stencil. 8026815's narrow-label check: 0–1 cached
+measures per frame. 1d364bd slider: same pieces, same order, 0 B.
 
 ## Candidates
 

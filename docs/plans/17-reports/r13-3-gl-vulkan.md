@@ -1,9 +1,9 @@
 SATISFIED: no
 
-I worked at 2ced4e26, detached, on SDK 11.0.100, with NativeAOT throughout. The probe host is round 12 step 5's B5Host, rebuilt from my worktree as R13Host. Its driver samples each thread's context switches and also its stack: the thread is suspended for microseconds and the copy is walked with dbghelp. Numbers are counts and MB only. The worktree is clean (one probe edit was made and reverse-edited), and build servers are shut down.
+I worked at 9d127a45, detached, on SDK 11.0.100, with NativeAOT throughout. The probe host is round 12 step 5's B5Host, rebuilt from my worktree as R13Host. Its driver samples each thread's context switches and also its stack: the thread is suspended for microseconds and the copy is walked with dbghelp. Numbers are counts and MB only. The worktree is clean (one probe edit was made and reverse-edited), and build servers are shut down.
 
 REVIEW:
-- **2d18a361: no objection to the code.**
+- **f228357a: no objection to the code.**
   - `_pictureRange` is a volatile written on mpv's event thread. The `RequestRepaint` there goes through `MediaPlayer.OnRepaintRequested`, which hops via the thread pool plus `LiveFrameRequests` (MediaPlayer.cs:239–246). So the event thread never posts to, or waits on, the UI thread.
   - A format change rebuilds once, at the next acquire. GL is untouched.
   - In all 14 launches the loop did 0 frames, 0 passes, 0 waits and 0 wakes at rest.
@@ -72,7 +72,7 @@ WAITING, RE-RANKED:
 - **F16 kept drag targets: close.** F16 is now used only while an HDR video is on screen. An F16 drag frame wraps its target for about 2.0–2.1 KB, about 64 KB a 32-step drag, and only during HDR playback. It stays off (SwapchainTargets.cs:70–73).
 - **f16-held-drag-post-stall: not run, no approval asked; low.** The only F16 drag left is during HDR playback, where mpv posts every frame, which is the stall's own precondition. A run would need an HDR clip playing, on the 1440p at 200 Hz, with the user's approval.
 - **gl-threaded-optimization-profile:** information only, unchanged.
-- **Open (8a38ef4, 4315c4b on AMD, Intel, Linux):** no new evidence; NVIDIA only here.
+- **Open (46d60d9, 77686c5 on AMD, Intel, Linux):** no new evidence; NVIDIA only here.
 
 EXAMINED, NOT WORTH IT:
 - **Replacing the VkSurfaceKHR at the switch to 8-bit,** to make NVIDIA drop its DXGI path. Env-gated prototype, 2 launches against 1 control: identical threads (nvwgf2umx 97.7–97.9 + 25.2–25.6/s) and memory (local 331.5 MB, non-local 139.1 MB). Only a device rebuild is left (the Skia context, every GPU resource, the mpv interop): large, and it may not work.
@@ -88,4 +88,4 @@ FILES (all in `C:\Users\fredr\AppData\Local\Temp\claude\eb4e2037ca05cb48\17c11f5
 - **Driver and sampler:** `Driver.cs` (R13Driver: REST0/REST1 per-thread switches); `Stacks.cs` (stack and wait-state sampler, R13TimerResNow); `TimerRes.cs`.
 - **Scripts:** `batch.ps1` (lock, guards, specs), `publish.ps1`, `stacktest.ps1`, `perthread.py`, `mem.py`.
 - **Logs:** `holds.log`; `runs\h1.jsonl`, `h2.jsonl`, `h3.jsonl`; `runs\*.out.txt`, `*.stacks.txt`, `*.startup.txt`.
-- **Other:** `2d18a361-src.diff`, `bands.y4m` (the clip). Note: h1's labels carry stray quotes; h1-3 and h1-4 are Reel on GL, not Aperture, and h1-1 used the old 20 s rest mode with no stacks.
+- **Other:** `f228357a-src.diff`, `bands.y4m` (the clip). Note: h1's labels carry stray quotes; h1-3 and h1-4 are Reel on GL, not Aperture, and h1-1 used the old 20 s rest mode with no stacks.

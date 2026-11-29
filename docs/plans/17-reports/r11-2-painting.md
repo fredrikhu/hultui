@@ -1,10 +1,10 @@
 SATISFIED: yes
 
-I measured at dee48fbb on SDK 11.0.100 / net11.0. Everything ran headless and I counted calls and bytes only, with no timings. I opened no real windows, so no monitor was involved. Round 10's paint probe (`probe-r10.patch` plus `PaintProbe.cs`) applied cleanly; the Window.cs hunks moved 44 lines. I reverse-applied the patch afterwards and deleted PaintProbe.cs. The worktree is clean and `dotnet build-server shutdown` has been run.
+I measured at 9d82b6af on SDK 11.0.100 / net11.0. Everything ran headless and I counted calls and bytes only, with no timings. I opened no real windows, so no monitor was involved. Round 10's paint probe (`probe-r10.patch` plus `PaintProbe.cs`) applied cleanly; the Window.cs hunks moved 44 lines. I reverse-applied the patch afterwards and deleted PaintProbe.cs. The worktree is clean and `dotnet build-server shutdown` has been run.
 
 REVIEW: none.
-- **Paint code:** only 207fbe25 touches `src/HultUI.Rendering.Skia`, `src/HultUI.Core/Rendering` or `HultUI.Terminal*`, and only their TargetFramework line.
-- **Suite, 221 rows shared with round 10's .NET 10 run (3462f18e):**
+- **Paint code:** only cda5e66b touches `src/HultUI.Rendering.Skia`, `src/HultUI.Core/Rendering` or `HultUI.Terminal*`, and only their TargetFramework line.
+- **Suite, 221 rows shared with round 10's .NET 10 run (12ecc47a):**
   - Every paint counter is within 5 % (`cmp.py` prints no row).
   - A strict render-bytes diff (`kbdiff.py`, any change over 0.005 KB) finds 1 row up: `richtext/open 5,000 blocks` 2,235.5 → 2,242.6 KB (+0.3 %). It is a first open, under every bar. The upgrade saw +5.4 KB total on this row on the same code. The steady rich text rows (type, enter, wheel) are byte-identical.
   - 26 rows went down by 0.03–0.25 KB, all VirtualList rows (round 10's list work).
@@ -40,7 +40,7 @@ REVIEW: none.
   - `GradientKey`'s `HashCode.Add<GradientStop>`;
   - `SameGlyphs`' `HashCode.Combine(int, float, string)`;
   - `FaceInk`'s `InkExtent?`.
-- **Control case:** `HashCode.Add<Color?>` plus `Add<float?>`, twice, costs 96 B a call. That reproduces c99e23bf's box. Record-struct equality and hashing go through `EqualityComparer<T?>.Default`, which does not box; only `HashCode.Add`/`Combine` over a `Nullable<T>` does.
+- **Control case:** `HashCode.Add<Color?>` plus `Add<float?>`, twice, costs 96 B a call. That reproduces 40b3c332's box. Record-struct equality and hashing go through `EqualityComparer<T?>.Default`, which does not box; only `HashCode.Add`/`Combine` over a `Nullable<T>` does.
 - **Grep:** no `HashCode.Add`/`Combine` over a `Nullable<T>` is left in `src` (MetricDigest is fixed) or in `apps`. Junction's ChangeRow and review signature, Vesper's and Meridian's keyring hashes all take non-nullable values (ThreadView's `Id` is a string, `Resolved` a bool).
 - **Terminal:** identical on default tiering and TC=0 (numbers below).
 
@@ -60,14 +60,14 @@ EXAMINED, NOT WORTH IT:
   - Realistic rows make 3 a key: rich text typing in 5,000 blocks and its a11y variants. Highlighted JSON makes 18.6 a wheel step. Only the synthetic 600-span paragraph pays.
   - A content-keyed fallback would need shared native refs (medium cost) for a row no app has.
 - **Pixel-route frames, 248 B a drawn frame** (two SkiaSharp wrappers in `SKImage.FromPixels`, e.g. `VideoElement` 6,448 B over 26 frames): this is round 4's "pixel-path video frames" item. Only a surface without GL takes this route. GL and Vulkan wrap textures once (0 B), and a WebView uses a `GpuFrameSink` on GL.
-- **7ca2b3db (the diff pan reads its width after the frame):** headless resize and drag steps with a pan bar draw 2 frames instead of 1 (the commit's own count). It happens only when the width moved and the bar is shown. In a paced loop the second frame should merge with the next move's frame. Not an objection; a live Windows resize was not counted (expert 3's held-resize harness could).
+- **f9094bf7 (the diff pan reads its width after the frame):** headless resize and drag steps with a pan bar draw 2 frames instead of 1 (the commit's own count). It happens only when the width moved and the bar is shown. In a paced loop the second frame should merge with the next move's frame. Not an objection; a live Windows resize was not counted (expert 3's held-resize harness could).
 - **Caveat on r11u's AllocHook:** its .NET 11 run lists `System.UInt32` (2.5 MB), `Object[]` and a `<>c__DisplayClass0_0` that its .NET 10 run does not. Unverified, but probably the listener's own event payloads, not HultUI. Read its type lists with that in mind.
 
 NEEDS THE USER: none.
 
 FILES: all in `C:\Users\fredr\AppData\Local\Temp\claude\eb4e2037ca05cb48\ec6d577c-f9ba-4479-acbd-908e67c0ea0a\scratchpad\r11-painting\`
 - **Probe:**
-  - `probe-r11.patch`: round 10's probe at dee48fbb, including the off-by-default `PROBE_LINESEEK`. Copy `PaintProbe.cs` to `src/HultUI.Core/Rendering/` first, then `git apply` the patch from the worktree.
+  - `probe-r11.patch`: round 10's probe at 9d82b6af, including the off-by-default `PROBE_LINESEEK`. Copy `PaintProbe.cs` to `src/HultUI.Core/Rendering/` first, then `git apply` the patch from the worktree.
   - `PaintProbe.cs`.
 - **Scripts:**
   - `cmp.py` (5 % compare), `kbdiff.py` (strict KB diff), `coverage.py` (paint paths at 0 B), `aotcheck.py` (AOT vs JIT attribution), `top.py`, `newrows.py`.

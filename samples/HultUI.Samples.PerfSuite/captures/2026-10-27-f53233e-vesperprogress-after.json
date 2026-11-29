@@ -1,7 +1,7 @@
 {
   "label": "after: round 6 step 5, Vesper progress and find, six commits (JIT, 2 idle-gated runs, min the lower, the rest their mean)",
   "date": "2026-10-27 16:46 +01:00 / 2026-10-27 16:47 +01:00",
-  "commit": "f53233e0+vesperprogress",
+  "commit": "f929b683+vesperprogress",
   "machine": "SPELDATOR",
   "cpu": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
   "cores": 28,

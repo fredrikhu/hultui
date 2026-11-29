@@ -1,26 +1,26 @@
 SATISFIED: no
 
-**Method.** Worktree detached at 440ba012 (SDK 11.0.100). Real windows used expert 8's scripted AOT hosts (`aotx` = 440ba012, `aotx-base` = 75f2288a) and my own publishes of the same host source:
-- the bisect builds: k99db = 99db58cf (SkiaSharp 3.119.4), k043f = 043f5b38 (SkiaSharp 4), k26df = 26df5a87 (fd0cccb7's parent), kfd0c = fd0cccb7 (SDL 3.5.0);
-- kfade, a probe: 440ba012 plus a Dialog.cs fade change, reverted by reverse edit.
+**Method.** Worktree detached at 616c02fa (SDK 11.0.100). Real windows used expert 8's scripted AOT hosts (`aotx` = 616c02fa, `aotx-base` = e73f9d93) and my own publishes of the same host source:
+- the bisect builds: k99db = 459be5c0 (SkiaSharp 3.119.4), k043f = 45a1bb3a (SkiaSharp 4), k26df = 315625e3 (9fb2a4ba's parent), kfd0c = 9fb2a4ba (SDL 3.5.0);
+- kfade, a probe: 616c02fa plus a Dialog.cs fade change, reverted by reverse edit.
 
 My copy of expert 8's driver also samples, at every mark and from outside the process: committed and resident bytes by class (private RW, private write-combined, mapped, image), new private allocations of 1 MB or more, and newly loaded modules. The host's `gpu` step reads DXGI QueryVideoMemoryInfo. Each launch also records the NVIDIA GL shader-cache files written while it ran. All numbers are bytes and counts.
 
 REVIEW: none. Nothing in round 15's build or main's 41 commits regresses GL or Vulkan.
-- **fd0cccb7 (SDL 3.5.0), against its parent, 2 launches a side, ABBA:**
+- **9fb2a4ba (SDL 3.5.0), against its parent, 2 launches a side, ABBA:**
   - rest (8 s, bounded by the host's own marks): 9.8 / 10.5 against 11.0 / 10.5 wakes a second. All of them are on NVIDIA's GL worker thread; the UI thread woke 0 times. Machine timer 1 ms (Steam).
   - 21-step width drag: 0.95–1.00 frames a step and 52.2 KB UI a step on both.
   - SDL_CreateWindow 187–203 ms on both; memory equal.
-- **c5bdaa3d (Moved/DisplayChanged):** two flags set by SDL events and checked once a pump. No poll, no per-frame query, and no app subscribes.
-- **8bf15a75, 45ec1a6c (placement):** run only on demand; the apps read Placement at open and close only.
-- **5af9df10, c39c9478 (software renderer):** the GL path is unchanged apart from a three-way `ActiveSurface` null check.
-- **043f5b38 (SkiaSharp 4), GPU side:** flush median 0.287–0.310 ms on all six builds; Vesper's DXGI local is 39.14 MB at every step on every build.
-- **1542fcb8:** one empty `ConcurrentQueue.TryDequeue` a frame, 0 B.
-- **The screen-reader fix:** 440ba012 with `HULTUI_A11Y=0` ends 110.4 / 122.6 MB, against 111.7–112.7 / 122.1–124.0 with it on. Not the cause of the jump.
+- **08d79a55 (Moved/DisplayChanged):** two flags set by SDL events and checked once a pump. No poll, no per-frame query, and no app subscribes.
+- **6f7181ac, 222af393 (placement):** run only on demand; the apps read Placement at open and close only.
+- **0aa0fb5a, d62c2a73 (software renderer):** the GL path is unchanged apart from a three-way `ActiveSurface` null check.
+- **45a1bb3a (SkiaSharp 4), GPU side:** flush median 0.287–0.310 ms on all six builds; Vesper's DXGI local is 39.14 MB at every step on every build.
+- **985553a5:** one empty `ConcurrentQueue.TryDequeue` a frame, 0 B.
+- **The screen-reader fix:** 616c02fa with `HULTUI_A11Y=0` ends 110.4 / 122.6 MB, against 111.7–112.7 / 122.1–124.0 with it on. Not the cause of the jump.
 
 **apps-gl-native-commit-jump: closed.** The cause is NVIDIA's GL shader compiler on a disk-cache miss, not a commit.
 - **Repeat:** expert 8's Vesper scene with `gpu` at every phase, 2 launches a side (ABBA). No jump on either side. End of scene 111.7–111.9 / 122.1–123.8 MB working set / private on both, which is expert 8's base number. DXGI local 39.14 MB throughout; nonlocal 16.0 → 28.5 MB on both.
-- **Bisect:** one launch each on 99db58cf, 043f5b38, 26df5a87, fd0cccb7 and 440ba012 with `HULTUI_A11Y=0`. No jump on any. End of scene 110.4–112.7 / 122.4–124.0 MB. No shader-cache file written. Nothing is left to bisect.
+- **Bisect:** one launch each on 459be5c0, 45a1bb3a, 315625e3, 9fb2a4ba and 616c02fa with `HULTUI_A11Y=0`. No jump on any. End of scene 110.4–112.7 / 122.4–124.0 MB. No shader-cache file written. Nothing is left to bisect.
 - **Timing evidence:** expert 8's jumps fall at the same second as NVIDIA cache writes in `%LOCALAPPDATA%\NVIDIA\GLCache`:
   - VesperHost's file `5f15bf507c70781b.bin` was rewritten at 01:21:44, which is h3-vesper-aotx's first wheel notch (MARK 1 at 01:21:31, plus 13.4 s);
   - Meridian's `2b58be56cc82402f` was written at 01:23:23, 1.2 s into h3-meridian-aotx.
@@ -29,9 +29,9 @@ REVIEW: none. Nothing in round 15's build or main's 41 commits regresses GL or V
 
   | Vesper, 1.2 s after the first frame | Working set | Private | Private RW, resident | First frame after `application ready` |
   |---|---|---|---|---|
-  | 440ba012, empty cache | 149.4 MB | 157.4 MB | 93.6 MB (7 more allocations ≥ 1 MB) | +371.6 ms |
-  | 75f2288a, empty cache | 149.4 MB | 158.0 MB | 93.6 MB | +124.6 ms |
-  | 440ba012, the same folder again | 90.6 MB | 103.9 MB | 40.9 MB | +56 ms |
+  | 616c02fa, empty cache | 149.4 MB | 157.4 MB | 93.6 MB (7 more allocations ≥ 1 MB) | +371.6 ms |
+  | e73f9d93, empty cache | 149.4 MB | 158.0 MB | 93.6 MB | +124.6 ms |
+  | 616c02fa, the same folder again | 90.6 MB | 103.9 MB | 40.9 MB | +56 ms |
 
   - The cold run keeps it: 151.1 / 159.0 MB at 5.5 s.
   - The first-frame times are one launch each, for the build phase to confirm.
@@ -42,7 +42,7 @@ REVIEW: none. Nothing in round 15's build or main's 41 commits regresses GL or V
 CANDIDATES:
 - id: gl-dialog-fade-window-layer (owner 3 with 2)
   - what: `Dialog.Show` fades in by tweening the full-window scrim's `Opacity` (Dialog.cs:98–100). ElementRenderer then pushes a window-sized SaveLayer, and Skia keeps that texture in its cache for the rest of the session (the GL surface never purges).
-  - evidence: first Ctrl+P, 440ba012 against kfade. kfade fades the panel as a group (a layer the panel's size) and tweens the scrim's colour from alpha 0 (`Animate.Background`).
+  - evidence: first Ctrl+P, 616c02fa against kfade. kfade fades the panel as a group (a layer the panel's size) and tweens the scrim's colour from alpha 0 (`Animate.Background`).
 
     | Case | DXGI local, first open | Private, first open | End of scene |
     |---|---|---|---|
@@ -81,7 +81,7 @@ REAL WINDOW:
 
 WAITING, RE-RANKED:
 - **gl-threaded-optimization-profile:** information only, unchanged. NVIDIA's GL worker is the only thread that wakes at rest (9.8–11.0 a second). The tween-burst growth may be that worker's buffers (unmeasured).
-- **vk-instance-extensions-once:** keep low. SdlVulkanHost is untouched in 75f2288a..440ba012; still 7.1–7.4 ms, under the 10 ms bar.
+- **vk-instance-extensions-once:** keep low. SdlVulkanHost is untouched in e73f9d93..616c02fa; still 7.1–7.4 ms, under the 10 ms bar.
 - **f16-held-drag-post-stall:** not run; it needs the user's approval. No Vulkan host or surface change in the range; SDL 3.5.0's event pump is untested on that path.
 - **Suite (a):** keep low (Vulkan rests 111.5–112.4 wakes a second on both sides, expert 8).
 - **Suite (f):** keep low (Aperture's DXGI memory 69.0 → 66.5 MB on both sides, expert 8).
@@ -102,5 +102,5 @@ FILES (all in `C:\Users\fredr\AppData\Local\Temp\claude\eb4e2037ca05cb48\b6ef64d
 - **Data:** `rw\runs\g1..g4.jsonl`, `*.frames.csv`, `*.startup.txt`, `g*-windows.log`, `locks.log`, `gate.log`, `glcache\` (the private shader caches).
 - **Publishes:** `start\pub.ps1`, `start\src\` (expert 8's host source), `pub\k99db`, `pub\k043f`, `pub\k26df`, `pub\kfd0c` (Vesper), `pub\kfade` (Junction and Meridian).
 - **Fixtures:** `fx\jrepo`, `fx\coll25`.
-- **State:** the probe patch was reverted by reverse edit; the worktree is clean at 440ba012; build servers are shut down; nothing of mine is running.
+- **State:** the probe patch was reverted by reverse edit; the worktree is clean at 616c02fa; build servers are shut down; nothing of mine is running.
 - **For PERFORMANCE.md:** a GL jump of about 40–55 MB with one long flush is NVIDIA's compiler on a disk-cache miss. Look for a `GLCache` file written in that second, and reproduce it with `__GL_SHADER_DISK_CACHE_PATH=<empty folder>`. The cache is keyed by exe name.

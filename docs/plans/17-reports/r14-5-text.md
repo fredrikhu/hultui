@@ -1,6 +1,6 @@
 SATISFIED: no
 
-I measured at e6f7b5aa (detached, SDK 11.0.100). All numbers are counts and bytes; there are no timings. Headless runs used a JIT probe host; real windows used a NativeAOT publish of the same host, showing Junction's Files view on real text. The probe and all variant switches were reverse-applied afterwards: the worktree is clean and the build servers are shut down.
+I measured at af648826 (detached, SDK 11.0.100). All numbers are counts and bytes; there are no timings. Headless runs used a JIT probe host; real windows used a NativeAOT publish of the same host, showing Junction's Files view on real text. The probe and all variant switches were reverse-applied afterwards: the worktree is clean and the build servers are shut down.
 
 **Fixtures:** the round 13 ja/zh READMEs, plus new READMEs built from installed gettext translations (`mkreal14.py`):
 - Korean, 76,823 characters;
@@ -10,7 +10,7 @@ I measured at e6f7b5aa (detached, SDK 11.0.100). All numbers are counts and byte
 - ACCESSIBILITY-PLAN.md with 208 emoji (one every 4th paragraph). No emoji-rich Markdown exists on disk.
 - "big": ja + zh in one file, 154,276 characters.
 
-REVIEW: one objection, to 698c2758 part (b), the natural-end words.
+REVIEW: one objection, to f72732d6 part (b), the natural-end words.
 - **What (b) costs on Chinese.** Against (a) alone (same build, (b) switched off), (b) costs UI-thread bytes at every new width, not only the first. Shown as (b) off → shipped:
 
   | Phase | UI KB | HarfBuzz calls |
@@ -62,7 +62,7 @@ CANDIDATES:
     - **Check in build:** the GC heap at the end read 28.3 → 40.0 MB (`GetTotalMemory(false)`, which includes uncollected garbage; the width cache is bounded at 4 MB).
     - **Left after it:** a new width still shapes ~67k RTL runs (`BidiLine`, uncached). An RTL word cache would cut that, but it was declined in round 1 and changes how widths are defined.
 - id: text-cjk-natural-end-trim
-  what: Answers the review objection with two changes to 698c2758's (b):
+  what: Answers the review objection with two changes to f72732d6's (b):
     - (i) a table-end segment the word cache already has is its own answer: no natural word is looked up or made;
     - (ii) a natural word also ends at the first change between ASCII letters/digits and other characters after its start, when that is at or past the table's end (otherwise as now).
   evidence: headless UI KB (HarfBuzz calls), shipped → candidate, with (b) off for reference:

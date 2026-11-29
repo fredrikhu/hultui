@@ -1,7 +1,7 @@
 {
   "label": "maxframedpi after (2 runs)",
   "date": "2026-10-27 13:04 +01:00",
-  "commit": "89183275-dirty",
+  "commit": "a3e0e5ff-dirty",
   "machine": "SPELDATOR",
   "cpu": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
   "cores": 28,

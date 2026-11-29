@@ -1,7 +1,7 @@
 {
   "label": "text-glyphs-on-first-draw, NativeAOT, 2 idle-gated runs",
   "date": "2026-10-25 19:02 +01:00 / 2026-10-25 19:04 +01:00",
-  "commit": "39c7cae4 + glyphs on first read",
+  "commit": "f791e166 + glyphs on first read",
   "machine": "SPELDATOR",
   "cpu": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
   "cores": 28,

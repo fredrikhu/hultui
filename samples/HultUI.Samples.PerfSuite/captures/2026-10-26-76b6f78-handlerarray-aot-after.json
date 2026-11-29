@@ -1,7 +1,7 @@
 {
   "label": "after: handlers in one small array of typed entries (NativeAOT, 2 idle-gated runs)",
   "date": "2026-10-26 15:07 +01:00 / 2026-10-26 15:08 +01:00",
-  "commit": "76b6f78e+array",
+  "commit": "79e46ca2+array",
   "machine": "SPELDATOR",
   "cpu": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
   "cores": 28,

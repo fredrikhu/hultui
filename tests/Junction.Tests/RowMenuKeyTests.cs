@@ -75,7 +75,7 @@ public class RowMenuKeyTests
     }
 
     /// <summary>A reader hears the keys' menu as it hears the row's menu opened from the row
-    /// (d9bf8e25's <c>OpenContextMenu(row)</c>): a focus event on its first item, and on Escape one
+    /// (783be68f's <c>OpenContextMenu(row)</c>): a focus event on its first item, and on Escape one
     /// back on the commit.</summary>
     [Fact]
     public void History_AReaderHearsTheKeysMenu_AsTheRowsMenuOpenedFromTheRow()

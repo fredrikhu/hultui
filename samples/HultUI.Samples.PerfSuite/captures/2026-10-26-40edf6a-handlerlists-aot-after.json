@@ -1,7 +1,7 @@
 {
   "label": "after: a patch keeps the live element's handler lists (NativeAOT, 2 idle-gated runs)",
   "date": "2026-10-26 15:06 +01:00 / 2026-10-26 15:09 +01:00",
-  "commit": "40edf6a0+lists",
+  "commit": "c6eb74db+lists",
   "machine": "SPELDATOR",
   "cpu": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
   "cores": 28,

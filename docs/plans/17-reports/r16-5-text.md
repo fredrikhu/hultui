@@ -1,32 +1,32 @@
 SATISFIED: no
 
-I measured at 440ba012 (detached, SDK 11.0.100) with a counter probe that is now reverse-applied; the worktree is clean, the build servers are shut down and no probe process is running. Headless runs used the NativeAOT and JIT builds of round 15's host, extended: per-face HarfBuzz calls by word length, cold runs against cold words, and wrap-range asks, hits and puts. Scale 1.5, 1,440×900 logical. Documents: the real-text fixtures and a fresh clone of jrepo (1,772 commits).
+I measured at 616c02fa (detached, SDK 11.0.100) with a counter probe that is now reverse-applied; the worktree is clean, the build servers are shut down and no probe process is running. Headless runs used the NativeAOT and JIT builds of round 15's host, extended: per-face HarfBuzz calls by word length, cold runs against cold words, and wrap-range asks, hits and puts. Scale 1.5, 1,440×900 logical. Documents: the real-text fixtures and a fresh clone of jrepo (1,772 commits).
 
 REVIEW:
-- **f388b11d against 52852f6e (objection).** The one-line fast path now accepts a line up to 1/256 px wider than the box (`T <= maxWidth + OneLineFitTolerance`, TextPipeline.cs:503). A kept wrap range still runs up to the text's own width T (`fitsBelow = Math.Min(fitsBelow, shaped.TotalWidth)`, :547–552). A Layout whose shape-cache entry is gone asks the range before shaping (:492). So at T − ε, with ε under 1/256, the kept 2-line layout comes back where a fresh layout gives 1 line.
+- **516378e9 against 9a79076c (objection).** The one-line fast path now accepts a line up to 1/256 px wider than the box (`T <= maxWidth + OneLineFitTolerance`, TextPipeline.cs:503). A kept wrap range still runs up to the text's own width T (`fitsBelow = Math.Min(fitsBelow, shaped.TotalWidth)`, :547–552). A Layout whose shape-cache entry is gone asks the range before shaping (:492). So at T − ε, with ε under 1/256, the kept 2-line layout comes back where a fresh layout gives 1 line.
   - **Probe (`tolcheck`):** 8 strings ("SAME DAY", "Open in new window", …) × letter spacing 0 and 0.4 × ε of 1e-5, 1e-4, 1e-3 and 0.003. Each was wrapped once at T − 2/256, then the shape cache was cleared: 64 of 64 asks DIFFER (kept 2 lines, fresh 1).
-  - **Why the corpora miss it:** they never evict between two widths. This is f388b11d's own bug ("SAME DA") coming back. Candidate below.
-- **52852f6e/83034345, the memo in the real apps:**
+  - **Why the corpora miss it:** they never evict between two widths. This is 516378e9's own bug ("SAME DA") coming back. Candidate below.
+- **9a79076c/c0e935cd, the memo in the real apps:**
   - **Vesper's reader:** zh 317 entries / 2,763 KB (real window 245 / 2,381); archive 403 / 6,080 KB. Hits in a 40-step drag: zh 92 % (88 % at 960), archive 94 % (93 %). Reopening the viewer: 275/275 and 430/436 hits, 0 HarfBuzz calls.
   - **Rich text editor:** TODO.md 17 / 229 KB, zh 333 / 2,844 KB. Drag 92 % (513/560 and 10,063/10,977); a second editor 100 %.
   - **Junction's Files view and Meridian's body:** 0 entries. Their TextAreas break lines themselves, so nothing changed there.
   - **Full-GC heap:** Vesper archive 16.2 MB, zh 13.5 MB, the same as the landed row's 16.5 / 13.7.
   - Apart from the objection above, no caller got a range answer that differs from a fresh layout. Culture changes clear the memo (FollowCulture :279–280).
-- **043f5b38 (HarfBuzz 14.4), behaviour and counts unchanged:**
+- **45a1bb3a (HarfBuzz 14.4), behaviour and counts unchanged:**
   - **Corpora at the tip:** 48k 7A18AF8DE8E05271; 240k late and reference F09E9038726E4BD6; CJK wrap 1E6F1A93894D0B6A / rows 6C7FA51792E8EB84, 0 of 1,344,616 differ.
   - **The same binaries with libHarfBuzzSharp 8.3.1.5 swapped in:** identical hashes. Read-off-cuts 724,228 → 724,215: 13 widths (0.002 %) are shaped instead of read.
   - **App counters, 14.4 against 8.3.1, four actions (Junction TODO, Vesper zh, Meridian big, editor TODO):** every phase identical except where a load landed one phase later. Vesper zh's open totals 8,210 = 8,210.
   - The itemizer, ICU and BiDi paths make no HarfBuzz calls (only the shaper and `FirstWithScript` do).
-- **00ee728d:** one more field copied into a TextSpan that is already made per line span; 0 B a frame. No app gives a TextArea a decorated span: Junction's underlines are on TextElement labels (JunctionApp.Issues.cs:93–94).
+- **dcea6576:** one more field copied into a TextSpan that is already made per line span; 0 B a frame. No app gives a TextArea a decorated span: Junction's underlines are on TextElement labels (JunctionApp.Issues.cs:93–94).
 - **GlyphOutlines:** made only when `TextAsOutlines` is turned on (SkiaRenderContext.cs:310). Only `HultUI.Headless` PinnedFonts sets it, for the goldens; no app pays anything. NativePath is painting (expert 2).
 
 CANDIDATES:
 - id: text-wrap-range-one-line-tolerance
   what: A kept wrap range ends where the one-line fast path begins, so a width a float error short of a paragraph's own width gets one line, as a fresh layout does.
   evidence: the probe above, 64/64 asks differ, at TextPipeline.cs:492 / :503 / :547–552.
-  real app: f388b11d's case (the application team's finding 7: a label sized to its text, its width coming back a float error short). It shows only after that label was wrapped once at a width within one word of its own (a resize that narrows it slightly), and once the shape cache has turned over. Vesper's reader on the archive fills the cache (1,524 entries, 8,180 KB in my run). Rare, but it is a reported bug coming back.
+  real app: 516378e9's case (the application team's finding 7: a label sized to its text, its width coming back a float error short). It shows only after that label was wrapped once at a width within one word of its own (a resize that narrows it slightly), and once the shape cache has turned over. Vesper's reader on the archive fills the cache (1,524 entries, 8,180 KB in my run). Rare, but it is a reported bug coming back.
   expected: correctness, no perf bar. 64 → 0 differing asks; one float a WrapRange (at most 4,096 entries).
-  cost: small. Keep T in the WrapRange and test `!(T <= maxWidth + OneLineFitTolerance)` in KeptWrap, the fast path's own expression, so float rounding cannot split the two. Add a WrapRangeTests case that clears the shape cache. No API. Pixels: restores f388b11d's one-line answer.
+  cost: small. Keep T in the WrapRange and test `!(T <= maxWidth + OneLineFitTolerance)` in KeptWrap, the fast path's own expression, so float rounding cannot split the two. Add a WrapRangeTests case that clears the shape cache. No API. Pixels: restores 516378e9's one-line answer.
 
 REAL WINDOW:
 - **Setup:** 1 hold (waited 290.9 s behind expert 4, held 62.3 s), 4 NativeAOT launches: Junction on the archive, Vesper zh, Meridian archive, the editor on TODO.md. 0 foreground takes, 0 refused activations, WM_CLOSE exit 0 on all 4, 0 nvlddmkm events, no screen reads.
@@ -40,11 +40,11 @@ REAL WINDOW:
 - **Vesper zh drag:** 51.9 KB a step in the real window against 31.4 headless, although the text counters are lower (1,236 against 1,578 calls; prefix runs 7,751 against 11,347; 94 % wrap hits). The extra bytes are outside the text pipeline; not chased.
 
 WAITING, RE-RANKED:
-- **textarea-chunked-document:** keep parked. Only 00ee728d and ae3ac740 touched TextArea; storage is unchanged and the 256k-character condition is unmet.
+- **textarea-chunked-document:** keep parked. Only dcea6576 and 60017692 touched TextArea; storage is unchanged and the 256k-character condition is unmet.
 - **text-open-measures-every-line (full):** keep Waiting (question 57, "not now"). Same order as round 15:
   - Junction's Files view on the 522 KB archive, a drag step at 1,440: 191k characters itemized, 1,042 prefix runs, 112 calls, 68 KB. At 960: 237k, 2,960, 122, 114 KB.
   - Meridian's body on the archive at 960: 298k characters, 2,582 runs, 211 calls, 145 KB a step. At 1,440: 2.4 KB (the lines fit).
-- **syntax-shared-registry-rest:** keep parked. Only TextMateSharp.Grammars moved (2.0.4 → 2.0.5, 70afa1d8).
+- **syntax-shared-registry-rest:** keep parked. Only TextMateSharp.Grammars moved (2.0.4 → 2.0.5, d580a0d1).
 - **text-cjk-row-start-suffix:** lower. Vesper zh drag 39 calls a step at 1,440 (real window 31), 75 at 960; a new width 825; the wrap ranges answer 88–94 % of rows.
 - **apps-junction-big-file-revisit:** still worth it on expert 8's numbers (30.6–30.8 MB a key), but there is no text-pipeline part.
   - The text pipeline is warm on every revisit I measured: 0 HarfBuzz calls; Junction's Files reopen of the 522 KB archive costs 349 KB UI.

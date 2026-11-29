@@ -1,9 +1,9 @@
 SATISFIED: no
 
-Two candidates: Vesper's release frame and the scrollbar tween's identical tail frames. The worktree is clean at e6f7b5aa: the probe was saved, reverse-applied and PaintProbe.cs deleted. `dotnet build-server shutdown` has run, and no PaintHost or PaintHeadless process is left. Everything below is counts and bytes, no timings.
+Two candidates: Vesper's release frame and the scrollbar tween's identical tail frames. The worktree is clean at af648826: the probe was saved, reverse-applied and PaintProbe.cs deleted. `dotnet build-server shutdown` has run, and no PaintHost or PaintHeadless process is left. Everything below is counts and bytes, no timings.
 
 REVIEW: none
-- **4fdb56cb (stencil purge after a size rests): sound, and no on-screen texture is purged.**
+- **4059ceef (stencil purge after a size rests): sound, and no on-screen texture is purged.**
   - **Setup:** Aperture signed in, NativeAOT, real window, 8-bit, 2182×1406. A wheel pass, then 18 SetWindowPos on the window's own thread through 9 sizes.
   - **Before the purge:** 104 resources, 34.71 MB in Skia's budget, 9 stencils (21.77 MB).
   - **The purge,** 1 s after the last change: 59 resources, 11.11 MB. It dropped:
@@ -19,18 +19,18 @@ REVIEW: none
   - **GPU memory (DXGI local / non-local):** 109.8 / 31.6 → 85.0 / 24.6 MB.
   - **Reel's empty player:** the purge drops 2 scratch buffers (0.09 MB; 4.21 → 4.11 MB, 9 → 7 resources). Its one on-screen image stays, and a repaint uploads nothing.
   - **No stray purges:** none at start-up or at rest.
-- **0da9f80e (hover moves ask for no frame): no frame that should draw is lost.**
+- **b0afee8b (hover moves ask for no frame): no frame that should draw is lost.**
   - **Headless check:** serpentine sweeps over the whole window, every 20 px down and 36 px across, with a pointer leave every other row. Six apps: Junction, Vesper, Meridian's map, Fluent, Aperture signed in, Reel.
   - **Result:** 9,150 inputs drew no frame. Among them were 938 hover-only moves (the kind the commit stopped drawing) and 104 leaves. After each one I forced a frame, and all 9,150 were byte-identical to the frame on screen (SHA-256).
   - **Real windows, hover-only moves:** Junction diff 29 moves → 0 frames, Vesper 28 → 0, Reel 7 → 0, Aperture 9 moves → 1 frame.
-- **2d18a361's 8-bit path after round 13: intact.**
+- **f228357a's 8-bit path after round 13: intact.**
   - Every Aperture and Reel frame goes straight to the swapchain as B8G8R8A8 (0x2c).
   - At rest after the purge: Aperture 11.11 MB, Reel 4.11 MB.
   - Presents equal drawn frames.
-- **d73b1439's walk-only frames: they draw nothing.**
+- **6ac6a675's walk-only frames: they draw nothing.**
   - They return at Window.cs `if (!draws) return false`, before `Surface.BeginFrame`.
   - In 8 real-window launches, presents equalled drawn frames in every phase while walk-only frames ran: Aperture wheel 13 for 28 drawn, Junction wheel 19–20 for 40–42, Reel and Meridian resizes 18 for 18.
-  - Those walk-only frames are the coalesced layout refresh (the desktop UIA listener had the bridge active in every launch), not d73b1439's. Its walk was asked once in all phases (Aperture's start).
+  - Those walk-only frames are the coalesced layout refresh (the desktop UIA listener had the bridge active in every launch), not 6ac6a675's. Its walk was asked once in all phases (Aperture's start).
   - Its click-handler notices, 0 walks each, for expert 7: Junction 226–233 per 20 Commit-view keys (about 11 a key); Aperture 44 and Vesper 162 per 18 resizes; Meridian 171 per 10 clicks.
 
 CANDIDATES:

@@ -1,6 +1,6 @@
 # Round 6 survey: 6. Reactivity and reconcile
 
-I measured at ef4288ad, detached. No commits, and the worktree was left clean: the probe was removed with `git apply -R final.patch` and `R6Probe.cs` was deleted. Every walk ran headless, JIT, Release, on P-cores. A step is one key (or one action) and two frames. Bytes come from `GetAllocatedBytesForCurrentThread`, split into exclusive buckets: build per component type, per-part builds in Vesper, Meridian and Aperture, dispatch (handler code outside builds), reconcile, style, layout, a11y and render. Counts are per step. No timings were taken. Double rebuilds inside one dispatched event were logged across five app suites.
+I measured at 2430d566, detached. No commits, and the worktree was left clean: the probe was removed with `git apply -R final.patch` and `R6Probe.cs` was deleted. Every walk ran headless, JIT, Release, on P-cores. A step is one key (or one action) and two frames. Bytes come from `GetAllocatedBytesForCurrentThread`, split into exclusive buckets: build per component type, per-part builds in Vesper, Meridian and Aperture, dispatch (handler code outside builds), reconcile, style, layout, a11y and render. Counts are per step. No timings were taken. Double rebuilds inside one dispatched event were logged across five app suites.
 
 Probes are in the scratchpad at `C:\Users\fredr\AppData\Local\Temp\claude\C--Users-fredr-source-repos-fredrikhu-hului-revamped--claude-worktrees-distracted-mendel-5071ba\855f4ddd-feda-4f0a-a595-a83e07af08f8\scratchpad\r6-reactivity\`:
 - `apply6.py`: the core counters.
@@ -14,16 +14,16 @@ Probes are in the scratchpad at `C:\Users\fredr\AppData\Local\Temp\claude\C--Use
 SATISFIED: no
 
 REVIEW:
-- **a52de219: correct.** Brief takes the empty path 3.97 times a key and restores every time (`restoreMoved` 9 a key, 0 settle scans), at 36.5 KB a key. Reel's rebuild is 2.1 KB. Only Junction Files search still settles: 0.73 scans and 2.2 comparisons a key.
-- **ff6262ff: correct.** No part builds on a key: URL typing 71.8 KB (54 patched, the same with a 2,000-line JSON response), History Down 62.0 KB, History search 70.4 KB. Meridian.Tests logs 14 doubles, all clicks (see meridian-popover-builds).
-- **fcf366c6: correct on keys.** Detail 34.1 KB with 0 part builds. Insert builds only the footer part (4.0 KB). Two paths still take the full `MarkDirty`, which now also rebuilds all 11 parts:
+- **f523322b: correct.** Brief takes the empty path 3.97 times a key and restores every time (`restoreMoved` 9 a key, 0 settle scans), at 36.5 KB a key. Reel's rebuild is 2.1 KB. Only Junction Files search still settles: 0.73 scans and 2.2 comparisons a key.
+- **70ca3e42: correct.** No part builds on a key: URL typing 71.8 KB (54 patched, the same with a 2,000-line JSON response), History Down 62.0 KB, History search 70.4 KB. Meridian.Tests logs 14 doubles, all clicks (see meridian-popover-builds).
+- **665a340e: correct on keys.** Detail 34.1 KB with 0 part builds. Insert builds only the footer part (4.0 KB). Two paths still take the full `MarkDirty`, which now also rebuilds all 11 parts:
   - `Repaint()` (CommanderApp.cs:2060–2066): transfer, pack, archive add and folder size, about every 40 ms.
   - The find bars (`NewFindBar => new(MarkDirty)`, CommanderApp.FindBar.cs:23).
   - Neither is a regression: a full build cost the same before the parts. But neither uses the view-only path (candidates 2 and 3).
 - **Vesper doubles.** VesperCommander.Tests logs 115 app doubles. Each now also rebuilds the parts (495 part doubles logged). All are the one-off paths DECISIONS.md declined, plus Space on a result set (`HandleKeyDown` + `ToggleMark`, 3). No new double source.
-- **6388f868: correct.** One app build per find step.
-- **b1a12ef1: holds.** Review comment typing is 158.6 KB a character with the bridge off (209 at landing). With a reader it is 337.4 KB, with a whole accessibility tree per character (1.00, a11y bucket 63.1 KB). That is a lead for expert 7, below.
-- **574f43a7 / 76b6f78e: no objection.**
+- **609c7543: correct.** One app build per find step.
+- **658543c4: holds.** Review comment typing is 158.6 KB a character with the bridge off (209 at landing). With a reader it is 337.4 KB, with a whole accessibility tree per character (1.00, a11y bucket 63.1 KB). That is a lead for expert 7, below.
+- **fa73cd91 / 79e46ca2: no objection.**
 - **Junction doubles.** Junction.Tests logs 23 doubles, all one-off clicks, drops and dialogs. The suite failed 2 tests only with the double logger in (a stack trace per rebuild, under load); 994/994 pass without it.
 
 CANDIDATES:
@@ -53,7 +53,7 @@ CANDIDATES:
   expected: Scaling bar: O(matches) becomes O(visible). −75 % here, about −90 % at 100 matches.
   cost: medium. Rows off screen would leave the a11y tree, as in any VirtualList of 2,000 items or fewer. A reader would notice, so this may need the user's approval.
 - id: aperture-resize-rebuild (split out of apps-aperture-components)
-  what: `OnWindowResize` calls `MarkDirty` on every step. Build only when something the build reads from the width changes: `VisibleCards`, the hero width, the artwork step (as e6a432fa did for Vesper).
+  what: `OnWindowResize` calls `MarkDirty` on every step. Build only when something the build reads from the width changes: `VisibleCards`, the hero width, the artwork step (as 9ff1b50b did for Vesper).
   evidence: A 4 px step that keeps the column count costs 68.3 KB and 63 patches.
   expected: About 0 KB of build per such step.
   cost: small, app.
@@ -70,7 +70,7 @@ CANDIDATES:
   expected: About two cards made a key: Aperture Down about −55 %, Thumbnails about −70 %.
   cost: medium, app.
 - id: junction-branches-selection-highlight (app, 8/6, new)
-  what: Branch rows differ by focus only in their background and key (`BranchLeafRow`). Let the list draw the selection, as Tags does (8157c282).
+  what: Branch rows differ by focus only in their background and key (`BranchLeafRow`). Let the list draw the selection, as Tags does (a2ee5163).
   evidence: Branches Down costs 92.7 KB a key; render is 53.9 KB of it, with 55 unmounts a key. Tags is now 34.4 KB.
   expected: About −50 % a key (Tags got −54 %).
   cost: small. Pixels to be checked the same way as Tags.
@@ -81,7 +81,7 @@ CANDIDATES:
   cost: small, app.
 - id: vesper-own-selection-revisit (kept, owner 1)
   evidence: A Detail key costs 34.1 KB; the two cursor rows' render is 12.7 KB of it (16.5 mounts, 10.5 unmounts).
-  expected: A list-drawn highlight removes at most −37 %. The zebra stripes and the partner ring still have to move out of the rows (68817800).
+  expected: A list-drawn highlight removes at most −37 %. The zebra stripes and the partner ring still have to move out of the rows (803f4750).
   cost: medium.
 - id: vesper-coalesce-markdirty (kept, low)
   evidence: 115 app doubles in the suite, each a 189 KB full build. All one-off actions.

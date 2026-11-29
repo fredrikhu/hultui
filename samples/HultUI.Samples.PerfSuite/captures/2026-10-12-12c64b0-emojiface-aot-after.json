@@ -1,7 +1,7 @@
 {
-  "label": "after a character asking for emoji went to the colour emoji face (dbcb7d8), NativeAOT",
+  "label": "after a character asking for emoji went to the colour emoji face (b777b90), NativeAOT",
   "date": "2026-10-12 23:13 +02:00 / 2026-10-12 23:19 +02:00",
-  "commit": "dbcb7d8",
+  "commit": "b777b90",
   "machine": "SPELDATOR",
   "cpu": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
   "cores": 28,

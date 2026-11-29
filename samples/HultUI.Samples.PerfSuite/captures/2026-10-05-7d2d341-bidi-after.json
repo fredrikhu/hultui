@@ -1,7 +1,7 @@
 {
-  "label": "after it: bcd74ca, text/ and layout/resize only, second of 2 runs interleaved with the before side",
+  "label": "after it: 482071b, text/ and layout/resize only, second of 2 runs interleaved with the before side",
   "date": "2026-10-05 23:26 +02:00",
-  "commit": "bcd74ca",
+  "commit": "482071b",
   "machine": "SPELDATOR",
   "cpu": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
   "cores": 28,

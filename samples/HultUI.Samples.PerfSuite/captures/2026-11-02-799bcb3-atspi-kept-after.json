@@ -1,7 +1,7 @@
 {
   "label": "plan 17 r6 step 15 after: AT-SPI objects kept by element",
   "date": "2026-11-02 10:52 +01:00 / 2026-11-02 10:54 +01:00",
-  "commit": "4325bac6",
+  "commit": "c02447bd",
   "machine": "SPELDATOR",
   "cpu": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
   "cores": 28,

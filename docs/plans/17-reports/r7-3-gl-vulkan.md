@@ -2,7 +2,7 @@
 
 SATISFIED: yes
 
-Measured at 57e6547c (same `src` as 1939afcb), all runs `HULTUI_A11Y=0`; counts, except one prototype
+Measured at b2737143 (same `src` as ca3a177c), all runs `HULTUI_A11Y=0`; counts, except one prototype
 (vk-startup-preload) timed in alternated pairs — not idle-gated (another survey's `testhost` was running), so read
 those as ±a few ms.
 
@@ -27,7 +27,7 @@ None.
   three; first 1.5 s of `app.Run`: GL draws 1 frame (the walk's) in 3 passes and 2 waits, Vulkan 0 frames in 1 pass
   and 1 wait, 0 walks, no walk deadline. Steady GL frames measured while the walk was still armed (window always
   dirty, 720 frames): the per-pass `SetOffDriverThreadWalkIfResting` allocates nothing.
-- **dfd1a5b5 and b788b2ef (the NVIDIA thread-walk trigger)** in an app-like start: the trigger set the walk off in 13
+- **e229d93e and f3bd9842 (the NVIDIA thread-walk trigger)** in an app-like start: the trigger set the walk off in 13
   of 13 launches (7 JIT, 6 AOT), exactly 1 walk each. The walk's frame is painted ~232 ms after the first frame's
   paint (200 ms after the first frame was shown), 0.7–1.6 ms after its pass began (the no-op thread's start and join
   don't stall the UI thread); the walk starts 2–3 ms after that frame; no frame waits for it. Later pool burst: 0
@@ -37,11 +37,11 @@ None.
   optimization stayed single-threaded in 5 of 12 AOT launches (JIT stayed threaded 7 of 7): no walk at all and 0
   `SwitchToThread` a frame even in the later burst. The framework drew its trigger frame in every launch; the driver
   chose not to thread.
-- **f9bceb6d (maximized custom frame inset at the window's DPI):** no `GetSystemMetrics` call left in
+- **6620ae34 (maximized custom frame inset at the window's DPI):** no `GetSystemMetrics` call left in
   `src/HultUI.Platform.SDL3` except the fallback when `GetDpiForWindow` returns 0. Attached today: only the 2560×1440
   at 96 DPI (primary; system DPI 96), as in round 6's build, where old and new insets are equal — so maximize on both
   monitors, the DPI hop and Snap Layouts on a lower-DPI monitor still cannot be checked (Needs the user).
-- **f76eb195 (overlay layout on resize):** one loop over open overlays per resize, nothing per frame.
+- **7e7c67cc (overlay layout on resize):** one loop over open overlays per resize, nothing per frame.
 - **Idle loop and frame pacing:** in round 6's source diff the only loop change is `IdleDeadline.DriverThreadWalk`;
   no other deadline or wake, no new SaveLayer, flush, submit or GRContext call.
 
@@ -60,7 +60,7 @@ None.
   4.3–5.3 ms on AOT. JIT: −15.3 ms with the text warm (18 ms on JIT); without the warm 89.9 → 89.6. Under the 10 ms
   start-up bar on AOT. Aperture does nothing before its `Application` constructor (`Program.cs:45`), so no app work to
   add to the overlap.
-- **gl-threaded-optimization-profile: still information only.** Since b788b2ef the walk lands while the window rests,
+- **gl-threaded-optimization-profile: still information only.** Since f3bd9842 the walk lands while the window rests,
   so the driver setting would only remove the per-frame spin (mean 149–394, max ≤ 1,198 `SwitchToThread` per paced
   frame). Auto mode threaded in every app-like launch (13 of 13), so the apps pay that spin.
 
@@ -81,7 +81,7 @@ None.
 
 ## NEEDS THE USER
 
-- **f9bceb6d window checks** (correctness, not perf): maximize on both monitors, the DPI hop, and the Snap Layouts
+- **6620ae34 window checks** (correctness, not perf): maximize on both monitors, the DPI hop, and the Snap Layouts
   flyout on the lower-DPI monitor. They need the 4K monitor at 150 % attached and primary at sign-in (system DPI 144);
   today only the 1440p at 100 % is attached. Then: UiTests `WindowPlacementTests` and the Borderless
   `WindowStateActivationTests` (`HULTUI_UITESTS=1`), plus a Snap Layouts hover the user does by hand.

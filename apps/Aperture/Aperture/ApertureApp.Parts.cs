@@ -32,7 +32,7 @@ public sealed partial class ApertureApp
     // builds every part, whatever moved: PartTests holds both parts to what that full build makes.
     //
     // Each door on the rail is a part of its own inside the rail's (RailDoorPart), as Junction's
-    // view tabs are (3ea96588): a page opened moves the light, and the light (RailLight) is
+    // view tabs are (6506ce68): a page opened moves the light, and the light (RailLight) is
     // compared on the app's build as the values are, so a page opened builds the door going dark
     // and the one lighting up, about 3.5 KB each, not the rail's nine (31.3 KB). Whatever builds
     // the rail builds every door with it, from the value it recorded.

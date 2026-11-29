@@ -317,7 +317,7 @@ public class GridRowKeepTests
 
             Assert.NotSame(hovered, Card(session, "m009"));
             Assert.Same(other, Card(session, "m010"));
-            // The old card is let go, and hover is hit-tested again where the pointer rests (ff6125a6): only a card
+            // The old card is let go, and hover is hit-tested again where the pointer rests (35a973cb): only a card
             // under the still pointer may show it, never one moved there.
             Assert.False(hovered.IsHovered);
             foreach (var card in Rows(session).SelectMany(Cards).Where(c => c.IsHovered))

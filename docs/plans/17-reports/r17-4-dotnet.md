@@ -1,36 +1,36 @@
 SATISFIED: no
 
-Set-up: worktree detached at 0df5e3ea, SDK 11.0.100. I report bytes, counts and complexity only. The worktree is clean again: the prototype was reversed by a reverse patch and its line endings set back to LF. Build servers are shut down and nothing is left running.
+Set-up: worktree detached at fdf8d50c, SDK 11.0.100. I report bytes, counts and complexity only. The worktree is clean again: the prototype was reversed by a reverse patch and its line endings set back to LF. Build servers are shut down and nothing is left running.
 
-REVIEW: one objection (80e94eeb, folded into candidate 2) and one measurement objection (main's new suite row). The rest is clean:
-- **80e94eeb (Junction keeps cancelled big files' texts, 16 MB LRU).**
+REVIEW: one objection (0d624954, folded into candidate 2) and one measurement objection (main's new suite row). The rest is clean:
+- **0d624954 (Junction keeps cancelled big files' texts, 16 MB LRU).**
   - The bound is right for paging back: 12 keys over bigrepo kept 5 entries, 13.6 MB.
   - Leaving the Commit view does not release them, by design. After History, the heap after a full GC is 22.9–24.1 MB with 13.55 MB kept. In the real window it is 24.6–25.6 MB.
   - A repo switch keeps them too. That is fine: they can be hit again on return.
   - **Objection:** Changes-mode keys carry the data generation (JunctionApp.Highlight.cs:285). Any working-tree event moves the generation (OnWorkingTreeChange, JunctionApp.cs:887): a save of another file, a new untracked file. After one such event all 5 kept entries (13.7 MB) can never be hit again, yet stay until evicted or a scheme change. → candidate 2.
-- **f76cb440 (TokenizeDiff progress in a ConditionalWeakTable): no objection.**
+- **3224213b (TokenizeDiff progress in a ConditionalWeakTable): no objection.**
   - The `DiffWalk` value holds both texts (primary-constructor captures), the per-line result arrays (8 B a line a side), the spans of the shown lines walked so far, and the tokenizer states.
   - A value that holds its own key does not keep it alive (ephemeron).
   - Junction is the only caller. Everything goes when Junction's LRU drops the texts, or on `SetTheme`.
-- **41ecec65 (`IEagerItemsLimit`, `PeekItemLabel`): no objection.** The limit is read once per bridge install. `PeekItemLabel` costs 0 B when a label is kept and one string otherwise, and runs only with a client asking.
-- **0d96e805 / b02b46d6 (UIA gate): 0 B a frame with no client asking.**
+- **11d3c638 (`IEagerItemsLimit`, `PeekItemLabel`): no objection.** The limit is read once per bridge install. `PeekItemLabel` costs 0 B when a label is kept and one string otherwise, and runs only with a client asking.
+- **d19132d8 / 9c304777 (UIA gate): 0 B a frame with no client asking.**
   - `IsActive` stops at `s_openGates == 0` before the `UiaClientsAreListening` P/Invoke.
   - The property observer and `Announce` return first, so no list grows.
   - The gate count is decremented on dispose (WindowsAccessibilityBridge.cs:1460).
-- **89506c22 (`ViewerLoadGate`): no objection.** +80 B an open is 0.008 % of a viewer cycle (real window: 1.29 MB UI a Shift+F3/Esc cycle).
-- **38ec9773 / b8a3dcf5 (VirtualList cursor and columns): no regression.**
-  - Element sizes are unchanged at 0df5e3ea against 440ba012: BoxElement 600, TextElement 672, ButtonElement 640, InheritedStyle 80. ScrollViewElement goes 688 → 696 and Window 1,024 → 1,032, both one per scroll view or window.
+- **1d02d8fa (`ViewerLoadGate`): no objection.** +80 B an open is 0.008 % of a viewer cycle (real window: 1.29 MB UI a Shift+F3/Esc cycle).
+- **b954a027 / 0f72885a (VirtualList cursor and columns): no regression.**
+  - Element sizes are unchanged at fdf8d50c against 616c02fa: BoxElement 600, TextElement 672, ButtonElement 640, InheritedStyle 80. ScrollViewElement goes 688 → 696 and Window 1,024 → 1,032, both one per scroll view or window.
   - `Row` keeps its size (a bool became `ListItemState`, two bools).
   - No app uses the cursor, the columns or `ItemStateTemplate`.
-  - Suite, JIT, `--filter virtual/`: 24 of 24 existing rows are within 5 % of 80e94eeb's capture.
+  - Suite, JIT, `--filter virtual/`: 24 of 24 existing rows are within 5 % of 0d624954's capture.
   - The new columns rows cost 753 KB a wheel step and 1,137 KB a jump. That is about 5–7 KB a cell scrolled in, the same as list rows, so not O(n).
   - **Measurement objection:** `virtual/columns cursor walk 100k item rows` reports "25/25 steps rendered nothing", 0 rows made, 0.2 KB. The row measures nothing (seen in a filtered run). For main or expert 8.
-- **d3e40ecb (Roslyn pinned to 4.14.0): build only.** `4.*` already resolved to 4.14.0: it is the only version in the NuGet cache, and obj/project.assets.json names it. Generated code is unchanged.
+- **60024f7d (Roslyn pinned to 4.14.0): build only.** `4.*` already resolved to 4.14.0: it is the only version in the NuGet cache, and obj/project.assets.json names it. Generated code is unchanged.
 - **Other commits in the range:**
-  - ec57c4ee: an int depth, 0 B.
-  - 40cadb57: `WrapRange` goes 16 → 24 B a kept range, in a bounded LRU.
-  - 4917f40d: flag tests, 0 B.
-  - 96d00ab3: tweens end in 0.12 s and retain nothing (cycles below).
+  - 17100a1e: an int depth, 0 B.
+  - d2ac628a: `WrapRange` goes 16 → 24 B a kept range, in a bounded LRU.
+  - 8edfe9d8: flag tests, 0 B.
+  - 0569a17d: tweens end in 0.12 s and retain nothing (cycles below).
 
 CANDIDATES:
 - id: syntax-diff-skip-shared-stretches (my round-16 lead, prototyped)
@@ -46,14 +46,14 @@ CANDIDATES:
     | file | lines walked | bytes |
     |---|---|---|
     | bigrepo file00 | 13,626 → 7,453 (−45 %) | 285.1 → 156.9 MB |
-    | Window.cs @41ecec65 (8 hunks) | 3,156 → 1,668 | 14.9 → 8.0 MB |
-    | VirtualListElement.cs @b8a3dcf5 (20 hunks) | 3,654 → 2,064 | 19.3 → 11.3 MB |
-    | TextPipeline.cs @40cadb57 | 1,161 → 614 | 6.4 → 3.4 MB |
-    | ledger archive @0df5e3ea | 7,681 → 4,240 | 18.1 → 10.7 MB |
-    | ledger @0df5e3ea | 2,150 → 1,269 | — |
+    | Window.cs @11d3c638 (8 hunks) | 3,156 → 1,668 | 14.9 → 8.0 MB |
+    | VirtualListElement.cs @0f72885a (20 hunks) | 3,654 → 2,064 | 19.3 → 11.3 MB |
+    | TextPipeline.cs @d2ac628a | 1,161 → 614 | 6.4 → 3.4 MB |
+    | ledger archive @fdf8d50c | 7,681 → 4,240 | 18.1 → 10.7 MB |
+    | ledger @fdf8d50c | 2,150 → 1,269 | — |
     | ELEMENTS.md | 2,273 → 1,892 (−17 %) | — |
 
-    Single-hunk diffs gain nothing (Window.cs @38ec9773: 5 lines skipped).
+    Single-hunk diffs gain nothing (Window.cs @b954a027: 5 lines skipped).
   - Junction headless (JIT, real clock, bigrepo; 1 base and 2 prototype runs plus an earlier base run):
     - a stop on an unvisited big file: 295.0 / 295.0 → 172.7 / 175.0 MB all threads, 13,623 → 7,453 lines, GCs 18/0/0 → 10/0/0 and 10/2/0;
     - the first file now gets its colours within the Commit open's 2 s (the base does not finish in that time);
@@ -77,7 +77,7 @@ CANDIDATES:
 REAL WINDOW:
 - **Hold and guards:**
   - One hold of `Global\HultUI-r17-desktop`, 13:01:59–13:04:55 (175.9 s), waited 128.8 s. The idle gate passed just before it (3 % CPU for 20 s).
-  - 6 launches of my NativeAOT hosts (0df5e3ea plus the prototype, toggled by `HULTUI_PROBE_SKIP`), all exit 0 on WM_CLOSE.
+  - 6 launches of my NativeAOT hosts (fdf8d50c plus the prototype, toggled by `HULTUI_PROBE_SKIP`), all exit 0 on WM_CLOSE.
   - 0 foreground takes, 0 nvlddmkm events, 0 screen reads. Timer resolution 1.000 ms (Steam).
   - Monitors: the 4K (3840×2160 at 120 Hz, primary) and the 1440p (2560×1440 at 120 Hz) to its left. Windows were on the 4K at DPI 144 (150 %), 2160×1350 px, GL.
 - **What headless did not show:** with the prototype the first file's colours land inside the Commit open. Its colour frame then makes the rows again (UI 1,167.5 → 1,840.9 KB), which is Waiting junction-colour-landing-remakes-rows, now inside the open.
@@ -94,8 +94,8 @@ REAL WINDOW:
 - The headless real-clock Junction runs ran with the idle gate failed (another session's testhost). Bytes and line counts are unaffected; per-key MB are noisy.
 
 WAITING, RE-RANKED:
-- findbar-countonscreen-foreach: still a nit. FindBar.cs:212 still loops `foreach` over `bar.Children`; 4917f40d and 38ec9773 touched FindBar without changing it. Fix when FindBar is next touched.
-- textarea-chunked-document: stays parked. No TextArea or Meridian change in the range (only 4917f40d's key test), and the user's 256k condition is unmet.
+- findbar-countonscreen-foreach: still a nit. FindBar.cs:212 still loops `foreach` over `bar.Children`; 8edfe9d8 and b954a027 touched FindBar without changing it. Fix when FindBar is next touched.
+- textarea-chunked-document: stays parked. No TextArea or Meridian change in the range (only 8edfe9d8's key test), and the user's 256k condition is unmet.
 - fedora-local-dotnet: keep waiting, but closer. On 2026-11-19, `updates-testing` has the final 11.0.100-1.fc44 while `updates` still has only rc.3. The installed rpm is dotnet-sdk-10.0-10.0.112, and both links still point to /usr/local/share/dotnet (11.0.100). The user could take it from updates-testing now. WSL was terminated after the check.
 
 EXAMINED, NOT WORTH IT:
@@ -107,11 +107,11 @@ EXAMINED, NOT WORTH IT:
 NEEDS THE USER: none. One optional call for the orchestrator: whether the kept texts should also expire after an idle period. A user who browsed big files once holds up to 16 MB for the session (13.6 of a 24.6 MB heap here).
 
 FILES (in C:\Users\fredr\AppData\Local\Temp\claude\eb4e2037ca05cb48\35903ed7-ff10-416d-84e9-b6c09675ab6b\scratchpad\r17-dotnet\):
-- `skip\skip-prototype.diff`: the prototype, at 0df5e3ea. It has CRLF line endings; apply with `git apply --ignore-whitespace`.
+- `skip\skip-prototype.diff`: the prototype, at fdf8d50c. It has CRLF line endings; apply with `git apply --ignore-whitespace`.
 - `skip\src\Program.cs`, `skip\proj\SkipProbe.csproj`, `skip\cases.txt`, `skip\run1.txt`: pair equality, lines walked and bytes.
 - `jprobe\src\Program.cs`, `jprobe\proj\JProbe.csproj`, `jprobe\run.ps1`, `jprobe\runs.txt`, `jprobe\runs-base-ungated.txt`, `jprobe\pilot.txt`, `jprobe\gate.log`: Junction bigrepo, Commit and Changes views, the generation bump and retention.
 - `cycles\src\Program.cs`, `cycles\proj\Cycles.csproj`, `cycles\cycles1.txt`: headless open/close cycles.
-- `sizes\` (round 16's probe, re-pointed): `sizes-0df5e3ea.tsv` against `sizes-440ba012.tsv`.
-- `suite\allocdiff.py`, `suite\virtual-0df5e3ea.json`, `suite\virtual.out`: the virtual/ rows.
+- `sizes\` (round 16's probe, re-pointed): `sizes-fdf8d50c.tsv` against `sizes-616c02fa.tsv`.
+- `suite\allocdiff.py`, `suite\virtual-fdf8d50c.json`, `suite\virtual.out`: the virtual/ rows.
 - `host\` (round 16's host, copied): `batch17.ps1`, `holds.log`, `gate.log`, `runs\A*.out.txt`, `runs\A.jsonl`, `runs\A-driver.log`. The AOT publishes are in `aot\Junction` and `aot\Vesper`.
 - `fx\` (jrepo-rw, bigrepo-rw, viewer), `fedora-check.sh`.

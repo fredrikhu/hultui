@@ -2,11 +2,11 @@
 
 SATISFIED: no
 
-Measured at 57e6547c on JIT Release builds, counting calls and bytes only. Suite probe: warm 40 steps, then 20
+Measured at b2737143 on JIT Release builds, counting calls and bytes only. Suite probe: warm 40 steps, then 20
 measured, all 190 rows, compared row by row with round 6's probe on the 151 rows both have. Headless app walks used
 `HULTUI_A11Y=0` (the suite's a11y rows install their own bridge and still report a11y bytes). Prototypes were gated by
 `PROBE_PALBOX`, `PROBE_PALSEL` and `PROBE_FIELDS`. Every edit was reversed with `git apply -R`; the worktree was left
-clean at 57e6547c.
+clean at b2737143.
 
 ## REVIEW
 
@@ -14,12 +14,12 @@ None. No commit from round 6 raised counted work in this area.
 
 - **Suite:** layouts, measures, leaf measures, text measures, style resolves, hit visits, culls and z-order scans did
   not rise on any shared row. Byte rises are moves from landed commits:
-  - text/styled ellipsis resize: render bytes 8.9 → 20.9 KB, but the row's total fell 1,081 → 361 KB (61b538c3 moved
+  - text/styled ellipsis resize: render bytes 8.9 → 20.9 KB, but the row's total fell 1,081 → 361 KB (97df2191 moved
     line runs to first draw).
   - a11y/type in rich text: render 3.8 → 4.8 KB, total 53.5 → 49.6 KB.
-  - overlay/command palette filter 2,000: 335.3 → 68.9 KB a key (db606351). It now makes 14 rows a key, 55.4 KB of
+  - overlay/command palette filter 2,000: 335.3 → 68.9 KB a key (da3812eb). It now makes 14 rows a key, 55.4 KB of
     that in the row template.
-- **StickyRows (2be205e5, 3a8e6c9e):** each sticky row costs about the same as its twin without sticky rows.
+- **StickyRows (0b132d27, fe99b5c2):** each sticky row costs about the same as its twin without sticky rows.
 
   | Row | Sticky rows | Without |
   |---|---|---|
@@ -44,13 +44,13 @@ None. No commit from round 6 raised counted work in this area.
   | Junction Changes, 300 files, summary typing | 2,713 → 13.6 |
 
   - Resize steps are unchanged: 2.2 KB (History, Branches, Tags), 7.2 KB (Commit), 19.7 KB (Vesper).
-  - Hover is 0.1–0.2 KB with 25–27 hit visits a move. History's list-drawn hover tint (d8e28f93) costs the same as
+  - Hover is 0.1–0.2 KB with 25–27 hit visits a move. History's list-drawn hover tint (e4f295cb) costs the same as
     before.
-- **Changes wheel at 300 files (90fb4df7):** the approved virtualizing trade, not a regression. 9.2 KB a notch back
+- **Changes wheel at 300 files (63f05003):** the approved virtualizing trade, not a regression. 9.2 KB a notch back
   and forth, 12.2 KB a notch walking down the list; a notch makes one row of 9 elements (row template 8.2 KB); 33 hit
   visits, 4.5 culls a frame.
-- **ed11148e, dcb40b7c, 17504b64:** only run while a screen reader listens.
-- **f76eb195:** runs once per window resize, O(open overlays).
+- **74ec8afa, 9a9ed365, 1e451ef4:** only run while a screen reader listens.
+- **7e7c67cc:** runs once per window resize, O(open overlays).
 
 ## CANDIDATES
 
@@ -97,7 +97,7 @@ None. No commit from round 6 raised counted work in this area.
 
 - palette-per-row-box: now clears the churn bar on suite rows; folded into layout-virtuallist-row-margins.
 - dropdown-follow-control-on-resize: not a performance item. Anchoring the list changes how a press on the control
-  behaves; f76eb195 already keeps point-placed overlays on screen after a resize. Leave it to a correctness pass.
+  behaves; 7e7c67cc already keeps point-placed overlays on screen after a resize. Leave it to a correctness pass.
 - layout-ordered-children: still low. Suite, per step: wheel over 5,000 rows 4,954 hit visits and 4,974 culls; hover
   over 1,000 rows 993 hit visits; loop/toast held 2 s 5,480 culls; signal tween 3,560; dense text screen 2,754. Apps:
   with Changes virtual, the most in 17 app walks is 33 hit visits a move and 13 culls a frame. The scaling bar holds

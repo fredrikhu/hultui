@@ -3,22 +3,22 @@
 SATISFIED: no
 
 **Method.**
-- **Trees and builds:** I extracted two detached trees of my own: `tree-base` at 10acc8c0 (round 8's release) and
-  `tree-after` at 3462f18e (same src as facced69). Both carry round 7's probe and the walk host as NativeAOT publishes.
+- **Trees and builds:** I extracted two detached trees of my own: `tree-base` at ba6ebe51 (round 8's release) and
+  `tree-after` at 12ecc47a (same src as 1cca8178). Both carry round 7's probe and the walk host as NativeAOT publishes.
   The host is round 9's `Program.cs` + `R9.cs` plus a new `R10.cs`; round 9's `Walk.props` was gone, so I rebuilt it
   from r7b1's.
 - **Runs:** 69 walks, base and after alternated per app, 2 reps. Bytes are identical between reps, except the timing
   walks.
 - **Fixtures were rebuilt:** the old scratchpads' `fx`/`www` had been cleaned out.
-  - `jrepo` is a clone at 3c2afc67. That commit matches round 9's leftover index exactly (2,726 entries, 0 differ).
+  - `jrepo` is a clone at 01135543. That commit matches round 9's leftover index exactly (2,726 entries, 0 differ).
   - coll25, coll200 and coll-r9 were regenerated with the same names and shapes; 88 images come from jrepo's PNGs.
   - So some absolute rows differ from round 9's (commit-files 125 vs 158.6). Base and after share the fixtures.
 - **Safety:** all headless (no monitor or scale involved). 0 real windows, 0 screen captures. Jellyfin sign-ins as
-  "aperture-survey": **0**. The fixture server is stopped and my worktree is clean at 3462f18e.
+  "aperture-survey": **0**. The fixture server is stopped and my worktree is clean at 12ecc47a.
 
 REVIEW: none. No walk got worse.
 - **Junction diff find Enter +1.0 % (31.5 → 31.8 KB):** I bisected it over 5 points and it is noise. The walk is
-  bimodal, 31.4 or 31.8 KB a key, in every tree: after gave 31.8 / 31.4 / 31.4, and 86bdeb67 gave 31.8 / 31.4 / 31.8 /
+  bimodal, 31.4 or 31.8 KB a key, in every tree: after gave 31.8 / 31.4 / 31.4, and 493c1561 gave 31.8 / 31.4 / 31.8 /
   31.4.
 - **Other rises are under noise:** resptab +0.3 %, response drag +0.2 %, find typing +0.1 %.
 
@@ -31,11 +31,11 @@ REVIEW: none. No walk got worse.
   - Spec import: 9,690 → 4,958 KB (−49 %).
   - Environments cell typing: 818.8 → 5.1 KB (−99.4 %); builds 1 → 0.
   - 89k body typing: 239.0 → 182.2 KB (−23.8 %); builds 1 → 0.
-- **Aperture:** `library-resize-4px` 6.5 → 3.3 KB (−49.4 %). The d366505b objection is closed.
+- **Aperture:** `library-resize-4px` 6.5 → 3.3 KB (−49.4 %). The 254e84c1 objection is closed.
 - **Vesper:** Thumbnails −1.7 / −2.8 %; transfer −12.5 % (timing, spread 17 %). Aperture toast frames −6.2 %.
 - **Unchanged (±0.3 %):**
   - All 22 Junction walks. There was no Junction commit, and the headless bridge is not a lent-diff borrower, so the
-    a11y walks cannot show 5c9d6b8b.
+    a11y walks cannot show 3c98e1ba.
   - Vesper Detail, Brief, partner, insert, type-to-find, Tab, folder in/out and viewer.
   - Meridian History, find, method pick, palette, URL, response tabs, drag and pretty toggles.
   - Aperture grids, Home and Discover; Reel.
@@ -112,7 +112,7 @@ WAITING, RE-RANKED:
 
 EXAMINED, NOT WORTH IT:
 - **Junction diff find Enter +1.0 %:** bimodal noise, as in REVIEW (13 runs over 6 trees).
-- **Vesper Tab, 92.1 → 92.2 KB a Tab:** CommanderApp + 2 Parts, once per Tab. 8f756384 did not move it.
+- **Vesper Tab, 92.1 → 92.2 KB a Tab:** CommanderApp + 2 Parts, once per Tab. 1a9fac30 did not move it.
 - **Meridian method pick, 149.5 KB a pick:** 2 view builds; the tree part is not rebuilt. Once per click; unchanged.
 - **Reel playback, 0.8 KB a frame with no build:** 0.5 KB is the fake backend's `Advance`, render 0.2 KB. Unchanged,
   headless only.
@@ -130,10 +130,10 @@ FILES: `C:\Users\fredr\AppData\Local\Temp\claude\eb4e2037ca05cb48\3484c586-c631-
 - **Walk host:** `walk\src\Program.cs` (round 9's host + 2 dispatch lines), `walk\src\R9.cs`, `walk\src\R10.cs` (Sync
   and Runner walks, the RUNCOST probe), `walk\Walk.props` (rebuilt), `walk\{base,after,proto,x1..x5}\WalkHost.csproj`.
 - **Trees:**
-  - `tree-base` (10acc8c0) and `tree-after` (3462f18e), probe applied.
+  - `tree-base` (ba6ebe51) and `tree-after` (12ecc47a), probe applied.
   - `tree-proto` (after + the Sync index and Runner count prototypes).
-  - Bisect trees `tree-x1` (86bdeb67), `tree-x2` (b4f182b5), `tree-x3` (28ec28fd), `tree-x4` (25a96234), `tree-x5`
-    (58aeb965).
+  - Bisect trees `tree-x1` (493c1561), `tree-x2` (0b294047), `tree-x3` (f07de457), `tree-x4` (5a541132), `tree-x5`
+    (1c69d82a).
 - **Scripts:** `tree.ps1`, `aotpub.ps1`, `run.ps1`, `batch.ps1`, `cmp10.py`, `genfx.py`, `genrun.py`, `srv.py` (the
   fixture server, with `?delay=`).
 - **Data:**
@@ -141,5 +141,5 @@ FILES: `C:\Users\fredr\AppData\Local\Temp\claude\eb4e2037ca05cb48\3484c586-c631-
   - `runs\proto.jsonl` (prototype runs), `runs\bisect.jsonl`
   - `runs\*-meridian-runner.out.txt` (the RUNCOST lines)
   - `drv\shots\min760.png`, `drv\shots\min760sent.png`, `drv\shots\sync40.png`
-- **Fixtures:** `fx` (jrepo at 3c2afc67, coll25, coll200, coll-r9, coll-run50, coll-run200, images, reel, spec600.json,
+- **Fixtures:** `fx` (jrepo at 01135543, coll25, coll200, coll-r9, coll-run50, coll-run200, images, reel, spec600.json,
   spec60.json) and `www`.

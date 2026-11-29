@@ -1,7 +1,7 @@
 {
   "label": "after: caret xs once a row",
   "date": "2026-10-25 14:34 +01:00 / 2026-10-25 14:39 +01:00",
-  "commit": "3dd5c97 + text-textarea-a11y-row-xs",
+  "commit": "e736b00 + text-textarea-a11y-row-xs",
   "machine": "SPELDATOR",
   "cpu": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
   "cores": 28,

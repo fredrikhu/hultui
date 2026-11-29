@@ -1,19 +1,19 @@
 SATISFIED: no
 
-Setup: my worktree at f9c44628, SDK 11.0.100. I applied round 11's `final11.patch` and added counters of my own: elements patched and made, Part builds by name with their bytes, a real-window event log, Vesper's nudge outcome, and env-gated A/B switches (`R12_NOKEPT`, `R12_NOREFS`, `R12_TABREV`, `R12_WATCHVIEW`, `R12_WTEQ`, `R12_SUMEQ`). The headless walks ran on JIT (round 11's walk host plus `R12.cs`). The real windows ran on a NativeAOT host with all five apps. I report counts and bytes only, no timings. Afterwards I reversed everything with `git apply -R final12.patch`: the worktree is clean at f9c44628, the build server is shut down and the fixture server is stopped.
+Setup: my worktree at ebfbd96d, SDK 11.0.100. I applied round 11's `final11.patch` and added counters of my own: elements patched and made, Part builds by name with their bytes, a real-window event log, Vesper's nudge outcome, and env-gated A/B switches (`R12_NOKEPT`, `R12_NOREFS`, `R12_TABREV`, `R12_WATCHVIEW`, `R12_WTEQ`, `R12_SUMEQ`). The headless walks ran on JIT (round 11's walk host plus `R12.cs`). The real windows ran on a NativeAOT host with all five apps. I report counts and bytes only, no timings. Afterwards I reversed everything with `git apply -R final12.patch`: the worktree is clean at ebfbd96d, the build server is shut down and the fixture server is stopped.
 
 REVIEW: none.
-- **6fb8ff07 (kept bodies), builds a switch:** confirmed. With the kept bodies, a tab switch (HTML and JSON tabs) is 4 Part builds plus 1 MeridianApp build, the parts being TitleBar, Rail, Tree and Response once each. With `R12_NOKEPT` it is 6 Part plus 1, because the response part builds 3 times.
+- **9c584d26 (kept bodies), builds a switch:** confirmed. With the kept bodies, a tab switch (HTML and JSON tabs) is 4 Part builds plus 1 MeridianApp build, the parts being TitleBar, Rail, Tree and Response once each. With `R12_NOKEPT` it is 6 Part plus 1, because the response part builds 3 times.
   - Per switch, all threads: 28,570 → 228 KB.
   - Frames: 2 → 1. GCs: 35/9/2 → 0/0/0.
   - One dropped signal write per switch (`ResponseDirty` while the search rebinds). This is the documented drop and is harmless with the find bar closed.
   - The TitleBar and Rail builds are older than this commit: see the first candidate.
-- **1c7dc920 (map list selection):** a click is 1.00 Part build (the map detail), 0 rows made, 15.5 KB.
-- **bf9aa781 and 1d9eaf92 (dropped-rebuild rule, Vesper's one restore try):** no build added.
+- **9b4d0037 (map list selection):** a click is 1.00 Part build (the map detail), 0 rows made, 15.5 KB.
+- **c79430fd and b1efe29b (dropped-rebuild rule, Vesper's one restore try):** no build added.
   - The thumbnail open walk is 0.05 builds a step.
   - Junction's Changes walk still drops 0.95 forced rebuilds a key, which is the documented, deliberate drop, and makes 1.00 build a key.
-- **0ed79e8a (find bar count without a build):** Changes caret 1.00 build a key, 305.7 KB.
-- **635d6c53..e280bd82 (refs emptied in builds):** no extra build.
+- **28766d66 (find bar count without a build):** Changes caret 1.00 build a key, 305.7 KB.
+- **81bda29a..ec5cd528 (refs emptied in builds):** no extra build.
   - Meridian History ↔ Requests, `R12_NOREFS` on and off, gives identical counts: 2 top builds and 2 parts each way, 213 and 323 elements made, 279.3 KB.
   - `Ref<T>` is a plain field, not a signal, so emptying one in a build or in OnAfterBuild can never trigger a build (Aperture, Vesper).
 
@@ -86,7 +86,7 @@ EXAMINED, NOT WORTH IT:
 - **Resize rebuilds at breakpoints** (Junction app + 3 parts, Vesper app + 11 parts, Meridian app + 3 parts): 2–4 crossings per 48 width steps, and each crossing changes what is shown. Height steps: 0 builds.
 - **Vesper's resize rebuilding all its parts at a path-trail breakpoint:** the parts' bytes are inside the app build (about 160 elements a crossing); rare.
 - **Junction start-up:** 19 builds in the 2 s after the first frame (loaders landing). The headless start-up shows the same; nothing real-window specific.
-- **Meridian dropped `ResponseDirty` write (1.0 a tab switch):** documented and harmless with the bar closed. With the bar open, 0ed79e8a's version check fixes the count.
+- **Meridian dropped `ResponseDirty` write (1.0 a tab switch):** documented and harmless with the bar closed. With the bar open, 28766d66's version check fixes the count.
 
 NEEDS THE USER: none. Optional framework alternative to the Junction app fix: an `AsyncLoader` constructor taking an `IEqualityComparer<T>`, so an equal reload does not notify. That is new public API, and not needed for either candidate.
 

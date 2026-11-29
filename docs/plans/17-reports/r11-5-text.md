@@ -1,6 +1,6 @@
 SATISFIED: no
 
-I measured at dee48fbb (detached, SDK 11.0.100, Windows), headless only, with no window opened. The worktree is clean at the end: the prototype is reverted and saved as patches.
+I measured at 9d82b6af (detached, SDK 11.0.100, Windows), headless only, with no window opened. The worktree is clean at the end: the prototype is reverted and saved as patches.
 
 **How the AOT profiles were taken.** This runs without admin rights. VS 18's `VSDiagnostics.exe` (CpuUsageHigh config) launched step-ab's AOT publishes, the collector service sampled them, and a small TraceEvent tool read the samples using the publish's PDB. `dumpbin` gave the per-instruction view.
 
@@ -11,8 +11,8 @@ REVIEW: none.
   - 48,000 layouts hash 7A18AF8DE8E05271 (1,004,690 lines, 22,578,320 glyphs).
   - Both 240,000-layout corpora hash F09E9038726E4BD6.
   - 0 layouts differ from round 10's files.
-- **No .NET 11 JIT-only allocation in the text path.** Probe `types` mode, 24 steps: all 70 text rows and 22 TextArea rows are at or below round 10. Run again with `DOTNET_TieredCompilation=0` (optimized code from the first call, where c99e23bf's boxing showed), none rose either.
-- **Range commits in my area are all sound:** c542faac, 7b7a486c, a86b208f, a0ef7841, c99e23bf.
+- **No .NET 11 JIT-only allocation in the text path.** Probe `types` mode, 24 steps: all 70 text rows and 22 TextArea rows are at or below round 10. Run again with `DOTNET_TieredCompilation=0` (optimized code from the first call, where 40b3c332's boxing showed), none rose either.
+- **Range commits in my area are all sound:** c549346e, 6a7cd7e7, a583ec64, cedbe2b3, 40b3c332.
   - Typing on .NET 11, KB a key: 89k body with an emoji 192.4, 2,000 lines 206.5, wrapped 254.1, with a reader 309.2.
 
 CANDIDATES:

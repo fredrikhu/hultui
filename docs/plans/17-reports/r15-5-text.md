@@ -1,6 +1,6 @@
 SATISFIED: no
 
-All measurements were taken at 5a212f3e (detached, SDK 11.0.100). I report counts and bytes only, no timings. The headless runs used a JIT probe host that drives three apps on real documents:
+All measurements were taken at ce88584f (detached, SDK 11.0.100). I report counts and bytes only, no timings. The headless runs used a JIT probe host that drives three apps on real documents:
 - **Junction:** the Files view.
 - **Vesper:** the wrapped viewer (Shift+F3 with wrap on).
 - **Meridian:** the response body of a loopback GET that serves the document.
@@ -8,26 +8,26 @@ All measurements were taken at 5a212f3e (detached, SDK 11.0.100). I report count
 Real windows used a NativeAOT publish of the same host. The documents were the ja/zh/ko/th/ar/he/emoji/big READMEs, TODO.md, and the ledger archive. The archive is the largest real Latin document here (602,589 characters, 20,637 distinct words), and Junction's Files view opens it from a git fixture. Each round 14 change was reversed by an environment switch in the same binary. The probe edits are reverse-applied: the worktree is clean, the build servers are shut down, and no process is left running.
 
 REVIEW: none. Each of the three changes holds outside Junction. Figures read reversed → shipped.
-- **2c809bc1 (Meridian zh):**
+- **eb5fa22d (Meridian zh):**
   - Open 4,736 → 4,553 KB.
   - Width 1000: 395 → 283 KB.
   - Width 960: 456 → 369 KB.
   - Drag at 960: 1,739 → 572 KB per 40 frames (−67 %); HarfBuzz calls 1,292 → 986.
-- **2c809bc1 (Meridian ja):** width 1000 231 → 188 KB; drag 884 → 838 KB.
-- **2c809bc1 (Vesper's viewer):** the same bytes. Its wraps rarely read a table end. No phase is worse.
-- **c06aa102 (Meridian Arabic):**
+- **eb5fa22d (Meridian ja):** width 1000 231 → 188 KB; drag 884 → 838 KB.
+- **eb5fa22d (Vesper's viewer):** the same bytes. Its wraps rarely read a table end. No phase is worse.
+- **cb6132b4 (Meridian Arabic):**
   - Open 27.8 → 15.9 MB.
   - A new width 23.0–25.2 → 12.5 MB.
   - Drag at 960: 1,049 → 47.2 MB per 40 frames; calls 5.43 M → 229k.
-- **c06aa102 (Meridian Thai):** drag at 960 21.6 → 6.0 MB. Width 1320 3,525 → 212 KB, so Junction's +4 % at 1320 does not show here.
-- **c06aa102 (held memory):** full-GC heap 13.5 → 14.2 MB.
-- **5d9a5c71, on Latin past the old bounds (the archive):**
+- **cb6132b4 (Meridian Thai):** drag at 960 21.6 → 6.0 MB. Width 1320 3,525 → 212 KB, so Junction's +4 % at 1320 does not show here.
+- **cb6132b4 (held memory):** full-GC heap 13.5 → 14.2 MB.
+- **03db4ec5, on Latin past the old bounds (the archive):**
   - Vesper's drag 285.0 → 96.1 MB per 40 steps; calls 741k → 325.
   - Meridian's drag at 960 117.4 → 5.8 MB.
-- **5d9a5c71, on README.big:**
+- **03db4ec5, on README.big:**
   - Vesper's drag 109.0 → 19.1 MB at 1440 and 138.3 → 20.3 MB at 960.
   - Meridian's drag at 960 177.3 → 1.2 MB.
-- **5d9a5c71, cost:** opening is +8 % to +24 % once, while the cache grows.
+- **03db4ec5, cost:** opening is +8 % to +24 % once, while the cache grows.
 - **Latin past the new bounds:** no real document here reaches them. The archive fills 20,576 entries / 9.1 MB in Junction (63 % of the entries, 56 % of the bytes). Concatenating files would make generated text.
 
 CANDIDATES:
@@ -64,7 +64,7 @@ REAL WINDOW:
   - Junction Arabic's return to 960 after the drag there costs 6.2 MB, 28k calls and 1,977 width misses (the width cache at 4,095 KB); headless it was 9.7 MB.
   - Meridian Arabic's return costs 11 KB against 3.75 MB headless: the real drag's smaller steps keep the 960 probes.
   - Junction's archive drag at 960 is 21 KB a step (headless 70 KB).
-- **text-bidi-real-window-private, settled:** private bytes after a full GC, c06aa102 → reversed, Junction Arabic:
+- **text-bidi-real-window-private, settled:** private bytes after a full GC, cb6132b4 → reversed, Junction Arabic:
   - Private: 188.6 vs 162.7 MB (+25.9).
   - Private RW: +25.8.
   - PAGE_WRITECOMBINE: 66.6 vs 42.1 (+24.5).

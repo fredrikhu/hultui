@@ -1,7 +1,7 @@
 {
   "label": "plan 17 round 7 step 2a before (jit), find rows of 2 alternated whole-suite runs",
   "date": "2026-11-02 18:30 +01:00 / 2026-11-02 18:36 +01:00",
-  "commit": "377c64d5",
+  "commit": "213a47c4",
   "machine": "SPELDATOR",
   "cpu": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
   "cores": 28,

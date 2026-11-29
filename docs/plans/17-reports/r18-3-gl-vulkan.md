@@ -1,6 +1,6 @@
 SATISFIED: no
 
-**Method.** Worktree detached at aa3a3696 (SDK 11.0.100). I made my own NativeAOT probe hosts for Reel, Junction and Aperture: round 17's scripted host plus four things.
+**Method.** Worktree detached at b1365f1d (SDK 11.0.100). I made my own NativeAOT probe hosts for Reel, Junction and Aperture: round 17's scripted host plus four things.
 - **Steps:** `dragrelT` (r17b2's timer steps), a new `dragrelM`, and `place`, `vkstat`, `gcmem` (now with page faults) and `jidle`.
   - `dragrelM` is the same steps framed by `WM_ENTERSIZEMOVE` / `WM_EXITSIZEMOVE`, sent to the window on its own thread. That is what Win32's modal loop does for a user's edge drag.
   - `place` sizes the window to the 4K's work area, 3840×2088, with the default frame. It never maximizes or goes fullscreen.
@@ -8,14 +8,14 @@ SATISFIED: no
 - Counts, DXGI `QueryVideoMemoryInfo` and Skia's cache only; no timings are ranked. MB means MiB as DXGI reports it.
 
 REVIEW: none.
-- **c23edfb9 and 0a7bb324 (player bar layer, skipped subtree at opacity 0):** checked over a 50 s Reel session with real mpv. The session had 6 bar fades, pause/play, 4 drags and a maximized-sized window.
+- **80db8b36 and 893de300 (player bar layer, skipped subtree at opacity 0):** checked over a 50 s Reel session with real mpv. The session had 6 bar fades, pause/play, 4 drags and a maximized-sized window.
   - DXGI local stays flat from the first resize to the end in every launch: Vulkan 3 images 382.27 MB, 2 images 352.39, GL 322.20, HDR 845.58 / 665.71. It does not move between fade 1 and fade 6.
   - Skia's cache: Vulkan 6.26–6.33 MB, GL 35.74 MB, HDR 67.49 MB, all flat.
   - Fade frames are equal on GL and Vulkan (about 180 a 4 s fade phase with 30 fps video).
-- **b1423e6e (Junction's idle aggressive collection):** no objection; details under EXAMINED.
+- **4434e4fa (Junction's idle aggressive collection):** no objection; details under EXAMINED.
   - It fires only after a walk was cancelled. A finished walk keeps no texts (JunctionApp.Highlight.cs:583), so hold B's single file visits never triggered it.
   - In hold D (6 Downs at 400 ms, then wheel scrolling) 4 of 4 collections landed in the middle of a scroll. The GC's own pause was 6.16–7.97 ms.
-- **Main's commits:** none touches SDL3, the Skia surfaces or Media. Aperture's Tab (0f9c8477) draws 6 frames for 6 Tabs on Vulkan, with 2 images or 3.
+- **Main's commits:** none touches SDL3, the Skia surfaces or Media. Aperture's Tab (aa8b0c6c) draws 6 frames for 6 Tabs on Vulkan, with 2 images or 3.
 
 CANDIDATES:
 - id: vk-swapchain-two-images (promoted from Waiting)
@@ -80,7 +80,7 @@ WAITING, RE-RANKED:
 - **f16-held-drag-post-stall:** not run. Still low, but it is now the gate for two images on F16 (NEEDS THE USER).
 
 EXAMINED, NOT WORTH IT:
-- **b1423e6e's collection against frame pacing** (Junction GL, bigrepo, two 6-Down browses with the wheel every 8 ms; sides off/on/on/off):
+- **4434e4fa's collection against frame pacing** (Junction GL, bigrepo, two 6-Down browses with the wheel every 8 ms; sides off/on/on/off):
   - It costs at most one late frame per browse.
   - Frame gaps over the collection: 14.9, 16.1, 23.7 and 23.5 ms against the scroll's 12–20 ms cadence. Gaps over 20.8 ms: 1 and 1 with it, 0 and 0 without.
   - The cost moves to the next browse: +5,400–5,800 page faults, about 22 MB committed again on worker threads.
@@ -103,7 +103,7 @@ FILES (in `C:\Users\fredr\AppData\Local\Temp\claude\eb4e2037ca05cb48\00f54f03-b5
 - **Analysis:** `rw\an18.py` (`python -I an18.py <runs> <label> [--g2]`), `rw\ppm.py`.
 - **Data:** `rw\runs\hA-*`, `hB-*`, `hC-*`, `hD-*` (`.out.txt`, `.frames.csv`, `.startup.txt`; `hC-1-reel-vk2-cap.ppm`), plus `*-windows.log`, `*-desk.log`, `locks.log`, `gate.log`, `rw\hB.log`, `rw\hC.log`, `rw\hD.log`.
 - **Fixtures:** `fx\bands.y4m` (copy), `fx\big-hB-*` and `fx\big-hD-*` (copies of r17b2's bigrepo).
-- **State:** the worktree is clean at aa3a3696. Build servers are shut down, and nothing of mine is running.
+- **State:** the worktree is clean at b1365f1d. Build servers are shut down, and nothing of mine is running.
 - **For PERFORMANCE.md:**
   - A `SetWindowPos` resize without `WM_ENTERSIZEMOVE` rebuilds a Vulkan swapchain on every step. To stand in for a user's drag, send `WM_ENTERSIZEMOVE` / `WM_EXITSIZEMOVE` around the steps.
   - WM_TIMER drag steps starve while a video plays, on GL too.

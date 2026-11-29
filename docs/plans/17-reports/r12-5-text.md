@@ -1,13 +1,13 @@
 SATISFIED: no
 
-I measured at f9c44628 (detached, SDK 11.0.100) with temporary probe counters in HultUI.Text and Rendering.Skia, headless and in real windows (NativeAOT). Both are reverse-applied now, the worktree is clean, the build servers are shut down, and VSStandardCollectorService150 was already stopped. Timings come only from micro-probes and are indicative: min of runs, other surveys running.
+I measured at ebfbd96d (detached, SDK 11.0.100) with temporary probe counters in HultUI.Text and Rendering.Skia, headless and in real windows (NativeAOT). Both are reverse-applied now, the worktree is clean, the build servers are shut down, and VSStandardCollectorService150 was already stopped. Timings come only from micro-probes and are indicative: min of runs, other surveys running.
 
 REVIEW: none.
-- **7d823b34 `WordCache`:** sound. Chains, free list, LRU unlink and grow all check out, removed entries let go of their word, font and run, and there are no locks (the pipeline is single-threaded by contract, as `LruCache` was).
-- **6274c26c `Extends`:** the `< 0x300` arm is exact.
-- **91e5559c (merged theme):** builds once per registry and adds nothing per token.
-- **7f6ade87 (`TokenizeDiff` public):** no perf effect.
-- **0ed79e8a (`TextSearch.Version`):** the count label is rewritten only when the version moved, so one re-layout per change.
+- **5e439ac8 `WordCache`:** sound. Chains, free list, LRU unlink and grow all check out, removed entries let go of their word, font and run, and there are no locks (the pipeline is single-threaded by contract, as `LruCache` was).
+- **187e981b `Extends`:** the `< 0x300` arm is exact.
+- **dfe03789 (merged theme):** builds once per registry and adds nothing per token.
+- **cdd81053 (`TokenizeDiff` public):** no perf effect.
+- **28766d66 (`TextSearch.Version`):** the count label is rewritten only when the version moved, so one re-layout per change.
 - **Corpora on the tip, probe build:** 48k hash 7A18AF8DE8E05271.
 
 CANDIDATES:
@@ -29,7 +29,7 @@ CANDIDATES:
   cost: small, ~25 lines; no API, no pixels.
   - Retains 4,096 × ~40 B = 160 KB per collection, one per app. It can be made at the first fallback, or use fewer slots.
   - Same one-thread rule as the dictionary it fronts. Clear it in `Register`.
-  - Patch `proto-front-cache.patch` applies to f9c44628.
+  - Patch `proto-front-cache.patch` applies to ebfbd96d.
 - id: text-cjk-rewrap-partial-shaping (lead, measured, not prototyped)
   what: in text without spaces, a prefix table's segment is the whole font run from the row start. The table's window end and every FindLineBreak probe (TextAreaElement.cs:1168) cut it mid-run, and each cut is shaped as a new string (TextPipeline.cs ~2095). So at each new width a wrapped CJK document is shaped again, about 1.3× its own length.
   evidence: Japanese doc, headless:
@@ -71,7 +71,7 @@ WAITING, RE-RANKED:
   - TODO.md (100,290 chars, 250 non-ASCII lines): the open measures 233 widths, makes 2,421 HarfBuzz calls (26,088 chars) and itemizes 31,626 chars; 5,537 KB on the UI thread (AOT headless), 5,661 KB over 4 frames in the real window.
   - The Japanese document: 1,170 widths (every line), 11,294 calls, 91,626 fallback lookups; every new width wraps every wrapped line again.
   - Measuring on-screen lines only would cover about 50 lines.
-- **syntax-shared-registry-rest:** keep parked (no Typst); 91e5559c only lowered a further registry 387 → 140 KB.
+- **syntax-shared-registry-rest:** keep parked (no Typst); dfe03789 only lowered a further registry 387 → 140 KB.
 - **meridian-narrow-editor-fedora-fonts:** pinning the font does not fix it.
   - DejaVu pinned (`HeadlessOptions.Golden()`) fails on Windows too: the chain sub-tab shows 46.6 of 69.8 px.
   - Fedora's UI face is Noto Sans (`fc-match`): 61.6 of 66.2 px. Segoe UI: 445 of 448.
@@ -94,7 +94,7 @@ FILES: all in C:\Users\fredr\AppData\Local\Temp\claude\eb4e2037ca05cb48\0bab04ae
 - **Probe and prototype patches:**
   - `probe.patch`, `probe2.patch` — the counters.
   - `probe-and-proto-final.patch` — everything that was in the worktree.
-  - `proto-front-cache.patch` — clean, applies to f9c44628.
+  - `proto-front-cache.patch` — clean, applies to ebfbd96d.
 - **Probe host and scripts:**
   - `host\` (Program.cs, TextHost.csproj; publishes in `aot\` and `aot2\`).
   - `run.ps1` (headless), `batch.ps1` (guarded real windows plus the lock), `aotpub.ps1`, `sum.py`.

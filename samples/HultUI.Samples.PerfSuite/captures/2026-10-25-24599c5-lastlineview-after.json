@@ -1,7 +1,7 @@
 {
   "label": "text-last-line-view, JIT, 2 idle-gated runs",
   "date": "2026-10-25 21:14 +01:00 / 2026-10-25 21:15 +01:00",
-  "commit": "24599c5e + a wrap's last line read from kept lists",
+  "commit": "a8e5cec6 + a wrap's last line read from kept lists",
   "machine": "SPELDATOR",
   "cpu": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
   "cores": 28,

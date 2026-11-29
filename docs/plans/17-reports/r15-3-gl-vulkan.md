@@ -1,6 +1,6 @@
 SATISFIED: no
 
-I worked at 5a212f3e (detached, SDK 11.0.100). The probe host is R15Host, round 14's R14Host with new phases, published NativeAOT from my worktree. The batch driver now has an out-of-process catcher (Catch.cs), and the host has VirtualQuery region dumps.
+I worked at ce88584f (detached, SDK 11.0.100). The probe host is R15Host, round 14's R14Host with new phases, published NativeAOT from my worktree. The batch driver now has an out-of-process catcher (Catch.cs), and the host has VirtualQuery region dumps.
 
 The catcher watches the UI thread from outside:
 - polls its cycle time every 0.5 ms;
@@ -11,15 +11,15 @@ The catcher watches the UI thread from outside:
 The env-gated swapchain probe in SdlVulkanHost.cs is reverted by reverse edit. The worktree is clean, the build servers are shut down, and nothing is left running.
 
 REVIEW: none.
-- **b62e22cf, 545d5d89, 64c127a2, a3ebdfca:** none of them changes GPU work, present or wakes.
-  - Round 14 touched nothing in Platform.SDL3, Rendering.Skia, Media*, apps/Reel or apps/Aperture (`git diff 06d4db59 5b2985be` is empty there).
+- **9de116fc, 33dd33be, ca77f7d9, 0bb00a28:** none of them changes GPU work, present or wakes.
+  - Round 14 touched nothing in Platform.SDL3, Rendering.Skia, Media*, apps/Reel or apps/Aperture (`git diff 64e95dad 4a2d3d84` is empty there).
   - Across 15 real-window rest phases (11 watched by the catcher, plus the HDR and dispose rests): 0 loop passes, 0 frames, 0 paced waits, 0 timer-hint changes, 0 posted or sent UI-thread messages.
   - The tween's `_tween.Cancel()` inside its own callback is safe: TweenHandle is a struct, read when the callback runs.
-- **5d9a5c71 (word cache 16 MB):** managed only. Entries hold a word, a shared font, a run and its cuts (MeasurementCache.cs:146); no native or GPU object.
+- **03db4ec5 (word cache 16 MB):** managed only. Entries hold a word, a shared font, a run and its cuts (MeasurementCache.cs:146); no native or GPU object.
   - Real GL window, the real Arabic README (125 KB), walk 1: live heap after a full GC 14.7 → 27.6 MB, GC committed 29.9 → 57.2.
   - Walk 2 adds nothing to the live heap and +0.9 MB to the GC range, so it is bounded.
   - The GC keeping about 30 MB committed over about 28 MB live is for expert 4.
-- **0ba99050 (declined preload): nothing left behind.** Reel's empty player rests with 4 NVIDIA threads at 115.1/s (round 14: 4 at 113 without the preload, 5 at 123 with it). Private bytes are 110–113 MB.
+- **add547de (declined preload): nothing left behind.** Reel's empty player rests with 4 NVIDIA threads at 115.1/s (round 14: 4 at 113 without the preload, 5 at 123 with it). Private bytes are 110–113 MB.
 
 CANDIDATES:
 - id: media-interop-context-release
@@ -31,7 +31,7 @@ CANDIDATES:
     - With the CUDA interop off (`gpu-hwdec-interop=no`), the same +42.5 MB of other and +32 MB working set remain. So it is the GL interop context and the GL driver, not CUDA.
     - My probe of dropping the context failed: an UnsafeAccessor returning a ref to an internal type throws NotSupported on AOT. The share it would free is not measured.
   - real app: Aperture (Vulkan) after leaving playback, browsing its library for the rest of the session. Every session that plays once.
-    - Before any playback it is at 143 MB working set and 153 MB private (DECISIONS 0ba99050).
+    - Before any playback it is at 143 MB working set and 153 MB private (DECISIONS add547de).
   - expected: Retained memory, at most about 17 MB resident and about 40 MB private, which is about 10 % of Aperture's working set. Prototype first.
     - The GL driver DLL and its threads stay loaded either way (round 14: +19 MB working set, +27 MB private for the driver alone).
   - cost: small–medium.
@@ -98,7 +98,7 @@ WAITING, RE-RANKED:
   - Real films hardware-decode through NVDEC and need CUDA anyway.
 - **vk-format-switch-chained: not worth it** (numbers above). Chaining saves about 30–230 ms once a process (the first switch off). It then costs about 90 ms on each later switch off (about 110 against about 20 ms) and about 95 ms on each later switch on.
 - **vk-instance-extensions-once:** unchanged code; 7.1–7.4 ms, below the 10 ms bar. Fix it when Vulkan Init is next touched.
-- **text-bidi-real-window-private: close it; not a leak, not c06aa102's.** It is the GL driver's write-combined surfaces made by the frames of a resize (REAL WINDOW above). They are bounded, appear without Arabic text, and never on Vulkan.
+- **text-bidi-real-window-private: close it; not a leak, not cb6132b4's.** It is the GL driver's write-combined surfaces made by the frames of a resize (REAL WINDOW above). They are bounded, appear without Arabic text, and never on Vulkan.
 - **gl-threaded-optimization-profile:** information only, unchanged (no GL code changed; 1 NVIDIA GL thread at 11.9/s at rest).
 - **f16-held-drag-post-stall:** not run; it still needs a new approval.
 

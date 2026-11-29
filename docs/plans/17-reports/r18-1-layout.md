@@ -1,17 +1,17 @@
 SATISFIED: no
 
-All numbers are counts and bytes at aa3a3696 (.NET 11.0.100), from headless Release (JIT) probes and one NativeAOT real-window hold. I saved the probe edits as a patch, reversed them with `git apply -R` and deleted the probe files. The worktree is clean (`git status` empty) and the build servers are shut down.
+All numbers are counts and bytes at b1365f1d (.NET 11.0.100), from headless Release (JIT) probes and one NativeAOT real-window hold. I saved the probe edits as a patch, reversed them with `git apply -R` and deleted the probe files. The worktree is clean (`git status` empty) and the build servers are shut down.
 
 REVIEW: none.
-- **dd3ad712 (a VirtualList measured as a leaf):** every list still has a size from outside.
+- **5986d087 (a VirtualList measured as a leaf):** every list still has a size from outside.
   - **Sites:** the 16 app sites (Junction 7, Vesper 6, Meridian 2, Aperture 1), CommandPalette, TableView, InspectorView, the VirtualList, Accessibility and Benchmark samples, and the PerfSuite partner walk all set FlexGrow(1) or a height.
-  - **Nothing new:** since dd3ad712, `git log -S"VirtualListElement<"` finds only b3bb93bd, which edits an existing site. Main's Aperture commits add no list.
+  - **Nothing new:** since 5986d087, `git log -S"VirtualListElement<"` finds only d97b361e, which edits an existing site. Main's Aperture commits add no list.
   - **Realized as expected in the probes:**
     - Junction History has 19 children and Commit 35 at 1440×900.
     - Vesper's reader and compare view realize their rows.
     - Aperture's grid has 7 children of 314 px rows in a 780 px viewport.
-- **e790d321:** touches no layout file. `LayoutEngine` still measures labels through `MeasureText`, which makes a layout. Only the apps' height passes take the size-only ask. No layout-side objection.
-- **0f9c8477 (Aperture's roving Tab stop and the focus-ring copy):**
+- **cb97fd19:** touches no layout file. `LayoutEngine` still measures labels through `MeasureText`, which makes a layout. Only the apps' height passes take the size-only ask. No layout-side objection.
+- **aa8b0c6c (Aperture's roving Tab stop and the focus-ring copy):**
   - Moving the ring sets `Outline` (paint dirty only) and `TabIndex`. `ShowsFocusVisual` is a plain auto-property, so copying it in `PatchFrom` costs nothing. `Pressable` shares one static handler.
   - Headless, per key: grid Right 0.30 KB with 0 builds. Home Right 10.9–11.1 KB with 0.21 builds a key, which are shelf turns on 20-card shelves. Home Down 35.4–35.7 KB.
 
@@ -74,7 +74,7 @@ WAITING, RE-RANKED:
 - **elements-selectable-label-lazy-wiring:** measured and promoted as elements-selectable-label-static-wiring. Owner expert 1. Static handlers get 880 → 304 B, so lazy wiring is not needed.
 
 EXAMINED, NOT WORTH IT:
-- **Aperture keyboard browsing (0f9c8477):** no layout pass on ring or Tab-stop moves (numbers under REVIEW). Grid rows have 7 children (49 < 64), so the first candidate does nothing there.
+- **Aperture keyboard browsing (aa8b0c6c):** no layout pass on ring or Tab-stop moves (numbers under REVIEW). Grid rows have 7 children (49 < 64), so the first candidate does nothing there.
 - **Lead for expert 8 or 6, cause not confirmed:** in the headless grid with `NoArtwork` (404), a Down that realizes a new row builds the whole view, 85–124 KB a key against 0.3 KB otherwise: 1 build a new row, even with 60 films and no paging. The new row's posters are requested, and apparently their failure asks for a build. With a real server each landing does. Worth a real-poster count.
 - **BoxElement share:** BoxElement is 24.6 % of a reader notch (4.9 KB; about 4 boxes a row). Element size is expert 4's area and was closed before.
 - **A relayout boundary at a now-leaf VirtualList:** not re-measured. Round 5 put a selection move's ancestor relayout at 1–2 %, and it is still a large engine change.

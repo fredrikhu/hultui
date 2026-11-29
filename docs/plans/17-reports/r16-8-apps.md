@@ -1,12 +1,12 @@
 SATISFIED: no
 
-**Method.** Shared publishes: the five apps on NativeAOT at 440ba012 in `r16-apps\aot\` (all exit 0, 0 IL warnings). READY.txt was written before any hold, and the smoke test passed in hold h1. Scripted hosts (round 15's start-x plus a `clickid` step, a Meridian collection open and a lock around output appends) were built at three commits: `aotx` = 440ba012, `aotx-base` = 75f2288a (round 15's release, my own worktree), and `r15pre` = round 15's own `aotx` (5a212f3e, run read-only) for checking round 15's build. Headless: 48 AOT walks on base and new, plus a new real-time bigrepo probe (`bisect\`). All bytes and counts. The idle gate failed in h2–h4 (testhost, 14 % CPU).
+**Method.** Shared publishes: the five apps on NativeAOT at 616c02fa in `r16-apps\aot\` (all exit 0, 0 IL warnings). READY.txt was written before any hold, and the smoke test passed in hold h1. Scripted hosts (round 15's start-x plus a `clickid` step, a Meridian collection open and a lock around output appends) were built at three commits: `aotx` = 616c02fa, `aotx-base` = e73f9d93 (round 15's release, my own worktree), and `r15pre` = round 15's own `aotx` (ce88584f, run read-only) for checking round 15's build. Headless: 48 AOT walks on base and new, plus a new real-time bigrepo probe (`bisect\`). All bytes and counts. The idle gate failed in h2–h4 (testhost, 14 % CPU).
 
 REVIEW:
-- **c32c4b2e (round 15 step 5 (b)) objection, bisected: Junction's wrapped diff draws 2 frames per width step again.** Scene: jrepo's 8th commit in the Commit view with wrap on, 21 steps of −120 px drag. Frames a step: 5a212f3e and each of b258f4fb…59609522 (10 builds, 1 launch each) **0.95**; c32c4b2e **1.90**; 75f2288a and 440ba012 **1.90**.
-  - At 440ba012 each step is a 7.8 KB frame inside the size message with no build (rows still at the old width's heights), then a 157 KB build frame 2–7 ms later.
+- **5b9d12dc (round 15 step 5 (b)) objection, bisected: Junction's wrapped diff draws 2 frames per width step again.** Scene: jrepo's 8th commit in the Commit view with wrap on, 21 steps of −120 px drag. Frames a step: ce88584f and each of b392375c…071070a9 (10 builds, 1 launch each) **0.95**; 5b9d12dc **1.90**; e73f9d93 and 616c02fa **1.90**.
+  - At 616c02fa each step is a 7.8 KB frame inside the size message with no build (rows still at the old width's heights), then a 157 KB build frame 2–7 ms later.
   - This brings back round 14's two-frame resize, which `LeadWrappedDiffWidth` had fixed.
-  - Bytes still fell overall: 661 → 345 KB a step at c32c4b2e, then 171 KB after 7f3c9fd0.
+  - Bytes still fell overall: 661 → 345 KB a step at 5b9d12dc, then 171 KB after bc2caab5.
 - **Main's 41 commits: no confirmed real-app regression.** Base → new, 4K at 150 %, 120 Hz, one launch a side:
   - History, 20 Downs at 400 ms: UI 22.8 → 22.2 KB a key; all threads 9.25 → 9.23 MB; 80 = 80 processes; whole scene 31.82 → 31.86 MB.
   - bigrepo Commit walk: 32.7 / 32.5 → 32.1 / 31.3 MB a key.
@@ -17,15 +17,15 @@ REVIEW:
   - Held Shift 0 frames on both sides.
   - Median History frame: render 0.391 → 0.390 ms (55 % of the frame), flush 0.254 → 0.256 (35 %), present 7 %, other 0.023 → 0.042 ms. SkiaSharp 4 on GL costs the same in real frames.
   - Rests are the same on both sides (below). Start-up phases are within one-launch noise; SDL_CreateWindow is the largest phase (83–299 ms).
-- **Headless walks +1.3 % UI KB a key (geomean 1.010 over 48 walks).** Builds, measures and layout visits are equal. Not SkiaSharp 4: 043f5b38 against its parent 99db58cf moved 0.0 %, 2 runs each. About half the rise comes before that commit and half after it. Below every bar.
-- **Round 15 helped the real apps** (5a212f3e → 75f2288a):
+- **Headless walks +1.3 % UI KB a key (geomean 1.010 over 48 walks).** Builds, measures and layout visits are equal. Not SkiaSharp 4: 45a1bb3a against its parent 459be5c0 moved 0.0 %, 2 runs each. About half the rise comes before that commit and half after it. Below every bar.
+- **Round 15 helped the real apps** (ce88584f → e73f9d93):
   - **History scene:** 85.1 → 31.8 MB all threads (−63 %); processes 264 → 101; start-up 57 → 27 processes.
   - **20 Downs:** 53.1 → 9.25 MB; GCs 5/3/1 → 1/0/0; 10.9 → 4.0 processes a key; UI 39.8 → 22.8 KB a key.
   - **Held Shift:** 30 → 0 frames. **Row click:** 268 → 149 KB, 8 → 4 processes.
   - **Saves:** 22 → 7 processes a save; a save that joins a hunk 2 → 1 frames, 220 → 128 KB UI, 3.41 → 2.32 MB. **git add:** 24 → 9 processes.
-  - **Wrapped diff:** 661 → 170 KB a step (but see c32c4b2e); splitter 300 → 174 KB.
+  - **Wrapped diff:** 661 → 170 KB a step (but see 5b9d12dc); splitter 300 → 174 KB.
   - **Vesper reader wrapped drag:** 279 → 19.2 KB a step.
-  - **bigrepo (c6a19b06's trade):** History start and rest 296 → 2.6 MB; the first Commit-tab open 1.6 → 210 MB (real window 160 MB); scene total −10 %.
+  - **bigrepo (732824c3's trade):** History start and rest 296 → 2.6 MB; the first Commit-tab open 1.6 → 210 MB (real window 160 MB); scene total −10 %.
 
 CANDIDATES:
 - id: reactivity-resize-batch-two-frames (owner 6)
@@ -35,7 +35,7 @@ CANDIDATES:
   - **expected:** frames 1.90 → 0.95 a step (−50 % of the resize's frames: render, flush and present), and the stale frame goes. Check Junction's breakpoint crossing (`Rerender` from `OnResize`) too.
   - **cost:** small–medium; no API. Pixels: removes a wrong frame.
 - id: apps-gl-native-commit-jump (lead; owner 3 once bisected, unconfirmed)
-  - **what:** on 440ba012, three GL scenes gained about 40 MB native memory that base never gained.
+  - **what:** on 616c02fa, three GL scenes gained about 40 MB native memory that base never gained.
   - **evidence:** end of scene, base → new:
     - Vesper: 111.7 / 123.1 → 151.5 / 157.5 MB working set / private. The rise comes during 40 wheel events that draw 2 frames.
     - Junction History: 136.6 / 186.2 → 176.9 / 223.6, at the 13th Down.
@@ -44,7 +44,7 @@ CANDIDATES:
     - Equal in the other 6 paired GL scenes, in Aperture (Vulkan) and in all rests. One launch a side.
   - **real app:** Vesper's first wheel, Junction's History walk, Meridian at start with a collection: +27–36 % working set.
   - **expected:** retained-memory bar, if it repeats.
-  - **next:** not bisected, because my 4 holds were used. Repeat the Vesper scene twice a side with `gpu` steps. Then bisect 99db58cf against 043f5b38 (SkiaSharp 4), the SDL 3.5.0 commit (fd0cccb7) against its parent, and 440ba012 with `HULTUI_A11Y=0` to rule out the screen-reader fix.
+  - **next:** not bisected, because my 4 holds were used. Repeat the Vesper scene twice a side with `gpu` steps. Then bisect 459be5c0 against 45a1bb3a (SkiaSharp 4), the SDL 3.5.0 commit (9fb2a4ba) against its parent, and 616c02fa with `HULTUI_A11Y=0` to rule out the screen-reader fix.
   - **cost:** unknown.
 - id: apps-junction-big-file-revisit (Waiting, owner 5 with 4) — re-ranked below, stronger.
 
@@ -73,22 +73,22 @@ WAITING, RE-RANKED:
 - **Suite (f):** keep, low. Aperture's DXGI memory settles 69.0 → 66.5 MB on both sides.
 - **aperture-poster-as-hero:** unchanged (ApertureApp.Cards.cs:536–538). Not exercised (sign-in failed).
 - **aperture-tmdb-size-fallback:** unchanged (RequestModels.cs:406–419).
-- **junction-narrow-gitlab-glyphs:** GitLab code touched only by the screen-reader fix's 2-line a11y change (21ec8bb6). Stands; not exercised.
+- **junction-narrow-gitlab-glyphs:** GitLab code touched only by the screen-reader fix's 2-line a11y change (e6474ef9). Stands; not exercised.
 - **meridian-pane-choice-not-persisted:** still reproduces (MeridianApp.cs:148, flipped at :351, never saved).
-- **meridian-min-width-wraps:** MinWindowWidth is still 760 (:146). d43b3518 fixed Meridian's URL-bar label wrapping, so re-check with a headless shot at 760×540 after a send (needs a local HTTP server). Not re-shot.
+- **meridian-min-width-wraps:** MinWindowWidth is still 760 (:146). 9dcd1d92 fixed Meridian's URL-bar label wrapping, so re-check with a headless shot at 760×540 after a send (needs a local HTTP server). Not re-shot.
 
 EXAMINED, NOT WORTH IT:
 - **HarfBuzz 14.4 cold words in the apps:** zh open 4,079 → 4,097 KB, the drag equal, Meridian typing equal. Cold Segoe UI words are a time cost on first visits only, and no app action showed a count that reaches a bar.
-- **bigrepo's first Commit-tab open, 210 MB:** c6a19b06's intended trade; the scene total is −10 %.
+- **bigrepo's first Commit-tab open, 210 MB:** 732824c3's intended trade; the scene total is −10 %.
 - **History click on a big commit, 18 MB all threads:** the same on base and new. It is the detail landing, which r15pre had prefetched.
 - **Flush mean ×1.40 in History:** outliers. The median is 0.254 vs 0.256 ms.
 - **Vesper reader drag 20 → 24 frames, Meridian palette 11 → 15 frames:** one launch each; tween frames, about 0 KB.
-- **9895efd6 (dashed borders):** no app draws a dashed or dotted border.
+- **5b250f42 (dashed borders):** no app draws a dashed or dotted border.
 
 NEEDS THE USER:
 - **Jellyfin:** both sign-ins today failed (`library=none`). Check that jellyfin.home and the API key are up. Remove the devices aperture-r12, aperture-r13 and aperture-survey, and revoke the key, when the work is done.
 - **Suite proposals** (the orchestrator's call):
-  - (g) a gated UiTests guard: a wrapped-row list driven by a 21-step drag on the window's thread draws 1 frame a step (guards c32c4b2e's regression);
+  - (g) a gated UiTests guard: a wrapped-row list driven by a 21-step drag on the window's thread draws 1 frame a step (guards 5b9d12dc's regression);
   - (h) an AsyncLoader per selection that allocates about 30 MB and is cancelled at 400 ms: all-thread MB and GCs a key (the big-file revisit);
   - (i) a gated GL/Vulkan guard for process commit after the first overlay open with a shadow.
 
@@ -99,4 +99,4 @@ FILES: all in `C:\Users\fredr\AppData\Local\Temp\claude\eb4e2037ca05cb48\b6ef64d
   - walks: `walk\aot-b15`, `walk\aot-r16`, `walk\aot-sk3`, `walk\aot-sk4`; `walks16.ps1`, `sk34.ps1`, `mk16.py`, `cmp10.py`; `effect16.txt`, `runs\walks16.jsonl`, `runs\walks-k34m.jsonl`;
   - bigrepo probe: `bisect\` (src, mkbisect.ps1, runbisect.ps1, run1.log, run2.log).
 - **Fixtures:** `fx\` (copies of round 15's).
-- **State:** my worktree is clean at 440ba012 and build servers are shut down. The base and bisect worktrees are unregistered; their folders in the scratchpad hit "Filename too long" and are partly left behind. None of my processes are running.
+- **State:** my worktree is clean at 616c02fa and build servers are shut down. The base and bisect worktrees are unregistered; their folders in the scratchpad hit "Filename too long" and are partly left behind. None of my processes are running.

@@ -1,19 +1,19 @@
 SATISFIED: no
 
 **Method.**
-- **Shared publishes:** the five apps were published on NativeAOT at 2ced4e26 into `r13-apps\aot\<App>\` and READY.txt was written first. All exited 0. The smoke test (hold h1) passed: 5 launches, first frame drawn, closed by WM_CLOSE.
+- **Shared publishes:** the five apps were published on NativeAOT at 9d127a45 into `r13-apps\aot\<App>\` and READY.txt was written first. All exited 0. The smoke test (hold h1) passed: 5 launches, first frame drawn, closed by WM_CLOSE.
 - **Scripted publish:** `r13-apps\aotx\` adds three things to round 12's Script.cs:
   - resizes run on the window's own thread (`drag`/`dragrel`, 16 ms apart);
   - HultUI's pointer is placed in-process (`ptr`, `sweep`);
   - every SetWindowPos records its UI-thread and all-thread bytes.
 - **Driver:** Driver.cs plus Driver13.cs record each thread's wait state and wait reason. They also take a stack sample (suspend the thread for a moment, then scan RIP and the stack against the exports of the system DLLs), and read the window's monitor, DPI and whether the OS cursor is inside it (GetCursorPos, never the screen).
-- **Walks:** headless AOT walks on the same day, round 12's walk host at f9c44628 (`aot-now12`) against 2ced4e26, same walk source, sides alternated. Round 12's recorded rows can't be the base: they came from an earlier build of the walk host (`aot-now`), and Meridian rows differ by up to −97 % from a rebuild of the same commit.
+- **Walks:** headless AOT walks on the same day, round 12's walk host at ebfbd96d (`aot-now12`) against 9d127a45, same walk source, sides alternated. Round 12's recorded rows can't be the base: they came from an earlier build of the walk host (`aot-now`), and Meridian rows differ by up to −97 % from a rebuild of the same commit.
 
 REVIEW: one small objection.
-- **053a35ef and b6c6eb6f** make Junction's `SummaryFor` allocate more on every call, whether the loader's key hits or not:
-  - 053a35ef adds a captured variable (`shown`);
-  - b6c6eb6f adds a second closure (`onLoaded`) and a dictionary read.
-  - Bisect, History Down UI KB a key: 3f93d54c 28.3 → 053a35ef 28.6 → b6c6eb6f 29.1 → a6bfb1fc 29.1 → 2ced4e26 29.3. The build bucket goes 13.1 → 13.8; the last +0.2 is render in the text commits.
+- **6f1fe2e9 and b34f0250** make Junction's `SummaryFor` allocate more on every call, whether the loader's key hits or not:
+  - 6f1fe2e9 adds a captured variable (`shown`);
+  - b34f0250 adds a second closure (`onLoaded`) and a dictionary read.
+  - Bisect, History Down UI KB a key: a6ed812b 28.3 → 6f1fe2e9 28.6 → b34f0250 29.1 → a80941fd 29.1 → 9d127a45 29.3. The build bucket goes 13.1 → 13.8; the last +0.2 is render in the text commits.
   - Below every bar (History +3.4 %, commit walk +0.4 %), but every Junction build pays it.
 - **Did round 12 help the real apps? Yes.**
   - **Headless walks:** 67 walks, geometric mean of UI KB after/base 1.003; summed −0.2 %. Builds per key are equal everywhere but one walk.
@@ -67,7 +67,7 @@ REAL WINDOW (the 4K primary, 3840×2160 at 150 % (DPI 144), 120 Hz; RTX 4080):
     - a11y on: render 46–50 %, flush 19–20 %, present 4–6 %, other 21–25 %; 829–897 KB a key.
     - a11y off: render 53–63 %, flush 24–31 %, other 1.5–2 %; 554–620 KB.
     - headless: render 96 %, 492–556 KB.
-    - So the bridge is still about 275 KB a key (33 %): the walk round 12 decided to keep (fd514631).
+    - So the bridge is still about 275 KB a key (33 %): the walk round 12 decided to keep (5fabe36b).
   - **History Down:** render 49 %, flush 37–40 %, present 8–10 %; headless render 99 %. 1.10 frames a key with the pointer on the list against 1.00 without: the hover tint following the scroll.
   - **Vesper Down:** render 49–51 %, flush 38–40 %, present 8–10 %; 5.0 KB a key against 3.1 headless.
   - **Aperture library Down:** 1.90 frames a key. A key that brings a new row in draws 5 frames 8 ms apart (posters landing: 34–67 KB UI and 90–338 KB all-thread each). Headless: 0.5 builds a key, 28.6 KB.
@@ -86,14 +86,14 @@ WAITING, RE-RANKED:
   - (a) the idle-Vulkan all-thread wakes row: keep, low. Only as a gated UiTests guard for round 12 step 5 (116 against 212 a second); what's left is driver-owned and specific to this machine.
   - (b) frames per key under a real loop: close. DiffFrameCountTests covers it with a pointer, and the real window shows 1.00 a key.
   - (c) a shell-shaped resize: keep only as expert 7's measure for apps-junction-drag-a11y-bytes.
-- **junction-changes-leads:** not perf. It still reproduces from the code: round 12's a11y commits (5d973076, 67fc0884, a6bfb1fc) touched no selection pattern.
+- **junction-changes-leads:** not perf. It still reproduces from the code: round 12's a11y commits (aa6b1b29, da84f4a9, a80941fd) touched no selection pattern.
 - **junction-review-old-path:** reproduces. Every GitFileDiff is built with OldPath null (JunctionApp.Changes.cs:122, 124; GitRepository.cs:496, 511).
 - **junction-leads (remaining):** reproduces. No test calls `SelectConflict` (JunctionApp.Changes.cs:1477).
 - **aperture-poster-as-hero:** round 12 changed no Aperture file; the code is as before (ApertureApp.Cards.cs:538–539).
 - **aperture-tmdb-size-fallback:** unchanged (RequestModels.cs:413–419).
 - **junction-narrow-gitlab-glyphs:** no GitLab file changed; not exercised.
 - **meridian-pane-choice-not-persisted:** reproduces (MeridianApp.cs:148; flipped at :340, never saved).
-- **meridian-min-width-wraps:** 46fccd88 keeps the Windows floor at 448 px and the breakpoint at 1320, so round 10's wrap at 760×540 stands on Windows. Not re-shot (no captures).
+- **meridian-min-width-wraps:** ee0d144b keeps the Windows floor at 448 px and the breakpoint at 1320, so round 10's wrap at 760×540 stands on Windows. Not re-shot (no captures).
 
 EXAMINED, NOT WORTH IT:
 - **SDL's 1 ms timer resolution at rest (GL apps):**
@@ -121,4 +121,4 @@ FILES: all in `C:\Users\fredr\AppData\Local\Temp\claude\eb4e2037ca05cb48\17c11f5
   - analysis: `mk13.py`, `mkdrift.py`, `cmp10.py`;
   - data: `runs\walks.jsonl`, `effect13.txt`, `drift.txt`, `runs\bisect.jsonl`, `runs\r12-*.frames.csv` (headless scenes).
 - **Trees and hosts:** `tree-r13`, `tree-xb6c6eb6f`, `tree-xa6bfb1fc`, `tree-x3f93d54c`, `tree-x053a35ef`; walk hosts `walk\aot-*`; fixtures `fx\`.
-- **State left:** the fixture server is stopped, build servers are shut down, and the worktree is clean at 2ced4e26.
+- **State left:** the fixture server is stopped, build servers are shut down, and the worktree is clean at 9d127a45.

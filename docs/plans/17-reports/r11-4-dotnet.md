@@ -1,20 +1,20 @@
 SATISFIED: no
 
-The worktree is detached at dee48fbb (SDK 11.0.100) and clean: the probe tests are removed and their copies are in the scratchpad. No timings are reported as results. The AOT sample shares below are 4 kHz leaf samples from an out-of-process sampler, one run per side (about 8–9k busy samples each). They are shares of busy time, not times.
+The worktree is detached at 9d82b6af (SDK 11.0.100) and clean: the probe tests are removed and their copies are in the scratchpad. No timings are reported as results. The AOT sample shares below are 4 kHz leaf samples from an out-of-process sampler, one run per side (about 8–9k busy samples each). They are shares of busy time, not times.
 
 REVIEW:
-- **Upgrade (207fbe25 + c99e23bf), NativeAOT: one codegen regression explains the "runtime's own share" of dotnet11-aot-textarea-long-document.** It became the first candidate below.
+- **Upgrade (cda5e66b + 40b3c332), NativeAOT: one codegen regression explains the "runtime's own share" of dotnet11-aot-textarea-long-document.** It became the first candidate below.
   - On ILCompiler 11.0.0, `Dictionary<,>.AlternateLookup<TAlt>.FindValue` no longer devirtualizes `IAlternateEqualityComparer`. ILCompiler 10.0.15 did.
   - Both of HultUI's alternate lookups now make 2 `RhpInterfaceDispatch` calls per lookup, where ILC 10 inlined the comparer. These are the word shape cache (`WordShapeKeyComparer`, MeasurementCache.cs:50–72) and the width cache (`WidthKeyComparer`).
   - In the map file, `WordShapeKeyComparer.Equals_0` (117 B) and `GetHashCode_0` (73 B) exist only on 11; on 10 they were inlined. FindValue is 396 → 362 B.
   - Probe `altprobe\` reproduces it outside HultUI. All three instantiations dispatch on 11: a `__Canon` value, an `int` value, and a non-ref-struct alternate. None do on 10. So it is generic to ILC 11, not to our types.
-- **The ledger's split wording is off.** The B→C half (SDK 11 + net10 → SDK 11 + net11, +6 % long document, +4 % resize) is where ILCompiler 11 is. The A→B half (SDK 10.0.300 / ILC 10.0.8 → SDK 11 / ILC 10.0.15, both net10) is Roslyn plus an ILC 10 servicing bump. Its one mover is `FontItemizer.Extends`, 1.6 % → 3.9 % of busy samples, the rest flat (sampled from `%TEMP%\hultui-ab\ca31555d-sdk10.0.300` and `ca31555d`).
-- **c99e23bf holds up.** No other `HashCode.Add/Combine` in src takes a nullable non-int struct.
+- **The ledger's split wording is off.** The B→C half (SDK 11 + net10 → SDK 11 + net11, +6 % long document, +4 % resize) is where ILCompiler 11 is. The A→B half (SDK 10.0.300 / ILC 10.0.8 → SDK 11 / ILC 10.0.15, both net10) is Roslyn plus an ILC 10 servicing bump. Its one mover is `FontItemizer.Extends`, 1.6 % → 3.9 % of busy samples, the rest flat (sampled from `%TEMP%\hultui-ab\592064c6-sdk10.0.300` and `592064c6`).
+- **40b3c332 holds up.** No other `HashCode.Add/Combine` in src takes a nullable non-int struct.
 - **JIT app walks show no .NET 11 regression.**
-  - Setup: same source (dee48fbb + round 7's probe), SDK 11, net10.0 against net11.0, `DOTNET_TC_CallCountingDelayMs=0` on both sides so the measured keys run tier-1 code. 11 app specs, 56 walks.
+  - Setup: same source (9d82b6af + round 7's probe), SDK 11, net10.0 against net11.0, `DOTNET_TC_CallCountingDelayMs=0` on both sides so the measured keys run tier-1 code. 11 app specs, 56 walks.
   - 0 walks rose. 4 fell, all Vesper: thumbs 5.4 → 4.7 KB a key, transfer 20.1 → 18.1, detail 4.5 → 4.4, sync 0.4 → 0.3. Geometric mean of KB ratios 0.983.
   - GC counts are equal. Meridian's 89k body typing is 182.1 KB a key on both runtimes.
-- **The round 10 build (b2fdcf52, 3194c830 …):** no objection. The holders that step left are measured below.
+- **The round 10 build (4c50dba0, 1c08cd70 …):** no objection. The holders that step left are measured below.
 
 CANDIDATES:
 - id: dotnet-aot11-alternate-lookup-dispatch

@@ -543,8 +543,8 @@ keyboard. Caret placement, word selection, handles and the edit menu for `TextIn
 them. Built and headless-tested: the input kinds and the keyboard's area (the note's §8), and
 touch text editing (§9). Checked on the emulator (`keyboard-check.ps1`, five checks), and on the
 Galaxy S25 with Samsung's keyboard: 5 of 5, and the user signed in to Aperture and searched with
-it. The sign-in card, wider than the phone at first, now fits it (698a21f3), as does Settings
-(83fd4973), whose token row now names the Android Keystore.
+it. The sign-in card, wider than the phone at first, now fits it (ba848c36), as does Settings
+(c1b0e7ca), whose token row now names the Android Keystore.
 
 **Exit criteria**
 
@@ -609,7 +609,7 @@ Fixed on the way, each found on the phone:
 - After a seek made while paused, playback froze: mpv's AAudio output. AudioTrack comes first now.
 - Every HultUI app on Android took a whole core, idle or not: SDL 3.5.0's Android wait woke
   itself with every poll sentinel it queued (fixed upstream in SDL 8dc8694). Android turns the
-  sentinel off (96e88cb0). On the S25 after it:
+  sentinel off (eaedaa35). On the S25 after it:
   - idle, under 1 % of a core;
   - 1080p with subtitles, 31 % in all;
   - a 4K HEVC film at 36 Mbps over https, 58 % in all, against about 130 % before.
@@ -659,7 +659,7 @@ Fixed on the way, each found on the phone:
 Left:
 - **SDL with 8dc8694**, when a ppy.SDL3-CS carries it; then the Android workaround goes.
 - **TalkBack's explore check** on the emulator: TalkBack now adds the window's name to the first
-  button it reads, "Tap me. Button. Window HultUI spike". It does so with or without 96e88cb0;
+  button it reads, "Tap me. Button. Window HultUI spike". It does so with or without eaedaa35;
   the check, or TalkBack's settings, wants a look.
 - **A tablet layout.** At 600 DIP and over, Aperture keeps its desktop layout. On a Galaxy Tab
   S4 (711 DIP upright, Android 10, 2026-11-27) it read well but for the library's bar, whose one

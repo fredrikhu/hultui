@@ -1,9 +1,9 @@
 SATISFIED: no
 
-Set-up: the worktree was detached at aa3a3696 (SDK 11.0.100). I report bytes, counts and complexity only. One prototype (static selection handlers in `TextElement`) was undone by a reverse edit, so the worktree is clean. Build servers are shut down and nothing is left running.
+Set-up: the worktree was detached at b1365f1d (SDK 11.0.100). I report bytes, counts and complexity only. One prototype (static selection handlers in `TextElement`) was undone by a reverse edit, so the worktree is clean. Build servers are shut down and nothing is left running.
 
-REVIEW: no objection to round 17's commits or to main's. One lead about b1423e6e goes to candidate 1: the collection never runs after a big walk that finishes.
-- **b1423e6e (one aggressive collection at rest).**
+REVIEW: no objection to round 17's commits or to main's. One lead about 4434e4fa goes to candidate 1: the collection never runs after a big walk that finishes.
+- **4434e4fa (one aggressive collection at rest).**
   - **When it fires:** headless JIT on bigrepo, counting `HighlightIdleCollections`:
     - 6 Downs at 400 ms, then rest: 1 collection. Committed 49.5 → 20.9 MB, ws 123.4 → 90.1 MB.
     - 4 Downs, then History while a walk is running: 1 collection (`DropHighlightPrefetch` cancels the walk, the texts are kept, the collection follows).
@@ -12,39 +12,39 @@ REVIEW: no objection to round 17's commits or to main's. One lead about b1423e6e
   - **Pauses:** 8.2–16.9 ms from `GCMemoryInfo` (JIT, information only); round 17 measured 7.6–12 ms in a real window. Only at rest.
   - **Allocations:** every landing while the flag is set schedules one `Task.Delay` with its continuation (a few hundred bytes). Nothing else allocates.
   - **What defeats it:** only `Dispose` and a scheme change stop a pending collection. The gap is a walk that finishes, where nothing is kept, so nothing collects (candidate 1).
-- **a787c194 (`UnsafeAccessor` into TextMateSharp).** Clean on NativeAOT.
-  - Expert 8's publishes of all five apps at aa3a3696 show 0 IL2xxx/IL3xxx warnings.
+- **af76e21c (`UnsafeAccessor` into TextMateSharp).** Clean on NativeAOT.
+  - Expert 8's publishes of all five apps at b1365f1d show 0 IL2xxx/IL3xxx warnings.
   - The accessor binds at compile time. Round 17's AOT real-window bytes (293.7 → 168.5 MB) show the lines are taken on AOT.
   - What is kept: `LinesLeft` 40 B plus 9 B a line, counted. The ~13 B a line of state objects is still not counted (known). The 8 B a line index goes with the call.
   - Finished walks leave the `ConditionalWeakTable`.
-- **3ea96588 (a `Computed<bool>` per view tab).** Seven, made lazily once per `JunctionApp` and kept for the app's life: about 2 KB in all.
+- **6506ce68 (a `Computed<bool>` per view tab).** Seven, made lazily once per `JunctionApp` and kept for the app's life: about 2 KB in all.
   - A recompute unsubscribes and re-subscribes through HashSet operations (0 B).
   - `NotifySubscribers` rents from `ArrayPool` (0 B once warm).
   - No leak.
-- **e790d321 (size-only ranges).**
+- **cb97fd19 (size-only ranges).**
   - `WrapRange` grows 24 → 32 B. A size-only range weighs 300 + 4 B a character, inside the same 4,096-entry / 16 MB bound.
   - `LineSizes` (24 B) is reused. The path checks `KeepsWrapRanges` and `ReuseAcrossWidths` at entry.
-- **Element sizes at aa3a3696 against 0df5e3ea: unchanged.** BoxElement 600, TextElement 672, ButtonElement 640, Window 1,032.
-  - `WebViewElement` 632 → 688 (e66ead9f; one per web view).
-  - `Aperture.Core.MediaItem` 264 → 336 B (ee044d36/93f8a26d: five new fields). That is +0.7 MB for 10,000 items.
+- **Element sizes at b1365f1d against fdf8d50c: unchanged.** BoxElement 600, TextElement 672, ButtonElement 640, Window 1,032.
+  - `WebViewElement` 632 → 688 (3c63f0dc; one per web view).
+  - `Aperture.Core.MediaItem` 264 → 336 B (32821b24/07390651: five new fields). That is +0.7 MB for 10,000 items.
   - `HighlightTexts` 48 → 72 B.
-- **0f9c8477 (Aperture history): bounded, no leak.** Headless over `FakeMediaLibrary`, 160 films, by keyboard:
+- **aa8b0c6c (Aperture history): bounded, no leak.** Headless over `FakeMediaLibrary`, 160 films, by keyboard:
   - A page in history is a `Visit` (40 B), a `Route` (40 B) and its strings; the list is capped at 100 (150 forward navigations leave 100).
   - Heap after a full GC: open/back ×300 between two films 1.32 → 1.35 MB.
   - 150 different films: 1.32 → 1.84 MB, falling back to 1.62 MB (the text caches filling).
   - `_arrivalFocus` is a strong ref that is never cleared. After Back it still holds the last item page (50 elements), but something else holds that page too: clearing the ref frees 0.0 KB. It is one page, bounded.
   - `Pressable` uses one static delegate. The `ShowsFocusVisual` copy costs 0 B.
 - **Main's other commits.**
-  - 78a69ee5: the right-to-left run cache grows lazily (0 B in apps without RTL text) and is bounded at 16 MB / 32,768 entries.
-  - 52acb2f2: `ShaperCalls++` is a plain counter.
-  - 0a7bb324: `OnlyPaints` walks a subtree only at opacity 0, the same order as the render it skips; 0 B.
+  - 78beb90a: the right-to-left run cache grows lazily (0 B in apps without RTL text) and is bounded at 16 MB / 32,768 entries.
+  - fe9e81d5: `ShaperCalls++` is a plain counter.
+  - 893de300: `OnlyPaints` walks a subtree only at opacity 0, the same order as the render it skips; 0 B.
   - Nothing else changes allocations.
 
 CANDIDATES:
 - id: dotnet-junction-collect-after-big-walk
-  what: Run b1423e6e's one aggressive collection at rest after a big diff walk that finished, not only after one whose texts were kept.
+  what: Run 4434e4fa's one aggressive collection at rest after a big diff walk that finished, not only after one whose texts were kept.
   evidence:
-  - Real window, NativeAOT (expert 8's shared JunctionHost at aa3a3696), bigrepo, 2 launches equal within 0.5 MB.
+  - Real window, NativeAOT (expert 8's shared JunctionHost at b1365f1d), bigrepo, 2 launches equal within 0.5 MB.
   - After the Commit open's walk finished, rested 5–10 s: no collection (gc 11/2/1). Committed 33.5 MB, ws 134.5–134.8 MB, private 145 MB.
   - After 3 first visits at 4 s, each walk finished, rested 5 s: committed 41.0, ws 144.7, private 154.4–155.1.
   - Then one cancelled walk made the existing collection fire (gen 2 +1): committed 13.6, ws 119.3–119.8, private 128.3–129.7. A forced compacting full GC adds nothing (119.5–120.1).
@@ -80,8 +80,8 @@ WAITING, RE-RANKED:
 - **fedora-local-dotnet:** keep waiting. On 2026-11-22 `updates` still has 11.0.100~rc.3 and `updates-testing` has the final 11.0.100-1.fc44. The installed rpm is still dotnet-sdk-10.0-10.0.112, and both links still point to /usr/local/share/dotnet (11.0.100). WSL was terminated after the check.
 
 EXAMINED, NOT WORTH IT:
-- **Aperture history retention** (0f9c8477): bounded as in REVIEW. The `_arrivalFocus` ref frees 0.0 KB when cleared.
-- **Aperture private-byte growth in my art-mode probe:** an artefact of my fixture, which answers every picture with a 600×400 PNG, under PosterCache's 400-picture cap. Heroes are bounded at 4 (`HeroesKept`), and real poster sizes have been set by display scale since round 1's ebefa29.
+- **Aperture history retention** (aa8b0c6c): bounded as in REVIEW. The `_arrivalFocus` ref frees 0.0 KB when cleared.
+- **Aperture private-byte growth in my art-mode probe:** an artefact of my fixture, which answers every picture with a 600×400 PNG, under PosterCache's 400-picture cap. Heroes are bounded at 4 (`HeroesKept`), and real poster sizes have been set by display scale since round 1's e808b23.
 - **Aperture per-key bytes:** a Home-row Right is 10.6 KB and a grid Right 0.4–31.9 KB. The 31.9 KB comes from the cursor crossing into rows not yet made (0.2 builds, 1.3 rows a key). Nothing allocates per frame.
 - **Aperture Back to the grid** (a lead for experts 6/8, not my fix): 323 KB (1 build, 6 grid rows made again, 69.6 KB of it in input handling). Opening an item page is 135–189 KB. The grid's rows are not kept across an item page.
 - **`MediaItem` +72 B:** 0.7 MB per 10,000 items.
@@ -90,7 +90,7 @@ NEEDS THE USER: none.
 
 FILES (in C:\Users\fredr\AppData\Local\Temp\claude\eb4e2037ca05cb48\00f54f03-b511-4949-9273-30fe719e1bbb\scratchpad\r18-dotnet\):
 - `results.txt`: every number above, with how each was measured.
-- `sizes\`: round 16's probe re-pointed; `sizes-aa3a3696.tsv` against `sizes-0df5e3ea.tsv`. Run `diff.py` with `.` as its third argument (the third argument is a filter).
+- `sizes\`: round 16's probe re-pointed; `sizes-b1365f1d.tsv` against `sizes-fdf8d50c.tsv`. Run `diff.py` with `.` as its third argument (the third argument is a filter).
 - `aperture\` (ApProbe: `src\Program.cs`, `proj\ApProbe.csproj`, assembly named Aperture.Tests for the internals): `run-noart2.txt`, `run-noart-a11y0.txt`, `run-osc300.txt`, `run-new150.txt`, `run-art-osc100.txt`.
 - `labels\` (`src\Program.cs`, `proj\Labels.csproj`): the micro, Junction file-walk and Vesper reader scenes. The prototype's numbers are in `results.txt`; the edit is undone.
 - `jgc\` (`src\Program.cs`, `proj\JGc.csproj`, `big1.txt`, `history1.txt`): when the idle collection fires.

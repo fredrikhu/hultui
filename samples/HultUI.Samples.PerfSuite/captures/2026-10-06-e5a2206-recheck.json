@@ -1,7 +1,7 @@
 {
-  "label": "quiet recheck: before the 2026-10-04/05 feature batch; suite as of 4d347d2 minus the 11 scenarios whose APIs postdate it; median of 3 runs interleaved across 42ef8de, c225eaa and 4d347d2, each started on an idle machine (under 8 % CPU, no test host, no game)",
+  "label": "quiet recheck: before the 2026-10-04/05 feature batch; suite as of c1e736f minus the 11 scenarios whose APIs postdate it; median of 3 runs interleaved across a5dc0c1, b851360 and c1e736f, each started on an idle machine (under 8 % CPU, no test host, no game)",
   "date": "2026-10-06 00:58 +02:00",
-  "commit": "42ef8de",
+  "commit": "a5dc0c1",
   "machine": "SPELDATOR",
   "cpu": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
   "cores": 16,

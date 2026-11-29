@@ -1,7 +1,7 @@
 {
-  "label": "after a11y role change told (e91961d), NativeAOT",
+  "label": "after a11y role change told (7cfd00e), NativeAOT",
   "date": "2026-10-12 18:29 +02:00 / 2026-10-12 18:31 +02:00",
-  "commit": "e91961d",
+  "commit": "7cfd00e",
   "machine": "SPELDATOR",
   "cpu": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
   "cores": 28,

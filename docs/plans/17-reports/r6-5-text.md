@@ -1,6 +1,6 @@
 # Round 6 survey: 5. Text pipeline
 
-I measured at ef4288ad, the plan 17 tip, which contains round 5's build 643eb07b..f31194ab. Everything ran headless and I report only bytes, counts and complexity. I ran the perf suite's own scenarios through a probe: 8 warm-up steps, then 16–32 measured steps, with allocations sampled by type through GCAllocationTick. Temporary counters recorded lines made against lines drawn, the run and string bytes of each line, substrings and closures. I measured three prototypes, and a 48,000-layout bit dump compares two builds by hash. I also used a headless Meridian driver with allocations by type, adding a walk with an 89k-character body. All of it is in `C:\Users\fredr\AppData\Local\Temp\claude\C--Users-fredr-source-repos-fredrikhu-hului-revamped--claude-worktrees-distracted-mendel-5071ba\855f4ddd-feda-4f0a-a595-a83e07af08f8\scratchpad\r6-text\`:
+I measured at 2430d566, the plan 17 tip, which contains round 5's build e606e224..80d7c145. Everything ran headless and I report only bytes, counts and complexity. I ran the perf suite's own scenarios through a probe: 8 warm-up steps, then 16–32 measured steps, with allocations sampled by type through GCAllocationTick. Temporary counters recorded lines made against lines drawn, the run and string bytes of each line, substrings and closures. I measured three prototypes, and a 48,000-layout bit dump compares two builds by hash. I also used a headless Meridian driver with allocations by type, adding a walk with an 89k-character body. All of it is in `C:\Users\fredr\AppData\Local\Temp\claude\C--Users-fredr-source-repos-fredrikhu-hului-revamped--claude-worktrees-distracted-mendel-5071ba\855f4ddd-feda-4f0a-a595-a83e07af08f8\scratchpad\r6-text\`:
 - `probe\` (modes `types` and `dump`) and `types.sh`;
 - `mdrv\`, the Meridian walks;
 - `counters2.patch` with `R6Counters.cs`;
@@ -15,14 +15,14 @@ SATISFIED: no
 
 REVIEW: none.
 
-- **91d48601, scroll rows paying first draws: the figure still holds, and it does not matter in an app.**
-  - The suite at ef4288ad reads: selectable viewer wheel 11 KB/op, richtext/wheel 9, scroll/jump 10. The ledger has 10.5, 8.3 and 9.8.
+- **b673684e, scroll rows paying first draws: the figure still holds, and it does not matter in an app.**
+  - The suite at 2430d566 reads: selectable viewer wheel 11 KB/op, richtext/wheel 9, scroll/jump 10. The ledger has 10.5, 8.3 and 9.8.
   - In the probe a viewer wheel step makes 0 new lines and draws 15 lines that were laid out earlier. GlyphPosition[] is about 15 % of the step; the rest is realizing the list's rows.
   - The cost moved from open to the first draw; it was not added. A steady redraw costs 0.2 KB (viewer hover), and scrolling back over drawn lines composes nothing.
-- **91d48601's thread rule holds.** Every `ShapedRun.Glyphs` reader is in Skia, TextLine, the paragraph or the pipeline. `TextMeasure` returns sizes only, and the pipeline is single-threaded by contract.
-- **cc6f8467 and a1ff84a1:** no caller holds a kept list across another itemize. No objection.
-- **6895ac2d:** the reader row is 309.7 KB/key. The document copy is about 243 KB of that, and the UIA row with no reader reads 260.4.
-- **9c0419ce:** a correctness fix for the clock; it changes no allocation.
+- **b673684e's thread rule holds.** Every `ShapedRun.Glyphs` reader is in Skia, TextLine, the paragraph or the pipeline. `TextMeasure` returns sizes only, and the pipeline is single-threaded by contract.
+- **d307fa3a and 0fefb5dd:** no caller holds a kept list across another itemize. No objection.
+- **cd829ff8:** the reader row is 309.7 KB/key. The document copy is about 243 KB of that, and the UIA row with no reader reads 260.4.
+- **20738bfe:** a correctness fix for the clock; it changes no allocation.
 - **No text row rose against round 5's landed figures.** Probe readings: text/wrap 391.8, richtext/open 4,612, richtext/resize 979 KB/step.
 
 ## Candidates
@@ -61,7 +61,7 @@ REVIEW: none.
   - **cost:** small. No API or pixel change.
 
 - **id: text-lazy-line-runs** (5; Waiting, re-ranked with numbers)
-  - **what:** a line the pipeline breaks keeps its width, metrics and range, and makes its run strings and run objects the first time `TextLine.Runs` is read. This follows 91d48601's pattern.
+  - **what:** a line the pipeline breaks keeps its width, metrics and range, and makes its run strings and run objects the first time `TextLine.Runs` is read. This follows b673684e's pattern.
   - **evidence:** lines made against lines drawn per step, and the run and string bytes of the lines never drawn, all at base:
 
     | Row | Lines made | Lines drawn | Bytes of undrawn lines | Share of the row |
@@ -131,10 +131,10 @@ REVIEW: none.
 - **textarea-chunked-document** (close, or keep parked): measured, it does not pay.
   - In the only large-document edit, Meridian's 89k body, the TextArea's copy is 9 % of the key.
   - The TextArea suite row is exactly one copy per key: 206 KB at about 110k characters.
-  - Since the large-object threshold landed (828a7d69), documents up to 256k characters stay in gen 0, and no app edits larger ones.
+  - Since the large-object threshold landed (73117ba0), documents up to 256k characters stay in gen 0, and no app edits larger ones.
 - **text-open-measures-every-line:** no new evidence; the user said not now.
-- **apps-tokenize-on-ui-thread:** code unchanged (9c0419ce is clock correctness). It costs latency only and stays low.
-- **richtext-short-viewport-jitter:** not perf. The scroll code is unchanged; only 415ecefa's ApplyTheme touched the editor. It stays.
+- **apps-tokenize-on-ui-thread:** code unchanged (20738bfe is clock correctness). It costs latency only and stays low.
+- **richtext-short-viewport-jitter:** not perf. The scroll code is unchanged; only 643a1616's ApplyTheme touched the editor. It stays.
 - **The rich document's block array copied per keystroke:** RichBlock[] is 86 % of richtext/type in 5,000 blocks, which is 51.6 KB. `Blocks` is a public `ImmutableArray`, so this is a 40 KB memcpy by API.
 - **GlyphPosition[] on the BiDi rows (25–34 %):** each new cut shapes its RTL pieces with HarfBuzz. A word cache for RTL was declined in round 1.
 - **Itemize substrings for emoji labels (8,000 per step):** the public `ShapedRun.Text` is a string. They would go only with lazy runs.

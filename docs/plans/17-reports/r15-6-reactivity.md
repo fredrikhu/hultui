@@ -1,24 +1,24 @@
 SATISFIED: no
 
-Setup: worktree detached at 5a212f3e, SDK 11.0.100, git 2.53. I applied r14b6's `probe.patch` plus my own counters and env-gated prototypes, all saved in `final15.patch`. At the end I ran `git apply -R`: the worktree is clean at 5a212f3e, the build server is shut down, no probe process is left and the fixture clones are deleted. I report counts and bytes only.
+Setup: worktree detached at ce88584f, SDK 11.0.100, git 2.53. I applied r14b6's `probe.patch` plus my own counters and env-gated prototypes, all saved in `final15.patch`. At the end I ran `git apply -R`: the worktree is clean at ce88584f, the build server is shut down, no probe process is left and the fixture clones are deleted. I report counts and bytes only.
 
 REVIEW:
-- **6a4c778d (a save over Changes builds once).** It holds only for a save that keeps the diff's lines. The colours that `ReloadChangesView` asks for early (JunctionApp.cs:894–902) cover the old diff's lines. When a save adds a line inside a hunk, the new rows are not covered (Highlight.cs:185–188), so the file is tokenized a second time and builds a second time. Fixture: CheckboxElement.cs on a jrepo clone with LF endings (a 7-line hunk), alternated ×2.
+- **0fdd59a6 (a save over Changes builds once).** It holds only for a save that keeps the diff's lines. The colours that `ReloadChangesView` asks for early (JunctionApp.cs:894–902) cover the old diff's lines. When a save adds a line inside a hunk, the new rows are not covered (Highlight.cs:185–188), so the file is tokenized a second time and builds a second time. Fixture: CheckboxElement.cs on a jrepo clone with LF endings (a 7-line hunk), alternated ×2.
   - Headless: an in-place save is 1 frame, 1 build, 1 tokenize, 167–168 KB. A save that adds a line is 2 frames 15–16 ms apart, 2 builds, 2 tokenizes, 323–384 KB UI and 2.37–2.43 MB all-thread. → candidate 1.
-- **Watcher (21cf206c, a4bad904, 3a859d8e, 05f19d27, e0263b8f): no objection.**
+- **Watcher (6b70bcda, 8ba5a95f, eb4e059a, fb330d48, f6d1c32e): no objection.**
   - The 53-operation probe matches round 14 step 3's after-run. Files: 29/29 ref moves heard as refs, 4 stale (linked worktrees), 0 regressions, 5 extra refs reloads. Reftable: 29/29, 5 stale, 0 regressions, 6 extra.
   - Staging is heard: `git add`, `restore --staged` and a staged submodule bump are fixed against round 13.
   - An outside switch, pull, stash push or stash pop gives one callback each, with no extra reload.
-  - Ignored folders at scale: headless Junction (Changes) on a clone of HultUI at 5a212f3e while dotnet builds in it.
+  - Ignored folders at scale: headless Junction (Changes) on a clone of HultUI at ce88584f while dotnet builds in it.
     - Junction.csproj, cold (about 15 projects): 1,985 events, 1,347 dropped, 4 `check-ignore` runs (131 folders), 1 callback.
     - Touch a Core file, then build: 1 callback, the touch itself. The build adds none.
     - All of HultUI.slnx, cold (103 projects): 29,383 events, 20,429 dropped, 40 `check-ignore` runs (1,145 folders). 971 events were told because one window hit the 256-folder limit (GitWatcher.cs:90), which gave 1 callback (12 git runs).
     - The solution again with no change: 0 callbacks. Touch, then the solution: 1.
-- **c7dd2365 / 8b994a41 (per-file patch loads): no objection.** Superseded reads keep running, since AsyncLoader never cancels a producer. Held key at 33 ms over c655b411 (333 rows):
+- **d9a59972 / c4c7a3ed (per-file patch loads): no objection.** Superseded reads keep running, since AsyncLoader never cancels a producer. Held key at 33 ms over a47c1ffe (333 rows):
   - Headless JIT: 21 git runs for 20 keys, 16–18 of them dropped.
   - Real window AOT: 0–2 of 17–18 dropped. Not worth a change (Examined).
   - Ctrl+D's kept-file read is confirmed (see Waiting).
-- **ae8429d3 / 1b019826 / 6ea0db3b (Vesper): no objection.**
+- **c8b16601 / 4c6b3658 / 02bc12a5 (Vesper): no objection.**
   - A listing that throws is rare: access errors return a Denied listing (FileSystem.cs:178–182).
   - The two timers per navigation (the 50 ms move, the 370 ms nudge) post to the UI thread but build and draw nothing once the rows have landed.
 
@@ -28,7 +28,7 @@ CANDIDATES:
   evidence:
   - A frame log at key 5 of a 400 ms walk: the key's build and frame at 3 ms, then `ScrollCommitCursorIntoView` → `ScrollRangeIntoView` → `MoveOffsetY` marks paint and draws frame 2 at 17 ms.
   - Prototype (`R15_SCROLLNOW`): the same call also in OnAfterBuild, with the after-frame call kept as the check (a no-op when the first was right).
-  - Headless c655b411, frames per key: 400 ms 2.90 → 1.90, 100 ms 3.00 → 2.00, 33 ms 1.85–2.05 → 1.15. Builds and UI KB unchanged.
+  - Headless a47c1ffe, frames per key: 400 ms 2.90 → 1.90, 100 ms 3.00 → 2.00, 33 ms 1.85–2.05 → 1.15. Builds and UI KB unchanged.
   - Headless Changes with 61 changed files: 2.40 → 1.60 frames per key at the edge, ×2 identical.
   real app: Junction, walking a big commit's files or a long Changes list with the arrow keys. This happens on every key once the caret reaches the bottom of the list (after about 30 rows), many times a minute while reviewing.
   - Real window, 10 keys 400 ms apart: 43 → 30 frames (4.3 → 3.0 a key); the frame 6 ms after each key is gone.
@@ -60,17 +60,17 @@ REAL WINDOW:
 
 WAITING, RE-RANKED:
 - junction-files-head-key: not reachable; move to Examined. The Files view browses `_selectedCommitHash ?? "HEAD"` (Files.cs:92), and History selects a hash as soon as the log lands (History.cs:428–436).
-  - Walk: at mount the reference is HEAD; once the log lands it is f0f86d0c. After an outside commit both the reference and the body are unchanged, which is correct for that commit.
+  - Walk: at mount the reference is HEAD; once the log lands it is 3cc60249. After an outside commit both the reference and the body are unchanged, which is correct for that commit.
   - HEAD is read only before the log lands.
 - junction-summary-overtaken-at-start: unchanged when the writer is outside an ignored folder, so keep it, low.
   - A log at the repository root appended every 400 ms: the first summary lands at 798 and 1,641 ms (2 and 5 loads dropped), and at 1,257 ms on 2 cores. remote, for-each-ref and rev-parse ran 3–5 times instead of once.
   - The same log under TestResults/ (ignored): 0 callbacks, 0 loads dropped, the summary at 970 ms. Round 14 removed the build case.
-- junction-ctrl-d-kept-patch: confirmed; correctness, small. After End onto an unread file of c655b411, `CurrentDiffTarget` returns ACCESSIBILITY-PLAN.md while the open file is KeptRowTests.cs.
+- junction-ctrl-d-kept-patch: confirmed; correctness, small. After End onto an unread file of a47c1ffe, `CurrentDiffTarget` returns ACCESSIBILITY-PLAN.md while the open file is KeptRowTests.cs.
   - Ctrl+D's binary refusal (Diff.cs:1581) reads the kept file; the launch opens `_selectedFilePath`.
   - Fix: check `CommitDiffFor(detail, _selectedFilePath)` instead.
 - vesper-local-waiting-text: unchanged (CommanderApp.Pane.cs:1187); your call.
 - junction-changes-leads: unchanged.
-- junction-chromeparttests-load: no recurrence. 6a4c778d's two new cases pump deterministic loads. Keep watching.
+- junction-chromeparttests-load: no recurrence. 0fdd59a6's two new cases pump deterministic loads. Keep watching.
 - junction-review-old-path: still reproduces by reading (GitDiffLine.cs:31/44; Review.cs:1182 `d.OldPath ?? c.File`).
 - junction-leads (remaining): there is still no test of `SelectConflict` (Changes.cs:1480).
 

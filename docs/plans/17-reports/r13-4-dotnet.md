@@ -1,32 +1,32 @@
 SATISFIED: yes. Nothing in .NET-runtime code clears a bar. At rest every app allocates 0 B and runs 0 GCs. All of the Vulkan apps' ~112–125 wakes a second at rest come from the NVIDIA Vulkan device's own threads (lead answered below).
 
-Worktree: detached at 2ced4e26, SDK 11.0.100, clean. Build servers are shut down and no watcher or host is running. No timings are reported; everything below is a count or a byte figure.
+Worktree: detached at 9d127a45, SDK 11.0.100, clean. Build servers are shut down and no watcher or host is running. No timings are reported; everything below is a count or a byte figure.
 
 REVIEW: none. Code read on every round 12 source commit, with real-window AOT numbers below.
-- **ce6f4962 (fallback table).** 4,096 × 32 B = 131,096 B. It is made once per `SkiaTextServices` (one per platform) at the first fallback question.
+- **2846433e (fallback table).** 4,096 × 32 B = 131,096 B. It is made once per `SkiaTextServices` (one per platform) at the first fallback question.
   - It stays in gen 0 under AppRuntime.props' 524,288 B LOH threshold.
   - Slots hold no objects. `CultureInfo.CurrentUICulture` is a static read. 0 B per hit.
-- **7a753337 (word cache).** The entry has 4 refs + 6 × 4 B = 56 B. The final 8,192-entry array is 458,776 B, 65 KB under the LOH threshold.
+- **d84cc784 (word cache).** The entry has 4 refs + 6 × 4 B = 56 B. The final 8,192-entry array is 458,776 B, 65 KB under the LOH threshold.
   - Guard for later: one more 8-byte field (64 B entries) makes it 524,312 B, which puts it on the LOH.
   - `RunCuts` is made only for words a prefix table shapes (8+ characters) and is counted in the entry's weight.
-- **5d973076 (UIA wrappers, TreeDiff sets).**
+- **aa6b1b29 (UIA wrappers, TreeDiff sets).**
   - The per-thread sets are kept only up to 4,096 ids, and only the UI thread runs diffs in the apps. Bounded.
   - The `t_seen ?? []` and empty-list returns are as before.
-- **2d18a361 (HDR switch).**
+- **f228357a (HDR switch).**
   - `HdrPictureFollower` allocates 0 B a frame.
   - mpv's event thread reads 1–2 string properties per reconfigure. The `StartupTrace.Mark` strings are built only on a switch.
   - Nothing is added to the frame path.
-- **b6c6eb6f (watcher).** Adds one closure per debounced callback.
+- **b34f0250 (watcher).** Adds one closure per debounced callback.
   - Real window: Junction at rest started 0 git runs in 20 s (job count 57 → 57). The `git status` index rewrite does not echo back.
-- **3912f391 (`TabDirty`).** One `Signal<int>` increment, 0 B.
-- **c0ce9387, a6bfb1fc.** Counters and an owned deadline (`Application.Earliest`). No new wake at rest.
-- **67fc0884 (appended items told).** `Array.Resize(ref _labels, items.Count)` on each append past the told length is exact-size: 24 B × items.
+- **6dc5be30 (`TabDirty`).** One `Signal<int>` increment, 0 B.
+- **8ac198f1, a80941fd.** Counters and an owned deadline (`Application.Earliest`). No new wake at rest.
+- **da84f4a9 (appended items told).** `Array.Resize(ref _labels, items.Count)` on each append past the told length is exact-size: 24 B × items.
   - `GetItemLabel` already resized the same way on every count change, and the patch's label loop is already O(n).
   - So the complexity class is unchanged: about 4.8 KB per append at 200 items.
 
 CANDIDATES: none.
 
-REAL WINDOW (NativeAOT probe hosts built from 2ced4e26 = round 12's start-x host plus snapshots at script marks; default frame, default placement on the primary display — the 4K at 150 %, 120 Hz; the monitor was not read back per launch):
+REAL WINDOW (NativeAOT probe hosts built from 9d127a45 = round 12's start-x host plus snapshots at script marks; default frame, default placement on the primary display — the 4K at 150 %, 120 Hz; the monitor was not read back per launch):
 - **Runs and guards.**
   - 12 launches in 2 holds: h1 207.3 s after a 165.6 s wait; h2 207.6 s after a 266.7 s wait.
   - A third hold was cancelled while still waiting: it never took the lock or opened a window, and a windowless probe answered its question.
@@ -90,7 +90,7 @@ EXAMINED, NOT WORTH IT:
   - Reopen only with a measurement from such a machine.
 - **Aperture/Reel on GL until a video plays:** rest wakes ~112 → ~10/s, but it means a runtime renderer switch. That is large and goes against the decision that Vulkan is opt-in for video.
 - **Junction's commit-detail load reading the whole patch (6.1 M characters on two fixture commits):** an app workload (expert 8). It runs after the selection rests, off the UI thread. Noted only.
-- **67fc0884's exact-size labels resize:** see REVIEW; same complexity as before.
+- **da84f4a9's exact-size labels resize:** see REVIEW; same complexity as before.
 
 NEEDS THE USER: none.
 

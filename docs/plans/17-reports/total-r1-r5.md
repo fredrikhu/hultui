@@ -1,8 +1,8 @@
 # Plan 17, all five rounds: the total improvement
 
 What five rounds of the performance team changed, measured side by side on one machine on 2026-10-26/27, right after a
-reboot: **baseline 520002e9** (main on 2026-10-07, just before the plan 17 brief) against **after** (round 5 released;
-the code of main f31194ab). Every timed run was behind `scripts/perf/idle-gate.ps1`, pinned to the P-cores, with base and
+reboot: **baseline d7b346c5** (main on 2026-10-07, just before the plan 17 brief) against **after** (round 5 released;
+the code of main 80d7c145). Every timed run was behind `scripts/perf/idle-gate.ps1`, pinned to the P-cores, with base and
 after alternated, on JIT and on NativeAOT. Part A is the perf suite, part B the five desktop apps. The round-by-round
 record, with each change's own numbers, is the Landed table in
 [the ledger](../17-performance-team-ledger.md).
@@ -27,12 +27,12 @@ record, with each change's own numbers, is the Landed table in
   (`apps-junction-highlight-prefetch`, Waiting). One small open question: Meridian History's headless AOT p90 rose
   2.69 → 3.47 ms (median flat, min −11 %, JIT and the real window both improved); not traced.
 
-Captures: `samples/HultUI.Samples.PerfSuite/captures/*-total-*.json` (3c2afc67). Probe code and raw data for part B are
+Captures: `samples/HultUI.Samples.PerfSuite/captures/*-total-*.json` (01135543). Probe code and raw data for part B are
 in the session scratchpad (`total/partB/`), not kept.
 
 ## Part A: the perf suite
 
-**Baseline** 520002e9 (main on 2026-10-07, just before the plan 17 brief) against **after** 5b8ac7d8 (round 5 released; its code is main f31194ab). Measured 2026-10-26/27 on the i7-14700K after a reboot: 3 full runs per side, alternated base/after, each behind the idle gate, pinned to the P-cores, on JIT and on a NativeAOT publish. 83 rows exist in both suites and are compared; 68 rows were added during plan 17 and have no baseline.
+**Baseline** d7b346c5 (main on 2026-10-07, just before the plan 17 brief) against **after** 48c65dc1 (round 5 released; its code is main 80d7c145). Measured 2026-10-26/27 on the i7-14700K after a reboot: 3 full runs per side, alternated base/after, each behind the idle gate, pinned to the P-cores, on JIT and on a NativeAOT publish. 83 rows exist in both suites and are compared; 68 rows were added during plan 17 and have no baseline.
 
 **In one line:** over the 83 shared rows, nothing got slower; 39 rows are ≥5 % faster on JIT and 62 on NativeAOT; the rows' summed time fell 25.5 % (JIT) and 28.7 % (AOT), and the allocation summed over them fell 63–64 %.
 
@@ -68,20 +68,20 @@ What the areas say:
 
 | Row | JIT min | AOT min | Alloc (JIT) | What explains it (round, commit) |
 |---|---|---|---|---|
-| grid/edit auto-column cell | 2.058 → 0.744 ms (−64 %) | 4.033 → 0.871 (−78 %) | 16.4 → 0.8 KB | R2 afbd13c, cc657e4: grid cells bucketed in one pass, track origins by prefix sums (was 1.6 M loop steps a step) |
+| grid/edit auto-column cell | 2.058 → 0.744 ms (−64 %) | 4.033 → 0.871 (−78 %) | 16.4 → 0.8 KB | R2 13f0635, a0462dd: grid cells bucketed in one pass, track origins by prefix sums (was 1.6 M loop steps a step) |
 | grid/resize 300x6, grid/create 300x6 | −52 %, −46 % | −71 %, −63 % | 16.7 → 2.3; 3,116 → 2,061 | same |
-| text/spans recolor (paint only), text/spans bold (metric) | −66 %, −32 % | −67 %, −45 % | 161 → 71; 1,043 → 232 | R3 8ddc3eb, ea6c48e: each colour stretch draws a kept sub-blob of only its own glyphs (glyphs per frame −73…−91 %) |
-| a11y/type in rich text, bridge on | 1.605 → 0.759 (−53 %) | 1.813 → 0.782 (−57 %) | 2,136 → 52 KB | R2 240d468, de851f6: the editor's accessible text is made when a reader asks, not per keystroke; ff94faa: no whole-document Value change for nodes that offer text |
-| text ellipsis rows (multi-font, styled bidi, plain, styled, bidi) | −48, −46, −43, −41, −29 % | −48, −46, −42, −42, −29 % | 7,000–12,400 → 600–2,200 KB | R1 6891682: a one-line label starts from min(untruncated width, room) out of a pinned measure entry; R2 e21e376: HarfBuzz driven directly; allocation also R1 0178784, R5 91d48601 + cc6f8467 |
-| richtext/open 5,000 blocks | 15.08 → 9.14 (−39 %) | 17.73 → 10.98 (−38 %) | 18,230 → 4,626 KB | R1 0178784 (word cache diet, −26 % then), R5 91d48601 (glyph arrays made on first draw, −11 %), plus R3 7d6cc85, R4 eb5a6ecd, R5 a1ff84a1 on bytes |
-| component/edit one of 1,000 (keyed, unkeyed), reverse | −28, −30, −26 % | −24, −25, −24 % | 6,250 → 5,280 KB | R2 cc842ac (no hash set for a childless parent, −9…−17 %), R3 218f831 (style marks stop at an already marked subtree, keyed −15 %), R1 frame floor 7b095f0 |
-| text/create 2,000 unique labels | 4.262 → 3.026 (−29 %) | −28 % | 7,640 → 3,099 KB | R2 e21e376 text-shaper-direct (−23 % then), R5 91d48601 |
-| input/type in 2,000-line TextArea, undo-redo | −25 %, −25 % | −29 %, −27 % | 471 → 205; 484 → 205 | R2 fc00b75 + a9cc75f + 46a1219 + 9b801d1 (a hard line's width measured without layout, −22 %/−28 % then), R3 dc6c047 (incremental wrap) |
-| text/open a long document in a TextArea | 3.484 → 2.631 (−24 %) | −20 % | 7,104 → 369 KB (−95 %) | R1 0178784 (−10 % then) and the shaping changes, not traced further; bytes R3 7d6cc85 and R4 d7c0c046 (prefix tables in kept lists) |
-| layout/resize 2,000-row list, layout/deep nesting leaf edit (AOT) | −0.2 %, −1.5 % | −15 %, −18 % | AOT 691 → 2.3; 122 → 0.7 | R1 9669d6b: element trace names looked up only while recording (`Type.Name` allocates per call on AOT) |
-| overlay/command palette filter 2,000 | −14 % | −13 % | 663 → 364 KB | R2 2317632, d1f118d: joined text kept while the palette is open, one array sort |
-| theme switches, controls/expander, overlay/dropdown | −4…−7 % | −8…−13 % | light/dark 27.7 → 0.0 | R3 2af43b9 (controls mark layout in ApplyTheme only on a measured change), R2 7856452 (leaves ignore the offered height), R4 0ea667cf (menu rows outside the window not drawn) |
-| Every steady frame (paint, hover, tweens, spinners) | flat | −1…−7 % | to 0.0 KB | R1 a2f6051 (zero-allocation text draw), R1 7b095f0 group (frame floor), R2 1d61775 (blur and gradient objects kept) |
+| text/spans recolor (paint only), text/spans bold (metric) | −66 %, −32 % | −67 %, −45 % | 161 → 71; 1,043 → 232 | R3 48f6010, 03d0832: each colour stretch draws a kept sub-blob of only its own glyphs (glyphs per frame −73…−91 %) |
+| a11y/type in rich text, bridge on | 1.605 → 0.759 (−53 %) | 1.813 → 0.782 (−57 %) | 2,136 → 52 KB | R2 01fba5d, 9b32524: the editor's accessible text is made when a reader asks, not per keystroke; 94cbf6b: no whole-document Value change for nodes that offer text |
+| text ellipsis rows (multi-font, styled bidi, plain, styled, bidi) | −48, −46, −43, −41, −29 % | −48, −46, −42, −42, −29 % | 7,000–12,400 → 600–2,200 KB | R1 6891682: a one-line label starts from min(untruncated width, room) out of a pinned measure entry; R2 35f2097: HarfBuzz driven directly; allocation also R1 0178784, R5 b673684e + d307fa3a |
+| richtext/open 5,000 blocks | 15.08 → 9.14 (−39 %) | 17.73 → 10.98 (−38 %) | 18,230 → 4,626 KB | R1 0178784 (word cache diet, −26 % then), R5 b673684e (glyph arrays made on first draw, −11 %), plus R3 1d87428, R4 724bb08e, R5 0fefb5dd on bytes |
+| component/edit one of 1,000 (keyed, unkeyed), reverse | −28, −30, −26 % | −24, −25, −24 % | 6,250 → 5,280 KB | R2 790345c (no hash set for a childless parent, −9…−17 %), R3 1982d18 (style marks stop at an already marked subtree, keyed −15 %), R1 frame floor 627e6a6 |
+| text/create 2,000 unique labels | 4.262 → 3.026 (−29 %) | −28 % | 7,640 → 3,099 KB | R2 35f2097 text-shaper-direct (−23 % then), R5 b673684e |
+| input/type in 2,000-line TextArea, undo-redo | −25 %, −25 % | −29 %, −27 % | 471 → 205; 484 → 205 | R2 fa77d7e + aa923f4 + 489c1d8 + b7faf63 (a hard line's width measured without layout, −22 %/−28 % then), R3 c306de2 (incremental wrap) |
+| text/open a long document in a TextArea | 3.484 → 2.631 (−24 %) | −20 % | 7,104 → 369 KB (−95 %) | R1 0178784 (−10 % then) and the shaping changes, not traced further; bytes R3 1d87428 and R4 a81fbfc4 (prefix tables in kept lists) |
+| layout/resize 2,000-row list, layout/deep nesting leaf edit (AOT) | −0.2 %, −1.5 % | −15 %, −18 % | AOT 691 → 2.3; 122 → 0.7 | R1 48927cf: element trace names looked up only while recording (`Type.Name` allocates per call on AOT) |
+| overlay/command palette filter 2,000 | −14 % | −13 % | 663 → 364 KB | R2 d8c8955, b46c3a2: joined text kept while the palette is open, one array sort |
+| theme switches, controls/expander, overlay/dropdown | −4…−7 % | −8…−13 % | light/dark 27.7 → 0.0 | R3 473126e (controls mark layout in ApplyTheme only on a measured change), R2 ac51910 (leaves ignore the offered height), R4 5a5e278e (menu rows outside the window not drawn) |
+| Every steady frame (paint, hover, tweens, spinners) | flat | −1…−7 % | to 0.0 KB | R1 414e192 (zero-allocation text draw), R1 627e6a6 group (frame floor), R2 02632c1 (blur and gradient objects kept) |
 
 Rows not traced to one commit: `layout/cards create 300` (−14 % JIT, −19 % AOT, 7,688 → 2,845 KB) and `layout/shrink 300 overfull rows` (1,343 → 332 KB) gained from several text and reconcile changes together.
 
@@ -192,7 +192,7 @@ All 83 rows that exist in both suites, by area. Min in ms (lowest of 3 runs), al
 
 ### Rows without a baseline
 
-The after suite has 151 rows; 68 of them were added during plan 17 and do not exist at 520002e9. All rows of the baseline exist in the after suite under the same name, and no row was renamed. Most new rows are app-shaped workloads (selection walks, typing beside a diff, the real `Application.Run` loop on a virtual clock, the UIA bridge), which is where plan 17 aimed most of its work, so the 83 matched rows understate the total. Part B's app measurements cover that side.
+The after suite has 151 rows; 68 of them were added during plan 17 and do not exist at d7b346c5. All rows of the baseline exist in the after suite under the same name, and no row was renamed. Most new rows are app-shaped workloads (selection walks, typing beside a diff, the real `Application.Run` loop on a virtual clock, the UIA bridge), which is where plan 17 aimed most of its work, so the 83 matched rows understate the total. Part B's app measurements cover that side.
 
 Counts: Text 8, Scroll, virtual lists, tables 7, Components and reactivity 3, Input 7, Window 1, Accessibility 29, Media 4, Loop (waits and wakes) 7, Terminal 2; total 68
 
@@ -276,36 +276,36 @@ Counts: Text 8, Scroll, virtual lists, tables 7, Components and reactivity 3, In
 | terminal/coloured screen, forced frame | 0.796 | 0.853 | 0.0 | 0.0 |  |
 | terminal/dense colour screen, unique rows, forced frame | 5.740 | 6.275 | 0.0 | 0.0 |  |
 
-For context, the ledger recorded these rows' before and after on the day each change landed (against that day's code, not 520002e9, and not part of this run):
+For context, the ledger recorded these rows' before and after on the day each change landed (against that day's code, not d7b346c5, and not part of this run):
 
-- `loop/idle window`: 62.6 → 0.2 loop passes per second (R3 aa11334, 46e5b33, faf8ab2: the idle wait runs to the next owned deadline); `loop/toast held 2 s` 71.3 → 19.7; `loop/tooltip delay` 66.4 → 8.0. Today: 0.2, 19.2, 8.0.
-- `anim/signal tween, 1 kHz posts`: 15.1 → 1.0 rebuilds per frame (R2 883943f, e5d626e, b10d022: animations step once per frame). Today: 1.0.
-- `loop/toast over a screen built anew`: 23.0 → 2 builds per toast, 5,941 KB at first (R3 c3ed8ca: the fade written in place). Today: 2.0, 512 KB.
-- `media/video player playing`: 408.8 → 12.4 KB per step (R3 fb5d935: the position written through refs, no rebuild). Today: 12.2.
-- `text/rebuild around highlighted JSON`: 1.696 → 0.399 ms JIT (R2 dc079b8); `text/open highlighted JSON`: 6.23 → 0.57 ms JIT (R4 a476866c, monospace ASCII lines fit unmeasured). Today: 0.344 and 0.520.
-- The selection walks compare variants side by side: 19 rows made per key with a one-argument template, 3 on item rows (R2 bff6de2), 1 when the list draws the highlight (R5 0d3bc10a); the real-loop walks build 0 accessibility trees per key (R5 a11y-layout-refresh-in-place; 1.0 at a reader's pace before).
+- `loop/idle window`: 62.6 → 0.2 loop passes per second (R3 89a6d44, c62248c, b3f7195: the idle wait runs to the next owned deadline); `loop/toast held 2 s` 71.3 → 19.7; `loop/tooltip delay` 66.4 → 8.0. Today: 0.2, 19.2, 8.0.
+- `anim/signal tween, 1 kHz posts`: 15.1 → 1.0 rebuilds per frame (R2 3832720, b34e9b4, 2afb3cb: animations step once per frame). Today: 1.0.
+- `loop/toast over a screen built anew`: 23.0 → 2 builds per toast, 5,941 KB at first (R3 d045cc9: the fade written in place). Today: 2.0, 512 KB.
+- `media/video player playing`: 408.8 → 12.4 KB per step (R3 f6f35c2: the position written through refs, no rebuild). Today: 12.2.
+- `text/rebuild around highlighted JSON`: 1.696 → 0.399 ms JIT (R2 70b256d); `text/open highlighted JSON`: 6.23 → 0.57 ms JIT (R4 fc9fac95, monospace ASCII lines fit unmeasured). Today: 0.344 and 0.520.
+- The selection walks compare variants side by side: 19 rows made per key with a one-argument template, 3 on item rows (R2 d5bb924), 1 when the list draws the highlight (R5 821fb625); the real-loop walks build 0 accessibility trees per key (R5 a11y-layout-refresh-in-place; 1.0 at a reader's pace before).
 
 ### Caveats
 
 - **Runtime.** Both JIT sides ran on .NET 10.0.14, the newest .NET 10 runtime installed (both runtimeconfigs ask for 10.0.0 and roll forward to the latest patch; the build settings and package versions are the same at both commits). Both AOT publishes were made with SDK 10.0.300 and report runtime 10.0.8, the ILCompiler pack it carries. Both sides were measured today, so neither the 2026-10-07 runtime nor older captures enter the comparison.
-- **The baseline's own code is unchanged in the after suite.** `git diff 520002e9 5b8ac7d8` over the suite's scenario files and `Ui.cs` removes no line: every baseline row's setup and step are word for word the same, element counts match on all 83 rows, and no row in either suite failed its check or rendered nothing. The harness changes are additions (figures, a timed-window hook, loop rows); one line moved the window's `Performance` lookup inside the timed span, a few nanoseconds.
+- **The baseline's own code is unchanged in the after suite.** `git diff d7b346c5 48c65dc1` over the suite's scenario files and `Ui.cs` removes no line: every baseline row's setup and step are word for word the same, element counts match on all 83 rows, and no row in either suite failed its check or rendered nothing. The harness changes are additions (figures, a timed-window hook, loop rows); one line moved the window's `Performance` lookup inside the timed span, a few nanoseconds.
 - **The suites differ in what runs around a row.** Rounds run every scenario in turn, and the after suite runs 151 scenarios where the baseline runs 83, so a shared row meets a different JIT and GC state. The README records one such case (media rows placed before the a11y rows moved three of them 20–25 % on JIT). The NativeAOT runs, which have no tiering, agree with JIT on every large move.
 - **Some wins rest on approved behaviour changes,** not only on faster code. Among the matched rows: `a11y/type in rich text` (the editor's accessible text made when a reader asks, and no Value change for nodes that offer text, R2; AT-SPI with a reader listening still builds the text per keystroke) and `component/signal fan-out` (the `[ThreadStatic]` reactive scope, R2: reads off the UI thread no longer subscribe). Among rows without a baseline: animations step once per frame and range values are told at most every 250 ms (both R2).
 - **Render is CPU raster.** Headless frames draw into a CPU Skia surface, so the paint rows' flat time says nothing about GPU windows; their allocation (now 0) carries over.
 - **AOT code placement.** The README records `grid/` rows moving 5–10 % on AOT with unrelated code. The grid wins (−63…−78 %) are far past that; AOT-only moves under ~8 % in untouched code should be read with that in mind.
 - **Machine load.** Every run waited for the idle gate (CPU under 10 % for 20 s, no test host or game). Freshly rebooted, the machine still had short bursts during four of the six JIT runs (a 2-second sample peaking at 27–64 %; run means 2.4–9.6 %); AOT runs averaged 1.4–2.3 % except after-3 at 9.1 %. The min over 3 runs absorbs this: a row's per-run mins differ by 1–2 % at the median and 3–4 % at the 90th percentile, on both sides and both builds.
-- **Capture commit field.** The suite asks `git describe` in its own folder, and the runs started from copies outside the trees, so the field came out empty; it was filled in (520002e9, 5b8ac7d8) when the captures were saved to the repository.
+- **Capture commit field.** The suite asks `git describe` in its own folder, and the runs started from copies outside the trees, so the field came out empty; it was filled in (d7b346c5, 48c65dc1) when the captures were saved to the repository.
 
 ### How the numbers were taken
 
-- Baseline worktree `.claude/worktrees/plan17-baseline`, detached at 520002e9, left in place and clean for part B (its build outputs remain under its `bin/` and `obj/`).
+- Baseline worktree `.claude/worktrees/plan17-baseline`, detached at d7b346c5, left in place and clean for part B (its build outputs remain under its `bin/` and `obj/`).
 - Builds: `dotnet build -c Release samples/HultUI.Samples.PerfSuite` in each tree, one at a time (the after tree rebuilt with `--no-incremental`); JIT outputs copied to the scratchpad and run with `dotnet <dll>`; NativeAOT with `<PublishAot>true</PublishAot>` added to the suite's csproj for the publish only (`dotnet publish -r win-x64 -c Release`), then removed again in both trees.
 - Runs: full suite, 5 rounds × 5 steps (no `--quick`), `--json`; order base, after, base, after, base, after for JIT, then the same for AOT; `scripts/perf/idle-gate.ps1` (after tree's copy) before every run; the suite pins itself to the 16 fastest logical processors and raises its priority; a thread job sampled machine CPU every 2 s during each run.
-- Captures: `samples/HultUI.Samples.PerfSuite/captures/2026-10-26-520002e-total-base-{jit,aot}-{1,2,3}.json` and `2026-10-26-5b8ac7d-total-after-{jit,aot}-{1,2,3}.json`. Scripts, run logs (`gate.log`, `runs/*.txt`), the recheck captures and per-row CSVs (`compare-full-jit.csv`, `compare-full-aot.csv`) are in the scratchpad folder `total`.
+- Captures: `samples/HultUI.Samples.PerfSuite/captures/2026-10-26-d7b346c-total-base-{jit,aot}-{1,2,3}.json` and `2026-10-26-48c65dc-total-after-{jit,aot}-{1,2,3}.json`. Scripts, run logs (`gate.log`, `runs/*.txt`), the recheck captures and per-row CSVs (`compare-full-jit.csv`, `compare-full-aot.csv`) are in the scratchpad folder `total`.
 
 ## Part B: the apps
 
-**Baseline** 520002e9 (main on 2026-10-07, just before plan 17) against **after** 3c2afc67 (round 5 released; its code is main f31194ab). Measured 2026-10-27 between 01:10 and 05:25 on the i7-14700K after a reboot, every timed launch behind the idle gate and pinned to the P-cores, base and after alternated. Two kinds of measurement:
+**Baseline** d7b346c5 (main on 2026-10-07, just before plan 17) against **after** 01135543 (round 5 released; its code is main 80d7c145). Measured 2026-10-27 between 01:10 and 05:25 on the i7-14700K after a reboot, every timed launch behind the idle gate and pinned to the P-cores, base and after alternated. Two kinds of measurement:
 
 - **Headless key walks**, 23 walks over the five apps, JIT and NativeAOT, 3 launches per side and build (276 walk results). Bytes per key are UI-thread allocations; time per key is the UI thread's CPU per key (min and median), because headless sessions wait for git and other producers on the UI thread.
 - **Real windows**, NativeAOT, 56 launches: 5 per side and app (start-up, 20 s idle, memory, a key walk through the window's input path), plus 3 per side of Meridian typing into an 89,000-character request body.
@@ -336,17 +336,17 @@ What the headline says:
 
 | Walk | Before → after (AOT) | What explains it (round, commit) |
 |---|---|---|
-| Junction review comment typing, with a reader | 5,026 → 215 KB/key (−96 %); CPU 3.93 → 2.14 ms (−46 %); 23 gen-0 + 20 gen-1 GCs → 1 | R4 3135de73 (review keeps the woven rows across caret moves, 1,011 → 157 KB/key then), R5 b1a12ef1 (composer edits are view-only builds that remake one row, 1,367 → 209 KB/char then) |
-| Junction Changes summary typing, with a reader | 2,174 → 75 KB/key (−97 %); CPU 3.78 → 2.28 ms (−40 %); trees 1.0 → 0 | R3 0720260 (diff rows flattened once, on item rows), 22f1139 (diff rows named for readers once), R4 b35fc587 (chrome in parts), fbec1130 (restyle only what changed), R5 ce70fec7 (TextArea and Checkbox patches keep layout) |
-| Vesper Detail, Brief, partner walks | 797–931 → 34–60 KB/key (−93…−96 %); CPU −25…−51 % | R3 0971573 (panes on item rows, 561 → 222 KB/key then), R4 598441d4 (the F3 partner tells two rows), e6a432fa (grids keep tiles and cells), R5 fcf366c6 (per-pane parts, 80 % of the build), 76b6f78e + 574f43a7 (handler lists kept, one handler array) |
-| Junction History, Down at 60 ms and at a reader's pace | 670 / 1,175 → 60 / 66 KB/key (−91 / −94 %); CPU −20 / −25 % | R2 73b1c10 (History on item rows, 212 → 41 KB/key then), R3 b985e74 (a landing highlight rebuilds only for the shown key), 3730052 (a selection move is a patch, not a tree), R4 b35fc587, R5 ea6ceb7a (include bar and footer kept), a11y-layout-refresh-in-place (R5 bd88e747 group: 1.0 → 0 trees per key at 500 ms) |
-| Meridian URL typing with 200 requests | 1,223 → 70 KB/key (−94 %); CPU −32 %; 25 requests: 329 → 69 | R5 ff6262ff (request tree, response pane and chrome as kept parts; URL edits are view-only builds), so the request count no longer matters (70 KB with 25 or 200); R2 dc079b8 + 5943f4f (a rebuild hands the response text back without re-wrapping) |
-| Meridian History Down | 464 → 52 KB/key (−89 %) | R5 fe50f969 (History on item rows with one kept label delegate, 355 → 109 KB/key then) |
-| Meridian typing in an 89k-character body | gen-2 GCs 127 → 1; GC pause 100 → 29 ms; process CPU 1,109 → 766 ms (−31 %) | R5 828a7d69 (the apps' large-object threshold 85,000 → 524,288 B: each keystroke's new 178 KB document string stays in gen 0) |
-| Aperture poster grid | Right 401 → 112, Down 405 → 182 KB/key | R3 921605c (the grid on item rows, rows made per key 6 → 1.1/2.5) |
-| Reel steady playback | 45.4 → 0.7 KB per frame | R3 fb5d935 (position and scrubber written through refs, no rebuild), f80d57a (bar fade in place), R2 883943f (animations step once per frame), R1 7b095f0 (zero-allocation frame floor) |
-| Idle (all five apps) | 75 → 0 UI-thread wakes/s | R3 aa11334, 46e5b33, faf8ab2 (the idle wait runs to the next owned deadline, or forever) |
-| Junction memory after a walk | private −18 %, live −22 %, LOH 37.3 → 2.6 MB live | the walk's 96 % fewer UI-thread bytes, and R5 828a7d69 (fewer large strings on the large-object heap); the highlight worker's ~10 MB per key is unchanged (below) |
+| Junction review comment typing, with a reader | 5,026 → 215 KB/key (−96 %); CPU 3.93 → 2.14 ms (−46 %); 23 gen-0 + 20 gen-1 GCs → 1 | R4 557be070 (review keeps the woven rows across caret moves, 1,011 → 157 KB/key then), R5 658543c4 (composer edits are view-only builds that remake one row, 1,367 → 209 KB/char then) |
+| Junction Changes summary typing, with a reader | 2,174 → 75 KB/key (−97 %); CPU 3.78 → 2.28 ms (−40 %); trees 1.0 → 0 | R3 93ee590 (diff rows flattened once, on item rows), c321559 (diff rows named for readers once), R4 abac5577 (chrome in parts), a0269f44 (restyle only what changed), R5 c3d120ad (TextArea and Checkbox patches keep layout) |
+| Vesper Detail, Brief, partner walks | 797–931 → 34–60 KB/key (−93…−96 %); CPU −25…−51 % | R3 0971573 (panes on item rows, 561 → 222 KB/key then), R4 0bc17393 (the F3 partner tells two rows), 9ff1b50b (grids keep tiles and cells), R5 665a340e (per-pane parts, 80 % of the build), 79e46ca2 + fa73cd91 (handler lists kept, one handler array) |
+| Junction History, Down at 60 ms and at a reader's pace | 670 / 1,175 → 60 / 66 KB/key (−91 / −94 %); CPU −20 / −25 % | R2 1013999 (History on item rows, 212 → 41 KB/key then), R3 027e5e0 (a landing highlight rebuilds only for the shown key), 01ba0c8 (a selection move is a patch, not a tree), R4 abac5577, R5 4a3bf397 (include bar and footer kept), a11y-layout-refresh-in-place (R5 a1b13b12 group: 1.0 → 0 trees per key at 500 ms) |
+| Meridian URL typing with 200 requests | 1,223 → 70 KB/key (−94 %); CPU −32 %; 25 requests: 329 → 69 | R5 70ca3e42 (request tree, response pane and chrome as kept parts; URL edits are view-only builds), so the request count no longer matters (70 KB with 25 or 200); R2 70b256d + f5ed435 (a rebuild hands the response text back without re-wrapping) |
+| Meridian History Down | 464 → 52 KB/key (−89 %) | R5 2ed72ad4 (History on item rows with one kept label delegate, 355 → 109 KB/key then) |
+| Meridian typing in an 89k-character body | gen-2 GCs 127 → 1; GC pause 100 → 29 ms; process CPU 1,109 → 766 ms (−31 %) | R5 73117ba0 (the apps' large-object threshold 85,000 → 524,288 B: each keystroke's new 178 KB document string stays in gen 0) |
+| Aperture poster grid | Right 401 → 112, Down 405 → 182 KB/key | R3 89a15a7 (the grid on item rows, rows made per key 6 → 1.1/2.5) |
+| Reel steady playback | 45.4 → 0.7 KB per frame | R3 f6f35c2 (position and scrubber written through refs, no rebuild), 36a4bb0 (bar fade in place), R2 3832720 (animations step once per frame), R1 627e6a6 (zero-allocation frame floor) |
+| Idle (all five apps) | 75 → 0 UI-thread wakes/s | R3 89a6d44, c62248c, b3f7195 (the idle wait runs to the next owned deadline, or forever) |
+| Junction memory after a walk | private −18 %, live −22 %, LOH 37.3 → 2.6 MB live | the walk's 96 % fewer UI-thread bytes, and R5 73117ba0 (fewer large strings on the large-object heap); the highlight worker's ~10 MB per key is unchanged (below) |
 
 ### Anything worse
 
@@ -410,7 +410,7 @@ From `HULTUI_STARTUP` ("first frame shown", time since the OS started the proces
 | Aperture | 349 (341–472) | 356 (346–360) | +6 ms (+2 %) | +4 | 472 347 355 349 341 / 346 358 356 360 346 |
 | Reel | 348 (342–378) | 346 (343–364) | −2 ms (−1 %) | +1 | 342 363 348 378 346 / 348 364 343 346 347 |
 
-None clears the 10 ms start-up bar with a consistent min. The phases agree: the window is made at the same moment on both sides (SDL_CreateWindow at t ≈ 200 ms for the GL apps, ≈ 105 ms for the Vulkan ones). Plan 17 did not aim at start-up after round 1 (4315c4b measured it unchanged).
+None clears the 10 ms start-up bar with a consistent min. The phases agree: the window is made at the same moment on both sides (SDL_CreateWindow at t ≈ 200 ms for the GL apps, ≈ 105 ms for the Vulkan ones). Plan 17 did not aim at start-up after round 1 (77686c5 measured it unchanged).
 
 #### Idle, 20 s after start-up
 
@@ -448,7 +448,7 @@ MB, medians of 5. "Heap" is `GC.GetTotalMemory(false)` (garbage included); "live
 | Reel, idle, live | 150.5 → 149.9 (0 %) | 110.5 → 110.8 (0 %) | 0.6 → 0.7 | 2.5 → 2.3 | 0 → 0 |
 
 - **After a walk**, the three apps with one are 10–22 % lower in private bytes and 8–20 % lower in working set, and their GC committed is 30–77 % lower. Junction's large-object heap after a walk holds 2.6 MB of live data instead of 37.3 (the large-object threshold and far fewer large strings).
-- **At idle**, the three GL apps are 8–16 MB lower in private bytes before any walk, while the two Vulkan apps are flat. That fits round 1's dropped GL depth buffer (4315c4b; a 2160×1350 depth buffer is about 11.7 MB of driver memory), but it was not traced here.
+- **At idle**, the three GL apps are 8–16 MB lower in private bytes before any walk, while the two Vulkan apps are flat. That fits round 1's dropped GL depth buffer (77686c5; a 2160×1350 depth buffer is about 11.7 MB of driver memory), but it was not traced here.
 
 #### Key walks through the window's input path
 
@@ -460,7 +460,7 @@ A Down key every 150 ms (released in the same post), 100 keys, through `Window.H
 | Vesper | 1,020 → 60 (−94 %) | 1.97 → 1.28 ms (−35 %) | 2.88 → 1.86 (−35 %) | 1.62 → 1.09 (−33 %) | 2.39 → 1.67 (−30 %) | 1.0 → 1.0 | 4.8 → 0 ms | 6/0/0 → 0/0/0 | 100 → 6 |
 | Meridian | 647 → 58 (−91 %) | 1.87 → 1.43 ms (−24 %) | 2.72 → 2.14 (−21 %) | 1.74 → 1.35 (−22 %) | 2.59 → 2.07 (−20 %) | 1.0 → 1.0 | 3.3 → 0 ms | 3/0/0 → 0/0/0 | 63 → 6 |
 
-Junction's baseline drew 2.4–2.5 frames per key (a frame for the key-up, and a second build when the highlight landed); after, one (R4 5250e1f: inputs that run no handler draw nothing; R3 b985e74).
+Junction's baseline drew 2.4–2.5 frames per key (a frame for the key-up, and a second build when the highlight landed); after, one (R4 5d99eca: inputs that run no handler draw nothing; R3 027e5e0).
 
 #### Meridian: typing into an 89,000-character request body
 
@@ -471,15 +471,15 @@ The body is the first 89,000 characters of TODO.md; the caret in the middle; 507
 | Base (3 runs) | 127 (127–127) | 39 / 1 | 100 ms (98–102) | 2.34 / 2.92 ms | 1.60 / 3.06 / 3.79 ms | 2,226 | 1,109 ms | 180.8 MB |
 | After (3 runs) | 1 (1–1) | 50 / 4 | 29 ms (28–29) | 1.35 / 2.20 ms | 1.26 / 2.01 / 2.88 ms | 1,823 | 766 ms | 180.1 MB |
 
-The baseline ran a background gen-2 collection every 4 keystrokes. Round 5 step 6 measured 103 → 2 gen-2 and −48 % pause for the threshold alone; against 520002e9 the pause fell 71 % and the frame p95 42 %, since the text changes since then also made each keystroke cheaper (2,226 → 1,823 KB, a new 178 KB string each time remains: `textarea-chunked-document` is the user's chosen next step).
+The baseline ran a background gen-2 collection every 4 keystrokes. Round 5 step 6 measured 103 → 2 gen-2 and −48 % pause for the threshold alone; against d7b346c5 the pause fell 71 % and the frame p95 42 %, since the text changes since then also made each keystroke cheaper (2,226 → 1,823 KB, a new 178 KB string each time remains: `textarea-chunked-document` is the user's chosen next step).
 
 ### What could not be measured identically
 
-- **Real app executables were not launched.** At the baseline, the apps' custom frames activate the window inside the `Application` constructor (`WindowsActivation`, which honours `SDL_HINT_WINDOW_ACTIVATE_WHEN_SHOWN=0` for them, arrived in round 4, 445b34c8), so a baseline Junction, Vesper, Meridian or Aperture exe would take the foreground. Every real window here comes from a host (from round 5 step 6's) that makes each app as its `Program.cs` does — title, size, minimum size, theme, renderer (Vulkan with colour events for Aperture and Reel), `MpvBackend.IsAvailable` with the same libmpv — but with the default frame, no settings file, no saved placement and no single-instance claim. Each host is a NativeAOT publish built like the apps (Speed, ICU, and the after tree's `apps/AppRuntime.props`). `Program.cs` differs in one line between the trees (Meridian's minimum size reads two constants), so the start-up path is otherwise the apps'.
-- **Loop passes per second at the baseline.** The frame log that counts passes (`HULTUI_FRAMELOG`) arrived in round 3 (3c81fb6). Idle is reported as the UI thread's context switches per second (every pass that waits ends in one; read with `NtQuerySystemInformation`), plus process CPU and frames drawn.
+- **Real app executables were not launched.** At the baseline, the apps' custom frames activate the window inside the `Application` constructor (`WindowsActivation`, which honours `SDL_HINT_WINDOW_ACTIVATE_WHEN_SHOWN=0` for them, arrived in round 4, 22813021), so a baseline Junction, Vesper, Meridian or Aperture exe would take the foreground. Every real window here comes from a host (from round 5 step 6's) that makes each app as its `Program.cs` does — title, size, minimum size, theme, renderer (Vulkan with colour events for Aperture and Reel), `MpvBackend.IsAvailable` with the same libmpv — but with the default frame, no settings file, no saved placement and no single-instance claim. Each host is a NativeAOT publish built like the apps (Speed, ICU, and the after tree's `apps/AppRuntime.props`). `Program.cs` differs in one line between the trees (Meridian's minimum size reads two constants), so the start-up path is otherwise the apps'.
+- **Loop passes per second at the baseline.** The frame log that counts passes (`HULTUI_FRAMELOG`) arrived in round 3 (52ff0d4). Idle is reported as the UI thread's context switches per second (every pass that waits ends in one; read with `NtQuerySystemInformation`), plus process CPU and frames drawn.
 - **Accessibility trees per key.** The baseline has no counter (`Window.AccessibilityTreesBuilt` is round 5). Both trees are counted the same way: a new tree object in `Window._previousA11yTree` after a pumped frame. Headless walks use the recording bridge; a headless UIA bridge does not exist at the baseline. Real windows ran with UIA clients listening system-wide (`UiaClientsAreListening` was true in all 56 launches), so the UIA bridge was live in every one.
-- **Aperture's grid at the baseline loads only its first 100 films** (the paging bug fixed in round 3, fc051314). Both grid walks stay inside the first 100 (8 rows down and back; 20 cards right and back). On a full library the baseline's arrows would stop at film 100. In a real window Aperture had no server (the lab server and its key were not used), so it shows its sign-in page: start-up, idle and memory only.
-- **Reel's playback is the fake backend, headless only:** `FakeMediaBackend` publishes a 640×360 frame and a position every 1/24 s, no decoding. The real-window Reel opens no file. Real Vulkan video frames were measured in rounds 4 and 5 (f9980647: 395 → 35 B per F16 frame) and are not repeated here.
+- **Aperture's grid at the baseline loads only its first 100 films** (the paging bug fixed in round 3, 723077e9). Both grid walks stay inside the first 100 (8 rows down and back; 20 cards right and back). On a full library the baseline's arrows would stop at film 100. In a real window Aperture had no server (the lab server and its key were not used), so it shows its sign-in page: start-up, idle and memory only.
+- **Reel's playback is the fake backend, headless only:** `FakeMediaBackend` publishes a 640×360 frame and a position every 1/24 s, no decoding. The real-window Reel opens no file. Real Vulkan video frames were measured in rounds 4 and 5 (f5560d9c: 395 → 35 B per F16 frame) and are not repeated here.
 - **Junction's review walk needs a GitLab merge request.** Both trees use round 5's set-up: a local origin repository and the tests' recorded GitLab (`FakeGitLabHandler` and `Recordings/*.json`, compiled from each tree's own test project; the recordings are identical at both commits).
 - **Meridian's real-window walk is History.** URL typing, find typing and the 25/200-request comparison are headless; the real window walks History and types into the 89,000-character body.
 - **No headless real-loop timing.** The headless walks pump frames on a virtual clock; the real loop's waits and wakes are covered only by the real-window runs.
@@ -490,7 +490,7 @@ The baseline ran a background gen-2 collection every 4 keystrokes. Round 5 step 
 - **Runtimes.** JIT: .NET 10.0.14 for both trees. NativeAOT: SDK 10.0.300, runtime 10.0.8 (its ILCompiler pack). Both trees in Release from clean worktrees; the hosts' scratch projects reference each tree's own `src/` and `apps/`.
 - **Headless CPU is CPU raster.** Headless frames draw into a CPU Skia surface, so CPU per key includes software painting a GPU window does not do (Reel's 5.8 ms a frame is almost all of it, which is why its CPU is flat while its bytes fell 98 %). Bytes per key carry over to real windows; headless CPU per key is a relative measure between the trees, and the real-window work per key is the absolute one.
 - **How headless CPU is measured.** Each key's input, then three frames (the key's, the next, and the rest of the key's interval in virtual time), then a real sleep of the key's pace so raw tasks land. CPU per key is the UI thread's cycle count (`QueryThreadCycleTime`) from one key to the next, calibrated against the stopwatch at start (about 3.37 million cycles per ms). Sleeping costs nothing, and the headless session's waits for git subprocesses are waits, not work.
-- **GC settings are part of what changed.** The after tree's apps and both after hosts carry `System.GC.LOHThreshold = 524288` from `apps/AppRuntime.props` (round 5, 828a7d69); the probe line confirmed a 300 KB string lands in gen 0 after and gen 2 before, in every launch. The gen-0 budget follows the L3 size: 17,301,504 B on this i7-14700K (33 MB L3) on both sides. A machine with less L3 collects more often and keeps less committed, so the baseline's GC counts would be higher there and the memory lower; a cap on the budget was declined in round 5 (b1323e9d).
+- **GC settings are part of what changed.** The after tree's apps and both after hosts carry `System.GC.LOHThreshold = 524288` from `apps/AppRuntime.props` (round 5, 73117ba0); the probe line confirmed a 300 KB string lands in gen 0 after and gen 2 before, in every launch. The gen-0 budget follows the L3 size: 17,301,504 B on this i7-14700K (33 MB L3) on both sides. A machine with less L3 collects more often and keeps less committed, so the baseline's GC counts would be higher there and the memory lower; a cap on the budget was declined in round 5 (e1ae91de).
 - **Memory before the first GC.** An app that has not collected yet reports nothing for GC committed (`GC.GetGCMemoryInfo` describes the last collection); those cells show "–".
 - **Order.** Each app's headless walks run in one process in a fixed order, so later walks meet a warmer JIT; the order is the same on both sides, and the AOT runs, which have no tiering, agree with JIT on every move.
 - **Window safety.** 56 timed real-window launches plus 13 trial launches; the foreground guard never fired (`foregroundNeverTaken=True` in all 69), the CBT hook refused no activation (0 in every launch), no post stalled over 100 ms, and every window closed through its own `Close()`, except two trial Reel launches whose host crashed on a missing settings folder right after the window was made (fixed before the timed runs; the process exited and took the window with it). No window drag, no F16 kept-target experiment, no screen capture, no SendKeys, no OS input.

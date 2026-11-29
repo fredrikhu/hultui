@@ -2,11 +2,11 @@
 
 SATISFIED: no
 
-Worktree left clean at 57e6547c; every src probe reversed with `git apply -R probe-all.patch`.
+Worktree left clean at b2737143; every src probe reversed with `git apply -R probe-all.patch`.
 
 ## REVIEW
 
-One objection, to 4325bac6 (AT-SPI objects kept by element); the same flaw was already in the UIA bridge. Both bridges
+One objection, to c02447bd (AT-SPI objects kept by element); the same flaw was already in the UIA bridge. Both bridges
 keep their objects in a default `ConcurrentDictionary`, whose lock array grows with the table: 28 locks → 1,792 on this
 28-thread desk (1,024–2,047 on other processor counts). `Count` takes every one of those locks. `Update` reads
 `_objects.Count` twice per AT-SPI apply (LinuxAccessibilityBridge.cs, the two `found != _objects.Count` checks), and
@@ -14,15 +14,15 @@ keep their objects in a default `ConcurrentDictionary`, whose lock array grows w
 regressed in this area:
 
 - **Steady rows, JIT and NativeAOT:** the AOT and JIT suite captures of the final src
-  (`2026-11-02-799bcb3-atspi-kept-*after`) agree within 1 KB/op on all 190 rows. Against round 6's start
-  (`d8b342a-linestrings-before`, JIT and AOT) no row under 5 KB rose by more than 0.05 KB. The Tab-through-fields UIA
+  (`2026-11-02-e7ba92f-atspi-kept-*after`) agree within 1 KB/op on all 190 rows. Against round 6's start
+  (`13c85b6-linestrings-before`, JIT and AOT) no row under 5 KB rose by more than 0.05 KB. The Tab-through-fields UIA
   row reads 0.3 or 0.4 KB from one capture to the next on the same tree.
-- **afa7116d/61b538c3 (lazy line runs):** `_runs` only ever changes from source to runs, so a reader on another thread
+- **1ec00667/97df2191 (lazy line runs):** `_runs` only ever changes from source to runs, so a reader on another thread
   can't see it go back; every reader is on the UI thread (a11y geometry is snapshotted there: TextArea `xs` arrays,
   RichTextEditor `LineGeometry`). The `LineStyle` cache is capped at 64 entries.
-- **985adef7 (`TokenizeDiff` worker):** one cancellation source per ask, disposed when the result lands; one closure and
+- **bc60861d (`TokenizeDiff` worker):** one cancellation source per ask, disposed when the result lands; one closure and
   one state machine per ask, not per key.
-- **323a3073, 5765d27b, 92084157, a4f798dd..d546eb6e:** no per-key closures or leaks; nits under Examined.
+- **828b5a0a, eb269c23, a5a63066, 9d8de713..14e7fe7e:** no per-key closures or leaks; nits under Examined.
 
 ## CANDIDATES
 
@@ -89,10 +89,10 @@ regressed in this area:
 
 ## EXAMINED, NOT WORTH IT
 
-- **985adef7:** a cancelled prefetch's `Task.Delay(rest, token)` throws once per cancelled ask on the worker;
+- **bc60861d:** a cancelled prefetch's `Task.Delay(rest, token)` throws once per cancelled ask on the worker;
   `ConfigureAwaitOptions.SuppressThrowing` would avoid it, but that is under 0.1 % of a History key's all-thread bytes
   (1.6 MB).
-- **92084157:** `IsStale`'s `foreach` over `IReadOnlyList<RichTextCommand?>` makes 32 B per key on AOT, 1.5 % of the
+- **a5a63066:** `IsStale`'s `foreach` over `IReadOnlyList<RichTextCommand?>` makes 32 B per key on AOT, 1.5 % of the
   2.1 KB typing key. Fix it with the shortcut change.
 - **AtSpiServedItems:** `_made.Keys` and `_named.Keys` take all locks and copy the keys, but only when a served list
   shrinks.

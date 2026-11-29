@@ -1,12 +1,12 @@
 SATISFIED: no
 
-**Method.** Shared publishes: the five apps on NativeAOT at 5a212f3e in `r15-apps\aot\`. All exited 0, READY.txt was written first, and the smoke test passed in hold h1. Scripted real-window hosts were built from round 14's start-x code plus new steps (click, wheel, move, text, burst, barvisit, jsplit, jwrap, reelseek, and gc/allMB on every MARK): new = `aotx\` (5a212f3e), base = `aotx-base\` (e432c224, a clean archive). Each scene ran base and new, alternated. Headless: the 67 walks, base = round 14's `walk\aot-r14` (e6f7b5aa, which is e432c224 plus docs only), new = `walk\aot-r15`. The idle gate failed at 22 % CPU; I report only bytes and counts.
+**Method.** Shared publishes: the five apps on NativeAOT at ce88584f in `r15-apps\aot\`. All exited 0, READY.txt was written first, and the smoke test passed in hold h1. Scripted real-window hosts were built from round 14's start-x code plus new steps (click, wheel, move, text, burst, barvisit, jsplit, jwrap, reelseek, and gc/allMB on every MARK): new = `aotx\` (ce88584f), base = `aotx-base\` (de1206f5, a clean archive). Each scene ran base and new, alternated. Headless: the 67 walks, base = round 14's `walk\aot-r14` (af648826, which is de1206f5 plus docs only), new = `walk\aot-r15`. The idle gate failed at 22 % CPU; I report only bytes and counts.
 
 REVIEW: one objection, plus a check that round 14 helped (it did, a lot).
 - **Objection (text, not bisected): Chinese drag up +25 %.** Junction Files view, real zh README (75k characters), 1,440 px window (960 logical), 1 physical px drag steps: 41.4 / 41.2 → 51.7 / 51.7 KB a step. Reproduced in 2 holds (h2, h4), frames 0.98 both sides. Over the same tree:
   - ja is 52.8 → 47.2 (−11 %), the 154k ja+zh file is 5,215 → 67.6 KB a step (−98.7 %, 1.77 → 1.05 frames), and the resize to 1,440 is −20…−24 %.
   - Headless at whole layout widths (scale 1.5, 960 → 933) does not reproduce it (zh 38.6 → 36.9). It needs the real window's fractional widths (0.667 logical a step).
-  - The suspects are round 14's only text commits: 2c809bc1, c06aa102, 5d9a5c71.
+  - The suspects are round 14's only text commits: eb5fa22d, cb6132b4, 03db4ec5.
 - **Round 14 helped the real apps.** All on the 4K, 150 %, 120 Hz, base → new; process counts are explained under REAL WINDOW.
   - **History at a reading pace** (jrepo, 20 Downs 400 ms apart; the first commit is a 680 KB capture commit):
     - all threads 10.3 → 1.28 MB a key (−88 %);
@@ -19,10 +19,10 @@ REVIEW: one objection, plus a check that round 14 helped (it did, a lot).
     - width drag 1.90 → 0.95 frames and 671.5 → 330.7 KB a step (−51 %);
     - height-only drag 235.3 → 2.1 KB a step;
     - splitter drag 1.78 → 0.94 frames and 506 → 300 KB a step (−41 %).
-  - **Overlays** (00f17182):
+  - **Overlays** (c7603ad2):
     - Junction palette close 102 → 1.0–4.6 KB (−97…−99 %), open 314–361 → 213–262 KB;
     - History context menu close 100–103 → 0.7–3.1 KB; reopen on the same row 112.8 → 13.2 KB.
-  - **Scrollbar visits** (545d5d89): Vesper 30 → 18.4 frames a visit. Junction new is a clean 9-frame tween each way (base frames were irregular).
+  - **Scrollbar visits** (33dd33be): Vesper 30 → 18.4 frames a visit. Junction new is a clean 9-frame tween each way (base frames were irregular).
   - **Wheel under a resting pointer** (Junction History): 1.10 → 1.00 frames a notch, 12.2 / 8.4 KB a notch on both sides.
   - **Vesper navigation:** 1.60 → 1.05 frames a navigation, 439 → 314 KB (−28 %).
   - **Changes view:**
@@ -38,7 +38,7 @@ CANDIDATES:
   what: on real Chinese text a 1 physical px drag at 150 % now allocates 25 % more a step, while ja and the 154k file improved.
   evidence: above; 2 launches a side, exactly repeated (51.7 / 51.7 vs 41.4 / 41.2 KB); headless at whole widths −4 %.
   real app: Junction's Files view (also Vesper's reader) on a CJK document: every resize or snap step at fractional logical widths.
-  expected: churn bar (+10.5 KB a step back). First bisect over 2c809bc1, c06aa102 and 5d9a5c71 with a fractional-width probe.
+  expected: churn bar (+10.5 KB a step back). First bisect over eb5fa22d, cb6132b4 and 03db4ec5 with a fractional-width probe.
   cost: small to medium, no API.
 - id: reactivity-junction-save-git-set (owner 6, lead)
   what: a save over Changes runs 11 git commands in two loaders, `status --porcelain=v1 -uall` twice.
@@ -109,7 +109,7 @@ WAITING, RE-RANKED:
 
 EXAMINED, NOT WORTH IT:
 - **Junction palette open:** a second frame 1 ms after the first, 0 KB (once 7–9 frames of 0 KB): a frame that is owed, no allocation.
-- **Vesper reader, "other" share:** 0.01 → 0.10 ms a scroll frame and 0.14 → 0.59 a PageDown, with render down by as much and the frame total equal (likely b62e22cf's hover re-hit).
+- **Vesper reader, "other" share:** 0.01 → 0.10 ms a scroll frame and 0.14 → 0.59 a PageDown, with render down by as much and the frame total equal (likely 9de116fc's hover re-hit).
 - **Junction Commit view file switch:** 900–970 KB UI on both sides; these are new rows (headless bigfiles 581 KB).
 - **Junction during a build:** 300 outputs under an ignored folder draw 0 frames on both sides (0.70 MB new).
 - **Read-ahead tail after a History walk:** 24 processes and 6.6 MB landing during the next 1.5 s; new is still below base in total.
@@ -122,7 +122,7 @@ FILES: all in `C:\Users\fredr\AppData\Local\Temp\claude\eb4e2037ca05cb48\8e8ba33
 - **Publishes:**
   - `aot\` (shared, READY.txt), `aotx\`, `aotx-base\`;
   - sources `start\`, `start-x\src\Script.cs` (round 15 steps);
-  - `build-all.ps1`; trees `tree-base` (e432c224), `tree-r15`, `tree-b13`.
+  - `build-all.ps1`; trees `tree-base` (de1206f5), `tree-r15`, `tree-b13`.
 - **Real windows, in `rest\`:**
   - scripts `common15.ps1`, `batch15a.ps1`–`batch15d.ps1`; summary `sum15.py`;
   - data `runs\h1..h4.jsonl`, `runs\*.frames.csv`, `runs\*.out.txt`, `runs\h4-jsave-trace.gittrace.txt`;
@@ -132,4 +132,4 @@ FILES: all in `C:\Users\fredr\AppData\Local\Temp\claude\eb4e2037ca05cb48\8e8ba33
   - `walk\src` (+ R15.cs, new filter-only walks files-cjk-drag-zh/ja/big and viewer-wrap-drag-16ms/page); hosts `walk\aot-r15`, `walk\aot-b13`; `mkwalk.ps1`;
   - runners `run.ps1`, `walks.ps1`, `walks2.ps1`, `mk15.py`, `cmp10.py`; results `effect15.txt`, `runs\walks.jsonl`, `runs\walksx.jsonl`.
 - **Fixtures:** `fx\` (a copy of round 14's, plus `realbig`), `mkfx15.ps1`.
-- **State:** the worktree is clean at 5a212f3e, build servers are shut down, and none of my processes are running. The VesperHost still running is expert 7's (r15-a11y).
+- **State:** the worktree is clean at ce88584f, build servers are shut down, and none of my processes are running. The VesperHost still running is expert 7's (r15-a11y).

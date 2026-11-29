@@ -1,16 +1,16 @@
 SATISFIED: no
 
-**Setup.** Worktree detached at aa3a3696 and clean again: the probe was saved as `probe-r18.patch` and reverse-applied. `dotnet build-server shutdown` has run, and no probe process or watcher is left. Numbers are counts and bytes only. Headless runs used JIT. Real windows used NativeAOT (`PaintRW`, an in-process host that drives input through `Window.HandleInputEvent` on the UI thread).
+**Setup.** Worktree detached at b1365f1d and clean again: the probe was saved as `probe-r18.patch` and reverse-applied. `dotnet build-server shutdown` has run, and no probe process or watcher is left. Numbers are counts and bytes only. Headless runs used JIT. Real windows used NativeAOT (`PaintRW`, an in-process host that drives input through `Window.HandleInputEvent` on the UI thread).
 
 REVIEW:
-- **0a7bb324: no objection.**
+- **893de300: no objection.**
   - Skia already drops a layer whose paint is at alpha 0 (`SkCanvas::saveLayer`: nothingToDraw → save plus an empty clip). So the skip saves CPU only (24 → 7 elements a hidden frame, as the commit says) and no GPU memory. The commit claims none.
   - `OnlyPaints` walks the hidden subtree once a frame and stops at the first element that does more than paint. That is trivial.
-- **c23edfb9: no objection.** The Slider's bounds cover the track, the thumb and the ring at the value's place. No app fades a Slider other than the player's bar (checked every `Opacity` in `apps/*`).
+- **80db8b36: no objection.** The Slider's bounds cover the track, the thumb and the ring at the value's place. No app fades a Slider other than the player's bar (checked every `Opacity` in `apps/*`).
 - **Correction to my round 17 report.** It said "no app fades a subtree holding one" of the controls with null bounds. That was wrong: Vesper's multi-rename fades a row of NumericUpDowns by default (candidate 2).
 - **Main's commits: no objection in paint.**
-  - Since 0df5e3ea only 0a7bb324 and e790d321 (text) touch `HultUI.Rendering.Skia` or `Core/Rendering`.
-  - The keyboard focus ring added in 0f9c8477 is two stroked rounded rects (`Window.cs:4719`).
+  - Since fdf8d50c only 893de300 and cb97fd19 (text) touch `HultUI.Rendering.Skia` or `Core/Rendering`.
+  - The keyboard focus ring added in aa8b0c6c is two stroked rounded rects (`Window.cs:4719`).
   - Aperture by keyboard: 1 frame a key, 0.21–0.56 KB render a frame, only bounded layers (numbers under REAL WINDOW).
 
 CANDIDATES:
@@ -65,7 +65,7 @@ WAITING, RE-RANKED:
 EXAMINED, NOT WORTH IT:
 - **Aperture's keyboard walk, focus rings and New seasons row:** numbers under REAL WINDOW. Bounded layers only, each poster uploaded once, about 0.1–0.6 KB render a frame. Nothing to change.
 - **Aperture's disabled page buttons at 0.4:** bounded 48×48 px layers, 1–3 a frame. Below every bar.
-- **Opacity-0 layers left after 0a7bb324:** Skia draws nothing for them (alpha-0 saveLayer is a save plus an empty clip), so they hold no GPU memory.
+- **Opacity-0 layers left after 893de300:** Skia draws nothing for them (alpha-0 saveLayer is a save plus an empty clip), so they hold no GPU memory.
 - **Junction's dragged row dimmed at 0.4:** bounded, 0.026 Mpx a frame.
 - **Lead for the next survey (not measured on real artwork):** `PosterCache` keeps each poster as a decoded raster (`SKBitmap`), and Skia uploads a GPU texture of it too. Both copies live as long as the LRU (cap 400) holds the poster. The fixture walk shows Skia +7.3 MB and private +19 MB for 28 small posters. Expert 8's real Jellyfin walk could count posters and bytes before anyone judges this.
 
@@ -78,7 +78,7 @@ NEEDS THE USER:
   - Images: `headless.ps1 -App Junction -Walk jdrag -Extra "PAINT_HASH=1;PAINT_DUMPDIR=<dir>"`, run once plain and once with `;PAINT_GHOST_BOUNDS=1` added, then `cmpdump.py <dir0> <dir1>`. Copies are in `dump\g0` and `dump\g1`.
 
 FILES (all in `C:\Users\fredr\AppData\Local\Temp\claude\eb4e2037ca05cb48\00f54f03-b511-4949-9273-30fe719e1bbb\scratchpad\r18-painting\`):
-- **Probe:** `probe-r18.patch` (apply at aa3a3696; adds `LayerProbe.cs`). Switches: `PAINT_GHOST_BOUNDS`, `PAINT_GHOST_PAD`, `PAINT_NUD_BOUNDS`.
+- **Probe:** `probe-r18.patch` (apply at b1365f1d; adds `LayerProbe.cs`). Switches: `PAINT_GHOST_BOUNDS`, `PAINT_GHOST_PAD`, `PAINT_NUD_BOUNDS`.
 - **Hosts:** `headless\` (JIT `LayerHeadless`; new walks `jdrag`, `vrename`, `akeys`, `atab`, `af5`, plus Aperture), `rw\` (AOT `PaintRW`, guarded, with Skia-cache and DXGI marks) and `shared\Fixture.cs` (Aperture fixture and poster handler).
 - **Scripts:** `headless.ps1`, `pub.ps1`, `batch.ps1`, `cmpdump.py`.
 - **Logs:** `holds.log`, `gate.log`, `runs\h2-*.out.txt`, `runs\h3-*.out.txt`, `runs\hl-*.out.txt`, `dump\g0`, `dump\g1`, `dump\g2`.

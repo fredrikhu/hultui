@@ -1,10 +1,10 @@
 SATISFIED: no
 
-**Setup.** Worktree clean at 440ba012. The probe was saved and reverse-applied. `dotnet build-server shutdown` has run, and no PaintHost or PaintHeadless process is left. Numbers below are counts and bytes only. Real windows ran NativeAOT with in-process input; headless runs ran on JIT, every frame hashed.
+**Setup.** Worktree clean at 616c02fa. The probe was saved and reverse-applied. `dotnet build-server shutdown` has run, and no PaintHost or PaintHeadless process is left. Numbers below are counts and bytes only. Real windows ran NativeAOT with in-process input; headless runs ran on JIT, every frame hashed.
 
 REVIEW:
-- **043f5b38 (SkiaSharp 4.156): no objection in the paint path.**
-  - **Tests:** at 440ba012, 64 Rendering.Skia tests pass (Allocation, NativePath, Polygon, PaintEffectCache, GlyphOutlines, NativeTextBlob), and 45 Headless tests (FrameAllocationTests and the goldens).
+- **45a1bb3a (SkiaSharp 4.156): no objection in the paint path.**
+  - **Tests:** at 616c02fa, 64 Rendering.Skia tests pass (Allocation, NativePath, Polygon, PaintEffectCache, GlyphOutlines, NativeTextBlob), and 45 Headless tests (FrameAllocationTests and the goldens).
   - **Real window, AOT:** render-phase bytes are 0.0 KB a frame for hover, wheel and palette frames in Junction, and for every phase in Vesper and Meridian. The only steady paint allocation is the History gradient miss (candidate 2), which is older than this commit.
   - **Pinned outlines:** `GlyphOutlines` / `TextOutlinePath` run only under `TextAsOutlines`, and only Headless `PinnedFonts` turns that on. Outline paths made: 0 in every app walk, headless (6 apps) and real window.
   - **Canvas and paths:** Junction's commit graph opens 14 canvas contexts a History frame (Béziers through `NativePath`) at 0 B. No app draws polygons.
@@ -13,19 +13,19 @@ REVIEW:
     - Meridian's welcome rules: 2, static.
     - Aperture's Detail and Discover hero scrims: 2 each, static except on resize.
     - m156's +6 % gradient cost touches one rect a History frame.
-- **9895efd6: no objection.** 0 dashed or dotted draws in all walks.
-- **41e2775e: no objection.** No app uses `CursorType.Image`. A system cursor change costs one more compare. An image cursor is one `SDL_CreateColorCursor` per new instance, with up to 32 kept by instance.
-- **5af9df10 and c39c9478: no objection.**
+- **5b250f42: no objection.** 0 dashed or dotted draws in all walks.
+- **982ce188: no objection.** No app uses `CursorType.Image`. A system cursor change costs one more compare. An image cursor is one `SDL_CreateColorCursor` per new instance, with up to 32 kept by instance.
+- **0aa0fb5a and d62c2a73: no objection.**
   - **Frames:** a software Junction walk drew the same frames as GL (wheel 40 for 40 notches, 1 per Down, 14 per palette open) with the same render bytes.
   - **Allocation:** 0 B a frame for the target. `PixelTarget` is a record struct, and the SKSurface is rebuilt only when SDL's surface moves or resizes.
   - **Cost is complexity, not allocation:** every frame rasterizes the full window on the CPU and BitBlts 2160×1350×4 = 11.7 MB. Each dialog-fade frame also needs a full-window CPU layer (11.7 MB, transient).
   - **Memory:** private 43.2 MB at the end of the walk, against 178–233 MB on GL.
-- **00ee728d: no objection.** It copies `Decoration` into a span it already makes; 0 B.
+- **dcea6576: no objection.** It copies `Decoration` into a span it already makes; 0 B.
 - **Round 15's frames work holds** (headless):
   - Junction: 0 frames for 5 Shift, 5 Ctrl and a held Shift with 15 repeats; right-click releases 0 of 6; a History row press 0.
   - Meridian: click releases draw 1 frame in 6, 0 of them identical.
   - The numbered-label cache is in place (FrameAllocationTests pass).
-- **ff3c12e6 and ae3ac740: no frames added.** `PreviewKeyDown` and `InputActivity` are null-checked, and no app subscribes.
+- **8f17d56f and 60017692: no frames added.** `PreviewKeyDown` and `InputActivity` are null-checked, and no app subscribes.
 - **The screen-reader focus event per move adds no frame:** real windows with the UIA bridge on drew 20 frames for 20 Downs in Junction, Vesper and Meridian.
 
 CANDIDATES:
@@ -96,7 +96,7 @@ NEEDS THE USER:
   - Before/after images: the headless host's `pal` step with `PAINT_DUMPDIR` dumps every fade frame. Pairs at frames 2, 5 and 8 show it.
 
 FILES: in `C:\Users\fredr\AppData\Local\Temp\claude\eb4e2037ca05cb48\b6ef64d9-4ed1-4793-9955-6a986d74de79\scratchpad\r16-painting\`
-- **Probe:** `probe-r16.patch` (apply at 440ba012), plus `PaintProbe.cs` (copy to `src\HultUI.Core\Rendering\`) and `GlHookProbe.cs` (copy to `src\HultUI.Rendering.Skia\`).
+- **Probe:** `probe-r16.patch` (apply at 616c02fa), plus `PaintProbe.cs` (copy to `src\HultUI.Core\Rendering\`) and `GlHookProbe.cs` (copy to `src\HultUI.Rendering.Skia\`).
   - The patch is round 15's probe re-based, plus the switches `PAINT_GRAD_LOCAL` and `PAINT_DIALOG_FADE=split|none`.
   - `PAINT_GLHOOK` wraps Skia's GL proc lookup: program links and compiles, texture, render-buffer and buffer allocations, and private bytes at each present.
 - **Hosts:**

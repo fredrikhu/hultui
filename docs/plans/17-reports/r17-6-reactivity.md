@@ -1,21 +1,21 @@
 SATISFIED: no
 
-REVIEW: none. The worktree is clean at 0df5e3ea. All probes were reverted from files restored out of HEAD.
-- **ec57c4ee: no objection (read).**
+REVIEW: none. The worktree is clean at fdf8d50c. All probes were reverted from files restored out of HEAD.
+- **17100a1e: no objection (read).**
   - The set-aside runs after the `IsDrawingFrame` return, and `FlushNow` runs only when `outer > 0`.
   - A nested `RunFrameCore` pass has already set its batches aside, so a live frame inside it gets `outer = 0`, as a user's drag does.
   - A build that throws in the flush gets its batches back in the `finally`.
   - A build that itself resizes gets a nested live frame with nothing set aside, and the outer one then finds no pending resize.
-- **5766a137: no objection (read, headless only).** A toggle stays 2 frames. A refused toggle writes the player's flag twice, which is one extra build and rare.
-- **49b0da84: no objection.** Still building: a breakpoint or a scale change (`Rerender`, the chrome and the view), and the splitter's press, release and arrow keys (`MarkViewDirty`, so a drag is 2 view builds). See Examined.
-- **80e94eeb: no objection.** Kept texts are dropped on landing, on a scheme change and by the 16 MB LRU. They are never dropped on a repository close, nor for working-tree keys of older generations, which can never be asked for again; those sit inside the 16 MB bound until evicted. Small, inside the accepted bounded trade.
-- **791d1a44: no objection (read).** A single staging move is unchanged by construction (`IsMoveOf` is true for its own keys): 1 `MarkDirty` build at the click, 1 git command, 1 `RefreshAll` reload. Interleaved moves get the same counts and are now correct. No processes were counted.
-- **d3e40ecb: the emitted code is the same.**
+- **e00e1501: no objection (read, headless only).** A toggle stays 2 frames. A refused toggle writes the player's flag twice, which is one extra build and rare.
+- **3571a1a7: no objection.** Still building: a breakpoint or a scale change (`Rerender`, the chrome and the view), and the splitter's press, release and arrow keys (`MarkViewDirty`, so a drag is 2 view builds). See Examined.
+- **0d624954: no objection.** Kept texts are dropped on landing, on a scheme change and by the 16 MB LRU. They are never dropped on a repository close, nor for working-tree keys of older generations, which can never be asked for again; those sit inside the 16 MB bound until evicted. Small, inside the accepted bounded trade.
+- **4c371073: no objection (read).** A single staging move is unchanged by construction (`IsMoveOf` is true for its own keys): 1 `MarkDirty` build at the click, 1 git command, 1 `RefreshAll` reload. Interleaved moves get the same counts and are now correct. No processes were counted.
+- **60024f7d: the emitted code is the same.**
   - 4.14.0 is the only Microsoft.CodeAnalysis.CSharp in the NuGet cache.
   - A restore with `4.*` writes the same assets (4.14.0).
   - The generator DLL is byte-identical either way (SHA-256 93F3A0DB…4F63).
   - Reactivity and Components are untouched in the range otherwise.
-- **38ec9773, b8a3dcf5 (VirtualList): nothing odd, not bisected.** Junction's lists make 34 rows a file stop, and a History Down is 1 build at 16.5–17.8 KB. Not measured in Vesper.
+- **b954a027, 0f72885a (VirtualList): nothing odd, not bisected.** Junction's lists make 34 rows a file stop, and a History Down is 1 build at 16.5–17.8 KB. Not measured in Vesper.
 
 CANDIDATES:
 - id: reactivity-junction-colours-before-rows (re-ranks Waiting junction-colour-landing-remakes-rows, owner 6 with 5)
@@ -88,7 +88,7 @@ EXAMINED, NOT WORTH IT:
 - **Meridian send** (read): the view builds twice (start, end) and the chrome does not; the elapsed readout is rewritten in place.
 - **Reel and Aperture player chrome** (read): no build reads the position (untracked or effects). The transport is its own component.
 - **Vesper navigation:** PartTests pins it to the window plus that pane's own four parts. Not re-measured.
-- **80e94eeb's dead working-tree keys:** inside the 16 MB bound.
+- **0d624954's dead working-tree keys:** inside the 16 MB bound.
 
 NEEDS THE USER:
 - First candidate, route (a): may Junction hold a newly selected file's first frame until its colours land, when the tokenize is short? It would give 1 frame instead of 2 and about −50 % bytes a first visit, but delays when the diff first shows.
@@ -97,7 +97,7 @@ NEEDS THE USER:
 
 FILES: all in `C:\Users\fredr\AppData\Local\Temp\claude\eb4e2037ca05cb48\35903ed7-ff10-416d-84e9-b6c09675ab6b\scratchpad\r17-reactivity\`
 - `ProbeR17Tests.cs`: the headless probe (colour landing, pan, builds per action).
-- `probe17.patch`: the probes at 0df5e3ea — ComponentHost/Part build counters, PerformanceCounters phase bytes, and Junction's `PROBE_KEYROWS`/`PROBE_NOSPANS`/`PROBE_NOINVAL`/`PROBE_TABSPLIT` switches. The tab split itself was made by `patch_tabs.py`; `patch_perf.py` makes the phase bytes.
+- `probe17.patch`: the probes at fdf8d50c — ComponentHost/Part build counters, PerformanceCounters phase bytes, and Junction's `PROBE_KEYROWS`/`PROBE_NOSPANS`/`PROBE_NOINVAL`/`PROBE_TABSPLIT` switches. The tab split itself was made by `patch_tabs.py`; `patch_perf.py` makes the phase bytes.
 - `Chrome.withprobe.cs.txt`.
 - Results: `colour-*.txt`, `builds-*.txt`, `pan-*.txt`.
 - Real window: `start\` (the host; `src\Script.cs` writes PROBE lines with builds, rows and chrome builds at each mark), `aotp\Junction\`, `rest\` (`common17.ps1`, `batch17a.ps1`, `make-crepo.ps1`, `sum17.py`, `runs\h1-*`, `runs-h1.log`), `fx\crepo`.

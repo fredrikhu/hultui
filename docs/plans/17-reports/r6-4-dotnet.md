@@ -1,6 +1,6 @@
 # Round 6 survey: 4. .NET runtime
 
-I measured at ef4288ad. Its `src` and `apps` are the same as f31194ab, so the total comparison's captures apply to this code. I copied the headless walk host from the total comparison (`total/partB/walk`) and pointed it at this worktree. Then I added:
+I measured at 2430d566. Its `src` and `apps` are the same as 80d7c145, so the total comparison's captures apply to this code. I copied the headless walk host from the total comparison (`total/partB/walk`) and pointed it at this worktree. Then I added:
 - per-key counters: frames rendered, blobs made, glyphs drawn, Skia font-cache growth;
 - UI-thread allocations by type, from `GCAllocationTick` samples (one per ~100 KB). Walks ran 3–40 times longer to get 100–1,300 samples each, JIT only;
 - elements made per key against elements ever measured or laid out (temporary counters in `Element`/`LayoutEngine`, removed again with `git apply -R`);
@@ -8,7 +8,7 @@ I measured at ef4288ad. Its `src` and `apps` are the same as f31194ab, so the to
 - a field census of `BoxElement`/`TextElement`;
 - the round 5 TextArea typing probe, now with `apps/AppRuntime.props`.
 
-I also re-read the six `5b8ac7d-total-after` suite captures. NativeAOT was used for the Meridian History trace. Only counts and bytes are reported. The worktree is clean.
+I also re-read the six `48c65dc-total-after` suite captures. NativeAOT was used for the Meridian History trace. Only counts and bytes are reported. The worktree is clean.
 
 Probes are in `C:\Users\fredr\AppData\Local\Temp\claude\C--Users-fredr-source-repos-fredrikhu-hului-revamped--claude-worktrees-distracted-mendel-5071ba\855f4ddd-feda-4f0a-a595-a83e07af08f8\scratchpad\r6-dotnet\`:
 - `walk\src\Program.cs`: the host. Builds are in `walk\bin-w6` (JIT) and `walk\aot-w6` (AOT).
@@ -20,18 +20,18 @@ SATISFIED: no
 
 ## Review
 
-No objections. What I checked in 643eb07b..f31194ab:
-- **76b6f78e, 574f43a7:** a patch clears the tail of the kept handler array, so no stale app delegate stays alive. Arrays never shrink, which costs at most 24 B per handler an element ever held. The `OnPassive(handler, listening)` overload makes a wrapper and a delegate per call. That is documented, and no hot path uses it.
-- **a52de219:** the per-thread scratch list is cleared after use, and a mutation test covers it.
-- **bd88e747:** `BoundingRect` now walks up the parents, so each read is O(depth). UIA's `HitTest` reads it for every child of every node that contains the point. App trees are shallow, though:
+No objections. What I checked in e606e224..80d7c145:
+- **79e46ca2, fa73cd91:** a patch clears the tail of the kept handler array, so no stale app delegate stays alive. Arrays never shrink, which costs at most 24 B per handler an element ever held. The `OnPassive(handler, listening)` overload makes a wrapper and a delegate per call. That is documented, and no hot path uses it.
+- **f523322b:** the per-thread scratch list is cleared after use, and a mutation test covers it.
+- **a1b13b12:** `BoundingRect` now walks up the parents, so each read is O(depth). UIA's `HitTest` reads it for every child of every node that contains the point. App trees are shallow, though:
   - Meridian: 119 nodes, depth 3, 23 reads and 27 parent steps per hit test.
   - Vesper: 205 nodes, depth 2, 83 reads and 116 steps.
   - Not worth a change.
-- **69a9fac2:** AT-SPI objects made on request stay until the list's item count shrinks or the list goes. That is bounded by the item count: a client that walks 100,000 items keeps 100,000 objects. Noted only.
-- **91d48601:** every reader of the lazy glyphs is on the UI thread. `TextMeasure` is documented as UI-thread, and Junction and Vesper call it from builds only.
-- **e5ff3fea:** each variable face has a 2 KB page table plus 2 KB per 256-glyph page that is used. Bounded.
-- **2a332218, 0d3bc10a, 4175f435, 08c49d10, 6895ac2d:** no per-frame allocation added. They use kept lists and struct enumerators; the caret-x arrays belong to the accessibility snapshot.
-- **828a7d69:** the large-object threshold is active. A 174 KB document string stays in gen 0: no gen-2 collection caused by large-object allocation in 200 keys.
+- **f8ee170c:** AT-SPI objects made on request stay until the list's item count shrinks or the list goes. That is bounded by the item count: a client that walks 100,000 items keeps 100,000 objects. Noted only.
+- **b673684e:** every reader of the lazy glyphs is on the UI thread. `TextMeasure` is documented as UI-thread, and Junction and Vesper call it from builds only.
+- **2019799d:** each variable face has a 2 KB page table plus 2 KB per 256-glyph page that is used. Bounded.
+- **be2ade23, 821fb625, 345ebc1c, a2493355, cd829ff8:** no per-frame allocation added. They use kept lists and struct enumerators; the caret-x arrays belong to the accessibility snapshot.
+- **73117ba0:** the large-object threshold is active. A 174 KB document string stays in gen 0: no gen-2 collection caused by large-object allocation in 200 keys.
 - **Suite (151 rows):** no row allocates more than 1 KB and 5 % more on AOT than on JIT.
 
 ## Candidates
@@ -106,7 +106,7 @@ No objections. What I checked in 643eb07b..f31194ab:
   | 1.7 MB | 1,748 | 24 (background, large-object) |
 
   It matters only above about 256k characters. meridian-body-edit-bytes is the larger lever at 89k.
-- **live-frame-requests-public (3/4):** close it. There is still no consumer, and 2a332218 already draws a source that only posts at SDL's timer rate.
+- **live-frame-requests-public (3/4):** close it. There is still no consumer, and be2ade23 already draws a source that only posts at SDL's timer rate.
 
 ## Needs the user
 

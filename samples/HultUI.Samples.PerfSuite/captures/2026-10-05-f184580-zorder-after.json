@@ -1,7 +1,7 @@
 {
-  "label": "after the z-order closure fix: 5d4aa0b + the suite, median of 3 runs interleaved with 2feacfa",
+  "label": "after the z-order closure fix: 9e49495 + the suite, median of 3 runs interleaved with a8044e1",
   "date": "2026-10-05 21:00 +02:00",
-  "commit": "5d4aa0b",
+  "commit": "9e49495",
   "machine": "SPELDATOR",
   "cpu": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
   "cores": 28,

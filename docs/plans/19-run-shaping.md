@@ -1,9 +1,9 @@
 # Shaping text a run at a time
 
 **Status (2026-11-19): run shaping no-go; all four items built. Item 1, the wider digit table
-(781a857f); item 2, a cold word in the cold-label rows on purpose (ba15d841); item 3, a memo of
-right-to-left runs (78a69ee5): merged to main in 447b3a57. Item 4, the shaper-call counter and the
-unseen-words row (52acb2f2).** The run-shaping prototype is on branch
+(82c5dd2d); item 2, a cold word in the cold-label rows on purpose (1ad9655a); item 3, a memo of
+right-to-left runs (78beb90a): merged to main in d7bbb8c7. Item 4, the shaper-call counter and the
+unseen-words row (fe9e81d5).** The run-shaping prototype is on branch
 `claude/run-shaping-prototype` (14b29b66), every part of it off unless an environment variable
 turns it on.
 
@@ -163,7 +163,7 @@ default.
 ## Measurements
 
 Windows: i7-14700K pinned to its P-cores, every timed run behind `scripts/perf/idle-gate.ps1`,
-JIT, `main` 3212f91c plus the prototype. A/B pairs run the same build with the variable off and
+JIT, `main` a721cf9b plus the prototype. A/B pairs run the same build with the variable off and
 on, alternated. Fedora: WSL, unpinned (WSL shows no CPU frequencies), the same commit.
 
 **HarfBuzz alone** (`TextBench --runs`, 13 px, 2,000 docs lines of up to 80 characters, every
@@ -246,7 +246,7 @@ not met, opened large.
 
 **Go, if agreed, in this order:**
 
-1. **Widen the digit table to number punctuation. Built 2026-11-19 (781a857f); see "Item 1, built"
+1. **Widen the digit table to number punctuation. Built 2026-11-19 (82c5dd2d); see "Item 1, built"
    below.** It removes the one HarfBuzz call the
    regressed row makes per label, and it is the largest win measured here. Real interfaces are
    full of such cold tokens: sizes, times, dates, versions, signed values. Steps:
@@ -279,7 +279,7 @@ not met, opened large.
 
 ## Item 1, built (2026-11-19)
 
-Commit 781a857f, on this plan's branch; not merged.
+Commit 82c5dd2d, on this plan's branch; not merged.
 
 - **What composes.** A segment of digits and marks from `TextPipeline.NumberMarks`
   (`- + . , : / %` and U+2212), with at least one digit: `-38913`, `1,234.56`, `12:30`, `50%`,
@@ -301,7 +301,7 @@ Commit 781a857f, on this plan's branch; not merged.
   proof): 23 numbers and sentences lay out with the reference's glyph ids, each glyph within
   0.02 px of where the reference put it; in Segoe UI, 50 new labels full of signed, separated
   and timed numbers make no shaper call. `CacheBoundTests` takes a cold word with letters in it.
-- **Perf A/B, Windows** (`scripts/perf/step-ab.ps1 -Base 4be5be67`, `text/` and `input/type`
+- **Perf A/B, Windows** (`scripts/perf/step-ab.ps1 -Base e4438381`, `text/` and `input/type`
   rows, two idle-gated pairs per runtime, P-cores; the A/A pairs flag no row): **0 slower**, 2
   faster on both runtimes.
 
@@ -326,7 +326,7 @@ Commit 781a857f, on this plan's branch; not merged.
 
 ## Item 2, built (2026-11-19)
 
-Commit ba15d841, on this plan's branch; not merged. A perf-suite change only: no framework code.
+Commit 1ad9655a, on this plan's branch; not merged. A perf-suite change only: no framework code.
 
 - **The label.** `text/create 2,000 unique labels` and its emoji twin, `text/create 2,000 unique
   emoji labels`, which had the same overflow, now make each label as `Item {n} {word} — {m} units`:
@@ -338,11 +338,11 @@ Commit ba15d841, on this plan's branch; not merged. A perf-suite change only: no
   added to a scratch tree, not committed): **2,000 calls and 10,000 characters a step on both rows,
   on Windows and on Fedora**; the old labels with item 1, 0. One cold call a label, by design now.
 - **The history breaks here.** The rows keep their names (captures join on them), so a capture
-  from before ba15d841 does not compare with one after it on these two rows; the perf suite's
+  from before 1ad9655a does not compare with one after it on these two rows; the perf suite's
   README says so on the `text/` row. On Windows JIT the labels row was 3.31 ms min with the old
   label before item 1 (one cold `-38913` a label), 1.31 with it after item 1 (none), and is 2.78
   with the new label (one cold five-letter word a label).
-- **Perf, Windows** (`scripts/perf/step-ab.ps1 -Base 7d4a185f`, the two rows, two idle-gated pairs
+- **Perf, Windows** (`scripts/perf/step-ab.ps1 -Base f80e459a`, the two rows, two idle-gated pairs
   per runtime, P-cores; the A/A pairs flag no row): the cost of shaping one cold word a label,
   back in the rows.
 
@@ -365,7 +365,7 @@ Commit ba15d841, on this plan's branch; not merged. A perf-suite change only: no
 
 ## Item 3, built (2026-11-19)
 
-Commit 78a69ee5 (with d78e06ce, two perf rows), on this plan's branch; not merged.
+Commit 78beb90a (with fea86130, two perf rows), on this plan's branch; not merged.
 
 - **The memo.** A second `WordCache` (`_rtlRunCache`) keeps right-to-left runs by their
   characters, the face and the size: all a run's shaping depends on (the key above), so a run
@@ -376,7 +376,7 @@ Commit 78a69ee5 (with d78e06ce, two perf rows), on this plan's branch; not merge
   right-to-left text never reaches the word cache, so the memo holds its words and its lines'
   runs alike, and a pipeline that meets no right-to-left text keeps nothing there.
   `MemoizesRtlRuns = false` is the reference.
-- **Two new perf rows** (d78e06ce): `text/rtl wrap 150 Hebrew paragraphs resize` and
+- **Two new perf rows** (fea86130): `text/rtl wrap 150 Hebrew paragraphs resize` and
   `text/rtl ellipsis 1,000 Hebrew labels resize`, the `text/bidi …` rows in Hebrew alone. Their
   runs are the memo's worst case: the `text/bidi …` rows' right-to-left runs are pairs of words
   from a vocabulary of 12, which recur at every width, while a line of Hebrew alone is one run that
@@ -402,9 +402,9 @@ Commit 78a69ee5 (with d78e06ce, two perf rows), on this plan's branch; not merge
   `CacheBoundTests`: 3,000 lines of 1,000 Hebrew characters leave the memo within its 16 MB and
   above half of it. `WidthChangeEquivalenceTests`' reference keeps no run either, or it shapes
   none; nor do both sides of `BidiProbeWidthsTests.ThePrefixesOfAnUnboundedBidiLine_ShapeTheLineOnly`
-  (2b5e9f4c), which counts what two ways of measuring ask the shaper for: with the memo on Fedora
+  (71215fd2), which counts what two ways of measuring ask the shaper for: with the memo on Fedora
   both shape little (406 calls against 504), past its three quarters, where Windows still passed.
-- **Perf A/B, Windows** (`scripts/perf/step-ab.ps1 -Base d78e06ce`, the `text/`, `richtext/` and
+- **Perf A/B, Windows** (`scripts/perf/step-ab.ps1 -Base fea86130`, the `text/`, `richtext/` and
   `input/type` rows, two idle-gated pairs per runtime, P-cores; the A/A pairs flag no row): 5
   faster on both runtimes; 0 slower on NativeAOT, 1 on JIT (below).
 
@@ -431,15 +431,15 @@ Commit 78a69ee5 (with d78e06ce, two perf rows), on this plan's branch; not merge
   −30 % (`text/rtl wrap`) and −22 to −29 % (`text/rtl ellipsis`); allocation −41 to −61 % on all
   six. Why the Hebrew rows gain more here, and allocate less where Windows allocates as much or
   more, was not looked into.
-- **Suites:** Windows, all 30 assemblies pass at 78a69ee5 (Junction 1,161), and
-  `HultUI.Rendering.Skia.Tests` again at 2b5e9f4c. Fedora, `HultUI.CrossPlatform.slnf` at 78a69ee5:
+- **Suites:** Windows, all 30 assemblies pass at 78beb90a (Junction 1,161), and
+  `HultUI.Rendering.Skia.Tests` again at 71215fd2. Fedora, `HultUI.CrossPlatform.slnf` at 78beb90a:
   21 of 22 assemblies pass, and `HultUI.Rendering.Skia.Tests` failed the one count above; at
-  2b5e9f4c it passes (446). Junction, Meridian, Aperture and Reel, which that filter leaves out,
+  71215fd2 it passes (446). Junction, Meridian, Aperture and Reel, which that filter leaves out,
   were not run on Fedora.
 
 ## Item 4, built (2026-11-19)
 
-Commit 52acb2f2.
+Commit fe9e81d5.
 
 - **The counter.** `TextPipeline.ShaperCalls` counts every string the pipeline hands its shaper,
   one HarfBuzz call each with `SkiaTextShaper`: its ten call sites, the cut shaper's among them,
@@ -460,7 +460,7 @@ Commit 52acb2f2.
   table; text the caches hold counts nothing, one new word counts one. Its Skia twin counts the
   calls a cutting shaper takes. `TextShaperCallsTests` (headless): new words shaped once, frames
   with nothing new and labels of words seen before shape none.
-- **Perf A/B, Windows** (`scripts/perf/step-ab.ps1 -Base 447b3a57`, the `text/`, `richtext/` and
+- **Perf A/B, Windows** (`scripts/perf/step-ab.ps1 -Base d7bbb8c7`, the `text/`, `richtext/` and
   `input/type` rows, two idle-gated pairs per runtime): **0 slower, 0 faster, allocation unchanged
   on every row**, on JIT and NativeAOT; the A/A pairs flag nothing.
 

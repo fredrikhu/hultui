@@ -1,6 +1,6 @@
 SATISFIED: yes
 
-I measured at f9c44628, detached, on SDK 11.0.100. Everything is NativeAOT, with a11y on as users run it. I report counts, bytes and shares only.
+I measured at ebfbd96d, detached, on SDK 11.0.100. Everything is NativeAOT, with a11y on as users run it. I report counts, bytes and shares only.
 
 **Monitor:** the 1440p only: 2560×1440 at 100 % (96 dpi), 200 Hz, HDR on, SDR white 240 nits.
 
@@ -23,7 +23,7 @@ I measured at f9c44628, detached, on SDK 11.0.100. Everything is NativeAOT, with
 
 REVIEW: none.
 - Round 11's 50 commits touch no SDL3, GL, Vulkan, present or media source. The src diff is 14 files, all in Core builders/elements/layout, Syntax and Text.
-- On f9c44628, which contains them, all five apps rest at 0 frames, 0 passes, 0 waits and 0 wakes, and every drag step draws 1 frame.
+- On ebfbd96d, which contains them, all five apps rest at 0 frames, 0 passes, 0 waits and 0 wakes, and every drag step draws 1 frame.
 
 CANDIDATES: none.
 
@@ -115,7 +115,7 @@ WAITING, RE-RANKED:
 - **f16-held-drag-post-stall: not run; I do not ask for a run now.**
   - Plain F16 drags and one-shot rebuilds ran clean on the stall's monitor: 11 drags and 64 rebuilds in Aperture and Reel.
   - The stall needs a post waiting at every step. Real Aperture and Reel at rest post 0 times, so a resize at rest cannot meet it. Playback might, which nothing here exercised.
-- **Open items (8a38ef4, 4315c4b on AMD, Intel and Linux):** no new evidence; NVIDIA only here.
+- **Open items (46d60d9, 77686c5 on AMD, Intel and Linux):** no new evidence; NVIDIA only here.
 
 EXAMINED, NOT WORTH IT:
 - **The first F16 replacement's retained memory (the numbers above):**

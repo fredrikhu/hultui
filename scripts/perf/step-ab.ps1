@@ -29,11 +29,11 @@ folder, and keeps that tree apart from an unpinned one. Use it when the SDK itse
 global.json both sides would otherwise build with the newest SDK. The SDK each side builds with is printed.
 
 .EXAMPLE
-pwsh scripts/perf/step-ab.ps1 -Base 58c304fc -Work C:\scratch\r9b4 -Filter text/ -Show 'wheel over a 2,000|plain label' -Runtime Jit,Aot -Slug label-lines-cull
+pwsh scripts/perf/step-ab.ps1 -Base cc39d5c5 -Work C:\scratch\r9b4 -Filter text/ -Show 'wheel over a 2,000|plain label' -Runtime Jit,Aot -Slug label-lines-cull
 
 .EXAMPLE
 # a .NET upgrade: the before side on the old SDK and target framework, the after side on the new ones
-pwsh scripts/perf/step-ab.ps1 -Base ca31555d -BaseSdk 10.0.300 -Work C:\scratch\r11u -Runtime Jit,Aot -Slug dotnet11
+pwsh scripts/perf/step-ab.ps1 -Base 592064c6 -BaseSdk 10.0.300 -Work C:\scratch\r11u -Runtime Jit,Aot -Slug dotnet11
 
 .EXAMPLE
 # allocation-only rows (no timings needed): skip the gate, one pair

@@ -1,6 +1,6 @@
 # Round 6 survey: 2. SkiaSharp: painting
 
-I measured at ef4288ad, which has the code of f31194ab. Everything ran headless on JIT and I counted calls and bytes only, no timings. The round 5 render-pass probe was extended and run over all 151 suite rows, then compared with round 5's output. The new counters cover:
+I measured at 2430d566, which has the code of 80d7c145. Everything ran headless on JIT and I counted calls and bytes only, no timings. The round 5 render-pass probe was extended and run over all 151 suite rows, then compared with round 5's output. The new counters cover:
 - draws by kind, clips, layers, and elements rendered or culled;
 - blob and sub-blob makes and map sweeps, and glyph-ink reads;
 - glyph arrays composed during the render pass, and where they were composed.
@@ -11,7 +11,7 @@ Two prototypes, each switched by an environment variable, ran as A/Bs in one bui
 
 The `R6Probe` tool adds three modes: `wheel` and `stream` for the terminal, and `pixels` for frame hashes.
 
-All probe edits were reverse-applied and the worktree is clean at ef4288ad. Probes live in the scratchpad folder `C:\Users\fredr\AppData\Local\Temp\claude\C--Users-fredr-source-repos-fredrikhu-hului-revamped--claude-worktrees-distracted-mendel-5071ba\855f4ddd-feda-4f0a-a595-a83e07af08f8\scratchpad\r6-painting\`:
+All probe edits were reverse-applied and the worktree is clean at 2430d566. Probes live in the scratchpad folder `C:\Users\fredr\AppData\Local\Temp\claude\C--Users-fredr-source-repos-fredrikhu-hului-revamped--claude-worktrees-distracted-mendel-5071ba\855f4ddd-feda-4f0a-a595-a83e07af08f8\scratchpad\r6-painting\`:
 - `probe-r6-final.patch` holds everything, including both prototypes; it needs `PaintProbe.cs` copied into `src/HultUI.Core/Rendering`;
 - `apply_probe6*.py` and `apply_proto_*.py`;
 - `probe\` (R6Probe);
@@ -24,9 +24,9 @@ SATISFIED: no
 
 No objections.
 
-- **dff306df and 09abf712 (blob working set).** No suite row sweeps either map: 0 sweeps and 0 entries looked at over 151 rows. Blob makes per step are unchanged elsewhere.
-- **e5ff3fea (glyph ink bounds).** Steady rows read 0 glyph inks per step; JSON wheel reads 0.2. The union is taken per spanned run per frame: 41–81 runs a frame on spanned rows, 62 on the dense terminal. That is the accepted trade, and it stays flat.
-- **91d48601 (glyphs on first read).** The glyph-array bytes moved into the render pass:
+- **f577a603 and cddf3591 (blob working set).** No suite row sweeps either map: 0 sweeps and 0 entries looked at over 151 rows. Blob makes per step are unchanged elsewhere.
+- **2019799d (glyph ink bounds).** Steady rows read 0 glyph inks per step; JSON wheel reads 0.2. The union is taken per spanned run per frame: 41–81 runs a frame on spanned rows, 62 on the dense terminal. That is the accepted trade, and it stays flat.
+- **b673684e (glyphs on first read).** The glyph-array bytes moved into the render pass:
   - scroll/jump: render 2.4 → 10.5 KB;
   - viewer wheel: 2.6 → 10.7 KB;
   - richtext/wheel: 1.2 → 8.5 KB;
@@ -34,7 +34,7 @@ No objections.
   - resize rows: 0 → 4–73 KB.
 
   Totals fell as recorded when it landed. This is not an objection, but on resize rows most of those bytes are composed only to look up a blob that already exists. That is candidate 1.
-- **0d3bc10a, 6895ac2d, 827f6ad5.** The list-drawn highlight is one rounded rect per selected row. `TextCaretXs` allocates nothing on the paint path. The context menu's overlay bytes per open fell: dropdown 2.41 → 0 KB, menu bar 0.3 → 0 KB.
+- **821fb625, cd829ff8, e0766068.** The list-drawn highlight is one rounded rect per selected row. `TextCaretXs` allocates nothing on the paint path. The context menu's overlay bytes per open fell: dropdown 2.41 → 0 KB, menu bar 0.3 → 0 KB.
 - **Unchanged since round 5:**
   - Steady and hover rows allocate 0 B in render, including viewer hover, terminal forced frames, dense text and tiles.
   - Layers come only from opacity: toast 18 per 20 frames, bar fade 28, dialog 1, palette 0.6, tiles 72.
@@ -48,7 +48,7 @@ No objections.
     - Two flagged runs with equal text count as equal without reading their glyphs. Every other pair needs equal text and equal glyphs.
     - On a miss, a flagged run builds its blob straight from its word segments, through a kept scratch span, and never makes its own glyph array.
   - **evidence:**
-    - `SameGlyphs` (SkiaRenderContext.cs:226-247) hashes and compares `run.Glyphs`. Since 91d48601 that read composes a lazy run's array (TextPipeline.cs:2581) on every lookup of a new run.
+    - `SameGlyphs` (SkiaRenderContext.cs:226-247) hashes and compares `run.Glyphs`. Since b673684e that read composes a lazy run's array (TextPipeline.cs:2581) on every lookup of a new run.
     - Glyphs composed per step only to find a blob that exists:
 
       | Row | Glyphs composed for a hit |

@@ -1,23 +1,23 @@
 SATISFIED: no
 
 **Method.** I did not re-run the upgrade's walks. Most numbers come from rows already measured; I ran only the extra walks listed here.
-- **Round 10's effect on the apps.** Base: round 10 survey's after side (3462f18e, round 9's release, 2026-11-09). After: the upgrade's base side (ca31555d, round 10's end). Both use SDK 10.0.300 / ILCompiler 10.0.8, identical walk sources (Program.cs, R9.cs, R10.cs hashes equal) and identical fixtures (jrepo 3c2afc67; every coll*, images, spec*.json the same file count, bytes and hashes).
+- **Round 10's effect on the apps.** Base: round 10 survey's after side (12ecc47a, round 9's release, 2026-11-09). After: the upgrade's base side (592064c6, round 10's end). Both use SDK 10.0.300 / ILCompiler 10.0.8, identical walk sources (Program.cs, R9.cs, R10.cs hashes equal) and identical fixtures (jrepo 01135543; every coll*, images, spec*.json the same file count, bytes and hashes).
 - **Extra runs:**
-  - a Vesper bisect point (b2fdcf52, AOT);
+  - a Vesper bisect point (4c50dba0, AOT);
   - same-day re-runs of the round-9-release and round-10-end AOT hosts (Vesper and Junction);
-  - a new JIT walk host on dee48fbb (net11.0, SDK 11.0.100) with a tab-switch walk and a view-size probe.
-- **Safety:** all headless; 0 real windows, 0 screen captures, 0 Jellyfin sign-ins. My fixture server on 127.0.0.1:8767 is stopped, build servers are shut down, and the worktree is clean at dee48fbb.
+  - a new JIT walk host on 9d82b6af (net11.0, SDK 11.0.100) with a tab-switch walk and a view-size probe.
+- **Safety:** all headless; 0 real windows, 0 screen captures, 0 Jellyfin sign-ins. My fixture server on 127.0.0.1:8767 is stopped, build servers are shut down, and the worktree is clean at 9d82b6af.
 
 REVIEW: none.
 - **Vesper rose +1.5…+7.9 % from round 9's release to round 10's end, but the cause is the machine, not round 10's code:**
   - Tab 92.2 → 99.5 KB, folder in/out +2.9 %, insert +1.9 %, partner/typefind +1.5 %.
-  - The same 3462f18e AOT binary gives Tab 99.4 KB today (92.2 on 2026-11-09). Folder in/out is +2.9 %, insert +1.6 %, partner +1.1 %.
-  - The bisect point b2fdcf52 already reads 99.4.
+  - The same 12ecc47a AOT binary gives Tab 99.4 KB today (92.2 on 2026-11-09). Folder in/out is +2.9 %, insert +1.6 %, partner +1.1 %.
+  - The bisect point 4c50dba0 already reads 99.4.
   - Same day, round 9's release vs round 10's end: all 11 Vesper walks are equal (thumbs −3.7 %; transfer is a timing walk).
 - **Junction:** the same binary moves −0.3…−4.7 % between days. Same day, only bigfiles-100ms is +0.4 % (581.8 → 584.4 KB a key), under every bar.
 - **.NET 11 on the apps:**
   - The upgrade's 69 AOT walks: geometric mean 1.000.
-  - The only allocation that is new on .NET 11 is JIT-only (c99e23bf), and the apps ship as NativeAOT.
+  - The only allocation that is new on .NET 11 is JIT-only (40b3c332), and the apps ship as NativeAOT.
   - No app adds a nullable value type to a `HashCode` in a loop. Junction's review signature (JunctionApp.Review.cs:640-660) adds only non-null ints, bools and ids.
 
 **Round 10 helped the real apps.** Over the 69 walks the geometric mean of after/base is **0.674**. The sum of KB a key falls 1,919,189 → 38,495 (−98.0 %), mostly the Runner.
@@ -88,7 +88,7 @@ WAITING, RE-RANKED:
 - **aperture-tmdb-size-fallback:** unchanged (RequestModels.cs:419, `w1920`, no fallback). Not exercised.
 - **junction-narrow-gitlab-glyphs:** round 10 touched the GitLab views only with `MarkViewDirty` (JunctionApp.MergeRequests.cs, 4 lines in, 3 out). Not exercised (needs GitLab).
 - **meridian-pane-choice-not-persisted:** still reproduces. `_responseBottomChoice` (MeridianApp.cs:126) is flipped at :307 and never saved.
-- **meridian-min-width-wraps:** I did not take new screenshots. Round 10's Meridian commits only moved the pane's size behind a Ref (bfcba907: same `ResponsePaneSize`, room and minimums) and emptied refs. The tab strip and the Send bar are untouched, so round 10's shots stand.
+- **meridian-min-width-wraps:** I did not take new screenshots. Round 10's Meridian commits only moved the pane's size behind a Ref (e8dd7e59: same `ResponsePaneSize`, room and minimums) and emptied refs. The tab strip and the Send bar are untouched, so round 10's shots stand.
 - **junction-chromeparttests-load:** 0 failures in the upgrade's 2 Windows full runs (Junction 1,092 of 1,092) and 2 Fedora runs; round 10's release CI was green. Keep watching; nothing to do.
 - **meridian-history-test-midnight:** still true, and wider than the ledger says.
   - HistoryTests.cs:411 sends at `now.AddMinutes(-1)`, which is yesterday from 00:00 to 00:01 local.
@@ -125,12 +125,12 @@ FILES: all in `C:\Users\fredr\AppData\Local\Temp\claude\eb4e2037ca05cb48\ec6d577
 - **Scripts:** `mkr10.py` (round 10 effect jsonl), `mksame.py` (same binary, two sides), `shares.py`, `sharestats.py`, `startshares.py`, `show.py`, `tree.ps1`, `bisect.ps1`, `run.ps1`, `aotpub.ps1`, `srv.py`.
 - **Data:**
   - `r10effect.jsonl`, `r10effect.txt` (69 walks, round 9 release vs round 10 end);
-  - `runs\bisect.jsonl` (b2fdcf52);
+  - `runs\bisect.jsonl` (4c50dba0);
   - `runs\today.jsonl` and `runs\rerun.jsonl` (same-day re-runs of both hosts);
   - `same10.jsonl`, `sameday.jsonl`;
   - `runs\tabswitch.jsonl` and `runs\now-jit-r1-meridian11.out.txt` (the tab switch);
   - `runs\bigfiles.jsonl` (JIT held key).
 - **Walk host:** `walk\src\` (round 10's host plus `R11.cs`: the meridian11 tab-switch walk and the view-size probe, and 1 dispatch line in Program.cs).
-- **Trees and builds:** `tree-now` (dee48fbb with probe), `walk\now\WalkHost.csproj`, `walk\bin-now` (JIT), `tree-xb2fdcf52` with `walk\aot-xb2fdcf52`.
-- **Copied hosts:** `walk\aot-r10after` (3462f18e) and `walk\aot-r11base` (ca31555d).
+- **Trees and builds:** `tree-now` (9d82b6af with probe), `walk\now\WalkHost.csproj`, `walk\bin-now` (JIT), `tree-xb2fdcf52` with `walk\aot-xb2fdcf52`.
+- **Copied hosts:** `walk\aot-r10after` (12ecc47a) and `walk\aot-r11base` (592064c6).
 - **Fixtures:** read from `r11u\apps\fx` and `r11u\apps\www`.

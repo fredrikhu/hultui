@@ -2,14 +2,14 @@
 
 SATISFIED: no
 
-**Method.** I published the five apps on NativeAOT at 56d9a3f6 into `r19-apps\aot\` and wrote READY.txt before any hold
-(all exit 0, 0 IL warnings). I also published `mid\` at 1ccda002, which is round 18 without main's 8 commits, and
-`aotp\Aperture`, a probe build: 56d9a3f6 plus r18b9's framework counters plus a PosterCache probe that writes one row
+**Method.** I published the five apps on NativeAOT at 65cb94dc into `r19-apps\aot\` and wrote READY.txt before any hold
+(all exit 0, 0 IL warnings). I also published `mid\` at f38f2d62, which is round 18 without main's 8 commits, and
+`aotp\Aperture`, a probe build: 65cb94dc plus r18b9's framework counters plus a PosterCache probe that writes one row
 per download (ask, slot, headers, last byte and end times, bytes, queue depth; never the URL).
 
 Bases:
 
-- `r18`: round 18's survey publish (aa3a3696).
+- `r18`: round 18's survey publish (b1365f1d).
 - `r18p`: the same plus `apcache`.
 
 Every launch was a guarded real window on the 1440p only (2560×1440, 100 %, 200 Hz), window 1440×900. Aperture was
@@ -28,9 +28,9 @@ REVIEW:
   - Home shelf, 11 cards a page:
     - the Right that turns a page: 248.6 KB in 2 frames → 80.8 KB in 1 (−67 %);
     - the Left back: 77.8 → 63.0 KB;
-    - Down: 177 → 2.8 KB, Up: 60 → 0.4 KB (133bcfe6: no page turn).
+    - Down: 177 → 2.8 KB, Up: 60 → 0.4 KB (05cbcb5e: no page turn).
   - After 4 item pages: private 188.3 → 181.2 MB (−3.8 %), heap 17.3 → 7.8 MB, DXGI local 73.2 → 66.6 MB.
-  - Heroes: 4 heroes of 1408×793 (17.0 MB) on both sides. At 100 % every hero fits 678a786c's 24 MB budget, so that
+  - Heroes: 4 heroes of 1408×793 (17.0 MB) on both sides. At 100 % every hero fits db783234's 24 MB budget, so that
     commit changes nothing on this monitor; it acts at 150 %.
   - Sign-in page DXGI local: 38.86 → 33.23 MB, exactly step 12's number.
 - **Round 18 helped Junction (bigrepo, r18 → aot).**
@@ -39,7 +39,7 @@ REVIEW:
   - Wheel over the diff: 54.7 → 39.9 KB a notch (−27 %).
   - History Down: 15.3 KB on both.
   - At rest after the big walk: working set 124.5 / 126.6 MB, heap 25.6 / 26.0 MB, equal. Both builds collect at rest
-    here (b1423e6e fires first), so f7f2f6c5's case did not arise; it is not worse.
+    here (4434e4fa fires first), so 58a4fc26's case did not arise; it is not worse.
 - **Vesper and Reel.**
   - Vesper Multi-rename (second run of each exe): DXGI local 30.16 → 22.29 MB (−26 %), private 100.2 → 89.4 MB (−11 %).
     Bytes equal (789.5 KB at open).
@@ -50,10 +50,10 @@ REVIEW:
   - Aperture, mid → aot: page turn 76.6 / 80.2 KB, item pages 231–315 / 233–301 KB, Back 187–225 / 187–223 KB.
   - Home start: 486 KB on mid (one sample) against 527–542 KB on aot. Home start moves with landing timing (r18p gave
     794 and 990 KB in two runs).
-  - d335159e: no app draws a pixel source on the GPU path (mpv uses `GpuFrameSink`).
-  - 1951019d: no polling, and no app reads the setting.
-  - bd3605ff: no app uses the new scrollbar or canvas text lines.
-  - 11554b8b adds an `int _mnemonicIndex` to every `TextElement`: expert 6 should size it.
+  - 74e7ba9c: no app draws a pixel source on the GPU path (mpv uses `GpuFrameSink`).
+  - fc063ffb: no polling, and no app reads the setting.
+  - 449de589: no app uses the new scrollbar or canvas text lines.
+  - 559aeffb adds an `int _mnemonicIndex` to every `TextElement`: expert 6 should size it.
 - No objection.
 
 CANDIDATES:
@@ -140,7 +140,7 @@ WAITING, RE-RANKED:
 - **aperture-poster-as-hero:** the code is unchanged (ApertureApp.Cards.cs:796–797). None of the heroes on the 6 item
   pages I opened was a poster: every one was a 1408×793 backdrop.
 - **aperture-tmdb-size-fallback:** unchanged (RequestModels.cs:424), not exercised.
-- **junction-narrow-gitlab-glyphs:** no GitLab file changed since aa3a3696.
+- **junction-narrow-gitlab-glyphs:** no GitLab file changed since b1365f1d.
 - **meridian-pane-choice-not-persisted:** still reproduces (MeridianApp.cs:148, flipped at :351, never saved).
 - **meridian-min-width-wraps:** still stands (MinWindowWidth 760, MeridianApp.cs:146). No Meridian commit since round 18.
 - **suite-bidi-rows-fresh-session (5):** a suite matter. Keep, low: warm the rows with an untimed pass. I could not
@@ -150,7 +150,7 @@ WAITING, RE-RANKED:
 
 EXAMINED, NOT WORTH IT:
 
-- d335159e, 1951019d and bd3605ff in the apps: no app takes these paths (see REVIEW).
+- 74e7ba9c, fc063ffb and 449de589 in the apps: no app takes these paths (see REVIEW).
 - Aperture Back, Forward and Down in a library with cached pictures: 0.4 KB and 1 frame a key.
 - The Junction and Meridian memory jumps on a first launch: the GL shader cache, excluded.
 
@@ -168,5 +168,5 @@ FILES: all in `C:\Users\fredr\AppData\Local\Temp\claude\eb4e2037ca05cb48\e91920b
   `slots19.py`, `startup19.py`; output `rest\runs\h1..h4*` (`.out.txt`, `.frames.csv`, `.slots.csv`, `.startup.txt`,
   `h*.jsonl`), `rest\runs-h1..h4.log`, `locks.log`, `gate.log`.
 - Fixtures: `fx\`. `jclean` is reset; `jdel-docs` and `jdel-srctests` are the scripted deletions.
-- State: my worktree is clean at 56d9a3f6, build servers are shut down, and none of my processes or monitors are
+- State: my worktree is clean at 65cb94dc, build servers are shut down, and none of my processes or monitors are
   running.

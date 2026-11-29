@@ -1,7 +1,7 @@
 {
   "label": "after: posted work drawn unless sources ask",
   "date": "2026-10-25 14:18 +01:00 / 2026-10-25 14:22 +01:00",
-  "commit": "6388f86 + live-frame-posted-work",
+  "commit": "609c754 + live-frame-posted-work",
   "machine": "SPELDATOR",
   "cpu": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
   "cores": 28,

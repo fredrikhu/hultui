@@ -1,7 +1,7 @@
 {
-  "label": "before text-last-line-view (24599c5e), JIT, 2 idle-gated runs",
+  "label": "before text-last-line-view (a8e5cec6), JIT, 2 idle-gated runs",
   "date": "2026-10-25 21:13 +01:00 / 2026-10-25 21:16 +01:00",
-  "commit": "24599c5e",
+  "commit": "a8e5cec6",
   "machine": "SPELDATOR",
   "cpu": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
   "cores": 28,

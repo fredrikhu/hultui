@@ -1,31 +1,31 @@
-SATISFIED: yes. No candidate in my area clears a bar. The +1.3 % and +2 % rises are now traced to three commits and their call sites (below). Round 15's .NET commits hold in a real window at 440ba012.
+SATISFIED: yes. No candidate in my area clears a bar. The +1.3 % and +2 % rises are now traced to three commits and their call sites (below). Round 15's .NET commits hold in a real window at 616c02fa.
 
-Setup: worktree detached at 440ba012 (also built at 75f2288a and 99db58cf), SDK 11.0.100. I report bytes, counts and complexity only. The worktree is clean and back at 440ba012. Build servers are shut down and nothing is running.
+Setup: worktree detached at 616c02fa (also built at e73f9d93 and 459be5c0), SDK 11.0.100. I report bytes, counts and complexity only. The worktree is clean and back at 616c02fa. Build servers are shut down and nothing is running.
 
-REVIEW: no objection that clears a bar. **Where the walks' +1.3 % (expert 8) and the suite's +2 % (expert 7) come from: element size, three commits.** I measured every class's instance size (alloc delta of `GetUninitializedObject`, JIT) at 75f2288a, 99db58cf and 440ba012:
-- **943610c7: +8 B on every element.** It adds `bool _accessibleEnabled` (Element.cs:520), which pushes the byte fields over an 8-byte boundary: BoxElement 584 → 592. This is the bytes per element expert 7 asked for.
-- **41e2775e: +8 B on every InheritedStyle.** It adds `CursorImage? CursorImage` (InheritedStyle.cs:27): 72 → 80 B. 204 of Junction History's 374 elements have one, and 329 of Vesper's 471.
-- **d43b3518: +8 B on every element.** `MeasureCache._maxContentWidth` (MeasureCache.cs:47) takes the struct from 120 to 124 B, padded to 8 inside Element: BoxElement 592 → 600, TextElement 656 → 672.
-- The first two land before 043f5b38 and the third after it. That matches expert 8's "half before, half after", and 99db58cf measures exactly halfway.
+REVIEW: no objection that clears a bar. **Where the walks' +1.3 % (expert 8) and the suite's +2 % (expert 7) come from: element size, three commits.** I measured every class's instance size (alloc delta of `GetUninitializedObject`, JIT) at e73f9d93, 459be5c0 and 616c02fa:
+- **ff26ad53: +8 B on every element.** It adds `bool _accessibleEnabled` (Element.cs:520), which pushes the byte fields over an 8-byte boundary: BoxElement 584 → 592. This is the bytes per element expert 7 asked for.
+- **982ce188: +8 B on every InheritedStyle.** It adds `CursorImage? CursorImage` (InheritedStyle.cs:27): 72 → 80 B. 204 of Junction History's 374 elements have one, and 329 of Vesper's 471.
+- **9dcd1d92: +8 B on every element.** `MeasureCache._maxContentWidth` (MeasureCache.cs:47) takes the struct from 120 to 124 B, padded to 8 inside Element: BoxElement 592 → 600, TextElement 656 → 672.
+- The first two land before 45a1bb3a and the third after it. That matches expert 8's "half before, half after", and 459be5c0 measures exactly halfway.
 - **Whole trees (headless, settled):**
   - Junction History on jrepo: 374 elements, 245,456 → 253,000 B shallow (+7.5 KB, +3.1 %, +20.2 B an element).
   - Vesper, 1,000 files in both panes: 471 elements, 314,976 → 325,128 B (+10.2 KB, +3.2 %, +21.6 B an element).
   - Heap after a full GC is 2.58–2.60 MB on both sides (elements are about 10 % of it), so the tree costs +0.3 % of the heap.
-- **Walks:** walks that build or realize rows pay the +3 % on their element share. A virtual/ step's +2.1 KB is about 100 new elements at +20 B. History walks fell 1.7–2.5 % at the same time, because d43b3518 also cut measures (4.2 → 2.5 a key).
+- **Walks:** walks that build or realize rows pay the +3 % on their element share. A virtual/ step's +2.1 KB is about 100 new elements at +20 B. History walks fell 1.7–2.5 % at the same time, because 9dcd1d92 also cut measures (4.2 → 2.5 a key).
 - **Smaller ones:**
-  - ae3ac740 makes `KeyDownEvent` 56 → 64 B (`TargetTakesText`). That is why Aperture's key frames read 104 → 112 B in expert 8's real-window logs.
-  - 7c0a3b79 adds no field: off, it costs one static read a box written, and no app listens.
-  - c5bdaa3d: `Window` 912 → 1,024 B, once per window.
-  - d43b3518's new layout code allocates nothing (two struct `new`s).
-- **ppy.SDL3-CS 2026.1002.1 (fd0cccb7): nothing new.** I compared the 96 SDL functions HultUI calls by reflection over both packages: every signature is the same as 2026.320.0. The per-frame and per-event ones take pointers (`SDL_PollEvent(SDL_Event*)`, `SDL_GL_SwapWindow`, `SDL_GetWindowSizeInPixels`). The string-returning ones are cached or run once per action (`SDL_GetCurrentVideoDriver`, `SDL_GetDisplayName`, clipboard, error). `SDL_SetHint("1"/"0")` runs only when a 1 ms timer hold starts or ends. In expert 8's real-window AOT frame logs, Reel playback frames read a median of 0 B on the UI thread on both sides (88 and 91 frames).
-- **SkiaSharp 4.156 / HarfBuzzSharp 14.4 (043f5b38): none.** Plan 18 step 7 found allocations unchanged on every row, JIT and AOT. Expert 8's sk3 → sk4 walks moved 0.0 %. `SkiaRenderContext` now draws through a pooled `SKPathBuilder` (`NativePath`) and caches dash effects. Its new closure classes are the old ones renumbered.
-- **Jellyfin.Sdk 2026.10.12 on Kiota 2.1.6 (e221f105): fewer bytes.** Probe: a canned 100-item library page (150 KB JSON) through Aperture's adapter and JSON factories, from a fake HttpMessageHandler (no server, since sign-in fails today).
+  - 60017692 makes `KeyDownEvent` 56 → 64 B (`TargetTakesText`). That is why Aperture's key frames read 104 → 112 B in expert 8's real-window logs.
+  - 5961eaf5 adds no field: off, it costs one static read a box written, and no app listens.
+  - 08d79a55: `Window` 912 → 1,024 B, once per window.
+  - 9dcd1d92's new layout code allocates nothing (two struct `new`s).
+- **ppy.SDL3-CS 2026.1002.1 (9fb2a4ba): nothing new.** I compared the 96 SDL functions HultUI calls by reflection over both packages: every signature is the same as 2026.320.0. The per-frame and per-event ones take pointers (`SDL_PollEvent(SDL_Event*)`, `SDL_GL_SwapWindow`, `SDL_GetWindowSizeInPixels`). The string-returning ones are cached or run once per action (`SDL_GetCurrentVideoDriver`, `SDL_GetDisplayName`, clipboard, error). `SDL_SetHint("1"/"0")` runs only when a 1 ms timer hold starts or ends. In expert 8's real-window AOT frame logs, Reel playback frames read a median of 0 B on the UI thread on both sides (88 and 91 frames).
+- **SkiaSharp 4.156 / HarfBuzzSharp 14.4 (45a1bb3a): none.** Plan 18 step 7 found allocations unchanged on every row, JIT and AOT. Expert 8's sk3 → sk4 walks moved 0.0 %. `SkiaRenderContext` now draws through a pooled `SKPathBuilder` (`NativePath`) and caches dash effects. Its new closure classes are the old ones renumbered.
+- **Jellyfin.Sdk 2026.10.12 on Kiota 2.1.6 (89068662): fewer bytes.** Probe: a canned 100-item library page (150 KB JSON) through Aperture's adapter and JSON factories, from a fake HttpMessageHandler (no server, since sign-in fails today).
   - A request: 4.22–4.27 → 3.99–4.01 MB (−5.6 %). Parse alone: 3.99 → 3.79 MB (−5.1 %). Gen-0 GCs per 300 requests: 74 → 69.
-- **xunit.runner.visualstudio 4 (535b0bcb): no allocation test changes.** `tests/Shared/Allocations.cs` counts `GetAllocatedBytesForCurrentThread` around synchronous work. None of the 59 files that use it blocks on a task inside a measured region; the two files that use both do so outside the measured lambdas. HeadlessSession's producers now go to the pool's global queue (`PreferFairness`), so a headless frame's bytes still leave them out.
+- **xunit.runner.visualstudio 4 (e8891004): no allocation test changes.** `tests/Shared/Allocations.cs` counts `GetAllocatedBytesForCurrentThread` around synchronous work. None of the 59 files that use it blocks on a task inside a measured region; the two files that use both do so outside the measured lambdas. HeadlessSession's producers now go to the pool's global queue (`PreferFairness`), so a headless frame's bytes still leave them out.
 - **Round 15 as landed: none.**
-  - a9321aac and add912d2, real window, base → new: see REAL WINDOW. They hold at 440ba012.
-  - f2a9c654 allocates nothing.
-  - Posted-work drain (59609522, c32c4b2e), by code reading, not measured: 0 B a pass and a batch. It is a `TryDequeue` loop with a timestamp, `RefreshRate` is a stored property, the `List<Window>` loop uses a struct enumerator, and batch depth is an int.
+  - 6138cd52 and 37707918, real window, base → new: see REAL WINDOW. They hold at 616c02fa.
+  - f683ad22 allocates nothing.
+  - Posted-work drain (071070a9, 5b9d12dc), by code reading, not measured: 0 B a pass and a batch. It is a `TryDequeue` loop with a timestamp, `RefreshRate` is a stored property, the `List<Window>` loop uses a struct enumerator, and batch depth is an int.
 
 CANDIDATES: none clears a bar (see EXAMINED for the element-packing option).
 
@@ -67,10 +67,10 @@ EXAMINED, NOT WORTH IT:
 NEEDS THE USER: none.
 
 FILES (in C:\Users\fredr\AppData\Local\Temp\claude\eb4e2037ca05cb48\b6ef64d9-4ed1-4793-9955-6a986d74de79\scratchpad\r16-dotnet\):
-- `sizes\src\Program.cs`, `sizes\proj\Sizes.csproj`, `sizes\diff.py`: type sizes, tree counts and Vesper keys. Outputs: `sizes\sizes-{75f2288a,99db58cf,440ba012}.tsv`, `sizes\diff-75-440.txt`, `sizes\tree-*.txt`.
+- `sizes\src\Program.cs`, `sizes\proj\Sizes.csproj`, `sizes\diff.py`: type sizes, tree counts and Vesper keys. Outputs: `sizes\sizes-{e73f9d93,459be5c0,616c02fa}.tsv`, `sizes\diff-75-440.txt`, `sizes\tree-*.txt`.
 - `kiota\src\Program.cs`, `kiota\proj\KiotaProbe.csproj` (assembly named Aperture.Tests to reach the internal JSON factories), `kiota\kiota-old.txt`, `kiota\kiota-new.txt`, `kiota\kiota-new2.txt`.
 - `loh\src\Program.cs` (expert 8's bisect probe plus allocation ticks), `loh\run1.txt`.
 - `sdlsig.ps1` (SDL3-CS signature diff), `framebytes.py` (expert 8's frame logs, base against new).
-- `host\` (round 15's host, rebased unchanged): `batch16.ps1`, `holds.log`, `gate.log`, `runs\A*.out.txt`, `runs\A*.frames.csv`, `runs\A.jsonl`. Publishes are in `aot-base\` (75f2288a) and `aot-new\` (440ba012).
+- `host\` (round 15's host, rebased unchanged): `batch16.ps1`, `holds.log`, `gate.log`, `runs\A*.out.txt`, `runs\A*.frames.csv`, `runs\A.jsonl`. Publishes are in `aot-base\` (e73f9d93) and `aot-new\` (616c02fa).
 - `fx\`: jrepo, bigrepo, files100, files1000, files5000.
 - `skiarc.diff`, `r16-7-a11y.md`, `r16-8-apps.md` (copies read).

@@ -1,15 +1,15 @@
 SATISFIED: no
 
-I measured at 0df5e3ea (detached, SDK 11.0.100). The probe was round 16's counters, re-based onto 40cadb57, plus new counters and a multi-range prototype behind `TEXT_MULTIRANGE`. It is now reverse-applied, the worktree is clean, the build servers are shut down and no probe process is running. Runs were headless (JIT and NativeAOT) and in one real-window hold. Scale 1.5, 1,440×900 logical. Junction scenes are on jrepo, wrap on, Commit view, with 40 window steps of −6 logical px, run twice:
-- **a359e426:** a ledger rewrite, 382 rows, 33k characters.
-- **574f43a7:** Element.cs, 72 rows, with long lines on screen.
-- **Split view:** a359e426, 263 rows, 516 texts.
+I measured at fdf8d50c (detached, SDK 11.0.100). The probe was round 16's counters, re-based onto d2ac628a, plus new counters and a multi-range prototype behind `TEXT_MULTIRANGE`. It is now reverse-applied, the worktree is clean, the build servers are shut down and no probe process is running. Runs were headless (JIT and NativeAOT) and in one real-window hold. Scale 1.5, 1,440×900 logical. Junction scenes are on jrepo, wrap on, Commit view, with 40 window steps of −6 logical px, run twice:
+- **f9ca0003:** a ledger rewrite, 382 rows, 33k characters.
+- **fa73cd91:** Element.cs, 72 rows, with long lines on screen.
+- **Split view:** f9ca0003, 263 rows, 516 texts.
 
 REVIEW: none. No objection to round 16's build or main's 8 commits.
-- **40cadb57 at the tip:** round 15's full real-document comparison found 0 of 5,038,170 layouts differ, with 1,430,053 of 2,787,729 wrapped asks kept (51.3 %). That equals the landed row. Real-app kept-answer rates in a 40-step drag are unchanged from round 16: Vesper zh 9,584/10,456 (91.7 %), archive 14,985/15,905 (94.2 %), editor TODO 513/560 (91.6 %).
-- **Round 16's build and main's 8, text counters:** every counter of Junction Files archive, Vesper zh, Meridian archive and README.big (open, drag at 1,440 and at 960) is identical to round 16's at 440ba012. Bytes are within 0.7 % (Vesper zh open 6,978.5 → 6,931.0 KB).
-- **3d728568 / 13a1b363 / 49b0da84, text side:** one heights pass a step, at the laid-out width, as intended. What is left is in CANDIDATES (the labels on screen) and EXAMINED (the heights pass itself).
-- **f76cb440 / 80e94eeb:** only colour-only spans reach the pipeline. They take the plain path and its keys (TextPipeline.cs:414), so there is no text cost.
+- **d2ac628a at the tip:** round 15's full real-document comparison found 0 of 5,038,170 layouts differ, with 1,430,053 of 2,787,729 wrapped asks kept (51.3 %). That equals the landed row. Real-app kept-answer rates in a 40-step drag are unchanged from round 16: Vesper zh 9,584/10,456 (91.7 %), archive 14,985/15,905 (94.2 %), editor TODO 513/560 (91.6 %).
+- **Round 16's build and main's 8, text counters:** every counter of Junction Files archive, Vesper zh, Meridian archive and README.big (open, drag at 1,440 and at 960) is identical to round 16's at 616c02fa. Bytes are within 0.7 % (Vesper zh open 6,978.5 → 6,931.0 KB).
+- **1bfa64b2 / a4ab1857 / 3571a1a7, text side:** one heights pass a step, at the laid-out width, as intended. What is left is in CANDIDATES (the labels on screen) and EXAMINED (the heights pass itself).
+- **3224213b / 0d624954:** only colour-only spans reach the pipeline. They take the plain path and its keys (TextPipeline.cs:414), so there is no text cost.
 - **Main's 8 commits:** none touches text code.
 
 CANDIDATES:

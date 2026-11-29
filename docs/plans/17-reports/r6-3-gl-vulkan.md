@@ -1,6 +1,6 @@
 # Round 6 survey: 3. GL and Vulkan
 
-**Base and method.** I measured at ef4288ad. For my area that is the code of f31194ab: nothing in `src/HultUI.Platform.SDL3`, the Skia surfaces or `src/HultUI.Media*` changed after 6c627f27. All runs used `HULTUI_A11Y=0` and report counts only.
+**Base and method.** I measured at 2430d566. For my area that is the code of 80d7c145: nothing in `src/HultUI.Platform.SDL3`, the Skia surfaces or `src/HultUI.Media*` changed after c17a5401. All runs used `HULTUI_A11Y=0` and report counts only.
 - **Probe host:** `C:\Users\fredr\AppData\Local\Temp\claude\C--Users-fredr-source-repos-fredrikhu-hului-revamped--claude-worktrees-distracted-mendel-5071ba\855f4ddd-feda-4f0a-a595-a83e07af08f8\scratchpad\r6-gl-vulkan\host\Program.cs`. It is round 5's r5gl host cut down, with modes steady+idle, walk and video.
 - **Call counter:** `C:\Users\fredr\AppData\Local\Temp\claude\C--Users-fredr-source-repos-fredrikhu-hului-revamped--claude-worktrees-distracted-mendel-5071ba\855f4ddd-feda-4f0a-a595-a83e07af08f8\scratchpad\r6-gl-vulkan\host\ImportCounter.cs`.
   - It points the import table entries of NVIDIA's driver modules (nvoglv64, nvgpucomp64, nvspcap64 and others) at 60-byte machine-code stubs. Each stub does `lock inc` on a counter, picked by the thread id in the TEB (UI thread or any other), then jumps on to the real function.
@@ -18,14 +18,14 @@
   - a posted `WM_CLOSE` to end the run.
 - **Guard:** never fired (0 taken). The hook refused 0 activations. The screen was never read.
 - **GPU safety:** the last `nvlddmkm` event is still 2026-10-25 02:35:54, both before and after all runs. No device was lost and no stall lasted over 1 s. I did not run the F16 kept-target drag.
-- **Worktree:** clean at ef4288ad. No tracked file was edited.
+- **Worktree:** clean at 2430d566. No tracked file was edited.
 
 SATISFIED: no
 
 ## Review
 
 None. The checks behind that:
-- **2a332218, 7f9df4ea, 6c627f27, a18e70dd:** no objection.
+- **be2ade23, 06f55d84, c17a5401, 50d637b3:** no objection.
   - The submit trampoline allocates nothing; it does one dictionary lookup per `vkQueueSubmit`.
   - `ClipTo` runs only when the clip changes.
   - The 8-bit-only rule (`TargetSize`) holds.
@@ -87,7 +87,7 @@ None. The checks behind that:
 
 Waiting item closed: **live-frame-requests-public**.
 - No consumer exists.
-- Since 2a332218, a GPU source that only posts is drawn at the timer's ~64 fps during a move (56/124 frames), as it was before ee6d0bb0.
+- Since be2ade23, a GPU source that only posts is drawn at the timer's ~64 fps during a move (56/124 frames), as it was before c65b659d.
 - Making `LiveFrameRequests` public would add API that nothing uses. Reopen it if a third-party GPU source asks.
 
 ## Examined, not worth it

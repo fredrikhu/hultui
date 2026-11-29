@@ -1,7 +1,7 @@
 {
-  "label": "before: 08ae00c (NativeAOT, merge of 2)",
+  "label": "before: 363d69f (NativeAOT, merge of 2)",
   "date": "2026-10-24 01:50 +02:00 / 2026-10-24 01:56 +02:00",
-  "commit": "08ae00c",
+  "commit": "363d69f",
   "machine": "SPELDATOR",
   "cpu": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
   "cores": 28,

@@ -1,7 +1,7 @@
 {
   "label": "before context menus read as menus (plan 17 r7 step 13), NativeAOT, 2 runs merged",
   "date": "2026-11-03 15:12 +01:00 / 2026-11-03 15:18 +01:00",
-  "commit": "02a68f63",
+  "commit": "272c4256",
   "machine": "SPELDATOR",
   "cpu": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
   "cores": 28,

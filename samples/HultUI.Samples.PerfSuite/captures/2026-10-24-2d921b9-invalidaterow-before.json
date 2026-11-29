@@ -1,7 +1,7 @@
 {
-  "label": "3ab1b95 before InvalidateRow, JIT",
+  "label": "e14a44d before InvalidateRow, JIT",
   "date": "2026-10-24 22:06 +02:00 / 2026-10-24 22:12 +02:00",
-  "commit": "3ab1b95",
+  "commit": "e14a44d",
   "machine": "SPELDATOR",
   "cpu": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
   "cores": 28,

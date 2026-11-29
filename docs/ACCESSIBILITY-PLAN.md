@@ -318,7 +318,7 @@ The rule now, as a WPF list box's item has the keyboard focus:
     which UI Automation counted as 6, 5 or 7).
   - *A new listing* relabels a list's items in place (an item's id is its place): a frame that takes the
     focus off an item tells no rename of it, so entering a folder in Vesper reads the new cursor only.
-- **After the second listening round (2026-11-16, on 21ec8bb6):**
+- **After the second listening round (2026-11-16, on e6474ef9):**
   - *A press holds the move until the release.* A click on the Fluent sample's "Personalization" read
     "Personalization, not selected, 2 of 5" (NVDA) and nothing on the release that selected it: the
     focus moves on the press, the app selects on the click, and neither reader speaks a SelectionItem
@@ -887,7 +887,7 @@ navigate, and act on the whole list at any size. Built in increments, all done:
   bounds on demand rather than re-emitting per-item events — verified with a
   100k-item list (navigate, hit-test, invoke all instant). The cap is now just a
   fast-path switch, not a ceiling.
-- **Increment 4 (done, plan 17 round 5 step 14: 167b4ef9, 46a5aa12, 69a9fac2): told and served
+- **Increment 4 (done, plan 17 round 5 step 14: d385bc89, 65a62779, f8ee170c): told and served
   the same on both bridges.**
   Until then a list over 2,000 items told a screen reader nothing when its selection moved
   (40 moves over 3,000 items: 0 events on either bridge, where 1,500 items raised 80), and
@@ -910,7 +910,7 @@ navigate, and act on the whole list at any size. Built in increments, all done:
   other one's. Why UIA: a client asks for an item when it reads it, so an item nobody asks for costs
   nothing, where an item node is built, diffed and told on every change; and a list keyed by index whose
   contents change in place renamed every item to the desktop's listener, each Name change about 13
-  provider calls. Real windows, NativeAOT, with this desk's listener (0e8bb81a → the change, UI-thread
+  provider calls. Real windows, NativeAOT, with this desk's listener (ac6ae140 → the change, UI-thread
   bytes): Junction's start 2,212.3 → 1,835.7 KB; Commit → History 600.0 → 270.2 KB; a ref move with
   History shown 1,314.7 → 598.8 KB, 1,002 → 3 Name raises, 13,186 → 199 provider calls, 1,086 → 86
   wrappers kept; Vesper's start in a 1,000-file folder 951.5 → 603.5 KB, a move between two 1,000-file

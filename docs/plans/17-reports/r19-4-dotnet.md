@@ -2,19 +2,19 @@
 
 SATISFIED: no
 
-Set-up: detached at 56d9a3f6 (SDK 11.0.100). I report bytes, counts and complexity only. I made no repo edits, so the
+Set-up: detached at 65cb94dc (SDK 11.0.100). I report bytes, counts and complexity only. I made no repo edits, so the
 worktree is clean. Build servers are shut down and nothing is left running. I used 2 desk holds and 5 launches of expert
 8's shared NativeAOT publishes.
 
-REVIEW: one objection, to **d7eedc4b** (see candidate 1). No objection to the other commits.
+REVIEW: one objection, to **e8b37be9** (see candidate 1). No objection to the other commits.
 
-- **d7eedc4b (pictures land by URL):** `_artWaits` (ApertureApp.Cards.cs:445) keeps every `ArtWait` until its picture
+- **e8b37be9 (pictures land by URL):** `_artWaits` (ApertureApp.Cards.cs:445) keeps every `ArtWait` until its picture
   lands. Each wait's `Current` is the waiting `ImageElement`, so it holds that page's whole element tree.
   - Refs are never cleared when an element unmounts (Element.cs:937–960).
   - Normally this is short-lived: 0 waits are left after each settle in the healthy probe run.
   - When a picture body stalls, it never lands, and the retention grows with every page visited.
   - Each build that makes a waiting card adds a link to its chain: 4,885 waits for 443 URLs.
-- **8b7471c8 (UIA disconnects on their own thread):**
+- **ea71cc0a (UIA disconnects on their own thread):**
   - **Lifetime:** one background MTA thread per process, made at the first `Disconnect`, waiting in `Monitor.Wait` with
     no timeout. That is 0 wakes at rest and one `Pulse` per apply that hands it providers while idle.
   - **What it keeps:** `s_bridges` holds a bridge only from `Wake` to its visit; the `Run` loop's local is dead after
@@ -27,33 +27,33 @@ REVIEW: one objection, to **d7eedc4b** (see candidate 1). No objection to the ot
       117.6 MB, flat from cycle 10;
     - with no client: 6.5 → 6.3 MB.
   - No retention.
-- **f7f2f6c5:** the re-arm while input continues costs one `Task.Delay` and closure per 2 s, only after a big walk.
+- **58a4fc26:** the re-arm while input continues costs one `Task.Delay` and closure per 2 s, only after a big walk.
   Nothing per frame.
-- **678a786c:** `Drop` disposes on the UI thread. `HeroBytes` is a loop over at most 4 heroes per hero ask.
-- **941cffdf / 0f5cda09 / f980fc8d (kept parts):** bounded.
+- **db783234:** `Drop` disposes on the UI thread. `HeroBytes` is a loop over at most 4 heroes per hero ask.
+- **47392330 / 67cc7596 / 62377b72 (kept parts):** bounded.
   - Rail doors are fixed by name and slot. Home shelves are kept by row key, and a row Home no longer draws lets its
     part go when Home builds.
   - Headless JIT, healthy art run, 100 open/back cycles then 150 forward pages: heap 1.35 → 1.86 → 1.81 MB. Round 18's
     no-art run of the same probe went 1.32 → 1.84 MB (and 1.62 MB after 150 forward). No growth from the parts.
   - New objects: `HomeShelfPart` 136 B, `RailDoorPart` 48 B, `ArtWait` 64 B; `ApertureApp` 1,472 → 1,704 B.
-- **3191b065:** 8 B per cache entry, as the build measured.
-- **d335159e (main, pixel frame upload):**
+- **0908851f:** 8 B per cache entry, as the build measured.
+- **74e7ba9c (main, pixel frame upload):**
   - The per-frame sweep of `_uploaded` is 0 B.
   - A redraw with no new frame now makes no `SKImage` wrapper (before: one raster wrap per draw).
   - A new frame makes two wrappers (the raster wrap plus `ToTextureImage`).
   - It keeps one texture per source drawn in the frame and frees it at the end of the first frame that does not draw
     it. `SkiaRenderContext` 416 → 432 B. No objection.
-- **bd3605ff (main, long scrollbar and canvas text lines):** no app uses `ScrollbarElement` or `DrawTextLine` (0 hits in
+- **449de589 (main, long scrollbar and canvas text lines):** no app uses `ScrollbarElement` or `DrawTextLine` (0 hits in
   apps/), so there is nothing in Meridian or Vesper's viewer to measure.
   - `DrawTextLine` goes through the label pipeline's bounded layout cache (one layout per new line, nothing kept beyond
     the cache).
   - `CanvasElement` 608 → 616 B, `ScrollbarElement` 624 B.
 - **Main's others:**
-  - 11554b8b: `ButtonElement` 640 → 664 B, `CheckboxElement` 592 → 624 B; parsing allocates nothing when mnemonics are
+  - 559aeffb: `ButtonElement` 640 → 664 B, `CheckboxElement` 592 → 624 B; parsing allocates nothing when mnemonics are
     off.
-  - d9bf8e25: `ContextMenuElement` +16 B, `ContextMenuItem` +8 B.
+  - 783be68f: `ContextMenuElement` +16 B, `ContextMenuItem` +8 B.
   - `Window` +8 B, `FocusManager` +8 B.
-  - 1951019d is event-driven: `ColorScheme` calls `SDL_GetSystemTheme` only when read, and no framework code reads it
+  - fc063ffb is event-driven: `ColorScheme` calls `SDL_GetSystemTheme` only when read, and no framework code reads it
     per frame. No idle wakes added.
   - `TextElement`, `BoxElement` and `ImageElement` are unchanged.
 
@@ -91,7 +91,7 @@ CANDIDATES:
   - Guard: a `PosterCache` test with a stuck body stream, and an `ArtworkLandingTests` case that leaves pages while
     pictures stall.
 - id: dotnet-vesper-viewer-walk-cancel-collect
-  what: Cancel Vesper's viewer and diff colour walk when the view closes or moves on, and run Junction's f7f2f6c5
+  what: Cancel Vesper's viewer and diff colour walk when the view closes or moves on, and run Junction's 58a4fc26
   at-rest collection after a big walk.
   evidence:
   - **Code:** `StartViewerHighlight` (CommanderApp.Viewer.cs:307–326) and the diff (CommanderApp.DiffHighlight.cs:46–63)
@@ -142,14 +142,14 @@ WAITING, RE-RANKED:
 
 - findbar-countonscreen-foreach: still a nit. FindBar.cs is untouched since round 18, and line 212 still loops
   `foreach` over `bar.Children` (32 B on AOT).
-- textarea-chunked-document: stays parked. 3442c3f5 touched only the TextArea's own menu and bd3605ff only moved
+- textarea-chunked-document: stays parked. b5d33fd3 touched only the TextArea's own menu and 449de589 only moved
   scrollbar painting (same pixels); the user's 256k-character condition is still unmet.
 - fedora-local-dotnet: keep waiting. On 2026-11-24 `updates` still has 11.0.100~rc.3 and `updates-testing` the final
   11.0.100-1.fc44; the installed rpm is dotnet-sdk-10.0-10.0.112; both links still point to /usr/local/share/dotnet
   (11.0.100). Read-only check; I did not terminate WSL.
 - aperture-postercache-slot-stall: the code side is answered, see candidate 1.
   - A slow header frees its slot at 20 s; a stalled body never does.
-  - Since d7eedc4b a stall also keeps every page visited after it.
+  - Since e8b37be9 a stall also keeps every page visited after it.
   - A separate hero lane would not help when all 8 slots are stuck. The deadline is the fix; expert 8 measures how often
     it happens.
 - reconcile-keyed-match-alloc (expert 6): agreed, ~0.3 KB.
@@ -163,7 +163,7 @@ WAITING, RE-RANKED:
 EXAMINED, NOT WORTH IT:
 
 - **PosterCache's LRU:** `Touch` is a `LinkedList.Remove(string)` scan over up to 400 entries plus a 48 B node per `Get`
-  of a cached picture. Since d7eedc4b, `Get` runs per card made, not per kept card: about 60 a library open, 2.9 KB of
+  of a cached picture. Since e8b37be9, `Get` runs per card made, not per kept card: about 60 a library open, 2.9 KB of
   ~600 KB (0.5 %), tens of µs.
 - **The UIA worker's O(n²) take:** off the UI thread, n = 13–14.
 - **Button +24 B, Checkbox +32 B:** about 1 KB per tree of 50 buttons.
@@ -181,7 +181,7 @@ FILES (in `C:\Users\fredr\AppData\Local\Temp\claude\eb4e2037ca05cb48\e91920b9-37
 - `aperture\` (src\Program.cs, proj\ApProbe.csproj, assembly named Aperture.Tests): `run-art100.txt`,
   `run-stall8-100.txt`, and `run-stall8-100b.txt` (has the cleared-waits line).
 - `vwalk\` (src\Program.cs, proj\VWalk.csproj): `run1.txt`; fixtures in `fx\vbig\`.
-- `sizes\`: `sizes-56d9a3f6.tsv` and `diff-aa3a3696-56d9a3f6.txt`, from round 18's probe re-pointed.
+- `sizes\`: `sizes-65cb94dc.tsv` and `diff-b1365f1d-65cb94dc.txt`, from round 18's probe re-pointed.
 - `rw\`:
   - harness: `common.ps1`, `batch-r1.ps1`, `batch-r2.ps1`, `frames.py`, `Driver*.cs`;
   - logs: `batch-r1.txt`, `batch-r2.txt`, `runs\r1-*`, `runs\r2-*` (out, frames.csv, uia.txt).
@@ -190,7 +190,7 @@ FILES (in `C:\Users\fredr\AppData\Local\Temp\claude\eb4e2037ca05cb48\e91920b9-37
 ## Addendum (after the orchestrator's note on the shared jrepo)
 
 **My Junction fixture was clean.** My jrepo is a copy of r18-dotnet\fx\jrepo, not the dirty r14 original. Before any
-Junction measurement, `git status --porcelain` showed 0 entries (3,355 tracked files, HEAD e432c224). So hold 1's
+Junction measurement, `git status --porcelain` showed 0 entries (3,355 tracked files, HEAD de1206f5). So hold 1's
 Junction numbers (heap 6.3–6.6 MB) were taken on a clean tree. I never touched the shared original.
 
 **Expert 3's lead holds: Junction keeps every changed line of the working tree, parsed.** Added candidate (expert 6 owns

@@ -2,21 +2,21 @@
 
 SATISFIED: no
 
-I left the worktree clean at 27020cdb. Every probe edit in src, tests and samples was reversed: `git apply -R` for the src patches, and the probe test file was deleted.
+I left the worktree clean at 8ba9c889. Every probe edit in src, tests and samples was reversed: `git apply -R` for the src patches, and the probe test file was deleted.
 
-REVIEW: none. Round 7's build and main's app-support merge f64e4674 hold up, on JIT and on NativeAOT.
+REVIEW: none. Round 7's build and main's app-support merge 4b1f0370 hold up, on JIT and on NativeAOT.
 
-- **Suite bytes.** I ran full captures of 27020cdb on JIT and on AOT and compared them with step 11's captures (31e1aaa7, the last captures before the merge). On both builds, 0 of 213 rows moved by more than 0.2 KB and 2 % in either direction. JIT and AOT agree within 1 KB on every row.
+- **Suite bytes.** I ran full captures of 8ba9c889 on JIT and on AOT and compared them with step 11's captures (63b01ff6, the last captures before the merge). On both builds, 0 of 213 rows moved by more than 0.2 KB and 2 % in either direction. JIT and AOT agree within 1 KB on every row.
 - **Round 7 step 1 holds.**
   - Both bridge maps still keep one lock (LinuxAccessibilityBridge.cs:54, WindowsAccessibilityBridge.cs:39).
   - `Shortcut.Matches` still uses an index loop (ShortcutMap.cs:210).
-  - Every overlay removal goes through `RemoveOverlayAt` → `AccessibleOwnerSlots.ReleaseTree` (Window.cs:3477-3487). That includes app-support's new `CloseOverlays` (e60fd2ee) and `DismissPopups` (86da0e3a).
-- **`KeptElements<TState>` (bdd8cd1c).**
+  - Every overlay removal goes through `RemoveOverlayAt` → `AccessibleOwnerSlots.ReleaseTree` (Window.cs:3477-3487). That includes app-support's new `CloseOverlays` (d52caede) and `DismissPopups` (ca95adf4).
+- **`KeptElements<TState>` (6d89eeee).**
   - `TryKeep` allocates 0 B.
   - `Made` costs 88 B per element (the `List<IRef>` plus `IRef[4]` that `WithRef` makes), plus a 24 B `Ref<Element>` the first time a key is seen.
   - It holds at most max(64, 2 × live) entries. Each entry holds its element, including a detached one until the next prune or remake. Aperture Home has 35 entries. This is bounded, not a leak.
-- **FindBar `Moved` (b6119ae9).** An Enter builds nothing. `CountOnScreen` loops `foreach` over `bar.Children`, which costs 32 B on AOT if that is an interface list: 0.4 % of an 8 KB Enter. A nit only; fix it whenever FindBar is next touched.
-- **In-place a11y refresh (86f9c609, 77ce4633).**
+- **FindBar `Moved` (10333430).** An Enter builds nothing. `CountOnScreen` loops `foreach` over `bar.Children`, which costs 32 B on AOT if that is an interface list: 0.4 % of an 8 KB Enter. A nit only; fix it whenever FindBar is next touched.
+- **In-place a11y refresh (84e8bbde, f1caba6c).**
   - A structural refresh's own bytes (the `TreeDiff` and its list copies, stand-in nodes, new child arrays) are at most ~2.6 KB per Junction wheel notch.
   - The walk over the unchanged tree costs 6.9–7.7 KB, and that is joined names (candidate below).
 - **App-support's frame-robustness and SaveFrame commits add 0 B per frame.**
@@ -24,14 +24,14 @@ REVIEW: none. Round 7's build and main's app-support merge f64e4674 hold up, on 
   - `Canvas.RestoreToCount(1)` is a P/Invoke.
   - `_frameSaves.Count` is a field check.
   - `FrameRequests` runs only when its environment variable is set.
-- **3bfbb84f and 8251f028 (UIA element gone, lock privacy).**
+- **2b3f3765 and 87d00b8f (UIA element gone, lock privacy).**
   - `Drop` now calls `UiaDisconnectProvider` for each dropped element that has a native object. Counted over the suite's 22 UIA rows: 0–5 calls per session (at most 0.2 per apply), 10–20 µs each. That timing is indicative only; the desk was loaded.
   - `ElementRef` now takes `_nativeLock` on every lookup: uncontended, 0 B.
   - `Detach` also lets go of the old tree a client still held, which is a retained-memory gain.
-- **b5972213 (headless sessions side by side).**
+- **5fd34250 (headless sessions side by side).**
   - The `AsyncLocal<Application>` is set once per application on the UI thread. It adds no bytes per work item or `await`.
   - Only in test processes: a thread started under a test session that is later disposed keeps that application reachable through its ExecutionContext.
-- **4da0d543 (monitors).**
+- **f08255d8 (monitors).**
   - `PointerEvent.LocalPosition` now walks the ancestors on every read: O(depth), 0 B without transforms, and one List per read when a transform is on the way.
   - Each Application subscribes to its own platform's `MonitorsChanged`. There is one platform per application, so no leak.
 - **CommandPalette.** The row key `$"{Group}|{Title}|{Index}"` makes ~60–100 B per row made, about 2 % of a palette key.
@@ -78,7 +78,7 @@ NEEDS THE USER:
 - None.
 
 FILES (all in `C:\Users\fredr\AppData\Local\Temp\claude\C--Users-fredr-source-repos-fredrikhu-hului-revamped--claude-worktrees-distracted-mendel-5071ba\64e7e0e2-bc1c-4069-9d42-9311fee04c9e\scratchpad\r8-dotnet\`):
-- `suite-27020cdb-jit.json`, `suite-27020cdb-aot.json`: the captures.
+- `suite-8ba9c889-jit.json`, `suite-8ba9c889-aot.json`: the captures.
 - `bytesdiff.py`: row bytes against the step 11 captures.
 - `jitaot.txt`, `steady.py`: JIT against AOT, and the steady-state rows.
 - `sa\SuiteAot.csproj`, `suitepub.ps1`: the AOT publish of the suite's sources. It builds into the worktree's ignored bin/obj `aot8` folders, because the scratchpad path is too long for link.exe.

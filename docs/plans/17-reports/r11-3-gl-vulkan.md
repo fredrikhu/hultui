@@ -1,6 +1,6 @@
 SATISFIED: yes
 
-I measured at dee48fbb (detached; .NET 11, SDK 11.0.100) with `HULTUI_A11Y=0`. I report counts and bytes only.
+I measured at 9d82b6af (detached; .NET 11, SDK 11.0.100) with `HULTUI_A11Y=0`. I report counts and bytes only.
 
 **Monitors changed since round 10.** Only the 1440p is attached: 2560×1440 at 100 % (96 dpi), 200 Hz, HDR on, SDR white 240 nits. The 4K is unplugged. Every window opened at scale 1:
 - drag and steady runs: 800×533 px;
@@ -16,8 +16,8 @@ I measured at dee48fbb (detached; .NET 11, SDK 11.0.100) with `HULTUI_A11Y=0`. I
 - The F16 kept-target drag probe was not run. The worktree is clean.
 
 REVIEW: none.
-- **Round 10's build** touched no SDL3, GL, Vulkan, present or media code; `src` there changed only its target framework. Window.cs's new per-frame `NoteStructureChange` (1c3cf5c5) leaves steady frames at 0 B.
-- **The upgrade (207fbe25) only made JIT cheaper here.** JIT drag frames are now 96 B smaller and equal to AOT, with or without TieredPGO:
+- **Round 10's build** touched no SDL3, GL, Vulkan, present or media code; `src` there changed only its target framework. Window.cs's new per-frame `NoteStructureChange` (7aaf9ec5) leaves steady frames at 0 B.
+- **The upgrade (cda5e66b) only made JIT cheaper here.** JIT drag frames are now 96 B smaller and equal to AOT, with or without TieredPGO:
   - GL 2,080 → 1,984 B;
   - Vulkan 8-bit 136 → 40 B;
   - F16 2,136 → 2,040 B.
@@ -28,9 +28,9 @@ REVIEW: none.
   - The probe now prints every round, not just the least, so a late tier-1 box would show.
   - With 6 s of frames first (11,700–38,464 frames) and 10 rounds of 120: every round is 0.0 B. This holds with TieredPGO on (the runtime default) and off (round 10's setting), and on AOT.
 - **Idle 8 s after a drag: 0 frames, 0 loop passes, 0 waits, 0 wakes** in all 13 drag runs that reached it.
-- **Held resize with one post waiting (7e964aeb): 1 frame in the held second and 1 frame a step**, on GL and Vulkan 8-bit, JIT and AOT. Without a post: 0 frames.
+- **Held resize with one post waiting (04238474): 1 frame in the held second and 1 frame a step**, on GL and Vulkan 8-bit, JIT and AOT. Without a post: 0 frames.
 - **The drag clip holds** (worst +2.0 layout px, 0 frames over the root).
-- **Hidden page gives GPU memory back (58aeb965), DXGI local, this process, 2160×779 page:**
+- **Hidden page gives GPU memory back (1c69d82a), DXGI local, this process, 2160×779 page:**
 
   | Renderer | Shown | Hidden | Change |
   |---|---|---|---|
@@ -40,7 +40,7 @@ REVIEW: none.
   - JIT and AOT are identical, and flat over 5 hide/show cycles. Shown again: +0 MB.
   - Steady 0.0 B with the page shown and after a hide and show.
   - Idle shown or hidden: 0 frames, 0 passes, 0 wakes.
-  - The dispose deadline (74cf844c) costs 1 pass and 1 wake. After the dispose: GL 41.6 MB, Vulkan 66.0 MB, 0 browser processes.
+  - The dispose deadline (4d116d9c) costs 1 pass and 1 wake. After the dispose: GL 41.6 MB, Vulkan 66.0 MB, 0 browser processes.
   - One GL JIT run had 1 extra frame and pass at the deadline. Its repeat had 0, and so did AOT and Vulkan; I put it down to the user's pointer, as in round 10.
   - The first page after a dispose took 318 ms.
 - **Video through mpv (60 fps clip, Gpu sink), bytes a drawn frame (least of four 1 s windows), UI / all threads:**
@@ -75,7 +75,7 @@ WAITING, RE-RANKED:
 EXAMINED, NOT WORTH IT:
 - **.NET 11 tier-1 or PGO allocations in the frame, present and resize paths:** none found. Every steady round is 0.0 B after a long warm-up (JIT with and without PGO, and AOT). Drag and video bytes are equal to or lower than on .NET 10 (numbers above).
 - **The leak behind the UiTests failure, in the product:**
-  - An app element unmounted while holding its own `IGpuImageSource` would switch the 7e964aeb gate off for the whole process. A held edge with a waiting post then draws 64–65 frames a second instead of 1 (round 9's numbers).
+  - An app element unmounted while holding its own `IGpuImageSource` would switch the 04238474 gate off for the whole process. A held edge with a waiting post then draws 64–65 frames a second instead of 1 (round 9's numbers).
   - No app or sample has its own `IGpuImageSource`; only `src/` implements it. The code documents the trade-off (GpuFrameSink.cs:58–59), so no workload clears a bar.
 - **Other-thread bytes during steady frames:** 0.5–0.6 B a frame (about 360 B a 600-frame series). It is off the UI thread and the same on GL and Vulkan; at idle the UI loop has 0 wakes.
 

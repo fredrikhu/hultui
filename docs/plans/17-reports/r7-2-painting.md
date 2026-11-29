@@ -2,28 +2,28 @@
 
 SATISFIED: no
 
-Measured at 57e6547c, headless on JIT; counts and bytes only. A render-pass probe (round 6's, ported) over all 190
+Measured at b2737143, headless on JIT; counts and bytes only. A render-pass probe (round 6's, ported) over all 190
 suite rows, compared with round 6's output. R7Probe modes: `table` (the RichTextTable sample's 300×10 document per
 frame at each depth), `walk` (long wheel walks), `wheel` and `stream` (terminal). An emulation of Skia's GPU text-blob
 cache, counted per draw, with three models: the blob map as it is (one blob per face, size and text); the same with
-the baseline's device y snapped to a whole pixel; one blob per run object (e624b076's keying). Prototype `PROTO_SNAP=1`
+the baseline's device y snapped to a whole pixel; one blob per run object (d098aced's keying). Prototype `PROTO_SNAP=1`
 switches the snap on in the build. Probe patch reverse-applied; worktree clean.
 
 ## REVIEW
 
 None. All 43 rows that differ from round 6's probe output went down in bytes.
 
-- **8b6c3950 (blob key by words' text):** no row composes a glyph array to look a blob up (0 on all 190 rows).
+- **856192a6 (blob key by words' text):** no row composes a glyph array to look a blob up (0 on all 190 rows).
   text/wrap 397 → 67 KB/op together with step 14 (render 72.7 → 14.1 KB); scroll/jump render 10.5 → 3.0 KB. Glyph
   compares remain only on BiDi rows (right-to-left runs are not marked, by design): styled bidi wrap 1,937 and styled
   bidi ellipsis 1,206 per op, 0 B.
-- **afa7116d / 61b538c3 (lazy line runs):** runs moved to first draw, as recorded. Render bytes rose where runs are now
+- **1ec00667 / 97df2191 (lazy line runs):** runs moved to first draw, as recorded. Render bytes rose where runs are now
   made — styled wrap 8.1 → 17.1 KB, styled ellipsis 12.0 → 24.1, multi-font 33.0 → 36.2 — while their totals fell
   −48 %, −47 % and −81 %. The table wheel's 0.93 KB a notch is 6 lines' runs made on first draw (each suite round is a
   fresh session, so revealed rows are new). Steady redraw rows 0 B. Runs made by `TextPaintBounds`: 0 on every row;
   runs made for off-clip lines in `DrawText`: 1 per op, on text/wrap only.
-- **49634ea5 (table grid lines):** 31–33 rectangles a frame at every depth.
-- **eac5f19b, 9947adaf, d8e28f93, 3a8e6c9e:** 0 B in steady frames. Find Enter 0.27 KB render bytes. Sticky rows
+- **bafb74e5 (table grid lines):** 31–33 rectangles a frame at every depth.
+- **921c4676, 11b5d962, e4f295cb, fe99b5c2:** 0 B in steady frames. Find Enter 0.27 KB render bytes. Sticky rows
   +0.37 KB a wheel step (20.16 vs 19.79).
 
 ## CANDIDATES
@@ -36,7 +36,7 @@ None. All 43 rows that differ from round 6's probe output went down in bytes.
   - **Mechanism (from Skia's source as recalled; the build should confirm):** `TextBlobRedrawCoordinator` keys a
     direct-mask GPU text blob by (SkTextBlob id, fractional device origin); `BlobIDCacheEntry::findBlobIndex` scans
     each id's list linearly; an entry dies only when its SkTextBlob is released or the cache's budget purges it.
-  - **Why lists grow in HultUI:** the run-blob map shares one SkTextBlob per (face, size, text) (since b688db76) and
+  - **Why lists grow in HultUI:** the run-blob map shares one SkTextBlob per (face, size, text) (since 882f22b9) and
     keeps every blob drawn in the last two frames, so a text drawn at many fractional y positions collects an entry
     per position: TextArea lines, rich text blocks, wrapped lines, table cells.
   - **It explains richtext-table-mid-depth-hump.** Emulated cache entries scanned per frame in the table at 1.5×
@@ -60,7 +60,7 @@ None. All 43 rows that differ from round 6's probe output went down in bytes.
     The JSON walk gives the same numbers at 1.0× (the line height itself is fractional). A VirtualList with whole-pixel
     rows (height 26, at 1.25× and 1.5×) scans 1 entry a draw and does not grow: typical lists are unaffected.
   - **Keying by run identity would not fix it:** layout copies share runs, so that model also grows, 607 → 3,742 a
-    frame on the table walk. Why e624b076 was flat (likely): its map was keyed by run identity and emptied whole at
+    frame on the table walk. Why d098aced was flat (likely): its map was keyed by run identity and emptied whole at
     2,048 entries; the HUD's changing text filled it, so every GPU entry was dropped regularly.
   - **Prototype (`PROTO_SNAP`, ~6 lines in SkiaRenderContext):** at the blob and sub-blob draw sites in `DrawRun` and
     `DrawRunPart`, `y = (MathF.Floor(m.ScaleY*y + m.TransY + 0.5f) - m.TransY) / m.ScaleY` with
@@ -81,7 +81,7 @@ None. All 43 rows that differ from round 6's probe output went down in bytes.
 
 ## WAITING, RE-RANKED
 
-- richtext-table-mid-depth-hump: explained and folded into paint-text-baseline-whole-device-pixel. Not 49634ea5's grid
+- richtext-table-mid-depth-hump: explained and folded into paint-text-baseline-whole-device-pixel. Not bafb74e5's grid
   lines (31–33 rectangles at every depth), not the per-paragraph clip test (flat by depth).
 - terminal-noop-scrollback-wheel: unchanged, 1.00 frame a no-op notch — a whole terminal frame (5,440–5,682 glyphs,
   836–882 draws, 12 listings). Low: only the terminal sample uses HultUI.Terminal.
@@ -90,7 +90,7 @@ None. All 43 rows that differ from round 6's probe output went down in bytes.
 
 ## EXAMINED, NOT WORTH IT
 
-- `Canvas.LocalClipBounds` per `DrawParagraph` (b688db76's clip test): 190–210 P/Invokes a frame in the table, flat
+- `Canvas.LocalClipBounds` per `DrawParagraph` (882f22b9's clip test): 190–210 P/Invokes a frame in the table, flat
   by depth — a few µs, a few percent of render.
 - Steady render bytes: 0 B on hover, redraw, paint/ and terminal forced frames; 0.24 KB a frame on media rows is the
   known video path.

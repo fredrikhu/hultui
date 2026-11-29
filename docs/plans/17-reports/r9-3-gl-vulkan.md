@@ -1,6 +1,6 @@
 SATISFIED: no
 
-I measured at ea3e57ab (detached; `src` and `apps` are the same as 10acc8c0) with `HULTUI_A11Y=0`. I report counts only.
+I measured at 34d6f01f (detached; `src` and `apps` are the same as ba6ebe51) with `HULTUI_A11Y=0`. I report counts only.
 
 **Monitor change:** the 4K monitor at 150 % is now attached and primary (system DPI 144). So every window this round was at scale 1.5: the 800×533 probe window is 1200×800 px.
 
@@ -13,22 +13,22 @@ I measured at ea3e57ab (detached; `src` and `apps` are the same as 10acc8c0) wit
 
 REVIEW: none.
 
-- **f3302209:**
+- **dcf748a7:**
   - Steady frame: 0.0 B on GL, Vulkan 8-bit and F16, JIT and AOT (least of 5 rounds of 120 frames).
   - 8 s idle after a drag: 0 frames, 0 loop passes, 0 wakes on all six.
   - The clip holds. Each launch drew 83–84 drag frames inside WM_ENTERSIZEMOVE (Vulkan: 8-bit kept target, F16 offscreen). In none did the root's `ClipBounds` exceed the window; the worst excess was +1.3 layout px, Skia's outset. A lost clip would show up to 255 px.
   - Bytes a drag frame, JIT/AOT: GL 2,080/1,984, Vulkan 8-bit 136/40, F16 2,136/2,040; 1 frame a step.
   - Per frame the commit adds one int write in `SetCanvas`. `SaveCount` is read only when the clip changes.
-- **307ee07c (Meridian History, 29 layers a frame → 0):** holds as step 9b measured it, so I did not re-run it. `git diff 307ee07c 10acc8c0 -- src apps samples tests` is empty, and no `.Opacity(` is left in the History files.
-- **180d2579 (Meridian web preview):** I built a probe of the same code path in a guarded 1440×900 window. It uses `WebView2Engine`, the CSP string page, `MessageOrigins = []`, refuses navigation away from the document, and puts a `WebViewElement` in the lower pane (page 2160×779 px).
+- **4f31c37a (Meridian History, 29 layers a frame → 0):** holds as step 9b measured it, so I did not re-run it. `git diff 4f31c37a ba6ebe51 -- src apps samples tests` is empty, and no `.Opacity(` is left in the History files.
+- **7f542079 (Meridian web preview):** I built a probe of the same code path in a guarded 1440×900 window. It uses `WebView2Engine`, the CSP string page, `MessageOrigins = []`, refuses navigation away from the document, and puts a `WebViewElement` in the lower pane (page 2160×779 px).
   - Steady frame with the page on screen: GL 0.0 B (JIT and AOT); Vulkan 24 B (candidate 2).
   - 8 s idle, shown and hidden, GL and Vulkan: 0 frames, 0 page frames, 0 passes, 0 wakes.
   - GPU memory: candidate 3, and the Meridian question under Needs the user.
   - 5 open/close cycles: memory stays flat after the first.
-- **e7d10c63 (`Window.cs`, a selection dragged past a view's edge scrolls it):**
+- **b0ae053b (`Window.cs`, a selection dragged past a view's edge scrolls it):**
   - Per frame: one `TimeProvider.GetUtcNow` and some field tests.
   - It asks for frames only while a selection is held past an edge the view can still scroll toward, and the button's release clears it. No idle cost.
-- **Others (4fc94836 PaneSplitter, rich text, a11y, apps):** they touch no GL, Vulkan, present or resize code.
+- **Others (d45c3047 PaneSplitter, rich text, a11y, apps):** they touch no GL, Vulkan, present or resize code.
 
 CANDIDATES:
 - id: gl-vk-live-resize-stuck-post
@@ -71,8 +71,8 @@ WAITING, RE-RANKED:
   - That is drag-only, not steady: about 0.4 MB/s at 200 Hz.
   - Round 5's `nvlddmkm` reason is unchanged. Not run.
 - **Open items:**
-  - f9bceb6d's window checks are now possible (see Needs the user).
-  - 8a38ef4 and 4315c4b need other GPUs; there is none here, so they stay open.
+  - 6620ae34's window checks are now possible (see Needs the user).
+  - 46d60d9 and 77686c5 need other GPUs; there is none here, so they stay open.
 
 EXAMINED, NOT WORTH IT:
 - **RGBA16F interop image for an 8-bit page on Vulkan:** 13.5 MB against 6.7 MB for RGBA8 at 2160×779 px. That is 4.6 % of the process's 146.5 MB, Vulkan is opt-in, and round 5's verdict stands.
@@ -89,7 +89,7 @@ NEEDS THE USER:
   - Gain: all 45.4 MB of this process's GPU memory (90.7 → 45.3). Also the 6 `msedgewebview2` processes (283–315 MB working set, 140–198 MB private, shown or hidden), which all exit at dispose. nvidia-smi for the whole GPU is too noisy (±100 MiB) to add a figure.
   - Cost: the next "web" toggle starts the browser again; the first page frame took 395–673 ms after `NavigateToString` in 5 runs.
   - This is app code. [Recommend: dispose after about 60 s hidden, so a quick toggle back stays instant. Candidate 3 then covers the minute before that.]
-- **f9bceb6d's window checks can now run.** The 4K monitor at 150 % is attached and was primary at sign-in (system DPI 144); the 2560×1440 at 96 DPI is on its left.
+- **6620ae34's window checks can now run.** The 4K monitor at 150 % is attached and was primary at sign-in (system DPI 144); the 2560×1440 at 96 DPI is on its left.
   - `WindowPlacementTests` and the Borderless `WindowStateActivationTests` (`HULTUI_UITESTS=1`) show maximized and full-screen windows over the desktop. I did not run them because you were active (Discord in the foreground, input seconds earlier).
   - Say go, or have them run while you are away. The Snap Layouts hover stays by hand.
 
@@ -99,5 +99,5 @@ FILES: `C:\Users\fredr\AppData\Local\Temp\claude\eb4e2037ca05cb48\c484f5ac-8f22-
 - AOT build: `aot\R9GlHost.exe`.
 - Runner: `run.ps1` (also prints `nvlddmkm` events since start); monitor list: `monitors.ps1`.
 - `runs\`: stdout and stderr of all 30 launches. `drag-*` and `aot-drag-*` are the steady, drag and idle runs; `drag-gl-post` and `drag-gl-hold*` the held-edge counts; `walkrun-gl-1` and `aot-walkrun-gl-1` the thread walk; `webview-*` and `aot-webview-*` memory, idle and steady bytes; `webview-*pause*` the hide-release prototypes; `webview-vk*-alloc` and `-noclosure` the 24 B hunt and its fix; `webdrag-*` the drags with the page on screen.
-- Diffs read: `diff-f3302209.txt`, `diff-180d2579.txt`, `diff-e7d10c63-window.txt`.
+- Diffs read: `diff-dcf748a7.txt`, `diff-7f542079.txt`, `diff-b0ae053b-window.txt`.
 - Build logs: `build*.log`, `publish*.log`.

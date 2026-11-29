@@ -1,19 +1,19 @@
 SATISFIED: no
 
 REVIEW:
-- **0f9c8477 (Aperture history and keyboard): one objection.** Back, Forward, Escape or a rail reopen to a scrolled library grid lands at the top.
+- **aa8b0c6c (Aperture history and keyboard): one objection.** Back, Forward, Escape or a rail reopen to a scrolled library grid lands at the top.
   - Measured (headless, 300 films, 1440×900): after 10 Downs and Enter, Back gives scrollY 0 (it was 2674 before Enter). The cursor card m070 is not made and focus goes nowhere.
   - The first key after that builds and makes 289 elements (279.1 KB). The second key builds again (75.6 KB, 72 made).
   - Mouse users (cursor −1) always land at 0: wheeled to 2400, clicked a card, pressed the mouse back button, and the grid was at 0.
-  - Cause: `LetGoOfGrid` (b837de41) empties `_gridList` when another view shows. `RevealGridCursor` then has no list to scroll, and the new list opens at 0.
+  - Cause: `LetGoOfGrid` (4a4a863b) empties `_gridList` when another view shows. `RevealGridCursor` then has no list to scroll, and the new list opens at 0.
   - The commit message and History.cs both promise Back puts you "back where you were scrolled". → first candidate below.
-- **0f9c8477, the rest: nothing measurable.** Grid and Home cursor keys still build nothing (0.4 KB a key). The roving Tab stop remakes card 0 once. `Pressable` adds one static delegate per box. `PatchFrom` copies one more flag.
-- **ee044d36, f67b25ec, 93f8a26d (New seasons): no objection.** The season look makes one whole-app build every 30 minutes (the first after 30 s), plus one when the row changes. `EnsureSeasonWatch` returns before allocating anything on each build.
-- **b3bb93bd, 3ea96588, 6751a51a, 34606bab: no objection (read, not re-measured; the Landed rows stand).**
-  - b3bb93bd: the recolour walks only the labels on screen.
-  - 3ea96588: the tab parts and their `Computed`s are made once and kept, so nothing leaks.
-  - 34606bab: the hash is O(text) per event, small beside the git status the event already runs.
-- **3490ba67 (note for experts 4 and 8):** each Changes load now takes two index prints, O(index entries). That is small beside git status.
+- **aa8b0c6c, the rest: nothing measurable.** Grid and Home cursor keys still build nothing (0.4 KB a key). The roving Tab stop remakes card 0 once. `Pressable` adds one static delegate per box. `PatchFrom` copies one more flag.
+- **32821b24, e0f1fda7, 07390651 (New seasons): no objection.** The season look makes one whole-app build every 30 minutes (the first after 30 s), plus one when the row changes. `EnsureSeasonWatch` returns before allocating anything on each build.
+- **d97b361e, 6506ce68, 9dd31b91, 9d427562: no objection (read, not re-measured; the Landed rows stand).**
+  - d97b361e: the recolour walks only the labels on screen.
+  - 6506ce68: the tab parts and their `Computed`s are made once and kept, so nothing leaks.
+  - 9d427562: the hash is O(text) per event, small beside the git status the event already runs.
+- **1fbacc51 (note for experts 4 and 8):** each Changes load now takes two index prints, O(index entries). That is small beside git status.
 
 CANDIDATES:
 - id: reactivity-aperture-back-lands-where-it-was
@@ -27,7 +27,7 @@ CANDIDATES:
   expected: churn: −354 KB, −2 builds and −361 elements on the keys after each such Back (the first key −99.8 %). Correctness: Back shows the card that was opened.
   cost: small, app only (ApertureApp.History.cs `Visit`, `BuildLibraryView`), no API. Where Back lands changes visibly, as already documented (see NEEDS THE USER). Add a 300-film case to ApertureAppHostTests.History.
 - id: reactivity-aperture-parts-build-on-change
-  what: The title bar and the rail build only when what they show changes, not on every `Rerender` and every load that lands. The title bar shows the server and user; the rail shows the lit button, libraries, request doors and badges. Later, give each rail button its own part lit by a `Computed`, as Junction's tabs (3ea96588).
+  what: The title bar and the rail build only when what they show changes, not on every `Rerender` and every load that lands. The title bar shows the server and user; the rail shows the lit button, libraries, request doors and badges. Later, give each rail button its own part lit by a `Computed`, as Junction's tabs (6506ce68).
   evidence:
     - Parts.cs is "safe by default": `Rerender`, `MarkDirty` and every build not marked view-only rebuild both parts, 17.6 + 31.3 = 49 KB each time.
     - Title-bar and rail builds per action today:
@@ -79,7 +79,7 @@ CANDIDATES:
 
 REAL WINDOW:
 - **Setup:** 1 hold, 4 launches alternating base and new (PROBE_PARTSHAPE + PROBE_REVEAL).
-  - The host: NativeAOT from this worktree at aa3a3696 plus the probes, Aperture over a FakeMediaLibrary (300 films), posters answered in-process (a PNG after 15 ms).
+  - The host: NativeAOT from this worktree at b1365f1d plus the probes, Aperture over a FakeMediaLibrary (300 films), posters answered in-process (a PNG after 15 ms).
   - The scene: Home, Films by key 2, 10 Downs, Enter, Alt+Left, 2 Rights, Alt+Right, Escape, Home, Films again, Right, Enter, Alt+Left.
 - **Desk:** the 4K at 150 % (window DPI 144, 2160×1350 px drawable), 120 Hz, Vulkan Mailbox, HDR on; the 1440p at 100 %, 120 Hz, to its left. Timer resolution 1 ms (Steam).
 - **Hold:** 10:53:48–10:56:03; waited 321.5 s for the lock, held 134.4 s. 0 foreground takes, 0 refused activations, 0 nvlddmkm events. The idle gate passed before the hold (CPU 3 %).
@@ -94,7 +94,7 @@ WAITING, RE-RANKED:
 - window-setroot-component-not-mounted: not a perf item. No root component in the apps or samples overrides `OnMount`; MULTI-WINDOW.md shows the pattern. Close it here and move it to the framework backlog (`Window.SetRoot` could mount a root `ComponentHost`).
 - junction-files-first-open: unchanged, once a session, and its tree is a VirtualList. Leave it with expert 8.
 - junction-colours-before-rows-route-a: no new number; keep waiting and don't re-ask.
-- junction-summary-overtaken-at-start: unchanged. 3490ba67 adds an index print to the shared status only; `AsyncLoader` and `SummaryFor` are untouched.
+- junction-summary-overtaken-at-start: unchanged. 1fbacc51 adds an index print to the shared status only; `AsyncLoader` and `SummaryFor` are untouched.
 - vesper-local-waiting-text: unchanged (CommanderApp.Pane.cs untouched in the range). Wording; the user's call.
 
 EXAMINED, NOT WORTH IT:
@@ -105,9 +105,9 @@ EXAMINED, NOT WORTH IT:
 
 NEEDS THE USER:
 - keep-the-page-back-returns-to: may Aperture keep one page behind the current one (Home or a grid, about 330 elements, hidden) to make Back about 85 % cheaper? This goes against REACTIVITY.md's rule that a view another view replaced is let go (the Meridian leak). Before/after frames can be checked headlessly by frame hashes of Back.
-- back-lands-where-it-was: the visible change is where Back lands, at your old place instead of the top, as 0f9c8477 and History.cs already promise. Confirm the browser model: keep the scroll offset (mouse users too), or keep only the cursor's row.
+- back-lands-where-it-was: the visible change is where Back lands, at your old place instead of the top, as aa8b0c6c and History.cs already promise. Confirm the browser model: keep the scroll offset (mouse users too), or keep only the cursor's row.
 
-FILES: all in `C:\Users\fredr\AppData\Local\Temp\claude\eb4e2037ca05cb48\00f54f03-b511-4949-9273-30fe719e1bbb\scratchpad\r18-reactivity\`. The worktree is clean at aa3a3696 (probes reversed, bins rebuilt, build server shut down).
+FILES: all in `C:\Users\fredr\AppData\Local\Temp\claude\eb4e2037ca05cb48\00f54f03-b511-4949-9273-30fe719e1bbb\scratchpad\r18-reactivity\`. The worktree is clean at b1365f1d (probes reversed, bins rebuilt, build server shut down).
 - Probes: `probe18.patch` (ComponentHost/Part build counters and stacks, phase bytes, `Element.ProbeMade`, Aperture PROBE_PARTSHAPE / PROBE_REVEAL / PROBE_SCROLLKEEP) and `ProbeR18Tests.cs` (the Walk, BackToScrolledGrid, HomeAndMouse, Stacks, KeptRebuilds and Posters scenes).
 - Headless results: `ap-walk-ps0.txt`, `ap-walk-ps1.txt`, `ap-back-reveal0.txt`, `ap-back-reveal1.txt`, `ap-mouse-sk0.txt`, `ap-mouse-sk1.txt`, `ap-kept.txt`, `ap-posters-art0.txt`, `ap-posters-art1.txt`, `ap-stacks.txt`, `parttests-ps1.log`.
 - Real window: `start\` (host: `src\Program.cs`, `src\FakeFixture.cs`, `src\Script.cs` with Aperture PROBE lines), `aotp\Aperture\`, `rest\` (`common18.ps1`, `batch18a.ps1`, `sum18.py`, `runs\h1-*`), `sum-h1.txt`.

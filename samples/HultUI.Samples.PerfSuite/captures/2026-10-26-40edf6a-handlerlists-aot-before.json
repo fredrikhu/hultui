@@ -1,7 +1,7 @@
 {
   "label": "before: a patch makes its handler lists again (NativeAOT, 2 idle-gated runs)",
   "date": "2026-10-26 15:04 +01:00 / 2026-10-26 15:10 +01:00",
-  "commit": "40edf6a0",
+  "commit": "c6eb74db",
   "machine": "SPELDATOR",
   "cpu": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
   "cores": 28,

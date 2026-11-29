@@ -1,27 +1,27 @@
 SATISFIED: no
 
-The worktree is clean at ea3e57ab. The probe tests I added to tests/Meridian.Tests and tests/Aperture.Tests were deleted, and a copy of the Meridian probe is in the scratchpad. All numbers are from JIT, headless, at 1440×900, unless a line says otherwise. Timings are not reported, apart from one per-call cost that is marked as indicative.
+The worktree is clean at 34d6f01f. The probe tests I added to tests/Meridian.Tests and tests/Aperture.Tests were deleted, and a copy of the Meridian probe is in the scratchpad. All numbers are from JIT, headless, at 1440×900, unless a line says otherwise. Timings are not reported, apart from one per-call cost that is marked as indicative.
 
 REVIEW:
-- **Suite bytes: no regression.** I ran full captures of ea3e57ab on JIT and on AOT and compared their allocKB rows with round 8's last full captures (JIT: 48ed3a35-richtext-blocks-after; AOT: 61a82eba-name-without-string-aot-after). Threshold: more than 0.2 KB and more than 2 %.
+- **Suite bytes: no regression.** I ran full captures of 34d6f01f on JIT and on AOT and compared their allocKB rows with round 8's last full captures (JIT: 3a638072-richtext-blocks-after; AOT: 45bcb0eb-name-without-string-aot-after). Threshold: more than 0.2 KB and more than 2 %.
   - JIT: 0 of 214 rows moved.
   - AOT: 0 rows rose. 5 fell: step 3's rich text rows (enter −48 %, open −31 %, resize −29 %) and two rows of 0.2–0.3 KB.
   - JIT and AOT agree within 1 KB on 202 of 214 rows, and within 4 % on all of them.
   - Steady rows are unchanged: 0.0 KB for tweens, spinners, hover across 1,000 rows and the terminal frames; idle 0.2 KB per 5 s.
-- **Objection, f276bb38 + 417ef713 + 967ce1ac (main's merge): the Windows keyring is asked once per secret on every build.** Each ask is a CredReadW call to another process. 417ef713 gave the Linux and macOS stores a memo (`KeyringMemo`) because "the table asks at every build", but Windows got none. f276bb38 made `Secrets.Resolve` ask up to twice per secret (the environment's own value, then the shared one). 967ce1ac's Request tab resolves every environment × every secret on each response-pane build (`SecretValuesInUse`). Numbers are in the first candidate.
-- **Objection, 12d0392e: a large spec is read as a string.** `OpenApi.FullText` reads the spill file with `File.ReadAllText` (2 B a character), and `JsonDocument.Parse(string)` then rents a UTF-8 copy of 3 B a character, rounded up to a power of two. That rented array stays in `ArrayPool.Shared` afterwards. Numbers are in the third candidate.
+- **Objection, 69aed381 + 8cb99f13 + eb7af475 (main's merge): the Windows keyring is asked once per secret on every build.** Each ask is a CredReadW call to another process. 8cb99f13 gave the Linux and macOS stores a memo (`KeyringMemo`) because "the table asks at every build", but Windows got none. 69aed381 made `Secrets.Resolve` ask up to twice per secret (the environment's own value, then the shared one). eb7af475's Request tab resolves every environment × every secret on each response-pane build (`SecretValuesInUse`). Numbers are in the first candidate.
+- **Objection, acf881f1: a large spec is read as a string.** `OpenApi.FullText` reads the spill file with `File.ReadAllText` (2 B a character), and `JsonDocument.Parse(string)` then rents a UTF-8 copy of 3 B a character, rounded up to a power of two. That rented array stays in `ArrayPool.Shared` afterwards. Numbers are in the third candidate.
 - **The other commits I was asked about hold up:**
-  - **80f31170 `Restyle`.** It keeps no delegate. Vesper passes static cached lambdas (CommanderApp.Views.cs:442-443). The base look is a `VisualState?` struct inside `InteractionStyles`, so it adds no heap object. `Capture` copies a list only for a box that has shadows.
+  - **6d3024c0 `Restyle`.** It keeps no delegate. Vesper passes static cached lambdas (CommanderApp.Views.cs:442-443). The base look is a `VisualState?` struct inside `InteractionStyles`, so it adds no heap object. `Capture` copies a list only for a box that has shadows.
   - **Vesper `_ringMoved`.** It holds at most the two cells a walk is between, and each pane build clears it.
   - **`KeptElements` (Vesper, Aperture).** It is still bounded at max(64, 2 × live) entries per instance. Aperture's `_homeCards` and `_discoverCards` keep one instance per row key ever shown, and remove none. Those keys come from the server's shelves, so this is bounded.
-  - **2e10b549 artwork memo.** At most 1,024 entries, cleared on a new data generation. The `Uri` it keeps is the poster cache's key string, so the memo itself holds little.
-  - **ad8e6fbd, 4960997d `Interlocked` flags.** 0 B. They also make one delegate per post where every landing made one before.
-  - **f35c3df9 `ItemIsEnabled`.** Every implementer is a class (`ContextMenuElement`, `VirtualListElement<T>`), so there is no boxing. It adds one interface call per item in loops that were already O(items).
-  - **61a82eba `NameIs`.** It compares spans and allocates 0 B.
-  - **bc007ae8, a10f21b1, 7aaae4c8 (rich text).** The paragraph shares the layout's exact `TextLine[]`, and the boxes are made lazily and cached with `??=`. No new retention.
-  - **62a67257 History `Part`.** The part's closure is made once. A key makes 0 closures.
-  - **e7d10c63 (selection in scrolled views).** The per-frame tick reads the clock (0 B) and returns at once when no selection drag is held. Each pointer move does O(depth) work. `_selectionScroll` is cleared on release.
-  - **4fc94836 `PaneSplitter`.** It adds a field write per build and no allocation.
+  - **bf8d91ce artwork memo.** At most 1,024 entries, cleared on a new data generation. The `Uri` it keeps is the poster cache's key string, so the memo itself holds little.
+  - **222f7dd7, d64424e7 `Interlocked` flags.** 0 B. They also make one delegate per post where every landing made one before.
+  - **f43b4857 `ItemIsEnabled`.** Every implementer is a class (`ContextMenuElement`, `VirtualListElement<T>`), so there is no boxing. It adds one interface call per item in loops that were already O(items).
+  - **45bcb0eb `NameIs`.** It compares spans and allocates 0 B.
+  - **b10afe9d, 574bd821, f41b31b9 (rich text).** The paragraph shares the layout's exact `TextLine[]`, and the boxes are made lazily and cached with `??=`. No new retention.
+  - **138c0d78 History `Part`.** The part's closure is made once. A key makes 0 closures.
+  - **b0ae053b (selection in scrolled views).** The per-frame tick reads the clock (0 B) and returns at once when no selection drag is held. Each pointer move does O(depth) work. `_selectionScroll` is cleared on release.
+  - **d45c3047 `PaneSplitter`.** It adds a field write per build and no allocation.
 
 CANDIDATES:
 - id: dotnet-meridian-windows-keyring-memo
@@ -52,7 +52,7 @@ CANDIDATES:
   - **Version with a pixel change.** Re-hit-test at the last pointer position, as the drop fix does at drop time. The new element under a still pointer would then show its hover style without a move; that needs the user (see below).
   - Shared with expert 6.
 - id: dotnet-meridian-large-spec (app; shared with expert 8)
-  what: Three O(n) costs that appear once a large spec is mapped, which 12d0392e makes possible through discovery.
+  what: Three O(n) costs that appear once a large spec is mapped, which acf881f1 makes possible through discovery.
   evidence (synthetic OpenAPI 3 specs: 50 operations = 42 K characters, 500 = 426 K, 2,000 = 1.7 M):
   - **(a) A click on a map row is about 4.9 KB per endpoint.** It rebuilds the whole window (`MarkDirty`, MeridianApp.Discovery.cs:412), and every endpoint row is made again with its closure, two `Endpoint.Key` strings and an interpolated name. Per click: 351 KB at 50, 2,592 KB at 500, 9,917 KB at 2,000.
   - **(b) The parse leaves a large pooled array behind.** `OpenApi.Parse` of a string leaves 2.0 MB (500 operations) or 8.0 MB (2,000) in `ArrayPool.Shared`. That is exactly the power-of-two bucket of 3 × the character count.
@@ -64,7 +64,7 @@ CANDIDATES:
   - **(c)** Per send, below the bars on its own: fold it in only if (a) is built.
   cost: small to medium, app only, no pixel change.
 - id: dotnet-meridian-env-cell-typing-builds-view (shared with experts 6 and 8)
-  what: A keystroke in an Environments value cell builds the whole Environments view (`OnTextChanged` → `MarkViewDirty`, MeridianApp.Environments.cs:341; present since ff6262ff).
+  what: A keystroke in an Environments value cell builds the whole Environments view (`OnTextChanged` → `MarkViewDirty`, MeridianApp.Environments.cs:341; present since 70ca3e42).
   evidence:
   - 228 KB a key with 4 secrets × 3 environments, 462 KB with 12 × 3; one view build a key.
   - Each secret cell adds about 9.75 KB a key. Main's merge grew these cells (menus, value source, "use everywhere").
@@ -73,7 +73,7 @@ CANDIDATES:
 
 WAITING, RE-RANKED:
 - findbar-countonscreen-foreach: still a nit. FindBar was not touched in round 8 (FindBar.cs:209 still uses `foreach` over `bar.Children`). It costs 32 B on AOT, 0.4 % of an 8 KB Enter. Fix it when FindBar is next touched.
-- textarea-chunked-document: still parked. There is no new TextArea evidence; the 12d0392e spec is parsed, not shown in a TextArea. Meridian's 89k-character body typing is still about 238–241 KB a key, and the user's 256k-character condition is unmet.
+- textarea-chunked-document: still parked. There is no new TextArea evidence; the acf881f1 spec is parsed, not shown in a TextArea. Meridian's 89k-character body typing is still about 238–241 KB a key, and the user's 256k-character condition is unmet.
 
 EXAMINED, NOT WORTH IT:
 - Dialog open, type and close cycles (new-request dialog, 200 cycles): retained 0 B a cycle. Typing in the dialog: 0.22 KB a key, 0 builds.
@@ -87,7 +87,7 @@ NEEDS THE USER:
 - dotnet-meridian-windows-keyring-memo: is it acceptable that, on Windows, a secret changed outside the app (by the CLI or Credential Manager) is seen only after a restart, as on Linux and macOS today?
 
 FILES (all in C:\Users\fredr\AppData\Local\Temp\claude\eb4e2037ca05cb48\c484f5ac-8f22-48dd-b669-13c24b1e7889\scratchpad\r9-dotnet\):
-- suite-ea3e57ab-jit.json, suite-ea3e57ab-aot.json: the captures.
+- suite-34d6f01f-jit.json, suite-34d6f01f-aot.json: the captures.
 - suite-jit.ps1, suitepub.ps1, sa\SuiteAot.csproj: the JIT run and the AOT publish. The AOT build goes into the worktree's ignored bin\aot9 and obj\aot9.
 - bytesdiff.py, cmp-jit.txt, cmp-aot.txt, compare-jit.txt, compare-aot.txt: the byte comparisons against round 8's captures.
 - jitaot.py, jitaot.txt, steady.py, steady.txt: JIT against AOT, and the steady rows.

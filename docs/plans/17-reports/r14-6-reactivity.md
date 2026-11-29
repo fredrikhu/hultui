@@ -1,20 +1,20 @@
 SATISFIED: no
 
-Setup: worktree detached at e6f7b5aa, SDK 11.0.100. I applied r13b4's `probe.patch` plus my own counters and env-gated prototypes (all saved in `final14.patch`). Real git 2.53 ran on private clones of round 12's jrepo only. I report counts and bytes, no timings. At the end I ran `git apply -R final14.patch`, so the worktree is clean at e6f7b5aa. The build server is shut down, no probe process is left, and the fixture clones are deleted.
+Setup: worktree detached at af648826, SDK 11.0.100. I applied r13b4's `probe.patch` plus my own counters and env-gated prototypes (all saved in `final14.patch`). Real git 2.53 ran on private clones of round 12's jrepo only. I report counts and bytes, no timings. At the end I ran `git apply -R final14.patch`, so the worktree is clean at af648826. The build server is shut down, no probe process is left, and the fixture clones are deleted.
 
 REVIEW: no objection to any round 13 commit.
-- **15f97351, 013e1f1b.** I reran the watcher probe (53 operations plus 5 extras) on both backends. The results match round 13 step 1's after-run exactly:
+- **8d8c4993, 751cde83.** I reran the watcher probe (53 operations plus 5 extras) on both backends. The results match round 13 step 1's after-run exactly:
   - Files backend: 29/29 ref moves heard as refs, 0 regressions, 7 stale (3 index-only, 4 linked-worktree), 5 extra refs reloads in 53 operations.
   - Reftable backend: 29/29 heard, 0 regressions, 8 stale.
-- **8f9f2683.** No new stale case. Every load that an event must re-key is keyed on DataGen or RefsGen, and loaders land reactively. The only disk read a build makes outside a loader is the issue-rules file, and the event handler checks it. In a real window History made 0 builds and 0 frames over 8 build-driven callbacks.
+- **ff40e46b.** No new stale case. Every load that an event must re-key is keyed on DataGen or RefsGen, and loaders land reactively. The only disk read a build makes outside a loader is the issue-rules file, and the event handler checks it. In a real window History made 0 builds and 0 frames over 8 build-driven callbacks.
   - Separate lead, older than this commit and unconfirmed: the Files view's file body and blame at HEAD are keyed `{repo}|HEAD|{path}` with no generation (JunctionApp.Files.cs:677–680, Blame.cs:87–93). An open file may keep showing old content after a commit. My headless check read the wrong loader, so it proves nothing either way.
-- **da72e01b.** A Load with the same key was already a no-op, and retries happen inside the loader. Junction commit-files went from 132.0 to 130.3 KB a key.
-- **d413e001.** Forget cannot lose an outside change:
+- **8d83cb63.** A Load with the same key was already a no-op, and retries happen inside the loader. Junction commit-files went from 132.0 to 130.3 KB a key.
+- **7c77cbca.** Forget cannot lose an outside change:
   - Anything heard before Forget is on disk before the reload's loads start, because they start at the next Build.
   - RefreshAll moves both generations and rebuilds, so it re-keys everything a dropped callback would have.
   - Anything heard after Forget is told as before.
   - The probe results are identical with it.
-- **63e005f3.** The test fix is sound. The review path is safe because it sits behind a loaded merge request. The summary itself can still be overtaken:
+- **c55ee137.** The test fix is sound. The review path is safe because it sits behind a loaded merge request. The summary itself can still be overtaken:
   - AsyncLoader drops a superseded result, so a working-tree callback during the first full summary (5 git runs) restarts it.
   - Measured: Junction opened while a log file is appended every 0.4 s or 1 s. The first summary landed at 0.8–1.3 s on all cores and 1.3–2.1 s on 2 cores (affinity 0x3).
   - Before landing, 2–4 summary loads were dropped. The full summary's remote, for-each-ref, rev-parse and describe ran 3–4 times instead of once.
@@ -69,7 +69,7 @@ WAITING, RE-RANKED:
   - The staging miss is fixed without it (candidate 3).
 - junction-changes-leads: unchanged; round 13 touched no selection pattern. Reader behaviour, experts 7 and 8.
 - junction-review-old-path: still reproduces by code reading. `GitFileDiff.OldPath` is never set (GitDiffLine.cs:31; :44 says it stays null). App bug, not perf.
-- junction-chromeparttests-load: no recurrence. 8f9f2683 rewrote 64 lines of ChromePartTests. Round 13's CI red was ReviewTests, and 63e005f3's `TempRepo.Settle()` removes that watcher race. Keep watching at the full suite.
+- junction-chromeparttests-load: no recurrence. ff40e46b rewrote 64 lines of ChromePartTests. Round 13's CI red was ReviewTests, and c55ee137's `TempRepo.Settle()` removes that watcher race. Keep watching at the full suite.
 - vesper-enter-two-frames: now candidate reactivity-vesper-nav-on-arrival.
 
 EXAMINED, NOT WORTH IT:

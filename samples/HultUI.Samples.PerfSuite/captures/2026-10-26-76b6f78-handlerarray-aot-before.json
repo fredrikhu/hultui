@@ -1,7 +1,7 @@
 {
   "label": "before: handlers in a dictionary of lists, a closure each (NativeAOT, 2 idle-gated runs)",
   "date": "2026-10-26 15:06 +01:00 / 2026-10-26 15:09 +01:00",
-  "commit": "76b6f78e",
+  "commit": "79e46ca2",
   "machine": "SPELDATOR",
   "cpu": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
   "cores": 28,

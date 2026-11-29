@@ -671,7 +671,7 @@ A first guess — that WebView2 re-asks the page only when the point moves — w
 came from a test flooding it with calls.
 
 **The test's pump, not the page** (2026-11-17). `OsDropTests` began failing after SDL stopped
-holding Windows' timer at 1 ms for the whole process (cd7e3db2, `SdlTimerResolution`): the
+holding Windows' timer at 1 ms for the whole process (d72b43b9, `SdlTimerResolution`): the
 page's acceptance had not reached OLE after 1 s. WebView2's half in our process works by
 messages to the UI thread, and the test parked between frames in `Thread.Sleep(1)`, which takes
 no messages and now lasts 15.6 ms, so every step of the drag waited out a sleep: `dragenter`

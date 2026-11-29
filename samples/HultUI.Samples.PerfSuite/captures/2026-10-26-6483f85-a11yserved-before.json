@@ -1,7 +1,7 @@
 {
-  "label": "before: 6483f85f (JIT, 2 idle-gated runs merged)",
+  "label": "before: 06df6ea6 (JIT, 2 idle-gated runs merged)",
   "date": "2026-10-26 21:46 +01:00 / 2026-10-26 21:54 +01:00",
-  "commit": "6483f85f",
+  "commit": "06df6ea6",
   "machine": "SPELDATOR",
   "cpu": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
   "cores": 28,

@@ -2,7 +2,7 @@
 
 SATISFIED: no
 
-Measured at 3462f18e (detached), headless JIT only, bytes and counts only; no window opened; worktree clean. AOT and
+Measured at 12ecc47a (detached), headless JIT only, bytes and counts only; no window opened; worktree clean. AOT and
 Fedora not run.
 
 REVIEW: none.
@@ -11,18 +11,18 @@ REVIEW: none.
   (`hashdiff.py`).
 - **Suite rows, round 9 probe `types` mode, 24 steps:** 43 shared text/TextArea/richtext rows within 0.2 KB/step or
   lower (text/resize a wrapped TextArea 15.4 → 14.9, text/wrap 60.7 → 60.0); nothing rose.
-- **28ec28fd (BreakByCount):** open bytes as landed: toc.html 329.6 / 181.5 KB cold/warm, pretty 378.1, one line
+- **f07de457 (BreakByCount):** open bytes as landed: toc.html 329.6 / 181.5 KB cold/warm, pretty 378.1, one line
   276.8, 1 MB bundle 360.0 / 145.9, TODO.md 1,986.7. **The wheel after an open shapes each row once:** first 20 notches
   7.2–22.5 KB/notch, back over the same rows 0.9–2.0, down again 0.8–2.1. **Fallbacks:** a non-ASCII row (é) goes to
-  the search at +6 KB (321.2 → 327.4); a joining character is the cliff below (it predates 28ec28fd but is now 98 % of
+  the search at +6 KB (321.2 → 327.4); a joining character is the cliff below (it predates f07de457 but is now 98 % of
   such an open).
-- **3a08f828/b4f182b5 (label cull):** the clip check precedes `line.Runs`; one-line labels read no clip;
+- **8991e37c/0b294047 (label cull):** the clip check precedes `line.Runs`; one-line labels read no clip;
   `LocalClipBounds` once a multi-line label a frame, 0 B. Loop note under EXAMINED.
-- **ae32c9d8/bf74fbca:** HultUI.Syntax's own share of `TokenizeLines` is 3.3 % JSON (92 B a line), 8.2 % XML (303 B),
+- **a9f32fb4/aa1e1841:** HultUI.Syntax's own share of `TokenizeLines` is 3.3 % JSON (92 B a line), 8.2 % XML (303 B),
   2.0 % HTML (265 B), nearly all the span arrays it returns (1.9 / 6.6 / 1.6 %); TokenizeLine2 is the rest (2.61 /
-  3.29 / 12.87 KB a line). bf74fbca's own registries keep +378 KB (PowerShell), +680 KB (Less), cleared on `SetTheme`:
+  3.29 / 12.87 KB a line). aa1e1841's own registries keep +378 KB (PowerShell), +680 KB (Less), cleared on `SetTheme`:
   fine.
-- **0ef0b61f:** app side only; a small body character 3.8 KB as landed. Other range commits touch no text path (Sync's
+- **385be9b5:** app side only; a small body character 3.8 KB as landed. Other range commits touch no text path (Sync's
   faded colours don't key text layout).
 
 CANDIDATES:
@@ -83,7 +83,7 @@ WAITING, RE-RANKED:
   large).
   - Typing rows unchanged: 206.5, 254.1, 204.6, reader 309.2 KB/key; 30-word probe rows 753.0 / 825.6. System.String is
     78–97 %.
-  - Meridian's 89k body was 238.8 KB/key in round 9's walk, with 51.4 KB of it the build that 0ef0b61f removes. About
+  - Meridian's 89k body was 238.8 KB/key in round 9's walk, with 51.4 KB of it the build that 385be9b5 removes. About
     187 KB/key is expected now, ~93 % the string. That is derived, not re-run: the walk host is expert 8's.
   - The big per-key cost on a one-line body with an emoji is the cluster walk (candidate above), not the string.
 - text-open-measures-every-line (full): the user's "not now" stands. Current numbers: text/open a long document 35.2
@@ -93,11 +93,11 @@ EXAMINED, NOT WORTH IT:
 - **The label cull loop is still O(lines) a frame:** 2,000 line checks for ~52 drawn on the new wheel row, each an
   interface indexer, two reads and a compare, 0 B. A binary search would make it ~63. That is a few µs of a 0.24 ms
   frame by instruction count, under the time bar. A 20k-line sent body would only scale it.
-- **HultUI.Syntax's per-line share after ae32c9d8:** 2.0–8.2 %, almost all the span arrays it must return;
+- **HultUI.Syntax's per-line share after a9f32fb4:** 2.0–8.2 %, almost all the span arrays it must return;
   TextMateSharp is 92–98 %.
 - **`TextPaintBounds` reads every line's runs and blobs:** only for a text in a faded group outside a scroll view.
   `SubtreePaintBounds` stops at scroll views (ElementRenderer.cs:174), so long labels never reach it.
-- **bf74fbca's second registries:** +378 / +680 KB once per theme, Less loading CSS again.
+- **aa1e1841's second registries:** +378 / +680 KB once per theme, Less loading CSS again.
 
 NEEDS THE USER:
 - syntax-markdown-loads-every-grammar: is a cheaper route acceptable?

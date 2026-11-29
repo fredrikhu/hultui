@@ -139,7 +139,7 @@ public class PartTests
     }
 
     /// <summary>Each door on the rail is a part of its own, lit by the light the app's build
-    /// compares (ApertureApp.Parts.cs, as Junction's view tabs, 3ea96588): every way into a page
+    /// compares (ApertureApp.Parts.cs, as Junction's view tabs, 6506ce68): every way into a page
     /// builds the door that goes dark and the one that lights up, and no more of the rail nor the
     /// title bar (the whole rail built, 31.3 KB, until plan 17 round 18; a door is about 3.5 KB).</summary>
     [Fact]

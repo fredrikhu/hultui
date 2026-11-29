@@ -1,8 +1,8 @@
 SATISFIED: no
 
-Setup: worktree detached at 2ced4e26, SDK 11.0.100. I applied round 12 step 2's `probe.patch` and added my own counters. The main new one counts empty builds: top-level builds whose reconcile marks nothing and makes no element (the base `PatchFrom`'s unconditional paint mark is set aside). I also added env-gated prototypes. Probes ran on real git 2.53 against fixture repos only, never the user's. I report counts and bytes, no timings. At the end I ran `git apply -R final13.patch`: the worktree is clean at 2ced4e26, the build server is shut down, the fixture server is stopped, and no probe process is left.
+Setup: worktree detached at 9d127a45, SDK 11.0.100. I applied round 12 step 2's `probe.patch` and added my own counters. The main new one counts empty builds: top-level builds whose reconcile marks nothing and makes no element (the base `PatchFrom`'s unconditional paint mark is set aside). I also added env-gated prototypes. Probes ran on real git 2.53 against fixture repos only, never the user's. I report counts and bytes, no timings. At the end I ran `git apply -R final13.patch`: the worktree is clean at 9d127a45, the build server is shut down, the fixture server is stopped, and no probe process is left.
 
-REVIEW: one objection, to b6c6eb6f: on a reftable repository it reads ref moves as working-tree-only.
+REVIEW: one objection, to b34f0250: on a reftable repository it reads ref moves as working-tree-only.
 - **What happens.** In a reftable repo, HEAD and `refs/heads` are stubs and every ref lives in `.git/reftable`, which no watcher sees. So a checkout, pull, reset, stash or rebase made outside the app only reaches the working-tree watcher. That event now bumps DataGen only, and the log, the branch label and the branch list keep what they had.
 - **Watcher probe, 53 real git operations on fixtures (`fsw\`).**
   - Files backend: no regressions. 6 operations the old watcher missed are heard now (same-commit switch, detach, back, remote add, set-url, branch -u).
@@ -10,11 +10,11 @@ REVIEW: one objection, to b6c6eb6f: on a reftable repository it reads ref moves 
   - Reftable, 16 more ref moves neither watcher hears (branch and tag create/delete, fetch, push, update-ref, notes, bisect…). The old code healed them at the next editor save. Now they wait for a refs event such as a commit or a config write.
 - **Headless Junction, 9 outside operations, each checked after the op and again after an editor save.**
   - HEAD: 8 of 9 stale both times (branch shown "main" while git says "other"; the log's HEAD row; the branch list).
-  - Pre-b6c6eb6f behaviour (`R13_OLDWATCH`): 2 stale (branch create, fetch), both fresh after the save.
+  - Pre-b34f0250 behaviour (`R13_OLDWATCH`): 2 stale (branch create, fetch), both fresh after the save.
   - With a watcher on `.git/reftable`: 0 stale. Files backend at HEAD: 0 stale.
 - **Why it matters later.** Git's plan for 3.0 makes reftable the default for new repositories.
-- **053a35ef:** no objection. `SameAs` compares all nine summary fields and `GitWorktree` equality covers every field. One leftover: another repo's event still builds the view (candidate 4).
-- **3912f391:** no objection. The title bar and rail show nothing of the active tab, and no window title follows it.
+- **6f1fe2e9:** no objection. `SameAs` compares all nine summary fields and `GitWorktree` equality covers every field. One leftover: another repo's event still builds the view (candidate 4).
+- **6dc5be30:** no objection. The title bar and rail show nothing of the active tab, and no window title follows it.
 
 CANDIDATES:
 - id: reactivity-junction-watch-reftable
@@ -30,7 +30,7 @@ CANDIDATES:
   - Headless background sweep, one repo, nothing new: 17 → 5 git runs, UI 253.2 → 24.0 KB, all threads 824.3 → 181.5 KB, 2 → 1 builds and frames. Together with candidate 4: 3.4 KB UI and 0 builds or frames. No watcher at all gives 3 runs and 1.5 KB.
   - Toolbar Fetch, nothing new: 28 → 17 runs, UI 1,305.8 → 1,013.0 KB (−22 %), all threads 2,267 → 1,591 KB (−30 %).
   - Watcher probe with the variant: 0 regressions against HEAD on both backends over 53 operations. Simply dropping the lock events lost 4 (merge and cherry-pick --abort, reflog expire, worktree add): measured, rejected.
-  - This predates b6c6eb6f: the old watcher fired on it too.
+  - This predates b34f0250: the old watcher fired on it too.
   real app: Auto-fetch (off by default; every 5 minutes, per workspace repo in "all open" mode), the toolbar Fetch, any outside or IDE background fetch. Real window, per no-op fetch on the jrepo clone: 14 git runs, 4,463.6 KB all threads, 514.2 KB UI, 2 builds, 2 frames.
   expected: Churn −90 % per sweep and −99 % with candidate 4; 12 fewer git runs per fetch event.
   cost: small (GitWatcher plus one load key). No API or pixel change.
@@ -71,7 +71,7 @@ WAITING, RE-RANKED:
 - junction-changes-leads: no perf number, and nothing in my area changed. Reader behaviour; stays with experts 7 and 8.
 - vesper-brief-filter-clear-reveal: the scrollbar half is done (round 10 step 15: `BriefScrolled`, CommanderApp.Views.cs:616–625; `GridCursorNoBuildTests.InBrief_AKeyThatScrolls_LeavesNoBlankColumn`). The filter-clear reveal is a correctness item, not perf, and I did not re-measure it. Keep with expert 1.
 - aperture-cursor-guard-textarea: ApertureApp.cs:554 still tests `is not TextInputElement`. The only TextArea (the problem report over the player) is caught earlier at :500, which tests both types. 0 B and no reachable case: close it as perf.
-- junction-chromeparttests-load: no recurrence in rounds 11–12 (round 12's red CI attempt was `HighlighterConcurrencyTests`). Since b6c6eb6f, one ChromePartTests case (remote added) arrives through the real FileSystemWatcher alone, a new load-sensitive point. Keep watching.
+- junction-chromeparttests-load: no recurrence in rounds 11–12 (round 12's red CI attempt was `HighlighterConcurrencyTests`). Since b34f0250, one ChromePartTests case (remote added) arrives through the real FileSystemWatcher alone, a new load-sensitive point. Keep watching.
 
 EXAMINED, NOT WORTH IT:
 - Common user actions in all five apps, 31 headless walks (Vesper 7, Meridian 3, Junction 8 including the changes300 set, Aperture 3, Reel 2): 0 empty builds in every walk. Vesper brief and viewer, Junction wheel and difffind, Aperture detail and grid, and Reel playback build 0–0.01 times a key.

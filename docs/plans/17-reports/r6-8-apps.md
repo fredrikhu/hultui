@@ -1,6 +1,6 @@
 # Round 6 survey: 8. App workloads
 
-I measured **ef4288ad** (round 5 released; its code is f31194ab's) against **643eb07b** (round 5's start). Both are NativeAOT publishes of the total comparison's headless walk host, extended. The base tree is a `git archive` extract in the scratchpad. Each tree carries the same probe: bytes and UI-thread cycles per frame phase, top-level app build and reconcile bytes, builds by component type, VirtualList rows made, layout visits, measure misses, a11y trees and bridge applies, and Vesper free-space queries.
+I measured **2430d566** (round 5 released; its code is 80d7c145's) against **e606e224** (round 5's start). Both are NativeAOT publishes of the total comparison's headless walk host, extended. The base tree is a `git archive` extract in the scratchpad. Each tree carries the same probe: bytes and UI-thread cycles per frame phase, top-level app build and reconcile bytes, builds by component type, VirtualList rows made, layout visits, measure misses, a11y trees and bridge applies, and Vesper free-space queries.
 
 The run covers 33 walks over the five apps. The rich text editor is walked as Junction's review composer. Base and after alternate, 2 reps each, pinned to the P-cores, with no idle gate (bytes and counts only). Bytes per key agree between reps within 0.1 %, except base `transfer-frames` at 9.5 % (copy timing).
 
@@ -10,13 +10,13 @@ Start-up and working-set shares come from the total comparison's after real-wind
 - scripts: `run.ps1`, `batch.ps1`, `cmp.py`, `debugp90.py`, `startup_shares.py`
 - data: `runs\walks.jsonl`, `cmp-all.txt`, `startup-shares.txt`
 
-**Real windows opened: 0, so no guard events. Jellyfin sign-ins: 0** (Aperture ran on `FakeMediaLibrary`). The worktree is clean at ef4288ad (probe removed with `git apply -R`). The localhost server on port 8767 for Meridian's response is stopped. The 1.5 GB transfer files are deleted.
+**Real windows opened: 0, so no guard events. Jellyfin sign-ins: 0** (Aperture ran on `FakeMediaLibrary`). The worktree is clean at 2430d566 (probe removed with `git apply -R`). The localhost server on port 8767 for Meridian's response is stopped. The 1.5 GB transfer files are deleted.
 
 SATISFIED: no
 
 ## REVIEW: none. Round 5 helped every app walk, and none got worse.
 
-UI-thread KB per key, AOT, 643eb07b → ef4288ad. Over all 33 walks the sum is 16,266 → 6,712 (−59 %), geometric-mean ratio 0.41.
+UI-thread KB per key, AOT, e606e224 → 2430d566. Over all 33 walks the sum is 16,266 → 6,712 (−59 %), geometric-mean ratio 0.41.
 
 | App | Walks |
 |---|---|
@@ -26,7 +26,7 @@ UI-thread KB per key, AOT, 643eb07b → ef4288ad. Over all 33 walks the sum is 1
 | Aperture | grid Down 199 → 182, Right 124 → 112, resize step 82 → 72 |
 | Reel | 0.8 → 0.8 KB per frame |
 
-Each round 5 Landed row shows up in an app walk where it should: 6388f868, ce70fec7, 8157c282, 574f43a7, ff6262ff, fcf366c6, b1a12ef1, fe50f969, 54eded98, 57e954ca, ea6ceb7a, 828a7d69, the in-place a11y refresh and the live overlay tree. The 91d48601 trade (scrolling pays first draws) still leaves the reader's PageDown 13 % lower. The GL and Vulkan rows need real windows; expert 3 measured them.
+Each round 5 Landed row shows up in an app walk where it should: 609c7543, c3d120ad, a2ee5163, fa73cd91, 70ca3e42, 665a340e, 658543c4, 2ed72ad4, e0c01a73, 2ee24b23, 4a3bf397, 73117ba0, the in-place a11y refresh and the live overlay tree. The b673684e trade (scrolling pays first draws) still leaves the reader's PageDown 13 % lower. The GL and Vulkan rows need real windows; expert 3 measured them.
 
 ## Shares (after; UI bytes per key)
 
@@ -86,7 +86,7 @@ Each round 5 Landed row shows up in an app walk where it should: 6388f868, ce70f
   cost: medium, app only. An a11y patch for one remade VirtualList row would be expert 7's alternative.
 - id: junction-commit-diff-flatten (owner 6/8; new evidence for junction-commit-file-switch)
   what: Flatten a newly selected file's diff lazily (per hunk, or row heights from line counts) instead of the whole file.
-  evidence: A file key on the 415-file commit 150dcf7f costs 556 KB, of which build is 439 (79 %), with 0.88 whole-file flattens per key while ~13 rows show.
+  evidence: A file key on the 415-file commit 10884231 costs 556 KB, of which build is 439 (79 %), with 0.88 whole-file flattens per key while ~13 rows show.
   expected: −60…−70 % per file key; O(file lines) → O(visible rows) (scaling bar).
   cost: medium.
 - id: meridian-method-popover-double-build (owner 6/8; confirmed)
@@ -121,7 +121,7 @@ Each round 5 Landed row shows up in an app walk where it should: 6388f868, ce70f
   cost: small.
 - id: vesper-key-rest-bytes (owner 6; trace first)
   what: Find what Vesper allocates per key outside the build and the frame.
-  evidence: 6.2 KB per key in every Vesper walk, 14 % of a Detail key. Junction allocates 3.2 KB there, Meridian 0.6. Flat since 643eb07b. Probably the cursor's preview load.
+  evidence: 6.2 KB per key in every Vesper walk, 14 % of a Detail key. Junction allocates 3.2 KB there, Meridian 0.6. Flat since e606e224. Probably the cursor's preview load.
   expected: up to −14 % per Detail key.
   cost: unknown.
 - id: suite-app-patterns (owner 8)
@@ -135,9 +135,9 @@ Each round 5 Landed row shows up in an app walk where it should: 6388f868, ce70f
 
 ## EXAMINED, NOT WORTH IT
 
-- **meridian-history-aot-p90 (closed):** the slow stretch of keys shows in both 643eb07b and ef4288ad, at keys 51–66 in rep 1 and 29–42 in rep 2. Bytes, rows made, measure misses, layout visits and builds are identical inside and outside it. It is timing from the machine, not work in the code.
+- **meridian-history-aot-p90 (closed):** the slow stretch of keys shows in both e606e224 and 2430d566, at keys 51–66 in rep 1 and 29–42 in rep 2. Bytes, rows made, measure misses, layout visits and builds are identical inside and outside it. It is timing from the machine, not work in the code.
 - **apps-tokenize-on-ui-thread (closed):** no tokenizer share on the UI thread in History, Files or Commit. UI bytes are build plus render; the tokenizer's bytes are on the worker.
-- **Vesper reader PageDown:** 268 KB per page, all render (32.8 lines made per page, first draws). This is round 5's accepted trade, and it is still 13 % lower than at 643eb07b.
+- **Vesper reader PageDown:** 268 KB per page, all render (32.8 lines made per page, first draws). This is round 5's accepted trade, and it is still 13 % lower than at e606e224.
 - **Palette CPU outside the frame's phases (57 %, both trees):** the overlay's CPU raster (`RenderOverlays` runs outside the Render scope), not layout.
 - **Start-up and working set:** no new lever. Native code and drivers are 81–98 % of private bytes at idle.
 

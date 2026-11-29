@@ -1,6 +1,6 @@
 SATISFIED: no
 
-I worked at e6f7b5aa (detached, SDK 11.0.100). The probe host is R14Host, built from round 13 step 8's B8Host and published NativeAOT from my worktree. It runs Junction on GL, Reel on Vulkan, and Reel on GL. New probes:
+I worked at af648826 (detached, SDK 11.0.100). The probe host is R14Host, built from round 13 step 8's B8Host and published NativeAOT from my worktree. It runs Junction on GL, Reel on Vulkan, and Reel on GL. New probes:
 - a callback on SDL's `SDL_TIMER_RESOLUTION` hint (each change is one timeBeginPeriod or timeEndPeriod call);
 - the loop's idle waits counted by deadline kind;
 - WH_GETMESSAGE and WH_CALLWNDPROC hooks on the UI thread;
@@ -10,7 +10,7 @@ I worked at e6f7b5aa (detached, SDK 11.0.100). The probe host is R14Host, built 
 The worktree is clean, the build servers are shut down, and no R14Host is running.
 
 REVIEW: none.
-- **cd7e3db2 + d797205f (timer resolution): no objection.** Counts are hint changes from the callback.
+- **d72b43b9 + 05b0e383 (timer resolution): no objection.** Counts are hint changes from the callback.
   - **Junction GL:**
     - Start: "1" 14 ms after the first frame, "0" at 1.64 s.
     - Rests (20 s over 3 launches): 0 changes. The guard thread's loops read 63.6–64.2 a second, which is 15.6 ms resolution.
@@ -21,11 +21,11 @@ REVIEW: none.
   - **Reel GL with a clip played and then paused:** 63.7 loops a second. mpv's per-wait NtSetTimerResolution stops while paused, so nothing keeps 1 ms.
   - **During playback the request comes and goes:** 5 changes in 3.5 s on Vulkan, 3 on GL, 2 in 2.5 s on a reopen. Frames are woken by mpv; a paced wait happens only when a position update and a frame land within one interval. That is about 1.4 calls a second (~30–60 µs CPU), below every bar.
   - **Owned deadlines at rest:** the only one seen at rest was the purge's, which fired "unused for 1001–1002 ms".
-- **4fdb56cb (SurfacePurge deadline): no objection.**
+- **4059ceef (SurfacePurge deadline): no objection.**
   - Reel Vulkan, 60 own-thread resize steps (61 swapchains, each step a chained 8-bit rebuild outside a modal loop), in 2 runs: exactly 1 SurfacePurge idle wait and one purge (4.3 → 4.1 MB in Reel's empty library), then 0 passes in the next 6 s.
   - GL windows never get the deadline (0 in 6 GL runs).
   - Modal size loop (code read): `PurgeRestedSurfaces` skips while `InSizeMoveLoop`, and the frame loop is not running then. The purge is owed again after the frame drawn when the drag ends (SDL3Window.cs:958–973, SizeRestPurge.DueAt), so one wake per drag.
-- **276789d8 (mpv waits with no timeout): no objection.**
+- **e6859a9d (mpv waits with no timeout): no objection.**
   - Reopening a clip disposes the paused player on the UI thread (ReelApp.cs:151), and the next clip played 74–77 frames in 2.5 s.
   - WM_CLOSE while playing ended Run in 0.27 s, exit 0.
   - Threads: 25 before any clip → 37 with the first paused → 35 with the second playing, so none are left behind.
@@ -71,7 +71,7 @@ REAL WINDOW:
   - Vulkan rebuilds the swapchain at every step outside the modal loop (61 swapchains for 60 steps).
   - GL: 60 frames drawn in the size message, 0 loop frames, and one A11yLayout idle wait per step (60). Vulkan had 18–60.
   - Each step is 7 sent messages and 1 posted.
-- **A pointer crossing Reel GL at rest** (h2-3 rest A): 678 passes in 10 s, 0 frames, 30.8 KB UI (45 B a pass). 0da9f80e holds in a real window.
+- **A pointer crossing Reel GL at rest** (h2-3 rest A): 678 passes in 10 s, 0 frames, 30.8 KB UI (45 B a pass). b0afee8b holds in a real window.
 - **UI-thread messages at rest:** 0 posted and 0 sent in all 10 rests. Playback costs one `_SDL_WAKEUP` a frame (116 in 3.5 s). Each open gets 2 WM_GETOBJECT (a UIA client asked).
 - **Lead, cause not isolated: the UI thread wakes at rest with no loop pass and no message** (both hooks read 0):
   - Junction: 1.3–4.9 a second (3 launches).

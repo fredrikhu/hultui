@@ -1,7 +1,7 @@
 {
   "label": "plan 17 total: jit base (run 2)",
   "date": "2026-10-26 23:46 +01:00",
-  "commit": "520002e9",
+  "commit": "d7b346c5",
   "machine": "SPELDATOR",
   "cpu": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
   "cores": 28,

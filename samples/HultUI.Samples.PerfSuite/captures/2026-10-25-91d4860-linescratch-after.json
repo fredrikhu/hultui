@@ -1,7 +1,7 @@
 {
   "label": "text-line-temporaries-scratch, JIT, 2 idle-gated runs",
   "date": "2026-10-25 19:37 +01:00 / 2026-10-25 19:40 +01:00",
-  "commit": "91d48601 + kept itemize and BiDi lists",
+  "commit": "b673684e + kept itemize and BiDi lists",
   "machine": "SPELDATOR",
   "cpu": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
   "cores": 28,

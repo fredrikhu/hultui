@@ -2,7 +2,7 @@
 
 SATISFIED: no
 
-All numbers are counts and bytes at 56d9a3f6 (.NET 11.0.100). They come from headless Release (JIT) probes and one
+All numbers are counts and bytes at 65cb94dc (.NET 11.0.100). They come from headless Release (JIT) probes and one
 NativeAOT real-window hold. The probe edits are saved as `probe-r19.patch` and were reversed with `git apply -R`; the
 probe files are deleted. The worktree is clean (`git status` empty) and the build servers are shut down.
 
@@ -11,7 +11,7 @@ probe files are deleted. The worktree is clean (`git status` empty) and the buil
 
 REVIEW: none.
 
-- **bd3605ff adds no per-frame or O(n) work in Meridian, Vesper's viewer or Junction's diffs.**
+- **449de589 adds no per-frame or O(n) work in Meridian, Vesper's viewer or Junction's diffs.**
   - **No app uses the new parts:** a grep of apps/ finds no `ScrollbarElement`, `Scrollbar.Vertical/Horizontal`,
     `DrawTextLine` or `CanvasElement.TextSource`.
   - **Existing scrollbars:** ScrollView, TextArea and the rich text editor draw through `Scrollbar.PaintAt` with the
@@ -20,14 +20,14 @@ REVIEW: none.
     check per unmatched element, and only while a11y is on.
   - **CanvasElement** grows 8 B. Junction's History rows hold one canvas each, about 1.3 rows a notch, so about 10 B a
     notch.
-- **f97a6736:** `_childArray` only ever holds the current children, and it is cleared when the list empties. No leak.
-- **30a53f02, 3442c3f5 and c3f0eab0:** clean. The label clipboard gap is in Waiting.
-- **d9bf8e25:** `ContextMenuAnchor` is a virtual property, not a field. `ContextMenuItem` is now 80 B, with its parsed
+- **adc14de7:** `_childArray` only ever holds the current children, and it is cleared when the list empties. No leak.
+- **69776f8f, b5d33fd3 and fa24cae2:** clean. The label clipboard gap is in Waiting.
+- **783be68f:** `ContextMenuAnchor` is a virtual property, not a field. `ContextMenuItem` is now 80 B, with its parsed
   label cached and parsed only for items that use mnemonics.
-- **ab8a2050:** only Junction's Markdown uses TableView, and it does not use the app sort. `SetSortKeys` allocates a List
+- **f8d069de:** only Junction's Markdown uses TableView, and it does not use the app sort. `SetSortKeys` allocates a List
   and a closure per call.
-- **6d95da0c:** one closure per dismissal.
-- **11554b8b:**
+- **80212f73:** one closure per dismissal.
+- **559aeffb:**
   - **ButtonElement** 640 → 664 B (+24 B for three fields). A Junction view build makes about 4 buttons, so about
     0.1 KB a build.
   - **TextElement** stays 672 B; the new int fits in padding.
@@ -37,7 +37,7 @@ CANDIDATES:
 
 - id: layout-list-row-drop-keeps-ancestors
   what: When a VirtualList lets go of rows whose state changed, `DropGathered` (VirtualListElement.cs:1179–1192) calls
-  `MarkLayoutDirty`. That resets every ancestor's MeasureCache and re-lays out the view around the list. Since dd3ad712
+  `MarkLayoutDirty`. That resets every ancestor's MeasureCache and re-lays out the view around the list. Since 5986d087
   a list's own size never depends on its rows, and the next frame's `UpdateContentSize` → `LayoutVisibleChildren`
   realizes and places the dropped rows itself. So the drop should mark paint only.
   evidence:
@@ -116,12 +116,12 @@ REAL WINDOW:
 
 WAITING, RE-RANKED:
 
-- **dropdown-follow-control-on-resize:** 6d95da0c touches DropdownElement and DatePickerElement, but only to clear the
+- **dropdown-follow-control-on-resize:** 80212f73 touches DropdownElement and DatePickerElement, but only to clear the
   swallow flag after the next frame. Neither anchoring nor the read of `FramePressedPending` changed. Unchanged:
   correctness, low, not perf.
-- **vesper-brief-filter-clear-reveal:** CommanderApp.Views.cs is untouched since b3906200, before round 18. Unchanged:
+- **vesper-brief-filter-clear-reveal:** CommanderApp.Views.cs is untouched since 1c7abb1b, before round 18. Unchanged:
   small, not perf; the `OnLayoutChanged` route still applies.
-- **controls-menu-max-height-scroll:** d9bf8e25 adds keyboard open, mnemonics and type-ahead to ContextMenuElement, but
+- **controls-menu-max-height-scroll:** 783be68f adds keyboard open, mnemonics and type-ahead to ContextMenuElement, but
   no maximum height or scrolling. A long menu is now walkable by keyboard yet still runs off screen. Not perf.
 - **label-focus-no-clipboard:** confirmed; correctness, small.
   - **The gap:** `Window.OnFocusChanged` (Window.cs:1008–1035) hands the clipboard to TextInput, TextArea and
@@ -129,7 +129,7 @@ WAITING, RE-RANKED:
   - **Real paths that miss:** a reader's focus request (`AccessibilityActionRouter.RequestFocus`, :248–252 →
     `Element.Focus()`), and any app's `Focus()` on a label (no app does that today). A reader user who moves to a
     selectable label (Junction's diff or message text, Meridian's response) gets nothing from Ctrl+C or the menu's Copy
-    (Shift+F10 since d9bf8e25).
+    (Shift+F10 since 783be68f).
   - **Fix:** at the top of `OnFocusChanged`, `if (element is TextElement { Selectable: true } label) label.Clipboard =
     Clipboard;`. The chain below still stops text input. The two existing copies become redundant.
   - **Test:** a selectable label focused by `label.Focus()`, then Ctrl+A and Ctrl+C, and `session.Window.Clipboard.Text`

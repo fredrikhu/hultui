@@ -1,7 +1,7 @@
 {
-  "label": "before text-line-temporaries-scratch (91d48601), JIT, 2 idle-gated runs",
+  "label": "before text-line-temporaries-scratch (b673684e), JIT, 2 idle-gated runs",
   "date": "2026-10-25 19:32 +01:00 / 2026-10-25 19:42 +01:00",
-  "commit": "91d48601",
+  "commit": "b673684e",
   "machine": "SPELDATOR",
   "cpu": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
   "cores": 28,

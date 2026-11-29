@@ -2,13 +2,13 @@
 
 SATISFIED: no
 
-Measured at 27020cdb, detached. Headless, JIT, Release, pinned to P-cores, a key and two frames per step. Bytes come from `GetAllocatedBytesForCurrentThread`, split into round 7's buckets (`apply8.py`), plus app buckets for Home, the picture lookup and the Changes panes. No timings. Prototypes were gated by environment variables. Everything was reversed with `git apply -R final8.patch` and the probe file deleted; the worktree is clean.
+Measured at 8ba9c889, detached. Headless, JIT, Release, pinned to P-cores, a key and two frames per step. Bytes come from `GetAllocatedBytesForCurrentThread`, split into round 7's buckets (`apply8.py`), plus app buckets for Home, the picture lookup and the Changes panes. No timings. Prototypes were gated by environment variables. Everything was reversed with `git apply -R final8.patch` and the probe file deleted; the worktree is clean.
 
 REVIEW: none.
-- **bdd8cd1c `KeptElements` is correct.** It checks "only from the build before" by build number. `Made` keeps one `Ref` per key, `Prune` runs when the count doubles, and `Live` checks the latest build. 31e1aaa7 holds: Home Right and Down cost 0.3 KB a key with 0 builds.
-- **ca4a0079 moved rows.** `TakeMovingRow` is O(moving rows) per realized row, at most the rows on screen. `_moving` is made once and kept.
-- **b6119ae9 and 95c86c97 hold.**
-- **f64e4674 (app-support).** No Components, Reactivity or TreeDiffer change. The frame guard is a struct. `Application.Switch` sets an `AsyncLocal` once per application, and `InvokeOnMainThread` reads it, which allocates nothing (code read).
+- **6d89eeee `KeptElements` is correct.** It checks "only from the build before" by build number. `Made` keeps one `Ref` per key, `Prune` runs when the count doubles, and `Live` checks the latest build. 63b01ff6 holds: Home Right and Down cost 0.3 KB a key with 0 builds.
+- **ff32baba moved rows.** `TakeMovingRow` is O(moving rows) per realized row, at most the rows on screen. `_moving` is made once and kept.
+- **10333430 and 66c594aa hold.**
+- **4b1f0370 (app-support).** No Components, Reactivity or TreeDiffer change. The frame guard is a struct. `Application.Switch` sets an `AsyncLocal` once per application, and `InvokeOnMainThread` reads it, which allocates nothing (code read).
 
 CANDIDATES:
 - id: apps-coalesce-landing-builds
@@ -66,7 +66,7 @@ CANDIDATES:
 
 WAITING, RE-RANKED:
 - vesper-coalesce-markdirty: drop, as in round 7. A folder change is 1 app build in the dispatch plus 1 when the listing lands, and 5 part builds: no double. Posted landings are where many builds pile up in one frame; that is fixed in the apps (apps-coalesce-landing-builds), with no framework change.
-- junction-leads (remaining): my part is closed. `ChangesView`'s lists during a stage landed in 95c86c97 (rows made 62 → 5). Tests, old-side state and gen 2 are not reactivity.
+- junction-leads (remaining): my part is closed. `ChangesView`'s lists during a stage landed in 66c594aa (rows made 62 → 5). Tests, old-side state and gen 2 are not reactivity.
 - aperture-leads (remaining): "the grid cursor never takes focus" is confirmed and fixed by aperture-grid-cursor-no-build. Discover (needs Seerr) and toasts (one-off) are still not measured.
 - junction-changes-leads (shared): caret Down at 300 files with 30-line files costs 376.2 KB a key.
   - render 328.8: the diff lines made, 359 elements a key, about 11 per line, 332 unmounted.

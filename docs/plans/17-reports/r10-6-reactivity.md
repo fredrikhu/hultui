@@ -2,7 +2,7 @@
 
 SATISFIED: no
 
-Measured on 3462f18e, detached. Headless 1440×900, JIT Release, pinned to P-cores. A step is one key or one pointer
+Measured on 12ecc47a, detached. Headless 1440×900, JIT Release, pinned to P-cores. A step is one key or one pointer
 move plus two frames. Bytes come from `GetAllocatedBytesForCurrentThread`, split into round 9's buckets (`apply10.py`
 is `apply9.py` pointed at this worktree; every anchor still matched). No timings. The prototypes sit behind `R10_*`
 environment switches in the same binary. Afterwards I reversed everything with `git apply -R final10.patch` and
@@ -16,24 +16,24 @@ Fixtures:
 - **Aperture:** `FakeMediaLibrary` with 35 films, and `FakeRequestServer` holding one issue with 6 comments.
 
 REVIEW: none.
-- **Reactivity code:** the only change in round 9's range is 25a96234. Its prune skips entries made this build, and the
+- **Reactivity code:** the only change in round 9's range is 5a541132. Its prune skips entries made this build, and the
   doubling bound is unchanged.
-- **0ef0b61f:** `UrlCountsOf` scans the body once per character with `IndexOf` (`Chain.Analyze` → `VariableNames`).
+- **385be9b5:** `UrlCountsOf` scans the body once per character with `IndexOf` (`Chain.Analyze` → `VariableNames`).
   That costs 0 B, and the old per-character build did the same scan.
-- **c940c643:** a full build is flat with the number of requests. A toast at 25 requests is 271.3 KB and at 200
+- **622cd1dd:** a full build is flat with the number of requests. A toast at 25 requests is 271.3 KB and at 200
   requests 279.9 KB: the tree part grows by +7.7 KB for 175 more requests, about 22 B a request per build.
-- **cb1df8c0..d1274992:** no objection. The map at 2,000 endpoints still costs about 35 B an endpoint a click, which
+- **94c50951..a8eaf23e:** no objection. The map at 2,000 endpoints still costs about 35 B an endpoint a click, which
   step 11 accepted.
-- **0a9a9c64 and 71f95ff1 (the Aperture grid; 4142ee85 is only the suite row):** no objection. There is one post-frame
+- **38d05999 and d6f98e7f (the Aperture grid; 004c39d1 is only the suite row):** no objection. There is one post-frame
   callback per change of columns.
-- **ea42f45b and 9f83f755:** no objection; the check is one role compare.
-- **b4dc84b4..76dce98a:** no build added. These are `Focus()` calls only, and `PaneName` is memoized by folder.
-- **74cf844c:** the list of preview pages drops unhosted pages on each build, and no build was added.
+- **b9f8138d and 51c32a4b:** no objection; the check is one role compare.
+- **d3958919..d3cdd4b5:** no build added. These are `Focus()` calls only, and `PaneName` is memoized by folder.
+- **4d116d9c:** the list of preview pages drops unhosted pages on each build, and no build was added.
 
 CANDIDATES:
 - id: apps-typing-builds-nothing-junction-aperture
   what: Characters typed into Junction's prompt, Junction's rebase reword and Aperture's issue reply and report message
-  build nothing, as Meridian's fields have since 0ef0b61f. The Aperture fields would build only when "empty" flips,
+  build nothing, as Meridian's fields have since 385be9b5. The Aperture fields would build only when "empty" flips,
   which enables or disables the Send button.
   evidence:
   - **Junction prompt** (`JunctionApp.Dialog.cs:153` and `:205`, `_dialogValue = v; MarkDirty()`). The build reads the
@@ -110,7 +110,7 @@ WAITING, RE-RANKED:
   - It is a one-off event, but it clears the churn bar per toast. Cost: 3 lambdas.
 - **apps-meridian-response-drag-build:** still worth doing. It is now 38.9 KB a move and −94 % with the size set
   through a ref; I folded it into apps-pane-drag-sets-size.
-- **vesper-brief-filter-clear-reveal:** not perf. Brief's scroll code is unchanged since 3fdf33c3 (9f83f755 only set
+- **vesper-brief-filter-clear-reveal:** not perf. Brief's scroll code is unchanged since 63b01a86 (51c32a4b only set
   roles), and I did not measure it again. It stays with expert 1, since the sideways reveal needs an apply-after-layout
   form.
 - **junction-changes-leads:** reader behaviour, with no perf number. It stays with expert 7.
@@ -127,7 +127,7 @@ EXAMINED, NOT WORTH IT:
 NEEDS THE USER:
 - **Aperture: Backspace in a text field also goes back.** Found while measuring; it is not perf. Headless: typing "ab"
   in Search and pressing Backspace leaves "a" and goes from Search to Home. The issue reply does the same. This dates
-  from da0676d0 (2026-10-05), where `browse.back` = Escape or Backspace, checked at `ApertureApp.cs:554`; only the
+  from af1546ff (2026-10-05), where `browse.back` = Escape or Backspace, checked at `ApertureApp.cs:554`; only the
   cursor keys check whether the target is a text field. `TextInput` and `TextArea` never stop the editing keys they
   handle.
   - Decide between: (a) Aperture skips `browse.back`'s Backspace when the target is a `TextInput` or `TextArea` (small,
@@ -147,4 +147,4 @@ FILES: all in `C:\Users\fredr\AppData\Local\Temp\claude\eb4e2037ca05cb48\3484c58
   `run-jdrag-who-fix.txt`, `run-jresize.txt`, `run-jresize-rows.txt`, `run-m-a.txt`, `run-m-a-fix.txt`,
   `run-mdrag-aissue.txt`, `run-mdrag-aissue-fix.txt`, `run-aissue.txt`, `run-aissue-fix.txt`, `run-aissue-dbg.txt`,
   `run-asearch.txt`.
-- Review: `show-c940c643.diff`, `show-3c945439.diff`, `show-d1274992.diff`.
+- Review: `show-622cd1dd.diff`, `show-e95b675b.diff`, `show-a8eaf23e.diff`.

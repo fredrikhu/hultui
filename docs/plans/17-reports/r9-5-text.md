@@ -1,24 +1,24 @@
 SATISFIED: no
 
-I measured at ea3e57ab (detached), headless only, and report bytes, counts and complexity. The probe is round 8's `types`/`dump` probe plus a new `HtmlProbe.cs`. One prototype was applied, measured and then removed by reverse edits; the worktree is clean. Linux and AOT were not checked.
+I measured at 34d6f01f (detached), headless only, and report bytes, counts and complexity. The probe is round 8's `types`/`dump` probe plus a new `HtmlProbe.cs`. One prototype was applied, measured and then removed by reverse edits; the worktree is clean. Linux and AOT were not checked.
 
 REVIEW: none.
 - **Layout dump and corpora still match.**
   - 48,000 layouts hash 7A18AF8DE8E05271 (1,004,690 lines, 22,578,320 glyphs).
   - Both 240,000-layout corpora (read 300 layouts late, and on the reference path) hash F09E9038726E4BD6.
   - Per layout, 0 differ from round 7 step 2's final files (`h48-a3`, `h240late-a3`, `h240ref-a3`).
-- **bc007ae8, a10f21b1, 7aaae4c8, 48ed3a35:** the rows are as landed. KB/step, round 8 survey → now:
+- **b10afe9d, 574bd821, f41b31b9, 3a638072:** the rows are as landed. KB/step, round 8 survey → now:
   - richtext/open 3,256.7 → 2,229.1 (−31.6 %)
   - resize 656.2 → 465.5 (−29.1 %)
   - enter 82.0 → 42.6 (−48.0 %)
   - Every other richtext/, text/ and TextArea row (61 rows) is within 0.2 KB.
   - text/create moves ±8 KB between runs (emoji 3,517–3,531 against 3,507), which is sampling noise. No Element or TextElement field was added in the range.
-- **e7d10c63:** `PositionFromPoint` reads `ScreenContentBox`, which is O(depth) and 0 B, and only during a drag. `TickSelectionEdgeScroll` reads the clock once a frame even with no drag: one call, 0 B, noise. It adds no idle wake, because the frame request needs a drag held past an edge.
-- **103eebf2 (pretty HTML/XML):** runs on the worker in `ResponseView.Format`, once per response. It makes the TextArea cheaper, not dearer. Cold open KB, as received → pretty:
+- **b0ae053b:** `PositionFromPoint` reads `ScreenContentBox`, which is O(depth) and 0 B, and only during a drag. `TickSelectionEdgeScroll` reads the clock once a frame even with no drag: one call, 0 B, noise. It adds no idle wake, because the frame request needs a drag held past an edge.
+- **d7357612 (pretty HTML/XML):** runs on the worker in `ResponseView.Format`, once per response. It makes the TextArea cheaper, not dearer. Cold open KB, as received → pretty:
   - 1 MB docfx toc.html: 8,271.6 → 6,344.7
   - 83 KB ELEMENTS.html: 964.9 → 867.6
   - the same page on one line ("minified"): 2,713.1 → 1,275.3
-- **12d0392e:** not text. `OpenApi.FullText` reads the spilled spec and `Parse` runs after the await, on the UI thread, once per discovery. That is expert 8's to judge.
+- **acf881f1:** not text. `OpenApi.FullText` reads the spilled spec and `Parse` runs after the await, on the UI thread, once per discovery. That is expert 8's to judge.
 
 CANDIDATES:
 - id: text-textarea-mono-ascii-breaks-by-count
@@ -33,7 +33,7 @@ CANDIDATES:
       | Body | Rows | Tip cold → proto | Tip warm → proto |
       |---|---|---|---|
       | Meridian: 1 MB HTML as received (toc.html) | 14,854 | 8,271.6 → 330.2 KB (−96 %) | 7,031.0 → 185.0 (−97 %) |
-      | Meridian: the same, pretty (103eebf2) | 17,020 | 6,344.7 → 406.4 (−94 %) | 5,037.2 → 236.0 (−95 %) |
+      | Meridian: the same, pretty (d7357612) | 17,020 | 6,344.7 → 406.4 (−94 %) | 5,037.2 → 236.0 (−95 %) |
       | Meridian: 1 MB JSON as received (docfx index.json; 194 lines non-ASCII) | 13,550 | 12,122.2 → 3,144.5 (−74 %) | 10,400.6 → 311.8 (−97 %) |
       | Junction Files: 1 MB minified bundle (es-*.min.js) | 12,525 | 63,637.5 → 360.5 (−99.4 %) | 62,505.7 → 145.9 (−99.8 %) |
       | 83 KB docfx page as received / pretty | 2,177 / 4,073 | 964.9 → 506.2 / 867.6 → 513.0 | 40.8 / 72.5, unchanged |
@@ -47,7 +47,7 @@ CANDIDATES:
       - Up to 7.0 M rows per 1 MB corpus.
       - The corpora include non-ASCII: TODO.md in two faces, DECISIONS.md, the ledger archive, index.json and the bundle.
     - Core TextArea 73 and Headless TextArea 83 tests pass with it. Every suite text and TextArea row has the same bytes, because no suite row has a long monospace line.
-    - **Wheel after the open** (first 20 notches, every one new rows): words now shape when first drawn, as a476866c's JSON wheel did. KB/notch 6.9 → 7.5 (HTML), 19.0 → 22.5 (bundle), 7.9 → 20.3 (one-line page: +248 KB over 20 notches against −2,048 KB at the open). index.json goes down, 21.5 → 15.8.
+    - **Wheel after the open** (first 20 notches, every one new rows): words now shape when first drawn, as fc9fac95's JSON wheel did. KB/notch 6.9 → 7.5 (HTML), 19.0 → 22.5 (bundle), 7.9 → 20.3 (one-line page: +248 KB over 20 notches against −2,048 KB at the open). index.json goes down, 21.5 → 15.8.
   expected:
     - Churn bar on an app metric: opening a large response in Meridian, or a long-lined file in Junction Files, on the UI thread, −74…−99.8 %.
     - Scaling bar: a row costs O(1) plus one vectorized ASCII scan, not a prefix table and a search.
@@ -73,9 +73,9 @@ EXAMINED, NOT WORTH IT:
 - **A long-line cap per grammar (round 7's left-open item):** no new evidence, and DECISIONS.md ("A long line is coloured on its first 2,000 characters") declined a table per grammar.
   - SQL 849 ms, CSS 284, PowerShell 281, C++ 268, Python 246 per 2,000 dense characters. Every one still stops at its 250 ms budget, on a worker.
   - A smaller cap would colour fewer characters (a pixel change) to save worker time only. No frame bar.
-  - 103eebf2 keeps `<script>`/`<style>` content verbatim, so a minified inline script stays one long line. HTML's cap of 2,000 bounds it at JavaScript's cost (79 ms).
+  - d7357612 keeps `<script>`/`<style>` content verbatim, so a minified inline script stays one long line. HTML's cap of 2,000 bounds it at JavaScript's cost (79 ms).
 - **Counting non-ASCII characters by advance (TODO.md's remaining cold open):** this would need the monospace proof extended per character, with fallback faces and marks in play. That is out of proportion to −25 % of a once-per-open cost on one file.
-- **Pretty HTML's own work (103eebf2):** worker, once per response. It lowers the UI-thread open bytes (above).
+- **Pretty HTML's own work (d7357612):** worker, once per response. It lowers the UI-thread open bytes (above).
 
 NEEDS THE USER:
 - text-textarea-mono-ascii-breaks-by-count: does question 1's "yes" (2026-10-13) also cover breaking long rows by count?

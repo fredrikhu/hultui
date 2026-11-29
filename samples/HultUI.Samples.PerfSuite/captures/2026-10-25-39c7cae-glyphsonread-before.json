@@ -1,7 +1,7 @@
 {
-  "label": "before text-glyphs-on-first-draw (39c7cae4), JIT, 2 idle-gated runs",
+  "label": "before text-glyphs-on-first-draw (f791e166), JIT, 2 idle-gated runs",
   "date": "2026-10-25 18:50 +01:00 / 2026-10-25 18:58 +01:00",
-  "commit": "39c7cae4",
+  "commit": "f791e166",
   "machine": "SPELDATOR",
   "cpu": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
   "cores": 28,

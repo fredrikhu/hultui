@@ -1,15 +1,15 @@
 SATISFIED: no
 
-**Setup.** Measured at aa3a3696 (detached, SDK 11.0.100). The probe was round 17's counters, re-based, plus size-path, RTL-memo, proof and BiDi counters and three switches: `TEXT_SZRESTORE`, `TEXT_MULTIRANGE` and `TEXT_PROOFAFTER`. It is now reverse-applied with `git apply -R`; the worktree is clean, the build servers are shut down and no host process is running. Runs were headless (JIT and NativeAOT) plus one real-window hold. Scale 1, 1,440×900, alternated where bytes are compared.
+**Setup.** Measured at b1365f1d (detached, SDK 11.0.100). The probe was round 17's counters, re-based, plus size-path, RTL-memo, proof and BiDi counters and three switches: `TEXT_SZRESTORE`, `TEXT_MULTIRANGE` and `TEXT_PROOFAFTER`. It is now reverse-applied with `git apply -R`; the worktree is clean, the build servers are shut down and no host process is running. Runs were headless (JIT and NativeAOT) plus one real-window hold. Scale 1, 1,440×900, alternated where bytes are compared.
 
 REVIEW:
-- **e790d321: the unexplained second sweep (1,575 → 1,772 re-breaks) is now explained.** It is a small regression.
+- **cb97fd19: the unexplained second sweep (1,575 → 1,772 re-breaks) is now explained.** It is a small regression.
   - **Cause:** a size ask (`WrappedSize`) answered from the width-keyed `_cache` does not put that layout's wrap range back. The view's opening width holds a full layout of every row (first sight lays out in full). So a return to that width (the jcommit host's jump back to 1,440, Vesper's "resize to 1,440") is answered from `_cache`, and each row keeps the range from the far end of the last drag. The next drag's first step then breaks every row again.
-  - **Before e790d321 this did not happen:** the old path's ~1,500 puts a sweep evicted the opening layouts from the 4 MB `_cache`, so the return re-broke and renewed the ranges.
-  - **Proof:** re-putting the range on that hit (prototype `TEXT_SZRESTORE=2`) brings a359e426 split steps2 back to steps1's size breaks (1,663 → 1,436, = 1,438).
+  - **Before cb97fd19 this did not happen:** the old path's ~1,500 puts a sweep evicted the opening layouts from the 4 MB `_cache`, so the return re-broke and renewed the ranges.
+  - **Proof:** re-putting the range on that hit (prototype `TEXT_SZRESTORE=2`) brings f9ca0003 split steps2 back to steps1's size breaks (1,663 → 1,436, = 1,438).
   - **Vesper zh reader, drag after the scene's return to 1,440, against round 17:** characters itemized 364,749 → 434,070 a 40-step drag (+19 %) and prefix tables 11,347 → 14,246 (+26 %). Bytes are still lower: 1,251 → 1,035 KB. With the restore, both counts are exactly round 17's again.
   - This becomes candidate text-wrapped-size-cache-hit-keeps-range.
-- **781a857f (number punctuation): it costs proofs on first frames.** Each (face, size, mark) is proven at its first number: ~125 HarfBuzz calls a mark. On/off via a probe switch, JIT:
+- **82c5dd2d (number punctuation): it costs proofs on first frames.** Each (face, size, mark) is proven at its first number: ~125 HarfBuzz calls a mark. On/off via a probe switch, JIT:
 
   | Action | HarfBuzz calls | Proof calls | UI KB |
   |---|---|---|---|
@@ -21,12 +21,12 @@ REVIEW:
   | Junction History, 20 Downs | | | −8.8 KB |
 
   Mixed. The fix tried (EXAMINED) does not clear a bar on AOT, so I raise no objection.
-- **78a69ee5 (RTL runs kept): no objection, a large real-app win.** Vesper reader on the real README.ar.md, memo off → on:
+- **78beb90a (RTL runs kept): no objection, a large real-app win.** Vesper reader on the real README.ar.md, memo off → on:
   - open: 39,963 → 3,871 HarfBuzz calls, 8,631 → 4,630 KB;
   - resize to 1,200: 38,067 → 8 calls, 7,262 → 2,369 KB;
   - drag at 960: 16,395 → 13 calls.
   - **Retained:** the memo holds 2,317 runs / 666 KB (he: 1,414 / 396 KB). The full-GC heap is lower: 21.3 → 14.2 MB (ar), 10.4 → 7.6 MB (he).
-- **52acb2f2:** a counter increment only; no cost.
+- **fe9e81d5:** a counter increment only; no cost.
 - **Round 17's build, text side:** no other objection.
   - Meridian archive drag counters equal round 17's. Its open is 6,355 → 5,995 KB (the digit table).
   - Editor TODO.md drag equals round 17: 40,600 layouts and 513 range hits a drag, 10,072 → 10,053 KB.
@@ -39,16 +39,16 @@ CANDIDATES:
 
   | Scene | UI KB a step | Size breaks | Full layouts | Characters itemized |
   |---|---|---|---|---|
-  | a359e426 split, NativeAOT | 23.6 → 18.5 (−22 %) | 1,663 → 1,436 | 109 → 7 | 239k → 194k |
-  | a359e426 unified, JIT | 19.4 → 16.6 (−14 %) | 1,034 → 807 | 57 → 0 | |
-  | 574f43a7 split, JIT | 45.6 → 22.8 (−50 %) | | 116 → 3 | 65k → 22k |
+  | f9ca0003 split, NativeAOT | 23.6 → 18.5 (−22 %) | 1,663 → 1,436 | 109 → 7 | 239k → 194k |
+  | f9ca0003 unified, JIT | 19.4 → 16.6 (−14 %) | 1,034 → 807 | 57 → 0 | |
+  | fa73cd91 split, JIT | 45.6 → 22.8 (−50 %) | | 116 → 3 | 65k → 22k |
   | Vesper zh reader drag, JIT | 25.9 → 24.6 (−5 %) | 1,065 → 846 | | 434k → 365k (= round 17) |
 
   - The first sweep is unchanged (33.0 / 52.1 / 37.8 KB).
-  - **574f43a7 on AOT:** the base sweep read 92.8 KB a step, which I take to include a one-time cache growth I did not isolate; with the restore it is 22.6.
+  - **fa73cd91 on AOT:** the base sweep read 92.8 KB a step, which I take to include a one-time cache growth I did not isolate; with the restore it is 22.6.
   - **Restore only on the size path:** doing it on Layout's `_cache` hits too (`TEXT_SZRESTORE=1`) makes the split view's first sweep 33.0 → 81.8 KB. Drawn rows are asked at two widths a frame (1,172 width hits a sweep), and the restored range ping-pongs.
-  real app: Junction with wrap on (and Vesper's diff and reader, CommandPalette: every `TextMeasure.MeasureWrapped` caller): a resize drag after the window comes back to the width the view opened at (maximize then restore, a snap, a drag that returns). A few times a session, 40–100 steps each. Real window, Junction split a359e426: 23.6 → 18.6 KB a step.
-  expected: the churn bar on the drag after a return: −14…−22 % UI KB a step on the ledger commit, −50 % on 574f43a7 split; re-breaks back to round 17's counts.
+  real app: Junction with wrap on (and Vesper's diff and reader, CommandPalette: every `TextMeasure.MeasureWrapped` caller): a resize drag after the window comes back to the width the view opened at (maximize then restore, a snap, a drag that returns). A few times a session, 40–100 steps each. Real window, Junction split f9ca0003: 23.6 → 18.6 KB a step.
+  expected: the churn bar on the drag after a return: −14…−22 % UI KB a step on the ledger commit, −50 % on fa73cd91 split; re-breaks back to round 17's counts.
   cost: small (TextPipeline only: the range bounds kept beside the width-keyed layout, re-put on a size-path hit). No API. Pixels unchanged (the range is the same layout's own).
 
 - id: text-bidi-wrap-ranges
@@ -64,7 +64,7 @@ CANDIDATES:
 
 REAL WINDOW:
 - **Setup:** 1 hold of `Global\HultUI-r18-desktop` (idle gate passed before; waited 517.2 s, held 67.4 s). 4 NativeAOT launches of the probe host:
-  - h1/h2: Junction split a359e426, base then restore;
+  - h1/h2: Junction split f9ca0003, base then restore;
   - h3: Vesper reader on ar;
   - h4: Junction start, History, Files on the ledger.
   - 0 foreground takes, 0 refused activations, `WS_EX_NOACTIVATE` set 8 times a launch, WM_CLOSE exit 0 on all 4, 0 nvlddmkm events, no screen reads.
@@ -75,7 +75,7 @@ REAL WINDOW:
   - **Vesper ar:** the open matches headless (3,871 HarfBuzz calls, 2,307 memo misses). The drag's posted 1-physical-px steps cost 154 KB a step against 83 headless with 1-logical-px steps, with the same 23,760 layouts. Not split further; the step widths differ.
 
 WAITING, RE-RANKED:
-- **text-wrap-ranges-per-width: close.** Not worth it on top of steps 1 (dd3ad712) and 8 (e790d321). Split a359e426 JIT, the 4-range memo:
+- **text-wrap-ranges-per-width: close.** Not worth it on top of steps 1 (5986d087) and 8 (cb97fd19). Split f9ca0003 JIT, the 4-range memo:
   - UI KB a step: 33.0/23.7 → 33.1/23.0;
   - far misses: 1,088/1,408 → 0/281;
   - re-breaks: 1,581/1,772 → 1,581/1,757;
@@ -83,7 +83,7 @@ WAITING, RE-RANKED:
 - **text-cjk-row-start-suffix:** low, unchanged. Vesper zh drag 1,577 / 3,006 HarfBuzz calls a 40-step drag (39 / 75 a step at 1,440 / 960), equal to round 17.
 - **text-open-measures-every-line (full):** keep Waiting (user: "not now"). Vesper zh open is unchanged: 211,248 characters itemized, 3,059 tables. The drag's 434k characters go back to round 17's 365k with the restore candidate. The only new evidence is the right-to-left part, which text-bidi-wrap-ranges covers.
 - **textarea-chunked-document:** parked. No TextArea storage change since round 17.
-- **syntax-shared-registry-rest:** parked. No registry change (a787c194 touched only `TokenizeDiff`).
+- **syntax-shared-registry-rest:** parked. No registry change (af76e21c touched only `TokenizeDiff`).
 
 EXAMINED, NOT WORTH IT:
 - **Deferring each digit or mark proof to a face+size's 8th number segment** (prototype `TEXT_PROOFAFTER=8`):

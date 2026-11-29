@@ -962,13 +962,13 @@
   HarfBuzz 14.4's per-call shaping cost on words not cached yet (plan 19, below), and Graphite.
 - **Shaping cold words** — docs/plans/19-run-shaping.md. Shaping whole runs: measured, no-go
   (2026-11-18; flat to 8 % slower on real text; the regressed row has one cold word per label).
-  Item 1 built 2026-11-19 (781a857f, not merged): the digit table composes numbers with
+  Item 1 built 2026-11-19 (82c5dd2d, not merged): the digit table composes numbers with
   `- + . , : / % −`, each mark proven on first use (cold labels −56 % JIT, −49 % AOT on Windows, −38 % on Fedora; both suites pass).
-  Item 2 built 2026-11-19 (ba15d841, not merged): the two cold-label rows shape one new five-letter
+  Item 2 built 2026-11-19 (1ad9655a, not merged): the two cold-label rows shape one new five-letter
   word a label on purpose (their `-38913` was an `int` overflow); their history breaks there.
-  Item 3 built 2026-11-19 (78a69ee5, not merged): right-to-left runs kept whole by characters,
+  Item 3 built 2026-11-19 (78beb90a, not merged): right-to-left runs kept whole by characters,
   face and size; BiDi rows −52 to −80 % on Windows, −19 to −52 % on Fedora, Hebrew-alone rows added.
-  Items 1–3 merged to main (447b3a57). Item 4 built 2026-11-19 (52acb2f2): `TextPipeline.ShaperCalls`,
+  Items 1–3 merged to main (d7bbb8c7). Item 4 built 2026-11-19 (fe9e81d5): `TextPipeline.ShaperCalls`,
   a `shaped` column in the perf suite, and `text/create 200 paragraphs of unseen words`. Plan done.
   Prototype on `claude/run-shaping-prototype` (14b29b66).
 

@@ -2,7 +2,7 @@
 
 SATISFIED: no
 
-Measured at 57e6547c (detached; probe and prototype reversed with `git apply -R final.patch`, probe files deleted,
+Measured at b2737143 (detached; probe and prototype reversed with `git apply -R final.patch`, probe files deleted,
 worktree clean). Headless, JIT, Release, P-cores; a key and two frames; bytes from
 `GetAllocatedBytesForCurrentThread` split into exclusive buckets (build per component and per Core Part, dispatch,
 reconcile, layout, a11y, render). No timings.
@@ -11,11 +11,11 @@ reconcile, layout, a11y, render). No timings.
 
 None.
 
-- **Public Part (5765d27b..a267faab): correct.** Place costs 0 B (11 places a Vesper key). A kept host comes back
+- **Public Part (eb269c23..52ae73c3): correct.** Place costs 0 B (11 places a Vesper key). A kept host comes back
   through the moved-host path, so its subtree is not patched against itself (7 patches a Detail key). Junction and
   Meridian mount through a revision signal: the same builds as Place, no bytes lost.
-- **Held:** Aperture resize 2.3 KB with 0 builds (1f4bbda8); grid Right 49.5 / Down 76.0 KB (31997de7); Thumbnails Down
-  62.8 (cdd2c1ac); composer char 13.5 KB at 0 and 200 files (454fc82f); Meridian popover open + pick 210.4 (44e9254a);
+- **Held:** Aperture resize 2.3 KB with 0 builds (372de8b6); grid Right 49.5 / Down 76.0 KB (ec326ebc); Thumbnails Down
+  62.8 (9ba9cf00); composer char 13.5 KB at 0 and 200 files (ff460715); Meridian popover open + pick 210.4 (780aabd5);
   Junction History Down 20.4.
 - **Doubles (rebuilds twice in one event):** Reel 0, Aperture 0, Meridian 5 (r6: 14). Vesper 118 app + 401 part (r6:
   115 + 495): OpenViewer 58, CommitNamePrompt 33, NavigateTo 8, the rest 1–3 each. Junction 23 app + 6 part (r6: 23);

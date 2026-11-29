@@ -1,7 +1,7 @@
 {
   "label": "plan 17 round 7 step 1a after (aot), AT-SPI and UIA rows, 3 alternated runs",
   "date": "2026-11-02 15:52 +01:00 / 2026-11-02 15:52 +01:00 / 2026-11-02 15:56 +01:00",
-  "commit": "1986bed9",
+  "commit": "1368049e",
   "machine": "SPELDATOR",
   "cpu": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
   "cores": 28,

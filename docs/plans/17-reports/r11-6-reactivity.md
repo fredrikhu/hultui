@@ -1,6 +1,6 @@
 SATISFIED: no
 
-Setup: my worktree on dee48fbb, SDK 11.0.100, .NET 11.0.0 JIT Release, headless. I applied round 7's walk probe (`r11u\apps\probe-r7.patch`) and added counters of my own:
+Setup: my worktree on 9d82b6af, SDK 11.0.100, .NET 11.0.0 JIT Release, headless. I applied round 7's walk probe (`r11u\apps\probe-r7.patch`) and added counters of my own:
 - a rebuild request the running build drops, by phase (before / Build / reconcile / OnAfterBuild) and by call site;
 - what started each top-level build;
 - each effect's dependency reads;
@@ -9,13 +9,13 @@ Setup: my worktree on dee48fbb, SDK 11.0.100, .NET 11.0.0 JIT Release, headless.
 I ran all 67 walks of the r11u walk host once (`batch.ps1`), on copied fixtures. Only counts and bytes are reported, no timings. The r2/r3 passes also record a stack trace for each top-level build. That inflates their KB, so I compare those passes only against each other. Afterwards I reversed everything with `git apply -R final11.patch`; the worktree is clean and the build server is shut down.
 
 REVIEW: none.
-- **Reactivity code in f4d6050d..dee48fbb:** only b2fdcf52 touches it. A kept key still costs one 24 B object; see EXAMINED for its finalizer.
-- **2f7ab168 and Vesper's `UserScrolled` handler:** the delegate is cached (CommanderApp.Views.cs:612), so no build allocates one.
+- **Reactivity code in 9ac82c54..9d82b6af:** only 4c50dba0 touches it. A kept key still costs one 24 B object; see EXAMINED for its finalizer.
+- **5154a3e3 and Vesper's `UserScrolled` handler:** the delegate is cached (CommanderApp.Views.cs:612), so no build allocates one.
 - **The .NET 11 upgrade:**
   - Source generators: 37/37 generator tests pass on SDK 11. A probe with 18 `[Reactive]` property types builds on both net11.0 and net10.0 at WarningLevel 9999 / AnalysisLevel latest-all, with 0 warnings in the emitted `P.Reactive.g.cs`.
   - Generator allocations after tier-1 warm-up (12 rounds × 40 calls, 120 ms sleeps): .NET 11.0.0 and 10.0.14 give the same bytes. A read, a write, a same-value write and a write that re-runs an Effect cost 0 B each for int, int?, bool, double, float, long, string, string?, enum, enum?, record struct, record struct?, (int, string), DateTime, Guid and object?.
   - Only structs without `IEquatable` box: 48 B a write on both runtimes (plain struct, `KeyValuePair<int,int>`). No signal type in the apps is such a struct: Color and Size are record structs.
-  - Suite captures c177a16c, .NET 10.0.14 against 11.0.0, the 107 `component/`, `a11y/` and `input/` rows: allocKB 0 up and 7 down on JIT; 0 up and 0 down on AOT.
+  - Suite captures 0e6bbd4c, .NET 10.0.14 against 11.0.0, the 107 `component/`, `a11y/` and `input/` rows: allocKB 0 up and 7 down on JIT; 0 up and 0 down on AOT.
 
 CANDIDATES:
 - id: reactivity-meridian-map-list-draws-selection (absorbs Waiting virtuallist-selection-relayout; with expert 1)
@@ -46,7 +46,7 @@ WAITING, RE-RANKED:
     - a bounded retry of 3 gives 4 builds, as the code intends;
     - a signal written in `OnAfterBuild` is still dropped (that needs an Effect change);
     - an unconditional MarkDirty in `OnAfterBuild` gives 102 builds at once and +101 every frame. That runaway is hidden today and would need a per-frame cap.
-  - **Vesper's `RestorePaneScroll` retry (CommanderApp.cs:305) has been dead code since 00b8fc79.** An offset set before layout now reads back, so `settled` is true. Once the content is measured the clamp is real, so a working retry would only add up to 3 useless view builds. Delete it.
+  - **Vesper's `RestorePaneScroll` retry (CommanderApp.cs:305) has been dead code since 44b24450.** An offset set before layout now reads back, so `settled` is true. Once the content is measured the clamp is real, so a working retry would only add up to 3 useless view builds. Delete it.
   - **Fix cost:** one bool per host and one check per MarkDirty.
   - **Never extend the fix to MarkDirty during `Build`: Junction depends on that drop.** `TextSearch.Bind` → `Rerun` → `FindBar.SearchChanged` → `MarkViewDirty` runs inside every diff build. Drops a key: Changes 300 caret 0.95, big files 1.00, Files 0.45, session 0.30, commit files 0.10. Honoured, each diff build would ask for the next, up to DrainDeferred's guard of 100. Meridian does the same through a signal write (`ResponseDirty`), ignored 1.00 times a pretty/raw key.
   - **Docs:** REACTIVITY.md's lifecycle table should say that MarkDirty or a write to a signal the build read, from `OnBeforeBuild`, `Build` or `OnAfterBuild`, is dropped. Use `RequestPostFrameCallback` or `InvokeOnMainThread` instead.
@@ -58,7 +58,7 @@ WAITING, RE-RANKED:
 - **junction-changes-leads:** still reader behaviour with no perf number. No round 10 Junction commit touched multi-selection or folder select, and the Changes list sets no `CanSelectMultiple`. It stays with expert 7.
 
 EXAMINED, NOT WORTH IT:
-- **`WeakElementRef` (b2fdcf52) derives from `WeakReference`:** as far as I know, the runtime skips the finalizer only for the exact `WeakReference` type. So each kept key is one finalizable object, which costs one finalizer run and one extra GC survival when the key is pruned. That is once a key (Sync at 3,000 files is 2,000 keys a rescan), not per build.
+- **`WeakElementRef` (4c50dba0) derives from `WeakReference`:** as far as I know, the runtime skips the finalizer only for the exact `WeakReference` type. So each kept key is one finalizable object, which costs one finalizer run and one extra GC survival when the key is pruned. That is once a key (Sync at 3,000 files is 2,000 keys a rescan), not per build.
 - **Dependency lists keep duplicate reads:** per build, Junction reads 10 sources (3 distinct, max 10), Vesper 3.8 (2.4 distinct, max 7), the Meridian map 1.0. The lists are reused, so the cost is 0 B.
 - **Vesper folder in/out builds 4 times a key in one frame (CommanderApp 3, Part 1):**
   - Triggers: the navigation; the listing landing (CommanderApp.cs:667); a part built when a loader lands; `NudgeWhenConnectingIsDue` (:631), about 1.0 a key at the walk's 300 ms pace.

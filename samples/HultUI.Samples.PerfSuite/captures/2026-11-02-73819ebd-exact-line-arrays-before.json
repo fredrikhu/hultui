@@ -1,7 +1,7 @@
 {
   "label": "plan 17 round 7 step 2c before (jit), text and richtext rows of 2 alternated whole-suite runs",
   "date": "2026-11-02 20:13 +01:00 / 2026-11-02 20:16 +01:00",
-  "commit": "d748b316",
+  "commit": "159cce89",
   "machine": "SPELDATOR",
   "cpu": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
   "cores": 28,

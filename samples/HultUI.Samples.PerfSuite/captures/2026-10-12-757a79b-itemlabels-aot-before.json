@@ -1,7 +1,7 @@
 {
-  "label": "before: bd0fd07, item labels made on every tree (NativeAOT)",
+  "label": "before: 272c65a, item labels made on every tree (NativeAOT)",
   "date": "2026-10-12 14:15 +02:00 / 2026-10-12 14:21 +02:00",
-  "commit": "bd0fd07",
+  "commit": "272c65a",
   "machine": "SPELDATOR",
   "cpu": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
   "cores": 28,

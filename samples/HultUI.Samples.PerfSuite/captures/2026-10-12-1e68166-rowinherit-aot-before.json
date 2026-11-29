@@ -1,7 +1,7 @@
 {
-  "label": "before: 76504f3, one-argument rows resolved under the theme's defaults (NativeAOT)",
+  "label": "before: 4a4cab0, one-argument rows resolved under the theme's defaults (NativeAOT)",
   "date": "2026-10-12 13:19 +02:00 / 2026-10-12 13:25 +02:00",
-  "commit": "76504f3",
+  "commit": "4a4cab0",
   "machine": "SPELDATOR",
   "cpu": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
   "cores": 28,

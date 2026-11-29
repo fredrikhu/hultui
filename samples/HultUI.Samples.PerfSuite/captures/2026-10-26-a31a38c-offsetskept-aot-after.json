@@ -1,7 +1,7 @@
 {
   "label": "after: a RowHeights list keeps its offsets arrays (NativeAOT, 2 idle-gated runs)",
   "date": "2026-10-26 03:23 +01:00 / 2026-10-26 03:24 +01:00",
-  "commit": "a31a38c7+c2",
+  "commit": "5b33414d+c2",
   "machine": "SPELDATOR",
   "cpu": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
   "cores": 28,

@@ -1,10 +1,10 @@
 SATISFIED: yes
 
-I measured at f9c44628 (.NET 11.0.100) and report counts and bytes only. I re-applied round 11's counter probe (`probe-r11.patch`) and added counters for root passes and the real window's resize path: SDL events, live-resize frames and loop resizes. A NativeAOT host per app (Junction, Vesper, Meridian) runs the same script in two modes: headless in a HeadlessSession, or in a real window. Every probe edit was reversed; the worktree is clean at f9c44628 and the build server is shut down.
+I measured at ebfbd96d (.NET 11.0.100) and report counts and bytes only. I re-applied round 11's counter probe (`probe-r11.patch`) and added counters for root passes and the real window's resize path: SDL events, live-resize frames and loop resizes. A NativeAOT host per app (Junction, Vesper, Meridian) runs the same script in two modes: headless in a HeadlessSession, or in a real window. Every probe edit was reversed; the worktree is clean at ebfbd96d and the build server is shut down.
 
 REVIEW: none.
-- **a72ed576 (`ScrollsDown`):**
-  - **Meridian map click:** at the tip, with 1c7dc920 landed too:
+- **e40b7d83 (`ScrollsDown`):**
+  - **Meridian map click:** at the tip, with 9b4d0037 landed too:
     - MeasureSize 107 / 107 / 109.9 at 60 / 600 / 2,000 endpoints (round 11 before step 4: 869 / 941 / 943.9).
     - ComputeLayout 20.2 / 20 / 24.
     - KB 13.6 / 13.6 / 22.1.
@@ -13,8 +13,8 @@ REVIEW: none.
   - **Is the rule safe:** I read it again and found nothing it misses.
     - Scrolling on the main axis forces unbounded main distribution (LayoutEngine.cs:702–706), so wrap lines and children's percentage heights never read the forced height.
     - Layout reserves no scrollbar gutter, so the width cannot depend on the height.
-- **9fcf3696 (the layout audit):** off, it costs one static readonly read per outermost `PerformLayout` and nothing per element.
-- **1c7dc920 (the map list draws its selection):** a draw-side change only. A uniform width still takes the one `DrawRoundedRect` call. Its layout effect is the click's ComputeLayout 72.2 → 20.2.
+- **7d46f48a (the layout audit):** off, it costs one static readonly read per outermost `PerformLayout` and nothing per element.
+- **9b4d0037 (the map list draws its selection):** a draw-side change only. A uniform width still takes the one `DrawRoundedRect` call. Its layout effect is the click's ComputeLayout 72.2 → 20.2.
 
 CANDIDATES: none.
 
@@ -66,9 +66,9 @@ REAL WINDOW:
 - **Fast series from another thread** (40 steps 8 ms apart, shrinking): 45 frames for 40 steps; root passes and every layout count equal headless.
 
 WAITING, RE-RANKED:
-- **vesper-brief-filter-clear-reveal (filter-clear half):** still open. `ScrollBriefToCursor` is now at CommanderApp.Views.cs:891; b3906200 only moved it and the logic is unchanged. Not perf; no bar.
-- **controls-menu-max-height-scroll:** `ContextMenuElement` had 0 commits in 5731ee58..b0dd1954. Not perf.
-- **layout-virtuallist-spacer-stale:** round 11 changed `VirtualListElement` only in `DrawHighlight` (1c7dc920) and the off-screen labels (4cced183); the spacer code is unchanged. Invisible and 0 B. Not perf.
+- **vesper-brief-filter-clear-reveal (filter-clear half):** still open. `ScrollBriefToCursor` is now at CommanderApp.Views.cs:891; 1c7abb1b only moved it and the logic is unchanged. Not perf; no bar.
+- **controls-menu-max-height-scroll:** `ContextMenuElement` had 0 commits in 96dafcc5..21855d20. Not perf.
+- **layout-virtuallist-spacer-stale:** round 11 changed `VirtualListElement` only in `DrawHighlight` (9b4d0037) and the off-screen labels (6aebcfd6); the spacer code is unchanged. Invisible and 0 B. Not perf.
 - **dropdown-follow-control-on-resize:** no dropdown or picker was open during the real-window resizes, so it was not exercised. Not perf.
 
 EXAMINED, NOT WORTH IT:

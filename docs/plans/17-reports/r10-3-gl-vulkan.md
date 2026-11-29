@@ -2,7 +2,7 @@
 
 SATISFIED: yes
 
-I measured at 3462f18e (detached; `src` and `apps` are the same as facced69), with `HULTUI_A11Y=0`. I report counts
+I measured at 12ecc47a (detached; `src` and `apps` are the same as 1cca8178), with `HULTUI_A11Y=0`. I report counts
 and bytes only.
 
 **Monitors:** the 4K at 150 % is primary (system DPI 144), with the 1440p at 100 % to its left. Every window opened at
@@ -26,13 +26,13 @@ REVIEW: none.
   passes and 0 wakes; two repeats showed 0, so I put it down to the user's pointer.
 - **Drag bytes are unchanged from round 9** (JIT/AOT, 1 frame a step): GL 2,080/1,984 B a frame, Vulkan 8-bit 136/40,
   F16 2,136/2,040. The drag clip holds (worst +1.3 px).
-- **7e964aeb (held resize):** with one post waiting, a held edge draws 1 frame in a second and 1 frame a step, on GL and
+- **04238474 (held resize):** with one post waiting, a held edge draws 1 frame in a second and 1 frame a step, on GL and
   Vulkan 8-bit. Round 9's survey measured 64–65 frames a second and 2 a step.
-- **f5609009 (cached interop check):**
+- **9ff34ba3 (cached interop check):**
   - Web page on screen: steady 0.0 B on Vulkan, JIT and AOT (round 9: 24 B).
   - Video through mpv: Vulkan 8-bit and F16 allocate exactly what GL does on the UI thread (14.6 B a frame JIT, 12.2
     AOT; see Examined). The render path adds 0 B.
-- **58aeb965 (hidden WebView2 page gives GPU memory back), DXGI local, this process:**
+- **1c69d82a (hidden WebView2 page gives GPU memory back), DXGI local, this process:**
 
   | Renderer, page | Shown | Hidden | Change |
   |---|---|---|---|
@@ -45,21 +45,21 @@ REVIEW: none.
   - Vulkan shown again: +15.9 MB at the large page (the accepted one-off; it was 7.4 MB at 100 %), 0 at the small page.
   - The page frame arrives 15–39 ms after a show.
   - Steady 0.0 B with the page shown and after a hide and show (GL, Vulkan, JIT, AOT).
-- **74cf844c (Meridian disposes a preview hidden for a minute), with the probe's shortened deadline:**
+- **4d116d9c (Meridian disposes a preview hidden for a minute), with the probe's shortened deadline:**
   - Idle 8 s, shown or hidden: 0 frames, 0 page frames, 0 passes, 0 wakes.
   - The deadline costs 1 pass and 1 wake. After the dispose: 0.
   - GL hidden 83.3 → 45.3 MB; Vulkan 102.0 → 71.5 MB. The browser processes go 6 → 0.
   - The next first page frame takes 438 ms.
-- **b44b4db5 (`WS_SYSMENU`):** the new code runs only on WM_STYLECHANGING for GWL_STYLE, never in the frame path.
-- **The other commits** touch no present, resize, GL or Vulkan code. The `SkiaRenderContext` changes (b4f182b5,
-  f9a7cc74) leave every steady frame above at 0 B.
+- **219f5e38 (`WS_SYSMENU`):** the new code runs only on WM_STYLECHANGING for GWL_STYLE, never in the frame path.
+- **The other commits** touch no present, resize, GL or Vulkan code. The `SkiaRenderContext` changes (0b294047,
+  349249e3) leave every steady frame above at 0 B.
 
 CANDIDATES: none.
 
 WAITING, RE-RANKED:
 - **uitests-workareas-before-dpi-aware: still true; still worth doing as a small test fix (no perf bar).**
   - A DPI-unaware thread sees the 4K's work area as 2560×1392 at (0,0). Per-monitor v2 sees 3840×2088.
-  - Three files call `WorkAreas()` before `new Application`. b44b4db5 added the third:
+  - Three files call `WorkAreas()` before `new Application`. 219f5e38 added the third:
     - WindowPlacementTests.cs:29 and :52;
     - WindowStateActivationTests.cs:65;
     - CustomFrameSystemMenuTests.cs:47.
@@ -73,9 +73,9 @@ WAITING, RE-RANKED:
   - `SwitchToThread` per paced frame: mean 378 (JIT) and 376 (AOT), max 723 and 644. Round 9: mean 357 and 344, max
     456 and 578.
   - The walk happens once per launch, at start-up; 0 at idle. It is the user's driver setting, with no framework lever.
-- **Open, 8a38ef4: still nothing here can measure it.** This machine has only the RTX 4080 (no integrated GPU), and no
+- **Open, 46d60d9: still nothing here can measure it.** This machine has only the RTX 4080 (no integrated GPU), and no
   KWin. The change is Windows-only, and Linux keeps the chained path anyway.
-- **Open, 4315c4b: partly answerable now; the ledger's text is stale.**
+- **Open, 77686c5: partly answerable now; the ledger's text is stale.**
   - WSL Fedora has had Mesa 26.2.3 since 2026-10-09 (EGL and DRI with llvmpipe and d3d12; Vulkan through Dozen and
     lavapipe; memory `wsl-fedora-testing`).
   - On Mesa, depth 0 plus stencil 8 resolves to 24/8: nothing fails and nothing is saved. Mesa has no stencil-only
@@ -104,7 +104,7 @@ EXAMINED, NOT WORTH IT:
   - It is NVIDIA's GL driver pool:
     - Before any web view, 3 page-sized textures made and deleted add 22.3 MB that stays after the delete.
     - After a dispose, 3 such textures cost 0 MB of new memory and 6 cost 22.4 MB, so the freed memory is reused.
-    - This is round 2's gl-image-retained-after-dispose GL half, and it predates 58aeb965: step 12's base run went
+    - This is round 2's gl-image-retained-after-dispose GL half, and it predates 1c69d82a: step 12's base run went
       26.5 → 41.6 MB too. There is no framework lever.
 - **F16 against 8-bit GPU memory:** 103.5 against 31.5 MB at 1200×800 px. That was decided in round 3.
 
@@ -122,6 +122,6 @@ FILES: all under `C:\Users\fredr\AppData\Local\Temp\claude\eb4e2037ca05cb48\3484
   web, web2, pool, walk).
 - `monitors.ps1` and `monitors-aware.ps1` (work areas under each DPI awareness).
 - Logs: `batch-*.log`, `batch2-*.log`, and `runs\*.out.txt` / `runs\*.err.txt`.
-- Diffs read: `diff-7e964aeb.txt`, `diff-f5609009.txt`, `diff-58aeb965.txt`, `diff-74cf844c.txt`, `diff-b44b4db5.txt`,
-  `diff-ff6125a6.txt`, `diff-f9a7cc74.txt`, `diff-b4f182b5.txt`. Also `commits.txt` and `src-stat.txt`.
+- Diffs read: `diff-04238474.txt`, `diff-9ff34ba3.txt`, `diff-1c69d82a.txt`, `diff-4d116d9c.txt`, `diff-219f5e38.txt`,
+  `diff-35a973cb.txt`, `diff-349249e3.txt`, `diff-0b294047.txt`. Also `commits.txt` and `src-stat.txt`.
 - Build logs: `build*.log`, `publish*.log`.

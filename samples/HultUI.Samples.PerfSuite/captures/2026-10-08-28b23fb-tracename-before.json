@@ -1,7 +1,7 @@
 {
-  "label": "trace-type-name, before: 45650fd, median of 3 idle-gated runs alternated with after",
+  "label": "trace-type-name, before: 4559deb, median of 3 idle-gated runs alternated with after",
   "date": "2026-10-08 02:57 +02:00",
-  "commit": "45650fd",
+  "commit": "4559deb",
   "machine": "SPELDATOR",
   "cpu": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
   "cores": 28,

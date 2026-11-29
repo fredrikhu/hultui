@@ -1,26 +1,26 @@
 SATISFIED: no
 
-I found four candidates and one review objection. The objection is to b62e22cf: a click on a row in Meridian's map now draws 2 frames, and the second one has the same pixels as the first.
-- **Worktree:** clean at 5a212f3e. The probe was saved, reverse-applied and PaintProbe.cs deleted.
+I found four candidates and one review objection. The objection is to 9de116fc: a click on a row in Meridian's map now draws 2 frames, and the second one has the same pixels as the first.
+- **Worktree:** clean at ce88584f. The probe was saved, reverse-applied and PaintProbe.cs deleted.
 - **Cleanup:** `dotnet build-server shutdown` has run. No PaintHost or PaintHeadless process is left.
 - **Numbers:** counts and bytes only, no timings.
 - **Method:** headless runs pump at 120 Hz × 1.5 and hash every drawn frame (SHA-256) against the frame before. Where an input drew no frame, a frame is forced, and it must hash as the frame on screen; a mismatch is a "miss".
 
 REVIEW:
-- **b62e22cf (objection): the release clause draws same-pixel frames on Meridian clicks.**
+- **9de116fc (objection): the release clause draws same-pixel frames on Meridian clicks.**
   - **The clause:** "content moved under a held press → `_root.MarkPaintDirty()` on release" (Window.cs, end of `HandleInputEvent`).
   - **Meridian's map, headless:** a row click's release drew a frame 10 of 10 times, 9 of them the same pixels. The probe shows this clause fired each time: a scroll view moved in the press's frame while the button was held.
   - **Real window:** 10 clicks drew 10 release frames.
-  - So a Meridian row click is 2 frames, and the second shows nothing new. This clause is new in round 14 (b62e22cf). Fix: candidate painting-release-settle-now.
-  - **The rest of b62e22cf is clean.**
+  - So a Meridian row click is 2 frames, and the second shows nothing new. This clause is new in round 14 (9de116fc). Fix: candidate painting-release-settle-now.
+  - **The rest of 9de116fc is clean.**
     - A wheel notch under a resting pointer draws 1 frame in Junction, Vesper, Meridian and Aperture.
     - 0 of those frames are identical, and 0 misses.
     - Pointer in and pointer out draw the same element count (Junction 318.1 a frame). The pointer adds 1 rrect (the tint) and 0.00 KB a frame once warm. The first pass's 10.4 KB a frame is row realization, in either order.
-- **64c127a2: the right click's release frame is all repeated pixels.**
+- **ca77f7d9: the right click's release frame is all repeated pixels.**
   - Vesper headless: 6 of 6 right-click release frames are identical to the frame before.
   - Cause: the `_hoverMayBeStale` clause. The mark's rebuild under the held button replaced the hovered row, so the release asks for a frame only to settle hover. Same fix as above.
   - Not run in a real window: Vesper's 400 ms context-hold timer would open the real shell menu if a release came late.
-- **545d5d89: no objection.** Identical frames per bar visit (on and off):
+- **33dd33be: no objection.** Identical frames per bar visit (on and off):
 
   | Rate and scale | Frames | Identical |
   |---|---|---|
@@ -29,13 +29,13 @@ REVIEW:
   | 120 Hz × 1.5 | 18 | 0 |
 
   Same in Junction, Meridian and Vesper. See EXAMINED.
-- **835adab9 and b3355310: no objection.**
+- **3e76c688 and 28c2364d: no objection.**
   - In the Commit view at 1.5, all 8 sign cells found ("+" and "-") are 16.00 px wide, and the code starts at x 618.00 in every row.
-  - b3355310's own byte check (216 of 216 identical with 1cb9c4a0) stands.
-- **c7dd2365 and 8b994a41: no objection.** In Junction's Commit view, 20 file keys drew 20 frames, 0 identical and 0 misses.
+  - 28c2364d's own byte check (216 of 216 identical with 4a1d593f) stands.
+- **d9a59972 and c4c7a3ed: no objection.** In Junction's Commit view, 20 file keys drew 20 frames, 0 identical and 0 misses.
   - Headless loads run synchronously, so this does not see a read-ahead landing frame.
   - The code says a read-ahead landing redraws only for the selected path.
-- **Not walked:** 6a4c778d and ae8429d3 (the watcher's reload and Vesper's slow folder).
+- **Not walked:** 0fdd59a6 and c8b16601 (the watcher's reload and Vesper's slow folder).
 
 CANDIDATES:
 - id: painting-modifier-key-frames (apps: Junction, Meridian, Aperture, Reel, Vesper)
@@ -71,7 +71,7 @@ CANDIDATES:
     | Meridian row click (rows walk), headless | 10 frames, 9 identical | 1 |
     | Meridian, real window, 10 row clicks | 10 release frames | 1 |
 
-    0 misses in 81 forced checks across the five apps. Hover styles and the cursor already mark themselves, as after a move since 0da9f80e.
+    0 misses in 81 forced checks across the five apps. Hover styles and the cursor already mark themselves, as after a move since b0afee8b.
   real app: Clicking a request in Meridian's map, Meridian's most common action: 2 → 1 frames a click, 217 elements each. A right-click mark in Vesper: 2 → 1 frames, 449 elements.
   expected: time bar on an app frame metric, −50 % frames per click in both.
   cost: small to medium, framework-internal, no API or pixel change.
@@ -103,7 +103,7 @@ REAL WINDOW:
   - modifiers: 5, 5 and 31 frames in all five apps, 0 with the prototype in Junction, Meridian and Vesper;
   - Junction History press frames 10 → 0;
   - Meridian release frames 10 → 1;
-  - Vesper's left-click releases were already 0 (64c127a2 holds).
+  - Vesper's left-click releases were already 0 (ca77f7d9 holds).
 - **What only the real window could show:** held-modifier repeats arrive at the OS repeat rate, one frame each.
 - **The scrollbar tween at 200 Hz:** no monitor ran at 200 Hz today, so it was measured headless only.
 - **Launches and holds:**
@@ -128,7 +128,7 @@ NEEDS THE USER:
 - **painting-modifier-key-frames:** fix it in each app (no framework change) or in the input net (one place, but an app that draws on a bare modifier without marking would lose that frame)? My recommendation is in each app.
 
 FILES: all in `C:\Users\fredr\AppData\Local\Temp\claude\eb4e2037ca05cb48\8e8ba33b-db33-43fa-885a-cb6b82b7253f\scratchpad\r15-painting\`
-- **Probe:** `probe-r15.patch` and `PaintProbe.cs` (copy it to `src\HultUI.Core\Rendering\` first, then apply the patch at 5a212f3e). Round 14's probe plus:
+- **Probe:** `probe-r15.patch` and `PaintProbe.cs` (copy it to `src\HultUI.Core\Rendering\` first, then apply the patch at ce88584f). Round 14's probe plus:
   - the names of ordinary handlers that ran and which clause of the input net fired;
   - the switches `PAINT_SETTLE_NOW`, `PAINT_MOD_NOFRAME`, `PAINT_ROWPRESS_PASSIVE` (Junction History) and `PAINT_NUMCACHE`.
 - **Hosts:**

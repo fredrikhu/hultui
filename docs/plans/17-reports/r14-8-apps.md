@@ -1,18 +1,18 @@
 SATISFIED: no
 
 **Method.**
-- **Shared publishes:** all five apps were published on NativeAOT at e6f7b5aa into `r14-apps\aot\<App>\`, and READY.txt was written first. All exited 0, and the smoke test passed (hold h1).
-- **Scripted hosts:** built from round 13's start-x code at e6f7b5aa (`aotx\`) and at 2ced4e26 (`aotx-base\`, a clean archive of the tree). Round 14 added new script steps:
+- **Shared publishes:** all five apps were published on NativeAOT at af648826 into `r14-apps\aot\<App>\`, and READY.txt was written first. All exited 0, and the smoke test passed (hold h1).
+- **Scripted hosts:** built from round 13's start-x code at af648826 (`aotx\`) and at 9d127a45 (`aotx-base\`, a clean archive of the tree). Round 14 added new script steps:
   - `git:<args>` (a terminal's git, run from the script thread) and `touch:` (a save);
   - `jfile`, `jfetch`, `jcheckout` (the app's own actions);
   - `gpu` (the process's DXGI `QueryVideoMemoryInfo`);
   - `reelpause` (with the real mpv backend), and key modifiers.
-- **Headless:** the same 67 walks as round 13 (`walks.ps1` + `walks2.ps1`), sides alternated. Base: round 13's own `walk\aot-r13` (2ced4e26, identical walk source). New: `walk\aot-r14` (e6f7b5aa).
+- **Headless:** the same 67 walks as round 13 (`walks.ps1` + `walks2.ps1`), sides alternated. Base: round 13's own `walk\aot-r13` (9d127a45, identical walk source). New: `walk\aot-r14` (af648826).
 - **Real windows:** 4 holds of 146, 150, 173 and 49 s. Waits were 0, 0, 139 and 317 s. 39 launches. Every scene ran base and new, alternated.
 
 REVIEW: none.
 - **Headless:** geomean of UI KB new/base is 0.997, sum −0.1 %.
-  - Junction History down-60ms: 29.3 → 26.8 KB a key (−8.5 %); history-500ms-a11y −8.0 %. This is da72e01b; it answers my round 13 objection.
+  - Junction History down-60ms: 29.3 → 26.8 KB a key (−8.5 %); history-500ms-a11y −8.0 %. This is 8d83cb63; it answers my round 13 objection.
   - Only one other walk moved over 2 %: vesper thumbs-open-landings +8.9 % (builds 0.13 → 0.23, one rep). That is a timing walk, as in round 13.
 - **Real windows, did round 13 help? Yes, more than the headless walks show.**
   - **Pointer sweeps** (60 moves, frames base → new): Junction History 49 → 13 (only the HoverHighlight tint is left), Junction diff 33 → 0, Vesper list 48 → 2, Reel 7 → 0, Aperture library 9 → 0, Meridian 0 → 0. Placing the pointer drew 1 → 0 frames in every view except History.
@@ -25,23 +25,23 @@ REVIEW: none.
     - the app's own checkout: 1,639 → 1,077 (−34 %), all-thread 9.2 → 5.1 MB;
     - terminal checkout: 726 → 680.
   - **Junction Changes view:** unchanged, as designed (two saves 895 / 444 KB, commit 594 KB). A terminal `git add` drew 0 frames on both sides: the staged state goes stale (junction-git-optional-locks, expert 6).
-  - **Junction start on jrepo** (UI bytes in the 1.5 s after the first frame, 5 scenes a side): 3,115–3,187 → 2,191–2,240 KB (−30 %). With a11y off: 1,873. On bigrepo (2 commits): 367 both. So the cut is about 950 KB of bridge bytes that scale with History's 1,910 items, most likely 505123d7 (labels kept).
+  - **Junction start on jrepo** (UI bytes in the 1.5 s after the first frame, 5 scenes a side): 3,115–3,187 → 2,191–2,240 KB (−30 %). With a11y off: 1,873. On bigrepo (2 commits): 367 both. So the cut is about 950 KB of bridge bytes that scale with History's 1,910 items, most likely 50d83282 (labels kept).
   - **Junction History drag** (UI KB a step): 27.6 / 24.9 → 19.2 / 17.0 (−30 %). With a11y off (hold 4): 15.4 / 16.6. The bridge's drag share fell from ~11 / 7.6 KB (round 13) to 3.8 / 0.4. This closes most of round 13's apps-junction-drag-a11y-bytes.
   - **CJK Files view, 41-step 1 px drags:**
     - zh at a 1,440 px window (960 logical): 89,494 → 1,622 KB (2,183 → 39.6 KB a step, −98 %), 1.51 → 0.98 frames a step;
     - ja at 1,440 px: 105.5 → 52.2 KB a step (−51 %); ja at the default size: 26.0 → 16.4 (−37 %);
     - zh at the default size: 17.1 both;
     - one resize to 1,440 px: 1.39 → 1.31 MB.
-    - This is 698c2758, the same as round 13's prototype measure.
-  - **Vesper wrapped reader** (TODO.md, wrap on): drag 1.93 → 0.97 frames a step, 318.5 / 312.3 → 252.6 / 248.0 KB a step (−21 %). The 1 px drag went 1.95 → 0.98 frames, 335.7 → 269.3 KB. This is 154a7ca3.
+    - This is f72732d6, the same as round 13's prototype measure.
+  - **Vesper wrapped reader** (TODO.md, wrap on): drag 1.93 → 0.97 frames a step, 318.5 / 312.3 → 252.6 / 248.0 KB a step (−21 %). The 1 px drag went 1.95 → 0.98 frames, 335.7 → 269.3 KB. This is ebe605a8.
   - **Aperture after size changes** (signed in, 18 changes through 9 sizes; DXGI local / non-local MB):
     - settled 80.98 / 31.56, after the drag 100.48 / 31.56 on both sides;
     - base stays at 100.48 / 31.56 for 6 s;
-    - new goes to 82.98 / 24.56 between 0.55 and 1.55 s after the last change: 24.5 MB freed (4fdb56cb);
+    - new goes to 82.98 / 24.56 between 0.55 and 1.55 s after the last change: 24.5 MB freed (4059ceef);
     - rest wakes equal afterwards (116.5 vs 117.6 a second, all NVIDIA).
-  - **Reel paused on a clip** (real mpv, bands.y4m): the `mpv-events` thread went 2.0 → 0 wakes a second (276789d8). See REAL WINDOW for what is left.
+  - **Reel paused on a clip** (real mpv, bands.y4m): the `mpv-events` thread went 2.0 → 0 wakes a second (e6859a9d). See REAL WINDOW for what is left.
   - **Timer resolution at rest** (the host's 5 ms guard thread: ~180 a second at 1 ms, ~67 at 15.6 ms):
-    - Junction 180.2 → 67.3; new Vesper 68.4, Meridian 67.7 (cd7e3db2);
+    - Junction 180.2 → 67.3; new Vesper 68.4, Meridian 67.7 (d72b43b9);
     - Vulkan apps 171–183 on both sides: the NVIDIA driver holds 1 ms;
     - the machine-wide timer is 1 ms (another process holds it).
 
@@ -105,9 +105,9 @@ EXAMINED, NOT WORTH IT:
 - **Vulkan timer resolution and rest wakes:** driver-owned, as in round 13.
 
 PERF-SUITE PROPOSALS:
-- **"text/wrap a 75,000-character Chinese document resize, 1 px a frame":** use real gettext prose (`r13-text\mkreal.py`) at 960 logical px, past the 8,192-entry word cache. It guards 698c2758 (real window 2,183 → 39.6 KB a step). The suite's wrap rows are Latin and synthetic.
+- **"text/wrap a 75,000-character Chinese document resize, 1 px a frame":** use real gettext prose (`r13-text\mkreal.py`) at 960 logical px, past the 8,192-entry word cache. It guards f72732d6 (real window 2,183 → 39.6 KB a step). The suite's wrap rows are Latin and synthetic.
 - **"a11y/insert above 1,000 item rows, a UIA client listening" (UiaRig):** the commit-arrives case of apps-junction-ref-move-a11y. The suite's insert-above rows run without a bridge.
-- **A gated UiTests guard for 4fdb56cb:** a Vulkan window's DXGI local memory drops back within 2 s of 18 size changes (−17.5 MB here).
+- **A gated UiTests guard for 4059ceef:** a Vulkan window's DXGI local memory drops back within 2 s of 18 size changes (−17.5 MB here).
 
 NEEDS THE USER:
 - **apps-junction-ref-move-a11y:** cutting the bridge's per-event raises changes what a reader hears. Decide it with the a11y-gate-on-client live check (Narrator, NVDA).
@@ -115,9 +115,9 @@ NEEDS THE USER:
 
 FILES: all in `C:\Users\fredr\AppData\Local\Temp\claude\eb4e2037ca05cb48\41943a9b-f657-4483-971a-a2b346b967f7\scratchpad\r14-apps\`
 - **Publishes:**
-  - `aot\` (shared, READY.txt); `aotx\` (new, scripted); `aotx-base\` (2ced4e26, scripted);
+  - `aot\` (shared, READY.txt); `aotx\` (new, scripted); `aotx-base\` (9d127a45, scripted);
   - sources in `start\` and `start-x\src\` (`Script.cs` with the round 14 steps, `Program.cs` with Reel's `START_REEL_CLIP`);
-  - `tree-base\` (the 2ced4e26 archive tree), made by `mkbase.ps1`.
+  - `tree-base\` (the 9d127a45 archive tree), made by `mkbase.ps1`.
 - **Real windows, in `rest\`:**
   - scripts: `common14.ps1`, `batch14a.ps1`–`batch14d.ps1`;
   - analysis: `frames14.py`, `wakes14.py`;
@@ -125,4 +125,4 @@ FILES: all in `C:\Users\fredr\AppData\Local\Temp\claude\eb4e2037ca05cb48\41943a9
 - **Lock log:** `locks.log`.
 - **Fixtures:** `mkfx14.ps1` makes `fx\jremote.git`, `fx\jw-*`, `fx\jpush`, `fx\cjk-ja`, `fx\cjk-zh`; also `fx\bands.y4m`.
 - **Headless:** `walk\aot-r14` (tree-r14, `tree.ps1`, `aotpub.ps1`); `allwalks.ps1`, `walks*.ps1`, `run.ps1`; `runs\walks.jsonl`, `mk14.py`, `cmp10.py`, `effect14.txt`.
-- **State left:** the worktree is clean at e6f7b5aa, build servers are shut down, and the fixture server is stopped. The one JunctionHost still running is expert r14-dotnet's.
+- **State left:** the worktree is clean at af648826, build servers are shut down, and the fixture server is stopped. The one JunctionHost still running is expert r14-dotnet's.

@@ -1,18 +1,18 @@
 SATISFIED: no
 
-I measured at dee48fbb (.NET 11, SDK 11.0.100), JIT Release, headless, with `HULTUI_A11Y=0`, and report counts only. I re-applied round 10's probe without the landed latch prototype and added two tallies: MeasureSize calls per element and parent, and ComputeLayout calls with the reason each one missed its cache.
+I measured at 9d82b6af (.NET 11, SDK 11.0.100), JIT Release, headless, with `HULTUI_A11Y=0`, and report counts only. I re-applied round 10's probe without the landed latch prototype and added two tallies: MeasureSize calls per element and parent, and ComputeLayout calls with the reason each one missed its cache.
 - **Suite probe:** 230 rows, 40 warm-up steps then 20 measured.
 - **App walks:** round 10's walks (junction, files, palette, vesper, aperture, changes).
 - **Meridian map probe:** round 10 step 11's spec files at 60, 600 and 2,000 endpoints. It now also hashes pixels and geometry after 8 clicks.
-- **Clean-up:** every edit was reversed with `git apply -R`. The worktree is clean at dee48fbb and the build server is shut down.
+- **Clean-up:** every edit was reversed with `git apply -R`. The worktree is clean at 9d82b6af and the build server is shut down.
 
 REVIEW: none.
 - **Suite, round 10 (.NET 10) against now (.NET 11):** on the 221 shared rows, no layout counter moved by 3 % or more. The only change is allocKB on `overlay/dropdown open 200 items`, 38.77 → 37.17, which the upgrade already recorded.
 - **App walks against round 10:** every layout, measure, hit and render counter is equal. KB a step is down 0.1–1.1 everywhere (for example Junction changes300 Down 206.2 → 205.1).
-- **.NET 11's optimized JIT:** a suite run with `DOTNET_TieredCompilation=0` (every method fully optimized at first call, which is where c99e23bf's boxing showed) allocates no more than the default run on any row. Only three rows differ by 3 % or more:
+- **.NET 11's optimized JIT:** a suite run with `DOTNET_TieredCompilation=0` (every method fully optimized at first call, which is where 40b3c332's boxing showed) allocates no more than the default run on any row. Only three rows differ by 3 % or more:
   - the two rich-text-in-a-VirtualList a11y rows drop, 8.25 → 3.68 KB. That is tier-0 code inside the probe's short warm-up, which the timed suite (warmed for at least 5 s) does not see.
   - `media/video player`, a real-loop row, moves +4.8 %.
-- **Round 10's layout commits:** 00b8fc79's held offsets cost one NaN check per read. `CanClampY` on a VirtualList calls `EnsureOffsets` earlier, which moves the same work rather than adding any. 2f7ab168 and 1c3cf5c5 cost 0 B and a few comparisons.
+- **Round 10's layout commits:** 44b24450's held offsets cost one NaN check per read. `CanClampY` on a VirtualList calls `EnsureOffsets` earlier, which moves the same work rather than adding any. 5154a3e3 and 7aaf9ec5 cost 0 B and a few comparisons.
 
 CANDIDATES:
 - id: layout-scroll-forced-height-measure
@@ -62,7 +62,7 @@ WAITING, RE-RANKED:
 - **virtuallist-selection-relayout:** fold it into layout-scroll-forced-height-measure. The "lays out every row" cost is the list's measure cache thrashing (above), not the rows' layout. Of the 869 calls, 800 were cache hits, and the real work was 18 uncached ComputeLayouts and 2.5 leaf (text) misses a click.
   - **The selection drop's own `MarkLayoutDirty`:** dropping it is a further, separate change. It takes ComputeLayout from 72.2 → 26.2 a click at 60 endpoints (70 → 26 at 600, 74 → 30 at 2,000), leaves MeasureSize unchanged, costs 0 B and keeps pixels identical. It is below the bars on its own (see Examined).
 - **dropdown-follow-control-on-resize:** Dropdown and the date pickers were untouched in round 10. Correctness, not performance; no bar.
-- **vesper-brief-filter-clear-reveal, filter-clear half:** still open by code reading. `ScrollBriefToCursor` (CommanderApp.Views.cs:878) sets `ScrollOffsetX` on a kept scroll view that is still laid out with the narrower filtered content. 00b8fc79 holds an offset only while the view cannot clamp, but here it can, so the offset still clamps to the old content. The missing piece is a horizontal reveal applied after layout, like the vertical one. Not performance; no bar.
+- **vesper-brief-filter-clear-reveal, filter-clear half:** still open by code reading. `ScrollBriefToCursor` (CommanderApp.Views.cs:878) sets `ScrollOffsetX` on a kept scroll view that is still laid out with the narrower filtered content. 44b24450 holds an offset only while the view cannot clamp, but here it can, so the offset still clamps to the old content. The missing piece is a horizontal reveal applied after layout, like the vertical one. Not performance; no bar.
 - **layout-ordered-children:** not worth it. Meridian's map, the one app case (618 hit visits a move), now measures 40.5–42.5 hit visits a hover move at every size. Apps are at 42.5 or less (Junction changes wheel 33.5–36.2). Only suite rows remain.
 - **layout-audit-padding-border:** tooling, no number. Build it with the audit run the candidate above needs.
 - **controls-menu-max-height-scroll:** `ContextMenuElement` was untouched in round 10. Not performance.

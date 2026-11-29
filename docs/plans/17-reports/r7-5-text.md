@@ -2,7 +2,7 @@
 
 SATISFIED: no
 
-Measured at 57e6547c, headless only; bytes, counts and complexity. Probe: the perf suite's own scenarios, 8 warm-up
+Measured at b2737143, headless only; bytes, counts and complexity. Probe: the perf suite's own scenarios, 8 warm-up
 steps then 24 measured, allocations by type from GCAllocationTick. Meridian: round 6's headless walk driver, rebuilt
 on the tip. Long lines: a new probe that tokenizes one line at growing lengths. Bit-equality: the 48,000-layout dump.
 Three candidates prototyped and reverted with `git apply -R`; the worktree was left clean. Linux not checked.
@@ -14,13 +14,13 @@ None.
 - **No text row rose against round 6's landed figures.** text/wrap 66.6 KB/step (ledger 67), richtext/open 3,477
   (3,480), 600-span typing 327.7 (327.9), find typing 54.1 (54), find Enter 25.5 (26). Multi-font ellipsis 422.6
   against 414: +2 %, probe against suite.
-- **afa7116d (lazy line runs):** a drawn line still measures, then itemizes and looks its words up again when its runs
+- **1ec00667 (lazy line runs):** a drawn line still measures, then itemizes and looks its words up again when its runs
   are made. At most +2.6 % time in sessions that draw every line (step 14's figure), under the time bar; wheel rows
   3.3–4.7 KB/step. The latent case is already logged: a font registered between a layout and its first draw
   (`LineStyle`, TextTypes.cs:409, chooses faces again when the runs are made).
-- **8b6c3950:** the blob map hashes a run's text, O(length) per lookup of a run new to the map — the same order as the
+- **856192a6:** the blob map hashes a run's text, O(length) per lookup of a run new to the map — the same order as the
   glyph hash it replaced. No objection.
-- **65a45f59, 0af738d9, 985adef7, 9947adaf, eac5f19b:** no objection.
+- **975840ff, e17b8db0, bc60861d, 11b5d962, 921c4676:** no objection.
 
 ## CANDIDATES
 
@@ -103,7 +103,7 @@ None.
 
 ## WAITING, RE-RANKED
 
-- textarea-chunked-document: keep parked. Since cf7c7d8b it is the largest byte cost of TextArea typing, but it still
+- textarea-chunked-document: keep parked. Since 0fcca390 it is the largest byte cost of TextArea typing, but it still
   clears no time bar. Meridian's 89k-character body typing went 1,898.9 → 241.5 KB/key; strings are 76.9 % of that
   (~178 KB, the TextArea's new text; same with a reader). The suite's TextArea typing rows are 85–99 % one document
   string (2,000-line 206.5 KB, wrapped 900-line 254.1, undo-redo 204.6, with a reader 309.2). Below 256k characters

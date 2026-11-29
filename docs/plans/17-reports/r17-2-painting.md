@@ -1,19 +1,19 @@
 SATISFIED: no
 
-**Setup.** Worktree at 0df5e3ea, now clean: the probe was saved as a patch and reverse-applied with `git apply -R`. `dotnet build-server shutdown` has run. No probe process is left and no watcher. Numbers are counts and bytes only. Headless runs used JIT with every frame hashed where pixels mattered. Real windows used NativeAOT.
+**Setup.** Worktree at fdf8d50c, now clean: the probe was saved as a patch and reverse-applied with `git apply -R`. `dotnet build-server shutdown` has run. No probe process is left and no watcher. Numbers are counts and bytes only. Headless runs used JIT with every frame hashed where pixels mattered. Real windows used NativeAOT.
 
 REVIEW:
-- **96d00ab3: no objection.**
+- **0569a17d: no objection.**
   - Headless at 2160×1350 (scale 1.5): the palette in Junction, Vesper and Meridian draws 14 bounded layers an open (0.58, 0.53 and 0.50 Mpx a frame) and 0 unbounded.
   - `Restyle` on each tween step allocates nothing. The +0.4 KB of closures is paid once an open.
   - No app's dialog, palette, popover, menu or toast still hits a window-sized layer.
   - **The one window-sized layer left in the apps is the video player's control bar** (candidate 1).
-- **89732bec: no objection.**
+- **88bb5465: no objection.**
   - Junction History headless, 20 keys at 1.5: 2 shader misses, 0.020 KB a frame in the render phase (round 16: 0.02).
   - Only three apps draw gradients: Junction's History affordance, Meridian's welcome rules (static) and Aperture's hero scrims (static except on resize). Reel and Vesper draw none.
   - Aperture makes 2 shaders per new window size (about 0.7 KB), only while resizing. No moving gradient is left.
 - **Main's 8 commits: no objection in paint.**
-  - 38ec9773 and b8a3dcf5 change no paint code; the list cursor draws through the app's own template.
+  - b954a027 and 0f72885a change no paint code; the list cursor draws through the app's own template.
   - Render-phase bytes per frame: Junction History keys 0.020 KB, Vesper list keys 0.000 KB, Vesper wheel 0.012 KB.
 
 CANDIDATES:
@@ -44,7 +44,7 @@ CANDIDATES:
     - Headless pixel check (fake backend), 2 cycles: 61 of 111 frames are byte-identical. The other 50 differ by 1–2 pixels at most 1/255, all on the full-screen icon (a Phosphor raster resampled in a layer at another origin).
     - The frames before the fade, after it and while hidden are identical.
     - **Pixel-identical add-on:** skip a subtree whose `RenderOpacity` is 0 in `ElementRenderer`. While playing, the hidden bar is still drawn on every video frame at alpha 0 (Skia drops the draws). Elements rendered per hidden frame drop from 24 to 8 (−67 %), and 220 of 220 frames are byte-identical. Render bytes are unchanged.
-    - **Wider scope:** Checkbox, RadioButton, ToggleSwitch, Dropdown, NumericUpDown, ProgressBar, Spinner, the date and time pickers, Calendar, Expander's part and Canvas also return null bounds. No app fades a subtree holding one today. Giving each its known reach would close the ledger's "still through a window-sized layer" note on 96d00ab3.
+    - **Wider scope:** Checkbox, RadioButton, ToggleSwitch, Dropdown, NumericUpDown, ProgressBar, Spinner, the date and time pickers, Calendar, Expander's part and Canvas also return null bounds. No app fades a subtree holding one today. Giving each its known reach would close the ledger's "still through a window-sized layer" note on 0569a17d.
 
 REAL WINDOW:
 - **Setup:**
@@ -92,7 +92,7 @@ NEEDS THE USER:
   - Images: `headless.ps1 -App Reel -Walk reveal -Extra "PAINT_FAKE=1;PAINT_HASH=1;PAINT_CYCLES=2;PAINT_DUMPDIR=<dir>"` with `PAINT_SLIDER_BOUNDS=0` and then `=1`, then `cmpdump.py <dir0> <dir1>`.
 
 FILES (all in `C:\Users\fredr\AppData\Local\Temp\claude\eb4e2037ca05cb48\35903ed7-ff10-416d-84e9-b6c09675ab6b\scratchpad\r17-painting\`):
-- **Probe:** `probe-r17.patch` (apply at 0df5e3ea) and `LayerProbe.cs` (copy to `src\HultUI.Core\Rendering\`).
+- **Probe:** `probe-r17.patch` (apply at fdf8d50c) and `LayerProbe.cs` (copy to `src\HultUI.Core\Rendering\`).
   - Counts layers bounded and unbounded, with their device area and owner.
   - Counts gradient misses, blob misses, text layout and run bytes, render-phase bytes, render bytes by element type, and elements rendered.
   - Switches: `PAINT_SLIDER_BOUNDS`, `PAINT_SKIP0`, `PAINT_BYTYPE`, `PAINT_NOOWN`.

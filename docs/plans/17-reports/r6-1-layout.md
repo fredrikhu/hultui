@@ -1,6 +1,6 @@
 # Round 6 survey: 1. Layout
 
-I measured at ef4288ad, with the worktree detached there and clean afterwards. I recorded counts and bytes only, from JIT Release builds, with no timings. I used two probes:
+I measured at 2430d566, with the worktree detached there and clean afterwards. I recorded counts and bytes only, from JIT Release builds, with no timings. I used two probes:
 - **Suite probe:** round 5's counters, with one anchor updated, plus three new counters: exclusive bytes per layout frame, MeasureContent bytes, and RowHeights height calls. It ran all 151 rows (warm 40, steps 20) and was compared row by row with round 5's probe on the 140 rows both have.
 - **Headless app walks:** Junction, Vesper and Aperture, Vesper's viewer, and Junction resize walks. New this round: Fluent sample rebuilds, and Junction's Changes view with 60 and 300 modified files.
 
@@ -17,7 +17,7 @@ SATISFIED: no
 
 ## Review
 
-None. Round 5's build (643eb07b..f31194ab) caused no regression in my area.
+None. Round 5's build (e606e224..80d7c145) caused no regression in my area.
 
 **Suite rows.** On the 140 shared rows, no counted work rose:
 - layouts, ComputeLayout, MeasureSize and leaf measures
@@ -25,11 +25,11 @@ None. Round 5's build (643eb07b..f31194ab) caused no regression in my area.
 - hit visits and render visits, z-order scans, rows made
 
 Bytes rose in three places, none of them a regression:
-- **Render-pass bytes on text rows (91d48601).** Glyph arrays are now made on first draw. The layout pass fell more on every such row, for example text/wrap 1,372 → 394 KB.
-- **scroll/jump 5.7 → 11.6 KB.** 91d48601's own row records this.
-- **overlay/popover open: 152 B moved into the a11y bucket (02e17103).** PrepareOverlays now runs before the a11y phase. The row keeps the same 54 resolves and 27 layouts, and its total went 31.96 → 31.52 KB.
+- **Render-pass bytes on text rows (b673684e).** Glyph arrays are now made on first draw. The layout pass fell more on every such row, for example text/wrap 1,372 → 394 KB.
+- **scroll/jump 5.7 → 11.6 KB.** b673684e's own row records this.
+- **overlay/popover open: 152 B moved into the a11y bucket (49cc98d9).** PrepareOverlays now runs before the a11y phase. The row keeps the same 54 resolves and 27 layouts, and its total went 31.96 → 31.52 KB.
 
-**02e17103 does not style or lay out an overlay twice.** The counts on every overlay row are unchanged. An anchored overlay's Place delegate runs twice a frame and allocates nothing.
+**49cc98d9 does not style or lay out an overlay twice.** The counts on every overlay row are unchanged. An anchored overlay's Place delegate runs twice a frame and allocates nothing.
 
 **App walks, KB per key, round 5 → now:**
 
@@ -45,7 +45,7 @@ Bytes rose in three places, none of them a regression:
 | Vesper viewer find typing | 1,702 → 1,490 |
 
 - **Resize steps:** unchanged at 2.2 KB (History, Branches, Tags) and 7.2 KB (Commit).
-- **Vesper resize:** 2.2 → 19.7 KB. This is 1ed9d938, which was approved: its trail comparison, plus a part rebuild of 12 elements per step. Waiting vesper-coalesce-markdirty covers it.
+- **Vesper resize:** 2.2 → 19.7 KB. This is 709e3fac, which was approved: its trail comparison, plus a part rebuild of 12 elements per step. Waiting vesper-coalesce-markdirty covers it.
 - **Hover and wheel:** 0.1 KB and about 25 hit visits.
 
 ## Candidates
@@ -109,7 +109,7 @@ Owner 8 for the app, with 1.
 | Same names | 42.4 → 30.6 (−28 %) | rows made 3.5 → 1.5; ComputeLayout 92.8 → 31.9; MeasureSize 407 → 141 |
 | Other names | 36.6 → 24.9 (−32 %) | rows made 2.6 → 0.6; ComputeLayout 67.9 → 2.8; MeasureSize 285 → 5 |
 
-68817800's three objections no longer hold:
+803f4750's three objections no longer hold:
 - **The partner ring never meets the cursor.** The partner path is null on the active pane, and the inactive pane's SelectedIndex is −1.
 - **Zebra is off by default** (`Settings.Zebra`). With zebra on, the row-drawn cursor stays.
 - **The context-menu key's cursor Ref** (CommanderApp.Views.cs:612) can be worked out from the list's row geometry.
@@ -131,7 +131,7 @@ The one app list that is not virtual is Junction's Changes (290 culls a frame at
   - The marks come from Dropdown and Expander; Dropdown's MeasureContent allocates 96 B of a 224 KB rebuild.
   - The only app use is Junction's Create MR target dropdown. No app uses Expander.
   - Do it whenever either control is touched. Making the layout audit compare LayoutResult padding and border stays a tooling item.
-- **RowHeights height function per rebuild** (93226dda's note):
+- **RowHeights height function per rebuild** (7d1cf5ad's note):
   - 20,000 calls per rebuild on both RowHeights suite rows, allocating 0 B.
   - Every app's height function is an array lookup.
   - Skipping the calls needs an app-supplied version, which is an API change, because Vesper's delegate is new each build.

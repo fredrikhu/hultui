@@ -1,7 +1,7 @@
 {
   "label": "after: text areas, checkboxes, radio buttons, switches and rich text editors keep their layout across a patch (JIT, 2 idle-gated runs)",
   "date": "2026-10-26 02:28 +01:00 / 2026-10-26 02:29 +01:00",
-  "commit": "ce70fec7+c1",
+  "commit": "c3d120ad+c1",
   "machine": "SPELDATOR",
   "cpu": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
   "cores": 28,

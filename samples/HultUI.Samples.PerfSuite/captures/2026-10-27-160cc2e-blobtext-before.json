@@ -1,7 +1,7 @@
 {
-  "label": "before: 160cc2e5 (JIT, 2 idle-gated runs, min the lower, the rest their mean)",
+  "label": "before: a67dfb5d (JIT, 2 idle-gated runs, min the lower, the rest their mean)",
   "date": "2026-10-27 11:28 +01:00 / 2026-10-27 11:34 +01:00",
-  "commit": "160cc2e5",
+  "commit": "a67dfb5d",
   "machine": "SPELDATOR",
   "cpu": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
   "cores": 28,

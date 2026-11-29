@@ -1,7 +1,7 @@
 {
-  "label": "plan 17 r8 step 3 (b) after: a10f21b1, richtext/ and text/spans",
+  "label": "plan 17 r8 step 3 (b) after: 574bd821, richtext/ and text/spans",
   "date": "2026-11-08 05:39 +01:00",
-  "commit": "a10f21b1",
+  "commit": "574bd821",
   "machine": "SPELDATOR",
   "cpu": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
   "cores": 28,

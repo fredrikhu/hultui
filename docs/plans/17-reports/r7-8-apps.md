@@ -2,14 +2,14 @@
 
 SATISFIED: no
 
-Compared cd3b6c8f (round 6's start, a `git archive` extract) with 57e6547c (round 6 released). Both trees are
+Compared e0e93278 (round 6's start, a `git archive` extract) with b2737143 (round 6 released). Both trees are
 NativeAOT publishes of round 6's headless walk host plus 14 new walks, with the same probe: bytes and cycles per phase,
 builds by type, rows made, layout visits, measure misses, a11y trees, git runs and output characters per key; the rest
 of each key split by where it lands (inside the key press, or in the pump outside the frame). Base and after
 alternated, 2 reps, pinned to the P-cores, bytes and counts only. UI bytes per key agree between reps within 0.1 %;
 bytes on all threads vary only where a worker races the pace (big files). Meridian's find walks in rep 1 had no
 response (fixture server not up): dropped, so those rest on rep 2 alone (n=1). Real windows 0; Jellyfin sign-ins 0
-(Aperture on `FakeMediaLibrary`). Worktree clean at 57e6547c (probe removed with `git apply -R`, three prototype edits
+(Aperture on `FakeMediaLibrary`). Worktree clean at b2737143 (probe removed with `git apply -R`, three prototype edits
 undone by reverse edit); the 127.0.0.1:8767 fixture server stopped.
 
 ## REVIEW
@@ -18,7 +18,7 @@ None. Round 6 helped every app walk; the only walk that got worse pays for a bug
 
 - **Round 6's 33 walks (UI KB per key):** sum 6,726 → 2,373 (−65 %), geometric-mean ratio 0.39. All 47 walks: 24,087 →
   4,894 (−80 %).
-- **The one walk that got worse:** Meridian History Down 52.0 → 68.7 (+32 %), from 8bcf3b14's fix (the selection now
+- **The one walk that got worse:** Meridian History Down 52.0 → 68.7 (+32 %), from 937bc37f's fix (the selection now
   scrolls into view, so rows are on screen): rows made 0.5 → 2.5 a key, render 3.9 → 21.2 KB. Already recorded.
 - **Junction Changes wheel at 300 files (the virtualizing trade):** 0.3 → 12.8 KB a notch (0.5 → 35.9 per 3-notch
   step); with a reader 24.3 → 25.2 (+4 %); cycles per notch equal. **A real session does not pay:** a Down key saves
@@ -27,7 +27,7 @@ None. Round 6 helped every app walk; the only walk that got worse pays for a bug
   whole tree 0.29 times (base 0 trees, 0.28 in-place applies) — the tree every third notch the ledger already lists.
 - **Notes, not objections:** History at 60 ms: gen-2 GCs rose 1 → 4 per 100 keys while all GCs fell 75 → 25 — the
   commit-patch strings on the large object heap now trigger gen 2 (candidate 1 removes them). Lazy line runs
-  (afa7116d): no walk pays more per row it draws first (Changes 9.35 → 9.33 KB a row; Vesper reader PageDown 267.6 →
+  (1ec00667): no walk pays more per row it draws first (Changes 9.35 → 9.33 KB a row; Vesper reader PageDown 267.6 →
   256.0).
 
 **Base → after, UI KB per key** (all-thread KB in brackets where it differs):
@@ -56,7 +56,7 @@ render 59 %, with a reader a11y 70 %. Headless UI cycles: render (CPU raster) 84
 
 - id: junction-history-prefetch-on-rest (owner 8/6)
   what: History's commit-detail prefetch waits for the selection to rest (~120 ms, the rule the highlight prefetch has
-  used since 985adef7) instead of starting on every move.
+  used since bc60861d) instead of starting on every move.
   evidence: the 60 ms held walk starts 4.0 git processes a key (diff-tree ×3, log) and reads 130.5 K characters a key,
   99 % of it the whole patch; 26 of the first 90 commits' patches exceed 85 KB as UTF-16 and land on the large object
   heap. That is 1,644 KB a key on all threads against 33 KB on the UI thread, 12/9/4 GCs per 100 keys. History never
@@ -81,7 +81,7 @@ render 59 %, with a reader a11y 70 %. Headless UI cycles: render (CPU raster) 84
   evidence: junction-leads' "108 KB unexplained": the find bar's change callback rebuilds the whole view
   (`JunctionApp.FindBar.cs:30`, `new(MarkViewDirty)`). Junction diff Enter 87.8 KB: one JunctionApp view build 51.2
   plus reconcile 5.0 (64 %), render 30.7 (2.6 rows), 101 measure misses a step. Meridian Enter 60.3 KB: the response
-  part's build 46.9 plus 2.9 (83 %), 219 measure misses a step. Vesper's reader Enter 69 KB (b3fc6be5).
+  part's build 46.9 plus 2.9 (83 %), 219 measure misses a step. Vesper's reader Enter 69 KB (3cffc70f).
   expected: Junction Enter ~88 → 36 KB (−59 %); Meridian ~60 → 14 (−77 %). Bytes bar.
   cost: medium (a Core control). Typing still has to hand the body new highlights.
 - id: aperture-home-cursor-no-build (owner 6)
@@ -108,9 +108,9 @@ render 59 %, with a reader a11y 70 %. Headless UI cycles: render (CPU raster) 84
   expected: ~15 → 3 KB a character (−80 %).
   cost: small, app only.
 - id: meridian-history-list-drawn-selection (owner 6)
-  what: Meridian History draws its selection with the list (`SelectionHighlight`/`SelectionOverlay` from d8e28f93), so
+  what: Meridian History draws its selection with the list (`SelectionHighlight`/`SelectionOverlay` from e4f295cb), so
   a key makes no row.
-  evidence: since 8bcf3b14 keeps the selection on screen, History Down 68.7 KB a key: render 21.2 (31 %) from 2.5 rows
+  evidence: since 937bc37f keeps the selection on screen, History Down 68.7 KB a key: render 21.2 (31 %) from 2.5 rows
   made a key, build 42.4 (62 %) from one MeridianApp build.
   expected: rows 2.5 → ~0.1, −25…−30 % a key; more if the selection stops building the app.
   cost: small–medium; the selection's pixels may change (Needs the user).
@@ -125,8 +125,8 @@ render 59 %, with a reader a11y 70 %. Headless UI cycles: render (CPU raster) 84
   non-GitLab composer → junction-composer-typing-isstale. Not measured: in-flight stage lists, old-side convergence,
   the renamed-file bug, the long-line budget.
 - **aperture-leads:** Home → aperture-home-cursor-no-build; Down with a reader → a11y-composite-row-remade-tree; a film
-  page's Tab costs 0.6 KB with no build — drop that part; `Place()` in Junction and Meridian is done (a267faab,
-  df0bf30b); Discover (needs Seerr) and toasts not measured.
+  page's Tab costs 0.6 KB with no build — drop that part; `Place()` in Junction and Meridian is done (52ae73c3,
+  39198be3); Discover (needs Seerr) and toasts not measured.
 - **meridian-leads:** a focus bug and a one-off double build when the prompt is submitted; not perf, not measured; keep
   as bugs.
 - **vesper-key-rest-bytes:** traced → shortcut-matches-no-enumerator.
@@ -168,4 +168,4 @@ Scratchpad `r7-apps\` of session 855f4ddd: probe edits `probe7.py`, `probe6b.py`
 walk host `walk\src\Program.cs`, `walk\Walk.props`, `walk\base\WalkHost.csproj`, `walk\after\WalkHost.csproj`;
 scripts `run.ps1`, `batch.ps1`, `pubboth.ps1`, `aotpub.ps1`, `aotproto.ps1`, `cmp.py`, `clean.py`, `sum.py`; data
 `runs\walks.jsonl`, `runs\walks-clean.jsonl`, `runs\proto.jsonl` (shortcut and no-prefetch prototypes), `cmp-all.txt`;
-trees and fixtures `base-tree` (the cd3b6c8f extract, probe applied), `fx`, `www`.
+trees and fixtures `base-tree` (the e0e93278 extract, probe applied), `fx`, `www`.

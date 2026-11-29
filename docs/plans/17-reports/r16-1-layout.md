@@ -1,9 +1,9 @@
 SATISFIED: no
 
-All numbers are counts and bytes at 440ba012 (.NET 11.0.100), from NativeAOT probe hosts, headless and in real windows. The probe was reversed with `git apply -R`, the worktree is clean, and the build servers are shut down. **One switch reproduces "before":** `LayoutProbe.NoSpread` turns d43b3518's new branch off at run time, alternated in one process and across launches over the same states.
+All numbers are counts and bytes at 616c02fa (.NET 11.0.100), from NativeAOT probe hosts, headless and in real windows. The probe was reversed with `git apply -R`, the worktree is clean, and the build servers are shut down. **One switch reproduces "before":** `LayoutProbe.NoSpread` turns 9dcd1d92's new branch off at run time, alternated in one process and across launches over the same states.
 
 REVIEW:
-- **d43b3518 (content-based row base): no objection. Fewer measure calls, equal bytes.** Spread vs not, same states, headless AOT, Junction 1440×900:
+- **9dcd1d92 (content-based row base): no objection. Fewer measure calls, equal bytes.** Spread vs not, same states, headless AOT, Junction 1440×900:
   - **Start + History:** MeasureSize 946 → 624 (−34 %), its cache hits 332 → 181, leaf misses 555 → 553, leaf hits 790 → 619 (−22 %), UI 1,951.6 → 1,932.0 KB.
   - **History Down, same commits:** MeasureSize 5.17 → 2.58 and 11.5 → 5.75 a key (−50 %), leaf misses equal, UI 27.0 → 26.2 and 38.5 → 37.6 KB.
   - **History resize, 4 px:** MeasureSize 354.5 → 236.3 (−33 %), leaf hits 307 → 235, UI 26.9 → 27.3 KB (noise).
@@ -16,33 +16,33 @@ REVIEW:
     - Junction start: 270 spread asks (173 computed), 590 max-content computes, of which 357 are unbounded label measures.
     - A History resize step: 70 asks, 16 computes, 9.5 label measures.
     - 4–18 max-content computes a step are thrown away (wider than the room).
-  - **Expert 8's +1.3 % UI KB:** none of it is from d43b3518 (±1 % in all three apps, mostly down).
-- **7c0a3b79 (`OnLayoutChanged`): no objection.**
+  - **Expert 8's +1.3 % UI KB:** none of it is from 9dcd1d92 (±1 % in all three apps, mostly down).
+- **5961eaf5 (`OnLayoutChanged`): no objection.**
   - **Nobody listening:** one static read per box written (Junction: ~650 a view switch, ~89 a History key, ~433 a resize step) and one field read a frame.
   - **With `LayoutWatch.On` and a listener (prototype on the root):**
     - each box write adds a thread-static read and a handler scan;
     - each unmount adds a `ConditionalWeakTable.Remove` (29 a History key, 220–226 a Junction view switch, 150 a Vesper navigation);
     - UI KB equal in every series (Junction wrapped diff 72.2 / 72.0 vs 72.3 / 71.8; view switch 297 / 313 vs 301 / 312), with 1 event a step when the listener's box moves. Below noise.
-- **e28d72f6, 2603955a, 7a79fc19: no objection.**
-  - e28d72f6: one closure per flyout opened, loops O(menu depth).
-  - 2603955a: two flag reads a pass a window.
-  - 7a79fc19: an `IsShownInWindow` parent walk a frame, only while a tooltip owner is set. O(depth), 0 B.
-- **Round 15, all hold except b71c57de, which was not measured:**
-  - **29f1ddc0:** Vesper's wrapped reader makes 0 builds a resize step, 12.5–17 KB headless, 12.6 KB real, 1 frame.
-  - **7f3c9fd0:** Junction's wrapped diff makes 1 build a 4 px step, 62–73 KB, 1 frame.
-  - **b71c57de:** not measured (it needs a GitLab review open).
-  - **4047ce4d:** code read only.
-- **c32c4b2e (expert 8's lead): mechanism confirmed, but it does not reach a user's drag.**
+- **e6a95a78, abaf66d1, 51d42f10: no objection.**
+  - e6a95a78: one closure per flyout opened, loops O(menu depth).
+  - abaf66d1: two flag reads a pass a window.
+  - 51d42f10: an `IsShownInWindow` parent walk a frame, only while a tooltip owner is set. O(depth), 0 B.
+- **Round 15, all hold except a6c48598, which was not measured:**
+  - **6cfc581a:** Vesper's wrapped reader makes 0 builds a resize step, 12.5–17 KB headless, 12.6 KB real, 1 frame.
+  - **bc2caab5:** Junction's wrapped diff makes 1 build a 4 px step, 62–73 KB, 1 frame.
+  - **a6c48598:** not measured (it needs a GitLab review open).
+  - **47790f26:** code read only.
+- **5b9d12dc (expert 8's lead): mechanism confirmed, but it does not reach a user's drag.**
   - **The cause:** the size message's live frame (`RenderLiveResizeFrame` → `OnWindowResized` → `RenderFrame`) runs inside the posted action's batch, so it draws before the build; the batch's flush then builds and draws again.
   - **Junction wrapped diff, real window, steps posted with `InvokeOnMainThread`:** 2.0–2.2 frames a step, every step a frame inside the batch. The 16 ms drag draws 2.1 frames a step, 109–112 vs 96–99 KB.
   - **The same `SetWindowPos` from a window message on the UI thread:** 1.0 a step at ±120 px, ±4 px and in a 16 ms drag.
   - **Why a user's drag is unaffected:** its size messages come from `PumpEvents`, which runs before the drain and outside every batch.
-  - **What it does reach:** resizes made inside posted work, and inside event handlers. Handlers were batched before c32c4b2e too: Aperture's `SetFullscreen` and Reel's `ToggleFullscreen` when called from one.
+  - **What it does reach:** resizes made inside posted work, and inside event handlers. Handlers were batched before 5b9d12dc too: Aperture's `SetFullscreen` and Reel's `ToggleFullscreen` when called from one.
   - **For owner 6:** `RenderLiveResizeFrame` could set aside and flush open batches as `RunFrame` does. Harnesses that post `SetWindowPos` count twice the frames a user gets.
 
 CANDIDATES:
 - id: layout-wrapped-first-open-in-frame
-  what: A wrapped view's first open fits its rows to the body's real width before the frame is drawn, by moving the width check from a post-frame callback into the body's `OnLayoutChanged` (7c0a3b79), instead of a `MarkDirty` after the frame.
+  what: A wrapped view's first open fits its rows to the body's real width before the frame is drawn, by moving the width check from a post-frame callback into the body's `OnLayoutChanged` (5961eaf5), instead of a `MarkDirty` after the frame.
   evidence:
     - **The cause:**
       - On a first open the body has no box, so `BodyWidth` (CommanderApp.cs:3659) falls back to `_window.LayoutWidth`.
@@ -72,24 +72,24 @@ REAL WINDOW:
 - **Grow steps from another thread draw twice; shrinks draw once.** `SetWindowPos` from the driver thread: grows 2.0 frames a step at 4 px and at 120 px, shrinks 1.0, in Junction and in Vesper's reader. This is round 15's 160 px lead: only its jump-back steps grew.
 - **A no-draw pass per resize step:** 1.92 frames a 4 px step with 1 drawn (the extra pass draws nothing; likely the accessibility bounds rest). Headless: 1.0.
 - **View switches:** 1.29–1.57 drawn a switch (one of 7 drew 3) against 1.0–1.14 headless; UI 322–334 vs 296–313 KB.
-- **d43b3518:** the same measure counts as headless.
+- **9dcd1d92:** the same measure counts as headless.
 
 WAITING, RE-RANKED:
-- **layout-wide-step-two-frames:** close it. It is the harness's cross-thread grow step (2.0 a step at any size), not the step's size and not c32c4b2e's cause. On the window's own thread, outside a batch, every step draws 1.0 in both apps: ±120 px, ±4 px and the 16 ms drag.
-- **after-layout-callback (question 51):** closed by 7c0a3b79. `OnLayoutChanged` is that hook. The apps' after-frame width checks can use it (the candidate above).
-- **dropdown-follow-control-on-resize:** partly settled by 2603955a.
+- **layout-wide-step-two-frames:** close it. It is the harness's cross-thread grow step (2.0 a step at any size), not the step's size and not 5b9d12dc's cause. On the window's own thread, outside a batch, every step draws 1.0 in both apps: ±120 px, ±4 px and the 16 ms drag.
+- **after-layout-callback (question 51):** closed by 5961eaf5. `OnLayoutChanged` is that hook. The apps' after-frame width checks can use it (the candidate above).
+- **dropdown-follow-control-on-resize:** partly settled by abaf66d1.
   - All four apps use the custom frame, and a press on its edge now closes light-dismiss popups.
   - But `FramePressedPending` is read only at the next pass, after the size loop ends, so the list still floats at its opening point during an edge drag.
   - Keyboard snaps and app-made resizes keep it open.
   - Correctness, low.
-- **controls-menu-max-height-scroll:** e28d72f6 adds flyouts at any depth that flip to the parent's left (`FlipRightEdge`), but still no maximum height or scrolling. Not perf.
+- **controls-menu-max-height-scroll:** e6a95a78 adds flyouts at any depth that flip to the parent's left (`FlipRightEdge`), but still no maximum height or scrolling. Not perf.
 - **layout-virtuallist-spacer-stale:** VirtualListElement was touched only by the screen-reader fix. Still invisible; low.
-- **vesper-brief-filter-clear-reveal:** CommanderApp.Views.cs is untouched since round 14. 7c0a3b79 now gives the sideways reveal the after-layout form it lacked: `OnLayoutChanged` on Brief's grid. Small, not perf.
+- **vesper-brief-filter-clear-reveal:** CommanderApp.Views.cs is untouched since round 14. 5961eaf5 now gives the sideways reveal the after-layout form it lacked: `OnLayoutChanged` on Brief's grid. Small, not perf.
 
 EXAMINED, NOT WORTH IT:
-- **d43b3518's MeasureCache float:** +8 B an element (the app team's note): Junction 368 elements ≈ 2.9 KB, Vesper 471 ≈ 3.8 KB. Below the retained bar.
-- **7c0a3b79's on-state costs:** a thread-static read and a handler scan a box write, plus a `ConditionalWeakTable.Remove` an unmount. 0 B a frame, sub-µs a switch.
-- **d43b3518's discarded max-content computes:** 4–18 a step, 0 B.
+- **9dcd1d92's MeasureCache float:** +8 B an element (the app team's note): Junction 368 elements ≈ 2.9 KB, Vesper 471 ≈ 3.8 KB. Below the retained bar.
+- **5961eaf5's on-state costs:** a thread-static read and a handler scan a box write, plus a `ConditionalWeakTable.Remove` an unmount. 0 B a frame, sub-µs a switch.
+- **9dcd1d92's discarded max-content computes:** 4–18 a step, 0 B.
 
 NEEDS THE USER: none.
 
