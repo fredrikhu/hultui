@@ -459,7 +459,7 @@ public class RequestServerHostTests
         var requests = Requests(RequestPermission.Request | RequestPermission.AutoApprove | RequestPermission.ManageRequests);
         requests.RequestAsync(new NewRequest(DiscoverKind.Movie, 603, [])).GetAwaiter().GetResult();
         requests.SetDownloads("movie:603",
-            [new DownloadProgress("The.Matrix.1999.mkv", 1000, 250, "downloading", TimeSpan.FromMinutes(12), null)]);
+            [new DownloadProgress("The.Lattice.1999.mkv", 1000, 250, "downloading", TimeSpan.FromMinutes(12), null)]);
         Host(Library(), requests, (session, app) =>
         {
             PumpUntilShown(session, "Films");
@@ -741,7 +741,7 @@ public class RequestServerHostTests
         var requests = Requests(RequestPermission.ManageRequests,
             new RequestServerInfo("http://jellyseerr.test:5055", "Jellyseerr", "2.7.3", HideAvailable: true));
         requests.SliderPageSize = 1;
-        requests.AddMovie(1399_000, "Bellmaker's Year", 1966, Availability.Available, "rublev", []);
+        requests.AddMovie(1399_000, "Bellmaker's Year", 1966, Availability.Available, "bellmaker", []);
         requests.AddRecentlyAdded("movie:1398", "movie:1399000");
         requests.Layout = [new DiscoverSlider(1, SliderKind.RecentlyAdded, null, null, Enabled: true, Order: 0)];
         Host(Library(), requests, (session, app) =>
@@ -1010,7 +1010,7 @@ public class RequestServerHostTests
             Pump(session, 3);
             Assert.False(Shows(session, "is in your library"), "the first look announced what was already there");
 
-            requests.Arrive("movie:603", "matrix");
+            requests.Arrive("movie:603", "lattice");
             app.CheckArrivalsAsync().GetAwaiter().GetResult();
             PumpUntilShown(session, "The Lattice is in your library");
 
