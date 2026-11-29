@@ -277,6 +277,13 @@ public sealed class VideoPlayer : Component
     private void FadeOut()
     {
         if (!Player.IsPlaying) return;
+        // A menu of the bar's (the speed, the subtitles) is open: the bar stays under it, and the
+        // focus on its button, rather than fading out from under the menu that is being read.
+        if (_root.Current?.OverlayHost is Window { ContextMenuOpen: true })
+        {
+            ScheduleHide();
+            return;
+        }
         // On a D-pad a control of the bar that has the focus gives it back to the picture as the bar
         // goes: no one is left on a button no one can see, and OK plays and pauses again.
         if (DPad && FocusInBar()) _root.Current?.Focus();
@@ -924,6 +931,18 @@ public sealed class VideoPlayer : Component
         {
             if (e.CurrentTarget.OverlayHost is Window window)
                 window.OpenContextMenu(e.CurrentTarget, e.Position);
+        });
+        // And Enter or Space opens it as the Menu key does: under the button, its first item
+        // highlighted, for the arrows and Enter to pick from. A TV remote's OK on the speed or the
+        // subtitles did nothing (a Shield), and neither did Enter after Tab.
+        button.OnKeyDown(e =>
+        {
+            if (e.Key is not (KeyCode.Enter or KeyCode.NumpadEnter or KeyCode.Space)
+                || (e.Modifiers & (KeyModifiers.Shift | KeyModifiers.Ctrl | KeyModifiers.Alt | KeyModifiers.Super)) != 0)
+                return;
+            if (e.CurrentTarget.OverlayHost is Window window) window.OpenContextMenu(e.CurrentTarget);
+            e.Handled = true;
+            e.StopPropagation = true;
         });
         return button;
     }

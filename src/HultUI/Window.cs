@@ -146,6 +146,10 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     private ContextMenuElement? DeepestContextMenu =>
         _contextSubmenus.Count > 0 ? _contextSubmenus[^1].Menu : _contextMenuElement;
 
+    /// <summary>Whether a context menu is open: a video player's bar stays under one rather than
+    /// fading from under the menu it opened.</summary>
+    internal bool ContextMenuOpen => _contextMenuElement is not null;
+
     // ──── Accessibility state ────
     private IAccessibilityBridge _accessibilityBridge = NullAccessibilityBridge.Instance;
     // The most items a list has as item nodes in this window's trees, past which they are served on

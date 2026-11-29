@@ -222,7 +222,9 @@ Keys: Space, K, Enter on the picture or the media play/pause key play/pause (med
 each do theirs), Left/Right and J/L seek, fast-forward and rewind as J/L, Up/Down volume, M mute, F
 full screen, Home/End, 0–9 jump to that tenth. Media stop, next and previous are the app's to bind.
 On a D-pad (`Window.ArrowKeysMoveFocus`) Up/Down from the picture go into the bar instead, the arrows
-walk its buttons, and Back comes back to the picture (`docs/design/TV-VIDEO.md` §2b). Theme through `VideoPlayerTheme`
+walk its buttons, and Back comes back to the picture (`docs/design/TV-VIDEO.md` §2b). Enter or Space
+on the speed, subtitle or audio button opens its menu, as the Menu key does; the bar stays while a
+menu is open. Theme through `VideoPlayerTheme`
 (`Scrim`, `Foreground`, `Accent`, `BarHeight`, …): `Theme.Dark.With(new VideoPlayerTheme
 { Accent = brand })`.
 
