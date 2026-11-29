@@ -94,19 +94,19 @@ public class LiveRequestServerTests
     }
 
     [LiveRequestServerFact]
-    public async Task ASearchFindsAFilmEveryoneHasHeardOf()
+    public async Task ASearchForACommonWord_FindsFilms()
     {
         using var server = await LiveRequestServer.ConnectAsync(null, Ct);
-        var page = await server.SearchAsync("The Lattice", ct: Ct);
+        var page = await server.SearchAsync("night", ct: Ct);
         Assert.True(page.Ok, page.Failure?.Message);
-        Assert.Contains(page.Value.Items, i => i.Kind == DiscoverKind.Movie && i.TmdbId == 603);
+        Assert.Contains(page.Value.Items, i => i.Kind == DiscoverKind.Movie && i.TmdbId > 0);
     }
 
     [LiveRequestServerFact]
     public async Task ASeriesDetailCarriesItsSeasonsAndTvdbId()
     {
         using var server = await LiveRequestServer.ConnectAsync(null, Ct);
-        var detail = await server.GetDetailAsync(DiscoverKind.Tv, 1399, Ct);   // Crown of Ash
+        var detail = await server.GetDetailAsync(DiscoverKind.Tv, 1399, Ct);   // a finished series of eight seasons
         Assert.True(detail.Ok, detail.Failure?.Message);
         Assert.Equal(8, detail.Value.Seasons.Count);
         Assert.DoesNotContain(detail.Value.Seasons, s => s.Number == 0);

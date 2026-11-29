@@ -405,7 +405,7 @@ public partial class ApertureAppHostTests
             PumpUntilShown(session, "Films");
             session.Window.PressKey(HultUI.Core.Events.KeyCode.Slash);
             for (int i = 0; i < 6; i++) session.PumpFrame();
-            session.Window.TypeText("sta");
+            session.Window.TypeText("sto");
             for (int i = 0; i < 8; i++) session.PumpFrame();
             PumpUntilShown(session, "Stonereach");
 

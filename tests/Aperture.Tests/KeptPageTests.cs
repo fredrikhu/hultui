@@ -241,8 +241,12 @@ public class KeptPageTests
             // "Marked watched" stays up until its hold and its fade end on the session's clock, which a Rest
             // moves by as many frames as its 250 ms of real time pump: 18 here, where 154 of the toast's 156
             // frames had passed at the full build's frame below, and a frame or two more on CI's windows-2025
-            // runner, where it faded between the two frames. Its time runs out before them.
-            session.PumpUntil(() => !app.Toasts.IsShowing, TimeSpan.FromSeconds(10));
+            // runner, where it faded between the two frames. Its time runs out before them, on the session's
+            // clock in quarter seconds: a wait of one 1/60 s frame a pump took about 156 renders of Home at
+            // 1440×900, and a slow windows-2025 runner did not get through them in 10 s of real time.
+            for (int step = 0; step < 40 && app.Toasts.IsShowing; step++)
+                session.PumpFrame(TimeSpan.FromMilliseconds(250));
+            Assert.False(app.Toasts.IsShowing, "the toast is still up after 10 s of the session's clock");
 
             // A setting every card shows, changed while Home is away: the kept page comes back with it.
             Keys(session, KeyCode.Right);

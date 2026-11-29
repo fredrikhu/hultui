@@ -513,6 +513,14 @@ public sealed partial class ApertureApp
         {
             if (e.Key == KeyCode.Escape && !e.Handled)
             {
+                // What is open goes before the film does (the user's choice for a TV remote's Back, which
+                // arrives here as Escape once the player's controls are away): a side panel first.
+                if (CloseOpenPlayerPanel())
+                {
+                    e.Handled = true;
+                    e.StopPropagation = true;
+                    return;
+                }
                 StopPlayback(report: true);
                 e.Handled = true;
                 // Stopped here: on at the root, with nothing playing any more, the same Escape went
@@ -522,6 +530,16 @@ public sealed partial class ApertureApp
             }
         });
         return sheet;
+    }
+
+    /// <summary>Closes the side panel over the film (the report, the chapters or the queue), if one is
+    /// open: one at a time, as they are shown. False when none was.</summary>
+    private bool CloseOpenPlayerPanel()
+    {
+        if (_reportOpen && CanReportProblems) { CloseReport(); return true; }
+        if (_chaptersOpen && PlayingChapters.Count > 0) { CloseChapters(); return true; }
+        if (_queueOpen && QueueIsRunning) { CloseQueue(); return true; }
+        return false;
     }
 
     /// <summary>Between pressing Play and the first frame: the server is being asked how,

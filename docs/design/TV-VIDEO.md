@@ -1,7 +1,7 @@
 # Video on a TV: the remote's media keys, 4K, HDR and the frame rate — design note
 
 **Status (2026-11-28): media keys, the player's bar, the frame rate, 4K and HDR10 built and checked
-on the Shield; the user's look at HDR10 on the television left (§4).** Plan 20 phase 5, the Android TV
+on the Shield, HDR10 by the user's eyes too (§4).** Plan 20 phase 5, the Android TV
 build, after D-pad focus (`DPAD-FOCUS.md`). From the user's Shield TV (2019 Pro, Android 11, Tegra
 X1+, a 4K HDR10 television).
 
@@ -37,11 +37,22 @@ the chapters without one.
 OK on the picture plays and pauses (as a click), Left and Right seek. On a D-pad Up or Down from the
 picture shows the bar and puts the focus on its play button (where they changed the volume, and no
 button could be reached); in the bar the arrows walk its controls by the window's rule (a slider keeps
-Left and Right), and Back gives the focus back to the picture before it would leave the film. The bar
-fading with the focus in it gives the focus back to the picture too. The bar's buttons show the focus
+Left and Right). The bar fading with the focus in it gives the focus back to the picture too.
+
+Back closes what is open before it leaves (the user's choice, 2026-11-29): with the controls on screen
+(the bar, and the title strip Aperture shows with them), from the bar or the picture, playing or
+paused, Back puts them away and gives the picture the focus; a paused picture, which shows them
+otherwise, stays bare until a key shows them again. With them away Back goes on, and Aperture closes
+a side panel (chapters, queue, report) if one is open, else leaves the film for its page. Before,
+Back on the picture left the film with the bar showing. The bar's buttons show the focus
 ring (with Tab on the desktop as well). On a D-pad the bar is two rows at any width, the scrubber over
 the buttons: in one row the scrubber sat between them and took Left and Right, so the remote could not
 get past it to the volume, the speed or the subtitles.
+
+OK on the speed, subtitle or audio button opens its menu as the Menu key does: under the button, its
+first item highlighted, Up and Down to move, OK to pick, Back to close. Only a click had opened them,
+so on the Shield OK did nothing (the user, 2026-11-29); Enter after Tab on the desktop did nothing
+either. While a menu is open the bar stays under it instead of fading and taking the focus away.
 
 ## 3. 4K: a surface the size of the panel (built, 2026-11-28; the user's choice: always on a TV)
 
@@ -58,10 +69,19 @@ measured it first, the numbers below.
   5 s):
   - A focus move on Home: 12–15 ms a frame at 1080p, 14–15 ms at 4K, mostly waiting in present.
   - A page's first frame (images arriving): up to 120 ms at 4K.
-  - An SDR episode (1080p, scaled by mpv into a 4K target): 23.98 fps delivered, every frame 41.7 ms after the
-    last (SurfaceFlinger's present times, none dropped), 8.7 ms a frame, app CPU 37 %.
-  - the HDR film (4K HDR10 HEVC, decoded by `OMX.Nvidia.h265.decode`): about 10 ms a frame. It stalls only
-    to buffer: the stream outruns the Shield's 86 Mbps Wi-Fi at any surface size.
+  - An SDR episode (1080p HEVC 10-bit, 23.976 fps, 6.7 Mbps on average), scaled by mpv into a 4K
+    target: 23.98 fps delivered, every frame 41.7 ms after the last (SurfaceFlinger's present times,
+    none dropped), 8.7 ms a frame, app CPU 37 %.
+  - An HDR film (3840×1746 HEVC 10-bit, Dolby Vision profile 8.1 with an HDR10 base layer, 23.976
+    fps, 20.2 Mbps on average: 21 GB over 149 minutes), decoded by `OMX.Nvidia.h265.decode`: about
+    10 ms a frame. It stalls to buffer, at any surface size, and the network is why (measured
+    2026-11-29). While it plays the Shield receives 12.8 Mbps on average and 15.9 at most (its
+    `wlan0` byte count, every 2 s for a minute), under what the film needs. Its Wi-Fi is 2.4 GHz,
+    channel 6, −55 dBm, with a link rate of 130 Mbps: a radio's rate, a tenth of which arrives. The
+    server is not the limit: the same file stream reaches a PC on wired Gigabit at 896 Mbps, and
+    Jellyfin sends it as it is (DirectStream, no transcode). The remedies are the user's: Ethernet
+    (the Shield has a Gigabit port), 5 GHz, or Aperture's streaming limit, under which Jellyfin
+    transcodes.
   - Memory on Home: EGL 16 MB at 1080p, 37 MB at 4K; app PSS 419 MB and 488 MB.
 - **What Android hands over in view pixels.** SDL passes on the view's own coordinates for the mouse,
   normalises a finger by the surface's size, and HultUI.Platform.Android reads the insets and the
@@ -90,8 +110,8 @@ A spike made the whole surface PQ for the session (the EGL surface made in
 - **The film.** The GL surface lends each video a 10-bit RGB10_A2 target of its own
   (`TryAcquireFrameTarget`), mpv renders into it with `target-prim=bt.2020` and `target-trc=pq` and no
   `target-peak`, so HDR10 passes through untouched and the television tone-maps it. Skia wraps the
-  target tagged PQ and copies it unconverted. The HDR film played four minutes at about 10 ms a frame. An SDR
-  film goes to PQ with its white at 203 nits, as the UI's: 24 fps, 7.5 ms a frame.
+  target tagged PQ and copies it unconverted. The HDR film played four minutes at about 10 ms a frame.
+  The SDR episode goes to PQ with its white at 203 nits, as the UI's: 24 fps, 7.5 ms a frame.
 - **Cost:** a focus move 15–16 ms; EGL 70 MB on Home (37 MB in 8-bit), 202 MB during 4K playback.
 - **A trap, found and fixed.** The lent target's image was wrapped anew every frame and never disposed
   (the caller does not dispose a renderer-owned frame's image). The finalizer then freed Skia's GPU
@@ -138,8 +158,8 @@ metadata passed on. Nothing public; `HULTUI_VIDEO_HDR=0` turns it off.
   `IPictureRangeSurface.HdrMetadataDrawn`, with each draw of an HDR picture. The window sets them as
   EGL surface attributes (SMPTE ST 2086, CTA-861.3, in units of 1/50,000), which Android's EGL hands
   the buffers at the next swap. A film that states none sends none. PQ's ceiling, 10,000 nits, is
-  no stated peak: libplacebo puts it in `max-luma` when the video gives none, which is what the HDR film
-  through the Shield's MediaCodec decoder reports (no light levels either; the hardware decoder's
+  no stated peak: libplacebo puts it in `max-luma` when the video gives none, which is what the HDR
+  film through the Shield's MediaCodec decoder reports (no light levels either; the hardware decoder's
   frames carry no mastering SEI). So on the Shield that film sends no metadata, and the television
   uses its defaults.
 - **Tests:** `MpvTargetColourTests` (PQ asked once each way, frames stay encoded, metadata read, the
@@ -149,13 +169,13 @@ metadata passed on. Nothing public; `HULTUI_VIDEO_HDR=0` turns it off.
   Shield.
 - **Checked on the Shield** (the log line `[HultUI] HDR10 output: …` says each tag):
   - Home: half-float buffers tagged sRGB, the display in SRGB, the UI as in 8-bit.
-  - the HDR film (HDR10): the buffers tagged PQ, the layer BT2020_PQ, the display in BT2100_PQ at 4K
+  - The HDR film: the buffers tagged PQ, the layer BT2020_PQ, the display in BT2100_PQ at 4K
     23.976 Hz, HDMI Rec.2020 12-bit 4:2:2; mpv confirmed bt.2020/pq. Frames on time between the
-    stalls Wi-Fi causes.
+    stalls Wi-Fi causes (§3).
   - Back: tagged sRGB, the display SRGB at 59.94 Hz, the page whole. A second round trip the same.
   - The SDR episode: the display stays SRGB at 23.976 Hz; 23.98 fps, none late.
-- **Not checked:** what the television shows. A screenshot is SurfaceFlinger's SDR conversion of the
-  PQ buffer, so the film's highlights need the user's eyes.
+- **On the television** (the user, 2026-11-28): HDR10 "looks great and not washed out". A screenshot
+  cannot show it: it is SurfaceFlinger's SDR conversion of the PQ buffer.
 
 ## 5. The frame rate (built, 2026-11-28; no public API)
 
@@ -177,5 +197,5 @@ metadata passed on. Nothing public; `HULTUI_VIDEO_HDR=0` turns it off.
 
 ## 6. Order
 
-Media keys, the player's bar, the frame rate, 4K and HDR10: all built and checked on the Shield.
-Left: the user's look at the television in HDR10.
+Media keys, the player's bar, the frame rate, 4K and HDR10: all built and checked on the Shield, and
+HDR10 on the television by the user.
