@@ -22,7 +22,8 @@ public sealed class FakeMediaBackend : IMediaBackend
 
     public BackendCapabilities Capabilities { get; set; } =
         BackendCapabilities.PixelFrames | BackendCapabilities.Uris | BackendCapabilities.Streams
-        | BackendCapabilities.Rate | BackendCapabilities.Subtitles | BackendCapabilities.PreciseSeek;
+        | BackendCapabilities.Rate | BackendCapabilities.Subtitles | BackendCapabilities.PreciseSeek
+        | BackendCapabilities.SubtitleDelay | BackendCapabilities.AudioDelay;
 
     // ──── Script ────
 
@@ -69,6 +70,9 @@ public sealed class FakeMediaBackend : IMediaBackend
     public double Rate { get; private set; } = 1.0;
     public float Volume { get; private set; } = 1f;
     public bool Muted { get; private set; }
+    /// <summary>The last subtitle and audio delays the player set.</summary>
+    public TimeSpan SubtitleDelay { get; private set; }
+    public TimeSpan AudioDelay { get; private set; }
     public int? SelectedAudio { get; private set; }
     public int? SelectedSubtitle { get; private set; }
     public long FramesPublished { get; private set; }
@@ -178,6 +182,8 @@ public sealed class FakeMediaBackend : IMediaBackend
     public void SetRate(double rate) { Calls.Add($"SetRate({rate})"); Rate = rate; }
     public void SetVolume(float volume) { Calls.Add($"SetVolume({volume})"); Volume = volume; }
     public void SetMuted(bool muted) { Calls.Add($"SetMuted({muted})"); Muted = muted; }
+    public void SetSubtitleDelay(TimeSpan delay) { Calls.Add($"SetSubtitleDelay({delay.TotalSeconds})"); SubtitleDelay = delay; }
+    public void SetAudioDelay(TimeSpan delay) { Calls.Add($"SetAudioDelay({delay.TotalSeconds})"); AudioDelay = delay; }
 
     public void SelectAudioTrack(int? id)
     {

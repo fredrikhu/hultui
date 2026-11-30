@@ -411,4 +411,98 @@ public partial class ApertureAppHostTests
             Assert.Equal("detail-play", FocusedId(session));
         }, dpad: true);
     }
+
+    /// <summary>
+    /// Up from the quality setting near the foot of the settings page goes up the page, not to the
+    /// rail's lower doors just above it at the window's edge (a Shield's 960×540, 2026-11-30): a press
+    /// leaves the scrolled page only when nothing in it lies that way (DPAD-FOCUS.md §2).
+    /// </summary>
+    [Fact]
+    public void OnTheSettingsPage_UpFromTheQuality_StaysInThePage()
+    {
+        Host(Library(), (session, app) =>
+        {
+            app.Navigate(new Route(ApertureView.Settings));
+            session.PumpFrames(3);
+            session.Window.FindByAutomationId("settings-quality")!.Focus();
+            session.PumpFrames(2);
+            session.Window.PressKey(KeyCode.Up);
+            session.PumpFrames(2);
+            Assert.False(FocusedId(session)?.StartsWith("rail-", StringComparison.Ordinal) ?? false,
+                $"Up from the quality went to {FocusedId(session)}");
+            Assert.NotEqual("settings-quality", FocusedId(session));
+        }, width: 960, height: 540, dpad: true);
+    }
+
+    /// <summary>
+    /// A shelf's heading (its page arrows, "See all", its menu) sits between its shelf and the one above
+    /// (DPAD-FOCUS.md §5). On a Shield (2026-11-30) only the top shelf's heading was reached by Up, the
+    /// others by Right from a shelf's last card; Left from one went down to the next shelf's heading; Down
+    /// from it missed the card left; and that card kept its ring while the heading had the keyboard.
+    /// </summary>
+    [Fact]
+    public void OnADPad_AShelfsHeading_SitsBetweenTheShelves()
+    {
+        Host(Library(), (session, app) =>
+        {
+            PumpUntilShown(session, "Continue watching");
+            session.PumpFrames(3);
+            var window = session.Window.Window;
+            var card = (BoxElement)window.FocusedElement!;
+            int start = app.CursorIndex;
+            Assert.True(card.Outline.Width > 0, "the card the page starts on is ringed");
+
+            void Press(KeyCode key)
+            {
+                session.Window.PressKey(key);
+                session.PumpFrames(2);
+            }
+            string Focused() => FocusedId(session) ?? "(nothing)";
+            // A card of the walk has the keyboard, and wears the ring: not a heading's button, not the rail.
+            void OnARingedCard()
+            {
+                Assert.False(Focused().StartsWith("row-", StringComparison.Ordinal) || Focused().StartsWith("rail-", StringComparison.Ordinal),
+                    $"the keyboard is on {Focused()}");
+                Assert.True(((BoxElement)window.FocusedElement!).Outline.Width > 0, $"{Focused()} has no ring");
+            }
+
+            // Up: the shelf's own heading, and the card lets its ring go; the cursor stays on it.
+            Press(KeyCode.Up);
+            Assert.StartsWith("row-resume-", Focused());
+            Assert.Equal(0f, card.Outline.Width);
+            Assert.Equal(start, app.CursorIndex);
+
+            // Left and Right walk the heading and stop at its ends.
+            foreach (var key in new[] { KeyCode.Left, KeyCode.Left, KeyCode.Right, KeyCode.Right, KeyCode.Right })
+            {
+                Press(key);
+                Assert.StartsWith("row-resume-", Focused());
+            }
+
+            // Down: back to the card left, not the one nearest the heading's buttons, ringed again.
+            Press(KeyCode.Down);
+            Assert.Equal(start, app.CursorIndex);
+            OnARingedCard();
+
+            // Down again: the next shelf's heading, between the two shelves; then onto its cards.
+            Press(KeyCode.Down);
+            string next = Focused();
+            Assert.StartsWith("row-", next);
+            Assert.False(next.StartsWith("row-resume-", StringComparison.Ordinal), $"Down from the top shelf went to {next}");
+            Press(KeyCode.Down);
+            OnARingedCard();
+            Assert.True(app.CursorIndex > start, $"the cursor is at {app.CursorIndex}");
+
+            // And back up: that heading again, then the card left on the shelf above.
+            Press(KeyCode.Up);
+            Assert.Equal(next, Focused());
+            Press(KeyCode.Up);
+            Assert.Equal(start, app.CursorIndex);
+            OnARingedCard();
+
+            // Right at a shelf's last card goes nowhere: the heading is reached by Up and Down only.
+            for (int i = 0; i < 6; i++) Press(KeyCode.Right);
+            OnARingedCard();
+        }, dpad: true);
+    }
 }

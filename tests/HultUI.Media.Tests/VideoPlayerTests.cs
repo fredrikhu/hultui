@@ -271,7 +271,7 @@ public class VideoPlayerTests
         WalkTo("video-subtitles");
         w.PressKey(KeyCode.Enter);
         f.Session.PumpFrame();
-        Assert.Equal(["Off", "English", "Svenska"], MenuItems(w));
+        Assert.Equal(["Off", "English", "Svenska", "Timing…"], MenuItems(w));
         w.PressKey(KeyCode.Down);   // Off, English
         w.PressKey(KeyCode.Enter);
         f.Session.PumpFrame();
@@ -594,7 +594,7 @@ public class VideoPlayerTests
     {
         using var f = new Fixture(open: false);
         Assert.Null(f.Session.Window.FindByRole(AccessibilityRole.Button, "Subtitles"));
-        Assert.Null(f.Session.Window.FindByRole(AccessibilityRole.Button, "Audio track"));
+        Assert.Null(f.Session.Window.FindByRole(AccessibilityRole.Button, "Audio"));
 
         f.Backend.SubtitleTracks.Add(new MediaTrack(1, "English"));
         f.Backend.AudioTracks.Add(new MediaTrack(1, "Stereo"));
@@ -603,7 +603,7 @@ public class VideoPlayerTests
         f.Session.PumpFrame();
 
         Assert.NotNull(f.Session.Window.FindByRole(AccessibilityRole.Button, "Subtitles"));
-        Assert.NotNull(f.Session.Window.FindByRole(AccessibilityRole.Button, "Audio track"));
+        Assert.NotNull(f.Session.Window.FindByRole(AccessibilityRole.Button, "Audio"));
     }
 
     [Fact]

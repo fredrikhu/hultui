@@ -27,8 +27,13 @@ using Text = HultUI.Core.Builders.Text;
 /// <para>Keys, when the player has focus (clicking the picture gives it focus): Space
 /// and K play/pause; Left/Right seek by <see cref="SeekStep"/>, J/L by <see cref="JumpStep"/>;
 /// Up/Down change the volume; M mutes; F asks for full screen; Home/End go to the
-/// start/end; 0–9 jump to that tenth of the media. All without modifiers — an app's Ctrl
-/// chords pass through — and listed in <see cref="Shortcuts"/>.</para>
+/// start/end; 0–9 jump to that tenth of the media; G/H show the subtitles 0.1 s earlier or
+/// later. All without modifiers — an app's Ctrl chords pass through — and listed in
+/// <see cref="Shortcuts"/>.</para>
+///
+/// <para>The subtitle and audio menus open a timing strip for <see cref="MediaPlayer.SubtitleDelay"/>
+/// and <see cref="MediaPlayer.AudioDelay"/>, which says every offset as a direction against the
+/// picture ("Sound plays 0.10 s later"), never as a signed number (docs/design/SYNC-OFFSETS.md).</para>
 ///
 /// <para>Full screen is the application's to grant — the component knows no window —
 /// so <see cref="FullscreenRequested"/> is raised and the app sets
@@ -97,6 +102,21 @@ public sealed class VideoPlayer : Component
     private Effect? _playingWatch;
     private Effect? _positionWatch;
 
+    /// <summary>Which offset the timing strip over the bar sets, if it is open
+    /// (docs/design/SYNC-OFFSETS.md §3).</summary>
+    private enum Timing : byte { None, Subtitles, Sound }
+    private readonly Signal<Timing> _timing = new(Timing.None);
+    /// <summary>A menu opened the strip: its slider takes the focus once it is on screen. G and H
+    /// open it without moving the focus, and it goes with the bar.</summary>
+    private bool _focusTiming;
+    private readonly Ref<BoxElement> _timingStrip = new();
+    private readonly Ref<SliderElement> _timingSlider = new();
+    /// <summary>The buttons whose menus open the strip, where the focus goes back when it closes.</summary>
+    private readonly Ref<BoxElement> _subtitlesButton = new();
+    private readonly Ref<BoxElement> _audioButton = new();
+    private static readonly TimeSpan SubtitleStep = TimeSpan.FromMilliseconds(100);
+    private static readonly TimeSpan SoundStep = TimeSpan.FromMilliseconds(50);
+
     public VideoPlayer(MediaPlayer player)
     {
         Player = player ?? throw new ArgumentNullException(nameof(player));
@@ -139,6 +159,9 @@ public sealed class VideoPlayer : Component
         map.Add("quieter", group, "Quieter", K(KeyCode.Down));
         map.Add("mute", group, "Mute", K(KeyCode.M));
         map.Add("fullscreen", group, "Full screen", K(KeyCode.F));
+        // As VLC has them. No key for the sound's: VLC's J and K are this player's jump and play.
+        map.Add("subtitlesEarlier", group, "Subtitles earlier", K(KeyCode.G));
+        map.Add("subtitlesLater", group, "Subtitles later", K(KeyCode.H));
         map.Add("start", group, "To the start", K(KeyCode.Home));
         map.Add("end", group, "To the end", K(KeyCode.End));
         map.Add("tenth", group, "To that tenth of the media",
@@ -294,6 +317,17 @@ public sealed class VideoPlayer : Component
             ScheduleHide();
             return;
         }
+        // So does the timing strip while it has the focus. One G or H opened without the focus goes
+        // with the bar.
+        if (_timing.Peek() != Timing.None)
+        {
+            if (FocusIn(_timingStrip.Current))
+            {
+                ScheduleHide();
+                return;
+            }
+            _timing.Value = Timing.None;
+        }
         // On a D-pad a control of the bar that has the focus gives it back to the picture as the bar
         // goes: no one is left on a button no one can see, and OK plays and pauses again.
         if (DPad && FocusInBar()) _root.Current?.Focus();
@@ -336,8 +370,93 @@ public sealed class VideoPlayer : Component
         _fade.Cancel();
         _root.Current?.Focus();
         _barOpacity = 0f;
+        _timing.Value = Timing.None;
         _dismissed.Value = true;
         _controlsVisible.Value = false;
+    }
+
+    // ──── Timing (docs/design/SYNC-OFFSETS.md) ────
+
+    /// <summary>Opens the timing strip for one offset, the bar with it. From a menu the slider takes
+    /// the focus once it is on screen (<see cref="OnAfterBuild"/>).</summary>
+    private void OpenTiming(Timing timing, bool focus)
+    {
+        // The flag first: setting the signal can build the player there and then.
+        _focusTiming = focus;
+        _timing.Value = timing;
+        Show();
+        if (!focus) ScheduleHide();
+    }
+
+    /// <summary>Back or Escape with the strip open: it closes, and the focus it had goes back to the
+    /// button whose menu opened it. The bar stays.</summary>
+    private void CloseTiming()
+    {
+        var timing = _timing.Peek();
+        bool hadFocus = FocusIn(_timingStrip.Current);
+        _timing.Value = Timing.None;
+        _focusTiming = false;
+        if (hadFocus)
+        {
+            var opener = timing == Timing.Subtitles ? _subtitlesButton.Current : _audioButton.Current;
+            if (opener is not null) opener.Focus();
+            else _root.Current?.Focus();
+        }
+        Reveal();
+    }
+
+    private static bool CanTimeSubtitles(MediaPlayer player) =>
+        (player.Capabilities & BackendCapabilities.SubtitleDelay) != 0 && player.SubtitleTracks.Count > 0;
+
+    private static bool CanTimeSound(MediaPlayer player) =>
+        (player.Capabilities & BackendCapabilities.AudioDelay) != 0 && player.AudioTracks.Count > 0;
+
+    /// <summary>One offset set from the strip's slider or a key, rounded to its step, and said in
+    /// words for a reader: the slider's own value would be a bare, signed number.</summary>
+    private void SetDelay(Timing timing, TimeSpan delay)
+    {
+        var step = timing == Timing.Subtitles ? SubtitleStep : SoundStep;
+        delay = TimeSpan.FromTicks((long)Math.Round(delay.Ticks / (double)step.Ticks) * step.Ticks);
+        if (timing == Timing.Subtitles) Player.SubtitleDelay = delay;
+        else Player.AudioDelay = delay;
+        var now = timing == Timing.Subtitles ? Player.SubtitleDelay : Player.AudioDelay;
+        ((Element?)_timingSlider.Current ?? _root.Current)?.Announce(TimingWords(timing == Timing.Subtitles, now));
+    }
+
+    /// <summary>G or H: the subtitles a step earlier or later, the strip shown for a moment.</summary>
+    private void NudgeSubtitles(int direction)
+    {
+        SetDelay(Timing.Subtitles, Player.SubtitleDelay + SubtitleStep * direction);
+        if (_timing.Peek() != Timing.Subtitles) OpenTiming(Timing.Subtitles, focus: false);
+    }
+
+    /// <summary>
+    /// An offset as a direction against the picture, never a signed number (the user: a bare "+0.5"
+    /// leaves the viewer guessing which way it went): "Subtitles show 0.3 s later", "Sound plays
+    /// 0.15 s earlier", "In sync".
+    /// </summary>
+    internal static string TimingWords(bool subtitles, TimeSpan delay)
+    {
+        if (TimingAmount(delay) is not { } amount) return "In sync";
+        return (subtitles ? "Subtitles show " : "Sound plays ") + amount;
+    }
+
+    /// <summary>"0.3 s later", "0.15 s earlier", or null at zero: a menu item's hint.</summary>
+    internal static string? TimingAmount(TimeSpan delay)
+    {
+        double seconds = delay.TotalSeconds;
+        if (Math.Abs(seconds) < 0.0005) return null;
+        string amount = Math.Abs(seconds).ToString("0.0#", System.Globalization.CultureInfo.InvariantCulture);
+        return $"{amount} s {(seconds > 0 ? "later" : "earlier")}";
+    }
+
+    /// <summary>Whether the focus is on <paramref name="container"/> or inside it.</summary>
+    private static bool FocusIn(Element? container)
+    {
+        if (container?.FocusManager?.FocusedElement is not { } focused) return false;
+        for (Element? e = focused; e is not null; e = e.Parent)
+            if (ReferenceEquals(e, container)) return true;
+        return false;
     }
 
     // ──── Build ────
@@ -385,6 +504,16 @@ public sealed class VideoPlayer : Component
     /// </summary>
     protected internal override void OnAfterBuild()
     {
+        // The strip a menu opened: its slider takes the focus once the build is mounted. Posted, not
+        // done here: the element this build made is patched into the tree after it.
+        if (_focusTiming && _timing.Peek() != Timing.None)
+        {
+            _focusTiming = false;
+            Application.InvokeOnMainThread(() =>
+            {
+                if (_timingSlider.Current is { } slider && CanTakeFocus(slider)) slider.Focus();
+            });
+        }
         if (!_pendingFocus) return;
         if (_root.Current is { } picture && CanTakeFocus(picture))
         {
@@ -461,8 +590,77 @@ public sealed class VideoPlayer : Component
             Video.New(player).Width(Dimension.Percent(100)).Height(Dimension.Percent(100)),
             Notice(theme, player),
             Bar(theme, player, playing, opacity),
+            TimingStrip(theme, player, controls ? _timing.Value : Timing.None, opacity),
             Preview(theme, controls, trackBox, rootBox, player.Duration));
         return root;
+    }
+
+    /// <summary>
+    /// The timing strip over the bar while one is open (docs/design/SYNC-OFFSETS.md §3): a title, a
+    /// slider whose ends say <b>Earlier</b> and <b>Later</b> with a cut at its middle where it is in
+    /// sync, the offset in words, what to do about the usual symptom, and Reset. An empty host
+    /// otherwise, so the player's children stay the same in number.
+    /// </summary>
+    private Element TimingStrip(VideoPlayerTheme theme, MediaPlayer player, Timing timing, float opacity)
+    {
+        bool narrow = _narrow.Value;
+        var host = Box.New().Width(Dimension.Percent(100)).AlignItems(AlignItems.Center).AutomationId("video-timing");
+        host.Position.Type = PositionType.Absolute;
+        host.Position.Left = Dimension.Px(0);
+        host.Position.Bottom = Dimension.Px(BarHeight(theme, narrow) + 8f);
+        if (timing == Timing.None)
+        {
+            host.IsHitTestVisible = false;
+            return host;
+        }
+
+        bool subtitles = timing == Timing.Subtitles;
+        // Tracked: a step rebuilds the strip with its new words.
+        var delay = subtitles ? player.SubtitleDelay : player.AudioDelay;
+        double limit = (subtitles ? MediaPlayer.MaxSubtitleDelay : MediaPlayer.MaxAudioDelay).TotalSeconds;
+        string title = subtitles ? "Subtitle timing" : "Sound sync";
+
+        var slider = Slider.New(delay.TotalSeconds, -limit, limit)
+            .Width(narrow ? 150f : 240f)
+            .AccessibleName(title).AutomationId("video-timing-slider")
+            .OnValueChanged(seconds => SetDelay(timing, TimeSpan.FromSeconds(seconds)));
+        slider.Step = (subtitles ? SubtitleStep : SoundStep).TotalSeconds;
+        // The cut at the middle, where it is in sync: the knob's side of it is the direction.
+        slider.Segments = [0d];
+        slider.WithRef(_timingSlider);
+
+        var reset = Box.New()
+            .Height(32f).Padding(new Thickness(6f, 12f, 6f, 12f)).CornerRadius(6f)
+            .AlignItems(AlignItems.Center).JustifyContent(JustifyContent.Center)
+            .Cursor(CursorType.Pointer)
+            .AccessibleName("Reset to in sync").AutomationId("video-timing-reset")
+            .Children(Text.New("Reset").TextColor(theme.Foreground));
+        Wire(reset, theme, () => SetDelay(timing, TimeSpan.Zero));
+
+        var strip = Flex.Column(gap: 6)
+            .Padding(10f).CornerRadius(8f).Background(theme.Scrim)
+            .AlignItems(AlignItems.Center)
+            .Opacity(opacity)
+            .FontSize(theme.FontSize).TextColor(theme.Foreground)
+            .AccessibleRole(AccessibilityRole.Group).AccessibleName(title)
+            .AutomationId("video-timing-strip")
+            // The strip's clicks are its own; the picture behind it must not toggle play.
+            .OnClick(e => { e.Handled = true; e.StopPropagation = true; });
+        strip.Children(
+            Text.New(title).FontWeight(FontWeight.SemiBold).MaxLines(1),
+            Flex.Row(gap: 8).AlignItems(AlignItems.Center).Children(
+                Text.New("Earlier").TextColor(theme.MutedForeground).MaxLines(1).AutomationId("video-timing-earlier"),
+                slider,
+                Text.New("Later").TextColor(theme.MutedForeground).MaxLines(1).AutomationId("video-timing-later")),
+            Text.New(TimingWords(subtitles, delay)).MaxLines(1).AutomationId("video-timing-value"),
+            Text.New(subtitles
+                    ? "Words show before they are said? Move toward Later."
+                    : "Hear voices before lips move? Move toward Later.")
+                .TextColor(theme.MutedForeground).MaxLines(2).AutomationId("video-timing-hint"),
+            reset);
+        strip.WithRef(_timingStrip);
+        host.Children(strip);
+        return host;
     }
 
     /// <summary>
@@ -777,17 +975,45 @@ public sealed class VideoPlayer : Component
         if (player.SubtitleTracks.Count > 0)
         {
             items.Add(TextButton(theme, "CC", "Subtitles", "video-subtitles", () =>
-                new[] { TrackItem("Off", null, player.SelectedSubtitleTrack, player.SelectSubtitleTrack) }
-                    .Concat(player.SubtitleTracks.Select(t =>
-                        TrackItem(t.Title, t.Id, player.SelectedSubtitleTrack, player.SelectSubtitleTrack)))
-                    .ToArray()));
+            {
+                var menu = new List<ContextMenuItem> { TrackItem("Off", null, player.SelectedSubtitleTrack, player.SelectSubtitleTrack) };
+                menu.AddRange(player.SubtitleTracks.Select(t =>
+                    TrackItem(t.Title, t.Id, player.SelectedSubtitleTrack, player.SelectSubtitleTrack)));
+                if (CanTimeSubtitles(player))
+                {
+                    menu.Add(new ContextMenuItem { IsSeparator = true });
+                    menu.Add(new ContextMenuItem
+                    {
+                        Label = "Timing…",
+                        ShortcutHint = TimingAmount(player.SubtitleDelay),
+                        Action = () => OpenTiming(Timing.Subtitles, focus: true),
+                    });
+                }
+                return menu;
+            }).WithRef(_subtitlesButton));
         }
 
-        if (player.AudioTracks.Count > 1)
+        // Shown for the sound's sync as well, with one track: the offset is the room's, not the file's.
+        if (player.AudioTracks.Count > 1 || CanTimeSound(player))
         {
-            items.Add(TextButton(theme, "Audio", "Audio track", "video-audio", () =>
-                player.AudioTracks.Select(t =>
-                    TrackItem(t.Title, t.Id, player.SelectedAudioTrack, player.SelectAudioTrack)).ToArray()));
+            items.Add(TextButton(theme, "Audio", "Audio", "video-audio", () =>
+            {
+                var menu = new List<ContextMenuItem>();
+                if (player.AudioTracks.Count > 1)
+                    menu.AddRange(player.AudioTracks.Select(t =>
+                        TrackItem(t.Title, t.Id, player.SelectedAudioTrack, player.SelectAudioTrack)));
+                if (CanTimeSound(player))
+                {
+                    if (menu.Count > 0) menu.Add(new ContextMenuItem { IsSeparator = true });
+                    menu.Add(new ContextMenuItem
+                    {
+                        Label = "Sync…",
+                        ShortcutHint = TimingAmount(player.AudioDelay),
+                        Action = () => OpenTiming(Timing.Sound, focus: true),
+                    });
+                }
+                return menu;
+            }).WithRef(_audioButton));
         }
 
         bool full = _fullscreen.Value;
@@ -851,6 +1077,12 @@ public sealed class VideoPlayer : Component
         // playing or paused; with them away it goes on, and the app leaves the film (the user's choice).
         if (e.Key == KeyCode.Back)
         {
+            // The timing strip first (docs/design/SYNC-OFFSETS.md §3), then the controls.
+            if (_timing.Peek() != Timing.None)
+            {
+                CloseTiming();
+                return true;
+            }
             if (!ControlsVisible) return false;
             Dismiss();
             return true;
@@ -863,7 +1095,7 @@ public sealed class VideoPlayer : Component
             ScheduleHide();
             return true;
         }
-        if (!FocusInBar()) return false;
+        if (!FocusInBar() && !FocusIn(_timingStrip.Current)) return false;
         if (e.Key is KeyCode.Up or KeyCode.Down or KeyCode.Left or KeyCode.Right)
         {
             Reveal();   // the bar stays while it is walked; the window moves the focus
@@ -890,6 +1122,23 @@ public sealed class VideoPlayer : Component
         if (e.Target is SliderElement && e.Key is KeyCode.Left or KeyCode.Right or KeyCode.Up or KeyCode.Down
                 or KeyCode.Home or KeyCode.End)
             return;
+
+        bool bare = (e.Modifiers & (KeyModifiers.Shift | KeyModifiers.Ctrl | KeyModifiers.Alt | KeyModifiers.Super)) == 0;
+        if (_timing.Peek() != Timing.None)
+        {
+            // Escape closes the timing strip before anything else hears it (an app's Escape leaves
+            // the film), as Back does on a D-pad.
+            if (e.Key == KeyCode.Escape && bare)
+            {
+                CloseTiming();
+                e.Handled = true;
+                e.StopPropagation = true;
+                return;
+            }
+            // Its Reset button's arrows seek nothing: the strip is being worked.
+            if (FocusIn(_timingStrip.Current) && e.Key is KeyCode.Up or KeyCode.Down or KeyCode.Left or KeyCode.Right)
+                return;
+        }
 
         var player = Player;
         // Enter on the picture itself is its click: play or pause, the controls shown. A TV remote's
@@ -922,6 +1171,8 @@ public sealed class VideoPlayer : Component
             case "tenth" when e.Digit is { } digit && player.Duration is { } total:
                 player.Seek(total * (digit / 10.0));
                 break;
+            case "subtitlesEarlier" when CanTimeSubtitles(player): NudgeSubtitles(-1); break;
+            case "subtitlesLater" when CanTimeSubtitles(player): NudgeSubtitles(+1); break;
             default: return;
         }
         e.Handled = true;

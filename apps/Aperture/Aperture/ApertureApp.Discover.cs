@@ -265,7 +265,7 @@ public sealed partial class ApertureApp
         if (cursorIndex >= 0)
         {
             TrackCursor(card, cursorIndex);
-            if (IsCursor(cursorIndex)) card.Outline = CursorRing;
+            if (RingsCard(cursorIndex)) card.Outline = CursorRing;
         }
         // A card no list walks is a button of its own: Enter and Space open it.
         else card.Pressable();
@@ -394,7 +394,7 @@ public sealed partial class ApertureApp
         if (cursorIndex >= 0)
         {
             TrackCursor(card, cursorIndex);
-            if (IsCursor(cursorIndex)) card.Outline = CursorRing;
+            if (RingsCard(cursorIndex)) card.Outline = CursorRing;
         }
         // A card no list walks is a button of its own: Enter and Space open it.
         else card.Pressable();
@@ -661,7 +661,7 @@ public sealed partial class ApertureApp
         if (cursorIndex >= 0)
         {
             TrackCursor(card, cursorIndex);
-            if (IsCursor(cursorIndex)) card.Outline = CursorRing;
+            if (RingsCard(cursorIndex)) card.Outline = CursorRing;
         }
         // A card no list walks is a button of its own: Enter and Space open it.
         else card.Pressable();

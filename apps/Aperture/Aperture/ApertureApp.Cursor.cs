@@ -219,25 +219,38 @@ public sealed partial class ApertureApp
     /// </summary>
     private bool MoveCursorAcrossShelves(int by)
     {
-        int from = -1;
-        for (int i = 0; i < _cursorShelves.Count; i++)
-        {
-            var s = _cursorShelves[i];
-            if (_cursorIndex >= s.Start && _cursorIndex < s.Start + s.Count) { from = i; break; }
-        }
+        int from = ShelfOfCursor();
         // Nowhere yet: as from nowhere along a row, down starts at the top and up at the bottom.
         if (from < 0) return MoveCursorTo(ShownCard(_cursorShelves[by > 0 ? 0 : _cursorShelves.Count - 1], 0));
 
         int to = Math.Clamp(from + by, 0, _cursorShelves.Count - 1);
         if (to == from) return true;   // the top or the bottom shelf: the key is still ours
+        return MoveCursorTo(CardUnderCursor(from, to));
+    }
 
-        // The cursor's column on its own page, which the shelf shows or is about to (TurnShelfTo).
+    /// <summary>The shelf the cursor is on, or -1.</summary>
+    private int ShelfOfCursor()
+    {
+        for (int i = 0; i < _cursorShelves.Count; i++)
+        {
+            var s = _cursorShelves[i];
+            if (_cursorIndex >= s.Start && _cursorIndex < s.Start + s.Count) return i;
+        }
+        return -1;
+    }
+
+    /// <summary>The card on the shown page of the shelf <paramref name="to"/> under the cursor's on the
+    /// shelf <paramref name="from"/>: its column on its own page, which the shelf shows or is about to
+    /// (TurnShelfTo), by where it is across the screen. The cursor's own card when the two are one shelf
+    /// and it is on the shown page.</summary>
+    private int CardUnderCursor(int from, int to)
+    {
         var here = _cursorShelves[from];
         ShelfPage(here.RowId, here.Count, here.CardWidth, out int perPage);
         int column = (_cursorIndex - here.Start) % perPage;
         float centre = column * (here.CardWidth + Halide.PosterGap) + here.CardWidth / 2f;
         var there = _cursorShelves[to];
-        return MoveCursorTo(ShownCard(there, (int)(centre / (there.CardWidth + Halide.PosterGap))));
+        return ShownCard(there, (int)(centre / (there.CardWidth + Halide.PosterGap)));
     }
 
     /// <summary>The place in the walk of the card in <paramref name="column"/> of the page
@@ -256,16 +269,29 @@ public sealed partial class ApertureApp
 
     /// <summary>
     /// What a card at <paramref name="index"/> is to the keyboard: <see cref="CardMark.Cursor"/>
-    /// (ringed, and the list's one Tab stop), <see cref="CardMark.Stop"/> (the first card, the Tab
+    /// (ringed, and the list's one Tab stop), <see cref="CardMark.Held"/> (the cursor's, unringed while
+    /// the keyboard is elsewhere on a D-pad), <see cref="CardMark.Stop"/> (the first card, the Tab
     /// stop while nothing has moved the cursor) or <see cref="CardMark.None"/>. Part of what a kept
     /// card was made with, as the ring is.
     /// </summary>
     internal CardMark MarkOf(int index) =>
-        IsCursor(index) ? CardMark.Cursor
+        IsCursor(index) ? (CursorWearsTheRing() ? CardMark.Cursor : CardMark.Held)
         : index == 0 && _cursorIndex < 0 && _cursorItems.Count > 0 ? CardMark.Stop
         : CardMark.None;
 
-    internal enum CardMark : byte { None, Stop, Cursor }
+    internal enum CardMark : byte { None, Stop, Cursor, Held }
+
+    /// <summary>Whether the card at <paramref name="index"/> wears the cursor's ring.</summary>
+    internal bool RingsCard(int index) => IsCursor(index) && CursorWearsTheRing();
+
+    /// <summary>
+    /// Whether the cursor's card wears its ring: always, except on a D-pad, where the ring is the focus's
+    /// and shows only while the card has the keyboard, is about to (a key moved the cursor), or nothing
+    /// has it. With the keyboard on a shelf's page arrows the card kept its ring too, two marks on the
+    /// screen (the user, on a Shield). The card takes the ring back with the keyboard
+    /// (<see cref="OnWalkCardFocused"/>) and lets it go with it (<see cref="OnWalkCardBlurred"/>).
+    /// </summary>
+    private bool CursorWearsTheRing() => _pendingCursorFocus || CursorHasTheKeyboard();
 
     /// <summary>
     /// Makes a card one of its list's: the cursor's card holds the ref the keyboard is handed
@@ -284,7 +310,7 @@ public sealed partial class ApertureApp
         // past whole shelves to the one card, or to the arrows, which there is no Tab to skip.
         bool dpad = _window.ArrowKeysMoveFocus;
         card.TabIndex = mark == CardMark.None && !dpad ? -1 : 0;
-        if (mark == CardMark.Cursor)
+        if (mark is CardMark.Cursor or CardMark.Held)
         {
             card.WithRef(_cursorCard);
             _cursorCardIndex = index;
@@ -293,8 +319,21 @@ public sealed partial class ApertureApp
         {
             card.On(_firstCardFocused ??= OnFirstCardFocused);
         }
-        if (dpad) card.On<FocusEvent>(e => OnWalkCardFocused(e, index));
+        if (dpad)
+        {
+            card.On<FocusEvent>(e => OnWalkCardFocused(e, index));
+            card.On(_walkCardBlurred ??= OnWalkCardBlurred);
+        }
         return card;
+    }
+
+    private Action<BlurEvent>? _walkCardBlurred;
+
+    /// <summary>On a D-pad the ring is the focus's (<see cref="CursorWearsTheRing"/>): a card that lets
+    /// the keyboard go lets the ring go with it, and the cursor stays on it.</summary>
+    private static void OnWalkCardBlurred(BlurEvent e)
+    {
+        if (e.CurrentTarget is BoxElement card) card.Outline = default;
     }
 
     /// <summary>On a D-pad: a card of the walk took the keyboard (the window's arrows, its own choice),
@@ -303,12 +342,14 @@ public sealed partial class ApertureApp
     private void OnWalkCardFocused(FocusEvent e, int index)
     {
         if (e.CurrentTarget is not BoxElement card || index >= _cursorItems.Count) return;
+        // The cursor's own card too, back from a shelf's heading or the rail: it was made, or left, without
+        // the ring (CursorWearsTheRing).
+        card.Outline = CursorRing;
         if (_cursorIndex == index && ReferenceEquals(_cursorCard.Current, card)) return;
         if (_cursorCard.Current is { } old && !ReferenceEquals(old, card)) old.Outline = default;
         _cursorIndex = index;
         _cursorToEnd = false;
         _cursorFromArrival = false;
-        card.Outline = CursorRing;
         _cursorCard.Current = card;
         _cursorCardIndex = index;
     }
@@ -473,6 +514,16 @@ public sealed partial class ApertureApp
         // On a D-pad (Window.ArrowKeysMoveFocus) the cursor lets go at its row's ends and at the top and
         // bottom, and the window moves the focus on: Left to the rail, Up to the bar. A row does not
         // run on into the next one there. docs/design/DPAD-FOCUS.md §5.
+        if (_window.ArrowKeysMoveFocus && _cursorShelves.Count > 0 && ShelfOfCursor() is var shelf and >= 0)
+        {
+            // A shelf's heading sits between it and the shelf above (OnShelfHeadingKey): Up goes to the
+            // shelf's own, Down to the next one's. Right at a shelf's end is an edge: the window's rule took
+            // it to the heading's page arrows, the only way to the headings below the first shelf.
+            var here = _cursorShelves[shelf];
+            if (e.Key == KeyCode.Right && _cursorIndex == here.Start + here.Count - 1) return true;
+            if (e.Key == KeyCode.Up && FocusShelfHeading(shelf)) return true;
+            if (e.Key == KeyCode.Down && shelf + 1 < _cursorShelves.Count && FocusShelfHeading(shelf + 1)) return true;
+        }
         if (_window.ArrowKeysMoveFocus && AtCursorEdge(e.Key)) return false;
 
         switch (e.Key)
@@ -520,12 +571,7 @@ public sealed partial class ApertureApp
         if (_cursorIndex < 0 || key is not (KeyCode.Left or KeyCode.Right or KeyCode.Up or KeyCode.Down)) return false;
         if (_cursorShelves.Count > 0)
         {
-            int shelf = -1;
-            for (int i = 0; i < _cursorShelves.Count; i++)
-            {
-                var s = _cursorShelves[i];
-                if (_cursorIndex >= s.Start && _cursorIndex < s.Start + s.Count) { shelf = i; break; }
-            }
+            int shelf = ShelfOfCursor();
             if (shelf < 0) return false;
             var here = _cursorShelves[shelf];
             return key switch
