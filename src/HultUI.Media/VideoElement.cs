@@ -75,15 +75,25 @@ public class VideoElement : ImageElement
     {
         if (_listening || _player is null || !IsHosted) return;
         _player.FrameArrived += OnFrameArrived;
+        _player.PlayingChanged += OnPlayingChanged;
         _listening = true;
+        TellAwake();
     }
 
     private void StopListening()
     {
         if (!_listening) return;
         _player!.FrameArrived -= OnFrameArrived;
+        _player.PlayingChanged -= OnPlayingChanged;
         _listening = false;
         TellFrameRate(null);
+        TellAwake();
+    }
+
+    private void OnPlayingChanged()
+    {
+        if (!IsHosted) { StopListening(); return; }
+        TellAwake();
     }
 
     private void OnFrameArrived()
@@ -98,6 +108,26 @@ public class VideoElement : ImageElement
         }
         MarkPaintDirty();
         TellFrameRate(CoversItsWindow() ? _player?.VideoFrameRate : null);
+        TellAwake();
+    }
+
+    /// <summary>The window asked to keep the display awake for this video, or null.</summary>
+    private Window? _awakeWindow;
+
+    /// <summary>
+    /// Keeps the display awake while this video plays over most of its window, and lets it sleep
+    /// when it pauses, ends, shrinks to a corner or goes (docs/design/TV-VIDEO.md §7). A preview
+    /// looping in a corner would otherwise keep a TV on all night, as SDL's default kept it on for as
+    /// long as any HultUI app was open.
+    /// </summary>
+    private void TellAwake()
+    {
+        bool awake = _listening && _player is { IsPlaying: true } && CoversItsWindow();
+        var window = awake ? OverlayHost as Window : null;
+        if (ReferenceEquals(window, _awakeWindow)) return;
+        _awakeWindow?.SetKeepsDisplayAwake(this, false);
+        _awakeWindow = window;
+        window?.SetKeepsDisplayAwake(this, true);
     }
 
     /// <summary>The window told of this video's frame rate, and the rate told.</summary>

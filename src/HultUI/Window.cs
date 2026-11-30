@@ -1278,6 +1278,27 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         if (_contentRate == framesPerSecond) return;
         _contentRate = framesPerSecond;
         ContentFrameRateChanged?.Invoke(framesPerSecond);
+        (PlatformWindow as IFilmWindow)?.FilmFrameRateChanged(framesPerSecond);
+    }
+
+    private readonly HashSet<object> _awakeOwners = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>Whether a video asked this window to keep the display awake, for the tests.</summary>
+    internal bool KeepsDisplayAwake => _awakeOwners.Count > 0;
+
+    /// <summary>
+    /// A film plays over most of this window (<paramref name="awake"/> true), or <paramref name="owner"/>
+    /// no longer plays one. While any does, the platform keeps the display awake; once none does, the
+    /// system's idle rules apply again, so a TV sleeps over a paused film and an editor lets the monitor
+    /// sleep. docs/design/TV-VIDEO.md §7.
+    /// </summary>
+    internal void SetKeepsDisplayAwake(object owner, bool awake)
+    {
+        bool before = _awakeOwners.Count > 0;
+        if (awake) _awakeOwners.Add(owner);
+        else _awakeOwners.Remove(owner);
+        bool after = _awakeOwners.Count > 0;
+        if (after != before) (PlatformWindow as IFilmWindow)?.KeepDisplayAwake(after);
     }
 
     /// <summary>A bare arrow nothing used, with <see cref="ArrowKeysMoveFocus"/> on: the focus to the

@@ -378,6 +378,60 @@ public class VideoPlayerTests
         player.Dispose();
     }
 
+    /// <summary>A film playing over the window keeps the display awake, and pausing it, or its going,
+    /// lets the display sleep (docs/design/TV-VIDEO.md §7). The platform hears each change once.</summary>
+    [Fact]
+    public void AFilmPlayingOverTheWindow_KeepsTheDisplayAwake_UntilItPausesOrGoes()
+    {
+        var backend = new FakeMediaBackend { FrameRate = 24000.0 / 1001 };
+        using var session = HeadlessSession.Create(640, 400);
+        var player = new MediaPlayer(backend);
+        var host = Box.New().Width(640f).Height(400f);
+        host.Children(Video.New(player).Width(Dimension.Percent(100)).Height(Dimension.Percent(100)));
+        session.Application.SetRoot(host);
+        player.Open(Clip, autoPlay: false);
+        session.PumpFrames(3);
+        Assert.False(session.Window.Window.KeepsDisplayAwake);   // loaded, not playing
+
+        player.Play();
+        session.PumpFrames(3);
+        Assert.True(session.Window.Window.KeepsDisplayAwake);
+        Assert.True(session.Window.DisplayKeptAwake);
+        Assert.Equal(24000.0 / 1001, session.Window.FilmFrameRate);
+
+        player.Pause();
+        session.PumpFrames(2);
+        Assert.False(session.Window.Window.KeepsDisplayAwake);
+        Assert.False(session.Window.DisplayKeptAwake);
+
+        player.Play();
+        session.PumpFrames(2);
+        Assert.True(session.Window.DisplayKeptAwake);
+
+        host.Children(Box.New());   // the player goes while playing
+        session.PumpFrames(2);
+        Assert.False(session.Window.Window.KeepsDisplayAwake);
+        Assert.False(session.Window.DisplayKeptAwake);
+        Assert.Null(session.Window.FilmFrameRate);
+        player.Dispose();
+    }
+
+    /// <summary>A preview playing in a corner keeps nothing awake: looping, it would hold a TV on all
+    /// night.</summary>
+    [Fact]
+    public void ASmallVideoPlaying_LetsTheDisplaySleep()
+    {
+        using var session = HeadlessSession.Create(640, 400);
+        var player = new MediaPlayer(new FakeMediaBackend());
+        session.Application.SetRoot(Box.New().Children(Video.New(player).Width(160f).Height(90f)));
+        player.Open(Clip, autoPlay: true);
+        session.PumpFrames(3);
+        Assert.True(player.IsPlaying);
+        Assert.False(session.Window.Window.KeepsDisplayAwake);
+        Assert.False(session.Window.DisplayKeptAwake);
+        player.Dispose();
+    }
+
     [Fact]
     public void ASmallVideo_HandsNoFrameRate()
     {

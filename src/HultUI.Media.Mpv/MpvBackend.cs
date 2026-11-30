@@ -139,6 +139,15 @@ public sealed unsafe class MpvBackend : IMediaBackend, IGpuFrameRenderer, IPictu
         // the render call to make up the difference (see Render, which also turns
         // that sleep off). The loop then wakes and draws it.
         mpv_set_option_string(_mpv, "video-timing-offset", "0");
+        // Android: a frame's worth of headroom after all. While a film plays there, the window's swaps
+        // wait for the display (docs/design/TV-VIDEO.md §6), and the buffer queue keeps a frame or two
+        // queued ahead of the screen: on a Shield at 23.976 Hz each frame reached it 110–120 ms after
+        // it was queued. Handed over early, the frame goes into that queue a frame sooner, so it shows
+        // about a frame closer to its time. mpv hands the next frame over only once the one before is
+        // due, so the headroom is at most one frame whatever this says: 41.7 ms for 23.976 fps. The
+        // render call still does not sleep (BLOCK_FOR_TARGET_TIME 0, Render).
+        if (OperatingSystem.IsAndroid())
+            mpv_set_option_string(_mpv, "video-timing-offset", "0.05");
         // HULTUI_MPV_LOG=warn|info|v|debug forwards mpv's own log to stderr: the
         // fastest way to learn why a source would not open.
         if (Environment.GetEnvironmentVariable("HULTUI_MPV_LOG") is { Length: > 0 } logLevel)
@@ -694,7 +703,8 @@ public sealed unsafe class MpvBackend : IMediaBackend, IGpuFrameRenderer, IPictu
         // until the frame's display time — on the UI thread, inside the frame, so the
         // whole window ran at the video's rate (a resize at 24 fps). With blocking off
         // and video-timing-offset at 0 (set at start-up), mpv only signals when a frame
-        // is due, and the loop draws it on the frame it wakes for.
+        // is due, and the loop draws it on the frame it wakes for. On Android it signals
+        // up to a frame early, for the buffer queue ahead of the screen (start-up).
         int block = 0;
         int depth = DepthOf(target.InternalFormat);
         var parameters = stackalloc mpv_render_param[5];

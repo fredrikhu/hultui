@@ -11,7 +11,8 @@ using static SDL.SDL3;
 
 namespace HultUI.Platform.SDL3;
 
-public sealed unsafe class SDL3Window : IPlatformWindow, IWindowChrome, INativeDragSource, IWin32WindowHandle, ISafeAreaSource
+public sealed unsafe class SDL3Window : IPlatformWindow, IWindowChrome, INativeDragSource, IWin32WindowHandle, ISafeAreaSource,
+    IFilmWindow
 {
     private static bool _sdlInitialized;
     private WindowsDropTarget? _dropTarget;
@@ -227,7 +228,30 @@ public sealed unsafe class SDL3Window : IPlatformWindow, IWindowChrome, INativeD
     public float DisplayScale { get; private set; } = 1f;
 
     /// <inheritdoc />
-    public float RefreshRate { get; private set; }
+    /// <remarks>While a film has the display in a mode of its own (<see cref="FilmDisplayRate"/>), that
+    /// mode's rate.</remarks>
+    public float RefreshRate
+    {
+        get => s_filmDisplayRate is > 0f and var film ? film : _refreshRate;
+        private set => _refreshRate = value;
+    }
+
+    private float _refreshRate;
+    private static volatile float s_filmDisplayRate;
+
+    /// <summary>
+    /// The rate of the display mode a film switched an Android TV to, or null once the film has gone
+    /// (HultUI.Platform.Android's activity, docs/design/TV-VIDEO.md §5 and §6). The frame loop paces at
+    /// it meanwhile: at the display's peak, 59.94 Hz on a Shield, under a display at 23.976 Hz whose
+    /// swaps wait for it, the player's bar fading in queued frames faster than the display took them,
+    /// and two stayed queued from then on: each frame reached the screen 110–120 ms after it was
+    /// queued, where one queued frame takes 70–90. Set from Android's UI thread, read on HultUI's.
+    /// </summary>
+    internal static float? FilmDisplayRate
+    {
+        get => s_filmDisplayRate is > 0f and var rate ? rate : null;
+        set => s_filmDisplayRate = value ?? 0f;
+    }
 
     /// <summary>
     /// The display's rate as the platform knows it, over SDL's: on Android the peak of the
@@ -1862,8 +1886,63 @@ public sealed unsafe class SDL3Window : IPlatformWindow, IWindowChrome, INativeD
             PresentSoftware(_rasterSurface);
             return;
         }
+        if (_filmSwaps != _filmSwapsSet) SetFilmSwaps();
         SDL_GL_SwapWindow(_window);
         _hdrOutput?.AfterSwap();
+    }
+
+    // ──── A film over the window (docs/design/TV-VIDEO.md §6 and §7) ────
+
+    /// <summary>Whether the swaps wait for the display while a film plays (Android), and whether they
+    /// were last set to.</summary>
+    private bool _filmSwaps, _filmSwapsSet;
+
+    /// <summary><c>HULTUI_VIDEO_VSYNC=0</c>: the swaps never wait, as before, to compare on a device.</summary>
+    private static readonly bool FilmSwapsAllowed = Environment.GetEnvironmentVariable("HULTUI_VIDEO_VSYNC") != "0";
+
+    /// <summary>
+    /// On Android, while a film plays over the window, each swap waits for the display as Android's own
+    /// default does (swap interval 1), and goes back to not waiting after.
+    ///
+    /// <para>Not waiting (interval 0, <see cref="CreateGLRenderer"/>) puts Android's buffer queue in its
+    /// async mode, where a buffer queued before the compositor took the one before it replaces it. On a
+    /// Shield at 23.976 Hz for a 23.976 fps film, two frames now and then landed between two refreshes:
+    /// the older was thrown away and the newer shown for two refreshes. 511 frames of 729 reached the
+    /// screen in 30 s, 42 % of the gaps 83 ms, and the stutter came and went as the film's audio clock
+    /// drifted against the display's. Waiting, the queue keeps every frame in order, one a refresh;
+    /// a frame that is late holds the one before it for a refresh once, and the queue then has the slack
+    /// the late one made.</para>
+    /// </summary>
+    void IFilmWindow.FilmFrameRateChanged(double? framesPerSecond) =>
+        _filmSwaps = framesPerSecond is not null && OperatingSystem.IsAndroid() && FilmSwapsAllowed;
+
+    /// <summary>Before a swap, with the context current: the interval the film wants.</summary>
+    private void SetFilmSwaps()
+    {
+        _filmSwapsSet = _filmSwaps;
+        bool set = SDL_GL_SetSwapInterval(_filmSwaps ? 1 : 0);
+        Console.Error.WriteLine(_filmSwaps
+            ? $"[HultUI] a film plays: each swap waits for the display{(set ? "" : $" (refused: {GetError()})")}"
+            : "[HultUI] the film went: swaps no longer wait for the display");
+    }
+
+    /// <summary>How many windows keep the display awake; SDL's switch is one for the process.</summary>
+    private static int s_windowsKeepingAwake;
+    private bool _keepsAwake;
+
+    /// <summary>
+    /// SDL's screen saver switch, which on Android is the activity's <c>FLAG_KEEP_SCREEN_ON</c> and on
+    /// Windows the thread's execution state. HultUI lets the display sleep by default
+    /// (<c>SDL_HINT_VIDEO_ALLOW_SCREENSAVER</c>, <see cref="EnsureSDLInitialized"/>) and keeps it awake only while a
+    /// window says a film plays over it.
+    /// </summary>
+    void IFilmWindow.KeepDisplayAwake(bool awake)
+    {
+        if (awake == _keepsAwake) return;
+        _keepsAwake = awake;
+        s_windowsKeepingAwake += awake ? 1 : -1;
+        if (awake && s_windowsKeepingAwake == 1) SDL_DisableScreenSaver();
+        else if (!awake && s_windowsKeepingAwake == 0) SDL_EnableScreenSaver();
     }
 
     private bool _softwarePresentFailed;
@@ -2855,6 +2934,12 @@ public sealed unsafe class SDL3Window : IPlatformWindow, IWindowChrome, INativeD
         SDL_SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS, "0");
         SDL_SetHint(SDL_HINT_PEN_TOUCH_EVENTS, "0");
 
+        // The display sleeps as the system decides, unless a film plays. SDL's default turns the screen
+        // saver off at SDL_Init for good: a Shield never went to sleep while Aperture was open, paused
+        // or on its Home page, and on a desktop every HultUI app held the monitor awake. A window
+        // asks for the display while a film plays over it (IFilmWindow.KeepDisplayAwake).
+        SDL_SetHint(SDL_HINT_VIDEO_ALLOW_SCREENSAVER, "1");
+
         // Windows only: no 1 ms timer resolution for the life of the process, which SDL asks for
         // by default; the frame loop's waits ask for it while frames are paced (SdlTimerResolution).
         SdlTimerResolution.AtRest();
@@ -2972,6 +3057,8 @@ public sealed unsafe class SDL3Window : IPlatformWindow, IWindowChrome, INativeD
         _disposed = true;
 
         _registry.Remove(WindowId);
+        // A window closed with its film playing gives the display back.
+        ((IFilmWindow)this).KeepDisplayAwake(false);
 
         // Restore SDL's window procedure before the window is destroyed. The size/move watch was
         // hooked after the custom frame, so it goes before it.

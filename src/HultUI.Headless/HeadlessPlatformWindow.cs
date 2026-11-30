@@ -14,8 +14,17 @@ namespace HultUI.Headless;
 /// Deliberately does not implement <see cref="IWindowChrome"/> — the framework
 /// Window skips all native-frame wiring for chromeless platforms.
 /// </summary>
-internal sealed class HeadlessPlatformWindow : IPlatformWindow, ISafeAreaSource
+internal sealed class HeadlessPlatformWindow : IPlatformWindow, ISafeAreaSource, IFilmWindow
 {
+    /// <summary>What the window last told the platform of the film over it: its rate (null: none), and
+    /// whether to keep the display awake. Recorded, as a real window would act on them.</summary>
+    internal double? FilmFrameRate { get; private set; }
+    internal bool DisplayKeptAwake { get; private set; }
+
+    void IFilmWindow.FilmFrameRateChanged(double? framesPerSecond) => FilmFrameRate = framesPerSecond;
+
+    void IFilmWindow.KeepDisplayAwake(bool awake) => DisplayKeptAwake = awake;
+
     /// <summary>The simulated system bars' insets (HeadlessWindow.SetSafeArea); zero, as on the desktop.</summary>
     public Thickness SafeArea { get; private set; }
 
