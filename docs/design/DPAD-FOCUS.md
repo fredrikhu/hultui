@@ -145,6 +145,23 @@ media keys), not this one.
   window's rule saw only that card among a shelf's: from anything that was not a card it skipped
   whole shelves to it, which the user saw as Up "registering twice". On a D-pad every card is a stop,
   and a card taking the keyboard puts the cursor on it (`OnWalkCardFocused`).
+- **A shelf's heading sits between shelves** (`ApertureApp.ShelfHeadings.cs`). By the rule alone,
+  only the top shelf's heading (its page arrows, "See all", its menu) was reached by Up, the others by
+  Right from a shelf's last card. Left from one went down to the next shelf's heading, and Down from
+  one went to the card nearest its buttons, not the card left (the user, on the Shield). Now, on the
+  way down a page of shelves, the stops run heading, shelf, heading, shelf:
+  - Up from a shelf goes to its heading's first button, and Down goes to the next shelf's.
+  - From a heading, Down goes onto its shelf (the cursor's card when it is on the shown page, else
+    the card under it) and Up onto the shelf above.
+  - Left and Right walk the heading's buttons and stop at its ends.
+  - Right at a shelf's last card goes nowhere.
+  - A heading with no buttons is no stop.
+  - A row the cursor does not walk (a cast) is left to the rule.
+- **The ring is the focus's.** The cursor's card kept its ring while a heading or the rail had the
+  keyboard: two marks on the screen. On a D-pad the card wears it only while it has the keyboard,
+  is about to (a key moved the cursor), or nothing has it (`CursorWearsTheRing`; `CardMark.Held` is
+  the cursor's card without it). A card that lets the keyboard go lets the ring go, and takes it back
+  with the keyboard. The cursor stays on it either way, so Right from the rail still returns to it.
 - **The cursor follows its title when its list reorders.** A film watched goes to the front of
   Continue watching; the cursor, kept at its place, came back from the player on the title that
   moved into it, which OK would have opened. A page left keeps what the cursor was on, and the list
@@ -186,4 +203,5 @@ does not move; a dialog keeps the D-pad inside; Down into a scroll view's hidden
 nothing focused → first stop; a replaced focused element hands the focus to its neighbour; the
 slider's Up and Down leave it. Aperture: the rail reached by Left from Home's first card and from
 a grid's first column; Up from the top shelf; an item page of a series opens on its first season,
-not Watched. Then the Shield by hand.
+not Watched; a shelf's heading between the shelves, its card unringed while it has the keyboard
+(`OnADPad_AShelfsHeading_SitsBetweenTheShelves`). Then the Shield by hand.

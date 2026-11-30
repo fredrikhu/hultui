@@ -3,6 +3,7 @@ using Aperture.Theme;
 using HultUI.Core.Accessibility;
 using HultUI.Core.Builders;
 using HultUI.Core.Elements;
+using HultUI.Core.Events;
 using HultUI.Core.Layout;
 using HultUI.Core.Primitives;
 using HultUI.Core.Reactivity;
@@ -284,7 +285,7 @@ public sealed partial class ApertureApp
             return;
         }
         TrackCursor(card, cursorIndex);
-        if (IsCursor(cursorIndex))
+        if (RingsCard(cursorIndex))
             card.Outline = CursorRing;
     }
 
@@ -982,6 +983,8 @@ public sealed partial class ApertureApp
             heading.AddChild(PageButton(Icons.Next, "Next", automationId, page + 1, page < pages - 1));
         }
         if (headingExtra is not null) heading.AddChild(headingExtra);
+        // On a D-pad the heading sits between its shelf and the one above (ApertureApp.ShelfHeadings.cs).
+        if (_window.ArrowKeysMoveFocus) heading.On<KeyDownEvent>(e => OnShelfHeadingKey(e, automationId));
         column.AddChild(heading);
 
         var row = Flex.Row(gap: Halide.PosterGap).AlignItems(AlignItems.FlexStart);
