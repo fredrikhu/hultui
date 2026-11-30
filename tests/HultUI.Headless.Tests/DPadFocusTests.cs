@@ -131,6 +131,48 @@ public class DPadFocusTests
         Assert.Equal(0, scroll.ScrollOffsetY);
     }
 
+    /// <summary>
+    /// A press leaves a scrolled page only when nothing in it lies that way, as the web's spatial
+    /// navigation searches its containers. On a Shield, Up from a setting near the foot of the settings
+    /// page went to the side rail's lower door, just above it at the window's edge, past the page's own
+    /// button further up: by the weighted distance alone the door is nearer.
+    /// </summary>
+    [Fact]
+    public void APressStaysInItsScrolledPage_WhileAnythingInItLiesThatWay()
+    {
+        var search = Key("Search");
+        var settings = Key("Settings");
+        var rail = Flex.Column(gap: 16).JustifyContent(JustifyContent.FlexEnd).Height(Dimension.Px(380));
+        rail.AddChild(search);
+        rail.AddChild(settings);
+        var refresh = Key("Refresh");
+        var quality = Key("Quality");
+        var foot = Flex.Row().JustifyContent(JustifyContent.FlexEnd);
+        foot.AddChild(quality);
+        var page = Flex.Column(gap: 0).Padding(new Thickness(10));
+        page.AddChild(refresh);
+        page.AddChild(Box.New().Height(Dimension.Px(300)));
+        page.AddChild(foot);
+        var scroll = ScrollView.Vertical().Height(Dimension.Px(380)).FlexGrow(1);
+        scroll.AddChild(page);
+        var root = Flex.Row(gap: 16).Padding(new Thickness(10));
+        root.AddChild(rail);
+        root.AddChild(scroll);
+        using var session = DPad(root, 500, 400);
+        session.Window.Window.SetFocus(quality);
+        session.PumpFrame();
+        // The trap is set: the rail's door is above the setting, and nearer than the page's button.
+        Assert.True(search.WindowBorderBox.Bottom < quality.WindowBorderBox.Y);
+        Assert.True(quality.WindowBorderBox.Y - search.WindowBorderBox.Bottom < quality.WindowBorderBox.Y - refresh.WindowBorderBox.Bottom);
+
+        session.Window.PressKey(KeyCode.Up);
+        Assert.Same(refresh, Focused(session));
+        session.Window.PressKey(KeyCode.Up);      // nothing above, in the page or out of it
+        Assert.Same(refresh, Focused(session));
+        session.Window.PressKey(KeyCode.Left);    // nothing in the page that way: out to the rail
+        Assert.Same(search, Focused(session));
+    }
+
     /// <summary>What is marked hidden from readers (a page under a player's sheet) is no part of what a
     /// D-pad reaches: on a Shield, Right along the player's bar went to a cast card under the player.</summary>
     [Fact]

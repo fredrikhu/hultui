@@ -74,8 +74,32 @@ internal static class FocusTraversal
     /// (<see cref="Element.WindowBorderBox"/>, scroll applied). Null when nothing lies that way.
     /// Candidates are Tab's (focusable, <see cref="Element.TabIndex"/> 0 or more), with a box, and
     /// neither inside <paramref name="current"/> nor around it. docs/design/DPAD-FOCUS.md §2.
+    ///
+    /// <para>The nearest scroll view around <paramref name="current"/> is searched first, then each one
+    /// out from it, then the whole <paramref name="root"/>, as the web's spatial navigation searches
+    /// its containers. A press leaves a scrolled page only when nothing in it lies that way. By the
+    /// distance alone, Up from a setting near the foot of a TV's settings page went to the side rail's
+    /// lower doors, just above it at the window's edge, past the page's own buttons further up.</para>
     /// </summary>
     public static Element? FindInDirection(Element root, Element current, FocusDirection direction)
+    {
+        for (var container = ScrollViewAround(current, root); ; container = ScrollViewAround(container, root))
+        {
+            if (FindInDirectionWithin(container ?? root, current, direction) is { } found) return found;
+            if (container is null) return null;
+        }
+    }
+
+    /// <summary>The nearest scroll view around <paramref name="element"/> inside <paramref name="root"/>,
+    /// or null when there is none short of it.</summary>
+    private static ScrollViewElement? ScrollViewAround(Element element, Element root)
+    {
+        for (var e = element.Parent; e is not null && !ReferenceEquals(e, root); e = e.Parent)
+            if (e is ScrollViewElement view) return view;
+        return null;
+    }
+
+    private static Element? FindInDirectionWithin(Element root, Element current, FocusDirection direction)
     {
         var scratch = RentList();
         try

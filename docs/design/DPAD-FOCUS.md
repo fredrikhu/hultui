@@ -45,6 +45,13 @@ Down, Left or Right with no modifiers that came back with neither `Handled` nor
   (in its "beam") beats one that does not; then the smallest `13·major² + minor²`, where major is
   the gap along the direction and minor the offset of the centres across it. Ties keep document
   order.
+- **The nearest scrolled page first.** The candidates are looked for in the nearest scroll view around
+  the focused element, then in each one out from it, then in the whole scope, as the web's spatial
+  navigation searches its containers: a press leaves a scrolled page only when nothing in it lies
+  that way (built 2026-11-30). By the weighted distance alone, Up from the quality setting near the
+  foot of Aperture's settings page on the Shield went to the rail's lower doors, just above it at the
+  window's edge, past the page's own buttons further up. Left from a page's first column still finds
+  nothing in the page and goes out to the rail.
 - **No candidate:** nothing happens. No wrap: a TV's edge is an edge.
 - **Nothing focused:** an arrow focuses the scope's first stop, as the first Tab does.
 - **After the move,** each scroll view around the new element scrolls it into view by the least

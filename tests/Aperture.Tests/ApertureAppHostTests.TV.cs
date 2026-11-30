@@ -411,4 +411,26 @@ public partial class ApertureAppHostTests
             Assert.Equal("detail-play", FocusedId(session));
         }, dpad: true);
     }
+
+    /// <summary>
+    /// Up from the quality setting near the foot of the settings page goes up the page, not to the
+    /// rail's lower doors just above it at the window's edge (a Shield's 960×540, 2026-11-30): a press
+    /// leaves the scrolled page only when nothing in it lies that way (DPAD-FOCUS.md §2).
+    /// </summary>
+    [Fact]
+    public void OnTheSettingsPage_UpFromTheQuality_StaysInThePage()
+    {
+        Host(Library(), (session, app) =>
+        {
+            app.Navigate(new Route(ApertureView.Settings));
+            session.PumpFrames(3);
+            session.Window.FindByAutomationId("settings-quality")!.Focus();
+            session.PumpFrames(2);
+            session.Window.PressKey(KeyCode.Up);
+            session.PumpFrames(2);
+            Assert.False(FocusedId(session)?.StartsWith("rail-", StringComparison.Ordinal) ?? false,
+                $"Up from the quality went to {FocusedId(session)}");
+            Assert.NotEqual("settings-quality", FocusedId(session));
+        }, width: 960, height: 540, dpad: true);
+    }
 }
