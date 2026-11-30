@@ -232,17 +232,19 @@ internal static unsafe class WindowsPlacement
     /// rectangle, without activating it or changing its z-order.
     /// </summary>
     /// <remarks>
-    /// Landing on a monitor at another scale sends <c>WM_DPICHANGED</c>, which SDL answers by
-    /// keeping the client's pixel size from before the move instead of the size just asked
-    /// for. The window is on the right monitor after the first call, so a second one at the
-    /// same scale is exact.
+    /// Landing on another monitor keeps the window's size from before the move instead of the
+    /// size just asked for, at the same scale as well: SDL answers a change of scale
+    /// (<c>WM_DPICHANGED</c>) by keeping the client's pixel size, and a change of monitor alone
+    /// left a window 640 by 480 at 96 DPI that size on a second 96 DPI monitor (measured on
+    /// Windows 11). The window is on the right monitor after the first call, so a second one is
+    /// exact.
     /// </remarks>
     public static void Move(IntPtr hwnd, WindowPlacement bounds)
     {
-        uint dpi = GetDpiForWindow(hwnd);
+        var monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
         const uint flags = SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER;
         SetWindowPos(hwnd, IntPtr.Zero, bounds.X, bounds.Y, bounds.Width, bounds.Height, flags);
-        if (GetDpiForWindow(hwnd) != dpi)
+        if (MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST) != monitor)
             SetWindowPos(hwnd, IntPtr.Zero, bounds.X, bounds.Y, bounds.Width, bounds.Height, flags);
     }
 

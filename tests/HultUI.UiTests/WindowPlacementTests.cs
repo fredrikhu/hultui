@@ -12,8 +12,8 @@ namespace HultUI.UiTests;
 /// <summary>
 /// Window placement on real Windows windows, both frames. What the headless window cannot show:
 /// that the outer rectangle lands exactly where it was asked for (the custom frame's client
-/// rectangle is a caption taller than SDL thinks), on a monitor at another scale as well as the
-/// primary, and that a maximized window is maximized — cloaked — before its first frame and
+/// rectangle is a caption taller than SDL thinks), on every other monitor as well as the primary
+/// (a move to one, at another scale or the same, kept the window's old size), and that a maximized window is maximized — cloaked — before its first frame and
 /// revealed by it.
 /// </summary>
 [Collection("ui")]
