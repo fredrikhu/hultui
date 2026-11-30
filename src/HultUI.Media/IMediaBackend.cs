@@ -21,6 +21,10 @@ public enum BackendCapabilities
     Subtitles = 1 << 4,
     /// <summary>Honours a precise (non-keyframe) seek.</summary>
     PreciseSeek = 1 << 5,
+    /// <summary>Honours <see cref="IMediaBackend.SetSubtitleDelay"/>.</summary>
+    SubtitleDelay = 1 << 7,
+    /// <summary>Honours <see cref="IMediaBackend.SetAudioDelay"/>.</summary>
+    AudioDelay = 1 << 8,
 }
 
 /// <summary>
@@ -97,6 +101,21 @@ public interface IMediaBackend : IDisposable
     /// <see cref="BackendEvent.TracksChanged"/>, or null for none.</param>
     void SelectAudioTrack(int? id);
     void SelectSubtitleTrack(int? id);
+
+    /// <summary>
+    /// Shows subtitles later than the file times them (a positive delay) or earlier (negative), for a
+    /// subtitle file timed for another cut. Called only on a backend with
+    /// <see cref="BackendCapabilities.SubtitleDelay"/>; the default does nothing.
+    /// docs/design/SYNC-OFFSETS.md.
+    /// </summary>
+    void SetSubtitleDelay(TimeSpan delay) { }
+
+    /// <summary>
+    /// Plays the sound later than the picture (a positive delay) or earlier (negative), for a
+    /// television, soundbar or receiver that holds one of them back. Called only on a backend with
+    /// <see cref="BackendCapabilities.AudioDelay"/>; the default does nothing.
+    /// </summary>
+    void SetAudioDelay(TimeSpan delay) { }
 
     /// <summary>Raised on any thread. The player marshals.</summary>
     event Action<BackendEvent>? Event;

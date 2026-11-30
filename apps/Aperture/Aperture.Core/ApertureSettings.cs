@@ -224,6 +224,11 @@ public sealed class ApertureSettingsData
     /// back on for someone who switched them off.</summary>
     public bool SubtitlesOn { get; set; }
 
+    /// <summary>How much later than the picture the sound plays, in seconds (negative: earlier), for
+    /// the television, soundbar or receiver it goes through: the room's, so one value for every film
+    /// (docs/design/SYNC-OFFSETS.md §4).</summary>
+    public double AudioDelaySeconds { get; set; }
+
     /// <summary>Where the window was when Aperture last closed — the windowed bounds, if it
     /// was full screen — so it opens there again. Null until it has closed once.</summary>
     public HultUI.Core.Platform.WindowPlacement? WindowPlacement { get; set; }
@@ -390,4 +395,5 @@ public sealed class ApertureSettings
 [JsonSourceGenerationOptions(WriteIndented = true)]
 [JsonSerializable(typeof(ApertureSettingsData))]
 [JsonSerializable(typeof(SeasonBaseline))]
+[JsonSerializable(typeof(SubtitleOffsetList))]
 internal partial class ApertureJsonContext : JsonSerializerContext;

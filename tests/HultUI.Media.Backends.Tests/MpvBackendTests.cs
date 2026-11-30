@@ -183,6 +183,26 @@ public class MpvBackendTests : IDisposable
             && f.Backend.PeekString("mute") == "yes");
     }
 
+    /// <summary>The subtitle and sound delays reach mpv with mpv's sign, positive later
+    /// (docs/design/SYNC-OFFSETS.md); a new file zeroes the subtitles' and keeps the sound's.</summary>
+    [MpvFact]
+    public void SubtitleAndAudioDelays_ReachMpv_AndANewFileZeroesOnlyTheSubtitles()
+    {
+        using var f = new Fixture();
+        f.Player.Open(Clip);
+        f.Until(() => f.Player.State == PlaybackState.Paused);
+
+        f.Player.SubtitleDelay = TimeSpan.FromSeconds(0.3);
+        f.Player.AudioDelay = TimeSpan.FromSeconds(-0.15);
+        f.Until(() => Math.Abs(f.Backend.Peek("sub-delay") - 0.3) < 0.001
+            && Math.Abs(f.Backend.Peek("audio-delay") + 0.15) < 0.001);
+
+        f.Player.Open(Clip);
+        f.Until(() => f.Player.State == PlaybackState.Paused);
+        f.Until(() => Math.Abs(f.Backend.Peek("sub-delay")) < 0.001);
+        Assert.Equal(-0.15, f.Backend.Peek("audio-delay"), 3);
+    }
+
     /// <summary>
     /// Whether a video's picture is HDR comes from its own transfer, never from what mpv is asked to
     /// write: a Vulkan window draws through an 8-bit swapchain, whose target asks for an encoded

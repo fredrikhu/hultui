@@ -37,6 +37,8 @@ public sealed class MediaPlayer : IDisposable
     private readonly Signal<TimeSpan> _position = new(TimeSpan.Zero);
     private readonly Signal<TimeSpan?> _duration = new(null);
     private readonly Signal<double> _rate = new(1.0);
+    private readonly Signal<TimeSpan> _subtitleDelay = new(TimeSpan.Zero);
+    private readonly Signal<TimeSpan> _audioDelay = new(TimeSpan.Zero);
     private readonly Signal<float> _volume = new(1f);
     private readonly Signal<bool> _muted = new(false);
     private readonly Signal<Size> _videoSize = new(Size.Zero);
@@ -149,6 +151,53 @@ public sealed class MediaPlayer : IDisposable
         }
     }
 
+    /// <summary>
+    /// How much later than the file times them the subtitles show (positive) or how much earlier
+    /// (negative), clamped to a minute either way. Zero again for each file <see cref="Open"/> opens:
+    /// subtitle timing belongs to the file. Stays zero on a backend without
+    /// <see cref="BackendCapabilities.SubtitleDelay"/>. Reactive; set on the UI thread.
+    /// docs/design/SYNC-OFFSETS.md.
+    /// </summary>
+    public TimeSpan SubtitleDelay
+    {
+        get => _subtitleDelay.Value;
+        set
+        {
+            UIThread.VerifyAccess("MediaPlayer.SubtitleDelay");
+            if ((Capabilities & BackendCapabilities.SubtitleDelay) == 0) return;
+            value = Clamp(value, MaxSubtitleDelay);
+            if (value == _subtitleDelay.Peek()) return;
+            _subtitleDelay.Value = value;
+            _backend.SetSubtitleDelay(value);
+        }
+    }
+
+    /// <summary>
+    /// How much later than the picture the sound plays (positive) or how much earlier (negative),
+    /// clamped to two seconds either way: for a television, soundbar or receiver that holds one back.
+    /// It belongs to the room, not the file, so it stays across <see cref="Open"/>. Stays zero on a
+    /// backend without <see cref="BackendCapabilities.AudioDelay"/>. Reactive; set on the UI thread.
+    /// </summary>
+    public TimeSpan AudioDelay
+    {
+        get => _audioDelay.Value;
+        set
+        {
+            UIThread.VerifyAccess("MediaPlayer.AudioDelay");
+            if ((Capabilities & BackendCapabilities.AudioDelay) == 0) return;
+            value = Clamp(value, MaxAudioDelay);
+            if (value == _audioDelay.Peek()) return;
+            _audioDelay.Value = value;
+            _backend.SetAudioDelay(value);
+        }
+    }
+
+    internal static readonly TimeSpan MaxSubtitleDelay = TimeSpan.FromSeconds(60);
+    internal static readonly TimeSpan MaxAudioDelay = TimeSpan.FromSeconds(2);
+
+    private static TimeSpan Clamp(TimeSpan value, TimeSpan limit) =>
+        value > limit ? limit : value < -limit ? -limit : value;
+
     public float Volume
     {
         get => _volume.Value;
@@ -198,6 +247,12 @@ public sealed class MediaPlayer : IDisposable
             _selectedSubtitleTrack.Value = null;
             _buffering.Value = null;
         });
+        // A new file brings its own subtitles, timed on their own; the sound's delay is the room's.
+        if (_subtitleDelay.Peek() != TimeSpan.Zero)
+        {
+            _subtitleDelay.Value = TimeSpan.Zero;
+            _backend.SetSubtitleDelay(TimeSpan.Zero);
+        }
         _backend.Open(source);
     }
 

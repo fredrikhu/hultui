@@ -175,7 +175,8 @@ public sealed unsafe class MpvBackend : IMediaBackend, IGpuFrameRenderer, IPictu
 
     public BackendCapabilities Capabilities =>
         BackendCapabilities.PixelFrames | BackendCapabilities.GpuFrames | BackendCapabilities.Uris
-        | BackendCapabilities.Rate | BackendCapabilities.Subtitles | BackendCapabilities.PreciseSeek;
+        | BackendCapabilities.Rate | BackendCapabilities.Subtitles | BackendCapabilities.PreciseSeek
+        | BackendCapabilities.SubtitleDelay | BackendCapabilities.AudioDelay;
 
     public event Action<BackendEvent>? Event;
 
@@ -323,6 +324,10 @@ public sealed unsafe class MpvBackend : IMediaBackend, IGpuFrameRenderer, IPictu
     public void SetMuted(bool muted) => SetFlagAsync(_mpv, 0, "mute", muted);
     public void SelectAudioTrack(int? id) => SetStringAsync(_mpv, 0, "aid", id?.ToString() ?? "no");
     public void SelectSubtitleTrack(int? id) => SetStringAsync(_mpv, 0, "sid", id?.ToString() ?? "no");
+    // mpv's own sign: a positive delay shows the subtitles, or plays the sound, later. Both are
+    // options, so they hold across files until set again (MediaPlayer zeroes the subtitles' on Open).
+    public void SetSubtitleDelay(TimeSpan delay) => SetDoubleAsync(_mpv, 0, "sub-delay", delay.TotalSeconds);
+    public void SetAudioDelay(TimeSpan delay) => SetDoubleAsync(_mpv, 0, "audio-delay", delay.TotalSeconds);
 
     // ──── Events (mpv thread) ────
 

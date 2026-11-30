@@ -234,6 +234,7 @@ public sealed partial class ApertureApp
         {
             _settings.Data.Volume = player.Volume;
             _settings.Data.Muted = player.Muted;
+            KeepAudioDelay(player);
             _settings.Save();
             player.Dispose();
         }
@@ -327,6 +328,7 @@ public sealed partial class ApertureApp
         StopWatchingPlayback();
         _playbackWatch = new Effect(() => OnPlaybackChanged(player));
         _heartbeat = new Effect(() => Heartbeat(player));
+        WatchSubtitleOffset(player);
     }
 
     private void StopWatchingPlayback()
@@ -335,6 +337,7 @@ public sealed partial class ApertureApp
         _playbackWatch = null;
         _heartbeat?.Dispose();
         _heartbeat = null;
+        StopWatchingSubtitleOffset();
     }
 
     /// <summary>
