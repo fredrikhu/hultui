@@ -8,13 +8,14 @@ namespace AndroidHello;
 /// what this file used to: SDL's entry, the focus highlight, the platform's services
 /// (docs/design/ANDROID-PLATFORM.md §2). What is left is reading the spike's experiment switches.
 /// </summary>
-[Activity(Label = "HultUI spike", MainLauncher = true, Exported = true,
-    Theme = HultUIActivity.DefaultTheme, ConfigurationChanges = HultUIActivity.ConfigurationChanges)]
+[Activity(Label = "HultUI spike", MainLauncher = true, Exported = true, Theme = HultUIActivity.DefaultTheme,
+    ConfigurationChanges = HultUIActivity.ConfigurationChanges, LaunchMode = HultUIActivity.LaunchMode)]
 public class MainActivity : HultUIActivity
 {
     protected override void OnCreate(Bundle? savedInstanceState)
     {
-        // Spike switches, from `adb shell am start ... -e renderer software -e rebind 0`.
+        // Spike switches, from `adb shell am start -S ... -e renderer software -e rebind 0`. -S stops
+        // a running spike first; without it the running one comes back and these are not read.
         HelloApp.Renderer = Intent?.GetStringExtra("renderer");
         HelloApp.Rebind = Intent?.GetStringExtra("rebind") != "0";
         HelloApp.RedrawAfterMs = int.TryParse(Intent?.GetStringExtra("redraw"), out int ms) ? ms : 0;

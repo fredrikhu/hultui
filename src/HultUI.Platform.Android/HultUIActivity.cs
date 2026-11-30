@@ -16,8 +16,8 @@ namespace HultUI.Platform.Android;
 /// </summary>
 /// <example>
 /// <code>
-/// [Activity(Label = "Aperture", MainLauncher = true, Exported = true,
-///     Theme = HultUIActivity.DefaultTheme, ConfigurationChanges = HultUIActivity.ConfigurationChanges)]
+/// [Activity(Label = "Aperture", MainLauncher = true, Exported = true, Theme = HultUIActivity.DefaultTheme,
+///     ConfigurationChanges = HultUIActivity.ConfigurationChanges, LaunchMode = HultUIActivity.LaunchMode)]
 /// public sealed class MainActivity : HultUIActivity
 /// {
 ///     protected override void RunApp()
@@ -41,6 +41,19 @@ public abstract class HultUIActivity : SDLActivity
         | ConfigChanges.SmallestScreenSize | ConfigChanges.Keyboard | ConfigChanges.KeyboardHidden
         | ConfigChanges.Navigation | ConfigChanges.UiMode | ConfigChanges.Density
         | ConfigChanges.FontScale | ConfigChanges.Locale | ConfigChanges.LayoutDirection;
+
+    /// <summary>
+    /// One activity per task, for the <c>[Activity]</c> attribute. SDL quits the process when
+    /// Android creates the activity a second time. With the default launch mode, Android does
+    /// that whenever an app's task was started by another intent: the TV's launcher returning to
+    /// an app adb started, a voice launch, or a store's Open button. Each of those then stacks
+    /// a new activity on the old one, and the app restarts instead of resuming. With
+    /// <c>SingleTask</c>, every launch brings back the one activity, and its new intent goes
+    /// to <c>OnNewIntent</c>. Not <c>SingleInstance</c>, as in SDL's template: that runs every
+    /// activity the app starts in a task of its own, and Android cancels the result an
+    /// activity started for a result would have returned.
+    /// </summary>
+    public const LaunchMode LaunchMode = global::Android.Content.PM.LaunchMode.SingleTask;
 
     /// <summary>A theme with no action bar, for the <c>[Activity]</c> attribute. Android draws the
     /// app edge to edge; HultUI keeps content inside <c>Window.SafeArea</c>. Not called

@@ -20,8 +20,8 @@ An Android app is a `net11.0-android` project with one activity, derived from
 using Android.App;
 using HultUI.Platform.Android;
 
-[Activity(Label = "Hello", MainLauncher = true, Exported = true,
-    Theme = HultUIActivity.DefaultTheme, ConfigurationChanges = HultUIActivity.ConfigurationChanges)]
+[Activity(Label = "Hello", MainLauncher = true, Exported = true, Theme = HultUIActivity.DefaultTheme,
+    ConfigurationChanges = HultUIActivity.ConfigurationChanges, LaunchMode = HultUIActivity.LaunchMode)]
 public sealed class MainActivity : HultUIActivity
 {
     protected override void RunApp()
@@ -38,8 +38,15 @@ public sealed class MainActivity : HultUIActivity
 - **The window is the whole screen.** `Application`'s width, height and window style mean
   nothing on Android. There is one window: overlays (menus, dialogs, popovers) draw inside it,
   as on the desktop.
-- **`ConfigurationChanges` and `DefaultTheme` are required.** SDL handles rotation and the
-  rest itself; an activity Android re-creates would start a second SDL.
+- **`ConfigurationChanges`, `LaunchMode` and `DefaultTheme` are required.** SDL quits the
+  process when Android creates the activity a second time. `ConfigurationChanges`: SDL handles
+  rotation and the rest itself, so Android does not re-create the activity for them.
+  `LaunchMode` (single task): without it, a launch by another intent than the one that started
+  the task stacks a second activity, and the app restarts instead of resuming. Examples are
+  the TV's launcher after adb's `am start -n`, a voice launch, and a store's Open button. Seen
+  on the Shield.
+- **Extras on `am start` reach only a fresh start.** A running app comes back as it was, so
+  debug switches passed with `-e` need `am start -S` (stop it first).
 - **Name clashes.** A `net*-android` project's implicit usings bring `Android.App` and
   `Android.Widget`, whose `Application` and `ScrollView` collide with HultUI's. Inside the
   activity, `Application` is also Android's (`Activity.Application`). Write
