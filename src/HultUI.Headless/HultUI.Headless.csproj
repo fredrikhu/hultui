@@ -25,6 +25,9 @@
     <!-- The tests drive the platform's waits directly: wakes counted, and events that run inside
          a wait without ending it, as a message SDL makes no event of does. -->
     <InternalsVisibleTo Include="HultUI.Headless.Tests" />
+    <!-- What a window told its platform of the film over it (HeadlessWindow.DisplayKeptAwake,
+         FilmFrameRate): the player's tests check the platform hears it, not only the window. -->
+    <InternalsVisibleTo Include="HultUI.Media.Tests" />
   </ItemGroup>
 
   <ItemGroup>

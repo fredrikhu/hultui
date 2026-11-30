@@ -119,6 +119,21 @@ public sealed class MediaPlayer : IDisposable
     internal double? VideoFrameRate { get; private set; }
 
     public bool IsPlaying => State == PlaybackState.Playing;
+
+    /// <summary><see cref="IsPlaying"/> changed. UI thread. <see cref="VideoElement"/> listens, to keep
+    /// the display awake only while a film plays (docs/design/TV-VIDEO.md §7).</summary>
+    internal event Action? PlayingChanged;
+
+    private bool _playing;
+
+    private void SetState(PlaybackState state)
+    {
+        _state.Value = state;
+        bool playing = state == PlaybackState.Playing;
+        if (playing == _playing) return;
+        _playing = playing;
+        PlayingChanged?.Invoke();
+    }
     public bool HasMedia => State is not (PlaybackState.NoMedia or PlaybackState.Failed);
     public bool HasVideo => VideoSize.Width > 0 && VideoSize.Height > 0;
 
@@ -171,7 +186,7 @@ public sealed class MediaPlayer : IDisposable
         ReactiveRuntime.Batch(() =>
         {
             _source.Value = source;
-            _state.Value = PlaybackState.Opening;
+            SetState(PlaybackState.Opening);
             _error.Value = null;
             _position.Value = TimeSpan.Zero;
             _duration.Value = null;
@@ -302,7 +317,7 @@ public sealed class MediaPlayer : IDisposable
             switch (e)
             {
                 case BackendEvent.StateChanged s:
-                    _state.Value = s.State;
+                    SetState(s.State);
                     if (s.State == PlaybackState.Paused && _playWhenLoaded)
                     {
                         _playWhenLoaded = false;
@@ -338,12 +353,12 @@ public sealed class MediaPlayer : IDisposable
                     _buffering.Value = b.Fraction;
                     break;
                 case BackendEvent.EndReached:
-                    _state.Value = PlaybackState.Ended;
+                    SetState(PlaybackState.Ended);
                     if (_duration.Value is { } end) _position.Value = end;
                     break;
                 case BackendEvent.Failed f:
                     _error.Value = f.Message;
-                    _state.Value = PlaybackState.Failed;
+                    SetState(PlaybackState.Failed);
                     _buffering.Value = null;
                     break;
             }

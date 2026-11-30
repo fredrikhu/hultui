@@ -208,9 +208,15 @@ public abstract class HultUIActivity : SDLActivity
                 .ToList();
             float? best = global::HultUI.DisplayRefresh.ForVideo(modes.Select(m => m.RefreshRate), rate);
             if (best is { } fits) modeId = modes.First(m => m.RefreshRate == fits).ModeId;
+            // The frame loop at the film's mode, not the display's peak (docs/design/TV-VIDEO.md §6).
+            global::HultUI.Platform.SDL3.SDL3Window.FilmDisplayRate = best;
             Log.Info(Tag, $"film at {rate:0.###} fps: display mode {modeId} ({best?.ToString("0.###") ?? "none fits"} Hz at {current.PhysicalWidth}x{current.PhysicalHeight})");
         }
-        else Log.Info(Tag, "film gone: the display's own mode");
+        else
+        {
+            Log.Info(Tag, "film gone: the display's own mode");
+            global::HultUI.Platform.SDL3.SDL3Window.FilmDisplayRate = null;
+        }
         if (attributes.PreferredDisplayModeId == modeId) return;
         attributes.PreferredDisplayModeId = modeId;
         window.Attributes = attributes;

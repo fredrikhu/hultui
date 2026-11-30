@@ -71,6 +71,11 @@ public sealed partial class HeadlessWindow
         set => _platform.RefreshRate = value;
     }
 
+    /// <summary>What the window told its platform of the film over it, for the tests: the rate it
+    /// paces for (null: none) and whether the display is kept awake.</summary>
+    internal double? FilmFrameRate => _platform.FilmFrameRate;
+    internal bool DisplayKeptAwake => _platform.DisplayKeptAwake;
+
     /// <summary>The last cursor the framework requested (e.g. the text I-beam over an input).</summary>
     public CursorType LastCursor => _platform.LastCursor;
 

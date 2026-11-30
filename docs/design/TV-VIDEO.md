@@ -195,7 +195,72 @@ metadata passed on. Nothing public; `HULTUI_VIDEO_HDR=0` turns it off.
     when the film goes. Android 11 switches modes for this where a vote would not (an HDMI
     resynchronisation: a second or two of black as the film starts and as it stops).
 
-## 6. Order
+## 6. Frame pacing while a film plays (built, 2026-11-30; no public API)
+
+**What the Shield showed.** With the display matched to a 23.976 fps film (§5), the motion was uneven,
+coming and going. SurfaceFlinger's record of the window's layer
+(`dumpsys SurfaceFlinger --latency '<the SurfaceView layer>'`) showed 511 frames reaching the screen
+in 30 s of 729, and 42 % of the gaps 83 ms, two refreshes. The window queued the frames with the same
+gaps (the record's first column), while each frame was ready 20–40 ms before it was shown and the UI
+thread took a quarter of a core: neither the GPU nor the CPU was short.
+
+**Why.** HultUI swaps with interval 0 everywhere (`SDL3Window.CreateGLRenderer`), and on Android that
+puts the window's buffer queue in its async mode: a buffer queued before the compositor took the one
+before it replaces it. The frame loop runs to its own clock (the display's peak, 60 Hz on the Shield),
+mpv signals each frame as it falls due, and its clock is the audio's. When the three clocks put two
+frames between two refreshes, the older was thrown away and the newer shown for two refreshes. The
+phase drifts with the audio clock against the display's, so the stutter came and went. At 59.94 Hz
+the same frames had more refreshes to land in, and judder 3:2 in step instead.
+
+**As built**, three parts, each measured on the Shield over 21 s of the HDR film (510 gaps):
+
+1. **The swaps wait for the display.** While a film plays over the window on Android (the window has
+   a rate from §5), each swap waits for the display (`SDL_GL_SetSwapInterval(1)`, Android's own
+   default), and stops waiting when it goes. The queue then keeps every frame in order, one a refresh.
+   The window tells its platform through an internal interface, `IFilmWindow.FilmFrameRateChanged`;
+   `HULTUI_VIDEO_VSYNC=0` turns it off, to compare on a device. The desktop keeps interval 0.
+   Measured: every gap one refresh, but each frame shown 110–120 ms after it was queued, against
+   40–50 before: two frames stayed queued (`queued-frames=2` in `dumpsys SurfaceFlinger`).
+2. **The frame loop at the film's mode.** The loop paced at the display's peak, 59.94 Hz, and the
+   player's bar fading in queued frames faster than the 23.976 Hz display took them; with as many
+   going out as coming in, the two stayed. While a film has a TV in a mode of its own, the loop paces
+   at that mode's rate (`SDL3Window.FilmDisplayRate`, set by `HultUIActivity`). Measured: 508 gaps of
+   one refresh and 2 of two, each frame shown 70–90 ms after it was queued, and 110–120 after the one
+   late frame: a frame that comes late adds a refresh to the queue for good.
+3. **mpv hands each frame over a frame early** (`video-timing-offset` 0.05 on Android; mpv gives at
+   most a frame of headroom, since its video output hands the next frame over only once the one
+   before is due). The frame goes into the queue a frame sooner, so it shows a frame closer to its
+   time, and the queue stays at its fullest, so a late frame adds nothing more. Measured: every gap
+   one refresh, each frame shown 100–120 ms after it was queued, so some 60–80 ms after it fell due.
+
+Before all three, a frame showed 40–50 ms after it was queued, which was soon after it fell due (the
+loop drew at 60 Hz), but a third of them never showed. The picture is now some 15–35 ms later against
+its sound than then, by this arithmetic: SurfaceFlinger's record has no time a frame fell due. Watched
+on the television (2026-11-30), lips and sound looked in step.
+
+**Not taken.** Stamping each frame with the time mpv wants it shown (`eglPresentationTimeANDROID` with
+`MPV_RENDER_PARAM_NEXT_FRAME_INFO`'s target time, which mpv 0.41 gives in `mpv_get_time_ns` units, not
+the microseconds `render.h` says). The compositor drops a stamped frame whenever the next one is also
+due, and mpv hands a frame over at most one frame ahead (its video output holds one frame), less than
+the compositor's own lead of a refresh at 24 Hz, so frames near a refresh's edge would still be
+dropped.
+
+## 7. The display kept awake only while a film plays (built, 2026-11-30; no public API)
+
+SDL turns the screen saver off at `SDL_Init` unless told not to, for good: a Shield never slept while
+Aperture was open, paused or on its Home page, and on the desktop every HultUI app held the monitor
+awake. HultUI sets `SDL_HINT_VIDEO_ALLOW_SCREENSAVER` and asks for the display only while a film plays:
+
+- A `VideoElement` whose player is playing (`MediaPlayer.IsPlaying`, told by the internal
+  `PlayingChanged`) and that covers at least half of its window (the same rule as §5) asks its window
+  (`Window.SetKeepsDisplayAwake`, internal). Paused, ended, shrunk to a corner, or gone, it lets go.
+- The window tells its platform when the first video asks and when the last lets go
+  (`IFilmWindow.KeepDisplayAwake`). SDL's switch is one for the process, so `SDL3Window` counts the
+  windows that ask: on Android it is the activity's `FLAG_KEEP_SCREEN_ON`, on Windows the thread's
+  execution state.
+- Backgrounding pauses the player (docs/design/APP-LIFECYCLE.md §6), which lets the display go too.
+
+## 8. Order
 
 Media keys, the player's bar, the frame rate, 4K and HDR10: all built and checked on the Shield, and
-HDR10 on the television by the user.
+HDR10 on the television by the user. Then frame pacing and the display kept awake only for a film.
