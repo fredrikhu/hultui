@@ -22,7 +22,8 @@ The spike's `MainActivity` and `HelloApp` are what every HultUI Android app woul
 - a subclass of SDL3-CS's `Org.Libsdl.App.SDLActivity`, with `GetLibraries()` returning
   `["SDL3"]` and `Main()` running the app
 - `SDL_SetMainReady()` before the first window
-- SDL's recommended `ConfigurationChanges` list on the `[Activity]` attribute
+- SDL's recommended `ConfigurationChanges` list on the `[Activity]` attribute, and a single-task
+  `LaunchMode`. The spike never needed that, but the Shield did (§2).
 - turning off Android's default focus highlight on SDL's views, without which the whole app
   washes white after typing and Back (spike finding 7)
 - aliases for `Application` and `ScrollView`, which Android's implicit usings make ambiguous
@@ -38,8 +39,8 @@ A new package, `net11.0-android`. It references `HultUI` and ppy.SDL3-CS, whose 
 assembly carries SDL's Java side. An app's activity becomes:
 
 ```csharp
-[Activity(Label = "Aperture", MainLauncher = true, Exported = true,
-    Theme = HultUIActivity.DefaultTheme, ConfigurationChanges = HultUIActivity.ConfigurationChanges)]
+[Activity(Label = "Aperture", MainLauncher = true, Exported = true, Theme = HultUIActivity.DefaultTheme,
+    ConfigurationChanges = HultUIActivity.ConfigurationChanges, LaunchMode = HultUIActivity.LaunchMode)]
 public sealed class MainActivity : HultUIActivity
 {
     protected override void RunApp()
@@ -60,6 +61,12 @@ public abstract class HultUIActivity : Org.Libsdl.App.SDLActivity
     /// re-created on rotation would start a second SDL. Constants, so they fit the attribute.</summary>
     public const ConfigChanges ConfigurationChanges = /* orientation, screen size and layout,
         keyboard, navigation, UI mode, density, font scale, locale, layout direction */;
+
+    /// <summary>One activity per task (added 2026-12-01). With the default launch mode, a
+    /// launch by another intent than the one that started the task stacks a second activity, and
+    /// SDL quits the process. Seen on the Shield, where the launcher returned to an app adb had
+    /// started.</summary>
+    public const LaunchMode LaunchMode = LaunchMode.SingleTask;
 
     /// <summary>A theme with no action bar, drawn edge to edge (the app pads by the safe area, §3).</summary>
     public const string DefaultTheme = "@android:style/Theme.Material.NoActionBar";

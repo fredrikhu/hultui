@@ -18,16 +18,19 @@ namespace Aperture.Android;
 
 /// <summary>Aperture's activity: HultUIActivity runs <see cref="ApertureAndroid.Run"/> on SDL's
 /// thread once the surface exists. The Leanback launcher filter puts it on an Android TV's home
-/// screen, which lists only apps that have one (the Shield's is leanback-only).</summary>
+/// screen, which lists only apps that have one (the Shield's is leanback-only). One activity per
+/// task (<see cref="HultUIActivity.LaunchMode"/>): returning from the launcher resumes the film.</summary>
 [Activity(Label = "Aperture", Icon = "@mipmap/aperture", MainLauncher = true, Exported = true,
-    Theme = HultUIActivity.DefaultTheme, ConfigurationChanges = HultUIActivity.ConfigurationChanges)]
+    Theme = HultUIActivity.DefaultTheme, ConfigurationChanges = HultUIActivity.ConfigurationChanges,
+    LaunchMode = HultUIActivity.LaunchMode)]
 [IntentFilter([Intent.ActionMain], Categories = [Intent.CategoryLeanbackLauncher])]
 public class MainActivity : HultUIActivity
 {
     protected override void OnCreate(Bundle? savedInstanceState)
     {
 #if DEBUG
-        // `adb shell am start -n org.hultui.aperture/... -e demo 1`: a made-up library, no server.
+        // `adb shell am start -S -n org.hultui.aperture/... -e demo 1`: a made-up library, no server.
+        // Without -S (stop first), a running Aperture comes back as it was and these are not read.
         ApertureAndroid.Demo = Intent?.GetStringExtra("demo") == "1";
         // `-e env "K=V;K=V"`: environment variables for the run, as the spike takes them, for the
         // diagnostics HultUI reads there (HULTUI_MPV_LOG, HULTUI_FRAMELOG). CoreCLR on Android reads
