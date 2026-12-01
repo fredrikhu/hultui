@@ -1,9 +1,15 @@
 # Mobile support: Android and iOS
 
-**Status (2026-11-25): scoping only. Nothing is built. Decided the same day: Android only for
-now; iOS is deferred, with no Apple devices to build or test on. The other decisions in §6 are
-settled too: the phase-1 spike runs first and decides the rest, with phone and TV as targets,
-API 31 as the minimum, CoreCLR as the runtime, and signed APKs on GitHub releases.**
+**Status (2026-12-01): Android phases 1–4 and 6 are done, and phase 5 is done but for
+distribution.** Aperture runs on a phone, a tablet and an Android TV (the D-pad, 4K and HDR10 at
+the film's frame rate), checked on a Galaxy S25, a Galaxy Tab S4 and an NVIDIA Shield. CI's
+`android` job builds the APKs and smoke-tests them on an emulator. Left: distribution (a signing
+key the user makes), and the smaller items under phase 5's "Left".
+
+**Decided 2026-11-25: Android only for now; iOS is deferred, with no Apple devices to build or
+test on.** The other decisions in §6 were settled the same day: the phase-1 spike runs first and
+decides the rest, with phone and TV as targets, API 31 as the minimum (lowered to 29 later, §6),
+CoreCLR as the runtime, and signed APKs on GitHub releases.
 
 HultUI runs on Windows and Linux. This plan asks what it would take to run HultUI apps on
 Android and iOS: what already works on those platforms, what the framework lacks, which apps
@@ -446,7 +452,8 @@ Built after the user's OK (`docs/design/ANDROID-PLATFORM.md` §8), and checked o
 - the status bar's icons following the theme
 - an app's guide, `docs/ANDROID.md`
 
-Waiting for pushing to be allowed: the CI job.
+The CI job came last (2026-12-01): `ci.yml`'s `android` job builds the spike's and Aperture's
+APKs and runs `scripts/android-smoke.ps1` on an API 35 x86_64 emulator (`docs/CI.md`).
 
 **Phase 2's exit criteria:**
 - Met on the emulator:
@@ -462,11 +469,7 @@ Waiting for pushing to be allowed: the CI job.
   - `spikes/AndroidHello/README.md`, "On a real phone"
 - Found there: SDL reports the display at 30 Hz, its idle rate, so HultUI paces at 30 fps on a
   120 Hz screen. To fix with phase 3's scrolling.
-- Open:
-  - content clear of the keyboard (the IME inset), which is phase 4's
-  - the CI job
-
-Not yet: a real device.
+- Met later: content clear of the keyboard (phase 4), and the CI job (2026-12-01).
 
 - **A platform package.** `HultUI.Platform.Android` (`net11.0-android`): the activity base,
   Java callbacks (insets, back, lifecycle), and the Android credential store.
@@ -669,10 +672,15 @@ Left:
   older frames: its Adreno 540 draws mpv's rgba16f pictures in part, so an Adreno 5xx gets
   rgba16 (`GlesFboFormat`). And Android 10 loaded libmpv twice, once for the P/Invokes and once
   for the path the Java VM was handed through, so zero-copy never started; the handoff is a
-  P/Invoke now.
-- **Android TV.**
+  P/Invoke now. (Done, 2026-11-27.)
+- **Android TV.** Done 2026-11-28 to 2026-12-01 on an NVIDIA Shield (Android 11): the
+  launcher's banner, D-pad focus (`docs/design/DPAD-FOCUS.md`), remote media keys, 4K always and
+  HDR10 while an HDR film shows, the display switched to the film's frame rate, frames paced to
+  it, the screen kept awake only during a film (`docs/design/TV-VIDEO.md`), and one activity per
+  task so a relaunch resumes. The user checked the picture, HDR, subtitles, lip sync, the banner
+  after a reboot, and Home mid-film.
 - **Distribution.** It needs a signing key the user makes.
-- **The CI job's first run.**
+- **The CI job's first run.** The job is `ci.yml`'s `android` (2026-12-01).
 
 - **libmpv for Android.** arm64 and x86_64, built with the NDK from `native/mpv/` with the same
   LGPL trim, as a new job in `mpv-natives.yml` and an Android RID in `HultUI.Media.Mpv.Natives`.

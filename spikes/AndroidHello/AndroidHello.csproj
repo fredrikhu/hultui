@@ -1,8 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!--
-    Plan 20, phase 1: the smallest HultUI app on Android. A spike: not in the solution, not
-    packed, not built by CI. See README.md for how to build and run it and what it found.
+    Plan 20, phase 1: the smallest HultUI app on Android. A spike: not in the solution and not
+    packed. CI's android job builds it and runs scripts/android-smoke.ps1 with it on an emulator.
+    See README.md for how to build and run it and what it found.
   -->
   <PropertyGroup>
     <TargetFramework>net11.0-android</TargetFramework>

@@ -173,6 +173,92 @@ jobs:
           security default-keychain -d user -s meridian-ci.keychain
           dotnet test tests/Meridian.Tests -c Release --no-build --filter FullyQualifiedName~PlatformKeyringTests
 
+  # Plan 20: Android. The spike (spikes/AndroidHello) and Aperture build as Debug APKs with the
+  # Android libmpv, and scripts/android-smoke.ps1 runs them on an API 35 x86_64 emulator with
+  # software GL ES: first frames, a tap, the Fluent sample, a video, and Aperture's demo library.
+  # Neither project is in HultUI.slnx, whose jobs have no Android workload, so this is their only
+  # build here.
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      # The rolling natives prerelease, as Aperture's installer uses (aperture-installer.yml).
+      MPV_TAG: mpv-natives-ci
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      # MSBuild reads environment variables as properties, so every build below finds the
+      # image's Android SDK and its JDK 21, as the desk's builds pass them.
+      - name: Point the builds at the Android SDK and JDK
+        run: |
+          echo "AndroidSdkDirectory=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "JavaSdkDirectory=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+
+      - name: Install the Android workload
+        run: dotnet workload install android
+
+      # The platform and build tools the workload targets (API 37 for .NET 11), which the image
+      # may not carry yet.
+      - name: Install the SDK packages the workload needs
+        run: dotnet build spikes/AndroidHello -t:InstallAndroidDependencies -f net11.0-android -p:HultUIAndroid=true -p:AcceptAndroidSdkLicenses=True
+
+      - name: Fetch the Android libmpv
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for rid in android-arm64 android-x64; do
+            python3 scripts/release_transport.py download "$MPV_TAG" "libmpv-$rid.so" "native/mpv/out/$rid/libmpv.so"
+          done
+
+      # Debug, as at the desk: Aperture's made-up library (-e demo 1) is a Debug switch, and a
+      # Debug APK installed with adb must embed its assemblies (docs/ANDROID.md).
+      - name: Build the APKs
+        run: |
+          dotnet build spikes/AndroidHello -c Debug -p:HultUIAndroid=true -p:EmbedAssembliesIntoApk=true
+          dotnet build apps/Aperture/Aperture.Android -c Debug -p:HultUIAndroid=true -p:EmbedAssembliesIntoApk=true
+
+      # The video check plays a file: the trimmed libmpv has no lavfi to make a picture itself.
+      - name: Make a test clip
+        run: |
+          command -v ffmpeg >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg; }
+          ffmpeg -loglevel error -f lavfi -i testsrc2=size=1280x720:rate=30:duration=10 -c:v libx264 -pix_fmt yuv420p -an "$RUNNER_TEMP/smoke.mp4"
+
+      # Hosted Linux runners can run the emulator with KVM once their user may open /dev/kvm.
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      # A third-party action, so pinned to a commit rather than a movable tag. The pixel_6 profile
+      # is the desk's AVD (1080x2400 at 420 dpi, scale 2.625).
+      - name: Smoke test on an emulator
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          script: pwsh -NoProfile -File scripts/android-smoke.ps1 -Clip "${{ runner.temp }}/smoke.mp4"
+
+      # Screenshots of each check and the whole logcat, to see what the emulator showed.
+      - name: Upload the smoke test's screenshots and logcat
+        if: failure()
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-smoke
+          path: artifacts/android-smoke/
+          if-no-files-found: ignore
+          retention-days: 7
+
   # The API reference is generated from the XML docs, so a bad <see cref="..."/>
   # or a link to a page that moved is a build break here rather than a broken
   # published site. Nothing is deployed — see docs/PACKAGING.md for the
