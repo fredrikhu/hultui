@@ -1,0 +1,140 @@
+# Plan 20's Android smoke test: ci.yml's `android` job runs it on an emulator, and it runs the same
+# way at the desk against an emulator or a device:
+#
+#   pwsh scripts/android-smoke.ps1 -Clip <video> [-Serial emulator-5554] [-Out artifacts/android-smoke]
+#
+# It installs the Debug APKs of the spike (spikes/AndroidHello) and Aperture, each built with
+# -p:HultUIAndroid=true -p:EmbedAssembliesIntoApk=true (docs/ANDROID.md), and checks:
+#   1. the spike draws its first frame with GL ES, not the software fallback, and a tap clicks
+#   2. the Fluent sample (-e sample fluent) draws and keeps running
+#   3. video (-e sample video -e file): the APK's libmpv plays -Clip, and frames keep coming
+#   4. Aperture's made-up library (-e demo 1, no server) draws, and a launch by another intent
+#      brings back the same process (one activity per task, HultUIActivity.LaunchMode)
+# The clip is a file because the trimmed libmpv has no lavfi, so the sample's own default
+# (av://lavfi:testsrc2) fails. A short H.264 test pattern does:
+#   ffmpeg -f lavfi -i testsrc2=size=1280x720:rate=30:duration=10 -c:v libx264 -pix_fmt yuv420p -an smoke.mp4
+# The startup trace (HULTUI_STARTUP, "first frame shown") is read with run-as, which a Debug build
+# allows. Screenshots and the whole logcat go to -Out for the job's artifacts.
+param([Parameter(Mandatory)] [string] $Clip, [string] $Serial = 'emulator-5554', [string] $Out = 'artifacts/android-smoke')
+$ErrorActionPreference = 'Stop'
+
+$adb = (Get-Command adb -ErrorAction SilentlyContinue).Source
+if (-not $adb -and $env:ANDROID_HOME) { $adb = Join-Path $env:ANDROID_HOME 'platform-tools/adb' }
+if (-not $adb) { $adb = Join-Path $env:LOCALAPPDATA 'Android/Sdk/platform-tools/adb.exe' }
+$root = Split-Path $PSScriptRoot -Parent
+$spikeApk = Join-Path $root 'spikes/AndroidHello/bin/Debug/net11.0-android/org.hultui.spike.androidhello-Signed.apk'
+$apertureApk = Join-Path $root 'apps/Aperture/Aperture.Android/bin/Debug/net11.0-android/org.hultui.aperture-Signed.apk'
+$spike = 'org.hultui.spike.androidhello'
+$spikeActivity = "$spike/crc64ea9bba10985cac6f.MainActivity"
+$aperture = 'org.hultui.aperture'
+$apertureActivity = "$aperture/crc64a74877e600b1fa64.MainActivity"
+New-Item -ItemType Directory -Force $Out | Out-Null
+
+function Adb { & $adb -s $Serial @args }
+$failed = 0
+function Check([string] $what, [bool] $ok, [string] $detail = '') {
+    if (-not $ok) { $script:failed++ }
+    Write-Output ('{0}  {1}  {2}' -f $(if ($ok) { 'PASS' } else { 'FAIL' }), $what, $detail)
+}
+# The spike's own lines (tag HultUISpike), message text only.
+function SpikeLines { @(Adb logcat -d -s HultUISpike:I | Where-Object { $_ -match 'HultUISpike' } | ForEach-Object { ($_ -split 'HultUISpike\s*:\s*', 2)[1] }) }
+# A package's startup trace, through run-as: empty until the app has written it.
+function Trace([string] $package) { @(Adb shell run-as $package cat files/startup.txt 2>$null) }
+# Polls until a line matches, or the time runs out: an emulator in CI is slower than the desk's.
+function WaitFor([scriptblock] $lines, [string] $pattern, [int] $seconds) {
+    $deadline = (Get-Date).AddSeconds($seconds)
+    while ($true) {
+        $hit = & $lines | Where-Object { $_ -match $pattern } | Select-Object -First 1
+        if ($hit -or (Get-Date) -gt $deadline) { return $hit }
+        Start-Sleep -Milliseconds 500
+    }
+}
+function Shot([string] $name) {
+    Adb shell screencap -p "/sdcard/$name.png" | Out-Null
+    Adb pull "/sdcard/$name.png" (Join-Path $Out "$name.png") 2>&1 | Out-Null
+}
+# -S stops a running copy first: with one activity per task, a running app would come back as it
+# was and not read the extras.
+function Launch([string] $activity, [string[]] $extras) {
+    $result = Adb shell am start -S -W -n $activity @extras 2>&1
+    if (-not ($result | Select-String 'Status: ok')) { throw "start of $activity failed: $result" }
+}
+function ProcessId([string] $package) { "$(Adb shell pidof $package)".Trim() }
+
+try {
+    Adb wait-for-device
+    Check 'install the spike' ((Adb install -r $spikeApk 2>&1 | Select-String 'Success') -ne $null)
+    Check 'install Aperture' ((Adb install -r $apertureApk 2>&1 | Select-String 'Success') -ne $null)
+
+    # 1. The spike: first frame on GL ES, then a tap on its button.
+    Adb logcat -c
+    Adb shell run-as $spike rm -f files/startup.txt 2>$null | Out-Null
+    Launch $spikeActivity @('-e', 'ticker', '0')
+    $first = WaitFor { Trace $spike } 'first frame shown' 90
+    Check 'spike: first frame shown' ([bool]$first) $first
+    $trace = Trace $spike
+    Check 'spike: GL ES, no software fallback' ([bool]($trace -match 'gl context') -and -not ($trace -match 'fell back to software')) (($trace -match 'SDL_CreateWindow|gl context') -join ' | ')
+    $geometry = WaitFor { SpikeLines } '^geometry button' 30
+    $scaleLine = SpikeLines | Where-Object { $_ -match 'display scale' } | Select-Object -Last 1
+    if ($geometry -and $scaleLine) {
+        $scale = [double]::Parse(($scaleLine -replace '.*display scale\s*', ''), [Globalization.CultureInfo]::InvariantCulture)
+        $nums = [regex]::Matches($geometry, '-?[\d.]+') | ForEach-Object { [double]::Parse($_.Value, [Globalization.CultureInfo]::InvariantCulture) }
+        $x = [int][math]::Round(($nums[0] + $nums[2] / 2) * $scale)
+        $y = [int][math]::Round(($nums[1] + $nums[3] / 2) * $scale)
+        Adb shell input tap $x $y
+        $click = WaitFor { SpikeLines } '^click 1$' 15
+        Check 'spike: a tap clicks the button' ([bool]$click) "tap at $x,$y (scale $scale)"
+    }
+    else { Check 'spike: geometry logged' $false (SpikeLines -join ' | ') }
+    Shot 'spike'
+
+    # 2. The Fluent sample: it draws, and is still running a few seconds on.
+    Adb logcat -c
+    Adb shell run-as $spike rm -f files/startup.txt 2>$null | Out-Null
+    Launch $spikeActivity @('-e', 'sample', 'fluent')
+    $first = WaitFor { Trace $spike } 'first frame shown' 90
+    Check 'fluent: first frame shown' ([bool]$first) $first
+    Start-Sleep -Seconds 5
+    $failure = SpikeLines | Where-Object { $_ -match 'HultUI failed' } | Select-Object -First 1
+    Check 'fluent: still running, no failure' ([bool](ProcessId $spike) -and -not $failure) $failure
+    Shot 'fluent'
+
+    # 3. Video: the clip through the APK's libmpv, onto GL ES. It goes in through run-as, which a
+    # debuggable app allows on any device: the shell reads it, the app's own user writes it.
+    $name = Split-Path $Clip -Leaf
+    Adb push (Resolve-Path $Clip) "/data/local/tmp/$name" 2>&1 | Out-Null
+    Adb shell "cat /data/local/tmp/$name | run-as $spike sh -c 'mkdir -p files && cat > files/$name'"
+    Adb logcat -c
+    Launch $spikeActivity @('-e', 'sample', 'video', '-e', 'file', "/data/user/0/$spike/files/$name")
+    $first = WaitFor { SpikeLines } '^video: (first frame at|libmpv not available)' 90
+    Check 'video: libmpv loads and a first frame arrives' ($first -match 'first frame') $first
+    # Playing, at 10 frames in 2 s or more: the first report after the start can be slow.
+    $report = WaitFor { SpikeLines } '^video: Playing at .*, ([1-9]\d|\d{3,}) frames in 2 s' 30
+    $last = SpikeLines | Where-Object { $_ -match '^video: ' } | Select-Object -Last 1
+    Check 'video: plays on' ([bool]$report) $(if ($report) { $report } else { $last })
+    Shot 'video'
+    Adb shell am force-stop $spike
+
+    # 4. Aperture's made-up library, and a launch by another intent: the same process comes back.
+    Adb logcat -c
+    Adb shell run-as $aperture rm -f files/startup.txt 2>$null | Out-Null
+    Launch $apertureActivity @('-e', 'demo', '1', '-e', 'env', "HULTUI_STARTUP=/data/user/0/$aperture/files/startup.txt")
+    $first = WaitFor { Trace $aperture } 'first frame shown' 120
+    Check 'aperture: first frame shown' ([bool]$first) $first
+    Start-Sleep -Seconds 5
+    Shot 'aperture'
+    $before = ProcessId $aperture
+    Adb shell input keyevent KEYCODE_HOME
+    Start-Sleep -Seconds 3
+    Adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n $apertureActivity | Out-Null
+    Start-Sleep -Seconds 3
+    $after = ProcessId $aperture
+    $exited = Adb logcat -d -s SDL:V | Select-String 'activity finished'
+    Check 'aperture: a launch by another intent resumes it' ($before -and $before -eq $after -and -not $exited) "pid $before -> $after"
+}
+finally {
+    Adb logcat -d -v threadtime | Set-Content -Path (Join-Path $Out 'logcat.txt')
+}
+
+if ($failed) { Write-Output "$failed check(s) failed"; exit 1 }
+Write-Output 'all Android smoke checks passed'

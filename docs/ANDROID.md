@@ -1,10 +1,11 @@
 # Android
 
 HultUI runs on Android 10 (API 29) and later. This is in progress (plan 20): touch, the soft
-keyboard, touch text editing and TalkBack work; Android TV and distribution are still to come.
-It is checked on the emulator, a Galaxy S25 (Android 16) and a Galaxy Tab S4 (Android 10); the
-design notes in `docs/design/` (`APP-LIFECYCLE.md`, `ANDROID-PLATFORM.md`) have the reasons and
-the measurements.
+keyboard, touch text editing, TalkBack and Android TV (the D-pad, 4K and HDR10 video at the
+film's frame rate) work; distribution is still to come. It is checked on the emulator, a Galaxy
+S25 (Android 16), a Galaxy Tab S4 (Android 10) and an NVIDIA Shield TV (Android 11); the design
+notes in `docs/design/` (`APP-LIFECYCLE.md`, `ANDROID-PLATFORM.md`, `DPAD-FOCUS.md`,
+`TV-VIDEO.md`) have the reasons and the measurements.
 
 Below Android 12 some things are older: the system bars are coloured with the old window flags,
 the insets come from the old fields, a window's frame rate is not asked for, TalkBack gets no
@@ -190,6 +191,12 @@ otherwise expect fast deployment (`dotnet build -t:Install`), and the app aborts
 HultUI's own messages go to logcat under `DOTNET` (what a desktop app writes to stderr) and
 `HultUI` (`adb logcat -s DOTNET:* HultUI:*`).
 
+CI's `android` job (`ci.yml`) builds the spike and Aperture this way, as Debug, and runs
+`scripts/android-smoke.ps1` on an API 35 emulator. The script checks first frames on GL ES, a
+tap, the Fluent sample, a video and Aperture's made-up library, and that a launch by another
+intent resumes the app. It runs the same way at the desk against an emulator or a device:
+`pwsh scripts/android-smoke.ps1 -Clip <an H.264 file> [-Serial <device>]`.
+
 ## Waiting for events
 
 The UI thread sleeps in `SDL_WaitEventTimeout` between frames. SDL 3.5.0, as `ppy.SDL3-CS`
@@ -259,4 +266,5 @@ These are plan 20's later phases:
   otherwise TalkBack's to meet, unnamed.
 - **File dialogs** return Android's `content://` addresses, which `File.Open` cannot open.
 - **No second window.**
-- **An Android TV build** (phase 5).
+- **No signed release** (phase 5's distribution): the APKs are Debug builds signed with the
+  build machine's debug key.

@@ -2,8 +2,9 @@
 
   <!--
     Aperture on Android (plan 20 phase 5): the desktop app's ApertureApp on HultUIActivity, with
-    the Android libmpv (native/mpv/build-libmpv-android.sh). Not in HultUI.slnx: the desktop CI
-    images have no Android workload, as for the spike. Build:
+    the Android libmpv (native/mpv/build-libmpv-android.sh). Not in HultUI.slnx, whose CI jobs have
+    no Android workload; CI's android job builds it and smoke-tests it on an emulator
+    (scripts/android-smoke.ps1). Build:
 
       dotnet build apps/Aperture/Aperture.Android -p:HultUIAndroid=true
 
