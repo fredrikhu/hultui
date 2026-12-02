@@ -15,6 +15,7 @@ setup guide is in the history: `git show 65ff6ae6:docs/SELF-HOSTED-RUNNERS.md`.
 |---|---|---|---|
 | `ci.yml` | push to `main`, a pull request into `main`, by hand | `test` (Windows), `test-linux`, `meridian-keyring` (Linux, macOS), `android`, `docs` | the whole solution's tests on both OSes; Meridian's secrets in the real Linux and macOS keyrings; the Android spike's and Aperture's APKs, smoke-tested on an emulator (`scripts/android-smoke.ps1`); the DocFX site with warnings as errors |
 | `<app>-installer.yml` (Junction, Vesper, Meridian, Aperture, Reel) | an `<app>-vX.Y.Z` tag, by hand | `test`, `test-linux` (Junction, Meridian), `installer` | the app's tests, a NativeAOT build, an Inno Setup installer; a GitHub release on a tag |
+| `aperture-android.yml` | an `aperture-android-vX.Y.Z` tag, by hand from `main` | `build`, `sign` | Aperture's Release APK, smoke-tested on an emulator (`scripts/android-release-smoke.ps1`), then signed with the release key in the `android-release` environment; a GitHub release on a tag (`docs/ANDROID.md`, Releases) |
 | `mpv-natives.yml` | an `mpv-natives-v*` tag, by hand | `windows`, `linux`, `android`, `package` | the trimmed LGPL libmpv for both OSes, proved by the backend tests, and for Android (arm64, x86_64, checked by its build), and `HultUI.Media.Mpv.Natives` |
 | `cef-natives.yml` | a `cef-natives-v*` tag, by hand | `pack` | `HultUI.WebView.Cef.Natives.<rid>` for linux-x64 and linux-arm64, proved by the engine tests |
 | `cef-helper.yml` | a change to `native/cef-helper/**`, a `cef-helper-v*` tag, by hand | `build` | `hultui-cef-helper` for both Linux RIDs, and `HultUI.WebView.Cef` |
@@ -26,7 +27,8 @@ gh workflow run ci.yml --ref <branch>
 ```
 
 A dispatch of an installer workflow builds a `0.1.0-ci.<run>` installer as an artifact and
-publishes no release. A dispatch of a natives workflow publishes to that workflow's rolling
+publishes no release. So does a dispatch of `aperture-android.yml`, whose signed APK needs the
+same approval as a release, and only from `main`. A dispatch of a natives workflow publishes to that workflow's rolling
 `*-ci` prerelease.
 
 ## The images
@@ -46,6 +48,8 @@ What the jobs add to the image:
 | `meridian-keyring` Linux | `gnome-keyring libsecret-1-0 dbus-daemon`, then a private `dbus-run-session` with `gnome-keyring-daemon --unlock` | a Secret Service with an unlocked login keyring, for `PlatformKeyringTests` (`MERIDIAN_KEYRING_TESTS=1`) |
 | `meridian-keyring` macOS | a throwaway `meridian-ci.keychain`, unlocked and made the default | the runner's login keychain may be locked, and a locked one asks a person |
 | `ci.yml` `android` | the Android workload; the SDK packages it targets (`-t:InstallAndroidDependencies`); the image's JDK 21 as `JavaSdkDirectory`; libmpv for both Android ABIs from `mpv-natives-ci`; `ffmpeg` if missing; a KVM udev rule; an API 35 x86_64 emulator (`google_apis`, `pixel_6`) through `reactivecircus/android-emulator-runner` | the APKs build as at the desk (Debug, assemblies embedded). The smoke test plays a clip that ffmpeg makes, because the trimmed libmpv has no lavfi |
+| `aperture-android` `build` | as `ci.yml` `android`, plus libmpv's Android licence reports | a Release APK (trimmed, both ABIs), checked by `scripts/android-release-smoke.ps1` on the same emulator |
+| `aperture-android` `sign` | nothing: the image's newest build tools (`apksigner`, `zipalign`) | re-signs the tested APK; restores and compiles nothing, so no package code runs beside the key |
 | installers | Inno Setup, when the image lacks it | the step falls back to `choco install innosetup` |
 | `mpv-natives` Windows | an MSYS2 MINGW64 toolchain and the packages `native/mpv/README.md` lists | through `msys2/setup-msys2` |
 | `mpv-natives` Linux | the apt list in `native/mpv/README.md` | |
@@ -99,8 +103,13 @@ The UI-automation tests in `HultUI.UiTests` open real windows and need a GPU. Th
   script.
 - **Actions.** GitHub's own (`actions/*`) are used by major version. A third-party action is
   pinned to a full commit SHA with the version in a comment, as `msys2/setup-msys2` is.
-- **Secrets.** None are used. Adding one to a workflow that builds fetched upstream code is a
-  decision to make carefully, not a convenience.
+- **Secrets.** One environment holds the only secrets: `android-release`, with Aperture's Android
+  signing key (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`). Only `aperture-android.yml`'s
+  `sign` job names it. That job builds and fetches nothing but the APK the `build` job tested, so
+  no restored package or upstream code runs where the key is. The environment admits only `main`
+  and `aperture-android-v*` refs, so a pull request's branch cannot reach it, and it waits for the
+  owner's approval. Adding a secret anywhere else, above all to a workflow that builds fetched
+  upstream code, is a decision to make carefully, not a convenience.
 - **Artifacts.** In a public repository, anyone can download them. Nothing secret goes in.
 - **Timeouts.** Every job has `timeout-minutes`, well above its normal time, so a hang ends
   instead of running for GitHub's default of six hours.

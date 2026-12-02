@@ -4,7 +4,8 @@
     Aperture on Android (plan 20 phase 5): the desktop app's ApertureApp on HultUIActivity, with
     the Android libmpv (native/mpv/build-libmpv-android.sh). Not in HultUI.slnx, whose CI jobs have
     no Android workload; CI's android job builds it and smoke-tests it on an emulator
-    (scripts/android-smoke.ps1). Build:
+    (scripts/android-smoke.ps1), and aperture-android.yml builds the signed release APK
+    (ApplicationVersion and ApplicationDisplayVersion come from the tag there). Build:
 
       dotnet build apps/Aperture/Aperture.Android -p:HultUIAndroid=true
 
@@ -45,6 +46,15 @@
                           Condition="Exists('..\..\..\native\mpv\out\android-x64\libmpv.so')" />
     <AndroidNativeLibrary Include="..\..\..\native\mpv\out\android-arm64\libmpv.so" Abi="arm64-v8a"
                           Condition="Exists('..\..\..\native\mpv\out\android-arm64\libmpv.so')" />
+  </ItemGroup>
+
+  <!-- libmpv's licence report travels with it, as the desktop installer puts LICENCE-mpv.txt beside
+       the DLL: an APK is often copied on alone. In the APK as assets/licences/mpv-<abi>.txt. -->
+  <ItemGroup>
+    <AndroidAsset Include="..\..\..\native\mpv\out\android-x64\LICENCE-REPORT.txt" Link="Assets\licences\mpv-x86_64.txt"
+                  Condition="Exists('..\..\..\native\mpv\out\android-x64\LICENCE-REPORT.txt')" />
+    <AndroidAsset Include="..\..\..\native\mpv\out\android-arm64\LICENCE-REPORT.txt" Link="Assets\licences\mpv-arm64-v8a.txt"
+                  Condition="Exists('..\..\..\native\mpv\out\android-arm64\LICENCE-REPORT.txt')" />
   </ItemGroup>
 
 </Project>
