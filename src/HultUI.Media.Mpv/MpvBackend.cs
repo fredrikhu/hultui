@@ -499,11 +499,19 @@ public sealed unsafe class MpvBackend : IMediaBackend, IGpuFrameRenderer, IPictu
     /// starts from, after the video filters (<c>video-out-params</c>), so a clip tagged by a format
     /// filter (<c>HULTUI_MPV_OPTIONS</c>, as the HDR tests do) says what it was tagged as.
     /// </summary>
+    /// <remarks>Never the decoder's <c>video-params</c> in their place. Events are handled after
+    /// mpv sends them, so a file's FILE_LOADED can be read once its first frame is decoded but
+    /// before the video output has taken it: the decoder's parameters are there, the filters' not
+    /// yet, and a tag the filters add (or a conversion they make) is missing from them. That read
+    /// SDR for a clip tagged PQ, then HDR at the reconfiguration a moment later, whenever the
+    /// machine was busy enough (the natives build's Linux runner, 2026-11-27; half the runs in WSL
+    /// with every core loaded). Until the output has parameters, the range stays not known.</remarks>
     /// <param name="unknownWithoutVideo">Whether no parameters yet means not known (a file just
-    /// loaded, its first frame not decoded) rather than no picture (a reconfiguration without one).</param>
+    /// loaded, its first frame not through the filters) rather than no picture (a reconfiguration
+    /// without one).</param>
     private void ReadPictureRange(bool unknownWithoutVideo)
     {
-        string? gamma = GetString(_mpv, "video-out-params/gamma") ?? GetString(_mpv, "video-params/gamma");
+        string? gamma = GetString(_mpv, "video-out-params/gamma");
         if (gamma is null && unknownWithoutVideo) return;
         var range = gamma is null ? PictureRange.Sdr : RangeOfTransfer(gamma);
         HdrMetadata? metadata = null;
