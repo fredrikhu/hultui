@@ -34,7 +34,9 @@ pane.On<BlurEvent>(_ => ...);
 | `Window.ClearFocus()` | the only blur — there is no `Element.Blur()` |
 | `AcceptsTextInput` | asks for typed text and the input method while the keys go to this element or inside it (default `null`: none); see "Text input follows the keys" |
 
-Equal `TabIndex` values keep document order (pre-order over `Children`). Traversal
+Equal `TabIndex` values keep document order (pre-order over `Children`), with one
+exception: a virtual list's own header (`VirtualListElement.Header`), the list's last
+child, comes before the list, where it stands on screen. Traversal
 does not look at visibility, opacity or `IsHitTestVisible`: an element that is
 focusable and has a non-negative index is in the ring, drawn or not.
 

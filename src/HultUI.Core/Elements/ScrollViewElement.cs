@@ -69,6 +69,7 @@ public partial class ScrollViewElement : BoxElement, IScrollbarDraggable, IAutoS
         if (clamped == _scrollOffsetX) return;
         _scrollOffsetX = clamped;
         NoteContentMoved();
+        OffsetsMoved();
         MarkPaintDirty();
         // Children's on-screen positions shifted, so every descendant node's
         // accessibility bounds changed — refresh the a11y tree.
@@ -83,6 +84,7 @@ public partial class ScrollViewElement : BoxElement, IScrollbarDraggable, IAutoS
         if (clamped == _scrollOffsetY) return;
         _scrollOffsetY = clamped;
         NoteContentMoved();
+        OffsetsMoved();
         MarkPaintDirty();
         NotifyAccessibilityPropertyChanged(AccessibilityProperties.BoundingRect);
     }
@@ -108,7 +110,60 @@ public partial class ScrollViewElement : BoxElement, IScrollbarDraggable, IAutoS
         _scrollOffsetX = x;
         _scrollOffsetY = y;
         NoteContentMoved();
+        OffsetsMoved();
     }
+
+    /// <summary>Called after either offset moved, by any path: the user's input, code, a reveal, a
+    /// clamp or a held offset applied by the layout pass. <see cref="VirtualListElement{T}"/> keeps
+    /// its header at the top of the viewport here. Runs inside the layout pass too, so it moves
+    /// boxes and marks nothing.</summary>
+    private protected virtual void OffsetsMoved() { }
+
+    /// <summary>
+    /// How much of the viewport's top a band the content scrolls under takes: a
+    /// <see cref="VirtualListElement{T}"/>'s header. A reveal shows a band below it, and the vertical
+    /// bar starts under it. 0 for a plain view.
+    /// </summary>
+    private protected virtual float ViewportTopInset => 0f;
+
+    // ──── Room for the bars ────
+    //
+    // The bars are drawn over the content, inside the viewport. Content laid out at the viewport's
+    // size leaves room for them itself (a row's end padding), but content that scrolls past the
+    // viewport ends under a bar at its far end, where no scroll can move it out: the last row under
+    // the horizontal bar, which took its presses too, and the last column's end under the vertical
+    // one. So an axis that scrolls to its end there takes the other bar's reach (Scrollbar.HitWidth,
+    // what takes a press at rest and what is drawn while hovered) past the content.
+
+    /// <summary>
+    /// The room the content takes past its end down the view for the horizontal bar: the bar's
+    /// reach while it is shown (<see cref="ShowScrollbarX"/>) over content wider than the viewport,
+    /// in a view that scrolls down (its OverflowY is Scroll); else 0. A strip that only scrolls
+    /// sideways (<see cref="Builders.ScrollView.Horizontal"/>) takes none.
+    /// </summary>
+    private protected float RoomForHorizontalBar(float contentWidth, float viewportWidth) =>
+        ShowScrollbarX && BoxRead.OverflowY == Overflow.Scroll && contentWidth > viewportWidth + 0.5f
+            ? _hBar.HitWidth : 0f;
+
+    /// <summary>
+    /// The room the content takes past its end across the view for the vertical bar: the bar's
+    /// reach while both bars are shown, the content is wider than the viewport and taller than it
+    /// (<paramref name="contentHeight"/> with its own room). A view that does not scroll sideways
+    /// takes none: content laid out at the viewport's width leaves room for the bar itself.
+    /// </summary>
+    private protected float RoomForVerticalBar(float contentWidth, float contentHeight, float viewportWidth, float viewportHeight) =>
+        ShowScrollbarX && ShowScrollbarY && contentWidth > viewportWidth + 0.5f && contentHeight > viewportHeight + 0.5f
+            ? _vBar.HitWidth : 0f;
+
+    /// <summary>The horizontal bar's reach: what takes a press at rest, and what is drawn while
+    /// hovered (Scrollbar.HitWidth).</summary>
+    private protected float HorizontalBarReach => _hBar.HitWidth;
+
+    /// <summary>The room at the bottom of the viewport a reveal keeps clear: the horizontal bar's
+    /// while it is shown over content that scrolls under it. <see cref="VirtualListElement{T}"/>
+    /// works it out from its rows, which a reveal before layout reads.</summary>
+    private protected virtual float RevealRoomBottom =>
+        RoomForHorizontalBar(_contentWidth, Layout.AbsoluteContentBox.Width);
 
     /// <summary>Whether an offset set now can be clamped to the content: the view has a width and
     /// its content reaches somewhere. Before the first layout neither is known.</summary>
@@ -141,7 +196,13 @@ public partial class ScrollViewElement : BoxElement, IScrollbarDraggable, IAutoS
         }
     }
 
+    /// <summary>How far the content reaches across, as the offset clamps against it: with the room
+    /// it keeps at its end for the vertical bar when it scrolls sideways under it.</summary>
     public float ContentWidth => _contentWidth;
+
+    /// <summary>How far the content reaches down, as the offset clamps against it: with the room it
+    /// keeps at its end for the horizontal bar while that bar is shown over it, and a
+    /// <see cref="VirtualListElement{T}"/>'s header.</summary>
     public float ContentHeight => _contentHeight;
 
     public float ScrollSpeed { get; set; } = 40f;
@@ -178,13 +239,14 @@ public partial class ScrollViewElement : BoxElement, IScrollbarDraggable, IAutoS
     /// <summary>
     /// Who really scrolls this view's content sideways, when it is not the view itself.
     ///
-    /// <para>A virtualized list pins its content width to the viewport, so its own
-    /// <see cref="ScrollOffsetX"/> never leaves zero and an app that pans a wide list keeps
-    /// the position elsewhere (<see cref="Builders.HorizontalPan"/>). Set this to that, and
-    /// the wheel's sideways motion and the middle-click autoscroll's go there — otherwise a
-    /// reader swiping sideways, or aiming right of the anchor, over a list with a horizontal
-    /// scrollbar plainly under it, gets nothing. Null means the view scrolls sideways with its
-    /// own offset, as a plain one does.</para>
+    /// <para>An app that pans one cell of a list beside fixed gutters (a diff's line numbers)
+    /// keeps the position elsewhere (<see cref="Builders.HorizontalPan"/>), while the list's own
+    /// <see cref="ScrollOffsetX"/> stays at zero. Set this to that, and the wheel's sideways
+    /// motion and the middle-click autoscroll's go there — otherwise a reader swiping sideways,
+    /// or aiming right of the anchor, over a list with a horizontal scrollbar plainly under it,
+    /// gets nothing. Null means the view scrolls sideways with its own offset, as a plain one
+    /// does, and as a <see cref="VirtualListElement{T}"/> does with wide rows
+    /// (<see cref="VirtualListElement{T}.RowWidth"/>).</para>
     /// </summary>
     public ISidewaysScroller? SidewaysScroller { get; set; }
 
@@ -319,8 +381,10 @@ public partial class ScrollViewElement : BoxElement, IScrollbarDraggable, IAutoS
             maxBottom = Math.Max(maxBottom, childBottom);
         }
 
-        _contentWidth = maxRight;
-        _contentHeight = maxBottom;
+        // With the room each scrolling axis keeps at its end for the other bar (RoomForHorizontalBar).
+        var viewport = Layout.AbsoluteContentBox;
+        _contentHeight = maxBottom + RoomForHorizontalBar(maxRight, viewport.Width);
+        _contentWidth = maxRight + RoomForVerticalBar(maxRight, _contentHeight, viewport.Width, viewport.Height);
 
         // Re-clamp offsets after content size change
         SetOffsets(ClampX(_scrollOffsetX), ClampY(_scrollOffsetY));
@@ -549,7 +613,7 @@ public partial class ScrollViewElement : BoxElement, IScrollbarDraggable, IAutoS
         // over-shoot near the ends is corrected.) For Nearest, a band out by less than
         // RevealSlack is in view: that is the rounding of two layouts' sums, and moving by it
         // drew another frame of the same pixels.
-        float target = RevealOffset(top, height, viewportHeight, cur, alignment, RevealSlack);
+        float target = RevealOffsetClear(top, height, viewportHeight, cur, alignment, RevealSlack);
         if (target != cur) ScrollOffsetY = target;
 
         // A sticky header held at the top would now cover the band's top — a row revealed by
@@ -586,6 +650,16 @@ public partial class ScrollViewElement : BoxElement, IScrollbarDraggable, IAutoS
         }
     }
 
+    /// <summary><see cref="RevealOffset"/> in the part of the viewport the content shows clear:
+    /// below a header (<see cref="ViewportTopInset"/>) and above the horizontal bar while it is
+    /// drawn over content that scrolls under it (<see cref="RevealRoomBottom"/>).</summary>
+    private float RevealOffsetClear(float top, float height, float viewportHeight, float current, ScrollAlignment alignment, float slack)
+    {
+        float inset = ViewportTopInset;
+        float clear = Math.Max(1f, viewportHeight - inset - RevealRoomBottom);
+        return RevealOffset(top - inset, height, clear, current, alignment, slack);
+    }
+
     /// <summary>The offset that leaves the band <c>[top, top + height]</c> where
     /// <paramref name="alignment"/> says, from the offset <paramref name="current"/>; not
     /// clamped. For <see cref="ScrollAlignment.Nearest"/>, a band out by no more than
@@ -620,7 +694,7 @@ public partial class ScrollViewElement : BoxElement, IScrollbarDraggable, IAutoS
         if (viewportHeight <= 0) return;   // still nothing to measure against; keep holding it
 
         _pendingReveal = null;
-        float target = RevealOffset(band.Top, band.Height, viewportHeight, _scrollOffsetY, band.Alignment, 0f);
+        float target = RevealOffsetClear(band.Top, band.Height, viewportHeight, _scrollOffsetY, band.Alignment, 0f);
         SetOffsets(_scrollOffsetX, ClampY(target));
         // As ScrollRangeIntoView: a header held at the top must not cover the band's top.
         float covered = StuckHeaderReach(band.Top) - (band.Top - _scrollOffsetY);
@@ -640,6 +714,9 @@ public partial class ScrollViewElement : BoxElement, IScrollbarDraggable, IAutoS
         // for the layout (ScrollOffsetX): the band's right edge, which scrolls the band out of view.
         // Left as it is, as a reveal before layout always was.
         if (viewportWidth <= 0) return;
+        // Clear of the vertical bar where content that scrolls sideways ends under it.
+        if (RoomForVerticalBar(_contentWidth, _contentHeight, viewportWidth, Layout.AbsoluteContentBox.Height) is > 0f and var room)
+            viewportWidth = Math.Max(1f, viewportWidth - room);
         float cur = ScrollOffsetX;
         float right = left + width;
         if (left < cur) ScrollOffsetX = left;
@@ -653,11 +730,25 @@ public partial class ScrollViewElement : BoxElement, IScrollbarDraggable, IAutoS
     /// </summary>
     public void ScrollIntoView(Element child)
     {
+        if (InHeader(child)) return;
         // Layout positions are unscrolled (the renderer applies ScrollOffsetY as a
         // render-time translation), so the child's gap from the viewport top is
         // already its offset in content space — no ScrollOffsetY term is added.
         var box = child.Layout.AbsoluteBorderBox;
         ScrollRangeIntoView(box.Y - Layout.AbsoluteContentBox.Y, box.Height);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="descendant"/> is in this view's list header
+    /// (<see cref="VirtualListElement{T}.Header"/>), which stands at the top of the viewport at any
+    /// vertical offset: no vertical scroll brings it into view, and one would only move the rows. A
+    /// reveal scrolls it into view sideways only.
+    /// </summary>
+    internal bool InHeader(Element descendant)
+    {
+        for (var below = descendant; below.Parent is { } above; below = above)
+            if (ReferenceEquals(above, this)) return below is ListHeaderHost;
+        return false;
     }
 
     public override void Render(IRenderContext ctx)
@@ -669,7 +760,7 @@ public partial class ScrollViewElement : BoxElement, IScrollbarDraggable, IAutoS
     public override Rect? PaintBounds(IRenderContext ctx)
     {
         var contentBox = Layout.AbsoluteContentBox;
-        if ((ShowScrollbarY && !_vBar.PaintsInside(contentBox, vertical: true))
+        if ((ShowScrollbarY && !_vBar.PaintsInside(VerticalBarBox(contentBox), vertical: true))
             || (ShowScrollbarX && !_hBar.PaintsInside(contentBox, vertical: false)))
             return null;
         return base.PaintBounds(ctx);
@@ -680,7 +771,7 @@ public partial class ScrollViewElement : BoxElement, IScrollbarDraggable, IAutoS
         var contentBox = Layout.AbsoluteContentBox;
 
         if (ShowScrollbarY)
-            _vBar.Paint(ctx, contentBox, _contentHeight, _scrollOffsetY, vertical: true);
+            _vBar.Paint(ctx, VerticalBarBox(contentBox), VerticalBarLength, _scrollOffsetY, vertical: true);
         if (ShowScrollbarX)
             _hBar.Paint(ctx, contentBox, _contentWidth, _scrollOffsetX, vertical: false);
     }

@@ -82,21 +82,24 @@ public class ScrollbarRegressionTests
     }
 
     /// <summary>Captured at upstream 397d4d73, before the extraction; the text area's in the pinned
-    /// fonts at a47b9ac3 (plan 17's branch, also before it).</summary>
+    /// fonts at a47b9ac3 (plan 17's branch, also before it). The scroll view's thumbs since the
+    /// content of a view scrolled both ways takes room for each bar's press band (12 px) at its end,
+    /// so the last of it is clear of the other bar: 912 by 712 of content, not 900 by 700, and the
+    /// thumbs a little shorter (24.67 = 150 × 150 / 912, 56.18 = 200 × 200 / 712).</summary>
     private static class Baselines
     {
         public const string ScrollViewScrolled = """
             DrawRoundedRect (194,0 6x150) r=3 fill=#80808064
-            DrawRoundedRect (194,50 6x25) r=3 fill=#808080B4
+            DrawRoundedRect (194,49.34 6x24.67) r=3 fill=#808080B4
             DrawRoundedRect (0,144 200x6) r=3 fill=#80808064
-            DrawRoundedRect (34.29,144 57.14x6) r=3 fill=#808080B4
+            DrawRoundedRect (33.71,144 56.18x6) r=3 fill=#808080B4
             """;
 
         public const string ScrollViewExpanding = """
             DrawRoundedRect (189.19,0 10.81x150) r=5.4 fill=#80808064
-            DrawRoundedRect (191.6,0 6x25) r=3 fill=#808080B4
+            DrawRoundedRect (191.6,0 6x24.67) r=3 fill=#808080B4
             DrawRoundedRect (0,144 200x6) r=3 fill=#80808064
-            DrawRoundedRect (0,144 57.14x6) r=3 fill=#808080B4
+            DrawRoundedRect (0,144 56.18x6) r=3 fill=#808080B4
             """;
 
         public const string TextArea = """

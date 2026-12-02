@@ -210,7 +210,8 @@ public static partial class AccessibilityTreeBuilder
         bool isRoot, FocusManager? focusManager, Place place, Rect clip, Point prevAbove, Point currAbove,
         LayoutRefresh refresh, ref int childrenMatched)
     {
-        var box = element.Layout.AbsoluteBorderBox;
+        // As a build makes it: a root's whole box, any other's less a list's header band.
+        var box = isRoot ? element.Layout.AbsoluteBorderBox : NodeBox(element);
         var unscrolled = place.Unscrolled(box);
         bool offscreen = !isRoot && !RectsIntersect(clip, place.OnScreen(box));
         var scrollView = element as ScrollViewElement;
@@ -399,7 +400,9 @@ public static partial class AccessibilityTreeBuilder
         var children = element.Children;   // by index: foreach over the interface boxes an enumerator
         for (int i = 0; i < children.Count; i++)
         {
-            if (!MatchChild(children[i], ref kids, focusManager, place, clip, prevAbove, currAbove, refresh))
+            var child = children[i];
+            if (child is ListHeaderHost) continue;   // as BuildChildren: the list's siblings have its nodes
+            if (!MatchChild(child, ref kids, focusManager, place, clip, prevAbove, currAbove, refresh))
                 return false;
         }
         return true;
@@ -413,6 +416,14 @@ public static partial class AccessibilityTreeBuilder
     {
         if (child.AccessibilityHidden) return true;   // as BuildChild: nothing of it is in the tree
         var childPlace = Placed(child, place);
+        // As BuildChild: a list's header's nodes before the list's, laid out as the list realized it.
+        if (HeaderOf(child) is { } header)
+        {
+            Realize(child);
+            if (!MatchChild(header, ref kids, focusManager, HeaderPlace((ScrollViewElement)child, childPlace),
+                    HeaderClip(child, clip, childPlace), prevAbove, currAbove, refresh))
+                return false;
+        }
         if (!IsSemantic(child))
             return MatchElementChildren(child, ref kids, focusManager, ChildPlace(child, childPlace),
                 ClipForChildren(child, clip, childPlace), prevAbove, currAbove, refresh);

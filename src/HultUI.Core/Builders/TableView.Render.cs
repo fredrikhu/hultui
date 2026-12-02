@@ -79,6 +79,31 @@ public sealed partial class TableView<T>
             .ItemHeight(RowHeight);
 
     /// <summary>
+    /// The whole table as one virtual list, in place of <see cref="Header"/> placed above
+    /// <see cref="Body"/>: the rows with the header as the list's own
+    /// (<see cref="VirtualListElement{T}.Header"/>), each row at least <see cref="ColumnsWidth"/>
+    /// wide (<see cref="VirtualListElement{T}.RowWidth"/>). The header stays at the top as the rows
+    /// scroll down and moves sideways with them, however they are scrolled: the wheel, a bar, a
+    /// reveal, a screen reader. A list narrower than the columns scrolls sideways; a wider one gives
+    /// the room left to the fill columns. Selection, activation and the rest are the app's to add,
+    /// as for <see cref="Body"/>.
+    /// </summary>
+    public VirtualListElement<T> List(IReadOnlyList<T> items, bool sort = true) =>
+        Body(items, sort).Header(Header()).RowWidth(ColumnsWidth);
+
+    /// <summary>The visible columns' widths added up (<see cref="WidthOf"/>; a fill column's minimum):
+    /// how wide a row is at the least before the table scrolls sideways.</summary>
+    public float ColumnsWidth
+    {
+        get
+        {
+            float width = 0f;
+            foreach (var column in VisibleColumns) width += WidthOf(column);
+            return width;
+        }
+    }
+
+    /// <summary>
     /// One row's cells on the table's grid: each visible column's <see cref="TableColumn{T}.Cell"/>,
     /// or its <see cref="TableColumn{T}.Text"/> on one line. Use as a virtual list's template;
     /// the row's fill, selection and height stay with the list and the app.

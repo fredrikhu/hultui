@@ -421,6 +421,10 @@ public static class ElementExtensions
 
     /// <summary>Sets <see cref="VirtualListElement{T}.RowWidth"/>, and shows the horizontal bar when it is above 0.</summary>
     public static VirtualListElement<T> RowWidth<T>(this VirtualListElement<T> el, float width) { el.RowWidth = width; el.ShowScrollbarX = width > 0; return el; }
+
+    /// <summary>Sets <see cref="VirtualListElement{T}.Header"/>: a header held above the rows, as wide as
+    /// a row, scrolled sideways with them and never down. Rows only.</summary>
+    public static VirtualListElement<T> Header<T>(this VirtualListElement<T> el, Element? header) { el.Header = header; return el; }
     public static VirtualListElement<T> RenderWith<T>(this VirtualListElement<T> el, Func<T, Element> template) { el.ItemTemplate = template; return el; }
 
     /// <summary>Rows made from their item and whether it is selected, and from nothing else: a

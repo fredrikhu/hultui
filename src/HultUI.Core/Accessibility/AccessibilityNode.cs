@@ -245,11 +245,12 @@ public sealed class AccessibilityNode
         // Once: the UI thread may put new fields in place meanwhile.
         if (_extras?.Scroll is not { IsScrollView: true, Items: { } source } s || (uint)index >= (uint)s.ItemCount)
             return false;
-        float top, height;
+        float top, height, covered;
         Rect? placed;
         try
         {
             float itemHeight = source.ItemHeight;
+            covered = source.ItemsCoveredAtTop;
             placed = source.ItemRect(index);
             (top, height) = placed is { } r ? (r.Y, r.Height) : source.ItemBounds(index) ?? (index * itemHeight, itemHeight);
         }
@@ -265,11 +266,12 @@ public sealed class AccessibilityNode
             // Placed on both axes (a list in columns): out of the viewport when it misses it on either.
             float across = cell.X - s.Offset.X;
             box = new Rect(viewport.X - above.X + across, viewport.Y - above.Y + scrolled, cell.Width, height);
-            offscreen = across + cell.Width <= 0f || across >= viewport.Width || scrolled + height <= 0f || scrolled >= viewport.Height;
+            offscreen = across + cell.Width <= 0f || across >= viewport.Width || scrolled + height <= covered || scrolled >= viewport.Height;
             return true;
         }
         box = new Rect(viewport.X - above.X - s.Offset.X, viewport.Y - above.Y + scrolled, viewport.Width, height);
-        offscreen = scrolled + height <= 0f || scrolled >= viewport.Height;
+        // Wholly under a header the items scroll beneath is out of view too.
+        offscreen = scrolled + height <= covered || scrolled >= viewport.Height;
         return true;
     }
 

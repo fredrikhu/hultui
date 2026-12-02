@@ -693,8 +693,10 @@ from ever running.
 
 A `VirtualListElement` scrolls sideways itself in two cases: rows wider than the viewport
 (`.RowWidth(w)`), and items laid out in columns (`.Flow(ListFlow.Columns, width)`, a file
-manager's Brief view); see [ELEMENTS.md — Sideways: columns and wide rows](ELEMENTS.md). What
-it cannot do on its own is pan one cell of a row while fixed gutters beside it stay put.
+manager's Brief view); see [ELEMENTS.md — Sideways: columns and wide rows](ELEMENTS.md). A
+header that must scroll sideways with wide rows is the list's own (`.Header(element)`), moved by
+the same offset, never one kept in step from `UserScrolled`, which only the user's input raises. What
+the list cannot do on its own is pan one cell of a row while fixed gutters beside it stay put.
 
 The pattern for that, used by the wide lists in the apps that pan beside gutters (a
 side-by-side diff, a file viewer): keep **one vertical scroll view**, hold the horizontal offset as app state

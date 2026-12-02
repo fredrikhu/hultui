@@ -81,6 +81,11 @@ public interface IAccessibleItemSource
     /// </summary>
     Rect? ItemRect(int index) => null;
 
+    /// <summary>The band at the top of the viewport that the items scroll under, such as a list's
+    /// header (<see cref="VirtualListElement{T}.Header"/>): an item wholly in it is out of view.
+    /// Item positions (<see cref="ItemBounds"/>, <see cref="ItemRect"/>) already start below it.</summary>
+    internal float ItemsCoveredAtTop => 0f;
+
     /// <summary>
     /// Whether the item at <paramref name="index"/> is a choice that is on or off, or
     /// <c>null</c> (the default) when the item has no such state. A menu of choices

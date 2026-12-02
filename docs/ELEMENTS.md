@@ -1573,6 +1573,7 @@ var list = VirtualListElement<FileEntry>.New()
 | `.KeyboardScroll(bool)` | `KeyboardScrollEnabled` | arrows / PageUp / PageDown / Home / End (in columns: Left / Right a column, pages sideways) |
 | `.Flow(ListFlow.Columns, width)` | `Flow`, `ColumnWidth`, `RowsPerColumn` | items in columns that scroll sideways — see **Sideways: columns and wide rows** below |
 | `.RowWidth(w)` | `RowWidth` | rows at least `w` wide, scrolled sideways by the list itself |
+| `.Header(element)` | `Header`, `HeaderHeight` | a header the list owns: at the top of the viewport, as wide as a row, moved sideways with the rows (row flow only) — see **Sideways: columns and wide rows** below |
 | — | `ItemRect(i)`, `IndexAfter(i, move)` | where an item sits, in either flow; where a cursor move (`ListMove`) lands |
 | — | `RowsAreComposite` | one item is a row of controls (a wrap grid), so the realized rows answer to assistive tech rather than one node per item — see **A row that is not one thing** below |
 | — | `InvalidateHeights()`, `InvalidateRows()` | after a change the list cannot see; with `ItemRowTemplate`, whenever anything a row shows besides its item and selected state changes (the items' accessible labels stay: a label that reads other state is a new delegate, see **Item labels a list keeps** below) |
@@ -1957,6 +1958,28 @@ wide row clips. Two settings make a list scroll sideways with its own `ScrollOff
   `RowHeights`, whose unequal heights have no stable place in a column.
 - `.RowWidth(w)` keeps row flow and lays every row out at least `w` wide (and at the viewport's
   width when that is wider); the content is `max(viewport, w)` wide.
+
+**A header that scrolls with the rows.** `.Header(element)` gives a row-flow list a header of its
+own: it stands at the top of the viewport at any vertical offset, is laid out as wide as a row
+(`max(viewport, RowWidth)`), and moves sideways by the list's own `ScrollOffsetX`. One offset moves
+both, so they cannot come apart, whatever scrolls the list: the wheel, a bar, a reveal, the
+setters, a screen reader's Scroll pattern. A header kept in step by the app from `UserScrolled`
+came apart on all but the first two, because `UserScrolled` is the user's input only. The rows
+start below the header (`HeaderHeight`): `ItemRect`, the reveals and a page move count it, and the
+vertical bar runs beside the rows only. The rows are cut off below the header, so a header with no
+fill of its own never shows a row through it, and the pointer over the header band reaches the
+header. A list with no items still shows it. A rebuild's new header is patched into the one on
+screen, as a keyed row is, so a column head keeps its focus. Tab reaches the header's controls
+before the list's, and a reveal of one of them scrolls only sideways. A screen reader meets the
+header's nodes before the list's, as the list's siblings: the list's own children are its items.
+Column flow refuses a header (and a header refuses column flow).
+
+**Room for the bars.** The bars are drawn over the content, and take a press in a band 12 px wide
+(`HitWidth`), wider than the 6 px they show at rest. So content that scrolls both ways reserves that
+band at its ends: the last row ends above the horizontal bar, and the end of a wide row is left of
+the vertical one. A bar that is not shown takes no room: a list that only scrolls down gets none at
+the bottom. Columns size their rows per column to stay clear of the band, not the bar at rest. Any
+`ScrollView` that scrolls down and across reserves the same, so `ContentWidth` and `ContentHeight` include it.
 
 The keys stay the app's: `IndexAfter(index, ListMove.Right)` says where a move lands for the
 flow and size (in columns Left and Right move a column, a page is every whole column shown), and
@@ -2787,9 +2810,14 @@ _files = new TableView<FileRow>(
             Compare = (a, b) => a.Size.CompareTo(b.Size), FirstSort = SortDirection.Descending },
 ], MarkDirty) { Group = f => f.IsDir ? 0 : 1, StateChanged = () => Save(_files.State) };
 
-// In the build:
-Flex.Column(gap: 0).Children(_files.Header(), _files.Body(rows).FlexGrow(1))
+// In the build: the rows, with the header as the list's own.
+_files.List(rows).FlexGrow(1)
 ```
+
+`List(rows)` is `Body(rows)` with `.Header(Header())` and `.RowWidth(ColumnsWidth)`: the visible
+columns' widths added up, a fill column at its `MinWidth`. A list narrower than that scrolls
+sideways, header and rows together; a wider one gives the rest to the fill columns. `Header()` above
+`Body(rows)` in a column is the same table for a list that never scrolls sideways.
 
 - **Columns** (`TableColumn<T>`): `Id` (names it in saved state), `Header`, a `Text` or a `Cell`
   element, `Width` or `Fill` (a share of what the fixed columns leave), `MinWidth`/`MaxWidth`,

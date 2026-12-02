@@ -100,7 +100,16 @@ public static class ElementRenderer
             scrollView.UpdateContentSize();
 
             var clipRect = element.Layout.AbsoluteContentBox;
-            ctx.PushClip(clipRect);
+            // A list's header stands over the top of the viewport, and the rows are cut off below
+            // it, so one whose fill is see-through never shows a row behind it.
+            var header = ListHeaderHost.Of(element);
+            var rowsClip = clipRect;
+            if (header is not null)
+            {
+                float band = Math.Min(header.Layout.Height, clipRect.Height);
+                rowsClip = new Rect(clipRect.X, clipRect.Y + band, clipRect.Width, clipRect.Height - band);
+            }
+            ctx.PushClip(rowsClip);
             ctx.PushTranslate(-scrollView.ScrollOffsetX, -scrollView.ScrollOffsetY);
             // Under the children, where they are: a virtual list's own selection highlight.
             scrollView.RenderUnderContent(ctx);
@@ -115,10 +124,21 @@ public static class ElementRenderer
 
             var scrollChildren = ZOrderHelper.GetChildrenInZOrder(element);
             for (int i = 0; i < scrollChildren.Count; i++)
-                RenderElement(scrollChildren[i], ctx, tracer, childOffsetX, childOffsetY, childCull);
+                if (!ReferenceEquals(scrollChildren[i], header))
+                    RenderElement(scrollChildren[i], ctx, tracer, childOffsetX, childOffsetY, childCull);
 
             ctx.Pop(); // translate
             ctx.Pop(); // clip
+
+            if (header is not null)
+            {
+                // Over the rows, in the whole viewport.
+                ctx.PushClip(clipRect);
+                ctx.PushTranslate(-scrollView.ScrollOffsetX, -scrollView.ScrollOffsetY);
+                RenderElement(header, ctx, tracer, childOffsetX, childOffsetY, childCull);
+                ctx.Pop(); // translate
+                ctx.Pop(); // clip
+            }
 
             scrollView.RenderScrollbars(ctx);
 
