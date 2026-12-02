@@ -7,7 +7,9 @@
 # scripts/android-smoke.ps1 relies on are there: no made-up library (-e demo), no -e env, no run-as.
 # What it can check without a server:
 #   1. the APK holds the app for both ABIs, libmpv for both, and libmpv's licence reports
-#   2. it installs (any earlier Aperture is uninstalled first: a differently signed one would refuse)
+#   2. it installs (any earlier Aperture is uninstalled first: a differently signed one would refuse),
+#      and Android grants it the network: a Release build has only the permissions the app asks
+#      for, where a Debug build has INTERNET from .NET for Android whether it asks or not
 #   3. it starts and draws the sign-in page, read from the screen's accessibility tree (uiautomator),
 #      which is also the TalkBack bridge working in the trimmed build
 #   4. it is still running a few seconds on, with no crash in logcat
@@ -57,6 +59,8 @@ try {
     Adb uninstall $package 2>&1 | Out-Null
     $install = Adb install $Apk 2>&1
     Check 'install' ([bool]($install | Select-String 'Success')) ("$install" -replace '\s+', ' ')
+    $permissions = "$(Adb shell dumpsys package $package)"
+    Check 'the network permission (INTERNET) is granted' ($permissions -match 'android\.permission\.INTERNET: granted=true')
 
     # 3. The sign-in page. A first start in CI's emulator takes a while: poll.
     Adb logcat -c

@@ -9,6 +9,11 @@ using HultUI.Platform.Android;
 [assembly: Application(Label = "Aperture", Icon = "@mipmap/aperture", Banner = "@drawable/banner",
     UsesCleartextTraffic = true)]
 
+// The network. A Debug build has it without asking: .NET for Android adds INTERNET there for its
+// debugger. A Release build gets only what the app asks for, and without this every connection
+// fails (the first release build, 2026-12-02); android-release-smoke.ps1 checks it.
+[assembly: UsesPermission(global::Android.Manifest.Permission.Internet)]
+
 // One APK for phones, tablets and TVs: a TV has no touch screen, and Google Play and the TV's own
 // installer take an app that asks for one as not for TVs; Leanback is there on a TV and nowhere else.
 [assembly: UsesFeature("android.hardware.touchscreen", Required = false)]
