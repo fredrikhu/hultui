@@ -74,6 +74,14 @@ element, call `MarkStyleDirty()`.
   face lacks still falls back to another installed font. A single name that is not installed
   draws in the platform's default face, so end a list with a generic name to say what happens
   instead.
+- **Fonts an app ships.** `app.RegisterFont(stream)` takes a .ttf or .otf (an embedded resource,
+  a file) for every window, open or made later, without installing it: a family name the face
+  carries finds it ahead of an installed face of that name, so a terminal can ask for
+  `"FiraCode Nerd Font Mono, monospace"`. Register each face drawn in (regular, bold, italic); a
+  style without its own takes the nearest. Open windows lay their text out again. Pinned windows
+  (`HeadlessOptions.Golden()`) keep to their own faces. The platform implements `IAppFonts`
+  (SDL, WinForms and headless do); `SdlWindowingPlatform.RegisterFont` can also be called before
+  the `Application` exists.
 - **Generic names.** `FontFamilies.Monospace` (`"monospace"`) is the platform's monospace face:
   Cascadia Mono, then Consolas, on Windows; Menlo on macOS; fontconfig's `monospace` on Linux.
   `FontFamilies.SansSerif` is the default interface face.

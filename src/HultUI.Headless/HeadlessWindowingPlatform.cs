@@ -1,6 +1,7 @@
 using HultUI.Core.Platform;
 using HultUI.Core.Styling;
 using HultUI.Rendering.Skia;
+using SkiaSharp;
 
 namespace HultUI.Headless;
 
@@ -13,7 +14,7 @@ namespace HultUI.Headless;
 /// desktop's colour scheme (<see cref="SetColorScheme"/>).
 /// </summary>
 internal sealed class HeadlessWindowingPlatform : IWindowingPlatform, IMonitorSource, IDesktopSettingsSource, ISideBySidePlatform,
-    IAppLifecycleSource
+    IAppLifecycleSource, IAppFonts
 {
     private readonly HeadlessTimeProvider _time;
     private readonly List<HeadlessPlatformWindow> _windows = [];
@@ -27,6 +28,10 @@ internal sealed class HeadlessWindowingPlatform : IWindowingPlatform, IMonitorSo
     // other fonts, so they share a set of their own.
     private SkiaTextServices? _text;
     private SkiaTextServices? _pinnedText;
+
+    // The fonts the app registered (Application.RegisterFont), given to _text now and when it is
+    // made. Never to _pinnedText: a golden image's text depends on the pinned files alone.
+    private readonly List<SKTypeface> _appFonts = [];
 
     public HeadlessWindowingPlatform(HeadlessTimeProvider time)
     {
@@ -76,7 +81,7 @@ internal sealed class HeadlessWindowingPlatform : IWindowingPlatform, IMonitorSo
     {
         var text = Options?.PinnedText == true
             ? _pinnedText ??= PinnedFonts.CreateServices()
-            : _text ??= new SkiaTextServices();
+            : _text ??= WithAppFonts(new SkiaTextServices());
         var window = new HeadlessPlatformWindow(title, width, height, NextWindowScale, style, text, Options)
         {
             Desktop = () => _monitors,
@@ -85,6 +90,20 @@ internal sealed class HeadlessWindowingPlatform : IWindowingPlatform, IMonitorSo
         _windows.Add(window);
         window.NoteWhereItIs();
         return window;
+    }
+
+    /// <inheritdoc/>
+    public void RegisterFont(Stream font)
+    {
+        var face = SkiaFontCollection.Read(font);
+        _appFonts.Add(face);
+        _text?.Register(face);
+    }
+
+    private SkiaTextServices WithAppFonts(SkiaTextServices text)
+    {
+        foreach (var face in _appFonts) text.Register(face);
+        return text;
     }
 
     // ──── App lifecycle: driven by the session (HeadlessSession.EnterBackground and the rest),

@@ -11,7 +11,7 @@ namespace HultUI.WinForms;
 /// control events — so pumping is a no-op and every window it makes is bound to the
 /// control that asked for it.
 /// </summary>
-internal sealed class WinFormsWindowingPlatform : IWindowingPlatform
+internal sealed class WinFormsWindowingPlatform : IWindowingPlatform, IAppFonts
 {
     /// <summary>
     /// The control the next <see cref="CreateWindow"/> call mounts into.
@@ -41,7 +41,25 @@ internal sealed class WinFormsWindowingPlatform : IWindowingPlatform
     /// </summary>
     private SkiaTextServices? _text;
 
-    private SkiaTextServices TextServices() => _text ??= GraphicsPreload.TakeText() ?? new SkiaTextServices();
+    private SkiaTextServices TextServices() => _text ??= WithAppFonts(GraphicsPreload.TakeText() ?? new SkiaTextServices());
+
+    // The fonts the app registered (Application.RegisterFont): given to _text now, or when it is
+    // made or taken from the preload.
+    private readonly List<SkiaSharp.SKTypeface> _appFonts = [];
+
+    /// <inheritdoc/>
+    public void RegisterFont(Stream font)
+    {
+        var face = SkiaFontCollection.Read(font);
+        _appFonts.Add(face);
+        _text?.Register(face);
+    }
+
+    private SkiaTextServices WithAppFonts(SkiaTextServices text)
+    {
+        foreach (var face in _appFonts) text.Register(face);
+        return text;
+    }
 
     internal WglPlatformWindow TakeLastCreated()
     {

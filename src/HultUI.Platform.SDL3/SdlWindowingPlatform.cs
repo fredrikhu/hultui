@@ -15,7 +15,8 @@ namespace HultUI.Platform.SDL3;
 /// The real-display windowing platform: SDL3 windows with GL-backed Skia
 /// surfaces, driven by SDL's event queue.
 /// </summary>
-public sealed unsafe class SdlWindowingPlatform : IWindowingPlatform, IMonitorSource, IDesktopSettingsSource, IAppLifecycleSource
+public sealed unsafe class SdlWindowingPlatform : IWindowingPlatform, IMonitorSource, IDesktopSettingsSource, IAppLifecycleSource,
+    IAppFonts
 {
     // The event type Wake pushes. SDL hands types out from a counter it never
     // rewinds, so this is registered once per process and shared by every
@@ -34,6 +35,10 @@ public sealed unsafe class SdlWindowingPlatform : IWindowingPlatform, IMonitorSo
     // own leaked its HarfBuzz fonts). The preloaded set when HULTUI_GL_PRELOAD made one.
     // Shared on one thread only: an application's windows all run on its UI thread.
     private SkiaTextServices? _text;
+
+    // The fonts the app registered (Application.RegisterFont): given to _text now, or when it is
+    // made or taken from the preload.
+    private readonly List<SkiaSharp.SKTypeface> _appFonts = [];
 
     public SdlWindowingPlatform() : this(RendererKind.Default)
     {
@@ -90,7 +95,7 @@ public sealed unsafe class SdlWindowingPlatform : IWindowingPlatform, IMonitorSo
     public IPlatformWindow CreateWindow(string title, int width, int height, WindowStyle style)
     {
         var window = new SDL3Window(title, width, height, style,
-            _text ??= SDL3Window.TakePreloadedText() ?? new SkiaTextServices());
+            _text ??= WithAppFonts(SDL3Window.TakePreloadedText() ?? new SkiaTextServices()));
         // After the first window, which is what initializes SDL.
         if (!_self.IsAllocated)
         {
@@ -98,6 +103,20 @@ public sealed unsafe class SdlWindowingPlatform : IWindowingPlatform, IMonitorSo
             SDL_AddEventWatch(&LifecycleWatch, GCHandle.ToIntPtr(_self));
         }
         return window;
+    }
+
+    /// <inheritdoc/>
+    public void RegisterFont(Stream font)
+    {
+        var face = SkiaFontCollection.Read(font);
+        _appFonts.Add(face);
+        _text?.Register(face);
+    }
+
+    private SkiaTextServices WithAppFonts(SkiaTextServices text)
+    {
+        foreach (var face in _appFonts) text.Register(face);
+        return text;
     }
 
     // ──── App lifecycle (docs/design/APP-LIFECYCLE.md) ────

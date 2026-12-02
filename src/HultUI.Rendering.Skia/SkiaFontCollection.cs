@@ -56,13 +56,25 @@ public sealed class SkiaFontCollection : IFontCollection
         _emojiCache.Clear();
     }
 
-    /// <summary>Adds a face read from <paramref name="stream"/> (a .ttf or .otf).</summary>
+    /// <summary>Adds a face read from <paramref name="stream"/> (a .ttf or .otf; see <see cref="Read"/>).</summary>
     public SKTypeface Register(Stream stream)
     {
-        var typeface = SKTypeface.FromStream(stream)
-            ?? throw new ArgumentException("The stream is not a font Skia can read.", nameof(stream));
+        var typeface = Read(stream);
         Register(typeface);
         return typeface;
+    }
+
+    /// <summary>
+    /// A face read from <paramref name="stream"/> (a .ttf or .otf), copied into Skia's own memory,
+    /// so the caller can dispose the stream: a face made over the stream itself reads its glyphs
+    /// from it later, and broke when a resource stream was disposed after registering it.
+    /// </summary>
+    public static SKTypeface Read(Stream stream)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        using var data = SKData.Create(stream);
+        return (data is null ? null : SKTypeface.FromData(data))
+            ?? throw new ArgumentException("The stream is not a font Skia can read.", nameof(stream));
     }
 
     public IResolvedFont Resolve(string familyName, FontWeight weight, FontSlant slant)

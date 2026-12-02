@@ -133,6 +133,9 @@ public sealed partial class TerminalElement
         Cursor: CursorType.Text,
         TextAlign: TextAlign.Left);
 
+    // The cell and the glyphs met were measured in the face the family found before.
+    internal override void OnFontsChanged() => _metricsKey = default;
+
     private void UpdateMetrics(IRenderContext ctx, ResolvedInheritedStyle style, float scale)
     {
         var key = (style.FontFamily, style.FontSize, scale);

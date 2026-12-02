@@ -2484,6 +2484,28 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     /// </summary>
     public bool IsInTree(Element element) => IsAttachedToRoot(element);
 
+    /// <summary>
+    /// The fonts changed under the tree (<see cref="Application.RegisterFont"/>): every element of
+    /// the root's tree and the open overlays' is told (<see cref="Element.OnFontsChanged"/>) and
+    /// measured and laid out again, since its kept measurements were made in the face its family
+    /// name found before. Once per registration; nothing per frame.
+    /// </summary>
+    internal void FontsChanged()
+    {
+        if (_root is not null) FontsChanged(_root);
+        foreach (var overlay in _overlays)
+            FontsChanged(overlay.Content);
+    }
+
+    private static void FontsChanged(Element element)
+    {
+        element.OnFontsChanged();
+        element.MarkLayoutDirty();
+        element.MarkPaintDirty();
+        var children = element.Children;   // by index: foreach over the interface boxes an enumerator
+        for (int i = 0; i < children.Count; i++) FontsChanged(children[i]);
+    }
+
     /// <summary>The root's tree, and every open overlay's, which is outside it, resolves its style again.</summary>
     internal void MarkStyleDirty()
     {

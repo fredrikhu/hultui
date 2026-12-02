@@ -617,6 +617,31 @@ public sealed class Application : IDisposable
         return window;
     }
 
+    /// <summary>
+    /// Adds a font the app ships — a .ttf or .otf from a resource or a file — to every window's
+    /// text, the windows open now and those made later, without the font being installed: a
+    /// <c>FontFamily</c> that names the face's family (a terminal's
+    /// <c>"FiraCode Nerd Font Mono, monospace"</c>) finds it ahead of an installed face of that
+    /// name. Register each face of a family (regular, bold, italic) that the app draws in; a
+    /// style without its own face takes the nearest registered one. The stream is read whole now,
+    /// and the caller keeps it. Open windows lay their text out again. Windows with pinned fonts
+    /// (golden images) do not take it. A one-time call, on the UI thread, best made before the
+    /// first content is set.
+    /// </summary>
+    /// <exception cref="ArgumentException">The stream is not a font the platform can read.</exception>
+    /// <exception cref="NotSupportedException">The platform does not take fonts (it is not
+    /// <see cref="IAppFonts"/>).</exception>
+    public void RegisterFont(Stream font)
+    {
+        ArgumentNullException.ThrowIfNull(font);
+        UIThread.VerifyAccess("Application.RegisterFont");
+        if (_platform is not IAppFonts fonts)
+            throw new NotSupportedException($"{_platform.GetType().Name} does not take an app's fonts.");
+        fonts.RegisterFont(font);
+        foreach (var window in _windows)
+            window.FontsChanged();
+    }
+
     /// <summary>When a live frame last drew for a GPU source's request (the platform clock's
     /// timestamp; 0 for never). UI thread.</summary>
     private long _lastLiveRequest;

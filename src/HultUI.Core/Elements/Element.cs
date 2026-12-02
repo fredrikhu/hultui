@@ -483,6 +483,14 @@ public abstract class Element
     /// </summary>
     internal virtual void OnDisplayScaleChanged() { }
 
+    /// <summary>
+    /// The fonts the window's text resolves to changed (<c>Application.RegisterFont</c>): a family
+    /// name may now find another face, though no style changed. Called by the window on every
+    /// element of its tree and its overlays, each of which it then marks for layout. An element
+    /// that keeps a face's measurements by style lets them go here; most keep nothing.
+    /// </summary>
+    internal virtual void OnFontsChanged() { }
+
     // ──── Visual ────
     private float _opacity = 1f;
     public float Opacity

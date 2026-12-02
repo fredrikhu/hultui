@@ -677,6 +677,9 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
         if (KeepsRows) InvalidateItems(keepLabels: true);
     }
 
+    /// <summary>The rows' heights were measured in the face their family found before.</summary>
+    internal override void OnFontsChanged() => InvalidateHeights();
+
     /// <summary>Measured without its rows: a parent's measurement of the list is its own size, and
     /// the rows are laid out once, at the list's width (ScrollViewElement.MeasuredAsLeaf).</summary>
     internal override bool MeasuredAsLeaf => true;

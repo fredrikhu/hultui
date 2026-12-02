@@ -505,6 +505,15 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
 
     // ──── Line Wrapping ────
 
+    // The rows, the hard lines' widths and the row height were measured in the face the family
+    // found before: all of them again, as in another render context.
+    internal override void OnFontsChanged()
+    {
+        _linesValid = false;
+        _widthsText = null;
+        _lineHeight = 0;
+    }
+
     private void InvalidateLines()
     {
         _linesValid = false;

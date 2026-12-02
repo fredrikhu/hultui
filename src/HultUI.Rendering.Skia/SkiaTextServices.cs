@@ -40,6 +40,18 @@ public sealed class SkiaTextServices : IDisposable
     }
 
     /// <summary>
+    /// Adds a face to <see cref="Fonts"/> (<see cref="SkiaFontCollection.Register(SKTypeface)"/>) and
+    /// empties the pipeline's caches, which keep layouts by family name: text laid out before in
+    /// the face the name found then is laid out again in this one. A one-time cost, as at the
+    /// system's low-memory signal.
+    /// </summary>
+    public void Register(SKTypeface typeface)
+    {
+        Fonts.Register(typeface);
+        Pipeline.TrimCaches();
+    }
+
+    /// <summary>
     /// Pulls the OS font manager, the family lookup and the metrics path into memory
     /// for <paramref name="familyName"/>, so the first real measurement doesn't pay
     /// for them. Cheap (~2 ms) and safe to call before any window exists — the point
