@@ -1,0 +1,249 @@
+# Builds Aperture's Android APK and publishes it signed with the release key.
+#
+# Runs on release tags only. Pushing a tag like `aperture-android-v1.2.0` builds the APK, smoke-tests
+# it on an emulator, signs it and publishes a GitHub Release with it attached. Push at most three
+# tags in one `git push` (docs/CI.md, Releases).
+#
+# Two jobs, so the key meets no build: `build` restores packages and compiles with no secret in
+# reach, and the APK it tests is signed with the SDK's debug key. `sign` downloads that APK and
+# re-signs it with apksigner, nothing else. Only `sign` names the `android-release` environment,
+# which holds the keystore and its password, admits only `main` and `aperture-android-v*` refs,
+# and waits for a reviewer's approval (docs/ANDROID.md, Releases).
+#
+# A `workflow_dispatch` from main builds a signed `0.1.0-ci.<run>` APK as an artifact and publishes
+# no release. Its version code is the run number, below any release's, so a release installs over
+# it and not the other way round.
+
+name: Aperture Android
+
+on:
+  push:
+    tags: ['aperture-android-v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aperture-android-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  DOTNET_NOLOGO: '1'
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+  # The release key's certificate (keytool -list -v: SHA256). The sign job refuses an APK that
+  # ends up with any other, and the release notes print it for checking with apksigner.
+  CERT_SHA256: 44a6ee18f3211ca78936db24b2720e7b422522bb0dd22d3d88328960ac0e546b
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    env:
+      # The rolling natives prerelease, as the desktop installer and ci.yml's android job use.
+      MPV_TAG: mpv-natives-ci
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      # Tag aperture-android-v1.2.3 -> 1.2.3, version code 1002003 (major × 1,000,000 + minor × 1,000
+      # + patch): Android installs an update only over a lower or equal code. Other builds get a CI
+      # version and the run number as code. The version reaches command lines below, so a tag that
+      # does not hold one stops here.
+      - name: Determine version
+        id: version
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF" == refs/tags/aperture-android-v* ]]; then
+            version="${GITHUB_REF_NAME#aperture-android-v}"
+            if [[ ! "$version" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)(-[0-9A-Za-z.-]+)?$ ]]; then
+              echo "Not a version: '$version'"; exit 1
+            fi
+            major=$((10#${BASH_REMATCH[1]})) minor=$((10#${BASH_REMATCH[2]})) patch=$((10#${BASH_REMATCH[3]}))
+            if (( major > 2099 || minor > 999 || patch > 999 )); then
+              echo "No version code for '$version': minor and patch must be below 1000"; exit 1
+            fi
+            code=$(( major * 1000000 + minor * 1000 + patch ))
+          else
+            version="0.1.0-ci.$GITHUB_RUN_NUMBER"
+            code="$GITHUB_RUN_NUMBER"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "APK version: $version (code $code)"
+
+      # MSBuild reads environment variables as properties: the image's Android SDK and JDK 21.
+      - name: Point the builds at the Android SDK and JDK
+        run: |
+          echo "AndroidSdkDirectory=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "JavaSdkDirectory=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+
+      - name: Install the Android workload
+        run: dotnet workload install android
+
+      - name: Install the SDK packages the workload needs
+        run: dotnet build apps/Aperture/Aperture.Android -t:InstallAndroidDependencies -f net11.0-android -p:HultUIAndroid=true -p:AcceptAndroidSdkLicenses=True
+
+      # libmpv for both ABIs and its licence reports, which the APK carries (assets/licences) and
+      # the release attaches, as the desktop installer ships LICENCE-mpv.txt.
+      - name: Fetch the Android libmpv
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for rid in android-arm64 android-x64; do
+            python3 scripts/release_transport.py download "$MPV_TAG" "libmpv-$rid.so" "native/mpv/out/$rid/libmpv.so"
+            python3 scripts/release_transport.py download "$MPV_TAG" "LICENCE-REPORT-$rid.txt" "native/mpv/out/$rid/LICENCE-REPORT.txt"
+          done
+
+      # Release: trimmed, not debuggable, both ABIs in one APK, signed with the SDK's debug key for
+      # the smoke test. The sign job replaces that signature.
+      - name: Build the APK (Release)
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          CODE: ${{ steps.version.outputs.code }}
+        run: |
+          set -euo pipefail
+          dotnet publish apps/Aperture/Aperture.Android -c Release -f net11.0-android -p:HultUIAndroid=true \
+            -p:AndroidPackageFormat=apk "-p:ApplicationVersion=$CODE" "-p:ApplicationDisplayVersion=$VERSION"
+          mkdir -p dist
+          cp apps/Aperture/Aperture.Android/bin/Release/net11.0-android/publish/org.hultui.aperture-Signed.apk dist/aperture-debug-signed.apk
+          cp native/mpv/out/android-arm64/LICENCE-REPORT.txt dist/LICENCE-mpv-android-arm64.txt
+          cp native/mpv/out/android-x64/LICENCE-REPORT.txt dist/LICENCE-mpv-android-x64.txt
+          ls -l dist
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      # The emulator as in ci.yml's android job; a third-party action, pinned to a commit.
+      - name: Smoke test on an emulator
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          script: pwsh -NoProfile -File scripts/android-release-smoke.ps1 -Apk dist/aperture-debug-signed.apk
+
+      - name: Upload the smoke test's screenshots and logcat
+        if: failure()
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-release-smoke
+          path: artifacts/android-release-smoke/
+          if-no-files-found: ignore
+          retention-days: 7
+
+      # The tested APK, for the sign job. Public, like every artifact here, and like the release.
+      - name: Hand the APK to the sign job
+        uses: actions/upload-artifact@v7
+        with:
+          name: aperture-android-build
+          path: dist/
+          if-no-files-found: error
+          retention-days: 1
+
+  sign:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: android-release
+    permissions:
+      contents: write # for the release step on tag builds
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: aperture-android-build
+          path: dist
+
+      # The keystore lives only in this step, in the runner's temp folder, readable by its user alone.
+      # --alignment-preserved keeps the build's alignment (native libraries on 16 KB pages).
+      - name: Sign with the release key
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          set -euo pipefail
+          tools="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          umask 077
+          keystore="$RUNNER_TEMP/aperture-release.p12"
+          trap 'rm -f "$keystore"' EXIT
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$keystore"
+          "$tools/apksigner" sign --ks "$keystore" --ks-key-alias aperture \
+            --ks-pass env:ANDROID_KEYSTORE_PASSWORD --key-pass env:ANDROID_KEYSTORE_PASSWORD \
+            --alignment-preserved true --out "dist/Aperture-$VERSION.apk" dist/aperture-debug-signed.apk
+          rm dist/aperture-debug-signed.apk
+
+      # The signature is the release key's and only that, scheme v3 (Android 9+; the APK needs 10),
+      # and the native libraries are still aligned for 16 KB pages.
+      - name: Check the signature
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          set -euo pipefail
+          tools="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          apk="dist/Aperture-$VERSION.apk"
+          report=$("$tools/apksigner" verify --verbose --print-certs "$apk")
+          echo "$report" | grep -E 'Verified using|Number of signers|certificate (DN|SHA-256)'
+          echo "$report" | grep -qx 'Verified using v3 scheme (APK Signature Scheme v3): true'
+          echo "$report" | grep -qx 'Number of signers: 1'
+          digest=$(echo "$report" | sed -n 's/^.*Signer.*certificate SHA-256 digest: //p' | head -1)
+          if [[ "$digest" != "$CERT_SHA256" ]]; then
+            echo "Signed with $digest, not the release key $CERT_SHA256"; exit 1
+          fi
+          "$tools/zipalign" -c -P 16 4 "$apk"
+          sha256sum "$apk"
+
+      - name: Create GitHub release
+        if: startsWith(github.ref, 'refs/tags/aperture-android-v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          set -euo pipefail
+          apk="dist/Aperture-$VERSION.apk"
+          sha=$(sha256sum "$apk" | cut -d' ' -f1)
+          fingerprint=$(echo "$CERT_SHA256" | tr 'a-f' 'A-F' | sed 's/../&:/g; s/:$//')
+          {
+            echo "Aperture, the Jellyfin client, for Android 10 and later: phones, tablets and Android TV."
+            echo
+            echo "**Install.** Open \`Aperture-$VERSION.apk\` on the device and allow installs from the app that"
+            echo "opened it, or \`adb install Aperture-$VERSION.apk\`. On Android TV, a sideloading app or adb."
+            echo
+            echo "**Check the signature.** Every Aperture release is signed with the same key, and Android"
+            echo "refuses an update signed with another. \`apksigner verify --print-certs\` prints its digest:"
+            echo
+            echo "    $CERT_SHA256"
+            echo
+            echo "(\`keytool -printcert -jarfile\` shows it as $fingerprint.)"
+            echo
+            echo "**Over a development build.** A build installed from source has another key: uninstall"
+            echo "it first, then sign in again."
+            echo
+            echo "SHA-256 of the APK: \`$sha\`. libmpv's licence reports are attached, and inside the APK"
+            echo "under \`assets/licences\`."
+          } > "$RUNNER_TEMP/notes.md"
+          gh release create "$GITHUB_REF_NAME" "$apk" dist/LICENCE-mpv-android-arm64.txt dist/LICENCE-mpv-android-x64.txt \
+            --repo "$GITHUB_REPOSITORY" --title "Aperture for Android $VERSION" --notes-file "$RUNNER_TEMP/notes.md"
+
+      - name: Upload the signed APK
+        if: ${{ !startsWith(github.ref, 'refs/tags/aperture-android-v') }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: Aperture-${{ needs.build.outputs.version }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7

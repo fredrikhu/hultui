@@ -2,7 +2,7 @@
 
 HultUI runs on Android 10 (API 29) and later. This is in progress (plan 20): touch, the soft
 keyboard, touch text editing, TalkBack and Android TV (the D-pad, 4K and HDR10 video at the
-film's frame rate) work; distribution is still to come. It is checked on the emulator, a Galaxy
+film's frame rate) work, and Aperture ships as a signed APK (Releases, below). It is checked on the emulator, a Galaxy
 S25 (Android 16), a Galaxy Tab S4 (Android 10) and an NVIDIA Shield TV (Android 11); the design
 notes in `docs/design/` (`APP-LIFECYCLE.md`, `ANDROID-PLATFORM.md`, `DPAD-FOCUS.md`,
 `TV-VIDEO.md`) have the reasons and the measurements.
@@ -197,6 +197,53 @@ tap, the Fluent sample, a video and Aperture's made-up library, and that a launc
 intent resumes the app. It runs the same way at the desk against an emulator or a device:
 `pwsh scripts/android-smoke.ps1 -Clip <an H.264 file> [-Serial <device>]`.
 
+## Releases
+
+Aperture ships as a signed APK on GitHub releases. Pushing an `aperture-android-vX.Y.Z` tag runs
+`aperture-android.yml`, in two jobs:
+- **`build`**, with no secret in reach. A Release build (`-p:AndroidPackageFormat=apk`, since a
+  Release build is otherwise an `.aab`): trimmed, not debuggable, arm64 and x86_64 in one APK of
+  about 73 MB, most of it the two libmpv. It is signed with the SDK's debug key, and
+  `scripts/android-release-smoke.ps1` checks it on an API 35 emulator:
+  - the APK holds libmpv and its licence report for both ABIs;
+  - it installs;
+  - it draws the sign-in page, read from the screen's accessibility tree;
+  - it keeps running.
+- **`sign`**, in the `android-release` environment. The environment:
+  - holds the keystore (`ANDROID_KEYSTORE_BASE64`) and its password (`ANDROID_KEYSTORE_PASSWORD`);
+  - admits only `main` and `aperture-android-v*`;
+  - waits for the owner's approval.
+
+  The job re-signs the tested APK with `apksigner` (scheme v3), refuses any certificate but the
+  release key's, and publishes the release with libmpv's licence reports. The APK also carries
+  them, under `assets/licences`.
+
+**Version code.** It is major × 1,000,000 + minor × 1,000 + patch, so minor and patch stay
+below 1000. Android installs an update only over an equal or lower code. A dispatch from `main`
+builds a signed `0.1.0-ci.<run>` APK as an artifact, with the run number as its code, so any
+release installs over it.
+
+**The key.** There is one key per app, made and kept by the owner, never in the repository:
+- PKCS12, RSA 4096, SHA256withRSA;
+- alias `aperture`, `CN=HultUI`, valid until 2056.
+
+Its certificate:
+
+    SHA-256 44:A6:EE:18:F3:21:1C:A7:89:36:DB:24:B2:72:0E:7B:42:25:22:BB:0D:D2:2D:3D:88:32:89:60:AC:0E:54:6B
+
+Without it no update can install over Aperture again, and every user would have to uninstall and
+start over. A Debug build installed from source carries the build machine's debug key, so it and
+a release cannot update each other (`INSTALL_FAILED_UPDATE_INCOMPATIBLE`). Uninstall one before
+installing the other.
+
+**Trimming.** .NET Android trims Release builds and hides the trim warnings by default. The
+trimmed build was checked on the emulator (2026-12-02):
+- Aperture draws and runs.
+- The spike's Release build plays a video through libmpv to its end, at 30 frames a second.
+- The spike's Release build round-trips the Keystore store.
+
+The desktop app's Native AOT build is the stricter check of the code they share.
+
 ## Waiting for events
 
 The UI thread sleeps in `SDL_WaitEventTimeout` between frames. SDL 3.5.0, as `ppy.SDL3-CS`
@@ -270,5 +317,3 @@ These are plan 20's later phases:
   otherwise TalkBack's to meet, unnamed.
 - **File dialogs** return Android's `content://` addresses, which `File.Open` cannot open.
 - **No second window.**
-- **No signed release** (phase 5's distribution): the APKs are Debug builds signed with the
-  build machine's debug key.

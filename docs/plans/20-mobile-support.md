@@ -1,10 +1,11 @@
 # Mobile support: Android and iOS
 
-**Status (2026-12-01): Android phases 1–4 and 6 are done, and phase 5 is done but for
-distribution.** Aperture runs on a phone, a tablet and an Android TV (the D-pad, 4K and HDR10 at
-the film's frame rate), checked on a Galaxy S25, a Galaxy Tab S4 and an NVIDIA Shield. CI's
-`android` job builds the APKs and smoke-tests them on an emulator. Left: distribution (a signing
-key the user makes), and the smaller items under phase 5's "Left".
+**Status (2026-12-02): Android phases 1–6 are done.** Aperture runs on a phone, a tablet and an
+Android TV (the D-pad, 4K and HDR10 at the film's frame rate), checked on a Galaxy S25, a Galaxy
+Tab S4 and an NVIDIA Shield. CI's `android` job builds the APKs and smoke-tests them on an
+emulator, and `aperture-android.yml` publishes Aperture as a signed APK on an
+`aperture-android-vX.Y.Z` tag (`docs/ANDROID.md`, Releases). Left: the smaller items under
+phase 5's "Left".
 
 **Decided 2026-11-25: Android only for now; iOS is deferred, with no Apple devices to build or
 test on.** The other decisions in §6 were settled the same day: the phase-1 spike runs first and
@@ -679,16 +680,23 @@ Left:
   it, the screen kept awake only during a film (`docs/design/TV-VIDEO.md`), and one activity per
   task so a relaunch resumes. The user checked the picture, HDR, subtitles, lip sync, the banner
   after a reboot, and Home mid-film.
-- **Distribution.** It needs a signing key the user makes.
+- **Distribution.** Built 2026-12-02: `aperture-android.yml` builds the Release APK with no secret
+  in reach, smoke-tests it on an emulator (`scripts/android-release-smoke.ps1`), and a second job
+  in the `android-release` environment re-signs it with the user's key and publishes it. The
+  user made the key (keytool, PKCS12, RSA 4096) and keeps it; the environment admits only `main`
+  and `aperture-android-v*` and waits for the user's approval. The trimmed Release build was
+  checked on the emulator: Aperture draws and runs, and the spike's Release build plays a video
+  and round-trips the Keystore store. (Done but for the first release.)
 - **libmpv on 16 KB pages.** The Android libmpv was aligned for 4 KB pages (the APK build's
   XA0141), and a device with 16 KB pages may refuse such a library. `build-libmpv-android.sh`
   now links with `-Wl,-z,max-page-size=16384` (NDK r27c still defaults to 4 KB) and fails if a
   load segment is aligned otherwise, or if a writable segment starts on a page RELRO touches.
   Both ABIs were rebuilt in WSL, at the same size: every load segment is at 0x4000, Aperture's
   Release APK builds with no XA0141, and `video-check.ps1` passes on the API 35 emulator (4 KB
-  pages; no 16 KB device or emulator image was at hand). CI and the installers get the new
-  libraries after the next `mpv-natives.yml` run. (Done 2026-12-02.)
-- **The CI job's first run.** The job is `ci.yml`'s `android` (2026-12-01).
+  pages; no 16 KB device or emulator image was at hand). CI, the installers and the release APK
+  (`aperture-android.yml`) get the new libraries after the next `mpv-natives.yml` run. (Done
+  2026-12-02.)
+- **The CI job's first run.** Done: `ci.yml`'s `android` passed on its first run (2026-12-01).
 
 - **libmpv for Android.** arm64 and x86_64, built with the NDK from `native/mpv/` with the same
   LGPL trim, as a new job in `mpv-natives.yml` and an Android RID in `HultUI.Media.Mpv.Natives`.
