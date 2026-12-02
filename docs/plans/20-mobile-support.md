@@ -687,9 +687,15 @@ Left:
   and `aperture-android-v*` and waits for the user's approval. The trimmed Release build was
   checked on the emulator: Aperture draws and runs, and the spike's Release build plays a video
   and round-trips the Keystore store. (Done but for the first release.)
-- **libmpv on 16 KB pages.** The Android libmpv is aligned for 4 KB pages (the APK build's
-  XA0141), so a device with 16 KB pages may refuse to load it. `build-libmpv-android.sh` needs
-  `-Wl,-z,max-page-size=16384`.
+- **libmpv on 16 KB pages.** The Android libmpv was aligned for 4 KB pages (the APK build's
+  XA0141), and a device with 16 KB pages may refuse such a library. `build-libmpv-android.sh`
+  now links with `-Wl,-z,max-page-size=16384` (NDK r27c still defaults to 4 KB) and fails if a
+  load segment is aligned otherwise, or if a writable segment starts on a page RELRO touches.
+  Both ABIs were rebuilt in WSL, at the same size: every load segment is at 0x4000, Aperture's
+  Release APK builds with no XA0141, and `video-check.ps1` passes on the API 35 emulator (4 KB
+  pages; no 16 KB device or emulator image was at hand). CI, the installers and the release APK
+  (`aperture-android.yml`) get the new libraries after the next `mpv-natives.yml` run. (Done
+  2026-12-02.)
 - **The CI job's first run.** Done: `ci.yml`'s `android` passed on its first run (2026-12-01).
 
 - **libmpv for Android.** arm64 and x86_64, built with the NDK from `native/mpv/` with the same
