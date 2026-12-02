@@ -91,8 +91,8 @@ public static class ElementRenderer
 
         // Render self
         element.Render(ctx);
-        if (element.PositionRead.Type == PositionType.Sticky && element.Parent is ScrollViewElement parentView)
-            parentView.RenderOverStickyRow(ctx, element);
+        if (element.PositionRead.Type == PositionType.Sticky)
+            RenderOverSticky(element, ctx);
 
         // ScrollViewElement: clip + translate children, then draw scrollbars on top
         if (element is ScrollViewElement scrollView)
@@ -179,6 +179,21 @@ public static class ElementRenderer
 
         if (hasTransform)
             ctx.Pop();
+    }
+
+    /// <summary>A sticky element is drawn over its siblings and over what its scroll view drew under
+    /// the content, which its fill covers: the view draws that again on it (a list's highlights, on
+    /// a held row or on a frozen column in a row).</summary>
+    private static void RenderOverSticky(Element element, IRenderContext ctx)
+    {
+        Element child = element;
+        for (var e = element.Parent; e is not null; child = e, e = e.Parent)
+        {
+            if (e is not ScrollViewElement view) continue;
+            if (ReferenceEquals(child, element)) view.RenderOverStickyRow(ctx, element);
+            else view.RenderOverStickyCell(ctx, element, child);
+            return;
+        }
     }
 
     /// <summary>Whether nothing in the subtree does more in Render than paint.</summary>

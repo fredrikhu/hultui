@@ -1574,6 +1574,8 @@ var list = VirtualListElement<FileEntry>.New()
 | `.Flow(ListFlow.Columns, width)` | `Flow`, `ColumnWidth`, `RowsPerColumn` | items in columns that scroll sideways — see **Sideways: columns and wide rows** below |
 | `.RowWidth(w)` | `RowWidth` | rows at least `w` wide, scrolled sideways by the list itself |
 | `.Header(element)` | `Header`, `HeaderHeight` | a header the list owns: at the top of the viewport, as wide as a row, moved sideways with the rows (row flow only) — see **Sideways: columns and wide rows** below |
+| `.SidewaysKeys(keys)` | `SidewaysKeys` | Left / Right (`SidewaysKeys.Arrows`) or Shift+Left / Right (`ShiftArrows`) move wide rows sideways a wheel notch; apart from `KeyboardScroll` — see **Keys and a finger across** below |
+| `.PansSideways()` | `PansSideways` | a finger moves wide rows sideways, one way a swipe — see **Keys and a finger across** below |
 | — | `ItemRect(i)`, `IndexAfter(i, move)` | where an item sits, in either flow; where a cursor move (`ListMove`) lands |
 | — | `RowsAreComposite` | one item is a row of controls (a wrap grid), so the realized rows answer to assistive tech rather than one node per item — see **A row that is not one thing** below |
 | — | `InvalidateHeights()`, `InvalidateRows()` | after a change the list cannot see; with `ItemRowTemplate`, whenever anything a row shows besides its item and selected state changes (the items' accessible labels stay: a label that reads other state is a new delegate, see **Item labels a list keeps** below) |
@@ -1981,7 +1983,55 @@ the vertical one. A bar that is not shown takes no room: a list that only scroll
 the bottom. Columns size their rows per column to stay clear of the band, not the bar at rest. Any
 `ScrollView` that scrolls down and across reserves the same, so `ContentWidth` and `ContentHeight` include it.
 
-The keys stay the app's: `IndexAfter(index, ListMove.Right)` says where a move lands for the
+**Frozen leading columns.** A block holding a row's leading cells, `.Sticky(top: null, left: 0)`,
+stays at the left while the rest of the row scrolls under it; the same block in the header stays
+over it. The list is the nearest scroll view of both, and each block's row (or the header's row)
+bounds it. Pass `top: null`: `.Sticky()` alone sets `top: 0` as well, which says nothing here,
+since the row leaves the block no room to move down.
+
+```csharp
+Element Line(Element[] leading, Element[] rest, Color fill) =>
+    Flex.Row().Children([
+        Flex.Row().Sticky(top: null, left: 0).Background(fill).Children(leading),
+        .. rest]);
+
+list.RowWidth(columnsWidth)
+    .Header(Line(headLeading, headRest, theme.Surface))
+    .RenderWith(f => Line(Leading(f), Rest(f), theme.Background))
+    .SelectionHighlight(selected).HoverHighlight(hover);
+```
+
+- **Give the block a fill.** The cells scrolled under it are hidden only by it. Its fill is the
+  row's own (striped rows give each block its stripe).
+- **The list's highlights reach it.** `SelectionHighlight` and `HoverHighlight` are drawn under
+  the rows, which the block's fill would cover. The list draws them again on a sticky block inside
+  a row, clipped to the block, after its fill and before its cells. So the selected row, and the row
+  under the pointer wherever on the row the pointer is, show the tint across the block too. A block
+  with no fill shows them as they are under it.
+- **A row that tints itself** (`.OnHover` on the row, a selected row's own background) does not
+  reach the block: the block's own `.OnHover` fires only while the pointer is on the block. Use the
+  list's highlights.
+- Hit tests and assistive technology place the block where it is drawn, as for any sticky element.
+
+**Keys and a finger across.** The wheel with Shift, a touchpad's sideways swipe and the bar move
+wide rows across. Two opt-ins add the rest:
+
+- `.SidewaysKeys(SidewaysKeys.ShiftArrows)` moves them a wheel notch (`ScrollSpeed`) a press with
+  Shift+Left / Right, for rows that take the plain arrows (a tree folds and unfolds with them);
+  `SidewaysKeys.Arrows` uses Left / Right alone. It works apart from `KeyboardScroll`. The key
+  reaches the list from anything in it that holds the focus, the header included, after the row: a
+  row that handles it keeps it. A press that moves nothing (the rows fit, or are at that end) goes
+  on to whoever is around the list. In a D-pad window the plain arrows on a row move the focus.
+- `.PansSideways()` lets a finger move them across. Off by default, so a list whose rows are a
+  little too wide stays put across under a finger. On, a swipe moves the rows one way, down or
+  across, whichever it starts along: a swipe down a table does not drift sideways
+  ([GESTURES.md §3](design/GESTURES.md)). A list whose `OverflowX` is `Scroll` follows the finger
+  both ways instead, as any two-way `ScrollView` does. A list in columns pans sideways without
+  either: that is the only way it scrolls.
+
+Rows only: a list in columns moves sideways with its own keys (`KeyboardScroll`).
+
+The cursor's keys stay the app's: `IndexAfter(index, ListMove.Right)` says where a move lands for the
 flow and size (in columns Left and Right move a column, a page is every whole column shown), and
 `ItemRect(index)` where an item sits, for a reveal (`ScrollIndexIntoView` uses it) or a hit test.
 Assistive technology gets each item's own bounds: its cell in columns, its row in rows, across the whole row

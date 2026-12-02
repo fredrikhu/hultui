@@ -608,6 +608,39 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
     /// </remarks>
     public bool KeyboardScrollEnabled { get; set; }
 
+    /// <summary>
+    /// The keys that move rows wider than the list (<see cref="RowWidth"/>) sideways, a wheel
+    /// notch (<see cref="ScrollViewElement.ScrollSpeed"/>) a press: none (the default), Left and
+    /// Right (<see cref="Elements.SidewaysKeys.Arrows"/>), or the two with Shift
+    /// (<see cref="Elements.SidewaysKeys.ShiftArrows"/>), for rows that take the plain arrows.
+    /// Apart from <see cref="KeyboardScrollEnabled"/>. Set by <c>.SidewaysKeys(…)</c>.
+    /// <para>
+    /// The key reaches the list from the list itself or anything in it that holds the focus, after
+    /// the row: a row that handles it keeps it. A press that moves nothing, the rows fitting or
+    /// already at that end, goes on to whoever is around the list. In a D-pad window
+    /// (<see cref="FocusManager.ArrowKeysMoveFocus"/>) the plain arrows on a row move the focus, as
+    /// they do for <see cref="KeyboardScrollEnabled"/>. Rows only: a list in
+    /// <see cref="ListFlow.Columns"/> moves sideways with its own keys.
+    /// </para>
+    /// </summary>
+    public SidewaysKeys SidewaysKeys { get; set; }
+
+    /// <summary>
+    /// Whether a finger moves rows wider than the list (<see cref="RowWidth"/>) sideways. Off by
+    /// default: a list whose rows are a little too wide stays put across under a finger, as a list
+    /// should; the wheel, the bar and <see cref="SidewaysKeys"/> move them whatever this says. On,
+    /// a swipe moves the rows one way, down or across, whichever it starts along
+    /// (docs/design/GESTURES.md §3), so a swipe down a table does not drift sideways, and the
+    /// header (<see cref="Header"/>) goes with them. A list in <see cref="ListFlow.Columns"/>, which
+    /// scrolls only sideways, pans without it. Set by <c>.PansSideways()</c>.
+    /// </summary>
+    public bool PansSideways { get; set; }
+
+    private protected override bool FingerPansAcross =>
+        PansSideways || _flow == ListFlow.Columns || base.FingerPansAcross;
+
+    internal override bool PansOneAxisAtATime => PansSideways && _flow == ListFlow.Rows;
+
     /// <summary>The modifiers that make a key a chord belonging to someone else.
     /// Excludes the lock states, which say nothing about what is being held.</summary>
     private const KeyModifiers ChordModifiers =
@@ -622,6 +655,7 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
 
     private void HandleKeyboardScroll(KeyDownEvent e)
     {
+        if (ScrollSidewaysByKey(e)) return;
         if (!KeyboardScrollEnabled) return;
         if ((e.Modifiers & ChordModifiers) != 0) return;   // someone else's shortcut
         // On a D-pad (ArrowKeysMoveFocus) an arrow pressed on a focused row inside is the focus's: it
@@ -667,6 +701,24 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
         }
         e.StopPropagation = true;
         NotifyUserScrolled(beforeX, beforeY);
+    }
+
+    /// <summary><see cref="SidewaysKeys"/>: whether the key moved the rows across, and is then
+    /// spent.</summary>
+    private bool ScrollSidewaysByKey(KeyDownEvent e)
+    {
+        if (SidewaysKeys == SidewaysKeys.None || _flow != ListFlow.Rows) return false;
+        if (e.Key is not (KeyCode.Left or KeyCode.Right)) return false;
+        var held = SidewaysKeys == SidewaysKeys.ShiftArrows ? KeyModifiers.Shift : KeyModifiers.None;
+        if ((e.Modifiers & ChordModifiers) != held) return false;
+        if (held == KeyModifiers.None && !ReferenceEquals(e.Target, this)
+            && FocusManager is { ArrowKeysMoveFocus: true }) return false;   // the D-pad's focus move
+        float beforeX = _scrollOffsetX;
+        MoveOffsetX(beforeX + (e.Key == KeyCode.Right ? SidewaysWheelStep : -SidewaysWheelStep));
+        if (_scrollOffsetX == beforeX) return false;
+        e.StopPropagation = true;
+        NotifyUserScrolled(beforeX, _scrollOffsetY);
+        return true;
     }
 
     public static new VirtualListElement<T> New([OriginFile] string? file = null, [OriginLine] int line = 0) =>
@@ -1787,6 +1839,35 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
             DrawHighlight(ctx, in hover, row);
         if (_selectionHighlight is { } highlight && selected)
             DrawHighlight(ctx, in highlight, row);
+    }
+
+    /// <summary>A frozen column in a row (<c>.Sticky(left: 0)</c>) needs a fill to hide the cells
+    /// scrolled under it, and that fill covers what the list drew under the row: the row's
+    /// highlights are drawn again on it, clipped to it, so the tint under the pointer and the
+    /// selection reach it from anywhere on the row. One with no fill of its own shows them as they
+    /// are under it.</summary>
+    internal override void RenderOverStickyCell(IRenderContext ctx, Element cell, Element row)
+    {
+        if (_hoverHighlight is null && _selectionHighlight is null) return;
+        if (_flow == ListFlow.Columns || cell is not BoxElement box
+            || (box.BackgroundColor.A == 0 && box.BackgroundGradient is null)) return;
+        // Which row it is, from where it is laid out, and only one of the rows the list keeps.
+        int index = IndexAt(row.Layout.AbsoluteBorderBox.Y - Layout.AbsoluteContentBox.Y - _headerHeight + 0.5f);
+        if (!_activeElements.TryGetValue(index, out var kept) || !ReferenceEquals(kept.Element, row)) return;
+        bool selected = IsItemSelected(index);
+        RowHighlight highlight;
+        if (selected && _selectionHighlight is { } chosen) highlight = chosen;
+        else if (!selected && _hoverHighlight is { } hover && row.IsHovered && TakesHover(index)) highlight = hover;
+        else return;
+        // The context is moved by the cell's shift: clipped where the cell is drawn, the row's
+        // highlight is drawn where the row is.
+        var shift = cell.StickyShift;
+        if (box.CornerRadius.IsZero) ctx.PushClip(cell.Layout.AbsoluteBorderBox);
+        else ctx.PushRoundedClip(cell.Layout.AbsoluteBorderBox, box.CornerRadius);
+        ctx.PushTranslate(-shift.X, -shift.Y);
+        DrawHighlight(ctx, in highlight, row);
+        ctx.Pop();
+        ctx.Pop();
     }
 
     // BoxElement.Render's calls for a background with a solid border, or none: one call for a

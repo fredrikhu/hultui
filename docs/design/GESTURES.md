@@ -104,6 +104,13 @@ movement in the claimed axis, or both axes for a two-axis scroller. Moves are in
 so density does not enter. The scroll marks paint as wheel scrolling does, so the frame cost is
 today's scroll cost, which plan 17 spent many rounds on.
 
+**A table moves one way a swipe.** A list whose rows are wider than it and that asks to pan them
+(`VirtualListElement.PansSideways`) could follow the finger both ways, but a swipe down a table
+would then drift sideways. It moves along the axis the swipe started along, the one that claimed
+it, and the fling keeps to that axis too; a new swipe may go the other way. That is iOS's
+directional lock without its diagonal case. A view whose `OverflowX` is `Scroll` (a map, a large
+image) still follows both ways.
+
 **Nested scrollers: latch at the start, no handoff mid-gesture.** The claimant is chosen once,
 by the rule in §2 item 1. If the content then reaches its edge mid-drag, it stops there; the
 scroller around it does not take over the rest of the same gesture. This is the wheel latch's
@@ -298,11 +305,14 @@ The API is §5's, with these names and shapes. Where the build settles what the 
   press is cancelled through the same path as the system's cancel (`PointerCancel`, no click,
   hover over). A scroller then takes up the movement past the slop, as Android's does, so the
   content neither jumps by 8 DIP nor lags by the move that claimed. A scroller that can also move
-  across follows the finger both ways.
+  across follows the finger both ways, unless it moves one way a swipe
+  (`ScrollViewElement.PansOneAxisAtATime`, a list that `PansSideways`): then it claims the axis
+  the swipe started along, and the fling keeps to it.
 - **`IPanScrollable`** is implemented by `ScrollViewElement` (so every list, and a `HorizontalPan`
   shelf through the list's sideways scroller, which is a model object rather than an element),
   `TextAreaElement` and the rich text editor, explicitly, so their public surface is unchanged. A
-  scroll view pans only along an axis whose overflow is `Scroll`.
+  scroll view pans only along an axis whose overflow is `Scroll`, but for a list: sideways it pans
+  when it asks to (`PansSideways`, 2026-12-02) or flows in columns, which scroll only sideways.
 - **The fling** runs in `TickFling`, beside the autoscroll, on the platform's `TimeProvider`. Each
   frame integrates the decay exactly (`v·τ·(1 − e^(−dt/τ))`), so the throw is the same at any frame
   rate; the tests compare 30, 60 and 120 Hz to the unit. An axis that reaches its edge stops. A

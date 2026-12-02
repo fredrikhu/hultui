@@ -432,6 +432,14 @@ public partial class ScrollViewElement : BoxElement, IScrollbarDraggable, IAutoS
     internal virtual void RenderOverStickyRow(IRenderContext ctx, Element row) { }
 
     /// <summary>
+    /// The same for a sticky element deeper in this view's content, <paramref name="cell"/>, in its
+    /// child <paramref name="row"/>: a frozen column in a list's row, <c>.Sticky(left: 0)</c>. Called
+    /// where the cell is drawn (moved by its own shift), after its background and before its content.
+    /// <see cref="VirtualListElement{T}"/> draws the row's highlights here, on the cell's fill.
+    /// </summary>
+    internal virtual void RenderOverStickyCell(IRenderContext ctx, Element cell, Element row) { }
+
+    /// <summary>
     /// What bounds a sticky child of this view (<see cref="Element.StickyShift"/>), where the
     /// child's box is <paramref name="box"/> and <paramref name="view"/> is this view's content box:
     /// everything that scrolls. <see cref="VirtualListElement{T}"/> ends it at the next sticky row.
@@ -524,8 +532,19 @@ public partial class ScrollViewElement : BoxElement, IScrollbarDraggable, IAutoS
     //
     // A finger's scroll (docs/design/GESTURES.md §3), along an axis the view scrolls (its overflow
     // is Scroll): a vertical list whose rows are a little too wide is not a sideways scroller for
-    // a finger. Sideways, a HorizontalPan shelf answers for its own offset; another sideways
-    // scroller can only say whether it moves at all.
+    // a finger, unless it asks to be (VirtualListElement.PansSideways). Sideways, a HorizontalPan
+    // shelf answers for its own offset; another sideways scroller can only say whether it moves
+    // at all.
+
+    /// <summary>Whether a finger moves this view's own offset sideways: its overflow across is
+    /// Scroll, or it is a list that pans its rows (<see cref="VirtualListElement{T}.PansSideways"/>)
+    /// or scrolls only sideways (<see cref="ListFlow.Columns"/>).</summary>
+    private protected virtual bool FingerPansAcross => Box.OverflowX == Overflow.Scroll;
+
+    /// <summary>Whether a swipe on this view, where it could move both ways, moves it only the way the
+    /// swipe starts (docs/design/GESTURES.md §3): a table's rows go down or across, and a swipe
+    /// down them does not drift sideways. False: a two-way view follows the finger both ways.</summary>
+    internal virtual bool PansOneAxisAtATime => false;
 
     bool IPanScrollable.CanPan(PanAxis axis, int direction) => axis switch
     {
@@ -535,7 +554,7 @@ public partial class ScrollViewElement : BoxElement, IScrollbarDraggable, IAutoS
         {
             Builders.HorizontalPan pan => direction > 0 ? pan.Offset < pan.MaxOffset - 0.01f : pan.Offset > 0.01f,
             { } sideways => sideways.CanScrollSideways,
-            null => Box.OverflowX == Overflow.Scroll
+            null => FingerPansAcross
                 && Math.Abs(ClampX(_scrollOffsetX + direction) - _scrollOffsetX) > 0.01f,
         },
         _ => ((IPanScrollable)this).CanPan(PanAxis.Vertical, direction) || ((IPanScrollable)this).CanPan(PanAxis.Horizontal, direction),
