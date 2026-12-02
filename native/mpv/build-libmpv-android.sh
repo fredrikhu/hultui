@@ -84,6 +84,15 @@ fetch() {  # fetch <dir> <git url> <tag>
 built_from() { [ "$(cat "$PREFIX/stamps/$1" 2>/dev/null)" = "$2" ]; }
 record_built() { mkdir -p "$PREFIX/stamps"; printf '%s' "$2" > "$PREFIX/stamps/$1"; }
 
+# Load segments aligned for 16 KB pages, which a device with 16 KB pages needs to map the library
+# (and the APK build warns XA0141 without). NDK r28 links so by default; r27 still aligns for 4 KB.
+# max-page-size is enough with r27's lld: it starts the writable segment after RELRO on a new
+# 16 KB page, so protecting RELRO cannot take writable data with it (collect checks both).
+# (Android names common-page-size only for the linkers of NDK r22 and older.) Every shared object
+# links through the cross file, and the static libraries are unaffected.
+PAGE=16384
+PAGE_LDFLAGS=-Wl,-z,max-page-size=$PAGE
+
 # The meson cross file: the NDK's clang for this ABI and API, Android as the host.
 CROSS=$WORK/android-cross.ini
 cat > "$CROSS" <<EOF
@@ -108,6 +117,8 @@ pkg_config_libdir = '$PREFIX/lib/pkgconfig'
 [built-in options]
 c_args = ['-fPIC']
 cpp_args = ['-fPIC']
+c_link_args = ['$PAGE_LDFLAGS']
+cpp_link_args = ['$PAGE_LDFLAGS']
 EOF
 
 meson_build() {  # meson_build <name> <source dir> <options...>
@@ -274,6 +285,26 @@ collect() {
   exported=$("$TC/bin/llvm-nm" -D --defined-only "$lib")
   grep ' T av_jni_set_java_vm$' <<<"$exported" >/dev/null \
     || die "libmpv.so does not export av_jni_set_java_vm: MediaCodec would have no Java VM"
+  # 16 KB pages: every load segment aligned to them, and no writable segment starting on a page
+  # RELRO touches (the loader makes every such page read-only, rounding RELRO's end up).
+  local phdrs type off va pa filesz memsz rest relro_start=0 relro_end=0
+  phdrs=$("$TC/bin/llvm-readelf" -lW "$lib" | grep -E '^ *(LOAD|GNU_RELRO) ')
+  log "load segments"
+  printf '%s\n' "$phdrs"
+  while read -r type off va pa filesz memsz rest; do
+    if [ "$type" = GNU_RELRO ]; then
+      relro_start=$((va)); relro_end=$(( (va + memsz + PAGE - 1) / PAGE * PAGE ))
+    fi
+  done <<<"$phdrs"
+  while read -r type off va pa filesz memsz rest; do
+    [ "$type" = LOAD ] || continue
+    if (( ${rest##* } != PAGE )); then
+      die "libmpv.so has a load segment at $va aligned to ${rest##* }, not $PAGE: a device with 16 KB pages may refuse it"
+    fi
+    if [[ $rest == *W* ]] && (( va > relro_start && va < relro_end )); then
+      die "libmpv.so's writable segment at $va shares a 16 KB page with RELRO, which the loader makes read-only"
+    fi
+  done <<<"$phdrs"
   REPORT_TARGET=android bash "$HERE/licence-report.sh" "$WORK" > "$dest/LICENCE-REPORT.txt"
   { echo; echo "Runtime dependencies of libmpv.so ($ABI, API $API, NDK $ndk_rev)"; printf '  %s\n' $deps; } >> "$dest/LICENCE-REPORT.txt"
   cat "$dest/LICENCE-REPORT.txt"

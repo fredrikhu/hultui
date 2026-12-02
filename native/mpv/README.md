@@ -117,6 +117,11 @@ What differs from the desktop build, all in the script's header:
   the system's Roboto; fonts a file embeds work as anywhere.
 - **The NDK** is pinned (`ANDROID_NDK_REVISION`, r27c), and so is the lowest Android it runs on
   (`ANDROID_API`, 29: Android 10).
+- **16 KB pages.** The library links with `-Wl,-z,max-page-size=16384`, so its load segments are
+  aligned for devices with 16 KB memory pages, which may refuse a library aligned for 4 KB (the
+  APK build's XA0141 warning). r27c still aligns for 4 KB by default; r28 would not need the flag.
+  The build fails if a load segment is aligned otherwise, or if a writable segment starts on a
+  page that RELRO touches, which the loader makes read-only.
 
 The natives package puts the two under `runtimes/android-arm64/native/` and
 `runtimes/android-x64/native/`, which a .NET Android build puts in the APK's `lib/<abi>/`.

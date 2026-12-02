@@ -247,6 +247,10 @@ What differs from the desktop:
   refuse the copy from mpv's usual float format (the emulator does). `MpvBackend` tries the copy
   once and gives mpv a format that works; the emulator gets `rgb10_a2`.
 - **Size.** `libmpv.so` is 25 MB for arm64 and 31 MB for x86_64, before the APK's compression.
+- **16 KB pages.** `libmpv.so`'s load segments are aligned for 16 KB memory pages
+  (`-Wl,-z,max-page-size=16384`; the pinned NDK r27c still aligns for 4 KB by default), so a
+  device with 16 KB pages loads it, and the APK build gives no XA0141 warning. .NET's own native
+  libraries are aligned already.
 - **Backgrounding** pauses a playing video (see the lifecycle above).
 
 `VideoPlayer` lays its bar out in two rows below 560 DIP wide, a phone held upright: the time and

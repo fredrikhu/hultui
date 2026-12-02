@@ -680,6 +680,14 @@ Left:
   task so a relaunch resumes. The user checked the picture, HDR, subtitles, lip sync, the banner
   after a reboot, and Home mid-film.
 - **Distribution.** It needs a signing key the user makes.
+- **libmpv on 16 KB pages.** The Android libmpv was aligned for 4 KB pages (the APK build's
+  XA0141), and a device with 16 KB pages may refuse such a library. `build-libmpv-android.sh`
+  now links with `-Wl,-z,max-page-size=16384` (NDK r27c still defaults to 4 KB) and fails if a
+  load segment is aligned otherwise, or if a writable segment starts on a page RELRO touches.
+  Both ABIs were rebuilt in WSL, at the same size: every load segment is at 0x4000, Aperture's
+  Release APK builds with no XA0141, and `video-check.ps1` passes on the API 35 emulator (4 KB
+  pages; no 16 KB device or emulator image was at hand). CI and the installers get the new
+  libraries after the next `mpv-natives.yml` run. (Done 2026-12-02.)
 - **The CI job's first run.** The job is `ci.yml`'s `android` (2026-12-01).
 
 - **libmpv for Android.** arm64 and x86_64, built with the NDK from `native/mpv/` with the same
