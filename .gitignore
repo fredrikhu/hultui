@@ -29,3 +29,9 @@ native/cef/out/
 
 # dotnet test --blame output
 TestResults/
+
+# Signing keys never go in this public repository (docs/ANDROID.md, Releases)
+*.p12
+*.jks
+*.keystore
+*.pfx
