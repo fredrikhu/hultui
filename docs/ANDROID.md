@@ -206,7 +206,7 @@ Aperture ships as a signed APK on GitHub releases. Pushing an `aperture-android-
   about 73 MB, most of it the two libmpv. It is signed with the SDK's debug key, and
   `scripts/android-release-smoke.ps1` checks it on an API 35 emulator:
   - the APK holds libmpv and its licence report for both ABIs;
-  - it installs;
+  - it installs, and Android grants it the network permission;
   - it draws the sign-in page, read from the screen's accessibility tree;
   - it keeps running.
 - **`sign`**, in the `android-release` environment. The environment:
@@ -243,6 +243,12 @@ trimmed build was checked on the emulator (2026-12-02):
 - The spike's Release build round-trips the Keystore store.
 
 The desktop app's Native AOT build is the stricter check of the code they share.
+
+**Permissions.** A Debug build has `INTERNET` whether the app asks for it or not: .NET for
+Android adds it for the debugger. A Release build has only what the app asks for. Aperture's
+first release build asked for nothing, installed and drew, and could reach no server. It now asks
+(`[assembly: UsesPermission]` in `MainActivity.cs`), and the smoke test checks that Android
+granted it. A permission an app needs goes in its own manifest, never left to the Debug build.
 
 ## Waiting for events
 
