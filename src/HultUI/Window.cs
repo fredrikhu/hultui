@@ -856,7 +856,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
             var content = view.Layout.AbsoluteContentBox;
             float hidden = Math.Max(0, view.WindowContentBox.Bottom - keyboardTop);
             float shown = content.Height - hidden;
-            if (shown > 0)
+            if (shown > 0 && !view.InHeader(focused))
                 view.ScrollRangeIntoView(box.Y - innerOffset - content.Y, Math.Min(box.Height, shown) + hidden);
             innerOffset += view.ScrollOffsetY;
         }
@@ -1354,7 +1354,9 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         {
             if (parent is not ScrollViewElement view) continue;
             var content = view.Layout.AbsoluteContentBox;
-            view.ScrollRangeIntoView(box.Y - innerY - content.Y, Math.Min(box.Height, content.Height));
+            // A list's header is at the top of its viewport already: across only.
+            if (!view.InHeader(element))
+                view.ScrollRangeIntoView(box.Y - innerY - content.Y, Math.Min(box.Height, content.Height));
             if (view.ContentWidth > content.Width)
                 view.ScrollRangeIntoViewHorizontal(box.X - innerX - content.X, Math.Min(box.Width, content.Width));
             innerX += view.ScrollOffsetX;

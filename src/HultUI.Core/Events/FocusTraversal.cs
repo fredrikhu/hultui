@@ -204,11 +204,14 @@ internal static class FocusTraversal
     private static void CollectReachable(Element element, List<Element> result)
     {
         if (element.AccessibilityHidden) return;
+        // A list's header is met before the list, as in CollectRecursive.
+        var header = ListHeaderHost.Of(element);
+        if (header is not null) CollectReachable(header, result);
         if (element.IsFocusable && element.TabIndex >= 0)
             result.Add(element);
         var children = element.Children;
         for (int i = 0; i < children.Count; i++)
-            CollectReachable(children[i], result);
+            if (!ReferenceEquals(children[i], header)) CollectReachable(children[i], result);
     }
 
     private static bool Encloses(Element outer, Element inner)
@@ -334,6 +337,10 @@ internal static class FocusTraversal
 
     private static void CollectRecursive(Element element, List<Element> result)
     {
+        // A list's header is met before the list: it stands above the rows, and Tab goes from the
+        // column heads to the rows, as it did when the header was the list's sibling above it.
+        var header = ListHeaderHost.Of(element);
+        if (header is not null) CollectRecursive(header, result);
         if (element.IsFocusable && element.TabIndex >= 0)
             result.Add(element);
 
@@ -341,6 +348,6 @@ internal static class FocusTraversal
         // and this walks the whole tree on every Tab.
         var children = element.Children;
         for (int i = 0; i < children.Count; i++)
-            CollectRecursive(children[i], result);
+            if (!ReferenceEquals(children[i], header)) CollectRecursive(children[i], result);
     }
 }

@@ -37,10 +37,12 @@ public class VirtualListRowWidthTests
     {
         var vl = List(viewportWidth: 300, rowWidth: 800);
 
-        Assert.Equal(800, vl.ContentWidth);
+        // The rows scroll down too, so the content takes room for the vertical bar's press band
+        // (12 px) past the rows' end: the end of a row is clear of the bar.
+        Assert.Equal(812, vl.ContentWidth);
         Assert.Equal(800, FirstRow(vl).Layout.AbsoluteBorderBox.Width);
         vl.ScrollOffsetX = 9_999;
-        Assert.Equal(500, vl.ScrollOffsetX);   // clamped to 800 - 300
+        Assert.Equal(512, vl.ScrollOffsetX);   // clamped to 812 - 300
     }
 
     [Fact]

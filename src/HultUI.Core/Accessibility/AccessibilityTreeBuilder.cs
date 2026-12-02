@@ -131,7 +131,43 @@ public static partial class AccessibilityTreeBuilder
     private static Rect ClipForChildren(Element element, Rect clip, Place place)
     {
         if (element is not ScrollViewElement) return clip;
-        return IntersectRects(clip, place.OnScreen(element.Layout.AbsoluteContentBox));
+        var viewport = place.OnScreen(element.Layout.AbsoluteContentBox);
+        // The rows scroll under a list's header, whose nodes are not among them (HeaderOf).
+        if (HeaderOf(element) is { } header)
+        {
+            float top = viewport.Y + header.Layout.Height;
+            viewport = new Rect(viewport.X, top, viewport.Width, Math.Max(0f, viewport.Bottom - top));
+        }
+        return IntersectRects(clip, viewport);
+    }
+
+    /// <summary>
+    /// The header a list holds above its rows (<see cref="VirtualListElement{T}.Header"/>). Its nodes
+    /// go before the list's own, as the list's siblings, and not under the list's node, whose children
+    /// a bridge takes for its items. So a list that is a tree's root has no nodes for its header: it
+    /// has no siblings.
+    /// </summary>
+    private static ListHeaderHost? HeaderOf(Element element) => ListHeaderHost.Of(element);
+
+    /// <summary>Where the header of <paramref name="list"/> at <paramref name="place"/> sits. In the
+    /// list's content it stands at the offset down, and the offset moves it sideways with the rows; its
+    /// nodes, the list's siblings, have no scroll of the list's above them, so to them the offset is a
+    /// shift, as a sticky element's is.</summary>
+    private static Place HeaderPlace(ScrollViewElement list, Place place) =>
+        place.Shifted(new Point(-list.ScrollOffsetX, -list.ScrollOffsetY));
+
+    /// <summary>What a header's nodes are clipped by: the list's whole viewport.</summary>
+    private static Rect HeaderClip(Element list, Rect clip, Place place) =>
+        IntersectRects(clip, place.OnScreen(list.Layout.AbsoluteContentBox));
+
+    /// <summary>The box of <paramref name="element"/>'s node: its border box, less a list's header band
+    /// (<see cref="HeaderOf"/>), whose nodes are its siblings: a point in the band is theirs.</summary>
+    private static Rect NodeBox(Element element)
+    {
+        var box = element.Layout.AbsoluteBorderBox;
+        if (HeaderOf(element) is not { } header) return box;
+        float top = element.Layout.AbsoluteContentBox.Y + header.Layout.Height;
+        return new Rect(box.X, top, box.Width, Math.Max(0f, box.Bottom - top));
     }
 
     // Element AbsoluteBorderBox is laid out ignoring scroll — a ScrollView shifts
@@ -243,6 +279,7 @@ public static partial class AccessibilityTreeBuilder
         for (int i = 0; i < children.Count; i++)
         {
             var child = children[i];
+            if (child is ListHeaderHost) continue;   // its nodes are the list's siblings (HeaderOf)
             BuildChild(child, pending, focusManager, Placed(child, place), clip, maxEager);
         }
     }
@@ -271,13 +308,17 @@ public static partial class AccessibilityTreeBuilder
     {
         if (child.AccessibilityHidden) return;   // it and all under it are out (Element.AccessibilityHidden)
         Realize(child);
+        // A list's header comes first, read before the rows it names.
+        if (HeaderOf(child) is { } header)
+            BuildChild(header, pending, focusManager, HeaderPlace((ScrollViewElement)child, place),
+                HeaderClip(child, clip, place), maxEager);
         // The child's own box sits in the parent's scroll space; its own
         // scroll (if it's a ScrollView) applies to its descendants.
         var childPlace = ChildPlace(child, place);
         var childClip = ClipForChildren(child, clip, place);
         if (IsSemantic(child))
         {
-            var box = child.Layout.AbsoluteBorderBox;
+            var box = NodeBox(child);
             var childNode = CreateNode(child, focusManager, place.Unscrolled(box), place.ShiftX, place.ShiftY);
             childNode.IsOffscreen = !RectsIntersect(clip, place.OnScreen(box));
             pending.Add(childNode);
@@ -487,17 +528,18 @@ public static partial class AccessibilityTreeBuilder
     internal static bool InClosedRow(Element element, Element? focused)
     {
         for (var below = element; below.Parent is { } above; below = above)
-            if (above is IAccessibleItemSource { PublishesItemNodes: true } && !Holds(below, focused))
+            if (above is IAccessibleItemSource { PublishesItemNodes: true } && below is not ListHeaderHost
+                && !Holds(below, focused))
                 return true;
         return false;
     }
 
     /// <summary>Whether <paramref name="element"/> is in a row of a list whose items stand for its
-    /// rows, open or not.</summary>
+    /// rows, open or not. A list's header is no row (<see cref="HeaderOf"/>).</summary>
     internal static bool InItemRow(Element element)
     {
-        for (var above = element.Parent; above is not null; above = above.Parent)
-            if (above is IAccessibleItemSource { PublishesItemNodes: true }) return true;
+        for (var below = element; below.Parent is { } above; below = above)
+            if (above is IAccessibleItemSource { PublishesItemNodes: true } && below is not ListHeaderHost) return true;
         return false;
     }
 

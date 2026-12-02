@@ -10,8 +10,10 @@ namespace HultUI.Core.Builders;
 /// keeps the list, the selection and anything else its rows do.
 /// </summary>
 /// <remarks>
-/// <para><b>Use.</b> Hold one per table. Each build, show <see cref="Header"/> above a virtual
-/// list of <see cref="Sort"/>ed items whose template is <see cref="Row"/>. Sorting is memoized
+/// <para><b>Use.</b> Hold one per table. Each build, show <see cref="List"/>: a virtual list of
+/// <see cref="Sort"/>ed items whose template is <see cref="Row"/>, with <see cref="Header"/> as the
+/// list's own header, which scrolls sideways with the rows. <see cref="Header"/> above
+/// <see cref="Body"/> is the same table for a list that never scrolls sideways. Sorting is memoized
 /// on the list's identity, so an unchanged rebuild costs a reference check.</para>
 ///
 /// <para><b>Widths.</b> A column is fixed (its <see cref="TableColumn{T}.Width"/>, then whatever

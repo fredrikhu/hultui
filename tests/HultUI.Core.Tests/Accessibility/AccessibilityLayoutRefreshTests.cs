@@ -1,8 +1,10 @@
 using System.Text;
 using HultUI.Core.Accessibility;
+using HultUI.Core.Builders;
 using HultUI.Core.Elements;
 using HultUI.Core.Layout;
 using HultUI.Core.Primitives;
+using HultUI.Core.Styling;
 using Xunit;
 
 namespace HultUI.Core.Tests.Accessibility;
@@ -426,6 +428,60 @@ public class AccessibilityLayoutRefreshTests
         reader.Join();
         Assert.Equal(0, torn);
         Assert.True(reads > 0);
+    }
+
+    /// <summary>A list's header (<see cref="VirtualListElement{T}.Header"/>) has its nodes before the
+    /// list's, as its siblings, placed by the list's offset as a sticky element is by its shift: the
+    /// refresh walks them where a build makes them, and moves them as a scroll moves the header.</summary>
+    [Fact]
+    public void AListsHeader_IsRefreshedWhereABuildMakesIt_AsTheListScrolls()
+    {
+        var root = BoxElement.New();
+        root.Role = AccessibilityRole.Application;
+        root.Box.Width = 300;
+        root.Box.Height = 400;
+        var head = BoxElement.New();
+        head.Box.Height = 30;
+        var cell = BoxElement.New();
+        cell.Role = AccessibilityRole.ColumnHeader;
+        cell.AccessibleName = "Name";
+        cell.Box.Width = 100;
+        cell.Box.Height = 30;
+        head.AddChild(cell);
+        var list = VirtualListElement<string>.New()
+            .ItemHeight(20)
+            .Items(Enumerable.Range(0, 60).Select(i => $"row {i}").ToList())
+            .RenderWith(item => Flex.Row().Children(TextElement.New(item)))
+            .AccessibleItemLabel(item => item)
+            .RowWidth(700)
+            .Header(head);
+        list.AccessibleName = "rows";
+        list.Box.Width = 300;
+        list.Box.Height = 400;
+        root.AddChild(list);
+        for (int i = 0; i < 2; i++)
+        {
+            _layout.PerformLayout(root, 300, 400);
+            StyleResolver.Resolve(root);
+            list.UpdateContentSize();
+        }
+        var tree = AccessibilityTreeBuilder.Build(root);
+        var cellNode = tree.Children[0];
+        Assert.Equal(cell.Id, cellNode.ElementId);
+
+        list.ScrollOffsetX = 90;
+        list.ScrollOffsetY = 210;
+        RefreshLikeABuild(tree, root);
+
+        // At the top still, 90 to the left with the rows.
+        Assert.Same(cellNode, tree.Children[0]);
+        var box = list.Layout.AbsoluteContentBox;
+        Assert.Equal(new Rect(box.X - 90, box.Y, 100, 30), cellNode.BoundingRect);
+
+        list.ScrollOffsetX = 0;
+        list.ScrollOffsetY = 0;
+        RefreshLikeABuild(tree, root);
+        Assert.Equal(new Rect(box.X, box.Y, 100, 30), cellNode.BoundingRect);
     }
 
     private BoxElement Leaf()

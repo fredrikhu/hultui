@@ -421,6 +421,10 @@ public static class ElementExtensions
 
     /// <summary>Sets <see cref="VirtualListElement{T}.RowWidth"/>, and shows the horizontal bar when it is above 0.</summary>
     public static VirtualListElement<T> RowWidth<T>(this VirtualListElement<T> el, float width) { el.RowWidth = width; el.ShowScrollbarX = width > 0; return el; }
+
+    /// <summary>Sets <see cref="VirtualListElement{T}.Header"/>: a header held above the rows, as wide as
+    /// a row, scrolled sideways with them and never down. Rows only.</summary>
+    public static VirtualListElement<T> Header<T>(this VirtualListElement<T> el, Element? header) { el.Header = header; return el; }
     public static VirtualListElement<T> RenderWith<T>(this VirtualListElement<T> el, Func<T, Element> template) { el.ItemTemplate = template; return el; }
 
     /// <summary>Rows made from their item and whether it is selected, and from nothing else: a
@@ -488,6 +492,12 @@ public static class ElementExtensions
     /// <summary>Let the focused list scroll itself with Up/Down/Page/Home/End.
     /// Chorded keys (Shift/Ctrl/Alt/Super) still bubble to the app.</summary>
     public static VirtualListElement<T> KeyboardScroll<T>(this VirtualListElement<T> el, bool enabled = true) { el.KeyboardScrollEnabled = enabled; return el; }
+    /// <summary>Sets <see cref="VirtualListElement{T}.SidewaysKeys"/>: the keys that move wide rows
+    /// sideways, Left/Right or Shift+Left/Right.</summary>
+    public static VirtualListElement<T> SidewaysKeys<T>(this VirtualListElement<T> el, SidewaysKeys keys) { el.SidewaysKeys = keys; return el; }
+    /// <summary>Sets <see cref="VirtualListElement{T}.PansSideways"/>: a finger moves wide rows
+    /// sideways, one way per swipe.</summary>
+    public static VirtualListElement<T> PansSideways<T>(this VirtualListElement<T> el, bool value = true) { el.PansSideways = value; return el; }
 
     // ──── Tooltip ────
     public static T Tooltip<T>(this T el, string text) where T : Element { el.TooltipText = text; return el; }

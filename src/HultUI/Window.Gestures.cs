@@ -186,9 +186,11 @@ public sealed partial class Window
             if (element is IPanScrollable scroller)
             {
                 if (!scroller.CanPan(axis, direction)) continue;
-                // A surface that also scrolls across follows the finger both ways.
+                // A surface that also scrolls across follows the finger both ways, but for one that
+                // moves the way a swipe starts (a table: down the rows or across them).
                 var other = axis == PanAxis.Horizontal ? PanAxis.Vertical : PanAxis.Horizontal;
-                claimed = scroller.CanPan(other, 1) || scroller.CanPan(other, -1) ? PanAxis.Both : axis;
+                claimed = element is not ScrollViewElement { PansOneAxisAtATime: true }
+                    && (scroller.CanPan(other, 1) || scroller.CanPan(other, -1)) ? PanAxis.Both : axis;
             }
             else
             {

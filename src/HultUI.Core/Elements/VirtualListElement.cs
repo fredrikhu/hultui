@@ -43,6 +43,15 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
         "A list in ListFlow.Columns has one ItemHeight; ItemHeightFor is not supported there.";
     private const string ColumnsHoldNoRow =
         "A list in ListFlow.Columns holds no sticky rows; StickyRowFor is not supported there.";
+    private const string ColumnsHoldNoHeader =
+        "A list in ListFlow.Columns has no header; Header is supported in ListFlow.Rows.";
+
+    // The header (Header), in the box that holds it at the top of the viewport, the last of the
+    // children while there is one. Content space puts it at the top: the rows start below it, at
+    // _headerHeight, its height as last laid out.
+    private Element? _header;
+    private ListHeaderHost? _headerHost;
+    private float _headerHeight;
 
     /// <summary>Whether realized rows are kept across rebuilds: with <see cref="ItemRowTemplate"/>
     /// or <see cref="ItemStateTemplate"/>, which promise a row shows only its item and state.</summary>
@@ -421,14 +430,17 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
     // testing goes down through to the elements of the row that holds the focus. Rows of one height
     // stack at ItemHeight. Without sticky rows the offsets are read as they are: a list served on
     // demand is asked on a reader's thread.
+    // Below the header, which content space puts at the top (one height is stacked from there).
     (float Top, float Height)? IAccessibleItemSource.ItemBounds(int index)
     {
+        float header = _headerHeight;
         if (_stickyRowFor is null)
             return _offsets is { } offsets && index + 1 < offsets.Length
-                ? (offsets[index], offsets[index + 1] - offsets[index]) : null;
+                ? (header + offsets[index], offsets[index + 1] - offsets[index])
+                : header > 0f && index >= 0 ? (header + index * _itemHeight, _itemHeight) : null;
         EnsureOffsets();
         EnsureStickyRows();
-        return (OffsetOf(index) + (IsStickyRow(index) ? ShiftOfStickyRow(index) : 0f), HeightOf(index));
+        return (header + OffsetOf(index) + (IsStickyRow(index) ? ShiftOfStickyRow(index) : 0f), HeightOf(index));
     }
     int IAccessibleItemSource.SelectedIndex => SelectedIndex;
     // The cursor when the app keeps one, else the selection, as for any item source.
@@ -438,19 +450,23 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
 
     /// <summary>
     /// Where an item sits, for assistive technology, on both axes: its cell in column flow, and in
-    /// rows wider than the list (<see cref="RowWidth"/>) its row across the content it scrolls
-    /// sideways through, at <see cref="IAccessibleItemSource.ItemBounds"/>' place (its sticky shift
-    /// included). Null in other rows, which ItemBounds places, and out of range. Read as it is, on
-    /// any thread: the last layout pass's rows per column.
+    /// rows wider than the list (<see cref="RowWidth"/>) or below a <see cref="Header"/> its row
+    /// across the content it scrolls sideways through, at <see cref="IAccessibleItemSource.ItemBounds"/>'
+    /// place (its sticky shift included). Null in other rows, which ItemBounds places, and out of
+    /// range. Read as it is, on any thread: the last layout pass's rows per column. A header makes
+    /// it a rect, so that whatever places an item by its index alone (the bridges' items served on
+    /// demand) finds it below the header.
     /// </summary>
     Rect? IAccessibleItemSource.ItemRect(int index)
     {
         if ((uint)index >= (uint)_items.Count) return null;
         if (_flow == ListFlow.Columns) return CellRect(index, Math.Max(1, _rowsPerColumn));
-        if (_rowWidth <= 0) return null;
-        var (top, height) = ((IAccessibleItemSource)this).ItemBounds(index) ?? (index * _itemHeight, _itemHeight);
+        if (_rowWidth <= 0 && _headerHeight <= 0f) return null;
+        var (top, height) = ((IAccessibleItemSource)this).ItemBounds(index) ?? (_headerHeight + index * _itemHeight, _itemHeight);
         return new Rect(0, top, Math.Max(Layout.AbsoluteContentBox.Width, _rowWidth), height);
     }
+
+    float IAccessibleItemSource.ItemsCoveredAtTop => _headerHeight;
 
     IReadOnlyList<int> IAccessibleItemSource.SelectedIndices =>
         CanSelectMultiple ? SelectedIndices
@@ -592,6 +608,39 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
     /// </remarks>
     public bool KeyboardScrollEnabled { get; set; }
 
+    /// <summary>
+    /// The keys that move rows wider than the list (<see cref="RowWidth"/>) sideways, a wheel
+    /// notch (<see cref="ScrollViewElement.ScrollSpeed"/>) a press: none (the default), Left and
+    /// Right (<see cref="Elements.SidewaysKeys.Arrows"/>), or the two with Shift
+    /// (<see cref="Elements.SidewaysKeys.ShiftArrows"/>), for rows that take the plain arrows.
+    /// Apart from <see cref="KeyboardScrollEnabled"/>. Set by <c>.SidewaysKeys(…)</c>.
+    /// <para>
+    /// The key reaches the list from the list itself or anything in it that holds the focus, after
+    /// the row: a row that handles it keeps it. A press that moves nothing, the rows fitting or
+    /// already at that end, goes on to whoever is around the list. In a D-pad window
+    /// (<see cref="FocusManager.ArrowKeysMoveFocus"/>) the plain arrows on a row move the focus, as
+    /// they do for <see cref="KeyboardScrollEnabled"/>. Rows only: a list in
+    /// <see cref="ListFlow.Columns"/> moves sideways with its own keys.
+    /// </para>
+    /// </summary>
+    public SidewaysKeys SidewaysKeys { get; set; }
+
+    /// <summary>
+    /// Whether a finger moves rows wider than the list (<see cref="RowWidth"/>) sideways. Off by
+    /// default: a list whose rows are a little too wide stays put across under a finger, as a list
+    /// should; the wheel, the bar and <see cref="SidewaysKeys"/> move them whatever this says. On,
+    /// a swipe moves the rows one way, down or across, whichever it starts along
+    /// (docs/design/GESTURES.md §3), so a swipe down a table does not drift sideways, and the
+    /// header (<see cref="Header"/>) goes with them. A list in <see cref="ListFlow.Columns"/>, which
+    /// scrolls only sideways, pans without it. Set by <c>.PansSideways()</c>.
+    /// </summary>
+    public bool PansSideways { get; set; }
+
+    private protected override bool FingerPansAcross =>
+        PansSideways || _flow == ListFlow.Columns || base.FingerPansAcross;
+
+    internal override bool PansOneAxisAtATime => PansSideways && _flow == ListFlow.Rows;
+
     /// <summary>The modifiers that make a key a chord belonging to someone else.
     /// Excludes the lock states, which say nothing about what is being held.</summary>
     private const KeyModifiers ChordModifiers =
@@ -606,6 +655,7 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
 
     private void HandleKeyboardScroll(KeyDownEvent e)
     {
+        if (ScrollSidewaysByKey(e)) return;
         if (!KeyboardScrollEnabled) return;
         if ((e.Modifiers & ChordModifiers) != 0) return;   // someone else's shortcut
         // On a D-pad (ArrowKeysMoveFocus) an arrow pressed on a focused row inside is the focus's: it
@@ -637,7 +687,7 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
         // A page keeps one row of context, matching how editors page. With unequal rows the
         // step follows whichever row is at the top, so a line-at-a-time key moves a line.
         float step = _offsets is null ? _itemHeight : HeightOf(IndexAt(_scrollOffsetY));
-        float page = Math.Max(step, Layout.AbsoluteContentBox.Height - step);
+        float page = Math.Max(step, RowsViewHeight - step);
         // The user's, so the list moves now (MoveOffsetY), as the wheel moves it.
         switch (e.Key)
         {
@@ -651,6 +701,24 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
         }
         e.StopPropagation = true;
         NotifyUserScrolled(beforeX, beforeY);
+    }
+
+    /// <summary><see cref="SidewaysKeys"/>: whether the key moved the rows across, and is then
+    /// spent.</summary>
+    private bool ScrollSidewaysByKey(KeyDownEvent e)
+    {
+        if (SidewaysKeys == SidewaysKeys.None || _flow != ListFlow.Rows) return false;
+        if (e.Key is not (KeyCode.Left or KeyCode.Right)) return false;
+        var held = SidewaysKeys == SidewaysKeys.ShiftArrows ? KeyModifiers.Shift : KeyModifiers.None;
+        if ((e.Modifiers & ChordModifiers) != held) return false;
+        if (held == KeyModifiers.None && !ReferenceEquals(e.Target, this)
+            && FocusManager is { ArrowKeysMoveFocus: true }) return false;   // the D-pad's focus move
+        float beforeX = _scrollOffsetX;
+        MoveOffsetX(beforeX + (e.Key == KeyCode.Right ? SidewaysWheelStep : -SidewaysWheelStep));
+        if (_scrollOffsetX == beforeX) return false;
+        e.StopPropagation = true;
+        NotifyUserScrolled(beforeX, _scrollOffsetY);
+        return true;
     }
 
     public static new VirtualListElement<T> New([OriginFile] string? file = null, [OriginLine] int line = 0) =>
@@ -845,6 +913,8 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
                 throw new InvalidOperationException(ColumnsHaveOneHeight);
             if (value == ListFlow.Columns && _stickyRowFor is not null)
                 throw new InvalidOperationException(ColumnsHoldNoRow);
+            if (value == ListFlow.Columns && _header is not null)
+                throw new InvalidOperationException(ColumnsHoldNoHeader);
             _flow = value;
             _scrollOffsetX = 0;
             _scrollOffsetY = 0;
@@ -881,8 +951,116 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
             value = Math.Max(0f, value);
             if (_rowWidth == value) return;
             _rowWidth = value;
+            _headerHost?.FitTo(value);
             InvalidateItems(keepLabels: true);
         }
+    }
+
+    /// <summary>
+    /// A header the list holds above its rows: a table's column heads. Set by
+    /// <c>.Header(element)</c>; null (the default) has none. Rows only: a list in
+    /// <see cref="ListFlow.Columns"/> refuses it.
+    /// <para>
+    /// It is laid out as wide as a row (the viewport, or <see cref="RowWidth"/> when that is wider),
+    /// as tall as it lays out to, and the rows start below it. It stays at the top while the rows
+    /// scroll down under it, and scrolls sideways with them: one offset moves both, by the wheel,
+    /// a key, a bar, a reveal, code or assistive technology, so the header is always over its
+    /// columns. The vertical bar runs beside the rows only, below it. It is drawn and hit over the
+    /// rows, which are cut off below it, so one with no fill of its own never shows a row through
+    /// it. Sticky rows (<see cref="StickyRowFor"/>) are held below it.
+    /// </para>
+    /// <para>
+    /// <see cref="ItemRect"/> and the offsets count it: content space has it at the top, so row 0
+    /// is at <see cref="HeaderHeight"/>, and a reveal (<see cref="ScrollIndexIntoView"/>,
+    /// <see cref="ScrollViewElement.ScrollRangeIntoView(float, float)"/>) shows a row below it. A
+    /// reveal of a control in it scrolls sideways only. Tab reaches its controls before the list,
+    /// and assistive technology reads it before the list's items, as the list's siblings; the
+    /// list's node is the rows below it.
+    /// </para>
+    /// <para>
+    /// A rebuild may hand back the element that is on screen, which then stays, or a new one,
+    /// which is patched into it, as a keyed row is, so a column head keeps its focus.
+    /// </para>
+    /// </summary>
+    public Element? Header
+    {
+        get => _header;
+        set
+        {
+            if (ReferenceEquals(_header, value)) return;
+            if (value is not null && _flow == ListFlow.Columns)
+                throw new InvalidOperationException(ColumnsHoldNoHeader);
+            _header = value;
+            if (value is null)
+            {
+                if (_headerHost is { } gone && ReferenceEquals(gone.Parent, this)) RemoveChild(gone);
+                _headerHeight = 0f;
+            }
+            else
+            {
+                // A child at once, not with the next window of rows: the layout pass that comes
+                // first measures it, and a reveal it applies counts its height.
+                var host = _headerHost ??= new ListHeaderHost();
+                host.FitTo(_rowWidth);
+                host.ReplaceChildren(value);
+                if (host.Parent is null) AddChild(host);
+            }
+            _visibleStart = -1;
+            _visibleEnd = -1;
+            MarkLayoutDirty();
+            MarkPaintDirty();
+        }
+    }
+
+    /// <summary>The height of <see cref="Header"/> as last laid out, where the rows start in content
+    /// space; 0 without a header, and before its first layout.</summary>
+    public float HeaderHeight => _headerHeight;
+
+    /// <summary>The header's box, while it is one of the children.</summary>
+    private ListHeaderHost? HeaderHost =>
+        _headerHost is { } host && ReferenceEquals(host.Parent, this) ? host : null;
+
+    /// <summary>The band the header takes at the top of the viewport, which the rows scroll under.</summary>
+    private protected override float ViewportTopInset => _headerHeight;
+
+    /// <summary>Keeps the header at the top of the viewport: in content space it stands at the offset
+    /// down, and the scroll moves it sideways with the rows.</summary>
+    private protected override void OffsetsMoved() => PositionHeader();
+
+    private void PositionHeader()
+    {
+        if (HeaderHost is not { } host) return;
+        var contentBox = Layout.AbsoluteContentBox;
+        SetAbsolutePosition(host, contentBox.X, contentBox.Y + _scrollOffsetY);
+    }
+
+    /// <summary>Takes the header's height from its box as laid out; when it moved, the rows are placed
+    /// again below it.</summary>
+    private void ReadHeaderHeight()
+    {
+        float height = HeaderHost is { } host ? host.Layout.Height : 0f;
+        if (height == _headerHeight) return;
+        _headerHeight = height;
+        _visibleStart = -1;
+        _visibleEnd = -1;
+    }
+
+    /// <summary>Lays the header's box out when it needs it (its width follows the viewport's, and
+    /// what it holds changes), and puts it at the top of the viewport. At render time, as rows are.</summary>
+    private void PlaceHeader()
+    {
+        if (HeaderHost is not { } host) return;
+        if (_childLayoutEngine is not null)
+        {
+            var contentBox = Layout.AbsoluteContentBox;
+            if ((host.DirtyFlags & DirtyFlags.Style) != 0)
+                StyleResolver.ResolveUnder(host, ResolvedInherited, _activeTheme);
+            float across = Math.Max(contentBox.Width, _rowWidth);
+            if ((host.DirtyFlags & DirtyFlags.Layout) != 0 || Math.Abs(host.Layout.Width - across) > 0.01f)
+                _childLayoutEngine.PerformLayout(host, contentBox.Width, contentBox.Height, forceRootFill: false);
+        }
+        PositionHeader();
+        ReadHeaderHeight();
     }
 
     /// <summary>In <see cref="ListFlow.Columns"/>, how many items a column holds (at least 1),
@@ -911,14 +1089,15 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
     /// Rows per column for a viewport of this size: as many whole items as fit, at least one; and
     /// when the columns then overflow the width with the horizontal bar on, as many as fit above
     /// the bar, so it never covers the last row (fewer rows only make more columns, so the overflow
-    /// still holds). One while the viewport has no height.
+    /// still holds). The bar's reach is kept, not its width at rest: it takes a press that far up,
+    /// and is drawn that tall while hovered. One while the viewport has no height.
     /// </summary>
     private int RowsFor(float height, float width)
     {
         if (height <= 0) return 1;
         int rows = Math.Max(1, (int)(height / _itemHeight));
         if (ShowScrollbarX && ColumnsFor(_items.Count, rows) * _columnWidth > width)
-            rows = Math.Max(1, (int)((height - ScrollbarWidth) / _itemHeight));
+            rows = Math.Max(1, (int)((height - HorizontalBarReach) / _itemHeight));
         return rows;
     }
 
@@ -932,7 +1111,7 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
         if ((uint)index >= (uint)_items.Count) throw new ArgumentOutOfRangeException(nameof(index));
         if (_flow == ListFlow.Columns) return CellRect(index, CurrentRowsPerColumn);
         EnsureOffsets();
-        return new Rect(0, OffsetOf(index), Math.Max(_contentWidth, _rowWidth), HeightOf(index));
+        return new Rect(0, _headerHeight + OffsetOf(index), Math.Max(Layout.AbsoluteContentBox.Width, _rowWidth), HeightOf(index));
     }
 
     /// <inheritdoc/>
@@ -976,7 +1155,10 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
         var r = ItemRect(index);
         var content = WindowContentBox;
         row = new Rect(content.X + r.X - ScrollOffsetX, content.Y + r.Y - ScrollOffsetY, r.Width, r.Height);
-        return row.IntersectsWith(content);
+        // In view below the header, where the rows show.
+        var rows = _headerHeight <= 0f ? content
+            : new Rect(content.X, content.Y + _headerHeight, content.Width, Math.Max(0f, content.Height - _headerHeight));
+        return row.IntersectsWith(rows);
     }
 
     private Rect CellRect(int index, int rows) =>
@@ -1020,10 +1202,11 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
         return Math.Clamp(target, 0, count - 1);
     }
 
-    /// <summary>A page in row flow: the rows a viewport shows less one, at least one row.</summary>
+    /// <summary>A page in row flow: the rows a viewport shows less one, at least one row. The
+    /// viewport's rows: below the header and above the horizontal bar.</summary>
     private int PageInRows(int index, bool down)
     {
-        float viewportHeight = Layout.AbsoluteContentBox.Height;
+        float viewportHeight = RowsViewHeight;
         EnsureOffsets();
         if (_offsets is null)
         {
@@ -1305,12 +1488,44 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
     /// columns they need, or the row width.</summary>
     protected override float ClampX(float value)
     {
-        float viewportWidth = Layout.AbsoluteContentBox.Width;
+        var box = Layout.AbsoluteContentBox;
         float width = _flow == ListFlow.Columns
             ? ColumnsFor(_items.Count, CurrentRowsPerColumn) * _columnWidth
-            : Math.Max(viewportWidth, _rowWidth);
-        return Math.Clamp(value, 0, Math.Max(0, width - viewportWidth));
+            : RowsExtent(box).Width;
+        return Math.Clamp(value, 0, Math.Max(0, width - box.Width));
     }
+
+    /// <summary>
+    /// How far the content reaches in row flow, from the rows the list holds now: as wide as a row
+    /// (the viewport, or <see cref="RowWidth"/> when wider) and as tall as the header and the rows,
+    /// each with the room it keeps at its end for the other bar while it scrolls under it
+    /// (<see cref="ScrollViewElement.RoomForHorizontalBar"/>): the last row clear of the horizontal
+    /// bar, the end of a wide row clear of the vertical one.
+    /// </summary>
+    private (float Width, float Height) RowsExtent(in Rect box)
+    {
+        EnsureOffsets();
+        float width = Math.Max(box.Width, _rowWidth);
+        float height = _headerHeight + TotalHeight + RoomForHorizontalBar(width, box.Width);
+        return (width + RoomForVerticalBar(width, height, box.Width, box.Height), height);
+    }
+
+    /// <summary>From the rows, as a reveal before layout reads them; none in columns, which hold as
+    /// many rows as fit above the bar (<see cref="RowsFor"/>).</summary>
+    private protected override float RevealRoomBottom
+    {
+        get
+        {
+            if (_flow == ListFlow.Columns) return 0f;
+            float viewportWidth = Layout.AbsoluteContentBox.Width;
+            return RoomForHorizontalBar(Math.Max(viewportWidth, _rowWidth), viewportWidth);
+        }
+    }
+
+    /// <summary>The height of the viewport the rows show clear: below the header and above the
+    /// horizontal bar while it is drawn over them. What a page is worked out from.</summary>
+    private float RowsViewHeight =>
+        Math.Max(0f, Layout.AbsoluteContentBox.Height - _headerHeight - RevealRoomBottom);
 
     /// <summary>
     /// How far this list can scroll comes from the rows it holds <i>now</i>, not from the
@@ -1324,22 +1539,14 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
     protected override float ClampY(float value)
     {
         if (_flow == ListFlow.Columns) return 0;
-        EnsureOffsets();
-        float viewportHeight = Layout.AbsoluteContentBox.Height;
-        return Math.Clamp(value, 0, Math.Max(0, TotalHeight - viewportHeight));
+        var box = Layout.AbsoluteContentBox;
+        return Math.Clamp(value, 0, Math.Max(0, RowsExtent(box).Height - box.Height));
     }
 
-    /// <summary>The rows' height, what <see cref="ClampY"/> clamps against, for the same reason:
-    /// an offset set on a list whose rows just came is applied at once, not held for the layout
-    /// (<see cref="ScrollViewElement.ScrollOffsetY"/>).</summary>
-    private protected override float ScrollExtentY
-    {
-        get
-        {
-            EnsureOffsets();
-            return TotalHeight;
-        }
-    }
+    /// <summary>The rows' height (with the header and the bar's room), what <see cref="ClampY"/>
+    /// clamps against, for the same reason: an offset set on a list whose rows just came is applied
+    /// at once, not held for the layout (<see cref="ScrollViewElement.ScrollOffsetY"/>).</summary>
+    private protected override float ScrollExtentY => RowsExtent(Layout.AbsoluteContentBox).Height;
 
     /// <summary>The row containing <paramref name="y"/> in content coordinates.</summary>
     private int IndexAt(float y)
@@ -1427,21 +1634,24 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
         EnsureOffsets();
         EnsureStickyRows();
         // A little over its top, so the sum its layout box came from cannot miss the row itself.
-        float end = StickyRoomEnd(StickyPlaceOf(IndexAt(box.Y - view.Y + 0.5f)));
-        return new Rect(view.X, view.Y, MathF.Max(view.Width, ContentWidth), end);
+        // The rows start below the header.
+        float end = StickyRoomEnd(StickyPlaceOf(IndexAt(box.Y - view.Y - _headerHeight + 0.5f)));
+        return new Rect(view.X, view.Y, MathF.Max(view.Width, ContentWidth), _headerHeight + end);
     }
 
     /// <summary>The row held at the offset the list is at covers the top of the viewport, unless the
     /// band is that row. Worked out from the rows: a reveal moves the offset first, and the rows of
     /// that offset are realized with the next frame.</summary>
+    /// <remarks>In content space, the header's band above the rows: a reveal already shows the band
+    /// below it (<see cref="ViewportTopInset"/>), so the reach is what a held row adds under it.</remarks>
     private protected override float StuckHeaderReach(float top)
     {
         if (_stickyRowFor is null) return base.StuckHeaderReach(top);
         EnsureOffsets();
         EnsureStickyRows();
         int held = HeldRowNow();
-        if (held < 0 || OffsetOf(held) >= top - 0.5f) return 0f;
-        return OffsetOf(held) + ShiftOfStickyRow(held) + HeightOf(held) - _scrollOffsetY;
+        if (held < 0 || _headerHeight + OffsetOf(held) >= top - 0.5f) return 0f;
+        return _headerHeight + OffsetOf(held) + ShiftOfStickyRow(held) + HeightOf(held) - _scrollOffsetY;
     }
 
     /// <summary>The extent comes from the row geometry rather than from the children, because
@@ -1483,17 +1693,21 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
             return;
         }
 
-        EnsureOffsets();
-        _contentHeight = TotalHeight;
-        _contentWidth = Math.Max(box.Width, _rowWidth);
+        // The header was laid out with the list's other children, just before this.
+        ReadHeaderHeight();
+        (_contentWidth, _contentHeight) = RowsExtent(box);
 
         SetOffsets(ClampX(_scrollOffsetX), ClampY(_scrollOffsetY));
         ApplyHeldOffsets();
         ApplyPendingReveal();
+        // The layout pass put it at the top of the content; it stands at the offset.
+        PositionHeader();
     }
 
     internal override void UpdateContentSize()
     {
+        // First: its height is where the rows start, which the extent and the window read.
+        PlaceHeader();
         UpdateScrollExtent();
 
         // Compute which items are visible and sync children
@@ -1558,7 +1772,7 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
             SetAbsolutePosition(host, contentBox.X + cell.X, contentBox.Y + cell.Y);
             return;
         }
-        float y = OffsetOf(_selectedIndex);
+        float y = _headerHeight + OffsetOf(_selectedIndex);
         if (_stickyRowFor is not null)
         {
             // With a selected row that is held: where it is drawn, and over it, as it is over any
@@ -1619,12 +1833,41 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
     {
         if (_stickyRowFor is null) return;
         // Which row it is, from where it is laid out: a list holds few of these.
-        int index = IndexAt(row.Layout.AbsoluteBorderBox.Y - Layout.AbsoluteContentBox.Y + 0.5f);
+        int index = IndexAt(row.Layout.AbsoluteBorderBox.Y - Layout.AbsoluteContentBox.Y - _headerHeight + 0.5f);
         bool selected = IsItemSelected(index);
         if (_hoverHighlight is { } hover && row.IsHovered && !selected && TakesHover(index))
             DrawHighlight(ctx, in hover, row);
         if (_selectionHighlight is { } highlight && selected)
             DrawHighlight(ctx, in highlight, row);
+    }
+
+    /// <summary>A frozen column in a row (<c>.Sticky(left: 0)</c>) needs a fill to hide the cells
+    /// scrolled under it, and that fill covers what the list drew under the row: the row's
+    /// highlights are drawn again on it, clipped to it, so the tint under the pointer and the
+    /// selection reach it from anywhere on the row. One with no fill of its own shows them as they
+    /// are under it.</summary>
+    internal override void RenderOverStickyCell(IRenderContext ctx, Element cell, Element row)
+    {
+        if (_hoverHighlight is null && _selectionHighlight is null) return;
+        if (_flow == ListFlow.Columns || cell is not BoxElement box
+            || (box.BackgroundColor.A == 0 && box.BackgroundGradient is null)) return;
+        // Which row it is, from where it is laid out, and only one of the rows the list keeps.
+        int index = IndexAt(row.Layout.AbsoluteBorderBox.Y - Layout.AbsoluteContentBox.Y - _headerHeight + 0.5f);
+        if (!_activeElements.TryGetValue(index, out var kept) || !ReferenceEquals(kept.Element, row)) return;
+        bool selected = IsItemSelected(index);
+        RowHighlight highlight;
+        if (selected && _selectionHighlight is { } chosen) highlight = chosen;
+        else if (!selected && _hoverHighlight is { } hover && row.IsHovered && TakesHover(index)) highlight = hover;
+        else return;
+        // The context is moved by the cell's shift: clipped where the cell is drawn, the row's
+        // highlight is drawn where the row is.
+        var shift = cell.StickyShift;
+        if (box.CornerRadius.IsZero) ctx.PushClip(cell.Layout.AbsoluteBorderBox);
+        else ctx.PushRoundedClip(cell.Layout.AbsoluteBorderBox, box.CornerRadius);
+        ctx.PushTranslate(-shift.X, -shift.Y);
+        DrawHighlight(ctx, in highlight, row);
+        ctx.Pop();
+        ctx.Pop();
     }
 
     // BoxElement.Render's calls for a background with a solid border, or none: one call for a
@@ -1663,7 +1906,7 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
         for (int i = 0; i < Children.Count; i++)
         {
             var child = Children[i];
-            if (child == _overlayHost) continue;   // PlaceSelectionOverlay
+            if (child == _overlayHost || child == _headerHost) continue;   // PlaceSelectionOverlay, PlaceHeader
             if ((child.DirtyFlags & DirtyFlags.Style) != 0)
             {
                 // Under this list, as the style pass resolves a row whenever it next passes
@@ -1708,17 +1951,18 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
             return;
         }
 
-        // Position every child at its exact virtual Y coordinate.
+        // Position every child at its exact virtual Y coordinate, the rows below the header.
         // Using analytical positions (index * itemHeight) avoids two pitfalls:
         //  - accumulating from Layout.Height would use stale cached spacer height
         //  - additive offsetting would double-shift reused elements
+        float rowsTop = contentBox.Y + _headerHeight;
         for (int i = 0; i < Children.Count; i++)
         {
             var child = Children[i];
-            if (child == _overlayHost) continue;
+            if (child == _overlayHost || child == _headerHost) continue;
             float targetY = child == _spacer ? contentBox.Y
-                : child == _heldGap ? contentBox.Y + OffsetOf(_heldRow + 1)
-                : contentBox.Y + OffsetOf(RowOfChild(i));
+                : child == _heldGap ? rowsTop + OffsetOf(_heldRow + 1)
+                : rowsTop + OffsetOf(RowOfChild(i));
 
             var margin = child.BoxRead.Margin;
             SetAbsolutePosition(child, contentBox.X + margin.Left, targetY + margin.Top);
@@ -1771,7 +2015,13 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
     {
         if ((_itemTemplate is null && _itemRowTemplate is null && _itemStateTemplate is null) || _items.Count == 0)
         {
-            if (Children.Count > 0)
+            // No rows; a table with none still shows its header.
+            if (HeaderHost is { } onlyHeader)
+            {
+                // HeaderHost is a child, so a list with one child holds it alone.
+                if (Children.Count != 1) ReplaceChildren(onlyHeader);
+            }
+            else if (Children.Count > 0)
                 ReplaceChildren();
             _childArray = null;   // it held the rows just let go
             _visibleStart = -1;
@@ -1801,8 +2051,10 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
         }
         else if (_offsets is null)
         {
+            // The offset down is the rows' own (they start below the header); they show in the
+            // viewport less the header.
             newStart = Math.Max(0, (int)(_scrollOffsetY / _itemHeight) - 1);
-            int maxVisible = (int)Math.Ceiling(viewport.Height / _itemHeight) + 3;
+            int maxVisible = (int)Math.Ceiling((viewport.Height - _headerHeight) / _itemHeight) + 3;
             newEnd = Math.Min(_items.Count, newStart + maxVisible);
         }
         else
@@ -1810,7 +2062,7 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
             // Unequal rows: find the first by binary search, then walk to the viewport's
             // bottom. Walking costs one step per visible row, not per row in the list.
             newStart = Math.Max(0, IndexAt(_scrollOffsetY) - 1);
-            float bottom = _scrollOffsetY + viewport.Height;
+            float bottom = _scrollOffsetY + viewport.Height - _headerHeight;
             newEnd = newStart;
             while (newEnd < _items.Count && OffsetOf(newEnd) < bottom) newEnd++;
             newEnd = Math.Min(_items.Count, newEnd + 2);   // overscan below
@@ -1854,9 +2106,9 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
         _movingNext = 0;
         _rowsToldByPlace = false;
 
-        // Update spacer height to push items to correct virtual positions; in columns the cells
-        // are placed absolutely and it takes no room.
-        _spacer.Box.Height = columns ? 0 : OffsetOf(held >= 0 ? held : newStart);
+        // Update spacer height to push items to correct virtual positions, below the header; in
+        // columns the cells are placed absolutely and it takes no room.
+        _spacer.Box.Height = columns ? 0 : _headerHeight + OffsetOf(held >= 0 ? held : newStart);
         _spacer.Box.Width = columns ? Dimension.Px(0) : Dimension.Auto;
         _spacer.Flex.FlexShrink = 0;
         _spacer.BackgroundColor = Color.Transparent;
@@ -1879,10 +2131,11 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
         }
 
         // Build children array: spacer + the row held above the window and its gap + visible
-        // items in order, the overlay's box over them
+        // items in order, the overlay's box over them, and the header's last
         var host = OverlayShown ? _overlayHost : null;
+        var header = HeaderHost;
         int firstRow = held >= 0 ? 3 : 1;
-        int count = firstRow + (newEnd - newStart) + (host is null ? 0 : 1);
+        int count = firstRow + (newEnd - newStart) + (host is null ? 0 : 1) + (header is null ? 0 : 1);
         // The list's own array again while the count holds: ReplaceChildren copies it into the
         // child list and keeps nothing of it, and every slot is written below. Taken out of the
         // field while in use, in case anything the replace runs comes back here.
@@ -1896,7 +2149,8 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
         }
         for (int i = newStart; i < newEnd; i++)
             children[firstRow + i - newStart] = _activeElements[i].Element;
-        if (host is not null) children[^1] = host;
+        if (host is not null) children[firstRow + newEnd - newStart] = host;
+        if (header is not null) children[^1] = header;
 
         ReplaceChildren(children);
         _childArray = children;
@@ -2056,9 +2310,12 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
     private void MarkSticky(Element row, int index)
     {
         var type = IsStickyRow(index) ? PositionType.Sticky : PositionType.Relative;
-        if (row.PositionRead.Type == type) return;
+        // Held below the header, where the rows' part of the viewport starts.
+        var top = Dimension.Px(_headerHeight);
+        var position = row.PositionRead;
+        if (position.Type == type && (type != PositionType.Sticky || position.Top == top)) return;
         row.Position.Type = type;
-        if (type == PositionType.Sticky) row.Position.Top = Dimension.Px(0);
+        if (type == PositionType.Sticky) row.Position.Top = top;
     }
 
     /// <summary>Puts a cell of column flow at its column and row, in content space, its margins
@@ -2078,17 +2335,21 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
 
     /// <summary>Whether the children are already the spacer, the row held above the window and its gap
     /// when there is one, and rows <paramref name="start"/> to <paramref name="end"/> as realized, in
-    /// order, and the overlay's box when it is shown.</summary>
+    /// order, the overlay's box when it is shown, and the header's when there is one.</summary>
     private bool ChildrenAreRealized(int start, int end, int held)
     {
         var children = Children;
         var host = OverlayShown ? _overlayHost : null;
+        var header = HeaderHost;
         int firstRow = held >= 0 ? 3 : 1;
-        if (children.Count != firstRow + (end - start) + (host is null ? 0 : 1) || children[0] != _spacer)
+        if (children.Count != firstRow + (end - start) + (host is null ? 0 : 1) + (header is null ? 0 : 1)
+            || children[0] != _spacer)
             return false;
         if (held >= 0 && (children[1] != _activeElements[held].Element || children[2] != _heldGap))
             return false;
-        if (host is not null && children[^1] != host)
+        if (host is not null && children[firstRow + end - start] != host)
+            return false;
+        if (header is not null && children[^1] != header)
             return false;
         for (int i = start; i < end; i++)
             if (children[firstRow + i - start] != _activeElements[i].Element)
@@ -2121,6 +2382,12 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
             _flow = vl._flow;
             _columnWidth = vl._columnWidth;
             _rowWidth = vl._rowWidth;
+            _headerHost?.FitTo(_rowWidth);
+            // A new header is patched into the one on screen, as a keyed row is, so a column head
+            // keeps its focus; one handed back stays; anything else takes its place.
+            if (_header is not { Parent: not null } liveHeader || vl._header is not { } header
+                || ReferenceEquals(liveHeader, header) || !Components.TreeDiffer.TryPatch(liveHeader, header))
+                Header = vl._header;
             bool heightsFromFunction = _itemHeightFor is not null || vl._itemHeightFor is not null;
             _itemTemplate = vl._itemTemplate;
             _itemRowTemplate = vl._itemRowTemplate;
@@ -2296,6 +2563,45 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
             ask = true;
         }
         return ask;
+    }
+}
+
+/// <summary>Holds a list's <see cref="VirtualListElement{T}.Header"/>: as wide as a row (the
+/// viewport's width, at least the list's RowWidth), as tall as the header lays out, its header
+/// stretched across it. Placed by the list at the top of the viewport in content space, drawn and hit
+/// over the rows and the selection's overlay.</summary>
+internal sealed class ListHeaderHost : BoxElement
+{
+    public ListHeaderHost()
+    {
+        Position.Type = PositionType.Absolute;
+        Position.Top = Dimension.Px(0);
+        Position.Left = Dimension.Px(0);
+        Position.ZIndex = 2;
+        Box.Width = Dimension.Percent(100);
+        Flex.Direction = FlexDirection.Column;
+        Flex.AlignItems = AlignItems.Stretch;
+    }
+
+    /// <summary>At least <paramref name="rowWidth"/> wide (none at 0), as the rows are.</summary>
+    public void FitTo(float rowWidth)
+    {
+        var min = rowWidth > 0f ? Dimension.Px(rowWidth) : Dimension.None;
+        if (BoxRead.MinWidth == min) return;
+        Box.MinWidth = min;
+        MarkLayoutDirty();
+    }
+
+    /// <summary>
+    /// The header box of <paramref name="element"/>, a list with a header: the last of its children
+    /// while it has one. Walks that go in reading order (Tab's, the accessibility tree's) meet it
+    /// before the list, where it stands on screen, rather than after the rows as a child.
+    /// </summary>
+    internal static ListHeaderHost? Of(Element element)
+    {
+        if (element is not ScrollViewElement) return null;
+        var children = element.Children;
+        return children.Count > 0 && children[children.Count - 1] is ListHeaderHost host ? host : null;
     }
 }
 

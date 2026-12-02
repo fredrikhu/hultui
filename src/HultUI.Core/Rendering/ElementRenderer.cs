@@ -91,8 +91,8 @@ public static class ElementRenderer
 
         // Render self
         element.Render(ctx);
-        if (element.PositionRead.Type == PositionType.Sticky && element.Parent is ScrollViewElement parentView)
-            parentView.RenderOverStickyRow(ctx, element);
+        if (element.PositionRead.Type == PositionType.Sticky)
+            RenderOverSticky(element, ctx);
 
         // ScrollViewElement: clip + translate children, then draw scrollbars on top
         if (element is ScrollViewElement scrollView)
@@ -100,7 +100,16 @@ public static class ElementRenderer
             scrollView.UpdateContentSize();
 
             var clipRect = element.Layout.AbsoluteContentBox;
-            ctx.PushClip(clipRect);
+            // A list's header stands over the top of the viewport, and the rows are cut off below
+            // it, so one whose fill is see-through never shows a row behind it.
+            var header = ListHeaderHost.Of(element);
+            var rowsClip = clipRect;
+            if (header is not null)
+            {
+                float band = Math.Min(header.Layout.Height, clipRect.Height);
+                rowsClip = new Rect(clipRect.X, clipRect.Y + band, clipRect.Width, clipRect.Height - band);
+            }
+            ctx.PushClip(rowsClip);
             ctx.PushTranslate(-scrollView.ScrollOffsetX, -scrollView.ScrollOffsetY);
             // Under the children, where they are: a virtual list's own selection highlight.
             scrollView.RenderUnderContent(ctx);
@@ -115,10 +124,21 @@ public static class ElementRenderer
 
             var scrollChildren = ZOrderHelper.GetChildrenInZOrder(element);
             for (int i = 0; i < scrollChildren.Count; i++)
-                RenderElement(scrollChildren[i], ctx, tracer, childOffsetX, childOffsetY, childCull);
+                if (!ReferenceEquals(scrollChildren[i], header))
+                    RenderElement(scrollChildren[i], ctx, tracer, childOffsetX, childOffsetY, childCull);
 
             ctx.Pop(); // translate
             ctx.Pop(); // clip
+
+            if (header is not null)
+            {
+                // Over the rows, in the whole viewport.
+                ctx.PushClip(clipRect);
+                ctx.PushTranslate(-scrollView.ScrollOffsetX, -scrollView.ScrollOffsetY);
+                RenderElement(header, ctx, tracer, childOffsetX, childOffsetY, childCull);
+                ctx.Pop(); // translate
+                ctx.Pop(); // clip
+            }
 
             scrollView.RenderScrollbars(ctx);
 
@@ -159,6 +179,21 @@ public static class ElementRenderer
 
         if (hasTransform)
             ctx.Pop();
+    }
+
+    /// <summary>A sticky element is drawn over its siblings and over what its scroll view drew under
+    /// the content, which its fill covers: the view draws that again on it (a list's highlights, on
+    /// a held row or on a frozen column in a row).</summary>
+    private static void RenderOverSticky(Element element, IRenderContext ctx)
+    {
+        Element child = element;
+        for (var e = element.Parent; e is not null; child = e, e = e.Parent)
+        {
+            if (e is not ScrollViewElement view) continue;
+            if (ReferenceEquals(child, element)) view.RenderOverStickyRow(ctx, element);
+            else view.RenderOverStickyCell(ctx, element, child);
+            return;
+        }
     }
 
     /// <summary>Whether nothing in the subtree does more in Render than paint.</summary>

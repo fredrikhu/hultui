@@ -164,10 +164,12 @@ internal sealed class UiaHostBridge : IUiaHostBridge, IDisposable
             if (index < 0 || index >= src.ItemCount) return true;
             if (src.ItemRect(index) is { } r)
             {
-                // Placed on both axes: off-screen when it misses the viewport on either.
+                // Placed on both axes: off-screen when it misses the viewport on either, or is
+                // wholly under a header the items scroll beneath.
                 var viewport = sv.Layout.AbsoluteContentBox;
                 float x = r.X - sv.ScrollOffsetX, y = r.Y - sv.ScrollOffsetY;
-                return x + r.Width <= 0f || x >= viewport.Width || y + r.Height <= 0f || y >= viewport.Height;
+                return x + r.Width <= 0f || x >= viewport.Width || y + r.Height <= src.ItemsCoveredAtTop
+                    || y >= viewport.Height;
             }
             // The item is offscreen when it sits above or below the list's own
             // viewport (its dominant clip), given the current scroll.
