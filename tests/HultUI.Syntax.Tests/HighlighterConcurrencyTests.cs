@@ -87,7 +87,10 @@ public class HighlighterConcurrencyTests
 
         Assert.True(whole.ElapsedMilliseconds > 60,
             $"the whole tokenize took only {whole.ElapsedMilliseconds}ms, too short for this test to cancel inside it");
-        Assert.True(stopped.ElapsedMilliseconds < whole.ElapsedMilliseconds / 4,
+        // Half the whole tokenize. The tokenize checks for a cancel on every line, so most of the
+        // time it runs on is the machine's: on the 2-core CI runner it twice ran on for about a
+        // third of the whole. One that ignored the cancel would run nearly all of it.
+        Assert.True(stopped.ElapsedMilliseconds < whole.ElapsedMilliseconds / 2,
             $"the tokenize ran on for {stopped.ElapsedMilliseconds}ms after it was cancelled; the whole one takes {whole.ElapsedMilliseconds}ms");
 
         // The gate is free: the next tokenize runs.
