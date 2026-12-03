@@ -77,6 +77,19 @@ public abstract class HultUIActivity : SDLActivity
     /// <summary>Only SDL itself: the app is managed, so there is no native "main" library.</summary>
     protected sealed override string[] GetLibraries() => ["SDL3"];
 
+    // A password manager's view of the text fields (docs/design/AUTOFILL.md); made as the activity is.
+    private AndroidAutofill? _autofill;
+
+    /// <summary>SDL's surface, as <see cref="HultUISurface"/>: the text fields are its virtual views
+    /// for Android's autofill. SDL's own <c>onCreate</c> asks for it.</summary>
+    protected sealed override SDLSurface CreateSDLSurface(global::Android.Content.Context? context)
+    {
+        _autofill ??= new AndroidAutofill(this);
+        var surface = new HultUISurface(context ?? this, _autofill);
+        _autofill.SetHost(surface);
+        return surface;
+    }
+
     protected override void OnCreate(Bundle? savedInstanceState)
     {
         // The process's Java VM, for native code that needs it and cannot ask for it: FFmpeg's
@@ -375,6 +388,9 @@ public abstract class HultUIActivity : SDLActivity
         // inside an activity, Application is Android's (Activity.Application).
         global::HultUI.Application.SystemBack = () => RunOnUiThread(() => MoveTaskToBack(true));
         global::HultUI.Application.SystemBarsFollow = FollowTheme;
+        // A password manager (docs/design/AUTOFILL.md): the window says where the focus is among its
+        // text fields, and the service fills them through SDL's surface.
+        global::HultUI.Window.AutofillPlatform = _autofill;
         // TalkBack (docs/design/TALKBACK.md): each window's tree as virtual views on SDL's surface,
         // its actions through the window's router onto the UI thread.
         global::HultUI.AccessibilityBridgeFactory.Platform = window =>

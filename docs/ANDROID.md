@@ -101,6 +101,19 @@ TextInput.New().Kind(TextInputKind.Number)    // digits
   keyboard takes Back itself and the app is not told; HultUI sees the keyboard's inset fall to 0
   and starts input afresh on the next tap (docs/design/SOFT-KEYBOARD.md §10).
 
+## Password managers
+
+A password manager (the phone's autofill service) offers a saved login under a sign-in field and
+fills it, with nothing for the app to do: each text field is shown to Android's autofill as a
+field of the surface (docs/design/AUTOFILL.md).
+- **Give the fields their kinds:** `TextInputKind.Username` for the user name, `.Password()` for
+  the password, `Email` for an email address. A service tells them apart by the kind; a field of
+  no kind it knows is shown with its accessible name and placeholder only.
+- **A fill arrives as a paste:** one edit, heard through `TextChanged`, undone with Ctrl+Z.
+- **Leaving the page commits the form,** so a service offers to save a login that was typed.
+- **The list shows under the field,** not in the keyboard's strip: the keyboard asks for
+  suggestions for SDL's hidden keyboard view, not for the field.
+
 ## The Back key
 
 Android's Back (the button, or the edge gesture) arrives as `KeyCode.Back`:

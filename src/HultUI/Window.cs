@@ -1494,6 +1494,8 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
             _composing = false;
         }
         _textInputTarget = target;
+        // A password manager follows the focus through the fields (Window.Autofill.cs).
+        if (moved) AutofillFocusMoved(target);
 
         // A framework typing element's own kind wins: a password field is never armed as text. A
         // read-only text area or editor copies, and takes no typing: no input, so no keyboard (a
