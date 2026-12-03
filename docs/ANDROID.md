@@ -208,7 +208,10 @@ CI's `android` job (`ci.yml`) builds the spike and Aperture this way, as Debug, 
 `scripts/android-smoke.ps1` on an API 35 emulator. The script checks first frames on GL ES, a
 tap, the Fluent sample, a video and Aperture's made-up library, and that a launch by another
 intent resumes the app. It runs the same way at the desk against an emulator or a device:
-`pwsh scripts/android-smoke.ps1 -Clip <an H.264 file> [-Serial <device>]`.
+`pwsh scripts/android-smoke.ps1 -Clip <an H.264 file> [-Serial <device>]`. GitHub's hosted
+emulator now and then shows a system "Pixel Launcher isn't responding" dialog over the app, which
+takes the app's taps and its place on the screen. This script and the release one (below) tap the
+dialog's Wait before the checks that read or tap the screen, and print a line when they do.
 
 ## Releases
 
