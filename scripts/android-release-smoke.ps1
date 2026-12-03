@@ -37,10 +37,39 @@ function Shot([string] $name) {
     Adb shell screencap -p "/sdcard/$name.png" | Out-Null
     Adb pull "/sdcard/$name.png" (Join-Path $Out "$name.png") 2>&1 | Out-Null
 }
+# Where to tap the Wait of a system "<app> isn't responding" dialog in a uiautomator dump: nothing
+# when there is no such dialog, no X when it has no Wait.
+function SystemDialogWait([string] $xml) {
+    try { $nodes = @(([xml]$xml).SelectNodes('//node')) } catch { return }
+    $title = $nodes | Where-Object { $_.GetAttribute('text') -match "isn.t responding" } | Select-Object -First 1
+    if (-not $title) { return }
+    $wait = $nodes | Where-Object { $_.GetAttribute('resource-id') -eq 'android:id/aerr_wait' -or $_.GetAttribute('text') -eq 'Wait' } | Select-Object -First 1
+    $box = if ($wait) { [regex]::Match($wait.GetAttribute('bounds'), '^\[(\d+),(\d+)\]\[(\d+),(\d+)\]$') }
+    if (-not $box.Success) { return [pscustomobject]@{ Title = $title.GetAttribute('text'); X = $null; Y = $null } }
+    $n = 1..4 | ForEach-Object { [int]$box.Groups[$_].Value }
+    [pscustomobject]@{ Title = $title.GetAttribute('text'); X = [int](($n[0] + $n[2]) / 2); Y = [int](($n[1] + $n[3]) / 2) }
+}
+# The screen's uiautomator dump. GitHub's hosted emulator now and then puts a system "Pixel Launcher
+# isn't responding" dialog over the app (runs 47072034089, 47167930652): the dump is then the
+# dialog's, and it takes the app's taps. Its Wait closes it and leaves the app running, so this taps
+# Wait, says so, and reads again, up to 3 times. The old dump goes first: a dump that fails reads
+# as an empty screen, not as the last one, whose dialog may be gone.
+function ReadScreen {
+    for ($i = 0; ; $i++) {
+        Adb shell rm -f /sdcard/ui.xml 2>&1 | Out-Null
+        Adb shell uiautomator dump /sdcard/ui.xml 2>&1 | Out-Null
+        $xml = "$(Adb shell cat /sdcard/ui.xml 2>$null)"
+        $wait = SystemDialogWait $xml
+        if (-not $wait -or $i -ge 3) { return $xml }
+        if ($null -eq $wait.X) { Write-Host "a system dialog covers the screen, with no Wait to tap: $($wait.Title)"; return $xml }
+        Write-Host "a system dialog covered the screen: $($wait.Title); tapped its Wait at $($wait.X),$($wait.Y)"
+        Adb shell input tap $wait.X $wait.Y
+        Start-Sleep -Seconds 1
+    }
+}
 # The texts and descriptions on screen, from a uiautomator dump.
 function ScreenTexts {
-    Adb shell uiautomator dump /sdcard/ui.xml 2>&1 | Out-Null
-    $xml = "$(Adb shell cat /sdcard/ui.xml 2>$null)"
+    $xml = ReadScreen
     @([regex]::Matches($xml, '(?:text|content-desc)="([^"]+)"') | ForEach-Object { [Net.WebUtility]::HtmlDecode($_.Groups[1].Value) })
 }
 

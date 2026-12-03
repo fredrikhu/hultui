@@ -60,6 +60,36 @@ function Launch([string] $activity, [string[]] $extras) {
     if (-not ($result | Select-String 'Status: ok')) { throw "start of $activity failed: $result" }
 }
 function ProcessId([string] $package) { "$(Adb shell pidof $package)".Trim() }
+# Where to tap the Wait of a system "<app> isn't responding" dialog in a uiautomator dump: nothing
+# when there is no such dialog, no X when it has no Wait.
+function SystemDialogWait([string] $xml) {
+    try { $nodes = @(([xml]$xml).SelectNodes('//node')) } catch { return }
+    $title = $nodes | Where-Object { $_.GetAttribute('text') -match "isn.t responding" } | Select-Object -First 1
+    if (-not $title) { return }
+    $wait = $nodes | Where-Object { $_.GetAttribute('resource-id') -eq 'android:id/aerr_wait' -or $_.GetAttribute('text') -eq 'Wait' } | Select-Object -First 1
+    $box = if ($wait) { [regex]::Match($wait.GetAttribute('bounds'), '^\[(\d+),(\d+)\]\[(\d+),(\d+)\]$') }
+    if (-not $box.Success) { return [pscustomobject]@{ Title = $title.GetAttribute('text'); X = $null; Y = $null } }
+    $n = 1..4 | ForEach-Object { [int]$box.Groups[$_].Value }
+    [pscustomobject]@{ Title = $title.GetAttribute('text'); X = [int](($n[0] + $n[2]) / 2); Y = [int](($n[1] + $n[3]) / 2) }
+}
+# The screen's uiautomator dump. GitHub's hosted emulator now and then puts a system "Pixel Launcher
+# isn't responding" dialog over the app (runs 47072034089, 47167930652): the dump is then the
+# dialog's, and it takes the app's taps. Its Wait closes it and leaves the app running, so this taps
+# Wait, says so, and reads again, up to 3 times. The old dump goes first: a dump that fails reads
+# as an empty screen, not as the last one, whose dialog may be gone.
+function ReadScreen {
+    for ($i = 0; ; $i++) {
+        Adb shell rm -f /sdcard/ui.xml 2>&1 | Out-Null
+        Adb shell uiautomator dump /sdcard/ui.xml 2>&1 | Out-Null
+        $xml = "$(Adb shell cat /sdcard/ui.xml 2>$null)"
+        $wait = SystemDialogWait $xml
+        if (-not $wait -or $i -ge 3) { return $xml }
+        if ($null -eq $wait.X) { Write-Host "a system dialog covers the screen, with no Wait to tap: $($wait.Title)"; return $xml }
+        Write-Host "a system dialog covered the screen: $($wait.Title); tapped its Wait at $($wait.X),$($wait.Y)"
+        Adb shell input tap $wait.X $wait.Y
+        Start-Sleep -Seconds 1
+    }
+}
 
 try {
     Adb wait-for-device
@@ -77,13 +107,23 @@ try {
     $geometry = WaitFor { SpikeLines } '^geometry button' 30
     $scaleLine = SpikeLines | Where-Object { $_ -match 'display scale' } | Select-Object -Last 1
     if ($geometry -and $scaleLine) {
+        $null = ReadScreen
         $scale = [double]::Parse(($scaleLine -replace '.*display scale\s*', ''), [Globalization.CultureInfo]::InvariantCulture)
         $nums = [regex]::Matches($geometry, '-?[\d.]+') | ForEach-Object { [double]::Parse($_.Value, [Globalization.CultureInfo]::InvariantCulture) }
         $x = [int][math]::Round(($nums[0] + $nums[2] / 2) * $scale)
         $y = [int][math]::Round(($nums[1] + $nums[3] / 2) * $scale)
         Adb shell input tap $x $y
         $click = WaitFor { SpikeLines } '^click 1$' 15
-        Check 'spike: a tap clicks the button' ([bool]$click) "tap at $x,$y (scale $scale)"
+        $taps = 'one tap'
+        # A system dialog that came up in the meantime takes the tap: close it and tap once more.
+        # A late first click still counts, as "click 1" is read from the whole log.
+        if (-not $click) {
+            $null = ReadScreen
+            Adb shell input tap $x $y
+            $click = WaitFor { SpikeLines } '^click 1$' 15
+            $taps = 'no click in 15 s, so tapped again'
+        }
+        Check 'spike: a tap clicks the button' ([bool]$click) "tap at $x,$y (scale $scale), $taps"
     }
     else { Check 'spike: geometry logged' $false (SpikeLines -join ' | ') }
     Shot 'spike'
