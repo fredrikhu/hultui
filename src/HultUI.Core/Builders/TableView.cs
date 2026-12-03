@@ -61,9 +61,19 @@ public sealed partial class TableView<T>
         _columns = [.. columns];
         _onChanged = onChanged;
         var seen = new HashSet<string>(StringComparer.Ordinal);
+        bool pastUnfrozen = false;
         foreach (var column in _columns)
+        {
             if (!seen.Add(column.Id))
                 throw new ArgumentException($"Two columns have the id \"{column.Id}\".", nameof(columns));
+            if (column.Frozen && column.IsFill)
+                throw new ArgumentException(
+                    $"Column \"{column.Id}\" is frozen and fills: a frozen column has a fixed width.", nameof(columns));
+            if (column.Frozen && pastUnfrozen)
+                throw new ArgumentException(
+                    $"Column \"{column.Id}\" is frozen after one that is not: frozen columns come first.", nameof(columns));
+            pastUnfrozen |= !column.Frozen;
+        }
     }
 
     /// <summary>Runs when the sort, a width or the hidden columns settle: save

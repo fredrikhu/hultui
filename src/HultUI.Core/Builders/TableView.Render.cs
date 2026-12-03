@@ -37,10 +37,12 @@ public sealed partial class TableView<T>
         var header = new HeaderElement { Columns = Tracks() };
         var visible = VisibleColumns;
         bool pastFill = false;
+        float frozenAt = 0f;
         for (int i = 0; i < visible.Count; i++)
         {
             var cell = HeaderCell(visible[i], pastFill);
             cell.Last = i == visible.Count - 1;
+            Freeze(cell, visible, i, ref frozenAt);
             header.AddChild(cell.GridColumn(i));
             pastFill |= visible[i].IsFill;
         }
@@ -112,6 +114,7 @@ public sealed partial class TableView<T>
     {
         var row = new RowElement { Columns = Tracks() };
         var visible = VisibleColumns;
+        float frozenAt = 0f;
         for (int i = 0; i < visible.Count; i++)
         {
             var column = visible[i];
@@ -120,10 +123,34 @@ public sealed partial class TableView<T>
                 cell.AddChild(build(item));
             else
                 cell.AddChild(CellText(column.Text?.Invoke(item) ?? "", column.Align));
+            Freeze(cell, visible, i, ref frozenAt);
             row.AddChild(cell.GridColumn(i));
         }
         return row;
     }
+
+    /// <summary>
+    /// A frozen column's cell (<see cref="TableColumn{T}.Frozen"/>), in a row or the header: held
+    /// at the table's start, past the frozen columns before it, while the list it is in scrolls
+    /// sideways; the list is its nearest scroll view and the row bounds it. <paramref name="frozenAt"/>
+    /// moves on by the column's width. The last frozen column draws the rule at its end.
+    /// </summary>
+    private void Freeze(CellElement cell, IReadOnlyList<TableColumn<T>> visible, int i, ref float frozenAt)
+    {
+        var column = visible[i];
+        if (!column.Frozen) return;
+        cell.Frozen = true;
+        cell.FrozenEdge = i + 1 == visible.Count || !visible[i + 1].Frozen;
+        cell.Sticky(top: null, left: frozenAt);
+        frozenAt += WidthOf(column);
+    }
+
+    /// <summary><paramref name="top"/> laid over <paramref name="under"/>: a header's fill or its
+    /// tint under the pointer over a frozen cell's, which has to hide what scrolls under it.</summary>
+    private static Color Over(Color top, Color under) =>
+        top.A == 255 ? top
+        : top.A == 0 ? under
+        : Animation.Lerp.Color(under, new Color(top.R, top.G, top.B), top.A / 255f);
 
     /// <summary>
     /// A row's name for assistive technology: each column's header and value, the way a reader
@@ -345,6 +372,12 @@ public sealed partial class TableView<T>
     internal class CellElement : BoxElement
     {
         public ColumnAlign Align;
+        /// <summary>In a frozen column: filled, so what scrolls under it is hidden.</summary>
+        public bool Frozen;
+        /// <summary>In the last frozen column: a rule at its end, where the rest scrolls under.</summary>
+        public bool FrozenEdge;
+        private protected Color FrozenFill;
+        private Color _rule;
 
         public CellElement()
         {
@@ -375,12 +408,30 @@ public sealed partial class TableView<T>
                 Flex.JustifyContent = justify;
                 MarkLayoutDirty();
             }
+            FrozenFill = t.FrozenBackground ?? theme.Background;
+            _rule = t.Divider ?? theme.Border;
+            BackgroundColor = Frozen ? FrozenFill : Color.Transparent;
         }
 
         internal override void PatchFrom(Element source)
         {
             base.PatchFrom(source);
-            if (source is CellElement cell) Align = cell.Align;
+            if (source is CellElement cell)
+            {
+                Align = cell.Align;
+                Frozen = cell.Frozen;
+                FrozenEdge = cell.FrozenEdge;
+            }
+        }
+
+        public override void Render(IRenderContext ctx)
+        {
+            base.Render(ctx);
+            if (!FrozenEdge) return;
+            // Down the whole cell, so the rule runs unbroken from the header to the last row.
+            var box = Layout.AbsoluteBorderBox;
+            float x = MathF.Round(box.Right) - 0.5f;
+            ctx.DrawLine(new Point(x, box.Y), new Point(x, box.Bottom), _rule, 1f);
         }
     }
 
@@ -391,7 +442,7 @@ public sealed partial class TableView<T>
         public bool Sortable;
         /// <summary>The last column has no neighbour to be divided from.</summary>
         public bool Last;
-        private Color _hover, _divider;
+        private Color _hover, _divider, _fill;
         private bool _dividers;
 
         public HeaderCellElement()
@@ -405,7 +456,7 @@ public sealed partial class TableView<T>
 
         private void Lit()
         {
-            if (Sortable) BackgroundColor = _hover;
+            if (Sortable) BackgroundColor = Frozen ? Over(_hover, _fill) : _hover;
         }
 
         // A cell's geometry, compared on a themed twin; what it copies below is paint and cursor.
@@ -420,7 +471,10 @@ public sealed partial class TableView<T>
             _divider = t.Divider ?? theme.Border;
             _dividers = t.ColumnDividers;
             Inherited.Cursor = Sortable ? CursorType.Pointer : CursorType.Default;
-            BackgroundColor = Color.Transparent;
+            // A frozen header cell is the header's fill over the frozen fill; any other shows the
+            // header's own through it.
+            _fill = Over(t.HeaderBackground ?? Color.Transparent, FrozenFill);
+            BackgroundColor = Frozen ? _fill : Color.Transparent;
             RefreshInteractionAfterPatch();
         }
 
@@ -437,7 +491,8 @@ public sealed partial class TableView<T>
         public override void Render(IRenderContext ctx)
         {
             base.Render(ctx);
-            if (!_dividers || Last) return;
+            // The last frozen column has its rule; the mark would be drawn over it.
+            if (!_dividers || Last || FrozenEdge) return;
             // A short mark at the cell's end, a third of its height in from top and bottom.
             var box = Layout.AbsoluteBorderBox;
             float inset = box.Height / 3f;

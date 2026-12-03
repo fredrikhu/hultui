@@ -105,6 +105,16 @@ public sealed class TableColumn<T>
     /// <summary>Starts hidden, until the user shows it.</summary>
     public bool HiddenByDefault { get; init; }
 
+    /// <summary>
+    /// Whether it stays at the table's start while the other columns scroll sideways under it: a
+    /// file list's name, a ledger's date. It moves in a table that scrolls sideways
+    /// (<see cref="TableView{T}.List"/> narrower than its columns), in the header and in every row.
+    /// Frozen columns come first, before any that is not, and have a fixed width (no
+    /// <see cref="Fill"/>); the table refuses others. Their cells take
+    /// <see cref="Styling.TableTheme.FrozenBackground"/>, and the last one ends in a rule.
+    /// </summary>
+    public bool Frozen { get; init; }
+
     /// <summary>Whether the table's own sort can sort by it (it has a <see cref="Compare"/>). See
     /// <see cref="TableView{T}.CanSortBy"/> for whether the header sorts by it.</summary>
     public bool IsSortable => Compare is not null;
