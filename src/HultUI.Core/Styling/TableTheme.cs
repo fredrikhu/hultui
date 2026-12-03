@@ -36,5 +36,11 @@ public sealed class TableTheme : IThemeExtension<TableTheme>
     /// <summary>How wide the grab area at a column's end is.</summary>
     public float ResizeGrip { get; init; } = 7f;
 
+    /// <summary>The fill of a frozen column's cells (<see cref="Builders.TableColumn{T}.Frozen"/>),
+    /// which hides the cells scrolled under them: what the table stands on. Null takes the
+    /// palette's background. The header's frozen cells lay <see cref="HeaderBackground"/> over it;
+    /// the list's selection and hover tint are drawn on it.</summary>
+    public Color? FrozenBackground { get; init; }
+
     public static TableTheme CreateDefault(Theme theme) => new();
 }

@@ -110,6 +110,23 @@ public class TableViewModelTests
     }
 
     [Fact]
+    public void FrozenColumns_ComeFirst_AndHaveAFixedWidth()
+    {
+        TableColumn<File> Col(string id, bool frozen, float? fill = null) =>
+            new() { Id = id, Header = id, Text = f => f.Name, Frozen = frozen, Fill = fill };
+
+        _ = new TableView<File>([Col("a", true), Col("b", true), Col("c", false), Col("d", false, fill: 1)], () => { });
+        _ = new TableView<File>([Col("a", false), Col("b", false)], () => { });
+
+        var late = Assert.Throws<ArgumentException>(() =>
+            new TableView<File>([Col("a", true), Col("b", false), Col("c", true)], () => { }));
+        Assert.Contains("\"c\"", late.Message);
+        var fills = Assert.Throws<ArgumentException>(() =>
+            new TableView<File>([Col("a", true, fill: 1), Col("b", false)], () => { }));
+        Assert.Contains("\"a\"", fills.Message);
+    }
+
+    [Fact]
     public void HidingAndShowingColumns_ButNotTheOneThatNamesTheRow()
     {
         var (table, _) = Make();

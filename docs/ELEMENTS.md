@@ -2001,6 +2001,8 @@ list.RowWidth(columnsWidth)
     .SelectionHighlight(selected).HoverHighlight(hover);
 ```
 
+A `TableView` does all of this for a column marked `Frozen` (see **Frozen columns** under TableView).
+
 - **Give the block a fill.** The cells scrolled under it are hidden only by it. Its fill is the
   row's own (striped rows give each block its stripe).
 - **The list's highlights reach it.** `SelectionHighlight` and `HoverHighlight` are drawn under
@@ -2869,10 +2871,21 @@ columns' widths added up, a fill column at its `MinWidth`. A list narrower than 
 sideways, header and rows together; a wider one gives the rest to the fill columns. `Header()` above
 `Body(rows)` in a column is the same table for a list that never scrolls sideways.
 
+**Frozen columns.** A column marked `Frozen = true` stays at the table's start while the others
+scroll sideways under it, in the header and every row: a file list's name, a ledger's date. Each
+frozen cell is sticky at the total width of the visible frozen columns before it, so a resize or a
+hidden frozen column moves the ones after it. Frozen cells are filled with
+`TableTheme.FrozenBackground` (the palette's background unless set; the header lays its own fill
+over it), so the cells scrolled under them are hidden, and a rule in the divider colour ends the
+last one, from the header to the last row. The list's `SelectionHighlight` and `HoverHighlight`
+reach them (see **Frozen leading columns** under VirtualListElement). The table refuses a frozen
+column after one that is not, or one with `Fill`. In a table that never scrolls sideways they stay
+where they are.
+
 - **Columns** (`TableColumn<T>`): `Id` (names it in saved state), `Header`, a `Text` or a `Cell`
   element, `Width` or `Fill` (a share of what the fixed columns leave), `MinWidth`/`MaxWidth`,
   `Align` (end for numbers), `Compare` (sortable when set), `FirstSort`, `Resizable`, `CanHide`,
-  `HiddenByDefault`. Header and rows share one set of grid tracks — never `auto`, which would
+  `HiddenByDefault`, `Frozen`. Header and rows share one set of grid tracks — never `auto`, which would
   size each row on its own — so a cell cannot drift from its header.
 - **Sorting:** a press on a sortable header (or Enter/Space on it) sorts by it, again the other
   way. `Sort(items)` is stable and memoized on the list's identity. `Group` pins rows whatever the
@@ -2932,7 +2945,7 @@ sideways, header and rows together; a wider one gives the rest to the fill colum
 
 **Looks** come from `Theme.Table` (`TableTheme`): header height, fill, hover, text colour, size,
 weight and letter spacing; the divider; cell padding (header and rows alike, so they line up);
-the sort mark; the grip's width.
+the sort mark; the grip's width; the frozen columns' fill.
 
 ## 26. Tabs
 
