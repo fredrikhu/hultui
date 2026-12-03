@@ -111,8 +111,8 @@ field of the surface (docs/design/AUTOFILL.md).
   no kind it knows is shown with its accessible name and placeholder only.
 - **A fill arrives as a paste:** one edit, heard through `TextChanged`, undone with Ctrl+Z.
 - **Leaving the page commits the form,** so a service offers to save a login that was typed.
-- **The list shows under the field,** not in the keyboard's strip: the keyboard asks for
-  suggestions for SDL's hidden keyboard view, not for the field.
+- **The logins show in the keyboard's strip** where the keyboard and the password manager both
+  support it (SwiftKey or Gboard with Proton Pass), and otherwise in a list under the field.
 
 ## The Back key
 

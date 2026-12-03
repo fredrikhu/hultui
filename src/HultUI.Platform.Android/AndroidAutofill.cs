@@ -29,14 +29,30 @@ internal sealed class AndroidAutofill : IAutofillPlatform
     private View? _host;
     private AutofillManager? _manager;
     private Form? _form;
+    // The field whose list of logins Android shows under it, if any, and the place Android was
+    // last given for the focused field.
+    private int? _listShown;
+    private Rect? _placed;
 
     public AndroidAutofill(Activity activity) => _activity = activity;
 
     /// <summary>The view the fields are virtual views of: SDL's surface, as HultUIActivity makes it.</summary>
     public void SetHost(View host) => _host = host;
 
-    private AutofillManager? Manager =>
-        _manager ??= _activity.GetSystemService(Java.Lang.Class.FromType(typeof(AutofillManager)))?.JavaCast<AutofillManager>();
+    private AutofillManager? Manager
+    {
+        get
+        {
+            if (_manager is null
+                && _activity.GetSystemService(Java.Lang.Class.FromType(typeof(AutofillManager)))?.JavaCast<AutofillManager>() is { } manager)
+            {
+                _manager = manager;
+                // When the list shows and hides (Moved).
+                manager.RegisterCallback(new ListEvents(this));
+            }
+            return _manager;
+        }
+    }
 
     // ──── The window's side: HultUI's UI thread, each handed to Android's main thread ────
 
@@ -49,6 +65,7 @@ internal sealed class AndroidAutofill : IAutofillPlatform
             if (_host is not { } host || Manager is not { IsEnabled: true } manager || next.Find(focused) is not { } field) return;
             var bounds = ScreenBounds(host, field);
             Log.Debug(Tag, $"autofill: entered field {focused} of {next.Fields.Length} at {bounds.ToShortString()}");
+            _placed = bounds;
             manager.NotifyViewEntered(host, focused, bounds);
         });
     }
@@ -66,21 +83,55 @@ internal sealed class AndroidAutofill : IAutofillPlatform
     });
 
     /// <summary>
-    /// The focused field moved (the page moved up for the keyboard): left and entered again at its new
-    /// place, which shows a service's list of logins under it again. Entered alone does not move it:
-    /// Android takes a second entry into the view it is in as the same and keeps the old place (on the
-    /// emulator the list sat 410 pixels below the field, where it was before the keyboard came up).
-    /// The answer is kept, so no new request goes to the service.
+    /// The focused field moved (the page moved up for the keyboard). A list of logins under it is
+    /// moved with it (<see cref="PlaceList"/>) once Android shows it; a list in the keyboard's strip
+    /// has no place.
     /// </summary>
     public void Moved(HultUI.Window window, AutofillField field) => _activity.RunOnUiThread(() =>
     {
         _form?.SetPlace(field);
-        if (_host is not { } host || Manager is not { IsEnabled: true } manager) return;
-        var bounds = ScreenBounds(host, field);
-        Log.Debug(Tag, $"autofill: field {field.Id} moved to {bounds.ToShortString()}");
-        manager.NotifyViewExited(host, field.Id);
-        manager.NotifyViewEntered(host, field.Id, bounds);
+        if (_listShown == field.Id) PlaceList(field.Id);
     });
+
+    /// <summary>
+    /// The list of logins under the focused field, moved to the field's place: the field left and
+    /// entered again there. Entered alone does not move it: Android takes a second entry into the
+    /// view it is in as the same and keeps the old place (on the emulator the list sat 410 pixels
+    /// below the field, where it was before the keyboard came up). Only while the list shows, when
+    /// Android has the service's answer: before it, leaving and entering again cancelled the
+    /// request to the service and started one the keyboard never answered (a Galaxy S25), so no
+    /// list came at all.
+    /// </summary>
+    private void PlaceList(int id)
+    {
+        if (_host is not { } host || Manager is not { IsEnabled: true } manager
+            || _form is not { } form || form.Focused != id || form.Find(id) is not { } field) return;
+        var bounds = ScreenBounds(host, field);
+        if (_placed is { } placed && (placed.Left, placed.Top, placed.Right, placed.Bottom) == (bounds.Left, bounds.Top, bounds.Right, bounds.Bottom)) return;
+        Log.Debug(Tag, $"autofill: list of field {id} moved to {bounds.ToShortString()}");
+        _placed = bounds;
+        manager.NotifyViewExited(host, id);
+        manager.NotifyViewEntered(host, id, bounds);
+    }
+
+    /// <summary>Android's word that a field's list of logins shows or hid. A list shown where the
+    /// field was before it moved is moved to it.</summary>
+    private void OnListEvent(int id, AutofillEventType e)
+    {
+        if (e == AutofillEventType.InputShown)
+        {
+            _listShown = id;
+            PlaceList(id);
+        }
+        else if (_listShown == id)
+            _listShown = null;
+    }
+
+    private sealed class ListEvents(AndroidAutofill owner) : AutofillManager.AutofillCallback
+    {
+        public override void OnAutofillEvent(View view, int virtualId, [GeneratedEnum] AutofillEventType e) =>
+            owner.OnListEvent(virtualId, e);
+    }
 
     /// <summary>The form left the window: the page after a sign-in, say. Committed, so a service
     /// that filled or saw typed a login offers to save it, as for an activity's own fields when it
@@ -88,6 +139,8 @@ internal sealed class AndroidAutofill : IAutofillPlatform
     public void Gone(HultUI.Window window) => _activity.RunOnUiThread(() =>
     {
         _form = null;
+        _listShown = null;
+        _placed = null;
         if (Manager is { IsEnabled: true } manager) manager.Commit();
     });
 
