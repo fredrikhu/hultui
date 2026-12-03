@@ -3,9 +3,8 @@
 **Status (2026-12-03): built on Android, headless-tested (`AutofillTests`), checked on the API 35
 emulator with Gboard and a test autofill service (§7), in Debug and in the trimmed Release
 build: the fields are offered, the list of logins sits under the field, and a picked login fills
-both fields. Not yet checked: a phone with a real password manager, the TV, the keyboard's own
-strip of suggestions (§6), and the offer to save after the form leaves (the emulator had no
-server to sign in to).**
+both fields. On a Galaxy S25 (Android 17, SwiftKey, Proton Pass) Proton Pass shows in the
+keyboard's strip (§6). Not yet checked: the TV, and the offer to save after the form leaves.**
 
 A phone's password manager (Proton Pass, Bitwarden, Google's own) offers a saved login when the
 focus is in a sign-in field, under the field or in the keyboard's strip, and offers to save one
@@ -56,14 +55,19 @@ Android's request to the service then carries no value from the app.
 | focus enters a field | `Entered(form, id)` | `notifyViewEntered(surface, id, screen bounds)` |
 | focus leaves it | `Exited(id)` | `notifyViewExited` |
 | typed, pasted or filled | `ValueChanged(id, value)`, once per pass | `notifyValueChanged` |
-| the focused field moved | `Moved(field)`, once per pass | `notifyViewExited`, then `notifyViewEntered` at the new bounds |
+| the focused field moved | `Moved(field)`, once per pass | while its list shows: `notifyViewExited`, then `notifyViewEntered` at the new bounds |
 | every field left the window | `Gone()` | `commit()` |
 
-**Moved is exit, then enter.** The keyboard lays the page out shorter, so a centred sign-in form
-moves up after the focus entered it. Android takes a second `notifyViewEntered` for the view it
-is already in as the same view and keeps the old bounds: on the emulator the list of logins sat
-410 pixels below the field. Exit then enter moves it. Android keeps the service's answer for the
-session, so no second request goes to the service.
+**Moving the list is exit, then enter, and only while it shows.** The keyboard lays the page out
+shorter, so a centred sign-in form moves up after the focus entered it. Android takes a second
+`notifyViewEntered` for the view it is already in as the same view and keeps the old bounds: on
+the emulator the list of logins sat 410 pixels below the field. Exit then enter moves it, and
+with the service's answer in hand Android sends no second request. Before the answer it does:
+the first request is cancelled, and the second waits for a keyboard that has already answered
+(§6), so on the phone no list came at all. So `AndroidAutofill` listens for Android's
+`AutofillCallback`: when a field's list shows (`EVENT_INPUT_SHOWN`, also for the keyboard's
+strip) and the field is no longer where Android was told, it moves it then, and a move while
+the list shows moves it at once.
 
 **Gone is the form leaving the window**, the page after a sign-in. Committing then is what an
 activity's own `EditText`s get when the activity ends: a service whose login was not used, or
@@ -98,12 +102,31 @@ touched only on Android's main thread. Nothing waits on the other thread.
 
 ## 6. The keyboard's strip
 
-Android 11 and later can show a service's logins in the keyboard's strip (inline suggestions)
-instead of a list under the field, when both the keyboard and the service support it. The
-keyboard asks for them for the view it is typing into, which on SDL is `SDLDummyEdit`, not the
-surface's virtual field the service answered for. So the strip is expected to stay empty, and
-the list under the field is what shows. `SDLDummyEdit`'s constructor is package-private, so it
-cannot be subclassed to carry the field. If a phone shows neither, this is where to look.
+Android 11 and later show a service's logins in the keyboard's strip (inline suggestions)
+instead of a list under the field, when both the keyboard and the service support it. For such
+a service (Proton Pass declares it) Android holds the fill request until the keyboard has said
+what it can show, and the keyboard says so only for the field it types into: it compares its
+editor's autofill id with the field's, by the host view's id alone (a web view's fields are
+virtual children too).
+
+The keyboard types into SDL's keyboard view (`SDLDummyEdit`), not the surface, so with SDL's own
+view the ids differed, the keyboard never answered, and the request never reached the service:
+no strip and no list (Android 17, SwiftKey, Proton Pass, a Galaxy S25: "maybeRequestFillLocked():
+cancelling calling fill request due to waiting for inline request", then "Never received an
+InlineSuggestionsRequest from the IME"). The emulator's test service declared no inline support,
+so its request was never held.
+
+`HultUIActivity.MakeKeyboardViewForAutofill` makes SDL's keyboard view itself, after SDL's
+`onCreate` and before SDL's first show, and gives it the surface's autofill id:
+- **SDL makes its view only when it has none** (`ShowTextInputTask` checks the static
+  `mTextEdit`), and otherwise moves, shows and focuses the one it has. This one is added to
+  SDL's layout hidden, at no size.
+- **Its constructor is package-private,** so it is made through Java reflection.
+- **The id is set before it is attached;** Android refuses an attached view a new id.
+- **The surface comes first in SDL's layout,** so a fill, which finds its view by the id from the
+  top of the window down, reaches the surface.
+- **If the view cannot be made,** SDL makes its own as before; a service without inline
+  suggestions still shows its list.
 
 ## 7. Testing
 
@@ -117,5 +140,11 @@ cannot be subclassed to carry the field. If a phone shows neither, this is where
   focus, three `EditText`s with the right hints and input types, the list under the field after
   the keyboard came up, both fields filled, and the trimmed Release build doing the same (the
   connector of §4 survives trimming).
-- **A phone:** pick the password manager in Settings → Passwords & accounts → Autofill service,
-  focus Aperture's username field, and pick the login from the list under it.
+- **A phone:** pick the password manager as the autofill service (on a Galaxy: Settings →
+  General management → Passwords, passkeys and autofill), focus Aperture's username field, and
+  pick the login from the keyboard's strip or the list under the field. A Debug build installs
+  beside the release with `-p:ApplicationId=org.hultui.aperture.dev`, so the release's data is
+  kept; the password manager then has no login saved for it and offers to open itself.
+- **When nothing shows:** `adb shell cmd autofill set log_level verbose` (back with `off`), and
+  read `AutofillSession` in logcat: whether the request reached the service
+  (`RemoteFillService: onFillRequest`) or waits on the keyboard (`waiting for inline request`).

@@ -1,5 +1,6 @@
 using Android.Content.PM;
 using Android.OS;
+using Android.Runtime;
 using Android.Views;
 using Org.Libsdl.App;
 using Log = Android.Util.Log;
@@ -87,7 +88,50 @@ public abstract class HultUIActivity : SDLActivity
         _autofill ??= new AndroidAutofill(this);
         var surface = new HultUISurface(context ?? this, _autofill);
         _autofill.SetHost(surface);
+        _surface = surface;
         return surface;
+    }
+
+    private HultUISurface? _surface;
+
+    /// <summary>
+    /// SDL's keyboard view, made here before SDL makes it, with the surface's autofill id
+    /// (docs/design/AUTOFILL.md §6). A password manager that offers its logins in the keyboard's
+    /// strip (Proton Pass) is asked for them only once the keyboard has said what it can show, and
+    /// the keyboard says so only for the field it types into: Android compares the keyboard view's
+    /// autofill id with the field's host view, not its virtual child. With SDL's own view, another
+    /// id, the keyboard never answered and the password manager was never asked (Android 17,
+    /// SwiftKey, a Galaxy S25). SDL makes its view only when it has none, and adds it to its
+    /// layout; this one is that view, hidden until SDL's first show. The surface comes first in
+    /// the layout, so a fill finds the surface by the id they share.
+    /// </summary>
+    private void MakeKeyboardViewForAutofill()
+    {
+        if (MLayout is not { } layout || _surface?.AutofillId is not { } id) return;
+        try
+        {
+            // SDL's static mTextEdit, which the binding leaves out, and the view's constructor,
+            // which is package-private: both through reflection, which Android allows an app's own
+            // classes.
+            var textEdit = Java.Lang.Class.FromType(typeof(SDLActivity)).GetDeclaredField("mTextEdit");
+            textEdit.Accessible = true;
+            if (textEdit.Get(null) is not null) return;
+            var constructor = Java.Lang.Class.ForName("org.libsdl.app.SDLDummyEdit")
+                .GetDeclaredConstructor(Java.Lang.Class.FromType(typeof(global::Android.Content.Context)));
+            constructor.Accessible = true;
+            if (constructor.NewInstance(this)?.JavaCast<SDLDummyEdit>() is not { } view) return;
+            // Before it is attached: Android refuses an attached view a new id.
+            view.AutofillId = id;
+            view.Visibility = ViewStates.Gone;
+            layout.AddView(view, new global::Android.Widget.RelativeLayout.LayoutParams(0, 0));
+            textEdit.Set(null, view);
+            Log.Info(Tag, "autofill: SDL's keyboard view shares the surface's autofill id");
+        }
+        catch (Java.Lang.Exception e)
+        {
+            // SDL's own view then, as before: a password manager may still show its list.
+            Log.Warn(Tag, "autofill: SDL's keyboard view could not be made: " + e.Message);
+        }
     }
 
     protected override void OnCreate(Bundle? savedInstanceState)
@@ -108,6 +152,8 @@ public abstract class HultUIActivity : SDLActivity
         // mode. SDLSurface keeps the focus, so after text typed as key events and Back the whole
         // app sat under a 12 % white wash (spikes/AndroidHello, finding 7).
         if (Window?.DecorView is { } decor) DisableFocusHighlight(decor);
+        // A password manager's logins in the keyboard's strip (docs/design/AUTOFILL.md §6).
+        MakeKeyboardViewForAutofill();
         // The safe area HultUI lays out in: the bars and the cutout, as they arrive and change.
         FindViewById(global::Android.Resource.Id.Content)?.SetOnApplyWindowInsetsListener(new ContentInsetsListener());
         // The keyboard's area is HultUI's to keep clear (Window.KeyboardInset). Under the default,
