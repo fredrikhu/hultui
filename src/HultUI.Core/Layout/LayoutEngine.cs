@@ -503,6 +503,16 @@ public sealed partial class LayoutEngine
             float basisOrSize = childFlex.FlexBasis.IsAuto
                 ? (isRow ? childBox.Width.ResolveOr(mainAvailable, -1f) : childBox.Height.ResolveOr(mainAvailable, -1f))
                 : childFlex.FlexBasis.ResolveOr(mainAvailable, -1f);
+            // An unbounded main axis leaves no free space to grow into (CSS: an indefinite main
+            // size), so ResolveFlexGrowShrink grows nothing there. A growing item is measured as if
+            // its basis were auto instead, and keeps the basis only where that is more: a
+            // FlexBasis(0) item takes its content, not 0.
+            float growBasis = -1f;
+            if (childFlex.FlexGrow > 0f && !childFlex.FlexBasis.IsAuto && LayoutSpace.IsUnbounded(mainAvailable))
+            {
+                growBasis = basisOrSize;
+                basisOrSize = isRow ? childBox.Width.ResolveOr(mainAvailable, -1f) : childBox.Height.ResolveOr(mainAvailable, -1f);
+            }
             bool hasBasisOrSize = basisOrSize >= 0f;
             // In a column a percentage basis is a share of the height offered, resolved right here.
             if (!isRow && (childFlex.FlexBasis.IsAuto ? childBox.Height : childFlex.FlexBasis).Unit == DimensionUnit.Percent)
@@ -596,7 +606,13 @@ public sealed partial class LayoutEngine
             // min-content size, so an ancestor row wrapping a scroll view would be
             // pinned to the entire scrollable height and defeat the viewport.
             // Implementing it properly needs a real min-content measurement pass.
-            array[count++] = new FlexItem(child, hypotheticalMain, hypotheticalCross, hypotheticalMain);
+            // Above the content, the cross size is re-measured at the basis (Phase 3.5).
+            float measuredMain = hypotheticalMain;
+            if (growBasis >= 0f)
+                hypotheticalMain = float.MaxNative(hypotheticalMain, isRow
+                    ? ApplyMinMax(growBasis, childBox.MinWidth, childBox.MaxWidth, mainAvailable) + childBox.Margin.Horizontal
+                    : ApplyMinMax(growBasis, childBox.MinHeight, childBox.MaxHeight, mainAvailable) + childBox.Margin.Vertical);
+            array[count++] = new FlexItem(child, hypotheticalMain, hypotheticalCross, measuredMain);
         }
 
         return (array, count, anyBaseline, heightFrom, widthFrom);
@@ -1303,7 +1319,8 @@ public sealed partial class LayoutEngine
 
         float remainingSpace = mainAvailable - totalMainSize;
 
-        if (remainingSpace > 0)
+        // Unbounded: no free space to grow into (MeasureFlexItems); growing took ~1.7E+38.
+        if (remainingSpace > 0 && !LayoutSpace.IsUnbounded(mainAvailable))
         {
             float totalGrow = 0;
             foreach (var item in items)

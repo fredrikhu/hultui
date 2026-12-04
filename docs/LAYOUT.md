@@ -608,15 +608,14 @@ var list = ScrollViewElement.New()
     );
 ```
 
-**Never `FlexGrow` the content inside one.** The scroll view measures its child against
-an unbounded height — that is what makes scrolling possible — and a growing child resolves
-that unbounded space to a number near `float.MaxValue`. The child then reports an
-astronomical height, the scroll view collapses to its content's *minimum*, and everything
-laid out beside it shrinks with it. The symptom is the confusing part: the page still
-paints, and the accessibility tree still reports sensible boxes for the widgets inside,
-but clicks land on whatever is behind the region because the ancestor's box is a few
-hundred points tall. Give the content `FlexGrow(1)` on the *scroll view* and nothing on
-what it holds:
+**`FlexGrow` on the content inside one grows nothing.** The scroll view measures its child
+against an unbounded height — that is what makes scrolling possible — and there is no free
+space to grow into there, as in CSS for an indefinite main size. A growing item down the
+scrolling axis keeps its content's size, or its basis where that is more: `FlexBasis(0)` does
+not make it 0 (2026-12-04). Until then it took all of the unbounded space, near
+`float.MaxValue`, and a scroll view that had to shrink to fit came out 0 px tall. A container
+with a set height inside the scroll view is bounded again, and its items grow in it. To fill
+the viewport, give `FlexGrow(1)` to the *scroll view*:
 
 ```csharp
 var scroll = ScrollView.Vertical().FlexGrow(1);      // the viewport grows
