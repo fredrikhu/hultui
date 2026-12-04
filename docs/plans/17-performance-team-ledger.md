@@ -5,32 +5,38 @@ file after every step and commits it with the step's work. Full survey reports a
 [`17-reports/`](17-reports/).
 
 - **Round:** 20
-- **Phase:** survey — round 20 (start in a fresh context, with the resume command below). Round 19 RELEASED 2026-11-25:
-  main 8130a03b and the test fix 5dffc6c5, CI run 45559316130 green on attempt 2 (attempt 1 hit a pre-round SaveFrame
-  test race, Waiting saveframe-request-png-race). Questions 82 and 83 were answered 2026-11-25, (b) and (a): round 20's
-  build order starts with them as decided steps 1 and 2, whatever the survey ranks (step 1, Aperture's hero band, from
-  branch `claude/q82-hero-band` ad75ec20, the saved patch, unverified, applying on d9eed705: re-prove it with step-ab,
-  the real Jellyfin numbers and the tests, and reverse DECISIONS.md's "Aperture keeps a hero's whole picture" entry;
-  step 2, Junction's row-menu lists take the focus when nothing else holds it, its own commit with tests). The survey
-  need not survey them. Round 19's files (the survey brief `brief-r19-survey.md`, build briefs `brief-r19b<N>.md` with
-  `brief-r19b10b.md` the HDR run, `brief-r19-presuite.md`, `brief-r19-fullsuite.md`, `brief-r19-cifix.md`,
-  `archive_r19.py`, `merge_r19.py`, `land_r19.py`, `desk.ps1`, agent ids `r19-agents.txt`, probes `r19-<area>\` and
-  `r19b<N>\`) are in session e91920b9's scratchpad
-  `C:\Users\fredr\AppData\Local\Temp\claude\eb4e2037ca05cb48\e91920b9-3793-496a-9a73-f017250d8772\scratchpad\`. Round
-  18's are in session 00f54f03's scratchpad
-  `C:\Users\fredr\AppData\Local\Temp\claude\eb4e2037ca05cb48\00f54f03-b511-4949-9273-30fe719e1bbb\scratchpad\`. Old
+- **Phase:** survey — round 20, the eight experts spawned 2026-12-04 at ~23:10 UTC in a fresh context (usage 13 % of
+  the week, which resets 2026-12-06 03:00 UTC; the 5-hour window 3 %), on base 0dfd1969 (the archive move on main
+  11a8f412). Round 19 RELEASED 2026-11-25: main 8130a03b and the test fix 5dffc6c5, CI run 45559316130 green on attempt
+  2. Before the survey the branch moved onto the history rewritten on 2026-11-29: its three ledger commits after the
+  release were rebuilt on main 11a8f412 with their quoted IDs remapped (7c0f432a, d9eed705, d1ce5797; the old tip is
+  the local branch `backup/happy-wiles-pre-rewrite2`), and `claude/q82-hero-band` likewise (ad75ec20 on d9eed705; the
+  old one is `backup/q82-hero-band-pre-rewrite2`); neither backup is ever pushed. Questions 82 and 83 were answered
+  2026-11-25, (b) and (a): round 20's build order starts with them as decided steps 1 and 2, whatever the survey ranks
+  (step 1, Aperture's hero band, from branch `claude/q82-hero-band` ad75ec20, the saved patch, unverified: re-prove it
+  with step-ab, the real Jellyfin numbers and the tests, and reverse DECISIONS.md's "Aperture keeps a hero's whole
+  picture" entry; step 2, Junction's row-menu lists take the focus when nothing else holds it, its own commit with
+  tests). The survey need not survey them. Round 20's files (the survey brief `brief-r20-survey.md`, `archive_r20.py`,
+  `phase_r20.py`, `remap.py`, `desk.ps1`, agent ids `r20-agents.txt`, probes `r20-<area>\`) are in this session's
+  scratchpad `C:\Users\fredr\AppData\Local\Temp\claude\s\031310194617\scratchpad\`. Round 19's (the survey brief `brief-r19-survey.md`, build briefs `brief-r19b<N>.md`,
+  `brief-r19-presuite.md`, `brief-r19-fullsuite.md`, `brief-r19-cifix.md`, `merge_r19.py`, `land_r19.py`, probes
+  `r19-<area>\` and `r19b<N>\`) are in session e91920b9's scratchpad
+  `C:\Users\fredr\AppData\Local\Temp\claude\eb4e2037ca05cb48\e91920b9-3793-496a-9a73-f017250d8772\scratchpad\`. Old
   scratchpads are thinned by a cleanup (publishes lose their DLLs, fixture repositories lose files): re-publish, and
-  `git reset --hard HEAD` a fixture copy before use. The Jellyfin account to browse as is in memory `aperture-jellyfin`
-  (never in committed docs). Read the desk at the start and before every hold (the 4K is an OLED with a pixel-refresh
-  cycle; keep the display awake during holds). To resume in a fresh context, run in this worktree: `/loop Run the next
-  step of the performance team: follow docs/plans/17-performance-team.md, with state in
-  docs/plans/17-performance-team-ledger.md. Read both once per session (afterwards only the ledger's Phase and the part
-  the step needs), do the step the ledger's Phase calls for, record it in the ledger, and commit.` Before resuming, `git
-  fetch` and merge main if it moved; build steps use `scripts/perf/step-ab.ps1`. Older rounds are in [the
-  archive](17-performance-team-ledger-archive.md) (search it, don't read it whole). History note: rewritten 2026-10-25
-  (every commit after 3353ce47 has a new ID; a pre-push hook refuses pushes built on the old history).
+  `git reset --hard HEAD` a fixture copy before use. Files in round 19's and older scratchpads quote commit IDs from
+  before the 2026-11-29 rewrite: map one with `remap.py` and the rewrite's commit map (session 8a9af6b9's scratchpad
+  `rw\final.git\filter-repo\commit-map`, temporary); committed files were remapped by 44bb21d9. The Jellyfin account to
+  browse as is in memory `aperture-jellyfin` (never in committed docs). Read the desk at the start and before every
+  hold (the 4K is an OLED with a pixel-refresh cycle; keep the display awake during holds). To resume in a fresh
+  context, run in this worktree: `/loop Run the next step of the performance team: follow
+  docs/plans/17-performance-team.md, with state in docs/plans/17-performance-team-ledger.md. Read both once per session
+  (afterwards only the ledger's Phase and the part the step needs), do the step the ledger's Phase calls for, record it
+  in the ledger, and commit.` Before resuming, `git fetch` and merge main if it moved; build steps use
+  `scripts/perf/step-ab.ps1`. Older rounds are in [the archive](17-performance-team-ledger-archive.md) (search it,
+  don't read it whole). History notes: rewritten 2026-10-25 (every commit after 3353ce47 has a new ID) and 2026-11-29
+  (every commit from Aperture's first, 396b6398, on); a pre-push hook refuses pushes built on either old history.
 - **Branch:** `claude/happy-wiles-1e3e0e` (worktree `distracted-mendel-5071ba`)
-- **Review commits since:** round 20's survey reviews round 19's build, `git log --no-merges e3b7302b..5dffc6c5^2 ^c0f88703^2` (the survey merge to the round 19 release's fix; 55 commits not merges, 24 of them code), with main's 5 commits outside plan 17 that c0f88703 merged (42c83a20, e5c16a3c, 1a709404, a31a13d1, 00eb2bbf). Earlier: round 19's survey reviews round 18's build, `git log --no-merges 0467ec2b..a92f1c4f^2 ^5ea78f1e^2 ^3135bacc^2` (the survey merge to the round 18 release; 60 commits not merges), with main's 8 commits outside plan 17 that 5ea78f1e and 3135bacc merged (fc063ffb, 80212f73, 783be68f, 559aeffb, f8d069de, 05cbcb5e, 449de589, 74e7ba9c; ded8c471's merge). Earlier: round 18's survey reviewed round 17's build, `git log --no-merges fdf8d50c..1bd1b956^2 ^bfeea6cf^2` (the archive commit to the round 17 release; 41 commits not merges), with main's 13 commits outside plan 17 that bfeea6cf merged (82c5dd2d, 1ad9655a, 78beb90a, fe9e81d5 with their plan 19 notes and rows; 1fbacc51; 3c63f0dc) and main's 5 that 3360c7b3 merged (397d4d73, aa8b0c6c, 32821b24, e0f1fda7, 07390651). Earlier: round 17's survey reviewed round 16's build, 4d031cef..535da171 (the last survey report to the round 16 release; 50 commits not merges), with main's 8 commits outside plan 17 that its merges 96d20465 and 813fa305 brought in (0d5b3d02, 8edfe9d8, c626a0d2, b954a027, 0f72885a, 60024f7d, 8fa5e8bc, 4c371073); main gained nothing after 535da171. Earlier: round 16's survey reviewed round 15's build, f0c12681..e73f9d93 (the last survey report to the round 15 release; the one merge is round 15's own into main), and main's 41 commits outside plan 17 since that release, `git log --no-merges e73f9d93..47185618 ^306d408c` (42 with the ledger's c529db19) (SkiaSharp 4 45a1bb3a, SDL 3.5.0 9fb2a4ba, the app team's fixes; the screen-reader fix counts as reviewed). Earlier: round 15's survey reviewed round 14's build, 64e95dad..4a2d3d84 (the last survey report to the round 14 release; the one merge is round 14's own into main). Earlier: round 14's survey reviewed round 13's build, 20fe770f..de1206f5 (the last survey report to the round 13 release; its two merges are round 13's own into main). Round 13's survey reviewed round 12's build, bbb2f8be..a355122d (the last survey report to the round 12 release; the one merge is round 12's own into main). Round 12's survey reviewed round 11's build, 96dafcc5..21855d20 (the last survey report to the
+- **Review commits since:** round 20's survey reviews round 19's build, `git log --no-merges e3b7302b..5dffc6c5^2 ^c0f88703^2` (the survey merge to the round 19 release's fix; 55 commits not merges, 24 of them code), with main's 5 commits outside plan 17 that c0f88703 merged (42c83a20, e5c16a3c, 1a709404, a31a13d1, 00eb2bbf), and main's 120 commits since the round 19 release, `git log --no-merges 5dffc6c5..11a8f412` (71 of them touch `src`: Android (plan 20), touch and the soft keyboard, TalkBack, D-pad focus, the TV's HDR10 output, wide tables and frozen columns, an app's own fonts, activation tokens, the title scrub 78d7447c and its ID remap 44bb21d9). Earlier: round 19's survey reviews round 18's build, `git log --no-merges 0467ec2b..a92f1c4f^2 ^5ea78f1e^2 ^3135bacc^2` (the survey merge to the round 18 release; 60 commits not merges), with main's 8 commits outside plan 17 that 5ea78f1e and 3135bacc merged (fc063ffb, 80212f73, 783be68f, 559aeffb, f8d069de, 05cbcb5e, 449de589, 74e7ba9c; ded8c471's merge). Earlier: round 18's survey reviewed round 17's build, `git log --no-merges fdf8d50c..1bd1b956^2 ^bfeea6cf^2` (the archive commit to the round 17 release; 41 commits not merges), with main's 13 commits outside plan 17 that bfeea6cf merged (82c5dd2d, 1ad9655a, 78beb90a, fe9e81d5 with their plan 19 notes and rows; 1fbacc51; 3c63f0dc) and main's 5 that 3360c7b3 merged (397d4d73, aa8b0c6c, 32821b24, e0f1fda7, 07390651). Earlier: round 17's survey reviewed round 16's build, 4d031cef..535da171 (the last survey report to the round 16 release; 50 commits not merges), with main's 8 commits outside plan 17 that its merges 96d20465 and 813fa305 brought in (0d5b3d02, 8edfe9d8, c626a0d2, b954a027, 0f72885a, 60024f7d, 8fa5e8bc, 4c371073); main gained nothing after 535da171. Earlier: round 16's survey reviewed round 15's build, f0c12681..e73f9d93 (the last survey report to the round 15 release; the one merge is round 15's own into main), and main's 41 commits outside plan 17 since that release, `git log --no-merges e73f9d93..47185618 ^306d408c` (42 with the ledger's c529db19) (SkiaSharp 4 45a1bb3a, SDL 3.5.0 9fb2a4ba, the app team's fixes; the screen-reader fix counts as reviewed). Earlier: round 15's survey reviewed round 14's build, 64e95dad..4a2d3d84 (the last survey report to the round 14 release; the one merge is round 14's own into main). Earlier: round 14's survey reviewed round 13's build, 20fe770f..de1206f5 (the last survey report to the round 13 release; its two merges are round 13's own into main). Round 13's survey reviewed round 12's build, bbb2f8be..a355122d (the last survey report to the round 12 release; the one merge is round 12's own into main). Round 12's survey reviewed round 11's build, 96dafcc5..21855d20 (the last survey report to the
   round 11 release; it includes the .NET 11 upgrade's step 0 only as already reviewed). Earlier: round 11's survey reviewed round 10's build and the .NET 11 upgrade, 9ac82c54..26589122
   (the last survey report to the upgrade's captures; round 10's merge into main e58a3e8b is in the range). Earlier: round 10's survey reviewed round 9's build, ad065c97..1cca8178 (the last survey report
   to the round 9 release; 82 commits, 81 not merges; no merge from main this round). Round 9's survey reviewed
