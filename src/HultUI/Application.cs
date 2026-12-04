@@ -397,6 +397,33 @@ public sealed class Application : IDisposable
     /// </summary>
     public bool DevToolsHotkeysEnabled { get; set; } = true;
 
+    /// <summary>
+    /// Whether this application's windows can make activation tokens on Wayland
+    /// (<see cref="Window.RequestActivationToken"/>). A compositor lets a token's window take focus
+    /// only when the token carries the serial of the person's latest key or click, which SDL keeps to
+    /// itself; with this on, the platform also listens to the seat — a second keyboard and pointer
+    /// listener that records the serial of each key and each button press. Off by default: an app
+    /// that starts no programs has no use for it. Turn it on once, on the UI thread, right after
+    /// creating the application; before the first key or click after that there is no serial, and
+    /// <see cref="Window.RequestActivationToken"/> returns null. Turning it off leaves the
+    /// listeners with the compositor until the app ends (the protocol version used has no way to
+    /// release them), so do not toggle it.
+    /// No effect off Wayland, where tokens need no listening, or in a headless session.
+    /// </summary>
+    public bool ActivationTokensEnabled
+    {
+        get => _activationTokensEnabled;
+        set
+        {
+            UIThread.VerifyAccess("Application.ActivationTokensEnabled");
+            if (_activationTokensEnabled == value) return;
+            _activationTokensEnabled = value;
+            if (_platform is SdlWindowingPlatform) SDL3Window.SetActivationTracking(value);
+        }
+    }
+
+    private bool _activationTokensEnabled;
+
     /// <summary>True while the inspector panel is open.</summary>
     public bool IsInspectorOpen => _inspectorHost?.IsOpen ?? false;
 

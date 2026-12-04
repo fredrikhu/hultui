@@ -181,6 +181,23 @@ app.Run();
 - **Per person, and per session on Windows.** The claim is a locked file in the user's temp folder (`$XDG_RUNTIME_DIR` on Linux) and the channel a named pipe only the same user can open from either end. The claim goes when the process ends, however it ends.
 - **Give each app its own id.** Tests should claim a fresh one (a GUID): a fixed id would hand their launches to the real app if it is running.
 
+### Starting other programs
+
+On Wayland, and on X11 with focus-stealing prevention, a program an app starts opens behind it unless the app hands it an activation token made from the person's key or click. Turn on `ActivationTokensEnabled` once, ask the window for a token in the handler that starts the program, and give it to the program with `ActivationTokens.ApplyTo` (both `XDG_ACTIVATION_TOKEN` and `DESKTOP_STARTUP_ID`, or neither). For a program started over D-Bus (`org.freedesktop.Application`), put it in the platform data as `activation-token` and `desktop-startup-id`. A token is good once.
+
+```csharp
+using var app = new Application("Files", 1280, 800) { ActivationTokensEnabled = true };
+
+// In the Enter handler, on the UI thread:
+string? token = app.PrimaryWindow.RequestActivationToken("org.gnome.TextEditor");
+var start = new ProcessStartInfo("/usr/bin/gnome-text-editor", [path]) { UseShellExecute = false };
+ActivationTokens.ApplyTo(start.Environment, token);
+Process.Start(start);
+```
+
+- **Null is normal.** Windows and macOS have no tokens; on X11 a window has none before its first key or click, and on Wayland none before the first key or click after `ActivationTokensEnabled` was set. `ApplyTo` with null still removes the variables, so the program does not inherit the token this app was started with, which its own first window has used.
+- **Why a switch.** The compositor wants the serial of the person's latest key or click, which SDL keeps to itself, so on Wayland HultUI listens to the seat with a keyboard and pointer of its own. An app that starts no programs pays nothing.
+
 ---
 
 ## Shared State Between Windows

@@ -1,6 +1,17 @@
 # HultUI — Implementation TODO
 
 ## Just Completed
+- **Activation tokens for launched programs** — `Window.RequestActivationToken(appId)` makes a
+  token from the person's latest key or click, and `ActivationTokens.ApplyTo` gives it to a
+  program about to start (`XDG_ACTIVATION_TOKEN` and `DESKTOP_STARTUP_ID`, or removes both), so the
+  program's window comes to the front on Wayland and past X11 focus-stealing prevention. Wayland:
+  xdg-activation-v1 on SDL's connection, on a private event queue; the compositor wants the serial
+  of the latest input, which SDL keeps to itself, so `Application.ActivationTokensEnabled`
+  (off by default) adds a keyboard and pointer listener of HultUI's own that records it. X11: a
+  startup id carrying the window's `_NET_WM_USER_TIME` (`…_TIME<n>`). Null on Windows and macOS;
+  a headless window hands out `headless-activation-n` and records `ActivationTokenRequests`.
+  Tests: `WaylandProtocolTests` (2), `X11ActivationTests` (7), `ActivationTokenTests` (3). See
+  `docs/MULTI-WINDOW.md` "Starting other programs".
 - **Large documents: a `long`-range scrollbar and canvas text lines** — `ScrollbarElement`
   (`Scrollbar.Vertical`/`Horizontal`) stands beside what it scrolls over a range of up to
   `long.MaxValue` units, a byte offset or a row index, and looks and behaves like ScrollView's

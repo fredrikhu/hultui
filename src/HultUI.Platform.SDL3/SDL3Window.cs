@@ -1336,6 +1336,7 @@ public sealed unsafe class SDL3Window : IPlatformWindow, IWindowChrome, INativeD
         }
 
         if (OperatingSystem.IsWindows()) PollDisplayColor();
+        WaylandActivation.Current?.DispatchPending();
         PurgeRestedSurfaces();
         return !quit;
     }
@@ -1454,6 +1455,53 @@ public sealed unsafe class SDL3Window : IPlatformWindow, IWindowChrome, INativeD
         // that said not to activate a window when it shows one means a raise too.
         using var quiet = WindowsActivation.RefuseIfUnwanted();
         SDL_RaiseWindow(_window);
+    }
+
+    /// <inheritdoc />
+    /// <remarks>Wayland: xdg-activation-v1 with the serial of the person's latest key or click, which
+    /// HultUI records only while <see cref="SetActivationTracking"/> is on (<see cref="WaylandActivation"/>).
+    /// X11: a startup id carrying the window's <c>_NET_WM_USER_TIME</c> (<see cref="X11Activation"/>).
+    /// Null elsewhere.</remarks>
+    public string? RequestActivationToken(string? appId)
+    {
+        if (_window == null || !OperatingSystem.IsLinux()) return null;
+        if (IsWayland)
+            return WaylandActivation.Open(GlobalWaylandDisplay())?.RequestToken(WindowPointer(SDL_PROP_WINDOW_WAYLAND_SURFACE_POINTER), appId);
+        if (WindowSystem == "x11" && Environment.Is64BitProcess)
+            return X11Activation.RequestToken(WindowPointer(SDL_PROP_WINDOW_X11_DISPLAY_POINTER), (nuint)WindowNumber(SDL_PROP_WINDOW_X11_WINDOW_NUMBER));
+        return null;
+    }
+
+    /// <summary>
+    /// Starts or stops listening to the Wayland seat for the serial an activation token needs
+    /// (<c>Application.ActivationTokensEnabled</c>). Nothing off Wayland, or before SDL is up.
+    /// </summary>
+    internal static void SetActivationTracking(bool on)
+    {
+        if (!_sdlInitialized || !OperatingSystem.IsLinux() || !IsWayland) return;
+        var activation = WaylandActivation.Open(GlobalWaylandDisplay());
+        if (on) activation?.StartTracking();
+        else activation?.StopTracking();
+    }
+
+    private nint WindowPointer(ReadOnlySpan<byte> name)
+    {
+        var props = SDL_GetWindowProperties(_window);
+        fixed (byte* p = name)
+            return SDL_GetPointerProperty(props, p, IntPtr.Zero);
+    }
+
+    private long WindowNumber(ReadOnlySpan<byte> name)
+    {
+        var props = SDL_GetWindowProperties(_window);
+        fixed (byte* p = name)
+            return SDL_GetNumberProperty(props, p, 0);
+    }
+
+    private static nint GlobalWaylandDisplay()
+    {
+        fixed (byte* p = SDL_PROP_GLOBAL_VIDEO_WAYLAND_WL_DISPLAY_POINTER)
+            return SDL_GetPointerProperty(SDL_GetGlobalProperties(), p, IntPtr.Zero);
     }
 
     public bool IsMaximized =>
@@ -2980,6 +3028,7 @@ public sealed unsafe class SDL3Window : IPlatformWindow, IWindowChrome, INativeD
     {
         if (!_sdlInitialized) return;
         _sdlInitialized = false;
+        WaylandActivation.Close();
         SDL_Quit();
     }
 

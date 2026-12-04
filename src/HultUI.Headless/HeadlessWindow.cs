@@ -82,6 +82,9 @@ public sealed partial class HeadlessWindow
     /// <summary>The picture of the last cursor, when <see cref="LastCursor"/> is <see cref="CursorType.Image"/>.</summary>
     public CursorImage? LastCursorImage => _platform.LastCursorImage;
 
+    /// <summary>The app id of each activation token the app asked this window for, in order (null where it named none). The n-th request got <c>headless-activation-n</c>.</summary>
+    public IReadOnlyList<string?> ActivationTokenRequests => _platform.ActivationTokenRequests;
+
     /// <summary>Whether this window's text is pinned to the bundled fonts — see <see cref="HeadlessOptions.PinnedText"/>.</summary>
     public bool PinnedText => _platform.PinnedText;
 

@@ -200,6 +200,10 @@ public interface IPlatformWindow : IDisposable
     /// <summary>Bring the window to the front / request the OS's attention.</summary>
     void Raise();
 
+    /// <summary>A token for a program this window starts; see <c>Window.RequestActivationToken</c>.
+    /// Null where the platform has none.</summary>
+    string? RequestActivationToken(string? appId) => null;
+
     /// <summary>
     /// Makes <paramref name="owner"/> this window's owner, or none for null: the window stays
     /// above its owner and is hidden while its owner is minimized (Windows: the window's

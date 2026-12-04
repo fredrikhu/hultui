@@ -1,3 +1,4 @@
+using System.Globalization;
 using HultUI.Core.Events;
 using HultUI.Core.Platform;
 using HultUI.Core.Primitives;
@@ -513,6 +514,17 @@ internal sealed class HeadlessPlatformWindow : IPlatformWindow, ISafeAreaSource,
     }
 
     public void Raise() { }
+
+    private readonly List<string?> _activationTokenRequests = [];
+
+    /// <summary>The app id of each activation token asked for, in order.</summary>
+    public IReadOnlyList<string?> ActivationTokenRequests => _activationTokenRequests;
+
+    public string? RequestActivationToken(string? appId)
+    {
+        _activationTokenRequests.Add(appId);
+        return "headless-activation-" + _activationTokenRequests.Count.ToString(CultureInfo.InvariantCulture);
+    }
 
     // Recorded, not applied: there is no desktop to stack, activate or frame windows on. A test
     // reads what the framework asked for.

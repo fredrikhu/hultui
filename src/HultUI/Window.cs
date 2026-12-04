@@ -473,6 +473,29 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     public void Restore() => PlatformWindow.Restore();
     /// <summary>Bring the window to the front (e.g. when a second launch is folded in).</summary>
     public void Raise() => PlatformWindow.Raise();
+
+    /// <summary>
+    /// A token that lets a program this window starts come to the front. Desktops that refuse focus
+    /// to windows the person did not ask for (every Wayland compositor, and X11 window managers with
+    /// focus-stealing prevention) give it to the first window that presents a token made from the
+    /// person's latest key or click in this window. Ask on the UI thread, in the handler of the key or
+    /// click that starts the program, and give the token to the program with
+    /// <see cref="ActivationTokens.ApplyTo"/> (or, for a program started over D-Bus, in its platform
+    /// data). A token is good for one window and is not kept.
+    /// <para>Null where there is none to give: Windows and macOS, a window system without
+    /// xdg-activation, an X11 window that has had no key or click yet, and Wayland unless
+    /// <see cref="Application.ActivationTokensEnabled"/> was on before the key or click (with it on
+    /// but no key or click since, there is no serial, and the answer is null too). A headless
+    /// window makes up tokens (<c>headless-activation-1</c>, …) so that tests can follow them.</para>
+    /// </summary>
+    /// <param name="appId">The desktop file id of the program being started, without
+    /// <c>.desktop</c> (<c>org.gnome.TextEditor</c>), when known: a compositor uses it for launch
+    /// feedback. Null when not known, as for <c>xdg-open</c>.</param>
+    public string? RequestActivationToken(string? appId = null)
+    {
+        UIThread.VerifyAccess("Window.RequestActivationToken");
+        return PlatformWindow.RequestActivationToken(appId);
+    }
     public void ToggleMaximize() { if (IsMaximized) Restore(); else Maximize(); }
 
     // ──── Owned windows ────
