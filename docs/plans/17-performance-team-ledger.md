@@ -5,7 +5,8 @@ file after every step and commits it with the step's work. Full survey reports a
 [`17-reports/`](17-reports/).
 
 - **Round:** 20
-- **Phase:** build — round 20, the whole test suite next (`dotnet test HultUI.slnx -c Release`), then release; steps 1–4
+- **Phase:** release — round 20: the whole suite passed 2026-12-05 on the merge a6989d10 (origin/main bdc17f67 +
+  the branch f886346d; see the Log); merge into main again with this ledger commit, push, wait for CI. Steps 1–4
   and 6–11 landed 2026-12-05 (c89f81c5, 680542a1, d1d72d3f and 670a7cfa, 50b6d405, 34dc7caa, 58d2230e, bcf61ca3 and
   8a9140a8, 51c6accf, 4c0fb610, b79a2b2e); step 5 (question 84), 7 (b) (85), 10 (b) (86) and 12 (87) wait for the user
   and stay queued for the next survey unless answered before the release. The survey ran 2026-12-04 to 2026-12-05 (the
@@ -1673,3 +1674,11 @@ From 2026-11-24 (round 19's survey); earlier entries are in the archive ([to 202
 - 2026-12-05: step 11 landed (b79a2b2e): the SaveFrame tests' read is retried and decoded from memory. Made here, not by
   an agent: one test file, a handful of edits, nothing to measure. The build order's other steps wait for questions
   84–87; the whole test suite runs next.
+- 2026-12-05: round 20 whole suite (one agent, ~33 min) on a detached merge a6989d10 of origin/main bdc17f67 (main's
+  44962470 Focus and 5094e741 / 4b51fab0 / bdc17f67 Tabs, no conflict) and the branch f886346d: Windows `HultUI.slnx -c
+  Release` 31 projects, 15,625 passed, 256 skipped, 0 failed (Core 5,370, Headless 2,265, Skia 490, Junction 1,259,
+  Vesper 970, Aperture 541, Meridian 680, Reel 53; UiTests 25 passed, 132 skipped without `HULTUI_UITESTS`); WSL Fedora
+  the slnf's 23 projects 12,601 passed, 263 skipped, 0 failed, then Junction 1,259, Meridian 680, Aperture 541, Reel 53
+  each in a private D-Bus session, 0 failed; docfx `--warningsAsErrors` 0 warnings, 0 errors. Perf watch from step 9:
+  step-ab base 00194020 against a6989d10, 3 pairs JIT, filter `rename a pane over 1,000 rows` (UIA and AT-SPI): 0 slower,
+  0 faster each pair, A/A 0/0, UIA best min 0.453 → 0.458 ms, allocKB 0.2 both: not slower. Phase → release.
