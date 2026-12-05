@@ -30,6 +30,13 @@ public enum TabPlacement : byte
     Right
 }
 
+/// <summary>A tab dropped on this strip from another strip of the same drag group.</summary>
+/// <param name="Key">The dropped tab's <see cref="TabItem.Key"/>.</param>
+/// <param name="FromIndex">Its index in the strip it came from.</param>
+/// <param name="ToIndex">Where it goes in this one: before the tab now at that index, or at the
+/// end when it equals the number of tabs.</param>
+public readonly record struct TabDrop(string Key, int FromIndex, int ToIndex);
+
 /// <summary>A single tab: its header text (plus optional badge/close) and a factory
 /// for the panel shown when it is selected.</summary>
 public sealed class TabItem
@@ -42,8 +49,9 @@ public sealed class TabItem
     /// <summary>Keep the built panel alive across tab switches (preserves its state).</summary>
     public bool KeepAlive { get; init; }
     /// <summary>Who this tab is across rebuilds, whatever its label says: its header, its kept
-    /// panel and the selection follow the key. Unique within a strip. Null: known by
-    /// its label, as before.</summary>
+    /// panel and the selection follow the key. Unique within a strip. Required for a tab to be
+    /// dragged to another strip (<see cref="TabsElement.DragGroup"/>). Null: known by its label,
+    /// as before.</summary>
     public string? Key { get; init; }
     /// <summary>Artwork before the label, made for the colour the label is drawn in (the open tab's
     /// and the others' differ); the same shape as <see cref="ContextMenuItem.Icon"/>.</summary>
@@ -71,7 +79,9 @@ public sealed class TabItem
 /// <para><b>Keyboard.</b> The ARIA tab pattern: Tab stops at the open tab only; the arrow keys
 /// along the strip (Left and Right, or Up and Down for a strip down the side) go to the next
 /// tab round the ends and open it; Home and End go to the first and last; Enter and Space open
-/// a tab that has focus without being open; Delete and a middle click close a closable one.</para>
+/// a tab that has focus without being open; Delete and a middle click close a closable one;
+/// Ctrl+Shift+PageUp and Ctrl+Shift+PageDown move it when the strip has
+/// <see cref="OnTabMoved"/>.</para>
 ///
 /// <para><b>Elements.</b> The element owns its children (<see cref="ManagesOwnChildren"/>) and
 /// keeps them: the strip, a header for each tab, and the panel's host. A switch restyles two
@@ -88,7 +98,7 @@ public sealed class TabItem
 public sealed class TabsElement : BoxElement
 {
     private readonly List<TabItem> _tabs = [];
-    private readonly BoxElement _strip = new();
+    private readonly TabStripElement _strip;
     private readonly List<TabHeaderElement> _headers = [];
     private readonly BoxElement _panelHost = new();
     private Element? _panel;
@@ -111,9 +121,14 @@ public sealed class TabsElement : BoxElement
     /// the strip's look, and the strip keeps only the tabs.</summary>
     private BoxElement? _bar;
     private BoxElement? _add;
+    private Action<int, int>? _onTabMoved;
+    private string? _dragGroup;
+    private Action<TabDrop>? _onTabDropped;
 
     public TabsElement()
     {
+        _strip = new TabStripElement(this);
+        RegisterDropTarget(_strip);
         _strip.Role = AccessibilityRole.TabList;
         _strip.Flex.FlexShrink = 0;
         _panelHost.Role = AccessibilityRole.TabPanel;
@@ -155,6 +170,27 @@ public sealed class TabsElement : BoxElement
     /// <paramref name="handler"/>.</summary>
     public TabsElement OnNewTab(Action handler) { _onNewTab = handler; if (_built) Sync(); return this; }
 
+    /// <summary>Lets the user move tabs: by dragging a header along the strip, and with
+    /// Ctrl+Shift+PageUp and Ctrl+Shift+PageDown on the tab that has the keyboard. The handler is
+    /// asked to move the tab at <c>from</c> so that it ends up at index <c>to</c>; the app moves it
+    /// in its list and rebuilds, as it does for <see cref="TabItem.OnClose"/>.</summary>
+    public TabsElement OnTabMoved(Action<int, int> handler) { _onTabMoved = handler; if (_built) Sync(); return this; }
+
+    /// <summary>Lets tabs be dragged between strips that name the same group. A tab dropped here
+    /// from another strip of the group arrives at <paramref name="onDropped"/>; the app moves it
+    /// from one list to the other and rebuilds both. Only tabs with a <see cref="TabItem.Key"/>
+    /// can cross.</summary>
+    /// <exception cref="ArgumentException"><paramref name="group"/> is empty.</exception>
+    public TabsElement DragGroup(string group, Action<TabDrop> onDropped)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(group);
+        ArgumentNullException.ThrowIfNull(onDropped);
+        _dragGroup = group;
+        _onTabDropped = onDropped;
+        if (_built) Sync();
+        return this;
+    }
+
     // ──── Theming + reconciliation ────
 
     protected internal override void ApplyTheme(Theme theme)
@@ -180,6 +216,9 @@ public sealed class TabsElement : BoxElement
         _closeButtons = tabs._closeButtons;
         _hideSingle = tabs._hideSingle;
         _onNewTab = tabs._onNewTab;
+        _onTabMoved = tabs._onTabMoved;
+        _dragGroup = tabs._dragGroup;
+        _onTabDropped = tabs._onTabDropped;
         var after = Keys();
         var moved = Follow(before, after);
 
@@ -193,9 +232,19 @@ public sealed class TabsElement : BoxElement
 
         FollowPanels(before, after, moved);
         if (!_built) return;
+        int focusedWas = _headers.FindIndex(h => h.IsFocused);
         FollowHeaders(moved);
         PatchOpenPanel();
         Sync();
+
+        // A reorder sends readers no signal (a caching one keeps the old order), so a header with
+        // the keyboard that changed place says where it is now: a move by key or by drag.
+        if (focusedWas >= 0 && before.Count == after.Count && focusedWas < moved.Length
+            && moved[focusedWas] is var now && now >= 0 && now != focusedWas)
+        {
+            var tab = _tabs[now];
+            _headers[now].Announce($"{tab.AccessibleName ?? tab.Label}, tab {now + 1} of {_tabs.Count}");
+        }
     }
 
     /// <summary>Which tab each tab is: its key, or its label and which of the tabs with that
@@ -381,6 +430,7 @@ public sealed class TabsElement : BoxElement
             _bar = new BoxElement();
             _bar.Flex.FlexShrink = 0;
             _bar.Flex.AlignItems = AlignItems.Center;
+            RegisterDropTarget(_bar);
             // The strip takes the room, so the "+" sits at the far end.
             _strip.Flex.FlexGrow = 1;
         }
@@ -613,6 +663,129 @@ public sealed class TabsElement : BoxElement
         return false;
     }
 
+    // ──── Moving tabs: drag and drop ────
+
+    private const string DragKey = "HultUI.TabsElement.Tab";
+
+    /// <summary>What a dragged header carries: where it came from and what may take it.</summary>
+    private sealed record TabDrag(TabsElement Source, int Index, string? Key, string? Group);
+
+    private bool Reorderable => _onTabMoved is not null || _dragGroup is not null;
+
+    /// <summary>Over a header the strip hears a drag first; over the rest of the bar (the "+")
+    /// the bar does. The over and drop handlers stop the event once they handle it, so neither
+    /// acts twice.</summary>
+    private void RegisterDropTarget(Element target)
+    {
+        target.OnOwn<DragOverEvent>(OnDragOver);
+        target.OnOwn<DropEvent>(OnDrop);
+        target.OnOwn<DragLeaveEvent>(OnDragLeave);
+    }
+
+    private void OnDragOver(DragOverEvent e)
+    {
+        if (!e.DragData.TryGet<TabDrag>(DragKey, out var drag) || drag is null) return;
+        bool own = ReferenceEquals(drag.Source, this);
+        if (!(own ? _onTabMoved is not null : AcceptsFrom(drag))) return;
+        e.Accepted = true;
+        e.StopPropagation = true;
+        int gap = GapAt(e.Position);
+        ShowGap(own && MoveTarget(drag.Index, gap) == drag.Index ? -1 : gap);
+    }
+
+    private void OnDrop(DropEvent e)
+    {
+        if (!e.DragData.TryGet<TabDrag>(DragKey, out var drag) || drag is null) return;
+        int gap = GapAt(e.Position);
+        ShowGap(-1);
+        if (ReferenceEquals(drag.Source, this) && _onTabMoved is { } move)
+        {
+            int to = MoveTarget(drag.Index, gap);
+            if (to != drag.Index) move(drag.Index, to);
+        }
+        else if (!ReferenceEquals(drag.Source, this) && AcceptsFrom(drag))
+            _onTabDropped!(new TabDrop(drag.Key!, drag.Index, gap));
+        else return;
+        e.StopPropagation = true;
+    }
+
+    // A leave bubbles from whatever the drag left, a header or a label inside the strip too.
+    private void OnDragLeave(DragLeaveEvent e)
+    {
+        if (!StripPart.WindowBorderBox.Contains(e.Position)) ShowGap(-1);
+    }
+
+    private bool AcceptsFrom(TabDrag drag) =>
+        _onTabDropped is not null && _dragGroup is not null && drag.Group == _dragGroup && drag.Key is not null;
+
+    /// <summary>Where a tab taken from <paramref name="from"/> ends up when dropped before
+    /// <paramref name="gap"/>.</summary>
+    private static int MoveTarget(int from, int gap) => gap > from ? gap - 1 : gap;
+
+    /// <summary>The gap a point along the strip is nearest: before the first header whose middle
+    /// it has not passed.</summary>
+    private int GapAt(Point p)
+    {
+        bool along = Horizontal;
+        for (int i = 0; i < _headers.Count; i++)
+        {
+            var box = _headers[i].WindowBorderBox;
+            if ((along ? p.X : p.Y) < (along ? box.X + box.Width / 2 : box.Y + box.Height / 2)) return i;
+        }
+        return _headers.Count;
+    }
+
+    private void ShowGap(int gap)
+    {
+        if (_strip.DropGap == gap) return;
+        _strip.DropGap = gap;
+        _strip.MarkPaintDirty();
+    }
+
+    /// <summary>The insertion mark shown while a tab is dragged over the strip, for tests: the
+    /// gap it is in, or -1.</summary>
+    internal int ShownDropGap => _strip.DropGap;
+
+    /// <summary>The tab list: the headers, and the mark where a dragged tab would go.</summary>
+    private sealed class TabStripElement : BoxElement
+    {
+        private readonly TabsElement _owner;
+
+        /// <summary>The gap a dropped tab would go in (before that header; after the last when it
+        /// is the number of headers), or -1.</summary>
+        public int DropGap = -1;
+
+        public TabStripElement(TabsElement owner) => _owner = owner;
+
+        public override void Render(IRenderContext ctx)
+        {
+            base.Render(ctx);
+            var headers = Children;
+            if (DropGap < 0 || headers.Count == 0) return;
+
+            const float width = 2f;
+            var box = Layout.AbsoluteBorderBox;
+            bool along = _owner.Horizontal;
+            float half = (along ? FlexRead.ResolvedColumnGap : FlexRead.ResolvedRowGap) / 2f;
+            float at;
+            if (DropGap < headers.Count)
+            {
+                var next = headers[DropGap].Layout.AbsoluteBorderBox;
+                at = (along ? next.X : next.Y) - half;
+            }
+            else
+            {
+                var last = headers[^1].Layout.AbsoluteBorderBox;
+                at = (along ? last.Right : last.Bottom) + half;
+            }
+            float start = along ? box.X : box.Y;
+            float end = along ? box.Right : box.Bottom;
+            at = Math.Clamp(at - width / 2f, start, Math.Max(start, end - width));
+            var mark = along ? new Rect(at, box.Y, width, box.Height) : new Rect(box.X, at, box.Width, width);
+            ctx.DrawRect(mark, _owner._theme.Primary);
+        }
+    }
+
     // ──── Look ────
 
     private Color ActiveTextColor() => _style == TabStyle.Underline ? _theme.Primary : _theme.TextColor;
@@ -654,6 +827,8 @@ public sealed class TabsElement : BoxElement
     private sealed class TabHeaderElement : BoxElement
     {
         private const KeyModifiers Chord = KeyModifiers.Ctrl | KeyModifiers.Alt | KeyModifiers.Super;
+        private static readonly KeyChord MoveBack = new(KeyCode.PageUp, KeyModifiers.Ctrl | KeyModifiers.Shift);
+        private static readonly KeyChord MoveOn = new(KeyCode.PageDown, KeyModifiers.Ctrl | KeyModifiers.Shift);
 
         private readonly TabsElement _owner;
         private readonly TextElement _label = TextElement.New("");
@@ -717,6 +892,9 @@ public sealed class TabsElement : BoxElement
                 }
             });
             OnOwn<PointerLeaveEvent>(_ => _middleDown = false);
+
+            OnOwn<DragStartEvent>(e => e.DragData.Set(DragKey, new TabDrag(_owner, Index, _owner._tabs[Index].Key, _owner._dragGroup)));
+            OnOwn<DragEndEvent>(_ => _owner.ShowGap(-1));
         }
 
         public void Show(int index, TabItem tab, bool active)
@@ -735,6 +913,7 @@ public sealed class TabsElement : BoxElement
                 ?? (closeShown || tab.Icon is not null ? (tab.Badge is { } count ? $"{tab.Label} {count}" : tab.Label) : null);
             TooltipText = tab.Tooltip;
             ContextMenuItems = tab.ContextMenu;
+            Draggable = _owner.Reorderable;
 
             _label.Content = tab.Label;
             _label.Inherited.TextColor = active ? _owner.ActiveTextColor() : theme.Secondary;
@@ -786,6 +965,14 @@ public sealed class TabsElement : BoxElement
         private void OnKey(KeyDownEvent e)
         {
             if (!ReferenceEquals(e.Target, this)) return;
+            if (_owner._onTabMoved is { } move && (MoveBack.Matches(e) || MoveOn.Matches(e)))
+            {
+                // Stopped at the ends too, so the key does nothing else there.
+                int target = MoveBack.Matches(e) ? Index - 1 : Index + 1;
+                if (target >= 0 && target < _owner._tabs.Count) move(Index, target);
+                e.StopPropagation = true;
+                return;
+            }
             if ((e.Modifiers & Chord) != 0) return;
 
             int last = _owner._tabs.Count - 1;

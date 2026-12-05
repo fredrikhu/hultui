@@ -2994,18 +2994,28 @@ Tabs.New().Selected(_tab).OnTabChanged(i => _tab = i)
   the strip with a "+" button named "New tab". The strip's look then moves to a bar around the
   strip and the button; the `TabList` still holds the headers only, so find it by role, not as
   the element's first child.
+- **Moving tabs:** `OnTabMoved((from, to) => …)` lets the user drag a header along the strip
+  (a mark shows where it would go) and move the tab with the keyboard on it with
+  Ctrl+Shift+PageUp and Ctrl+Shift+PageDown. The handler is asked to move the tab at `from` so
+  it ends up at `to`; the app moves it in its list and rebuilds, as for `OnClose`, and the
+  header, the kept panel, the selection and the keyboard go with it. `DragGroup(group, drop => …)`
+  lets keyed tabs be dragged between strips naming the same group: a tab dropped here arrives as
+  a `TabDrop(Key, FromIndex, ToIndex)`, and the app moves it from one list to the other.
 - **Keyboard** (the ARIA tab pattern): Tab stops at the open tab only. The arrow keys along the
   strip (Left/Right, or Up/Down for a strip at the side) move to the next tab, round the ends,
   and open it; Home and End go to the first and last. Enter or Space opens a tab that has focus
-  without being open. Delete closes a closable tab. With Ctrl, Alt or Super held, the keys are
-  left for the app's shortcuts. When the tab with the keyboard closes, the keyboard on its header
+  without being open. Delete closes a closable tab. Ctrl+Shift+PageUp/PageDown move the tab
+  when the strip has `OnTabMoved`. Other keys with Ctrl, Alt or Super held are left for the app's
+  shortcuts. When the tab with the keyboard closes, the keyboard on its header
   or in its panel, the open tab's header takes it.
 - **Elements:** the strip, the headers and the panel's host are kept, not rebuilt: a switch
   restyles two headers and swaps the panel.
 - **Accessibility:** an automation id given to the element is the strip's. The strip is a
   `TabList`, each header a `Tab` with `AccessibleSelected`, named from its label and badge (a tab with a "×" or an icon by those outright, so neither is
   read; the close button is "Close <label>") or from `TabItem.AccessibleName`, and the panel a
-  `TabPanel` named after the open tab. UIA's SelectionItem `Select` opens a tab.
+  `TabPanel` named after the open tab. UIA's SelectionItem `Select` opens a tab. A tab moved
+  within the strip, by key or by drag, is announced ("docs, tab 3 of 5"), since a reorder sends
+  no signal to AT-SPI.
 
 ---
 

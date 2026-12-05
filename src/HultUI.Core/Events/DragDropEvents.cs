@@ -27,10 +27,10 @@ public sealed class DragStartEvent : DragDropEvent
     public Element? DragVisual { get; set; }
 }
 
-/// <summary>Fired (direct, non-bubbling) when a drag enters an element's bounds.</summary>
+/// <summary>Fired (bubbles) when a drag enters an element's bounds.</summary>
 public sealed class DragEnterEvent : DragDropEvent;
 
-/// <summary>Fired (direct, non-bubbling) when a drag leaves an element's bounds.</summary>
+/// <summary>Fired (bubbles) when a drag leaves an element's bounds.</summary>
 public sealed class DragLeaveEvent : DragDropEvent;
 
 /// <summary>

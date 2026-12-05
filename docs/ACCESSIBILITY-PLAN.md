@@ -1077,7 +1077,9 @@ Elements expose these to UIA today (property/pattern → how to opt in):
   `AccessibleSelected` set, and the panel is named after the tab it shows. Its headers are kept
   across a switch, so a reader is told the selection moved rather than the tabs being replaced,
   and they are keyboard-reachable the ARIA way: Tab stops at the open tab, arrows move and open
-  (2026-10-05).
+  (2026-10-05). A tab moved within its strip, by key or by drag, announces its new place
+  ("docs, tab 3 of 5"), because a reorder of children sends no AT-SPI signal and a caching
+  client keeps the old order.
 - **Selected** — `Element.AccessibleSelected` (`null` = not selectable) for one of a set —
   a tab; a `RadioButtonElement` is selected when checked. The node's `IsSelected` gives UIA
   the SelectionItem pattern (a tab's container is its strip; `Select` clicks the element, a

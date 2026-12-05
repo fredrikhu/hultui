@@ -1,6 +1,12 @@
 # HultUI — Implementation TODO
 
 ## Just Completed
+- **Tabs: reorder and drag between strips** — `TabsElement.OnTabMoved` asks the app to move a tab
+  dragged along the strip (an insertion mark shows where) or moved with Ctrl+Shift+PageUp/PageDown
+  on the tab with the keyboard; a tab that moved with the keyboard on it announces its new place.
+  `DragGroup(group, onDropped)` lets keyed tabs be dragged between strips of one group
+  (`TabDrop`). `DragEnterEvent` and `DragLeaveEvent`'s comments now say they bubble. Tests:
+  `TabsReorderTests` (7). See `docs/ELEMENTS.md` §26.
 - **Tabs: identity, icons, menus, middle click** — `TabItem.Key` keeps a tab itself across
   rebuilds whatever its label says (a duplicate throws); `Icon`, `Tooltip`, `AccessibleName`,
   `IsItalic`, `IsBold` and `ContextMenu` (a right-click on the header opens it); a middle click
