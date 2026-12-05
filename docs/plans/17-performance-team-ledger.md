@@ -5,25 +5,26 @@ file after every step and commits it with the step's work. Full survey reports a
 [`17-reports/`](17-reports/).
 
 - **Round:** 20
-- **Phase:** build — round 20, step 1 next (decided: Aperture's hero band, question 82 (b), from branch
-  `claude/q82-hero-band` ad75ec20). The survey ran 2026-12-04 to 2026-12-05 (the eight experts spawned at ~23:10 UTC on
-  488c0b5e, all SATISFIED: no; reports `17-reports/r20-*`, merged 2026-12-05 at usage 21 % of the week, which resets
-  2026-12-06 03:00 UTC): [round 20's build order](#round-20-build-order) has 12 steps, and questions 84–89 wait in Needs
-  the user. The survey branch base was 0dfd1969 (the archive move on main 11a8f412). Round 19 RELEASED 2026-11-25: main
-  8130a03b and the test fix 5dffc6c5, CI run 45559316130 green on attempt 2. Before the survey the branch moved onto the
-  history rewritten on 2026-11-29: its three ledger commits after the release were rebuilt on main 11a8f412 with their
-  quoted IDs remapped (7c0f432a, d9eed705, d1ce5797; the old tip is the local branch `backup/happy-wiles-pre-rewrite2`),
-  and `claude/q82-hero-band` likewise (ad75ec20 on d9eed705; the old one is `backup/q82-hero-band-pre-rewrite2`);
-  neither backup is ever pushed. Questions 82 and 83 were answered 2026-11-25, (b) and (a): round 20's build order
-  starts with them as decided steps 1 and 2, whatever the survey ranks (step 1, Aperture's hero band, from branch
-  `claude/q82-hero-band` ad75ec20, the saved patch, unverified: re-prove it with step-ab, the real Jellyfin numbers and
-  the tests, and reverse DECISIONS.md's "Aperture keeps a hero's whole picture" entry; step 2, Junction's row-menu lists
-  take the focus when nothing else holds it, its own commit with tests). Round 20's files (the survey brief
-  `brief-r20-survey.md`, `archive_r20.py`, `phase_r20.py`, `merge_r20.py`, `remap.py`, `desk.ps1`, agent ids `r20-agents.txt`, probes
-  `r20-<area>\`) are in this session's scratchpad `C:\Users\fredr\AppData\Local\Temp\claude\s\031310194617\scratchpad\`.
-  Round 19's (the survey brief `brief-r19-survey.md`, build briefs `brief-r19b<N>.md`, `brief-r19-presuite.md`,
-  `brief-r19-fullsuite.md`, `brief-r19-cifix.md`, `merge_r19.py`, `land_r19.py`, probes `r19-<area>\` and `r19b<N>\`)
-  are in session e91920b9's scratchpad
+- **Phase:** build — round 20, step 2 next (decided: Junction's row-menu lists take the focus, question 83 (a)); step 1
+  landed 2026-12-05 (c89f81c5, Aperture's hero band, question 82 (b)). The survey ran 2026-12-04 to 2026-12-05 (the
+  eight experts spawned at ~23:10 UTC on 488c0b5e, all SATISFIED: no; reports `17-reports/r20-*`, merged 2026-12-05 at
+  usage 21 % of the week, which resets 2026-12-06 03:00 UTC): [round 20's build order](#round-20-build-order) has 12
+  steps, and questions 84–89 wait in Needs the user. The survey branch base was 0dfd1969 (the archive move on main
+  11a8f412). Round 19 RELEASED 2026-11-25: main 8130a03b and the test fix 5dffc6c5, CI run 45559316130 green on attempt
+  2. Before the survey the branch moved onto the history rewritten on 2026-11-29: its three ledger commits after the
+  release were rebuilt on main 11a8f412 with their quoted IDs remapped (7c0f432a, d9eed705, d1ce5797; the old tip is the
+  local branch `backup/happy-wiles-pre-rewrite2`), and `claude/q82-hero-band` likewise (ad75ec20 on d9eed705; the old
+  one is `backup/q82-hero-band-pre-rewrite2`); neither backup is ever pushed. Questions 82 and 83 were answered
+  2026-11-25, (b) and (a): round 20's build order starts with them as decided steps 1 and 2, whatever the survey ranks
+  (step 1, Aperture's hero band, from branch `claude/q82-hero-band` ad75ec20, the saved patch, unverified: re-prove it
+  with step-ab, the real Jellyfin numbers and the tests, and reverse DECISIONS.md's "Aperture keeps a hero's whole
+  picture" entry; step 2, Junction's row-menu lists take the focus when nothing else holds it, its own commit with
+  tests). Round 20's files (the survey brief `brief-r20-survey.md`, `archive_r20.py`, `phase_r20.py`, `merge_r20.py`,
+  `remap.py`, `desk.ps1`, agent ids `r20-agents.txt`, probes `r20-<area>\`) are in this session's scratchpad
+  `C:\Users\fredr\AppData\Local\Temp\claude\s\031310194617\scratchpad\`. Round 19's (the survey brief
+  `brief-r19-survey.md`, build briefs `brief-r19b<N>.md`, `brief-r19-presuite.md`, `brief-r19-fullsuite.md`,
+  `brief-r19-cifix.md`, `merge_r19.py`, `land_r19.py`, probes `r19-<area>\` and `r19b<N>\`) are in session e91920b9's
+  scratchpad
   `C:\Users\fredr\AppData\Local\Temp\claude\eb4e2037ca05cb48\e91920b9-3793-496a-9a73-f017250d8772\scratchpad\`. Old
   scratchpads are thinned by a cleanup (publishes lose their DLLs, fixture repositories lose files): re-publish, and
   `git reset --hard HEAD` a fixture copy before use. Files in round 19's and older scratchpads quote commit IDs from
@@ -132,7 +133,7 @@ of their step goes ahead.
    it with step-ab, the real Jellyfin numbers (Home after 6 pages, 1440×900 and filling the 4K at 150 %) and the tests,
    and reverse DECISIONS.md's "Aperture keeps a hero's whole picture" entry. Round 19 measured hero pixels 19.3 → 11.4
    MB, DXGI local −6…−9 %, private −8…−10 %; frames differ by 1 level in at most 0.21 % of a hero's pixels (approved).
-   Small; app.
+   Small; app. Landed: c89f81c5 (captures 0eef78e7).
 2. **junction-row-menu-lists-focus** (question 83: (a), decided; 1, with 7 for readers; round 19 step 13) — the Files,
    Commit and Changes views and the 14 other lists with row menus (Branches, Tags, the sidebar…) take the focus when
    nothing else holds it, as History does, so Shift+F10 and the Menu key reach their row menus. r20-7: a menu open costs
@@ -549,6 +550,7 @@ Round 19 (the round round 20's survey reviews; it moves to the archive at round 
 | 19 | 1cc5725f, 919886b8, 70d4edd6 | painting-mnemonic-cue-frames (kept) + painting-aperture-hero-band (measured, not kept: question 82) | (b) Alt down and up draw a frame only in a window that shows a mnemonic (559aeffb marked every app's root paint-dirty): frames per Alt press 2.0 → 0 when Alt is let go separately, 1.0 → 0 pressed and released before the next frame, in Junction, Vesper, Meridian, Aperture and Reel (headless JIT); a mnemonic on screen still draws its cue; `MnemonicCueTests` fails under both reverse edits; each app's bare-modifier test now presses Alt. (a) Heroes cut to the band their box can show (at 150 % 718 of 1,224 rows; filling the 4K 680 of 2,160; `HeroBytesKept` 24 → 12 MB, the same heroes kept): real Jellyfin, Home after 6 pages, the 4K at 150 %: 1440×900 private −8.2 %, DXGI local −8.6 %; filling the 4K private −9.6 %, DXGI local −6.4 %; but each hero frame differs by one level in ≤0.064 % of its pixels, so it was reverted (DECISIONS.md 919886b8; the patch saved) and asked as question 82. step-ab 0/0 JIT and AOT (A/A noise only). Windows: Core, Headless (goldens unchanged), Aperture, Vesper, Meridian, Reel, Junction pass; Fedora 0 failed. |
 | 19 | d3a18814, b7177e38 | reactivity-aperture-keep-back-page (question 79: (b)) | The last Home or library grid left is moved under a holder no window shows (still mounted, so its shelf parts keep their hosts) and goes back into the window before its own build, so what did not change is handed back and what changed while away is patched; dropped on sign-out or sign-in, a scale or theme change, a refresh or a played film (the data generation moves), another library, sort or filter, and another page kept in its place (REACTIVITY.md: the exception to the let-go rule). Headless JIT: Back to Home 294–298 → 15.8 KB, 297 → 7 elements made, shelf builds 6 → 0, frames 2 → 1 (−95 %); Back to a grid 287 → 35 KB, 292 → 32 made (−88 %); the first Back after cursor keys −84…−85 %; Enter +0.5 KB and one element (the holder). Real window (the 4K at 150 %, 120 Hz, NativeAOT, fake library): Back to Home 293.6 → 15.0 KB, 297 → 7 made, 2 → 1 frame; Back to a grid 285.7 → 34.4 KB; working set after the walk 161.5 → 156.0 MB. Retention: 100 open/back cycles over 100 pages, heap on the page equal to the base (5.89 MB), on an item page +0.27–0.28 MB (the one kept page), flat. Frames byte-identical to a full build's Back (kept Home, kept grid, a Home patched by a setting changed while away); Home now also keeps its scroll offset. step-ab 0/0 JIT and AOT. 8 `KeptPageTests` fail under their reverse edits; Aperture 473 on Windows and on Fedora's second run (the first hit a step 2 test race, Waiting postercache-stall-test-race). |
 | 19 | fa6f96e2, e0510a76 | junction-keyboard-row-menus (question 81: (a)) | `Window.OpenContextMenu(element)`, which Shift+F10 and the Menu key call, asks a focused list for its keyboard row first (`CurrentIndex`, else `SelectedIndex`; internal `Element.KeyboardContextMenuRow`), then walks up from that row as a right-click does (a composite row opens its own menu); an off-screen row is scrolled in by the least amount and realized, and scrolled back if no menu opens; the menu opens under the row (`ContextMenuAnchor` also uses the selected row); a list with neither index behaves as before. In Junction only History's list holds the focus, so History's commit menu now opens from the keyboard (the same items as a right-click); the Files, Commit and Changes views focus nothing, so the keys still open nothing there (question 83). A reader hears the same events as 783be68f's `OpenContextMenu(row)` (a focus event on the first item; Escape back to the commit). Vesper and Aperture handle the keys first; Meridian's rows have no framework menu. step-ab 0 slower JIT and AOT, A/A 0/0. 9 Headless and 7 Junction tests (`RowMenuKeyTests`), 12 failing under the reverse edit; Windows and Fedora green. FOCUS.md, ELEMENTS.md and ACCESSIBILITY-PLAN.md's live-reader step 5 updated. |
+| 20 | c89f81c5, 0eef78e7 | painting-aperture-hero-band (question 82: (b)) | The saved patch (ad75ec20) landed with its numbers: PosterCache cuts each item-page hero to the middle rows the tallest box at the width step below can show (one step more for a stand-in), plus 2 rows at each end, and `HeroBytesKept` goes 24 → 12 MB; DECISIONS.md's round 19 entry rewritten (built in round 20). Real Jellyfin as the named user, NativeAOT, Vulkan, the 4K OLED at 150 %, 120 Hz, at Home 3 s after 6 pages (before any rest purge), 2 alternated pairs over 2 holds: 1440×900 hero pixels 19.3 → 11.4 MB (3 heroes both ways), picture textures 35.1 → 27.2 MB, DXGI local 102.0 → 93.2 (−8.6 %), private 239.2 → 220.1 (−8.0 %); filling the work area (3840×2088) hero 19.3 → 8.6 MB (3 → 4 heroes), textures 43.2 → 32.5, DXGI local 190.5 → 182.3 (−4.3 %), private 286.6 → 263.9 (−7.9 %). Pixels (12 SaveFrame pairs): at most 1 level, nothing outside the hero, 112–4,830 pixels (0.009–0.206 % of a hero), as round 19's approved frames pair for pair; up to 14 % of those pixels differ by 1 level in 2–3 channels (question 82's "one channel" was loose); the zoomed old band shows only while a picture is loading after a two-step narrowing. step-ab JIT pair 1 two rows slower that round 19's A/A moved alike (noise), pair 2 0/0; AOT 0/0; no allocKB moved. `AHeroKeepsOnlyTheRowsItsBoxCanShow` and `HeroesAreKeptByTheirBytesAndOneLetGoIsFreedAtOnce` fail under a reverse edit; Aperture.Tests 528 passed, HultUI.Headless.Tests 2,221 (goldens unchanged). |
 
 ## Examined, not worth it
 
@@ -1576,3 +1578,9 @@ From 2026-11-24 (round 19's survey); earlier entries are in the archive ([to 202
   launches); several holds ran with the idle gate failed while other experts' testhosts ran (counts only, as the brief
   allows); af2f8aff lets the display sleep unless a film plays, so a hold keeps it awake itself. Usage 21 % of the week.
   Phase → build, step 1 next.
+- 2026-12-05: step 1 landed (c89f81c5, captures 0eef78e7; agent spawned ~02:02 UTC after the 5-hour window reset, ~35
+  min): Aperture's hero band (question 82 (b)), at Home after 6 pages private −8.0 % in 1440×900 and −7.9 % filling the
+  4K, DXGI local −8.6 % / −4.3 %; pixels as approved. The agent found that apps/Aperture/README.md's probe sample (since
+  95084545, 2026-09-24) named the Jellyfin account: replaced by a placeholder (72dc86c5); the name is still in history
+  (the user decides). Briefs: a pixel approval counts channels a pixel, not only pixels; the 4K reported HDR on during
+  the holds. Usage: weekly 21 % before the step.
