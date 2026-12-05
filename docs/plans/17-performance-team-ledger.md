@@ -5,23 +5,23 @@ file after every step and commits it with the step's work. Full survey reports a
 [`17-reports/`](17-reports/).
 
 - **Round:** 20
-- **Phase:** build — round 20, step 7 next (Aperture's kept page swapped, not dropped, between Home and a library); step
-  5 waits for question 84; steps 1–4 and 6 landed 2026-12-05 (c89f81c5, 680542a1, d1d72d3f and 670a7cfa, 50b6d405,
-  34dc7caa). The survey ran 2026-12-04 to 2026-12-05 (the eight experts spawned at ~23:10 UTC on 488c0b5e, all
-  SATISFIED: no; reports `17-reports/r20-*`, merged 2026-12-05 at usage 21 % of the week, which resets 2026-12-06 03:00
-  UTC): [round 20's build order](#round-20-build-order) has 12 steps, and questions 84–89 wait in Needs the user. The
-  survey branch base was 0dfd1969 (the archive move on main 11a8f412). Round 19 RELEASED 2026-11-25: main 8130a03b and
-  the test fix 5dffc6c5, CI run 45559316130 green on attempt 2. Before the survey the branch moved onto the history
-  rewritten on 2026-11-29: its three ledger commits after the release were rebuilt on main 11a8f412 with their quoted
-  IDs remapped (7c0f432a, d9eed705, d1ce5797; the old tip is the local branch `backup/happy-wiles-pre-rewrite2`), and
-  `claude/q82-hero-band` likewise (ad75ec20 on d9eed705; the old one is `backup/q82-hero-band-pre-rewrite2`); neither
-  backup is ever pushed. Questions 82 and 83 were answered 2026-11-25, (b) and (a): round 20's build order starts with
-  them as decided steps 1 and 2, whatever the survey ranks (step 1, Aperture's hero band, from branch
-  `claude/q82-hero-band` ad75ec20, the saved patch, unverified: re-prove it with step-ab, the real Jellyfin numbers and
-  the tests, and reverse DECISIONS.md's "Aperture keeps a hero's whole picture" entry; step 2, Junction's row-menu lists
-  take the focus when nothing else holds it, its own commit with tests). Round 20's files (the survey brief
-  `brief-r20-survey.md`, `archive_r20.py`, `phase_r20.py`, `merge_r20.py`, `remap.py`, `desk.ps1`, agent ids
-  `r20-agents.txt`, probes `r20-<area>\`) are in this session's scratchpad
+- **Phase:** build — round 20, step 8 next (Vesper's Rename and Options fields and the detail-view resize build only
+  what changed); step 5 waits for question 84; steps 1–4, 6 and 7 landed 2026-12-05 (c89f81c5, 680542a1, d1d72d3f and
+  670a7cfa, 50b6d405, 34dc7caa, 58d2230e). The survey ran 2026-12-04 to 2026-12-05 (the eight experts spawned at ~23:10
+  UTC on 488c0b5e, all SATISFIED: no; reports `17-reports/r20-*`, merged 2026-12-05 at usage 21 % of the week, which
+  resets 2026-12-06 03:00 UTC): [round 20's build order](#round-20-build-order) has 12 steps, and questions 84–89 wait
+  in Needs the user. The survey branch base was 0dfd1969 (the archive move on main 11a8f412). Round 19 RELEASED
+  2026-11-25: main 8130a03b and the test fix 5dffc6c5, CI run 45559316130 green on attempt 2. Before the survey the
+  branch moved onto the history rewritten on 2026-11-29: its three ledger commits after the release were rebuilt on main
+  11a8f412 with their quoted IDs remapped (7c0f432a, d9eed705, d1ce5797; the old tip is the local branch
+  `backup/happy-wiles-pre-rewrite2`), and `claude/q82-hero-band` likewise (ad75ec20 on d9eed705; the old one is
+  `backup/q82-hero-band-pre-rewrite2`); neither backup is ever pushed. Questions 82 and 83 were answered 2026-11-25, (b)
+  and (a): round 20's build order starts with them as decided steps 1 and 2, whatever the survey ranks (step 1,
+  Aperture's hero band, from branch `claude/q82-hero-band` ad75ec20, the saved patch, unverified: re-prove it with
+  step-ab, the real Jellyfin numbers and the tests, and reverse DECISIONS.md's "Aperture keeps a hero's whole picture"
+  entry; step 2, Junction's row-menu lists take the focus when nothing else holds it, its own commit with tests). Round
+  20's files (the survey brief `brief-r20-survey.md`, `archive_r20.py`, `phase_r20.py`, `merge_r20.py`, `remap.py`,
+  `desk.ps1`, agent ids `r20-agents.txt`, probes `r20-<area>\`) are in this session's scratchpad
   `C:\Users\fredr\AppData\Local\Temp\claude\s\031310194617\scratchpad\`. Round 19's (the survey brief
   `brief-r19-survey.md`, build briefs `brief-r19b<N>.md`, `brief-r19-presuite.md`, `brief-r19-fullsuite.md`,
   `brief-r19-cifix.md`, `merge_r19.py`, `land_r19.py`, probes `r19-<area>\` and `r19b<N>\`) are in session e91920b9's
@@ -192,7 +192,8 @@ of their step goes ahead.
    and a library never reuses it: real server, 4K at 150 %, Back to Home from a library 223.7 KB, Forward 185.7, against
    29.7–51.9 KB for a kept Back. (a) When the page arrived at is the kept one, take it out before keeping the page left
    (still one page): about −80…−88 % on those navigations. (b) (question 85, user) Home kept beside the last grid (two
-   pages, about +0.27 MB). Add Suite scenario (l) as its guard (8). Small; app; no API, no pixels.
+   pages, about +0.27 MB). Add Suite scenario (l) as its guard (8). Small; app; no API, no pixels. Landed (a): 58d2230e,
+   Suite scenario (l) as an Aperture.Tests walk 62536488, captures 5292a6cb; (b) waits for question 85.
 8. **reactivity-vesper-markdirty-all-parts** (6; r20-6 C4) — separate commits. (a) The Rename and Options fields call
    `MarkDirty`, which builds every part on every key (CommanderApp.Rename.cs; CommanderApp.Options.cs:112):
    `MarkViewDirty` drops a key 310 → 132 KB (−57 %) with an identical frame; Vesper's Rename preview list
@@ -565,6 +566,7 @@ Round 19 (the round round 20's survey reviews; it moves to the archive at round 
 | 20 | d1d72d3f, 670a7cfa, cd8ac3a4 | reactivity-aperture-kept-page-evicted-pictures + reactivity-aperture-kept-grid-focus (the review objection to d3a18814) | (a) When the kept page goes back into the window, each picture whose source the poster cache disposed (`Source is { IsLoaded: false }`; `DisposeEvictedNow` runs first, so pictures pushed out but not yet disposed are found too) is asked for again through `ArtInPlace` and `Waiting`, its URL from a `ConditionalWeakTable` in PosterCache (no element field); `ShowPicture` at once if the cache has it; no eviction count in `IsStale`. Headless JIT, 600 films, 400 film pages: disposed tiles shown 42 → 0, requests 0 → 42, every tile drawn never → after 4 frames; the Back 46.0 → 75.1 KB (about 0.7 KB a picture asked for), landing +5.1 KB; builds 1, rows made 0; a Back with nothing lost 59.5 KB both sides; the un-kept Home control unchanged. Real window (NativeAOT, Vulkan, 1440×900 on the 4K at 150 %, fake library, 2 holds alike): disposed 42 → 0, requests 0 → 42, every tile drawn never (5 s) → after 8 frames (119–126 ms); the Back 41.4 → 66.3 KB, landing +4.8 KB. (b) A resize while away no longer leaves the kept grid with nothing focused: the column-change post-frame path (`FocusCursorCardMadeInTheFrame`) also runs while `_pendingCursorFocus` is set, so the cursor's card gets the keyboard and its ring as after a full build (7→6 and 6→5 columns); the page is not dropped (a focus check right after `ShowKeptPage` would find the card the frame then drops). step-ab JIT and AOT 0/0 both pairs, A/A 0, no allocKB moved. New `KeptPageTests` fail under each reverse edit; Aperture.Tests 531 on Windows and on WSL Fedora, HultUI.Headless.Tests 2,221. REACTIVITY.md's kept-page exception says what happens to evicted pictures. |
 | 20 | 50b6d405, 51722432 | gl-vulkan-rest-cut-after-submit (expert 2's find; the review objection to d2fa02ee) | On frames drawn straight onto the swapchain the rest purge's cut is taken at the end of the last frame's own submit, rounded down (was Present's start, rounded up), so the first rest also frees the page a keyboard Back left; the f16 offscreen keeps Present's start, rounded up; `SizeRestPurge` unchanged (16 size rests measured: every one kept 1 stencil, no gain). Real window (the 4K OLED primary at 150 %, 8-bit MAILBOX 2160×1350, Aperture NativeAOT on Vulkan with the fake library, Back the last frame, 3 launches a side alternated, holds h4 245 s and h5 86 s), first rest after the grid walk: Skia 102 / 21.37 MB → 58 / 14.46 MB, DXGI local 85.36–86.36 → 71.36–74.36 MB (−14…−17 %), private 299.9–301.1 → 286.9–291.0 MB; the frame after the rest re-made +10 resources / 0.22 MB on both sides (no over-purge) and was byte-identical to the frame before, change equal to base; no extra frame. The first attempt (every path) failed `VulkanProbeTests.AfterARest_TheWindowPurgesOnce_AndDrawsTheSameFrame(f16-offscreen)` (0 of 2 on-screen pictures kept: through the offscreen, Present's blit submit sees the frame's own work done before a stamp after the submit) and was reverted. New probe test `AfterABackAndARest_TheFirstPurgeFreesThePageLeft` (8-bit; Home drawn over several frames, a page of 6 redrawn for 500 ms, Back to Home last): passes 4 of 4 with the change, fails 2 of 4 under the old cut (the probe wins the old race about half the time; Aperture's base never did, 7 of 7 walks kept the page). VulkanProbeTests 39 passed (both f16-offscreen guards; 4 video cases skipped without libmpv), HultUI.Rendering.Skia.Tests 490, HultUI.Core.Tests 5,362, HultUI.Headless.Tests 2,221. step-ab: JIT pair 1 four rows slower that pair 2 and the A/A did not repeat (the suite never runs the Vulkan surface), AOT 0/0. HDR.md updated. |
 | 20 | 34dc7caa, 9f21f4e9 | reactivity-junction-blame-keeps-rows (the real-app half of grid-tableview-keeps-rows) | The Blame list uses the two-argument `RenderWith`, computes `runStart` once a blame result, and keys its rows by a `BlameRowShape`: the blame list and the source content (by reference: a new blame can move an unchanged line's heading), `CodeFont`, `DiffCodeSize` (a half-point step keeps the row height, so the framework would not catch it) and `Nocturne.Theme`; display scale, UI scale and theme switches go through the framework; hover is the row's own state, the gutters are constants, the handlers capture only the line; not tracked: a time-zone change while blame is open. Headless JIT (jrepo, Window.cs, 38 rows): folder Right/Left 451.8 → 65.3 KB (−86 %, 340 → 52 made), a filter key 771.4 → 385.0 (−50 %; the tree filter alone is 415 KB), a resize step 109.5 → 45.2 (−59 %). Real window (NativeAOT, the 4K OLED at 150 %, one hold, base/change/change/base): a tree toggle 435–448 → 51–64 KB (−86…−88 %, 328–340 → 40–52 made), a 360 px drag narrower 1,374 → 607 KB (−56 %, 820 → 244 made), wider 1,116–1,121 → 347 KB (−69 %). 14 frames SHA-256-equal to the base, including after a size step, a font change, a theme switch and back, and a new blame. step-ab: JIT pair 1 two rows slower that pair 2 did not repeat (A/A 1), AOT 0/0. `BlameRowKeepTests` (6) fail under each reverse edit; Junction.Tests 1,259 on Windows and on WSL Fedora, HultUI.Headless.Tests 2,221. |
+| 20 | 58d2230e, 62536488, 5292a6cb | apps-aperture-kept-page-swap (a) + Suite scenario (l) | Navigate, Back and Forward take the kept page out before keeping the page they leave, so Home and a library swap the one kept page instead of dropping it; showing it again still checks `IsStale`, asks again for lost pictures and rings the cursor card (step 3). Headless JIT: Back to Home 183–186 → 17–33 KB (176 → 0 made, shelf builds 4 → 0–1), Forward to the library 295 → 41 KB (287 → 0 made, row builds 6 → 0), the rail Home 215 → 48, Films 315 → 62; library → film → Back → Back unchanged (only the grid is kept by then; question 85 (b)). Real window (NativeAOT, Vulkan, the fake library, one hold, ABBA): Back to Home 182–191 → 17–38 KB, Forward 293 → 40, the rail Home 182 → 17, Films 293 → 40; the third Back to Home rose 182 → 198 KB on the after side in both launches (not seen headless, with or without the bridge; unexplained). Frames SHA-256-equal 12 of 12; every new test compares with a full build. Scenario (l) is an Aperture.Tests walk (`KeptPageTests.TheWalk_HomeLibraryFilmBackBack_ThenBackAndForwardTwice_…`), as the perf suite hosts no app; reverse edits fail the swap tests, (l), the theme case, the evicted-pictures grid test and the resize tests. step-ab (the suite runs the same code both sides): JIT pair 1 2 slower, pair 2 0, A/A 0; AOT pair 2 11 slower (+11…+19 %) that a recheck did not repeat (pair 1 5, pair 2 0, A/A 0): order or noise. Aperture.Tests 541 on Windows and on WSL Fedora, HultUI.Headless.Tests 2,221. REACTIVITY.md updated. |
 
 ## Examined, not worth it
 
@@ -1630,3 +1632,8 @@ From 2026-11-24 (round 19's survey); earlier entries are in the archive ([to 202
   item-height check); the real-window driver reports window and monitor in DPI-unaware units (the 4K shows as
   2560×1440), so read the app's own SIZE and gfx lines; the first headless run of a session hashed differently after a
   font change, so compare frames from later runs.
+- 2026-12-05: step 7 (a) landed (58d2230e, scenario (l) 62536488, captures 5292a6cb; agent ~65 min): Home ↔ a library by
+  Back, Forward or the rail reuses the kept page, −80…−91 % a navigation in a real window, frames identical. Open lead:
+  a third Back to Home cost +16 KB on the after side in a real window only. AOT step-ab rows moved between pairs
+  although no suite code changed (the after side runs second): noise. Guidelines: a swap works only if the kept page is
+  taken out before the page left is kept; under `pwsh -File` an array argument arrives as one string.
