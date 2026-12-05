@@ -31,7 +31,8 @@ namespace Aperture;
 /// part in it would let go of its host and build again on the way back. Nothing in it is hosted
 /// (<c>IsHosted</c> walks to the holder), so nothing hands its elements back, takes the pointer or the
 /// keyboard, or is drawn or read out while it is away; the picture waits are the one exception
-/// (<see cref="CanTakePicture"/>).</para>
+/// (<see cref="CanTakePicture"/>). A picture of it that the poster cache let go of while it was away is
+/// asked for again as it comes back, and lands in place (<see cref="AskAgainForLostPictures"/>).</para>
 /// </summary>
 public sealed partial class ApertureApp
 {
@@ -164,6 +165,7 @@ public sealed partial class ApertureApp
         }
         // Moved back: nothing in it mounts, so nothing in it builds.
         body.InsertChild(at, kept.Root);
+        AskAgainForLostPictures(kept.Root);
         if (kept.Grid is { } grid)
         {
             _gridList.Current = grid;
@@ -175,6 +177,52 @@ public sealed partial class ApertureApp
             _cursorCardIndex = kept.CursorCardIndex;
         }
         PagesShownAgain++;
+    }
+
+    /// <summary>
+    /// The pictures of a page shown again that the cache let go of while it was away, asked for again; each
+    /// goes into its element when it lands, as a picture a card was made waiting for does (<see cref="Land"/>).
+    /// The cache holds 400 pictures and pushes out the one asked for longest ago, which is the kept page's,
+    /// never asked for while it is away; it disposes what it pushes out, and a disposed picture draws
+    /// nothing. Its build would not ask again, as it hands the cards back, so its tiles stayed empty (plan
+    /// 17 round 20: 42 of the 42 posters of a kept grid, after 400 film pages). A full build asks for every
+    /// picture on the page: the ones the cache lost download again in the same way.
+    /// </summary>
+    private void AskAgainForLostPictures(Element root)
+    {
+        // What the count cap pushed out since the last ask is disposed now, as that ask would, so every
+        // picture of the page the cache no longer holds is found disposed.
+        _posters.DisposeEvictedNow();
+        AskAgainUnder(root);
+    }
+
+    private void AskAgainUnder(Element element)
+    {
+        // Found by its source, not by its key: a picture that showed is not keyed (ShowPicture). One keyed
+        // by a URL still waits for its own picture, which goes into it when it lands.
+        if (element is ImageElement { Key: null, Source: { IsLoaded: false } lost } image
+            && _posters.UrlOf(lost) is { } url)
+            AskAgain(image, url);
+        var children = element.Children;
+        for (int i = 0; i < children.Count; i++) AskAgainUnder(children[i]);
+    }
+
+    /// <summary>A picture element whose picture the cache let go of: the picture again, when the cache has
+    /// it back (another page asked for it), or an empty frame that waits for it, as a make does
+    /// (<see cref="ArtInPlace"/>, <see cref="Waiting"/>). Its card's kept state still holds the picture it
+    /// was made with, so the next build that runs the card's make (a cursor key onto it) makes the card
+    /// again, with what the cache has then.</summary>
+    private void AskAgain(ImageElement element, Uri url)
+    {
+        var art = ArtInPlace(url, null);
+        if (art.Picture is { } picture)
+        {
+            ShowPicture(element, picture);
+            return;
+        }
+        PictureLook(element, null);
+        // No wait when it failed this time: the empty frame stays.
+        Waiting(element, art.Wait);
     }
 
     /// <summary>Whether the kept page shows what a build of it would no longer make wholesale: another

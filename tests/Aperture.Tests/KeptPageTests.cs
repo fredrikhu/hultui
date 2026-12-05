@@ -166,6 +166,70 @@ public class KeptPageTests
         }, art);
     }
 
+    /// <summary>The pictures of a kept grid that the poster cache's count cap pushed out while it was away
+    /// (and so disposed) are asked for again as it comes back, and land in place: no tile stays empty, no
+    /// row is made, one request each, and the frame is a full build's. The cap is 400 pictures (plan 17
+    /// round 20: 400 film pages of a fake library emptied all 42 tiles); here it is 8 while away.</summary>
+    [Fact]
+    public void PicturesTheCacheLetGoOfWhileAway_AreAskedForAgain_AndLandInTheKeptGrid()
+    {
+        var art = new Artwork(open: true);
+        Host((session, app, _) =>
+        {
+            OpenFilms(session);
+            Keys(session, KeyCode.Right);
+            Rerender(app);
+            Rest(session);
+            var grid = Grid(session);
+            var opened = Focused(session);
+            int rows = app.GridRowsMade, shown = app.PagesShownAgain;
+
+            Keys(session, KeyCode.Enter);
+            Assert.Equal(ApertureView.Library, app.KeptRoute?.View);
+            var pictures = Pictures(app.KeptRoot!);
+            Assert.True(pictures.Count > 20, $"the kept grid shows {pictures.Count} pictures");
+
+            // Two more film pages with room for 8 pictures: their pictures push out the grid's, and the
+            // second page's asks dispose them.
+            var cap = typeof(PosterCache).GetField("_cap", BindingFlags.NonPublic | BindingFlags.Instance)!;
+            object full = cap.GetValue(app.Posters)!;
+            cap.SetValue(app.Posters, 8);
+            foreach (var id in new[] { "m200", "m201" })
+            {
+                app.Navigate(new Route(ApertureView.Detail, id, "Film"));
+                session.PumpUntil(() => session.Window.FindByAutomationId("detail-play") is not null && app.Posters.PendingCount == 0,
+                    TimeSpan.FromSeconds(10));
+                Rest(session);
+            }
+            cap.SetValue(app.Posters, full);
+            // What the last landings pushed out is disposed by the next ask; now, to count it.
+            app.Posters.DisposeEvictedNow();
+            int lost = pictures.Count(p => p.Source is { IsLoaded: false });
+            Assert.True(lost > 20, $"{lost} of the kept grid's {pictures.Count} pictures were disposed while away");
+
+            int requests = art.Requests;
+            session.Window.FindByAutomationId("rail-films")!.Click();
+            session.PumpUntil(() => app.Posters.PendingCount == 0, TimeSpan.FromSeconds(10));
+            Rest(session);
+            Assert.Equal(shown + 1, app.PagesShownAgain);
+            Assert.Same(grid, Grid(session));
+            Assert.Equal(rows, app.GridRowsMade);
+            Assert.All(pictures, p => Assert.True(p.IsHosted && p.Source is { IsLoaded: true },
+                $"{(p.Parent?.Parent as BoxElement)?.AutomationId} came back without its picture"));
+            Assert.Equal(lost, art.Requests - requests);
+            Assert.Equal((0, 0), app.ArtWaitCounts);
+            Assert.Same(opened, Focused(session));
+            var kept = Pixels(session);
+
+            // The same Back with the grid made again, as before round 19.
+            Keys(session, KeyCode.Enter);
+            DropKeptPage(app);
+            Keys(session, KeyCode.Left, KeyModifiers.Alt);
+            Assert.NotSame(grid, Grid(session));
+            AssertSameFrame(kept, Pixels(session), "the kept grid with its pictures asked for again");
+        }, art);
+    }
+
     /// <summary>A sign-out, a move to a screen of another scale and a change of theme let the kept page go:
     /// nothing holds it after a full collection, and Back (or the next session) makes the page again.</summary>
     [Theory]
@@ -322,6 +386,10 @@ public class KeptPageTests
         Descendants(home).OfType<BoxElement>()
             .Where(e => e.AutomationId?.StartsWith("card-", StringComparison.Ordinal) == true).ToList();
 
+    /// <summary>The picture elements under a root that draw their picture (a cover fit).</summary>
+    private static List<ImageElement> Pictures(Element root) =>
+        Descendants(root).OfType<ImageElement>().Where(i => i.Fit == ImageFit.Cover && i.Source is { IsLoaded: true }).ToList();
+
     /// <summary>A card drawing its picture (a cover fit), not the placeholder glyph.</summary>
     private static bool HasPicture(BoxElement card) =>
         Descendants(card).OfType<ImageElement>().Any(i => i.Fit == ImageFit.Cover && i.Source is { IsLoaded: true });
@@ -450,6 +518,7 @@ public class KeptPageTests
     private sealed class Artwork(bool open) : HttpMessageHandler
     {
         private readonly TaskCompletionSource _gate = Gate(open);
+        private int _requests;
 
         private static TaskCompletionSource Gate(bool open)
         {
@@ -460,8 +529,12 @@ public class KeptPageTests
 
         public void Open() => _gate.TrySetResult();
 
+        /// <summary>The requests made so far.</summary>
+        public int Requests => Volatile.Read(ref _requests);
+
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
+            Interlocked.Increment(ref _requests);
             await _gate.Task.WaitAsync(ct).ConfigureAwait(false);
             var path = request.RequestUri!.AbsolutePath;
             uint hash = 2166136261;

@@ -1192,6 +1192,20 @@ for speed:
   → 0 rows; the first Back after cursor keys also makes the cards the ring moved between with no build
   (47 and 43 KB). The heap after 100 open-and-Back cycles is the same back on the page (5.89–5.91 MB
   against 5.89) and 0.27–0.28 MB more on an item's page, the kept page.
+  **A shared cache can let go of what the kept page draws while it is away** (round 20). The poster
+  cache holds 400 pictures and pushes out, and disposes, the one asked for longest ago: the kept page's,
+  which asks for nothing while away; and its build hands its cards back, so it asks for nothing on the
+  way back either. A kept grid came back after 400 film pages with 42 of its 42 posters empty (a disposed
+  picture draws nothing), where a page built again asks the cache for every picture. So as the page goes
+  back into the window, each picture element whose source is disposed is asked for again, by the URL the
+  cache made that picture from (a `ConditionalWeakTable` in the cache, not a field on the element: every
+  field costs on every element), and lands in place as a picture a card was made waiting for does: one
+  request each, no build, every tile drawn 4 frames later, 0.7 KB more on the Back's UI thread a picture
+  asked for (headless, 600 films), and a frame equal to a full build's. In a real window (NativeAOT,
+  Vulkan, the same library): the Back's UI thread 41 KB to 66 KB, every tile drawn 8 frames (about
+  120 ms) later, where none was before. A Back with nothing lost walks
+  the page and allocates nothing. Not a count of evictions in the check that drops a stale page: once the
+  cache is full, every Back would build the page again.
 
 To find a holder: take a weak reference to an element of the view, switch views, collect
 (`GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();`), and if it is alive, walk the app's fields

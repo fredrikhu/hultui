@@ -345,7 +345,9 @@ public sealed partial class ApertureApp
     /// <remarks>A picture on screen is never the next the cache's count cap pushes out: it landed
     /// last or was asked for when its card was made, and the cap is many screenfuls. A picture the
     /// cap pushes out is disposed at the next ask, in a build, which makes again every card still
-    /// drawing it: a card's state compares the picture it shows (<see cref="CardArt"/>).</remarks>
+    /// drawing it: a card's state compares the picture it shows (<see cref="CardArt"/>). The page kept
+    /// for Back is the exception, out of the window and asked for nothing while away: its pictures the
+    /// cap pushed out are asked for again as it comes back (<see cref="AskAgainForLostPictures"/>).</remarks>
     private void OnArtworkLanded()
     {
         Interlocked.Exchange(ref _artworkPosted, 0);

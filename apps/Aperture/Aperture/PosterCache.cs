@@ -1,4 +1,5 @@
-﻿using HultUI.Core.Rendering;
+﻿using System.Runtime.CompilerServices;
+using HultUI.Core.Rendering;
 using HultUI.Rendering.Skia;
 using SkiaSharp;
 
@@ -77,6 +78,9 @@ public sealed class PosterCache : IDisposable
     /// UI thread may be drawing the very picture it pushes out: disposed there, the native
     /// image could be freed under the draw.</summary>
     private readonly List<IDisposable> _evicted = new();
+    /// <summary>The URL each picture was fetched from (<see cref="UrlOf"/>), for as long as the
+    /// picture lives: past the entry the count cap pushed out, which is when it is asked.</summary>
+    private readonly ConditionalWeakTable<IImageSource, Uri> _urls = new();
 
     /// <summary>Downloads allowed at once. Higher than a decode pool would be — these are
     /// mostly waiting on a LAN — but bounded, because every one of them holds a buffer and
@@ -254,6 +258,25 @@ public sealed class PosterCache : IDisposable
         }
     }
 
+    /// <summary>
+    /// Disposes what the count cap pushed out now, as the next <see cref="Get(Uri?, Uri?)"/> would: for a
+    /// page put back in the window with no build (ApertureApp.KeptPage.cs), so that every picture of it the
+    /// cache no longer holds is one whose source is disposed (<see cref="IImageSource.IsLoaded"/> false).
+    /// On the UI thread, before the frame that draws the page.
+    /// </summary>
+    internal void DisposeEvictedNow()
+    {
+        lock (_lock)
+        {
+            if (!_disposed && _evicted.Count > 0) DisposeEvicted();
+        }
+    }
+
+    /// <summary>The URL a picture this cache made was fetched from, also once the count cap has pushed it
+    /// out and disposed it; null for any other picture. A page whose cards were kept while away asks for
+    /// its pictures again by it (ApertureApp.KeptPage.cs).</summary>
+    internal Uri? UrlOf(IImageSource picture) => _urls.TryGetValue(picture, out var url) ? url : null;
+
     /// <summary>Whether anything fetched for an earlier display scale is still held — the
     /// only time a stand-in is worth looking up.</summary>
     public bool HasRetired { get { lock (_lock) return _retiredCount > 0; } }
@@ -400,7 +423,10 @@ public sealed class PosterCache : IDisposable
 
             var bitmap = Decode(bytes);
             if (bitmap is not null && band > 0) bitmap = KeepBand(bitmap, band);
-            return bitmap is null ? (null, Status.Failed) : (new SkiaImageSource(bitmap), Status.Ready);
+            if (bitmap is null) return (null, Status.Failed);
+            var picture = new SkiaImageSource(bitmap);
+            _urls.AddOrUpdate(picture, url);
+            return (picture, Status.Ready);
         }
         // A missed deadline is an OperationCanceledException from the body read (a TaskCanceledException
         // from the send).
