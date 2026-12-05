@@ -103,4 +103,78 @@ public class TextAreaWrapRangeTests
         int searched = area.LinesWrapped - wrapped0, all = fresh.LinesWrapped - fresh0;
         Assert.True(searched < all * 3 / 4, $"the drag searched {searched} lines against {all} keeping no ranges");
     }
+
+    private static readonly FieldInfo RenderCtx =
+        typeof(TextAreaElement).GetField("_renderCtx", BindingFlags.NonPublic | BindingFlags.Instance)!;
+
+    /// <summary>
+    /// A drag at 150 % steps 2/3 of a pixel and, in a face proven monospace, lands within the
+    /// count's rounding of a multiple of the advance every few steps. A row there breaks by its
+    /// count wherever the rounding cannot move its break, so a first drag over text of words not
+    /// yet shaped shapes few of them: Meridian's 602,000-character response, made anew at the
+    /// width a drag starts from, searched 3,426 rows at the first step (0.05 px over 94 advances)
+    /// and shaped 7,145 words with their cuts (plan 17, round 20). The rows are those of a pass
+    /// keeping no ranges and of the reference paths.
+    /// </summary>
+    [Fact]
+    public void AFirstDragOfThirdsOfAPixel_ShapesFewWords_WhereItLandsNearMultiplesOfTheAdvance()
+    {
+        // Words seen once each, as a ledger's hashes and names are: what a search measures is new.
+        var rng = new Random(20);
+        var sb = new StringBuilder();
+        int words = 0;
+        for (int p = 0; p < 40; p++)
+        {
+            int length = rng.Next(400, 1_600), start = sb.Length;
+            while (sb.Length - start < length)
+            {
+                for (int k = rng.Next(3, 10); k > 0; k--) sb.Append((char)('a' + rng.Next(26)));
+                sb.Append(' ');
+                words++;
+            }
+            sb.Append('\n');
+        }
+        string text = sb.ToString();
+
+        using var session = HeadlessSession.Create(900, 600);
+        TextAreaElement Area() => TextArea.New("-").FontFamily(FontFamilies.Monospace).FontSize(12f).FlexGrow(1);
+        var area = Area();
+        var fresh = Area();
+        fresh.KeepsWrapRanges = false;
+        var reference = Area();
+        reference.KeepsWrapRanges = false;
+        reference.FitsByCount = false;
+        reference.ClustersByRow = false;
+        session.Window.SetRoot(Flex.Column().FlexGrow(1).Children(area, fresh, reference));
+        session.PumpFrame();
+        var style = area.ResolvedInherited;
+        float advance = ((HultUI.Core.Rendering.IRenderContext)RenderCtx.GetValue(area)!).MonospaceAsciiAdvance(style);
+        Assert.True(advance > 0f, "the monospace face is not proven monospace");
+
+        // Opened 2/3 px wider than 0.05 px over 90 advances, where the drag's first step lands; the
+        // text replaces one that keeps nothing, so that pass is an open's, which keeps no ranges.
+        float open = 90 * advance + 0.05f + 2f / 3;
+        area.Text = text;
+        var widths = new List<float> { open };
+        for (int i = 1; i <= 40; i++) widths.Add(open - i * 2f / 3);
+        var rows = new List<int[]>();
+        long shaped = 0;
+        foreach (float width in widths)
+        {
+            long before = session.Window.TextShaperCalls;
+            rows.Add(Rows(area, width, style));
+            if (width != open) shaped += session.Window.TextShaperCalls - before;
+        }
+        // 2,397 strings of 5,635 words; searching every row near a multiple shaped 5,334.
+        Assert.True(shaped < words * 2 / 3, $"the drag shaped {shaped} strings of {words} words");
+
+        fresh.Text = text;
+        reference.Text = text;
+        for (int i = 0; i < widths.Count; i++)
+        {
+            Assert.True(Rows(fresh, widths[i], style).AsSpan().SequenceEqual(rows[i]), $"at {widths[i]} the rows differ from a pass keeping no ranges");
+            Assert.True(Rows(reference, widths[i], style).AsSpan().SequenceEqual(rows[i]), $"at {widths[i]} the rows differ from the reference paths'");
+            Assert.True(rows[i].Length > 300, $"at {widths[i]} only {rows[i].Length} rows");
+        }
+    }
 }
