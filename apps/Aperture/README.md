@@ -312,7 +312,7 @@ dotnet run --project apps/Aperture/Aperture -- --probe jellyfin.home --api-key-f
 
 ```
 jellyfin 12.1.0 at http://jellyfin.home:8096
-signed in as fredrik
+signed in as viewer
 2 libraries: Movies, Shows
 read "Guardian Fitz": 9 chapters, 1 trickplay widths, artwork tag True
 ```
