@@ -984,6 +984,71 @@ public sealed class VulkanProbeTests
     }
 
     /// <summary>
+    /// The first rest after a keyboard Back frees the page left, not only a rest after another
+    /// frame. Skia lets go of what the frame before the last drew with when it sees that frame's work
+    /// done, in the last frame's own flush, under a millisecond before Present. Drawn straight onto
+    /// the swapchain, the purge reaches to the end of the last frame's submit, so those pictures go,
+    /// and the home page's, which the last frame drew with, stay (Aperture back at Home after its
+    /// grid: 102 resources and 21.37 MB kept became 58 and 14.46 MB). Cut at Present's start rounded
+    /// up, the six pictures here mostly stayed. The half-float offscreen keeps that cut: its blit's
+    /// submit can see the frame's own work done, and a cut after it purged the pictures on screen.
+    /// Under the validation layer where it is installed.
+    /// </summary>
+    [VulkanUiFact]
+    public void AfterABackAndARest_TheFirstPurgeFreesThePageLeft()
+    {
+        string validation = Path.Combine(Path.GetTempPath(), $"hultui-vulkan-restback-{Guid.NewGuid():N}.log");
+        try
+        {
+            var environment = new Dictionary<string, string?>
+            {
+                ["HULTUI_STARTUP"] = "1",
+                ["VK_LOADER_LAYERS_ENABLE"] = "*validation*",
+                ["VK_LAYER_VALIDATE_SYNC"] = "1",
+                ["VK_LAYER_LOG_FILENAME"] = validation,
+                ["VK_LOADER_DEBUG"] = "warn",
+                ["HULTUI_VULKAN_FIXED_EXTENT"] = null,
+                ["HULTUI_VULKAN_PRESENT"] = null,
+                ["HULTUI_VULKAN_F16"] = "0",
+                ["HULTUI_VULKAN_WHITE_SCALE"] = null,
+            };
+            var run = RunProbe(environment, "--rest-purge-back");
+
+            Assert.True(run.ExitCode == 0, run.Output);
+            Assert.Contains("probe: done", run.Output);
+            int Images(string stage)
+            {
+                var m = System.Text.RegularExpressions.Regex.Match(run.Output, $@"probe: {stage} stencils \d+ images (\d+)");
+                Assert.True(m.Success, $"no '{stage}' line:\n{run.Output}");
+                return int.Parse(m.Groups[1].Value);
+            }
+            // The six pictures of the page left went at the first rest; the home page's two stayed.
+            Assert.True(Images("left") - 6 == Images("rested"),
+                $"{Images("left")} image textures after the Back, {Images("rested")} after the rest:\n{run.Output}");
+
+            // Once, the rest after the Back's frame, woken by its own deadline.
+            var purges = System.Text.RegularExpressions.Regex.Matches(run.Output, @"\[startup\] vulkan rest purge .*t=\s*([\d.,]+) ms");
+            Assert.True(purges.Count == 1, $"{purges.Count} purges:\n{run.Output}");
+            var back = System.Text.RegularExpressions.Regex.Match(run.Output, @"\[startup\] probe back .*t=\s*([\d.,]+) ms");
+            Assert.True(back.Success, run.Output);
+            static double Ms(string s) => double.Parse(s.Replace(',', '.'), System.Globalization.CultureInfo.InvariantCulture);
+            double after = Ms(purges[0].Groups[1].Value) - Ms(back.Groups[1].Value);
+            Assert.True(after is > 1450 and < 2500, $"the purge came {after:0} ms after the Back:\n{run.Output}");
+
+            if (run.Output.Contains("\"VK_LAYER_KHRONOS_validation\" forced enabled"))
+            {
+                string reported = File.Exists(validation) ? File.ReadAllText(validation) : "";
+                Assert.True(reported.Length == 0, "the validation layer reported:\n" +
+                    (reported.Length > 4000 ? reported[..4000] : reported));
+            }
+        }
+        finally
+        {
+            File.Delete(validation);
+        }
+    }
+
+    /// <summary>
     /// A window that draws while minimized, then is restored and resized. On Windows a minimized
     /// Vulkan surface has no area, so the frame's swapchain went out of date and none could be
     /// built; the old one was dropped without being destroyed. Restored at the same size, the

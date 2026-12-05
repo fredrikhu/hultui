@@ -562,7 +562,8 @@ public sealed class SkiaVulkanRenderSurface : IRenderSurface, ISkiaExternalSurfa
         if (!_frameOpen) return;
         long presenting = System.Diagnostics.Stopwatch.GetTimestamp();
         if (_sizeRest.Owed) _sizeRest.Presenting(presenting);
-        _rest.Presenting(presenting);
+        bool throughOffscreen = _offscreen is not null && _frame is not null;
+        if (throughOffscreen) _rest.Presenting(presenting);
         // The frame was drawn at 0..1; this is where it gets the display's SDR white level,
         // once, as an image rather than as a property of every paint. Drawn as a surface rather
         // than through Snapshot: the same draw of the same texture, without a managed SKImage
@@ -584,6 +585,9 @@ public sealed class SkiaVulkanRenderSurface : IRenderSurface, ISkiaExternalSurfa
 
         _grContext.Flush();
         _grContext.Submit();
+        // Straight onto the swapchain, after the submit, so the rest purge reaches what this frame's
+        // flush let go (RestPurge).
+        if (!throughOffscreen) _rest.Submitted(System.Diagnostics.Stopwatch.GetTimestamp());
         if (_capturing) Capture(null);
         _host.PresentAcquiredImage();
         _frameOpen = false;
@@ -760,8 +764,8 @@ public sealed class SkiaVulkanRenderSurface : IRenderSurface, ISkiaExternalSurfa
         int resourcesBefore = 0;
         long bytesBefore = 0;
         if (StartupTrace.Enabled) _grContext.GetResourceCacheUsage(out resourcesBefore, out bytesBefore);
-        // Up to the last frame's start (RestPurge.TakeDue): Skia finds that frame's work finished as
-        // it starts, so what the frame drew with became unused after that time, and stays.
+        // Up to the end of the last frame's submit (RestPurge.TakeDue): Skia finds that frame's work
+        // finished as it starts, so what the frame drew with became unused after that time, and stays.
         _grContext.PurgeUnusedResources(msNotUsed);
         // Then the spares, the upload staging among them: unused only from the moment just above.
         _grContext.PurgeUnlockedResources(scratchResourcesOnly: true);

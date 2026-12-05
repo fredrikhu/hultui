@@ -70,6 +70,12 @@ using HultUI.WebView.WebView2;
 // the second before the rest to <path>.before.png and after it to <path>.after.png, and the first page
 // again, its pictures uploaded again, to <path>.back.png.
 //
+// --rest-purge-back draws a home page of two pictures, then a page of six others, redraws that page
+// every 16 ms in the real loop for a while, then shows the home page again as the last frame (a
+// keyboard Back) and draws nothing for twice the rest (shortened to 1.5 s). It prints Skia's image
+// textures, and how many of them are purgeable, on the page of six, after the Back's frame and after
+// the rest. With HULTUI_STARTUP set, the trace's "probe back" mark is just before the last frame.
+//
 // --frame-counter draws each frame's own number, as sixteen black or white cells, over a red,
 // green or blue background by the number mod 3. HULTUI_VULKAN_CAPTURE's file is looked for after
 // every frame, decoded and deleted: it must show the frame just drawn. Each swapchain captures
@@ -142,6 +148,7 @@ internal static class Program
         if (args.Contains("--disposed-images")) return DisposedImages(renderer);
         if (args.Contains("--size-rest")) return SizeRest(renderer, args.FirstOrDefault(a => a.StartsWith("--save-frame="))?["--save-frame=".Length..]);
         if (args.Contains("--rest-purge")) return RestPurge(renderer, args.FirstOrDefault(a => a.StartsWith("--save-frame="))?["--save-frame=".Length..]);
+        if (args.Contains("--rest-purge-back")) return RestPurgeAfterBack(renderer);
         if (args.Contains("--frame-counter")) return FrameCounter(renderer);
         if (args.Contains("--frame-bytes")) return FrameBytes(renderer);
         if (args.Contains("--pixel-uploads")) return PixelUploads(renderer);
@@ -774,6 +781,79 @@ internal static class Program
         return 0;
     }
 
+    /// <summary>
+    /// What a Vulkan window keeps at rest of the page a keyboard Back left. Skia lets go of what the
+    /// frame before the last drew with when it sees that frame's work done, in the last frame's own
+    /// flush, under a millisecond before Present: a purge cut at Present's start, rounded up, mostly
+    /// kept those pictures (Aperture: the grid's posters) until a rest after another frame.
+    ///
+    /// <para>The Back returns to a page drawn before, as an app's home is. A picture drawn for the
+    /// first time in the last frame would not do: Skia's Vulkan backend does not count that first
+    /// draw as a use of the texture by the frame's work (it holds the image underneath), so the
+    /// texture is purgeable as the frame's flush ends and either cut frees it.</para>
+    /// </summary>
+    private static int RestPurgeAfterBack(RendererKind renderer)
+    {
+        typeof(HultUI.Rendering.Skia.SkiaVulkanRenderSurface)
+            .GetProperty("RestPurgeDelay", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!
+            .SetValue(null, TimeSpan.FromMilliseconds(RestMs));
+        using var app = Foreground.NoActivate(new Application("vulkan-probe", 640, 400, renderer: renderer,
+            displayColorEvents: true));
+        var sources = new List<HultUI.Rendering.Skia.SkiaImageSource>();
+        HultUI.Rendering.Skia.SkiaImageSource[] Pictures(params string[] colours) => colours.Select(colour =>
+        {
+            var bitmap = new SkiaSharp.SKBitmap(128, 128, SkiaSharp.SKColorType.Rgba8888, SkiaSharp.SKAlphaType.Premul);
+            bitmap.Erase(SkiaSharp.SKColor.Parse(colour));
+            var source = new HultUI.Rendering.Skia.SkiaImageSource(bitmap);
+            sources.Add(source);
+            return source;
+        }).ToArray();
+        HultUI.Core.Elements.Element Page(HultUI.Rendering.Skia.SkiaImageSource[] pictures) =>
+            Flex.Row().FlexGrow(1).FlexWrap(HultUI.Core.Layout.FlexWrap.Wrap).Gap(8f).Padding(8f)
+                .Background(Color.FromHex("#101010"))
+                .Children(pictures.Select(p => (HultUI.Core.Elements.Element)Image.New(p).Width(128f).Height(128f)).ToArray());
+        var home = Pictures("#F08020", "#8020F0");
+        var other = Pictures("#E04040", "#40C060", "#4060E0", "#E0C040", "#C040C0", "#40C0C0");
+
+        app.SetRoot(Page(home));
+        for (int i = 0; i < 6; i++)
+            app.RunFrame(TimeSpan.FromMilliseconds(16), forceRender: true);
+        var page = Page(other);
+        app.SetRoot(page);
+        for (int i = 0; i < 6; i++)
+            app.RunFrame(TimeSpan.FromMilliseconds(16), forceRender: true);
+        PrintSkia(app, "page");
+
+        // The real loop: the page of six redrawn every 16 ms for a while, then Back to the home page
+        // as the last frame, then nothing for twice the rest.
+        new Thread(() =>
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            while (clock.ElapsedMilliseconds < 500)
+            {
+                Application.InvokeOnMainThread(page.MarkPaintDirty);
+                Thread.Sleep(16);
+            }
+            Application.InvokeOnMainThread(() =>
+            {
+                HultUI.Core.DevTools.StartupTrace.Mark("probe back");
+                app.SetRoot(Page(home));
+            });
+            Thread.Sleep(100);
+            Application.InvokeOnMainThread(() => PrintSkia(app, "left"));
+            Thread.Sleep(2 * RestMs);
+            Application.InvokeOnMainThread(() =>
+            {
+                PrintSkia(app, "rested");
+                app.PrimaryWindow.Close();
+            });
+        }) { IsBackground = true }.Start();
+        app.Run();
+        foreach (var source in sources) source.Dispose();
+        Console.WriteLine("probe: done");
+        return 0;
+    }
+
     private static void SaveFrame(Application app, string path)
     {
         var saved = app.PrimaryWindow.SaveFrame(path);
@@ -799,12 +879,15 @@ internal static class Program
         gr.DumpMemoryStatistics(dump);
         gr.GetResourceCacheUsage(out _, out long budgeted);
         Console.WriteLine(string.Create(System.Globalization.CultureInfo.InvariantCulture,
-            $"probe: {stage} stencils {dump.Count("StencilAttachment")} images {dump.Count("Surface/Image")} budget {budgeted / 1048576.0:0.00} MB"));    }
+            $"probe: {stage} stencils {dump.Count("StencilAttachment")} images {dump.Count("Surface/Image")} budget {budgeted / 1048576.0:0.00} MB" +
+            $" purgeable images {dump.Count("Surface/Image", purgeable: true)}"));
+    }
 
     private sealed class SkiaDump() : SkiaSharp.SKTraceMemoryDump(detailedDump: true, dumpWrappedObjects: false)
     {
         private readonly Dictionary<string, string> _type = new();
         private readonly Dictionary<string, string> _category = new();
+        private readonly HashSet<string> _purgeable = new();
 
         protected override void OnDumpStringValue(string dumpName, string valueName, string value)
         {
@@ -812,9 +895,18 @@ internal static class Program
             else if (valueName == "category") _category[dumpName] = value;
         }
 
-        /// <summary>Resources whose "type" or "type/category" is <paramref name="what"/>.</summary>
-        public int Count(string what) => _type.Count(e =>
-            e.Value == what || e.Value + "/" + _category.GetValueOrDefault(e.Key) == what);
+        // Skia dumps a "purgeable_size" for a resource nothing uses: no reference and no submitted
+        // work it knows of.
+        protected override void OnDumpNumericValue(string dumpName, string valueName, string units, ulong value)
+        {
+            if (valueName == "purgeable_size") _purgeable.Add(dumpName);
+        }
+
+        /// <summary>Resources whose "type" or "type/category" is <paramref name="what"/>, and with
+        /// <paramref name="purgeable"/> only those Skia could purge now.</summary>
+        public int Count(string what, bool purgeable = false) => _type.Count(e =>
+            (e.Value == what || e.Value + "/" + _category.GetValueOrDefault(e.Key) == what)
+            && (!purgeable || _purgeable.Contains(e.Key)));
     }
 
     /// <summary>
