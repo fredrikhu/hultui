@@ -5,24 +5,24 @@ file after every step and commits it with the step's work. Full survey reports a
 [`17-reports/`](17-reports/).
 
 - **Round:** 20
-- **Phase:** build — round 20, step 11 next (saveframe-test-read-retry, tests only); step 5 waits for question 84, step
-  7 (b) for question 85, step 10 (b) for question 86, step 12 for question 87; steps 1–4 and 6–10 landed 2026-12-05
-  (c89f81c5, 680542a1, d1d72d3f and 670a7cfa, 50b6d405, 34dc7caa, 58d2230e, bcf61ca3 and 8a9140a8, 51c6accf, 4c0fb610).
-  The survey ran 2026-12-04 to 2026-12-05 (the eight experts spawned at ~23:10 UTC on 488c0b5e, all SATISFIED: no;
-  reports `17-reports/r20-*`, merged 2026-12-05 at usage 21 % of the week, which resets 2026-12-06 03:00 UTC): [round
-  20's build order](#round-20-build-order) has 12 steps, and questions 84–89 wait in Needs the user. The survey branch
-  base was 0dfd1969 (the archive move on main 11a8f412). Round 19 RELEASED 2026-11-25: main 8130a03b and the test fix
-  5dffc6c5, CI run 45559316130 green on attempt 2. Before the survey the branch moved onto the history rewritten on
-  2026-11-29: its three ledger commits after the release were rebuilt on main 11a8f412 with their quoted IDs remapped
-  (7c0f432a, d9eed705, d1ce5797; the old tip is the local branch `backup/happy-wiles-pre-rewrite2`), and
-  `claude/q82-hero-band` likewise (ad75ec20 on d9eed705; the old one is `backup/q82-hero-band-pre-rewrite2`); neither
-  backup is ever pushed. Questions 82 and 83 were answered 2026-11-25, (b) and (a): round 20's build order starts with
-  them as decided steps 1 and 2, whatever the survey ranks (step 1, Aperture's hero band, from branch
-  `claude/q82-hero-band` ad75ec20, the saved patch, unverified: re-prove it with step-ab, the real Jellyfin numbers and
-  the tests, and reverse DECISIONS.md's "Aperture keeps a hero's whole picture" entry; step 2, Junction's row-menu lists
-  take the focus when nothing else holds it, its own commit with tests). Round 20's files (the survey brief
-  `brief-r20-survey.md`, `archive_r20.py`, `phase_r20.py`, `merge_r20.py`, `remap.py`, `desk.ps1`, agent ids
-  `r20-agents.txt`, probes `r20-<area>\`) are in this session's scratchpad
+- **Phase:** build — round 20, the whole test suite next (`dotnet test HultUI.slnx -c Release`), then release; steps 1–4
+  and 6–11 landed 2026-12-05 (c89f81c5, 680542a1, d1d72d3f and 670a7cfa, 50b6d405, 34dc7caa, 58d2230e, bcf61ca3 and
+  8a9140a8, 51c6accf, 4c0fb610, b79a2b2e); step 5 (question 84), 7 (b) (85), 10 (b) (86) and 12 (87) wait for the user
+  and stay queued for the next survey unless answered before the release. The survey ran 2026-12-04 to 2026-12-05 (the
+  eight experts spawned at ~23:10 UTC on 488c0b5e, all SATISFIED: no; reports `17-reports/r20-*`, merged 2026-12-05 at
+  usage 21 % of the week, which resets 2026-12-06 03:00 UTC): [round 20's build order](#round-20-build-order) has 12
+  steps, and questions 84–89 wait in Needs the user. The survey branch base was 0dfd1969 (the archive move on main
+  11a8f412). Round 19 RELEASED 2026-11-25: main 8130a03b and the test fix 5dffc6c5, CI run 45559316130 green on attempt
+  2. Before the survey the branch moved onto the history rewritten on 2026-11-29: its three ledger commits after the
+  release were rebuilt on main 11a8f412 with their quoted IDs remapped (7c0f432a, d9eed705, d1ce5797; the old tip is the
+  local branch `backup/happy-wiles-pre-rewrite2`), and `claude/q82-hero-band` likewise (ad75ec20 on d9eed705; the old
+  one is `backup/q82-hero-band-pre-rewrite2`); neither backup is ever pushed. Questions 82 and 83 were answered
+  2026-11-25, (b) and (a): round 20's build order starts with them as decided steps 1 and 2, whatever the survey ranks
+  (step 1, Aperture's hero band, from branch `claude/q82-hero-band` ad75ec20, the saved patch, unverified: re-prove it
+  with step-ab, the real Jellyfin numbers and the tests, and reverse DECISIONS.md's "Aperture keeps a hero's whole
+  picture" entry; step 2, Junction's row-menu lists take the focus when nothing else holds it, its own commit with
+  tests). Round 20's files (the survey brief `brief-r20-survey.md`, `archive_r20.py`, `phase_r20.py`, `merge_r20.py`,
+  `remap.py`, `desk.ps1`, agent ids `r20-agents.txt`, probes `r20-<area>\`) are in this session's scratchpad
   `C:\Users\fredr\AppData\Local\Temp\claude\s\031310194617\scratchpad\`. Round 19's (the survey brief
   `brief-r19-survey.md`, build briefs `brief-r19b<N>.md`, `brief-r19-presuite.md`, `brief-r19-fullsuite.md`,
   `brief-r19-cifix.md`, `merge_r19.py`, `land_r19.py`, probes `r19-<area>\` and `r19b<N>\`) are in session e91920b9's
@@ -219,7 +219,8 @@ of their step goes ahead.
 11. **saveframe-test-read-retry** (4, tests; r20-4 Waiting; was saveframe-request-png-race) — the writer already writes
     `<path>.partial` and moves it into place (`WriteWhole`, Window.SaveFrame.cs:131–138, since da072679), so CI's
     failure (run 45559316130 attempt 1) was the test reading too early: read the bytes with a short retry on
-    `IOException`, decode from memory, and assert non-null with a message. Tiny; tests only.
+    `IOException`, decode from memory, and assert non-null with a message. Tiny; tests only. Landed: b79a2b2e (tests
+    only; made by the orchestrator, no agent).
 12. **reel-desktop-no-http-stack** (question 87, user; 4; r20-4 NEEDS THE USER) — only if (a) or (b): keep `HttpClient`
     out of the Windows apps' NativeAOT exes (Reel 10,399,744 → 7,960,064 B, −2.33 MiB; Aperture −79 KiB). Small;
     framework (HultUI.Media.Mpv).
@@ -581,6 +582,7 @@ Round 19 (the round round 20's survey reviews; it moves to the archive at round 
 | 20 | bcf61ca3, 8a9140a8, 366d43e0 | reactivity-vesper-markdirty-all-parts | (a) The Multi-rename and Options fields mark the view dirty, not every part, and the rename preview uses the two-argument `RenderWith` (12–23 % more on find keys alone). Headless a key: Rename (12 files) mask 392.6 → 206.2 KB (part builds 11 → 0, made 310 → 147), find 366.4 → 139.5, 201 files mask 649.6 → 464.7; Options search 375.2 → 191.5 KB (made 289.7 → 126.7). Real window (NativeAOT): Rename typing 385.4 → 198.7 KB a key over 12 files (−48 %), 657.3 → 468.7 over 201 (−29 %). (b) A window-fit change bumps `TrailRevision` (only a trail whose crumbs change rebuilds: the path trail, or a result set's trail through `BreadcrumbBudget`) and builds the view only when Brief or Thumbnails changes rows, columns or tiles a row; title bar, rail, command line, tab strips, headers and footers read no window size. A 360 px drag, headless: Detail 1,174 → 393 KB (builds 5 → 0, part builds 55 → 5, made 810 → 133), Brief 1,346 → 433 KB; real window Detail 973.5 → 341.7 KB narrower (−65 %), 984.1 → 352.2 wider (builds 4 → 0, part builds 44 → 4, made 654 → 110). Frames SHA-256-equal to the base in 19 actions and 3 dialog closings, and to a forced full rebuild after each. New `PartTests` cases and the updated `ViewModesTests` Detail-resize test fail under the reverse edits. step-ab: JIT pair 1 2 slower (RowHeights), pair 2 1 (+11/+14 %), A/A 0, no allocKB moved; AOT 0/0, A/A 0. VesperCommander.Tests 970 on Windows (952 on WSL Fedora), HultUI.Headless.Tests 2,221. |
 | 20 | 51c6accf, c6e740ce | text-textarea-fractional-drag-shapes (diagnosed, then built) | Cause: Meridian rebuilds its response TextArea when the window crosses 960, so the drag's first step searches every line (2,871 with no range yet); at 150 % that step is 621.33 px, 0.05 px from 94 advances of Consolas 12, inside BreakByCount's rounding zone, which sent all 3,426 full ASCII rows to the prefix-table search (7,145 of the drag's 7,953 HarfBuzz calls) and left about 2,000 lines with empty ranges, searched again next step; 2/3 px steps land near a multiple 4 times in 40, 1 px steps once. Fractional widths themselves are not the cause. Fix: near a multiple the search stops at m−1 or m characters, and both walk back to the same space unless the m-th character is a space or no space comes before it, so the row breaks by its count except in those cases; away from a multiple unchanged. Not a trade: opens unchanged, the word cache ends smaller (7,949 → 6,551 KB). Headless JIT, Meridian archive at 960, first 40-step drag: 2/3 px 144.2 → 62.4 KB a step (−57 %; HarfBuzz 7,953 → 4,931, itemized 66.0k → 39.2k), 1 px 58.2 → 34.4 KB (−41 %); second drag 0 HarfBuzz both sides. Real window (NativeAOT, the 4K at 150 %, client 2160×1350, one hold, 4 launches alternated): first drag 157.8 → 72.7 KB a step (−54 %), HarfBuzz 9,250 → 5,929, UI-thread cycles 14.8–15.7 → 12.5–12.8 M a step; second drag 4.5 KB both. Breaks identical (equality corpus 17,270 widths, 43.2M rows, 0 differ; 892 widths in the zone); 164 frames byte-identical but the response-time rows. step-ab: AOT 0 slower both pairs (A/A 1); JIT pair 1 six a11y rows +11…+23 %, pair 2 0, a11y re-run 1 and 2 different rows, a same-code A/B 0 (those scenes use labels, not a TextArea: noise or code layout; "rename a pane, UIA" slower in 3 of 4 pairs, watch it at the release suite). Both new tests fail under the reverse edit; Core 5,365, Headless 2,222 (goldens unchanged), Meridian 680, Junction 1,259; WSL Fedora slnf 23 projects pass. |
 | 20 | 4c0fb610, bfca25a9 | a11y-placeholder-name-patch (a) | A Name, Description, IsExpanded or IsToggled change on a leaf that offers text now takes the leaf patch: `RemakeLeaf` makes its node again with its text as a build does, falling back to a rebuild when the text source or the kind of text version changed; a text change in the same frame is left to that leaf; a version-only move goes on the applied node; the AT-SPI bridge sets name and description in place. Value keeps its own path (text version, or a rebuild for unversioned sources); IsPassword, Role, IsEnabled, AccessibilityHidden, AutomationId, a non-item IsSelected, a canvas's Text, a terminal's Value and text sources with children still rebuild. Headless JIT, 40 placeholder changes on a focused TextInput beside 103 / 503 / 2,003 nodes, 2 rounds alternated: UIA (HeadlessUiaReader) trees 1 → 0, 9.74 / 44.12 / 173.02 → 0.64 KB a change, median 49 / 167 / 620 → 16–17 µs; AT-SPI trees and walks 1 → 0, 9.76 / 44.14 / 173.04 → 0.37 KB, median 43 / 200 / 785 → 1.6 µs; events the same both sides (one Name 30005 / one accessible-name); a keystroke and caret move after it unchanged. Junction (History with content search, 171 nodes): a placeholder set by code 18.50 → 0.61 KB; the Text/Regex mode click (the only placeholder change found in any app, not hot) walks in place instead of a rebuild, 175.9 → 158.2 KB. step-ab: JIT pair 1 3 slower (+10–13 %, a11y wheel and rename AT-SPI), pair 2 0, A/A 0, a11y re-check over 3 pairs 0 with equal best mins; AOT pair 1 1 (+13 %), pair 2 0, A/A 1; no allocKB row moved. Seven reverse edits each fail a test; Core 5,365, Headless 2,234, Linux bridge 105, Junction 1,259, Vesper 970, Meridian 680, Aperture 541, Reel 53; WSL Fedora slnf 24 projects pass. |
+| 20 | b79a2b2e | saveframe-test-read-retry | The SaveFrame tests read a saved file with a retry on `IOException` for up to 5 s, decode from memory, and assert with the file name and byte count when a decode fails; the byte comparison of two saves reads through the same retry. CI run 45559316130 (attempt 1) had `SKBitmap.Decode(path)` return null right after the file appeared, though `WriteWhole` moves a whole `.partial` into place (since da072679): most likely another process held the fresh file. No product change; a reverse edit cannot make the race fail on demand. SaveFrameTests 10 pass on Windows. |
 
 ## Examined, not worth it
 
@@ -1668,3 +1670,6 @@ From 2026-11-24 (round 19's survey); earlier entries are in the archive ([to 202
   Guidelines: when an element gains a text source, re-check every observer fast path gated on `AccessibleTextSource is
   null` (that gate meant Value but blocked Name too); app test projects count nodes from `HeadlessUiaReader.Tree`, since
   `Window.BuildAccessibilityTree` is internal.
+- 2026-12-05: step 11 landed (b79a2b2e): the SaveFrame tests' read is retried and decoded from memory. Made here, not by
+  an agent: one test file, a handful of edits, nothing to measure. The build order's other steps wait for questions
+  84–87; the whole test suite runs next.
