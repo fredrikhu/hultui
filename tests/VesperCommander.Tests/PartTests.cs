@@ -303,6 +303,88 @@ public class PartTests
         Step(t, "the pointer off it", () => { t.Session.Window.MoveMouse(5, 400); t.Session.PumpFrames(1); }, window: false, "right column header");
     }
 
+    /// <summary>An edit in Multi-rename — a key in a mask, the counter, find or replace, a toggle, a
+    /// case, a token, Reset — and in Options — a key in the search field, Esc clearing it, a page,
+    /// a toggle, a choice — changes the dialog and nothing a part shows: each builds the window and
+    /// no part (each built all eleven), and the frame after it is the one a full build draws, the
+    /// preview's rows and the Options page included. An edit that changes no new name keeps the
+    /// preview's rows.</summary>
+    [Fact]
+    public void AnEditInTheRenameOrOptionsDialog_BuildsTheViewAndNoPart()
+    {
+        using var t = Open();
+        var s = t.Session;
+        // Settled before the frames are compared: a switch the edit patched to another value slides
+        // there, and a full build draws it where it ends.
+        void Edit(string name, Action act) => Step(t, name, () => { act(); s.PumpFrames(30); }, window: true, frames: true);
+        void Type(string text) => s.Window.TypeText(text);
+
+        t.PutCursorOn('L', Name(2));
+        for (int i = 0; i < 3; i++) t.Press(KeyCode.Insert);
+        t.Press(KeyCode.M, KeyModifiers.Ctrl);
+        s.PumpFrames(2);
+        Assert.True(t.Field<bool>("_renameOpen"), "Ctrl+M did not open Multi-rename");
+        VirtualListElement<RenameEngine.Row> Preview() =>
+            Descendants(t.Root).OfType<VirtualListElement<RenameEngine.Row>>().Single();
+        string NewNames() => string.Join(" ", Preview().Items!.Select(r => r.NewName));
+        var names = NewNames();
+        Edit("a key in the name mask", () => Type("x"));
+        Assert.NotEqual(names, names = NewNames());
+        Edit("a key in the extension mask", () => { FieldBeside(t, "Extension mask").Focus(); Type("y"); });
+        Assert.NotEqual(names, names = NewNames());
+        // With nothing to find, a replacement changes no name: the preview keeps its rows.
+        var rows = Preview().Children.ToList();
+        Edit("a key in the replace field", () => { FieldBeside(t, "Replace").Focus(); Type("9"); });
+        Assert.Equal(names, NewNames());
+        Assert.Equal(rows, Preview().Children.ToList());
+        Edit("a key in the find field", () => { FieldBeside(t, "Find").Focus(); Type("0"); });
+        Assert.NotEqual(names, names = NewNames());
+        Edit("the counter stepped", () =>
+        {
+            Descendants(t.Root).OfType<NumericUpDownElement>().First(n => n.AccessibleName == "Counter start").Focus();
+            t.Press(KeyCode.Up);
+        });
+        Edit("Aa toggled", () => ClickOn(t, Text(t.Root, "Aa")!));
+        Edit("a case picked", () => ClickOn(t, Text(t.Root, "UPPER")!));
+        Edit("trim ticked", () => ClickOn(t, Text(t.Root, "Trim leading/trailing spaces")!));
+        Edit("a token inserted", () => ClickOn(t, Text(t.Root, "[C]")!));
+        Edit("Reset", () => ClickOn(t, Text(t.Root, "Reset")!));
+        Assert.Equal(string.Join(" ", Enumerable.Range(2, 3).Select(Name)), NewNames());
+        t.Press(KeyCode.Escape);
+        s.PumpFrames(2);
+        Assert.False(t.Field<bool>("_renameOpen"));
+
+        t.Press(KeyCode.Comma, KeyModifiers.Ctrl);
+        s.PumpFrames(2);
+        Assert.True(t.Field<bool>("_optionsOpen"), "Ctrl+, did not open Options");
+        var settings = t.Field<Settings>("_settings");
+        bool dirsFirst = settings.DirsFirst;
+        Edit("a key in the Options search", () => { t.Field<Ref<TextInputElement>>("_optSearchRef").Current!.Focus(); Type("h"); });
+        Edit("another", () => Type("i"));
+        Edit("Backspace in it", () => t.Press(KeyCode.Backspace));
+        Edit("Esc clears the search", () => t.Press(KeyCode.Escape));
+        Assert.True(t.Field<bool>("_optionsOpen"), "Esc with a search closed Options");
+        Edit("a page picked", () => ClickOn(t, Text(t.Root, "Panes")!));
+        Edit("a toggle flipped", () => ClickOn(t, Text(t.Root, "Directories first")!));
+        Edit("a choice made", () => ClickOn(t, Text(t.Root, "Ext")!));
+        Assert.Equal(dirsFirst, settings.DirsFirst);   // the draft's, until Save
+        t.Press(KeyCode.Escape);
+        s.PumpFrames(2);
+        Assert.False(t.Field<bool>("_optionsOpen"));
+        AssertPartsAreAFullBuild(t, "closed");
+    }
+
+    /// <summary>The text field after a label in its row, in the dialog on screen.</summary>
+    private static TextInputElement FieldBeside(DiffViewTests.Fixture t, string label)
+    {
+        foreach (var e in Descendants(t.Root))
+        {
+            int at = e.Children.ToList().FindIndex(c => c is TextElement { Content: var x } && x == label);
+            if (at >= 0 && e.Children.Skip(at + 1).OfType<TextInputElement>().FirstOrDefault() is { } field) return field;
+        }
+        throw new Xunit.Sdk.XunitException($"no field beside \"{label}\"");
+    }
+
     // ── Paths that build some parts ──────────────────────────────────────
 
     /// <summary>Another folder is that pane's tab strip, trail, column header and footer (and the

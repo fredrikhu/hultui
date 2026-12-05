@@ -23,6 +23,10 @@ public partial class CommanderApp
     private const string PreviewPanelLabel = "Preview panel — takes over the pane you are not using";
 
     // ── Options window ───────────────────────────────────────────────────
+    // An edit here — a key in the search field or a stepper, a toggle, a page, a rebind, Reset —
+    // changes the draft (_draft, _draftKeys) or the window's own page and search, and no part
+    // shows either until Save, which builds them all. So an edit builds the view alone
+    // (MarkViewDirty; see the Parts note), not all eleven parts with it on every key.
     private Element BuildOptions()
     {
         var card = DialogCard(940);
@@ -88,7 +92,7 @@ public partial class CommanderApp
             item.AddChild(Text.New(OptionPages[i].label).FontSize(12f)
                 .TextColor(on ? Nocturne.Accent200 : Nocturne.Neutral400));
             // Picking a page also drops out of a search so you land on the real page.
-            item.OnClick(_ => { _optionsPage = idx; _optSearch = ""; MarkDirty(); });
+            item.OnClick(_ => { _optionsPage = idx; _optSearch = ""; MarkViewDirty(); });
             if (!on) item.HoverBg(Nocturne.Neutral900, Color.Transparent);
             nav.AddChild(item);
         }
@@ -109,14 +113,14 @@ public partial class CommanderApp
         box.AddChild(Ui.Icon(Glyphs.Search, 13f, Nocturne.On(0.45)));
         var input = Ui.Field(TextInput.New(_optSearch));
         input.PlaceholderText("Search settings…");
-        input.OnTextChanged(v => { _optSearch = v; MarkDirty(); });
+        input.OnTextChanged(v => { _optSearch = v; MarkViewDirty(); });
         input.WithRef(_optSearchRef);
         box.AddChild(input);
         if (_optSearch.Length > 0)
         {
             var clear = Box.New().Cursor(CursorType.Pointer).Padding(new Thickness(0, 3, 0, 3))
                 .Children(Ui.Icon(Glyphs.Close, 10f, Nocturne.Neutral500));
-            clear.OnClick(_ => { _optSearch = ""; MarkDirty(); });
+            clear.OnClick(_ => { _optSearch = ""; MarkViewDirty(); });
             box.AddChild(clear);
         }
         return box;
@@ -319,7 +323,7 @@ public partial class CommanderApp
             var reset = Box.New().Cursor(CursorType.Pointer).Padding(new Thickness(4, 11, 4, 11)).CornerRadius(Nocturne.RadiusSm)
                 .BorderColor(Nocturne.Neutral700).BorderWidth(1f)
                 .Children(Text.New($"Reset {_draft.KeyBindings.Count} to defaults").FontSize(11f).TextColor(Nocturne.Neutral300));
-            reset.OnClick(_ => { _draft.KeyBindings.Clear(); _draftKeys = null; _rebindCmd = null; MarkDirty(); });
+            reset.OnClick(_ => { _draft.KeyBindings.Clear(); _draftKeys = null; _rebindCmd = null; MarkViewDirty(); });
             footer.AddChild(reset.HoverBg(Nocturne.Neutral900, Color.Transparent));
         }
         page.AddChild(footer);
@@ -344,7 +348,7 @@ public partial class CommanderApp
                     .Children(Ui.Mono("unassigned", 10f, Nocturne.Neutral600));
         row.AddChild(chip.GridCell(0, 1));
 
-        row.OnClick(_ => { _rebindCmd = cmd; _rebindRefusal = null; MarkDirty(); });
+        row.OnClick(_ => { _rebindCmd = cmd; _rebindRefusal = null; MarkViewDirty(); });
         if (!capturing) row.HoverBg(Nocturne.Neutral900, Color.Transparent);
         return row;
     }
@@ -532,8 +536,8 @@ public partial class CommanderApp
     }
 
     // ── Reusable controls ────────────────────────────────────────────────
-    private void Flip(ref bool field) { field = !field; MarkDirty(); }
-    private void SetDraft(Action mutate) { mutate(); MarkDirty(); }
+    private void Flip(ref bool field) { field = !field; MarkViewDirty(); }
+    private void SetDraft(Action mutate) { mutate(); MarkViewDirty(); }
 
     /// <summary>The framework's switch (sized by <see cref="Nocturne.ToHultTheme"/>) with the
     /// label and optional key hint beside it. The row's click covers the label; the switch

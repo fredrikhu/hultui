@@ -2866,7 +2866,7 @@ public partial class CommanderApp : Component, IDisposable
         if (_diffOpen) ComputeDiff();            // the diff does not keep the lines it tokenized
     }
 
-    private void ResetOptions() { _draft = new Settings(); _draftKeys = null; _rebindCmd = null; MarkDirty(); }
+    private void ResetOptions() { _draft = new Settings(); _draftKeys = null; _rebindCmd = null; MarkViewDirty(); }
 
     /// <summary>Clicking a column header. Same column flips direction; a new column
     /// adopts a sensible default (Name ascending, Size/Date descending — big & newest
@@ -3334,19 +3334,19 @@ public partial class CommanderApp : Component, IDisposable
                 if (e.Key == KeyCode.Escape) { _rebindCmd = null; _rebindRefusal = null; }   // Esc cancels
                 else if (KeyChord.From(e) is { } chord) RebindTo(rc, chord);
                 else { e.StopPropagation = true; return; }   // a modifier on its own: keep waiting
-                MarkDirty(); e.StopPropagation = true; return;
+                MarkViewDirty(); e.StopPropagation = true; return;   // the draft keymap: see BuildOptions
             }
             bool inField = e.Target is TextInputElement;
             switch (e.Key)
             {
                 // Esc backs out of the search first, then closes the window.
                 case KeyCode.Escape:
-                    if (_optSearch.Length > 0) _optSearch = "";
-                    else _optionsOpen = false;
-                    MarkDirty(); e.StopPropagation = true; break;
+                    if (_optSearch.Length > 0) { _optSearch = ""; MarkViewDirty(); }
+                    else { _optionsOpen = false; MarkDirty(); }
+                    e.StopPropagation = true; break;
                 // Arrows switch nav pages — but not while the search field owns them (caret move).
-                case KeyCode.Down when !inField: _optionsPage = Math.Min(OptionPages.Length - 1, _optionsPage + 1); MarkDirty(); e.StopPropagation = true; break;
-                case KeyCode.Up when !inField: _optionsPage = Math.Max(0, _optionsPage - 1); MarkDirty(); e.StopPropagation = true; break;
+                case KeyCode.Down when !inField: _optionsPage = Math.Min(OptionPages.Length - 1, _optionsPage + 1); MarkViewDirty(); e.StopPropagation = true; break;
+                case KeyCode.Up when !inField: _optionsPage = Math.Max(0, _optionsPage - 1); MarkViewDirty(); e.StopPropagation = true; break;
             }
             return;
         }
