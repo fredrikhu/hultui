@@ -1206,6 +1206,19 @@ for speed:
   120 ms) later, where none was before. A Back with nothing lost walks
   the page and allocates nothing. Not a count of evictions in the check that drops a stale page: once the
   cache is full, every Back would build the page again.
+  **Going to the kept page from the other of Home and a library swaps the two** (round 20). The page left
+  took the kept page's place before the page arrived at could come back, so Back, Forward or the rail
+  between Home and a library made the page arrived at again every time (a real server at 4K and 150 %:
+  Back to Home 224 KB, Forward to the library 186 KB, against 30 to 52 for a page shown again). Now the
+  page arrived at, when it is the kept one, is taken out of its place before the page left is kept: still
+  one page, and everything above holds for the page swapped in (pictures the cache let go of asked for
+  again, the cursor's card handed the keyboard, the drops on a sign-out, a scale or theme change and a
+  refresh). Headless (JIT, 1,440×900, 300 films), the first frame's UI-thread KB and elements made: Back
+  to Home from the grid 183–186 → 17–33 KB and 176 → 0, Forward to the grid 295 → 41 KB and 287 → 0, the
+  rail to Home 214 → 48 KB and to the grid 315 → 62 KB; every frame byte-identical. Real window
+  (NativeAOT, Vulkan, the same library, 4K at 150 %): Back to Home 182–191 → 17–38 KB, Forward 293 →
+  40 KB, the rail 182 → 17 and 293 → 40 KB, 0 elements made. A film's page in between still costs Home:
+  library, film, Back, Back makes Home again (183 KB), as only the grid is kept by then.
 
 To find a holder: take a weak reference to an element of the view, switch views, collect
 (`GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();`), and if it is alive, walk the app's fields

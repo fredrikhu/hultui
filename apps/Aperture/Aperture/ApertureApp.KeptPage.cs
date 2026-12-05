@@ -21,10 +21,11 @@ namespace Aperture;
 ///
 /// <para>It goes against REACTIVITY.md's rule that a view another replaced is let go ("A ref into a view
 /// keeps the whole view"), within limits: one page, about 0.27 MB at 300 films; another page left takes its
-/// place. It is let go of (unmounted, its pictures' waits pruned after the next frame) on a
-/// sign-out or a sign-in, on a change of display scale or theme, and when what it shows is no longer the
-/// data's: a refresh or a played film moves <see cref="_dataGeneration"/>, and a grid whose list another
-/// library, sort or filter replaced (<see cref="_gridKey"/>).</para>
+/// place, and going to the kept page from the other of Home and a library swaps the two (plan 17 round 20),
+/// so each way back is a page shown again. It is let go of (unmounted, its pictures' waits pruned after the
+/// next frame) on a sign-out or a sign-in, on a change of display scale or theme, and when what it shows is
+/// no longer the data's: a refresh or a played film moves <see cref="_dataGeneration"/>, and a grid whose
+/// list another library, sort or filter replaced (<see cref="_gridKey"/>).</para>
 ///
 /// <para>Out of the window it is moved, not removed: <c>AddChild</c> under a holder no window ever shows,
 /// which fires no lifecycle event, so it stays mounted. Removed, it would be unmounted, and every shelf
@@ -103,7 +104,9 @@ public sealed partial class ApertureApp
 
     /// <summary>
     /// From <see cref="Leave"/>: takes the page being left out of the window as it is, Home or a library,
-    /// in place of whichever page was kept before. Its build next time hands back what did not change.
+    /// in place of whichever page was kept before. Its build next time hands back what did not change. The
+    /// page arrived at, when it was the one kept, has been taken out first (<see cref="TakeKeptPage"/>), so
+    /// going between Home and a library swaps the two.
     /// </summary>
     private void KeepPage(Visit visit)
     {
@@ -142,19 +145,34 @@ public sealed partial class ApertureApp
     }
 
     /// <summary>
-    /// From <see cref="Arrive"/>: the kept page back in the window, in place of the page being left, when
-    /// it is the page arrived at and still what its data says. The build that follows runs as a build of
-    /// that page on screen.
+    /// Before <see cref="Leave"/>: the kept page, taken out of its place when it is the page about to be
+    /// arrived at, for <see cref="ShowKeptPage"/> to put back in the window. Left as the kept page, the page
+    /// being left would take its place and it would be let go of: Back, Forward or the rail between Home and
+    /// a library made the page arrived at again every time (plan 17 round 20: about 220 KB a Back to Home on
+    /// a real server, against 30 to 50 for a page shown again). Taken out, the page left takes the empty
+    /// place: the two swap, and one page is still all that is kept.
     /// </summary>
-    private void ShowKeptPage(Visit visit)
+    private KeptPage? TakeKeptPage(Route arriving)
     {
-        if (_keptPage is not { } kept || kept.Route != visit.Route) return;
+        if (_keptPage is not { } kept || kept.Route != arriving) return null;
+        _keptPage = null;
+        return kept;
+    }
+
+    /// <summary>
+    /// After <see cref="Arrive"/>: the page <see cref="TakeKeptPage"/> took out, back in the window in place
+    /// of the page being left, when it is still what its data says; let go of otherwise. The build that
+    /// follows runs as a build of that page on screen.
+    /// </summary>
+    private void ShowKeptPage(KeptPage? kept)
+    {
+        if (kept is null) return;
         if (IsStale(kept) || LiveBody() is not { } body)
         {
-            DropKeptPage();
+            LetGo(kept);
             return;
         }
-        _keptPage = null;
+        // The page left is out of the window already when it was kept in this one's place.
         int at = body.Children.Count;
         for (int i = 0; i < body.Children.Count; i++)
         {
@@ -246,6 +264,11 @@ public sealed partial class ApertureApp
     {
         if (_keptPage is not { } kept) return;
         _keptPage = null;
+        LetGo(kept);
+    }
+
+    private void LetGo(KeptPage kept)
+    {
         kept.Holder.RemoveChild(kept.Root);
         AskToPruneArtWaits();
     }

@@ -17,7 +17,8 @@ namespace Aperture;
 /// keyboard.</para>
 ///
 /// <para>The last Home or library left is kept as it was, and comes back on Back, Forward or the rail
-/// rather than being made again (ApertureApp.KeptPage.cs): Home also keeps how far it was scrolled.</para>
+/// rather than being made again (ApertureApp.KeptPage.cs): Home also keeps how far it was scrolled. Between
+/// Home and a library, each is kept while the other shows.</para>
 /// </summary>
 public sealed partial class ApertureApp
 {
@@ -71,6 +72,7 @@ public sealed partial class ApertureApp
             if (_window.ArrowKeysMoveFocus) FocusPageContent();
             return;
         }
+        var kept = TakeKeptPage(route);
         Leave();
         if (_at < _history.Count - 1) _history.RemoveRange(_at + 1, _history.Count - _at - 1);
         var visit = new Visit(route);
@@ -93,7 +95,7 @@ public sealed partial class ApertureApp
             _at = _history.Count - 1;
         }
         Arrive(_history[_at]);
-        ShowKeptPage(_history[_at]);
+        ShowKeptPage(kept);
         Rerender();
     }
 
@@ -105,10 +107,11 @@ public sealed partial class ApertureApp
     internal bool GoBack()
     {
         if (!CanGoBack) return false;
+        var kept = TakeKeptPage(_history[_at - 1].Route);
         Leave();
         _at--;
         Arrive(_history[_at]);
-        ShowKeptPage(_history[_at]);
+        ShowKeptPage(kept);
         Rerender();
         return true;
     }
@@ -117,10 +120,11 @@ public sealed partial class ApertureApp
     internal bool GoForward()
     {
         if (!CanGoForward) return false;
+        var kept = TakeKeptPage(_history[_at + 1].Route);
         Leave();
         _at++;
         Arrive(_history[_at]);
-        ShowKeptPage(_history[_at]);
+        ShowKeptPage(kept);
         Rerender();
         return true;
     }

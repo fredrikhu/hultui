@@ -280,6 +280,312 @@ public class KeptPageTests
         });
     }
 
+    /// <summary>Between Home and a library by Back, Forward, Escape and the rail, the two swap: the page arrived at
+    /// is the one kept, shown again with its cursor's card ringed and with the keyboard, and the page left is kept in
+    /// its place, so one page is still all that is kept and no way back makes a shelf or a row. Before plan 17 round
+    /// 20 the page left took the kept page's place first, so each of these made the page arrived at again (headless:
+    /// Back to Home 186 KB and 176 elements, Forward to the grid 295 KB and 287). The frames are a full build's.</summary>
+    [Fact]
+    public void HomeAndALibrary_SwapTheKeptPage_SoEachWayShowsThePageLeft()
+    {
+        Host((session, app, _) =>
+        {
+            Keys(session, KeyCode.Right);
+            Rerender(app);
+            Rest(session);
+            var home = View(session, ApertureView.Home);
+            var homeCard = Focused(session);
+            OpenFilms(session);
+            Assert.Equal(ApertureView.Home, app.KeptRoute?.View);
+            Keys(session, KeyCode.Right);
+            Rerender(app);
+            Rest(session);
+            var films = View(session, ApertureView.Library);
+            var grid = Grid(session);
+            var gridCard = Focused(session);
+            Assert.StartsWith("card-m", gridCard.AutomationId);
+            int shelves = app.HomeShelvesMade, rows = app.GridRowsMade, shown = app.PagesShownAgain;
+
+            Keys(session, KeyCode.Left, KeyModifiers.Alt);
+            OnHome("Back", 1);
+            var homeFrame = Pixels(session);
+            Keys(session, KeyCode.Right, KeyModifiers.Alt);
+            OnFilms("Forward", 2);
+            var filmsFrame = Pixels(session);
+            Keys(session, KeyCode.Escape);
+            OnHome("Escape", 3);
+            Keys(session, KeyCode.Right, KeyModifiers.Alt);
+            OnFilms("Forward again", 4);
+            session.Window.FindByAutomationId("rail-home")!.Click();
+            Rest(session);
+            OnHome("the rail", 5);
+            session.Window.FindByAutomationId("rail-films")!.Click();
+            Rest(session);
+            OnFilms("the rail", 6);
+
+            // The same two pages made again, as before round 20.
+            DropKeptPage(app);
+            Keys(session, KeyCode.Left, KeyModifiers.Alt);
+            Assert.NotSame(home, View(session, ApertureView.Home));
+            Assert.Equal(homeCard.AutomationId, Focused(session).AutomationId);
+            AssertSameFrame(homeFrame, Pixels(session), "Home shown again by a swap");
+            DropKeptPage(app);
+            Keys(session, KeyCode.Right, KeyModifiers.Alt);
+            Assert.NotSame(grid, Grid(session));
+            Assert.Equal(gridCard.AutomationId, Focused(session).AutomationId);
+            AssertSameFrame(filmsFrame, Pixels(session), "the grid shown again by a swap");
+
+            void OnHome(string how, int times)
+            {
+                Assert.Equal(ApertureView.Home, app.Current.View);
+                Assert.Equal(shown + times, app.PagesShownAgain);
+                Assert.Same(home, View(session, ApertureView.Home));
+                Assert.Equal(shelves, app.HomeShelvesMade);
+                Assert.Same(films, app.KeptRoot);
+                Assert.Same(homeCard, Focused(session));
+                Assert.True(homeCard.Outline.Width > 0, $"after {how} Home's card has no ring");
+            }
+
+            void OnFilms(string how, int times)
+            {
+                Assert.Equal(ApertureView.Library, app.Current.View);
+                Assert.Equal(shown + times, app.PagesShownAgain);
+                Assert.Same(grid, Grid(session));
+                Assert.Equal(rows, app.GridRowsMade);
+                Assert.Same(home, app.KeptRoot);
+                Assert.Same(gridCard, Focused(session));
+                Assert.True(gridCard.Outline.Width > 0, $"after {how} the grid's card has no ring");
+            }
+        });
+    }
+
+    /// <summary>A page shown again by a swap has what a page shown again from a film's page has (plan 17 round 20,
+    /// step 3): the pictures the poster cache let go of while it was away (here, with room for 8, while the grid it
+    /// swapped with walked down) are asked for again, one request each, and every tile has its picture; the cursor's
+    /// card has the keyboard and its ring. The frame is a full build's.</summary>
+    [Fact]
+    public void HomeShownAgainByASwap_AsksAgainForItsLostPictures_AndRingsItsCursorsCard()
+    {
+        var art = new Artwork(open: true);
+        Host((session, app, _) =>
+        {
+            Keys(session, KeyCode.Right);
+            Rerender(app);
+            Rest(session);
+            var home = View(session, ApertureView.Home);
+            var card = Focused(session);
+            var pictures = Pictures(home);
+            Assert.True(pictures.Count > 10, $"Home shows {pictures.Count} pictures");
+            OpenFilms(session);
+            Assert.Equal(ApertureView.Home, app.KeptRoute?.View);
+
+            // The grid's new rows ask for pictures with room for 8: theirs push out Home's.
+            var cap = typeof(PosterCache).GetField("_cap", BindingFlags.NonPublic | BindingFlags.Instance)!;
+            object full = cap.GetValue(app.Posters)!;
+            cap.SetValue(app.Posters, 8);
+            for (int i = 0; i < 6; i++) Keys(session, KeyCode.Down);
+            session.PumpUntil(() => app.Posters.PendingCount == 0, TimeSpan.FromSeconds(10));
+            Rest(session);
+            cap.SetValue(app.Posters, full);
+            app.Posters.DisposeEvictedNow();
+            int lost = pictures.Count(p => p.Source is { IsLoaded: false });
+            Assert.True(lost > 10, $"{lost} of Home's {pictures.Count} pictures were disposed while away");
+
+            int requests = art.Requests, shown = app.PagesShownAgain;
+            Keys(session, KeyCode.Left, KeyModifiers.Alt);
+            session.PumpUntil(() => app.Posters.PendingCount == 0, TimeSpan.FromSeconds(10));
+            Rest(session);
+            Assert.Equal(shown + 1, app.PagesShownAgain);
+            Assert.Same(home, View(session, ApertureView.Home));
+            Assert.Equal(ApertureView.Library, app.KeptRoute?.View);
+            // A card whose picture was lost no longer shows what it was made with, so its shelf makes it again,
+            // as a full build would; the picture it waits for is the one asked for again, not a second request.
+            var images = Descendants(home).OfType<ImageElement>().Where(i => i.Fit == ImageFit.Cover).ToList();
+            Assert.All(images, i => Assert.True(i.Source is { IsLoaded: true },
+                $"{(i.Parent?.Parent as BoxElement)?.AutomationId} came back without its picture"));
+            Assert.Equal(pictures.Count, images.Count);
+            Assert.Equal(lost, art.Requests - requests);
+            Assert.Equal(card.AutomationId, Focused(session).AutomationId);
+            Assert.True(Focused(session).Outline.Width > 0, "the card the swap landed on has no ring");
+            var kept = Pixels(session);
+
+            // The same Back with Home made again, as before round 20.
+            Keys(session, KeyCode.Right, KeyModifiers.Alt);
+            DropKeptPage(app);
+            Keys(session, KeyCode.Left, KeyModifiers.Alt);
+            Assert.NotSame(home, View(session, ApertureView.Home));
+            AssertSameFrame(kept, Pixels(session), "Home shown again by a swap with its pictures asked for again");
+        }, art);
+    }
+
+    /// <summary>The same for a grid swapped out for Home, whose rows are not made again: the pictures the poster cache
+    /// let go of while Home showed (here, with room for 8, while a shelf of Home turned its page) are asked for
+    /// again as Forward shows the grid, one request each, and land in place with no row made; the cursor's card has
+    /// the keyboard and its ring, and the frame is a full build's.</summary>
+    [Fact]
+    public void TheGridShownAgainByASwap_AsksAgainForItsLostPictures_AndRingsItsCursorsCard()
+    {
+        var art = new Artwork(open: true);
+        Host((session, app, _) =>
+        {
+            OpenFilms(session);
+            Keys(session, KeyCode.Right);
+            Rerender(app);
+            Rest(session);
+            var grid = Grid(session);
+            var card = Focused(session);
+            var pictures = Pictures(View(session, ApertureView.Library));
+            Assert.True(pictures.Count > 20, $"the grid shows {pictures.Count} pictures");
+            Keys(session, KeyCode.Left, KeyModifiers.Alt);
+            Assert.Equal(ApertureView.Library, app.KeptRoute?.View);
+
+            // Home's shelf of the latest films turns its page with room for 8 pictures: its new cards' pictures push
+            // out the grid's.
+            var cap = typeof(PosterCache).GetField("_cap", BindingFlags.NonPublic | BindingFlags.Instance)!;
+            object full = cap.GetValue(app.Posters)!;
+            cap.SetValue(app.Posters, 8);
+            Keys(session, KeyCode.Down);
+            for (int i = 0; i < 8; i++) Keys(session, KeyCode.Right);
+            session.PumpUntil(() => app.Posters.PendingCount == 0, TimeSpan.FromSeconds(10));
+            Rest(session);
+            cap.SetValue(app.Posters, full);
+            app.Posters.DisposeEvictedNow();
+            int lost = pictures.Count(p => p.Source is { IsLoaded: false });
+            Assert.True(lost > 20, $"{lost} of the grid's {pictures.Count} pictures were disposed while away");
+
+            int requests = art.Requests, rows = app.GridRowsMade, shown = app.PagesShownAgain;
+            Keys(session, KeyCode.Right, KeyModifiers.Alt);
+            session.PumpUntil(() => app.Posters.PendingCount == 0, TimeSpan.FromSeconds(10));
+            Rest(session);
+            Assert.Equal(shown + 1, app.PagesShownAgain);
+            Assert.Same(grid, Grid(session));
+            Assert.Equal(ApertureView.Home, app.KeptRoute?.View);
+            Assert.Equal(rows, app.GridRowsMade);
+            Assert.All(pictures, p => Assert.True(p.IsHosted && p.Source is { IsLoaded: true },
+                $"{(p.Parent?.Parent as BoxElement)?.AutomationId} came back without its picture"));
+            Assert.Equal(lost, art.Requests - requests);
+            Assert.Same(card, Focused(session));
+            Assert.True(card.Outline.Width > 0, "the card the swap landed on has no ring");
+            var kept = Pixels(session);
+
+            // The same Forward with the grid made again, as before round 20.
+            Keys(session, KeyCode.Left, KeyModifiers.Alt);
+            DropKeptPage(app);
+            Keys(session, KeyCode.Right, KeyModifiers.Alt);
+            Assert.NotSame(grid, Grid(session));
+            AssertSameFrame(kept, Pixels(session), "the grid shown again by a swap with its pictures asked for again");
+        }, art);
+    }
+
+    /// <summary>A grid swapped out for Home while the window was resized to fewer columns comes back on Forward with
+    /// the keyboard on the cursor's card, ringed, as it does on Back from a film's page (plan 17 round 20, step 3).</summary>
+    [Theory]
+    [InlineData(6, 1300)]
+    [InlineData(5, 1100)]
+    public void AGridSwappedOutWhileTheWindowWasResized_GivesTheCursorsCardTheKeyboardOnForward(int rights, int width)
+    {
+        Host((session, app, _) =>
+        {
+            try
+            {
+                OpenFilms(session);
+                for (int i = 0; i < rights; i++) Keys(session, KeyCode.Right);
+                Rerender(app);
+                Rest(session);
+                var grid = Grid(session);
+                var opened = Focused(session).AutomationId;
+                Assert.Equal($"card-m{rights:000}", opened);
+                int shown = app.PagesShownAgain;
+
+                Keys(session, KeyCode.Left, KeyModifiers.Alt);
+                Assert.Equal(ApertureView.Library, app.KeptRoute?.View);
+                session.Window.SetClientSize(width, 900);
+                Rest(session);
+                Keys(session, KeyCode.Right, KeyModifiers.Alt);
+                Assert.Equal(shown + 2, app.PagesShownAgain);
+                Assert.Same(grid, Grid(session));
+                var focused = session.Window.Window.FocusedElement as BoxElement;
+                Assert.True(focused is { IsHosted: true }, $"Forward left the keyboard on {focused?.AutomationId ?? "nothing"}");
+                Assert.Equal(opened, focused!.AutomationId);
+                Assert.True(focused.Outline.Width > 0, "the card Forward landed on has no ring");
+            }
+            finally
+            {
+                session.Window.SetClientSize(1440, 900);
+                session.PumpFrames(2);
+            }
+        });
+    }
+
+    /// <summary>A page kept by a swap is let go of as any kept page is, on a sign-out, a move to a screen of another
+    /// scale, a change of theme and a refresh: nothing holds it after a full collection, and Forward makes it again.
+    /// (Another library, sort or filter cannot reach a grid kept behind Home: opening another library keeps Home in
+    /// its place.)</summary>
+    [Theory]
+    [InlineData("sign-out")]
+    [InlineData("scale")]
+    [InlineData("theme")]
+    [InlineData("refresh")]
+    public void APageKeptByASwap_IsLetGoOf(string what)
+    {
+        Host((session, app, _) =>
+        {
+            try
+            {
+                OpenFilms(session);
+                var grid = Grid(session);
+                Keys(session, KeyCode.Left, KeyModifiers.Alt);
+                Assert.Equal(ApertureView.Library, app.KeptRoute?.View);
+                var kept = Weak(app);
+                int shown = app.PagesShownAgain;
+
+                switch (what)
+                {
+                    case "sign-out":
+                        app.SignOut(keepAccount: true);
+                        Rest(session);
+                        Assert.Equal(ApertureStage.Connect, app.Stage);
+                        Assert.Null(app.KeptRoute);
+                        break;
+                    case "scale":
+                        session.Window.SetScale(1.5f);
+                        Rest(session);
+                        Assert.Null(app.KeptRoute);
+                        Forward();
+                        break;
+                    case "theme":
+                        session.Application.Theme = Halide.ToHultTheme();
+                        Forward();
+                        break;
+                    case "refresh":
+                        app.Refresh();
+                        Rest(session);
+                        Assert.Null(app.KeptRoute);
+                        Forward();
+                        break;
+                }
+                Assert.Equal(shown, app.PagesShownAgain);
+                grid = null;
+                Collect();
+                Assert.False(kept.IsAlive, $"the page kept by a swap outlived a {what}");
+
+                void Forward()
+                {
+                    Keys(session, KeyCode.Right, KeyModifiers.Alt);
+                    session.PumpUntil(() => Descendants(Root(session)).Any(e => e.AutomationId == "card-m001"), TimeSpan.FromSeconds(10));
+                    Rest(session);
+                    Assert.Equal(ApertureView.Library, app.Current.View);
+                    Assert.NotSame(grid, Grid(session));
+                }
+            }
+            finally
+            {
+                session.Window.SetScale(1f);
+                session.PumpFrames(2);
+            }
+        });
+    }
+
     /// <summary>A sign-out, a move to a screen of another scale and a change of theme let the kept page go:
     /// nothing holds it after a full collection, and Back (or the next session) makes the page again.</summary>
     [Theory]
