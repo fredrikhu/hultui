@@ -1,6 +1,14 @@
 # HultUI — Implementation TODO
 
 ## Just Completed
+- **Tabs: identity, icons, menus, middle click** — `TabItem.Key` keeps a tab itself across
+  rebuilds whatever its label says (a duplicate throws); `Icon`, `Tooltip`, `AccessibleName`,
+  `IsItalic`, `IsBold` and `ContextMenu` (a right-click on the header opens it); a middle click
+  closes a closable tab; `TabsElement.ShowCloseButtons(false)`, `HideStripWhenSingle()` and
+  `OnNewTab` (a "+" at the end of the strip, which then sits in a bar). A strip with none of these
+  keeps its tree; an automation id given to the element is the tab list's. Tests: `TabsTests`
+  (5 more), `TabsHeaderTests` (9); perf row
+  `controls/tabs rebuild, 12 tabs`. See `docs/ELEMENTS.md` §26.
 - **Focus: only a plain Tab traverses** — the window moved the focus on any Tab nothing stopped,
   so an app's unbound Ctrl+Tab, or a Super+Tab or Alt+Tab the desktop passed on, moved it. Now
   only Tab and Shift+Tab do, as in a browser; the others still reach the focused element first.

@@ -5,6 +5,7 @@ using HultUI.Core.Components;
 using HultUI.Core.Events;
 using HultUI.Core.Layout;
 using HultUI.Core.Primitives;
+using HultUI.Core.Rendering;
 using HultUI.Core.Styling;
 
 // The element's own Flex/Box properties shadow the builder classes inside this
@@ -40,6 +41,25 @@ public sealed class TabItem
     public Action? OnClose { get; init; }
     /// <summary>Keep the built panel alive across tab switches (preserves its state).</summary>
     public bool KeepAlive { get; init; }
+    /// <summary>Who this tab is across rebuilds, whatever its label says: its header, its kept
+    /// panel and the selection follow the key. Unique within a strip. Null: known by
+    /// its label, as before.</summary>
+    public string? Key { get; init; }
+    /// <summary>Artwork before the label, made for the colour the label is drawn in (the open tab's
+    /// and the others' differ); the same shape as <see cref="ContextMenuItem.Icon"/>.</summary>
+    public Func<Color, IImageSource?>? Icon { get; init; }
+    public string? Tooltip { get; init; }
+    /// <summary>What a screen reader calls the tab, instead of its label and badge: say here what
+    /// an icon means ("etc, locked").</summary>
+    public string? AccessibleName { get; init; }
+    /// <summary>Draws the label in italics, as for a name the user gave the tab.</summary>
+    public bool IsItalic { get; init; }
+    /// <summary>Draws the label in bold, as for the tab an app wants to stand out (the active
+    /// panel's current tab).</summary>
+    public bool IsBold { get; init; }
+    /// <summary>The tab's own menu, on a right-click on its header (and the context-menu keys
+    /// while it has the keyboard). Asked for when it opens.</summary>
+    public Func<IReadOnlyList<ContextMenuItem>>? ContextMenu { get; init; }
 }
 
 /// <summary>
@@ -51,7 +71,7 @@ public sealed class TabItem
 /// <para><b>Keyboard.</b> The ARIA tab pattern: Tab stops at the open tab only; the arrow keys
 /// along the strip (Left and Right, or Up and Down for a strip down the side) go to the next
 /// tab round the ends and open it; Home and End go to the first and last; Enter and Space open
-/// a tab that has focus without being open; Delete closes a closable one.</para>
+/// a tab that has focus without being open; Delete and a middle click close a closable one.</para>
 ///
 /// <para><b>Elements.</b> The element owns its children (<see cref="ManagesOwnChildren"/>) and
 /// keeps them: the strip, a header for each tab, and the panel's host. A switch restyles two
@@ -59,7 +79,8 @@ public sealed class TabItem
 /// replaced, and the keyboard stays where it is. A rebuild of the app patches the open panel
 /// from the tab's function, as it would any child, so what is in it keeps its state.</para>
 ///
-/// <para><b>Which tab is which.</b> Across a rebuild a tab is known by its label, or, when no
+/// <para><b>Which tab is which.</b> Across a rebuild a tab is known by its
+/// <see cref="TabItem.Key"/> when it has one; otherwise by its label, or, when no
 /// tab came or went, by its place, so a renamed tab is still itself. Its header, its kept panel
 /// and the selection go with it: the open tab stays open when tabs close around it, and when it
 /// closes, the tab in its place opens. A panel is only ever patched from its own tab's.</para>
@@ -83,6 +104,13 @@ public sealed class TabsElement : BoxElement
     private bool _built;
     /// <summary>A header that had the keyboard went with its tab; the open tab takes it.</summary>
     private bool _keyboardLeft;
+    private bool _closeButtons = true;
+    private bool _hideSingle;
+    private Action? _onNewTab;
+    /// <summary>The strip's wrapper, while something sits beside the tabs (the "+"): it carries
+    /// the strip's look, and the strip keeps only the tabs.</summary>
+    private BoxElement? _bar;
+    private BoxElement? _add;
 
     public TabsElement()
     {
@@ -103,8 +131,12 @@ public sealed class TabsElement : BoxElement
     public TabsElement Tab(string label, Func<Element> content, string? badge = null, bool keepAlive = false, Action? onClose = null) =>
         Tab(new TabItem { Label = label, Content = content, Badge = badge, KeepAlive = keepAlive, OnClose = onClose });
 
+    /// <exception cref="ArgumentException">Another tab of this strip has the same
+    /// <see cref="TabItem.Key"/>.</exception>
     public TabsElement Tab(TabItem tab)
     {
+        if (tab.Key is { } key && _tabs.Exists(t => t.Key == key))
+            throw new ArgumentException($"Two tabs have the key \"{key}\".", nameof(tab));
         _tabs.Add(tab);
         if (_built) Sync();
         return this;
@@ -114,6 +146,14 @@ public sealed class TabsElement : BoxElement
     public TabsElement Placement(TabPlacement placement) { _placement = placement; if (_built) Sync(); return this; }
     public TabsElement Selected(int index) { _selectedIndex = index; _indexExplicitlySet = true; if (_built) Sync(); return this; }
     public TabsElement OnTabChanged(Action<int> handler) { _onSelectionChanged = handler; return this; }
+    /// <summary>Whether a closable tab shows its "×" (default true). Off, Delete and a middle
+    /// click still close it.</summary>
+    public TabsElement ShowCloseButtons(bool show = true) { _closeButtons = show; if (_built) Sync(); return this; }
+    /// <summary>Hides the strip while there is one tab or none; the panel stays as it is.</summary>
+    public TabsElement HideStripWhenSingle(bool hide = true) { _hideSingle = hide; if (_built) Sync(); return this; }
+    /// <summary>Ends the strip with a "+" button, named "New tab", that runs
+    /// <paramref name="handler"/>.</summary>
+    public TabsElement OnNewTab(Action handler) { _onNewTab = handler; if (_built) Sync(); return this; }
 
     // ──── Theming + reconciliation ────
 
@@ -137,6 +177,9 @@ public sealed class TabsElement : BoxElement
         _style = tabs._style;
         _placement = tabs._placement;
         _onSelectionChanged = tabs._onSelectionChanged;
+        _closeButtons = tabs._closeButtons;
+        _hideSingle = tabs._hideSingle;
+        _onNewTab = tabs._onNewTab;
         var after = Keys();
         var moved = Follow(before, after);
 
@@ -155,7 +198,8 @@ public sealed class TabsElement : BoxElement
         Sync();
     }
 
-    /// <summary>Which tab each tab is: its label, and which of the tabs with that label.</summary>
+    /// <summary>Which tab each tab is: its key, or its label and which of the tabs with that
+    /// label.</summary>
     private List<PanelKey> Keys()
     {
         var keys = new List<PanelKey>(_tabs.Count);
@@ -166,8 +210,9 @@ public sealed class TabsElement : BoxElement
 
     /// <summary>
     /// Where each tab of the last build is in this one, or -1 for one that is gone. A tab is
-    /// the one with the same label; and when no tab came or went, a tab whose label is new is
-    /// the one that was in its place, renamed — a "•" for unsaved changes, say.
+    /// the one with the same key, or for an unkeyed tab the same label; and when no tab came or
+    /// went, an unkeyed tab whose label is new is the one that was in its place, renamed — a "•"
+    /// for unsaved changes, say. A key is never another key renamed.
     /// </summary>
     private static int[] Follow(List<PanelKey> before, List<PanelKey> after)
     {
@@ -176,7 +221,7 @@ public sealed class TabsElement : BoxElement
             moved[i] = after.IndexOf(before[i]);
         if (before.Count == after.Count)
             for (int i = 0; i < moved.Length; i++)
-                if (moved[i] < 0 && !before.Contains(after[i]))
+                if (moved[i] < 0 && !before[i].Keyed && !after[i].Keyed && !before.Contains(after[i]))
                     moved[i] = i;
         return moved;
     }
@@ -242,6 +287,8 @@ public sealed class TabsElement : BoxElement
             _tabs[index].OnClose?.Invoke();
     }
 
+    private bool Closable(int index) => index < _tabs.Count && _tabs[index].OnClose is not null;
+
     private bool Horizontal => _placement is TabPlacement.Top or TabPlacement.Bottom;
 
     // ──── The parts, kept and brought in line ────
@@ -255,6 +302,9 @@ public sealed class TabsElement : BoxElement
 
         bool horizontal = Horizontal;
         Flex.Direction = horizontal ? FlexDirection.Column : FlexDirection.Row;
+        EnsureBar();
+        // An automation id given to the element is the tab list's, which a test looks for.
+        _strip.AutomationId = AutomationId;
         StyleStrip(horizontal);
         StylePanelHost();
 
@@ -267,7 +317,6 @@ public sealed class TabsElement : BoxElement
             _strip.ReplaceChildren([.. _headers]);
         for (int i = 0; i < _headers.Count; i++)
             _headers[i].Show(i, _tabs[i], i == _selectedIndex);
-
         ShowPanel();
         _panelHost.AccessibleName = _tabs.Count == 0 ? null : _tabs[_selectedIndex].Label;
         Arrange();
@@ -277,17 +326,117 @@ public sealed class TabsElement : BoxElement
         if (_keyboardLeft)
         {
             _keyboardLeft = false;
-            if (_headers.Count > 0) _headers[_selectedIndex].Focus();
+            // With the strip hidden the open tab's header is out of the tree: the panel takes it.
+            if (StripShown && _headers.Count > 0) _headers[_selectedIndex].Focus();
+            else if (FirstFocusable(_panelHost) is { } inPanel) inPanel.Focus();
+            else FocusManager?.ClearFocus();
         }
     }
 
+    private bool StripShown => !(_hideSingle && _tabs.Count <= 1);
+
+    /// <summary>What sits beside the panel: the bar when there is one, else the strip.</summary>
+    private BoxElement StripPart => _bar ?? _strip;
+
     private void Arrange()
     {
+        if (!StripShown)
+        {
+            if (Children.Count != 1 || !ReferenceEquals(Children[0], _panelHost))
+            {
+                // A header leaving with the keyboard on it hands it on, as a closed tab's does.
+                foreach (var header in _headers) _keyboardLeft |= header.IsFocused;
+                _keyboardLeft |= _add is { IsFocused: true };
+                ReplaceChildren(_panelHost);
+            }
+            return;
+        }
         bool stripFirst = _placement is TabPlacement.Top or TabPlacement.Left;
-        Element first = stripFirst ? _strip : _panelHost;
-        Element second = stripFirst ? _panelHost : _strip;
+        Element strip = StripPart;
+        Element first = stripFirst ? strip : _panelHost;
+        Element second = stripFirst ? _panelHost : strip;
         if (Children.Count != 2 || !ReferenceEquals(Children[0], first) || !ReferenceEquals(Children[1], second))
             ReplaceChildren(first, second);
+    }
+
+    private static Element? FirstFocusable(Element root)
+    {
+        if (root.IsFocusable && root.TabIndex >= 0) return root;
+        var children = root.Children;
+        for (int i = 0; i < children.Count; i++)
+            if (FirstFocusable(children[i]) is { } found) return found;
+        return null;
+    }
+
+    // ──── The bar: the strip and what sits beside it ────
+
+    private bool NeedsBar => _onNewTab is not null;
+
+    /// <summary>Makes the bar when something needs a place beside the tabs, and takes it away
+    /// when nothing does, so a strip with no such option keeps today's tree.</summary>
+    private void EnsureBar()
+    {
+        if (NeedsBar && _bar is null)
+        {
+            _bar = new BoxElement();
+            _bar.Flex.FlexShrink = 0;
+            _bar.Flex.AlignItems = AlignItems.Center;
+            // The strip takes the room, so the "+" sits at the far end.
+            _strip.Flex.FlexGrow = 1;
+        }
+        else if (!NeedsBar && _bar is not null)
+        {
+            // Arrange takes the strip out of the bar as it puts it back beside the panel: a
+            // move, so nothing in it is unmounted.
+            _bar = null;
+            _strip.Flex.FlexGrow = 0;
+        }
+
+        if (_bar is not null) ArrangeBar();
+    }
+
+    /// <summary>The bar's parts: the strip and the "+".</summary>
+    private void ArrangeBar()
+    {
+        if (_bar is null) return;
+        Tint(_add ??= StripButton("+", "New tab", () => _onNewTab?.Invoke()));
+        var children = _bar.Children;
+        if (children.Count == 2 && ReferenceEquals(children[0], _strip) && ReferenceEquals(children[1], _add)) return;
+        _bar.ReplaceChildren(_strip, _add);
+    }
+
+    private void Tint(BoxElement button)
+    {
+        var glyph = (TextElement)button.Children[0];
+        glyph.Inherited.TextColor = _theme.Secondary;
+        glyph.MarkStyleDirty();
+    }
+
+    /// <summary>A small button of the bar: a glyph, a name for readers, and an action on a click
+    /// or on Enter or Space.</summary>
+    private BoxElement StripButton(string glyph, string name, Action act)
+    {
+        var text = TextBuild.New(glyph).FontSize(13f);
+        var button = BoxBuild.New()
+            .Width(24).Height(24).CornerRadius(4f)
+            .AlignItems(AlignItems.Center).JustifyContent(JustifyContent.Center)
+            .Cursor(CursorType.Pointer)
+            .OnHover(c => c.Background(_theme.SurfaceVariant))
+            .Children(text);
+        button.Flex.FlexShrink = 0;
+        button.Role = AccessibilityRole.Button;
+        button.AccessibleName = name;
+        button.IsFocusable = true;
+        button.ShowsFocusVisual = true;
+        button.OnOwn<ClickEvent>(e => { e.StopPropagation = true; act(); });
+        button.OnOwn<KeyDownEvent>(e =>
+        {
+            if (!ReferenceEquals(e.Target, button) || (e.Modifiers & (KeyModifiers.Ctrl | KeyModifiers.Alt | KeyModifiers.Super)) != 0) return;
+            if (e.Key is not (KeyCode.Enter or KeyCode.NumpadEnter or KeyCode.Space)) return;
+            e.StopPropagation = true;
+            act();
+        });
+        return button;
     }
 
     private static bool SameChildren(Element parent, List<TabHeaderElement> children)
@@ -300,30 +449,47 @@ public sealed class TabsElement : BoxElement
 
     private void StyleStrip(bool horizontal)
     {
-        _strip.Flex.Direction = horizontal ? FlexDirection.Row : FlexDirection.Column;
-        _strip.Flex.Gap = horizontal && _style == TabStyle.Enclosed ? 4f : 2f;
-        _strip.BackgroundColor = Color.Transparent;
-        _strip.CornerRadius = default;
-        _strip.Box.Padding = default;
-        _strip.Flex.AlignSelf = AlignSelf.Auto;
-        _strip.BorderColor = Color.Transparent;
-        _strip.Box.BorderWidth = default;
+        // The look goes on what sits beside the panel: the bar when there is one, which then
+        // never hugs its tabs, since the bar's buttons sit at its far end.
+        var part = StripPart;
+        var direction = horizontal ? FlexDirection.Row : FlexDirection.Column;
+        float gap = horizontal && _style == TabStyle.Enclosed ? 4f : 2f;
+        if (_bar is not null)
+        {
+            ClearLook(_strip);
+            _strip.Flex.Direction = direction;
+            _strip.Flex.Gap = gap;
+            _strip.MarkLayoutDirty();
+        }
+        part.Flex.Direction = direction;
+        part.Flex.Gap = gap;
+        ClearLook(part);
 
         if (_style == TabStyle.Pill)
         {
-            _strip.BackgroundColor = _theme.SurfaceVariant;
-            _strip.CornerRadius = new CornerRadius(8f);
-            _strip.Box.Padding = new Thickness(4f);
+            part.BackgroundColor = _theme.SurfaceVariant;
+            part.CornerRadius = new CornerRadius(8f);
+            part.Box.Padding = new Thickness(4f);
             // Pill strips hug their tabs rather than stretching the whole edge.
-            _strip.Flex.AlignSelf = AlignSelf.FlexStart;
+            if (_bar is null) part.Flex.AlignSelf = AlignSelf.FlexStart;
         }
         else if (_style == TabStyle.Underline)
         {
             // A divider along the content edge of the strip.
-            _strip.BorderColor = _theme.Border;
-            _strip.Box.BorderWidth = DividerBorder();
+            part.BorderColor = _theme.Border;
+            part.Box.BorderWidth = DividerBorder();
         }
-        _strip.MarkLayoutDirty();
+        part.MarkLayoutDirty();
+    }
+
+    private static void ClearLook(BoxElement box)
+    {
+        box.BackgroundColor = Color.Transparent;
+        box.CornerRadius = default;
+        box.Box.Padding = default;
+        box.Flex.AlignSelf = AlignSelf.Auto;
+        box.BorderColor = Color.Transparent;
+        box.Box.BorderWidth = default;
     }
 
     private void StylePanelHost()
@@ -376,16 +542,19 @@ public sealed class TabsElement : BoxElement
 
     // ──── The panel ────
 
-    /// <summary>Which tab a panel is: its label, and which of the tabs with that label.</summary>
-    private readonly record struct PanelKey(string Label, int Nth);
+    /// <summary>Which tab a panel is: its key, or its label and which of the tabs with that
+    /// label. <paramref name="Keyed"/> keeps a key and a label that happen to be equal apart.</summary>
+    private readonly record struct PanelKey(string Id, bool Keyed, int Nth);
 
     private PanelKey KeyOf(int index)
     {
-        string label = _tabs[index].Label;
+        var tab = _tabs[index];
+        if (tab.Key is { } key) return new PanelKey(key, true, 0);
+        string label = tab.Label;
         int nth = 0;
         for (int i = 0; i < index; i++)
-            if (_tabs[i].Label == label) nth++;
-        return new PanelKey(label, nth);
+            if (_tabs[i].Key is null && _tabs[i].Label == label) nth++;
+        return new PanelKey(label, false, nth);
     }
 
     /// <summary>Shows the open tab's panel: the one showing if it is that tab's, a kept one,
@@ -492,7 +661,12 @@ public sealed class TabsElement : BoxElement
         private TextElement? _badgeText;
         private BoxElement? _close;
         private TextElement? _closeText;
+        private ImageElement? _icon;
         private bool _active;
+        /// <summary>A middle press on a closable tab, and where: its release over the header, not
+        /// dragged, closes the tab.</summary>
+        private bool _middleDown;
+        private Point _middleAt;
 
         /// <summary>Which tab this header is, by position.</summary>
         public int Index { get; private set; }
@@ -522,6 +696,27 @@ public sealed class TabsElement : BoxElement
 
             OnOwn<ClickEvent>(_ => _owner.Open(Index, focus: false));
             OnOwn<KeyDownEvent>(OnKey);
+
+            // Only the left button makes clicks, so a middle click is a press and a release.
+            OnOwn<PointerDownEvent>(e =>
+            {
+                if (e.Button != PointerEvent.MiddleButton) return;
+                _middleDown = _owner.Closable(Index);
+                _middleAt = e.Position;
+            });
+            OnOwn<PointerUpEvent>(e =>
+            {
+                if (e.Button != PointerEvent.MiddleButton || !_middleDown) return;
+                _middleDown = false;
+                float dx = e.Position.X - _middleAt.X, dy = e.Position.Y - _middleAt.Y;
+                // Within the drag threshold: a middle drag that scrolls a page closes nothing.
+                if (dx * dx + dy * dy < 25f)
+                {
+                    e.StopPropagation = true;
+                    _owner.Close(Index);
+                }
+            });
+            OnOwn<PointerLeaveEvent>(_ => _middleDown = false);
         }
 
         public void Show(int index, TabItem tab, bool active)
@@ -533,13 +728,32 @@ public sealed class TabsElement : BoxElement
             // Only the open tab is in the Tab order; the arrows reach the rest.
             TabIndex = active ? 0 : -1;
             AccessibleSelected = active;
-            // Named from its text, label and badge; a closable tab outright, or the close
-            // button's "×" would join the name.
-            AccessibleName = tab.OnClose is null ? null : tab.Badge is { } count ? $"{tab.Label} {count}" : tab.Label;
+            bool closeShown = tab.OnClose is not null && _owner._closeButtons;
+            // Named from its text, label and badge; outright when it shows a close button or an
+            // icon, or the "×" or the artwork would join the name.
+            AccessibleName = tab.AccessibleName
+                ?? (closeShown || tab.Icon is not null ? (tab.Badge is { } count ? $"{tab.Label} {count}" : tab.Label) : null);
+            TooltipText = tab.Tooltip;
+            ContextMenuItems = tab.ContextMenu;
 
             _label.Content = tab.Label;
             _label.Inherited.TextColor = active ? _owner.ActiveTextColor() : theme.Secondary;
+            // Null keeps a slant the label inherits; the weight is the header's own semibold.
+            _label.Inherited.FontSlant = tab.IsItalic ? FontSlant.Italic : null;
+            _label.Inherited.FontWeight = tab.IsBold ? FontWeight.Bold : FontWeight.SemiBold;
             _label.MarkStyleDirty();
+
+            if (tab.Icon is { } icon)
+            {
+                if (_icon is null)
+                {
+                    _icon = new ImageElement();
+                    _icon.Box.Width = Dimension.Px(14);
+                    _icon.Box.Height = Dimension.Px(14);
+                    _icon.Flex.FlexShrink = 0;
+                }
+                _icon.Source = icon(active ? _owner.ActiveTextColor() : theme.Secondary);
+            }
 
             if (tab.Badge is { } badge)
             {
@@ -550,7 +764,7 @@ public sealed class TabsElement : BoxElement
                 _badgeText.MarkStyleDirty();
             }
 
-            if (tab.OnClose is not null)
+            if (closeShown)
             {
                 EnsureClose();
                 _close!.AccessibleName = $"Close {tab.Label}";
@@ -558,7 +772,7 @@ public sealed class TabsElement : BoxElement
                 _closeText.MarkStyleDirty();
             }
 
-            ArrangeParts(tab.Badge is not null, tab.OnClose is not null);
+            ArrangeParts(tab.Icon is not null, tab.Badge is not null, closeShown);
             _owner.StyleHeader(this, active);
             // That is the rest look now; a header under the pointer keeps its hover on it.
             RefreshInteractionAfterPatch();
@@ -571,7 +785,8 @@ public sealed class TabsElement : BoxElement
 
         private void OnKey(KeyDownEvent e)
         {
-            if (!ReferenceEquals(e.Target, this) || (e.Modifiers & Chord) != 0) return;
+            if (!ReferenceEquals(e.Target, this)) return;
+            if ((e.Modifiers & Chord) != 0) return;
 
             int last = _owner._tabs.Count - 1;
             bool along = _owner.Horizontal;
@@ -592,22 +807,28 @@ public sealed class TabsElement : BoxElement
                 _owner.Open(index, focus: true);
                 e.StopPropagation = true;
             }
-            else if (e.Key == KeyCode.Delete && _owner._tabs[Index].OnClose is not null)
+            else if (e.Key == KeyCode.Delete && _owner.Closable(Index))
             {
                 _owner.Close(Index);
                 e.StopPropagation = true;
             }
         }
 
-        private void ArrangeParts(bool badge, bool close)
+        private void ArrangeParts(bool icon, bool badge, bool close)
         {
-            int count = 1 + (badge ? 1 : 0) + (close ? 1 : 0);
+            int count = (icon ? 1 : 0) + 1 + (badge ? 1 : 0) + (close ? 1 : 0);
+            int at = 0;
+            // By position and allocation-free: this runs for every header on every rebuild.
             bool same = Children.Count == count
-                && (!badge || ReferenceEquals(Children[1], _badge))
-                && (!close || ReferenceEquals(Children[^1], _close));
+                && (!icon || ReferenceEquals(Children[at++], _icon))
+                && ReferenceEquals(Children[at++], _label)
+                && (!badge || ReferenceEquals(Children[at++], _badge))
+                && (!close || ReferenceEquals(Children[at], _close));
             if (same) return;
 
-            var parts = new List<Element>(count) { _label };
+            var parts = new List<Element>(count);
+            if (icon) parts.Add(_icon!);
+            parts.Add(_label);
             if (badge) parts.Add(_badge!);
             if (close) parts.Add(_close!);
             ReplaceChildren([.. parts]);

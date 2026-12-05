@@ -2971,11 +2971,29 @@ Tabs.New().Selected(_tab).OnTabChanged(i => _tab = i)
   is open; what it returns patches the panel showing, as a child in any build is patched, so a
   text box in it keeps its focus and undo history. A panel that is not showing is dropped, unless
   the tab is `keepAlive`: that panel is kept while hidden and shown again as it was.
-- **Which tab is which:** across a rebuild a tab is known by its label, or, when no tab came or
-  went, by its place, so a tab renamed with a "•" for unsaved changes is still itself. Its
-  header, its kept panel and the selection go with it: the open tab stays open when tabs close
+- **Which tab is which:** across a rebuild a tab is known by its `TabItem.Key` when it has one
+  (unique in the strip; a second tab with the same key throws); otherwise by its label, or, when
+  no tab came or went, by its place, so a tab renamed with a "•" for unsaved changes is still
+  itself. Its header, its kept panel and the selection go with it: the open tab stays open when tabs close
   around it, and when it closes, the tab now in its place opens. A panel is only ever patched
-  from its own tab's function.
+  from its own tab's function. Give tabs whose label changes with what they show (a folder's
+  name) a key: a keyed tab keeps its header and kept panel through a rename in the same build in
+  which another tab closes, and two tabs with one label never swap panels.
+- **What a tab shows:** `TabItem.Icon` draws artwork before the label, asked for in the colour
+  the label is drawn in (the open tab's and the others' differ), the same shape as
+  `ContextMenuItem.Icon`; `Tooltip` is the header's tooltip; `IsItalic` and `IsBold` slant or
+  embolden the label (a name the user gave the tab; the tab to stand out); `AccessibleName` is
+  what a reader says instead of the label and badge (say there what an icon means);
+  `ContextMenu` is the tab's own menu, opened by a right-click on its header, or by the
+  context-menu keys while it has the keyboard, and asked for when it opens.
+- **Closing:** a closable tab (`OnClose`) closes on its "×", on Delete and on a middle click (a
+  middle press and release over its header, not dragged). `ShowCloseButtons(false)` leaves the
+  "×" off; Delete and the middle click still close.
+- **The strip:** `HideStripWhenSingle()` hides it while there is one tab or none (the panel
+  stays as it is; the keyboard on a header that goes goes to the panel). `OnNewTab(handler)` ends
+  the strip with a "+" button named "New tab". The strip's look then moves to a bar around the
+  strip and the button; the `TabList` still holds the headers only, so find it by role, not as
+  the element's first child.
 - **Keyboard** (the ARIA tab pattern): Tab stops at the open tab only. The arrow keys along the
   strip (Left/Right, or Up/Down for a strip at the side) move to the next tab, round the ends,
   and open it; Home and End go to the first and last. Enter or Space opens a tab that has focus
@@ -2984,10 +3002,10 @@ Tabs.New().Selected(_tab).OnTabChanged(i => _tab = i)
   or in its panel, the open tab's header takes it.
 - **Elements:** the strip, the headers and the panel's host are kept, not rebuilt: a switch
   restyles two headers and swaps the panel.
-- **Accessibility:** the strip is a `TabList`, each header a `Tab` with `AccessibleSelected`,
-  named from its label and badge (a closable tab by those outright, so its "×" is not read; the
-  close button is "Close <label>"), and the panel a `TabPanel` named after the open tab. UIA's
-  SelectionItem `Select` opens a tab.
+- **Accessibility:** an automation id given to the element is the strip's. The strip is a
+  `TabList`, each header a `Tab` with `AccessibleSelected`, named from its label and badge (a tab with a "×" or an icon by those outright, so neither is
+  read; the close button is "Close <label>") or from `TabItem.AccessibleName`, and the panel a
+  `TabPanel` named after the open tab. UIA's SelectionItem `Select` opens a tab.
 
 ---
 

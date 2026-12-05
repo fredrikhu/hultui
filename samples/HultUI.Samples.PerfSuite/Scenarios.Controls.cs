@@ -44,6 +44,25 @@ static partial class Scenarios
                 };
             });
 
+        yield return new Scenario("controls/tabs rebuild, 12 tabs",
+            "Rebuild the owner of 12 unkeyed tabs with nothing changed: every step patches the tabs (who is who, the parts) and keeps every header",
+            ctx =>
+            {
+                var screen = new TwelveTabs();
+                ctx.Mount(screen.Mount().FlexGrow(1));
+                Element[]? headers = null;
+                return new Op
+                {
+                    Run = _ => screen.Rebuild(),
+                    Check = _ =>
+                    {
+                        var strip = screen.Tabs.Current!.Children[0].Children;
+                        headers ??= [.. strip];
+                        return strip.SequenceEqual(headers) ? null : "the rebuild replaced the headers";
+                    },
+                };
+            });
+
         yield return new Scenario("controls/expander toggle (animated)",
             "Open or close one of 30 expanders (each 20 rows) and run its 0.18 s animation to the end: 12 frames",
             ctx =>
@@ -291,5 +310,21 @@ static partial class Scenarios
                     NumericUpDown.New(g, 0, 100, 1),
                     ProgressBar.New(g % 10 / 10.0));
         return [Flex.Row(gap: 12).FlexWrap(FlexWrap.Wrap).FlexShrink(0).Padding(12).Children(cards)];
+    }
+
+    /// <summary>Twelve unkeyed tabs, the shape of every strip an app has today, rebuilt on demand.</summary>
+    private sealed class TwelveTabs : HultUI.Core.Components.Component
+    {
+        public readonly HultUI.Core.Reactivity.Ref<TabsElement> Tabs = new();
+
+        public void Rebuild() => MarkDirty();
+
+        public override Element Build()
+        {
+            var tabs = HultUI.Core.Elements.Tabs.New().FlexGrow(1);
+            for (int t = 0; t < 12; t++)
+                tabs.Tab($"Page {t + 1}", () => Text.New("page"));
+            return tabs.WithRef(Tabs);
+        }
     }
 }

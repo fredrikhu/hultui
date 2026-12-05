@@ -1,3 +1,4 @@
+using HultUI.Core.Accessibility;
 using HultUI.Core.Builders;
 using HultUI.Core.Components;
 using HultUI.Core.Elements;
@@ -125,5 +126,89 @@ public class TabsTests
         Assert.Same(label, open.Children[0]);
         Assert.Equal(Theme.Dark.Primary, label.Inherited.TextColor);
         Assert.Equal(Theme.Dark.Primary, open.BorderColor);
+    }
+
+    /// <summary>A strip that asks for none of the new options has the tree it always had.</summary>
+    [Fact]
+    public void WithNoNewOption_TheTreeIsAsBefore()
+    {
+        var tabs = Tabs.New()
+            .Tab("A", () => Text.New("a"))
+            .Tab("B", () => Text.New("b"))
+            .Tab("C", () => Text.New("c"));
+        tabs.ApplyTheme(Theme.Light);
+
+        Assert.Equal(2, tabs.Children.Count);
+        Assert.Equal(AccessibilityRole.TabList, tabs.Children[0].Role);
+        Assert.Equal(AccessibilityRole.TabPanel, tabs.Children[1].Role);
+        Assert.Equal(3, tabs.Children[0].Children.Count);
+        Assert.All(tabs.Children[0].Children, h => Assert.Equal(AccessibilityRole.Tab, h.Role));
+    }
+
+    /// <summary>A keyed tab is itself through a rename in the same build in which another tab
+    /// closes. Known by label, the new label is not taken for a rename when the count changed,
+    /// and the kept panel would be lost.</summary>
+    [Fact]
+    public void AKeyedTab_KeepsItsPanelThroughARenameWhileAnotherCloses()
+    {
+        TabItem Keyed(string key, string label) =>
+            new() { Key = key, Label = label, Content = () => Text.New(key), KeepAlive = true };
+
+        var live = Tabs.New().Tab(Keyed("a", "a")).Tab(Keyed("b", "b")).Tab(Keyed("c", "c"));
+        live.ApplyTheme(Theme.Light);
+        var panel = live.Children[^1].Children[0];
+
+        Assert.True(TreeDiffer.TryPatch(live, Tabs.New().Tab(Keyed("a", "a2")).Tab(Keyed("c", "c"))));
+
+        Assert.Equal(0, live.SelectedIndex);
+        Assert.Same(panel, live.Children[^1].Children[0]);
+    }
+
+    /// <summary>When a keyed tab closes and another opens in its place in one build, the new
+    /// one is not the old one renamed: it gets no panel of the old one's.</summary>
+    [Fact]
+    public void AKey_IsNeverAnotherKeyRenamed()
+    {
+        TabItem Keyed(string key) =>
+            new() { Key = key, Label = key, Content = () => Text.New(key), KeepAlive = true };
+
+        var live = Tabs.New().Tab(Keyed("k1")).Tab(Keyed("k2"));
+        live.ApplyTheme(Theme.Light);
+        var k1Panel = live.Children[^1].Children[0];
+
+        Assert.True(TreeDiffer.TryPatch(live, Tabs.New().Tab(Keyed("k3")).Tab(Keyed("k2"))));
+
+        var shown = live.Children[^1].Children[0];
+        Assert.NotSame(k1Panel, shown);
+        Assert.Equal("k3", ((TextElement)shown).Content);
+    }
+
+    [Fact]
+    public void TwoTabsWithOneKey_AreRefused()
+    {
+        var tabs = Tabs.New().Tab(new TabItem { Key = "x", Label = "one", Content = () => Text.New("1") });
+
+        Assert.Throws<ArgumentException>(() =>
+            tabs.Tab(new TabItem { Key = "x", Label = "two", Content = () => Text.New("2") }));
+    }
+
+    /// <summary>One tab: no strip, only the panel. A second tab brings the strip back, and the
+    /// panel host and the open panel are the ones that were there.</summary>
+    [Fact]
+    public void HideStripWhenSingle_LeavesThePanel_AndBringsTheStripBack()
+    {
+        var live = Tabs.New().HideStripWhenSingle().Tab("A", () => Text.New("a"));
+        live.ApplyTheme(Theme.Light);
+        var host = Assert.Single(live.Children);
+        Assert.Equal(AccessibilityRole.TabPanel, host.Role);
+        var panel = host.Children[0];
+
+        Assert.True(TreeDiffer.TryPatch(live,
+            Tabs.New().HideStripWhenSingle().Tab("A", () => Text.New("a")).Tab("B", () => Text.New("b"))));
+
+        Assert.Equal(2, live.Children.Count);
+        Assert.Equal(AccessibilityRole.TabList, live.Children[0].Role);
+        Assert.Same(host, live.Children[1]);
+        Assert.Same(panel, host.Children[0]);
     }
 }
