@@ -230,6 +230,56 @@ public class KeptPageTests
         }, art);
     }
 
+    /// <summary>A grid kept while the window was resized to fewer columns comes back with the keyboard on the
+    /// cursor's card, ringed, as a grid made again does. The build of the grid on screen makes its rows again
+    /// for the new columns in the frame, and let go of the card it had handed the keyboard to when that card
+    /// moved to another row (the last of the first row: 7 columns to 6, or the sixth to 5), so the keyboard
+    /// went nowhere.</summary>
+    [Theory]
+    [InlineData(6, 1300)]
+    [InlineData(5, 1100)]
+    public void AGridKeptWhileTheWindowWasResized_GivesTheCursorsCardTheKeyboardOnBack(int rights, int width)
+    {
+        Host((session, app, _) =>
+        {
+            try
+            {
+                OpenFilms(session);
+                for (int i = 0; i < rights; i++) Keys(session, KeyCode.Right);
+                Rerender(app);
+                Rest(session);
+                var grid = Grid(session);
+                var opened = Focused(session).AutomationId;
+                Assert.Equal($"card-m{rights:000}", opened);
+                int shown = app.PagesShownAgain;
+
+                Keys(session, KeyCode.Enter);
+                Assert.Equal(ApertureView.Library, app.KeptRoute?.View);
+                session.Window.SetClientSize(width, 900);
+                Rest(session);
+                Keys(session, KeyCode.Left, KeyModifiers.Alt);
+                Assert.Equal(shown + 1, app.PagesShownAgain);
+                Assert.Same(grid, Grid(session));
+                var focused = session.Window.Window.FocusedElement as BoxElement;
+                Assert.True(focused is { IsHosted: true }, $"Back left the keyboard on {focused?.AutomationId ?? "nothing"}");
+                Assert.Equal(opened, focused!.AutomationId);
+                Assert.True(focused.Outline.Width > 0, "the card Back landed on has no ring");
+
+                // The same Back with the grid made again, as before round 19.
+                Keys(session, KeyCode.Enter);
+                DropKeptPage(app);
+                Keys(session, KeyCode.Left, KeyModifiers.Alt);
+                Assert.NotSame(grid, Grid(session));
+                Assert.Equal(opened, Focused(session).AutomationId);
+            }
+            finally
+            {
+                session.Window.SetClientSize(1440, 900);
+                session.PumpFrames(2);
+            }
+        });
+    }
+
     /// <summary>A sign-out, a move to a screen of another scale and a change of theme let the kept page go:
     /// nothing holds it after a full collection, and Back (or the next session) makes the page again.</summary>
     [Theory]

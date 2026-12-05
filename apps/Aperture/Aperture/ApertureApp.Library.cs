@@ -133,8 +133,11 @@ public sealed partial class ApertureApp
         // back keeps the keyboard. One made again does not: its ring moved with no build since it
         // was made (its state is the old cursor's), or it was the last card of the first row, the
         // one row both widths key alike, which the list patches and so lets go of it first. That one
-        // takes the keyboard once the frame that makes it is drawn, as after a key that builds.
-        if (columnsChanged && _cursorCard.Current is { IsFocused: true })
+        // takes the keyboard once the frame that makes it is drawn, as after a key that builds. So does
+        // the card a grid kept for Back hands the keyboard to after this build (ApertureApp.KeptPage.cs)
+        // when the window was resized while it was away: the list lets go of it in the frame, and the
+        // keyboard went nowhere (plan 17 round 20: the last card of the first row, 7 columns to 6).
+        if (columnsChanged && (_pendingCursorFocus || _cursorCard.Current is { IsFocused: true }))
             _window.RequestPostFrameCallback(FocusCursorCardMadeInTheFrame);
         // A row made again keeps the cards whose item, cursor and picture did not change (GridRow),
         // as long as what every card shows besides those is what they were made with.
