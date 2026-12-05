@@ -797,10 +797,13 @@ public sealed class LinuxAccessibilityBridge : IAccessibilityBridge, ITreeDiffBo
                 {
                     AccessibilityProperties.IsSelected => true,
                     AccessibilityProperties.Text or AccessibilityProperties.TextSelection => change.Node.TextSource is not null,
-                    // Not the application's own object, which is named as the application.
-                    AccessibilityProperties.Name or AccessibilityProperties.Description or AccessibilityProperties.Value
+                    // Not the application's own object, which is named as the application. A node that offers
+                    // text too (a text input named by its placeholder): its name is its own, as any leaf's.
+                    AccessibilityProperties.Name or AccessibilityProperties.Description
                         or AccessibilityProperties.RangeValue or AccessibilityProperties.IsToggled
-                        or AccessibilityProperties.IsExpanded => change.Node.Parent is not null && change.Node.TextSource is null,
+                        or AccessibilityProperties.IsExpanded => change.Node.Parent is not null,
+                    // Not the value of a node that offers text, which is its text (a document's, made when asked).
+                    AccessibilityProperties.Value => change.Node.Parent is not null && change.Node.TextSource is null,
                     // Read from the node: nothing to set, and nothing a diff sends.
                     AccessibilityProperties.BoundingRect or AccessibilityProperties.ScrollPosition => true,
                     // A list served on demand: its items read their number and selection from its node.

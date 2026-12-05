@@ -21,17 +21,19 @@ namespace Aperture;
 ///
 /// <para>It goes against REACTIVITY.md's rule that a view another replaced is let go ("A ref into a view
 /// keeps the whole view"), within limits: one page, about 0.27 MB at 300 films; another page left takes its
-/// place. It is let go of (unmounted, its pictures' waits pruned after the next frame) on a
-/// sign-out or a sign-in, on a change of display scale or theme, and when what it shows is no longer the
-/// data's: a refresh or a played film moves <see cref="_dataGeneration"/>, and a grid whose list another
-/// library, sort or filter replaced (<see cref="_gridKey"/>).</para>
+/// place, and going to the kept page from the other of Home and a library swaps the two (plan 17 round 20),
+/// so each way back is a page shown again. It is let go of (unmounted, its pictures' waits pruned after the
+/// next frame) on a sign-out or a sign-in, on a change of display scale or theme, and when what it shows is
+/// no longer the data's: a refresh or a played film moves <see cref="_dataGeneration"/>, and a grid whose
+/// list another library, sort or filter replaced (<see cref="_gridKey"/>).</para>
 ///
 /// <para>Out of the window it is moved, not removed: <c>AddChild</c> under a holder no window ever shows,
 /// which fires no lifecycle event, so it stays mounted. Removed, it would be unmounted, and every shelf
 /// part in it would let go of its host and build again on the way back. Nothing in it is hosted
 /// (<c>IsHosted</c> walks to the holder), so nothing hands its elements back, takes the pointer or the
 /// keyboard, or is drawn or read out while it is away; the picture waits are the one exception
-/// (<see cref="CanTakePicture"/>).</para>
+/// (<see cref="CanTakePicture"/>). A picture of it that the poster cache let go of while it was away is
+/// asked for again as it comes back, and lands in place (<see cref="AskAgainForLostPictures"/>).</para>
 /// </summary>
 public sealed partial class ApertureApp
 {
@@ -102,7 +104,9 @@ public sealed partial class ApertureApp
 
     /// <summary>
     /// From <see cref="Leave"/>: takes the page being left out of the window as it is, Home or a library,
-    /// in place of whichever page was kept before. Its build next time hands back what did not change.
+    /// in place of whichever page was kept before. Its build next time hands back what did not change. The
+    /// page arrived at, when it was the one kept, has been taken out first (<see cref="TakeKeptPage"/>), so
+    /// going between Home and a library swaps the two.
     /// </summary>
     private void KeepPage(Visit visit)
     {
@@ -141,19 +145,34 @@ public sealed partial class ApertureApp
     }
 
     /// <summary>
-    /// From <see cref="Arrive"/>: the kept page back in the window, in place of the page being left, when
-    /// it is the page arrived at and still what its data says. The build that follows runs as a build of
-    /// that page on screen.
+    /// Before <see cref="Leave"/>: the kept page, taken out of its place when it is the page about to be
+    /// arrived at, for <see cref="ShowKeptPage"/> to put back in the window. Left as the kept page, the page
+    /// being left would take its place and it would be let go of: Back, Forward or the rail between Home and
+    /// a library made the page arrived at again every time (plan 17 round 20: about 220 KB a Back to Home on
+    /// a real server, against 30 to 50 for a page shown again). Taken out, the page left takes the empty
+    /// place: the two swap, and one page is still all that is kept.
     /// </summary>
-    private void ShowKeptPage(Visit visit)
+    private KeptPage? TakeKeptPage(Route arriving)
     {
-        if (_keptPage is not { } kept || kept.Route != visit.Route) return;
+        if (_keptPage is not { } kept || kept.Route != arriving) return null;
+        _keptPage = null;
+        return kept;
+    }
+
+    /// <summary>
+    /// After <see cref="Arrive"/>: the page <see cref="TakeKeptPage"/> took out, back in the window in place
+    /// of the page being left, when it is still what its data says; let go of otherwise. The build that
+    /// follows runs as a build of that page on screen.
+    /// </summary>
+    private void ShowKeptPage(KeptPage? kept)
+    {
+        if (kept is null) return;
         if (IsStale(kept) || LiveBody() is not { } body)
         {
-            DropKeptPage();
+            LetGo(kept);
             return;
         }
-        _keptPage = null;
+        // The page left is out of the window already when it was kept in this one's place.
         int at = body.Children.Count;
         for (int i = 0; i < body.Children.Count; i++)
         {
@@ -164,6 +183,7 @@ public sealed partial class ApertureApp
         }
         // Moved back: nothing in it mounts, so nothing in it builds.
         body.InsertChild(at, kept.Root);
+        AskAgainForLostPictures(kept.Root);
         if (kept.Grid is { } grid)
         {
             _gridList.Current = grid;
@@ -175,6 +195,52 @@ public sealed partial class ApertureApp
             _cursorCardIndex = kept.CursorCardIndex;
         }
         PagesShownAgain++;
+    }
+
+    /// <summary>
+    /// The pictures of a page shown again that the cache let go of while it was away, asked for again; each
+    /// goes into its element when it lands, as a picture a card was made waiting for does (<see cref="Land"/>).
+    /// The cache holds 400 pictures and pushes out the one asked for longest ago, which is the kept page's,
+    /// never asked for while it is away; it disposes what it pushes out, and a disposed picture draws
+    /// nothing. Its build would not ask again, as it hands the cards back, so its tiles stayed empty (plan
+    /// 17 round 20: 42 of the 42 posters of a kept grid, after 400 film pages). A full build asks for every
+    /// picture on the page: the ones the cache lost download again in the same way.
+    /// </summary>
+    private void AskAgainForLostPictures(Element root)
+    {
+        // What the count cap pushed out since the last ask is disposed now, as that ask would, so every
+        // picture of the page the cache no longer holds is found disposed.
+        _posters.DisposeEvictedNow();
+        AskAgainUnder(root);
+    }
+
+    private void AskAgainUnder(Element element)
+    {
+        // Found by its source, not by its key: a picture that showed is not keyed (ShowPicture). One keyed
+        // by a URL still waits for its own picture, which goes into it when it lands.
+        if (element is ImageElement { Key: null, Source: { IsLoaded: false } lost } image
+            && _posters.UrlOf(lost) is { } url)
+            AskAgain(image, url);
+        var children = element.Children;
+        for (int i = 0; i < children.Count; i++) AskAgainUnder(children[i]);
+    }
+
+    /// <summary>A picture element whose picture the cache let go of: the picture again, when the cache has
+    /// it back (another page asked for it), or an empty frame that waits for it, as a make does
+    /// (<see cref="ArtInPlace"/>, <see cref="Waiting"/>). Its card's kept state still holds the picture it
+    /// was made with, so the next build that runs the card's make (a cursor key onto it) makes the card
+    /// again, with what the cache has then.</summary>
+    private void AskAgain(ImageElement element, Uri url)
+    {
+        var art = ArtInPlace(url, null);
+        if (art.Picture is { } picture)
+        {
+            ShowPicture(element, picture);
+            return;
+        }
+        PictureLook(element, null);
+        // No wait when it failed this time: the empty frame stays.
+        Waiting(element, art.Wait);
     }
 
     /// <summary>Whether the kept page shows what a build of it would no longer make wholesale: another
@@ -198,6 +264,11 @@ public sealed partial class ApertureApp
     {
         if (_keptPage is not { } kept) return;
         _keptPage = null;
+        LetGo(kept);
+    }
+
+    private void LetGo(KeptPage kept)
+    {
         kept.Holder.RemoveChild(kept.Root);
         AskToPruneArtWaits();
     }

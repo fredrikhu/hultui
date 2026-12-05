@@ -266,6 +266,11 @@ public partial class JunctionApp
         // moves it on the live list and builds nothing (MoveFilesCursor). A build hands it the
         // cursor's row, wherever the cursor path was set.
         list.CurrentIndex = FilesRowIndex(_filesCursorPath);
+        // It holds the focus while nothing else does (OnAfterBuild), a Tab stop with no ring, as
+        // History's list does: the Menu key and Shift+F10 open the cursor's row's menu. It takes no
+        // key itself, so the window's handler walks it as before.
+        list.IsFocusable = true;
+        list.AccessibleName = "Files";
         list.WithRef(_filesTreeScrollRef);
         return list;
     }

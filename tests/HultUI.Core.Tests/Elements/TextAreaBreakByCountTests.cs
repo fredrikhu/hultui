@@ -15,8 +15,8 @@ namespace HultUI.Core.Tests.Elements;
 /// where its count says — floor(width / advance) characters, walked back to the last space —
 /// instead of searching measured prefixes: a 1 MB minified script built a prefix table and
 /// shaped words for each of its 12,525 rows. A row whose first n + 1 characters are not all
-/// printable ASCII, or a width within the proof's rounding of a multiple of the advance, is
-/// searched as before, and the rows are the measured path's either way.
+/// printable ASCII, or whose break the proof's rounding can move (at a width within it of a
+/// multiple of the advance), is searched as before, and the rows are the measured path's either way.
 /// </summary>
 public class TextAreaBreakByCountTests
 {
@@ -109,7 +109,7 @@ public class TextAreaBreakByCountTests
     /// <summary>
     /// Long lines of printable ASCII: at widths between multiples of the advance every row breaks
     /// by its count and nothing is measured; on a multiple and a hair either side of one the rows
-    /// are searched. The rows are the measured path's at every width.
+    /// whose break the rounding can move are searched. The rows are the measured path's at every width.
     /// </summary>
     [Fact]
     public void AWrappedAsciiRow_BreaksWhereTheMeasuredPathBreaks_OnAndNearMultiplesOfTheAdvance()
@@ -140,13 +140,45 @@ public class TextAreaBreakByCountTests
                 }
                 else
                 {
-                    // Within the rounding of a multiple: the search, as before.
+                    // Within the rounding of a multiple: the search, for the rows the rounding can move.
                     Assert.True(ctx.Searched.Count > 0, $"at {width}, a hair from a multiple, nothing was measured");
                     searched++;
                 }
             }
         Assert.Equal(24, byCount);
         Assert.Equal(84, searched);
+    }
+
+    /// <summary>
+    /// On and a hair either side of a multiple m of the advance, the count cannot tell m - 1
+    /// characters from m, and the row breaks by it only where both walk back to the same space:
+    /// the m-th character inside a word with a space before it. Where the m-th is a space, or no
+    /// space comes before it, the row is searched. The rows are the measured path's every time. A
+    /// drag at 150 % steps 2/3 of a pixel and lands this near a multiple every few steps; searching
+    /// every row there shaped the words of every row its tables reached (plan 17, round 20).
+    /// </summary>
+    [Theory]
+    [InlineData("aaaaaaaa ", false)]   // spaces at 8, 17, 26, 35, 44: the 40th character is a letter
+    [InlineData("aaaaaaaaa ", true)]   // spaces at 9, 19, 29, 39: the 40th is a space
+    [InlineData("a", true)]            // no space: the break is between characters, where each count puts it
+    public void NearAMultipleOfTheAdvance_ARowBreaksByItsCount_WhereBothCountsWalkBackToTheSameSpace(string unit, bool searched)
+    {
+        var sb = new StringBuilder();
+        while (sb.Length < 600) sb.Append(unit);
+        string text = sb.ToString(0, 600);
+        foreach (float nudge in new[] { -0.05f, -0.01f, -0.001f, 0f, 0.001f, 0.01f, 0.05f })
+        {
+            float width = 40 * Mono.Advance + nudge;   // the slack at 40 characters is 0.071 px
+            var ctx = new Mono();
+            var area = Mount(text, ctx);
+            var style = area.ResolvedInherited;
+            var rows = Rows(area, width, style);
+            var expected = Rows(Mount(text, new Mono(), fitsByCount: false), width, style);
+            Assert.True(expected.AsSpan().SequenceEqual(rows), $"{unit.Length}-character words at {width}: the rows differ");
+            Assert.True(rows.Length > 12, $"at {width} only {rows.Length} rows");
+            Assert.True((ctx.Searched.Count > 0) == searched,
+                $"{unit.Length}-character words at {width}: {ctx.Searched.Count} prefix tables measured");
+        }
     }
 
     /// <summary>

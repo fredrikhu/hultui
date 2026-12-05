@@ -888,6 +888,11 @@ public partial class JunctionApp
         // which: the caret's row is the selected one.
         list.RowsAreComposite = true;
         list.Role = AccessibilityRole.ScrollView;
+        // It holds the focus while nothing else does (OnAfterBuild), a Tab stop with no ring, as
+        // History's list does: the Menu key and Shift+F10 open the caret's row's menu. It takes no
+        // key itself, and a focused field (the commit message) keeps the focus.
+        list.IsFocusable = true;
+        list.AccessibleName = "Changes";
         list.WithRef(_changeScrollRef);
         // Keyed, as the banner is, so the composer's kept host goes back where it was unmarked.
         list.Key = "change-list";

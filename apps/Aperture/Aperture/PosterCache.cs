@@ -1,4 +1,5 @@
-﻿using HultUI.Core.Rendering;
+﻿using System.Runtime.CompilerServices;
+using HultUI.Core.Rendering;
 using HultUI.Rendering.Skia;
 using SkiaSharp;
 
@@ -77,6 +78,9 @@ public sealed class PosterCache : IDisposable
     /// UI thread may be drawing the very picture it pushes out: disposed there, the native
     /// image could be freed under the draw.</summary>
     private readonly List<IDisposable> _evicted = new();
+    /// <summary>The URL each picture was fetched from (<see cref="UrlOf"/>), for as long as the
+    /// picture lives: past the entry the count cap pushed out, which is when it is asked.</summary>
+    private readonly ConditionalWeakTable<IImageSource, Uri> _urls = new();
 
     /// <summary>Downloads allowed at once. Higher than a decode pool would be — these are
     /// mostly waiting on a LAN — but bounded, because every one of them holds a buffer and
@@ -161,8 +165,14 @@ public sealed class PosterCache : IDisposable
     /// when it lands (<paramref name="inPlace"/>), so the landing asks for no build on its behalf.
     /// <paramref name="own"/> is true when the picture returned is the URL's own, landed: false for
     /// a stand-in, a download still running, and a failure.
+    ///
+    /// <para><paramref name="band"/>, when above 0, keeps only the middle rows of a picture this
+    /// call fetches: that many for each of its columns, and <see cref="BandMargin"/> more at each
+    /// end for the filter (<see cref="KeepBand"/>). For a hero, drawn to cover a box no taller than
+    /// that and centred, so the rows above and below the band are never on screen.</para>
     /// </summary>
-    internal (IImageSource? Image, Status Status) Get(Uri? url, Uri? standIn, bool inPlace, out bool own)
+    internal (IImageSource? Image, Status Status) Get(Uri? url, Uri? standIn, bool inPlace, out bool own,
+        float band = 0f)
     {
         own = false;
         if (url is null) return (null, Status.Failed);
@@ -198,7 +208,7 @@ public sealed class PosterCache : IDisposable
             if (!_inFlight.Add(key)) return stand is null ? (null, Status.Pending) : (stand.Image, Status.Ready);
             generation = _scaleGeneration;
         }
-        _ = FetchQueued(key, url, generation);
+        _ = FetchQueued(key, url, generation, band);
         return stand is null ? (null, Status.Pending) : (stand.Image, Status.Ready);
     }
 
@@ -247,6 +257,25 @@ public sealed class PosterCache : IDisposable
             if (!_disposed && _sweepRetired) SweepRetired(null);
         }
     }
+
+    /// <summary>
+    /// Disposes what the count cap pushed out now, as the next <see cref="Get(Uri?, Uri?)"/> would: for a
+    /// page put back in the window with no build (ApertureApp.KeptPage.cs), so that every picture of it the
+    /// cache no longer holds is one whose source is disposed (<see cref="IImageSource.IsLoaded"/> false).
+    /// On the UI thread, before the frame that draws the page.
+    /// </summary>
+    internal void DisposeEvictedNow()
+    {
+        lock (_lock)
+        {
+            if (!_disposed && _evicted.Count > 0) DisposeEvicted();
+        }
+    }
+
+    /// <summary>The URL a picture this cache made was fetched from, also once the count cap has pushed it
+    /// out and disposed it; null for any other picture. A page whose cards were kept while away asks for
+    /// its pictures again by it (ApertureApp.KeptPage.cs).</summary>
+    internal Uri? UrlOf(IImageSource picture) => _urls.TryGetValue(picture, out var url) ? url : null;
 
     /// <summary>Whether anything fetched for an earlier display scale is still held — the
     /// only time a stand-in is worth looking up.</summary>
@@ -344,12 +373,12 @@ public sealed class PosterCache : IDisposable
     /// <summary>Waits for a slot before taking a connection. Every visible tile calls
     /// <see cref="Get"/> on the same frame, so without this a screenful of posters is a
     /// screenful of simultaneous requests at the server.</summary>
-    private async Task FetchQueued(string key, Uri url, int generation)
+    private async Task FetchQueued(string key, Uri url, int generation, float band)
     {
         await _slots.WaitAsync().ConfigureAwait(false);
         try
         {
-            var (image, status) = await FetchAsync(url).ConfigureAwait(false);
+            var (image, status) = await FetchAsync(url, band).ConfigureAwait(false);
             lock (_lock)
             {
                 if (_disposed) { (image as IDisposable)?.Dispose(); return; }
@@ -373,7 +402,7 @@ public sealed class PosterCache : IDisposable
         }
     }
 
-    private async Task<(IImageSource?, Status)> FetchAsync(Uri url)
+    private async Task<(IImageSource?, Status)> FetchAsync(Uri url, float band)
     {
         try
         {
@@ -393,7 +422,11 @@ public sealed class PosterCache : IDisposable
             if (bytes.Length == 0 || bytes.Length > MaxBytes) return (null, Status.Failed);
 
             var bitmap = Decode(bytes);
-            return bitmap is null ? (null, Status.Failed) : (new SkiaImageSource(bitmap), Status.Ready);
+            if (bitmap is not null && band > 0) bitmap = KeepBand(bitmap, band);
+            if (bitmap is null) return (null, Status.Failed);
+            var picture = new SkiaImageSource(bitmap);
+            _urls.AddOrUpdate(picture, url);
+            return (picture, Status.Ready);
         }
         // A missed deadline is an OperationCanceledException from the body read (a TaskCanceledException
         // from the send).
@@ -436,6 +469,37 @@ public sealed class PosterCache : IDisposable
         {
             return null;
         }
+    }
+
+    /// <summary>The rows a band keeps beyond those its box can show, at each end: the filter reads a
+    /// row past the last one it draws from.</summary>
+    internal const int BandMargin = 2;
+
+    /// <summary>
+    /// The middle rows of a decoded picture: <paramref name="rowsPerColumn"/> for each of its columns
+    /// and <see cref="BandMargin"/> more at each end, as many off the top as off the bottom so the
+    /// band stays centred where a cover fit draws from. The picture itself is disposed; it is kept
+    /// whole when the band would be all of it. A hero at 150 % in a 1,440 by 900 window was 2,176 by
+    /// 1,224 (10.2 MB, and as much again as its texture) and showed 594 of those rows; it keeps 718.
+    /// </summary>
+    private static SKBitmap KeepBand(SKBitmap bitmap, float rowsPerColumn)
+    {
+        int keep = (int)MathF.Ceiling(bitmap.Width * rowsPerColumn) + 2 * BandMargin;
+        if ((bitmap.Height - keep) % 2 != 0) keep++;
+        if (keep >= bitmap.Height) return bitmap;
+        var band = new SKBitmap();
+        if (!band.TryAllocPixels(new SKImageInfo(bitmap.Width, keep, bitmap.ColorType, bitmap.AlphaType)))
+        {
+            band.Dispose();
+            return bitmap;
+        }
+        int top = (bitmap.Height - keep) / 2, row = bitmap.Width * bitmap.BytesPerPixel;
+        var from = bitmap.GetPixelSpan();
+        var to = band.GetPixelSpan();
+        for (int y = 0; y < keep; y++)
+            from.Slice((top + y) * bitmap.RowBytes, row).CopyTo(to.Slice(y * band.RowBytes, row));
+        bitmap.Dispose();
+        return band;
     }
 
     private void Touch(string key)

@@ -303,6 +303,88 @@ public class PartTests
         Step(t, "the pointer off it", () => { t.Session.Window.MoveMouse(5, 400); t.Session.PumpFrames(1); }, window: false, "right column header");
     }
 
+    /// <summary>An edit in Multi-rename — a key in a mask, the counter, find or replace, a toggle, a
+    /// case, a token, Reset — and in Options — a key in the search field, Esc clearing it, a page,
+    /// a toggle, a choice — changes the dialog and nothing a part shows: each builds the window and
+    /// no part (each built all eleven), and the frame after it is the one a full build draws, the
+    /// preview's rows and the Options page included. An edit that changes no new name keeps the
+    /// preview's rows.</summary>
+    [Fact]
+    public void AnEditInTheRenameOrOptionsDialog_BuildsTheViewAndNoPart()
+    {
+        using var t = Open();
+        var s = t.Session;
+        // Settled before the frames are compared: a switch the edit patched to another value slides
+        // there, and a full build draws it where it ends.
+        void Edit(string name, Action act) => Step(t, name, () => { act(); s.PumpFrames(30); }, window: true, frames: true);
+        void Type(string text) => s.Window.TypeText(text);
+
+        t.PutCursorOn('L', Name(2));
+        for (int i = 0; i < 3; i++) t.Press(KeyCode.Insert);
+        t.Press(KeyCode.M, KeyModifiers.Ctrl);
+        s.PumpFrames(2);
+        Assert.True(t.Field<bool>("_renameOpen"), "Ctrl+M did not open Multi-rename");
+        VirtualListElement<RenameEngine.Row> Preview() =>
+            Descendants(t.Root).OfType<VirtualListElement<RenameEngine.Row>>().Single();
+        string NewNames() => string.Join(" ", Preview().Items!.Select(r => r.NewName));
+        var names = NewNames();
+        Edit("a key in the name mask", () => Type("x"));
+        Assert.NotEqual(names, names = NewNames());
+        Edit("a key in the extension mask", () => { FieldBeside(t, "Extension mask").Focus(); Type("y"); });
+        Assert.NotEqual(names, names = NewNames());
+        // With nothing to find, a replacement changes no name: the preview keeps its rows.
+        var rows = Preview().Children.ToList();
+        Edit("a key in the replace field", () => { FieldBeside(t, "Replace").Focus(); Type("9"); });
+        Assert.Equal(names, NewNames());
+        Assert.Equal(rows, Preview().Children.ToList());
+        Edit("a key in the find field", () => { FieldBeside(t, "Find").Focus(); Type("0"); });
+        Assert.NotEqual(names, names = NewNames());
+        Edit("the counter stepped", () =>
+        {
+            Descendants(t.Root).OfType<NumericUpDownElement>().First(n => n.AccessibleName == "Counter start").Focus();
+            t.Press(KeyCode.Up);
+        });
+        Edit("Aa toggled", () => ClickOn(t, Text(t.Root, "Aa")!));
+        Edit("a case picked", () => ClickOn(t, Text(t.Root, "UPPER")!));
+        Edit("trim ticked", () => ClickOn(t, Text(t.Root, "Trim leading/trailing spaces")!));
+        Edit("a token inserted", () => ClickOn(t, Text(t.Root, "[C]")!));
+        Edit("Reset", () => ClickOn(t, Text(t.Root, "Reset")!));
+        Assert.Equal(string.Join(" ", Enumerable.Range(2, 3).Select(Name)), NewNames());
+        t.Press(KeyCode.Escape);
+        s.PumpFrames(2);
+        Assert.False(t.Field<bool>("_renameOpen"));
+
+        t.Press(KeyCode.Comma, KeyModifiers.Ctrl);
+        s.PumpFrames(2);
+        Assert.True(t.Field<bool>("_optionsOpen"), "Ctrl+, did not open Options");
+        var settings = t.Field<Settings>("_settings");
+        bool dirsFirst = settings.DirsFirst;
+        Edit("a key in the Options search", () => { t.Field<Ref<TextInputElement>>("_optSearchRef").Current!.Focus(); Type("h"); });
+        Edit("another", () => Type("i"));
+        Edit("Backspace in it", () => t.Press(KeyCode.Backspace));
+        Edit("Esc clears the search", () => t.Press(KeyCode.Escape));
+        Assert.True(t.Field<bool>("_optionsOpen"), "Esc with a search closed Options");
+        Edit("a page picked", () => ClickOn(t, Text(t.Root, "Panes")!));
+        Edit("a toggle flipped", () => ClickOn(t, Text(t.Root, "Directories first")!));
+        Edit("a choice made", () => ClickOn(t, Text(t.Root, "Ext")!));
+        Assert.Equal(dirsFirst, settings.DirsFirst);   // the draft's, until Save
+        t.Press(KeyCode.Escape);
+        s.PumpFrames(2);
+        Assert.False(t.Field<bool>("_optionsOpen"));
+        AssertPartsAreAFullBuild(t, "closed");
+    }
+
+    /// <summary>The text field after a label in its row, in the dialog on screen.</summary>
+    private static TextInputElement FieldBeside(DiffViewTests.Fixture t, string label)
+    {
+        foreach (var e in Descendants(t.Root))
+        {
+            int at = e.Children.ToList().FindIndex(c => c is TextElement { Content: var x } && x == label);
+            if (at >= 0 && e.Children.Skip(at + 1).OfType<TextInputElement>().FirstOrDefault() is { } field) return field;
+        }
+        throw new Xunit.Sdk.XunitException($"no field beside \"{label}\"");
+    }
+
     // ── Paths that build some parts ──────────────────────────────────────
 
     /// <summary>Another folder is that pane's tab strip, trail, column header and footer (and the
@@ -327,6 +409,66 @@ public class PartTests
             t.Press(KeyCode.Left, KeyModifiers.Alt);
             t.Session.PumpUntil(() => t.Dir('L').EndsWith("docs") && t.Rows('L').Count == 6);
         }, window: true, "left tab strip", "left trail", "left column header", "left footer");
+    }
+
+    /// <summary>A resize builds what the window's size decides and nothing else. Of the parts only
+    /// the path trails read it: a trail whose crumbs change builds once, alone, and the other parts
+    /// stay. In Detail nothing else is sized from the window, so no build of the window; in Brief
+    /// a change of the grid's rows or columns builds the view as well. A resize that changes
+    /// neither builds nothing.</summary>
+    [Fact]
+    public void AResize_BuildsTheTrailsWhoseCrumbsChange_AndNoOtherPart()
+    {
+        using var t = Open();
+        var deep = Path.Combine(t.Left, "first-long-name", "second-long-name", "third-long-name",
+            "fourth-long-name", "fifth-long-name", "sixth-long-name");
+        Directory.CreateDirectory(deep);
+        for (int i = 0; i < 40; i++) File.WriteAllText(Path.Combine(deep, Name(i)), "x");
+        t.Invoke("NavigateTo", 'L', deep);
+        t.Session.PumpUntil(() => t.Rows('L').Count > 40);
+        t.Press(KeyCode.F1, KeyModifiers.Ctrl);   // Detail
+        t.Session.PumpFrames(2);
+        int changed = 0;
+        foreach (int width in new[] { 760, 1240, 1000, 640, 1240 }) changed += Resize(width, view: false);
+        Assert.True(changed > 0, "no resize in Detail changed a trail");
+
+        t.Press(KeyCode.F2, KeyModifiers.Ctrl);   // Brief
+        t.Session.PumpFrames(2);
+        changed = 0;
+        foreach (int width in new[] { 760, 1240, 640, 1240 }) changed += Resize(width, view: true);
+        Assert.True(changed > 0, "no resize in Brief changed a trail");
+        // 4 px wider panes: the same crumbs and the same columns.
+        Assert.Equal(0, Resize(1248, view: false));
+
+        // The trails that changed, each built once and alone, and the window (the view) at most
+        // once — not at all when <paramref name="view"/> is false; then the parts and the frame
+        // are what a full build at that size makes.
+        int Resize(int width, bool view)
+        {
+            string name = $"the resize to {width}";
+            AssertPartsAreAFullBuild(t, "before " + name);
+            var trails = new[] { "left trail", "right trail" }.ToDictionary(n => n, TrailText);
+            int builds = Builds(t);
+            var before = PartBuildCounts(t);
+            t.Session.Window.SetClientSize(width, 820);
+            t.Session.PumpFrames(2);
+            if (view) Assert.True(Builds(t) - builds <= 1, $"{name} built the window {Builds(t) - builds} times");
+            else Assert.True(Builds(t) == builds, $"{name} built the window");
+            int trailsChanged = 0;
+            foreach (var (part, n) in PartBuildCounts(t))
+            {
+                bool trail = trails.TryGetValue(part, out var was) && TrailText(part) != was;
+                if (trail) trailsChanged++;
+                int built = n - before.GetValueOrDefault(part);
+                Assert.True(built == (trail ? 1 : 0), $"{name} built the {part} {built} times"
+                    + (trail ? ", its crumbs changed" : ", which did not change"));
+            }
+            AssertPartsAreAFullBuild(t, "after " + name, frames: true);
+            return trailsChanged;
+        }
+
+        string TrailText(string part) =>
+            string.Concat(Descendants(Part(t, part)).OfType<TextElement>().Select(x => x.Content + "|"));
     }
 
     /// <summary>The command line's field takes the keyboard as it opens — the app focuses it after

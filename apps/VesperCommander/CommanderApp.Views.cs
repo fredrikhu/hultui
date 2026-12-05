@@ -1035,16 +1035,31 @@ public partial class CommanderApp
         };
     }
 
-    /// <summary>Whether a build now would make anything the latest build did not, for the size
-    /// the window has now: a pane's path trail, or a grid's rows, columns or tiles per row.</summary>
-    private bool WindowFitChanged()
+    /// <summary>What of a pane a build now would make otherwise than the latest build did, for the
+    /// size the window has now.</summary>
+    [Flags]
+    private enum FitChange
     {
-        for (int si = 0; si < 2; si++)
-        {
-            char side = si == 0 ? 'L' : 'R';
-            if (_fitBuild[si] == _builds && !_fit[si].Equals(FitNow(side))) return true;
-        }
-        return false;
+        None = 0,
+        /// <summary>The path trail: its first kept segment, or the results root as it collapses
+        /// it. The trail is a part, which builds alone on its own revision.</summary>
+        Trail = 1,
+        /// <summary>The grid: Brief's rows, columns or window of realized columns, Thumbnails'
+        /// tiles per row. The grid is the view's.</summary>
+        Grid = 2,
+    }
+
+    /// <summary>What a build now would make otherwise for a pane the latest build built (nothing
+    /// for a pane it did not: that pane is not on screen).</summary>
+    private FitChange WindowFitChange(char side)
+    {
+        int si = Si(side);
+        if (_fitBuild[si] != _builds) return FitChange.None;
+        PaneFit built = _fit[si], now = FitNow(side);
+        var change = FitChange.None;
+        if (built.CrumbStart != now.CrumbStart || built.ResultsRoot != now.ResultsRoot) change |= FitChange.Trail;
+        if (built.Brief != now.Brief || built.PerRow != now.PerRow) change |= FitChange.Grid;
+        return change;
     }
 
     /// <summary>

@@ -2866,7 +2866,7 @@ public partial class CommanderApp : Component, IDisposable
         if (_diffOpen) ComputeDiff();            // the diff does not keep the lines it tokenized
     }
 
-    private void ResetOptions() { _draft = new Settings(); _draftKeys = null; _rebindCmd = null; MarkDirty(); }
+    private void ResetOptions() { _draft = new Settings(); _draftKeys = null; _rebindCmd = null; MarkViewDirty(); }
 
     /// <summary>Clicking a column header. Same column flips direction; a new column
     /// adopts a sensible default (Name ascending, Size/Date descending — big & newest
@@ -3334,19 +3334,19 @@ public partial class CommanderApp : Component, IDisposable
                 if (e.Key == KeyCode.Escape) { _rebindCmd = null; _rebindRefusal = null; }   // Esc cancels
                 else if (KeyChord.From(e) is { } chord) RebindTo(rc, chord);
                 else { e.StopPropagation = true; return; }   // a modifier on its own: keep waiting
-                MarkDirty(); e.StopPropagation = true; return;
+                MarkViewDirty(); e.StopPropagation = true; return;   // the draft keymap: see BuildOptions
             }
             bool inField = e.Target is TextInputElement;
             switch (e.Key)
             {
                 // Esc backs out of the search first, then closes the window.
                 case KeyCode.Escape:
-                    if (_optSearch.Length > 0) _optSearch = "";
-                    else _optionsOpen = false;
-                    MarkDirty(); e.StopPropagation = true; break;
+                    if (_optSearch.Length > 0) { _optSearch = ""; MarkViewDirty(); }
+                    else { _optionsOpen = false; MarkDirty(); }
+                    e.StopPropagation = true; break;
                 // Arrows switch nav pages — but not while the search field owns them (caret move).
-                case KeyCode.Down when !inField: _optionsPage = Math.Min(OptionPages.Length - 1, _optionsPage + 1); MarkDirty(); e.StopPropagation = true; break;
-                case KeyCode.Up when !inField: _optionsPage = Math.Max(0, _optionsPage - 1); MarkDirty(); e.StopPropagation = true; break;
+                case KeyCode.Down when !inField: _optionsPage = Math.Min(OptionPages.Length - 1, _optionsPage + 1); MarkViewDirty(); e.StopPropagation = true; break;
+                case KeyCode.Up when !inField: _optionsPage = Math.Max(0, _optionsPage - 1); MarkViewDirty(); e.StopPropagation = true; break;
             }
             return;
         }
@@ -3556,17 +3556,28 @@ public partial class CommanderApp : Component, IDisposable
         // Brief's height) is given explicitly. Left alone, a grid keeps the old window's geometry
         // until something else rebuilds — a key press, a decode. Most resize steps change only
         // the size, though, and a build of the whole window for it made every cell of the grid
-        // again (750 KB a step in Brief): so a build only when one would make something the last
-        // one did not — the grid's rows, columns or tiles per row, or a pane's path trail — and
+        // again (750 KB a step in Brief): so the view builds only when a build would make
+        // something the last one did not — the grid's rows, columns or tiles per row — and
         // otherwise the live grid takes the new size. Behind a full-shell view the panes are not
         // shown, and a grid view's resize rebuilds as it did.
         //
         // The path trail is decided in the build in every view: Detail too drops and brings back
-        // its leading segments with the pane's width. A Detail pane has nothing else a build
-        // sizes from the window, so it builds only when its trail would change — before, it
-        // never built on a resize, and the trail kept the old window's truncation until a key.
+        // its leading segments with the pane's width. Of the parts it is the only one sized from
+        // the window (BreadcrumbBudget; the title bar, the rail, the command line, the tab strips,
+        // the column headers and the footers read nothing of its size), so a trail whose crumbs
+        // would change builds again alone, on its own revision, and the rest stay. A Detail pane
+        // has nothing else a build sizes from the window: its resize builds the trail and no view.
+        // Each change of a trail built the window and all eleven parts, about a third of a
+        // megabyte a change in Detail (plan 17 round 20).
         if (gridView && FullShellOpen) { MarkDirty(); return; }
-        if (WindowFitChanged()) MarkDirty();
+        bool grids = false;
+        foreach (char side in "LR")
+        {
+            var change = WindowFitChange(side);
+            if ((change & FitChange.Trail) != 0) PaneOf(side).TrailRevision.Value++;
+            grids |= (change & FitChange.Grid) != 0;
+        }
+        if (grids) MarkViewDirty();
         else if (gridView) FitGridsInPlace();
     }
 

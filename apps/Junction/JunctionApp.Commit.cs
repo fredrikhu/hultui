@@ -780,6 +780,11 @@ public partial class JunctionApp
         list.Role = AccessibilityRole.ScrollView;
         // A build hands the list the cursor's row, wherever the cursor path was set.
         list.CurrentIndex = CommitListIndex(_commitCursorPath);
+        // It holds the focus while nothing else does (OnAfterBuild), a Tab stop with no ring, as
+        // History's list does. Its rows have no menu, so the Menu key and Shift+F10 open nothing,
+        // as a right-click there opens nothing. It takes no key itself.
+        list.IsFocusable = true;
+        list.AccessibleName = "Files changed";
         list.WithRef(_fileScrollRef);
         // When the diff pane is hidden the list fills the view; otherwise it's a fixed-width
         // sidebar next to the diff.

@@ -3,6 +3,7 @@ using HultUI.Core.Builders;
 using HultUI.Core.Elements;
 using HultUI.Core.Layout;
 using HultUI.Core.Primitives;
+using HultUI.Core.Reactivity;
 using HultUI.Core.Rendering;
 using HultUI.Core.Styling;
 using Junction.Git;
@@ -99,32 +100,81 @@ public partial class JunctionApp
                 .Children(Text.New(loader.IsLoading ? "Blaming…" : "No blame for this file")
                     .FontSize(13f).TextColor(Nocturne.On(0.45)));
 
-        // A run of consecutive lines from one commit shows its heading once, the way every
-        // other blame view does — repeating the same hash, name and date down forty lines
-        // buries the two places the answer actually changes.
-        //
-        // Keyed by line number rather than by the record, the way the Branches list keys by
-        // full name: the template is handed the item alone, and GitBlameLine is a record, so
-        // two identical lines of an identical file compare equal and would share an entry.
-        var runStart = new Dictionary<int, bool>(lines.Count);
-        for (int i = 0; i < lines.Count; i++)
-            runStart[lines[i].LineNumber] = i == 0
-                || !string.Equals(lines[i].CommitHash, lines[i - 1].CommitHash, StringComparison.Ordinal);
+        var runStart = BlameRunStarts(lines);
+
+        // The list keeps a realized row while its item is the same line, so a build for
+        // something beside the blame (a tree key, a filter key, a resize step) makes no row
+        // again. Everything else a row shows is in the shape: when that moves, the rows on
+        // screen are made again.
+        if (BlameRowShapeChanged(lines, content)) _blameListRef.Current?.InvalidateRows();
 
         return VirtualListElement<GitBlameLine>.New()
             .ItemHeight(BlameRowHeight)
             .Items(lines)
-            .RenderWith(l => BlameRow(l, content, runStart.GetValueOrDefault(l.LineNumber)))
+            .RenderWith((l, _) => BlameRow(l, content, runStart.GetValueOrDefault(l.LineNumber)))
             // Off-screen rows are never realized, so assistive tech only ever sees this string.
             .AccessibleItemLabel(l => $"line {l.LineNumber}, {l.ShortHash}, {l.AuthorName}, {l.Content}")
             .OnActivateItem(l => OpenBlameCommit(l.CommitHash))
             .FlexGrow(1)
             .Background(Nocturne.Bg)
-            .Padding(new Thickness(6, 0, 6, 0));
+            .Padding(new Thickness(6, 0, 6, 0))
+            .WithRef(_blameListRef);
+    }
+
+    private readonly Ref<VirtualListElement<GitBlameLine>> _blameListRef = new();
+
+    /// <summary>
+    /// Which lines start a run: a run of consecutive lines from one commit shows its heading
+    /// once, the way every other blame view does — repeating the same hash, name and date down
+    /// forty lines buries the two places the answer actually changes. Worked out once a blame
+    /// (the loader hands back the same list until git answers again), not on every build.
+    ///
+    /// <para>Keyed by line number rather than by the record, the way the Branches list keys by
+    /// full name: the template is handed the item alone, and GitBlameLine is a record, so two
+    /// identical lines of an identical file compare equal and would share an entry.</para>
+    /// </summary>
+    private Dictionary<int, bool> BlameRunStarts(IReadOnlyList<GitBlameLine> lines)
+    {
+        if (ReferenceEquals(lines, _blameRunLines)) return _blameRunStart;
+        var runStart = new Dictionary<int, bool>(lines.Count);
+        for (int i = 0; i < lines.Count; i++)
+            runStart[lines[i].LineNumber] = i == 0
+                || !string.Equals(lines[i].CommitHash, lines[i - 1].CommitHash, StringComparison.Ordinal);
+        _blameRunLines = lines;
+        return _blameRunStart = runStart;
+    }
+
+    private IReadOnlyList<GitBlameLine>? _blameRunLines;
+    private Dictionary<int, bool> _blameRunStart = [];
+
+    /// <summary>
+    /// What a blame row shows besides its line: the blame it came in (a new answer can move a
+    /// kept line's run heading), the source whose text and colours fill the code column, the
+    /// code face and size (a half-point step keeps the row height), and the colour scheme the
+    /// rows bake in. The two loads are new objects when they change. The display scale and the
+    /// framework's theme object make the rows again by themselves.
+    /// </summary>
+    private readonly record struct BlameRowShape(
+        IReadOnlyList<GitBlameLine> Lines, FileContent Content, string CodeFont, float CodeSize, object Theme);
+
+    private BlameRowShape _blameRowShape;
+
+    /// <summary>Rows the blame list's template has made, for tests.</summary>
+    internal int BlameRowsMade { get; private set; }
+
+    /// <summary>Whether anything the blame rows show besides their lines changed since the last
+    /// build asked; takes the new state either way.</summary>
+    private bool BlameRowShapeChanged(IReadOnlyList<GitBlameLine> lines, FileContent content)
+    {
+        var shape = new BlameRowShape(lines, content, CodeFont, DiffCodeSize, Nocturne.Theme);
+        bool changed = shape != _blameRowShape;
+        _blameRowShape = shape;
+        return changed;
     }
 
     private Element BlameRow(GitBlameLine line, FileContent content, bool runStart)
     {
+        BlameRowsMade++;
         int i = line.LineNumber - 1;   // git counts from 1, the parsed arrays from 0
         // The blame and the content are the same revision, so line i of one is line i of the
         // other and the syntax spans transfer as they are. The guard is for the frame where a

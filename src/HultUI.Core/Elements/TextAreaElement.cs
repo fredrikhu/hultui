@@ -1576,15 +1576,21 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
     /// <summary>
     /// Where the row from <paramref name="start"/> breaks by its count, in a face proven
     /// monospace for printable ASCII (<paramref name="advance"/>); -1 for the search
-    /// (<see cref="FindLineBreak"/>). n of those characters measure n advances to within the
+    /// (<see cref="FindLineBreak"/>). k of those characters measure k advances to within the
     /// proof's 1/4096 of one a character, so the longest run that fits is floor(width / advance)
     /// characters, and the break is where the search would put it: walked back to the last
-    /// space. Only when the n + 1 characters that settle it are all printable ASCII, and the
-    /// width is not within that rounding of a multiple of the advance — (n + 1) × advance / 4096
-    /// and a thousandth of a pixel for float noise, either side — nor under one advance (the
-    /// search's one-character floor) nor NaN. A 1 MB minified script wrapped at 703 px built a
-    /// prefix table and shaped the words its probes cut for every one of its 12,525 rows:
-    /// 63.6 MB to open.
+    /// space. Only when the characters that settle it — through the first sure not to fit — are
+    /// all printable ASCII, and the width is not under one advance (the search's one-character
+    /// floor) nor NaN. A 1 MB minified script wrapped at 703 px built a prefix table and shaped
+    /// the words its probes cut for every one of its 12,525 rows: 63.6 MB to open.
+    /// <para>Within that rounding of a multiple m of the advance — (m + 1) × advance / 4096 and a
+    /// thousandth of a pixel for float noise, either side — the search stops at m - 1 or m
+    /// characters, which the count cannot tell apart; the break is the count's when the two walk
+    /// back to the same space (the m-th character is not one, and one is before it), and the
+    /// search's otherwise. Searching every row there instead cost a drag at 150 %, which steps
+    /// 2/3 of a pixel and lands near a multiple every few steps: Meridian's 602,000-character
+    /// response at 621.33 px, 0.05 from 94 advances, searched 3,426 rows of ASCII and shaped 7,145
+    /// words with their cuts, 144.2 KB a step over a 40-step drag (plan 17, round 20).</para>
     /// <para>A row broken here narrows [<paramref name="lower"/>, <paramref name="upper"/>) to the
     /// widths at which it breaks at the same place: from the count through the space it walked
     /// back to, up to the one that reaches the next space, each clear of its multiple's rounding
@@ -1597,7 +1603,7 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
         if (!(room >= 1f)) return -1;
         int length = hardEnd - start;
         int n = room < length ? (int)room : length;
-        float slack = (n + 1) * advance * (1f / 4096) + 1e-3f;
+        float slack = Slack(n + 1, advance);
         if (n == length)   // the rest of the line fits, by its count, or is measured
         {
             if (!(length * advance <= wrapWidth - slack && IsPrintableAscii(_text.AsSpan(start, length))))
@@ -1605,22 +1611,34 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
             lower = Math.Max(lower, length * advance + 2 * slack);
             return hardEnd;
         }
-        if (n * advance > wrapWidth - slack || (n + 1) * advance <= wrapWidth + slack
-            || !IsPrintableAscii(_text.AsSpan(start, n + 1)))
+
+        // The counts the search can stop at, from one sure to fit to the most that may: n, or near a
+        // multiple of the advance, n and the count the width is a hair from.
+        int fits = n, most = n;
+        if (n * advance > wrapWidth - slack) fits = n - 1;
+        else if ((n + 1) * advance <= wrapWidth + slack) most = n + 1;
+        if (fits < 1 || most >= length
+            || fits * advance > wrapWidth - Slack(fits + 1, advance)
+            || (most + 1) * advance <= wrapWidth + Slack(most + 1, advance)
+            || !IsPrintableAscii(_text.AsSpan(start, most + 1)))
             return -1;
-        int fitEnd = start + n, breakAt = fitEnd;
+        int fitEnd = start + fits, breakAt = fitEnd;
         while (breakAt > start && !char.IsWhiteSpace(_text[breakAt - 1]))
             breakAt--;
+        // Two counts walk back to the same space unless the character the longer one adds is a
+        // space, or there is none (the break is between characters, where each count puts it).
+        if (most > fits && (breakAt == start || char.IsWhiteSpace(_text[fitEnd])))
+            return -1;
 
         // The counts that break here too: from the one through that space (nLow) to the one that
         // stops at the next space after fitEnd (nHigh), 64 chars on at most, its n + 1 characters
         // printable ASCII; between characters, n alone. At a width on the rounding of a multiple
-        // m of the advance between them the row is searched, and finds m - 1 or m, as the count
-        // would: the same break. Only in a pass that keeps ranges: reading on to the next space
-        // for each row an open breaks by count cost a 1 MB minified script ~10 % of its open.
+        // m of the advance between them, the count stops at m - 1 or m, as the search would: the
+        // same break. Only in a pass that keeps ranges: reading on to the next space for each row
+        // an open breaks by count cost a 1 MB minified script ~10 % of its open.
         if (lower < upper)
         {
-            int nLow = n, nHigh = n;
+            int nLow = fits, nHigh = most;
             if (breakAt > start)
             {
                 nLow = breakAt - start;
@@ -1629,10 +1647,13 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
                 if (space < reach && IsPrintableAscii(_text.AsSpan(fitEnd, space + 1 - fitEnd)))
                     nHigh = space - start;
             }
-            lower = Math.Max(lower, nLow * advance + 2 * ((nLow + 1) * advance * (1f / 4096) + 1e-3f));
-            upper = Math.Min(upper, (nHigh + 1) * advance - 2 * ((nHigh + 1) * advance * (1f / 4096) + 1e-3f));
+            lower = Math.Max(lower, nLow * advance + 2 * Slack(nLow + 1, advance));
+            upper = Math.Min(upper, (nHigh + 1) * advance - 2 * Slack(nHigh + 1, advance));
         }
         return breakAt > start ? breakAt : fitEnd;
+
+        // How far k characters' width can be from k advances by the proof, with the float noise.
+        static float Slack(int k, float advance) => k * advance * (1f / 4096) + 1e-3f;
     }
 
     private int LineCount(float wrapWidth, ResolvedInheritedStyle style) =>

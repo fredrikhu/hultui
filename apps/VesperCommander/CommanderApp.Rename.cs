@@ -69,6 +69,11 @@ public partial class CommanderApp
     }
 
     // ── Build ────────────────────────────────────────────────────────────
+    // An edit in the dialog — a key in a mask, the counter, find or replace, a toggle, a case, a
+    // token, Reset — changes the dialog and its preview and nothing a part shows, so it builds the
+    // view alone (MarkViewDirty; see the Parts note). A key built all eleven parts with it: 393 KB
+    // a key in a mask over a dozen files, 206 KB without them (plan 17 round 20). Opening the
+    // dialog and renaming still build them (the rename refreshes the panes and leaves a notice).
     private Element BuildRename()
     {
         if (_renFailures != null) return BuildRenameFailure();
@@ -108,8 +113,8 @@ public partial class CommanderApp
     private Element RenameControls()
     {
         var col = Flex.Column(gap: 10).Padding(new Thickness(14, 14, 12, 14));
-        col.AddChild(MaskRow("Name mask", _renNameMask, 1.7f, v => { _renNameMask = v; MarkDirty(); }, _renNameRef, 0, "[N]"));
-        col.AddChild(MaskRow("Extension mask", _renExtMask, 0.7f, v => { _renExtMask = v; MarkDirty(); }, null, 1, "[E] · keep"));
+        col.AddChild(MaskRow("Name mask", _renNameMask, 1.7f, v => { _renNameMask = v; MarkViewDirty(); }, _renNameRef, 0, "[N]"));
+        col.AddChild(MaskRow("Extension mask", _renExtMask, 0.7f, v => { _renExtMask = v; MarkViewDirty(); }, null, 1, "[E] · keep"));
         col.AddChild(TokenPalette());
         col.AddChild(Box.New().Height(1).Background(Nocturne.Divider));
         col.AddChild(RenameCounter());
@@ -147,7 +152,7 @@ public partial class CommanderApp
         r.AddChild(Ui.Mono(label, 10.5f, Nocturne.Neutral500));
         // Three of these sit in one row under a 10.5pt label; the form's stepper is too big for it.
         var n = NumericUpDown.New(value, min, max).Style(Ui.CompactStepper)
-            .OnValueChanged(v => { set((int)v); MarkDirty(); });
+            .OnValueChanged(v => { set((int)v); MarkViewDirty(); });
         n.AccessibleName = "Counter " + label;
         r.AddChild(n);
         return r;
@@ -158,11 +163,11 @@ public partial class CommanderApp
     {
         var row = Flex.Row(gap: 8).AlignItems(AlignItems.Center);
         row.AddChild(Text.New("Find").FontSize(12f).TextColor(Nocturne.On(0.55)).Width(96).FlexShrink(0));
-        row.AddChild(FindField(_renFind, _renRegexError != null, v => { _renFind = v; MarkDirty(); }));
+        row.AddChild(FindField(_renFind, _renRegexError != null, v => { _renFind = v; MarkViewDirty(); }));
         row.AddChild(Text.New("Replace").FontSize(11f).TextColor(Nocturne.On(0.45)));
-        row.AddChild(FindField(_renReplace, false, v => { _renReplace = v; MarkDirty(); }));
-        row.AddChild(ToggleChip("Aa", _renMatchCase, () => { _renMatchCase = !_renMatchCase; MarkDirty(); }));
-        row.AddChild(ToggleChip(".*", _renRegex, () => { _renRegex = !_renRegex; MarkDirty(); }));
+        row.AddChild(FindField(_renReplace, false, v => { _renReplace = v; MarkViewDirty(); }));
+        row.AddChild(ToggleChip("Aa", _renMatchCase, () => { _renMatchCase = !_renMatchCase; MarkViewDirty(); }));
+        row.AddChild(ToggleChip(".*", _renRegex, () => { _renRegex = !_renRegex; MarkViewDirty(); }));
         return row;
     }
 
@@ -204,13 +209,13 @@ public partial class CommanderApp
 
         var trimRow = Flex.Row(gap: 20).AlignItems(AlignItems.Center);
         trimRow.AddChild(Box.New().Width(96).FlexShrink(0));
-        trimRow.AddChild(CheckItem("Trim leading/trailing spaces", _renTrimEnds, () => { _renTrimEnds = !_renTrimEnds; MarkDirty(); }));
-        trimRow.AddChild(CheckItem("Collapse double spaces", _renCollapse, () => { _renCollapse = !_renCollapse; MarkDirty(); }));
+        trimRow.AddChild(CheckItem("Trim leading/trailing spaces", _renTrimEnds, () => { _renTrimEnds = !_renTrimEnds; MarkViewDirty(); }));
+        trimRow.AddChild(CheckItem("Collapse double spaces", _renCollapse, () => { _renCollapse = !_renCollapse; MarkViewDirty(); }));
         col.AddChild(trimRow);
         return col;
     }
 
-    private void SetRenCase(RenameEngine.CaseMode m) { _renCase = m; MarkDirty(); }
+    private void SetRenCase(RenameEngine.CaseMode m) { _renCase = m; MarkViewDirty(); }
 
     private Element MaskRow(string label, string value, float grow, Action<string> onChanged,
         Ref<TextInputElement>? refEl, int maskIndex, string placeholder)
@@ -272,7 +277,7 @@ public partial class CommanderApp
         chip.OnClick(_ =>
         {
             if (_renActiveMask == 1) _renExtMask += token; else _renNameMask += token;
-            MarkDirty();
+            MarkViewDirty();
         });
         return chip.HoverBg(Nocturne.Alpha(Nocturne.Accent500, 0.14), Nocturne.Alpha(Nocturne.Accent500, 0.07));
     }
@@ -283,7 +288,12 @@ public partial class CommanderApp
         var vl = VirtualListElement<RenameEngine.Row>.New();
         vl.Height(300).Background(Nocturne.Bg)
           .BorderColor(Nocturne.Divider).BorderWidth(new Thickness(0, 0, 1, 0));
-        vl.ItemHeight(23).Items(p.Rows).RenderWith(RenameRow).WithRef(_renVList);   // fresh list → re-realizes
+        // Item rows: a row is made from its item alone (a record of the old name, the new one and
+        // the status) and Nocturne's colours, which cannot change while the dialog is open, so an
+        // edit that leaves a row's item equal keeps the row — a find or replace that matches
+        // only some names, a toggle that changes none. A mask key changes every name and makes
+        // the rows on screen again.
+        vl.ItemHeight(23).Items(p.Rows).RenderWith((r, _) => RenameRow(r)).WithRef(_renVList);
         return vl;
     }
 
@@ -389,7 +399,7 @@ public partial class CommanderApp
         _renCase = RenameEngine.CaseMode.AsIs;
         _renCounterStart = 1; _renCounterStep = 1; _renCounterDigits = 3;
         _renLastValid = null;
-        MarkDirty();
+        MarkViewDirty();
     }
 
     // ── Commit ───────────────────────────────────────────────────────────

@@ -1934,8 +1934,10 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
                         if (selected != node.IsSelected) changes.Add(new PropertyChange(node, AccessibilityProperties.IsSelected));
                         break;
                     default:
-                        if (!AccessibilityTreeBuilder.RemakeLeaf(element, node, _focusManager, changes, out var made)) return false;
+                        if (!AccessibilityTreeBuilder.RemakeLeaf(element, node, _focusManager, changes, out var made, out var version))
+                            return false;
                         if (made is not null) remade.Add((target, made));
+                        else if (version is not null) versions.Add((node, version));
                         break;
                 }
             }
@@ -1986,7 +1988,9 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
 
     /// <summary>Adds each element's node in the applied tree to <see cref="_a11yPatchTargets"/>, with
     /// its place in the tree. A leaf told twice (a number field's value and its range) is added once.
-    /// False when an element has no node there.</summary>
+    /// A text whose leaf is made again in the frame (a field's placeholder changed with a keystroke) is
+    /// left to the leaf, which tells its text with the rest, in a diff's order
+    /// (<see cref="AccessibilityTreeBuilder.RemakeLeaf"/>). False when an element has no node there.</summary>
     private bool AddPatchTargets(AccessibilityNode tree, List<Element> elements, A11yPatchKind kind)
     {
         var targets = _a11yPatchTargets;
@@ -1994,6 +1998,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         {
             var element = elements[i];
             if (kind == A11yPatchKind.Leaf && IsLeafTarget(element)) continue;
+            if (kind == A11yPatchKind.Text && _a11yLeafChanged.Contains(element)) continue;
             int start = _a11yPaths.Count;
             if (FindNodeDown(tree, element) is not { } node) return false;
             targets.Add(new A11yPatchTarget(node, element, kind, start, _a11yPaths.Count - start));
@@ -6616,13 +6621,15 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
             // A leaf's own property: its node is made again and patched into the applied tree
             // (TryPatchA11y), unless it cannot be, and then the tree is rebuilt. A rebuild for it
             // built and diffed the whole tree for one node: a keystroke in a text input beside 200
-            // rows 53 KB, a check box's click among 500 rows 87 KB, with UIA. Not an element that
-            // offers text (a text area's, a rich text editor's value is its text, and its keystroke
-            // changes the text): that is below when the text is made on request, and a rebuild
-            // otherwise.
-            else if (propertyName is AccessibilityProperties.Name or AccessibilityProperties.Description
-                    or AccessibilityProperties.IsExpanded or AccessibilityProperties.Value or AccessibilityProperties.IsToggled
-                && element.Children.Count == 0 && element.AccessibleTextSource is null)
+            // rows 53 KB, a check box's click among 500 rows 87 KB, with UIA. Not the value of an
+            // element that offers text (a text area's, a rich text editor's value is its text, and its
+            // keystroke changes the text): that is below when the text is made on request, and a
+            // rebuild otherwise. Its name is its own: a text input named by its placeholder, whose
+            // change built the whole tree, is made again with its text as a build takes it.
+            else if ((propertyName is AccessibilityProperties.Name or AccessibilityProperties.Description
+                        or AccessibilityProperties.IsExpanded or AccessibilityProperties.IsToggled
+                    || propertyName == AccessibilityProperties.Value && element.AccessibleTextSource is null)
+                && element.Children.Count == 0)
             {
                 var leaves = window._a11yLeafChanged;
                 if (leaves.Count >= MaxPatchedLeaves) window._a11yPropertyDirty = true;
