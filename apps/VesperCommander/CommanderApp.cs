@@ -3556,17 +3556,28 @@ public partial class CommanderApp : Component, IDisposable
         // Brief's height) is given explicitly. Left alone, a grid keeps the old window's geometry
         // until something else rebuilds — a key press, a decode. Most resize steps change only
         // the size, though, and a build of the whole window for it made every cell of the grid
-        // again (750 KB a step in Brief): so a build only when one would make something the last
-        // one did not — the grid's rows, columns or tiles per row, or a pane's path trail — and
+        // again (750 KB a step in Brief): so the view builds only when a build would make
+        // something the last one did not — the grid's rows, columns or tiles per row — and
         // otherwise the live grid takes the new size. Behind a full-shell view the panes are not
         // shown, and a grid view's resize rebuilds as it did.
         //
         // The path trail is decided in the build in every view: Detail too drops and brings back
-        // its leading segments with the pane's width. A Detail pane has nothing else a build
-        // sizes from the window, so it builds only when its trail would change — before, it
-        // never built on a resize, and the trail kept the old window's truncation until a key.
+        // its leading segments with the pane's width. Of the parts it is the only one sized from
+        // the window (BreadcrumbBudget; the title bar, the rail, the command line, the tab strips,
+        // the column headers and the footers read nothing of its size), so a trail whose crumbs
+        // would change builds again alone, on its own revision, and the rest stay. A Detail pane
+        // has nothing else a build sizes from the window: its resize builds the trail and no view.
+        // Each change of a trail built the window and all eleven parts, about a third of a
+        // megabyte a change in Detail (plan 17 round 20).
         if (gridView && FullShellOpen) { MarkDirty(); return; }
-        if (WindowFitChanged()) MarkDirty();
+        bool grids = false;
+        foreach (char side in "LR")
+        {
+            var change = WindowFitChange(side);
+            if ((change & FitChange.Trail) != 0) PaneOf(side).TrailRevision.Value++;
+            grids |= (change & FitChange.Grid) != 0;
+        }
+        if (grids) MarkViewDirty();
         else if (gridView) FitGridsInPlace();
     }
 

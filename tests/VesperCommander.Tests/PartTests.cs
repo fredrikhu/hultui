@@ -411,6 +411,66 @@ public class PartTests
         }, window: true, "left tab strip", "left trail", "left column header", "left footer");
     }
 
+    /// <summary>A resize builds what the window's size decides and nothing else. Of the parts only
+    /// the path trails read it: a trail whose crumbs change builds once, alone, and the other parts
+    /// stay. In Detail nothing else is sized from the window, so no build of the window; in Brief
+    /// a change of the grid's rows or columns builds the view as well. A resize that changes
+    /// neither builds nothing.</summary>
+    [Fact]
+    public void AResize_BuildsTheTrailsWhoseCrumbsChange_AndNoOtherPart()
+    {
+        using var t = Open();
+        var deep = Path.Combine(t.Left, "first-long-name", "second-long-name", "third-long-name",
+            "fourth-long-name", "fifth-long-name", "sixth-long-name");
+        Directory.CreateDirectory(deep);
+        for (int i = 0; i < 40; i++) File.WriteAllText(Path.Combine(deep, Name(i)), "x");
+        t.Invoke("NavigateTo", 'L', deep);
+        t.Session.PumpUntil(() => t.Rows('L').Count > 40);
+        t.Press(KeyCode.F1, KeyModifiers.Ctrl);   // Detail
+        t.Session.PumpFrames(2);
+        int changed = 0;
+        foreach (int width in new[] { 760, 1240, 1000, 640, 1240 }) changed += Resize(width, view: false);
+        Assert.True(changed > 0, "no resize in Detail changed a trail");
+
+        t.Press(KeyCode.F2, KeyModifiers.Ctrl);   // Brief
+        t.Session.PumpFrames(2);
+        changed = 0;
+        foreach (int width in new[] { 760, 1240, 640, 1240 }) changed += Resize(width, view: true);
+        Assert.True(changed > 0, "no resize in Brief changed a trail");
+        // 4 px wider panes: the same crumbs and the same columns.
+        Assert.Equal(0, Resize(1248, view: false));
+
+        // The trails that changed, each built once and alone, and the window (the view) at most
+        // once — not at all when <paramref name="view"/> is false; then the parts and the frame
+        // are what a full build at that size makes.
+        int Resize(int width, bool view)
+        {
+            string name = $"the resize to {width}";
+            AssertPartsAreAFullBuild(t, "before " + name);
+            var trails = new[] { "left trail", "right trail" }.ToDictionary(n => n, TrailText);
+            int builds = Builds(t);
+            var before = PartBuildCounts(t);
+            t.Session.Window.SetClientSize(width, 820);
+            t.Session.PumpFrames(2);
+            if (view) Assert.True(Builds(t) - builds <= 1, $"{name} built the window {Builds(t) - builds} times");
+            else Assert.True(Builds(t) == builds, $"{name} built the window");
+            int trailsChanged = 0;
+            foreach (var (part, n) in PartBuildCounts(t))
+            {
+                bool trail = trails.TryGetValue(part, out var was) && TrailText(part) != was;
+                if (trail) trailsChanged++;
+                int built = n - before.GetValueOrDefault(part);
+                Assert.True(built == (trail ? 1 : 0), $"{name} built the {part} {built} times"
+                    + (trail ? ", its crumbs changed" : ", which did not change"));
+            }
+            AssertPartsAreAFullBuild(t, "after " + name, frames: true);
+            return trailsChanged;
+        }
+
+        string TrailText(string part) =>
+            string.Concat(Descendants(Part(t, part)).OfType<TextElement>().Select(x => x.Content + "|"));
+    }
+
     /// <summary>The command line's field takes the keyboard as it opens — the app focuses it after
     /// its build, which places the part as it is now — and the line shows what it should while
     /// open, closed, and with a notice.</summary>

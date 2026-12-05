@@ -193,13 +193,14 @@ public class ViewModesTests
         Assert.True(t.Field<int>("_builds") - builds < 54 + 20, "most resize steps still built");
     }
 
-    /// <summary>Detail sizes nothing from the window but the path trail, so a resize builds only
-    /// when a trail would change: each step shows what a forced build at that size shows, the
-    /// sweep drops and brings back segments, and the steps that leave the trails alone build
-    /// nothing. Before, a Detail resize never built, and the trail kept the old window's
-    /// truncation until a key press.</summary>
+    /// <summary>Detail sizes nothing from the window but the path trail, so a resize builds a
+    /// trail when its crumbs would change and nothing else — no build of the window, no other
+    /// part: each step shows what a forced build at that size shows, the sweep drops and brings
+    /// back segments, and the steps that leave the trails alone build nothing. Before, a Detail
+    /// resize never built, and the trail kept the old window's truncation until a key press; then
+    /// each change of a trail built the window and every part.</summary>
     [Fact]
-    public void ADetailResizeStep_ShowsTheTrailABuildWould_AndBuildsOnlyWhenItChanges()
+    public void ADetailResizeStep_ShowsTheTrailABuildWould_AndBuildsOnlyTheTrailsThatChange()
     {
         using var t = new DiffViewTests.Fixture();
         var deep = Path.Combine(t.Left, "first-long-name", "second-long-name", "third-long-name",
@@ -212,26 +213,29 @@ public class ViewModesTests
         t.Press(KeyCode.F1, KeyModifiers.Ctrl);   // view: Detail
         t.Session.PumpFrames(2);
 
-        int trailChanges = 0, stepBuilds = 0;
-        string trail = Trail(t.Root, "crumb-strip-L") + Trail(t.Root, "crumb-strip-R");
+        // Each trail that changes builds once, alone: the part builds of the sweep are the trail
+        // changes, both sides counted.
+        int trailChanges = 0, stepParts = 0;
+        string left = Trail(t.Root, "crumb-strip-L"), right = Trail(t.Root, "crumb-strip-R");
         for (int width = 1240; width >= 640; width -= 12)
         {
-            int builds = t.Field<int>("_builds");
+            int builds = t.Field<int>("_builds"), parts = t.App.PartBuilds;
             t.Session.Window.SetClientSize(width, 820);
             t.Session.PumpFrames(2);
-            stepBuilds += t.Field<int>("_builds") - builds;
+            Assert.True(builds == t.Field<int>("_builds"), $"the resize to {width} built the window");
+            stepParts += t.App.PartBuilds - parts;
             string shown = Snapshot(t, KeyCode.F1);
 
             t.MarkDirty();
             t.Session.PumpFrames(2);
             Assert.Equal(Snapshot(t, KeyCode.F1), shown);
 
-            string now = Trail(t.Root, "crumb-strip-L") + Trail(t.Root, "crumb-strip-R");
-            if (now != trail) trailChanges++;
-            trail = now;
+            string l = Trail(t.Root, "crumb-strip-L"), r = Trail(t.Root, "crumb-strip-R");
+            trailChanges += (l != left ? 1 : 0) + (r != right ? 1 : 0);
+            (left, right) = (l, r);
         }
         Assert.True(trailChanges > 0, "no step of the sweep changed the path trail");
-        Assert.Equal(trailChanges, stepBuilds);
+        Assert.Equal(trailChanges, stepParts);
     }
 
     /// <summary>The texts and boxes of both path trails and of the left pane's grid (none in
