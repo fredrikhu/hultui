@@ -283,7 +283,11 @@ The rule now, as a WPF list box's item has the keyboard focus:
   (`A11yAtSpiLateAttachTests`).
 - A real element inside an open row (`OpenRow`) holds the focus itself, and is the target, as before.
 - **Apps:** Junction's History list holds the focus while nothing else does (named "History", a Tab
-  stop with no ring, as Meridian's History); Vesper's Detail list takes its pane's focus.
+  stop with no ring, as Meridian's History), and since plan 17's round 20 so does each view's list: the
+  Files tree ("Files"), the Commit tree ("Files changed"), the Changes list ("Changes"), the Branches
+  and Tags tables, each named. The tables' caret item is the reader's focus, as History's; the trees
+  and the Changes list have composite rows and no item nodes, so the reader is told the list. Vesper's
+  Detail list takes its pane's focus.
 - **Cost:** nothing when no client listens. Per key: the patch compares one int per list
   (`ItemSelectionChanges`), writes it in place, and the bridge reads the holder's node and one or
   two dictionary entries; no walk, nothing allocated but the events and, for an item served on
@@ -505,7 +509,11 @@ then Orca on Linux:
 4. Enter on an item runs it; Escape closes the menu and the reader goes back to the title.
 5. A right-click on a file opens its context menu; Down says the first item as in 1. Shift+F10 or
    the Menu key on a commit in Junction's History opens the commit's menu on its first item, said
-   as in 1; Escape says the commit again.
+   as in 1; Escape says the commit again. Opening Junction's Branches (5) or Tags (6) says the caret's
+   branch or tag; Shift+F10 opens its menu as in 1, and Escape says it again. Opening Files (7),
+   Commit (3) or Changes (4) says "Files", "Files changed" or "Changes"; Shift+F10 in Files and
+   Changes opens the cursor's or caret's row's menu as in 1, Escape says the list's name, and in
+   Commit it opens nothing (its rows have no menu).
 6. A dropdown (the Fluent sample's "Never / When plugged in / Always"), opened with Down, Enter or
    a click: "list", then its value, "list item", as before this step.
 

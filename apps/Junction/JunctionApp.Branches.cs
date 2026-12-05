@@ -287,7 +287,7 @@ public partial class JunctionApp
         bool caretOnPick = _branchSel >= 0 && _branchSel < rows.Count
             && rows[_branchSel] is { IsFolder: false } atCaret && _selectedBranches.Contains(atCaret.Item.FullName);
 
-        return VirtualListElement<BranchRowItem>.New()
+        var list = VirtualListElement<BranchRowItem>.New()
             .ItemHeight(BranchRowHeight)
             .Items(new BranchRowItems(this, rows))
             .SelectionHighlight(caretOnPick ? Nocturne.Accent900 : Nocturne.Neutral900, Nocturne.RadiusRow)
@@ -315,6 +315,12 @@ public partial class JunctionApp
             // carry the 26px gutter themselves — which is also what lines their columns up.
             .Padding(new Thickness(0, 0, 12, 0))
             .WithRef(_branchScrollRef);
+        // It holds the focus while nothing else does (OnAfterBuild), a Tab stop with no ring, as
+        // History's list does: a reader is told the caret's branch has it, and the Menu key and
+        // Shift+F10 open its menu. It takes no key itself, so the window's handler walks it as before.
+        list.IsFocusable = true;
+        list.AccessibleName = "Branches";
+        return list;
     }
 
     private static string BranchLabel(GitBranch b) => b.IsRemote

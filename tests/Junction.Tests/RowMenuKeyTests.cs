@@ -14,8 +14,9 @@ namespace Junction.Tests;
 /// is on opens (the list's current item's row, else its selected item's), under that row. All of
 /// Junction's row menus are on rows, and the keys looked for a menu from the list up, never in its
 /// rows: in History, which holds the focus, they opened nothing (plan 17 round 19, question 81).
-/// The Files tree, the Commit tree and the Changes list hold no focus (nothing does in those views),
-/// so their tests focus the list as History's is focused: what the keys open there then.
+/// Since round 20 (question 83) every view's list holds the focus while nothing else does, as
+/// History's does: the Files and Commit trees, the Changes list and the Branches and Tags tables
+/// (<see cref="ViewListFocusTests"/>), so the tests here press the keys on the list the view focused.
 /// </summary>
 [Collection("JunctionDiff")]
 public class RowMenuKeyTests
@@ -97,17 +98,13 @@ public class RowMenuKeyTests
     }
 
     /// <summary>The Files tree's cursor is its current item, and its rows are composite.</summary>
-    [Fact]
-    public void FilesTree_Focused_TheKeysOpenTheCursorRowsMenu_AsARightClickOnItDoes()
+    [Theory]
+    [InlineData(KeyCode.F10, KeyModifiers.Shift)]
+    [InlineData(KeyCode.Menu, KeyModifiers.None)]
+    public void FilesTree_TheKeysOpenTheCursorRowsMenu_AsARightClickOnItDoes(KeyCode key, KeyModifiers modifiers)
     {
-        using var repo = TempRepo.CreateEmpty();
-        for (int i = 0; i < 4; i++) repo.Write($"f{i}/x.txt", $"{i}\n");
-        repo.Write("a.txt", "a\n");
-        repo.Git("add", "-A");
-        repo.Git("commit", "-q", "-m", "a tree");
-        Host(repo, KeyCode.Digit7, s => Ready(s, "FileTreeRowItem", "CurrentIndex"), session =>
+        FilesTree((session, list) =>
         {
-            var list = List(session, "FileTreeRowItem")!;
             Assert.True(Get<bool>(list, "RowsAreComposite"));
             session.Window.PressKey(KeyCode.Up);   // onto the folder above the open file
             session.PumpFrames(3);
@@ -116,20 +113,14 @@ public class RowMenuKeyTests
             var rightClick = RightClickLabels(session, Row(list, index));
             Assert.Contains("Open folder", rightClick);
 
-            FocusList(session, list);
-            session.Window.PressKey(KeyCode.Menu);
-            session.PumpFrames(2);
-
-            var menu = Menu(session)!;
-            Assert.Equal(rightClick, Labels(menu));
-            AssertUnder(Row(list, index), menu);
+            OpensAndEscapes(session, list, key, modifiers, rightClick, index);
         });
     }
 
     /// <summary>The Commit tree's rows have no menu: the keys open nothing, as a right-click there
     /// opens nothing, and the tree does not move.</summary>
     [Fact]
-    public void CommitTree_Focused_TheKeysOpenNothing_AsARightClickOnTheCursorRowOpensNothing()
+    public void CommitTree_TheKeysOpenNothing_AsARightClickOnTheCursorRowOpensNothing()
     {
         using var repo = TempRepo.CreateWithInitialCommit();
         for (int i = 0; i < 4; i++) repo.Write($"d{i}/x.txt", $"{i}\n");
@@ -138,6 +129,7 @@ public class RowMenuKeyTests
         Host(repo, KeyCode.Digit3, s => Ready(s, "CommitTreeRowItem", "CurrentIndex"), session =>
         {
             var list = List(session, "CommitTreeRowItem")!;
+            Assert.Same(list, session.Window.Window.FocusedElement);
             var box = Row(list, Get<int>(list, "CurrentIndex"), menu: false).WindowBorderBox;
             float x = box.X + box.Width / 3, y = box.Y + box.Height / 2;
             session.Window.MouseDown(x, y, MouseButton.Right);
@@ -145,28 +137,27 @@ public class RowMenuKeyTests
             session.PumpFrames(2);
             Assert.Null(Menu(session));
 
-            FocusList(session, list);
             float scroll = list.ScrollOffsetY;
-            session.Window.PressKey(KeyCode.F10, KeyModifiers.Shift);
-            session.PumpFrames(2);
-
-            Assert.Null(Menu(session));
-            Assert.Equal(scroll, list.ScrollOffsetY);
+            foreach (var (key, modifiers) in new[] { (KeyCode.F10, KeyModifiers.Shift), (KeyCode.Menu, KeyModifiers.None) })
+            {
+                session.Window.PressKey(key, modifiers);
+                session.PumpFrames(2);
+                Assert.Null(Menu(session));
+                Assert.Equal(scroll, list.ScrollOffsetY);
+                Assert.Same(list, session.Window.Window.FocusedElement);
+            }
         });
     }
 
     /// <summary>The Changes list's caret is its selected item, and its rows are composite, with
     /// buttons in them: the row's own menu opens.</summary>
-    [Fact]
-    public void Changes_Focused_TheKeysOpenTheCaretRowsMenu_AsARightClickOnItDoes()
+    [Theory]
+    [InlineData(KeyCode.F10, KeyModifiers.Shift)]
+    [InlineData(KeyCode.Menu, KeyModifiers.None)]
+    public void Changes_TheKeysOpenTheCaretRowsMenu_AsARightClickOnItDoes(KeyCode key, KeyModifiers modifiers)
     {
-        using var repo = TempRepo.CreateWithInitialCommit();
-        repo.Write("a.txt", "a\n");
-        repo.Write("b.txt", "b\n");
-        repo.Write("c.txt", "c\n");
-        Host(repo, KeyCode.Digit4, s => Ready(s, "ChangeListItem", "SelectedIndex"), session =>
+        ChangesList((session, list) =>
         {
-            var list = List(session, "ChangeListItem")!;
             Assert.True(Get<bool>(list, "RowsAreComposite"));
             session.Window.PressKey(KeyCode.Down);
             session.PumpFrames(3);
@@ -176,14 +167,109 @@ public class RowMenuKeyTests
             Assert.Contains("Stage", rightClick);
             Assert.Equal(index, Get<int>(list, "SelectedIndex"));
 
-            FocusList(session, list);
-            session.Window.PressKey(KeyCode.F10, KeyModifiers.Shift);
-            session.PumpFrames(2);
-
-            var menu = Menu(session)!;
-            Assert.Equal(rightClick, Labels(menu));
-            AssertUnder(Row(list, index), menu);
+            OpensAndEscapes(session, list, key, modifiers, rightClick, index);
         });
+    }
+
+    /// <summary>The Branches table's caret is its selected item: a branch's own menu.</summary>
+    [Theory]
+    [InlineData(KeyCode.F10, KeyModifiers.Shift)]
+    [InlineData(KeyCode.Menu, KeyModifiers.None)]
+    public void Branches_TheKeysOpenTheCaretBranchsMenu_AsARightClickOnItsRowDoes(KeyCode key, KeyModifiers modifiers)
+    {
+        BranchTable((session, list) =>
+        {
+            session.Window.PressKey(KeyCode.Down);
+            session.PumpFrames(3);
+            int index = Get<int>(list, "SelectedIndex");
+            Assert.True(index > 0, $"the caret is on row {index}");
+            var rightClick = RightClickLabels(session, Row(list, index));
+            Assert.Contains("Copy branch name", rightClick);
+            Assert.Equal(index, Get<int>(list, "SelectedIndex"));
+
+            OpensAndEscapes(session, list, key, modifiers, rightClick, index);
+        });
+    }
+
+    /// <summary>The Tags table's caret is its selected item: a tag's own menu.</summary>
+    [Theory]
+    [InlineData(KeyCode.F10, KeyModifiers.Shift)]
+    [InlineData(KeyCode.Menu, KeyModifiers.None)]
+    public void Tags_TheKeysOpenTheCaretTagsMenu_AsARightClickOnItsRowDoes(KeyCode key, KeyModifiers modifiers)
+    {
+        TagTable((session, list) =>
+        {
+            session.Window.PressKey(KeyCode.Down);
+            session.PumpFrames(3);
+            int index = Get<int>(list, "SelectedIndex");
+            Assert.True(index > 0, $"the caret is on row {index}");
+            var rightClick = RightClickLabels(session, Row(list, index));
+            Assert.Contains("Copy tag name", rightClick);
+            Assert.Equal(index, Get<int>(list, "SelectedIndex"));
+
+            OpensAndEscapes(session, list, key, modifiers, rightClick, index);
+        });
+    }
+
+    /// <summary>A reader hears the keys' menu in each view as it hears the row's menu opened from the
+    /// row: a focus event on its first item, and on Escape one back on what the list gives a reader
+    /// (the caret's item in a table, the list itself where the rows are composite).</summary>
+    [Theory]
+    [InlineData("Files")]
+    [InlineData("Changes")]
+    [InlineData("Branches")]
+    [InlineData("Tags")]
+    public void AReaderHearsTheKeysMenu_InEachView_AsTheRowsMenuOpenedFromTheRow(string view)
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        Action<HeadlessSession, ScrollViewElement> body = (session, list) =>
+        {
+            if (!OperatingSystem.IsWindows()) return;   // for the analyzer: the reader is Windows' only
+            using var reader = HeadlessUiaReader.Install(session.Window);
+            for (int i = 0; i < 4; i++) session.PumpFrame(TimeSpan.FromMilliseconds(100));
+            int index = Get<int>(list, "CurrentIndex") is >= 0 and var current ? current : Get<int>(list, "SelectedIndex");
+
+            var byRow = Hear(session, reader, () => session.Window.Window.OpenContextMenu(Row(list, index)));
+            var byKey = Hear(session, reader, () => session.Window.PressKey(KeyCode.F10, KeyModifiers.Shift));
+
+            Assert.Equal(byRow, byKey);
+            Assert.Matches(@"\| focus '[^']+'$", byKey.Open);
+            string back = view switch
+            {
+                "Files" or "Changes" => view,
+                _ => ((IAccessibleItemSource)list).GetItemLabel(index)!,
+            };
+            Assert.EndsWith($"| focus '{back}'", byKey.Escape);
+            Assert.Same(list, session.Window.Window.FocusedElement);
+        };
+        switch (view)
+        {
+            case "Files": FilesTree(body); break;
+            case "Changes": ChangesList(body); break;
+            case "Branches": BranchTable(body); break;
+            default: TagTable(body); break;
+        }
+    }
+
+    /// <summary>The keys open the right-click's menu under the row, on its first item, with the
+    /// focus left on the list; Escape closes it, the focus still on the list.</summary>
+    private static void OpensAndEscapes(HeadlessSession session, ScrollViewElement list, KeyCode key, KeyModifiers modifiers,
+        string[] rightClick, int index)
+    {
+        Assert.Same(list, session.Window.Window.FocusedElement);
+        session.Window.PressKey(key, modifiers);
+        session.PumpFrames(2);
+
+        var menu = Menu(session)!;
+        Assert.Equal(rightClick, Labels(menu));
+        AssertUnder(Row(list, index), menu);
+        Assert.Equal(0, Hovered(menu));
+        Assert.Same(list, session.Window.Window.FocusedElement);
+
+        session.Window.PressKey(KeyCode.Escape);
+        session.PumpFrames(2);
+        Assert.Null(Menu(session));
+        Assert.Same(list, session.Window.Window.FocusedElement);
     }
 
     // ── Hosting ──────────────────────────────────────────────────────────
@@ -197,7 +283,65 @@ public class RowMenuKeyTests
             session => body(session, (VirtualListElement<GitCommit>)List(session, "GitCommit")!));
     }
 
-    private static void Host(TempRepo repo, KeyCode view, Func<HeadlessSession, bool> ready, Action<HeadlessSession> body)
+    /// <summary>The Files view on a tree of four folders and a file, its tree focused by the view.</summary>
+    internal static void FilesTree(Action<HeadlessSession, ScrollViewElement> body)
+    {
+        using var repo = TempRepo.CreateEmpty();
+        for (int i = 0; i < 4; i++) repo.Write($"f{i}/x.txt", $"{i}\n");
+        repo.Write("a.txt", "a\n");
+        repo.Git("add", "-A");
+        repo.Git("commit", "-q", "-m", "a tree");
+        Host(repo, KeyCode.Digit7, s => Ready(s, "FileTreeRowItem", "CurrentIndex"), session =>
+        {
+            var list = List(session, "FileTreeRowItem")!;
+            Assert.Same(list, session.Window.Window.FocusedElement);
+            body(session, list);
+        });
+    }
+
+    /// <summary>The Changes view on three new files, its list focused by the view.</summary>
+    internal static void ChangesList(Action<HeadlessSession, ScrollViewElement> body)
+    {
+        using var repo = TempRepo.CreateWithInitialCommit();
+        repo.Write("a.txt", "a\n");
+        repo.Write("b.txt", "b\n");
+        repo.Write("c.txt", "c\n");
+        Host(repo, KeyCode.Digit4, s => Ready(s, "ChangeListItem", "SelectedIndex"), session =>
+        {
+            var list = List(session, "ChangeListItem")!;
+            Assert.Same(list, session.Window.Window.FocusedElement);
+            body(session, list);
+        });
+    }
+
+    /// <summary>The Branches view on four branches beside the current one, its table focused by the
+    /// view.</summary>
+    internal static void BranchTable(Action<HeadlessSession, ScrollViewElement> body)
+    {
+        using var repo = TempRepo.CreateWithInitialCommit();
+        for (int i = 0; i < 4; i++) repo.Git("branch", $"topic-{i}");
+        Host(repo, KeyCode.Digit5, s => Ready(s, "BranchRowItem", "SelectedIndex"), session =>
+        {
+            var list = List(session, "BranchRowItem")!;
+            Assert.Same(list, session.Window.Window.FocusedElement);
+            body(session, list);
+        });
+    }
+
+    /// <summary>The Tags view on four tags, its table focused by the view.</summary>
+    internal static void TagTable(Action<HeadlessSession, ScrollViewElement> body)
+    {
+        using var repo = TempRepo.CreateWithInitialCommit();
+        for (int i = 0; i < 4; i++) repo.Git("tag", $"v1.{i}");
+        Host(repo, KeyCode.Digit6, s => Ready(s, "TreeNode`1", "SelectedIndex"), session =>
+        {
+            var list = List(session, "TreeNode`1")!;
+            Assert.Same(list, session.Window.Window.FocusedElement);
+            body(session, list);
+        });
+    }
+
+    internal static void Host(TempRepo repo, KeyCode view, Func<HeadlessSession, bool> ready, Action<HeadlessSession> body)
     {
         using var session = HeadlessSession.Create(1400, 900);
         JunctionApp? app = null;
@@ -219,15 +363,6 @@ public class RowMenuKeyTests
             body(session);
         }
         finally { app?.Dispose(); }
-    }
-
-    /// <summary>Focuses the list, as History's is focused: in the app nothing focuses it.</summary>
-    private static void FocusList(HeadlessSession session, Element list)
-    {
-        list.IsFocusable = true;
-        list.Focus();
-        session.PumpFrame();
-        Assert.Same(list, session.Window.Window.FocusedElement);
     }
 
     // ── Reading ──────────────────────────────────────────────────────────
@@ -256,7 +391,7 @@ public class RowMenuKeyTests
         Assert.Equal(r.Bottom, m.Y, 0.5f);
     }
 
-    private static Element? Menu(HeadlessSession session) =>
+    internal static Element? Menu(HeadlessSession session) =>
         session.Window.OverlayContents.SingleOrDefault(e => e.GetType().Name == "ContextMenuElement");
 
     private static string[] Labels(Element menu)
@@ -269,18 +404,18 @@ public class RowMenuKeyTests
 
     /// <summary>The view's list of <paramref name="item"/>s, by the item type's name (some are the
     /// app's own private types).</summary>
-    private static ScrollViewElement? List(HeadlessSession session, string item) =>
+    internal static ScrollViewElement? List(HeadlessSession session, string item) =>
         LayoutProbe.Descendants<ScrollViewElement>(Root(session), e => e.GetType() is { IsGenericType: true } t
             && t.GetGenericTypeDefinition() == typeof(VirtualListElement<>) && t.GetGenericArguments()[0].Name == item).SingleOrDefault();
 
-    private static T Get<T>(ScrollViewElement list, string property) => (T)list.GetType().GetProperty(property)!.GetValue(list)!;
+    internal static T Get<T>(ScrollViewElement list, string property) => (T)list.GetType().GetProperty(property)!.GetValue(list)!;
 
     private static Rect ItemRect(ScrollViewElement list, int index) =>
         (Rect)list.GetType().GetMethod("ItemRect")!.Invoke(list, [index])!;
 
     /// <summary>The list is there and the row of the index its <paramref name="index"/> property
     /// names is realized.</summary>
-    private static bool Ready(HeadlessSession session, string item, string index) =>
+    internal static bool Ready(HeadlessSession session, string item, string index) =>
         List(session, item) is { } l && Get<int>(l, index) is >= 0 and var i && RowOrNull(l, i, menu: false) is not null;
 
     /// <summary>The realized row of item <paramref name="index"/>: the list's child whose middle is in
@@ -317,7 +452,7 @@ public class RowMenuKeyTests
         string.Join(' ', reader.Raised.Select(e => $"{e.Kind}:{e.Id}")) + " | "
         + string.Join(' ', reader.FocusEvents().Select(id => $"focus '{(id is { } e ? reader.Name(e) : null)}'"));
 
-    private static Element Root(HeadlessSession session) =>
+    internal static Element Root(HeadlessSession session) =>
         (Element)typeof(HultUI.Window)
             .GetField("_root", BindingFlags.NonPublic | BindingFlags.Instance)!
             .GetValue(session.Window.Window)!;

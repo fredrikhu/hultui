@@ -189,7 +189,7 @@ public partial class JunctionApp
         // shape.
         if (TagRowShapeChanged()) _tagScrollRef.Current?.InvalidateRows();
 
-        return VirtualListElement<TreeNode<GitTag>>.New()
+        var list = VirtualListElement<TreeNode<GitTag>>.New()
             .ItemHeight(TagRowHeight)
             .Items(rows)
             .SelectionHighlight(Nocturne.Neutral900, Nocturne.RadiusRow)
@@ -214,6 +214,12 @@ public partial class JunctionApp
             // is drawn inside the padding box, so a right pad holds it off the edge.
             .Padding(new Thickness(0, 0, 12, 0))
             .WithRef(_tagScrollRef);
+        // It holds the focus while nothing else does (OnAfterBuild), a Tab stop with no ring, as
+        // History's list does: a reader is told the caret's tag has it, and the Menu key and
+        // Shift+F10 open its menu. It takes no key itself, so the window's handler walks it as before.
+        list.IsFocusable = true;
+        list.AccessibleName = "Tags";
+        return list;
     }
 
     private static string TagLabel(GitTag t) => t.Message.Length > 0

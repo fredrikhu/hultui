@@ -316,10 +316,21 @@ the row. It opens under the row, on its first item, and the focus stays on the l
 a reader the row's item again. A row off screen is scrolled in first, by the least scroll; when no
 menu opens, the list scrolls back. A list with neither index opens what it did: its own menu under
 its box, or nothing. Only a list that **holds** the focus is asked. A list whose keys come through a
-focused ancestor (`TakesAncestorFocus`, Vesper's pane) or through nothing at all is not asked. In
-Junction, only History's list holds the focus; the Files tree and the Changes list do not, so the keys
-open nothing there. To reach row menus from the keyboard, let the list hold the focus while nothing
-else does, as History does, or handle the keys yourself, as Vesper and Aperture do.
+focused ancestor (`TakesAncestorFocus`, Vesper's pane) or through nothing at all is not asked. To
+reach row menus from the keyboard, let the list hold the focus while nothing else does, or handle the
+keys yourself, as Vesper and Aperture do.
+
+Junction does the first in every view with a list: History's commits, the Files and Commit trees, the
+Changes list, and the Branches and Tags tables. The shown view's list is focused from `OnAfterBuild`
+when `FocusedElement` is null, it is in the tree (`Window.IsInTree`), and no panel or dialog of the
+app's own is over the view; it is a Tab stop with no ring, and takes no key itself, so the app's own
+handler walks it as before. A field, the find bar or the diff that holds the focus keeps it, and a
+warm-up of the views not shown builds no list, so it moves nothing. A panel the app draws in its own
+tree (not a window overlay) leaves the focus where it was, so a list that held it as the panel opened
+still holds it: the app's key handler stops the Menu key and Shift+F10 on it while a panel is open,
+or a row's menu would open over the panel for a row behind it. The rows of a plain scroll view
+(Junction's sidebar, its Remotes, Reflog, Submodules, Worktrees and merge-request panels) and the
+blame lines (a list with no cursor) have no keyboard row, so their menus are still the pointer's.
 
 ---
 
@@ -412,9 +423,12 @@ box's item has the keyboard focus:
 
 So **give a list the focus**, or mark it `.TakesAncestorFocus()`, when its keys walk the
 selection: a view whose arrows move a list from the root's key handler with nothing focused tells
-a reader nothing. Meridian's History list takes the focus when its view opens, Junction's whenever
-nothing else holds it (focused from `OnAfterBuild`; a Tab stop, no ring); Vesper's Detail list takes
-its pane's. The
+a reader nothing. Meridian's History list takes the focus when its view opens; Junction's view lists
+(History, the Files and Commit trees, Changes, Branches, Tags) whenever nothing else holds it
+(focused from `OnAfterBuild`; a Tab stop, no ring); Vesper's Detail list takes its pane's. A list
+whose rows are composite (`RowsAreComposite`: Junction's trees and Changes list) has no item nodes, so
+a reader is told the list itself, by its name, as it takes the focus, and is not told the cursor's
+moves. The
 current item moves with the selection, patched in place with no tree built; the bridge raises the
 focus event once a frame, after the items' selected states. The full rule is in
 `docs/ACCESSIBILITY-PLAN.md` ("The reader's focus is a list's or a menu's current item").

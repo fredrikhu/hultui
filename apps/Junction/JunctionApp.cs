@@ -1232,11 +1232,14 @@ public partial class JunctionApp : Component, IDisposable
             _modalNameRef.Current?.Focus();
         }
 
-        // History's list holds the focus while nothing else does: a reader is told its caret's commit
-        // has it as the keys walk it (BuildCommitList).
-        if (View == JunctionView.History && _window.FocusedElement is null
-            && _commitListRef.Current is { } history && _window.IsInTree(history))
-            history.Focus();
+        // The view's list holds the focus while nothing else does: a reader is told what the keys
+        // walk, and the Menu key and Shift+F10 open the menu of the row they are on (the window asks
+        // a focused list for that row). Never from what holds it (a field, the diff, another list),
+        // and never under a panel or a dialog of the app's own: the keys are theirs there, and the
+        // menu would open behind them. Only the shown view's: a warm-up loads data, not lists.
+        if (_window.FocusedElement is null && !AppOverlayOpen
+            && ViewList() is { } list && _window.IsInTree(list))
+            list.Focus();
 
         _diffFind.Service();
         _filesFind.Service();
@@ -1278,6 +1281,29 @@ public partial class JunctionApp : Component, IDisposable
             }
         }
     }
+
+    /// <summary>The shown view's list, the one that holds the focus while nothing else does
+    /// (OnAfterBuild): History's commits, the Files and Commit trees, the Changes list, the Branches
+    /// and Tags tables. Null for a view with none (Overview). A ref keeps the list it last had: the
+    /// caller asks <c>IsInTree</c>. A stand-in with no rows to show is not focusable, and
+    /// <c>Focus()</c> leaves it.</summary>
+    private Element? ViewList() => View switch
+    {
+        JunctionView.History => _commitListRef.Current,
+        JunctionView.Files => _filesTreeScrollRef.Current,
+        JunctionView.Commit => _fileScrollRef.Current,
+        JunctionView.Changes => _changeScrollRef.Current,
+        JunctionView.Branches => _branchScrollRef.Current,
+        JunctionView.Tags => _tagScrollRef.Current,
+        _ => null,
+    };
+
+    /// <summary>Whether a panel, dialog or card of the app's own is over the view (the overlays
+    /// Build adds to the root, the toast aside): the keys are its own then (HandleKeyDown).</summary>
+    private bool AppOverlayOpen =>
+        _diffFull || _worktreesOpen || _reflogOpen || _submodulesOpen || _remotesOpen || _mrPanelOpen
+        || _todosOpen || _optionsOpen || _dialog is not null || _createMr is not null || _rebase is not null
+        || _popover is not null || _modal is not null;
 
     // ── View / selection actions ─────────────────────────────────────────
 
@@ -1547,6 +1573,16 @@ public partial class JunctionApp : Component, IDisposable
         var ctrl = KeyChord.IsPrimaryHeld(e.Modifiers);
         var alt = e.Modifiers.HasFlag(KeyModifiers.Alt);
         var typing = e.Target is TextInputElement or TextAreaElement or RichTextEditorElement;
+
+        // The Menu key and Shift+F10 open the focused list's row menu (the window does, after this
+        // handler). A panel or dialog of the app's own leaves the view's list the focus it had, and
+        // the menu would open over the panel for a row behind it: the keys open nothing there.
+        if (AppOverlayOpen && e.Target is { } target && ReferenceEquals(target, ViewList())
+            && _window.ContextMenuKeys.Any(k => k.Matches(e)))
+        {
+            e.StopPropagation = true;
+            return;
+        }
 
         // The repo/workspace popover and modal are lightweight; Esc dismisses them,
         // and (for the modal) typing flows to the focused field.
