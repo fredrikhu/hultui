@@ -11,6 +11,7 @@ using HultUI.Core.Layout;
 using HultUI.Core.Platform;
 using HultUI.Headless;
 using Xunit;
+using Xunit.Abstractions;
 
 namespace Aperture.Tests;
 
@@ -22,8 +23,11 @@ namespace Aperture.Tests;
 /// draws. It is let go of on a sign-out, a scale or theme change and a refresh.
 /// </summary>
 [Collection("ApertureProcessWide")]
-public class KeptPageTests
+public class KeptPageTests(ITestOutputHelper output)
 {
+    private readonly ITestOutputHelper _output = output;
+    private static readonly object Marked = new();
+
     /// <summary>Back to Home builds no shelf: the page is the one left, the cursor's card the one opened,
     /// ringed and with the keyboard, and the frame is the frame Back drew when it made Home again. (A card
     /// the ring moved onto or off with no build is made again by the next build of its page, on screen or
@@ -718,6 +722,69 @@ public class KeptPageTests
             // The last one is held by the ref its first verb takes the keyboard through, until another
             // item's page is built (as before round 19).
             Assert.All(pages[..^1], p => Assert.False(p.IsAlive, "an item's page outlived its Back"));
+        });
+    }
+
+    /// <summary>
+    /// Plan 17's suite scenario (l), here because the perf suite hosts no app (as (j) and (k) are
+    /// HomeShelfTurnTests and ArtworkLandingTests): Home, a library, a film, Back, Back, then Forward and Back
+    /// twice between Home and the library, each step counted: UI-thread bytes from the key to the end of its frame,
+    /// and elements made (in the window after that frame and in neither the window nor the kept page before). The
+    /// table goes to the test's output (<c>--logger "console;verbosity=detailed"</c>). It guards round 20's swap:
+    /// between Home and the library each way makes no element and allocates under half the full build of Home the
+    /// second Back makes (headless: 183 KB and 176 elements; before the swap, Forward to the grid 295 KB and 287
+    /// elements, Back to Home 183–186 KB and 176).
+    /// </summary>
+    [Fact]
+    public void TheWalk_HomeLibraryFilmBackBack_ThenBackAndForwardTwice_MakesNothingBetweenHomeAndTheLibrary()
+    {
+        Host((session, app, _) =>
+        {
+            var steps = new List<(string Name, double Kb, int Made, int Builds)>();
+            Step("the library by the rail", () => session.Window.FindByAutomationId("rail-films")!.Click());
+            Step("a film from the grid", () => session.Window.PressKey(KeyCode.Enter));
+            var back = Step("Back to the library", () => session.Window.PressKey(KeyCode.Left, KeyModifiers.Alt));
+            var fullHome = Step("Back to Home", () => session.Window.PressKey(KeyCode.Left, KeyModifiers.Alt));
+            var swaps = new[]
+            {
+                Step("Forward to the library", () => session.Window.PressKey(KeyCode.Right, KeyModifiers.Alt)),
+                Step("Back to Home", () => session.Window.PressKey(KeyCode.Left, KeyModifiers.Alt)),
+                Step("Forward to the library", () => session.Window.PressKey(KeyCode.Right, KeyModifiers.Alt)),
+                Step("Back to Home", () => session.Window.PressKey(KeyCode.Left, KeyModifiers.Alt)),
+            };
+            foreach (var (name, kb, made, builds) in steps)
+                _output.WriteLine(FormattableString.Invariant($"{name,-26} {kb,7:0.0} KB {made,4} made {builds,2} builds"));
+
+            Assert.True(back.Made <= 5, $"Back to the kept library made {back.Made} elements");
+            Assert.True(fullHome.Made > 100, $"Home made again made only {fullHome.Made} elements");
+            Assert.All(swaps, s =>
+            {
+                Assert.True(s.Made <= 5, $"{s.Name} made {s.Made} elements");
+                Assert.True(s.Kb < fullHome.Kb / 2, $"{s.Name} allocated {s.Kb:0.0} KB, against {fullHome.Kb:0.0} for Home made again");
+            });
+
+            (string Name, double Kb, int Made, int Builds) Step(string name, Action input)
+            {
+                var seen = new ConditionalWeakTable<Element, object>();
+                Mark(Root(session));
+                if (app.KeptRoot is { } kept) Mark(kept);
+                int builds = app.Builds;
+                long before = GC.GetAllocatedBytesForCurrentThread();
+                input();
+                for (int i = 0; i < 20 && !session.PumpFrame(); i++) { }
+                double kb = (GC.GetAllocatedBytesForCurrentThread() - before) / 1024.0;
+                var step = (name, kb, Descendants(Root(session)).Count(e => !seen.TryGetValue(e, out var mark)), app.Builds - builds);
+                steps.Add(step);
+                session.PumpUntil(() => app.Posters.PendingCount == 0, TimeSpan.FromSeconds(10));
+                Rest(session);
+                return step;
+
+                void Mark(Element e)
+                {
+                    seen.AddOrUpdate(e, Marked);
+                    foreach (var child in e.Children) Mark(child);
+                }
+            }
         });
     }
 
