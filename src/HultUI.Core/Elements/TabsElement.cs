@@ -30,6 +30,16 @@ public enum TabPlacement : byte
     Right
 }
 
+/// <summary>What a strip does with more tabs than fit.</summary>
+public enum TabStripOverflow : byte
+{
+    /// <summary>As before: the tabs keep their size and run past the edge.</summary>
+    None,
+    /// <summary>Tabs shrink to their label's minimum width (<see cref="TabsElement.LabelWidth"/>),
+    /// then the strip scrolls, with buttons to step it and a list of every tab.</summary>
+    Scroll,
+}
+
 /// <summary>A tab dropped on this strip from another strip of the same drag group.</summary>
 /// <param name="Key">The dropped tab's <see cref="TabItem.Key"/>.</param>
 /// <param name="FromIndex">Its index in the strip it came from.</param>
@@ -124,6 +134,20 @@ public sealed class TabsElement : BoxElement
     private Action<int, int>? _onTabMoved;
     private string? _dragGroup;
     private Action<TabDrop>? _onTabDropped;
+    private TabStripOverflow _overflow;
+    private float _labelMin = 48f;
+    private float _labelMax = 200f;
+    private bool _labelWidthSet;
+    private StripScroller? _scroller;
+    private BoxElement? _back;
+    private BoxElement? _forward;
+    private BoxElement? _list;
+    /// <summary>Whether the scrolling strip is wider than its view: ‹ › ▾ show while it is.</summary>
+    private bool _overflowing;
+    /// <summary>The open tab is to be brought into view at the scroller's next layout.</summary>
+    private bool _revealPending;
+    /// <summary>The open tab and its place when it was last brought into view.</summary>
+    private (Element? Header, int Index) _revealed = (null, -1);
 
     public TabsElement()
     {
@@ -169,6 +193,54 @@ public sealed class TabsElement : BoxElement
     /// <summary>Ends the strip with a "+" button, named "New tab", that runs
     /// <paramref name="handler"/>.</summary>
     public TabsElement OnNewTab(Action handler) { _onNewTab = handler; if (_built) Sync(); return this; }
+
+    /// <summary>What the strip does with more tabs than fit; <see cref="TabStripOverflow.None"/>
+    /// by default.</summary>
+    public TabsElement StripOverflow(TabStripOverflow overflow) { _overflow = overflow; if (_built) Sync(); return this; }
+
+    /// <summary>Labels stay on one line, cut with an ellipsis: never narrower than
+    /// <paramref name="min"/> nor wider than <paramref name="max"/>, in layout units. A strip that
+    /// scrolls uses 48 and 200 until this is called.</summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="min"/> is negative or NaN,
+    /// or <paramref name="max"/> is below it.</exception>
+    public TabsElement LabelWidth(float min, float max)
+    {
+        if (!(min >= 0f)) throw new ArgumentOutOfRangeException(nameof(min), min, "The minimum must be 0 or more.");
+        if (!(max >= min)) throw new ArgumentOutOfRangeException(nameof(max), max, "The maximum must not be below the minimum.");
+        _labelMin = min;
+        _labelMax = max;
+        _labelWidthSet = true;
+        if (_built) Sync();
+        return this;
+    }
+
+    /// <summary>Opens the list of every tab as a menu, the open one checked; choosing one opens it.
+    /// Call it on the live element (hold it with a <see cref="Reactivity.Ref{T}"/>). From the
+    /// keyboard the first entry starts highlighted.</summary>
+    public void ShowTabList(bool fromKeyboard = true)
+    {
+        if (_tabs.Count == 0 || OverlayHost is not { } host) return;
+        Element anchor = _list is { IsHosted: true } ? _list
+            : _selectedIndex < _headers.Count && _headers[_selectedIndex].IsHosted ? _headers[_selectedIndex]
+            : this;
+        var box = anchor.WindowBorderBox;
+        var items = new List<ContextMenuItem>(_tabs.Count);
+        for (int i = 0; i < _tabs.Count; i++)
+        {
+            int index = i;
+            var tab = _tabs[i];
+            items.Add(new ContextMenuItem
+            {
+                // Data: a folder called "R&D" reads as written, so no mnemonics.
+                Label = tab.Label,
+                // The check mark shares the icon's column, and an icon would hide it.
+                Icon = i == _selectedIndex ? null : tab.Icon,
+                IsChecked = i == _selectedIndex,
+                Action = () => SetSelected(index),
+            });
+        }
+        host.OpenMenu(items, new Point(box.X, box.Bottom), new MenuRequest { HighlightFirst = fromKeyboard });
+    }
 
     /// <summary>Lets the user move tabs: by dragging a header along the strip, and with
     /// Ctrl+Shift+PageUp and Ctrl+Shift+PageDown on the tab that has the keyboard. The handler is
@@ -219,6 +291,10 @@ public sealed class TabsElement : BoxElement
         _onTabMoved = tabs._onTabMoved;
         _dragGroup = tabs._dragGroup;
         _onTabDropped = tabs._onTabDropped;
+        _overflow = tabs._overflow;
+        _labelMin = tabs._labelMin;
+        _labelMax = tabs._labelMax;
+        _labelWidthSet = tabs._labelWidthSet;
         var after = Keys();
         var moved = Follow(before, after);
 
@@ -366,6 +442,15 @@ public sealed class TabsElement : BoxElement
             _strip.ReplaceChildren([.. _headers]);
         for (int i = 0; i < _headers.Count; i++)
             _headers[i].Show(i, _tabs[i], i == _selectedIndex);
+        // A new open tab, or the open tab moved: the scroller brings it into view when next laid
+        // out. Nothing else does, so a strip the user scrolled stays where it is on a rebuild.
+        // Headers follow their tabs through renames, so the pair changes only when that happens.
+        if (_tabs.Count > 0 && (!ReferenceEquals(_headers[_selectedIndex], _revealed.Header) || _selectedIndex != _revealed.Index))
+        {
+            _revealed = (_headers[_selectedIndex], _selectedIndex);
+            _revealPending = true;
+        }
+
         ShowPanel();
         _panelHost.AccessibleName = _tabs.Count == 0 ? null : _tabs[_selectedIndex].Label;
         Arrange();
@@ -395,7 +480,7 @@ public sealed class TabsElement : BoxElement
             {
                 // A header leaving with the keyboard on it hands it on, as a closed tab's does.
                 foreach (var header in _headers) _keyboardLeft |= header.IsFocused;
-                _keyboardLeft |= _add is { IsFocused: true };
+                _keyboardLeft |= _add is { IsFocused: true } || _list is { IsFocused: true };
                 ReplaceChildren(_panelHost);
             }
             return;
@@ -419,7 +504,7 @@ public sealed class TabsElement : BoxElement
 
     // ──── The bar: the strip and what sits beside it ────
 
-    private bool NeedsBar => _onNewTab is not null;
+    private bool NeedsBar => _onNewTab is not null || _overflow == TabStripOverflow.Scroll;
 
     /// <summary>Makes the bar when something needs a place beside the tabs, and takes it away
     /// when nothing does, so a strip with no such option keeps today's tree.</summary>
@@ -442,17 +527,63 @@ public sealed class TabsElement : BoxElement
             _strip.Flex.FlexGrow = 0;
         }
 
+        if (_overflow == TabStripOverflow.Scroll && _scroller is null)
+        {
+            _scroller = new StripScroller(this);
+            // Out of the bar and into the scroller; the scroller then grows, and the strip shrinks
+            // to the sum of its tabs' minimums and no further, which is when it scrolls.
+            _scroller.AddChild(_strip);
+            _strip.Flex.FlexGrow = 0;
+            _strip.Flex.FlexShrink = 1;
+        }
+        else if (_overflow == TabStripOverflow.None && _scroller is not null)
+        {
+            _scroller = null;
+            _overflowing = false;
+            _strip.Flex.FlexShrink = 0;
+            _strip.Flex.FlexGrow = _bar is null ? 0 : 1;
+        }
+        _scroller?.Configure(Horizontal);
         if (_bar is not null) ArrangeBar();
     }
 
-    /// <summary>The bar's parts: the strip and the "+".</summary>
+    /// <summary>The bar's parts: the strip (in its scroller when it scrolls), ‹ › while it
+    /// overflows sideways, ▾ while it overflows, and the "+".</summary>
     private void ArrangeBar()
     {
         if (_bar is null) return;
-        Tint(_add ??= StripButton("+", "New tab", () => _onNewTab?.Invoke()));
+        bool list = _overflowing && _scroller is not null;
+        bool steps = list && Horizontal;
+        bool add = _onNewTab is not null;
+        if (steps)
+        {
+            _back ??= StripButton("‹", "Scroll tabs left", _ => Step(-1), focusable: false);
+            _forward ??= StripButton("›", "Scroll tabs right", _ => Step(1), focusable: false);
+            Tint(_back);
+            Tint(_forward);
+        }
+        if (list) Tint(_list ??= StripButton("▾", "All tabs", fromKeyboard => ShowTabList(fromKeyboard), focusable: true));
+        if (add) Tint(_add ??= StripButton("+", "New tab", _ => _onNewTab?.Invoke(), focusable: true));
+
+        Element strip = (Element?)_scroller ?? _strip;
         var children = _bar.Children;
-        if (children.Count == 2 && ReferenceEquals(children[0], _strip) && ReferenceEquals(children[1], _add)) return;
-        _bar.ReplaceChildren(_strip, _add);
+        int count = 1 + (steps ? 2 : 0) + (list ? 1 : 0) + (add ? 1 : 0);
+        int at = 0;
+        bool same = children.Count == count
+            && ReferenceEquals(children[at++], strip)
+            && (!steps || (ReferenceEquals(children[at++], _back) && ReferenceEquals(children[at++], _forward)))
+            && (!list || ReferenceEquals(children[at++], _list))
+            && (!add || ReferenceEquals(children[at], _add));
+        if (same) return;
+
+        var parts = new List<Element>(count) { strip };
+        if (steps) { parts.Add(_back!); parts.Add(_forward!); }
+        if (list) parts.Add(_list!);
+        if (add) parts.Add(_add!);
+        bool listHadKeyboard = !list && _list is { IsFocused: true };
+        _bar.ReplaceChildren([.. parts]);
+        // ▾ went with the keyboard on it (the strip stopped overflowing): the open tab takes it.
+        if (listHadKeyboard && _selectedIndex < _headers.Count) _headers[_selectedIndex].Focus();
     }
 
     private void Tint(BoxElement button)
@@ -462,9 +593,48 @@ public sealed class TabsElement : BoxElement
         glyph.MarkStyleDirty();
     }
 
+    /// <summary>Scrolls a sideways strip by a tab: forward until the first tab cut off at the end
+    /// is wholly in view, back the same at the start.</summary>
+    private void Step(int direction)
+    {
+        if (_scroller is null) return;
+        var view = _scroller.Layout.AbsoluteContentBox;
+        float offset = _scroller.ScrollOffsetX;
+        if (direction > 0)
+        {
+            foreach (var header in _headers)
+            {
+                float right = header.Layout.AbsoluteBorderBox.Right - view.X;
+                if (right > offset + view.Width + 0.5f) { _scroller.ScrollOffsetX = right - view.Width; return; }
+            }
+        }
+        else
+        {
+            for (int i = _headers.Count - 1; i >= 0; i--)
+            {
+                float left = _headers[i].Layout.AbsoluteBorderBox.X - view.X;
+                if (left < offset - 0.5f) { _scroller.ScrollOffsetX = left; return; }
+            }
+        }
+    }
+
+    /// <summary>A tab dragged near either end of a scrolling strip scrolls it that way.</summary>
+    private void EdgeScroll(Point p)
+    {
+        if (_scroller is null || !_overflowing) return;
+        const float edge = 24f, step = 12f;
+        var box = _scroller.WindowBorderBox;
+        bool along = Horizontal;
+        float q = along ? p.X : p.Y;
+        float start = along ? box.X : box.Y;
+        float end = along ? box.Right : box.Bottom;
+        float by = q < start + edge ? -step : q > end - edge ? step : 0f;
+        if (by != 0f) _scroller.ScrollBy(along ? by : 0f, along ? 0f : by);
+    }
+
     /// <summary>A small button of the bar: a glyph, a name for readers, and an action on a click
-    /// or on Enter or Space.</summary>
-    private BoxElement StripButton(string glyph, string name, Action act)
+    /// or, when it takes the keyboard, on Enter or Space (told which, as true).</summary>
+    private BoxElement StripButton(string glyph, string name, Action<bool> act, bool focusable)
     {
         var text = TextBuild.New(glyph).FontSize(13f);
         var button = BoxBuild.New()
@@ -476,15 +646,15 @@ public sealed class TabsElement : BoxElement
         button.Flex.FlexShrink = 0;
         button.Role = AccessibilityRole.Button;
         button.AccessibleName = name;
-        button.IsFocusable = true;
-        button.ShowsFocusVisual = true;
-        button.OnOwn<ClickEvent>(e => { e.StopPropagation = true; act(); });
+        button.IsFocusable = focusable;
+        button.ShowsFocusVisual = focusable;
+        button.OnOwn<ClickEvent>(e => { e.StopPropagation = true; act(false); });
         button.OnOwn<KeyDownEvent>(e =>
         {
             if (!ReferenceEquals(e.Target, button) || (e.Modifiers & (KeyModifiers.Ctrl | KeyModifiers.Alt | KeyModifiers.Super)) != 0) return;
             if (e.Key is not (KeyCode.Enter or KeyCode.NumpadEnter or KeyCode.Space)) return;
             e.StopPropagation = true;
-            act();
+            act(true);
         });
         return button;
     }
@@ -689,6 +859,8 @@ public sealed class TabsElement : BoxElement
         if (!(own ? _onTabMoved is not null : AcceptsFrom(drag))) return;
         e.Accepted = true;
         e.StopPropagation = true;
+        // Scrolled first, so the mark is where the drop that may follow at once will go.
+        EdgeScroll(e.Position);
         int gap = GapAt(e.Position);
         ShowGap(own && MoveTarget(drag.Index, gap) == drag.Index ? -1 : gap);
     }
@@ -727,6 +899,12 @@ public sealed class TabsElement : BoxElement
     private int GapAt(Point p)
     {
         bool along = Horizontal;
+        if (_scroller is not null)
+        {
+            // Over ‹ › ▾ or "+", the nearest gap in view, not one behind the buttons.
+            var view = _scroller.WindowBorderBox;
+            p = along ? p with { X = Math.Clamp(p.X, view.X, view.Right) } : p with { Y = Math.Clamp(p.Y, view.Y, view.Bottom) };
+        }
         for (int i = 0; i < _headers.Count; i++)
         {
             var box = _headers[i].WindowBorderBox;
@@ -783,6 +961,77 @@ public sealed class TabsElement : BoxElement
             at = Math.Clamp(at - width / 2f, start, Math.Max(start, end - width));
             var mark = along ? new Rect(at, box.Y, width, box.Height) : new Rect(box.X, at, box.Width, width);
             ctx.DrawRect(mark, _owner._theme.Primary);
+        }
+    }
+
+    /// <summary>
+    /// The scrolling strip's view. Laid out at its real size (its overflow is hidden, not
+    /// scrolled), so the tabs shrink first; once they cannot, the strip is wider than the view and
+    /// the offset scrolls it. No bars: the wheel, ‹ › and the list reach every tab.
+    /// </summary>
+    private sealed class StripScroller : ScrollViewElement
+    {
+        private readonly TabsElement _owner;
+        private float _lastViewSize = -1f;
+
+        public StripScroller(TabsElement owner)
+        {
+            _owner = owner;
+            Box.OverflowX = Overflow.Hidden;
+            Box.OverflowY = Overflow.Hidden;
+            ShowScrollbarX = false;
+            ShowScrollbarY = false;
+            // The middle button closes tabs here.
+            MiddleClickAutoScroll = false;
+            Flex.FlexGrow = 1;
+            Flex.FlexShrink = 1;
+            Box.MinWidth = Dimension.Px(0);
+            Box.MinHeight = Dimension.Px(0);
+        }
+
+        public void Configure(bool horizontal)
+        {
+            Flex.Direction = horizontal ? FlexDirection.Row : FlexDirection.Column;
+            VerticalWheelScrollsSideways = horizontal;
+        }
+
+        internal override void UpdateScrollExtent()
+        {
+            base.UpdateScrollExtent();
+            var view = Layout.AbsoluteContentBox;
+            bool along = _owner.Horizontal;
+            float size = along ? view.Width : view.Height;
+
+            // A view that changed size (the window, or ‹ › ▾ arriving a frame after the strip
+            // began to overflow) may now cover the open tab: bring it back.
+            if (size != _lastViewSize)
+            {
+                _lastViewSize = size;
+                _owner._revealPending = true;
+            }
+            if (_owner._revealPending && _owner._selectedIndex < _owner._headers.Count)
+            {
+                var box = _owner._headers[_owner._selectedIndex].Layout.AbsoluteBorderBox;
+                if (box.Width > 0f)
+                {
+                    // Layout is unscrolled: positions in the content, against the offset.
+                    float start = along ? box.X - view.X : box.Y - view.Y;
+                    float end = start + (along ? box.Width : box.Height);
+                    float current = along ? _scrollOffsetX : _scrollOffsetY;
+                    float target = start < current ? start : end > current + size ? end - size : current;
+                    if (target != current)
+                        SetOffsets(along ? ClampX(target) : _scrollOffsetX, along ? _scrollOffsetY : ClampY(target));
+                    _owner._revealPending = false;
+                }
+            }
+
+            bool over = along ? ContentWidth > view.Width + 0.5f : ContentHeight > view.Height + 0.5f;
+            if (over != _owner._overflowing && OverlayHost is { } host)
+            {
+                _owner._overflowing = over;
+                // The buttons change the view's size at the next layout, which reveals again.
+                host.RequestPostFrameCallback(_owner.ArrangeBar);
+            }
         }
     }
 
@@ -921,6 +1170,11 @@ public sealed class TabsElement : BoxElement
             _label.Inherited.FontSlant = tab.IsItalic ? FontSlant.Italic : null;
             _label.Inherited.FontWeight = tab.IsBold ? FontWeight.Bold : FontWeight.SemiBold;
             _label.MarkStyleDirty();
+            bool oneLine = _owner._labelWidthSet || _owner._overflow == TabStripOverflow.Scroll;
+            _label.MaxLines = oneLine ? 1 : null;
+            _label.Overflow = oneLine ? TextOverflow.Ellipsis : TextOverflow.Clip;
+            _label.Box.MinWidth = oneLine ? Dimension.Px(_owner._labelMin) : Dimension.None;
+            _label.Box.MaxWidth = oneLine ? Dimension.Px(_owner._labelMax) : Dimension.None;
 
             if (tab.Icon is { } icon)
             {

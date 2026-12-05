@@ -1,6 +1,13 @@
 # HultUI — Implementation TODO
 
 ## Just Completed
+- **Tabs: a strip that shrinks, scrolls and lists** — `TabsElement.StripOverflow(TabStripOverflow.Scroll)`
+  shrinks tabs to `LabelWidth(min, max)`'s minimum (one line, an ellipsis), then scrolls the strip
+  (wheel; ‹ › and ▾ while it overflows; the ends while a tab is dragged), keeping the open tab in
+  view without snapping back a strip the user scrolled. `ShowTabList()` opens every tab as a
+  menu. The scroller is a `ScrollViewElement` laid out at its real width, so the tabs shrink
+  before it scrolls. Tests: `TabsOverflowTests` (9); perf row
+  `controls/tabs switch, 60 tabs in a scrolling strip`. See `docs/ELEMENTS.md` §26.
 - **Tabs: reorder and drag between strips** — `TabsElement.OnTabMoved` asks the app to move a tab
   dragged along the strip (an insertion mark shows where) or moved with Ctrl+Shift+PageUp/PageDown
   on the tab with the keyboard; a tab that moved with the keyboard on it announces its new place.

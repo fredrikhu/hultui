@@ -63,6 +63,37 @@ static partial class Scenarios
                 };
             });
 
+        yield return new Scenario("controls/tabs switch, 60 tabs in a scrolling strip",
+            "Press Right on the open tab of 60 in a strip that scrolls: the next tab opens and is brought into view",
+            ctx =>
+            {
+                var tabs = Tabs.New().StripOverflow(TabStripOverflow.Scroll);
+                for (int t = 0; t < 60; t++)
+                {
+                    int n = t;
+                    tabs.Tab(new TabItem { Key = $"t{n}", Label = $"Folder {n + 1}", Content = () => Text.New($"page {n + 1}") });
+                }
+                ctx.Mount(Flex.Column().Width(Dimension.Px(800)).FlexGrow(1).Children(tabs.FlexGrow(1)));
+                IReadOnlyList<Element> Headers() => Descend(tabs).First(e => e.Role == HultUI.Core.Accessibility.AccessibilityRole.TabList).Children;
+                int expected = 0;
+                return new Op
+                {
+                    Reset = _ => Headers()[tabs.SelectedIndex].Focus(),
+                    Run = _ =>
+                    {
+                        expected = (tabs.SelectedIndex + 1) % 60;
+                        ctx.Window.PressKey(HultUI.Core.Events.KeyCode.Right);
+                    },
+                    Check = _ =>
+                    {
+                        if (tabs.SelectedIndex != expected) return $"tab {tabs.SelectedIndex} selected, not {expected}";
+                        var view = Descend(tabs).OfType<ScrollViewElement>().Single().WindowBorderBox;
+                        var open = Headers()[expected].WindowBorderBox;
+                        return open.X >= view.X - 0.5f && open.Right <= view.Right + 0.5f ? null : $"tab {expected} is out of view";
+                    },
+                };
+            });
+
         yield return new Scenario("controls/expander toggle (animated)",
             "Open or close one of 30 expanders (each 20 rows) and run its 0.18 s animation to the end: 12 frames",
             ctx =>
@@ -310,6 +341,16 @@ static partial class Scenarios
                     NumericUpDown.New(g, 0, 100, 1),
                     ProgressBar.New(g % 10 / 10.0));
         return [Flex.Row(gap: 12).FlexWrap(FlexWrap.Wrap).FlexShrink(0).Padding(12).Children(cards)];
+    }
+
+    /// <summary>Every element under <paramref name="root"/>, depth first.</summary>
+    private static IEnumerable<Element> Descend(Element root)
+    {
+        foreach (var child in root.Children)
+        {
+            yield return child;
+            foreach (var d in Descend(child)) yield return d;
+        }
     }
 
     /// <summary>Twelve unkeyed tabs, the shape of every strip an app has today, rebuilt on demand.</summary>

@@ -3001,6 +3001,15 @@ Tabs.New().Selected(_tab).OnTabChanged(i => _tab = i)
   header, the kept panel, the selection and the keyboard go with it. `DragGroup(group, drop => …)`
   lets keyed tabs be dragged between strips naming the same group: a tab dropped here arrives as
   a `TabDrop(Key, FromIndex, ToIndex)`, and the app moves it from one list to the other.
+- **More tabs than fit:** `StripOverflow(TabStripOverflow.Scroll)` shrinks the tabs to their
+  label's minimum, then scrolls the strip: the wheel, and while it overflows ‹ › (a sideways
+  strip) step it by a tab and ▾ lists every tab; a tab dragged near either end scrolls it. The
+  open tab is brought into view when it changes, moves, or the strip's room changes size, and
+  only then, so a rebuild leaves a strip the user scrolled where it is. The buttons come and go
+  a frame after the strip starts or stops overflowing. `LabelWidth(min, max)` keeps labels on one
+  line between those widths, cut with an ellipsis (48 and 200 in a scrolling strip until set).
+  `ShowTabList()`, on the live element (hold it with a `Ref`), opens the list as a menu, the open
+  tab checked, from the keyboard on its first entry; the menu's type-ahead finds a tab by name.
 - **Keyboard** (the ARIA tab pattern): Tab stops at the open tab only. The arrow keys along the
   strip (Left/Right, or Up/Down for a strip at the side) move to the next tab, round the ends,
   and open it; Home and End go to the first and last. Enter or Space opens a tab that has focus
