@@ -113,6 +113,9 @@ public class A11yLeafPatchTests
         "canvas name", "label", "label in an explicitly named button", "two leaves, reverse order",
         "selection and leaves", "in an open overlay", "cursor in a grid of items", "cursor in a composite list's tiles",
         "selected button, one of a set",
+        // A leaf that offers text, made again with its text as a build takes it (plan 17 round 20 step 10): a
+        // field named by its placeholder, its description, a canvas with a text source renamed.
+        "text input placeholder", "text area placeholder", "rich text editor placeholder", "canvas with text, name",
         // Not a patch of the node but the in-place walk, which makes it again with its child carried over
         // (plan 17 round 10 step 10): told as a patch is, with no tree.
         "box with a child, named",
@@ -281,6 +284,61 @@ public class A11yLeafPatchTests
                 var canvas = Canvas.New().Width(Dimension.Px(24)).Height(Dimension.Px(24));
                 canvas.AccessibleName = "Play";
                 return With(canvas, s => s.Step("pause", () => canvas.AccessibleName = "Pause"));
+            }
+            case "text input placeholder":
+            {
+                // Named by its placeholder (4a73919d), and it offers its value as text (ac61ace7): a new
+                // placeholder built the whole tree. With a keystroke in the same frame, its text is told with
+                // its name, in a diff's order, by the one node made again.
+                var input = TextInput.New("").Width(Dimension.Px(300));
+                input.Placeholder = "Search";
+                return With(input, s =>
+                {
+                    s.Step("filter", () => input.Placeholder = "Filter");
+                    s.Step("with a keystroke", () => { input.Text += "a"; input.Placeholder = "Find"; });
+                    s.Step("keystroke after", () => { input.Placeholder = "Search"; input.Text += "b"; });
+                    s.Step("description", () => input.AccessibleDescription = "the rows below");
+                    s.Step("cleared", () => input.Text = "");
+                });
+            }
+            case "text area placeholder":
+            {
+                var area = TextArea.New("").Width(Dimension.Px(300)).Height(Dimension.Px(80));
+                area.Placeholder = "Notes";
+                return With(area, s =>
+                {
+                    s.Step("comment", () => area.Placeholder = "Comment");
+                    s.Step("with a keystroke", () => { area.Text = "x"; area.Placeholder = "Reply"; });
+                });
+            }
+            case "rich text editor placeholder":
+            {
+                var editor = RichTextEditor.New(new HultUI.Core.RichText.RichDocument([HultUI.Core.RichText.RichBlock.Paragraph("")]))
+                    .Width(300f).Height(80f);
+                editor.Placeholder = "Body";
+                return With(editor, s =>
+                {
+                    s.Step("message", () => editor.Placeholder = "Message");
+                    s.Step("read-only with it", () => { editor.ReadOnly = true; editor.Placeholder = "Body"; });
+                });
+            }
+            case "canvas with text, name":
+            {
+                // A text source that makes its text with every build (a terminal's, an app's document): made
+                // again, with what it says now, compared as a diff compares it.
+                var source = new FixedText { Current = new AccessibleText("one", caret: 0) };
+                var canvas = Canvas.New().Width(Dimension.Px(200)).Height(Dimension.Px(40))
+                    .AccessibleRole(AccessibilityRole.Document).AccessibleName("Viewer");
+                canvas.TextSource = source;
+                return With(canvas, s =>
+                {
+                    s.Step("renamed", () => canvas.AccessibleName = "Viewer 2");
+                    s.Step("renamed, new text", () =>
+                    {
+                        source.Current = new AccessibleText("one two", caret: 4);
+                        canvas.AccessibleName = "Viewer 3";
+                    });
+                });
             }
             case "label":
             {
@@ -679,6 +737,13 @@ public class A11yLeafPatchTests
             default:
                 throw new ArgumentOutOfRangeException(nameof(which));
         }
+    }
+
+    /// <summary>An app's text, replaced whole.</summary>
+    private sealed class FixedText : IAccessibleTextSource
+    {
+        public volatile AccessibleText? Current;
+        public AccessibleText? AccessibleText => Current;
     }
 
     /// <summary>Buttons as many as <paramref name="count"/> says.</summary>

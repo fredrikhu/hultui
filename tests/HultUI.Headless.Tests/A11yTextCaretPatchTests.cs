@@ -326,6 +326,182 @@ public sealed class A11yTextCaretPatchTests : IDisposable
         Assert.True(AccessibilityTreeDiffer.Diff(bridge.CurrentTree, session.Window.Window.BuildAccessibilityTree()).IsEmpty);
     }
 
+    // ── A field named by its placeholder (plan 17 round 20 step 10) ──
+    //
+    // A new placeholder is a new name (4a73919d), and a field that offers text (ac61ace7) had its name
+    // change built the whole tree: the window patched only the leaves that offer none. Its node is made
+    // again now, with its text as a build takes it, and put in its place.
+
+    /// <summary>A field named "Search" by its placeholder above <paramref name="rows"/> labels, focused,
+    /// the layout refresh the mount left pending come and gone.</summary>
+    private static TextInputElement MountNamedInput(HeadlessSession session, int rows)
+    {
+        var input = TextInput.New("").Width(300f);
+        input.Placeholder = "Search";
+        var labels = new Element[rows];
+        for (int i = 0; i < rows; i++) labels[i] = TextB.New($"row {i}").FontSize(12f);
+        session.Window.SetRoot(Flex.Column().Padding(8).Children(input,
+            ScrollView.New().Height(300f).Children(Flex.Column().FlexShrink(0).Children(labels))));
+        session.PumpFrames(2);
+        session.Window.Click(input);
+        session.PumpFrame();
+        session.PumpFrame(TimeSpan.FromMilliseconds(120));
+        session.PumpFrame(TimeSpan.FromMilliseconds(120));
+        return input;
+    }
+
+    /// <summary>Every node of <paramref name="tree"/> but <paramref name="except"/>'s, in tree order.</summary>
+    private static List<AccessibilityNode> NodesBut(AccessibilityNode tree, ElementId except)
+    {
+        var nodes = new List<AccessibilityNode>();
+        Walk(tree);
+        return nodes;
+
+        void Walk(AccessibilityNode node)
+        {
+            if (node.ElementId != except) nodes.Add(node);
+            foreach (var child in node.Children) Walk(child);
+        }
+    }
+
+    [WindowsFact]
+    [SupportedOSPlatform("windows")]
+    public void UIA_APlaceholderChange_MakesItsNodeAgain_RaisesOneName_AndTheFieldsTextStillReachesTheReader()
+    {
+        using var session = HeadlessSession.Create(600, 400);
+        using var reader = HeadlessUiaReader.Install(session.Window);
+        var input = MountNamedInput(session, rows: 200);
+        var tree = reader.Tree!;
+        var applied = reader.Node(input.Id)!;
+        var others = NodesBut(tree, input.Id);
+        int trees = session.Window.AccessibilityTreesBuilt;
+        reader.Clear();
+
+        input.Placeholder = "Filter";
+        session.PumpFrame();
+
+        Assert.Equal(trees, session.Window.AccessibilityTreesBuilt);
+        Assert.Equal([new HeadlessUiaEvent(HeadlessUiaEventKind.Property, HeadlessUiaReader.NameProperty, input.Id)], reader.Raised);
+        Assert.Equal("Filter", reader.Name(input.Id));
+        // One node made again, in its place; every other node of the window's tree is the one it was.
+        Assert.Same(tree, reader.Tree);
+        Assert.NotSame(applied, reader.Node(input.Id));
+        Assert.True(others.SequenceEqual(NodesBut(tree, input.Id), ReferenceEqualityComparer.Instance));
+
+        // The field's value, its text and its caret reach the reader after it, patched as before.
+        reader.Clear();
+        session.Window.TypeText("ab");
+        session.PumpFrame();
+        session.Window.PressKey(KeyCode.Left);
+        session.PumpFrame();
+
+        Assert.Equal(trees, session.Window.AccessibilityTreesBuilt);
+        Assert.Equal(
+        [
+            (HeadlessUiaEventKind.Property, UiaInterop.UIA_ValueValuePropertyId),
+            (HeadlessUiaEventKind.Event, UiaInterop.UIA_Text_TextChangedEventId),
+            (HeadlessUiaEventKind.Event, UiaInterop.UIA_Text_TextSelectionChangedEventId),
+            (HeadlessUiaEventKind.Event, UiaInterop.UIA_Text_TextSelectionChangedEventId),
+        ], reader.Raised.Select(e => (e.Kind, e.Id)));
+        Assert.All(reader.Raised, e => Assert.Equal(input.Id, e.Element));
+        var node = reader.Node(input.Id)!;
+        Assert.Equal(("ab", "ab", 1), (node.Value, node.CurrentText!.Text, node.CurrentText.Caret));
+        Assert.Equal("Filter", reader.Name(input.Id));
+        Assert.True(AccessibilityTreeDiffer.Diff(reader.Tree, session.Window.Window.BuildAccessibilityTree()).IsEmpty);
+    }
+
+    [Fact]
+    public void ATSPI_APlaceholderChange_IsOneNameChange_SentInPlace_AndTheFieldsTextStillReachesTheReader()
+    {
+        using var session = HeadlessSession.Create(600, 400);
+        var signals = new Signals();
+        using var bridge = new LinuxAccessibilityBridge(signals);
+        session.Window.InstallAccessibilityBridge(new Active(bridge));
+        var input = MountNamedInput(session, rows: 200);
+        var published = ObjectOf(bridge, input);
+        int trees = session.Window.AccessibilityTreesBuilt, applies = bridge.DebugApplyChangesCalls;
+        signals.Lines.Clear();
+
+        input.Placeholder = "Filter";
+        session.PumpFrame();
+
+        ulong id = input.Id.Value;
+        Assert.Equal([$"property-change:accessible-name {id}"], signals.Lines);
+        // No tree built, and none walked by the bridge: its object took the name in place.
+        Assert.Equal((trees, applies), (session.Window.AccessibilityTreesBuilt, bridge.DebugApplyChangesCalls));
+        Assert.Same(published, ObjectOf(bridge, input));
+        Assert.Equal("Filter", published.Name);
+
+        signals.Lines.Clear();
+        session.Window.TypeText("ab");
+        session.PumpFrame();
+        session.Window.PressKey(KeyCode.Left);
+        session.PumpFrame();
+
+        Assert.Equal(
+        [
+            $"property-change:accessible-value {id}",
+            $"text-changed:insert {id} 0 ab",
+            $"text-caret-moved {id} 2",
+            $"text-caret-moved {id} 1",
+        ], signals.Lines);
+        Assert.Equal(trees, session.Window.AccessibilityTreesBuilt);
+        Assert.Equal("ab", published.Value);
+        Assert.Equal(1, OtherThread.Run(() => published.CurrentText!.Caret));
+    }
+
+    [Fact]
+    public void ANamedEditorsPlaceholder_ChangedWithReadOnly_PutsTheNewVersionOnItsNode_AndTellsNothing()
+    {
+        // Its name is its own, so the placeholder names nothing: the node made again tells nothing, and
+        // the version of its text the frame took (read-only now) goes on the applied node in place, as
+        // a read-only switch's patch puts it. Left behind, a reader's text said "editable".
+        using var session = HeadlessSession.Create(600, 400);
+        var bridge = session.Window.InstallAccessibilityBridge();
+        var (editor, _) = Mount(session);
+        editor.AccessibleName = "Body";
+        session.PumpFrame();
+        int trees = session.Window.AccessibilityTreesBuilt;
+        bridge.ClearDiffs();
+
+        editor.ReadOnly = true;
+        editor.Placeholder = "Write here";
+        session.PumpFrame();
+
+        Assert.Equal(trees, session.Window.AccessibilityTreesBuilt);
+        Assert.Empty(bridge.Diffs);
+        Assert.True(NodeOf(bridge.CurrentTree!, editor).Text!.IsReadOnly);
+    }
+
+    /// <summary>An app's text, replaced whole.</summary>
+    private sealed class Snapshot : IAccessibleTextSource
+    {
+        public volatile AccessibleText? Current;
+        public AccessibleText? AccessibleText => Current;
+    }
+
+    [Fact]
+    public void ATSPI_ACanvasGivenAnotherSourceAsItIsRenamed_ReadsTheNewSource()
+    {
+        // A canvas told no change of its source: a node made again for its name would carry the new
+        // source, and the bridge's object, which takes a name in place, would read the old one.
+        using var session = HeadlessSession.Create(600, 400);
+        using var bridge = new LinuxAccessibilityBridge(new Signals());
+        session.Window.InstallAccessibilityBridge(new Active(bridge));
+        var canvas = Canvas.New().Width(200f).Height(40f).AccessibleRole(AccessibilityRole.Document).AccessibleName("Viewer");
+        canvas.TextSource = new Snapshot { Current = new AccessibleText("first") };
+        session.Window.SetRoot(Flex.Column().Padding(8).Children(TextB.New("Viewer"), canvas));
+        session.PumpFrames(2);
+        session.PumpFrame(TimeSpan.FromMilliseconds(300));
+
+        canvas.TextSource = new Snapshot { Current = new AccessibleText("second") };
+        canvas.AccessibleName = "Viewer 2";
+        session.PumpFrame();
+
+        var acc = ObjectOf(bridge, canvas);
+        Assert.Equal(("Viewer 2", "second"), (acc.Name, OtherThread.Run(() => acc.CurrentText!.Text)));
+    }
+
     /// <summary>The editor mounted in the same handler is new to the tree: the frame's walk builds its
     /// node, as a build would, with the caret where it is now.</summary>
     [Theory]

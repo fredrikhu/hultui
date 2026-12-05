@@ -404,6 +404,15 @@ sends. Ranges waiting for their refresh are told by a leaf's patch, as by the re
 stands for. Each change rebuilt and diffed the whole tree for one node: a keystroke beside
 200 rows was 53 KB with UIA, a check box's click among 500 rows 87 KB; now about 1 KB each.
 
+A leaf that offers text is patched the same way for its name, description, toggle or expanded
+state (2026-12-05, plan 17 round 20): a text input, a text area or the rich text editor named by
+its placeholder, a canvas or a terminal with a text source renamed. Its node is made again with
+its text as a build takes it (the version its source has now, or the text it makes), so a
+keystroke or a caret move in the same frame is told with the name, in a diff's order, by that one
+node; a newer version that tells nothing (a layout, read-only) goes on the applied node in place.
+Another text source or a version of another kind still rebuilds. The AT-SPI object takes the name
+in place, as any leaf's. A placeholder change built and diffed the whole tree for one name.
+
 Anything else rebuilds, as before: a role, an enabled state, a radio button's or a tab's
 selection, a masked field revealed, an element with children (a button whose name is its
 text), a box that becomes a node or stops being one, a leaf whose node is not in the tree

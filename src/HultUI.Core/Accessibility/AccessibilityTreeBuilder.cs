@@ -811,26 +811,41 @@ public static partial class AccessibilityTreeBuilder
     /// expanded state under one is not patched. The remade node keeps the applied node's box and
     /// offscreen state: whatever moved marked layout, and the coalesced layout refresh tells it, as it
     /// tells every move.
+    /// <para>A leaf that offers text (a text input, a text area, the rich text editor, a canvas or a
+    /// terminal with a text source) is made again with its text as a build takes it: the version its
+    /// source has now, or the text it makes, compared as a diff compares them, so a change of its text,
+    /// its caret or its selection since the applied tree is told with the rest, in the diff's order.
+    /// When nothing is told but its text's version is newer (what is not its text moved: a layout, a
+    /// scroll, read-only), that version is in <paramref name="textVersion"/>, to go on the applied
+    /// node in place, as a caret move's patch puts it (<see cref="TextChanges"/>). A placeholder that
+    /// names a text input built and diffed the whole tree for its one node.</para>
     /// <para>False, adding nothing, when the tree has to be built again: the element is not a leaf,
-    /// offers text, content, items or a scroll of its own, is not a node any more (no longer
-    /// semantic), is the tree's root, changed anything but its name, description, value, range, toggle
-    /// or expanded state, or (the first three) has an ancestor named from its content.</para>
+    /// offers content, items or a scroll of its own, is not a node any more (no longer semantic), is
+    /// the tree's root, has another text source than its node or a version of its text of another
+    /// kind, changed anything but its name, description, value, range, toggle, expanded state or text,
+    /// or (the first three) has an ancestor named from its content.</para>
     /// </summary>
     internal static bool RemakeLeaf(Element element, AccessibilityNode applied, FocusManager? focusManager,
-        List<PropertyChange> changes, out AccessibilityNode? remade)
+        List<PropertyChange> changes, out AccessibilityNode? remade, out AccessibleTextVersion? textVersion)
     {
         remade = null;
+        textVersion = null;
         if (applied.Parent is null || applied.Children.Count != 0 || element.Children.Count != 0
-            || applied.OffersText || applied.ScrollExtent is not null || applied.ItemSource is not null
+            || applied.ScrollExtent is not null || applied.ItemSource is not null
             || applied.IsVirtualItemContainer || !applied.NativeContent.IsEmpty
             || element is ScrollViewElement or IAccessibleContentSource or IAccessibleItemSource
-            || element.AccessibleTextSource is not null || !element.NativeAccessibleContent.IsEmpty
+            || !element.NativeAccessibleContent.IsEmpty
             || !IsSemantic(element))
             return false;
         var node = CreateNode(element, focusManager, applied.UnscrolledRect, 0f, 0f);
         node.IsOffscreen = applied.IsOffscreen;
         // Not compared by the differ, so not told; a bridge keeps it from the node it was made from.
         if (node.IsFocusable != applied.IsFocusable) return false;
+        // Nor are a text source (a field's mask going on or off) or a version of another kind, which a
+        // diff would compare by the text made.
+        if (!ReferenceEquals(node.TextSource, applied.TextSource)
+            || node.TextVersion?.GetType() != applied.TextVersion?.GetType())
+            return false;
         int start = changes.Count;
         AccessibilityTreeDiffer.CompareNodes(changes, applied, node);
         bool named = false;
@@ -841,7 +856,8 @@ public static partial class AccessibilityTreeBuilder
                 case AccessibilityProperties.Name or AccessibilityProperties.Description or AccessibilityProperties.IsExpanded:
                     named = true;
                     break;
-                case AccessibilityProperties.Value or AccessibilityProperties.RangeValue or AccessibilityProperties.IsToggled:
+                case AccessibilityProperties.Value or AccessibilityProperties.RangeValue or AccessibilityProperties.IsToggled
+                    or AccessibilityProperties.Text or AccessibilityProperties.TextSelection:
                     break;
                 default:
                     changes.RemoveRange(start, changes.Count - start);
@@ -854,6 +870,7 @@ public static partial class AccessibilityTreeBuilder
             return false;
         }
         if (changes.Count > start) remade = node;
+        else if (!ReferenceEquals(node.TextVersion, applied.TextVersion)) textVersion = node.TextVersion;
         return true;
     }
 
