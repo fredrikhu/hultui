@@ -451,10 +451,11 @@ public sealed partial class ApertureApp
     private readonly Dictionary<string, ArtWait> _artWaits = new(StringComparer.Ordinal);
 
     /// <summary>The cache asked for a picture another element puts into itself when it lands
-    /// (<see cref="Waiting"/>): what to draw now, and the wait while its own picture is on the way.</summary>
-    private CardArt ArtInPlace(Uri? url, Uri? standIn)
+    /// (<see cref="Waiting"/>): what to draw now, and the wait while its own picture is on the way.
+    /// <paramref name="band"/>: a hero's rows to keep (<see cref="HeroRowsPerColumn"/>).</summary>
+    private CardArt ArtInPlace(Uri? url, Uri? standIn, float band = 0f)
     {
-        var (image, status) = _posters.Get(url, standIn, inPlace: true, out bool own);
+        var (image, status) = _posters.Get(url, standIn, inPlace: true, out bool own, band);
         var picture = status == PosterCache.Status.Ready && image is { IsLoaded: true } ? image : null;
         return new CardArt(picture, own || status == PosterCache.Status.Failed || url is null
             ? null : new ArtWait(url.ToString(), picture));
@@ -714,7 +715,25 @@ public sealed partial class ApertureApp
 
     private static float HeroWidthAt(float windowWidth) => MathF.Max(1f, windowWidth - Halide.RailWidth);
 
-    private static float HeroHeightAt(float windowHeight) => Math.Clamp(windowHeight * 0.44f, 280f, 420f);
+    private static float HeroHeightAt(float windowHeight) => Math.Clamp(windowHeight * 0.44f, 280f, HeroTallest);
+
+    /// <summary>The tallest a hero's box gets, in layout units, whatever the window's height.</summary>
+    internal const float HeroTallest = 420f;
+
+    /// <summary>
+    /// The rows of a hero's picture, for each of its columns, that its box can show while the picture
+    /// is the one asked for by width at <paramref name="pixels"/>: the box is never taller than
+    /// <see cref="HeroTallest"/>, and never narrower than the step below, or the picture would be
+    /// asked for at that step instead; one step more for the picture that stands in while the next
+    /// one lands, as a window narrowed by dragging passes a step. Covered by its width, the picture
+    /// shows its middle rows, so the rows above and below this band are never on screen, and the
+    /// cache keeps only the band (<see cref="PosterCache.Get(Uri?, Uri?, bool, out bool, float)"/>).
+    /// At 150 % in a 1,440 by 900 window a 2,176 by 1,224 backdrop keeps 718 rows; in a window
+    /// filling a 4K monitor a 3,840 by 2,160 one keeps 680. 0, the picture whole, for a box too narrow
+    /// to say.
+    /// </summary>
+    internal static float HeroRowsPerColumn(int pixels, float scale) =>
+        pixels > 2 * HeroStep ? HeroTallest * scale / (pixels - 2 * HeroStep) : 0f;
 
     /// <summary>The side that decides a hero's cover fit in a window of this size, and the device
     /// pixels asked for along it (<see cref="HeroPixels"/>).</summary>
@@ -746,12 +765,14 @@ public sealed partial class ApertureApp
     /// <summary>
     /// The decoded bytes the heroes kept may hold together; past it, only
     /// <see cref="HeroesAlwaysKept"/> stay. A hero is held twice, its pixels in memory and its
-    /// texture on the GPU, and its size follows the window: four were 41 MB of pixels at 150 % in
-    /// a 1,440 by 900 window (2,176 by 1,224 each), 53 MB with a film whose poster is its hero
-    /// (2,000 by 3,000), and about 120 MB in a window filling a 4K monitor. Four heroes the size
-    /// of a 1,440-wide window at 100 % (4.5 MB each) still fit.
+    /// texture on the GPU, and its size follows the window: the rows its box can show
+    /// (<see cref="HeroRowsPerColumn"/>) of a picture as wide as the box, 6.0 MB at 150 % in a
+    /// 1,440 by 900 window and 10 MB in a window filling a 4K monitor, whatever the picture's shape.
+    /// Four heroes of a 1,440-wide window at 100 % (2.8 MB each) fit, and two at 150 %, as before
+    /// the heroes kept only that band, when this was 24 MB of whole pictures: a smaller hero frees
+    /// its memory rather than keeping more pages for Back.
     /// </summary>
-    internal const long HeroBytesKept = 24L * 1024 * 1024;
+    internal const long HeroBytesKept = 12L * 1024 * 1024;
 
     /// <summary>A hero kept: which artwork it is, the URL of the picture it draws, and the URL
     /// it last asked for (the same one, once that has landed).</summary>
@@ -781,8 +802,8 @@ public sealed partial class ApertureApp
     private (HultUI.Core.Rendering.IImageSource? Image, PosterCache.Status Status) HeroArtwork(
         string? art, double? aspect, Func<int?, int?, Uri?> sized)
     {
-        var (url, standIn) = HeroAsked(art, aspect, sized);
-        var result = _posters.Get(url, standIn);
+        var (url, standIn, band) = HeroAsked(art, aspect, sized);
+        var result = _posters.Get(url, standIn, inPlace: false, out _, band);
         HeroAnswered(url);
         return result;
     }
@@ -791,21 +812,23 @@ public sealed partial class ApertureApp
     /// (<see cref="Waiting"/>): an item page's.</summary>
     private CardArt HeroInPlace(string? art, double? aspect, Func<int?, int?, Uri?> sized)
     {
-        var (url, standIn) = HeroAsked(art, aspect, sized);
-        var result = ArtInPlace(url, standIn);
+        var (url, standIn, band) = HeroAsked(art, aspect, sized);
+        var result = ArtInPlace(url, standIn, band);
         HeroAnswered(url);
         return result;
     }
 
-    /// <summary>The URL a hero asks for now, and the picture on screen that stands in for it; the
-    /// hero kept moves to the latest.</summary>
-    private (Uri? Url, Uri? StandIn) HeroAsked(string? art, double? aspect, Func<int?, int?, Uri?> sized)
+    /// <summary>The URL a hero asks for now, the picture on screen that stands in for it, and the
+    /// rows of the picture to keep for each of its columns (<see cref="HeroRowsPerColumn"/>; 0 for a
+    /// picture asked for by height, which shows all of its rows); the hero kept moves to the
+    /// latest.</summary>
+    private (Uri? Url, Uri? StandIn, float Band) HeroAsked(string? art, double? aspect, Func<int?, int?, Uri?> sized)
     {
         _fitHero = true;
         _fitHeroAspect = aspect;
         var (byHeight, pixels) = HeroAsk(aspect, _window.LayoutWidth, _window.LayoutHeight);
         if (art is null || (byHeight ? sized(null, pixels) : sized(pixels, null)) is not { } url)
-            return (null, null);
+            return (null, null, 0f);
 
         var hero = _heroes.Find(h => h.Art == art);
         if (hero is null) hero = new HeroPicture(art);
@@ -819,7 +842,7 @@ public sealed partial class ApertureApp
         var standIn = hero.Shown is { } shown && shown != url ? shown : null;
         if (standIn is not null) _posters.Retire(standIn);
         hero.Asked = url;
-        return (url, standIn);
+        return (url, standIn, byHeight ? 0f : HeroRowsPerColumn(pixels, _artworkScale));
     }
 
     /// <summary>The cache has answered a hero's ask: the picture on screen is its own once that is

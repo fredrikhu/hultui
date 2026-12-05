@@ -2340,8 +2340,9 @@ public partial class ApertureAppHostTests
 
     /// <summary>
     /// Heroes are kept by their bytes as well as by their count. At 150 % a hero in a 1,440 by 900
-    /// window is 2,176 by 1,224, 10.2 MB of pixels (and a texture as big on a GPU), so only the
-    /// page on screen and the one behind it fit: over six pages the heroes held stay at two. The
+    /// window keeps 2,176 by 718 of its 2,176 by 1,224 picture, 6.0 MB of pixels (and a texture as
+    /// big on a GPU), so only the page on screen and the one behind it fit: over six pages the
+    /// heroes held stay at two, as when each was its whole picture in twice the bytes. The
     /// one let go is disposed on the build that lets it go, with nothing left to download that
     /// would make a retired picture go. Its page opened again asks for it again and draws it.
     /// </summary>
@@ -2356,7 +2357,7 @@ public partial class ApertureAppHostTests
             // A backdrop and nothing else to fetch: once the hero has landed, nothing lands again.
             library.Update(library.Item(id)! with { BackdropImageTag = "bd-" + id, PrimaryImageTag = null });
         }
-        const long HeroBytes = 2176L * 1224 * 4;
+        const long HeroBytes = 2176L * 718 * 4;
         Assert.True(2 * HeroBytes <= ApertureApp.HeroBytesKept && 3 * HeroBytes > ApertureApp.HeroBytesKept);
         var artwork = new SizedArtworkHandler();
         Host(library, (session, app) =>
@@ -2391,8 +2392,72 @@ public partial class ApertureAppHostTests
             session.PumpFrame();
             Assert.Equal(asked + 1, artwork.Count("/Images/Backdrop"));
             Assert.Equal(1376f, LayoutProbe.Painted(Hero(session)!).Width);
-            Assert.False(heroes[^1].IsLoaded, "three heroes of 10 MB were kept");
+            Assert.False(heroes[^1].IsLoaded, "three heroes of 6 MB were kept");
             Assert.True(heroes[^2].IsLoaded);
+        }, artwork: artwork);
+    }
+
+    /// <summary>
+    /// A hero keeps only the rows of its picture its box can show. The box is never taller than 420
+    /// and the picture covers it by its width, centred, so only its middle rows are ever drawn: at
+    /// 150 % in a 1,440 by 900 window a 2,176 by 1,224 backdrop keeps 718 rows (714 that the tallest
+    /// box at the step below can show, and 2 at each end for the filter), and so does a film whose
+    /// 2:3 poster is its hero (2,176 by 3,264). Each still covers its box by its width, there and in a
+    /// taller window, and so does the picture that stands in while a narrower window's lands.
+    /// </summary>
+    [Fact]
+    public void AHeroKeepsOnlyTheRowsItsBoxCanShow()
+    {
+        var library = Library();
+        library.Update(library.Item("m1")! with { BackdropImageTag = "bd-m1" });
+        var artwork = new SizedArtworkHandler();
+        Host(library, (session, app) =>
+        {
+            session.Window.SetScale(1.5f);
+            void CoveredByItsWidth(string where)
+            {
+                var hero = Hero(session)!;
+                var box = LayoutProbe.Painted(hero);
+                var size = hero.Source!.IntrinsicSize;
+                float shown = box.Height * size.Width / box.Width;
+                Assert.True(shown <= size.Height - 2 * PosterCache.BandMargin,
+                    $"{where}: the box shows {shown} rows of a picture {size.Height} high");
+            }
+
+            // m1 has a backdrop (16:9); m2 has none, and its 2:3 poster is its hero.
+            HultUI.Core.Rendering.IImageSource? previous = null;
+            foreach (var id in new[] { "m1", "m2" })
+            {
+                app.Navigate(new Route(ApertureView.Detail, id, id));
+                session.PumpUntil(() => Hero(session)?.Source is { IsLoaded: true, IntrinsicSize.Width: 2176f } s
+                    && s != previous && app.Posters.PendingCount == 0, TimeSpan.FromSeconds(5));
+                previous = Hero(session)!.Source;
+                var size = previous!.IntrinsicSize;
+                Assert.Equal((2176f, 718f), (size.Width, size.Height));
+                Assert.Equal(396f, LayoutProbe.Painted(Hero(session)!).Height);
+                CoveredByItsWidth(id);
+            }
+            Assert.True(artwork.Asked("/Items/m2/Images/Primary?tag=tag-m2&fillWidth=2176"), artwork.Log());
+
+            // Taller, the box is 420 high, the most it gets: the same picture still covers it.
+            var kept = Hero(session)!.Source!;
+            session.Window.SetClientSize(1440, 1000);
+            for (int i = 0; i < 4; i++) session.PumpFrame();
+            Assert.Equal(420f, LayoutProbe.Painted(Hero(session)!).Height);
+            Assert.Same(kept, Hero(session)!.Source);
+            CoveredByItsWidth("taller");
+
+            // Narrower past a step (1,296 wide: 1,944 device pixels), the picture for 2,048 is on its
+            // way: the 2,176 one stands in, and still covers the box by its width.
+            artwork.Hold = "fillWidth=2048";
+            session.Window.SetClientSize(1360, 1000);
+            session.PumpUntil(() => artwork.Asked("fillWidth=2048"), TimeSpan.FromSeconds(5));
+            for (int i = 0; i < 4; i++) session.PumpFrame();
+            Assert.Same(kept, Hero(session)!.Source);
+            CoveredByItsWidth("standing in");
+            artwork.Release();
+            session.PumpUntil(() => Hero(session)!.Source is { IntrinsicSize.Width: 2048f }, TimeSpan.FromSeconds(5));
+            CoveredByItsWidth("narrower");
         }, artwork: artwork);
     }
 

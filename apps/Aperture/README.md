@@ -169,12 +169,14 @@ before the picture has fewer pixels than the screen, rather than at every width 
 fetched a picture per frame and kept them all). The picture on screen stays up until the new
 size lands, then goes (`PosterCache.Retire(Uri)`). A request title page asks TMDB for `w1920`
 above 1,280 device pixels: not a size TMDB's configuration lists, but one its image server serves,
-and never the 4K original. The app keeps the heroes of the page on screen and the one behind it
-for Back, and up to two more while all of them fit 24 MB of pixels: the cache bounds pictures by
-count, and a hero is held twice, its pixels and its texture on the GPU, at 10 MB at 150 % in a
-1,440-wide window and about 30 MB in a window filling a 4K monitor (a film with no backdrop shows
-its 2:3 poster, 23 MB). A hero let go is dropped at once (`PosterCache.Drop`), and fetched again
-if its page comes back.
+and never the 4K original. A hero covers a box never taller than 420 layout units, so the cache
+keeps only the middle rows such a box can show, with a step's margin (`HeroRowsPerColumn`): at
+150 % in a 1,440-wide window a 2,176 by 1,224 backdrop keeps 718 rows, 6.0 MB instead of 10.2, and
+in a window filling a 4K monitor 10 MB instead of 32, whatever the picture's shape (a film with no
+backdrop shows its 2:3 poster). The app keeps the heroes of the page on screen and the one behind it
+for Back, and up to two more while all of them fit 12 MB of pixels: the cache bounds pictures by
+count, and a hero is held twice, its pixels and its texture on the GPU. A hero let go is dropped at
+once (`PosterCache.Drop`), and fetched again if its page comes back.
 
 **The scrubber is cut into chapters** when the file has marks, and fills to the pointer as
 it crosses, so where you would land reads differently from where you are.
