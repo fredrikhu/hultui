@@ -151,7 +151,10 @@ public partial class RichTextEditorElement
         var block = _state.CurrentBlock;
         if (block.IsListItem || (_state.Selection.Start.Block != _state.Selection.End.Block && block.Indent > 0))
         {
-            if (shift) _state.Outdent(); else _state.Indent();
+            // A Shift+Tab with nothing left to outdent moves focus back, so an editor that is all
+            // list can still be left from the keyboard.
+            if (shift) return _state.Outdent();
+            _state.Indent();
             return true;
         }
         if (block.Kind == BlockKind.CodeBlock && !shift)

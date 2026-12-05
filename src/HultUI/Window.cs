@@ -3998,7 +3998,9 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
                 // that sets StopPropagation cancels the default traversal (mirrors a
                 // browser's preventDefault on a Tab keydown). Without this the key
                 // never reached KeyDown handlers at all, so app-level Tab bindings
-                // were silently dead.
+                // were silently dead. Only a plain Tab or Shift+Tab traverses, as in a
+                // browser: Ctrl+Tab, Alt+Tab and Super+Tab are the app's or the desktop's,
+                // and one that nothing took does nothing.
                 if (key.IsDown && key.KeyCode == KeyCode.Tab)
                 {
                     var tabTarget = KeyTarget();
@@ -4007,7 +4009,8 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
                     if (tabEvent.StopPropagation)
                         break;
 
-                    MoveFocus(forward: !key.Modifiers.HasFlag(KeyModifiers.Shift));
+                    if ((key.Modifiers & (KeyModifiers.Ctrl | KeyModifiers.Alt | KeyModifiers.Super)) == 0)
+                        MoveFocus(forward: !key.Modifiers.HasFlag(KeyModifiers.Shift));
                     break;
                 }
 

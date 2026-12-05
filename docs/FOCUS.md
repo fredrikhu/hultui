@@ -2,7 +2,9 @@
 
 Focus decides where keys go. HultUI keeps one focused element per window, moves it with
 Tab and Shift+Tab, sets it on click, and dispatches every key event to it first. This
-page is the contract, and the ways it can silently go wrong.
+page is the contract, and the ways it can silently go wrong. Only a plain Tab or Shift+Tab
+moves the focus: Ctrl+Tab, Alt+Tab and Super+Tab reach the focused element like any key,
+and one nothing takes does nothing, as in a browser.
 
 ```csharp
 using HultUI.Core.Events;   // FocusEvent, BlurEvent, KeyDownEvent

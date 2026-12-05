@@ -1,5 +1,6 @@
 using HultUI.Core.Builders;
 using HultUI.Core.Elements;
+using HultUI.Core.Events;
 using Xunit;
 
 namespace HultUI.Headless.Tests;
@@ -111,5 +112,28 @@ public class FocusBoundaryTests
 
         Assert.False(window.MoveFocus(forward: true));
         Assert.False(window.FocusEdge(first: true));
+    }
+
+    /// <summary>Only a plain Tab or Shift+Tab traverses, as in a browser: a Ctrl, Alt or Super Tab
+    /// that nothing took leaves the focus where it is, so an app's unbound chord does not move it.</summary>
+    [Theory]
+    [InlineData(KeyModifiers.Ctrl)]
+    [InlineData(KeyModifiers.Alt)]
+    [InlineData(KeyModifiers.Super)]
+    [InlineData(KeyModifiers.Ctrl | KeyModifiers.Shift)]
+    public void ATabWithCtrlAltOrSuper_LeavesTheFocus(KeyModifiers held)
+    {
+        using var session = WithThreeButtons(out var buttons);
+        var window = session.Window.Window;
+        window.MoveFocus(forward: true);
+        window.MoveFocus(forward: true);
+
+        session.Window.PressKey(KeyCode.Tab, held);
+        Assert.Same(buttons[1], window.FocusedElement);
+
+        session.Window.PressKey(KeyCode.Tab);
+        Assert.Same(buttons[2], window.FocusedElement);
+        session.Window.PressKey(KeyCode.Tab, KeyModifiers.Shift);
+        Assert.Same(buttons[1], window.FocusedElement);
     }
 }

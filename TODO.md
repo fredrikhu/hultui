@@ -1,6 +1,12 @@
 # HultUI — Implementation TODO
 
 ## Just Completed
+- **Focus: only a plain Tab traverses** — the window moved the focus on any Tab nothing stopped,
+  so an app's unbound Ctrl+Tab, or a Super+Tab or Alt+Tab the desktop passed on, moved it. Now
+  only Tab and Shift+Tab do, as in a browser; the others still reach the focused element first.
+  A rich text editor that is all list, whose way out was Ctrl+Tab, is left with a Shift+Tab that
+  has nothing left to outdent. Tests: `FocusBoundaryTests.ATabWithCtrlAltOrSuper_LeavesTheFocus`
+  (4 cases), `RichTextEditorTests.ShiftTab_OnAnUnnestedListItem_MovesFocusBack`. docs/FOCUS.md.
 - **Activation tokens for launched programs** — `Window.RequestActivationToken(appId)` makes a
   token from the person's latest key or click, and `ActivationTokens.ApplyTo` gives it to a
   program about to start (`XDG_ACTIVATION_TOKEN` and `DESKTOP_STARTUP_ID`, or removes both), so the

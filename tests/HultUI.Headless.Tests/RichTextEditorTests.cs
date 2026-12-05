@@ -275,6 +275,23 @@ public class RichTextEditorTests
         Assert.False(rig.Editor.IsFocused);
     }
 
+    /// <summary>An editor that is all list is left with a Shift+Tab that has nothing left to
+    /// outdent: Tab nests there, so without it the keyboard could not get out.</summary>
+    [Fact]
+    public void ShiftTab_OnAnUnnestedListItem_MovesFocusBack()
+    {
+        var doc = new RichDocument([RichBlock.Of(BlockKind.BulletItem, "a"), RichBlock.Of(BlockKind.BulletItem, "b") with { Indent = 1 }]);
+        using var rig = Build(doc);
+        rig.State.Select(RichSelection.Caret(1, 1));
+
+        rig.Window.PressKey(KeyCode.Tab, KeyModifiers.Shift);
+        Assert.Equal(0, rig.Editor.Document[1].Indent);
+        Assert.True(rig.Editor.IsFocused);
+
+        rig.Window.PressKey(KeyCode.Tab, KeyModifiers.Shift);
+        Assert.False(rig.Editor.IsFocused);
+    }
+
     // ── The clipboard ──
 
     [Fact]
