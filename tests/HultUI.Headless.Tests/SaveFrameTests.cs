@@ -33,6 +33,27 @@ public sealed class SaveFrameTests : IDisposable
         return session;
     }
 
+    // The writer moves a whole file into place (WriteWhole), but on a CI runner something else (a
+    // scanner, the indexer) can hold the fresh file for a moment, and SKBitmap.Decode(path) then
+    // returns null. Read the bytes with a short retry and decode from memory.
+    private static byte[] ReadSaved(string path)
+    {
+        var until = DateTime.UtcNow + TimeSpan.FromSeconds(5);
+        while (true)
+        {
+            try { return File.ReadAllBytes(path); }
+            catch (IOException) when (DateTime.UtcNow < until) { Thread.Sleep(20); }
+        }
+    }
+
+    private static SKBitmap DecodeSaved(string path)
+    {
+        byte[] bytes = ReadSaved(path);
+        var bitmap = SKBitmap.Decode(bytes);
+        Assert.True(bitmap is not null, $"{Path.GetFileName(path)} did not decode ({bytes.Length} bytes)");
+        return bitmap;
+    }
+
     private static void AssertSamePixels(SKImage expected, SKBitmap actual)
     {
         Assert.Equal(expected.Width, actual.Width);
@@ -56,7 +77,7 @@ public sealed class SaveFrameTests : IDisposable
         // Nothing is dirty: the save asks for the frame itself.
         session.PumpUntilCompleted(session.Window.Window.SaveFrame(path));
 
-        using var saved = SKBitmap.Decode(path);
+        using var saved = DecodeSaved(path);
         Assert.Equal(480, saved.Width);
         Assert.Equal(300, saved.Height);
         using var drawn = session.Window.CapturePixels();
@@ -76,7 +97,7 @@ public sealed class SaveFrameTests : IDisposable
 
         session.PumpUntilCompleted(save!);
 
-        using var saved = SKBitmap.Decode(path);
+        using var saved = DecodeSaved(path);
         using var drawn = session.Window.CapturePixels();
         AssertSamePixels(drawn, saved);
     }
@@ -88,7 +109,7 @@ public sealed class SaveFrameTests : IDisposable
         var first = session.Window.Window.SaveFrame(Path.Combine(_dir, "a.png"));
         var second = session.Window.Window.SaveFrame(Path.Combine(_dir, "b.png"));
         session.PumpUntilCompleted(Task.WhenAll(first, second));
-        Assert.Equal(File.ReadAllBytes(Path.Combine(_dir, "a.png")), File.ReadAllBytes(Path.Combine(_dir, "b.png")));
+        Assert.Equal(ReadSaved(Path.Combine(_dir, "a.png")), ReadSaved(Path.Combine(_dir, "b.png")));
     }
 
     [Fact]
@@ -167,7 +188,7 @@ public sealed class SaveFrameTests : IDisposable
         string png = Path.Combine(_dir, "desk.png");
         session.PumpUntil(() => File.Exists(png), TimeSpan.FromSeconds(10));
         Assert.False(File.Exists(Path.Combine(_dir, "desk.request")));
-        using var saved = SKBitmap.Decode(png);
+        using var saved = DecodeSaved(png);
         using var drawn = session.Window.CapturePixels();
         AssertSamePixels(drawn, saved);
     }
