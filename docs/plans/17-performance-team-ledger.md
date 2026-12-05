@@ -5,22 +5,22 @@ file after every step and commits it with the step's work. Full survey reports a
 [`17-reports/`](17-reports/).
 
 - **Round:** 20
-- **Phase:** build — round 20, step 4 next (the Vulkan rest purge's cutoff after the last frame's submit); steps 1–3
-  landed 2026-12-05 (c89f81c5, 680542a1, d1d72d3f and 670a7cfa). The survey ran 2026-12-04 to 2026-12-05 (the eight
-  experts spawned at ~23:10 UTC on 488c0b5e, all SATISFIED: no; reports `17-reports/r20-*`, merged 2026-12-05 at usage
-  21 % of the week, which resets 2026-12-06 03:00 UTC): [round 20's build order](#round-20-build-order) has 12 steps,
-  and questions 84–89 wait in Needs the user. The survey branch base was 0dfd1969 (the archive move on main 11a8f412).
-  Round 19 RELEASED 2026-11-25: main 8130a03b and the test fix 5dffc6c5, CI run 45559316130 green on attempt 2. Before
-  the survey the branch moved onto the history rewritten on 2026-11-29: its three ledger commits after the release were
-  rebuilt on main 11a8f412 with their quoted IDs remapped (7c0f432a, d9eed705, d1ce5797; the old tip is the local branch
-  `backup/happy-wiles-pre-rewrite2`), and `claude/q82-hero-band` likewise (ad75ec20 on d9eed705; the old one is
-  `backup/q82-hero-band-pre-rewrite2`); neither backup is ever pushed. Questions 82 and 83 were answered 2026-11-25, (b)
-  and (a): round 20's build order starts with them as decided steps 1 and 2, whatever the survey ranks (step 1,
-  Aperture's hero band, from branch `claude/q82-hero-band` ad75ec20, the saved patch, unverified: re-prove it with
-  step-ab, the real Jellyfin numbers and the tests, and reverse DECISIONS.md's "Aperture keeps a hero's whole picture"
-  entry; step 2, Junction's row-menu lists take the focus when nothing else holds it, its own commit with tests). Round
-  20's files (the survey brief `brief-r20-survey.md`, `archive_r20.py`, `phase_r20.py`, `merge_r20.py`, `remap.py`,
-  `desk.ps1`, agent ids `r20-agents.txt`, probes `r20-<area>\`) are in this session's scratchpad
+- **Phase:** build — round 20, step 6 next (Junction's Blame keeps its rows); step 5 waits for question 84; steps 1–4
+  landed 2026-12-05 (c89f81c5, 680542a1, d1d72d3f and 670a7cfa, 50b6d405). The survey ran 2026-12-04 to 2026-12-05 (the
+  eight experts spawned at ~23:10 UTC on 488c0b5e, all SATISFIED: no; reports `17-reports/r20-*`, merged 2026-12-05 at
+  usage 21 % of the week, which resets 2026-12-06 03:00 UTC): [round 20's build order](#round-20-build-order) has 12
+  steps, and questions 84–89 wait in Needs the user. The survey branch base was 0dfd1969 (the archive move on main
+  11a8f412). Round 19 RELEASED 2026-11-25: main 8130a03b and the test fix 5dffc6c5, CI run 45559316130 green on attempt
+  2. Before the survey the branch moved onto the history rewritten on 2026-11-29: its three ledger commits after the
+  release were rebuilt on main 11a8f412 with their quoted IDs remapped (7c0f432a, d9eed705, d1ce5797; the old tip is the
+  local branch `backup/happy-wiles-pre-rewrite2`), and `claude/q82-hero-band` likewise (ad75ec20 on d9eed705; the old
+  one is `backup/q82-hero-band-pre-rewrite2`); neither backup is ever pushed. Questions 82 and 83 were answered
+  2026-11-25, (b) and (a): round 20's build order starts with them as decided steps 1 and 2, whatever the survey ranks
+  (step 1, Aperture's hero band, from branch `claude/q82-hero-band` ad75ec20, the saved patch, unverified: re-prove it
+  with step-ab, the real Jellyfin numbers and the tests, and reverse DECISIONS.md's "Aperture keeps a hero's whole
+  picture" entry; step 2, Junction's row-menu lists take the focus when nothing else holds it, its own commit with
+  tests). Round 20's files (the survey brief `brief-r20-survey.md`, `archive_r20.py`, `phase_r20.py`, `merge_r20.py`,
+  `remap.py`, `desk.ps1`, agent ids `r20-agents.txt`, probes `r20-<area>\`) are in this session's scratchpad
   `C:\Users\fredr\AppData\Local\Temp\claude\s\031310194617\scratchpad\`. Round 19's (the survey brief
   `brief-r19-survey.md`, build briefs `brief-r19b<N>.md`, `brief-r19-presuite.md`, `brief-r19-fullsuite.md`,
   `brief-r19-cifix.md`, `merge_r19.py`, `land_r19.py`, probes `r19-<area>\` and `r19b<N>\`) are in session e91920b9's
@@ -166,7 +166,9 @@ of their step goes ahead.
    Start from `r20-painting\probe-r20.patch` (`PAINT_RESTCUT=submit`). `RestPurgeTests` pins rounding up and needs its
    intent changed; add a VulkanProbeTests case where Back is the last frame before the rest; measure `SizeRestPurge`
    (the same rule) separately before changing it (`VulkanProbeTests.AfterSizeChangesRest_TheWindowKeepsOneStencil`).
-   vk-instance-extensions-once rides along only if Init is touched. Small; framework; no API, no pixels.
+   vk-instance-extensions-once rides along only if Init is touched. Small; framework; no API, no pixels. Landed as 4b:
+   50b6d405 (captures 51722432), the cut after the submit on the direct swapchain path only; the first attempt (every
+   path) failed the f16-offscreen guard and was reverted.
 5. **layout-pan-moves-live-cells** (question 84, user; 1; r20-1 Candidate) — `HorizontalPan.PanTo`
    (HorizontalPan.cs:107) calls `_onChanged()` and the apps' row shapes hold the offset (CommanderApp.cs:3691, 3706,
    3725, 3735; CommanderApp.Viewer.cs:566; CommanderApp.Diff.cs:744; JunctionApp.Diff.cs:692 and :926), so every pan
@@ -559,6 +561,7 @@ Round 19 (the round round 20's survey reviews; it moves to the archive at round 
 | 20 | c89f81c5, 0eef78e7 | painting-aperture-hero-band (question 82: (b)) | The saved patch (ad75ec20) landed with its numbers: PosterCache cuts each item-page hero to the middle rows the tallest box at the width step below can show (one step more for a stand-in), plus 2 rows at each end, and `HeroBytesKept` goes 24 → 12 MB; DECISIONS.md's round 19 entry rewritten (built in round 20). Real Jellyfin as the named user, NativeAOT, Vulkan, the 4K OLED at 150 %, 120 Hz, at Home 3 s after 6 pages (before any rest purge), 2 alternated pairs over 2 holds: 1440×900 hero pixels 19.3 → 11.4 MB (3 heroes both ways), picture textures 35.1 → 27.2 MB, DXGI local 102.0 → 93.2 (−8.6 %), private 239.2 → 220.1 (−8.0 %); filling the work area (3840×2088) hero 19.3 → 8.6 MB (3 → 4 heroes), textures 43.2 → 32.5, DXGI local 190.5 → 182.3 (−4.3 %), private 286.6 → 263.9 (−7.9 %). Pixels (12 SaveFrame pairs): at most 1 level, nothing outside the hero, 112–4,830 pixels (0.009–0.206 % of a hero), as round 19's approved frames pair for pair; up to 14 % of those pixels differ by 1 level in 2–3 channels (question 82's "one channel" was loose); the zoomed old band shows only while a picture is loading after a two-step narrowing. step-ab JIT pair 1 two rows slower that round 19's A/A moved alike (noise), pair 2 0/0; AOT 0/0; no allocKB moved. `AHeroKeepsOnlyTheRowsItsBoxCanShow` and `HeroesAreKeptByTheirBytesAndOneLetGoIsFreedAtOnce` fail under a reverse edit; Aperture.Tests 528 passed, HultUI.Headless.Tests 2,221 (goldens unchanged). |
 | 20 | 680542a1, beb5d408 | junction-row-menu-lists-focus (question 83: (a)) | The shown view's list takes the focus from OnAfterBuild when nothing holds it and it is in the tree, as History's does: the Files tree ("Files"), the Commit tree ("Files changed"; its rows have no menu, so the keys open nothing, as a right-click), the Changes list ("Changes"), and the Branches and Tags tables; a field, the find bar or the diff keeps the focus, and a warm-up builds no list. A Tab stop with no ring: no pixels. New for all six, History included: nothing takes the focus while one of Junction's own panels or dialogs is open, and the key handler stops Shift+F10 and the Menu key on a list there (else a row's menu opened over the panel for a row behind it). A reader hears one focus event when a view opens (Branches and Tags name the caret's item; Files, Commit and Changes name the list: composite rows have no item nodes). Headless JIT view open, UI-thread KB: Files 89.5 → 89.6, Commit 74.4 → 74.4, Changes 125.7 → 125.8, Branches 315.7 → 315.8, Tags 179.9 → 180.0 (with a reader +0.1–0.3); builds and frames 1 → 1. step-ab: JIT pair 1 10 rows slower that pair 2 did not repeat (0/0; A/A 2 slower), AOT 0/0 both pairs; no allocKB moved. `ViewListFocusTests` (13) and 8 new `RowMenuKeyTests`; reverse edits fail 28 of 31, 6 of 13, 2 and 2; Junction.Tests 1,253 on Windows and on WSL Fedora, HultUI.Headless.Tests 2,221. FOCUS.md and ACCESSIBILITY-PLAN.md (checklist item 5) updated. Not done: the sidebar, the Remotes, Reflog, Submodules, Worktrees and merge-request panels and the blame lines (plain scroll views or a list with no cursor) → question 90. |
 | 20 | d1d72d3f, 670a7cfa, cd8ac3a4 | reactivity-aperture-kept-page-evicted-pictures + reactivity-aperture-kept-grid-focus (the review objection to d3a18814) | (a) When the kept page goes back into the window, each picture whose source the poster cache disposed (`Source is { IsLoaded: false }`; `DisposeEvictedNow` runs first, so pictures pushed out but not yet disposed are found too) is asked for again through `ArtInPlace` and `Waiting`, its URL from a `ConditionalWeakTable` in PosterCache (no element field); `ShowPicture` at once if the cache has it; no eviction count in `IsStale`. Headless JIT, 600 films, 400 film pages: disposed tiles shown 42 → 0, requests 0 → 42, every tile drawn never → after 4 frames; the Back 46.0 → 75.1 KB (about 0.7 KB a picture asked for), landing +5.1 KB; builds 1, rows made 0; a Back with nothing lost 59.5 KB both sides; the un-kept Home control unchanged. Real window (NativeAOT, Vulkan, 1440×900 on the 4K at 150 %, fake library, 2 holds alike): disposed 42 → 0, requests 0 → 42, every tile drawn never (5 s) → after 8 frames (119–126 ms); the Back 41.4 → 66.3 KB, landing +4.8 KB. (b) A resize while away no longer leaves the kept grid with nothing focused: the column-change post-frame path (`FocusCursorCardMadeInTheFrame`) also runs while `_pendingCursorFocus` is set, so the cursor's card gets the keyboard and its ring as after a full build (7→6 and 6→5 columns); the page is not dropped (a focus check right after `ShowKeptPage` would find the card the frame then drops). step-ab JIT and AOT 0/0 both pairs, A/A 0, no allocKB moved. New `KeptPageTests` fail under each reverse edit; Aperture.Tests 531 on Windows and on WSL Fedora, HultUI.Headless.Tests 2,221. REACTIVITY.md's kept-page exception says what happens to evicted pictures. |
+| 20 | 50b6d405, 51722432 | gl-vulkan-rest-cut-after-submit (expert 2's find; the review objection to d2fa02ee) | On frames drawn straight onto the swapchain the rest purge's cut is taken at the end of the last frame's own submit, rounded down (was Present's start, rounded up), so the first rest also frees the page a keyboard Back left; the f16 offscreen keeps Present's start, rounded up; `SizeRestPurge` unchanged (16 size rests measured: every one kept 1 stencil, no gain). Real window (the 4K OLED primary at 150 %, 8-bit MAILBOX 2160×1350, Aperture NativeAOT on Vulkan with the fake library, Back the last frame, 3 launches a side alternated, holds h4 245 s and h5 86 s), first rest after the grid walk: Skia 102 / 21.37 MB → 58 / 14.46 MB, DXGI local 85.36–86.36 → 71.36–74.36 MB (−14…−17 %), private 299.9–301.1 → 286.9–291.0 MB; the frame after the rest re-made +10 resources / 0.22 MB on both sides (no over-purge) and was byte-identical to the frame before, change equal to base; no extra frame. The first attempt (every path) failed `VulkanProbeTests.AfterARest_TheWindowPurgesOnce_AndDrawsTheSameFrame(f16-offscreen)` (0 of 2 on-screen pictures kept: through the offscreen, Present's blit submit sees the frame's own work done before a stamp after the submit) and was reverted. New probe test `AfterABackAndARest_TheFirstPurgeFreesThePageLeft` (8-bit; Home drawn over several frames, a page of 6 redrawn for 500 ms, Back to Home last): passes 4 of 4 with the change, fails 2 of 4 under the old cut (the probe wins the old race about half the time; Aperture's base never did, 7 of 7 walks kept the page). VulkanProbeTests 39 passed (both f16-offscreen guards; 4 video cases skipped without libmpv), HultUI.Rendering.Skia.Tests 490, HultUI.Core.Tests 5,362, HultUI.Headless.Tests 2,221. step-ab: JIT pair 1 four rows slower that pair 2 and the A/A did not repeat (the suite never runs the Vulkan surface), AOT 0/0. HDR.md updated. |
 
 ## Examined, not worth it
 
@@ -1610,3 +1613,11 @@ From 2026-11-24 (round 19's survey); earlier entries are in the archive ([to 202
   agent: a page kept out of the window and handed back without a build re-checks every resource a shared cache may
   dispose while it is away, found by state, not key; a focus hand-over set during a build must survive the frame that
   makes the rows again.
+- 2026-12-05: step 4 landed as 4b (50b6d405, captures 51722432; agent ~35 min, then ~80 min resumed): the first attempt
+  (the cut after the submit on every path; grid walk DXGI local −14…−17 %, item pages smaller) failed the f16-offscreen
+  guard and was reverted; the agent's per-path variant keeps the old cut through the offscreen and the new one on the
+  direct path, with the same walk numbers. Its first probe could not tell the cuts apart: on a texture's first draw Skia
+  keeps the Vulkan image alive, not the texture, so a picture first drawn in the last frame is freed under any cut.
+  Guidelines: a rest-purge probe must go Back to a page drawn before; a time cut after a frame's submit cannot tell a
+  fast GPU's finished frame from the frame before it (microseconds against Skia's whole milliseconds). Step 5 waits for
+  question 84; step 6 next.
