@@ -5,23 +5,23 @@ file after every step and commits it with the step's work. Full survey reports a
 [`17-reports/`](17-reports/).
 
 - **Round:** 20
-- **Phase:** build — round 20, step 9 next (diagnose a TextArea's first drag at fractional widths); step 5 waits for
-  question 84; steps 1–4 and 6–8 landed 2026-12-05 (c89f81c5, 680542a1, d1d72d3f and 670a7cfa, 50b6d405, 34dc7caa,
-  58d2230e, bcf61ca3 and 8a9140a8). The survey ran 2026-12-04 to 2026-12-05 (the eight experts spawned at ~23:10 UTC on
-  488c0b5e, all SATISFIED: no; reports `17-reports/r20-*`, merged 2026-12-05 at usage 21 % of the week, which resets
-  2026-12-06 03:00 UTC): [round 20's build order](#round-20-build-order) has 12 steps, and questions 84–89 wait in Needs
-  the user. The survey branch base was 0dfd1969 (the archive move on main 11a8f412). Round 19 RELEASED 2026-11-25: main
-  8130a03b and the test fix 5dffc6c5, CI run 45559316130 green on attempt 2. Before the survey the branch moved onto the
-  history rewritten on 2026-11-29: its three ledger commits after the release were rebuilt on main 11a8f412 with their
-  quoted IDs remapped (7c0f432a, d9eed705, d1ce5797; the old tip is the local branch `backup/happy-wiles-pre-rewrite2`),
-  and `claude/q82-hero-band` likewise (ad75ec20 on d9eed705; the old one is `backup/q82-hero-band-pre-rewrite2`);
-  neither backup is ever pushed. Questions 82 and 83 were answered 2026-11-25, (b) and (a): round 20's build order
-  starts with them as decided steps 1 and 2, whatever the survey ranks (step 1, Aperture's hero band, from branch
-  `claude/q82-hero-band` ad75ec20, the saved patch, unverified: re-prove it with step-ab, the real Jellyfin numbers and
-  the tests, and reverse DECISIONS.md's "Aperture keeps a hero's whole picture" entry; step 2, Junction's row-menu lists
-  take the focus when nothing else holds it, its own commit with tests). Round 20's files (the survey brief
-  `brief-r20-survey.md`, `archive_r20.py`, `phase_r20.py`, `merge_r20.py`, `remap.py`, `desk.ps1`, agent ids
-  `r20-agents.txt`, probes `r20-<area>\`) are in this session's scratchpad
+- **Phase:** build — round 20, step 10 next (the a11y placeholder Name patch; its (b) waits for question 86); step 5
+  waits for question 84; steps 1–4 and 6–9 landed 2026-12-05 (c89f81c5, 680542a1, d1d72d3f and 670a7cfa, 50b6d405,
+  34dc7caa, 58d2230e, bcf61ca3 and 8a9140a8, 51c6accf). The survey ran 2026-12-04 to 2026-12-05 (the eight experts
+  spawned at ~23:10 UTC on 488c0b5e, all SATISFIED: no; reports `17-reports/r20-*`, merged 2026-12-05 at usage 21 % of
+  the week, which resets 2026-12-06 03:00 UTC): [round 20's build order](#round-20-build-order) has 12 steps, and
+  questions 84–89 wait in Needs the user. The survey branch base was 0dfd1969 (the archive move on main 11a8f412). Round
+  19 RELEASED 2026-11-25: main 8130a03b and the test fix 5dffc6c5, CI run 45559316130 green on attempt 2. Before the
+  survey the branch moved onto the history rewritten on 2026-11-29: its three ledger commits after the release were
+  rebuilt on main 11a8f412 with their quoted IDs remapped (7c0f432a, d9eed705, d1ce5797; the old tip is the local branch
+  `backup/happy-wiles-pre-rewrite2`), and `claude/q82-hero-band` likewise (ad75ec20 on d9eed705; the old one is
+  `backup/q82-hero-band-pre-rewrite2`); neither backup is ever pushed. Questions 82 and 83 were answered 2026-11-25, (b)
+  and (a): round 20's build order starts with them as decided steps 1 and 2, whatever the survey ranks (step 1,
+  Aperture's hero band, from branch `claude/q82-hero-band` ad75ec20, the saved patch, unverified: re-prove it with
+  step-ab, the real Jellyfin numbers and the tests, and reverse DECISIONS.md's "Aperture keeps a hero's whole picture"
+  entry; step 2, Junction's row-menu lists take the focus when nothing else holds it, its own commit with tests). Round
+  20's files (the survey brief `brief-r20-survey.md`, `archive_r20.py`, `phase_r20.py`, `merge_r20.py`, `remap.py`,
+  `desk.ps1`, agent ids `r20-agents.txt`, probes `r20-<area>\`) are in this session's scratchpad
   `C:\Users\fredr\AppData\Local\Temp\claude\s\031310194617\scratchpad\`. Round 19's (the survey brief
   `brief-r19-survey.md`, build briefs `brief-r19b<N>.md`, `brief-r19-presuite.md`, `brief-r19-fullsuite.md`,
   `brief-r19-cifix.md`, `merge_r19.py`, `land_r19.py`, probes `r19-<area>\` and `r19b<N>\`) are in session e91920b9's
@@ -207,7 +207,8 @@ of their step goes ahead.
    57.9 with 1 px steps and 143.1 without ranges; 6,496 of 7,953 HarfBuzz calls are prefix-table segments under
    `MeasurePrefixes`; real window 157.8 against 155.5 KB a step (6.3 MB a drag), UI-thread cycles 18.8 against 45.7 M.
    First log, for each search at fractional widths, which windows shape which words; build only a fix that is not a
-   trade (ceiling: −58 % first-drag bytes at 150 %). Medium; no API, no pixels.
+   trade (ceiling: −58 % first-drag bytes at 150 %). Medium; no API, no pixels. Landed: 51c6accf (captures c6e740ce);
+   the cause was a width near a multiple of the advance, not fractional widths.
 10. **a11y-placeholder-name-patch** (7, low; r20-7 Candidate) — the Placeholder setter (4a73919d) notifies Name, but the
     leaf patch requires `AccessibleTextSource is null` (Window.cs OnElementPropertyChanged), which TextInput no longer
     meets since ac61ace7, so with a client a placeholder change rebuilds the whole a11y tree (O(window)): let a Name
@@ -534,6 +535,9 @@ Re-ranked by the next survey.
   name: no item nodes, so a Down key in Junction's Files, Commit and Changes lists raises no focus event and a reader
   cannot follow the cursor as it can in History, Branches and Tags. Decide whether composite rows should expose the
   cursor's row as an item (and at what cost) before Junction's lists are called reader-ready.
+- **text-near-multiple-one-prefix** (5, lead; r20b9) — after step 9 a row near a multiple of the advance still builds a
+  prefix table where one prefix measure would settle m−1 against m: about −13 % more on Meridian's first drag at 150 %
+  (62.4 → 54.1 KB a step, headless). Small; for the next survey to rank.
 
 ## Landed
 
@@ -569,6 +573,7 @@ Round 19 (the round round 20's survey reviews; it moves to the archive at round 
 | 20 | 34dc7caa, 9f21f4e9 | reactivity-junction-blame-keeps-rows (the real-app half of grid-tableview-keeps-rows) | The Blame list uses the two-argument `RenderWith`, computes `runStart` once a blame result, and keys its rows by a `BlameRowShape`: the blame list and the source content (by reference: a new blame can move an unchanged line's heading), `CodeFont`, `DiffCodeSize` (a half-point step keeps the row height, so the framework would not catch it) and `Nocturne.Theme`; display scale, UI scale and theme switches go through the framework; hover is the row's own state, the gutters are constants, the handlers capture only the line; not tracked: a time-zone change while blame is open. Headless JIT (jrepo, Window.cs, 38 rows): folder Right/Left 451.8 → 65.3 KB (−86 %, 340 → 52 made), a filter key 771.4 → 385.0 (−50 %; the tree filter alone is 415 KB), a resize step 109.5 → 45.2 (−59 %). Real window (NativeAOT, the 4K OLED at 150 %, one hold, base/change/change/base): a tree toggle 435–448 → 51–64 KB (−86…−88 %, 328–340 → 40–52 made), a 360 px drag narrower 1,374 → 607 KB (−56 %, 820 → 244 made), wider 1,116–1,121 → 347 KB (−69 %). 14 frames SHA-256-equal to the base, including after a size step, a font change, a theme switch and back, and a new blame. step-ab: JIT pair 1 two rows slower that pair 2 did not repeat (A/A 1), AOT 0/0. `BlameRowKeepTests` (6) fail under each reverse edit; Junction.Tests 1,259 on Windows and on WSL Fedora, HultUI.Headless.Tests 2,221. |
 | 20 | 58d2230e, 62536488, 5292a6cb | apps-aperture-kept-page-swap (a) + Suite scenario (l) | Navigate, Back and Forward take the kept page out before keeping the page they leave, so Home and a library swap the one kept page instead of dropping it; showing it again still checks `IsStale`, asks again for lost pictures and rings the cursor card (step 3). Headless JIT: Back to Home 183–186 → 17–33 KB (176 → 0 made, shelf builds 4 → 0–1), Forward to the library 295 → 41 KB (287 → 0 made, row builds 6 → 0), the rail Home 215 → 48, Films 315 → 62; library → film → Back → Back unchanged (only the grid is kept by then; question 85 (b)). Real window (NativeAOT, Vulkan, the fake library, one hold, ABBA): Back to Home 182–191 → 17–38 KB, Forward 293 → 40, the rail Home 182 → 17, Films 293 → 40; the third Back to Home rose 182 → 198 KB on the after side in both launches (not seen headless, with or without the bridge; unexplained). Frames SHA-256-equal 12 of 12; every new test compares with a full build. Scenario (l) is an Aperture.Tests walk (`KeptPageTests.TheWalk_HomeLibraryFilmBackBack_ThenBackAndForwardTwice_…`), as the perf suite hosts no app; reverse edits fail the swap tests, (l), the theme case, the evicted-pictures grid test and the resize tests. step-ab (the suite runs the same code both sides): JIT pair 1 2 slower, pair 2 0, A/A 0; AOT pair 2 11 slower (+11…+19 %) that a recheck did not repeat (pair 1 5, pair 2 0, A/A 0): order or noise. Aperture.Tests 541 on Windows and on WSL Fedora, HultUI.Headless.Tests 2,221. REACTIVITY.md updated. |
 | 20 | bcf61ca3, 8a9140a8, 366d43e0 | reactivity-vesper-markdirty-all-parts | (a) The Multi-rename and Options fields mark the view dirty, not every part, and the rename preview uses the two-argument `RenderWith` (12–23 % more on find keys alone). Headless a key: Rename (12 files) mask 392.6 → 206.2 KB (part builds 11 → 0, made 310 → 147), find 366.4 → 139.5, 201 files mask 649.6 → 464.7; Options search 375.2 → 191.5 KB (made 289.7 → 126.7). Real window (NativeAOT): Rename typing 385.4 → 198.7 KB a key over 12 files (−48 %), 657.3 → 468.7 over 201 (−29 %). (b) A window-fit change bumps `TrailRevision` (only a trail whose crumbs change rebuilds: the path trail, or a result set's trail through `BreadcrumbBudget`) and builds the view only when Brief or Thumbnails changes rows, columns or tiles a row; title bar, rail, command line, tab strips, headers and footers read no window size. A 360 px drag, headless: Detail 1,174 → 393 KB (builds 5 → 0, part builds 55 → 5, made 810 → 133), Brief 1,346 → 433 KB; real window Detail 973.5 → 341.7 KB narrower (−65 %), 984.1 → 352.2 wider (builds 4 → 0, part builds 44 → 4, made 654 → 110). Frames SHA-256-equal to the base in 19 actions and 3 dialog closings, and to a forced full rebuild after each. New `PartTests` cases and the updated `ViewModesTests` Detail-resize test fail under the reverse edits. step-ab: JIT pair 1 2 slower (RowHeights), pair 2 1 (+11/+14 %), A/A 0, no allocKB moved; AOT 0/0, A/A 0. VesperCommander.Tests 970 on Windows (952 on WSL Fedora), HultUI.Headless.Tests 2,221. |
+| 20 | 51c6accf, c6e740ce | text-textarea-fractional-drag-shapes (diagnosed, then built) | Cause: Meridian rebuilds its response TextArea when the window crosses 960, so the drag's first step searches every line (2,871 with no range yet); at 150 % that step is 621.33 px, 0.05 px from 94 advances of Consolas 12, inside BreakByCount's rounding zone, which sent all 3,426 full ASCII rows to the prefix-table search (7,145 of the drag's 7,953 HarfBuzz calls) and left about 2,000 lines with empty ranges, searched again next step; 2/3 px steps land near a multiple 4 times in 40, 1 px steps once. Fractional widths themselves are not the cause. Fix: near a multiple the search stops at m−1 or m characters, and both walk back to the same space unless the m-th character is a space or no space comes before it, so the row breaks by its count except in those cases; away from a multiple unchanged. Not a trade: opens unchanged, the word cache ends smaller (7,949 → 6,551 KB). Headless JIT, Meridian archive at 960, first 40-step drag: 2/3 px 144.2 → 62.4 KB a step (−57 %; HarfBuzz 7,953 → 4,931, itemized 66.0k → 39.2k), 1 px 58.2 → 34.4 KB (−41 %); second drag 0 HarfBuzz both sides. Real window (NativeAOT, the 4K at 150 %, client 2160×1350, one hold, 4 launches alternated): first drag 157.8 → 72.7 KB a step (−54 %), HarfBuzz 9,250 → 5,929, UI-thread cycles 14.8–15.7 → 12.5–12.8 M a step; second drag 4.5 KB both. Breaks identical (equality corpus 17,270 widths, 43.2M rows, 0 differ; 892 widths in the zone); 164 frames byte-identical but the response-time rows. step-ab: AOT 0 slower both pairs (A/A 1); JIT pair 1 six a11y rows +11…+23 %, pair 2 0, a11y re-run 1 and 2 different rows, a same-code A/B 0 (those scenes use labels, not a TextArea: noise or code layout; "rename a pane, UIA" slower in 3 of 4 pairs, watch it at the release suite). Both new tests fail under the reverse edit; Core 5,365, Headless 2,222 (goldens unchanged), Meridian 680, Junction 1,259; WSL Fedora slnf 23 projects pass. |
 
 ## Examined, not worth it
 
@@ -1643,3 +1648,9 @@ From 2026-11-24 (round 19's survey); earlier entries are in the archive ([to 202
   key and a detail-view drag −65 % in a real window, frames identical. Guideline: a resize bumps the revision of each
   part sized from the window and builds the view only for a grid fit change (CommanderApp.cs's OnWindowResized comment
   and the Parts note say so); Aperture's own `WindowFitChanged` was left as it is.
+- 2026-12-05: step 9 landed (51c6accf, captures c6e740ce; agent ~90 min): the first TextArea drag at 150 % was not about
+  fractional widths but a width 0.05 px from a multiple of the advance, which sent every ASCII row to the prefix search;
+  first drag −54 % in a real window, breaks identical. Follow-up lead (≈ −13 % more): measure only the one prefix that
+  settles m−1 against m (62.4 → 54.1 KB a step) → Waiting text-near-multiple-one-prefix. Guidelines: Meridian frame
+  hashes skip the response-time rows; Pillow's `getbbox()` on RGBA looks only at alpha, so compare in RGB; an app that
+  rebuilds a TextArea at a width makes the next drag an open. Watch "rename a pane, UIA" (JIT) at the release suite.
