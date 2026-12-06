@@ -5,7 +5,11 @@ file after every step and commits it with the step's work. Full survey reports a
 [`17-reports/`](17-reports/).
 
 - **Round:** 21
-- **Phase:** survey — round 21 next, in a fresh context (nothing started). Round 20 RELEASED 2026-12-05: main 965a2240
+- **Phase:** survey — round 21's survey RUNNING (session 176d5129, started 2026-12-06 ~17:30 UTC): the eight experts
+  survey in their own worktrees on the archive commit; brief `brief-r21-survey.md`, agent ids `r21-agents.txt` and probes
+  `r21-<area>\` in scratchpad `C:\Users\fredr\AppData\Local\Temp\claude\s\321629501168\scratchpad\`; desktop lock
+  `Global\HultUI-r21-desktop`. If the session dies, re-spawn only the experts without a `17-reports/r21-*` report.
+  Round 20 RELEASED 2026-12-05: main 965a2240
   (the merge of origin/main bdc17f67 and the branch 26eb7741), CI run 47517904543 and CodeQL 47517901735 green on the
   first attempt; the whole suite passed on the merge a6989d10, which differs from 965a2240 only in this ledger. Steps
   1–4 and 6–11 landed (c89f81c5, 680542a1, d1d72d3f and 670a7cfa, 50b6d405, 34dc7caa, 58d2230e, bcf61ca3 and 8a9140a8,
@@ -38,7 +42,9 @@ file after every step and commits it with the step's work. Full survey reports a
   (the last survey report to the upgrade's captures; round 10's merge into main e58a3e8b is in the range). Earlier: round 10's survey reviewed round 9's build, ad065c97..1cca8178 (the last survey report
   to the round 9 release; 82 commits, 81 not merges; no merge from main this round). Round 9's survey reviewed
   4dc1e4a0..ba6ebe51 (round 8's build, with main's merge 2a3b30e7); round 8's survey reviewed da23f29a..a0761c38.
-- **Probe code:** round 18 surveys in session 00f54f03's scratchpad `C:\Users\fredr\AppData\Local\Temp\claude\eb4e2037ca05cb48\00f54f03-b511-4949-9273-30fe719e1bbb\scratchpad\r18-<area>\`; round 17 surveys in session 35903ed7's scratchpad
+- **Probe code:** round 20 surveys and builds in scratchpad `C:\Users\fredr\AppData\Local\Temp\claude\s\031310194617\scratchpad\` (`r20-<area>\`, `r20b<N>\`, the
+  common brief `brief-r20-survey.md`); round 19 surveys and builds in session e91920b9's scratchpad `C:\Users\fredr\AppData\Local\Temp\claude\eb4e2037ca05cb48\e91920b9-3793-496a-9a73-f017250d8772\scratchpad\`
+  (`r19-<area>\`, `r19b<N>\`; old commit IDs, see Phase); round 18 surveys in session 00f54f03's scratchpad `C:\Users\fredr\AppData\Local\Temp\claude\eb4e2037ca05cb48\00f54f03-b511-4949-9273-30fe719e1bbb\scratchpad\r18-<area>\`; round 17 surveys in session 35903ed7's scratchpad
   `C:\Users\fredr\AppData\Local\Temp\claude\eb4e2037ca05cb48\35903ed7-ff10-416d-84e9-b6c09675ab6b\scratchpad\r17-<area>\`
   (the common brief `brief-r17-survey.md` and `archive_r17.py` beside them); round 16 surveys and build probes in session
   b6ef64d9's scratchpad `C:\Users\fredr\AppData\Local\Temp\claude\eb4e2037ca05cb48\b6ef64d9-4ed1-4793-9955-6a986d74de79\scratchpad\`
@@ -101,127 +107,42 @@ memory `release-tagging` (≤3 tags per push).
 
 ## Queued candidates
 
-Rounds 1–19's build orders all landed but round 6's step 8, round 10's step 14, round 11's step 1 (c), round 14's
+Rounds 1–20's build orders all landed but round 6's step 8, round 10's step 14, round 11's step 1 (c), round 14's
 step 8, round 15's step 8 (a) and round 19's step 10b (the HDR run), measured and declined, round 11's steps 13
 and 14, round 13's step 5 (b), round 15's step 1 and round 16's step 10, measured with nothing to change, round 13's
-step 6 (c), not attempted (back to Waiting), and round 19's step 11 (a), measured and not kept for pixels until
-question 82 (b) made it round 20's step 1; round 17's steps 9, 10 and 11 landed as round 18's steps 5, 12 and 1
-(rounds 5–19 are in [the archive](17-performance-team-ledger-archive.md#round-19-build-order), with each survey's closed-from-Waiting
-note). Round 20's build order is below: its two decided steps (questions 82 and 83), then the survey's ranking.
+step 6 (c), not attempted (back to Waiting), and round 20's steps 5, 7 (b), 10 (b) and 12, which wait for questions
+84–87 (in Waiting, marked (user)); round 17's steps 9, 10 and 11 landed as round 18's steps 5, 12 and 1, and round
+19's step 11 (a) as round 20's step 1 (rounds 5–20 are in [the archive](17-performance-team-ledger-archive.md#round-20-build-order),
+with each survey's closed-from-Waiting note). Round 21's build order comes from its survey.
 A build step may bundle one expert's related small candidates as separate commits. Items marked **(user)** wait for a
 decision in Needs the user; the rest of their step goes ahead.
-
-### Round 20 build order
-
-Ranked by expected effect in the real apps over cost (the brief's "Real apps first"), after the two decided steps; the
-two review objections next. Each step names the report lines its brief quotes (`r20-k` = `17-reports/r20-k-<area>.md`)
-and measures its real-app case in a guarded real window (the lock `Global\HultUI-r20-desktop`, the harnesses in this
-session's scratchpad `r20-<area>\`; call `SetThreadExecutionState` inside the try that releases the lock: experts 1 and
-7 each abandoned the mutex on its argument error) as well as by step-ab. Every Junction fixture is a copy reset with
-`git reset --hard HEAD` first (Waiting scratch-fixtures-thinned). Items marked (user) wait for their question; the rest
-of their step goes ahead.
-
-1. **painting-aperture-hero-band** (question 82: (b), decided; 2; round 19 step 11 (a)) — from branch
-   `claude/q82-hero-band` (ad75ec20, the saved patch on d9eed705, unverified): bring it onto this round's base, re-prove
-   it with step-ab, the real Jellyfin numbers (Home after 6 pages, 1440×900 and filling the 4K at 150 %) and the tests,
-   and reverse DECISIONS.md's "Aperture keeps a hero's whole picture" entry. Round 19 measured hero pixels 19.3 → 11.4
-   MB, DXGI local −6…−9 %, private −8…−10 %; frames differ by 1 level in at most 0.21 % of a hero's pixels (approved).
-   Small; app. Landed: c89f81c5 (captures 0eef78e7).
-2. **junction-row-menu-lists-focus** (question 83: (a), decided; 1, with 7 for readers; round 19 step 13) — the Files,
-   Commit and Changes views and the 14 other lists with row menus (Branches, Tags, the sidebar…) take the focus when
-   nothing else holds it, as History does, so Shift+F10 and the Menu key reach their row menus. r20-7: a menu open costs
-   5.18 KB a11y, 1 focus and 1 structure event, Down 1.28 KB; the open's 234 KB on all threads is mostly the overlay
-   make (r20-6: 156–163 KB, 0 builds). One more Tab stop and a reader focus event when a view opens. Small; app; its own
-   commit with tests. Landed: 680542a1 (captures beb5d408): Files, Commit, Changes, Branches and Tags; the rest →
-   question 90.
-3. **reactivity-aperture-kept-page-evicted-pictures** + **reactivity-aperture-kept-grid-focus** (6, with 4; r20-4 REVIEW
-   and Candidate, r20-6 C1 and C3; the review objection to d3a18814) — separate commits. (a) `PosterCache.Trim` disposes
-   a kept page's pictures (`DisposeEvicted`, PosterCache.cs:464) and `ShowKeptPage` shows the page with no build, so
-   those tiles draw nothing (`DrawImage` returns at a missing bitmap, SkiaRenderContext.cs:1690). Headless, 600 fake
-   films, 400 item pages: 42 of 53 kept pictures disposed, 0 asked for again; an un-kept Home asked again for all 11 it
-   lost. Real server: the trigger is about 30 film pages (r20-8). Fix per r20-6 C1: find them by `Source is { IsLoaded:
-   false }` (not by `Key`, which `ShowPicture` sets to null), the URL from an app-side
-   `ConditionalWeakTable<IImageSource,string>` filled where PosterCache makes the picture (no element field: 4cbb3556),
-   then for each: `Key = url`, `PictureLook(element, null)`, `_posters.Get(url, null, inPlace: true, out own)`, an
-   `ArtWait` registered as `Waiting` does (`WithRef`, `_artWaits`, `AskToPruneArtWaits`), and `ShowPicture` at once if
-   `own`. Back stays 13–15 KB plus one landing a lost picture. Guard: a `KeptPageTests` case with a small cache capacity
-   (0 disposed sources after landing, requests equal the pictures lost, no build). Not an eviction counter in `IsStale`
-   (every Back would build once the cache is full). (b) After a resize while away the kept grid comes back with nothing
-   focused (a full build focuses the cursor card): focus the live cursor card after `ShowKeptPage`, or count the columns
-   a row in `IsStale`. Small; app; no API; (a) brings back pictures that should have shown. Landed: d1d72d3f (a),
-   670a7cfa (b), captures cd8ac3a4.
-4. **gl-vulkan-rest-cut-after-submit** (3, with expert 2's probe and credit; r20-2 and r20-3 Candidates; the review
-   objection to d2fa02ee) — take the Vulkan rest purge's cutoff at the end of the last frame's own flush and submit,
-   rounded down, instead of at Present's start rounded up (`RestPurge.TakeDue`; `_rest.Presenting`,
-   SkiaVulkanRenderSurface.cs:565), so the first rest frees the page a keyboard Back left. Aperture grid walk then
-   Escape, 4K at 150 %: shipped 102 resources / 21.37 MB, DXGI local 85.36 MB; the cut 58 / 14.46 MB, local 73.36–74.36
-   MB, private −11…−13 MB (DXGI local −13…−14 %); no over-purge (6–7 resources made again after the rest on both sides).
-   Start from `r20-painting\probe-r20.patch` (`PAINT_RESTCUT=submit`). `RestPurgeTests` pins rounding up and needs its
-   intent changed; add a VulkanProbeTests case where Back is the last frame before the rest; measure `SizeRestPurge`
-   (the same rule) separately before changing it (`VulkanProbeTests.AfterSizeChangesRest_TheWindowKeepsOneStencil`).
-   vk-instance-extensions-once rides along only if Init is touched. Small; framework; no API, no pixels. Landed as 4b:
-   50b6d405 (captures 51722432), the cut after the submit on the direct swapchain path only; the first attempt (every
-   path) failed the f16-offscreen guard and was reverted.
-5. **layout-pan-moves-live-cells** (question 84, user; 1; r20-1 Candidate) — `HorizontalPan.PanTo`
-   (HorizontalPan.cs:107) calls `_onChanged()` and the apps' row shapes hold the offset (CommanderApp.cs:3691, 3706,
-   3725, 3735; CommanderApp.Viewer.cs:566; CommanderApp.Diff.cs:744; JunctionApp.Diff.cs:692 and :926), so every pan
-   step remakes every visible row: real window, Junction commit diff 252–253 KB and 240 made a step, Vesper reader
-   290–312 KB and 293 made; headless Vesper compare 487 KB and 506 made; a trackpad swipe at 60–120 events a second is
-   15–58 MB/s. Prototype (`r20-layout\probe-r20-final.patch`): `PanTo` sets `Margin.Left = -Offset` on its live cells,
-   calls `MarkLayoutDirty()` and `FollowOnScrollbar()`, and skips onChanged: 4.9–9.4 KB and 0 made a step, layouts −44
-   %, one hover hit test fewer; SHA-256-identical pixels in four scenes. Untested: an active find bar's reveal, which
-   also goes through PanTo. Not prototyped: a paint-time shift like Sticky's, which would also drop the remaining
-   layouts and measures. Small–medium; framework and apps; no pixels.
-6. **reactivity-junction-blame-keeps-rows** (6; r20-6 C2; the real-app half of grid-tableview-keeps-rows) —
-   JunctionApp.Blame.cs:117: the two-argument `RenderWith((l, _) => BlameRow(...))`, `runStart` once a blame result
-   (cached by the `lines` reference), and rows made again when the content, `DiffCodeSize` or `CodeFont` changes.
-   Headless, blame on Window.cs, 39 rows: folder Right/Left 441.0 → 56.9 KB (−87 %), a filter key 460.5 → 75.5 (−84 %),
-   a resize step 205.5 → 77.9 (−62 %); 0 pixels differ. Real window: a tree toggle 435–448 KB and 328–340 made, a 360 px
-   drag 1.1–1.4 MB and 820–852 made. About 15 lines; app; the risk is a missed input (stale rows). Landed: 34dc7caa
-   (captures 9f21f4e9).
-7. **apps-aperture-kept-page-swap** (6, with 8 and 4; r20-8 Candidate (a); after step 3) — `KeepPage` drops the kept
-   page before `ShowKeptPage` (`DropKeptPage`, ApertureApp.KeptPage.cs:115), so Back, Forward or the rail between Home
-   and a library never reuses it: real server, 4K at 150 %, Back to Home from a library 223.7 KB, Forward 185.7, against
-   29.7–51.9 KB for a kept Back. (a) When the page arrived at is the kept one, take it out before keeping the page left
-   (still one page): about −80…−88 % on those navigations. (b) (question 85, user) Home kept beside the last grid (two
-   pages, about +0.27 MB). Add Suite scenario (l) as its guard (8). Small; app; no API, no pixels. Landed (a): 58d2230e,
-   Suite scenario (l) as an Aperture.Tests walk 62536488, captures 5292a6cb; (b) waits for question 85.
-8. **reactivity-vesper-markdirty-all-parts** (6; r20-6 C4) — separate commits. (a) The Rename and Options fields call
-   `MarkDirty`, which builds every part on every key (CommanderApp.Rename.cs; CommanderApp.Options.cs:112):
-   `MarkViewDirty` drops a key 310 → 132 KB (−57 %) with an identical frame; Vesper's Rename preview list
-   (`RenderWith(RenameRow)`, Rename.cs:286) rides along if it pays. (b) `OnWindowResized` (CommanderApp.cs:3526) calls
-   `MarkDirty` when `WindowFitChanged`: a 360 px detail-view drag costs 778–786 KB, 3 builds, 33 part builds and 477–486
-   made (parts about 92 % of a resize build); bump `TrailRevision` and build the view only. Small; app. Landed: bcf61ca3
-   (a), 8a9140a8 (b), captures 366d43e0.
-9. **text-textarea-fractional-drag-shapes** (5; r20-5 Candidate; diagnose first) — at fractional layout widths (every
-   resize at 150 %), a TextArea's first drag with wrap ranges shapes nearly as many words with their cut points as
-   searching every line does: Meridian archive at 960, headless, 144.2 KB a step with 2/3 px steps and ranges, against
-   57.9 with 1 px steps and 143.1 without ranges; 6,496 of 7,953 HarfBuzz calls are prefix-table segments under
-   `MeasurePrefixes`; real window 157.8 against 155.5 KB a step (6.3 MB a drag), UI-thread cycles 18.8 against 45.7 M.
-   First log, for each search at fractional widths, which windows shape which words; build only a fix that is not a
-   trade (ceiling: −58 % first-drag bytes at 150 %). Medium; no API, no pixels. Landed: 51c6accf (captures c6e740ce);
-   the cause was a width near a multiple of the advance, not fractional widths.
-10. **a11y-placeholder-name-patch** (7, low; r20-7 Candidate) — the Placeholder setter (4a73919d) notifies Name, but the
-    leaf patch requires `AccessibleTextSource is null` (Window.cs OnElementPropertyChanged), which TextInput no longer
-    meets since ac61ace7, so with a client a placeholder change rebuilds the whole a11y tree (O(window)): let a Name
-    change on an element with a text source take the leaf patch. Not measured; no app changes a placeholder often. (b)
-    (question 86, user) caret geometry for single-line fields. Small; framework; no API. Landed (a): 4c0fb610 (captures
-    bfca25a9); (b) still waits for question 86.
-11. **saveframe-test-read-retry** (4, tests; r20-4 Waiting; was saveframe-request-png-race) — the writer already writes
-    `<path>.partial` and moves it into place (`WriteWhole`, Window.SaveFrame.cs:131–138, since da072679), so CI's
-    failure (run 45559316130 attempt 1) was the test reading too early: read the bytes with a short retry on
-    `IOException`, decode from memory, and assert non-null with a message. Tiny; tests only. Landed: b79a2b2e (tests
-    only; made by the orchestrator, no agent).
-12. **reel-desktop-no-http-stack** (question 87, user; 4; r20-4 NEEDS THE USER) — only if (a) or (b): keep `HttpClient`
-    out of the Windows apps' NativeAOT exes (Reel 10,399,744 → 7,960,064 B, −2.33 MiB; Aperture −79 KiB). Small;
-    framework (HultUI.Media.Mpv).
-
-Closed from Waiting by the round 20 survey (→ Examined unless named): saveframe-request-png-race (as product; its test
-half → step 11). grid-tableview-keeps-rows stays: its real-app half is step 6.
 
 ### Waiting
 
 Re-ranked by the next survey.
+
+- **layout-pan-moves-live-cells** (question 84, user; 1; round 20's step 5, r20-1 Candidate) — `HorizontalPan.PanTo`
+  (HorizontalPan.cs:107) calls `_onChanged()` and the apps' row shapes hold the offset (CommanderApp.cs:3691, 3706,
+  3725, 3735; CommanderApp.Viewer.cs:566; CommanderApp.Diff.cs:744; JunctionApp.Diff.cs:692 and :926), so every pan
+  step remakes every visible row: real window, Junction commit diff 252–253 KB and 240 made a step, Vesper reader
+  290–312 KB and 293 made; headless Vesper compare 487 KB and 506 made; a trackpad swipe at 60–120 events a second is
+  15–58 MB/s. Prototype (`r20-layout\probe-r20-final.patch`): `PanTo` sets `Margin.Left = -Offset` on its live cells,
+  calls `MarkLayoutDirty()` and `FollowOnScrollbar()`, and skips onChanged: 4.9–9.4 KB and 0 made a step, layouts −44
+  %, one hover hit test fewer; SHA-256-identical pixels in four scenes. Untested: an active find bar's reveal, which
+  also goes through PanTo. Not prototyped: a paint-time shift like Sticky's, which would also drop the remaining
+  layouts and measures. Small–medium; framework and apps; no pixels. Prototype in round 20's scratchpad `C:\Users\fredr\AppData\Local\Temp\claude\s\031310194617\scratchpad\r20-layout\`.
+- **apps-aperture-kept-pages-two** (question 85, user; 6, with 8; round 20's step 7 (b), r20-8 Candidate (b)) — keep
+  Home beside the last grid (two kept pages, about +0.27 MB more) so Home is cheap after film → grid → Back → Back
+  too. Step 7 (a) (58d2230e) already lets Home ↔ a library by Back, Forward or the rail reuse the one kept page (Back
+  to Home 182–191 → 17–38 KB, Forward 293 → 40). Recommendation (a), one page, until step 7's numbers show the second
+  navigation. Small; app.
+- **a11y-textinput-caret-geometry** (question 86, user; 7; round 20's step 10 (b), r20-7) — since ac61ace7 a
+  TextInput tells readers its text and caret, but not where the caret is, so a magnifier or caret tracker gets nothing
+  in single-line fields (a TextArea gives it): a small x array a caret key, only while a client listens. Small;
+  framework; no API.
+- **reel-desktop-no-http-stack** (question 87, user; 4; round 20's step 12, r20-4 NEEDS THE USER) — only if (a) or
+  (b): keep `HttpClient` (`MpvHttpStream`, `MpvLoopbackProxy`, from d17e5dc9 and 06f45a54) out of the Windows apps'
+  NativeAOT exes (Reel 10,399,744 → 7,960,064 B, −2.33 MiB; Aperture −79 KiB). Small; framework (HultUI.Media.Mpv).
 
 - **live-reader check of menus** (user) — the six-step script in ACCESSIBILITY-PLAN.md (round 7 step 13) for Narrator,
   NVDA and Orca; a silent move would mean moving focus to the selected item (needs the user's approval).
@@ -539,7 +460,7 @@ Re-ranked by the next survey.
 
 ## Landed
 
-Round 19 (the round round 20's survey reviews; it moves to the archive at round 21's survey). Rounds 1–18 are in
+Round 20 (the round round 21's survey reviews; it moves to the archive at round 22's survey). Rounds 1–19 are in
 [the archive](17-performance-team-ledger-archive.md#landed-rounds-14) ([round 5](17-performance-team-ledger-archive.md#landed-round-5),
 [round 6](17-performance-team-ledger-archive.md#landed-round-6), [round 7](17-performance-team-ledger-archive.md#landed-round-7),
 [round 8](17-performance-team-ledger-archive.md#landed-round-8), [round 9](17-performance-team-ledger-archive.md#landed-round-9),
@@ -547,23 +468,10 @@ Round 19 (the round round 20's survey reviews; it moves to the archive at round 
 [round 12](17-performance-team-ledger-archive.md#landed-round-12), [round 13](17-performance-team-ledger-archive.md#landed-round-13),
 [round 14](17-performance-team-ledger-archive.md#landed-round-14), [round 15](17-performance-team-ledger-archive.md#landed-round-15),
 [round 16](17-performance-team-ledger-archive.md#landed-round-16), [round 17](17-performance-team-ledger-archive.md#landed-round-17),
-[round 18](17-performance-team-ledger-archive.md#landed-round-18)).
+[round 18](17-performance-team-ledger-archive.md#landed-round-18), [round 19](17-performance-team-ledger-archive.md#landed-round-19)).
 
 | Round | Commit | Candidate | Before → after |
 |---|---|---|---|
-| 19 | 15ce0b4b, 6618b3d7 | a11y-served-item-tell-first (the review objection to ea71cc0a) | A raise on an item served on demand waits while the eager item node's provider with its runtime id is not yet told gone: it goes to the disconnect thread behind the tells and every later raise queues behind it until the queue drains (the order before ea71cc0a); raises with nothing to wait for still go out at once; a served item handed to a client is told first on the client's thread; `Dispose` runs what is left, held raises included (`WindowsAccessibilityBridge.cs` only; `UiaDetachedElementTests`, 4 tests that fail under a reverse edit). Real window (the 1440p, 100 %, 200 Hz, NativeAOT, FlaUI client asking), Vesper 3 → 1,001 entries, 12 crossings a side: unreadable focus events 4/12 → 0/12 (`--mode reader`), 7/12 → 0/12 (`--mode ask`); UI-thread tells 0 → 0 (the survey's prototype told 1 in 3 at 4.5 ms); the reader-like client hears all 24 HasKeyboardFocus changes a launch (18–20 before); held crossings' UI-thread a11y 1.55 → 1.13 M cycles median (reader), 0.84 → 0.54 (ask), the held raises 0.24–0.57 M on the disconnect thread. Junction's palette close after 10 Downs: 13–14 disconnects on the worker, 0 on the UI thread, frame cycles unchanged within noise, client logs equal. 12 `HeadlessUiaReader` streams equal; step-ab 0 slower JIT and AOT (A/A moved the same rows). |
-| 19 | 3132bead, 02aa5ede, 26a06925 | dotnet-aperture-picture-body-deadline (the review objection to e8b37be9) | One deadline per picture download, 30 s from taking its slot, covering the send and the body (a `CancellationTokenSource` a download; the slowest real download was 563 ms, a 370 KB hero beside seven posters on a 200 kbit/s link ~26 s; a failed picture stays Failed for the session, so a short deadline would cost slow links their pictures); waits whose element left the window, and the older of two waits on one element, are dropped by a post-frame callback asked for from `Waiting()` and `OnAfterBuild`, never inside a build. Junction's markdown pictures get 1 minute (uploads up to 16 MB). Stall probe (8 stalled bodies, then 4 healthy): 12 in flight and 0/4 loaded at 60 s → 0 in flight, 8/8 Failed, 4/4 loaded by 40 s. Headless leak probe heap 1.72 → 41.06 MB (4,887 waits, 4,876 off the tree) → 2.38 → 2.83 MB, 0 waits after the deadline (prune alone 1.36 → 1.86 MB; the ~1 MB more is the probe's 8 stalled reads rooted until the deadline). Healthy runs unchanged (heap 1.35–1.81 vs 1.36–1.79 MB, +0.15 KB a download); real window (the 1440p, NativeAOT, fake library) a library first open 559.8 → 562.5 KB, 10 item pages 3,519 → 3,530 KB, same builds and pictures. step-ab: AOT 0/0; JIT rows that moved flip between pairs with src/ and samples/ unchanged and no app in the suite (noise). 4 tests fail under their reverse edits; Aperture and Junction pass on Windows and Fedora. |
-| 19 | acf21785, b55db653 | reactivity-vesper-tab-builds-both-trails | On Tab or a click into the other pane, `LightTrail` recolours each trail's one active-pane element in place (the drive label by a `Ref`, `TextColor` and `MarkStyleDirty`; the result pill by `Restyle`, for its hover tint); when that element is not on screen the trail builds as before (REACTIVITY.md's Vesper paragraph updated). Headless JIT (base/change alternated, repeats identical): Tab 88.8–96.5 → 16.0–16.3 KB (−82…−83 %), trail builds 2 → 0, made 73 → 9; a click into the other pane 124.5–126.1 → 45.9–51.7 KB (−59…−64 %), made 87–92 → 23–28; Tab beside a result set 86.4–86.8 → 28.0 KB (−68 %). Real window (the 1440p, 100 %, 200 Hz, NativeAOT, GL 1240×820) Tab ×20 82.5 → 16.4 KB a Tab (−80 %), made 61 → 9, 1 frame a Tab both sides. Frames byte-identical (SHA-256 after every action; the new test checks each against a full build after Tab, a click, Tab with the pointer on the pill, a pane swap, another folder, a theme change and a narrow window; it fails under three reverse edits). step-ab: AOT 0/0, A/A 0; JIT rows flipped between pairs with no framework file changed (noise). VesperCommander.Tests 965 passed. |
-| 19 | d2fa02ee, bb3a632a | gl-vulkan-rest-purge (closes Waiting skia-rest-purge-vulkan) | Once a Vulkan window has drawn no frame for 30 s, one loop deadline purges what the last frame did not draw with (`PurgeUnusedResources` cut off at the start of the last presented frame) and then Skia's scratch (upload staging); GL excluded. Rest 30 s: a purged picture comes back in the frame that shows it (+0.9 ms render for a grid's posters, 6.8 MB; +1.4 ms for an item page, 23.6 MB; no blank frame), and a user reads a page for 60–90 s. Real window (the 1440p, 100 %, 200 Hz, NativeAOT, Aperture fake library), base → change at rest: after a walk Skia 59.91 → 11.78 MB, DXGI local 91.3 → 51.3–55.3 (−39…−44 %), private −16 %; after 6 item pages Skia 45.37 → 19.16, local 66.7 → 55.0 (−17.5 %), non-local 25.4 → 13.4 (−47 %), private −13 %; after a second rest local −53 % / −35 %, private −23 % / −21 %. Back and Forward after the rest: 1 frame each, UI KB as base, the re-upload in that frame (render 0.54 → 1.44 ms grid, 0.15 → 1.53 item). App-thread idle wakes unchanged (0.27–0.85 a second; the purge is one wake a rest). Reel: no purge while playing; paused past the rest frees 0.56 MB of Skia, DXGI unchanged. Frames byte-identical (in-process `Window.SaveFrame`, SHA-256). step-ab: AOT 0/0; JIT pair 2's nine rows not in pair 1 (the suite builds no Vulkan surface: noise). `VulkanProbeTests.AfterARest_TheWindowPurgesOnce_AndDrawsTheSameFrame` (8-bit and F16) and 4 `RestPurgeTests` fail under reverse edits; Fedora slnf 0 failed. |
-| 19 | ee20ace5, 119028a0, 964e6dcf | layout-list-row-drop-keeps-ancestors (kept on the scaling bar) + label-focus-no-clipboard (correctness) | (a) A VirtualList's row-state drop marks paint, not the boxes around the list (plus a BoundingRect notification, which keeps a reader's refresh on its coalesced schedule; without it 13 a11y tests failed). Headless per key: Junction Files tree onto a folder layouts 64.8 → 8.0, measures 227 → 0, leaf 176 → 14, content 112 → 6; Commit tree onto a folder layouts 64.5 → 11.9, measures 162 → 1.3; onto a file 105 → 68; the Commit diff Down/Up measures 163 → 108; 0 of 480 frames differ; bytes 0 to −1 KB. Real window (the 1440p, 100 %, 200 Hz, NativeAOT, 2 holds, alternated 4–6×): Files layouts 59 → 8, measures 227 → 0, layout phase 0.09 → 0 ms, UI-thread cycles min −4 % / −6 % (two holds), median −11 %; Commit layouts 32 → 9, measures 242 → 1, cycles min −4 % / −6 %, median −6 %; KB and frames equal. The time minimums sit under the 5 % bar in one hold: kept on the scaling bar (O(the view around the list) of relayout per row change removed; step 6 builds on it). Heights that move still mark layout (`InvalidateHeights`, the patch's height check); a shrink's scroll clamp now happens at draw. step-ab: AOT 0 slower; JIT one AT-SPI rename row +10 % in pair 1 only, pair 2's known RowHeights flake; the rows that drop rows −2.6…−3.6 % min in all four pairs. `VirtualListRowDropLayoutTests` (8, all 4 change paths fail at the base). (b) `Window.OnFocusChanged` hands a selectable label the clipboard on any focus change (from code or a reader's focus request); `MoveFocus`'s own hand-over removed as redundant; `LabelFocusClipboardTests` fail at the base. Windows and Fedora (slnf; Junction, Vesper, Meridian, Aperture each alone) 0 failed. |
-| 19 | ebdeae54, 8c623f48 | apps-junction-tree-cursor-rows-only | Junction's Files tree and Commit file tree keep the cursor as the live list's `CurrentIndex`, drawn through `RenderWithState`, set by every build from the cursor path (Blame.cs:55 and Review.cs:1600 still show it); a cursor step moves it on the live list with no build, and a key that moves nothing does nothing; the `Open` flag stays in the items; the least scroll is applied at once. Headless JIT per key: Files onto a folder 53.4 → 8.2 KB, builds 1 → 0, made 44 → 8; back onto the open file 53.5 → 8.3; Down at the end 45.4 → 0.3, made 36 → 0; Commit onto a folder 73.2 → 12.7 KB, made 63.7 → 11.9; folder ↔ open file 72.9–73.2 → 8.9–9.2, made 65 → 9; Down at the end 60.1 → 0.3. Real window (the 1440p, 100 %, 200 Hz, NativeAOT): Files 22 folder keys 52.2 → 7.9 KB a key (−85 %), Commit 12 keys 72.9 → 8.8 (−88 %), builds 1 → 0, 1 frame a key both sides. Frames byte-identical (340); the UIA bridge raises the same events key for key (rows are composite; the cursor drives no accessible state); the keyboard stays where it was. step-ab: AOT 0/0; JIT pair 1's two RowHeights rows (the known flake). `TreeCursorLiveTests` (10; 8 fail under a reverse edit); `ChromePartTests` now check that a key moving nothing builds nothing. Junction.Tests 1,214 on Windows and Fedora. |
-| 19 | 7578917c, 3b324619, cf499fa8, 22a71b8e | dotnet-junction-changes-diff-kept-whole (with expert 6) | Junction's Changes data takes d9a59972's cap: each side under 262,144 characters (`WholeChangesChars`) is read whole as before; past it git is stopped, only the files that ended inside are kept, the file shown (or opened on) is read with the load, the rest on first show, and the 2 neighbouring rows are read ahead ("No textual changes" and untracked diffs are made on show past the cap). Raw patch text was rejected (still O(changed characters), 2 B a character as a string); per-file reads only would cost a git run on every first show in small repositories. cf499fa8: `--no-optional-locks` does not stop `git diff` refreshing the index under index.lock (git 2.53), so both reads pass `-c diff.autoRefreshIndex=false`. Headless JIT, start allocation and heap after a full GC: clean equal; docs\ deleted 47.9 → 14.1 MB, heap 14.5 → 3.9, ws 106.0 → 81.4; the big deletion 256.1 → 20.0 MB, heap 86.7 → 4.7, ws 243.5 → 89.7; parsed lines kept 458,215 → 5,120. Real window (the 1440p, 100 %, 200 Hz, NativeAOT, GL, 12 launches alternated): clean equal; docs\ heap 12.7 → 7.1 MB, ws 115.6 → 109.9; src+tests deleted heap 53.0 → 7.6 MB, ws 172.8 → 110.5 (−36 %), all-thread MB by 1.2 s 148.4 → 21.9; AOT start UI +8–16 KB. The Changes view: UI KB and frames equal at open and over a 10-key walk, each diff on its key's first frame; all threads +1.6–2.4 MB over the walk (the read-ahead). step-ab 0/0 JIT and AOT. 9 new `ChangesPatchTests` (three reverse edits fail); Junction.Tests 1,223 green three times on Windows and on Fedora. |
-| 19 | c994a2e3, 766493c8, b50b212e, d6205749, 5951ea61, 534eeb98 | text-textarea-wrap-ranges + suite-bidi-rows-fresh-session + the cref nits | (a) A TextArea line keeps the widths its rows hold for, and a resize inside them takes its rows. The design widened the brief's lo/lo+1 range (5× fewer searches but not fewer bytes) to the widths where each row's walk-back lands on the same space; rows with no prefix table (BiDi: ar, he, th, emoji) keep no range. d6205749 fixed the first commit's own regression (a minified open +9…13 %: range work now only in passes that keep ranges); 5951ea61 stops the search helpers capturing loop locals (a JIT slowdown). Equality: 10 documents × 4 styles, 1, 1/3, 1/4 and 0.1 px steps, jumps, returns, range ends, edits: 0 rows differ of 33.98 M (Windows) and 35.65 M (Fedora) plus ~3 M at range ends; lines searched −80 %. Headless JIT, Meridian at 960, the first 40 × 1 px drag: archive 140.8 → 57.9 KB a step (−59 %), 2,928 → 183 lines searched, 298k → 41k characters itemized; TODO 38.4 → 18.6; big 30.3 → 30.2 KB (searches 792 → 70, itemized 285k → 34k); ar unchanged; a second drag over the same widths bytes equal, searches −90 %. Real window (the 1440p, NativeAOT, timer steps framed by WM_ENTERSIZEMOVE): Meridian archive at 960 153.0–156.8 → 66.5 KB (−57 %), UI-thread 29.0 → 8.8 Mcycles a step (−70 %); big 33.3 → 35.2 KB (+6 %) but 45.6 → 11.6 Mcycles (−75 %); Junction ledger 41.8 → 40.3 KB, 9.0 → 5.8 Mcycles (−36 %); typing unchanged or better (3.05 → 2.89 Mcycles a key). (b) The three wrap resize rows drag once, untimed, before timing (their history changes; new baselines in 534eeb98): bidi wrap 159.6 → 11.7 KB, rtl Hebrew 189.3 → 8.6, plain 17.0 → 13.7. (c) The two crefs (docfx 0 warnings). step-ab: JIT and AOT faster on resize a wrapped TextArea (−30…−38 %), rtl −70 %, bidi −20 %; JIT's RowHeights row +36…41 % in both pairs (no changed code reaches it; bimodal, −28 % in an earlier run and its A/A); AOT 0 slower; A/A 0/0. Windows and Fedora suites pass. |
-| 19 | 43e92a52, 8fcc00f5 | dotnet-vesper-viewer-walk-cancel-collect | Vesper's viewer and diff colour walks take a token their view cancels on close or a move to another file; after a big walk (≥ 2,000 lines finished, or ≥ 32 MB, finished or cancelled) one `GC.Collect(2, Aggressive)` once 2 s pass with no walk and no input (Junction's 58a4fc26 rule, inside Vesper; NATIVE-AOT.md says so). The walk after a close at 150 ms (headless JIT): 35.7 / 31.5 MB over 628 / 502 ms → 0.0; three flips on all threads 81.1 → 37.7 MB (real window 81.4 → 37.3–37.8). At rest, headless (working set / private / committed): after the open 117.9–118.2 / 72.2 / 30.6 → 92.2–92.5 / 46.1–46.3 / 6.4 (−22 %); after the flips 124.5 / 78.2–78.5 / 35.8 → 92.7–92.9 / 45.7–46.2 / 4.7 (−25 %). Real window (the 4K, 3840×2160 at 150 %, 120 Hz, primary; NativeAOT; 2 holds): after the close 142.3–142.8 / 147.1–147.5 / 30.7 with GC counts frozen → 121.3–121.4 / 125.7–126.8 / 9.5 (−15 %); after the flips 151.5–152.0 / 156.2–157.1 / 37.2 → 122.6–122.7 / 127.2–127.5 / 8.0 (−19 %); colours on a file kept open land as on the base (5,869 of 8,001 lines by 2.4 s); the collection pauses 4.7–5.2 ms, 2.03 s after the last key, no late frame. step-ab: rows that moved are matched in the A/A (the suite runs no Vesper code), allocKB 0 rows. 3 `HighlightWalkTests` fail under 5 reverse edits; VesperCommander.Tests 968 on Windows, 950 on Fedora. |
-| 19 | 6af9bd17, 2ee684a1 | a11y-item-renames-unfetched (question 80: (b)) | On UIA a list's item node with no native object yet (no client was given it) gets no Name raise, no wrapper and no native object; the reader's focus target is exempt (it may hold a served item with the same runtime id from before the list crossed to ≤200 items) (`WindowsAccessibilityBridge.cs`, ACCESSIBILITY-PLAN.md). Real window (the 4K, 3840×2160 at 150 %, 120 Hz, NativeAOT Vesper, 151 ↔ 191 entries, 20 moves, alternated ×2 per client, min/median): reader-like client frame 5.91–5.95 / 6.32–6.48 → 1.61–1.63 / 1.77–1.82 ms (−73 %), cycles ~20 → 5.2 M, a11y block 5.4 → 0.7 ms, Name raises 153–154 → 3–4, UI-thread provider calls 12,384 → 834, QIs 13,824 → 924; focus-only frame 2.81–2.91 / 3.10–3.27 → 1.31–1.35 / 1.62–1.71 ms, calls 3,713 → 263; kept wrappers / native objects 262 / 160 → 112 / 10. The client heard the same 21 focus events in order with the same names, equal HasKeyboardFocus, IsSelected, bounds and structure events; only Name events dropped (3,071 → 71). Headless 14 reader streams: 11 equal, 1 equal but 4 dropped renames of rows no client had; Vesper's timing-dependent tests give the same variants. Step 1's case still 0 of 12 lost. step-ab: AOT 0 slower (a UIA checkbox click −16 %); JIT pair 1 the RowHeights rows (bimodal, no bridge); allocKB 0 rows. 4 new tests fail under reverse edits; `AListsItemRenamedUnderTheReadersFocus` now expects only the focused item's rename. |
-| 19 | 1cc5725f, 919886b8, 70d4edd6 | painting-mnemonic-cue-frames (kept) + painting-aperture-hero-band (measured, not kept: question 82) | (b) Alt down and up draw a frame only in a window that shows a mnemonic (559aeffb marked every app's root paint-dirty): frames per Alt press 2.0 → 0 when Alt is let go separately, 1.0 → 0 pressed and released before the next frame, in Junction, Vesper, Meridian, Aperture and Reel (headless JIT); a mnemonic on screen still draws its cue; `MnemonicCueTests` fails under both reverse edits; each app's bare-modifier test now presses Alt. (a) Heroes cut to the band their box can show (at 150 % 718 of 1,224 rows; filling the 4K 680 of 2,160; `HeroBytesKept` 24 → 12 MB, the same heroes kept): real Jellyfin, Home after 6 pages, the 4K at 150 %: 1440×900 private −8.2 %, DXGI local −8.6 %; filling the 4K private −9.6 %, DXGI local −6.4 %; but each hero frame differs by one level in ≤0.064 % of its pixels, so it was reverted (DECISIONS.md 919886b8; the patch saved) and asked as question 82. step-ab 0/0 JIT and AOT (A/A noise only). Windows: Core, Headless (goldens unchanged), Aperture, Vesper, Meridian, Reel, Junction pass; Fedora 0 failed. |
-| 19 | d3a18814, b7177e38 | reactivity-aperture-keep-back-page (question 79: (b)) | The last Home or library grid left is moved under a holder no window shows (still mounted, so its shelf parts keep their hosts) and goes back into the window before its own build, so what did not change is handed back and what changed while away is patched; dropped on sign-out or sign-in, a scale or theme change, a refresh or a played film (the data generation moves), another library, sort or filter, and another page kept in its place (REACTIVITY.md: the exception to the let-go rule). Headless JIT: Back to Home 294–298 → 15.8 KB, 297 → 7 elements made, shelf builds 6 → 0, frames 2 → 1 (−95 %); Back to a grid 287 → 35 KB, 292 → 32 made (−88 %); the first Back after cursor keys −84…−85 %; Enter +0.5 KB and one element (the holder). Real window (the 4K at 150 %, 120 Hz, NativeAOT, fake library): Back to Home 293.6 → 15.0 KB, 297 → 7 made, 2 → 1 frame; Back to a grid 285.7 → 34.4 KB; working set after the walk 161.5 → 156.0 MB. Retention: 100 open/back cycles over 100 pages, heap on the page equal to the base (5.89 MB), on an item page +0.27–0.28 MB (the one kept page), flat. Frames byte-identical to a full build's Back (kept Home, kept grid, a Home patched by a setting changed while away); Home now also keeps its scroll offset. step-ab 0/0 JIT and AOT. 8 `KeptPageTests` fail under their reverse edits; Aperture 473 on Windows and on Fedora's second run (the first hit a step 2 test race, Waiting postercache-stall-test-race). |
-| 19 | fa6f96e2, e0510a76 | junction-keyboard-row-menus (question 81: (a)) | `Window.OpenContextMenu(element)`, which Shift+F10 and the Menu key call, asks a focused list for its keyboard row first (`CurrentIndex`, else `SelectedIndex`; internal `Element.KeyboardContextMenuRow`), then walks up from that row as a right-click does (a composite row opens its own menu); an off-screen row is scrolled in by the least amount and realized, and scrolled back if no menu opens; the menu opens under the row (`ContextMenuAnchor` also uses the selected row); a list with neither index behaves as before. In Junction only History's list holds the focus, so History's commit menu now opens from the keyboard (the same items as a right-click); the Files, Commit and Changes views focus nothing, so the keys still open nothing there (question 83). A reader hears the same events as 783be68f's `OpenContextMenu(row)` (a focus event on the first item; Escape back to the commit). Vesper and Aperture handle the keys first; Meridian's rows have no framework menu. step-ab 0 slower JIT and AOT, A/A 0/0. 9 Headless and 7 Junction tests (`RowMenuKeyTests`), 12 failing under the reverse edit; Windows and Fedora green. FOCUS.md, ELEMENTS.md and ACCESSIBILITY-PLAN.md's live-reader step 5 updated. |
 | 20 | c89f81c5, 0eef78e7 | painting-aperture-hero-band (question 82: (b)) | The saved patch (ad75ec20) landed with its numbers: PosterCache cuts each item-page hero to the middle rows the tallest box at the width step below can show (one step more for a stand-in), plus 2 rows at each end, and `HeroBytesKept` goes 24 → 12 MB; DECISIONS.md's round 19 entry rewritten (built in round 20). Real Jellyfin as the named user, NativeAOT, Vulkan, the 4K OLED at 150 %, 120 Hz, at Home 3 s after 6 pages (before any rest purge), 2 alternated pairs over 2 holds: 1440×900 hero pixels 19.3 → 11.4 MB (3 heroes both ways), picture textures 35.1 → 27.2 MB, DXGI local 102.0 → 93.2 (−8.6 %), private 239.2 → 220.1 (−8.0 %); filling the work area (3840×2088) hero 19.3 → 8.6 MB (3 → 4 heroes), textures 43.2 → 32.5, DXGI local 190.5 → 182.3 (−4.3 %), private 286.6 → 263.9 (−7.9 %). Pixels (12 SaveFrame pairs): at most 1 level, nothing outside the hero, 112–4,830 pixels (0.009–0.206 % of a hero), as round 19's approved frames pair for pair; up to 14 % of those pixels differ by 1 level in 2–3 channels (question 82's "one channel" was loose); the zoomed old band shows only while a picture is loading after a two-step narrowing. step-ab JIT pair 1 two rows slower that round 19's A/A moved alike (noise), pair 2 0/0; AOT 0/0; no allocKB moved. `AHeroKeepsOnlyTheRowsItsBoxCanShow` and `HeroesAreKeptByTheirBytesAndOneLetGoIsFreedAtOnce` fail under a reverse edit; Aperture.Tests 528 passed, HultUI.Headless.Tests 2,221 (goldens unchanged). |
 | 20 | 680542a1, beb5d408 | junction-row-menu-lists-focus (question 83: (a)) | The shown view's list takes the focus from OnAfterBuild when nothing holds it and it is in the tree, as History's does: the Files tree ("Files"), the Commit tree ("Files changed"; its rows have no menu, so the keys open nothing, as a right-click), the Changes list ("Changes"), and the Branches and Tags tables; a field, the find bar or the diff keeps the focus, and a warm-up builds no list. A Tab stop with no ring: no pixels. New for all six, History included: nothing takes the focus while one of Junction's own panels or dialogs is open, and the key handler stops Shift+F10 and the Menu key on a list there (else a row's menu opened over the panel for a row behind it). A reader hears one focus event when a view opens (Branches and Tags name the caret's item; Files, Commit and Changes name the list: composite rows have no item nodes). Headless JIT view open, UI-thread KB: Files 89.5 → 89.6, Commit 74.4 → 74.4, Changes 125.7 → 125.8, Branches 315.7 → 315.8, Tags 179.9 → 180.0 (with a reader +0.1–0.3); builds and frames 1 → 1. step-ab: JIT pair 1 10 rows slower that pair 2 did not repeat (0/0; A/A 2 slower), AOT 0/0 both pairs; no allocKB moved. `ViewListFocusTests` (13) and 8 new `RowMenuKeyTests`; reverse edits fail 28 of 31, 6 of 13, 2 and 2; Junction.Tests 1,253 on Windows and on WSL Fedora, HultUI.Headless.Tests 2,221. FOCUS.md and ACCESSIBILITY-PLAN.md (checklist item 5) updated. Not done: the sidebar, the Remotes, Reflog, Submodules, Worktrees and merge-request panels and the blame lines (plain scroll views or a list with no cursor) → question 90. |
 | 20 | d1d72d3f, 670a7cfa, cd8ac3a4 | reactivity-aperture-kept-page-evicted-pictures + reactivity-aperture-kept-grid-focus (the review objection to d3a18814) | (a) When the kept page goes back into the window, each picture whose source the poster cache disposed (`Source is { IsLoaded: false }`; `DisposeEvictedNow` runs first, so pictures pushed out but not yet disposed are found too) is asked for again through `ArtInPlace` and `Waiting`, its URL from a `ConditionalWeakTable` in PosterCache (no element field); `ShowPicture` at once if the cache has it; no eviction count in `IsStale`. Headless JIT, 600 films, 400 film pages: disposed tiles shown 42 → 0, requests 0 → 42, every tile drawn never → after 4 frames; the Back 46.0 → 75.1 KB (about 0.7 KB a picture asked for), landing +5.1 KB; builds 1, rows made 0; a Back with nothing lost 59.5 KB both sides; the un-kept Home control unchanged. Real window (NativeAOT, Vulkan, 1440×900 on the 4K at 150 %, fake library, 2 holds alike): disposed 42 → 0, requests 0 → 42, every tile drawn never (5 s) → after 8 frames (119–126 ms); the Back 41.4 → 66.3 KB, landing +4.8 KB. (b) A resize while away no longer leaves the kept grid with nothing focused: the column-change post-frame path (`FocusCursorCardMadeInTheFrame`) also runs while `_pendingCursorFocus` is set, so the cursor's card gets the keyboard and its ring as after a full build (7→6 and 6→5 columns); the page is not dropped (a focus check right after `ShowKeptPage` would find the card the frame then drops). step-ab JIT and AOT 0/0 both pairs, A/A 0, no allocKB moved. New `KeptPageTests` fail under each reverse edit; Aperture.Tests 531 on Windows and on WSL Fedora, HultUI.Headless.Tests 2,221. REACTIVITY.md's kept-page exception says what happens to evicted pictures. |
@@ -1239,9 +1147,9 @@ From the round 1 surveys (details in `17-reports/`):
 
 ## Needs the user
 
-Round 20's survey asks 84–89 and step 2 asks 90 (below). No question is open from rounds 1–17, nor from round 18 but question 78; round 19's 82 and 83 are answered and are
-round 20's decided steps 1 and 2. The answered questions are in the archive
-([round 19's 79–81](17-performance-team-ledger-archive.md#needs-the-user-round-19),
+Round 20's survey asks 84–89 and step 2 asks 90 (below). No question is open from rounds 1–17, nor from round 18
+but question 78, nor from round 19. The answered questions are in the archive
+([round 19's 79–83](17-performance-team-ledger-archive.md#needs-the-user-round-19),
 [round 18's 73–77](17-performance-team-ledger-archive.md#needs-the-user-round-18),
 [round 17's 69–72 and 72b](17-performance-team-ledger-archive.md#needs-the-user-round-17),
 [round 16's 66, 67 and 68, with round 15's 64](17-performance-team-ledger-archive.md#needs-the-user-round-16),
@@ -1256,7 +1164,7 @@ was answered "not yet", then **build** (2026-11-16; built in round 16); 51 (afte
 "only if another app needs it" (closed by 5961eaf5); 57 (text-open-measures-every-line, full) "not now" (Waiting);
 72b → (2), built as round 18's step 1; 73 → (b), 74 → (c), 75 → (a), 76 → (a), 77 → (a) (round 18's steps 11, 12,
 3 and 7; 74 (c)'s HDR run held as round 19's step 10b: F16 keeps 3 images); 79 → (b), 80 → (b), 81 → (a) (round
-19's steps 12, 10 and 13).
+19's steps 12, 10 and 13); 82 → (b), 83 → (a) (round 20's steps 1 and 2).
 
 Round 18's open question (asked at step 14, 2026-11-23; not perf). Recommendation in brackets.
 
@@ -1265,33 +1173,6 @@ Round 18's open question (asked at step 14, 2026-11-23; not perf). Recommendatio
     viewers put them on the first line, right-aligned. (a) Move them to the first visual line, right-aligned (pixels
     change in wrapped rows only). (b) Leave them. [(a) reads like other diff viewers; a small app change, its own commit
     before the release.]
-
-Round 19's questions 82 (asked at step 11) and 83 (asked at step 13), answered 2026-11-25: round 20's decided steps 1
-and 2. Recommendations in brackets.
-
-82. **Aperture's hero pictures cut to the band they show** (round 19 step 11 (a); not kept for pixels): cutting each
-    film's backdrop to the rows its box (at most 420 logical px tall) can show saves, on the real Jellyfin at Home after
-    6 pages on the 4K at 150 %: in a 1440×900 window hero pixels 19.3 → 11.4 MB, picture textures 33.3 → 25.3, DXGI
-    local −8.6 %, private −8.2 %; filling the 4K private −9.6 %, DXGI local −6.4 % (the server never sends a backdrop
-    larger than its 1920×1080 original, so the −90 MB estimate did not happen). But frames are not byte-identical: each
-    hero frame differs by one level (1 of 255) in 112–4,830 pixels (≤0.064 %), all inside the hero (Skia's sampling
-    coordinates round differently on a cut picture; aligning the band to 64 rows or drawing without mipmaps did not
-    remove it), and a window narrowed by more than one width step before the new picture lands draws the old band zoomed
-    until it does. (a) Keep the whole picture. (b) Cut to the band, with those pixel changes. [(b) if the images look
-    the same to you, as with questions 68, 69 and 73: the frames are saved (`r19b11\hero-base\`, `hero-change\`) and can
-    be shown with the differing pixels marked; the patch is `r19b11\hero-band.patch` in session e91920b9's scratchpad.]
-    → **(b)** (2026-11-25, the user, after seeing the 2 most-changed of 12 frame pairs, differing pixels marked: "The images
-    look the same to me so go ahead."): every differing pixel is 1 level in one channel, 0.009–0.206 % of a hero's
-    pixels, in rows. Round 20's decided step 1; the patch is on branch `claude/q82-hero-band` (ad75ec20; the Alt hunks
-    of the saved tests patch dropped, as 1cc5725f landed them).
-83. **Junction's row-menu lists and the keyboard focus** (round 19 step 13; not perf): since fa6f96e2, Shift+F10 and the
-    Menu key open a focused list's current row menu, and in Junction that now works in History, the only view whose list
-    holds the focus. The Files, Commit and Changes views and the 14 other lists with row menus (Branches, Tags, the
-    sidebar…) focus nothing, so their menus are still out of reach from the keyboard and for a reader. (a) Each such
-    list takes the focus when nothing else holds it, as History does (one more Tab stop and a reader focus event when a
-    view opens). (b) Leave them. [(a): the row menus become reachable without a mouse; an app change in Junction, its
-    own commit with tests.]
-    → **(a)** (2026-11-25, the user: "Sure go ahead."): round 20's decided step 2.
 
 Round 20's questions (asked at the survey merge, 2026-12-05). Recommendations in brackets.
 
@@ -1370,7 +1251,7 @@ destroy-first path, SdlVulkanHost.cs:845, or the depth/stencil request); surveys
 
 ## Log
 
-From 2026-11-24 (round 19's survey); earlier entries are in the archive ([to 2026-10-25](17-performance-team-ledger-archive.md#log-2026-10-07-to-2026-10-25),
+From 2026-12-05 (round 20's survey merge); earlier entries are in the archive ([to 2026-10-25](17-performance-team-ledger-archive.md#log-2026-10-07-to-2026-10-25),
 [2026-10-26 to 2026-10-27](17-performance-team-ledger-archive.md#log-2026-10-26-to-2026-10-27),
 [2026-10-27 to 2026-11-02](17-performance-team-ledger-archive.md#log-2026-10-27-to-2026-11-02),
 [2026-11-02 to 2026-11-03](17-performance-team-ledger-archive.md#log-2026-11-02-to-2026-11-03),
@@ -1384,217 +1265,9 @@ From 2026-11-24 (round 19's survey); earlier entries are in the archive ([to 202
 [2026-11-14 to 2026-11-16, round 15 and the screen-reader fix](17-performance-team-ledger-archive.md#log-2026-11-14-to-2026-11-16-round-15-and-the-screen-reader-fix),
 [2026-11-18 to 2026-11-19, round 16](17-performance-team-ledger-archive.md#log-2026-11-18-to-2026-11-19-round-16),
 [2026-11-19 to 2026-11-20, round 17](17-performance-team-ledger-archive.md#log-2026-11-19-to-2026-11-20-round-17),
-[2026-11-22 to 2026-11-23, round 18](17-performance-team-ledger-archive.md#log-2026-11-22-to-2026-11-23-round-18)).
+[2026-11-22 to 2026-11-23, round 18](17-performance-team-ledger-archive.md#log-2026-11-22-to-2026-11-23-round-18),
+[2026-11-24 to 2026-11-25, round 19](17-performance-team-ledger-archive.md#log-2026-11-24-to-2026-11-25-round-19)).
 
-- 2026-11-24: round 19 survey started in a fresh context (session e91920b9; usage 33 % weekly, the week resets
-  2026-11-29 03:00 UTC; the 5-hour window 1 %). Main unmoved since the release (a92f1c4f). Moved to the archive by a
-  checked script (`archive_r19.py`; every moved line found there, nothing lost): round 17's 9 Landed rows, round 18's
-  build order with its closed-from-Waiting note, two Waiting items the release closed (the Meridian RunnerView flake,
-  gated in cee9143c and green in CI; the release merge's shelf arrows, done in 5ea78f1e), questions 73–77 (78 stays),
-  and round 17's 116 log lines (2026-11-19, its survey, to question 72b's answer on 2026-11-20). Attached: only the
-  1440p (2560×1440 at 100 %, 200 Hz, primary); the 4K is not. Steam is running. The eight experts survey round 18's
-  build and main's 8 commits outside plan 17 that the round merged, in their own worktrees on the archive commit, in
-  real windows too (desktop lock `Global\HultUI-r19-desktop`).
-- 2026-11-24: round 19 survey done (reports 4ad4eba6..2464e2ee, `17-reports/r19-*`, with expert 4's addendum; all eight
-  spawned at ~07:55 UTC, all in by ~08:40 UTC; 33 → 40 % weekly, the 5-hour window 1 → 53 %). No expert satisfied. Review
-  objections: ea71cc0a (a served list item raised before the worker tells its eager twin gone: a reader loses the focus
-  event in 4 of 12 Vesper crossings past 200 entries; expert 7) → step 1; e8b37be9 (a picture body that stalls keeps its
-  slot and every page after it; experts 4 and 6; the real server never stalled one, expert 8) → step 2; 783be68f
-  (Shift+F10 and Menu open nothing in Junction's lists, not perf) → question 81; 559aeffb (Alt repaints every app's
-  root) → step 11 (b). Round 18 helped the real apps (expert 8: Aperture item page from Home −85…−96 %, library first
-  open −35…−48 %, a shelf page turn −67 %; Junction first visits −18 %, diff wheel −27 %; Vesper rename GPU −26 %);
-  main's 8 commits cost no app anything. Expert 3 found the shared Junction fixture `r14-gl-vulkan\jrepo` with 3,049
-  tracked files deleted (checked: `git status` 3,049 D) and Junction keeping that whole diff parsed (640 MB heap):
-  forwarded to every running expert; experts 4 and 8 measured it on purpose (+63 % working set at 267k changed lines) →
-  step 7. Expert 4's stalled-body finding was forwarded to experts 8 (real server) and 6 (review); expert 1's tree-key
-  candidate to expert 6, who took it as owner. Merged into a 13-step build order; questions 79 (keep Back's page,
-  question 75 again), 80 (Name raises of unfetched items, question 64's (b)) and 81 (Junction's keyboard row menus)
-  asked; 8 Waiting items closed, 3 added. Real windows: 94 guarded launches in 17 holds of `Global\HultUI-r19-desktop`,
-  0 foreground takes, 0 driver events, 0 screen reads; only the 1440p attached (100 %, 200 Hz, HDR on). Expert 8 signed
-  in to Jellyfin as the named user. For PERFORMANCE.md: on NVIDIA Vulkan a purge's private bytes fall 2–4 s later, and
-  GL purges give no DXGI memory back; a time-based Skia purge never frees upload staging (a scratch purge does); a
-  download's body read needs its own deadline (`HttpClient.Timeout` covers the send); a disconnect moved off the UI
-  thread must still precede a raise on an element with the same runtime id; a list's row drop should not re-lay out the
-  view around it; check a shared fixture's `git status` before measuring. Phase → build.
-- 2026-11-24: round 19 step 1 landed (15ce0b4b; captures 6618b3d7): the objection to ea71cc0a is answered — a raise on a
-  list item served on demand waits on the disconnect thread until the old eager provider with its runtime id is told
-  gone, and later raises queue behind it, so a reader never loses the focus event entering a big Vesper folder (4/12 and
-  7/12 lost → 0/12 with both client modes, 0 tells on the UI thread, the palette close's disconnects still all on the
-  worker); step-ab clean on both runtimes. The agent used a 4th desktop hold (20 s) for the UIA UiTests. For
-  PERFORMANCE.md / ACCESSIBILITY-PLAN.md: UI Automation knows an element by its runtime id, so a late
-  `UiaDisconnectProvider` also kills a new provider with that id already handed out or raised on — order any deferred
-  tell before raises and hand-outs that share its id; raising from the MTA disconnect thread reaches out-of-process
-  clients. Testing: PowerShell variable names ignore case; compare timing-dependent reader streams as sets of variants.
-  Next: step 2.
-- 2026-11-24: the user answered questions 79–81 with the recommendations ("I go with your recommendations for 79-81"):
-  79 → (b), keep one Aperture page for Back (step 12); 80 → (b), no Name change for a UIA item no client was given (step
-  10); 81 → (a), the framework asks a focused list's current or selected row for its menu (step 13). Round 19 step 2
-  landed (3132bead, 02aa5ede; captures 26a06925): the objection to e8b37be9 is answered — a picture download's 30 s
-  deadline covers its body, so a stalled transfer frees its slot (8 stalls: 0/4 healthy pictures at 60 s → 4/4 by 40 s),
-  and waits whose element left the window go after a frame (the stalled-body leak 41.06 → 2.83 MB heap); healthy runs
-  and the real window unchanged; Junction's markdown pictures get a 1-minute deadline. For REACTIVITY.md (written): a
-  list of refs kept for a later event drops off-window refs only after a frame, never inside a build, and keeps the
-  newest ref per element. For probes: an in-memory stuck stream with no token is collectable, so it under-reports what a
-  stalled socket keeps. Next: step 3.
-- 2026-11-24: round 19 step 3 landed (acf21785; captures b55db653): a Vesper Tab or a click into the other pane
-  recolours the two path trails' active-pane element in place instead of building both trails: Tab −82…−83 % headless
-  and −80 % in the real window (82.5 → 16.4 KB a Tab, 61 → 9 elements made), a click −59…−64 %; frames byte-identical;
-  step-ab clean. For REACTIVITY.md (written) and the guidelines: when a view-only change moves one colour in a part,
-  recolour the live element through a `Ref` rather than build the part, and use `Restyle` where the element has a hover
-  style; a test of the hover case hovers before the full-build oracle runs, because the forced rebuild repairs the
-  resting look and hides the bug. Next: step 4.
-- 2026-11-24: round 19 step 4 landed (d2fa02ee; captures bb3a632a): a Vulkan window that has drawn no frame for 30 s
-  purges the GPU textures and upload staging its last frame did not use: Aperture at rest after a walk DXGI local
-  −39…−44 % and private −16 %, after 6 item pages local −17.5 %, non-local −47 %, private −13 % (after a second rest
-  −35…−53 % and −21…−23 %); Back and Forward re-upload in their one frame (+1–1.4 ms render, no blank frame), frames
-  byte-identical, idle wakes unchanged, GL excluded. The agent used 3 app holds plus 7 short holds for the Vulkan
-  UiTests and probe tests, past the brief's 3 (0 foreground takes, 0 driver events). Lead for expert 2: the first purge
-  keeps what only the frame before the last drew (the page a Back left: 3.1 MB of grid posters, 11.5 MB for an item
-  page); it goes at the next rest. For PERFORMANCE.md: a rest measured from Aperture's start crosses its 30 s
-  `FirstSeasonLook` frame; after a purge private bytes keep falling in steps for up to ~9 s. Also added to Waiting (from
-  the grid comparison session, at the user's request there): grid-tableview-keeps-rows and
-  grid-tableview-column-virtualization, for round 20's survey. Next: step 5.
-- 2026-11-24: round 19 step 5 landed (ee20ace5, 119028a0; captures 964e6dcf): a VirtualList's row-state change no longer
-  re-lays out the view around the list (Junction Files and Commit tree keys: measures 227–242 → 0–1 a key, layouts 59 →
-  8 and 32 → 9 in the real window; frames identical), and a selectable label focused from code or by a reader gets the
-  clipboard. The orchestrator kept (a) on the scaling bar: its UI-thread minimums were −4 % in one hold and −6 % in the
-  other (medians −6…−11 %), under the 5 % time bar in one hold. Lead → Waiting
-  layout-list-realize-resets-ancestor-caches (rows made at draw time still reset every ancestor's MeasureCache). The two
-  grid leads now cite commit 60b5c233. For PERFORMANCE.md / ACCESSIBILITY-PLAN.md: a reader's refresh schedule rode on
-  layout marks — a change that drops a layout mark keeps a BoundingRect notification. Next: step 6.
-- 2026-11-24: round 19 step 6 landed (ebdeae54; captures 8c623f48): Junction's Files and Commit trees move the cursor on
-  the live list (`CurrentIndex` with `RenderWithState`) instead of building the view: real window a folder key 52.2 →
-  7.9 KB (Files, −85 %) and 72.9 → 8.8 (Commit, −88 %), builds 1 → 0; a Down at the list's end 45–60 → 0.3 KB headless;
-  frames byte-identical; a reader hears the same events. With step 5, a tree key now makes two rows and lays out 8
-  boxes. For PERFORMANCE.md / REACTIVITY.md: a cursor or other state stored in every list item forces a whole-view build
-  to move it — keep it in `CurrentIndex` with `RenderWithState`, set it on the live list (check `IsInTree`), and build
-  nothing on a key that moves nothing; tests that pin "a key rebuilds the view" can hide keys that moved nothing. Next:
-  step 7.
-- 2026-11-24: round 19 step 7 landed (7578917c, 3b324619, cf499fa8; captures 22a71b8e): Junction no longer parses and
-  keeps every uncommitted change at start: past d9a59972's 262,144-character cap a side keeps the files that fit and
-  reads the rest on first show (two rows read ahead). A big deletion's start 256.1 → 20.0 MB allocated and heap 86.7 →
-  4.7 MB headless; real window src+tests deleted heap 53.0 → 7.6 MB, working set 172.8 → 110.5 (−36 %); clean
-  repositories and the Changes view's open and walk unchanged; step-ab clean. On the way: `git diff` refreshes the index
-  under index.lock even with `--no-optional-locks` (git 2.53), so read-only diffs pass `-c diff.autoRefreshIndex=false`
-  (cf499fa8); two ChangesPatchTests races fixed before three green runs. The step took ~2 h (three Windows runs of
-  Junction.Tests). For PERFORMANCE.md: a preload keeps lists and the first item, not every item's detail; a background
-  read-only `git diff` needs `-c diff.autoRefreshIndex=false`. Next: step 8.
-- 2026-11-24: round 19 step 8 landed (c994a2e3, 766493c8, b50b212e, d6205749, 5951ea61; captures 534eeb98): a TextArea
-  line keeps the widths its rows hold for, so a resize step re-searches only lines whose breaks move: Meridian's archive
-  response at 960 −57 % UI KB and −70 % UI-thread cycles a step in the real window, big ja+zh −75 % cycles (bytes +6 %),
-  Junction's Files body −36 % cycles; 0 of ~70 M rows differ on Windows and Fedora; the BiDi and plain wrap resize suite
-  rows warm before timing (new baselines). The agent fixed its own first-commit regression (a minified open +9…13 %)
-  before keeping it. c994a2e3's body names `LruCache.Add` "PutMissing" (534eeb98 corrects it). For PERFORMANCE.md: a
-  drag's bytes are first-time cuts and prefix tables at widths new to them — time a second drag and UI-thread cycles
-  before crediting bytes; a survey's per-line "same rows" bytes overstate what a skipped search saves; one-time cache
-  growth can land in either side's drag, so sum the whole run; a local function that captures a hot loop's locals can
-  slow the JIT loop. Next: step 9.
-- 2026-11-24: round 19 step 9 landed (43e92a52; captures 8fcc00f5): Vesper's viewer and diff stop their colour walk when
-  the view closes or moves on (the walk after a close 31–36 MB → 0), and a big walk gives its memory back once Vesper
-  rests 2 s: real window working set at rest after an 8,000-line file −15 %, after three quick flips −19 %, committed
-  30.7 → 9.5 MB; one 5 ms pause, no late frame. The desk changed: the 4K (3840×2160 at 150 %, 120 Hz) is attached again
-  and primary, with the 1440p beside it. For the guidelines (NATIVE-AOT.md written): a walk whose result nobody will
-  take gets a token its view cancels; a 2,198-line file finishes its walk inside 150 ms and so triggers the collection.
-  Tooling: CommanderApp.DiffHighlight.cs holds two NUL characters (key separators), so the edit tools refuse it: edit it
-  with a script. Next: step 10.
-- 2026-11-25: round 19 step 10 landed (6af9bd17; captures 2ee684a1; question 80 (b)): with UIA, a list item no client
-  was given raises no rename, so a Vesper navigation between folders of ≤200 entries with a reader-like client is 6.3 →
-  1.8 ms a frame (median, −73 %; focus-only −45…−50 %), 12,384 → 834 provider calls on the UI thread; the client hears
-  the same focus, selection, bounds and structure events, only the renames of rows it never had are gone (the reader's
-  focus target is exempt). For ACCESSIBILITY-PLAN.md (written): on UIA a native object is the "a client has this
-  element" signal; tell a client nothing about an element it never got, except the reader's focus. The user (2026-11-25,
-  in chat): "Run the HDR test after step 10 but you have to keep the monitor from going to sleep. It's an OLED screen
-  with a wash cycle. I don't know when it will wash the pixels but if it does, don't be too surprised." → Waiting
-  f16-two-images-hdr-run runs now as step 10b (expert 3, the 4K attached): the display held awake
-  (`SetThreadExecutionState` in the driver, the session's keep-awake), no display setting changed (HDR off → stop and
-  report), an OLED pixel-refresh mid-run → wait for the 4K, discard and re-run once. Next: step 10b, then step 11.
-- 2026-11-25: round 19 step 10b, the user's approved HDR run on the 4K (HDR on, 00:14–00:28 UTC, 2 holds, the display
-  held awake, no OLED wash, 0 driver events, 0 foreground takes): two images on the F16 swapchain save 180 MB of DXGI
-  local at a maximized size (−21 %) with playback, fades and Reel's drags as good as three (1 of 239 drag frames waited
-  over 1 ms), but the probe's f16-mailbox drag test hung at 2 images (killed after 60 s; ~940 ms at 3), so **F16 keeps
-  3** and nothing was committed (Examined; Waiting f16-two-images-drag-hang; the old f16-two-images-hdr-run closed). For
-  the guidelines: run `ADrag_OverAllocates(f16-mailbox)` before any real-window image-count run on F16 (the probe's
-  back-to-back drag found a deadlock the app's timer drags missed); never put a 4K half-float capture inside a stall
-  watchdog's window; the probe's `--frame-counter` needs a capture path. Next: step 11.
-- 2026-11-25: round 19 step 11 landed in part (1cc5725f; DECISIONS.md 919886b8; captures 70d4edd6): Alt no longer draws
-  a frame in a window that shows no mnemonic (2 frames an Alt press → 0 in all five apps). The hero band (a) saves 8–10
-  % private and 6–9 % DXGI local on the real Jellyfin at 150 %, but its frames differ by one level in up to 0.064 % of a
-  hero's pixels: reverted and asked as question 82 (images on request). The 4K was attached at 150 % throughout; no OLED
-  wash; expert 2 signed in to Jellyfin as the named user. For PERFORMANCE.md: cutting a picture that Skia draws from a
-  source rectangle changes pixels (sampling coordinates round differently); measure picture sizes on the real server,
-  whose originals cap them. Next: step 12.
-- 2026-11-25: round 19 step 12 landed (d3a18814; captures b7177e38; question 79 (b)): Aperture keeps the one page Back
-  returns to, so Back to Home is 293.6 → 15.0 KB (−95 %) and to a grid 285.7 → 34.4 KB (−88 %) in the real window,
-  frames byte-identical, the kept page dropped on sign-out, scale, theme, data changes and another page; +0.27 MB held
-  while away, flat over 100 cycles. Found: a step 2 test race on Fedora (a PosterCache test sees a stalled body still
-  Pending, not Failed: 1 failure in the first full run, 1 in 3 runs alone) → Waiting postercache-stall-test-race, to fix
-  before the full suite. Leads: `_arrivalFocus` holds the last item's page (at the base too); updating a live element's
-  kept state after an in-place ring move would remove the first Back's card remakes, but needs framework API. For
-  REACTIVITY.md (written): keep a page by moving it under an unattached holder, not by removing it, and put it back
-  before its build. Next: step 13.
-- 2026-11-25: round 19 step 13 landed (fa6f96e2; captures e0510a76; question 81 (a)): in a focused list, Shift+F10 and
-  the Menu key open the current or selected row's menu, anchored under the row, with the reader events of other menus;
-  Junction's History commit menu now opens from the keyboard. The brief's premise was wrong for the other views:
-  Junction's Files, Commit and Changes views (and the 14 other row-menu lists) hold no focus, so their keys still open
-  nothing → question 83. For the guidelines (FOCUS.md written): a list must hold the focus for its row menus to be
-  reached from the keyboard, or the app handles the keys itself. The round 19 build order is done (13 steps and step
-  10b; step 11 (a) waits for question 82). Next: the pre-suite work (postercache-stall-test-race; main merged if it
-  moved; question 82 if answered), then the full suite.
-- 2026-11-25: round 19 pre-suite work (one agent): main merged into the branch (c0f88703, no conflicts: a typed date
-  field 42c83a20, a time field's seconds e5c16a3c, `IsHitTestVisible` across a patch 1a709404, owned windows / show
-  without activation / frame border colour a31a13d1, files on the Windows clipboard 00eb2bbf; each checked against this
-  round's steps 4, 5, 11, 12 and 13: no shared state); Core, Headless, SDL3, Skia, Media and Aperture pass on the merged
-  tree. postercache-stall-test-race fixed (0e5f71a4: the test waits for all 12 downloads to land through the cache's own
-  callback, no clock; Fedora alone 3/20 failed before, 0/20 after; Windows at 2-core affinity 0/20; still fails without
-  the body deadline) — closed. Main's CI was red once at a31a13d1 on Junction's
-  `CommitPatchTests.AnotherCommitsDetail_LetsTheShownOneGo` (its commit message says it fails the same at 00eb2bbf) and
-  green at 1a709404 and 42c83a20: the full suite tells flake from failure. Next: the full suite.
-- 2026-11-25: round 19 full suite (one agent) at 5497f65d, main unmoved since 42c83a20: Windows `HultUI.slnx -c Release`
-  30 projects, 14,955 passed, 254 skipped, 0 failed (Core 5,312, Headless 1,960, Skia 488, Junction 1,230, Vesper 968,
-  Aperture 473, Meridian 680, Reel 53; UiTests 25 passed, 131 skipped without `HULTUI_UITESTS`); Fedora the slnf's 22
-  projects and Junction 1,230, Meridian 680, Aperture 473, Reel 53 each in a private D-Bus session, 0 failed (every new
-  test of the round ran there but the 10 `[WindowsFact]` `UiaDetachedElementTests`); docfx 0 warnings, 0 errors.
-  Junction's `CommitPatchTests.AnotherCommitsDetail_LetsTheShownOneGo` passes in Release (alone 3/3, 2-core 3/3; it
-  fails only in Debug, known); main's red CI at a31a13d1 was Aperture's
-  `ApertureAppHostTests.AHeroIsAskedForAtTheDevicePixelsItCoversAndAgainWhenTheyOutgrowIt` (a 5 s wait after the held
-  backdrop is released, 22 s on the runner; passes here 5/5 at 2-core affinity; likely the picture encoded and decoded
-  after the hold on the thread pool, as the sheet flake 535a63e0 fixed): main's test, left for CI to watch. Phase →
-  release.
-- 2026-11-25: round 19 merged into main 8130a03b and pushed (gated: origin/main 42c83a20 was in the branch and unchanged
-  before the push; the tree identical to the tested 5497f65d outside docs/plans; the primary checkout fast-forwarded
-  behind the guard). Waiting for CI: runs 45548652936 (CI) and 45548651174 (Push on main).
-- 2026-11-25: CI run 45548652936 on 8130a03b: test-linux, docs, meridian-keyring and Push on main green; Windows `test`
-  red on round 19's own `KeptPageTests.APageWhoseDataChangedWhileAway_IsBuiltAgain_OrPatched` ("the patched Home draws
-  another frame than a full build: 4622 pixels differ in x 657–782, y 841–877"), identical on the re-run: deterministic
-  on the windows-2025 runner, not a flake (it passed in the full suite here and on Fedora). A fix agent (expert 6) finds
-  what differs there and why on the runner, then fixes it on the branch; the release waits. The fix (one agent, expert
-  6): the differing box is the "Marked watched" toast left from the test's first half (2.6 s on the session's virtual
-  clock, then a 0.18 s fade); `Rest()` pumps 250 ms of real time, so one more frame a Rest on the runner fades it
-  between the two compared frames (reproduced locally with Rest at 265–360 ms: the exact CI message). Step 12 has no
-  defect and fonts are not involved. d74c3c78 (test only): the kept page's frame checks wait the toast out, and
-  `Pixels()` fails if a toast is in a captured frame; the reverse edit fails; KeptPageTests 8/8 at every Rest from 150
-  to 600 ms, at 2-core affinity and a 1 ms timer; Aperture.Tests 473 on Windows, 2-core and Fedora. For the guidelines:
-  a frame comparison in a test waits out toasts and other timed overlays, which run on the session's clock while a rest
-  pumps by real time.
-- 2026-11-25: the fix merged into main 5dffc6c5 and pushed (gated: origin/main 8130a03b unchanged; the tree identical to
-  the branch; the primary checkout fast-forwarded behind the guard). Waiting for CI: runs 45559316130 (CI) and
-  45559315389 (Push on main).
-- 2026-11-25: round 19 RELEASED. Merged into main 8130a03b and pushed (gated); CI run 45548652936 red twice on round
-  19's own `KeptPageTests` frame check (a "Marked watched" toast fading between the two compared frames on the slower
-  runner), fixed in the test (d74c3c78), merged 5dffc6c5 and pushed; CI run 45559316130 red on attempt 1 on a pre-round
-  SaveFrame test race (Waiting saveframe-request-png-race) and green on attempt 2 (test, test-linux, docs,
-  meridian-keyring on Ubuntu and macOS); "Push on main" 45559315389 green. Round 19 in sum: 13 build steps and the
-  approved HDR run (13 kept, one part measured and asked as question 82, F16 two images declined after a probe hang).
-  Real-app results: Aperture Back −88…−95 % (the kept page), GPU memory at rest −17…−44 % on Vulkan, stalled picture
-  downloads no longer leak; Vesper a Tab −80 %, a closed viewer's colour walk stopped and its memory given back;
-  Junction tree keys −85…−88 %, a big uncommitted change −36 % working set, keyboard row menus in History; Meridian's
-  and Junction's TextArea resize −36…−75 % UI-thread time; with a screen reader, Vesper navigation 6.3 → 1.8 ms and no
-  lost focus event entering a big folder; Alt draws no frame without a mnemonic. Usage 33 → about 64 % of the week.
-  Round → 20, Phase survey; the loop stops here and round 20 starts in a fresh context.
-- 2026-11-25: questions 82 and 83 answered. 82 → (b): the user saw the two most-changed frames (round 19 step 11's
-  real-window saves, base and change, 1440×900 and filling the 4K, before / after / differing pixels marked, and a 12×
-  zoom) and found them the same. The saved patch outlives the scratchpad as branch `claude/q82-hero-band` (ad75ec20,
-  local, unverified). 83 → (a). Both head round 20's build order as decided steps 1 and 2.
 - 2026-12-05: round 20's survey merged (it started 2026-12-04 at ~23:10 UTC, after the branch moved onto the history
   rewritten on 2026-11-29; see Phase). Eight reports in `17-reports/r20-*` (13314bc0 … e76d1fe1, measured on 488c0b5e),
   all SATISFIED: no. Two review objections, both to round 19's build: d3a18814 (a kept page's pictures evicted by the
@@ -1683,3 +1356,13 @@ From 2026-11-24 (round 19's survey); earlier entries are in the archive ([to 202
   near a multiple of the advance); a placeholder change with a reader O(window) → O(1); the SaveFrame test's read
   retried. Usage 21 → 31 % of the week. Round → 21, Phase survey; the loop stops here and round 21 starts in a fresh
   context.
+- 2026-12-06: round 21 survey started in a fresh context (session 176d5129; usage 0 % weekly after the 2026-12-06 reset,
+  the next 2026-12-13 03:00 UTC; the 5-hour window 2 %). Main unmoved since the release (965a2240). Moved to the archive
+  by a checked script (`archive_r21.py`; every moved line found there, nothing lost): round 19's 13 Landed rows, round
+  20's build order with its closed-from-Waiting note, questions 82 and 83 (built as round 20's steps 1 and 2), and round
+  19's 209 log lines (2026-11-24, its survey, to questions 82 and 83's answers on 2026-11-25). Round 20's steps 5, 7 (b),
+  10 (b) and 12, which wait for questions 84–87, are carried into Waiting (marked (user)). Attached: the 4K OLED
+  (3840×2160 at 150 %, 120 Hz, primary) and the 1440p (2560×1440 at 100 %, 120 Hz, to its left). Steam is running. The
+  eight experts survey round 20's build and main's 4 commits outside plan 17 that the release merged (Focus 44962470,
+  Tabs 5094e741, 4b51fab0, bdc17f67), in their own worktrees on the archive commit, in real windows too (desktop lock
+  `Global\HultUI-r21-desktop`).
