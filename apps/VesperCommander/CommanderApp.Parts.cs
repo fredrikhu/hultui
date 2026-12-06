@@ -25,11 +25,11 @@ public partial class CommanderApp
     //    build of the window;
     //  - what a view-only build (MarkViewDirty: a cursor move, a mark, type-to-find, Tab, a grid
     //    scrolled, a listing, a thumbnail or a preview landing, a worker's progress tick, an edit
-    //    in Multi-rename or Options) can change that a part shows, which MarkViewDirty compares
-    //    with what the part was built from: which pane is active (the trails, which take it in
-    //    place with no build: the drive crumb's label or the result pill recoloured, see
-    //    LightTrail), the mark count, the filter, the files cut and the thumbnails still decoding
-    //    (the footers), and the filter, a notice, the open prompt and a backgrounded transfer's
+    //    in Multi-rename or Options, the Find card's grip dragged) can change that a part shows,
+    //    which MarkViewDirty compares with what the part was built from: which pane is active (the
+    //    trails, which take it in place with no build: the drive crumb's label or the result pill
+    //    recoloured, see LightTrail), the mark count, the filter, the files cut and the
+    //    thumbnails still decoding (the footers), and the filter, a notice, the open prompt and a backgrounded transfer's
     //    progress (the command line). A folder-size walk's tick builds the footers outright
     //    (ProgressDirty);
     //  - a signal or a loader its build reads: the footer reads its pane's listing, so a listing

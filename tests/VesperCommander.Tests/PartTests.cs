@@ -778,6 +778,38 @@ public class PartTests
         while (t.Field<System.Collections.IList>("_bookmarks").Count > bookmarks) t.Invoke("RemoveBookmark", bookmarks);
     }
 
+    /// <summary>The Find card's corner grip, dragged: each pointer move resizes the card, which the
+    /// view builds, and no part shows. A move builds the window and no part (each built all eleven,
+    /// plan 17 round 21), and the frame after it is the one a full build draws.</summary>
+    [Fact]
+    public void TheFindGripDragged_BuildsTheViewAndNoPart()
+    {
+        using var t = Open();
+        var s = t.Session;
+        t.Field<Settings>("_settings").PreviewPane = false;
+        t.Invoke("OpenFind", 'L');
+        s.PumpFrames(2);
+        var grip = Descendants(t.Root).Single(e => e.TooltipText == "Drag to resize");
+        var box = grip.Layout.AbsoluteBorderBox;
+        float x = box.X + box.Width / 2, y = box.Y + box.Height / 2;
+        float width = t.Field<float>("_findW");
+        s.Window.MoveMouse(x, y);
+        s.PumpFrame();
+        s.Window.MouseDown(x, y);
+        s.PumpFrame();
+        Assert.True(t.Field<bool>("_findResizing"), "the press did not take the grip");
+        for (int i = 1; i <= 3; i++)
+        {
+            int step = i;
+            Step(t, $"grip move {i}", () => { s.Window.MoveMouse(x + 10 * step, y + 6 * step); s.PumpFrame(); },
+                window: true, frames: true);
+        }
+        Assert.Equal(width + 60, t.Field<float>("_findW"), 1);
+        s.Window.MouseUp(x + 30, y + 18);
+        s.PumpFrame();
+        Assert.False(t.Field<bool>("_findResizing"));
+    }
+
     // ── Where the parts lie ──────────────────────────────────────────────
 
     /// <summary>A part's host takes its root's place in the layout: the rail fills the body's
