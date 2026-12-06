@@ -23,10 +23,11 @@ namespace Junction.Tests;
 [Collection("JunctionDiff")]
 public class HighlightRebuildTests
 {
-    /// <summary>One key, one build: the commit's detail and the highlight of its opening file
-    /// both land while History is on screen, and neither rebuilds the window.</summary>
+    /// <summary>One key, no build (the list draws the selection it moves, plan 17 round 21): the
+    /// commit's detail and the highlight of its opening file both land while History is on
+    /// screen, and neither rebuilds the window.</summary>
     [Fact]
-    public void AMoveInHistory_BuildsOnce_WhenTheNextCommitsHighlightLands()
+    public void AMoveInHistory_BuildsNothing_WhenTheNextCommitsHighlightLands()
     {
         Hosted((session, app) =>
         {
@@ -38,7 +39,7 @@ public class HighlightRebuildTests
             session.PumpFrames(3);
 
             Assert.Equal(JunctionView.History, View(app));
-            Assert.Equal(1, app.Builds - before);
+            Assert.Equal(0, app.Builds - before);
         });
     }
 

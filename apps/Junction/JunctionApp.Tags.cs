@@ -447,10 +447,19 @@ public partial class JunctionApp
     {
         var rows = TagRows();
         if (rows.Count == 0) return;
-        _tagSel = Math.Clamp(_tagSel + delta, 0, rows.Count - 1);
+        var to = Math.Clamp(_tagSel + delta, 0, rows.Count - 1);
+        // The caret is the list's to draw, and no row shows it: on the list on screen the key
+        // moves it and builds nothing, as the Files cursor (MoveFilesCursor).
+        if (LiveListForMove(_tagScrollRef.Current) is { } live)
+        {
+            SetTagSelection(to);
+            live.SelectedIndex = to;
+            live.ScrollRangeIntoView(to * TagRowHeight, TagRowHeight);
+            return;
+        }
         // SelectTag rebuilds; the scroll goes to the list that rebuild left on screen. A second
         // MarkDirty here rebuilt the whole window again for nothing, on every key.
-        SelectTag(_tagSel);
+        SelectTag(to);
         _tagScrollRef.Current?.ScrollRangeIntoView(_tagSel * TagRowHeight, TagRowHeight);
     }
 

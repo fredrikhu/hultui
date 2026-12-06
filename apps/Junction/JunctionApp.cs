@@ -1328,6 +1328,13 @@ public partial class JunctionApp : Component, IDisposable
     /// do not show — a selection or a cursor moving in the view on screen. See JunctionApp.Chrome.cs.</summary>
     private void RerenderView() => _revision.Value++;
 
+    /// <summary>The view's list on screen, for a key that moves only what the list draws itself (its
+    /// selection, the tint under it): the key sets it there and builds nothing. Null when a build
+    /// has to: the list is not on screen, or nothing holds the focus, which the build's after-hook
+    /// gives the list (OnAfterBuild).</summary>
+    private T? LiveListForMove<T>(T? list) where T : Element =>
+        list is not null && _window.IsInTree(list) && _window.FocusedElement is not null ? list : null;
+
     /// <summary>Automation hook for scripted perf captures (JUNCTION_BENCH in
     /// Program.cs): a view name switches tabs, "row:N" selects the Nth branch row
     /// like a click on it would, and "tree"/"flat" picks the ref presentation so a

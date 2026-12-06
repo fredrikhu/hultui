@@ -813,11 +813,22 @@ public partial class JunctionApp
     {
         var rows = BranchRows();
         if (rows.Count == 0) return;
+        // The caret on the one branch picked, and no compare: a plain step onto another branch
+        // moves the pick with it, and the list draws both, so the view would build what it shows
+        // (BranchRowItems: no row draws a pick under the caret).
+        bool soleUnderCaret = _branchCompare is null && _selectedBranches.Count == 1
+            && SelectedBranch() is { } at && _selectedBranches.Contains(at.FullName);
         _branchSel = Math.Clamp(_branchSel + delta, 0, rows.Count - 1);
         // Plain nav single-selects — folder rows have nothing to select, so walking
         // through one leaves the previous branch selection standing.
-        if (!focusOnly && rows[_branchSel] is { IsFolder: false } leaf) BranchSelectSingle(leaf.Item);
+        bool onLeaf = !focusOnly && rows[_branchSel] is { IsFolder: false };
+        if (onLeaf) BranchSelectSingle(rows[_branchSel].Item);
         EnsureBranchVisible();
+        if (onLeaf && soleUnderCaret && LiveListForMove(_branchScrollRef.Current) is { } live)
+        {
+            live.SelectedIndex = _branchSel;
+            return;
+        }
         MarkViewDirty();
     }
 

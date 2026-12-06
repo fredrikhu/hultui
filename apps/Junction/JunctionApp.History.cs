@@ -501,6 +501,11 @@ public partial class JunctionApp
 
     private void MoveCommitSelection(int delta, bool extend = false, bool focusOnly = false, bool additive = false)
     {
+        // The caret on the one commit selected, on History: a plain step moves the selection with
+        // it, and the list draws both (the tint under the caret, the affordance at its end), so the
+        // view would build what it shows. Not with a branch compare, which the step ends.
+        bool single = !extend && !focusOnly && View == JunctionView.History && _branchCompare is null
+            && _selectedCommitHash is { } caret && _selectedCommitHashes.Count == 1 && _selectedCommitHashes.Contains(caret);
         EndBranchCompare();   // a History selection edit takes over the compare range
         var commits = FilteredCommits(_history.Value);
         if (commits.Count == 0) return;
@@ -525,6 +530,12 @@ public partial class JunctionApp
         else
         {
             SetCommitSelection(commits[i].Hash);
+        }
+        if (single && LiveListForMove(_commitListRef.Current) is { } live)
+        {
+            live.SelectedIndex = i;
+            live.ScrollRangeIntoView(i * RowHeight, RowHeight);
+            return;
         }
         _pendingScrollToSelected = true;
         // A tracked rebuild, not MarkDirty: changing the selected commit changes the Files

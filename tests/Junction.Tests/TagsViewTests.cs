@@ -176,11 +176,12 @@ public class TagsViewTests
         });
     }
 
-    /// <summary>A key in the Tags list rebuilds the window once, and the list scrolls to keep
-    /// the selected row on screen. MoveTagSel rebuilt twice — once through SelectTag, then
-    /// again for nothing — and the one rebuild left has to be the one the scroll follows.</summary>
+    /// <summary>A key in the Tags list builds nothing, and the list scrolls to keep the selected
+    /// row on screen. MoveTagSel rebuilt twice — once through SelectTag, then again for nothing —
+    /// then once; the caret is the list's to draw, so now the key sets it on the list and scrolls
+    /// it there (plan 17 round 21).</summary>
     [Fact]
-    public void ATagsKeyRebuildsOnce_AndTheListFollowsTheSelection()
+    public void ATagsKey_BuildsNothing_AndTheListFollowsTheSelection()
     {
         Hosted(repo =>
         {
@@ -199,7 +200,7 @@ public class TagsViewTests
                 int builds = app.Builds;
                 session.Window.PressKey(KeyCode.Down);
                 session.PumpFrames(2);
-                Assert.Equal(1, app.Builds - builds);
+                Assert.Equal(0, app.Builds - builds);
 
                 var list = HultUI.Headless.LayoutProbe.Descendants<HultUI.Core.Elements.VirtualListElement<HultUI.Core.Builders.TreeNode<Junction.Git.GitTag>>>(
                     Root(session), l => l.Layout.AbsoluteContentBox.Height > 0).Single();
