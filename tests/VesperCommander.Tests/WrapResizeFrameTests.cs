@@ -20,13 +20,13 @@ namespace VesperCommander.Tests;
 /// body. It used to be measured in a build, which ran before the frame's layout and read the
 /// width the body had a frame ago: the frame drew every row at the old width's height, and the
 /// check after it (SettleWrappedRowWidths) built and drew a second frame at the new one. The
-/// resize now leads the width by what the window gained or lost (LeadWrappedBodyWidth), and a
+/// resize now leads the width by what the window gained or lost (LeadBodyWidth), and a
 /// check corrects a lead that was wrong — the wrong-lead test makes one on purpose. Plan 17
 /// round 15 took the build out: a wrapped row reads neither the window nor the width, so the
 /// resize measures the heights itself and hands them to the list (FitWrappedRowsInPlace). The
 /// build made every row on screen again and patched the whole window, ~290 KB a 4 px step of
 /// the reader over a 1,000-line file, and 64 KB a height-only step that changed nothing. Round
-/// 16 moved the check into the body's layout hook (WrappedBodyLaidOut), before the frame is
+/// 16 moved the check into the body's layout hook (BodyLaidOut), before the frame is
 /// drawn, which is also where a view's first open measures its rows.</para>
 /// </summary>
 public class WrapResizeFrameTests
@@ -119,7 +119,7 @@ public class WrapResizeFrameTests
         OpenViewer(t, "a.txt");
         Settle(t);
 
-        var field = typeof(CommanderApp).GetField("_wrapLaidOutWindowWidth", BindingFlags.NonPublic | BindingFlags.Instance)!;
+        var field = typeof(CommanderApp).GetField("_bodyLaidOutWindowWidth", BindingFlags.NonPublic | BindingFlags.Instance)!;
         float read = (float)field.GetValue(t.App)!;
         Assert.Equal(1236f, read);
         field.SetValue(t.App, read + 60f);

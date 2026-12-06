@@ -735,7 +735,13 @@ and assign it then: with the scrollbar on screen, its thumb takes the new size a
 no build. Or listen with `.OnLayoutChanged` on the element whose width it is: the handler
 hears the width after the layout of the frame that changed it, and what it assigns is laid
 out before that frame is drawn (ELEMENTS.md, Events). Build again only for what the build itself shows: the scrollbar coming or going
-(`CanPan`), or an `Offset` a wider viewport clamped below the one the cells were built at.
+(`CanPan`), or an `Offset` a wider viewport clamped below the one the cells were built at (or
+a narrower one gave back). Vesper Commander's unwrapped reader and compare view also set it
+only in the build until plan 17 round 21: widened with a line at its far right, the view kept
+its offset, the line's end short of the column's with empty space after it, and narrowed again
+after a build, the pan stopped short of the line's end. A build from a handler of
+`LayoutChangedEvent` runs at once and is laid out in the same frame, so even that correction
+draws one frame, though it lays out the old cells at the new width first.
 
 A width read after the frame reaches the screen a frame late, though: that frame drew the old
 thumb, and the follow draws a second one. Junction's diff drew every size change twice that
@@ -747,7 +753,8 @@ check: it finds nothing to move when the guess was right, and corrects it a fram
 it was not. The same goes for anything a build measures at a laid-out width, such as
 wrapped rows whose heights a virtual list is handed: give the build the led width, or each
 size change builds and draws twice and its first frame shows the old width's heights (Vesper
-Commander's wrapped viewer and diff until plan 17 round 13, `LeadWrappedBodyWidth`). A pane
+Commander's wrapped viewer and diff until plan 17 round 13, `LeadBodyWidth`, which since round
+21 also leads the unwrapped views' pan, `LeadPanWidth`). A pane
 splitter beside such a column leads it the same way, by what the pane beside it gave up.
 Then build only what reads the width: a resize that crosses no breakpoint and changes no scale
 builds the view that measures at it, not the chrome around it, and one that leaves the width

@@ -579,7 +579,7 @@ public partial class CommanderApp
         {
             bool widthOnly = WrappedWidthOnly(_viewerRowShape, shape, _viewerTops.Length == _viewerLines.Length + 1);
             // Wrapped, a body with no box yet measures nothing here: its first layout does, at the
-            // width it is laid out at, before the frame is drawn (WrappedBodyLaidOut).
+            // width it is laid out at, before the frame is drawn (BodyLaidOut).
             if ((_viewerRowShape.Item1 != shape.Item1 || _viewerHeightsWidth != shape.Item3
                 || _viewerTops.Length != _viewerLines.Length + 1)
                 && !(ViewerWrap && WaitsForTheBody(_viewerScrollRef.Current)))
@@ -607,9 +607,12 @@ public partial class CommanderApp
         // previous one's offset, and so toggling wrap reconciles rather than rebuilding.
         list.Key = $"view:{ViewerTextKey}|{_viewerGen}";
         // Wrapped, the rows are fitted to the width the body is laid out at, in the frame that lays
-        // it out. Only wrapped: the first listener turns the framework's layout watching on for
-        // the rest of the process.
-        if (ViewerWrap) list.OnLayoutChanged(_wrappedBodyLaidOut ??= WrappedBodyLaidOut);
+        // it out; unwrapped, the pan takes that width's code column as its viewport. The first
+        // listener turns the framework's layout watching on for the rest of the process: a look at
+        // the element's handlers for each box a layout writes, nothing allocated. Until plan 17
+        // round 21 only a wrapped body listened, and an unwrapped one's pan kept the viewport its
+        // last build read across a resize.
+        list.OnLayoutChanged(_bodyLaidOut ??= BodyLaidOut);
         list.WithRef(_viewerScrollRef);
         // Focusable so that closing the find bar has somewhere in the tree to put the
         // keyboard. Out of the Tab cycle: the view has one thing to focus, so traversal

@@ -757,7 +757,7 @@ public partial class CommanderApp
         {
             bool widthOnly = WrappedWidthOnly(_diffRowShape, shape, _diffTops.Length == _diffRows.Count + 1);
             // Wrapped, a body with no box yet measures nothing here: its first layout does
-            // (WrappedBodyLaidOut), as the reader's does.
+            // (BodyLaidOut), as the reader's does.
             if ((_diffRowShape.Item1 != shape.Item1 || _diffHeightsWidth != shape.Item3
                 || _diffTops.Length != _diffRows.Count + 1)
                 && !(DiffWrap && WaitsForTheBody(_diffScrollRef.Current)))
@@ -785,8 +785,9 @@ public partial class CommanderApp
         // Keyed by comparison so each file pair starts at the top instead of inheriting the
         // previous one's offset, and so toggling wrap reconciles rather than rebuilding.
         list.Key = $"diff:{_diffLeftPath}|{_diffRightPath}|{_diffGen}";
-        // Wrapped, the rows are fitted to the width the body is laid out at, in that frame.
-        if (DiffWrap) list.OnLayoutChanged(_wrappedBodyLaidOut ??= WrappedBodyLaidOut);
+        // Wrapped, the rows are fitted to the width the body is laid out at, in that frame;
+        // unwrapped, the pan takes the code column laid out as its viewport (as the reader's does).
+        list.OnLayoutChanged(_bodyLaidOut ??= BodyLaidOut);
         list.WithRef(_diffScrollRef);
         // The list's content is exactly as wide as its viewport, so it cannot scroll sideways
         // itself: it is told who does, and the wheel's sideways motion (a trackpad swipe, or

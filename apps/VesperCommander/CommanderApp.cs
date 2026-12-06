@@ -968,7 +968,7 @@ public partial class CommanderApp : Component, IDisposable
     {
         // A resize's lead is for the build it started, which is done: from here on the body's
         // laid-out width is the one to read (and the body's layout hook checks it).
-        _wrapLeadWidth = float.NaN;
+        _bodyLeadWidth = float.NaN;
 
         // Returning from a full-shell view: its Close ran while the diff/sync tree was
         // still up, so the pane it wants to focus only exists as of this build.
@@ -3534,8 +3534,8 @@ public partial class CommanderApp : Component, IDisposable
         if (scaleChanged) Icons.DisplayScale = scale;
         // A wrapped view's rows are measured at the body's width, in a build or here. A build
         // would read the width the body had a frame ago, so it is handed the width the frame is
-        // about to lay the body out at (LeadWrappedBodyWidth), and the body's layout hook
-        // (WrappedBodyLaidOut) checks that against the frame's layout and corrects a wrong guess
+        // about to lay the body out at (LeadBodyWidth), and the body's layout hook
+        // (BodyLaidOut) checks that against the frame's layout and corrects a wrong guess
         // before the frame is drawn.
         //
         // Most steps need no build, though: a wrapped row reads neither the window nor the
@@ -3548,11 +3548,20 @@ public partial class CommanderApp : Component, IDisposable
                      || ViewOf('R') is ViewMode.Brief or ViewMode.Thumbnails;
         if (scaleChanged || (_settings.DiffWrap && (_diffOpen || _viewerOpen)))
         {
-            LeadWrappedBodyWidth();
+            LeadBodyWidth();
             if (!scaleChanged && !gridView && FitWrappedRowsInPlace()) return;
             MarkDirty();
             return;
         }
+        // Unwrapped, the reader's and the compare view's lines pan sideways, and the pan's viewport
+        // is the code column's width: given here from the width the resize leads the body to, so
+        // the scrollbar's thumb takes its size and place in the frame the resize lays out, with no
+        // build. A build only when what is on screen was built for something else: a wider column
+        // that clamps the offset the cells were built at, or a scrollbar that comes or goes. That
+        // build reads the led width too. Until plan 17 round 21 only a build gave the pan its
+        // viewport: a window widened with the view at the far right of a line kept the line where
+        // it was, with empty space after its end, and one narrowed again could not pan to the end.
+        if ((_diffOpen || _viewerOpen) && LeadPanWidth()) { MarkDirty(); return; }
         // The Brief and Thumbnail grids are sized from the window too: tiles per row, rows per
         // column and the columns realized are decided in the build, and the grid's width (and
         // Brief's height) is given explicitly. Left alone, a grid keeps the old window's geometry
@@ -3584,10 +3593,11 @@ public partial class CommanderApp : Component, IDisposable
     }
 
     /// <summary>
-    /// The wrapped reader's or compare view's body was laid out at a new size (its
-    /// <c>OnLayoutChanged</c>, after the frame's layout and before it is drawn): rows measured at
-    /// another width, or not measured yet, are measured at the width laid out and handed to the
-    /// list, which takes them in this frame's layout.
+    /// The reader's or compare view's body was laid out at a new size (its
+    /// <c>OnLayoutChanged</c>, after the frame's layout and before it is drawn). Wrapped, rows
+    /// measured at another width, or not measured yet, are measured at the width laid out and
+    /// handed to the list, which takes them in this frame's layout. Unwrapped, the pan takes the
+    /// code column laid out as its viewport (<see cref="FollowPan"/>).
     /// </summary>
     /// <remarks>
     /// <para>Every other row in this app is a fixed height, which is why an ordinary resize
@@ -3598,7 +3608,7 @@ public partial class CommanderApp : Component, IDisposable
     /// visual line draws over the row beneath it. The row track is auto and would have grown to
     /// fit; it is the list forcing the measured height that makes it visible.</para>
     /// <para>A build measures at the width the body has, or at the one a resize leads it to
-    /// (<see cref="LeadWrappedBodyWidth"/>); this is the check that finds nothing to do when that
+    /// (<see cref="LeadBodyWidth"/>); this is the check that finds nothing to do when that
     /// was right. A body with no box yet is measured here first (<see cref="WaitsForTheBody"/>).
     /// Until plan 17 round 16 the check ran after the frame and asked for another build: the
     /// first wrapped open of a session built and drew again (it was asked from the Loading view,
@@ -3606,45 +3616,57 @@ public partial class CommanderApp : Component, IDisposable
     /// line at the width the body had before and drew them at it, then measured them again.</para>
     /// <para>It cannot spin: after a measure the two widths agree. It also keeps what a resize
     /// leads from: the body's laid-out width and the window's then.</para>
+    /// <para>Unwrapped it is the check of the pan's lead (<see cref="LeadPanWidth"/>), and the
+    /// first width an open's pan is given from a layout. A viewport the lead got wrong is corrected
+    /// here, in this frame: the thumb takes it, and cells built for another offset are built again,
+    /// at once, and laid out before the frame is drawn, after a layout of the old ones.</para>
     /// </remarks>
-    private void WrappedBodyLaidOut(LayoutChangedEvent e)
+    private void BodyLaidOut(LayoutChangedEvent e)
     {
-        if (!e.SizeChanged || !_settings.DiffWrap) return;
+        if (!e.SizeChanged) return;
         bool diff = _diffOpen;
         if (diff ? _diffState != DiffViewState.Ok : !_viewerOpen || _viewerState != ViewerState.Ok) return;
         if ((diff ? _diffScrollRef : _viewerScrollRef).Current is not { IsHosted: true } body) return;
         float laidOut = body.Layout.AbsoluteContentBox.Width;
         if (laidOut <= 0) return;
-        _wrapLaidOutBodyWidth = laidOut;
-        _wrapLaidOutWindowWidth = _window.LayoutWidth;
+        _bodyLaidOutWidth = laidOut;
+        _bodyLaidOutWindowWidth = _window.LayoutWidth;
+        // A lead no build took is spent: the laid-out width is the one to read from here on.
+        _bodyLeadWidth = float.NaN;
+        if (!_settings.DiffWrap)
+        {
+            if (diff ? FollowDiffPan(laidOut) : FollowViewerPan(laidOut)) MarkDirty();
+            return;
+        }
         if (diff) FitDiffHeightsTo(body, laidOut); else FitViewerHeightsTo(body, laidOut);
     }
 
-    private Action<LayoutChangedEvent>? _wrappedBodyLaidOut;
+    private Action<LayoutChangedEvent>? _bodyLaidOut;
 
     /// <summary>
     /// Whether a wrapped view's build leaves its rows to its body's first layout to measure
-    /// (<see cref="WrappedBodyLaidOut"/>): the body has no box on screen yet (the first build of
+    /// (<see cref="BodyLaidOut"/>): the body has no box on screen yet (the first build of
     /// a new list: a view opening, a file landing) and no resize leads it. The width the build
     /// would read is a guess then, the window's or the box a list of an earlier open had, and
     /// a wrong guess measured every line twice and drew a frame at the wrong heights between.
     /// </summary>
     private bool WaitsForTheBody(ScrollViewElement? body) =>
-        float.IsNaN(_wrapLeadWidth) && body is not { IsHosted: true, Layout.AbsoluteContentBox.Width: > 0 };
+        float.IsNaN(_bodyLeadWidth) && body is not { IsHosted: true, Layout.AbsoluteContentBox.Width: > 0 };
 
-    // The wrapped body's width as its layout hook last saw it, and the window's layout width
-    // then; 0 before it ever did.
-    private float _wrapLaidOutBodyWidth;
-    private float _wrapLaidOutWindowWidth;
+    // The body's width as its layout hook last saw it, and the window's layout width then; 0
+    // before it ever did.
+    private float _bodyLaidOutWidth;
+    private float _bodyLaidOutWindowWidth;
 
-    // The body width a resize hands the build it starts (LeadWrappedBodyWidth); NaN otherwise.
-    private float _wrapLeadWidth = float.NaN;
+    // The body width a resize hands the build it starts (LeadBodyWidth); NaN otherwise.
+    private float _bodyLeadWidth = float.NaN;
 
     /// <summary>
-    /// A window resize hands the wrapped view's build the width its body is about to be laid
-    /// out at, so the rows are measured at the width they are drawn at: the frame the resize
-    /// lays out draws each row as tall as its text, and the body's layout hook
-    /// (<see cref="WrappedBodyLaidOut"/>) finds nothing to correct.
+    /// A window resize hands the reader's or compare view's build the width its body is about
+    /// to be laid out at: wrapped, the rows are measured at the width they are drawn at, so the
+    /// frame the resize lays out draws each row as tall as its text; unwrapped, the pan's viewport
+    /// is that width's code column (<see cref="LeadPanWidth"/>). The body's layout hook
+    /// (<see cref="BodyLaidOut"/>) then finds nothing to correct.
     /// </summary>
     /// <remarks>
     /// Without it the build read the body's width from the frame before, the frame drew every
@@ -3655,15 +3677,50 @@ public partial class CommanderApp : Component, IDisposable
     /// the hook saw: a body laid out since at some other width, or never read, is left to the
     /// build to read and to the hook to correct, as before.
     /// </remarks>
-    private void LeadWrappedBodyWidth()
+    private void LeadBodyWidth()
     {
-        _wrapLeadWidth = float.NaN;
-        if (!_settings.DiffWrap || _wrapLaidOutWindowWidth <= 0) return;
+        _bodyLeadWidth = float.NaN;
+        if (_bodyLaidOutWindowWidth <= 0) return;
         var body = _diffOpen ? _diffScrollRef.Current : _viewerOpen ? _viewerScrollRef.Current : null;
         if (body is not { IsHosted: true, Layout.AbsoluteContentBox.Width: > 0 }) return;
         float laidOut = body.Layout.AbsoluteContentBox.Width;
-        if (laidOut != _wrapLaidOutBodyWidth) return;
-        _wrapLeadWidth = Math.Max(0, laidOut + _window.LayoutWidth - _wrapLaidOutWindowWidth);
+        if (laidOut != _bodyLaidOutWidth) return;
+        _bodyLeadWidth = Math.Max(0, laidOut + _window.LayoutWidth - _bodyLaidOutWindowWidth);
+    }
+
+    /// <summary>
+    /// A window resize of the unwrapped reader or compare view gives its pan the code column the
+    /// resize leads the body to (<see cref="LeadBodyWidth"/>), before the frame is laid out: the
+    /// scrollbar's thumb takes its size and place in that frame, and the offset reads clamped to
+    /// the new width. True when that needs a build (<see cref="FollowPan"/>); the build reads the
+    /// led width as well. The body's layout hook (<see cref="BodyLaidOut"/>) checks the lead.
+    /// </summary>
+    private bool LeadPanWidth()
+    {
+        LeadBodyWidth();
+        if (float.IsNaN(_bodyLeadWidth)) return false;
+        return _diffOpen ? FollowDiffPan(_bodyLeadWidth) : FollowViewerPan(_bodyLeadWidth);
+    }
+
+    private bool FollowViewerPan(float body) =>
+        _viewerState == ViewerState.Ok && FollowPan(_viewerPan, ViewerCodeWidthFor(body), _viewerRowShape.Pan);
+
+    private bool FollowDiffPan(float body) =>
+        _diffState == DiffViewState.Ok && FollowPan(_diffPan, DiffCodeWidthFor(body), _diffRowShape.Pan);
+
+    /// <summary>
+    /// Gives <paramref name="pan"/> its <paramref name="viewport"/>, the code column of a body
+    /// laid out (or about to be) at a width no build read: the thumb of the scrollbar on screen
+    /// follows with no build (HorizontalPan.ViewportWidth). True when what is on screen needs a
+    /// build to show it: the scrollbar comes or goes, or the offset reads clamped to another than
+    /// the one the cells on screen were built at (<paramref name="builtAt"/>), as a wider column
+    /// clamps an offset at the far right, or one narrowed again gives back the offset it clamped.
+    /// </summary>
+    private static bool FollowPan(HorizontalPan pan, float viewport, float builtAt)
+    {
+        bool barOnScreen = pan.ScrollbarElement is { IsHosted: true };
+        pan.ViewportWidth = viewport;
+        return pan.CanPan != barOnScreen || pan.Offset != builtAt;
     }
 
     /// <summary>The width a view's body is measured at: the one a resize leads it to until the
@@ -3671,15 +3728,15 @@ public partial class CommanderApp : Component, IDisposable
     /// before the body has been laid out at all (the first build after opening a view). A wrapped
     /// build does not measure its rows at that last guess (<see cref="WaitsForTheBody"/>).</summary>
     private float BodyWidth(ScrollViewElement? body) =>
-        !float.IsNaN(_wrapLeadWidth) ? _wrapLeadWidth
+        !float.IsNaN(_bodyLeadWidth) ? _bodyLeadWidth
         : body is { Layout.AbsoluteContentBox.Width: > 0 } ? body.Layout.AbsoluteContentBox.Width
         : _window.LayoutWidth;
 
     /// <summary>
     /// A resize of the wrapped reader or compare view with no build: the heights are measured at
-    /// the width the resize leads the body to (<see cref="LeadWrappedBodyWidth"/>) and handed to
+    /// the width the resize leads the body to (<see cref="LeadBodyWidth"/>) and handed to
     /// the list, and the rows on screen are kept and take them in the frame the resize lays out.
-    /// A height alone measures nothing. The body's layout hook (<see cref="WrappedBodyLaidOut"/>)
+    /// A height alone measures nothing. The body's layout hook (<see cref="BodyLaidOut"/>)
     /// still corrects a wrong lead, in the same frame.
     /// </summary>
     /// <remarks>
@@ -3691,9 +3748,9 @@ public partial class CommanderApp : Component, IDisposable
     /// </remarks>
     private bool FitWrappedRowsInPlace()
     {
-        if (float.IsNaN(_wrapLeadWidth)) return false;
+        if (float.IsNaN(_bodyLeadWidth)) return false;
         if (!(_diffOpen ? FitDiffRowsInPlace() : FitViewerRowsInPlace())) return false;
-        _wrapLeadWidth = float.NaN;
+        _bodyLeadWidth = float.NaN;
         return true;
     }
 
@@ -3727,7 +3784,7 @@ public partial class CommanderApp : Component, IDisposable
         return true;
     }
 
-    /// <summary>The reader's half of <see cref="WrappedBodyLaidOut"/>: its rows measured at the code
+    /// <summary>The reader's half of <see cref="BodyLaidOut"/>: its rows measured at the code
     /// column a body <paramref name="laidOut"/> wide leaves, unless they already are.</summary>
     private void FitViewerHeightsTo(ScrollViewElement body, float laidOut)
     {
@@ -3739,7 +3796,7 @@ public partial class CommanderApp : Component, IDisposable
         (body as VirtualListElement<int>)?.InvalidateHeights();
     }
 
-    /// <summary>The compare view's half of <see cref="WrappedBodyLaidOut"/>.</summary>
+    /// <summary>The compare view's half of <see cref="BodyLaidOut"/>.</summary>
     private void FitDiffHeightsTo(ScrollViewElement body, float laidOut)
     {
         float width = DiffCodeWidthFor(laidOut);
