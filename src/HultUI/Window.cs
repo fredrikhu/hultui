@@ -2667,6 +2667,8 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         // A press held a move longer than a click (A11yPressHoldMaxMs): the phase that tells it.
         || (_a11yHeldTell && A11yClockMs >= _a11yPressHoldUntilMs)
         || _a11yWalkDue
+        // An announcement, told from the element's node in the applied tree.
+        || _announcements.Count > 0
         // An overlay a reader sees opened or closed: its part comes or goes.
         || _a11yOverlaysCameOrWent
         // A coalesced layout-driven a11y refresh is due — force the trailing frame
@@ -3153,7 +3155,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         _a11yFocusTold = false;
         if (_announcements.Count > 0)
         {
-            // After the rebuild, so an element that announces as it appears has its node.
+            // After the walk or the rebuild, so an element that announces as it appears has its node.
             if (a11yActive)
                 foreach (var (source, text, politeness) in _announcements)
                     _accessibilityBridge.Announce(FindA11yNode(_previousA11yTree, source), text, politeness);
@@ -6583,7 +6585,12 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         // Nobody to hear it: nothing is kept for a reader that starts later.
         if (!_accessibilityBridge.IsActive) return;
         _announcements.Add((source, text, politeness));
-        _a11yPropertyDirty = true; // a frame, and a tree that holds the element
+        // The frame tells it from the element's node in the applied tree (NeedsAccessibilityFrame asks for
+        // one). An element with no node there yet (one that announces as it mounts) has the elements walked
+        // in place first, as a change of their children has them walked, so the node is there to tell it
+        // from. Every announcement built and diffed the whole window's tree: a toast beside 500 labels
+        // 434 KB, a tab moved in its strip 42 KB.
+        if (_previousA11yTree is not { } tree || FindA11yNodeDown(tree, source) is null) _a11yWalkDue = true;
     }
 
     private sealed class AccessibilityObserverAdapter(Window window) : IElementPropertyObserver

@@ -32,6 +32,82 @@ public class AnnouncementTests
         Assert.All(bridge.Announcements, a => Assert.Equal("Status", a.Source!.Name));
     }
 
+    /// <summary>An announcement builds no tree (plan 17 round 21 step 5): the frame it asks for tells it from
+    /// the element's node in the applied tree, and walks nothing when the node is there. Each built and
+    /// diffed the whole window's tree: a toast beside 500 labels 434 KB, 395 now; a tab moved 42 KB, 28.</summary>
+    [Fact]
+    public void AnAnnouncement_BuildsNoTree_AndIsToldFromTheAppliedNode()
+    {
+        using var session = HeadlessSession.Create(400, 300);
+        var status = Box.New().Width(100).Height(20).AccessibleName("Status");
+        session.Window.SetRoot(Box.New().FlexGrow(1).Children([status, .. Labels(100)]));
+        var bridge = session.Window.InstallAccessibilityBridge();
+        session.PumpFrame();
+        var window = session.Window.Window;
+        int trees = window.AccessibilityTreesBuilt, refreshes = window.AccessibilityLayoutRefreshesInPlace;
+
+        status.Announce("Saved");
+        session.PumpFrame();
+
+        Assert.Equal(trees, window.AccessibilityTreesBuilt);
+        Assert.Equal(refreshes, window.AccessibilityLayoutRefreshesInPlace);
+        var said = Assert.Single(bridge.Announcements);
+        Assert.Equal("Saved", said.Text);
+        Assert.Same(NodeOf(bridge.CurrentTree!, status), said.Source);
+    }
+
+    /// <summary>An element with no node in the applied tree yet, one that announces as it mounts, has the
+    /// elements walked in place first, not a tree built, and is told from its new node; one that never has
+    /// a node of its own (a plain box) is told from the window's root, as before, after a walk that finds
+    /// nothing to change.</summary>
+    [Fact]
+    public void AnElementWithNoNodeYet_IsStillToldAfterAWalk_WithoutATree()
+    {
+        using var session = HeadlessSession.Create(400, 300);
+        var host = Box.New().FlexGrow(1).Children(Labels(100));
+        session.Window.SetRoot(host);
+        var bridge = session.Window.InstallAccessibilityBridge();
+        session.PumpFrame();
+        var window = session.Window.Window;
+        int trees = window.AccessibilityTreesBuilt, walks = window.AccessibilityLayoutRefreshesInPlace;
+
+        var status = Box.New().Width(100).Height(20).AccessibleName("Status");
+        host.AddChild(status);
+        status.Announce("Ready");
+        session.PumpFrame();
+
+        Assert.Equal(trees, window.AccessibilityTreesBuilt);
+        Assert.Equal(1, window.AccessibilityLayoutRefreshesInPlace - walks);
+        var ready = Assert.Single(bridge.Announcements);
+        Assert.NotNull(ready.Source);
+        Assert.Same(NodeOf(bridge.CurrentTree!, status), ready.Source);
+
+        bridge.ClearAnnouncements();
+        var plain = Box.New().Width(10).Height(10);
+        host.AddChild(plain);
+        session.PumpFrame();
+        walks = window.AccessibilityLayoutRefreshesInPlace;
+        plain.Announce("Done");
+        session.PumpFrame();
+
+        Assert.Equal(trees, window.AccessibilityTreesBuilt);
+        Assert.Equal(1, window.AccessibilityLayoutRefreshesInPlace - walks);
+        var done = Assert.Single(bridge.Announcements);
+        Assert.Equal("Done", done.Text);
+        Assert.Null(done.Source);
+    }
+
+    private static Element[] Labels(int count) =>
+        [.. Enumerable.Range(0, count).Select(i => (Element)Core.Builders.Text.New($"label {i}"))];
+
+    private static AccessibilityNode? NodeOf(AccessibilityNode node, Element element)
+    {
+        if (node.ElementId == element.Id) return node;
+        foreach (var child in node.Children)
+            if (NodeOf(child, element) is { } found) return found;
+        return null;
+    }
+
     [Fact]
     public void WithNobodyListening_NothingIsKept()
     {

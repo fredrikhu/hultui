@@ -1212,7 +1212,12 @@ providers), a UIA `ItemContainer` on virtualized lists.
   `Object:Announcement`. Given to the bridge after the frame's tree is applied, from the
   element's node; nothing is kept while no reader listens; an element not in a window
   yet says it once a window takes it. Toasts announce their message (an error
-  assertively); the terminal announces new output.
+  assertively); the terminal announces new output. An announcement builds no tree (plan 17
+  round 21 step 5): the frame it asks for tells it from the node in the applied tree, and an
+  element with no node there yet (one announcing as it mounts) has the elements walked in place
+  first. Each built and diffed the whole window's tree: headless with a UIA reader, a toast
+  beside 500 labels 434 → 395 KB, a tab moved in its strip 42 → 28 KB; Junction's own toast in a
+  real window, a11y phase 14.1 → 1.2 KB, the same notification heard.
 - **Found on the way:** the Windows bridge never told `AccessibilityClients` that a reader
   listened (only the Linux bridge did), so content that describes itself only while one
   listens never did on Windows; it reports from `UiaClientsAreListening` now (since plan 17
