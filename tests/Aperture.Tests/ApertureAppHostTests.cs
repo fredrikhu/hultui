@@ -2024,6 +2024,97 @@ public partial class ApertureAppHostTests
     /// never shows the still fails here either way.</summary>
     private static readonly TimeSpan SheetLands = TimeSpan.FromSeconds(30);
 
+    /// <summary>
+    /// The preview keeps the sheets it asked for last, not every sheet a scrub went over, and
+    /// leaving the player lets go of those too (plan 17 round 21). A 149-minute film's sheets are
+    /// 17.6 MB each decoded and the cache bounds pictures by count, so a scrub end to end kept all
+    /// nine, 158 MB, after the player had closed.
+    /// </summary>
+    [Fact]
+    public void AScrubKeepsOnlyTheLatestSheets_AndLeavingThePlayerLetsGoOfThem()
+    {
+        var library = WithStills();
+        var artwork = new PngArtworkHandler();
+        var backend = new FakeMediaBackend { Duration = TimeSpan.FromMinutes(162) };
+        Host(library, (session, app) =>
+        {
+            int before = OpenAndScrub(session, app, library, artwork);
+            // Each sheet once: a scrub one way asks for nothing again.
+            lock (artwork.Requested)
+                Assert.Equal(ScrubPoints, artwork.Requested.Count(r => r.Contains("/Trickplay/", StringComparison.Ordinal)));
+
+            session.Window.FindByAutomationId("player-back")!.Click();
+            session.PumpUntil(() => app.Player is null && app.Posters.PendingCount == 0, SheetLands);
+            session.PumpFrames(2);
+
+            Assert.Equal(0, SheetsHeld(app, library));
+            Assert.Equal(before, app.Posters.Count);
+        }, () => backend, artwork);
+    }
+
+    /// <summary>The next film starting in the same sheet (the next episode, the queue) lets go of
+    /// the last one's sheets: they are drawn nowhere now.</summary>
+    [Fact]
+    public void TheNextItemStartingLetsGoOfTheLastOnesSheets()
+    {
+        var library = WithStills();
+        var artwork = new PngArtworkHandler();
+        var backend = new FakeMediaBackend { Duration = TimeSpan.FromMinutes(162) };
+        Host(library, (session, app) =>
+        {
+            OpenAndScrub(session, app, library, artwork);
+
+            app.Play(library.Item("m2")!, TimeSpan.Zero, countsAsDeliberate: false, keepQueue: true);
+            session.PumpUntil(() => app.Player is not null && app.PlayingItem?.Id == "m2" && app.Posters.PendingCount == 0,
+                SheetLands);
+
+            Assert.Equal(0, SheetsHeld(app, library));
+        }, () => backend, artwork);
+    }
+
+    /// <summary>The points along the scrubber <see cref="OpenAndScrub"/> rests on: a sheet each.</summary>
+    private const int ScrubPoints = 8;
+
+    /// <summary>
+    /// Opens the film with stills, plays it paused (the bar stays up) and rests the pointer on
+    /// <see cref="ScrubPoints"/> points along the scrubber, each until its still shows, checking
+    /// at each that the cache holds no more sheets than the preview keeps. Returns how many
+    /// pictures the cache held before playback.
+    /// </summary>
+    private static int OpenAndScrub(HeadlessSession session, ApertureApp app, FakeMediaLibrary library, PngArtworkHandler artwork)
+    {
+        PumpUntilShown(session, "Films");
+        session.Window.FindByAutomationId("rail-films")!.Click();
+        PumpUntilShown(session, "Stonereach");
+        session.Window.FindByAutomationId("card-m1")!.Click();
+        PumpUntilShown(session, "Stonereach is a fixture.");
+        session.PumpUntil(() => app.Posters.PendingCount == 0, SheetLands);
+        session.PumpFrames(2);
+        int before = app.Posters.Count;
+
+        session.Window.FindByAutomationId("detail-play")!.Click();
+        for (int i = 0; i < 10; i++) session.PumpFrame();
+        app.Player!.Pause();
+        session.PumpFrames(2);
+
+        // 98 sheets of 100 s; the points are 20 minutes apart, so each is under a sheet of its own.
+        var track = session.Window.FindByAutomationId("video-seek")!.Element.Layout.AbsoluteContentBox;
+        for (int k = 0; k < ScrubPoints; k++)
+        {
+            session.Window.MoveMouse(track.X + track.Width * (k + 0.5f) / ScrubPoints, track.Y + track.Height / 2f);
+            session.PumpFrames(2);
+            session.PumpUntil(() => session.Window.FindByAutomationId("video-preview-card") is not null
+                && app.Posters.PendingCount == 0, SheetLands);
+            Assert.InRange(SheetsHeld(app, library), 1, ApertureApp.SheetsKept);
+        }
+        return before;
+    }
+
+    /// <summary>How many of the film with stills' sheets the cache holds.</summary>
+    private static int SheetsHeld(ApertureApp app, FakeMediaLibrary library) =>
+        Enumerable.Range(0, 98).Count(i =>
+            app.Posters.TryPeek(library.TrickplayTileUrl("m1", 320, i)!.ToString(), out _, out _));
+
     [Fact]
     public void AChapterShowsThePictureTheServerExtractedForIt()
     {
