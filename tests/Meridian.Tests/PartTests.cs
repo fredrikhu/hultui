@@ -418,6 +418,60 @@ public class PartTests : IClassFixture<TestHttpServer>, IDisposable
         });
     }
 
+    /// <summary>A tab opened (a request not open yet: the first, then others) and a tab closed
+    /// (Ctrl+W, down to none) build the tree and the response panel with the view, and not the title
+    /// bar or the rail, which show no tab (each built both, plan 17 round 21). The tree lights the
+    /// open request, and the frame after each is the one a full build draws.</summary>
+    [Fact]
+    public void OpeningOrClosingATab_BuildsNoTitleBarOrRail()
+    {
+        Hosted(fx =>
+        {
+            var s = fx.Session;
+            byte[] Pixels()
+            {
+                using var image = s.Window.CapturePixels();
+                using var pixmap = image.PeekPixels();
+                return pixmap.GetPixelSpan().ToArray();
+            }
+            void TabsOnly(string name, Action act, int tabs)
+            {
+                int title = PartBuildsOf(fx, "_titleBarPart"), rail = PartBuildsOf(fx, "_railPart");
+                int tree = PartBuildsOf(fx, "_treePart"), builds = fx.App.Builds;
+                act();
+                s.PumpFrames(3);
+                Assert.Equal(tabs, fx.App.OpenTabCount);
+                Assert.True(fx.App.Builds > builds, $"{name} did not rebuild the window");
+                Assert.True(PartBuildsOf(fx, "_treePart") > tree, $"{name} did not build the tree");
+                Assert.True(PartBuildsOf(fx, "_titleBarPart") == title, $"{name} built the title bar");
+                Assert.True(PartBuildsOf(fx, "_railPart") == rail, $"{name} built the rail");
+                var kept = Pixels();
+                AssertPartsAreAFullBuild(fx, "after " + name);
+                Assert.True(kept.AsSpan().SequenceEqual(Pixels()), $"the frame after {name} is not what a full build draws");
+            }
+            void Open(string file) => fx.App.OpenRequest(Path.Combine(_root, file));
+            void CloseTab() => s.Window.PressKey(KeyCode.W, KeyModifiers.Ctrl);
+
+            TabsOnly("the first request opened", () => Open("two.req"), 1);
+            Assert.True(Lit(TreeRow(fx, "req-two")));
+            Assert.NotNull(TryPart(fx, "response-right"));
+            TabsOnly("a second opened", () => Open("get-ok.req"), 2);
+            Assert.True(Lit(TreeRow(fx, "req-get-ok")));
+            Assert.False(Lit(TreeRow(fx, "req-two")));
+            TabsOnly("a third opened", () => Open(Path.Combine("auth", "login.req")), 3);
+            Assert.True(Lit(TreeRow(fx, "req-login")));
+            TabsOnly("Ctrl+W", CloseTab, 2);
+            Assert.True(Lit(TreeRow(fx, "req-get-ok")));
+            TabsOnly("Ctrl+W again", CloseTab, 1);
+            Assert.True(Lit(TreeRow(fx, "req-two")));
+            TabsOnly("the last closed", CloseTab, 0);
+            Assert.False(Lit(TreeRow(fx, "req-two")));
+            Assert.Null(TryPart(fx, "response-right"));
+            TabsOnly("one opened after none", () => Open("params.req"), 1);
+            Assert.True(Lit(TreeRow(fx, "req-params")));
+        });
+    }
+
     private static int PartBuildsOf(Fixture fx, string field) =>
         ((Part)typeof(MeridianApp).GetField(field, BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(fx.App)!).Builds;
 

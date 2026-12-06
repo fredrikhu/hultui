@@ -29,9 +29,10 @@ public partial class MeridianApp
     //    and Rerender in the app bumps.
     //
     // Safe by default, then: a rebuild builds the parts too. Only paths that change nothing a part
-    // shows say so. A tab switch (a request tab clicked, a request already open opened) and a send
-    // starting and ending change what the tree and the response panel show and nothing of the
-    // title bar's or the rail's: TabDirty, whose _tabRevision only those two read. Paths that
+    // shows say so. A tab opened, closed or switched to (a request tab clicked, a request opened
+    // from the tree) and a send starting and ending change what the tree and the response panel
+    // show and nothing of the title bar's or the rail's: TabDirty, whose _tabRevision only those
+    // two read. Paths that
     // change no part at all say MarkViewDirty — edits to the open request (DocEdited, unless the edit is
     // the one that makes the request unsaved: the tree marks that; a method picked too), the
     // sub-tabs, the URL box opening and closing, a popover opening and closing, History's search,
@@ -125,9 +126,10 @@ public partial class MeridianApp
     private void MarkViewDirty() => base.MarkDirty();
 
     /// <summary><see cref="MarkDirty"/> for a change to the open tabs that the title bar and the
-    /// rail do not show — which tab is active, the active tab's send starting and ending: the view
-    /// rebuilds, and of the parts the tree (its lit row) and the response panel. They built for
-    /// every switch, 33 of the 228 KB a switch made (plan 17 round 12).</summary>
+    /// rail do not show — a tab opened or closed, which tab is active, the active tab's send
+    /// starting and ending: the view rebuilds, and of the parts the tree (its lit row) and the
+    /// response panel. They built for every switch, 33 of the 228 KB a switch made (plan 17 round
+    /// 12), and for every tab opened or closed (round 21).</summary>
     private void TabDirty()
     {
         _tabRevision.Value++;
