@@ -958,7 +958,7 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
         while (segStart < hardEnd)
         {
             // How many chars fit on this wrapped line?
-            int lineEnd = asciiAdvance > 0f ? BreakByCount(segStart, hardEnd, wrapWidth, asciiAdvance, ref lower, ref upper) : -1;
+            int lineEnd = asciiAdvance > 0f ? BreakByCount(segStart, hardEnd, wrapWidth, style, asciiAdvance, ref lower, ref upper) : -1;
             if (lineEnd < 0)
             {
                 if (!looked)
@@ -1586,18 +1586,23 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
     /// <para>Within that rounding of a multiple m of the advance — (m + 1) × advance / 4096 and a
     /// thousandth of a pixel for float noise, either side — the search stops at m - 1 or m
     /// characters, which the count cannot tell apart; the break is the count's when the two walk
-    /// back to the same space (the m-th character is not one, and one is before it), and the
-    /// search's otherwise. Searching every row there instead cost a drag at 150 %, which steps
-    /// 2/3 of a pixel and lands near a multiple every few steps: Meridian's 602,000-character
-    /// response at 621.33 px, 0.05 from 94 advances, searched 3,426 rows of ASCII and shaped 7,145
-    /// words with their cuts, 144.2 KB a step over a 40-step drag (plan 17, round 20).</para>
+    /// back to the same space (the m-th character is not one, and one is before it). Otherwise one
+    /// prefix of m characters, measured as the search measures them, says which: m where it fits,
+    /// m - 1 where not. Searching every row there instead cost a drag at 150 %, which steps 2/3 of
+    /// a pixel and lands near a multiple every few steps: Meridian's 602,000-character response at
+    /// 621.33 px, 0.05 from 94 advances, searched 3,426 rows of ASCII and shaped 7,145 words with
+    /// their cuts, 144.2 KB a step over a 40-step drag (plan 17, round 20); searching only the rows
+    /// the two counts break apart still cost that first drag 72.7 KB a step in a real window,
+    /// where one prefix each costs 63.3 (round 21).</para>
     /// <para>A row broken here narrows [<paramref name="lower"/>, <paramref name="upper"/>) to the
     /// widths at which it breaks at the same place: from the count through the space it walked
     /// back to, up to the one that reaches the next space, each clear of its multiple's rounding
     /// by twice the slack (between characters, the count n alone; from n advances up, for the
-    /// rest of the line).</para>
+    /// rest of the line). One the prefix of m settled: from that prefix's width up to clear of
+    /// m + 1's rounding where it fits, and from clear of m - 1's up to that width where not.</para>
     /// </summary>
-    private int BreakByCount(int start, int hardEnd, float wrapWidth, float advance, ref float lower, ref float upper)
+    private int BreakByCount(int start, int hardEnd, float wrapWidth, ResolvedInheritedStyle style, float advance,
+        ref float lower, ref float upper)
     {
         float room = wrapWidth / advance;
         if (!(room >= 1f)) return -1;
@@ -1627,8 +1632,28 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
             breakAt--;
         // Two counts walk back to the same space unless the character the longer one adds is a
         // space, or there is none (the break is between characters, where each count puts it).
+        // Then the search stops at the longer where its prefix fits, and its prefix says so: a
+        // table of that one entry, read as the search reads its own (a width measured on its own
+        // would keep a string-keyed entry in the width cache for each).
         if (most > fits && (breakAt == start || char.IsWhiteSpace(_text[fitEnd])))
-            return -1;
+        {
+            if (_renderCtx?.MeasureTextPrefixes(_text, start, most, style) is not { } prefix)
+                return -1;
+            float widthMost = prefix.Width(most);
+            bool longer = widthMost <= wrapWidth;
+            if (longer)
+            {
+                // After the space it adds, or with none before it, between characters at its end.
+                breakAt = char.IsWhiteSpace(_text[fitEnd]) ? fitEnd + 1 : start;
+                fitEnd++;
+            }
+            if (lower < upper)
+            {
+                lower = Math.Max(lower, longer ? widthMost : fits * advance + 2 * Slack(fits + 1, advance));
+                upper = Math.Min(upper, longer ? (most + 1) * advance - 2 * Slack(most + 1, advance) : widthMost);
+            }
+            return breakAt > start ? breakAt : fitEnd;
+        }
 
         // The counts that break here too: from the one through that space (nLow) to the one that
         // stops at the next space after fitEnd (nHigh), 64 chars on at most, its n + 1 characters
