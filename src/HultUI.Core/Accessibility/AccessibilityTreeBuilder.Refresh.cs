@@ -62,6 +62,14 @@ public static partial class AccessibilityTreeBuilder
         /// <summary>Whether a build would make other nodes, which the refresh makes in their place.</summary>
         internal bool Structural => Added.Count > 0 || Removed.Count > 0 || Reordered.Count > 0;
 
+        /// <summary>Set by the window while its size moves: a kept node's move is neither written nor told,
+        /// and is left to the layout refresh made once the size rests (<see cref="MovesHeld"/>). The nodes a
+        /// walk makes, new or made again, are made where they are now.</summary>
+        internal bool HoldMoves;
+
+        /// <summary>Whether the walk left a kept node's move to that refresh (<see cref="HoldMoves"/>).</summary>
+        internal bool MovesHeld;
+
         /// <summary>While the walk runs: the most items a list has as item nodes, past which a build
         /// serves them on demand (<see cref="TryRefreshInPlace"/>'s).</summary>
         internal int MaxEager = MaxEagerVirtualItems;
@@ -120,6 +128,7 @@ public static partial class AccessibilityTreeBuilder
             Reordered.Clear();
             Restructured.Clear();
             Pending.Clear();
+            HoldMoves = MovesHeld = false;
             // Empty after a walk that matched: each id it put in, it took out.
             if (Unfound.Count > 0) Unfound.Clear();
         }
@@ -677,12 +686,14 @@ public static partial class AccessibilityTreeBuilder
     }
 
     /// <summary>A node a build would make the same but for where it is: its box and whether it is
-    /// out of view, written in place, and its move told as a diff tells it.</summary>
+    /// out of view, written in place, and its move told as a diff tells it. While the window's size
+    /// moves, the move waits for the refresh made at rest (<see cref="LayoutRefresh.HoldMoves"/>).</summary>
     private static void PlaceInPlace(AccessibilityNode node, Rect unscrolled, bool offscreen, Point prevAbove, Point currAbove,
         LayoutRefresh refresh)
     {
         var old = node.UnscrolledRect;
-        if (old != unscrolled)
+        if (old != unscrolled && refresh.HoldMoves) refresh.MovesHeld = true;
+        else if (old != unscrolled)
         {
             refresh.Moves.Add((node, unscrolled));
             if (!(node.IsOffscreen && offscreen) && AccessibilityTreeDiffer.Moved(old, unscrolled, prevAbove, currAbove))

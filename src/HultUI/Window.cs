@@ -347,6 +347,9 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     // 13 QueryInterface calls on the UI thread (Vesper: 1,596 raises, 20,930 calls a resize of ten
     // steps). A reader is told the bounds the size came to rest at, not those it passed through.
     private long _lastA11ySizeMs = long.MinValue / 2;
+    // A walk made while the size moved left the moves of the nodes it kept to the layout refresh made at
+    // rest (LayoutRefresh.HoldMoves): the refresh that walk would have stood for is still due.
+    private bool _a11yMovesHeld;
 
     /// <summary>Whether the coalesced layout refresh, last made at <paramref name="lastMs"/>, may come
     /// at <paramref name="nowMs"/>: 100 ms after the last one, and 100 ms after the size last
@@ -2328,6 +2331,11 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
             var before = _a11yOverlaysCameOrWent ? SwapOverlayParts(tree, come, gone) : null;
             for (int i = 0; i < _overlays.Count; i++)
                 if (_overlays[i] is { IsHitTestable: true } overlay) parts.Add((overlay.Content, overlay.X, overlay.Y));
+            // While the window's size moves (a structure walk during a live resize: rows coming into view, a
+            // path trail dropping a segment), the kept nodes' moves wait for the layout refresh made once the
+            // size rests (A11yLayoutRested), which tells each of them once (_a11yMovesHeld). Each walk of a
+            // Vesper drag told every node it moved, 106–139 BoundingRectangle raises a walk in a real window.
+            refresh.HoldMoves = A11yClockMs - _lastA11ySizeMs < A11yCoalesceMs;
             if (!AccessibilityTreeBuilder.TryRefreshInPlace(tree, _root!, parts, _focusManager, refresh, _a11yMaxEager))
             {
                 if (before is not null) tree.ReplaceChildren(before);
@@ -2337,6 +2345,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
             }
             _a11yRefreshFailures = 0;
             refresh.Apply();
+            if (refresh.MovesHeld) _a11yMovesHeld = true;
             if (refresh.Currents.Count > 0) _a11yCurrentMoved = true;
             AccessibilityLayoutRefreshesInPlace++;
             if (refresh.Structural || come.Count > 0 || gone.Count > 0)
@@ -3051,9 +3060,12 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
             if (a11yRefreshed)
             {
                 A11yRefreshed(nowMs);
+                // Moves it held while the size moves: told by the layout refresh once the size rests.
+                if (_a11yMovesHeld) _a11yLayoutRefreshPending = true;
                 a11yRebuild = false;
             }
             else a11yRebuild = true;
+            _a11yMovesHeld = false;
         }
         bool a11yOverlays = a11yActive && !a11yRebuild && !a11yRefreshed && (a11yCameOrWent
             || (overlayChanges & OverlayChanges.Structure) != 0

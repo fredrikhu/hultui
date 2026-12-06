@@ -435,10 +435,17 @@ drag of 60 steps a frame (16 ms) apart and back, before → after: layout and st
 12 → 3, Junction 11 → 3, Meridian 11 → 1; BoundingRectangle raises 1,645 → 428, 599 → 181, 319 → 29;
 provider calls (and as many QIs) 21,619 → 5,798, 8,567 → 3,133, 4,147 → 377; time in the raises 19.8 →
 5.4, 9.9 → 2.8, 5.6 → 0.4 ms; bytes and frames the same. The walks left are the drag's structure changes
-(rows coming into view, Junction's 33 structure events), told at once as before, with every box they
-moved. A resize in steps 100 ms apart rests at every step and is told at every step, as before (Vesper
-13 → 11.5 walks, 1,596 → 1,524 raises). A reader asking during the drag reads the bounds told before
-it, and is told those the size came to rest at.
+(rows coming into view, Junction's 33 structure events), told at once as before. Since plan 17 round 21
+step 5 they no longer tell the boxes of the nodes they keep: while the size moves (within 100 ms of the
+last change), a walk tells the nodes it adds, removes or makes again, each made with the box it has now,
+and leaves every kept node's move to the refresh made at rest, which tells each of them once
+(`AccessibilityTreeBuilder.LayoutRefresh.HoldMoves`). Each walk told every node it moved, about 106–139
+a walk. Vesper's drag 540 physical px narrower and back in 24 steps each way, real window on NativeAOT
+with a UIA client, before → after: BoundingRectangle raises 1,272 → 354, all events 1,316 → 398,
+provider calls on the UI thread 93,320 → 26,028 (and QIs 103,798 → 28,932); headless 24 steps of 15 px,
+532 → 110 narrowing, 536 → 115 widening. A resize in steps 100 ms apart rests at every step and is told
+at every step, as before (Vesper 13 → 11.5 walks, 1,596 → 1,524 raises). A reader asking during the drag
+reads the bounds told before it, and is told those the size came to rest at.
 
 A dialog's backdrop is no button (2026-10-27, plan 17 round 6; the user approved what a reader
 hears). A box with a click is inferred to be a button, named from its content, but not a box
