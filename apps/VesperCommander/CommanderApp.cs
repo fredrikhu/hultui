@@ -3100,7 +3100,9 @@ public partial class CommanderApp : Component, IDisposable
         SetTabIndex(side, index);
         BumpGen(side);          // reload for the tab's folder
         RequestScroll(side);
-        MarkDirty();
+        // A tab is shown by its own pane's parts alone (see PaneDirty): the other pane's trail
+        // takes a change of the active pane in place, the rail and the title bar show no tab.
+        PaneDirty(side);
     }
 
     /// <summary>Open a new tab in <paramref name="side"/> on <paramref name="dir"/>
@@ -3120,7 +3122,7 @@ public partial class CommanderApp : Component, IDisposable
         _active = side;
         SetTabIndex(side, at);
         BumpGen(side);
-        MarkDirty();
+        PaneDirty(side);
     }
 
     private void CloseTab(char side, int index)
@@ -3133,7 +3135,7 @@ public partial class CommanderApp : Component, IDisposable
         if (index < cur) cur--;
         SetTabIndex(side, Math.Clamp(cur, 0, tabs.Count - 1));
         BumpGen(side);
-        MarkDirty();
+        PaneDirty(side);
     }
 
     private void CloseOtherTabs(char side, int keep)
@@ -3145,7 +3147,7 @@ public partial class CommanderApp : Component, IDisposable
         tabs.Clear();
         tabs.Add(survivor);
         SetTabIndex(side, 0);
-        MarkDirty();
+        PaneDirty(side);
     }
 
     private void DuplicateTab(char side, int index)
@@ -3177,7 +3179,7 @@ public partial class CommanderApp : Component, IDisposable
         var tabs = Tabs(side);
         if (index < 0 || index >= tabs.Count) return;
         tabs[index].Locked = !tabs[index].Locked;
-        MarkDirty();
+        PaneDirty(side);   // the lock shows on its chip alone; a drop reads it when it lands
     }
 
     /// <summary>Descend into the folder under the cursor (Ctrl+PageDown); ".." goes up.
