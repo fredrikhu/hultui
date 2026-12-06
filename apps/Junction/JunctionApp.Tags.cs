@@ -366,11 +366,10 @@ public partial class JunctionApp
         var next = RefTreeStep(rows, RefKindTag, _tagSel, right);
         if (next != _tagSel)
         {
-            _tagSel = next;
-            if (!rows[next].IsFolder) SelectTag(next);
+            SetTagSelection(next);   // not SelectTag, which builds too: a step into a tag built twice
             _tagScrollRef.Current?.ScrollRangeIntoView(next * TagRowHeight, TagRowHeight);
         }
-        MarkDirty();
+        RerenderView();   // the caret, a selection, a folder: the view's alone, as Down's
     }
 
     private bool HandleTagNavKey(KeyDownEvent e)
@@ -419,6 +418,12 @@ public partial class JunctionApp
 
     private void SelectTag(int index)
     {
+        SetTagSelection(index);
+        MarkViewDirty();
+    }
+
+    private void SetTagSelection(int index)
+    {
         _tagSel = index;
         // The tag's commit becomes the selection, so Commit and Files show what it
         // points at — the same thing clicking a branch does with its tip. A folder row
@@ -428,15 +433,14 @@ public partial class JunctionApp
             _selectedCommitHash = t.Hash;
             _selectedCommitHashes.Clear();
         }
-        MarkViewDirty();
     }
 
     /// <summary>Moves the caret without touching the commit selection — what a folder row's
-    /// click does before it opens or closes.</summary>
+    /// click does before it opens or closes. Tracked, so that click builds the view once.</summary>
     private void SelectTagRow(int index)
     {
         _tagSel = index;
-        MarkDirty();
+        RerenderView();
     }
 
     private void MoveTagSel(int delta)

@@ -302,10 +302,11 @@ public partial class JunctionApp
             .OnActivateItem(r =>
             {
                 // Assistive-tech activation mirrors a plain row click.
+                // The view's alone; a folder's toggle rebuilds it already (an activation comes from
+                // outside any event's batch, so a second ask would build it twice).
                 _branchSel = r.Index;
                 if (r.Node.IsFolder) ToggleFolder(RefKindBranch, r.Node);
-                else BranchSelectSingle(r.Node.Item);
-                MarkDirty();
+                else { BranchSelectSingle(r.Node.Item); RerenderView(); }
             })
             .SelectedIndex(_branchSel)
             .FlexGrow(1)
@@ -676,7 +677,7 @@ public partial class JunctionApp
             if (!rows[next].IsFolder) BranchSelectSingle(rows[next].Item);
             EnsureBranchVisible();
         }
-        MarkDirty();
+        RerenderView();   // the caret, a selection, a folder: the view's alone, as Down's
     }
 
     // Nav subset that also drives the list from inside the search box.
@@ -735,16 +736,18 @@ public partial class JunctionApp
             e.StopPropagation = true;
     }
 
+    // Tracked, so a folder row's click (this, then ToggleFolder) builds the view once.
     private void SelectBranch(int index)
     {
         _branchSel = index;
-        MarkViewDirty();
+        RerenderView();
     }
 
     /// <summary>Click on a branch row. Plain click single-selects the branch (its tip
     /// commit); Ctrl/Cmd-click toggles it in the compare selection. Two (or more)
     /// selected branches diff between the oldest and newest tip — all without leaving
-    /// the Branches tab.</summary>
+    /// the Branches tab. The view rebuilds alone, as for a key: the chrome shows no
+    /// selection or compare.</summary>
     private void OnBranchRowClick(GitBranch b, int index, KeyModifiers mods)
     {
         _branchSel = index;
@@ -752,7 +755,7 @@ public partial class JunctionApp
             BranchToggle(b);
         else
             BranchSelectSingle(b);
-        MarkDirty();
+        RerenderView();
     }
 
     private void BranchSelectSingle(GitBranch b)
@@ -770,7 +773,7 @@ public partial class JunctionApp
 
     private void ToggleFocusedBranch()
     {
-        if (SelectedBranch() is { } b) { BranchToggle(b); MarkDirty(); }
+        if (SelectedBranch() is { } b) { BranchToggle(b); RerenderView(); }
     }
 
     /// <summary>After a selection change: recompute the pair and keep the commit

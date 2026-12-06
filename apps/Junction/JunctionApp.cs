@@ -1340,7 +1340,7 @@ public partial class JunctionApp : Component, IDisposable
             if (rows.Count == 0) return;
             _branchSel = Math.Clamp(int.Parse(step[4..]), 0, rows.Count - 1);
             if (rows[_branchSel] is { IsFolder: false } leaf) BranchSelectSingle(leaf.Item);
-            MarkDirty();
+            RerenderView();
         }
         else if (step is "tree" or "flat")
         {
@@ -1354,7 +1354,8 @@ public partial class JunctionApp : Component, IDisposable
             foreach (var root in Tree.Build(ActiveBranches, b => b.Name))
                 foreach (var folder in Tree.Folders(root))
                     set[folder.Path] = step[7..] == "all";
-            MarkDirty();
+            _refExpandGen++;   // as ToggleFolder: the table's kept rows follow the open folders
+            RerenderView();
         }
         else if (Enum.TryParse<JunctionView>(step, out var v))
         {

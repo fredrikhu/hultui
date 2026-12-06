@@ -58,11 +58,13 @@ public partial class JunctionApp
             ? open
             : node.LeafCount <= RefFolderAutoCollapse;
 
+    // Which folders are open is the table's alone, so these rebuild the view and not the chrome,
+    // tracked: a click, a key or a menu item that also moves the caret builds the view once.
     private void ToggleFolder<T>(string kind, TreeNode<T> node)
     {
         RefExpandedSet(kind)[node.Path] = !IsFolderExpanded(kind, node);
         _refExpandGen++;
-        MarkDirty();
+        RerenderView();
     }
 
     private void SetSubtreeExpanded<T>(string kind, TreeNode<T> node, bool open)
@@ -70,7 +72,7 @@ public partial class JunctionApp
         var set = RefExpandedSet(kind);
         foreach (var folder in Tree.Folders(node)) set[folder.Path] = open;
         _refExpandGen++;
-        MarkDirty();
+        RerenderView();
     }
 
     /// <summary>Bumped by every change to which folders are open, so the tables' kept rows

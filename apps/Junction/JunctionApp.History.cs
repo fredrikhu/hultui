@@ -543,7 +543,7 @@ public partial class JunctionApp
         if (_selectedCommitHash is not { } hash) return;
         if (!_selectedCommitHashes.Add(hash)) _selectedCommitHashes.Remove(hash);
         _selectionAnchorHash = hash;
-        MarkDirty();
+        RerenderView();   // a selection: the view's alone, as a key's (MoveCommitSelection)
     }
 
     /// <summary>Adds the contiguous run of commits between two hashes (inclusive,
@@ -560,7 +560,9 @@ public partial class JunctionApp
 
     /// <summary>Commit-row click with Windows list semantics: plain click selects
     /// (and opens details when already the single selection), Ctrl toggles,
-    /// Shift selects the anchor→clicked range, Ctrl+Shift adds that range.</summary>
+    /// Shift selects the anchor→clicked range, Ctrl+Shift adds that range.
+    /// Each rebuilds the view alone, as the keys do: the chrome shows no selection (a click
+    /// built the title bar, the toolbar and the sidebar too, plan 17 round 21: 165 → 55 KB).</summary>
     private void OnCommitRowClick(GitCommit commit, KeyModifiers mods)
     {
         EndBranchCompare();
@@ -575,7 +577,7 @@ public partial class JunctionApp
             AddRangeToSelection(commits, anchor, commit.Hash);
             _selectedCommitHash = commit.Hash;
             _selectionAnchorHash = anchor;
-            MarkDirty();
+            RerenderView();
             return;
         }
         if (ctrl)
@@ -584,7 +586,7 @@ public partial class JunctionApp
             if (!_selectedCommitHashes.Add(commit.Hash)) _selectedCommitHashes.Remove(commit.Hash);
             _selectedCommitHash = commit.Hash;
             _selectionAnchorHash = commit.Hash;
-            MarkDirty();
+            RerenderView();
             return;
         }
 
@@ -598,7 +600,7 @@ public partial class JunctionApp
         else
         {
             SetCommitSelection(commit.Hash);
-            MarkDirty();
+            RerenderView();
         }
     }
 
@@ -1302,7 +1304,7 @@ public partial class JunctionApp
             if (e.Button == 2 && !SelectionContains(commit.Hash))
             {
                 SetCommitSelection(commit.Hash);
-                MarkDirty();
+                RerenderView();   // a selection, as a left click's
             }
         });
         row.ContextMenu(() => CommitMenuItems(commit));

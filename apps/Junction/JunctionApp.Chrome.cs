@@ -31,7 +31,8 @@ public partial class JunctionApp
     //
     // Safe by default, then: a rebuild builds the chrome too. Only paths that change nothing
     // the chrome shows say so, with MarkViewDirty and RerenderView — the selection moves and
-    // cursors of History, Branches, Tags, Files and the Commit file list, the search boxes and
+    // cursors of History, Branches, Tags, Files and the Commit file list (by key, click or
+    // Ctrl+Space), the folders of the Branches and Tags trees, the search boxes and
     // the keys that focus them, lines and hunks picked for staging, a dialog opened or closed
     // without confirming (a confirm builds everything), a popover closed with Escape, a
     // folder opened or closed in Files or a commit's file list, and a repository changing on
