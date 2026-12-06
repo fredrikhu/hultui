@@ -224,7 +224,7 @@ public sealed partial class ApertureApp
         if (from < 0) return MoveCursorTo(ShownCard(_cursorShelves[by > 0 ? 0 : _cursorShelves.Count - 1], 0));
 
         int to = Math.Clamp(from + by, 0, _cursorShelves.Count - 1);
-        if (to == from) return true;   // the top or the bottom shelf: the key is still ours
+        if (to == from) return StayedPut();   // the top or the bottom shelf: the key is still ours
         return MoveCursorTo(CardUnderCursor(from, to));
     }
 
@@ -374,6 +374,22 @@ public sealed partial class ApertureApp
     }
 
     /// <summary>
+    /// Set by a cursor key that is the cursor's but leaves it where it was (at a row's end, on the top
+    /// or bottom shelf, past the last card), and cleared by the root before each key: the root asks no
+    /// frame for it (<see cref="OnRootKeyDown"/>). Every key that moves the cursor marks what it changes
+    /// itself: the ring is an outline, which marks its card, the focus moves with it, a scroll marks its
+    /// view and a build or a shelf's turn is a build.
+    /// </summary>
+    private bool _cursorKeyChangedNothing;
+
+    /// <summary>The key is the cursor's and changed nothing: true, as a key it used.</summary>
+    private bool StayedPut()
+    {
+        _cursorKeyChangedNothing = true;
+        return true;
+    }
+
+    /// <summary>
     /// Moves the cursor. The first press lands on the first card rather than moving from
     /// nowhere, which is what makes "press right to start" work from a cold view.
     /// </summary>
@@ -385,7 +401,7 @@ public sealed partial class ApertureApp
         int next = _cursorIndex < 0
             ? (delta > 0 ? 0 : _cursorItems.Count - 1)
             : Math.Clamp(_cursorIndex + delta, 0, _cursorItems.Count - 1);
-        if (next == _cursorIndex) return true;   // at an end: the key is still ours
+        if (next == _cursorIndex) return StayedPut();   // at an end: the key is still ours
         int was = _cursorIndex;
         _cursorIndex = next;
         _pendingCursorFocus = true;
@@ -520,7 +536,7 @@ public sealed partial class ApertureApp
             // shelf's own, Down to the next one's. Right at a shelf's end is an edge: the window's rule took
             // it to the heading's page arrows, the only way to the headings below the first shelf.
             var here = _cursorShelves[shelf];
-            if (e.Key == KeyCode.Right && _cursorIndex == here.Start + here.Count - 1) return true;
+            if (e.Key == KeyCode.Right && _cursorIndex == here.Start + here.Count - 1) return StayedPut();
             if (e.Key == KeyCode.Up && FocusShelfHeading(shelf)) return true;
             if (e.Key == KeyCode.Down && shelf + 1 < _cursorShelves.Count && FocusShelfHeading(shelf + 1)) return true;
         }

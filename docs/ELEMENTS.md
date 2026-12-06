@@ -275,6 +275,13 @@ Mount().OnPassive<KeyDownEvent>(e =>
 
 A handler that shows something for a modifier on its own (a hint while Alt is held) marks that
 itself. The chords still act and draw: the key that comes with the modifier is not a modifier.
+Nor does a key the handler takes and does nothing with need a frame: an arrow that would take a
+cursor past the end of its list. Aperture's root leaves out its frame when the cursor's key left
+the cursor where it was, as every key that moves the cursor marks what it changes (the ring is an
+outline, the focus moves, a build is a build); 50 Downs at a library grid's end drew 50 frames of
+the same pixels, now none (plan 17 round 21). Every other ordinary key handler on the key's way
+draws a frame too: a box that presses on Enter and Space, or a rail that acts only on a D-pad,
+hears keys passively and marks what it acts on.
 A callback a control calls
 (`OnChanged`, `LinkActivated`, a toast's action) is not a handler: it shares the frame the
 control's own change asks for, so one that changes something on screen while the control
