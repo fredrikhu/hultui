@@ -5,10 +5,10 @@ file after every step and commits it with the step's work. Full survey reports a
 [`17-reports/`](17-reports/).
 
 - **Round:** 21
-- **Phase:** build — step 4 next. Round 21's survey merged 2026-12-06 (session 176d5129): brief
+- **Phase:** build — step 5 next. Round 21's survey merged 2026-12-06 (session 176d5129): brief
   `brief-r21-survey.md`, agent ids `r21-agents.txt`, probes `r21-<area>\`, build briefs `brief-r21b<N>.md`,
   `merge_r21.py` and `land_r21.py` in scratchpad `C:\Users\fredr\AppData\Local\Temp\claude\s\321629501168\scratchpad\`;
-  desktop lock `Global\HultUI-r21-desktop`. Landed: step 1 (b1ee48fa), step 2 (cb759457, 08ef9e2f), step 3 (c45c7e95, 44dbbebb, 55e8029e). The user answered 78 and 84–91 on 2026-12-06 (steps 8–12).
+  desktop lock `Global\HultUI-r21-desktop`. Landed: step 1 (b1ee48fa), step 2 (cb759457, 08ef9e2f), step 3 (c45c7e95, 44dbbebb, 55e8029e), step 4 (2fb3d10d). The user answered 78 and 84–91 on 2026-12-06 (steps 8–12).
   Round 20 RELEASED 2026-12-05: main 965a2240
   (the merge of origin/main bdc17f67 and the branch 26eb7741), CI run 47517904543 and CodeQL 47517901735 green on the
   first attempt; the whole suite passed on the merge a6989d10, which differs from 965a2240 only in this ledger. Steps
@@ -165,6 +165,8 @@ case in a guarded real window (the lock `Global\HultUI-r21-desktop`, the harness
    a focused card: 50 Downs at a grid's end drew 51 frames, 60 drew 60. Use `OnPassive` and ask for the frame when the
    key is handled: no-op keys draw 0 frames (−47 of 50 in that walk); each frame is a 4K present. Guard: Suite scenario
    (g). Small; app; no API, no pixels.
+   **Landed** 2fb3d10d (captures 4ec1d25b): a cursor key that leaves the cursor where it was asks for no frame;
+   `PressOnKey` and the rail's `OnRailKey` are passive (row in Landed).
 5. **a11y-resize-defer-and-announce** (7; r21-7 Candidates 1 and 2) — separate commits. (a)
    **a11y-resize-walk-defers-bounds**: while the window's size is moving (within `A11yCoalesceMs` of the last size
    event) a structure walk drops kept nodes' moves and BoundingRect changes; the trailing `A11yLayoutRested` refresh
@@ -390,6 +392,7 @@ Re-ranked by the next survey.
   the player drops its trickplay sheets (with step 1); (i) a Changes Down on a dirty tree counting worker bytes; (j)
   Meridian keeps the editor's focus across its breakpoint (with reactivity-meridian-breakpoint-focus).
   Round 21's step 1 built (h) (b1ee48fa, ApertureAppHostTests: a scrub holds at most 2 sheets, leaving lets go).
+  Round 21's step 4 built (g) (2fb3d10d, CardKeyFrameTests: no-op keys at a grid's end draw 0 frames).
 - **findbar-count-not-announced** (7, reader behaviour, not perf) — a find bar's new "n of m" reaches the bridge as a
   Name change on the count label; a reader speaks it only if it moves there (no `Announce`, no live regions).
   Round 18 (r18-7): unchanged.
@@ -574,6 +577,10 @@ Re-ranked by the next survey.
   12), give the Remotes, Reflog, Submodules, Worktrees and merge-request panels and the blame lines a keyboard model
   (a focusable list with a cursor) when each is next touched, each its own commit with tests (user, 2026-12-06).
 
+- **aperture-root-marks-unhandled-keys** (6, lead; r21b4) — after 2fb3d10d a key nothing acts on (a letter on a card)
+  still draws a frame through the root's `MarkPaintDirty()` in `OnRootKeyDown` (10 presses, 10 frames). Marking only
+  the keys `HandleKeyDown` acts on needs an audit of the player's and browse's key paths first. Small–medium; app.
+
 ## Landed
 
 Round 20 (the round round 21's survey reviews; it moves to the archive at round 22's survey). Rounds 1–19 are in
@@ -601,6 +608,7 @@ Round 20 (the round round 21's survey reviews; it moves to the archive at round 
 | 21 | b1ee48fa, 4aaa75ee | painting-aperture-trickplay-sheets (2, with 8) | The scrubber preview keeps the 2 sheets it asked for last (`KeepSheet`, dropping the oldest with `PosterCache.Drop`) and `StopPlayback` drops them all (`DropSheets`), also when the next item starts. Real server, headless JIT, a 149-minute film (9 sheets of 3,200×1,440, 17.6 MB each), 2 runs each: after a sweep 29 → 22 entries, sheets 158.2 → 35.2 MB, private 206–208 → 85–90 MB; after leaving (3 s + GC) sheets 158.2 → 0 MB, private 202–204 → 48–49 MB; a sweep back downloads 0 → 7–9 sheets, 34 ms median a sheet. Fake library: held 219.7 → 43.9 MiB, private after leaving 255.9 → 36.6 MiB. step-ab (JIT, 2 pairs): no row slower in both pairs, no allocKB moved, A/A 0 slower; the suite does not reach Aperture. Two Aperture.Tests cases (Suite scenario (h)) fail with either half reversed. Real-window GPU textures not measured. Two, not three: the fewest that never drops a sheet on screen. docs/MEDIA.md says to keep the last two sheets. |
 | 21 | cb759457, 812d4308, 08ef9e2f | reactivity-junction-selection-view-only (a) + reactivity-junction-list-down-builds (b) (6) | (a) History's row clicks and Ctrl+Space, Branches' row click, Right/Left, folder toggles and a11y activate, and Tags' steps and folder clicks call `RerenderView()`: chrome part builds 10 → 0 a key, frames equal to a full build. Headless JIT (jrepo, 1,000 commits) KB a key: History click 165.4 → 54.8 (made 105 → 6), Ctrl/Shift+click 351.9 → 242.5 / 351.8 → 240.3, Ctrl+Space 296.6 → 185.6, Branches click 251.3 → 140.7, Right/Left 149.4 → 38.5, folder click 397.9 → 248.7 (builds 2 → 1), a11y activate 392.2 → 170.0, Tags Right/Left 144.7 → 33.9; real window (AOT, 4K, 4 alternated launches) Ctrl+Space 337.3 → 208.5, Branches Right/Left 168.4 → 39.7, folder 402.4 → 234.0, Tags Right/Left 163.8 → 35.1. (b) A plain step sets the live list's `SelectedIndex` and scroll, as Files does, when the list is on screen and something holds the focus: History Down 13.9 → 0.5 (real 14.8 → 2.2), Tags Down 34.0 → 0.2 (real 35.3 → 0.2), Branches Down 45.9 → 36.3 (3 of 4 Downs cross a folder and still build); reader events, focus, scroll, selection and frames identical over 22 keys (builds 22 → 4). step-ab (JIT, 2 pairs): no allocKB moved, the same 2 RowHeights rows slower in the A/A pair; the suite does not reach Junction. Tests in ChromePartTests (each fails with its change reversed); Junction.Tests 1,265/1,265 on Windows and Fedora. Still on `MarkDirty()` (rare, out of scope): search Escape, ClearBranchCompare, SetRefTreeView, ToggleInclude. docs/REACTIVITY.md: prefer `RerenderView()` from a handler. |
 | 21 | c45c7e95, 44dbbebb, 55e8029e, 0400a60c | reactivity-tab-actions-build-the-pane (6; three commits) | (a) Vesper's `SwitchTab`, `InsertTab`, `CloseTab`, `CloseOtherTabs` and `ToggleTabLock` call `PaneDirty(side)` (parts 12 → 5); (b) Meridian's `OpenRequest` new-tab path and `CloseActiveTab` call `TabDirty()` (parts 4 → 2); (c) Vesper's `UpdateFindResize` calls `MarkViewDirty()` (parts 11 → 0). The rail and title bars read no tab state (checked). KB a key or move, headless JIT / real window AOT 4K (one 119 s hold, idle gate passed, base-after-after-base, sides within 0.1 KB): Vesper Ctrl+T 246.7 → 131.8 / 240.2 → 124.4 (−48 %), Ctrl+Tab 414.5 → 299.6 / 419.7 → 303.7 (−28 %), Ctrl+W 234.0 → 119.1 / 412.9 → 296.9 (−28…−49 %), right pane −50…−52 %; Meridian new tab 178.0 → 143.1 / 173.5 → 139.0 (−20 %), close 158.0 → 123.1 / 150.8 → 116.2 (−23 %), first open −13…−14 %; Vesper Find grip 275.3 → 83.7 a move (−70 %, headless). Frames equal a forced full build at every check. step-ab (JIT, 2 pairs): 0 slower, 0 faster; the suite reaches neither app. One PartTests case each (fail with the changes reversed); Windows Vesper 972 / Meridian 681 pass, Fedora 954 / 681. Left alone: Vesper `OpenPathAsTab` (rare), `SwapPanes` (both panes change). Test notes: Vesper's footer shows free disk space, so compare frames within one run only; `ListingsReady` is set on the first load only (wait on the side's loader `IsLoading`). |
+| 21 | 2fb3d10d, 4ec1d25b | reactivity-aperture-pressable-passive (6, from 8) | Cause (not quite the survey's): the arrow keys' cards are not `Pressable`; the passive root `OnRootKeyDown` marked paint for every non-modifier key. Now a cursor key that leaves the cursor where it was (a row's end, the top or bottom shelf, the last card, D-pad Right at a shelf's end) calls `StayedPut()` and the root asks for no frame; `PressOnKey` (Ui.cs) is passive and marks its box when it presses; the rail's `OnRailKey` (D-pad, moves focus only) is passive. Headless JIT 1440×900: a 19-film grid, 50 Downs at the last card 50 → 0 frames, 20 Rights 20 → 0; the Films door 20 Downs 20 → 0; Home bottom shelf 50 Downs 50 → 0, last card 20 Rights 20 → 0, top shelf 20 Ups 20 → 0; moving keys 1 frame a key on both sides, each equal to a full build; menu key, Enter, Space, Tab and Shift+F10 draw and open as before. Bytes equal (9.4 KB); the bar is idle/wake (a frame and a 4K present a no-op key). Real window not measured (survey: 51 frames for 50 Downs). step-ab (JIT, 2 pairs): no row slower, no allocKB moved; the suite references no app. Suite scenario (g) built: `CardKeyFrameTests` (fails with the change or the passive registrations reversed); Aperture.Tests 544 pass on Windows and Fedora. docs/ELEMENTS.md, "A root key handler": leave out the frame for keys the root takes and does nothing with. |
 
 ## Examined, not worth it
 
@@ -1500,3 +1508,6 @@ From 2026-12-05 (round 20's survey merge); earlier entries are in the archive ([
 - 2026-12-06: round 21's step 3 landed (c45c7e95, 44dbbebb, 55e8029e, captures 0400a60c): Vesper's tab actions build
   that pane (−28…−52 % a key), Meridian's tab open and close build the tab (−13…−23 %), Vesper's Find grip builds
   the view (−70 % a move). Phase → step 4.
+- 2026-12-06: round 21's step 4 landed (2fb3d10d, captures 4ec1d25b): no-op cursor keys on Aperture's cards, shelves
+  and rail draw no frame (50 → 0 in every walk); the cause was the passive root's paint mark, not `Pressable` alone.
+  New Waiting aperture-root-marks-unhandled-keys. Phase → step 5.
