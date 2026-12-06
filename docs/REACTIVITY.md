@@ -563,7 +563,10 @@ Three things decide whether it stays right and stays cheap:
   call `PartGroup.Invalidate()`, so every rebuild builds the parts too, and only the paths that
   change nothing the parts show — selection moves, cursors, typing in a field of the view, search
   boxes — call `MarkViewDirty()` or `RerenderView()`, which do not. Forgetting to opt out costs a
-  build; forgetting to opt in shows a stale toolbar, so make the safe one the default. Better
+  build; forgetting to opt in shows a stale toolbar, so make the safe one the default. From a
+  click or key handler prefer `RerenderView()`: it goes through a tracked signal, so several asks
+  in one event build once, where a direct `MarkDirty()` in a handler that also asks elsewhere can
+  build twice (Junction's Branches folder click built 2 → 1 with it, plan 17 round 21). Better
   still, when what the part shows fits in a small value, compare that value on every build and
   place the part stale when it moved (`Place(stale:)`, Aperture's title bar and rail below): then
   no path has to say anything, and nothing is built for a change the part does not show.
