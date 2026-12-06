@@ -5645,3 +5645,63 @@ round 20's steps 1 and 2 (c89f81c5, 680542a1) and moved here at round 21's surve
   real-window saves, base and change, 1440×900 and filling the 4K, before / after / differing pixels marked, and a 12×
   zoom) and found them the same. The saved patch outlives the scratchpad as branch `claude/q82-hero-band` (ad75ec20,
   local, unverified). 83 → (a). Both head round 20's build order as decided steps 1 and 2.
+
+## Needs the user, rounds 18–21
+
+Answered 2026-12-06 (moved from the ledger the same day). Answers: 78 → (a), 84 → (a) plus a CHANGELOG.md note for
+the user's own sideways-scrolling table app, 85 → (a), 86 → (a), 87 → (c), 89 → (b) (done by the orchestrator),
+90 → (a) (the sidebar first) and 91 → (a); round 21's steps 8–12. Question 88 stays open in the ledger.
+
+78. **Junction: where a wrapped diff row's line numbers sit** (step 14, r18b14; not perf): today a wrapped row's line
+    numbers are left-aligned and sit on the row's last visual line (step 14 kept that and its tests pin it). Most diff
+    viewers put them on the first line, right-aligned. (a) Move them to the first visual line, right-aligned (pixels
+    change in wrapped rows only). (b) Leave them. [(a) reads like other diff viewers; a small app change, its own commit
+    before the release.]
+84. **HorizontalPan moves its cells in place** (step 5; r20-1): today each sideways pan step calls the pan's
+    `onChanged`, the app builds again and every visible row is remade (Junction's commit diff 252 KB a step, Vesper's
+    compare 487 KB; a trackpad swipe 15–58 MB/s). Moving the live cells by their left margin instead costs 5–9 KB a step
+    with identical pixels. HorizontalPan is public (HultUI.Core.Builders). (a) Change its behaviour: a pan step moves
+    the cells and no longer calls `onChanged`; the apps drop the offset from their row shapes. (b) Keep today's
+    behaviour by default and add a public opt-in (for example a constructor flag): new public API. (c) Leave it. [(a):
+    every user of HorizontalPan is in this repo and the step changes them all; no new API. (b) if outside users should
+    keep the old contract.]
+    Round 21 (r21-1): the numbers hold; (a) needs the pan's width setters to re-apply a clamped offset and round
+    21's step 7 (Vesper's pan follows a resize). A paint-time shift would be a later, separate question.
+85. **Aperture keeps two pages for Back** (step 7 (b); r20-8): step 7 (a) lets Home ↔ a library by Back, Forward or the
+    rail reuse the one kept page (about 220 → 30–50 KB). Keeping Home beside the last grid would also make Home cheap
+    after film → grid → Back → Back, holding about +0.27 MB more and widening question 79's one-page answer. (a) One
+    page (step 7 (a) only). (b) Two pages. [(a) for now: (b) adds one navigation a visit; the team asks again with step
+    7's numbers if it shows.]
+    Round 21 (r21-6): film → grid → Back → Back still pays 184–185 KB; two pages would make it 17–40 KB.
+86. **Caret geometry for single-line fields** (step 10 (b); r20-7): since ac61ace7 a TextInput tells readers its text
+    and caret, but not where the caret is, so a magnifier or caret tracker following the caret gets nothing in
+    single-line fields (a TextArea gives it). (a) Add it: a small x array a caret key, only while a client listens; no
+    API. (b) Leave it. [(a): a magnifier loses the caret in every URL and search field today, and the cost runs only
+    with a client.]
+    Round 21 (r21-7): unchanged; about 0.3 KB a text version, only while a client reads.
+87. **Reel's installer size** (r20-4, r20-3): Reel's NativeAOT exe grew 34 % (7.39 → 9.92 MiB) because d17e5dc9 and
+    06f45a54 bring in `HttpClient` (`MpvHttpStream`, `MpvLoopbackProxy`), an https fallback for a libmpv without TLS.
+    The project's own Windows libmpv has TLS, so on Windows the path runs only with a self-supplied libmpv. Run time is
+    unchanged (working set +0.4–0.6 MB, start equal). (a) Skip it on Windows (`!OperatingSystem.IsWindows() &&` at the
+    three call sites, MpvBackend.cs:162 and 258–260): Reel 10,399,744 → 7,960,064 B (−2.33 MiB), Aperture −79 KiB; a
+    self-supplied Windows libmpv without TLS loses the fallback. (b) A trim feature switch the Windows apps set: no
+    public type, but the switch name becomes a contract. (c) Leave it: disk only. [(c), unless installer size matters to
+    you; then (a).]
+    Round 21 (r21-3, r21-4): the numbers hold (10,400,768 → 7,961,088 B).
+89. **The .NET 11 SDK in WSL Fedora** (Waiting fedora-local-dotnet; r20-8; a request): Fedora's `updates` now ship
+    dotnet-sdk-11.0 (11.0.100-1.fc44); WSL still runs the hand-installed SDK through `/usr/local/sbin/dotnet` and
+    `/usr/local/bin/dotnet`. It needs sudo: install dotnet-sdk-11.0 with dnf, then remove `/usr/local/share/dotnet` and
+    the two links. (a) You run it. (b) The team runs it with sudo in WSL. (c) Leave it. [(a) or (b):
+    `scripts/wsl-test.sh` then uses the distribution's SDK.]
+90. **Junction's other row menus from the keyboard** (step 2, r20b2; not perf): step 2 gave Files, Commit, Changes,
+    Branches and Tags a focused list, so Shift+F10 and the Menu key reach their row menus. The sidebar, the Remotes,
+    Reflog, Submodules, Worktrees and merge-request panels and the blame lines also have row menus, but they are plain
+    scroll views or a list with no cursor, so the keys have no row to open. (a) Give them a keyboard model (a focusable
+    list with a cursor, as the five views now have), one panel at a time, each its own commit with tests. (b) Leave them
+    mouse-only. [(a), the sidebar first: it is always on screen; the panels when they are next touched.]
+91. **Readers follow the cursor in Junction's Files, Commit and Changes lists** (a11y-composite-row-cursor; r20b2,
+    r21-7; reader behaviour, not perf): these lists build their rows from parts (`RowsAreComposite`), so a reader is
+    given only the list: a Down raises IsSelected but no focus event, and a screen reader cannot follow the cursor as
+    it can in History, Branches and Tags. (a) Expose the cursor's row as an item a reader follows (about 5 raises and
+    0.4 KB a key, only while a client listens). (b) Leave it. [(a): keyboard browsing of those views becomes audible,
+    and the cost runs only with a reader.]
