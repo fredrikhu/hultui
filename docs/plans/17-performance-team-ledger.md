@@ -5,10 +5,10 @@ file after every step and commits it with the step's work. Full survey reports a
 [`17-reports/`](17-reports/).
 
 - **Round:** 21
-- **Phase:** build — step 11 next (question 92 open). Round 21's survey merged 2026-12-06 (session 176d5129): brief
+- **Phase:** build — step 12 next (questions 92 and 93 open). Round 21's survey merged 2026-12-06 (session 176d5129): brief
   `brief-r21-survey.md`, agent ids `r21-agents.txt`, probes `r21-<area>\`, build briefs `brief-r21b<N>.md`,
   `merge_r21.py` and `land_r21.py` in scratchpad `C:\Users\fredr\AppData\Local\Temp\claude\s\321629501168\scratchpad\`;
-  desktop lock `Global\HultUI-r21-desktop`. Landed: steps 1 (b1ee48fa), 2 (cb759457, 08ef9e2f), 3 (c45c7e95, 44dbbebb, 55e8029e), 4 (2fb3d10d), 5 (b130ca9a, 6fb489a0), 6 (643f20dd), 7 (8931be28), 8 (82899736, with CHANGELOG.md), 9 (a74f4408), 10 (7fd2735f, af44f027). The user answered 78 and 84–91 on 2026-12-06 (steps 8–12).
+  desktop lock `Global\HultUI-r21-desktop`. Landed: steps 1 (b1ee48fa), 2 (cb759457, 08ef9e2f), 3 (c45c7e95, 44dbbebb, 55e8029e), 4 (2fb3d10d), 5 (b130ca9a, 6fb489a0), 6 (643f20dd), 7 (8931be28), 8 (82899736, with CHANGELOG.md), 9 (a74f4408), 10 (7fd2735f, af44f027), 11 (69d4606e). The user answered 78 and 84–91 on 2026-12-06 (steps 8–12).
   Round 20 RELEASED 2026-12-05: main 965a2240
   (the merge of origin/main bdc17f67 and the branch 26eb7741), CI run 47517904543 and CodeQL 47517901735 green on the
   first attempt; the whole suite passed on the merge a6989d10, which differs from 965a2240 only in this ledger. Steps
@@ -245,6 +245,8 @@ case in a guarded real window (the lock `Global\HultUI-r21-desktop`, the harness
     wrapped diff row's line numbers are left-aligned on the row's last visual line (round 18's step 14, r18b14, kept
     that and its tests pin it); move them to the first visual line, right-aligned, as most diff viewers do. Pixels
     change in wrapped rows only: save before/after frames (`CapturePixels`) for the user. Small; app.
+   **Landed** 69d4606e (captures 94d660b8): wrapped, a diff row's numbers are right-aligned on its first line and
+   the unified sign sits there too; wrap off unchanged (question 93) (row in Landed).
 12. **junction-sidebar-row-menu-keyboard** (7, with 8; question 90: (a), user 2026-12-06; not perf) — give Junction's
     sidebar a keyboard model (a focusable list with a cursor, as round 20's step 2 (680542a1) gave Files, Commit,
     Changes, Branches and Tags), so Shift+F10 and the Menu key open its row menu; the other panels wait in Waiting
@@ -632,6 +634,7 @@ Round 20 (the round round 21's survey reviews; it moves to the archive at round 
 | 21 | 82899736, 6c0c9ac8 | layout-pan-moves-live-cells (1; question 84: (a)) | HorizontalPan's contract: whatever moves `Offset` (keys, wheel, scrollbar drag, autoscroll, `PanBy`/`PanTo`, `Reset`, a width that clamps or gives back the offset) sets the left margin of every `Cell` content still in a tree and marks it for layout, with no build; `onChanged` runs only when no cell is in a tree; row shapes drop the offset (Junction `DiffRowShape`, Vesper's reader tuple and compare). Public surface unchanged; internal `Element.IsMounted`. Headless per step, KB / made: Junction keys unified 248.6/240 → 5.0/0, split 343.9/334 → 13.9/0; Vesper reader 314.6/317 → 6.0/0, compare 537.5/558 → 9.5/0 (layouts up: the cells are laid out again); far-right 4 px resize Junction 251.5 KB, 1 build, 2 frames → 2.7 KB, 0, 1 (split widening 384 → 35.6), Vesper reader 344 → 2.4, compare 559 → 3.4, builds 1 → 0. Real window (NativeAOT 150 %, ABBA, 2 holds, identical): Junction commit diff wheel 251.9 KB/240 → 8.0/0; Vesper reader wheel 296–311/293 → 8.4, keys 290–312 → 5.8; frames a step equal. Frames equal a full rebuild at 10 checkpoints in each of 4 scenes. Found and fixed a step 7 bug on the way: Vesper's `FollowPan` read `ScrollbarElement.IsHosted`, which a keyless reconcile keeps hosted (a narrowed view lost its scrollbar); it now records what the build chose (`_viewerBarBuilt`/`_diffBarBuilt`), as Junction did. step-ab (JIT, 2 pairs): noise (the RowHeights rows, as A/A). Tests added in HorizontalPanTests (4), HorizontalPanStepTests (2), DiffFrameCountTests, PanStepTests (2), PanResizeTests; PointerFollowTests, DiffRowKeepTests and PanResizeTests' counts updated to the new contract. Windows Core 5,376, Headless 2,270, Vesper 979, Junction 1,266; Fedora CrossPlatform (23 projects) and Junction pass. Docs: `CHANGELOG.md` (new, for apps outside this repo that pan: the user asked), LAYOUT.md, REACTIVITY.md, ELEMENTS.md, HorizontalPan's XML docs. |
 | 21 | a74f4408, 3273cff5 | a11y-textinput-caret-geometry (7; question 86: (a)) | A TextInput's text now has geometry: ranges return rectangles on UIA (`GetBoundingRectangles`, TextPattern2 `GetCaretRange`) and AT-SPI (`GetCharacterExtents`, `GetRangeExtents`), and `OffsetAt` works. One x array a value from one `TextCaretXs` call on the shown text, placed at the line's window position minus the field's scroll (predicted with `ScrollToShow`, now shared with Render, since the a11y pass runs first); built on the UI thread only after a reader asks for geometry (the first ask returns no boxes and posts the build). A caret is a zero-width box. Masked fields offer their bullets as text, never the value (question 92). Headless, 68-character URL, bytes a caret key / typed character / Home: no client 192 / 1,952 / 192 unchanged; focus only +8 B; a client reading geometry 852 / 3,032 / 760 (one 4(n+1) B array a typed character, none for caret moves); box = drawn caret at 100 % and 150 %. Real window, Meridian AOT URL field (230 characters, scrolled), FlaUI client: 15 reads over typing, Home, Right, End and Shift+Left, each within 1 px of the drawn caret (100 % only; one monitor attached). step-ab (JIT, 2 pairs): 0 slower, 0 faster, A/A 0. `TextInputCaretGeometryTests` (five reverse-edit checks fail); three masked-field tests updated for bullets as text. Windows Core 5,376, Headless 2,283, Android a11y 94, Linux a11y 105, Meridian 681, Aperture 544, Vesper 979, Junction 1,266; Fedora 23 assemblies 12,631 pass. Docs: ACCESSIBILITY-PLAN.md, design/TALKBACK.md §10, ELEMENTS.md (Masked). |
 | 21 | 7fd2735f, af44f027, 4928524a | a11y-composite-row-cursor (7; question 91: (a)) | When a `RowsAreComposite` list holds keyboard focus (or its pane with `TakesAncestorFocus`), the reader's focus is the realized row at `CurrentIndex` (else `SelectedIndex`), kept as the list node's internal `CurrentRow`; a key move patches it in place at the end of the a11y phase (`Window.PatchA11yCurrentRows`), no tree; a row scrolled in gets the event after the layout refresh adds it; a row with no node of its own (Aperture's and Vesper's tile rows) leaves focus on the list; a row with no name is read by its texts in order. Junction's Commit and Changes folder rows are named "src/a, 2 files" (cached per node). Headless, 23 working-tree changes: focus events 0 → 1 a moving key in Files, Commit and Changes; raises Files Down 2 → 4, Changes Down 4.3 → 7.3; trees 0; KB with no client equal on 17 of 18 rows (Changes PageDown +0.05: folder names made once); with UIA Files Down 10.88 → 11.20, Changes Down 119.1 → 120.1. Real window (AOT, guarded): one focus event a key, 1–8 ms after it, the row's name heard (file rows, folder rows with counts). step-ab: no allocKB moved, A/A 0; reruns clean except paint/400 faded icons slower in 2 of 5 pairs (Skia render time, untouched code: watch). `A11yCompositeRowCursorTests` (8, UIA and AT-SPI), `ReaderCursorRowTests`; ViewListFocusTests, RowMenuKeyTests, TreeCursorLiveTests now expect focus on the row; revert and fault checks fail as expected. Windows Core 5,376, Headless 2,291, Android a11y 94, Linux a11y 105, Junction 1,269, Vesper 979, Meridian 681, Aperture 544 (grids unchanged); Fedora cross-platform and Junction pass. Docs: ELEMENTS.md, ACCESSIBILITY-PLAN.md. |
+| 21 | 69d4606e, 94d660b8 | junction-wrapped-line-numbers-first-line (8 with 1; question 78: (a)) | Wrapped, a diff row's numbers are right-aligned in their column (`TextAlign.Right`; 38 px unified, 36 px split, less 8 px padding) with their baseline on the code's first line (`WrappedNumberTop`, measured once per code face and size: 13.04 px from the row's top, was 19.24); the unified sign sits on the first line (2 px top margin, was centred). Still labels of the row, no boxes. A one-line wrapped row moves too (right within its column and 6.2 px up), else it would be ragged against taller rows. Wrap off untouched (question 93). Headless, Commit view 1,400x700, generated 112-line file, wrapped: unified build 223.7 → 223.7 KB, 70 → 70 elements, 66 px scroll step 8.5 → 8.5 KB, 76 → 76; split 234.5 → 234.5 KB, 82 → 82, step 14.5 → 14.5 KB, 96 → 96; frame after a scroll equals a fresh build. Unwrapped frames (unified and split, 1.0 and 1.5, dark and light) byte-identical to the base; wrapped, only the number and sign columns change. Readers unchanged (`DiffRowLabel`). step-ab: noise, A/A 0; paint/400 faded icons flat this time. `DiffRowCellTests`: `TheNumbersAndSign_SitWhereTheirColumnsAre` updated, `AWrappedRowsNumbers_AreRightAlignedOnItsFirstLine` new (ink within 2.5 px of the column's right edge, across 9/10 and 99/100, on the first line); revert checks fail as expected. Junction 1,273 on Windows and Fedora. No goldens, no docs. Frames for the user in scratchpad `r21b11\frames\`. |
 
 ## Examined, not worth it
 
@@ -1332,7 +1335,7 @@ From the round 1 surveys (details in `17-reports/`):
 
 ## Needs the user
 
-Questions 88 (the user does it after round 21) and 92 (asked after step 9) are open (below). No other question is open.
+Questions 88 (the user does it after round 21), 92 (asked after step 9) and 93 (asked after step 11) are open (below). No other question is open.
 The answered questions are in the archive
 ([round 19's 79–83](17-performance-team-ledger-archive.md#needs-the-user-round-19),
 [round 18's 73–77](17-performance-team-ledger-archive.md#needs-the-user-round-18),
@@ -1363,7 +1366,7 @@ Round 20's open question (asked at the survey merge, 2026-12-05). Recommendation
     menus). [When convenient; tell the team what a reader said or skipped.]
     User, 2026-12-06: after round 21; ask again after its release.
 
-Round 21's open question (asked after step 9, 2026-12-07). Recommendation in brackets.
+Round 21's open questions (92 asked after step 9, 93 after step 11, 2026-12-07). Recommendations in brackets.
 
 92. **Masked fields offer their bullets as text to readers** (step 9, a74f4408, r21b9): to let a magnifier or caret
     tracker find the caret in a password field, step 9 made a masked TextInput offer its bullets as its text, with
@@ -1374,6 +1377,14 @@ Round 21's open question (asked after step 9, 2026-12-07). Recommendation in bra
     2026-10-05). (a) Keep it. (b) Take the masked part back out: masked fields offer no text and no geometry, as
     before; other fields keep step 9. [(a): no real text is reachable (tested from a reader's thread), it matches
     the bullets the Value already reads, and a magnifier can follow the caret while a password is typed.]
+
+93. **Wrap off: should the line numbers move too?** (step 11, 69d4606e, r21b11): with wrapping on, a row's numbers
+    are now right-aligned on its first line (question 78 (a)). With wrapping off they stay as before: at their
+    column's left edge and the row's foot. So toggling wrap moves the numbers sideways (and, in a one-line row,
+    6.2 px up or down). (a) Right-align them and put them on the code's baseline with wrap off too, so toggling
+    wrap moves nothing; a small follow-up in round 22, frames before and after. (b) Leave wrap off as it is.
+    [(a): one place for the numbers in both modes, as most diff viewers draw them, and no jump on a toggle. Also
+    noted: Changes' staging checkbox stays centred in a tall wrapped row; (a) would move it to the first line too.]
 
 Reminder (expert 8): Aperture signed in to jellyfin.home as device "aperture-survey" in earlier rounds, as "aperture-r13" in round 13 (and twice in round 15), and once in
 round 12 as "aperture-r12" (again in round 15); the user should remove those devices and revoke the API key when the work is done.
@@ -1564,3 +1575,6 @@ From 2026-12-05 (round 20's survey merge); earlier entries are in the archive ([
 - 2026-12-07: round 21's step 10 landed (7fd2735f, af44f027, captures 4928524a): readers follow the cursor in
   Junction's Files, Commit and Changes lists (one focus event a key, no tree, +0.3–1 KB a key with a client). New
   Waiting a11y-composite-row-posinset; paint/400 faded icons to watch in the next step-ab. Phase → step 11.
+- 2026-12-07: round 21's step 11 landed (69d4606e, captures 94d660b8): wrapped diff rows' numbers right-aligned on
+  their first line (no bytes, no elements, unwrapped frames byte-identical). Frames sent to the user; question 93
+  asked (wrap off). Phase → step 12.
