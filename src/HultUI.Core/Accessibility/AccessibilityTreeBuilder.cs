@@ -85,6 +85,7 @@ public static partial class AccessibilityTreeBuilder
                 // Something is left only when the walk threw: drop it rather than hold its nodes.
                 if (pending.Count > start) pending.RemoveRange(start, pending.Count - start);
             }
+            if (root is IAccessibleItemSource { PublishesItemNodes: false } rows) MarkRowSource(node, root, rows);
         }
         return node;
     }
@@ -328,7 +329,10 @@ public static partial class AccessibilityTreeBuilder
             // double-announce), walk the real children.
             if (!TryBuildContent(child, childNode, childPlace, childClip)
                 && !TryBuildVirtualItems(child, childNode, focusManager, childPlace, childClip, maxEager) && !ConsumesTextContent(child))
+            {
                 BuildElementChildren(child, childNode, pending, focusManager, childPlace, childClip, maxEager);
+                if (child is IAccessibleItemSource { PublishesItemNodes: false } rows) MarkRowSource(childNode, child, rows);
+            }
         }
         else
         {
@@ -443,6 +447,35 @@ public static partial class AccessibilityTreeBuilder
         node.ItemSource = source;
         node.SetCurrentItem(CurrentOf(source, count));
         if (source.TakesAncestorFocus && FocusHolderOf(list) is { } holder) node.SetFocusHolder(holder.Id);
+    }
+
+    /// <summary>
+    /// What the node of a list whose rows are read as they are (composite rows) carries of the list, once
+    /// its children are made: the row the keyboard is on among them (<see cref="AccessibilityNode.CurrentRow"/>),
+    /// and, for a list whose cursor stands for the focus of the element above it, that element.
+    /// </summary>
+    private static void MarkRowSource(AccessibilityNode node, Element list, IAccessibleItemSource source)
+    {
+        node.SetCurrentRow(CurrentRowOf(source, node.Children));
+        if (source.TakesAncestorFocus && FocusHolderOf(list) is { } holder) node.SetFocusHolder(holder.Id);
+    }
+
+    /// <summary>
+    /// Where, among <paramref name="rows"/> (the children of the node of a list whose rows are read as
+    /// they are), the node of the realized row of the item the keyboard is on is
+    /// (<see cref="IAccessibleItemSource.CurrentIndex"/>); -1 for no current item, one with no realized
+    /// row, or a row with no node of its own (a box with no role, whose children stand in its place). A
+    /// lookup and a scan of the rows on screen.
+    /// </summary>
+    internal static int CurrentRowOf(IAccessibleItemSource source, IReadOnlyList<AccessibilityNode> rows)
+    {
+        if (rows.Count == 0) return -1;
+        int current = source.CurrentIndex;
+        if ((uint)current >= (uint)source.ItemCount || source.RowOfItem(current) is not { } row) return -1;
+        var id = row.Id;
+        for (int i = 0; i < rows.Count; i++)
+            if (rows[i].ElementId == id) return i;
+        return -1;
     }
 
     /// <summary>The item the keyboard is on (<see cref="IAccessibleItemSource.CurrentIndex"/>), or -1
@@ -875,11 +908,13 @@ public static partial class AccessibilityTreeBuilder
     }
 
     /// <summary>Whether an ancestor of <paramref name="element"/> takes its name from the text inside it
-    /// (<see cref="GetContentText"/>): a button or a tab with no name of its own.</summary>
+    /// (<see cref="GetContentText"/>): a button or a tab with no name of its own, or a row of a list
+    /// whose rows are read as they are with none, which has a node.</summary>
     private static bool NamedFromContentAbove(Element element)
     {
         for (var ancestor = element.Parent; ancestor is not null; ancestor = ancestor.Parent)
-            if (ancestor.AccessibleName is null && IsNameFromContentRole(ResolveRole(ancestor)))
+            if (ancestor.AccessibleName is null && (IsNameFromContentRole(ResolveRole(ancestor))
+                    || IsCompositeRow(ancestor) && IsSemantic(ancestor)))
                 return true;
         return false;
     }
@@ -994,13 +1029,30 @@ public static partial class AccessibilityTreeBuilder
             return toggle.Label;
 
         // Name from content: a button with no explicit name takes the
-        // concatenated text of its descendants (e.g. a Box wrapping Text "Save").
-        if (IsNameFromContentRole(ResolveRole(element)) && GetContentText(element) is { } content)
+        // concatenated text of its descendants (e.g. a Box wrapping Text "Save"). So does a row of a
+        // list whose rows are read as they are (NamedByContent).
+        if (NamedByContent(element) && GetContentText(element) is { } content)
             return content;
 
         if (!string.IsNullOrEmpty(element.Name)) return element.Name;
         return PlaceholderName(element) ?? element.Name;
     }
+
+    /// <summary>
+    /// Whether <paramref name="element"/>, with no name of its own, is named by the texts inside it: a
+    /// button or a tab (<see cref="IsNameFromContentRole"/>), or a row of a list whose rows a reader reads
+    /// as they are (<see cref="IsCompositeRow"/>). Such a row is where a reader's focus goes as the list's
+    /// cursor moves (<see cref="AccessibilityNode.CurrentRow"/>), and a tree item that holds a file's name
+    /// had none to say. Its texts stay its children, as a tree item's do on the web.
+    /// </summary>
+    private static bool NamedByContent(Element element) =>
+        IsNameFromContentRole(ResolveRole(element)) || IsCompositeRow(element);
+
+    /// <summary>Whether <paramref name="element"/> is a row of a list whose rows a reader reads as they are
+    /// (<see cref="IAccessibleItemSource.PublishesItemNodes"/> false: <c>RowsAreComposite</c>): a child of
+    /// the list, not its header.</summary>
+    internal static bool IsCompositeRow(Element element) =>
+        element.Parent is IAccessibleItemSource { PublishesItemNodes: false } && element is not ListHeaderHost;
 
     /// <summary>
     /// A text field's placeholder ("Search", "A number"), which names it when nothing else does, as a
@@ -1046,7 +1098,7 @@ public static partial class AccessibilityTreeBuilder
         if (element is CheckboxElement checkbox && !string.IsNullOrEmpty(checkbox.DisplayLabel)) return checkbox.DisplayLabel == name;
         if (element is RadioButtonElement radio && !string.IsNullOrEmpty(radio.Label)) return radio.Label == name;
         if (element is ToggleSwitchElement toggle && !string.IsNullOrEmpty(toggle.Label)) return toggle.Label == name;
-        if (IsNameFromContentRole(ResolveRole(element)))
+        if (NamedByContent(element))
         {
             int at = 0;
             bool any = false;

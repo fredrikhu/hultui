@@ -195,6 +195,36 @@ public sealed class AccessibilityNode
     }
 
     /// <summary>
+    /// For a list whose rows a reader reads as they are (<see cref="IAccessibleItemSource.PublishesItemNodes"/>
+    /// false: <c>RowsAreComposite</c>), which has no item nodes: the realized row the keyboard is on
+    /// (<see cref="IAccessibleItemSource.CurrentIndex"/>), as its index among this node's children, -1 for
+    /// none (no cursor, a row not realized, or one with no node of its own). While the list holds the
+    /// keyboard focus, or the element whose focus it takes does (<see cref="FocusHolder"/>), a reader is told
+    /// this row has it (<see cref="AccessibilityFocus"/>), as it is told a plain list's current item has. A
+    /// build or a layout refresh finds it among the children it makes; a move of the cursor among the rows
+    /// the tree has is written in place (<see cref="ReplaceCurrentRow"/>), and no diff reports it.
+    /// </summary>
+    internal int CurrentRow => _extras?.Scroll?.CurrentRow ?? -1;
+
+    /// <summary>Whether the node is a list of composite rows that has a <see cref="CurrentRow"/>, -1 or not.</summary>
+    internal bool TracksCurrentRow => (_flags & CurrentRowsBit) != 0;
+
+    /// <summary>Gives a list of composite rows its current row (-1 for none), while the tree is built.</summary>
+    internal void SetCurrentRow(int index)
+    {
+        SetFlag(CurrentRowsBit, true);
+        Scroll.CurrentRow = index;
+    }
+
+    /// <summary>Gives a list of composite rows in a tree that is out its current row now (UI thread), as
+    /// <see cref="ReplaceCurrentItem"/> gives a list its current item.</summary>
+    internal void ReplaceCurrentRow(int index)
+    {
+        if (_extras?.Scroll is not { } scroll) return;
+        Volatile.Write(ref scroll.CurrentRow, index);
+    }
+
+    /// <summary>
     /// For a list whose items are served on demand (<see cref="IsVirtualItemContainer"/>): how many
     /// items it has and which of them are selected, as this tree was built or as last told, read
     /// whole on any thread. Its items have no nodes, so what a reader is told of them (how many
@@ -563,6 +593,8 @@ public sealed class AccessibilityNode
         // of the element above it, that element (FocusHolder).
         public int CurrentItem = -1;
         public ElementId FocusHolder;
+        // A list of composite rows: its current row among the node's children (CurrentRow), -1 for none.
+        public int CurrentRow = -1;
 
         public ScrollFields Copy() => (ScrollFields)MemberwiseClone();
     }
@@ -591,6 +623,8 @@ public sealed class AccessibilityNode
     private const int CurrentItemsBit = 1 << 12, TakesFocusBit = 1 << 13;
     // Set as the tree is built, only while a bridge asks for it: a long press means something here.
     private const int LongPressBit = 1 << 14;
+    // Set as the tree is built, never after: a list of composite rows, which has a current row.
+    private const int CurrentRowsBit = 1 << 15;
 
     /// <summary>
     /// Whether a long press means something on the node: its element or one above it handles one, or

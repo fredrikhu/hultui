@@ -144,6 +144,11 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
     /// <para>Off, a row with a control in it needs nothing from the app: the row that holds the
     /// keyboard focus is read through its elements, under its item's node, for as long as it
     /// holds it.</para>
+    /// <para>On, the cursor's row (<see cref="CurrentIndex"/>, else <see cref="SelectedIndex"/>) is
+    /// what a reader's focus is on while the list holds the keyboard focus (or its focusable
+    /// ancestor does, with <see cref="TakesAncestorFocus"/>): the row's node, once the row is realized
+    /// and in the tree, read by its own name or, when it has none, by the texts in it. A row with no
+    /// node of its own (a box with no role) leaves the focus on the list.</para>
     /// </summary>
     public bool RowsAreComposite { get; set; }
 
@@ -153,8 +158,8 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
     /// list's cursor without the list holding the focus (Vesper Commander's pane). A reader speaks focus
     /// moves, not selection moves, so without it a walk of the cursor is heard from no reader. Off (the
     /// default), only a focus on the list itself is read as on its item. Set it when the list is built;
-    /// the accessibility tree takes it with its next build or refresh. Rows that are composite
-    /// (<see cref="RowsAreComposite"/>) have no items to read.
+    /// the accessibility tree takes it with its next build or refresh. On composite rows
+    /// (<see cref="RowsAreComposite"/>) the item is the current item's row, as it is realized.
     /// </summary>
     public bool TakesAncestorFocus { get; set; }
 
@@ -211,8 +216,9 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
     /// of range means none. Setting it does not scroll: call <see cref="ScrollIndexIntoView"/>.
     /// Rows show it only with <see cref="ItemStateTemplate"/>, where a move makes the two rows
     /// again and keeps the rest; rows from the other templates show it when the owner rebuilds
-    /// them. Composite rows (<see cref="RowsAreComposite"/>) have no item nodes, so a reader is
-    /// told nothing of it there.</para>
+    /// them. Composite rows (<see cref="RowsAreComposite"/>) have no item nodes: there a reader's
+    /// focus is on the cursor's row itself, once it is realized and in the tree, read by its own
+    /// name, or by the texts in it when it has none.</para>
     /// </summary>
     public int CurrentIndex
     {
@@ -227,9 +233,9 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
         if (_currentIndex == value) return;
         _currentIndex = value;
         if (dropRows) DropRowsWhoseStateChanged();
-        // Only a list with item nodes has an item to move a reader's focus to; on others the
-        // window would take the property for a change it has no route for and build the tree.
-        if (!RowsAreComposite) NotifyAccessibilityPropertyChanged(AccessibilityProperties.CurrentItem);
+        // The item a reader's focus moves to: an item node, or on composite rows the row's own node,
+        // which the window finds once the frame's rows are in the tree.
+        NotifyAccessibilityPropertyChanged(AccessibilityProperties.CurrentItem);
     }
 
     /// <summary>
@@ -537,6 +543,9 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
             if (ReferenceEquals(realized.Element, row)) return index;
         return -1;
     }
+
+    Element? IAccessibleItemSource.RowOfItem(int index) =>
+        _activeElements.TryGetValue(index, out var row) ? row.Element : null;
 
     void IAccessibleItemSource.ActivateItem(int index)
     {

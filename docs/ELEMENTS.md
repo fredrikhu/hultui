@@ -2090,8 +2090,8 @@ its focusable ancestor does and `.TakesAncestorFocus()` is set: the cursor is th
 current item, as the selection is when no cursor is set (`CurrentIndex` -1). Setting
 `CurrentIndex` allocates nothing, and a move builds no accessibility tree: the window marks the
 list's current item on the tree it last built and tells the reader, as for a selection move.
-Composite rows (`RowsAreComposite`) have no item nodes, so a reader is told nothing of their
-cursor.
+Composite rows (`RowsAreComposite`) have no item nodes: there the reader's focus is the cursor's
+row itself (see **A row that is not one thing** below).
 
 **Very long lists.** A list of a million items costs the rows on screen: give it an
 `IReadOnlyList<T>` that makes each item when it is read, and mounting it allocates well under
@@ -2200,6 +2200,20 @@ a mount's rows are in that frame's tree, and a change's or a scroll's reach the 
 layout refresh: in that frame, or within 100 ms of the last one. Nothing is needed from the
 app, and with no reader only drawing realizes a row. Aperture's poster grid is the case this
 exists for.
+
+The cursor still reaches a reader. While the list holds the keyboard focus (or its focusable
+ancestor does, with `.TakesAncestorFocus()`), the reader's focus is the row the cursor is on
+(`CurrentIndex`, else `SelectedIndex`): one focus event a move, on the row's own node. A move
+builds no tree; the window marks the row on the list's node where the tree already has it. A row
+the move scrolls into view has no node yet, so the reader stays where it was until the layout
+refresh brings the row in, up to 100 ms later, and the event goes out then. A row is read by its
+own name, or, when it has none, by its texts one after the other (`file1.txt 1 KB`). When those
+texts read badly, give the row an `AccessibleName`: Junction names its folder rows `src, 3 files`,
+not `src 3 +12 −3`. If the rows are built on every move, make the name once per item, not once
+per build. A row with no node of its own (a box with no role) leaves the reader's focus on the
+list. The place in the set a bridge reports counts the realized rows of the same role, so it is
+right only for a list short enough to be fully realized. Aperture's cards are still read as cards:
+its rows are plain boxes, so the reader's focus stays where its own roving focus puts it.
 
 **A row that holds the focus.** A list of items can still have a control in a row: a comment being
 written among a diff's lines, a name being edited in place. Nothing needs setting. The row that

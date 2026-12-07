@@ -268,10 +268,10 @@ public class TreeCursorLiveTests
 
     // ── What a reader is told ────────────────────────────────────────────
 
-    /// <summary>The rows are composite, so a reader is told of no current item, before the change
-    /// or after: a folder step raises no focus event, and the bridge tells the two rows' swap as
-    /// the build's patch did, in the key's frame — the same events in both trees, measured at the
-    /// base and after.</summary>
+    /// <summary>The bridge tells the two rows' swap as the build's patch did, in the key's frame — the
+    /// same structure events in both trees, measured at the base and after — and then, the rows being
+    /// composite, the reader's focus moves to the cursor's row (round 21, question 91): one focus event,
+    /// in the same frame, after the swap that put the row in the tree.</summary>
     [Fact]
     public void AFolderStep_TellsAReaderWhatABuildTold()
     {
@@ -280,13 +280,15 @@ public class TreeCursorLiveTests
         HostedFiles((session, app) =>
         {
             Keys(session, KeyCode.Home);
-            AssertReaderHearsTheRowSwap(session, app, [KeyCode.Down, KeyCode.Down, KeyCode.Down]);
+            AssertReaderHearsTheRowSwap(session, app, FilesList(session), [KeyCode.Down, KeyCode.Down, KeyCode.Down]);
         });
-        HostedCommit((session, app) => AssertReaderHearsTheRowSwap(session, app, [KeyCode.Down, KeyCode.Up, KeyCode.Down]));
+        HostedCommit((session, app) =>
+            AssertReaderHearsTheRowSwap(session, app, CommitList(session), [KeyCode.Down, KeyCode.Up, KeyCode.Down]));
     }
 
-    private static void AssertReaderHearsTheRowSwap(HeadlessSession session, JunctionApp app, KeyCode[] keys)
+    private static void AssertReaderHearsTheRowSwap(HeadlessSession session, JunctionApp app, ScrollViewElement list, KeyCode[] keys)
     {
+        if (!OperatingSystem.IsWindows()) return;   // for the analyzer: the reader is Windows' only
         using var reader = HeadlessUiaReader.Install(session.Window);
         for (int i = 0; i < 4; i++) session.PumpFrame(TimeSpan.FromMilliseconds(100));
         foreach (var key in keys)
@@ -297,11 +299,16 @@ public class TreeCursorLiveTests
             session.PumpFrame(TimeSpan.FromMilliseconds(16));
             var inFrame = reader.Raised.ToArray();
             for (int i = 0; i < 3; i++) session.PumpFrame(TimeSpan.FromMilliseconds(100));
-            Assert.Empty(reader.FocusEvents());
             Assert.Equal(inFrame, reader.Raised.ToArray());
             Assert.Equal(
                 new[] { (HeadlessUiaEventKind.Structure, 3), (HeadlessUiaEventKind.Structure, 4) },
-                reader.Raised.Select(e => (e.Kind, e.Id)).ToArray());
+                reader.Raised.Where(e => e.Kind == HeadlessUiaEventKind.Structure).Select(e => (e.Kind, e.Id)).ToArray());
+            var row = RowMenuKeyTests.Row(list, RowMenuKeyTests.Get<int>(list, "CurrentIndex"), menu: false);
+            Assert.Equal([row.Id], reader.FocusEvents());
+            var raised = reader.Raised.ToList();
+            Assert.True(raised.FindLastIndex(e => e.Kind == HeadlessUiaEventKind.Structure)
+                < raised.FindIndex(e => e.Kind == HeadlessUiaEventKind.Event && e.Id == HeadlessUiaReader.FocusChangedEvent),
+                "the focus went to the row before the row was in the tree");
             // Last: what is heard above is the base's too, where this key built the view.
             Assert.Equal(builds, app.Builds);
         }

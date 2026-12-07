@@ -1,0 +1,301 @@
+#pragma warning disable CA1416
+using System.Runtime.CompilerServices;
+using HultUI.Core.Accessibility;
+using HultUI.Core.Builders;
+using HultUI.Core.Elements;
+using HultUI.Platform.Accessibility.Linux;
+using Xunit;
+using TextB = HultUI.Core.Builders.Text;
+
+namespace HultUI.Headless.Tests;
+
+/// <summary>
+/// A list of composite rows (<see cref="VirtualListElement{T}.RowsAreComposite"/>) has no item nodes, so a
+/// reader was told nothing of its cursor: Junction's Files, Commit and Changes lists raised no focus event on
+/// a key, and a reader stayed on the list. The cursor's row (<see cref="VirtualListElement{T}.CurrentIndex"/>,
+/// else the selection) is now the reader's focus while the list holds the keyboard focus, or its pane does
+/// with <see cref="VirtualListElement{T}.TakesAncestorFocus"/>: one focus event a move, on the row's own node,
+/// marked on the applied tree in place (no tree built), and only once the row is in the tree.
+/// </summary>
+public class A11yCompositeRowCursorTests
+{
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_a11yCurrentRows")]
+    private static extern ref List<Element> PendingRows(Window window);
+
+    private static void Settle(HeadlessSession session)
+    {
+        session.PumpFrames(2);
+        session.PumpFrame(TimeSpan.FromMilliseconds(150));
+        session.PumpFrame(TimeSpan.FromMilliseconds(150));
+    }
+
+    /// <summary>A row of two texts, a file's name and its size, with a role and no name of its own.</summary>
+    private static Element FileRow(int i)
+    {
+        var row = Flex.Row(gap: 8).Children(TextB.New($"file{i}.txt"), TextB.New($"{i} KB"));
+        row.Role = AccessibilityRole.ListItem;
+        return row;
+    }
+
+    /// <summary>A focusable list of <paramref name="count"/> composite rows, its cursor on the first, under
+    /// a button.</summary>
+    private static (VirtualListElement<int> List, Element Root) Files(int count = 200, Func<int, Element>? row = null)
+    {
+        var list = VirtualListElement<int>.New().ItemHeight(20)
+            .Items(Enumerable.Range(0, count).ToArray())
+            .RenderWith((i, _) => (row ?? FileRow)(i))
+            .FlexGrow(1);
+        list.RowsAreComposite = true;
+        list.IsFocusable = true;
+        list.AccessibleName = "Files";
+        list.CurrentIndex = 0;
+        return (list, Flex.Column().FlexGrow(1).Children(Button.New("Before"), list));
+    }
+
+    private static ElementId RowId(VirtualListElement<int> list, int index) =>
+        Assert.IsAssignableFrom<Element>(((IAccessibleItemSource)list).RowOfItem(index)).Id;
+
+    private static void Move(HeadlessSession session, VirtualListElement<int> list, int to)
+    {
+        list.CurrentIndex = to;
+        list.ScrollIndexIntoView(to);
+        session.PumpFrame();
+    }
+
+    private static (HeadlessSession Session, HeadlessUiaReader Reader, VirtualListElement<int> List) Focused(
+        Func<int, Element>? row = null)
+    {
+        var session = HeadlessSession.Create(400, 300);
+        var (list, root) = Files(row: row);
+        session.Window.SetRoot(root);
+        var reader = HeadlessUiaReader.Install(session.Window);
+        Settle(session);
+        list.Focus();
+        Settle(session);
+        return (session, reader, list);
+    }
+
+    [WindowsFact]
+    public void ACursorMove_IsOneFocusEventOnTheRowNowCurrent_ReadByItsTexts_WithNoTreeBuilt()
+    {
+        var (session, reader, list) = Focused();
+        using var _ = session;
+        using var __ = reader;
+        Assert.Equal(RowId(list, 0), reader.GetFocus());
+        int trees = session.Window.AccessibilityTreesBuilt;
+
+        for (int to = 1; to <= 4; to++)
+        {
+            reader.Clear();
+            Move(session, list, to);
+
+            var row = RowId(list, to);
+            Assert.Equal([row], reader.FocusEvents());
+            Assert.Equal(row, reader.GetFocus());
+            Assert.Equal($"file{to}.txt {to} KB", reader.Name(row));
+            Assert.Equal(AccessibilityRole.ListItem, reader.Node(row)!.Role);
+            Assert.True(reader.HasKeyboardFocus(row));
+            Assert.False(reader.HasKeyboardFocus(list.Id));
+            Assert.False(reader.HasKeyboardFocus(RowId(list, to - 1)));
+        }
+        Assert.Equal(trees, session.Window.AccessibilityTreesBuilt);
+    }
+
+    [WindowsFact]
+    public void ARowWithANameOfItsOwn_IsReadByIt()
+    {
+        var (session, reader, list) = Focused(i =>
+        {
+            var row = FileRow(i);
+            row.AccessibleName = $"File {i}";
+            return row;
+        });
+        using var _ = session;
+        using var __ = reader;
+        reader.Clear();
+
+        Move(session, list, 3);
+
+        Assert.Equal([RowId(list, 3)], reader.FocusEvents());
+        Assert.Equal("File 3", reader.Name(RowId(list, 3)));
+    }
+
+    [WindowsFact]
+    public void ARowScrolledIntoViewByTheMove_IsFocusedOnceItIsInTheTree()
+    {
+        var (session, reader, list) = Focused();
+        using var _ = session;
+        using var __ = reader;
+        // A move that scrolled just before: the layout refresh it brought is less than its 100 ms old, so
+        // the next scroll's rows come in with the refresh after it, frames after the move.
+        Move(session, list, 16);
+        Assert.Null(((IAccessibleItemSource)list).RowOfItem(60));
+        reader.Clear();
+
+        list.CurrentIndex = 60;
+        list.ScrollIndexIntoView(60);
+        session.PumpFrame(TimeSpan.FromMilliseconds(16));
+        var row = RowId(list, 60);
+        Assert.Null(reader.Node(row));   // realized, and not in the tree yet
+        Assert.Empty(reader.FocusEvents());   // so the reader stays where it was
+        for (int i = 0; i < 12; i++)
+        {
+            session.PumpFrame(TimeSpan.FromMilliseconds(16));
+            // Never on anything but the row, and never before the row's node is there.
+            foreach (var id in reader.FocusEvents())
+                Assert.NotNull(reader.Node(Assert.IsType<ElementId>(id)));
+        }
+
+        Assert.Equal([row], reader.FocusEvents());
+        Assert.Equal(row, reader.GetFocus());
+        Assert.Equal("file60.txt 60 KB", reader.Name(row));
+        // The row came into the tree (a structure change) before the focus event that went to it.
+        var raised = reader.Raised.ToList();
+        int focusAt = raised.FindIndex(e => e.Kind == HeadlessUiaEventKind.Event && e.Id == HeadlessUiaReader.FocusChangedEvent);
+        Assert.Contains(raised.Take(focusAt), e => e.Kind == HeadlessUiaEventKind.Structure);
+    }
+
+    [WindowsFact]
+    public void APaneThatHoldsTheFocus_HasItsListsCursorRowAsTheReadersFocus()
+    {
+        using var session = HeadlessSession.Create(400, 300);
+        var (list, _) = Files();
+        list.IsFocusable = false;
+        list.TakesAncestorFocus = true;
+        var pane = Flex.Column().FlexGrow(1).Children(TextB.New("Name  Size"), list);
+        pane.IsFocusable = true;
+        pane.Role = AccessibilityRole.Group;
+        pane.AccessibleName = "Left pane";
+        session.Window.SetRoot(Flex.Column().FlexGrow(1).Children(Button.New("Before"), pane));
+        using var reader = HeadlessUiaReader.Install(session.Window);
+        Settle(session);
+        pane.Focus();
+        Settle(session);
+        Assert.Equal(RowId(list, 0), reader.GetFocus());
+        int trees = session.Window.AccessibilityTreesBuilt;
+
+        reader.Clear();
+        Move(session, list, 2);
+
+        Assert.Equal([RowId(list, 2)], reader.FocusEvents());
+        Assert.False(reader.HasKeyboardFocus(pane.Id));
+        Assert.Equal(trees, session.Window.AccessibilityTreesBuilt);
+    }
+
+    [WindowsFact]
+    public void WithNoCursorKept_TheSelectionIsTheCursor()
+    {
+        var (session, reader, list) = Focused();
+        using var _ = session;
+        using var __ = reader;
+        list.CurrentIndex = -1;
+        list.SelectedIndex = 0;
+        Settle(session);
+        reader.Clear();
+
+        list.SelectedIndex = 2;
+        session.PumpFrame();
+
+        Assert.Equal([RowId(list, 2)], reader.FocusEvents());
+        Assert.Equal(RowId(list, 2), reader.GetFocus());
+    }
+
+    [WindowsFact]
+    public void ARowWithNoNodeOfItsOwn_LeavesTheFocusOnTheList()
+    {
+        var (session, reader, list) = Focused(i => Flex.Row(gap: 8).Children(TextB.New($"file{i}.txt"), TextB.New($"{i} KB")));
+        using var _ = session;
+        using var __ = reader;
+        Assert.Equal(list.Id, reader.GetFocus());
+        reader.Clear();
+
+        Move(session, list, 2);
+
+        Assert.Empty(reader.FocusEvents());
+        Assert.Equal(list.Id, reader.GetFocus());
+    }
+
+    [Fact]
+    public void WithNoClient_AMoveMakesNothingForAReader()
+    {
+        using var session = HeadlessSession.Create(400, 300);
+        var (list, root) = Files();
+        session.Window.SetRoot(root);
+        Settle(session);
+        list.Focus();
+        Settle(session);
+        Move(session, list, 1);   // warm
+
+        for (int to = 2; to <= 5; to++)
+        {
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            list.CurrentIndex = to;
+            Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+            Assert.Empty(PendingRows(session.Window.Window));
+            session.PumpFrame();
+        }
+        Assert.Equal(0, session.Window.AccessibilityTreesBuilt);
+    }
+
+    // ── AT-SPI ──
+
+    /// <summary>Forwards everything to a real bridge, reported active whether or not a client listens.</summary>
+    private sealed class Active(IAccessibilityBridge inner) : IAccessibilityBridge
+    {
+        public bool IsActive => true;
+        public void ApplyChanges(TreeDiff diff, AccessibilityNode root) => inner.ApplyChanges(diff, root);
+        public void ApplyPatchedProperties(TreeDiff patch, AccessibilityNode root) => inner.ApplyPatchedProperties(patch, root);
+        public void NotifyFocusChanged(AccessibilityNode? focused) => inner.NotifyFocusChanged(focused);
+        public void NotifyFocusChanged(AccessibilityNode? focused, AccessibilityNode? previous) => inner.NotifyFocusChanged(focused, previous);
+        public void NotifyChangesApplied(AccessibilityNode root) => inner.NotifyChangesApplied(root);
+        public void NotifyWindowActivated() => inner.NotifyWindowActivated();
+        public void Announce(AccessibilityNode? source, string text, AnnouncementPoliteness politeness) =>
+            inner.Announce(source, text, politeness);
+    }
+
+    private sealed class Signals : IAtSpiSignals
+    {
+        public readonly List<string> Lines = [];
+        private static string Short(string path) => path[(path.LastIndexOf('/') + 1)..];
+        public void EmitChildrenChanged(string parentPath, string childPath, int index, bool isAdd) => Lines.Add($"children-changed {Short(childPath)}");
+        public void EmitPropertyChange(string path, string atSpiProperty, string newValue) => Lines.Add($"property-change:{atSpiProperty} {Short(path)}");
+        public void EmitValueChanged(string path, double value) => Lines.Add($"property-change:accessible-value {Short(path)}");
+        public void EmitRoleChange(string path, uint role) => Lines.Add($"property-change:accessible-role {Short(path)}");
+        public void EmitStateChanged(string path, string state, bool active) => Lines.Add($"state-changed:{state} {Short(path)} {(active ? 1 : 0)}");
+        public void EmitTextChanged(string path, bool insert, int offset, string text) => Lines.Add($"text-changed {Short(path)}");
+        public void EmitTextCaretMoved(string path, int offset) => Lines.Add($"text-caret-moved {Short(path)}");
+        public void EmitTextSelectionChanged(string path) => Lines.Add($"text-selection-changed {Short(path)}");
+        public void EmitAnnouncement(string path, string text, int politeness) => Lines.Add($"announcement {Short(path)}");
+        public void EmitCacheAdd(IAtSpiTree tree, AtSpiAccessible node) => Lines.Add($"cache-add {Short(node.Path)}");
+        public void EmitCacheRemove(string path) => Lines.Add($"cache-remove {Short(path)}");
+
+        public List<string> Focus() => Lines.Where(l => l.StartsWith("state-changed:focused", StringComparison.Ordinal)).ToList();
+    }
+
+    private static string Focused(ElementId id, bool on) => $"state-changed:focused {id.Value} {(on ? 1 : 0)}";
+
+    [Fact]
+    public void ATSPI_ACursorMove_MovesTheFocusedStateToTheRowNowCurrent()
+    {
+        using var session = HeadlessSession.Create(400, 300);
+        var signals = new Signals();
+        using var bridge = new LinuxAccessibilityBridge(signals);
+        session.Window.InstallAccessibilityBridge(new Active(bridge));
+        var (list, root) = Files();
+        session.Window.SetRoot(root);
+        Settle(session);
+        list.Focus();
+        Settle(session);
+        Assert.True(((IAtSpiTree)bridge).Find(AtSpiAccessible.PathFor(RowId(list, 0)))!.Focused);
+        int trees = session.Window.AccessibilityTreesBuilt;
+        signals.Lines.Clear();
+
+        Move(session, list, 1);
+
+        Assert.Equal([Focused(RowId(list, 0), false), Focused(RowId(list, 1), true)], signals.Focus());
+        var row = ((IAtSpiTree)bridge).Find(AtSpiAccessible.PathFor(RowId(list, 1)))!;
+        Assert.True(row.Focused);
+        Assert.Equal("file1.txt 1 KB", row.Name);
+        Assert.Equal(trees, session.Window.AccessibilityTreesBuilt);
+    }
+}

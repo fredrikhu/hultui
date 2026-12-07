@@ -61,6 +61,14 @@ public interface IAccessibleItemSource
     /// </summary>
     internal int ItemOfRow(Element row) => -1;
 
+    /// <summary>
+    /// The realized row of item <paramref name="index"/>, a child of this container, or null when it has
+    /// none now. For a container whose rows are read as they are (<see cref="PublishesItemNodes"/> false):
+    /// the row of its <see cref="CurrentIndex"/> is what a reader's focus is on while the container holds
+    /// the keyboard focus. A lookup, made only by the tree's walks and the frame that tells a cursor move.
+    /// </summary>
+    internal Element? RowOfItem(int index) => null;
+
     /// <summary>Fixed height of each item in layout units, used to compute item positions.</summary>
     float ItemHeight { get; }
 

@@ -213,7 +213,7 @@ public class RowMenuKeyTests
 
     /// <summary>A reader hears the keys' menu in each view as it hears the row's menu opened from the
     /// row: a focus event on its first item, and on Escape one back on what the list gives a reader
-    /// (the caret's item in a table, the list itself where the rows are composite).</summary>
+    /// (the caret's item in a table, the caret's row itself where the rows are composite).</summary>
     [Theory]
     [InlineData("Files")]
     [InlineData("Changes")]
@@ -236,9 +236,10 @@ public class RowMenuKeyTests
             Assert.Matches(@"\| focus '[^']+'$", byKey.Open);
             string back = view switch
             {
-                "Files" or "Changes" => view,
+                "Files" or "Changes" => reader.Name(Row(list, index, menu: false).Id)!,
                 _ => ((IAccessibleItemSource)list).GetItemLabel(index)!,
             };
+            Assert.NotEqual(view, back);
             Assert.EndsWith($"| focus '{back}'", byKey.Escape);
             Assert.Same(list, session.Window.Window.FocusedElement);
         };
@@ -420,7 +421,7 @@ public class RowMenuKeyTests
 
     /// <summary>The realized row of item <paramref name="index"/>: the list's child whose middle is in
     /// the item's band (with <paramref name="menu"/>, the one with a menu).</summary>
-    private static Element Row(ScrollViewElement list, int index, bool menu = true) =>
+    internal static Element Row(ScrollViewElement list, int index, bool menu = true) =>
         RowOrNull(list, index, menu) ?? throw new Xunit.Sdk.XunitException($"row {index} is not realized");
 
     private static Element? RowOrNull(ScrollViewElement list, int index, bool menu)

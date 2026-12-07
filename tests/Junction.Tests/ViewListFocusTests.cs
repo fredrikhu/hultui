@@ -26,8 +26,8 @@ public class ViewListFocusTests
     private static readonly TimeSpan Wait = TimeSpan.FromSeconds(30);
 
     /// <summary>A view opened from Overview, where nothing holds the focus: its list takes it, and a
-    /// reader hears one focus event, on the caret's item in a table and on the list where the rows
-    /// are composite (they are not items a reader is told of).</summary>
+    /// reader hears one focus event, on the caret's item in a table and on the caret's row itself where
+    /// the rows are composite (round 21, question 91).</summary>
     [Theory]
     [InlineData("Files", KeyCode.Digit7, "FileTreeRowItem", "Files", true)]
     [InlineData("Commit", KeyCode.Digit3, "CommitTreeRowItem", "Files changed", true)]
@@ -64,9 +64,16 @@ public class ViewListFocusTests
             var list = OpenTheView();
             var focus = reader.FocusEvents();
             Assert.Single(focus);
-            string expected = composite ? name
-                : ((IAccessibleItemSource)list).GetItemLabel(Get<int>(list, "SelectedIndex"))!;
-            Assert.Equal(expected, reader.Name(focus[0]!.Value));
+            if (composite)
+            {
+                // The caret's row itself, read by its own name.
+                int caret = Get<int>(list, "CurrentIndex") is >= 0 and var current ? current : Get<int>(list, "SelectedIndex");
+                var row = Row(list, caret, menu: false);
+                Assert.Equal(row.Id, focus[0]);
+                Assert.False(string.IsNullOrEmpty(reader.Name(row.Id)));
+                Assert.NotEqual(name, reader.Name(row.Id));
+            }
+            else Assert.Equal(((IAccessibleItemSource)list).GetItemLabel(Get<int>(list, "SelectedIndex"))!, reader.Name(focus[0]!.Value));
         });
     }
 

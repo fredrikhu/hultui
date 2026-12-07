@@ -266,6 +266,18 @@ The rule now, as a WPF list box's item has the keyboard focus:
   (`VirtualListElement.TakesAncestorFocus`: the nearest focusable element above the list, named on
   the list's node as `FocusHolder`; Vesper's Detail list for its pane); else the holder. With no
   current item the container itself has it, as before.
+- A list of **composite rows** (`RowsAreComposite`: no item nodes, its realized rows walked as the
+  list node's children) carries a **current row** instead (`AccessibilityNode.CurrentRow`, an index
+  into those children, behind its own flag so nothing that reads a current item changes): the row
+  of `CurrentIndex`, else `SelectedIndex` (plan 17 round 21, question 91). The builder and the
+  in-place refresh set it whenever the children change. A cursor move (`VirtualListElement` tells
+  `CurrentItem`, or `IsSelected` where the selection is the cursor) is marked at the end of the
+  accessibility phase (`Window.PatchA11yCurrentRows`), after the frame's walk or build. A row that is
+  not in the tree yet (made again, or scrolled in and not realized) leaves the focus where it is
+  until the refresh that brings the row in moves it, so the event goes out on a node a reader can
+  read. A row with no node of its own (a box with no role, as Aperture's and Vesper's rows of tiles)
+  leaves the focus on the list. A row with no name is named by its texts in order, as a button is;
+  an app names a row whose texts read badly (Junction's folder rows: "src, 3 files").
 - **UIA:** GetFocus answers the target (the item node's wrapper, or a `UiaVirtualItem` for an item
   served on demand); HasKeyboardFocus is true on the target only, so the holder answers false while
   an item stands for it; items answer IsKeyboardFocusable true. When the target moves the bridge
@@ -289,15 +301,17 @@ The rule now, as a WPF list box's item has the keyboard focus:
 - **Apps:** Junction's History list holds the focus while nothing else does (named "History", a Tab
   stop with no ring, as Meridian's History), and since plan 17's round 20 so does each view's list: the
   Files tree ("Files"), the Commit tree ("Files changed"), the Changes list ("Changes"), the Branches
-  and Tags tables, each named. The tables' caret item is the reader's focus, as History's; the trees
-  and the Changes list have composite rows and no item nodes, so the reader is told the list. Vesper's
-  Detail list takes its pane's focus.
+  and Tags tables, each named. The tables' caret item is the reader's focus, as History's; in the
+  trees and the Changes list, which have composite rows, it is the caret's row (since round 21: the
+  reader was told only the list, and nothing on a key). Vesper's Detail list takes its pane's focus.
 - **Cost:** nothing when no client listens. Per key: the patch compares one int per list
   (`ItemSelectionChanges`), writes it in place, and the bridge reads the holder's node and one or
   two dictionary entries; no walk, nothing allocated but the events and, for an item served on
   demand, the provider each event gets (as the selection's events already made). Building a tree:
   one flag test per node for the follower map (UIA's rebase, AT-SPI's walk), and the current item on
-  each list node, in the fields it had.
+  each list node, in the fields it had. A composite list's key: a lookup of the list's node and a scan
+  of its realized rows, no tree; with UIA two raises more a key (HasKeyboardFocus, the focus event),
+  0.3 KB a Files key (10.9 → 11.2 KB), and nothing with no client (Junction, round 21 step 10).
 - **Checked by a real client:** `HultUI.UiTests.ReaderFocusTests` registers a focus handler
   (`IUIAutomation.AddFocusChangedEventHandler`, FlaUI) in the test process: a focused list's
   selection move reaches it as the item, by name, with HasKeyboardFocus true, from a window that is

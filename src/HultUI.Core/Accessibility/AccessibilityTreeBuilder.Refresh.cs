@@ -31,6 +31,10 @@ public static partial class AccessibilityTreeBuilder
         /// with the one now: no diff reports it, and the window asks the bridge to read it again.</summary>
         internal readonly List<(AccessibilityNode Node, int Current)> Currents = [];
 
+        /// <summary>The lists of composite rows whose current row moved among their children
+        /// (<see cref="AccessibilityNode.CurrentRow"/>), with the one now: told as <see cref="Currents"/> are.</summary>
+        internal readonly List<(AccessibilityNode Node, int Row)> CurrentRows = [];
+
         /// <summary>The nodes whose selected state is the other one now (selected or not, before and
         /// after).</summary>
         internal readonly List<AccessibilityNode> SelectedFlips = [];
@@ -110,12 +114,14 @@ public static partial class AccessibilityTreeBuilder
             }
             foreach (var (node, count, selected) in Served) node.ReplaceServedItems(count, selected);
             foreach (var (node, current) in Currents) node.ReplaceCurrentItem(current);
+            foreach (var (node, row) in CurrentRows) node.ReplaceCurrentRow(row);
         }
 
         internal void Clear()
         {
             Changes.Clear();
             Currents.Clear();
+            CurrentRows.Clear();
             Moves.Clear();
             OffscreenFlips.Clear();
             SelectedFlips.Clear();
@@ -260,6 +266,9 @@ public static partial class AccessibilityTreeBuilder
                     if (count > refresh.MaxEager && OpenRow(element, items, focusManager).Element is null)
                         ServeOnDemand(made, items, count);
                 }
+                // A list of composite rows: its current row once its children are walked, below.
+                var rowSource = RowSourceOf(element);
+                if (rowSource is { TakesAncestorFocus: true } && FocusHolderOf(element) is { } holder) made.SetFocusHolder(holder.Id);
                 int start = refresh.Changes.Count;
                 AccessibilityTreeDiffer.CompareNodes(refresh.Changes, applied, made, prevAbove, currAbove);
                 // A change no diff tells (a value under a text) is read from the node: only a new
@@ -278,11 +287,16 @@ public static partial class AccessibilityTreeBuilder
                 // tells the change, as for a build.
                 made.CarryChildrenOf(applied, parent);
                 var appliedScroll = applied.ScrollOffset;
-                return MatchChildren(element, made, isRoot, focusManager, ChildPlace(element, place),
-                    ClipForChildren(element, isRoot ? place.OnScreen(box) : clip, place),
-                    new Point(prevAbove.X + appliedScroll.X, prevAbove.Y + appliedScroll.Y),
-                    new Point(currAbove.X + offset.X, currAbove.Y + offset.Y), refresh, ref childrenMatched,
-                    was: applied);
+                int restructured = refresh.Restructured.Count;
+                if (!MatchChildren(element, made, isRoot, focusManager, ChildPlace(element, place),
+                        ClipForChildren(element, isRoot ? place.OnScreen(box) : clip, place),
+                        new Point(prevAbove.X + appliedScroll.X, prevAbove.Y + appliedScroll.Y),
+                        new Point(currAbove.X + offset.X, currAbove.Y + offset.Y), refresh, ref childrenMatched,
+                        was: applied))
+                    return false;
+                // Not in the tree yet: it goes in with its current row, as a build makes it.
+                if (rowSource is not null) made.SetCurrentRow(CurrentRowOf(rowSource, ChildrenAfter(made, refresh, restructured)));
+                return true;
             }
         }
 
@@ -303,10 +317,35 @@ public static partial class AccessibilityTreeBuilder
             }
         }
         var appliedOffset = applied.ScrollOffset;
-        return MatchChildren(element, applied, isRoot, focusManager, ChildPlace(element, place),
-            ClipForChildren(element, isRoot ? place.OnScreen(box) : clip, place),
-            new Point(prevAbove.X + appliedOffset.X, prevAbove.Y + appliedOffset.Y),
-            new Point(currAbove.X + offset.X, currAbove.Y + offset.Y), refresh, ref childrenMatched);
+        int restructuredBefore = refresh.Restructured.Count;
+        if (!MatchChildren(element, applied, isRoot, focusManager, ChildPlace(element, place),
+                ClipForChildren(element, isRoot ? place.OnScreen(box) : clip, place),
+                new Point(prevAbove.X + appliedOffset.X, prevAbove.Y + appliedOffset.Y),
+                new Point(currAbove.X + offset.X, currAbove.Y + offset.Y), refresh, ref childrenMatched))
+            return false;
+        // A list of composite rows: the row the keyboard is on among the children it has now, the rows
+        // this walk realized and built included. A move among the rows the tree had is written in place
+        // by the frame that tells it (the window's patch); one onto a row new to the tree, here.
+        if (applied.TracksCurrentRow && RowSourceOf(element) is { } rows
+            && CurrentRowOf(rows, ChildrenAfter(applied, refresh, restructuredBefore)) is var row && row != applied.CurrentRow)
+            refresh.CurrentRows.Add((applied, row));
+        return true;
+    }
+
+    /// <summary>The list whose rows <paramref name="element"/>'s node has as they are (composite rows),
+    /// or null: as a build marks it (<see cref="MarkRowSource"/>).</summary>
+    private static IAccessibleItemSource? RowSourceOf(Element element) =>
+        element is IAccessibleItemSource { PublishesItemNodes: false } rows && element is not IAccessibleContentSource ? rows : null;
+
+    /// <summary>The children <paramref name="node"/> has once the refresh is applied: the ones the walk
+    /// found it a build makes otherwise (<see cref="LayoutRefresh.Restructured"/>, from
+    /// <paramref name="from"/> on), else its own.</summary>
+    private static IReadOnlyList<AccessibilityNode> ChildrenAfter(AccessibilityNode node, LayoutRefresh refresh, int from)
+    {
+        var restructured = refresh.Restructured;
+        for (int i = restructured.Count - 1; i >= from; i--)
+            if (ReferenceEquals(restructured[i].Node, node)) return restructured[i].Children;
+        return node.Children;
     }
 
     /// <summary>The children of <paramref name="node"/>, as <see cref="BuildChild"/> makes them for
@@ -721,6 +760,9 @@ public static partial class AccessibilityTreeBuilder
         // Whose focus a list's current item stands for: no diff tells it, and a bridge reads it from
         // the node.
         if (node.ItemSource is { } source && node.FocusHolder != FocusHolderIdOf(element, source))
+            return Sameness.Untellable;
+        // And a list's whose rows are read as they are (composite rows), whose cursor's row stands for it.
+        if (node.TracksCurrentRow && RowSourceOf(element) is { } rows && node.FocusHolder != FocusHolderIdOf(element, rows))
             return Sameness.Untellable;
         var textSource = element.AccessibleTextSource;
         if (!ReferenceEquals(node.TextSource, textSource)) return Sameness.Untellable;
