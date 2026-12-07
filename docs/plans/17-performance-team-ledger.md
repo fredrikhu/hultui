@@ -5,10 +5,10 @@ file after every step and commits it with the step's work. Full survey reports a
 [`17-reports/`](17-reports/).
 
 - **Round:** 21
-- **Phase:** build — step 9 next. Round 21's survey merged 2026-12-06 (session 176d5129): brief
+- **Phase:** build — step 10 next (question 92 open: masked fields' text to readers, asked after step 9). Round 21's survey merged 2026-12-06 (session 176d5129): brief
   `brief-r21-survey.md`, agent ids `r21-agents.txt`, probes `r21-<area>\`, build briefs `brief-r21b<N>.md`,
   `merge_r21.py` and `land_r21.py` in scratchpad `C:\Users\fredr\AppData\Local\Temp\claude\s\321629501168\scratchpad\`;
-  desktop lock `Global\HultUI-r21-desktop`. Landed: steps 1 (b1ee48fa), 2 (cb759457, 08ef9e2f), 3 (c45c7e95, 44dbbebb, 55e8029e), 4 (2fb3d10d), 5 (b130ca9a, 6fb489a0), 6 (643f20dd), 7 (8931be28), 8 (82899736, with CHANGELOG.md). The user answered 78 and 84–91 on 2026-12-06 (steps 8–12).
+  desktop lock `Global\HultUI-r21-desktop`. Landed: steps 1 (b1ee48fa), 2 (cb759457, 08ef9e2f), 3 (c45c7e95, 44dbbebb, 55e8029e), 4 (2fb3d10d), 5 (b130ca9a, 6fb489a0), 6 (643f20dd), 7 (8931be28), 8 (82899736, with CHANGELOG.md), 9 (a74f4408). The user answered 78 and 84–91 on 2026-12-06 (steps 8–12).
   Round 20 RELEASED 2026-12-05: main 965a2240
   (the merge of origin/main bdc17f67 and the branch 26eb7741), CI run 47517904543 and CodeQL 47517901735 green on the
   first attempt; the whole suite passed on the merge a6989d10, which differs from 965a2240 only in this ledger. Steps
@@ -231,6 +231,8 @@ case in a guarded real window (the lock `Global\HultUI-r21-desktop`, the harness
    framework; no API.
    Round 21 (r21-7): unchanged since ac61ace7; the x array is 4(n+1)+24 B a text version (about 0.3 KB at 68
    characters), made only when a client reads.
+   **Landed** a74f4408 (captures 3273cff5): a TextInput gives readers caret, character and range boxes on UIA and
+   AT-SPI, built lazily on the first ask; masked fields now offer their bullets as text (question 92) (row in Landed).
 10. **a11y-composite-row-cursor** (7; question 91: (a), user 2026-12-06) — the Waiting text:
     - **a11y-composite-row-cursor** (7, framework lead; r20b2) — a list with `RowsAreComposite` gives a reader only its
     name: no item nodes, so a Down key in Junction's Files, Commit and Changes lists raises no focus event and a reader
@@ -622,6 +624,7 @@ Round 20 (the round round 21's survey reviews; it moves to the archive at round 
 | 21 | 643f20dd, 8e332aa7 | text-near-multiple-one-prefix (5; was Waiting) | `TextAreaElement.BreakByCount` (now given the style) settles a row near a multiple m whose m-th character is a space, or that has no space before it, with a one-entry `MeasureTextPrefixes(_text, start, m, style)` (null → the search as before); ranges [w_m, (m+1)·adv − 2·slack) when m fits, [(m−1)·adv + 2·slack, w_m) when not. Real window, NativeAOT, Meridian archive first drag at 150 % (one build switched by a probe variable, 2 launches a side alternated, identical within a side, one 51.9 s hold): 72.7 → 63.3 KB a step (−12.9 %), HarfBuzz 5,929 → 4,997, itemized 1,569,215 → 1,205,310, lines searched 6,956 → 6,285, word cache 6,436 → 6,034 KB, UI cycles 11.3–11.7 → 10.9–11.0 M a step; second drag 4.5 KB both. Headless JIT: archive 2/3 px −13.0 %, 1 px −9.0 %, TODO.md −3.7 %, Junction Files −4.7 %, ja/zh/Arabic unchanged. Equality corpus 0 of 50,923,240 rows differ (0 of 3,028,495 at 892 near-multiple widths). step-ab (JIT): no allocKB or shaper calls moved (no suite row hits the path); pair 2's a11y rows read slower against a fast before run, an a11y-filtered rerun 0/0 and A/A 0: noise. `TextAreaBreakByCountTests` pins one 40-character prefix per zone row, both range ends against the full search, and 29 widths measured + 55 taken in the sweep (5 of 8 fail reversed). Core 5,372, Headless 2,268 pass; Fedora CrossPlatform passes. Note: rows the one prefix settles keep wrap ranges, so near-multiple widths in a row reuse rows. |
 | 21 | 8931be28, a2810320 | layout-vesper-pan-follows-resize (1; a fix) | `OnWindowResized` leads the unwrapped reader's or compare's pan with the body width it is about to get (`LeadPanWidth`, `LeadBodyWidth` = last width + the window's change); `FollowPan` builds (the pan's own onChanged) only when the clamped offset differs from the one the cells were built at or the scrollbar comes or goes; the body's `OnLayoutChanged` hook now runs unwrapped too and corrects a wrong lead (renames `WrappedBodyLaidOut` → `BodyLaidOut`, `_wrap*` → `_body*`; LAYOUT.md). Headless, 1440×820 at the far right, viewport/max/offset base → fix (each equals a fresh build): reader widened to 1700 1404/541/541 → 1664/281/281, narrowed back 1664/281/281 → 1404/541/541; compare widened 677/1268/1268 → 807/1138/1138, narrowed back 807/1138/1138 → 677/1268/1268 (line end reachable). Fixed frames byte-identical to a fresh build (base differed by 56,920 and 14,249 px); before/after/build PNGs in scratchpad `r21b7\frames\`, shown to the user. Cost: a 4 px step at offset 0 +0.1 KB (lead only, 0 builds); at the far right widening now builds every step as a pan step does, reader 8.77 → 306.7 KB, compare 17.19 → 557.3 KB (step 8 removes it). step-ab (JIT, 2 pairs): no row moved (one a11y allocKB row: the before build was the outlier). `PanResizeTests` (4; each fails reversed); Vesper 976 pass on Windows, 958 on Fedora. |
 | 21 | 82899736, 6c0c9ac8 | layout-pan-moves-live-cells (1; question 84: (a)) | HorizontalPan's contract: whatever moves `Offset` (keys, wheel, scrollbar drag, autoscroll, `PanBy`/`PanTo`, `Reset`, a width that clamps or gives back the offset) sets the left margin of every `Cell` content still in a tree and marks it for layout, with no build; `onChanged` runs only when no cell is in a tree; row shapes drop the offset (Junction `DiffRowShape`, Vesper's reader tuple and compare). Public surface unchanged; internal `Element.IsMounted`. Headless per step, KB / made: Junction keys unified 248.6/240 → 5.0/0, split 343.9/334 → 13.9/0; Vesper reader 314.6/317 → 6.0/0, compare 537.5/558 → 9.5/0 (layouts up: the cells are laid out again); far-right 4 px resize Junction 251.5 KB, 1 build, 2 frames → 2.7 KB, 0, 1 (split widening 384 → 35.6), Vesper reader 344 → 2.4, compare 559 → 3.4, builds 1 → 0. Real window (NativeAOT 150 %, ABBA, 2 holds, identical): Junction commit diff wheel 251.9 KB/240 → 8.0/0; Vesper reader wheel 296–311/293 → 8.4, keys 290–312 → 5.8; frames a step equal. Frames equal a full rebuild at 10 checkpoints in each of 4 scenes. Found and fixed a step 7 bug on the way: Vesper's `FollowPan` read `ScrollbarElement.IsHosted`, which a keyless reconcile keeps hosted (a narrowed view lost its scrollbar); it now records what the build chose (`_viewerBarBuilt`/`_diffBarBuilt`), as Junction did. step-ab (JIT, 2 pairs): noise (the RowHeights rows, as A/A). Tests added in HorizontalPanTests (4), HorizontalPanStepTests (2), DiffFrameCountTests, PanStepTests (2), PanResizeTests; PointerFollowTests, DiffRowKeepTests and PanResizeTests' counts updated to the new contract. Windows Core 5,376, Headless 2,270, Vesper 979, Junction 1,266; Fedora CrossPlatform (23 projects) and Junction pass. Docs: `CHANGELOG.md` (new, for apps outside this repo that pan: the user asked), LAYOUT.md, REACTIVITY.md, ELEMENTS.md, HorizontalPan's XML docs. |
+| 21 | a74f4408, 3273cff5 | a11y-textinput-caret-geometry (7; question 86: (a)) | A TextInput's text now has geometry: ranges return rectangles on UIA (`GetBoundingRectangles`, TextPattern2 `GetCaretRange`) and AT-SPI (`GetCharacterExtents`, `GetRangeExtents`), and `OffsetAt` works. One x array a value from one `TextCaretXs` call on the shown text, placed at the line's window position minus the field's scroll (predicted with `ScrollToShow`, now shared with Render, since the a11y pass runs first); built on the UI thread only after a reader asks for geometry (the first ask returns no boxes and posts the build). A caret is a zero-width box. Masked fields offer their bullets as text, never the value (question 92). Headless, 68-character URL, bytes a caret key / typed character / Home: no client 192 / 1,952 / 192 unchanged; focus only +8 B; a client reading geometry 852 / 3,032 / 760 (one 4(n+1) B array a typed character, none for caret moves); box = drawn caret at 100 % and 150 %. Real window, Meridian AOT URL field (230 characters, scrolled), FlaUI client: 15 reads over typing, Home, Right, End and Shift+Left, each within 1 px of the drawn caret (100 % only; one monitor attached). step-ab (JIT, 2 pairs): 0 slower, 0 faster, A/A 0. `TextInputCaretGeometryTests` (five reverse-edit checks fail); three masked-field tests updated for bullets as text. Windows Core 5,376, Headless 2,283, Android a11y 94, Linux a11y 105, Meridian 681, Aperture 544, Vesper 979, Junction 1,266; Fedora 23 assemblies 12,631 pass. Docs: ACCESSIBILITY-PLAN.md, design/TALKBACK.md §10, ELEMENTS.md (Masked). |
 
 ## Examined, not worth it
 
@@ -1322,7 +1325,7 @@ From the round 1 surveys (details in `17-reports/`):
 
 ## Needs the user
 
-Only question 88 is open (below; the user does it after round 21). No other question is open.
+Questions 88 (the user does it after round 21) and 92 (asked after step 9) are open (below). No other question is open.
 The answered questions are in the archive
 ([round 19's 79–83](17-performance-team-ledger-archive.md#needs-the-user-round-19),
 [round 18's 73–77](17-performance-team-ledger-archive.md#needs-the-user-round-18),
@@ -1352,6 +1355,18 @@ Round 20's open question (asked at the survey merge, 2026-12-05). Recommendation
     key reads the row menu's first item (fa6f96e2). The older unchecked menu steps are in Waiting (live-reader check of
     menus). [When convenient; tell the team what a reader said or skipped.]
     User, 2026-12-06: after round 21; ask again after its release.
+
+Round 21's open question (asked after step 9, 2026-12-07). Recommendation in brackets.
+
+92. **Masked fields offer their bullets as text to readers** (step 9, a74f4408, r21b9): to let a magnifier or caret
+    tracker find the caret in a password field, step 9 made a masked TextInput offer its bullets as its text, with
+    the same caret and character boxes; its text version stores the length, caret and anchor, never the value, and
+    turning the mask on or off reports no text change. So UIA password fields now have the text pattern (bullets),
+    AT-SPI sends text-changed events with bullets, and on Android the node carries the caret offset and caret moves
+    are reported as selection changes. Before, a masked field offered no text (its Value was already bullets since
+    2026-10-05). (a) Keep it. (b) Take the masked part back out: masked fields offer no text and no geometry, as
+    before; other fields keep step 9. [(a): no real text is reachable (tested from a reader's thread), it matches
+    the bullets the Value already reads, and a magnifier can follow the caret while a password is typed.]
 
 Reminder (expert 8): Aperture signed in to jellyfin.home as device "aperture-survey" in earlier rounds, as "aperture-r13" in round 13 (and twice in round 15), and once in
 round 12 as "aperture-r12" (again in round 15); the user should remove those devices and revoke the API key when the work is done.
@@ -1536,3 +1551,6 @@ From 2026-12-05 (round 20's survey merge); earlier entries are in the archive ([
   commit diff 251.9 → 8.0 KB a wheel step, Vesper reader 290–312 → 5.8 a key, real window); a far-right resize
   builds nothing; step 7's scrollbar bug fixed on the way; `CHANGELOG.md` created with the migration note the user
   asked for. Phase → step 9.
+- 2026-12-07: round 21's step 9 landed (a74f4408, captures 3273cff5): single-line fields give readers caret and
+  range boxes (within 1 px of the drawn caret in a real window; nothing made without a reader). The agent also made
+  masked fields offer their bullets as text: question 92 asked. Phase → step 10.
