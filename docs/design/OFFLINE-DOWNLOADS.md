@@ -1,62 +1,53 @@
-# Aperture: downloads for offline play (phone and tablet) — design note
+# Offline downloads in Aperture — design note
 
-Status: draft 2026-12-07. Nothing is built. Four choices wait for the user (§10); the rest is a
-proposal with defaults the user can change.
+**Status (2026-12-07): draft. Nothing is built. Four choices wait for the user (§9); everything else
+is a proposal, with defaults the user can change.**
 
-## 1. What and why
+Aperture on a phone or a tablet plays only while it can reach the Jellyfin server. On a plane, a
+train or anywhere the server is out of reach it plays nothing. A launch that cannot reach the server
+lands on the sign-in form with "Can't reach jellyfin.home". This note adds downloads: pick a film,
+an episode or a whole season, download it from the server, and play it later with no network,
+through the same mpv player.
 
-The user asked for Aperture on a phone or tablet to download films and episodes and play them where
-the server cannot be reached: on a plane, a train, at a cabin. Today nothing works away from the
-server: a launch that cannot reach it lands on the sign-in form with "Can't reach jellyfin.home".
+Phones and tablets only. **The Android TV build and the desktop build show no download control**:
+a television stays at home with its server, and the desktop is not asked for now.
 
-- **Phone and tablet only.** A television stays at home with the server, so the Android TV build
-  shows none of this (`android.software.leanback` present = no downloads).
-- **The engine is plain .NET in `Aperture.Core`**, so the desktop can follow later at small cost
-  (§10, choice 4).
+## 1. The shape
 
-## 2. What the viewer sees
+- **`Aperture.Core/Downloads/`**, plain .NET with no Android types, so the headless tests cover it on
+  Windows:
+  - `DownloadCatalog`: what is downloaded and what waits, one JSON record per item.
+  - `DownloadQueue`: the order, each item's state (§7), the engine that fetches with `HttpClient`,
+    and retries.
+  - `ProgressStore`: watch progress made offline, and the sync of §6.
+  - `DownloadedLibrary : IMediaLibrary` over the catalogue. It serves the libraries, the items, the
+    artwork as `file://` addresses, and a playback target that is the file, and it takes progress
+    reports into the `ProgressStore`. The item page and the player run on it offline unchanged, as
+    they run on the demo library today.
+- **`IDownloadPlatform`**, what the queue asks of the device: the storage folders and their free
+  space, whether the network is metered, keeping the process alive while work waits, and the
+  notification's text.
+- **`Aperture.Android`** implements it: the background service (§4), `StatFs`,
+  `ConnectivityManager`, the notification channel and the manifest's permissions.
+- **No platform, no controls.** `ApertureApp` takes an `IDownloadPlatform?`. It is null on the
+  desktop and on a TV (Android's `android.software.leanback` feature), and with null no download
+  button, menu item, page or setting is built.
+- **`IMediaLibrary` grows** three things: what a download of an item is (URLs, size, tracks,
+  subtitle files), whether the user may download (§2), and a write of an item's user data (§6).
+- **HultUI.Media** gains external subtitle files on `MediaSource` (mpv's `sub-files`, §2).
 
-- **A Download button** beside Play on a film's page and an episode's page. A season's page has
-  **Download season**: the episodes not yet watched (its menu offers all of them). A card's menu has
-  **Download** too. No series-wide button: a whole series is too big to start by accident.
-- **Before it starts, a small sheet**: the quality (§3), each with its size ("Original · 4.2 GB",
-  "1080p · about 2.1 GB"), and the free space on the device. The last choice is remembered, and
-  Settings holds the default.
-- **The button follows the download**: Download → Waiting → "Downloading 42 %" (its menu: Pause,
-  Cancel) → Downloaded (its menu: Delete download). A downloaded card gets a small mark on its poster.
-- **A Downloads page**, in the rail, shown once anything is downloaded or waiting:
-  - **In progress**: each item with its bar, speed and time left; Pause, Resume, Cancel; why it waits
-    ("Waiting for Wi-Fi", "Paused: storage almost full", "Sign in to continue").
-  - **Downloaded**: films, then series by season, each with its size and resume point.
-  - A storage line: "12.4 GB of downloads · 38 GB free on this phone".
-  - **Delete watched**: removes every download marked watched.
-- **A notification** while anything downloads: "Downloading 2 of 5 · Harbour Lights · S1:E3 · 42 %",
-  with Pause. Tapping it opens the Downloads page.
-- **Offline.** When the server cannot be reached at launch (`Network` or `Timeout`, not a refused
-  token) and this account has downloads, Aperture opens on Downloads, not the sign-in form, with a
-  strip: "Offline · showing your downloads · Retry". Home, the libraries, Search and the request
-  server's pages are hidden until the server answers. It looks again on Retry, on a network change
-  and every minute while the app is open; when the server answers, the whole app comes back and the
-  watch progress made offline is sent (§6).
-- **Online, a downloaded item plays from the file**: it starts at once, costs the server nothing, and
-  works on bad Wi-Fi. It reports to the server as any playback does. The title strip says
-  "Downloaded" where it says "Transcoding" today.
-
-## 3. Getting the file from the server
-
-Two kinds of download.
+## 2. What is downloaded
 
 **The original file.** `GET /Items/{id}/Download` sends the file as the server keeps it: every audio
-and subtitle track, the chapters, the full picture. It is served with byte ranges, so a broken
-download continues where it stopped (`Range`, with `If-Range` on the ETag so a file replaced on the
-server starts again instead of being spliced). The size is known before it starts
+track, every embedded subtitle track, the chapters, the full picture. It is served with byte ranges,
+so a broken download continues where it stopped (`Range`, with `If-Range` on the ETag, so a file
+replaced on the server starts again rather than being spliced). Its size is known before it starts
 (`MediaSourceInfo.Size`). It needs the user's **Allow media downloading** permission
-(`UserPolicy.EnableContentDownloading`); without it the Original choice is not offered, and a user
-with neither permission sees no Download button at all, with a line in Settings saying why.
+(`UserPolicy.EnableContentDownloading`).
 
-**A smaller copy, made by the server.** The same request the Quality setting already makes for
-streaming (`PlaybackInfo` with a profile that can direct-play nothing, so the server re-encodes),
-at a fixed size:
+**A smaller copy, made by the server.** Aperture already asks for one when Settings caps streaming
+quality: `PlaybackInfo` with a profile that can play nothing directly, so the server re-encodes. A
+download asks the same at a fixed size:
 
 | Choice | Video | Size, about |
 |---|---|---|
@@ -64,184 +55,247 @@ at a fixed size:
 | 720p | 4 Mbps | 1.8 GB an hour |
 | 480p | 1.5 Mbps | 0.7 GB an hour |
 
-- **Fetched as HLS segments, joined into one file.** Jellyfin's HLS playlist lists every segment
-  before the first is made (it ends with `#EXT-X-ENDLIST`), so progress is exact and a broken
-  download continues at the segment it stopped at. The other way, one progressive stream, has no
-  length and no byte ranges: any dropped connection starts the film again, and the bar can only
-  guess. At the end, `DELETE /Videos/ActiveEncodings` tells the server to stop the transcode.
-- **Codec.** H.264, which every server can make, in MPEG-TS segments that join into a valid `.ts`.
-  HEVC (about 40 % smaller at the same quality) where the server's administrator allows HEVC encoding:
-  the profile asks for `hevc,h264` and the server picks; HEVC comes in fMP4 segments, joined after
-  their init segment. Audio: one track, stereo AAC, in the preferred audio language from Settings,
-  else the file's default.
-- **Speed** is the server's encoder. The lab server's Intel QSV made 3-second segments in about
-  0.2 s (2026-11-26), about 15 times real time: a two-hour film in about 8 minutes.
+- **It is fetched as HLS segments and joined into one file.** Jellyfin's playlist lists every segment
+  before the first is made, so the progress is exact and a broken download continues at the segment
+  it stopped at. One progressive stream, the other way, has no length and no byte ranges: a dropped
+  connection starts the film again, and the bar can only guess. At the end,
+  `DELETE /Videos/ActiveEncodings` stops the server's transcode.
+- **Video:** H.264 in MPEG-TS segments, which join into a valid `.ts` and which every server can
+  make. Where the server's administrator allows HEVC encoding, the profile asks for `hevc,h264` and
+  the server picks: HEVC is about 40 % smaller at the same quality, in fMP4 segments joined after
+  their init segment.
+- **Audio:** one track, because a Jellyfin transcode carries one. Before the download starts, the
+  sheet picks it: the preferred audio language from Settings, else the file's default. Stereo AAC.
+- **Speed** is set by the server's encoder. The lab server's Intel QSV made 3-second segments in about
+  0.2 s (2026-11-26), about 15 times real time, so a two-hour film takes about 8 minutes.
 - It needs the user's transcoding permission (`EnableVideoPlaybackTranscoding`).
 
-**Subtitles.** Text subtitles (SRT, ASS, WebVTT, embedded or in a file beside the video on the
-server) are saved as files beside the download: `/Videos/{id}/{sourceId}/Subtitles/{index}/Stream.ass`
-for ASS, `.srt` for the rest. An original carries its embedded tracks already, so only the server's
-separate files are fetched for it. Picture subtitles (PGS, VobSub) cannot become text: for a smaller
-copy, the sheet offers to burn one in; otherwise the copy has none.
+**Subtitles.** The server's external subtitle streams (a `.srt` or `.ass` file beside the video on
+the server) are saved as files beside the download, from
+`/Videos/{id}/{sourceId}/Subtitles/{index}/Stream.{ass|srt}`. An original carries its embedded
+tracks already. A smaller copy gets its embedded text tracks the same way. Picture subtitles (PGS,
+VobSub) cannot become text: the sheet offers to burn one into a smaller copy, and without that the
+copy has none. mpv loads the files as tracks, so the player's subtitle menu lists them with the rest.
+Streaming gains too: a server's external subtitle files do not show in Aperture today.
 
-- **HultUI.Media needs external subtitle files** on `MediaSource` (mpv's `sub-files`), a small
-  framework addition. Streaming gains from it too: a server's separate subtitle files do not show in
-  Aperture today.
+**Artwork and details.** The download also saves:
+- the poster, the backdrop and an episode's still, at the sizes this device draws;
+- `item.json`, with what the pages show: title, overview, year, runtime, the series, season and
+  episode numbers, the chapters and the file's tracks.
 
-**Artwork and the item's details** are saved with the download: the poster, the backdrop, an
-episode's still (at the sizes this device draws), and a JSON record of what the pages show (title,
-overview, year, runtime, series, season and episode numbers, chapters, the file's tracks). The
-poster cache learns to read `file://` addresses. Trickplay stills are left out of the first version:
-the scrubber works without them, as it does on a server that has not made them.
+The poster cache learns to read `file://` addresses. Trickplay stills are left out: the scrubber
+works without them, as it does on a server that has not made them.
 
-## 4. Where the files go
+**Permissions.** A user with neither permission sees no download control at all, and Settings →
+Downloads says why. A user with one of the two is offered only that kind.
 
-- **Android: the app's own storage** (`getExternalFilesDirs(DIRECTORY_MOVIES)`). It needs no
+## 3. Where the files go
+
+- **The app's own storage:** `GetExternalFilesDirs(Environment.DirectoryMovies)`. It needs no storage
   permission, other apps cannot read it (Android 11 and later), and uninstalling Aperture removes it.
   A `.nomedia` file keeps the gallery out.
-- **A memory card**: when the device has a second volume (the Galaxy Tab S4's microSD), Settings →
-  Downloads → Storage offers "This device" or "SD card", each with its free space. New downloads go
-  to the chosen one; existing downloads stay where they are.
-- **Layout**, per server and user, so two accounts never mix:
+- **A memory card.** `GetExternalFilesDirs` lists a second volume when there is one (a Galaxy Tab S4
+  takes a microSD card). Settings → Downloads → Storage then offers "This device" or "SD card", each
+  with its free space. New downloads go to the chosen one, and existing ones stay where they are.
+- **The space** shows in three places: on the Downloads page ("12.4 GB of downloads · 38 GB free"),
+  in the sheet before a download, and in Settings. It is checked before a download starts (its size
+  plus 500 MB) and while it runs: with 1 GB left the queue pauses and says why.
+- **Layout.** Each server and user has its own folder, so two accounts never mix:
 
   ```
-  <root>/<serverId>/<userId>/downloads.json        what is downloaded and what waits, in order
-  <root>/<serverId>/<userId>/<itemId>/item.json    the item's details
-                                     /video.mkv   (or .mp4, .ts: the file's own type)
+  <root>/<serverId>/<userId>/downloads.json      the queue and the catalogue, in order
+  <root>/<serverId>/<userId>/progress.json       watch progress not yet sent (§6)
+  <root>/<serverId>/<userId>/<itemId>/item.json  the item's details
+                                     /video.mkv  (or .mp4 or .ts: the file's own type)
                                      /video.mkv.part + resume.json while it downloads
                                      /subs/3.eng.srt
                                      /poster.jpg, backdrop.jpg, still.jpg
   ```
-- **Free space** is checked before a download starts (its size plus 500 MB) and while it runs: with
-  1 GB left the queue pauses and says why.
-- **Signing out** keeps the downloads but hides them until that account signs in again; the sign-out
+- **Signing out** keeps the downloads but hides them until that account signs in again. The sign-out
   confirmation offers "Also delete 14 downloads (38 GB)".
 
-## 5. Downloading in the background (Android)
+## 4. Downloading in the background
 
-The engine (`Aperture.Core`, `HttpClient`, no Android types):
-- One download at a time, in queue order. The queue survives a restart (`downloads.json`).
-- A failure is retried after 5 s, 30 s and 2 minutes, then waits for the network to change.
-- A 401 stops the queue: "Sign in to continue downloads".
-- **Wi-Fi only**, on by default: the queue waits on a metered network.
+**The queue**, in `Aperture.Core`:
+- **Order:** one download at a time, in queue order. The queue survives a restart (`downloads.json`).
+- **Retries:** a failure is retried after 5 s, 30 s and 2 minutes, then waits for the network to
+  change.
+- **Resume:** a dropped original continues with `Range` from the bytes on disk. A smaller copy
+  continues at its next segment.
+- **Wi-Fi only**, on by default: on a metered network the queue waits and says so. The phone also
+  signs in from outside the home over https, so this matters.
+- **A 401** stops the queue: "Sign in to continue downloads".
 
-Android keeps the process alive with a **foreground service** (type `dataSync`) while the queue has
-work, showing the notification above. The rules it has to follow:
-- **Android 14 and later** require the service type and the `FOREGROUND_SERVICE_DATA_SYNC`
-  permission in the manifest.
-- **Android 13 and later** ask the viewer for permission to show notifications, at the first
-  download. Refused, the downloads still run, with no notification (the service is listed only in
-  the system's task manager).
+**On Android, three ways to keep it running** with the screen off and Aperture in the background
+(§9, choice 2):
+
+| | Foreground service (recommended) | WorkManager | DownloadManager |
+|---|---|---|---|
+| Who downloads | Aperture's queue, in Aperture's process | Aperture's queue, in a worker | Android's download process |
+| Pause | yes | yes | no public API |
+| A smaller copy (§2) | segments, resumable | segments, resumable | one stream: a drop starts it again, progress is a guess |
+| Notification | Aperture's own, with Pause | Aperture's own | Android's, per file |
+| After the process dies | continues when Aperture next opens | WorkManager restarts it, except that Android 12+ refuses to start the service again from the background | continues by itself |
+| After a reboot | when Aperture next opens | the same refusal | continues by itself |
+| What it adds | one `Service` class | AndroidX Work and its Kotlin libraries, in the APK and the trimmed build | nothing |
+| The session token | in memory | in memory | stored in Android's download database |
+| Tested on Windows | the queue, all of it | the queue, all of it | none of it |
+
+The **foreground service** is recommended. It needs the least new machinery. The queue is the same
+code the headless tests run. And Aperture needs such a service anyway for the wish recorded in plan
+20, sound with the screen locked. What it has to follow:
+- **The service type:** `dataSync`. Android 14 and later require the type and the
+  `FOREGROUND_SERVICE_DATA_SYNC` permission.
+- **The notification:** "Downloading 2 of 5 · S1:E3 · 42 %", with Pause. A tap opens the Downloads
+  page. Android 13 and later ask the viewer for notification permission at the first download.
+  Refused, the downloads still run, without the notification.
+- **Screen off:** a partial wake lock and a Wi-Fi lock are held while bytes move, and let go between
+  items and while the queue waits.
 - **Android 15 and later** allow a `dataSync` service 6 hours a day. At the limit Android calls
-  `onTimeout`; the queue pauses and the notification says "Paused · open Aperture to continue". On
+  `onTimeout`, the queue pauses, and the notification says "Paused · open Aperture to continue". On
   home Wi-Fi six hours is hundreds of gigabytes. Android 14's user-initiated transfer jobs have no
-  such limit and are the later fix if it is ever reached.
-- **A reboot** does not restart the queue: Android 15 forbids starting a `dataSync` service at boot.
-  It continues when Aperture next opens.
-- **Swiping Aperture away** from the recent apps keeps the downloads running: the service holds the
-  process. Opening Aperture after that restarts the process, because SDL refuses a second activity
-  in one process (the relaunch trap PR #28 fixed for the other paths). The queue continues from the
-  partial file; at most one segment or a few seconds of bytes is fetched twice.
+  such limit, and are the fix if it is ever reached.
+- **A reboot** does not restart the queue: Android 15 refuses a `dataSync` start at boot. The queue
+  continues when Aperture next opens.
+- **Swiping Aperture away** from the recent apps keeps the downloads running, because the service
+  holds the process. Opening Aperture after that restarts the process, because SDL refuses a second
+  activity in one process (`docs/ANDROID.md`, the relaunch trap). The queue continues from the
+  partial file, so at most one segment, or a few seconds of bytes, is fetched twice.
 
-**Considered instead: Android's own DownloadManager** (§10, choice 2). It runs in a system process,
-so it survives everything without a service and without the notification permission. Against it:
-- no public Pause;
-- a smaller copy would have to be one progressive stream (§3), which starts again from zero after
-  any dropped connection and shows no real progress;
-- the session token would be stored in the system's download database;
-- the desktop would need a second engine;
-- none of it can be tested off a device.
+## 5. Offline start
 
-## 6. Watch progress made offline
+- When the stored session cannot reach its server at launch (`Network` or `Timeout`, not a refused
+  token), and that account has downloads, Aperture opens on the **Downloads page**, not the sign-in
+  form. A strip says "Offline · showing your downloads", with **Retry**.
+- **The rail hides** Home, the libraries, Favourites, Search and the request server's pages until the
+  server answers. Settings stays.
+- **The server is tried again** on Retry, on a network change, and once a minute while the app is
+  open. When it answers, the whole app comes back and the watch progress made offline is sent (§6).
+- **A downloaded item plays from the file even online.** It starts at once, costs the server
+  nothing, and works on bad Wi-Fi. Online it reports to the server as any playback does. The title
+  strip says "Downloaded" where it says "Transcoding" today.
 
-- Offline playback keeps the position as online playback reports it: every 10 seconds, on pause and
-  on stop. Past 90 % it counts as watched, Jellyfin's own default.
-- **When the server answers again**, each item watched offline is compared with the server's own
-  record. If the server's "last played" is newer (it was watched elsewhere since), the server's
-  stands. Otherwise Aperture sends the position, the watched mark and the time it was watched
-  (`POST /UserItems/{id}/UserData`). Continue watching and the resume point on every other device
+## 6. Watch progress offline
+
+- **Kept locally:** offline playback records the position as online playback reports it, every
+  10 seconds, on pause and on stop, into `progress.json`, with the time it was watched. Past 90 % it
+  counts as watched, which is Jellyfin's own default.
+- **Sent when the server is back.** Each item watched offline is compared with the server's own
+  record (`UserData.LastPlayedDate`). If the server's is newer, it was watched elsewhere since, and
+  the server's stands. Otherwise Aperture writes the position, the watched mark and the time
+  (`POST /UserItems/{id}/UserData`). Continue watching, and the resume point on every other device,
   then agree.
-- The downloads list shows the local resume point offline and the server's online.
+- **Both changed:** the later watch wins (§9, choice 3).
+- **A failed play writes nothing.** A file that fails to open must not report "stopped at 0:00": on
+  the user's server that cleared a resume point once (plan 20). The rule already in the player
+  applies to the offline path.
 
-## 7. Inside the app
+## 7. The screens
 
-- **`Aperture.Core/Downloads/`**:
-  - `DownloadCatalog`: the JSON records.
-  - `Downloader`: the queue and the engine, behind `IDownloadPlatform` (storage roots, free space,
-    whether the network is metered, keep-alive start and stop, notification text).
-  - `OfflineProgress`: progress waiting to be sent, and the sync of §6.
-  - `DownloadedLibrary : IMediaLibrary` over the catalogue: libraries, items, `file://` images, a
-    playback target that is the file, progress reports into `OfflineProgress`. The item page, the
-    player and the lists run on it offline unchanged, as they run on the demo library today.
-- **`IMediaLibrary` grows** a download description for an item at a quality (URLs, size, subtitle
-  files), the user's two permissions, and a user-data write for §6.
-- **The app**: the button and its states, card menus and marks, the quality sheet, the Downloads
-  page, Settings → Downloads (default quality, Wi-Fi only, storage, delete watched), and the offline
-  start in the sign-in path.
-- **`Aperture.Android`**: `DownloadService` (the foreground service, its notification channel and
-  `onTimeout`), the platform half (storage volumes, `StatFs`, `ConnectivityManager`), the manifest
-  permissions (`FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_DATA_SYNC`, `POST_NOTIFICATIONS`,
-  `ACCESS_NETWORK_STATE`), and the TV check.
-- **HultUI.Media**: external subtitle files on `MediaSource` (§3).
+**The Download button** sits in the item page's verb row, after Play, on a film and on an episode. A
+season's page has **Download season**: every episode of the season, skipping those already
+downloaded. A card's menu has **Download** too. There is no series-wide button: a whole series is too
+big to start by accident.
 
-## 8. Testing
+| State | The button | Its menu |
+|---|---|---|
+| none | Download | |
+| queued | Waiting · 2nd in line | Cancel |
+| running | Downloading · 42 % (and a thin bar) | Pause, Cancel |
+| paused | Paused · 42 % | Resume, Cancel |
+| done | Downloaded | Play, Delete download |
+| failed | Download failed: why | Retry, Remove |
 
-- **Unit tests on Windows**, the engine against a fake HTTP handler:
+A season's button reads "3 of 10 downloaded", and its menu has Cancel and "Delete the season's
+downloads". A downloaded card gets a small mark on its poster.
+
+**The sheet** before a download: the kind and quality (§2) with each choice's size, the audio track
+for a smaller copy, and the free space. The last choice is remembered, and Settings → Downloads holds
+the default.
+
+**The Downloads page**, in the rail once anything is downloaded or waiting:
+- **In progress:** each item with its bar, speed and time left, and its state's verbs.
+- **Downloaded:** films, then series by season, each with its size and resume point. Enter or a tap
+  plays.
+- **The storage line**, and **Delete watched**, which removes every download marked watched.
+
+**Touch, keyboard and D-pad** all work, by the rules the rest of Aperture already follows:
+- The button is a button in the verb row, so Tab and the arrows reach it, and Enter, Space or a tap
+  presses it.
+- Its menu opens with the Menu key, Shift+F10 or a long press.
+- The Downloads page's rows are the page's walk cards: the arrows move between them, Enter plays,
+  and the menu holds the rest. Every verb is reachable without a pointer.
+- Each state change is announced ("Downloaded", "Download failed: not enough space"), and the
+  percentage is the button's value, read when asked, not spoken at every step.
+
+## 8. Slices
+
+Each slice is one pull request, checked on the API 35 emulator (`hultui35`), merged on the user's word
+once CI is green, and checked by the user on the Galaxy S25 and the Galaxy Tab S4.
+
+1. **One film or episode, played offline.** The catalogue, the queue with original files and Range
+   resume, the foreground service with its notification, Wi-Fi only, the button on film and episode
+   pages, the Downloads page with Play, Delete and the storage line, the offline start, and progress
+   kept locally.
+2. **Progress and subtitles.** The sync of §6, playing from the file online, and external subtitle
+   files (HultUI.Media and the download).
+3. **Smaller copies**, if chosen: HLS segments, the sheet with quality and audio track, burned-in
+   picture subtitles.
+4. **Seasons and storage.** Download season, the card marks, Delete watched, the SD card choice. Then
+   the release, `aperture-android-v1.1.0`, on the user's word.
+
+## 9. Choices for the user
+
+1. **What is downloaded.** *Recommended: the original or a smaller copy, chosen per download* (§2).
+   Or originals only: the least work, but a 1080p film is 4–15 GB and a 4K one 40 GB or more. Or
+   smaller copies only.
+2. **Downloading in the background.** *Recommended: a foreground service* (§4). Or WorkManager, or
+   Android's DownloadManager.
+3. **When both sides changed.** *Recommended: the later watch wins* (§6). Or the furthest point wins,
+   and watched on either side counts as watched. Or the server always wins, and offline progress only
+   fills a gap.
+4. **After watching.** *Recommended: downloads stay until deleted*, with Delete watched on the
+   Downloads page. Or a download is deleted once it is watched and that is sent to the server.
+
+Defaults taken without asking, each easy to change:
+- Wi-Fi only is on.
+- One download at a time.
+- A season downloads every episode not already downloaded.
+- Signing out keeps the downloads, hidden, and offers to delete them.
+- No download control on a TV or the desktop.
+
+## 10. Testing
+
+- **Headless, on Windows** (`tests/Aperture.Tests`), with the queue against a fake HTTP handler:
   - a download continues at its byte offset after a cut;
   - a changed ETag starts it again;
-  - a segment download continues at its segment;
+  - a smaller copy continues at its segment;
   - a 401 stops the queue;
   - full storage pauses it;
   - Cancel deletes the partial file;
   - the catalogue survives a restart;
   - the §6 rule picks the right side;
-  - `DownloadedLibrary` plays the file.
-- **Live tests** (skipped without `APERTURE_LIVE_SERVER`), against the lab server:
-  - an original download, cut halfway, continues with a 206;
-  - a smaller copy of a short item downloads end to end and plays through mpv. This one makes the
-    server transcode while it runs.
-- **Headless app tests**: the button's states, the Downloads page, the offline start.
-- **On the S25 and the Tab S4**:
-  - a download with the screen off, then swiped away;
-  - aeroplane mode: launch, play, seek, subtitles;
-  - back online: progress reaches the server;
-  - the Tab S4's SD card.
+  - `DownloadedLibrary` plays the file;
+  - no control is built without a platform.
+
+  App tests (the headless host) cover the button's states, the Downloads page by keyboard, and the
+  offline start.
+- **Live tests**, skipped without `APERTURE_LIVE_SERVER`; the key comes only from
+  `APERTURE_API_KEY_FILE`:
+  - an original download of a short item, cut halfway, continues with a 206;
+  - a smaller copy downloads end to end and plays through mpv. This one makes the server transcode
+    while it runs.
+
+  The progress write of §6 is tested against a fake only: on the user's server every write moves a
+  real resume point.
+- **The emulator** (`hultui35`, API 35): a download with the screen off, then swiped away; aeroplane
+  mode, then launch, play, seek and subtitles; back online, the progress is sent (to the fake path,
+  or with the user's OK on one named item); the TV check, with leanback forced, shows no control.
+  `scripts/android-smoke.ps1` gains one check: the offline start opens on Downloads.
+- **The user's devices:** the S25 (Android 17, the server over https) and the Tab S4 (Android 10,
+  the SD card).
 
 **To prove first, before relying on them:**
-- the range support of `/Items/{id}/Download` on the lab server;
+- range support on `/Items/{id}/Download` from the lab server;
 - what the server does with a smaller copy downloading while a film streams to the same device. If
   it stops one, the queue pauses while a film plays.
-
-## 9. Slices, once the choices are made
-
-1. **Originals, offline play.** The catalogue, the engine with originals, the Android service, the
-   button on film and episode pages, the Downloads page, the offline start, progress sync.
-2. **Smaller copies.** HLS segments, subtitle files, external subtitles in HultUI.Media, the quality
-   sheet.
-3. **Seasons and storage.** Download season, the SD card choice, card marks, Delete watched, the
-   device checks of §8.
-
-Each slice is a pull request, merged when CI is green and the device check passes.
-
-## 10. Choices for the user
-
-1. **Quality.** *Recommended: the original or a smaller copy, chosen per download.* Or originals
-   only: the least work, but a 1080p film is 4–15 GB and a 4K one 40 GB or more. Or smaller copies
-   only.
-2. **Background downloading.** *Recommended: Aperture's own engine with a foreground service* (§5):
-   pause, resumable smaller copies, exact progress, tested on Windows, ready for the desktop. Or
-   Android's DownloadManager: less code, nothing to keep alive, but no pause and smaller copies that
-   restart from zero. Or downloading only while Aperture is open.
-3. **What the first version downloads.** *Recommended: what the viewer picks* (a film, an episode,
-   a season's unwatched episodes). Or that plus automatic downloads: keep the next N unwatched
-   episodes of chosen series downloaded on Wi-Fi, and delete each once watched.
-4. **Which devices.** *Recommended: phones and tablets now*, as asked; the desktop later is mostly
-   its storage folder and a Downloads page that already exists. Or Windows and Linux too, in the
-   same slices.
-
-Defaults taken without asking, each easy to change:
-- Wi-Fi only is on.
-- Downloads stay until deleted: nothing is deleted after watching.
-- A television shows no downloads.
-- Signing out keeps the downloads, hidden, and offers to delete them.
-- One download at a time.
