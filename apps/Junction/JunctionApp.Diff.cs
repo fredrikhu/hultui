@@ -339,6 +339,7 @@ public partial class JunctionApp
         _diffLongestFor = "";
         _diffMonoAdvance = -1f;
         _diffMonoLineHeight = 0f;
+        _diffNumberTop = -1f;
     }
 
     /// <summary>Whether a line too wide for its column wraps rather than scrolling sideways.
@@ -502,8 +503,8 @@ public partial class JunctionApp
                 ? Math.Max(WrappedHeight(ExpandTabs(r.Left?.Content ?? ""), style, codeWidth),
                            WrappedHeight(ExpandTabs(r.Right?.Content ?? ""), style, codeWidth))
                 : WrappedHeight(ExpandTabs(r.Line?.Content ?? ""), style, codeWidth);
-            // The label carries 2px of padding above and below it.
-            heights[i] = Math.Max(DiffRowHeight, text + 4f);
+            // The label carries its padding above and below it.
+            heights[i] = Math.Max(DiffRowHeight, text + 2f * CodePadY);
         }
         _diffHeights = heights;
     }
@@ -544,6 +545,24 @@ public partial class JunctionApp
         _diffMonoLineHeight = TextMeasure.MeasureWrapped("M", style, advance * 4f).Height;
         if (_diffMonoLineHeight <= 0f) { _diffMonoAdvance = 0f; return; }
         _diffMonoAdvance = advance;
+    }
+
+    // Where a wrapped row's numbers start below its top; -1 until measured in the code face.
+    private float _diffNumberTop = -1f;
+
+    /// <summary>
+    /// How far below a wrapped row's top its line numbers start: their baseline on the code's first
+    /// line, whose label starts <see cref="CodePadY"/> down. The numbers have their own face and
+    /// size, so the two baselines are measured rather than their tops matched. Once per code face
+    /// and size (<see cref="InvalidateCodeMetrics"/>).
+    /// </summary>
+    private float WrappedNumberTop()
+    {
+        if (_diffNumberTop >= 0f) return _diffNumberTop;
+        if (TextMeasure.Context is not { } ctx) return CodePadY;
+        float code = ctx.MeasureFirstBaseline("0", TextMeasure.StyleFor(DiffCodeSize, CodeFont), float.PositiveInfinity, 1);
+        float number = ctx.MeasureFirstBaseline("0", TextMeasure.StyleFor(DiffNumberSize, Fonts.Mono), float.PositiveInfinity, 1);
+        return _diffNumberTop = Math.Max(0f, CodePadY + code - number);
     }
 
     // Thread, Composer and Section are the review's rows (JunctionApp.Review): a thread card
@@ -788,6 +807,13 @@ public partial class JunctionApp
     private const float UnifiedCodePadX = 14f;
     private const float SplitCodePadX = 10f;
     private const float SplitDividerWidth = 1f;
+
+    // The padding above and below a code label: the row heights count it, and a wrapped row's
+    // numbers and sign sit on the line it starts.
+    private const float CodePadY = 2f;
+
+    // The line numbers' size, in the chrome's monospace face whatever the code's are.
+    private const float DiffNumberSize = 11f;
 
     /// <summary>The width text actually wraps into in one code column of a body
     /// <paramref name="body"/> pixels wide — what the fixed columns leave over, halved in
@@ -1643,12 +1669,16 @@ public partial class JunctionApp
         // (DiffCodeCell), so a context line's blank sign draws nothing and needs no label.
         // Unwrapped it shrinks with the panned cell as it always has (the cell's basis is the
         // line, so the two share what the row lacks: 2-3 px of the 16), so it stays a label.
+        // Wrapped, the numbers and the sign sit on the code's first line (NumLabel).
         bool blankSign = _diffWrap && line.Kind is not (DiffLineKind.Addition or DiffLineKind.Deletion);
-        AddNumbers(row, line.OldLineNumber, line.NewLineNumber, 46f, blankSign ? 16f : 0f);
+        AddNumbers(row, line.OldLineNumber, line.NewLineNumber, 46f, blankSign ? 16f : 0f,
+            _diffWrap ? WrappedNumberTop() : null);
         if (!blankSign)
         {
-            var signLabel = CodeText(sign, signColor).Width(16).AlignSelf(AlignSelf.Center);
-            if (_diffWrap) signLabel.FlexShrink(0);
+            var signLabel = CodeText(sign, signColor).Width(16);
+            // The sign is in the code's face and size: on the line the code label starts.
+            if (_diffWrap) signLabel.FlexShrink(0).AlignSelf(AlignSelf.FlexStart).Margin(new Thickness(CodePadY, 0, 0, 0));
+            else signLabel.AlignSelf(AlignSelf.Center);
             row.AddChild(signLabel);
         }
         // Clip rather than ellipsise: the line is scrollable now, so cutting it at the edge
@@ -1657,7 +1687,7 @@ public partial class JunctionApp
             CodeText(line.Content.Length == 0 ? " " : ExpandTabs(line.Content), code)
                 .Selectable().SelectionGroup(_diffGroupUnified, rowIndex)
                 .Spans(RemapSpans(spans, line.Content))
-                .Padding(new Thickness(2, UnifiedCodePadX, 2, 0)), UnifiedCodePadX));
+                .Padding(new Thickness(CodePadY, UnifiedCodePadX, CodePadY, 0)), UnifiedCodePadX));
 
         if (selectable)
         {
@@ -1717,13 +1747,13 @@ public partial class JunctionApp
         var half = Flex.Row(gap: 0).AlignItems(AlignItems.Stretch).FlexGrow(1).FlexBasis(Dimension.Px(0))
             .Background(bg);
         if (isLeft) half.BorderColor(Nocturne.Divider).BorderWidth(new Thickness(0, 1, 0, 0));
-        if (num is { } n) half.AddChild(NumLabel(n, 44f));
+        if (num is { } n) half.AddChild(NumLabel(n, 44f, _diffWrap ? WrappedNumberTop() : null));
         // Both halves share one offset, so the two files stay aligned as they move.
         var cell = DiffCodeCell(
             CodeText(ExpandTabs(text), code).Selectable()
                 .SelectionGroup(isLeft ? _diffGroupLeft : _diffGroupRight, rowIndex)
                 .Spans(RemapSpans(spans, text))
-                .Padding(new Thickness(2, SplitCodePadX, 2, 0)), SplitCodePadX);
+                .Padding(new Thickness(CodePadY, SplitCodePadX, CodePadY, 0)), SplitCodePadX);
         // A blank half has no number: the column is the cell's margin. The cell is all that
         // shrinks in a half, so the margin takes nothing from anything else (AddNumbers).
         if (num is null) cell.Margin(new Thickness(0, 0, 0, 44f));
@@ -1732,8 +1762,10 @@ public partial class JunctionApp
     }
 
     /// <summary>
-    /// A line number as a label of its row: the column's width, its text at the column's left edge
-    /// less the padding on its right, at the foot of the row (the last line of a wrapped one).
+    /// A line number as a label of its row: the column's width less the padding on its right.
+    /// Unwrapped, its text at the column's left edge and the row's foot. Wrapped, right-aligned and
+    /// <paramref name="wrappedTop"/> below the row's top, its baseline on the code's first line, as
+    /// most diff viewers place it (<see cref="WrappedNumberTop"/>).
     /// </summary>
     /// <remarks>
     /// Until plan 17 round 18 each number and the sign were a label in a box that placed it: a diff
@@ -1742,13 +1774,16 @@ public partial class JunctionApp
     /// margin (<see cref="AddNumbers"/>), so a unified row is 5 or 6 elements (4 wrapped) and a split
     /// row 8 or 9 (6 or 7): 984 B to make a number or sign instead of 1,656, nothing for an empty one,
     /// and a row made and drawn 5.0–5.2 KB instead of 7.3–8.2 (unified). The frames are the same,
-    /// byte for byte.
+    /// byte for byte. Until round 21 a wrapped row's numbers sat at its foot too, on its last line,
+    /// at the column's left edge: the boxes' <c>JustifyContent.FlexEnd</c> was their column's foot.
     /// </remarks>
-    private static TextElement NumLabel(int n, float width) =>
-        Ui.Mono(n.ToString(), 11f, Nocturne.On(0.30))
-            .Width(width).FlexShrink(0)
-            .Padding(new Thickness(0, 8, 0, 0))
-            .AlignSelf(AlignSelf.FlexEnd);
+    private static TextElement NumLabel(int n, float width, float? wrappedTop)
+    {
+        var label = Ui.Mono(n.ToString(), DiffNumberSize, Nocturne.On(0.30)).Width(width).FlexShrink(0);
+        if (wrappedTop is not { } top)
+            return label.Padding(new Thickness(0, 8, 0, 0)).AlignSelf(AlignSelf.FlexEnd);
+        return label.Padding(new Thickness(top, 8, 0, 0)).AlignSelf(AlignSelf.FlexStart).TextAlign(TextAlign.Right);
+    }
 
     /// <summary>
     /// Adds a unified row's two number columns: a label for each number there is. A missing one (an
@@ -1760,10 +1795,10 @@ public partial class JunctionApp
     /// room shares the shortfall among the items that do by their sizes with their margins, so a
     /// margin on the sign would have it give up more of its 16 px than the boxes' sign did.
     /// </remarks>
-    private static void AddNumbers(Element row, int? oldNumber, int? newNumber, float width, float after)
+    private static void AddNumbers(Element row, int? oldNumber, int? newNumber, float width, float after, float? wrappedTop)
     {
-        var first = oldNumber is { } o ? NumLabel(o, width) : null;
-        var second = newNumber is { } n ? NumLabel(n, width) : null;
+        var first = oldNumber is { } o ? NumLabel(o, width, wrappedTop) : null;
+        var second = newNumber is { } n ? NumLabel(n, width, wrappedTop) : null;
         if (first is null) second?.Margin(new Thickness(0, after, 0, width));
         else if (second is null) first.Margin(new Thickness(0, width + after, 0, 0));
         else if (after > 0f) second.Margin(new Thickness(0, after, 0, 0));
