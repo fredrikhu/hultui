@@ -5,7 +5,9 @@ file after every step and commits it with the step's work. Full survey reports a
 [`17-reports/`](17-reports/).
 
 - **Round:** 21
-- **Phase:** build — all 12 steps landed; the whole test suite next (Windows and Fedora), then Phase `release` (questions 92 and 93 open). Round 21's survey merged 2026-12-06 (session 176d5129): brief
+- **Phase:** release — all 12 steps landed; the whole suite passed on 7b2c5b8c (2026-12-07: Windows 31
+  assemblies, 15,701 passed, 0 failed; Fedora cross-platform 23 assemblies, 12,633 passed, 0 failed; Junction on
+  Fedora 1,290 at 5afb6092). Next: merge into main, push, wait for CI (questions 92 and 93 open). Round 21's survey merged 2026-12-06 (session 176d5129): brief
   `brief-r21-survey.md`, agent ids `r21-agents.txt`, probes `r21-<area>\`, build briefs `brief-r21b<N>.md`,
   `merge_r21.py` and `land_r21.py` in scratchpad `C:\Users\fredr\AppData\Local\Temp\claude\s\321629501168\scratchpad\`;
   desktop lock `Global\HultUI-r21-desktop`. Landed: steps 1 (b1ee48fa), 2 (cb759457, 08ef9e2f), 3 (c45c7e95, 44dbbebb, 55e8029e), 4 (2fb3d10d), 5 (b130ca9a, 6fb489a0), 6 (643f20dd), 7 (8931be28), 8 (82899736, with CHANGELOG.md), 9 (a74f4408), 10 (7fd2735f, af44f027), 11 (69d4606e), 12 (5afb6092). The user answered 78 and 84–91 on 2026-12-06 (steps 8–12).
@@ -1592,3 +1594,5 @@ From 2026-12-05 (round 20's survey merge); earlier entries are in the archive ([
 - 2026-12-07: round 21's step 12 landed (5afb6092, captures 9dc3273b): Junction's sidebar has a keyboard model and
   opens its row menus from the keyboard (no bytes or elements added; a cursor key 0.27 KB, 0 builds). New Waiting
   junction-sidebar-keyboard-followups. All 12 steps landed; Phase → the whole test suite, then release.
+- 2026-12-07: round 21's whole suite passed on 7b2c5b8c (Windows 15,701 in 31 assemblies; Fedora 12,633 in 23).
+  Phase → release.
