@@ -331,8 +331,11 @@ warm-up of the views not shown builds no list, so it moves nothing. A panel the 
 tree (not a window overlay) leaves the focus where it was, so a list that held it as the panel opened
 still holds it: the app's key handler stops the Menu key and Shift+F10 on it while a panel is open,
 or a row's menu would open over the panel for a row behind it. The rows of a plain scroll view
-(Junction's sidebar, its Remotes, Reflog, Submodules, Worktrees and merge-request panels) and the
-blame lines (a list with no cursor) have no keyboard row, so their menus are still the pointer's.
+(Junction's Remotes, Reflog, Submodules, Worktrees and merge-request panels) and the blame lines (a
+list with no cursor) have no keyboard row, so their menus are still the pointer's. Junction's
+sidebar, a plain scroll view too, gives the focus to its rows instead: each is focusable, the
+cursor's is the one Tab stop (the others have `TabIndex` -1), its arrows move the focus from row to
+row, and the keys open the focused row's own menu under it, as for any focused element.
 
 ---
 

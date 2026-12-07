@@ -53,6 +53,9 @@ public partial class CommanderApp
     // line-number gutter off screen.
     private readonly HorizontalPan _viewerPan;
 
+    // Whether the last build of the reader put the pan's scrollbar in (FollowPan).
+    private bool _viewerBarBuilt;
+
     // One selection scope for the file, holding line numbers rather than references to the
     // labels showing those lines — so a copy spans the whole selection whether or not all of
     // it has been realized.
@@ -62,7 +65,7 @@ public partial class CommanderApp
     // is the Y of row i and _viewerTops[^1] the whole body's height.
     private float[] _viewerTops = [];
     private float _viewerHeightsWidth = -1f;
-    private (bool Wrap, float Pan, float Width) _viewerRowShape = (false, -1f, -1f);
+    private (bool Wrap, float Width) _viewerRowShape = (false, -1f);
 
     private IReadOnlyList<TextSpan>[]? _viewerHl;
     private string? _viewerHlKey;
@@ -522,7 +525,8 @@ public partial class CommanderApp
                 "It may need a password, or the archive may be damaged."),
             _ => DiffMessage(Glyphs.Prohibit, "File not found", _viewerPath),
         });
-        if (_viewerState == ViewerState.Ok && _viewerPan.CanPan)
+        _viewerBarBuilt = _viewerState == ViewerState.Ok && _viewerPan.CanPan;
+        if (_viewerBarBuilt)
             col.AddChild(_viewerPan.Scrollbar(Nocturne.Surface, Nocturne.Neutral700, Nocturne.Divider));
         col.AddChild(BuildViewerFooter());
         return col;
@@ -555,15 +559,18 @@ public partial class CommanderApp
     {
         UpdateViewerPan();
 
-        // What a row looks like depends on three things the list cannot see: the wrap mode,
-        // how far the view is panned sideways, and the column width the text wraps into. A
-        // realized row is reused as-is across a patch, so when the wrap mode or the pan moves
-        // the rows have to be thrown away and rebuilt, and the heights remeasured when the wrap
-        // mode or the width does. Wrapped, a row reads neither the pan nor the width: its line
-        // wraps into whatever column it is laid out in. So a width alone changes only how tall
-        // the rows are, and the rows on screen are kept and take their new heights from the
-        // list (plan 17 round 15: a resize step made every row on screen again, ~37 rows).
-        var shape = (ViewerWrap, _viewerPan.Offset, ViewerCodeWidth());
+        // What a row looks like depends on two things the list cannot see: the wrap mode and the
+        // column width the text wraps into. A realized row is reused as-is across a patch, so
+        // when the wrap mode moves the rows have to be thrown away and rebuilt, and the heights
+        // remeasured when the wrap mode or the width does. Wrapped, a row reads neither the pan
+        // nor the width: its line wraps into whatever column it is laid out in. So a width alone
+        // changes only how tall the rows are, and the rows on screen are kept and take their new
+        // heights from the list (plan 17 round 15: a resize step made every row on screen again,
+        // ~37 rows). How far the view is panned sideways is not in it: the pan moves the cells on
+        // screen itself (HorizontalPan.Cell). A step made every row on screen again until plan 17
+        // round 21 (Right/Left keys 290–312 KB and 293 elements a step in a real window, 6 KB and
+        // none now).
+        var shape = (ViewerWrap, ViewerCodeWidth());
         // And what else a row shows: the syntax colouring once it lands, and find's query,
         // options and match count. The rows are on item rows, so a rebuild keeps every row on
         // screen unless one of these changed. An item is only a line's index; the lines come
@@ -579,11 +586,11 @@ public partial class CommanderApp
         {
             bool widthOnly = WrappedWidthOnly(_viewerRowShape, shape, _viewerTops.Length == _viewerLines.Length + 1);
             // Wrapped, a body with no box yet measures nothing here: its first layout does, at the
-            // width it is laid out at, before the frame is drawn (WrappedBodyLaidOut).
-            if ((_viewerRowShape.Item1 != shape.Item1 || _viewerHeightsWidth != shape.Item3
+            // width it is laid out at, before the frame is drawn (BodyLaidOut).
+            if ((_viewerRowShape.Wrap != shape.Item1 || _viewerHeightsWidth != shape.Item2
                 || _viewerTops.Length != _viewerLines.Length + 1)
                 && !(ViewerWrap && WaitsForTheBody(_viewerScrollRef.Current)))
-                RebuildViewerHeights(shape.Item3);
+                RebuildViewerHeights(shape.Item2);
             if (!widthOnly) remake = true;
             _viewerRowShape = shape;
         }
@@ -607,9 +614,12 @@ public partial class CommanderApp
         // previous one's offset, and so toggling wrap reconciles rather than rebuilding.
         list.Key = $"view:{ViewerTextKey}|{_viewerGen}";
         // Wrapped, the rows are fitted to the width the body is laid out at, in the frame that lays
-        // it out. Only wrapped: the first listener turns the framework's layout watching on for
-        // the rest of the process.
-        if (ViewerWrap) list.OnLayoutChanged(_wrappedBodyLaidOut ??= WrappedBodyLaidOut);
+        // it out; unwrapped, the pan takes that width's code column as its viewport. The first
+        // listener turns the framework's layout watching on for the rest of the process: a look at
+        // the element's handlers for each box a layout writes, nothing allocated. Until plan 17
+        // round 21 only a wrapped body listened, and an unwrapped one's pan kept the viewport its
+        // last build read across a resize.
+        list.OnLayoutChanged(_bodyLaidOut ??= BodyLaidOut);
         list.WithRef(_viewerScrollRef);
         // Focusable so that closing the find bar has somewhere in the tree to put the
         // keyboard. Out of the Tab cycle: the view has one thing to focus, so traversal

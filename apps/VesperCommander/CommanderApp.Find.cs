@@ -232,7 +232,7 @@ public partial class CommanderApp
         // bottom edge already follows the mouse and the height delta stays as-is.
         _findW = Math.Clamp(_findResizeW0 + 2f * (x - _findResizeX0), FindMinW, maxW);
         _findListH = Math.Clamp(_findResizeH0 + (y - _findResizeY0), FindMinListH, maxH);
-        MarkDirty();
+        MarkViewDirty();   // the card is the view's; no part shows its size
     }
 
     /// <summary>Collapse a path to fit <paramref name="budget"/> px the way the breadcrumb does:

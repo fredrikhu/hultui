@@ -434,8 +434,9 @@ public partial class JunctionApp : Component, IDisposable
         // The window's dialogs are the real ones on a desktop and the scriptable
         // headless pair under test, so nothing needs substituting for either.
         _fileDialogs = fileDialogs ?? window.FileDialogs;
-        // The diff's sideways offset is app state, so moving it has to rebuild the rows — the
-        // view's: the chrome shows none of this, and a drag rebuilds once a frame.
+        // The diff's sideways offset: a step moves the code cells on screen and builds nothing
+        // (plan 17 round 21). The pan builds the view only for a step with no code cell in the
+        // tree (HorizontalPan's onChanged), and the chrome shows none of this.
         _diffPan = new HorizontalPan(MarkViewDirty);
         // A toast that comes builds everything, as the change it reports may be the chrome's; one
         // that goes builds the view, where the toast was and the chrome is not.
@@ -1232,6 +1233,10 @@ public partial class JunctionApp : Component, IDisposable
             _modalNameRef.Current?.Focus();
         }
 
+        // A sidebar build that made the focused row again took the focus with it: the row in the
+        // cursor's place takes it back, before the view's list would (JunctionApp.SidebarKeys.cs).
+        SidebarAfterBuild();
+
         // The view's list holds the focus while nothing else does: a reader is told what the keys
         // walk, and the Menu key and Shift+F10 open the menu of the row they are on (the window asks
         // a focused list for that row). Never from what holds it (a field, the diff, another list),
@@ -1328,6 +1333,13 @@ public partial class JunctionApp : Component, IDisposable
     /// do not show — a selection or a cursor moving in the view on screen. See JunctionApp.Chrome.cs.</summary>
     private void RerenderView() => _revision.Value++;
 
+    /// <summary>The view's list on screen, for a key that moves only what the list draws itself (its
+    /// selection, the tint under it): the key sets it there and builds nothing. Null when a build
+    /// has to: the list is not on screen, or nothing holds the focus, which the build's after-hook
+    /// gives the list (OnAfterBuild).</summary>
+    private T? LiveListForMove<T>(T? list) where T : Element =>
+        list is not null && _window.IsInTree(list) && _window.FocusedElement is not null ? list : null;
+
     /// <summary>Automation hook for scripted perf captures (JUNCTION_BENCH in
     /// Program.cs): a view name switches tabs, "row:N" selects the Nth branch row
     /// like a click on it would, and "tree"/"flat" picks the ref presentation so a
@@ -1340,7 +1352,7 @@ public partial class JunctionApp : Component, IDisposable
             if (rows.Count == 0) return;
             _branchSel = Math.Clamp(int.Parse(step[4..]), 0, rows.Count - 1);
             if (rows[_branchSel] is { IsFolder: false } leaf) BranchSelectSingle(leaf.Item);
-            MarkDirty();
+            RerenderView();
         }
         else if (step is "tree" or "flat")
         {
@@ -1354,7 +1366,8 @@ public partial class JunctionApp : Component, IDisposable
             foreach (var root in Tree.Build(ActiveBranches, b => b.Name))
                 foreach (var folder in Tree.Folders(root))
                     set[folder.Path] = step[7..] == "all";
-            MarkDirty();
+            _refExpandGen++;   // as ToggleFolder: the table's kept rows follow the open folders
+            RerenderView();
         }
         else if (Enum.TryParse<JunctionView>(step, out var v))
         {

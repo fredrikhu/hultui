@@ -274,16 +274,19 @@ public sealed class A11yTextCaretPatchTests : IDisposable
     }
 
     [Fact]
-    public void AMaskedTextInput_OffersNoText_OnlyItsBullets()
+    public void AMaskedTextInput_OffersOnlyItsBullets()
     {
+        // As its text too since plan 17 round 21, so a reader learns where its caret is
+        // (TextInputCaretGeometryTests); never the value.
         using var session = HeadlessSession.Create(600, 400);
         var bridge = session.Window.InstallAccessibilityBridge();
         var input = MountInput(session, TextInput.New("hunter2").Password());
 
         var node = NodeOf(bridge.CurrentTree!, input);
-        Assert.Null(node.CurrentText);
-        Assert.False(node.OffersText);
-        Assert.DoesNotContain("hunter2", node.Value ?? "", StringComparison.Ordinal);
+        string bullets = new(TextInputElement.MaskGlyph, 7);
+        Assert.True(node.OffersText);
+        Assert.Equal(bullets, node.CurrentText!.Text);
+        Assert.Equal(bullets, node.Value);
     }
 
     [Fact]

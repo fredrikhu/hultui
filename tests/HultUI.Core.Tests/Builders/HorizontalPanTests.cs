@@ -49,8 +49,10 @@ public class HorizontalPanTests
         Assert.True(pan.PanTo(0));
     }
 
+    /// <summary>With no cell made (an owner that draws the offset some other way), a move tells the
+    /// owner, once; a step that goes nowhere tells it nothing.</summary>
     [Fact]
-    public void OnlyARealMoveNotifies()
+    public void WithNoCell_OnlyARealMoveNotifies()
     {
         int changes = 0;
         var pan = Pan(onChanged: () => changes++);
@@ -154,6 +156,91 @@ public class HorizontalPanTests
         var text = Text.New("x");
         pan.Cell(text);
         Assert.Equal(0, text.Box.Margin.Left);
+    }
+
+    // ── The live cells ──
+    //
+    // A step moves the content of every cell in a tree to the new offset, and tells the owner
+    // nothing: a build to show it made every row on screen again (Junction's diff about 250 KB a
+    // step, Vesper's reader about 300 KB; plan 17 round 21).
+
+    /// <summary>Two cells in a tree and one taken out of it.</summary>
+    private static (HorizontalPan Pan, Element[] Live, Element Gone, Func<int> Changes) Cells(float content = 1000, float viewport = 400)
+    {
+        int changes = 0;
+        var pan = Pan(content, viewport, () => changes++);
+        Element[] live = [Text.New("one"), Text.New("two")];
+        Element gone = Text.New("gone");
+        var root = Flex.Column(gap: 0).Children(pan.Cell(live[0]), pan.Cell(live[1]), pan.Cell(gone));
+        root.RemoveChild(gone.Parent!);
+        return (pan, live, gone, () => changes);
+    }
+
+    [Fact]
+    public void AStep_MovesTheContentOfTheCellsInATree_AndTellsTheOwnerNothing()
+    {
+        var (pan, live, gone, changes) = Cells();
+        var engine = new LayoutEngine(new StubMeasureContext(charWidth: 10, lineHeight: 14));
+        var root = live[0].Parent!.Parent!;
+        StyleResolver.Resolve(root, new Theme());
+        engine.PerformLayout(root, 400, 100);
+
+        Assert.True(pan.PanBy(120));
+        Assert.All(live, content => Assert.Equal(-120, content.Box.Margin.Left));
+        engine.PerformLayout(root, 400, 100);       // the step marked them for layout: they move on screen
+        Assert.All(live, content => Assert.Equal(content.Parent!.Layout.AbsoluteContentBox.X - 120, content.Layout.AbsoluteBorderBox.X, 1));
+        Assert.Equal(0, gone.Box.Margin.Left);      // out of the tree: let go
+        Assert.True(pan.PanTo(0));
+        Assert.All(live, content => Assert.Equal(0, content.Box.Margin.Left));
+        Assert.Equal(0, changes());
+    }
+
+    [Fact]
+    public void AWidthThatClampsTheOffset_MovesTheCells_AndOneThatGivesItBackMovesThemBack()
+    {
+        var (pan, live, _, changes) = Cells(content: 1000, viewport: 400);
+        pan.PanTo(float.MaxValue);
+        Assert.All(live, content => Assert.Equal(-600, content.Box.Margin.Left));
+
+        pan.ViewportWidth = 700;         // wider: the offset clamps to 300
+        Assert.Equal(300, pan.Offset);
+        Assert.All(live, content => Assert.Equal(-300, content.Box.Margin.Left));
+
+        pan.ViewportWidth = 400;         // narrowed again: back to the end it was at
+        Assert.Equal(600, pan.Offset);
+        Assert.All(live, content => Assert.Equal(-600, content.Box.Margin.Left));
+
+        pan.ContentWidth = 500;          // the content shrank: clamps to 100
+        Assert.All(live, content => Assert.Equal(-100, content.Box.Margin.Left));
+        Assert.Equal(0, changes());
+    }
+
+    [Fact]
+    public void Reset_MovesTheCellsHome()
+    {
+        var (pan, live, _, changes) = Cells();
+        pan.PanBy(250);
+        pan.Reset();
+        Assert.All(live, content => Assert.Equal(0, content.Box.Margin.Left));
+        Assert.Equal(0, changes());
+    }
+
+    /// <summary>Once every cell has left the tree there is nothing to move, and a step tells the
+    /// owner again, so it can build.</summary>
+    [Fact]
+    public void WhenEveryCellHasLeftTheTree_AStepTellsTheOwnerAgain()
+    {
+        int changes = 0;
+        var pan = Pan(onChanged: () => changes++);
+        var content = Text.New("x");
+        var root = Flex.Column(gap: 0).Children(pan.Cell(content));
+        pan.PanBy(10);
+        Assert.Equal(0, changes);
+
+        root.RemoveChild(content.Parent!);
+        pan.PanBy(10);
+        Assert.Equal(1, changes);
+        Assert.Equal(-10, content.Box.Margin.Left);   // left where it was
     }
 
     // ── The scrollbar ──

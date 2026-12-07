@@ -1529,6 +1529,11 @@ public abstract class Element
     // parent: an element deep in a removed subtree keeps its parent and is unmounted.
     private bool _mounted;
 
+    /// <summary>Whether <see cref="OnMounted"/> has fired more recently than <see cref="OnUnmounted"/>:
+    /// in a tree, the freshly built twin of a rebuild included, and not in a removed subtree.
+    /// HorizontalPan lets go of the cells it moves by it.</summary>
+    internal bool IsMounted => _mounted;
+
     /// <summary>
     /// Mounts this element and anything under it that is not mounted, children first: the
     /// order a freshly built tree mounts in, since a builder adds each child to its parent

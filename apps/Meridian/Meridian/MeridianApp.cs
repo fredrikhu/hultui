@@ -570,7 +570,7 @@ public partial class MeridianApp : Component, IDisposable
         _tabs.Add(new RequestTab(path, ReqDocument.Parse(text)) { UrlEditing = editUrl });
         _activeTab = _tabs.Count - 1;
         _pendingUrlFocus |= editUrl;
-        MarkDirty();
+        TabDirty();   // the tab strip is the view's; the title bar and the rail show no tab
     }
 
     private void CloseActiveTab()
@@ -580,7 +580,7 @@ public partial class MeridianApp : Component, IDisposable
         StopResponseWork(tab);
         _tabs.RemoveAt(_activeTab);
         if (_activeTab >= _tabs.Count) _activeTab = _tabs.Count - 1;
-        MarkDirty();
+        TabDirty();
     }
 
     private void SaveActiveTab()

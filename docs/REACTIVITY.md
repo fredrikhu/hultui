@@ -244,7 +244,8 @@ over Junction's Changes 365 → 227 KB, part builds 8 → 4; Meridian 271 → 21
 A pointer moves far more often than a window draws: a 1,000 Hz mouse sends about sixteen
 moves for each frame of a 60 Hz display. The controls whose drag rebuilds their owner follow
 the pointer once per frame that may be drawn, at its latest position: `PaneSplitter`'s
-`onChanged`, `HorizontalPan`'s, and a `Slider`'s `OnValueChanged` while it is dragged and its
+`onChanged`, `HorizontalPan`'s scrollbar drag (which moves its cells, and runs `onChanged` only
+for a pan with no cell in a tree), and a `Slider`'s `OnValueChanged` while it is dragged and its
 `OnHoverValue` while it is pointed at (the video scrubber's preview). The moves between two
 frames only record where the pointer is; the window applies the last of them at the start of
 its next frame, before style and layout, so that frame shows it. The release applies the last
@@ -280,9 +281,10 @@ What to look at before doing it:
 - **What is measured at the size.** Junction's wrapped diff lines, and a review's cards, are
   measured at the code column's width; while they are on, a move builds as it did.
 - **An offset held at an edge.** Junction's diff panned to the end of its longest line keeps the
-  end at the column's edge, so a move that widens the column clamps the offset and the rows are
-  built at it: those moves still build (14 of the 31 that moved the size in the scenes, which
-  start panned to the end).
+  end at the column's edge, so a move that widens the column clamps the offset. Until plan 17
+  round 21 the rows were built at it and those moves still built (14 of the 31 that moved the
+  size in the scenes, which start panned to the end); now the pan moves the cells on screen to
+  the clamped offset with no build.
 - **Test it against a full build at every move,** in the same process (Meridian shows the
   response's time, which differs between runs): pixels, the reader's tree, elements, focus and the
   sizes, then a forced full build, then the same again. 157 steps of drags (Changes, Commit,
@@ -301,9 +303,9 @@ something builds: Junction's diff pan took its viewport from the window at the f
 stopped short of the end of the longest line (361 of 963 px at the start) and the scrollbar's
 thumb kept its size. Read the width after the frame (`Window.RequestPostFrameCallback`, asked
 for after a build and on `Window.Resized`) and give it to whatever shows it in place:
-`HorizontalPan.ViewportWidth` assigned then moves the thumb on screen with no build. Build only
-when the answer changes what the build makes (the scrollbar coming or going, an offset the
-cells were built at). Junction's scenes, 125 steps: 67 differed from a full build, none now.
+`HorizontalPan.ViewportWidth` assigned then moves the thumb on screen with no build, and the
+cells too when it clamps the offset. Build only when the answer changes what the build makes
+(the scrollbar coming or going). Junction's scenes, 125 steps: 67 differed from a full build, none now.
 What is read after the frame shows a frame later, in a frame of its own; where the move is known
 before the layout (a column taking the window's slack moves by the window's change), give it in
 the `Resized` handler too and keep the read as the check (LAYOUT.md, "Nesting scroll views").
@@ -563,7 +565,10 @@ Three things decide whether it stays right and stays cheap:
   call `PartGroup.Invalidate()`, so every rebuild builds the parts too, and only the paths that
   change nothing the parts show — selection moves, cursors, typing in a field of the view, search
   boxes — call `MarkViewDirty()` or `RerenderView()`, which do not. Forgetting to opt out costs a
-  build; forgetting to opt in shows a stale toolbar, so make the safe one the default. Better
+  build; forgetting to opt in shows a stale toolbar, so make the safe one the default. From a
+  click or key handler prefer `RerenderView()`: it goes through a tracked signal, so several asks
+  in one event build once, where a direct `MarkDirty()` in a handler that also asks elsewhere can
+  build twice (Junction's Branches folder click built 2 → 1 with it, plan 17 round 21). Better
   still, when what the part shows fits in a small value, compare that value on every build and
   place the part stale when it moved (`Place(stale:)`, Aperture's title bar and rail below): then
   no path has to say anything, and nothing is built for a change the part does not show.

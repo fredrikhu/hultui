@@ -242,6 +242,11 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     // frame marks it on the applied tree and tells it (TryPatchA11y), unless the frame rebuilds the
     // tree anyway; a rebuild for it built the whole tree each time the pointer reached another entry.
     private readonly List<Element> _a11yOwnSelection = [];
+    // Lists whose rows a reader reads as they are (RowsAreComposite) whose cursor moved, or their
+    // selection where the selection is the cursor: the reader's focus is on the cursor's row while the
+    // list holds the keyboard focus (AccessibilityNode.CurrentRow). The frame marks the row on the list's
+    // node in place once its changes are in the tree (PatchA11yCurrentRows); no tree is built for it.
+    private readonly List<Element> _a11yCurrentRows = [];
     // Elements whose range moved since the range refresh last told them (A11yRangeCoalesceMs): when
     // it comes due, or a leaf's patch comes first, they are patched the same way. A playing video's
     // scrubber built the whole tree two or three times a second.
@@ -347,6 +352,9 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     // 13 QueryInterface calls on the UI thread (Vesper: 1,596 raises, 20,930 calls a resize of ten
     // steps). A reader is told the bounds the size came to rest at, not those it passed through.
     private long _lastA11ySizeMs = long.MinValue / 2;
+    // A walk made while the size moved left the moves of the nodes it kept to the layout refresh made at
+    // rest (LayoutRefresh.HoldMoves): the refresh that walk would have stood for is still due.
+    private bool _a11yMovesHeld;
 
     /// <summary>Whether the coalesced layout refresh, last made at <paramref name="lastMs"/>, may come
     /// at <paramref name="nowMs"/>: 100 ms after the last one, and 100 ms after the size last
@@ -1976,6 +1984,43 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     }
 
     /// <summary>
+    /// The cursor of each list of composite rows that moved (<see cref="_a11yCurrentRows"/>), on the applied
+    /// tree's node of the list: the node of the row it is on, among the list node's children, written in
+    /// place (<see cref="AccessibilityNode.ReplaceCurrentRow"/>), as a plain list's cursor move is, and read
+    /// by the bridge once the frame's changes are told. Run last in the accessibility phase, so a row made
+    /// again or scrolled in that the frame's walk or build put in the tree is found there. A row that is
+    /// realized but not in the tree yet, or not realized yet (a move that scrolled to it, whose rows come
+    /// with the layout refresh), leaves the reader's focus where it is: the refresh that brings the row in
+    /// moves it (<see cref="AccessibilityTreeBuilder.TryRefreshInPlace"/>), so the focus event goes out on
+    /// a node the reader can read. A list with no node in the tree is left to the tree that has one. A
+    /// lookup down the list's ancestors and a scan of its rows a list moved; no tree is built.
+    /// </summary>
+    private void PatchA11yCurrentRows(AccessibilityNode tree)
+    {
+        try
+        {
+            foreach (var element in _a11yCurrentRows)
+            {
+                if (element is not IAccessibleItemSource rows || FindNodeDown(tree, element) is not { TracksCurrentRow: true } node)
+                    continue;
+                int row = AccessibilityTreeBuilder.CurrentRowOf(rows, node.Children);
+                if (row == node.CurrentRow) continue;
+                // Not found: the cursor's row is on its way into the tree (made again, or scrolled in and not
+                // realized yet), unless the cursor is on nothing or its row has no node of its own.
+                if (row < 0 && (uint)rows.CurrentIndex < (uint)rows.ItemCount
+                    && (rows.RowOfItem(rows.CurrentIndex) is not { } realized || AccessibilityTreeBuilder.IsSemantic(realized)))
+                    continue;
+                node.ReplaceCurrentRow(row);
+                _a11yCurrentMoved = true;
+            }
+        }
+        finally
+        {
+            _a11yPaths.Clear();
+        }
+    }
+
+    /// <summary>
     /// The diff a patch or a layout refresh made in place hands the bridge. For a bridge that is done
     /// with it when the call returns (<see cref="ITreeDiffBorrower"/>: the UIA and AT-SPI bridges),
     /// the window's own, empty, which the caller empties again after the call: a new one was four
@@ -2328,6 +2373,11 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
             var before = _a11yOverlaysCameOrWent ? SwapOverlayParts(tree, come, gone) : null;
             for (int i = 0; i < _overlays.Count; i++)
                 if (_overlays[i] is { IsHitTestable: true } overlay) parts.Add((overlay.Content, overlay.X, overlay.Y));
+            // While the window's size moves (a structure walk during a live resize: rows coming into view, a
+            // path trail dropping a segment), the kept nodes' moves wait for the layout refresh made once the
+            // size rests (A11yLayoutRested), which tells each of them once (_a11yMovesHeld). Each walk of a
+            // Vesper drag told every node it moved, 106–139 BoundingRectangle raises a walk in a real window.
+            refresh.HoldMoves = A11yClockMs - _lastA11ySizeMs < A11yCoalesceMs;
             if (!AccessibilityTreeBuilder.TryRefreshInPlace(tree, _root!, parts, _focusManager, refresh, _a11yMaxEager))
             {
                 if (before is not null) tree.ReplaceChildren(before);
@@ -2337,7 +2387,8 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
             }
             _a11yRefreshFailures = 0;
             refresh.Apply();
-            if (refresh.Currents.Count > 0) _a11yCurrentMoved = true;
+            if (refresh.MovesHeld) _a11yMovesHeld = true;
+            if (refresh.Currents.Count > 0 || refresh.CurrentRows.Count > 0) _a11yCurrentMoved = true;
             AccessibilityLayoutRefreshesInPlace++;
             if (refresh.Structural || come.Count > 0 || gone.Count > 0)
             {
@@ -2653,11 +2704,14 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         || _a11yTextChanged.Count > 0
         || _a11yLeafChanged.Count > 0
         || _a11yOwnSelection.Count > 0
+        || _a11yCurrentRows.Count > 0
         // A focus move told the bridge: the phase that tells assistive technology of it.
         || _a11yFocusTold
         // A press held a move longer than a click (A11yPressHoldMaxMs): the phase that tells it.
         || (_a11yHeldTell && A11yClockMs >= _a11yPressHoldUntilMs)
         || _a11yWalkDue
+        // An announcement, told from the element's node in the applied tree.
+        || _announcements.Count > 0
         // An overlay a reader sees opened or closed: its part comes or goes.
         || _a11yOverlaysCameOrWent
         // A coalesced layout-driven a11y refresh is due — force the trailing frame
@@ -3051,9 +3105,12 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
             if (a11yRefreshed)
             {
                 A11yRefreshed(nowMs);
+                // Moves it held while the size moves: told by the layout refresh once the size rests.
+                if (_a11yMovesHeld) _a11yLayoutRefreshPending = true;
                 a11yRebuild = false;
             }
             else a11yRebuild = true;
+            _a11yMovesHeld = false;
         }
         bool a11yOverlays = a11yActive && !a11yRebuild && !a11yRefreshed && (a11yCameOrWent
             || (overlayChanges & OverlayChanges.Structure) != 0
@@ -3128,6 +3185,9 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         }
         if (a11yActive && _previousA11yTree is { } told)
         {
+            // A cursor moved in a list of composite rows: its row on the list's node, now that the frame's
+            // rows are in the tree (a build or a walk this frame found it already, and this finds it there).
+            if (_a11yCurrentRows.Count > 0) PatchA11yCurrentRows(told);
             // A press held the reader's focus move longer than a click: told without its release.
             if (_a11yPressHold >= 0 && nowMs >= _a11yPressHoldUntilMs) EndA11yPressHold();
             // Where the reader's focus is, once the frame's changes are told: an open menu's, or the
@@ -3141,7 +3201,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         _a11yFocusTold = false;
         if (_announcements.Count > 0)
         {
-            // After the rebuild, so an element that announces as it appears has its node.
+            // After the walk or the rebuild, so an element that announces as it appears has its node.
             if (a11yActive)
                 foreach (var (source, text, politeness) in _announcements)
                     _accessibilityBridge.Announce(FindA11yNode(_previousA11yTree, source), text, politeness);
@@ -3156,6 +3216,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         _a11yTextChanged.Clear();
         _a11yLeafChanged.Clear();
         _a11yOwnSelection.Clear();
+        _a11yCurrentRows.Clear();
         _a11yWasActive = a11yActive;
         // Note: the Children flag is cleared with everything else by ClearAllFlags at the end
         // of the frame, below, or where a minimized window stops.
@@ -6571,7 +6632,12 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         // Nobody to hear it: nothing is kept for a reader that starts later.
         if (!_accessibilityBridge.IsActive) return;
         _announcements.Add((source, text, politeness));
-        _a11yPropertyDirty = true; // a frame, and a tree that holds the element
+        // The frame tells it from the element's node in the applied tree (NeedsAccessibilityFrame asks for
+        // one). An element with no node there yet (one that announces as it mounts) has the elements walked
+        // in place first, as a change of their children has them walked, so the node is there to tell it
+        // from. Every announcement built and diffed the whole window's tree: a toast beside 500 labels
+        // 434 KB, a tab moved in its strip 42 KB.
+        if (_previousA11yTree is not { } tree || FindA11yNodeDown(tree, source) is null) _a11yWalkDue = true;
     }
 
     private sealed class AccessibilityObserverAdapter(Window window) : IElementPropertyObserver
@@ -6694,10 +6760,18 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
             // Such a list has no selected state of its own and no item nodes: what a move of its
             // selection changes, its rows tell, made again (its children change, and the change is
             // walked in place) or told their selected state (above). A rebuild for it built the
-            // whole tree on every key of a walk through such a list.
-            else if (propertyName == AccessibilityProperties.IsSelected
-                && element is IAccessibleItemSource { PublishesItemNodes: false } && element.AccessibleSelected is null)
-                return;
+            // whole tree on every key of a walk through such a list. Its cursor (CurrentIndex), or its
+            // selection where it keeps no cursor, is the row a reader's focus is on while it holds the
+            // keyboard focus: the frame marks the row on the list's node in place once the frame's rows
+            // are in the tree (PatchA11yCurrentRows), with no tree built. A reader was told nothing of
+            // it: Junction's Files, Commit and Changes lists raised no focus event on a key.
+            else if ((propertyName == AccessibilityProperties.CurrentItem || propertyName == AccessibilityProperties.IsSelected)
+                && element is IAccessibleItemSource { PublishesItemNodes: false } rows && element.AccessibleSelected is null)
+            {
+                // A selection move moves the cursor's row only where the selection is the cursor.
+                if (propertyName == AccessibilityProperties.IsSelected && rows.CurrentIndex != rows.SelectedIndex) return;
+                if (!window._a11yCurrentRows.Contains(element)) window._a11yCurrentRows.Add(element);
+            }
             // A menu bar's highlighted title moved (← →): its node's current item, which is the reader's
             // focus while the bar holds the keyboard focus. Marked on the bar's node in place and told as
             // a menu's entry's selected state is (TryPatchA11y), with no tree built.

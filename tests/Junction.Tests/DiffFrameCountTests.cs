@@ -95,6 +95,53 @@ public class DiffFrameCountTests
         });
     }
 
+    /// <summary>A sideways step through the diff (Right, Left, the sideways wheel, Ctrl+Right) moves
+    /// the code cells on screen: no build, no element or row made, one frame, and the pixels a build
+    /// that makes every row again at the offset draws. Each step built the view and made every row
+    /// on screen again at the new offset: about 250 KB and 240 elements a step (plan 17 round 21).
+    /// Unified and split.</summary>
+    [Fact]
+    public void ASidewaysStep_MakesNothing_DrawsOneFrame_AndIsWhatAFullBuildDraws()
+    {
+        Hosted((session, app) =>
+        {
+            var pan = Pan(app);
+            Assert.True(pan.CanPan, "nothing to pan: the fixture is not wide");
+            foreach (bool split in new[] { false, true })
+            {
+                typeof(JunctionApp).GetMethod("SetDiffSplit", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(app, [split]);
+                DiffScrollTests.Quiet(session, app);
+                Assert.Equal(split, Get<bool>(app, "_diffSplit"));
+                var body = List(app).Layout.AbsoluteBorderBox;
+                float x = body.X + body.Width / 2, y = body.Y + body.Height / 2;
+                List(app).Focus();   // the diff takes the keys
+                DiffScrollTests.Quiet(session, app);
+                foreach (var (what, step) in new (string, Action)[]
+                {
+                    ("Right", () => session.Window.PressKey(KeyCode.Right)),
+                    ("the sideways wheel", () => session.Window.Wheel(x, y, -1, 0)),
+                    ("Left", () => session.Window.PressKey(KeyCode.Left)),
+                    ("Ctrl+Right", () => session.Window.PressKey(KeyCode.Right, KeyModifiers.Ctrl)),
+                    ("the sideways wheel back", () => session.Window.Wheel(x, y, 1, 0)),
+                })
+                {
+                    string when = $"{what}, {(split ? "split" : "unified")}";
+                    float was = pan.Offset;
+                    int builds = app.Builds, rows = app.DiffRowsMade;
+                    ulong made = Made();
+                    step();
+                    Assert.Equal(1, FramesDrawn(session));
+                    Assert.True(pan.Offset != was, $"{when}: the step did not move the offset from {was}");
+                    Assert.True((app.Builds - builds, app.DiffRowsMade - rows, Made() - made) == (0, 0, 0UL),
+                        $"{when}: {app.Builds - builds} builds, {app.DiffRowsMade - rows} rows and {Made() - made} elements made");
+                    AssertWhatAFullBuildDrawsUnwrapped(session, app, when);
+                }
+                pan.PanTo(0);
+                DiffScrollTests.Quiet(session, app);
+            }
+        });
+    }
+
     /// <summary>A wrapped diff's rows are as tall as their lines wrap at the list's width. A size
     /// change built twice and drew twice, the chrome with it: the first frame drew the rows at the
     /// old width's heights and the check after it built at the new one (plan 17 round 14); then it
@@ -397,6 +444,27 @@ public class DiffFrameCountTests
             + $"{fitted.Zip(fresh).Count(p => p.First != p.Second)} different");
         Assert.True(kept.AsSpan().SequenceEqual(Pixels(session)), $"{when}: the rows fitted in place draw other pixels than a fresh build's");
     }
+
+    /// <summary>The pixels are those of a build that makes every row on screen again, at the same
+    /// offset.</summary>
+    private static void AssertWhatAFullBuildDrawsUnwrapped(HeadlessSession session, JunctionApp app, string when)
+    {
+        var kept = Pixels(session);
+        float offset = Pan(app).Offset;
+        var list = List(app);
+        list.GetType().GetMethod("InvalidateRows")!.Invoke(list, null);
+        int rows = app.DiffRowsMade;
+        Rebuild(app);
+        FramesDrawn(session);
+        Assert.True(app.DiffRowsMade > rows, $"{when}: the full build made no row");
+        Assert.Equal(offset, Pan(app).Offset);
+        Assert.True(kept.AsSpan().SequenceEqual(Pixels(session)), $"{when}: the step draws other pixels than a full build's at offset {offset}");
+    }
+
+    private static readonly FieldInfo NextId = typeof(ElementId).GetField("_next", BindingFlags.NonPublic | BindingFlags.Static)!;
+
+    /// <summary>Elements made so far, in this process.</summary>
+    private static ulong Made() => (ulong)NextId.GetValue(null)!;
 
     private static byte[] Pixels(HeadlessSession session)
     {

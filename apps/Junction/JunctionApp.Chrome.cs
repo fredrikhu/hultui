@@ -31,7 +31,8 @@ public partial class JunctionApp
     //
     // Safe by default, then: a rebuild builds the chrome too. Only paths that change nothing
     // the chrome shows say so, with MarkViewDirty and RerenderView — the selection moves and
-    // cursors of History, Branches, Tags, Files and the Commit file list, the search boxes and
+    // cursors of History, Branches, Tags, Files and the Commit file list (by key, click or
+    // Ctrl+Space), the folders of the Branches and Tags trees, the search boxes and
     // the keys that focus them, lines and hunks picked for staging, a dialog opened or closed
     // without confirming (a confirm builds everything), a popover closed with Escape, a
     // folder opened or closed in Files or a commit's file list, and a repository changing on
@@ -112,7 +113,7 @@ public partial class JunctionApp
     // the expanded list with the rail instead of patching one into the other.
     private HultUI.Core.Components.Part SidebarPart => _sidebarCollapsed
         ? _sidebarRailPart ??= new(_chromeParts, () => BuildSidebar(rail: true), _chromeRevision)
-        : _sidebarExpandedPart ??= new(_chromeParts, () => BuildSidebar(rail: false), _chromeRevision);
+        : _sidebarExpandedPart ??= new(_chromeParts, () => BuildSidebar(rail: false), _chromeRevision, SidebarAfterBuild);
 
     /// <summary>Rebuilds the window, the chrome with it. Hides <c>Component.MarkDirty</c>, so
     /// every rebuild this app asks for — and every helper it hands its MarkDirty to: the

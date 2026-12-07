@@ -4,19 +4,23 @@ using HultUI.Core.Events;
 using HultUI.Core.Layout;
 using HultUI.Core.Primitives;
 using HultUI.Core.Reactivity;
+using HultUI.Core.Rendering;
 using HultUI.Core.Styling;
 using HultUI.Headless;
 using Junction.Git;
+using SkiaSharp;
 using Xunit;
 
 namespace Junction.Tests;
 
 /// <summary>
-/// A diff row's line numbers and sign are labels of the row itself, placed as the boxes that held
-/// them placed them: each number at its column's left edge and the row's foot (the last line of a
-/// wrapped row), the sign centred in its column, and a missing number (an added line's old one, a
-/// removed line's new one) only a margin. Until plan 17 round 18 each was a label in a box: a row
-/// was 9 elements unified and 11 split (8 and 9 wrapped); the frames are the same either way.
+/// A diff row's line numbers and sign are labels of the row itself, and a missing number (an added
+/// line's old one, a removed line's new one) only a margin. Unwrapped, they sit where the boxes that
+/// held them placed them: each number at its column's left edge and the row's foot, the sign centred
+/// in its column. Wrapped, the numbers are right-aligned in their columns and they and the sign sit
+/// on the code's first line, as most diff viewers place them (plan 17 round 21; until then a wrapped
+/// row's numbers sat at its foot, on its last line, at the column's left edge). Until plan 17 round 18
+/// each was a label in a box: a row was 9 elements unified and 11 split (8 and 9 wrapped).
 /// </summary>
 [Collection("JunctionDiff")]
 public class DiffRowCellTests
@@ -75,10 +79,11 @@ public class DiffRowCellTests
         });
     }
 
-    /// <summary>The numbers start at their columns' left edges (46 px apart unified, 44 split, the
-    /// column less 8 px of padding) and sit at the row's foot, on the last line of a wrapped row; the
-    /// sign is centred in its 16 px column; a missing number leaves its column empty. The same places
-    /// the boxes gave them.</summary>
+    /// <summary>The numbers' columns are 46 px apart unified and 44 split, each the column less 8 px of
+    /// padding, and a missing number leaves its column empty. Unwrapped, the numbers start at their
+    /// columns' left edges and sit at the row's foot, and the sign is centred in its 16 px column: the
+    /// places the boxes gave them. Wrapped, the numbers are right-aligned in their columns and they and
+    /// the sign have their baselines on the code's first line, in a row of one line or of several.</summary>
     [Theory]
     [InlineData(false, false)]
     [InlineData(false, true)]
@@ -107,7 +112,7 @@ public class DiffRowCellTests
                         Assert.Equal(x0 + 44f, cell.Layout.AbsoluteBorderBox.X, 3);
                         var numberLabels = Numbers(half);
                         if (n is null) { Assert.Empty(numberLabels); skipped++; continue; }
-                        AssertNumber(Assert.Single(numberLabels), n.Value, x0, 36f, half);
+                        AssertNumber(Assert.Single(numberLabels), n.Value, x0, 36f, half, Code(half));
                     }
                     continue;
                 }
@@ -116,8 +121,8 @@ public class DiffRowCellTests
                 float rx = row.Layout.AbsoluteContentBox.X;
                 var nums = Numbers(row);
                 int k = 0;
-                if (l.OldLineNumber is { } o) AssertNumber(nums[k++], o, rx, 38f, row); else skipped++;
-                if (l.NewLineNumber is { } nn) AssertNumber(nums[k++], nn, rx + 46f, 38f, row); else skipped++;
+                if (l.OldLineNumber is { } o) AssertNumber(nums[k++], o, rx, 38f, row, code); else skipped++;
+                if (l.NewLineNumber is { } nn) AssertNumber(nums[k++], nn, rx + 46f, 38f, row, code); else skipped++;
                 Assert.Equal(k, nums.Count);
                 bool isChange = l.Kind is DiffLineKind.Addition or DiffLineKind.Deletion;
                 var codeCell = row.Children[^1];
@@ -133,7 +138,8 @@ public class DiffRowCellTests
                 var s = sign.Layout.AbsoluteBorderBox;
                 var r = row.Layout.AbsoluteBorderBox;
                 Assert.Equal(rx + 92f, s.X, 3);
-                Assert.Equal(s.Y - r.Y, r.Y + r.Height - (s.Y + s.Height), 3);   // centred
+                if (wrap) Assert.Equal(Baseline(code), Baseline(sign), 3);           // on the code's first line
+                else Assert.Equal(s.Y - r.Y, r.Y + r.Height - (s.Y + s.Height), 3);   // centred
                 Assert.True(s.Height < r.Height, $"the sign fills its row ({s.Height} of {r.Height})");
                 Assert.Equal(s.X + s.Width, codeCell.Layout.AbsoluteBorderBox.X, 3);
                 if (wrap) Assert.Equal(16f, s.Width, 3);
@@ -141,27 +147,99 @@ public class DiffRowCellTests
             }
             Assert.True(numbers >= 10 && skipped >= 2, $"{numbers} numbers and {skipped} missing ones checked");
             if (!split) Assert.True(signs >= 3, $"{signs} signs checked");
-            if (wrap) Assert.True(tall >= 1, "no row wrapped onto a second line, so the foot says nothing");
+            if (wrap) Assert.True(tall >= 1, "no row wrapped onto a second line, so the first line says nothing");
 
             static List<TextElement> Numbers(Element e) =>
                 Descendants(e).OfType<TextElement>().Where(t => !t.Selectable && t.Content.Length > 0 && t.Content.All(char.IsAsciiDigit)).ToList();
 
-            void AssertNumber(TextElement label, int n, float x, float width, Element row)
+            static TextElement Code(Element e) => Descendants(e).OfType<TextElement>().First(t => t.Selectable);
+
+            void AssertNumber(TextElement label, int n, float x, float width, Element row, TextElement code)
             {
                 var c = label.Layout.AbsoluteContentBox;
                 var b = label.Layout.AbsoluteBorderBox;
                 var r = row.Layout.AbsoluteBorderBox;
                 Assert.Equal(n.ToString(), label.Content);
-                Assert.Equal(x, c.X, 3);                     // the text starts at the column's left edge
+                Assert.Equal(x, c.X, 3);                     // the column, less its padding on the right
                 Assert.Equal(width, c.Width, 3);
-                Assert.Equal(TextAlign.Start, label.ResolvedInherited.TextAlign);
-                Assert.Equal(r.Y + r.Height, b.Y + b.Height, 3);   // at the row's foot
-                Assert.True(b.Height < 16f, $"number {n} is {b.Height} tall: it fills its row rather than sitting at its foot");
-                if (r.Height > 30f && LayoutProbe.DrawnText(Descendants(row).OfType<TextElement>().First(t => t.Selectable)).LineCount >= 2)
+                if (wrap)
+                {
+                    Assert.Equal(TextAlign.Right, label.ResolvedInherited.TextAlign);
+                    Assert.Equal(Baseline(code), Baseline(label), 3);   // on the code's first line
+                    float lineBottom = code.Layout.AbsoluteContentBox.Y + LayoutProbe.DrawnLines(code)[0].Height;
+                    Assert.True(b.Y + b.Height <= lineBottom + 0.01f, $"number {n} reaches below the code's first line");
+                }
+                else
+                {
+                    Assert.Equal(TextAlign.Start, label.ResolvedInherited.TextAlign);   // at the column's left edge
+                    Assert.Equal(r.Y + r.Height, b.Y + b.Height, 3);   // at the row's foot
+                    Assert.True(b.Height < 16f, $"number {n} is {b.Height} tall: it fills its row rather than sitting at its foot");
+                }
+                if (r.Height > 30f && LayoutProbe.DrawnText(code).LineCount >= 2)
                     tall++;
                 numbers++;
             }
         });
+    }
+
+    /// <summary>Wrapped, each number's ink ends at its column's right edge and lies on the code's first
+    /// line: across 9 and 10 and across 99 and 100, old numbers and new, on added, removed and context
+    /// rows of one line and of several, unified and split, at 1.0 and 1.5. Left-aligned, a 9 ends
+    /// twelve pixels before a 100.</summary>
+    [Theory]
+    [InlineData(false, 1f)]
+    [InlineData(false, 1.5f)]
+    [InlineData(true, 1f)]
+    [InlineData(true, 1.5f)]
+    public void AWrappedRowsNumbers_AreRightAlignedOnItsFirstLine(bool split, float scale)
+    {
+        Hosted(commitView: true, split, wrap: true, 1400, (session, app) =>
+        {
+            Assert.Equal(0f, List(app).ScrollOffsetY);
+            using var image = session.Window.CapturePixels();
+            using var pixels = image.PeekPixels();
+            // Each column's numbers, by its content box's right edge: what they say and where their ink ends.
+            var columns = new SortedDictionary<float, List<(string Text, float InkRight)>>();
+            int multiLine = 0, added = 0, removed = 0;
+            foreach (var row in Rows(app))
+            {
+                var halves = split ? row.Children.ToList() : [row];
+                foreach (var half in halves)
+                {
+                    var code = Descendants(half).OfType<TextElement>().FirstOrDefault(t => t.Selectable && t.SelectionIndex >= 0);
+                    if (code is null) continue;   // a hunk header
+                    var first = LayoutProbe.DrawnLines(code)[0];
+                    float lineTop = code.Layout.AbsoluteContentBox.Y + first.OffsetY;
+                    bool several = LayoutProbe.DrawnLines(code).Count >= 2;
+                    foreach (var label in Descendants(half).OfType<TextElement>().Where(t => !t.Selectable && t.Content.Length > 0 && t.Content.All(char.IsAsciiDigit)))
+                    {
+                        var c = label.Layout.AbsoluteContentBox;
+                        var (inkLeft, inkTop, inkRight, inkBottom) = Ink(pixels, c, scale);
+                        Assert.True(inkRight > inkLeft, $"number {label.Content} drew nothing");
+                        Assert.True(inkTop >= lineTop - 0.5f && inkBottom <= lineTop + first.Height + 0.5f,
+                            $"number {label.Content}'s ink spans {inkTop:F1}-{inkBottom:F1}, the code's first line {lineTop:F1}-{lineTop + first.Height:F1}");
+                        Assert.True(Math.Abs(c.X + c.Width - inkRight) <= 2.5f,
+                            $"number {label.Content}'s ink ends at {inkRight:F1}, its column at {c.X + c.Width:F1}");
+                        if (!columns.TryGetValue(c.X + c.Width, out var list)) columns[c.X + c.Width] = list = [];
+                        list.Add((label.Content, inkRight));
+                        if (several) multiLine++;
+                    }
+                    if (code.Content.StartsWith("added after", StringComparison.Ordinal)) added++;
+                    if (code.Content.StartsWith("line 98:", StringComparison.Ordinal) && (!split || half == row.Children[0])) removed++;
+                }
+            }
+            Assert.Equal(2, columns.Count);   // old and new, unified or split
+            foreach (var (right, list) in columns)
+            {
+                var texts = list.Select(n => n.Text).ToHashSet();
+                Assert.Superset(new HashSet<string> { "9", "10", "99", "100" }, texts);
+                float spread = list.Max(n => n.InkRight) - list.Min(n => n.InkRight);
+                Assert.True(spread <= 1.5f, $"the column ending at {right:F1}: its numbers' ink ends {spread:F1} px apart: "
+                    + string.Join(", ", list.Select(n => $"{n.Text} {n.InkRight:F1}")));
+            }
+            Assert.True(multiLine >= 20, $"{multiLine} numbers on rows of several lines");
+            Assert.True(added >= 1 && removed >= 1, $"{added} added and {removed} removed rows");
+        }, height: 1500, scale: scale, files: (LongBase(), LongChanged()));
     }
 
     /// <summary>A code selection dragged over four lines copies the four lines and nothing of the
@@ -227,16 +305,46 @@ public class DiffRowCellTests
     private static string File(Func<int, string> line) =>
         string.Concat(Enumerable.Range(1, 30).Select(i => line(i) + "\n"));
 
+    private static readonly string[] Filler =
+    [
+        "amber", "basil", "cedar", "delta", "ember", "fjord", "garnet", "harbor", "indigo", "juniper", "kelp",
+        "lumen", "maple", "nectar", "onyx", "pebble", "quartz", "ripple", "sorrel", "tundra", "umber", "velvet",
+        "willow", "xenon", "yarrow", "zephyr",
+    ];
+
+    // Lines 7-13 and 95-104 are long enough to wrap, all but 11 and 102.
+    private static string LongLine(int i, string tag = "") =>
+        i is (>= 7 and <= 13 and not 11) or (>= 95 and <= 104 and not 102)
+            ? $"line {i}{tag}: " + Words(i + tag.Length, 18 + i % 3 * 7)
+            : $"line {i}{tag}";
+
+    private static string Words(int seed, int n) =>
+        string.Join(" ", Enumerable.Range(0, n).Select(k => Filler[(seed * 7 + k * 3) % Filler.Length]));
+
+    private static string LongBase() => string.Concat(Enumerable.Range(1, 112).Select(i => LongLine(i) + "\n"));
+
+    /// <summary>Line 10 changed, line 98 removed and a line added after line 100: the numbers cross from
+    /// one digit to two and from two to three in both columns, on rows of one line and of several.</summary>
+    private static string LongChanged() => string.Concat(Enumerable.Range(1, 112).Select(i => i switch
+    {
+        10 => LongLine(10, " changed") + "\n",
+        98 => "",
+        100 => LongLine(100) + "\nadded after 100: " + Words(5, 30) + "\n",
+        _ => LongLine(i) + "\n",
+    }));
+
     /// <summary>A file of thirty lines, "alpha 3" changed to "beta 3", "gamma" added after line 5 and
-    /// "delta" after line 10, line 8 removed and line 12 long enough to wrap; the change committed for the
-    /// Commit view (the newest commit) or left in the working tree for Changes.</summary>
-    private static void Hosted(bool commitView, bool split, bool wrap, int width, Action<HeadlessSession, JunctionApp> body)
+    /// "delta" after line 10, line 8 removed and line 12 long enough to wrap, or the two
+    /// <paramref name="files"/>; the change committed for the Commit view (the newest commit) or left in
+    /// the working tree for Changes.</summary>
+    private static void Hosted(bool commitView, bool split, bool wrap, int width, Action<HeadlessSession, JunctionApp> body,
+        int height = 900, float scale = 1f, (string Before, string After)? files = null)
     {
         using var repo = TempRepo.CreateWithInitialCommit();
-        repo.Write("notes.txt", File(i => $"alpha {i}"));
+        repo.Write("notes.txt", files?.Before ?? File(i => $"alpha {i}"));
         repo.Git("add", "-A");
         repo.Git("commit", "-m", "add notes");
-        repo.Write("notes.txt", string.Concat(Enumerable.Range(1, 30).Select(i => i switch
+        repo.Write("notes.txt", files?.After ?? string.Concat(Enumerable.Range(1, 30).Select(i => i switch
         {
             3 => "beta 3\n",
             5 => "alpha 5\ngamma\n",
@@ -247,7 +355,7 @@ public class DiffRowCellTests
         })));
         if (commitView) repo.Git("commit", "-am", "change notes");
 
-        using var session = HeadlessSession.Create(width, 900);
+        using var session = HeadlessSession.Create(width, height, scale);
         JunctionApp? app = null;
         try
         {
@@ -277,6 +385,40 @@ public class DiffRowCellTests
             body(session, app);
         }
         finally { app?.Dispose(); }
+    }
+
+    /// <summary>Where a label's ink is, in layout units: the pixels of its content box that differ from the
+    /// colour most of them have.</summary>
+    private static (float Left, float Top, float Right, float Bottom) Ink(SKPixmap pixels, Rect box, float scale)
+    {
+        int x0 = (int)MathF.Floor(box.X * scale), y0 = (int)MathF.Floor(box.Y * scale);
+        int x1 = Math.Min(pixels.Width, (int)MathF.Ceiling((box.X + box.Width) * scale));
+        int y1 = Math.Min(pixels.Height, (int)MathF.Ceiling((box.Y + box.Height) * scale));
+        var counts = new Dictionary<SKColor, int>();
+        for (int y = y0; y < y1; y++)
+            for (int x = x0; x < x1; x++)
+            {
+                var p = pixels.GetPixelColor(x, y);
+                counts[p] = counts.GetValueOrDefault(p) + 1;
+            }
+        var bg = counts.MaxBy(kv => kv.Value).Key;
+        int left = int.MaxValue, top = int.MaxValue, right = -1, bottom = -1;
+        for (int y = y0; y < y1; y++)
+            for (int x = x0; x < x1; x++)
+            {
+                var p = pixels.GetPixelColor(x, y);
+                if (Math.Abs(p.Red - bg.Red) + Math.Abs(p.Green - bg.Green) + Math.Abs(p.Blue - bg.Blue) <= 90) continue;
+                left = Math.Min(left, x); right = Math.Max(right, x);
+                top = Math.Min(top, y); bottom = Math.Max(bottom, y);
+            }
+        return right < 0 ? (0f, 0f, 0f, 0f) : (left / scale, top / scale, (right + 1) / scale, (bottom + 1) / scale);
+    }
+
+    /// <summary>A label's first baseline, from the top of the window.</summary>
+    private static float Baseline(TextElement label)
+    {
+        var c = label.Layout.AbsoluteContentBox;
+        return c.Y + TextMeasure.Context!.MeasureFirstBaseline(label.Content, label.ResolvedInherited, c.Width, null);
     }
 
     private static T Field<T>(JunctionApp app, string name) =>

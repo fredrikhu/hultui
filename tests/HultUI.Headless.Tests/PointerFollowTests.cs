@@ -140,6 +140,8 @@ public class PointerFollowTests
                 Pan.Scrollbar(Color.Black, Color.White, Color.Black));
     }
 
+    /// <summary>The moves of a frame are one step, applied before that frame: the content on
+    /// screen moves once, with no build (the pan moves its cells and tells the owner nothing).</summary>
     [Fact]
     public void APanDrag_MovesTheContentOnceAFrame_AndEndsWhereThePointerWas()
     {
@@ -149,26 +151,30 @@ public class PointerFollowTests
         panned.Pan.AttachDrag(host);
         session.Window.SetRoot(host);
         session.PumpFrames(2);
+        var cell = host.Children[0].Children[0];
+        var content = cell.Children[0];
+        float home = cell.Layout.AbsoluteContentBox.X;
         var track = host.Children[0].Children[1].Layout.AbsoluteContentBox;
         float x = track.X + 40, y = track.Y + track.Height / 2;    // the middle of the thumb
         session.Window.MouseDown(x, y);
         session.PumpFrame();
         Assert.True(panned.Pan.IsDragging);
-        int changes = panned.Changes;
 
         for (int i = 1; i <= 10; i++)
             session.Window.MoveMouse(x + 4 * i, y);
-        Assert.Equal(changes, panned.Changes);
         Assert.Equal(0, panned.Pan.Offset);
+        Assert.Equal(home, content.Layout.AbsoluteBorderBox.X, 1);
 
         session.PumpFrame();
-        Assert.Equal(changes + 1, panned.Changes);
         Assert.Equal(200, panned.Pan.Offset, 1);
+        Assert.Equal(home - 200, content.Layout.AbsoluteBorderBox.X, 1);
+        Assert.Equal(0, panned.Changes);
 
         session.Window.MoveMouse(x + 44, y);
         session.Window.MouseUp(x + 44, y);
         Assert.Equal(220, panned.Pan.Offset, 1);
         Assert.False(panned.Pan.IsDragging);
+        Assert.Equal(0, panned.Changes);
     }
 
     /// <summary>A slider whose owner keeps the value and rebuilds from it, and records what the

@@ -1,3 +1,4 @@
+using HultUI.Core.Accessibility;
 using HultUI.Core.Builders;
 using HultUI.Core.Elements;
 using HultUI.Core.Events;
@@ -30,6 +31,8 @@ public partial class JunctionApp
 
     private Element BuildSidebarExpanded(List<RepoGroup> groups)
     {
+        // The rows are a list with a cursor from the keyboard (JunctionApp.SidebarKeys.cs).
+        BeginSidebarRows();
         var aside = Flex.Column(gap: 0)
             .Width(266).FlexShrink(0)
             .Background(Nocturne.Bg)
@@ -46,6 +49,9 @@ public partial class JunctionApp
         aside.AddChild(header);
 
         var scroll = ScrollView.New().FlexGrow(1).Padding(new Thickness(6, 10, 16, 10));
+        scroll.Role = AccessibilityRole.List;
+        scroll.AccessibleName = SidebarListName;
+        scroll.OnPassive(_sidebarKeys ??= OnSidebarKey);
 
         // Workspaces.
         scroll.AddChild(SectionLabel(Icons.Stack, "Workspaces", null,
@@ -76,6 +82,7 @@ public partial class JunctionApp
             scroll.AddChild(CoUsageCard(suggestions));
 
         aside.AddChild(scroll);
+        EndSidebarRows();
         return aside;
     }
 
@@ -138,6 +145,7 @@ public partial class JunctionApp
         row.OnPassive<PointerDownEvent>(e => { if (e.Button == 2) SelectWorkspace(ws.Id); });
         row.ContextMenu(() => WorkspaceMenuItems(ws));
         if (!active) row.HoverBg(Nocturne.Neutral900, Color.Transparent);
+        SidebarRow(row, SidebarRowKind.Workspace, ws.Id, ws.Name, active);
         return row;
     }
 
@@ -196,6 +204,7 @@ public partial class JunctionApp
         row.OnPassive<PointerDownEvent>(e => { if (e.Button == 2) SelectRepo(path); });
         row.ContextMenu(() => RepoMenuItems(path));
         if (!active) row.HoverBg(Nocturne.Neutral900, Color.Transparent);
+        SidebarRow(row, SidebarRowKind.Repo, path, name, active);
         return row;
     }
 
@@ -231,14 +240,16 @@ public partial class JunctionApp
         {
             var name = System.IO.Path.GetFileName(path.TrimEnd('/', '\\'));
             var (bg, fg) = RepoTile(path);
+            var tip = $"Add {name} to this workspace";
             var row = Flex.Row(gap: 8).AlignItems(AlignItems.Center)
                 .Padding(new Thickness(5, 6, 5, 6)).CornerRadius(Nocturne.RadiusRow)
-                .Cursor(CursorType.Pointer).Tooltip($"Add {name} to this workspace");
+                .Cursor(CursorType.Pointer).Tooltip(tip);
             row.AddChild(Ui.InitialTile(name, bg, fg, 18f, 9f));
             row.AddChild(Text.New(name).FontSize(12f).FlexGrow(1));
             row.AddChild(Ui.Icon(Icons.Plus, 11f, Nocturne.On(0.5)));
             row.OnClick(_ => AddRepoToActiveWorkspace(path));
             row.HoverBg(Nocturne.Neutral900, Color.Transparent);
+            SidebarRow(row, SidebarRowKind.Suggestion, path, tip, null);
             card.AddChild(row);
         }
 

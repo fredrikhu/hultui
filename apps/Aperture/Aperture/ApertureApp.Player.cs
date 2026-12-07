@@ -242,6 +242,8 @@ public sealed partial class ApertureApp
         _videoPlayer = null;
         _playback = null;
         _playingItem = null;
+        // The scrubber's sheets were this item's, also when the next episode keeps the sheet up.
+        DropSheets();
         _reportOpen = false;
         _resumeApplied = false;
 

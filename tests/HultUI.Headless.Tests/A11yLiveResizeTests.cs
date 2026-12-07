@@ -73,6 +73,55 @@ public class A11yLiveResizeTests
         Assert.Equal(moved, Told(bridge).Order().ToList());   // each moved node told once
     }
 
+    /// <summary>A change of the elements' children during the drag (Vesper's path trail dropping a
+    /// segment, rows coming into view) is walked at once, and tells the node added, but not the moves of
+    /// the nodes it keeps (plan 17 round 21 step 5): those wait for the refresh made at rest, which tells
+    /// each of them once, with the box the size came to rest at. Each such walk told every node it moved
+    /// (Vesper's drag: 532 BoundingRectangle raises over 24 steps, 110 now).</summary>
+    [Fact]
+    public void AWalkDuringALiveResize_LeavesTheKeptNodesMoves_ToTheRefreshAtRest()
+    {
+        using var session = HeadlessSession.Create(800, 600);
+        var window = session.Window.Window;
+        var bridge = session.Window.InstallAccessibilityBridge();
+        var (root, footer) = Scene();
+        session.Window.SetRoot(root);
+        session.PumpFrames(2);
+        session.PumpFrame(TimeSpan.FromMilliseconds(300));
+        var before = Boxes(session.Window.AccessibilityTree!);
+        bridge.ClearDiffs();
+        int trees = window.AccessibilityTreesBuilt, walks = window.AccessibilityStructureRefreshesInPlace,
+            refreshes = window.AccessibilityLayoutRefreshesInPlace;
+        var added = TextB.New("added").FontSize(12f);
+
+        for (int i = 1; i <= 10; i++)
+        {
+            session.Window.SetClientSize(800 + 16 * i, 600 + 10 * i);
+            if (i == 5) root.AddChild(added);
+            session.PumpFrame(TimeSpan.FromMilliseconds(16));
+        }
+        // The walk came at once and told the new node, and no kept node's move.
+        Assert.Equal(1, window.AccessibilityStructureRefreshesInPlace - walks);
+        Assert.Contains(bridge.Diffs, d => d.Added.Any(a => a.Node.ElementId == added.Id));
+        Assert.Empty(Told(bridge));
+
+        session.PumpFrame(TimeSpan.FromMilliseconds(120));
+        session.PumpFrame(TimeSpan.FromMilliseconds(120));
+
+        Assert.Equal(0, window.AccessibilityTreesBuilt - trees);
+        Assert.Equal(2, window.AccessibilityLayoutRefreshesInPlace - refreshes);   // the walk, then the one at rest
+        var after = Boxes(session.Window.AccessibilityTree!);
+        Assert.Equal(after, Boxes(bridge.CurrentTree!));   // the reader has every final box
+        var moved = after.Where(a => before.TryGetValue(a.Key, out var b) && b != a.Value).Select(a => a.Key).Order().ToList();
+        Assert.Contains(footer.Id.Value, moved);
+        Assert.True(moved.Count > 30, $"only {moved.Count} nodes moved");
+        // Each kept node that moved told once, at rest; the node added at step 5 too, which steps 6–10 moved.
+        Assert.Equal(moved.Append(added.Id.Value).Order(), Told(bridge).Order().ToList());
+        // And the tree the reader has is the one a build makes.
+        var diff = AccessibilityTreeDiffer.Diff(bridge.CurrentTree, window.BuildAccessibilityTree());
+        Assert.True(diff.IsEmpty, $"{diff.Added.Count} added, {diff.Removed.Count} removed, {diff.PropertyChanged.Count} changed");
+    }
+
     /// <summary>A single change of size (a maximize, a snap) is told as the drag's end is: one refresh
     /// 100 ms later, in a frame the window draws for it.</summary>
     [Fact]

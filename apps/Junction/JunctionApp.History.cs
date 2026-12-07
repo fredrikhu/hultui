@@ -501,6 +501,11 @@ public partial class JunctionApp
 
     private void MoveCommitSelection(int delta, bool extend = false, bool focusOnly = false, bool additive = false)
     {
+        // The caret on the one commit selected, on History: a plain step moves the selection with
+        // it, and the list draws both (the tint under the caret, the affordance at its end), so the
+        // view would build what it shows. Not with a branch compare, which the step ends.
+        bool single = !extend && !focusOnly && View == JunctionView.History && _branchCompare is null
+            && _selectedCommitHash is { } caret && _selectedCommitHashes.Count == 1 && _selectedCommitHashes.Contains(caret);
         EndBranchCompare();   // a History selection edit takes over the compare range
         var commits = FilteredCommits(_history.Value);
         if (commits.Count == 0) return;
@@ -526,6 +531,12 @@ public partial class JunctionApp
         {
             SetCommitSelection(commits[i].Hash);
         }
+        if (single && LiveListForMove(_commitListRef.Current) is { } live)
+        {
+            live.SelectedIndex = i;
+            live.ScrollRangeIntoView(i * RowHeight, RowHeight);
+            return;
+        }
         _pendingScrollToSelected = true;
         // A tracked rebuild, not MarkDirty: changing the selected commit changes the Files
         // view's per-commit tree/content loader KEYS, so the next build activates new
@@ -543,7 +554,7 @@ public partial class JunctionApp
         if (_selectedCommitHash is not { } hash) return;
         if (!_selectedCommitHashes.Add(hash)) _selectedCommitHashes.Remove(hash);
         _selectionAnchorHash = hash;
-        MarkDirty();
+        RerenderView();   // a selection: the view's alone, as a key's (MoveCommitSelection)
     }
 
     /// <summary>Adds the contiguous run of commits between two hashes (inclusive,
@@ -560,7 +571,9 @@ public partial class JunctionApp
 
     /// <summary>Commit-row click with Windows list semantics: plain click selects
     /// (and opens details when already the single selection), Ctrl toggles,
-    /// Shift selects the anchor→clicked range, Ctrl+Shift adds that range.</summary>
+    /// Shift selects the anchor→clicked range, Ctrl+Shift adds that range.
+    /// Each rebuilds the view alone, as the keys do: the chrome shows no selection (a click
+    /// built the title bar, the toolbar and the sidebar too, plan 17 round 21: 165 → 55 KB).</summary>
     private void OnCommitRowClick(GitCommit commit, KeyModifiers mods)
     {
         EndBranchCompare();
@@ -575,7 +588,7 @@ public partial class JunctionApp
             AddRangeToSelection(commits, anchor, commit.Hash);
             _selectedCommitHash = commit.Hash;
             _selectionAnchorHash = anchor;
-            MarkDirty();
+            RerenderView();
             return;
         }
         if (ctrl)
@@ -584,7 +597,7 @@ public partial class JunctionApp
             if (!_selectedCommitHashes.Add(commit.Hash)) _selectedCommitHashes.Remove(commit.Hash);
             _selectedCommitHash = commit.Hash;
             _selectionAnchorHash = commit.Hash;
-            MarkDirty();
+            RerenderView();
             return;
         }
 
@@ -598,7 +611,7 @@ public partial class JunctionApp
         else
         {
             SetCommitSelection(commit.Hash);
-            MarkDirty();
+            RerenderView();
         }
     }
 
@@ -1302,7 +1315,7 @@ public partial class JunctionApp
             if (e.Button == 2 && !SelectionContains(commit.Hash))
             {
                 SetCommitSelection(commit.Hash);
-                MarkDirty();
+                RerenderView();   // a selection, as a left click's
             }
         });
         row.ContextMenu(() => CommitMenuItems(commit));

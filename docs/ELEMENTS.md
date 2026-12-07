@@ -275,6 +275,13 @@ Mount().OnPassive<KeyDownEvent>(e =>
 
 A handler that shows something for a modifier on its own (a hint while Alt is held) marks that
 itself. The chords still act and draw: the key that comes with the modifier is not a modifier.
+Nor does a key the handler takes and does nothing with need a frame: an arrow that would take a
+cursor past the end of its list. Aperture's root leaves out its frame when the cursor's key left
+the cursor where it was, as every key that moves the cursor marks what it changes (the ring is an
+outline, the focus moves, a build is a build); 50 Downs at a library grid's end drew 50 frames of
+the same pixels, now none (plan 17 round 21). Every other ordinary key handler on the key's way
+draws a frame too: a box that presses on Enter and Space, or a rail that acts only on a D-pad,
+hears keys passively and marks what it acts on.
 A callback a control calls
 (`OnChanged`, `LinkActivated`, a toast's action) is not a handler: it shares the frame the
 control's own change asks for, so one that changes something on screen while the control
@@ -629,7 +636,8 @@ input (`TextInputKind.Password`): on Wayland the input method is told the field 
 on Windows, where SDL ignores that, the window is left with no input context while the field
 has the keyboard, as a native password box does — no composition, nothing learned. A screen reader is told
 the field is a password (UIA's `IsPassword`, AT-SPI's `password text` role) and is given the
-bullets as its value, never the text; and Cut and Copy do nothing — the keys and the menu
+bullets as its value and its text, never the value itself (the text gives a magnifier the caret's
+place); and Cut and Copy do nothing — the keys and the menu
 items alike, greyed out in the menu — because any application can read the clipboard. Paste
 still works, and `Text`, `TextChanged`, the caret and the selection all work on the real
 value. Its fluent setter is `.Password()` (`.Password(false)` clears it), named unlike the
@@ -1412,7 +1420,8 @@ The draggable border between a fixed-size pane and whatever fills the rest of a 
 or column. It is a **model plus a handle**, not a container: `PaneSplitter` holds
 the pane's size as app state and reports it as it moves (the way `HorizontalPan` holds
 its offset), and the owner rebuilds the pane at that size. A size written onto an
-element would be overwritten by the next build.
+element would be overwritten by the next build. (A `HorizontalPan` moves its own cells and
+re-applies the offset in each `Cell` it makes, so its owner builds nothing for a step.)
 
 ```csharp
 // Once, in the component:
@@ -2039,7 +2048,8 @@ flow and size (in columns Left and Right move a column, a page is every whole co
 Assistive technology gets each item's own bounds: its cell in columns, its row in rows, across the whole row
 when rows are wider than the list. A list that pans a cell
 beside fixed gutters (a diff's line numbers) still uses a `HorizontalPan` and a negative-margin
-cell — see [LAYOUT.md — Nesting scroll views](LAYOUT.md#nesting-scroll-views).
+cell — see [LAYOUT.md — Nesting scroll views](LAYOUT.md#nesting-scroll-views). A pan step moves
+the cells on screen and builds nothing, so keep the offset out of what the rows are made from.
 
 **Revealing a row.** `ScrollRangeIntoView(top, height)` works from `OnAfterBuild`, before
 layout, because the virtual list clamps against the rows it holds *now* rather than the
@@ -2080,8 +2090,8 @@ its focusable ancestor does and `.TakesAncestorFocus()` is set: the cursor is th
 current item, as the selection is when no cursor is set (`CurrentIndex` -1). Setting
 `CurrentIndex` allocates nothing, and a move builds no accessibility tree: the window marks the
 list's current item on the tree it last built and tells the reader, as for a selection move.
-Composite rows (`RowsAreComposite`) have no item nodes, so a reader is told nothing of their
-cursor.
+Composite rows (`RowsAreComposite`) have no item nodes: there the reader's focus is the cursor's
+row itself (see **A row that is not one thing** below).
 
 **Very long lists.** A list of a million items costs the rows on screen: give it an
 `IReadOnlyList<T>` that makes each item when it is read, and mounting it allocates well under
@@ -2190,6 +2200,20 @@ a mount's rows are in that frame's tree, and a change's or a scroll's reach the 
 layout refresh: in that frame, or within 100 ms of the last one. Nothing is needed from the
 app, and with no reader only drawing realizes a row. Aperture's poster grid is the case this
 exists for.
+
+The cursor still reaches a reader. While the list holds the keyboard focus (or its focusable
+ancestor does, with `.TakesAncestorFocus()`), the reader's focus is the row the cursor is on
+(`CurrentIndex`, else `SelectedIndex`): one focus event a move, on the row's own node. A move
+builds no tree; the window marks the row on the list's node where the tree already has it. A row
+the move scrolls into view has no node yet, so the reader stays where it was until the layout
+refresh brings the row in, up to 100 ms later, and the event goes out then. A row is read by its
+own name, or, when it has none, by its texts one after the other (`file1.txt 1 KB`). When those
+texts read badly, give the row an `AccessibleName`: Junction names its folder rows `src, 3 files`,
+not `src 3 +12 −3`. If the rows are built on every move, make the name once per item, not once
+per build. A row with no node of its own (a box with no role) leaves the reader's focus on the
+list. The place in the set a bridge reports counts the realized rows of the same role, so it is
+right only for a list short enough to be fully realized. Aperture's cards are still read as cards:
+its rows are plain boxes, so the reader's focus stays where its own roving focus puts it.
 
 **A row that holds the focus.** A list of items can still have a control in a row: a comment being
 written among a diff's lines, a name being edited in place. Nothing needs setting. The row that

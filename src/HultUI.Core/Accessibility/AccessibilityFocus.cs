@@ -9,6 +9,8 @@ namespace HultUI.Core.Accessibility;
 /// the current item (<see cref="AccessibilityNode.CurrentItem"/>) of the container that holds the
 /// focus, or of a list that takes the focus of the node that holds it
 /// (<see cref="AccessibilityNode.FocusHolder"/>); with no current item, the node that holds the focus.
+/// A list whose rows are read as they are (composite rows) has no item nodes: its current item is the
+/// node of the realized row the cursor is on (<see cref="AccessibilityNode.CurrentRow"/>).
 /// </summary>
 /// <remarks>
 /// The holder is the node the window says has the focus (<see cref="IAccessibilityBridge.NotifyFocusChanged(AccessibilityNode?, AccessibilityNode?)"/>):
@@ -28,16 +30,28 @@ internal static class AccessibilityFocus
     /// </summary>
     internal static ElementId TargetOf(AccessibilityNode holder, AccessibilityNode? follower)
     {
-        if (holder.TracksCurrentItem && CurrentItemId(holder) is { } own) return own;
+        if ((holder.TracksCurrentItem || holder.TracksCurrentRow) && CurrentItemId(holder) is { } own) return own;
         if (follower is not null && follower.FocusHolder == holder.ElementId && CurrentItemId(follower) is { } item)
             return item;
         return holder.ElementId;
     }
 
+    /// <summary>Whether a reader's focus can be on an item of <paramref name="holder"/>'s own while it holds
+    /// the focus: a container with a current item, or a list of composite rows with a current row
+    /// (<see cref="AccessibilityNode.CurrentRow"/>).</summary>
+    internal static bool HasItems(AccessibilityNode holder) => holder.TracksCurrentItem || holder.TracksCurrentRow;
+
     /// <summary>The id of <paramref name="container"/>'s current item, or null when it has none (or
-    /// the index is past its items, which a change of them told otherwise).</summary>
+    /// the index is past its items, which a change of them told otherwise). For a list of composite rows,
+    /// its current row's node (<see cref="AccessibilityNode.CurrentRow"/>).</summary>
     internal static ElementId? CurrentItemId(AccessibilityNode container)
     {
+        if (container.TracksCurrentRow)
+        {
+            int row = container.CurrentRow;
+            var rows = container.Children;
+            return (uint)row < (uint)rows.Count ? rows[row].ElementId : null;
+        }
         int current = container.CurrentItem;
         if (current < 0) return null;
         if (container.IsVirtualItemContainer)

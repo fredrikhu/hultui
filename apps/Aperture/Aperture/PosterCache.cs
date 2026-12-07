@@ -111,6 +111,10 @@ public sealed class PosterCache : IDisposable
     /// <summary>How many downloads are running — the "loading artwork" hint in a footer.</summary>
     public int PendingCount { get { lock (_lock) return _inFlight.Count; } }
 
+    /// <summary>How many URLs the cache holds an answer for, landed or failed (not those still
+    /// downloading): for the tests.</summary>
+    internal int Count { get { lock (_lock) return _map.Count; } }
+
     /// <summary>
     /// The <c>Authorization</c> header to send, set once a session is open and cleared
     /// when it closes. Artwork itself needs none — Jellyfin serves images anonymously —

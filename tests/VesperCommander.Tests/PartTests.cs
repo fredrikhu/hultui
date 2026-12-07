@@ -411,6 +411,68 @@ public class PartTests
         }, window: true, "left tab strip", "left trail", "left column header", "left footer");
     }
 
+    /// <summary>A tab opened, switched to, closed, locked, or kept alone (Close others) is that
+    /// pane's tab strip, trail, column header and footer, with the window, and no other part: not
+    /// the rail, the title bar, the command line or the other pane's (each built all eleven, plan 17
+    /// round 21). A switch in the pane that is not active makes it the active one: the other trail
+    /// is recoloured in place. The frame after each is the one a full build draws.</summary>
+    [Fact]
+    public void ATabAction_BuildsThatPanesParts_AndNoOther()
+    {
+        using var t = Open();
+        var s = t.Session;
+        // The preview reads the active pane's file off the UI thread: one landing between the two
+        // frames compared would tell them apart for a reason of its own.
+        t.Field<Settings>("_settings").PreviewPane = false;
+        FullRebuild(t);
+        s.PumpFrames(2);
+        int Tabs(char side) => ((System.Collections.IList)t.Invoke("Tabs", side)!).Count;
+        void Tab(string name, char side, Action act)
+        {
+            string p = side == 'L' ? "left" : "right";
+            // Until the tab's listing has landed (the footer builds again for it): one landing
+            // between the frames compared would tell them apart.
+            var loader = t.Field<HultUI.AsyncLoader<DirListing>>(side == 'L' ? "_listL" : "_listR");
+            Step(t, name, () =>
+            {
+                act();
+                s.PumpFrames(1);
+                s.PumpUntil(() => !loader.IsLoading);
+                s.PumpFrames(3);
+            }, window: true, frames: true, $"{p} tab strip", $"{p} trail", $"{p} column header", $"{p} footer");
+        }
+
+        Tab("Ctrl+T", 'L', () => t.Press(KeyCode.T, KeyModifiers.Ctrl));
+        Assert.Equal(2, Tabs('L'));
+        t.Invoke("NavigateTo", 'L', Path.Combine(t.Left, "docs"));
+        s.PumpUntil(() => t.Rows('L').Count == 6);
+        s.PumpFrames(2);
+        Tab("Ctrl+Tab", 'L', () => t.Press(KeyCode.Tab, KeyModifiers.Ctrl));
+        Assert.False(t.Dir('L').EndsWith("docs"));
+        Tab("Ctrl+Tab back", 'L', () => t.Press(KeyCode.Tab, KeyModifiers.Ctrl));
+        Assert.EndsWith("docs", t.Dir('L'));
+        Tab("the tab locked", 'L', () => t.Invoke("ToggleTabLock", 'L', 1));
+        Tab("the tab unlocked", 'L', () => t.Invoke("ToggleTabLock", 'L', 1));
+        Tab("Ctrl+W", 'L', () => t.Press(KeyCode.W, KeyModifiers.Ctrl));
+        Assert.Equal(1, Tabs('L'));
+
+        // The right pane: Ctrl+T and Ctrl+Tab there; back in the left pane, a right tab chosen (as a
+        // click on its chip does: the right pane becomes the active one); Close others.
+        t.Press(KeyCode.Tab);
+        s.PumpFrames(2);
+        Assert.Equal('R', t.Field<char>("_active"));
+        Tab("Ctrl+T in the right pane", 'R', () => t.Press(KeyCode.T, KeyModifiers.Ctrl));
+        Assert.Equal(2, Tabs('R'));
+        Tab("Ctrl+Tab in the right pane", 'R', () => t.Press(KeyCode.Tab, KeyModifiers.Ctrl));
+        t.Press(KeyCode.Tab);
+        s.PumpFrames(2);
+        Assert.Equal('L', t.Field<char>("_active"));
+        Tab("a right tab chosen from the left pane", 'R', () => t.Invoke("SwitchTab", 'R', 1));
+        Assert.Equal('R', t.Field<char>("_active"));
+        Tab("Close others", 'R', () => t.Invoke("CloseOtherTabs", 'R', 0));
+        Assert.Equal(1, Tabs('R'));
+    }
+
     /// <summary>A resize builds what the window's size decides and nothing else. Of the parts only
     /// the path trails read it: a trail whose crumbs change builds once, alone, and the other parts
     /// stay. In Detail nothing else is sized from the window, so no build of the window; in Brief
@@ -714,6 +776,38 @@ public class PartTests
         Step(t, "the bookmark manager's Up", () => t.Press(KeyCode.Up), window: true);
         t.Press(KeyCode.Escape);
         while (t.Field<System.Collections.IList>("_bookmarks").Count > bookmarks) t.Invoke("RemoveBookmark", bookmarks);
+    }
+
+    /// <summary>The Find card's corner grip, dragged: each pointer move resizes the card, which the
+    /// view builds, and no part shows. A move builds the window and no part (each built all eleven,
+    /// plan 17 round 21), and the frame after it is the one a full build draws.</summary>
+    [Fact]
+    public void TheFindGripDragged_BuildsTheViewAndNoPart()
+    {
+        using var t = Open();
+        var s = t.Session;
+        t.Field<Settings>("_settings").PreviewPane = false;
+        t.Invoke("OpenFind", 'L');
+        s.PumpFrames(2);
+        var grip = Descendants(t.Root).Single(e => e.TooltipText == "Drag to resize");
+        var box = grip.Layout.AbsoluteBorderBox;
+        float x = box.X + box.Width / 2, y = box.Y + box.Height / 2;
+        float width = t.Field<float>("_findW");
+        s.Window.MoveMouse(x, y);
+        s.PumpFrame();
+        s.Window.MouseDown(x, y);
+        s.PumpFrame();
+        Assert.True(t.Field<bool>("_findResizing"), "the press did not take the grip");
+        for (int i = 1; i <= 3; i++)
+        {
+            int step = i;
+            Step(t, $"grip move {i}", () => { s.Window.MoveMouse(x + 10 * step, y + 6 * step); s.PumpFrame(); },
+                window: true, frames: true);
+        }
+        Assert.Equal(width + 60, t.Field<float>("_findW"), 1);
+        s.Window.MouseUp(x + 30, y + 18);
+        s.PumpFrame();
+        Assert.False(t.Field<bool>("_findResizing"));
     }
 
     // ── Where the parts lie ──────────────────────────────────────────────

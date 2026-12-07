@@ -145,12 +145,15 @@ public static class Ui
     {
         el.IsFocusable = true;
         el.ShowsFocusVisual = true;
-        el.On(PressOnKey);
+        el.OnPassive(PressOnKey);
         return el;
     }
 
     /// <summary>One handler for every pressable box, reading the box it is on from the event: a
-    /// handler that closed over the box would press the build's copy, not the one on screen.</summary>
+    /// handler that closed over the box would press the build's copy, not the one on screen. Passive
+    /// (ELEMENTS.md, passive handlers): it hears every key on the box and acts on four, and as an
+    /// ordinary handler each of the others drew a frame of the same pixels: an arrow on a focused
+    /// door or chip that moved nothing (plan 17 round 21).</summary>
     private static readonly Action<KeyDownEvent> PressOnKey = OnPressKey;
 
     private static void OnPressKey(KeyDownEvent e)
@@ -169,6 +172,9 @@ public static class Ui
             return;
         e.Handled = true;
         e.StopPropagation = true;
+        // The frame an ordinary handler's key gets, for the keys it acts on: the press's own click
+        // handler or the menu may change something without marking it.
+        box.MarkPaintDirty();
     }
 
     /// <summary>"APERTURE" at the letterform's tracking — the title bar and the front door.</summary>

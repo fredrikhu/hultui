@@ -142,14 +142,18 @@ public sealed partial class ApertureApp : Component, IDisposable
     /// <summary>The root hears every key passively and asks for the frame an ordinary handler's key
     /// gets (a handler may change something without marking it), except for a modifier key on its
     /// own (Shift, Ctrl, Alt) and its auto-repeats, which change nothing on screen: each drew a frame
-    /// of the same pixels, and a held Shift about 30 a second (plan 17 round 15).</summary>
+    /// of the same pixels, and a held Shift about 30 a second (plan 17 round 15). Nor for a cursor key
+    /// that leaves the cursor where it was (<see cref="_cursorKeyChangedNothing"/>): an arrow held at
+    /// the end of a grid or a shelf drew a frame a key, 50 Downs at a library grid's end 50 frames of
+    /// the same pixels (plan 17 round 21).</summary>
     private void OnRootKeyDown(KeyDownEvent e)
     {
         // A press the user made, before what it does (an Enter that opens a page counts as made
         // before the page): KeyboardMovedSinceArrival.
         _inputs++;
+        _cursorKeyChangedNothing = false;
         HandleKeyDown(e);
-        if (!KeyChord.IsModifierKey(e.Key)) Mount().MarkPaintDirty();
+        if (!KeyChord.IsModifierKey(e.Key) && !_cursorKeyChangedNothing) Mount().MarkPaintDirty();
     }
 
     /// <summary>The signed-in server, for tests and the views.</summary>
@@ -434,7 +438,9 @@ public sealed partial class ApertureApp : Component, IDisposable
             active: IsLit(door),
             onClick: () => Navigate(new Route(ApertureView.Settings)))).FlexShrink(0));
         rail.AddChild(Box.New().Height(Halide.S2));
-        rail.On(_railKey ??= OnRailKey);
+        // Passive: it acts on a D-pad only, and only by moving the focus, which draws (the window's own
+        // rule); as an ordinary handler every key in the rail drew a frame, an arrow at the grid's end too.
+        rail.OnPassive(_railKey ??= OnRailKey);
         return rail;
     }
 

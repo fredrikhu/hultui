@@ -31,7 +31,8 @@ public class ChromePartTests
     /// cursors of History, Branches, Tags, Files and the Commit file list, the search boxes and
     /// the find bar. Each rebuilds the window, builds no chrome, and leaves the chrome exactly as
     /// a full build would make it. A character in the composer's fields builds no window at
-    /// all, nor does a key in the Files tree or the Commit file list that moves nothing.</summary>
+    /// all, nor does a key in the Files tree or the Commit file list that moves nothing, nor a
+    /// plain step of History's, Branches' or Tags' list that moves only what the list draws.</summary>
     [Fact]
     public void ViewOnlyMoves_RebuildTheView_AndKeepTheChromeAFullBuildWouldMake()
     {
@@ -48,7 +49,8 @@ public class ChromePartTests
                 Assert.True(fx.App.ChromeBuilds == chrome, $"{name} built the chrome ({fx.App.ChromeBuilds - chrome} part builds)");
                 AssertChromeIsAFullBuild(fx, "after " + name);
             }
-            // A tree key that moves nothing builds nothing, and leaves the chrome as it was.
+            // A key that moves nothing, or only what a list draws itself, builds nothing, and leaves
+            // the chrome as it was.
             void NoBuild(string name, Action act)
             {
                 Settle(fx);   // what the key before opened has landed
@@ -61,28 +63,30 @@ public class ChromePartTests
             }
             void Key(KeyCode k, KeyModifiers m = KeyModifiers.None) => s.Window.PressKey(k, m);
 
-            // History.
-            ViewOnly("History Down", () => Key(KeyCode.Down));
-            ViewOnly("History Up", () => Key(KeyCode.Up));
+            // History. A plain step with the caret on the one commit selected is the list's to draw;
+            // a wider selection, or a caret off it, is the rows' and builds.
+            NoBuild("History Down", () => Key(KeyCode.Down));
+            NoBuild("History Up", () => Key(KeyCode.Up));
             ViewOnly("History Shift+Down", () => Key(KeyCode.Down, KeyModifiers.Shift));
             ViewOnly("History Ctrl+Down", () => Key(KeyCode.Down, KeyModifiers.Ctrl));
             ViewOnly("History End", () => Key(KeyCode.End));
-            ViewOnly("History Home", () => Key(KeyCode.Home));
+            NoBuild("History Home", () => Key(KeyCode.Home));
             Focus(fx, "history-search");
             ViewOnly("History search typing", () => s.Window.TypeText("ch"));
             Unfocus(fx);
 
-            // Branches.
+            // Branches. The first step picks a branch where none was, which the list's tint shows
+            // only after a build; from there a step moves the pick and the caret together.
             Switch(fx, KeyCode.Digit5);
             ViewOnly("Branches Down", () => Key(KeyCode.Down));
-            ViewOnly("Branches Up", () => Key(KeyCode.Up));
-            ViewOnly("Branches End", () => Key(KeyCode.End));
+            NoBuild("Branches Up", () => Key(KeyCode.Up));
+            NoBuild("Branches End", () => Key(KeyCode.End));
 
-            // Tags.
+            // Tags: no row shows the caret.
             Switch(fx, KeyCode.Digit6);
-            ViewOnly("Tags Down", () => Key(KeyCode.Down));
-            ViewOnly("Tags Down again", () => Key(KeyCode.Down));
-            ViewOnly("Tags Up", () => Key(KeyCode.Up));
+            NoBuild("Tags Down", () => Key(KeyCode.Down));
+            NoBuild("Tags Down again", () => Key(KeyCode.Down));
+            NoBuild("Tags Up", () => Key(KeyCode.Up));
 
             // Files: the cursor opens each file it lands on (the browsed commit's tree is files
             // only). A key past the top moves nothing and builds nothing.
@@ -417,6 +421,278 @@ public class ChromePartTests
             Assert.Equal(kept, (Sig(Part(session, "titlebar")), Sig(Part(session, "toolbar")), Sig(Part(session, "sidebar-expanded"))));
         });
     }
+
+    /// <summary>A History selection made by the pointer or Ctrl+Space builds the view and no chrome
+    /// part, as the arrows do: a row clicked, Ctrl+clicked, Shift+clicked and right-clicked, and the
+    /// focused commit toggled. Each built the title bar, the toolbar and the sidebar too, 10 part
+    /// builds (plan 17 round 21: a click 165 → 55 KB, Ctrl+Space 297 → 186). The selection is
+    /// what each one makes it, and the window is what a full build draws.</summary>
+    [Fact]
+    public void AHistorySelectionByThePointer_BuildsTheViewAndNoChrome()
+    {
+        Hosted(fx =>
+        {
+            var s = fx.Session;
+            var selected = Get<HashSet<string>>(fx.App, "_selectedCommitHashes");
+            string Hash(string subject) => fx.A.Git("log", "--format=%H", "-1", "--fixed-strings", "--grep", subject).Stdout.Trim();
+            void Row(string subject, KeyModifiers mods = KeyModifiers.None, MouseButton button = MouseButton.Left)
+            {
+                var list = Get<Element>(Get<object>(fx.App, "_commitListRef"), "Current");
+                var text = Descendants(list).OfType<TextElement>().First(t => t.Content == subject);
+                s.Window.Click(text, button, mods);
+            }
+
+            SelectionViewOnly(fx, "a row clicked", () => Row("change 1"));
+            Assert.Equal([Hash("change 1")], selected);
+            SelectionViewOnly(fx, "a row Ctrl+clicked", () => Row("change 2", KeyModifiers.Ctrl));
+            Assert.Equal(new[] { Hash("change 1"), Hash("change 2") }.Order(), selected.Order());
+            // The anchor, change 2, down to change 0. (The fixture's commits share a second, so only
+            // the neighbours of the newest may trade places in the list: the range is these three.)
+            SelectionViewOnly(fx, "a row Shift+clicked", () => Row("change 0", KeyModifiers.Shift));
+            Assert.Equal(new[] { Hash("change 0"), Hash("change 1"), Hash("change 2") }.Order(), selected.Order());
+            SelectionViewOnly(fx, "Ctrl+Space", () => s.Window.PressKey(KeyCode.Space, KeyModifiers.Ctrl));
+            Assert.Equal(new[] { Hash("change 1"), Hash("change 2") }.Order(), selected.Order());   // the focused one let go
+            SelectionViewOnly(fx, "a row clicked into one", () => Row("change 3"));
+            Assert.Equal([Hash("change 3")], selected);
+            SelectionViewOnly(fx, "a row right-clicked", () => Row("change 1", button: MouseButton.Right));
+            Assert.Equal([Hash("change 1")], selected);
+            s.Window.PressKey(KeyCode.Escape);   // the row's menu
+            s.PumpFrames(3);
+        });
+    }
+
+    /// <summary>A Branches selection by the pointer, Ctrl+Space or a tree key, a folder opened or closed
+    /// and a row activated by assistive tech build the view once and no chrome part: the chrome shows
+    /// no selection, compare or folder. Each built the title bar, the toolbar and the sidebar too, and
+    /// a folder's click or key the view twice (plan 17 round 21: a click 251 → 141 KB, Right/Left
+    /// 149 → 39, a folder's click 398 → 249).</summary>
+    [Fact]
+    public void ABranchesSelectionOrFolder_BuildsTheViewOnceAndNoChrome()
+    {
+        Hosted(fx =>
+        {
+            var s = fx.Session;
+            fx.A.Git("branch", "feature/one");
+            fx.A.Git("branch", "feature/two");
+            Switch(fx, KeyCode.Digit5);
+            s.PumpUntil(() => TryRefRow(fx, "branchdir:feature") is not null, Wait);
+            Settle(fx);
+            var picked = Get<HashSet<string>>(fx.App, "_selectedBranches");
+            bool Shown(string name) => TryRefRow(fx, name) is not null;
+
+            SelectionViewOnly(fx, "a row clicked", () => ClickRow(fx, RefRow(fx, "alpha")), once: true);
+            Assert.Equal(["alpha"], picked.Select(Short));
+            SelectionViewOnly(fx, "a row Ctrl+clicked", () => ClickRow(fx, RefRow(fx, "beta"), KeyModifiers.Ctrl), once: true);
+            Assert.Equal(["alpha", "beta"], picked.Select(Short).Order());
+            Assert.NotNull(Get<object?>(fx.App, "_branchCompare"));
+            SelectionViewOnly(fx, "Ctrl+Space", () => s.Window.PressKey(KeyCode.Space, KeyModifiers.Ctrl), once: true);
+            Assert.Equal(["alpha"], picked.Select(Short));
+
+            Assert.True(Shown("feature/one"));
+            SelectionViewOnly(fx, "a folder clicked shut", () => ClickRow(fx, RefRow(fx, "branchdir:feature")), once: true);
+            Assert.False(Shown("feature/one"));
+            SelectionViewOnly(fx, "Right opening it", () => s.Window.PressKey(KeyCode.Right), once: true);
+            Assert.True(Shown("feature/one"));
+            SelectionViewOnly(fx, "Right into it", () => s.Window.PressKey(KeyCode.Right), once: true);
+            Assert.Equal(["feature/one"], picked.Select(Short));
+            SelectionViewOnly(fx, "Left out of it", () => s.Window.PressKey(KeyCode.Left), once: true);
+            SelectionViewOnly(fx, "Left closing it", () => s.Window.PressKey(KeyCode.Left), once: true);
+            Assert.False(Shown("feature/one"));
+
+            var list = (HultUI.Core.Accessibility.IAccessibleItemSource)Get<Element>(Get<object>(fx.App, "_branchScrollRef"), "Current");
+            int folder = Get<int>(fx.App, "_branchSel");
+            SelectionViewOnly(fx, "the folder activated", () => list.ActivateItem(folder), once: true);
+            Assert.True(Shown("feature/one"));
+            SelectionViewOnly(fx, "a branch activated", () => list.ActivateItem(folder + 2), once: true);
+            Assert.Equal(["feature/two"], picked.Select(Short));
+        });
+    }
+
+    /// <summary>A Tags folder clicked, opened, stepped into and out of and closed builds the view once
+    /// and no chrome part (plan 17 round 21: Right/Left 145 → 34 KB).</summary>
+    [Fact]
+    public void ATagsFolderOrStep_BuildsTheViewOnceAndNoChrome()
+    {
+        Hosted(fx =>
+        {
+            var s = fx.Session;
+            fx.A.Git("tag", "rel/a");
+            fx.A.Git("tag", "rel/b");
+            Switch(fx, KeyCode.Digit6);
+            s.PumpUntil(() => TryRefRow(fx, "tagdir:rel") is not null, Wait);
+            Settle(fx);
+            bool Shown() => TryRefRow(fx, "tag:rel/a") is not null;
+
+            Assert.True(Shown());
+            SelectionViewOnly(fx, "a folder clicked shut", () => ClickRow(fx, RefRow(fx, "tagdir:rel")), once: true);
+            Assert.False(Shown());
+            SelectionViewOnly(fx, "Right opening it", () => s.Window.PressKey(KeyCode.Right), once: true);
+            Assert.True(Shown());
+            int folder = Get<int>(fx.App, "_tagSel");
+            SelectionViewOnly(fx, "Right into it", () => s.Window.PressKey(KeyCode.Right), once: true);
+            Assert.Equal(folder + 1, Get<int>(fx.App, "_tagSel"));
+            SelectionViewOnly(fx, "Left out of it", () => s.Window.PressKey(KeyCode.Left), once: true);
+            Assert.Equal(folder, Get<int>(fx.App, "_tagSel"));
+            SelectionViewOnly(fx, "Left closing it", () => s.Window.PressKey(KeyCode.Left), once: true);
+            Assert.False(Shown());
+        });
+    }
+
+    /// <summary>A plain step in History with the caret on the one commit selected builds nothing: the
+    /// list moves its selected index, whose tint and "Details" it draws itself, and the selection
+    /// moves with it. Each step built the view (plan 17 round 21: 13.9 → 0.5 KB a key). With nothing
+    /// focused a step still builds, whose after-hook gives the list the focus.</summary>
+    [Fact]
+    public void AHistoryStep_BuildsNothing_AndShowsAndTellsWhatABuildDid()
+    {
+        Hosted(fx =>
+        {
+            var list = Get<VirtualListElement<Git.GitCommit>>(Get<object>(fx.App, "_commitListRef"), "Current");
+            var selected = Get<HashSet<string>>(fx.App, "_selectedCommitHashes");
+            int last = list.Items.Count - 1;
+            StepsBuildNothing(fx, list, [(KeyCode.Down, 1), (KeyCode.Down, 2), (KeyCode.Up, 1), (KeyCode.End, last), (KeyCode.Home, 0)], at =>
+            {
+                Assert.Equal(list.Items[at].Hash, Get<string>(fx.App, "_selectedCommitHash"));
+                Assert.Equal([list.Items[at].Hash], selected);
+            });
+
+            fx.Session.Window.Window.ClearFocus();
+            Settle(fx);
+            int builds = fx.App.Builds;
+            fx.Session.Window.PressKey(KeyCode.Down);
+            fx.Session.PumpFrames(3);
+            Assert.Equal(builds + 1, fx.App.Builds);
+            Assert.Same(list, fx.Session.Window.Window.FocusedElement);
+            Assert.Equal(1, list.SelectedIndex);
+        });
+    }
+
+    /// <summary>A step in Branches from the branch picked under the caret onto another builds nothing:
+    /// the pick moves with the caret, and the list draws its tint (plan 17 round 21: four Downs over
+    /// a fixture's folders and branches, one of them between two branches, 45.9 → 36.3 KB a key).
+    /// The first step, which picks where nothing was, builds.</summary>
+    [Fact]
+    public void ABranchesStepBetweenBranches_BuildsNothing_AndShowsAndTellsWhatABuildDid()
+    {
+        Hosted(fx =>
+        {
+            Switch(fx, KeyCode.Digit5);
+            int builds = fx.App.Builds;
+            fx.Session.Window.PressKey(KeyCode.Down);
+            fx.Session.PumpFrames(3);
+            Assert.Equal(builds + 1, fx.App.Builds);
+            var list = Get<VirtualListElement<JunctionApp.BranchRowItem>>(Get<object>(fx.App, "_branchScrollRef"), "Current");
+            var picked = Get<HashSet<string>>(fx.App, "_selectedBranches");
+            int last = list.Items.Count - 1;
+            StepsBuildNothing(fx, list, [(KeyCode.Down, 2), (KeyCode.Up, 1), (KeyCode.End, last), (KeyCode.Home, 0)], at =>
+            {
+                Assert.Equal(at, Get<int>(fx.App, "_branchSel"));
+                Assert.Equal([list.Items[at].Node.Item.FullName], picked);
+                Assert.Null(Get<object?>(fx.App, "_branchCompare"));
+                Assert.Equal(list.Items[at].Node.Item.Hash, Get<string>(fx.App, "_selectedCommitHash"));
+            });
+        });
+    }
+
+    /// <summary>A step in Tags builds nothing: no row shows the caret, which the list draws (plan 17
+    /// round 21: 34.0 → 0.2 KB a key).</summary>
+    [Fact]
+    public void ATagsStep_BuildsNothing_AndShowsAndTellsWhatABuildDid()
+    {
+        Hosted(fx =>
+        {
+            Switch(fx, KeyCode.Digit6);
+            var list = Get<VirtualListElement<HultUI.Core.Builders.TreeNode<Git.GitTag>>>(Get<object>(fx.App, "_tagScrollRef"), "Current");
+            int last = list.Items.Count - 1;
+            StepsBuildNothing(fx, list, [(KeyCode.Down, 1), (KeyCode.Down, 2), (KeyCode.Up, 1), (KeyCode.End, last), (KeyCode.Home, 0)], at =>
+            {
+                Assert.Equal(at, Get<int>(fx.App, "_tagSel"));
+                Assert.Equal(list.Items[at].Item.Hash, Get<string>(fx.App, "_selectedCommitHash"));
+            });
+        });
+    }
+
+    /// <summary>Each key moves the list's selected index to its row and builds nothing, chrome or view;
+    /// <paramref name="moved"/> checks the app's selection went with it. A reader is told what the
+    /// build told it, in the key's frame and nothing after: the two rows traded their selected state
+    /// and keyboard focus, and the focus went to the new row. The window is what a full build draws,
+    /// every row of the list made again.</summary>
+    private static void StepsBuildNothing<T>(Fixture fx, VirtualListElement<T> list, (KeyCode Key, int To)[] steps, Action<int> moved)
+    {
+        var s = fx.Session;
+        Settle(fx);
+        Assert.Same(list, s.Window.Window.FocusedElement);
+        // The reader is UI Automation's: Windows only.
+        using var reader = OperatingSystem.IsWindows() ? HeadlessUiaReader.Install(s.Window) : null;
+        foreach (var (key, to) in steps)
+        {
+            string name = $"{fx.App.View} {key} to {to}";
+            Settle(fx);
+            int from = list.SelectedIndex;
+            Assert.NotEqual(from, to);
+            if (OperatingSystem.IsWindows()) reader!.Clear();
+            int builds = fx.App.Builds, chrome = fx.App.ChromeBuilds;
+            s.Window.PressKey(key);
+            s.PumpFrame(TimeSpan.FromMilliseconds(16));
+            var inFrame = OperatingSystem.IsWindows() ? reader!.Raised.ToArray() : [];
+            for (int i = 0; i < 3; i++) s.PumpFrame(TimeSpan.FromMilliseconds(100));
+            Assert.True(fx.App.Builds == builds, $"{name} built the window");
+            Assert.True(fx.App.ChromeBuilds == chrome, $"{name} built the chrome");
+            Assert.Equal(to, list.SelectedIndex);
+            moved(to);
+
+            if (OperatingSystem.IsWindows())
+            {
+                Assert.Equal(inFrame, reader!.Raised.ToArray());
+                var rows = reader.Node(list.Id)!.Children;
+                ulong old = rows[from].ElementId.Value, now = rows[to].ElementId.Value;
+                ulong[] Told(int property) => inFrame
+                    .Where(e => e.Kind == HeadlessUiaEventKind.Property && e.Id == property)
+                    .Select(e => e.Element?.Value ?? 0).Order().ToArray();
+                Assert.Equal(new[] { old, now }.Order(), Told(HeadlessUiaReader.IsSelectedProperty));
+                Assert.Equal(new[] { old, now }.Order(), Told(HeadlessUiaReader.HasKeyboardFocusProperty));
+                Assert.Equal([now], reader.FocusEvents().Select(e => e?.Value ?? 0));
+            }
+            AssertFrameIsAFullBuild(fx, "after " + name, list);
+        }
+    }
+
+    /// <summary>The act rebuilds the window (exactly once with <paramref name="once"/>) and builds no
+    /// chrome part; the chrome is what a full build makes, and so, once what the act set off has
+    /// landed, is every pixel of the window.</summary>
+    private static void SelectionViewOnly(Fixture fx, string name, Action act, bool once = false)
+    {
+        var s = fx.Session;
+        // A second click this soon would be a double-click: let the clock run past it.
+        s.PumpFrame(TimeSpan.FromSeconds(1));
+        Settle(fx);
+        int builds = fx.App.Builds, chrome = fx.App.ChromeBuilds;
+        act();
+        s.PumpFrames(3);
+        Assert.True(fx.App.Builds > builds, $"{name} did not rebuild the window");
+        Assert.True(!once || fx.App.Builds == builds + 1, $"{name}: {fx.App.Builds - builds} builds");
+        Assert.True(fx.App.ChromeBuilds == chrome, $"{name} built the chrome ({fx.App.ChromeBuilds - chrome} part builds)");
+        AssertChromeIsAFullBuild(fx, "after " + name);
+        Settle(fx);
+        AssertFrameIsAFullBuild(fx, "after " + name);
+    }
+
+    /// <summary>Clicks a table row near its left end, in the name's cell (its middle may be a button).</summary>
+    private static void ClickRow(Fixture fx, Element row, KeyModifiers mods = KeyModifiers.None)
+    {
+        var box = row.Layout.AbsoluteBorderBox;
+        fx.Session.Window.Click(box.X + 40, box.Y + box.Height / 2, MouseButton.Left, mods);
+    }
+
+    /// <summary>A realized row of the Branches or Tags table by its key, with or without its state suffix.</summary>
+    private static Element? TryRefRow(Fixture fx, string key) =>
+        Descendants(Root(fx.Session)).FirstOrDefault(e => e.Key is string k
+            && (k == key || k.StartsWith(key + "#", StringComparison.Ordinal)));
+
+    private static Element RefRow(Fixture fx, string key) =>
+        TryRefRow(fx, key) ?? throw new Xunit.Sdk.XunitException($"no row \"{key}\" in {fx.App.View}");
+
+    private static string Short(string fullName) => fullName.StartsWith("refs/heads/", StringComparison.Ordinal) ? fullName[11..] : fullName;
 
     // ── What the chrome shows ────────────────────────────────────────────
 
@@ -1249,6 +1525,31 @@ public class ChromePartTests
                 + FirstDifference(kept, full));
     }
 
+    /// <summary>The window on screen draws what a full build of the app, chrome and view, draws; with
+    /// <paramref name="remakeRows"/>, a virtual list whose rows that build makes again from its template.</summary>
+    private static void AssertFrameIsAFullBuild(Fixture fx, string when, Element? remakeRows = null)
+    {
+        var kept = Pixels(fx.Session);
+        remakeRows?.GetType().GetMethod("InvalidateRows")!.Invoke(remakeRows, null);
+        FullRebuild(fx.App);
+        fx.Session.PumpFrames(3);
+        var full = Pixels(fx.Session);
+        if (!kept.AsSpan().SequenceEqual(full))
+        {
+            int differ = 0;
+            for (int i = 0; i < Math.Min(kept.Length, full.Length); i++) if (kept[i] != full[i]) differ++;
+            throw new Xunit.Sdk.XunitException($"the window {when} draws other pixels than a full build ({differ} bytes differ)");
+        }
+    }
+
+    private static byte[] Pixels(HeadlessSession session)
+    {
+        session.PumpFrame(session.DefaultFrameDelta, forceRender: true);
+        using var image = session.Window.CapturePixels();
+        using var pixmap = image.PeekPixels();
+        return pixmap.GetPixelSpan().ToArray();
+    }
+
     private static string FirstDifference((string, string, string) a, (string, string, string) b)
     {
         foreach (var (x, y, name) in new[] { (a.Item1, b.Item1, "title bar"), (a.Item2, b.Item2, "toolbar"), (a.Item3, b.Item3, "sidebar") })
@@ -1388,15 +1689,17 @@ public class ChromePartTests
         Settle(fx);
     }
 
-    /// <summary>View-only keys: a selection move down and back in the list on screen (History,
-    /// where the fixture opens, when the view has no list).</summary>
+    /// <summary>View-only keys, each a build of the view: the caret moved down and back in the list
+    /// on screen (History, where the fixture opens, when the view is not History or Branches).</summary>
     private static void KeyViewOnly(Fixture fx)
     {
-        if (fx.App.View is not (JunctionView.History or JunctionView.Branches or JunctionView.Tags))
+        // Ctrl moves the caret alone, off the selection and back: the rows' tint under it changes,
+        // so each builds the view. A plain step moves only what the list draws and builds nothing.
+        if (fx.App.View is not (JunctionView.History or JunctionView.Branches))
             Switch(fx, KeyCode.Digit2);
-        fx.Session.Window.PressKey(KeyCode.Down);
+        fx.Session.Window.PressKey(KeyCode.Down, KeyModifiers.Ctrl);
         fx.Session.PumpFrames(3);
-        fx.Session.Window.PressKey(KeyCode.Up);
+        fx.Session.Window.PressKey(KeyCode.Up, KeyModifiers.Ctrl);
         fx.Session.PumpFrames(3);
     }
 

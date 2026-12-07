@@ -26,10 +26,21 @@ namespace HultUI.Core.Builders;
 /// the panned cell (line numbers, gutters, checkboxes) stay put, and several cells can share
 /// one offset so they move in step.</para>
 ///
-/// <para>The panned content is rebuilt at the current offset, so <see cref="Offset"/> is
-/// app state: every mutator reports whether it changed anything, and the
-/// <c>onChanged</c> callback given to the constructor is where the owner marks itself
-/// dirty.</para>
+/// <para>Whatever moves <see cref="Offset"/> moves the cells too, with no build: a pan step
+/// (<see cref="PanBy"/>, <see cref="PanTo"/>, the keys, the wheel, the scrollbar, the
+/// autoscroll), <see cref="Reset"/>, and a <see cref="ViewportWidth"/> or
+/// <see cref="ContentWidth"/> that clamps the offset. The pan gives the content of each cell
+/// <see cref="Cell"/> made, while it is in the tree, the new left margin and lays it out again,
+/// and the scrollbar on screen takes its new thumb. So nothing an owner keeps from build to
+/// build may hold the offset: a list's rows made again whenever it moves would undo the point
+/// (made again they are right, but a step costs a build of every row on screen instead of a
+/// layout).</para>
+///
+/// <para>The <c>onChanged</c> callback runs only for a pan with no cell to move: an owner that
+/// places its content from <see cref="Offset"/> itself, in its build, hears of each step there.
+/// Until plan 17 round 21 every step ran it, and the owner built every row on screen again to
+/// show the new offset: about 250 KB and 240 elements a step in Junction's diff, 315 KB and 317
+/// in Vesper Commander's reader, where moving the cells costs 5–6 KB and none (headless).</para>
 ///
 /// <para>Hand it to the list it pans with <c>ScrollSidewaysWith</c>, and the wheel's sideways
 /// motion and the middle-click autoscroll move it too: both otherwise drive the list's own
@@ -46,20 +57,29 @@ public sealed class HorizontalPan : ISidewaysScroller
     // Where the pointer is during a scrollbar drag, applied once per frame.
     private float _pointerX;
     private PointerFollow? _follow;
+    // The content of each cell Cell made that may still be in a tree, and the offset they all
+    // show. Let go of when replaced by a patch or removed from the tree (Prune), so a list
+    // scrolled through a thousand rows holds about what is on screen.
+    private readonly List<Element> _cells = [];
+    private int _pruneAt = 64;
+    private float _shown;
 
-    /// <param name="onChanged">Runs whenever the offset actually moves — normally the
-    /// owner's <c>MarkDirty</c>, since the content has to be rebuilt to show it. A scrollbar
-    /// drag runs it at most once per frame that may be drawn, at the pointer's latest position,
-    /// and the release applies the last position before the drag ends.</param>
+    /// <param name="onChanged">Runs when the offset moves and the pan has no cell to move: no
+    /// content made by <see cref="Cell"/> is in a tree. Then the owner places the content
+    /// itself, from <see cref="Offset"/>, and this is normally its <c>MarkDirty</c>. With cells,
+    /// a step moves them and runs nothing. A scrollbar drag moves at most once per frame that
+    /// may be drawn, at the pointer's latest position, and the release applies the last
+    /// position before the drag ends.</param>
     public HorizontalPan(Action onChanged) => _onChanged = onChanged;
 
     /// <summary>Width of the widest content to be panned. The owner measures and assigns
     /// this; <see cref="MeasureWidest"/> covers the monospace case. Assigned after the
-    /// scrollbar is on screen, it moves the thumb there, as <see cref="ViewportWidth"/> does.</summary>
+    /// scrollbar is on screen, it moves the thumb there, and when it clamps the offset it moves
+    /// the cells to it, as <see cref="ViewportWidth"/> does.</summary>
     public float ContentWidth
     {
         get => _contentWidth;
-        set { if (value != _contentWidth) { _contentWidth = value; FollowOnScrollbar(); } }
+        set { if (value != _contentWidth) { _contentWidth = value; FollowWidth(); } }
     }
 
     /// <summary>Width of the box the content shows through — the panned cell, not the whole
@@ -70,12 +90,14 @@ public sealed class HorizontalPan : ISidewaysScroller
     /// owner that reads it from the laid-out box after the frame (a window resize, or a pane
     /// beside it dragged, lays out again without building) assigns it then: the thumb of the
     /// scrollbar on screen takes its new size and place at once, with no build. The offset is
-    /// read clamped to the new <see cref="MaxOffset"/>; when that moves it, the panned content,
-    /// built at the old offset, is the owner's to build again.</para></summary>
+    /// read clamped to the new <see cref="MaxOffset"/>; when that moves it (a wider viewport at
+    /// the far right, or a narrower one giving back what a wider one clamped), the cells move to
+    /// it, with no build and no <c>onChanged</c>. Only the scrollbar coming or going
+    /// (<see cref="CanPan"/>) is the owner's to build.</para></summary>
     public float ViewportWidth
     {
         get => _viewportWidth;
-        set { if (value != _viewportWidth) { _viewportWidth = value; FollowOnScrollbar(); } }
+        set { if (value != _viewportWidth) { _viewportWidth = value; FollowWidth(); } }
     }
 
     private float _contentWidth;
@@ -103,7 +125,11 @@ public sealed class HorizontalPan : ISidewaysScroller
     public bool PanBy(float delta) => PanTo(_offset + delta);
 
     /// <summary>Moves to <paramref name="offset"/>, clamped. Pass <see cref="float.MaxValue"/>
-    /// for "as far right as it goes". True when the offset changed.</summary>
+    /// for "as far right as it goes". True when the offset changed.
+    ///
+    /// <para>The cells <see cref="Cell"/> made move to it and are laid out again, and the thumb
+    /// of the scrollbar on screen follows, with no build. Only a pan with no cell in a tree runs
+    /// <c>onChanged</c> (see the constructor).</para></summary>
     public bool PanTo(float offset)
     {
         // A drag's position the next frame was to apply comes first: this acts after it.
@@ -111,12 +137,61 @@ public sealed class HorizontalPan : ISidewaysScroller
         float next = Math.Clamp(offset, 0, MaxOffset);
         if (next == _offset) return false;
         _offset = next;
-        _onChanged();
+        FollowOnScrollbar();
+        if (!MoveCells()) _onChanged();
         return true;
     }
 
-    /// <summary>Back to the left margin — call when the content changes underneath.</summary>
-    public void Reset() => _offset = 0;
+    /// <summary>Back to the left margin — call when the content changes underneath. The cells
+    /// and the thumb on screen move with it, as a step's do; nothing else runs.</summary>
+    public void Reset()
+    {
+        _offset = 0;
+        FollowWidth();
+    }
+
+    /// <summary>What a width or a reset changed: the thumb on screen, and the cells when the
+    /// offset they show is no longer <see cref="Offset"/>.</summary>
+    private void FollowWidth()
+    {
+        FollowOnScrollbar();
+        if (Offset != _shown) MoveCells();
+    }
+
+    /// <summary>
+    /// Gives the content of every cell in a tree the left margin of <see cref="Offset"/> and lays
+    /// it out again. False when there is none, so a step tells the owner instead.
+    /// </summary>
+    /// <remarks>A cell kept from build to build is moved in place, and the reconciler gives one
+    /// made again the margin <see cref="Cell"/> built it with: either way what is drawn is what a
+    /// build of every cell at this offset draws. Plan 17 round 21: a step that built every row on
+    /// screen again (Junction's diff about 250 KB and 240 elements, Vesper Commander's reader about
+    /// 300 KB) lays the cells out and makes nothing (6–8 KB in real windows).</remarks>
+    private bool MoveCells()
+    {
+        Prune();
+        float offset = Offset;
+        _shown = offset;
+        foreach (var content in _cells)
+            if (Shift(content, offset)) content.MarkLayoutDirty();
+        return _cells.Count > 0;
+    }
+
+    /// <summary>Sets the left margin that shows <paramref name="offset"/>; the other sides are the
+    /// content's. True when it moved.</summary>
+    private static bool Shift(Element content, float offset)
+    {
+        var margin = content.BoxRead.Margin;
+        if (margin.Left == -offset) return false;
+        content.Box.Margin = margin with { Left = -offset };
+        return true;
+    }
+
+    /// <summary>Lets go of the cells no build or step will see again: those a patch replaced (the
+    /// twin a build made, now detached) and those removed from the tree (a list's rows scrolled
+    /// out of view). Never one the build in progress made: it has a parent, the cell, from the
+    /// moment it is made.</summary>
+    private void Prune() => _cells.RemoveAll(static content => content.IsDetached || !content.IsMounted);
 
     // ISidewaysScroller: the wheel's and the autoscroll's sideways half, by way of the list
     // this pans under.
@@ -126,10 +201,21 @@ public sealed class HorizontalPan : ISidewaysScroller
     /// <summary>
     /// Wraps <paramref name="content"/> in a cell that clips, shifted by the current offset.
     /// The cell grows to fill the space its parent gives it.
+    ///
+    /// <para>The pan remembers the content and moves it on every later change of the offset,
+    /// for as long as it is in a tree, so a cell made once can be kept from build to build:
+    /// don't make it again for the offset. The content's left margin is the pan's (minus the
+    /// offset, zero at the left margin); its other sides are the content's own.</para>
     /// </summary>
     public Element Cell(Element content)
     {
-        if (Offset > 0) content.Margin(new Thickness(0, 0, 0, -Offset));
+        Shift(content, Offset);
+        if (_cells.Count >= _pruneAt)
+        {
+            Prune();
+            _pruneAt = Math.Max(64, _cells.Count * 2);
+        }
+        _cells.Add(content);
         return Box.New().FlexGrow(1).FlexShrink(1).OverflowX(Overflow.Hidden).Children(content);
     }
 
@@ -187,9 +273,9 @@ public sealed class HorizontalPan : ISidewaysScroller
 
     /// <summary>
     /// Gives the thumb of the scrollbar on screen the size and place <see cref="Scrollbar"/>
-    /// would build it with now: for a width assigned after the build, read from a layout that
-    /// came after it. Nothing when no scrollbar is on screen: the next one is built from the
-    /// widths.
+    /// would build it with now: after a step, and for a width assigned after the build, read
+    /// from a layout that came after it. Nothing when no scrollbar is on screen: the next one is
+    /// built from the widths.
     /// </summary>
     private void FollowOnScrollbar()
     {
@@ -224,8 +310,8 @@ public sealed class HorizontalPan : ISidewaysScroller
     public void AttachDrag(Element root)
     {
         // Passive: these run on every pointer move over the whole surface and do
-        // nothing outside a drag; when they do act, DragTo marks dirty through
-        // onChanged. Registered as ordinary app handlers they would force a frame
+        // nothing outside a drag; when they do act, DragTo moves the cells and the
+        // thumb, which marks layout. Registered as ordinary app handlers they would force a frame
         // per move over an idle window (the input safety net counts handlers that
         // ran), which is exactly the idle-rerender bug this wording exists to stop.
         // And heard only while dragging, so a move over the surface makes no move event
@@ -233,8 +319,9 @@ public sealed class HorizontalPan : ISidewaysScroller
         root.OnPassive<PointerMoveEvent>(ev =>
         {
             if (!IsDragging) return;
-            // Recorded, and applied once per frame that may be drawn: onChanged rebuilds the
-            // content, and a 1,000 Hz mouse rebuilt it about sixteen times a frame drawn.
+            // Recorded, and applied once per frame that may be drawn: a step lays the cells out
+            // again (and, with none, onChanged builds the owner), and a 1,000 Hz mouse did that
+            // about sixteen times a frame drawn.
             _pointerX = ev.Position.X;
             (_follow ??= new PointerFollow(() => DragTo(_pointerX))).Request(ev.CurrentTarget);
         }, _listening ??= () => IsDragging);

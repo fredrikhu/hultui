@@ -18,16 +18,18 @@ public partial class CommanderApp
     //
     //  - every MarkDirty in the app (_parts): every part builds again. Safe by default —
     //    a rebuild for anything not named below builds all of them;
-    //  - its own revision: a pane's parts when it goes to another folder (PaneDirty), its column
-    //    header when the pointer crosses the sort columns (ColumnsDirty), its trail when a resize
-    //    changes the crumbs that fit (OnWindowResized) — the last two with no build of the window;
+    //  - its own revision: a pane's parts when it goes to another folder or another tab
+    //    (PaneDirty: a tab opened, switched to, closed or locked; the rail and the title bar show
+    //    no tab), its column header when the pointer crosses the sort columns (ColumnsDirty), its
+    //    trail when a resize changes the crumbs that fit (OnWindowResized) — the last two with no
+    //    build of the window;
     //  - what a view-only build (MarkViewDirty: a cursor move, a mark, type-to-find, Tab, a grid
     //    scrolled, a listing, a thumbnail or a preview landing, a worker's progress tick, an edit
-    //    in Multi-rename or Options) can change that a part shows, which MarkViewDirty compares
-    //    with what the part was built from: which pane is active (the trails, which take it in
-    //    place with no build: the drive crumb's label or the result pill recoloured, see
-    //    LightTrail), the mark count, the filter, the files cut and the thumbnails still decoding
-    //    (the footers), and the filter, a notice, the open prompt and a backgrounded transfer's
+    //    in Multi-rename or Options, the Find card's grip dragged) can change that a part shows,
+    //    which MarkViewDirty compares with what the part was built from: which pane is active (the
+    //    trails, which take it in place with no build: the drive crumb's label or the result pill
+    //    recoloured, see LightTrail), the mark count, the filter, the files cut and the
+    //    thumbnails still decoding (the footers), and the filter, a notice, the open prompt and a backgrounded transfer's
     //    progress (the command line). A folder-size walk's tick builds the footers outright
     //    (ProgressDirty);
     //  - a signal or a loader its build reads: the footer reads its pane's listing, so a listing
@@ -127,8 +129,9 @@ public partial class CommanderApp
         base.MarkDirty();
     }
 
-    /// <summary>A pane went to another folder: its tab strip, trail, column header and footer
-    /// build again with the view; the other pane's, the rail and the title bar stay.</summary>
+    /// <summary>A pane went to another folder, or a tab in it was opened, switched to, closed or
+    /// locked: its tab strip, trail, column header and footer build again with the view; the
+    /// other pane's, the rail and the title bar stay.</summary>
     private void PaneDirty(char side)
     {
         var p = PaneOf(side);

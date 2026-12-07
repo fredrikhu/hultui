@@ -280,8 +280,12 @@ edit control. **The user said yes.**
   an `<input>`'s value: a one-line value is short. Each keystroke now has:
   - **UI Automation:** a ValueValue change, TextChanged and TextSelectionChanged.
   - **AT-SPI:** accessible-value, text-changed and text-caret-moved. The object keeps its value.
-- **A masked field offers no text,** as before: its value is bullets. The mask going on or off tells
-  no text change, which would have told the secret as deleted or inserted.
+- **A masked field offered no text,** as before: its value is bullets. The mask going on or off tells
+  no text change, which would have told the secret as deleted or inserted. Since 2026-12-07 (plan 17
+  round 21) it offers its bullets as its text, so a desktop reader learns where its caret is
+  (ACCESSIBILITY-PLAN.md, *Who offers it*). TalkBack still gets no granularity, no selection action
+  and no text-changed event for it; its node now carries the caret's offset among the bullets, and a
+  caret move is told as a selection change, as a native password field tells it.
 
 **Checked:**
 - **Desktop:** in the headless tests for UI Automation, AT-SPI and the window's patch, each part

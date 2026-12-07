@@ -153,7 +153,7 @@ internal sealed class AndroidAccessibilityBridge : IAccessibilityBridge, ITreeDi
     {
         _hasHolder = focused is not null;
         _holderId = focused?.ElementId ?? default;
-        _holderTracksItems = focused?.TracksCurrentItem ?? false;
+        _holderTracksItems = focused is not null && AccessibilityFocus.HasItems(focused);
         var follower = focused is null ? null : FollowerOf(focused);
         _holderHasFollower = follower is not null;
         TellFocus(focused, follower);

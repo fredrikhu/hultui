@@ -38,6 +38,9 @@ public partial class CommanderApp
     // gutters off screen and push the right-hand side out of view entirely.
     private readonly HorizontalPan _diffPan;
 
+    // Whether the last build of the compare view put the pan's scrollbar in (FollowPan).
+    private bool _diffBarBuilt;
+
     // Selection scopes, one per side. They live for the app's lifetime so a rebuild mid-drag
     // doesn't break the group the window is tracking, and they hold the selection as line
     // numbers into _diffRows rather than as references to the labels showing those lines —
@@ -89,9 +92,10 @@ public partial class CommanderApp
     // asks instead. _diffTops[i] is the Y of row i, _diffTops[^1] the whole body's height.
     private float[] _diffTops = [];
     private float _diffHeightsWidth = -1f;   // code-column width the heights were measured at
-    // Wrap mode, pan offset and column width as the last build saw them — the inputs that
-    // change what a row looks like without changing which rows there are.
-    private (bool Wrap, float Pan, float Width) _diffRowShape = (false, -1f, -1f);
+    // Wrap mode and column width as the last build saw them — the inputs that change what a row
+    // looks like without changing which rows there are. Not the sideways offset: the pan moves
+    // the cells on screen itself (plan 17 round 21).
+    private (bool Wrap, float Width) _diffRowShape = (false, -1f);
 
     /// <summary>
     /// Measures every row once, at the column width <paramref name="width"/>. Wrapped, a row is as tall as
@@ -125,7 +129,7 @@ public partial class CommanderApp
         _monoLineHeight = 0f;
         _diffHeightsWidth = -1f;
         _diffTops = [];
-        _diffRowShape = (false, -1f, -1f);
+        _diffRowShape = (false, -1f);
         _viewerHeightsWidth = -1f;
         _viewerTops = [];
     }
@@ -644,7 +648,8 @@ public partial class CommanderApp
                 System.IO.Path.GetFileName(_diffLeftPath)),
             _ => DiffMissingBody(),
         });
-        if (_diffState == DiffViewState.Ok && _diffPan.CanPan)
+        _diffBarBuilt = _diffState == DiffViewState.Ok && _diffPan.CanPan;
+        if (_diffBarBuilt)
             col.AddChild(_diffPan.Scrollbar(Nocturne.Surface, Nocturne.Neutral700, Nocturne.Divider));
         col.AddChild(BuildDiffFooter());
         return col;
@@ -734,14 +739,15 @@ public partial class CommanderApp
     {
         UpdateDiffPan();
 
-        // What a row looks like depends on three things the list cannot see: the wrap mode,
-        // how far the view is panned sideways, and the column width the text wraps into. A
-        // realized row is reused as-is across a patch, so when the wrap mode or the pan moves
-        // the rows have to be thrown away and rebuilt, and the heights remeasured when the wrap
-        // mode or the width does. Wrapped, a row reads neither the pan nor the width, so a width
-        // alone keeps the rows on screen and they take their new heights from the list, as the
-        // reader's do (BuildViewerBody).
-        var shape = (DiffWrap, _diffPan.Offset, DiffCodeWidth());
+        // What a row looks like depends on two things the list cannot see: the wrap mode and the
+        // column width the text wraps into. A realized row is reused as-is across a patch, so
+        // when the wrap mode moves the rows have to be thrown away and rebuilt, and the heights
+        // remeasured when the wrap mode or the width does. Wrapped, a row reads neither the pan
+        // nor the width, so a width alone keeps the rows on screen and they take their new
+        // heights from the list, as the reader's do (BuildViewerBody). How far the view is panned
+        // sideways is not in it: the pan moves the cells on screen itself, where a step made
+        // every row on screen again (plan 17 round 21, as the reader's).
+        var shape = (DiffWrap, DiffCodeWidth());
         // And what else a row shows: the change F8 last jumped to (ringed), find's query,
         // options and match count (tinted), and the syntax colouring once it lands. The rows
         // are on item rows, so a rebuild keeps every row whose DiffRow is unchanged; when any of
@@ -757,11 +763,11 @@ public partial class CommanderApp
         {
             bool widthOnly = WrappedWidthOnly(_diffRowShape, shape, _diffTops.Length == _diffRows.Count + 1);
             // Wrapped, a body with no box yet measures nothing here: its first layout does
-            // (WrappedBodyLaidOut), as the reader's does.
-            if ((_diffRowShape.Item1 != shape.Item1 || _diffHeightsWidth != shape.Item3
+            // (BodyLaidOut), as the reader's does.
+            if ((_diffRowShape.Wrap != shape.Item1 || _diffHeightsWidth != shape.Item2
                 || _diffTops.Length != _diffRows.Count + 1)
                 && !(DiffWrap && WaitsForTheBody(_diffScrollRef.Current)))
-                RebuildDiffHeights(shape.Item3);
+                RebuildDiffHeights(shape.Item2);
             if (!widthOnly) remake = true;
             _diffRowShape = shape;
         }
@@ -785,8 +791,9 @@ public partial class CommanderApp
         // Keyed by comparison so each file pair starts at the top instead of inheriting the
         // previous one's offset, and so toggling wrap reconciles rather than rebuilding.
         list.Key = $"diff:{_diffLeftPath}|{_diffRightPath}|{_diffGen}";
-        // Wrapped, the rows are fitted to the width the body is laid out at, in that frame.
-        if (DiffWrap) list.OnLayoutChanged(_wrappedBodyLaidOut ??= WrappedBodyLaidOut);
+        // Wrapped, the rows are fitted to the width the body is laid out at, in that frame;
+        // unwrapped, the pan takes the code column laid out as its viewport (as the reader's does).
+        list.OnLayoutChanged(_bodyLaidOut ??= BodyLaidOut);
         list.WithRef(_diffScrollRef);
         // The list's content is exactly as wide as its viewport, so it cannot scroll sideways
         // itself: it is told who does, and the wheel's sideways motion (a trackpad swipe, or

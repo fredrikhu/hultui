@@ -39,7 +39,11 @@ macOS (NSAccessibility) is deferred.
    through by character, word and line. `TextArea` offers it since 2026-10-24 (plan 17
    round 4). Single-line text inputs offer it since 2026-11-26 (plan 20 phase 6, on the
    user's word; docs/design/TALKBACK.md §10). They keep their value pattern and their value
-   changes, as a browser's `<input>` does. A masked field offers no text.
+   changes, as a browser's `<input>` does. Since 2026-12-07 (plan 17 round 21, the user's word on
+   question 86) they also say where their caret, a selection and each character are, so a
+   magnifier or a caret tracker can follow the caret (below, *Who offers it*). A masked field
+   offers its bullets as its text, never the value, with the same boxes; before, it offered no
+   text and so no caret place.
 3. **Project layout:** separate per-platform projects
    (`HultUI.Platform.Accessibility.Windows`, `.Linux`), matching the existing
    `HultUI.Platform.SDL3` pattern. No `#if` shared project.
@@ -262,6 +266,18 @@ The rule now, as a WPF list box's item has the keyboard focus:
   (`VirtualListElement.TakesAncestorFocus`: the nearest focusable element above the list, named on
   the list's node as `FocusHolder`; Vesper's Detail list for its pane); else the holder. With no
   current item the container itself has it, as before.
+- A list of **composite rows** (`RowsAreComposite`: no item nodes, its realized rows walked as the
+  list node's children) carries a **current row** instead (`AccessibilityNode.CurrentRow`, an index
+  into those children, behind its own flag so nothing that reads a current item changes): the row
+  of `CurrentIndex`, else `SelectedIndex` (plan 17 round 21, question 91). The builder and the
+  in-place refresh set it whenever the children change. A cursor move (`VirtualListElement` tells
+  `CurrentItem`, or `IsSelected` where the selection is the cursor) is marked at the end of the
+  accessibility phase (`Window.PatchA11yCurrentRows`), after the frame's walk or build. A row that is
+  not in the tree yet (made again, or scrolled in and not realized) leaves the focus where it is
+  until the refresh that brings the row in moves it, so the event goes out on a node a reader can
+  read. A row with no node of its own (a box with no role, as Aperture's and Vesper's rows of tiles)
+  leaves the focus on the list. A row with no name is named by its texts in order, as a button is;
+  an app names a row whose texts read badly (Junction's folder rows: "src, 3 files").
 - **UIA:** GetFocus answers the target (the item node's wrapper, or a `UiaVirtualItem` for an item
   served on demand); HasKeyboardFocus is true on the target only, so the holder answers false while
   an item stands for it; items answer IsKeyboardFocusable true. When the target moves the bridge
@@ -285,15 +301,17 @@ The rule now, as a WPF list box's item has the keyboard focus:
 - **Apps:** Junction's History list holds the focus while nothing else does (named "History", a Tab
   stop with no ring, as Meridian's History), and since plan 17's round 20 so does each view's list: the
   Files tree ("Files"), the Commit tree ("Files changed"), the Changes list ("Changes"), the Branches
-  and Tags tables, each named. The tables' caret item is the reader's focus, as History's; the trees
-  and the Changes list have composite rows and no item nodes, so the reader is told the list. Vesper's
-  Detail list takes its pane's focus.
+  and Tags tables, each named. The tables' caret item is the reader's focus, as History's; in the
+  trees and the Changes list, which have composite rows, it is the caret's row (since round 21: the
+  reader was told only the list, and nothing on a key). Vesper's Detail list takes its pane's focus.
 - **Cost:** nothing when no client listens. Per key: the patch compares one int per list
   (`ItemSelectionChanges`), writes it in place, and the bridge reads the holder's node and one or
   two dictionary entries; no walk, nothing allocated but the events and, for an item served on
   demand, the provider each event gets (as the selection's events already made). Building a tree:
   one flag test per node for the follower map (UIA's rebase, AT-SPI's walk), and the current item on
-  each list node, in the fields it had.
+  each list node, in the fields it had. A composite list's key: a lookup of the list's node and a scan
+  of its realized rows, no tree; with UIA two raises more a key (HasKeyboardFocus, the focus event),
+  0.3 KB a Files key (10.9 → 11.2 KB), and nothing with no client (Junction, round 21 step 10).
 - **Checked by a real client:** `HultUI.UiTests.ReaderFocusTests` registers a focus handler
   (`IUIAutomation.AddFocusChangedEventHandler`, FlaUI) in the test process: a focused list's
   selection move reaches it as the item, by name, with HasKeyboardFocus true, from a window that is
@@ -435,10 +453,17 @@ drag of 60 steps a frame (16 ms) apart and back, before → after: layout and st
 12 → 3, Junction 11 → 3, Meridian 11 → 1; BoundingRectangle raises 1,645 → 428, 599 → 181, 319 → 29;
 provider calls (and as many QIs) 21,619 → 5,798, 8,567 → 3,133, 4,147 → 377; time in the raises 19.8 →
 5.4, 9.9 → 2.8, 5.6 → 0.4 ms; bytes and frames the same. The walks left are the drag's structure changes
-(rows coming into view, Junction's 33 structure events), told at once as before, with every box they
-moved. A resize in steps 100 ms apart rests at every step and is told at every step, as before (Vesper
-13 → 11.5 walks, 1,596 → 1,524 raises). A reader asking during the drag reads the bounds told before
-it, and is told those the size came to rest at.
+(rows coming into view, Junction's 33 structure events), told at once as before. Since plan 17 round 21
+step 5 they no longer tell the boxes of the nodes they keep: while the size moves (within 100 ms of the
+last change), a walk tells the nodes it adds, removes or makes again, each made with the box it has now,
+and leaves every kept node's move to the refresh made at rest, which tells each of them once
+(`AccessibilityTreeBuilder.LayoutRefresh.HoldMoves`). Each walk told every node it moved, about 106–139
+a walk. Vesper's drag 540 physical px narrower and back in 24 steps each way, real window on NativeAOT
+with a UIA client, before → after: BoundingRectangle raises 1,272 → 354, all events 1,316 → 398,
+provider calls on the UI thread 93,320 → 26,028 (and QIs 103,798 → 28,932); headless 24 steps of 15 px,
+532 → 110 narrowing, 536 → 115 widening. A resize in steps 100 ms apart rests at every step and is told
+at every step, as before (Vesper 13 → 11.5 walks, 1,596 → 1,524 raises). A reader asking during the drag
+reads the bounds told before it, and is told those the size came to rest at.
 
 A dialog's backdrop is no button (2026-10-27, plan 17 round 6; the user approved what a reader
 hears). A box with a click is inferred to be a button, named from its content, but not a box
@@ -1062,7 +1087,9 @@ Elements expose these to UIA today (property/pattern → how to opt in):
   both the property and the value pattern, is the bullets on screen, never the text: any
   process in the session can ask UIA for it, not only a screen reader. On Linux the node
   takes AT-SPI's `password text` role (40) and the same bullets, and masking or revealing a
-  field sends a `property-change:accessible-role` signal.
+  field sends a `property-change:accessible-role` signal. Since 2026-12-07 the bullets are its
+  text too (UIA's text pattern, AT-SPI's Text), so a reader learns where its caret is; nothing
+  the bridges read holds the value.
 - **SelectionItem** (`IsSelected` + `Select`) — list items (`VirtualListElement.SelectedIndex`).
   Each item node carries its selected state (2026-10-10), and setting `SelectedIndex` tells the
   window, so a move is an IsSelected change on the item that had the selection and the one
@@ -1198,14 +1225,32 @@ providers), a UIA `ItemContainer` on virtualized lists.
     And a canvas, through `CanvasElement.TextSource` (2026-11-21): an app that draws
     a document itself (a file viewer too large to lay out) hands it the visible text as
     immutable snapshots, with the Document role, and calls `NotifyTextSourceChanged`.
-    Single-line text inputs are the next candidate.
+    And single-line text inputs (2026-11-26, plan 20 phase 6): the value as one line, its caret
+    and selection. Their boxes since 2026-12-07 (plan 17 round 21): the x of each character
+    boundary of the value as shown (one `TextCaretXs` ask, the same x the field draws its caret
+    at), placed where the line is in the window less the field's scroll. The array is made on
+    the UI thread only once a reader has asked where something is: that first ask answers no
+    boxes and has it made (posted from a bridge's thread), and while a reader keeps asking, each
+    next version's is made as the version is taken, with the scroll the frame will give the
+    caret, so a box read as a keystroke is told is where the frame then draws it. A field no
+    reader asks makes none (no client, or one that only listens: 0 bytes more a key, 8 bytes a
+    version for the version's link to the field); one that asks pays 4(n+1) bytes a version
+    (about 0.35 KB a keystroke at 68 characters) and nothing a caret move. An empty range is
+    the caret's place, of no width; a range is one box from its leftmost to its rightmost
+    boundary. A masked field's text is its bullets and its version holds the length, not the
+    string; the mask going on or off is a version of another kind, so it tells no text change.
 - **Announcements (A2).** `Element.Announce(text, politeness)`: a UIA notification
   (`UiaRaiseNotificationEvent`, activity `HultUI.Announcement`; polite is
   `NotificationProcessing_All`, assertive `ImportantAll`), an AT-SPI 2.46
   `Object:Announcement`. Given to the bridge after the frame's tree is applied, from the
   element's node; nothing is kept while no reader listens; an element not in a window
   yet says it once a window takes it. Toasts announce their message (an error
-  assertively); the terminal announces new output.
+  assertively); the terminal announces new output. An announcement builds no tree (plan 17
+  round 21 step 5): the frame it asks for tells it from the node in the applied tree, and an
+  element with no node there yet (one announcing as it mounts) has the elements walked in place
+  first. Each built and diffed the whole window's tree: headless with a UIA reader, a toast
+  beside 500 labels 434 → 395 KB, a tab moved in its strip 42 → 28 KB; Junction's own toast in a
+  real window, a11y phase 14.1 → 1.2 KB, the same notification heard.
 - **Found on the way:** the Windows bridge never told `AccessibilityClients` that a reader
   listened (only the Linux bridge did), so content that describes itself only while one
   listens never did on Windows; it reports from `UiaClientsAreListening` now (since plan 17
