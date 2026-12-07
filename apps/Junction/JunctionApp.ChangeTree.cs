@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using HultUI.Core.Accessibility;
 using HultUI.Core.Builders;
 using HultUI.Core.Elements;
@@ -137,6 +138,9 @@ public partial class JunctionApp
         // itself as one, and says whether it is open.
         row.Role = AccessibilityRole.TreeItem;
         row.AccessibleExpanded = expanded;
+        // What a reader says as the list's cursor reaches the row. Without it the row is named by
+        // the texts in it, the name, the file count and the +/− totals: "src 3 +12 −3".
+        row.AccessibleName = FolderRowName(node);
 
         int col = 0;
         if (lead != null) row.AddChild(lead.GridColumn(col++));
@@ -152,6 +156,13 @@ public partial class JunctionApp
         if (trail != null) row.AddChild(trail.GridColumn(col));
         return row;
     }
+
+    /// <summary>A folder row's name for a reader ("src, 3 files"), made once for each node: the rows are
+    /// built again on every cursor key, with a reader or without one.</summary>
+    private static string FolderRowName(TreeNode<GitFileChange> node) =>
+        FolderRowNames.GetValue(node, static n => $"{n.Segment}, {n.LeafCount} {(n.LeafCount == 1 ? "file" : "files")}");
+
+    private static readonly ConditionalWeakTable<TreeNode<GitFileChange>, string> FolderRowNames = new();
 
     // The templates behind the two row kinds. A file row is checkbox · letter · name ·
     // counts, with the letter on a fixed track so names start on one column. A folder
