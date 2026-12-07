@@ -594,6 +594,18 @@ Re-ranked by the next survey.
   12), give the Remotes, Reflog, Submodules, Worktrees and merge-request panels and the blame lines a keyboard model
   (a focusable list with a cursor) when each is next touched, each its own commit with tests (user, 2026-12-06).
 
+- **a11y-reader-check-r21-findings** (7, lead; the user's question 88 check, 2026-12-07, parts A and B) — what
+  Narrator and NVDA showed on main c66b655b: (1) a menu dismissed while an item is highlighted (Fluent's menu bar,
+  Junction's file menu) leaves Narrator's highlight rectangle where the item was: the reader's focus is not moved
+  back (Escape does move it to the title) — check light-dismiss (abaf66d1) and the menu-closed event; (2) in an
+  empty single-line TextInput (Meridian's URL, Aperture's search) the first typed character is followed by "new
+  line" in both readers (not after clearing and typing again), and End reads "new line" in Narrator ("blank" in
+  NVDA): the text pattern seems to expose a line end in a one-line field; compare with a native single-line edit;
+  (3) NVDA says "File, collapsed, 1 of 2" on F10 in the Fluent sample (three titles; Narrator "1 of 3"): check the
+  titles' position and size of set; (4) Narrator says "Menu bar, menu bar" (the bar's name equals its type: give
+  it no name or the app's). Password fields: Narrator "hidden" a key typed, nothing on Backspace; NVDA "star"
+  typed, "hidden" erased; compare Backspace with a native password box. Rank in round 22's survey.
+
 - **junction-wrap-off-line-numbers** (8 with 1; question 93: (a), user 2026-12-07; not perf) — with wrapping off,
   a diff row's numbers sit at their column's left edge and the row's foot; put them right-aligned on the code's
   baseline as wrapped rows have them since 69d4606e, so toggling wrap moves nothing, and Changes' staging checkbox on
@@ -1381,6 +1393,15 @@ Round 20's open question (asked at the survey merge, 2026-12-05). Recommendation
     key reads the row menu's first item (fa6f96e2). The older unchecked menu steps are in Waiting (live-reader check of
     menus). [When convenient; tell the team what a reader said or skipped.]
     User, 2026-12-06: after round 21; ask again after its release.
+    User, 2026-12-07, parts A (menus: Fluent sample, Junction) and B (text fields: Meridian, Aperture) with Narrator
+    and NVDA on main c66b655b; C and D to come. Right in both: a pointer-opened menu reads its first or first checked
+    item ("Dark mode, checked, 1 of 5") and highlights it; F10 then Down, Down/Up with places, separators skipped;
+    Right and Escape; the dropdown ("When plugged in, combo box, collapsed", opened: "2 of 3"); character and word
+    moves; Magnifier follows the caret; a password field reads "hidden"/"star", never a character (92 (a) holds).
+    Found (Waiting a11y-reader-check-r21-findings): a dismissed menu leaves Narrator's highlight on its item; the
+    first character typed in an empty single-line field is followed by "new line", and End reads "new line"
+    (Narrator; NVDA "blank"); NVDA reads Fluent's File title "1 of 2" (Narrator "1 of 3", three titles); F10
+    says "Menu bar, menu bar" in Narrator. NVDA draws no outline: its Visual Highlight is off by default, not ours.
 
 Round 21's open questions (92 asked after step 9, 93 after step 11, 2026-12-07). Recommendations in brackets.
 
@@ -1605,3 +1626,5 @@ From 2026-12-05 (round 20's survey merge); earlier entries are in the archive ([
   and Push on main 47752842460 green on the first attempt. Round → 22, Phase → survey (fresh context).
 - 2026-12-07: the user answered 92 (a) and 93 (a) (new Waiting junction-wrap-off-line-numbers) and was given
   question 88's check steps.
+- 2026-12-07: the user's question 88 check, parts A and B (Narrator, NVDA): menus, dropdown, caret moves, Magnifier
+  and password echo right; four findings in new Waiting a11y-reader-check-r21-findings. Parts C and D to come.
