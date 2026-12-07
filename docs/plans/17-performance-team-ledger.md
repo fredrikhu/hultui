@@ -601,8 +601,7 @@ Re-ranked by the next survey.
   empty single-line TextInput (Meridian's URL, Aperture's search) the first typed character is followed by "new
   line" in both readers (not after clearing and typing again), and End reads "new line" in Narrator ("blank" in
   NVDA): the text pattern seems to expose a line end in a one-line field; compare with a native single-line edit;
-  (3) NVDA says "File, collapsed, 1 of 2" on F10 in the Fluent sample (three titles; Narrator "1 of 3"): check the
-  titles' position and size of set; (4) Narrator says "Menu bar, menu bar" (the bar's name equals its type: give
+  (3) Narrator says "Menu bar, menu bar" (the bar's name equals its type: give
   it no name or the app's). Password fields: Narrator "hidden" a key typed, nothing on Backspace; NVDA "star"
   typed, "hidden" erased; compare Backspace with a native password box. Rank in round 22's survey.
 
@@ -1400,8 +1399,7 @@ Round 20's open question (asked at the survey merge, 2026-12-05). Recommendation
     moves; Magnifier follows the caret; a password field reads "hidden"/"star", never a character (92 (a) holds).
     Found (Waiting a11y-reader-check-r21-findings): a dismissed menu leaves Narrator's highlight on its item; the
     first character typed in an empty single-line field is followed by "new line", and End reads "new line"
-    (Narrator; NVDA "blank"); NVDA reads Fluent's File title "1 of 2" (Narrator "1 of 3", three titles); F10
-    says "Menu bar, menu bar" in Narrator. NVDA draws no outline: its Visual Highlight is off by default, not ours.
+    (Narrator; NVDA "blank"); F10 says "Menu bar, menu bar" in Narrator. NVDA draws no outline: its Visual Highlight is off by default, not ours.
 
 Round 21's open questions (92 asked after step 9, 93 after step 11, 2026-12-07). Recommendations in brackets.
 
@@ -1627,4 +1625,5 @@ From 2026-12-05 (round 20's survey merge); earlier entries are in the archive ([
 - 2026-12-07: the user answered 92 (a) and 93 (a) (new Waiting junction-wrap-off-line-numbers) and was given
   question 88's check steps.
 - 2026-12-07: the user's question 88 check, parts A and B (Narrator, NVDA): menus, dropdown, caret moves, Magnifier
-  and password echo right; four findings in new Waiting a11y-reader-check-r21-findings. Parts C and D to come.
+  and password echo right; three findings in new Waiting a11y-reader-check-r21-findings (a fourth, NVDA's "1 of 2"
+  on the File title, was the user's typo). Parts C and D to come.
