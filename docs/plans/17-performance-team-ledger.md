@@ -11,8 +11,9 @@ file after every step and commits it with the step's work. Full survey reports a
   15,701 passed; Fedora cross-platform 23 assemblies, 12,633 passed; Junction on Fedora 1,290 at 5afb6092), which
   differs from the merge only in this ledger. All 12 steps landed: 1 b1ee48fa, 2 cb759457 and 08ef9e2f, 3 c45c7e95,
   44dbbebb and 55e8029e, 4 2fb3d10d, 5 b130ca9a and 6fb489a0, 6 643f20dd, 7 8931be28, 8 82899736 (with CHANGELOG.md),
-  9 a74f4408, 10 7fd2735f and af44f027, 11 69d4606e, 12 5afb6092. Question 88 (the user's live reader check) is
-  with the user; 92 and 93 answered (a) on 2026-12-07 (93 (a) waits in Waiting junction-wrap-off-line-numbers). The branch now sits on c66b655b
+  9 a74f4408, 10 7fd2735f and af44f027, 11 69d4606e, 12 5afb6092. Question 88 (the user's live reader check) done
+  2026-12-07 (findings in Waiting a11y-reader-check-r21-findings); 92 and 93 answered (a) on 2026-12-07 (93 (a)
+  waits in Waiting junction-wrap-off-line-numbers). The branch now sits on c66b655b
   (main), so round 22's branch base is that merge. Round 21's files (the survey brief `brief-r21-survey.md`, build
   briefs `brief-r21b<N>.md`, `merge_r21.py`, `land_r21.py`, `land-s<N>.json`, `release_r21.py`, agent ids
   `r21-agents.txt`, probes `r21-<area>\` and `r21b<N>\`, suite logs `r21-suite\`) are in session 176d5129's
@@ -594,16 +595,25 @@ Re-ranked by the next survey.
   12), give the Remotes, Reflog, Submodules, Worktrees and merge-request panels and the blame lines a keyboard model
   (a focusable list with a cursor) when each is next touched, each its own commit with tests (user, 2026-12-06).
 
-- **a11y-reader-check-r21-findings** (7, lead; the user's question 88 check, 2026-12-07, parts A and B) — what
-  Narrator and NVDA showed on main c66b655b: (1) a menu dismissed while an item is highlighted (Fluent's menu bar,
-  Junction's file menu) leaves Narrator's highlight rectangle where the item was: the reader's focus is not moved
-  back (Escape does move it to the title) — check light-dismiss (abaf66d1) and the menu-closed event; (2) in an
+- **a11y-reader-check-r21-findings** (7, lead, with 8; the user's question 88 check, 2026-12-07) — what Narrator
+  and NVDA showed on main c66b655b: (1) a menu closed by a click outside it (light-dismiss, abaf66d1; Fluent's menu
+  bar, Junction's file menu) leaves Narrator's highlight rectangle where the item was: the reader's focus is not
+  moved back (Escape does move it) — move it to what holds the keyboard focus, and check the menu-closed event; (2) in an
   empty single-line TextInput (Meridian's URL, Aperture's search) the first typed character is followed by "new
   line" in both readers (not after clearing and typing again), and End reads "new line" in Narrator ("blank" in
   NVDA): the text pattern seems to expose a line end in a one-line field; compare with a native single-line edit;
   (3) Narrator says "Menu bar, menu bar" (the bar's name equals its type: give
   it no name or the app's). Password fields: Narrator "hidden" a key typed, nothing on Backspace; NVDA "star"
-  typed, "hidden" erased; compare Backspace with a native password box. Rank in round 22's survey.
+  typed, "hidden" erased; compare Backspace with a native password box. Part D (Junction): (4) the lists of
+  composite rows are named by a Pane (Narrator "Files pane", "Files changed pane", "Changes pane"), so NVDA,
+  which skips panes, says no list name on entry (it says "History list" for History): give the node the list's
+  or tree's type; (5) NVDA says "level 1" on every Files row, however deep: give a row its depth (UIA Level,
+  AT-SPI level) and a folder row its expanded state; (6) Changes rows read the status letter first ("U, <name>"):
+  name first and the status as a word ("untracked", "modified"); (7) the sidebar's selection marks the active
+  repository, not the cursor, so NVDA says "unselected" on every other row as the cursor moves (Narrator "selected"
+  on the active one): say the active repository another way (its name or a current state) and drop the selection
+  noise; (8) the sidebar is one flat set ("1 of 155" across workspaces and repositories): a tree (workspace, then
+  its repositories with their own count) would say where a repository is — weigh it. Rank in round 22's survey.
 
 - **junction-wrap-off-line-numbers** (8 with 1; question 93: (a), user 2026-12-07; not perf) — with wrapping off,
   a diff row's numbers sit at their column's left edge and the row's foot; put them right-aligned on the code's
@@ -622,9 +632,8 @@ Re-ranked by the next survey.
   panes; the collapsed rail has no keyboard model; the section "+" buttons are not Tab stops (the palette covers
   them); Enter on a row is silent to readers (no focus change, the selection flip not announced); repo row names say
   no dirty/ahead/behind state; Tab into the sidebar does not scroll the cursor row into view; the shortcuts pane
-  lists no sidebar keys; a focus-only client's cost is unmeasured. Also a behaviour to confirm with use: a click on
-  a repo row now leaves the focus on that row, so arrows then walk the sidebar, not the view (before, the view's list
-  took the focus). Small each; app.
+  lists no sidebar keys; a focus-only client's cost is unmeasured. A click on a repo row leaves the focus on it, so
+  arrows walk the sidebar: the user confirmed it "feels correct" (2026-12-07). Small each; app.
 
 ## Landed
 
@@ -1362,7 +1371,7 @@ From the round 1 surveys (details in `17-reports/`):
 
 ## Needs the user
 
-Question 88 (the user's live reader check, given to the user 2026-12-07) is open (below); 92 and 93 were answered (a) on 2026-12-07. No other question is open.
+No question is open: 88 (the user's live reader check) was done and 92 and 93 were answered (a) on 2026-12-07 (below until the round 22 survey archives them).
 The answered questions are in the archive
 ([round 19's 79–83](17-performance-team-ledger-archive.md#needs-the-user-round-19),
 [round 18's 73–77](17-performance-team-ledger-archive.md#needs-the-user-round-18),
@@ -1393,7 +1402,7 @@ Round 20's open question (asked at the survey merge, 2026-12-05). Recommendation
     menus). [When convenient; tell the team what a reader said or skipped.]
     User, 2026-12-06: after round 21; ask again after its release.
     User, 2026-12-07, parts A (menus: Fluent sample, Junction) and B (text fields: Meridian, Aperture) with Narrator
-    and NVDA on main c66b655b; D to come. Right in both: a pointer-opened menu reads its first or first checked
+    and NVDA on main c66b655b. Right in both: a pointer-opened menu reads its first or first checked
     item ("Dark mode, checked, 1 of 5") and highlights it; F10 then Down, Down/Up with places, separators skipped;
     Right and Escape; the dropdown ("When plugged in, combo box, collapsed", opened: "2 of 3"); character and word
     moves; Magnifier follows the caret; a password field reads "hidden"/"star", never a character (92 (a) holds).
@@ -1403,6 +1412,13 @@ Round 20's open question (asked at the survey merge, 2026-12-05). Recommendation
     Highlight is off by default, not ours.
     Part C (Aperture by keyboard), both readers right: each card is read by its title, "button", and "watched"
     when watched; Enter opens it on its play button ("Play <title>, button"), Back returns to the card.
+    Part D (Junction): History (Shift+F10, Escape), Branches and Tags right in both (NVDA says "History list" first,
+    as it names a list focus enters). Files, Commit and Changes: Up/Down and Shift+F10 right; Narrator says "Files
+    pane" then the row, NVDA only the row; NVDA says "level 1" on every Files row; Changes rows read "U, <name>";
+    a click outside a menu leaves Narrator's highlight (Escape moves it). Sidebar: "Workspaces and repositories,
+    list, <workspace>, 1 of 155"; Narrator adds "selected" on the active repository, NVDA "unselected" on every
+    other row; Enter switches and keeps the focus; Shift+F10 right; arrows walking the sidebar after a click "feels
+    correct" (the user). A fetch's notification is read at once in both. Findings added to the Waiting item.
 
 Round 21's open questions (92 asked after step 9, 93 after step 11, 2026-12-07). Recommendations in brackets.
 
@@ -1631,3 +1647,7 @@ From 2026-12-05 (round 20's survey merge); earlier entries are in the archive ([
   and password echo right; three findings in new Waiting a11y-reader-check-r21-findings (a fourth, NVDA's "1 of 2"
   on the File title, was the user's typo). Parts C and D to come.
 - 2026-12-07: question 88 part C (Aperture by keyboard): right in Narrator and NVDA. Part D to come.
+- 2026-12-07: question 88 part D (Junction) done; question 88 closed. History, Branches, Tags, row menus, the
+  sidebar's keys and a fetch's notification right in both readers; five more findings (composite lists named by a
+  Pane, Files rows all "level 1", status letter first, sidebar selection noise, a flat 155-row set) in Waiting
+  a11y-reader-check-r21-findings. No question is open.
