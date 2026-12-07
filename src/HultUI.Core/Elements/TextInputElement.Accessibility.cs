@@ -176,7 +176,7 @@ public partial class TextInputElement
                 _boundaries = boundaries = new Boundaries(shown, xs);
                 Made++;
             }
-            var box = owner.Layout.AbsoluteContentBox;
+            var box = owner.TextBox;
             float scroll = owner._composition.IsActive
                 ? owner._scrollOffset
                 : ScrollToShow(owner._scrollOffset, boundaries.Xs[Math.Clamp(owner.ToShown(owner._cursorPos), 0, shown.Length)],

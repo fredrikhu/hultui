@@ -3298,3 +3298,107 @@ protected override Element Build()
 `Scrollbar` here is the builder in `HultUI.Core.Builders`. An assembly that sees HultUI.Core's
 internals and imports `HultUI.Core.Elements` too finds the internal painter of the same name
 there; it names the builder with an alias (`using ScrollbarBuilder = HultUI.Core.Builders.Scrollbar;`).
+
+## 30. ComboBox
+
+An editable combo box: a text field with a list under it. The list shows the field's `History`,
+filtered by what is typed, or the completions its `CompletionSource` found. It follows the W3C
+combobox pattern: focus stays in the field, Up and Down move through the open list, Enter takes
+the highlighted entry and Escape closes the list. `ComboBoxElement` is a `TextInputElement`, not a
+box around one, so `Select`, `InsertText`, `AtomicRuns`, the clipboard, the input method, readers'
+text and every TextInput builder work on it unchanged. A reader sees a `ComboBox` that is
+expanded while its list is open, and on Windows a writable Value, as a text input's.
+
+**Builders:**
+
+```csharp
+ComboBox.New(text)
+    .History(recentFolders)          // newest first
+    .CompleteWith(source)            // Func<CompletionRequest, CancellationToken, Task<CompletionResult>>
+```
+
+`CompleteWith` is not named `CompletionSource`: the property is a delegate, and
+`el.CompletionSource(fn)` would invoke it.
+
+**Properties and methods:**
+
+| Member | Type | Default | Description |
+|---|---|---|---|
+| `History` | `IReadOnlyList<string>` | empty | Earlier values, newest first. Compared by reference: a new list re-filters an open history list |
+| `HistoryFilter` | `ComboFilter` | `Contains` | `None`, `StartsWith` or `Contains`, ignoring case. An empty or wholly selected value shows every entry |
+| `OpenKeys` | `IReadOnlyList<KeyChord>` | Alt+Down, F4 | Open and close the history list |
+| `CompletionSource` | delegate | null | Finds completions for the text and caret (below) |
+| `TabCompletes` | `bool` | true | Whether Tab completes; false leaves Tab to focus traversal |
+| `BusyDelay` | `TimeSpan` | 350 ms | How long a request runs before the drop button shows a spinner |
+| `CompletionFailed` | `Action<Exception>?` | null | Told what a source threw (other than a cancellation) |
+| `ShowsDropButton` | `bool` | true | A chevron at the field's end that toggles the history, shown while `History` is not empty |
+| `MaxVisibleRows` | `int` | 10 | Rows shown before the list scrolls |
+| `OpenList`, `IsOpen` | `ComboListKind`, `bool` | | `None`, `History` or `Completions` |
+| `IsCompleting`, `IsBusy` | `bool` | | A request is pending; and for longer than `BusyDelay` |
+| `HighlightedIndex`, `HighlightedText` | `int`, `string?` | -1, null | The highlighted row, and what accepting it inserts |
+| `OpenHistory()` | `bool` | | Opens the filtered history; false, opening nothing, when no entry matches |
+| `CompleteAsync()` | `Task` | | What Tab does (below), without the key |
+| `AcceptHighlighted()` | `bool` | | Takes the highlighted row; false when none is |
+| `Close()`, `CancelCompletion()` | | | Close the list; cancel a pending request |
+
+**Keys** (none while an input method composes):
+
+| List | Key | What it does |
+|---|---|---|
+| closed | an `OpenKeys` chord | opens the history list |
+| closed | Tab | completes (below), or moves on |
+| closed | Escape | cancels a pending request, and goes on to the app |
+| closed | anything else, Up and Down included | goes on, as from a TextInput |
+| open | Up, Down | move the highlight, wrapping |
+| open | PageUp, PageDown | move it by `MaxVisibleRows − 1` |
+| open | Enter, Tab | take the highlighted row |
+| open | Escape, an `OpenKeys` chord | close the list |
+| open | anything else (Home, End, Shift+Enter…) | goes on to the field and the app |
+
+The keys the open list takes stop there; a second Escape reaches the app. Taking a history entry
+replaces the whole value with the caret at its end; taking a completion replaces the range its
+answer was made for. Neither submits: Enter with the list closed is the app's. Typing re-filters
+an open history list (closing it when nothing matches) and closes a completion list. A press on a
+row takes it; a press outside, the focus leaving the field or the window losing the foreground
+closes the list.
+
+**Tab completion.** Tab completes when `TabCompletes`, a source is set, nothing is selected, the
+caret is at the end and the value is not empty; otherwise it moves on. Then:
+
+- The previous Tab left this very text and caret with several items: the completion list opens.
+- The answer for this text and caret is known: no items, or one already there, and Tab moves
+  on; one item replaces [`ReplaceStart`, caret); several put their longest common (ordinal) prefix there when it is
+  longer than the range, and the next Tab lists them.
+- Nothing is known and nothing is pending: Tab stays in the field and the source is asked. The
+  answer is applied when it comes, if the text and caret have not changed. A late "no items"
+  changes nothing, and the next Tab moves on.
+- A request is pending: Tab moves on, and the focus leaving cancels the request. A source that
+  hangs (a dead mount) cannot keep Tab in the field.
+
+A completion is one undo step and raises `TextChanged`, as typing does.
+
+**Threading.** The source is awaited on the UI thread, and the combo never starts a thread or a pool
+task: the source decides where its work runs, and its answer comes back on the UI thread. Its token
+is cancelled when the text changes, on Escape, when the focus leaves, when the field goes away and
+when another request starts. An answer to a stale request is ignored. An exception other than
+cancellation counts as no items and goes to `CompletionFailed`.
+
+```csharp
+var folder = ComboBox.New(currentPath)
+    .History(recentFolders)
+    .CompleteWith(async (request, ct) =>
+    {
+        var names = await folders.ListAsync(DirectoryOf(request.Text), ct);   // the app's own I/O
+        int start = request.Text.LastIndexOf('/') + 1;
+        string typed = request.Text[start..request.Caret];
+        return new CompletionResult(start, names
+            .Where(n => n.StartsWith(typed, StringComparison.Ordinal))
+            .Select(n => new CompletionItem(n + "/")).ToList());
+    });
+folder.OnKeyDown(e => { if (e.Key == KeyCode.Enter) Navigate(folder.Text); });
+```
+
+A `CompletionItem` has the `Text` that goes into the field, and may have a `Label` (the row's text,
+`Text` by default) and a `Detail` drawn muted at the row's end. Rows are drawn through the field's
+`AtomicRuns`, so an entry holding an undecodable byte shows its escape, never a lone surrogate.
+Each highlight is announced to a reader, as the focus stays in the field.

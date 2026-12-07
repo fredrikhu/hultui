@@ -250,6 +250,28 @@ public class UiaControlPatternTests
     }
 
     [WindowsFact]
+    public void ExpandCollapse_OpensAComboBoxsHistory_AndClosesIt()
+    {
+        using var rig = new Rig();
+        var combo = ComboBox.New().History(["/tmp", "/usr"]).Width(Dimension.Px(200));
+        rig.Mount(Box.New().Padding(new Thickness(40)).Children(combo));
+
+        var expand = rig.Pattern<INativeExpandCollapse>(combo.Id, UiaInterop.UIA_ExpandCollapsePatternId)!;
+        expand.GetExpandCollapseState(out int state);
+        Assert.Equal(UiaInterop.ExpandCollapseState_Collapsed, state);
+
+        expand.Expand();
+        rig.Settle();
+        Assert.Equal(ComboListKind.History, combo.OpenList);
+        expand.GetExpandCollapseState(out state);
+        Assert.Equal(UiaInterop.ExpandCollapseState_Expanded, state);
+
+        expand.Collapse();
+        rig.Settle();
+        Assert.False(combo.IsOpen);
+    }
+
+    [WindowsFact]
     public void ExpandCollapse_OpensAndClosesASubmenu()
     {
         using var rig = new Rig();

@@ -181,6 +181,9 @@ internal sealed class AccessibilityActionRouter : IAccessibilityActionHost, IAcc
                 if (expand) picker.OpenPopup();
                 else picker.ClosePopup();
                 break;
+            case ComboBoxElement combo:
+                combo.SetOpenFromAssistiveTool(expand);
+                break;
             case { AccessibleExpanded: { } open } element when open != expand:
                 EventDispatcher.DispatchDirect(ClickOn(element), element);
                 break;

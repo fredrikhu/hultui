@@ -685,6 +685,8 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing
     private void OnPointerDown(PointerDownEvent evt)
     {
         if (evt.Button != 0) return;
+        // A press in a subclass's trailing strip is the subclass's: no caret moves, no drag starts.
+        if (TrailingReserve > 0 && PointerToLayout(evt.Position).X >= TextBox.Right) return;
 
         int pos = PositionFromPoint(PointerToLayout(evt.Position));
 
@@ -844,7 +846,7 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing
     // unscrolled and a scroll view above the field moves it only when painting.
     private int PositionFromPoint(Point layoutPoint)
     {
-        var contentBox = Layout.AbsoluteContentBox;
+        var contentBox = TextBox;
         float clickX = layoutPoint.X - contentBox.X + _scrollOffset;
         int shownPos = HitTestTextPosition(clickX);
         if (Map is not { } map) return SnapToBoundary(shownPos);
@@ -981,6 +983,13 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing
     /// so a bare flex child still occupies a visible box.</summary>
     private const float DefaultContentWidth = 120f;
 
+    /// <summary>A strip at the content box's right that the text, its hit test and the measure
+    /// leave free, for a subclass to draw in (a combo box's drop button).</summary>
+    internal virtual float TrailingReserve => 0f;
+
+    /// <summary>The content box less <see cref="TrailingReserve"/>: where the text goes.</summary>
+    private protected Rect TextBox => Layout.AbsoluteContentBox with { Width = Math.Max(0, Layout.AbsoluteContentBox.Width - TrailingReserve) };
+
     internal override Size MeasureContent(float availableWidth, float availableHeight, IMeasureContext ctx)
     {
         var style = ResolvedInherited;
@@ -998,7 +1007,7 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing
         float textWidth = string.IsNullOrEmpty(_text)
             ? 0f
             : ctx.MeasureText(ShownText, style, float.PositiveInfinity, 1).Width;
-        float width = Math.Max(textWidth + CursorWidth, DefaultContentWidth);
+        float width = Math.Max(textWidth + CursorWidth, DefaultContentWidth) + TrailingReserve;
 
         return new Size(width, lineHeight);
     }
@@ -1035,7 +1044,7 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing
 
         DrawUnderline(ctx);
 
-        var contentBox = Layout.AbsoluteContentBox;
+        var contentBox = TextBox;
         var style = ResolvedInherited;
 
         // When composing, the preedit is visually inserted at the caret but not

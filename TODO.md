@@ -1,6 +1,17 @@
 # HultUI — Implementation TODO
 
 ## Just Completed
+- **Text fields: programmatic selection, atomic runs and an editable combo box** —
+  `TextInputElement.Select(anchor, caret)` and `InsertText(text)` (one undo step, raises
+  `TextChanged`); `AtomicRuns` (`.FindAtomicRuns(fn)`) draws stretches of the value as other text
+  (an escape for an undecodable byte, a chip) that the caret, the selection, deletion, the
+  clipboard and readers treat as one character; `TextDecoration.DottedUnderline`; and
+  `ComboBoxElement` (`ComboBox.New`, `.History`, `.CompleteWith`): a field with a filtered history
+  list and async Tab completion that never blocks Tab on a slow source, with a busy spinner after
+  `BusyDelay`. Tests: `TextInputSelectInsertTests` (13), `TextInputAtomicRunsTests` (20),
+  `AtomicRunsRenderTests` (6), `SkiaSpanDecorationTests` (+6), `ComboBoxHistoryTests` (19),
+  `ComboBoxCompletionTests` (22), `TextInputCaretGeometryTests` (+4); perf rows `input/type in TextInput with atomic runs` and
+  `overlay/open a ComboBox history of 500 entries`. See `docs/ELEMENTS.md` §3 and §30.
 - **Tabs: a strip that shrinks, scrolls and lists** — `TabsElement.StripOverflow(TabStripOverflow.Scroll)`
   shrinks tabs to `LabelWidth(min, max)`'s minimum (one line, an ellipsis), then scrolls the strip
   (wheel; ‹ › and ▾ while it overflows; the ends while a tab is dragged), keeping the open tab in

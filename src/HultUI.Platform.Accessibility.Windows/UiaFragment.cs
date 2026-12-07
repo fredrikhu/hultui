@@ -43,6 +43,7 @@ internal sealed class UiaFragment : INativeSimple, INativeFragment
     private string? _name;
     private string? _description;
     private string? _value;
+    private bool _tellsValue;
     private bool _isFocusable;
     private bool _isEnabled;
     private bool? _isToggled;
@@ -102,6 +103,8 @@ internal sealed class UiaFragment : INativeSimple, INativeFragment
         _isPassword = node.IsPassword;
         _isSelected = node.IsSelected;
         _hasText = node.TextSource is not null || node.Text is not null;
+        // A one-line text field's text (a text input's, an editable combo box's) is its value too.
+        _tellsValue = node.TextVersion is { TellsValue: true };
     }
 
     /// <summary>Whether the node offers text (UIA's text pattern): its value is then the node's,
@@ -170,6 +173,9 @@ internal sealed class UiaFragment : INativeSimple, INativeFragment
             // reads it, and nothing writes it.
             AccessibilityRole.Document when patternId == UiaInterop.UIA_ValuePatternId && (_value is not null || _hasText)
                 => new UiaValueProvider(_bridge, ElementId, readOnly: true),
+            // An editable combo box (a text field with a list) takes what is typed, as a text input does.
+            AccessibilityRole.ComboBox when patternId == UiaInterop.UIA_ValuePatternId && _tellsValue
+                => new UiaValueProvider(_bridge, ElementId),
             // A combo box whose name says what it is for (a dropdown the app named) gives its choice
             // as its value, read-only as a Win32 drop-down list's is: the reader reads the name, the
             // role, then the choice. One named by its choice (a dropdown the app did not name, a date

@@ -1109,6 +1109,14 @@ Elements expose these to UIA today (property/pattern → how to opt in):
   expandable (`AccessibleExpanded` back to null) or starts sends `state-changed:expandable` as well
   (2026-10-25, plan 17 round 5), and `expanded` only when that bit changes: only `expanded` was
   sent, so a caching client (libatspi) kept "expandable" for good (seen live in WSL).
+- **An editable combo box** (`ComboBoxElement`, 2026-12-07) — role `ComboBox` (UIA ComboBox,
+  AT-SPI combo box) with `AccessibleExpanded` true while its list is open, kept true across a
+  rebuild. It is a text field: its text is offered as a text input's, and on Windows it offers a
+  writable Value whatever its value (a dropdown keeps its read-only one), from the node's one-line
+  text (`AccessibleTextVersion.TellsValue`). Expand opens its history, Collapse closes the list.
+  The open list is a `List` of `ListItem`s whose selected item is the highlighted row. The focus
+  stays in the field and HultUI has no active-descendant support, so each highlight is also
+  announced (polite) while a reader listens; the spinner of a slow completion is not announced.
 - **Table column headers** — role `ColumnHeader` (UIA HeaderItem, AT-SPI table column header),
   Invoke/click sorts (`TableView<T>`, 2026-10-05); in External mode it asks the app, the name
   follows the app's answer (several keys: "sort key 1 of 2"), and the answer is announced once

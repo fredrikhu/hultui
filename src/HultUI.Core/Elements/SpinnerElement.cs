@@ -101,26 +101,7 @@ public class SpinnerElement : Element, IRangeValueElement
     {
         Start();
         var box = Layout.AbsoluteContentBox;
-        float cx = box.X + box.Width / 2;
-        float cy = box.Y + box.Height / 2;
-        int n = Math.Max(3, DotCount);
-        // Dot diameter and ring radius from the size: dots touch neither each other nor
-        // the edge, at any count that still looks like a ring.
-        float dot = Size * 0.22f;
-        float radius = (Size - dot) / 2;
-        // Which dot leads: the phase turns clockwise, and the tail fades behind it in
-        // equal steps down to TailAlpha.
-        float lead = _phase * n;
-        for (int i = 0; i < n; i++)
-        {
-            float behind = ((lead - i) % n + n) % n;      // 0 = leading, n-1 = furthest back
-            float alpha = 1f - (1f - TailAlpha) * (behind / (n - 1));
-            var colour = new Color(Color.R, Color.G, Color.B, (byte)Math.Round(Color.A * alpha));
-            double angle = -Math.PI / 2 + i * (2 * Math.PI / n);
-            float x = cx + radius * (float)Math.Cos(angle);
-            float y = cy + radius * (float)Math.Sin(angle);
-            ctx.DrawRoundedRect(new Rect(x - dot / 2, y - dot / 2, dot, dot), new CornerRadius(dot / 2), colour, Color.Transparent, default);
-        }
+        SpinnerRingPainter.Draw(ctx, box.X + box.Width / 2, box.Y + box.Height / 2, Size, Color, DotCount, _phase, TailAlpha);
     }
 
     // ── IRangeValueElement: an indeterminate progress bar reports no value ──

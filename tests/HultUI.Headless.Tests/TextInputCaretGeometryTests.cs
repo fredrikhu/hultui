@@ -282,6 +282,12 @@ public sealed class TextInputCaretGeometryTests : IDisposable
     }
 
     [Fact]
+    public void AComboBoxsCaretRead_AsTheKeystrokeIsTold_IsWhereTheFrameThenDrawsIt_LeftOfItsButton() =>
+        // A source gives the field its button's slot: the text scrolls in the narrower box.
+        AssertReadsAsToldAreDrawn(() => ComboBox.New(string.Concat(Enumerable.Repeat("scroll ", 20)))
+            .CompleteWith((_, _) => Task.FromResult(CompletionResult.Empty)), "m");
+
+    [Fact]
     public void WithAtomicRuns_ACaretMove_IsToldByItsShownOffset()
     {
         using var session = HeadlessSession.Create(600, 400);
