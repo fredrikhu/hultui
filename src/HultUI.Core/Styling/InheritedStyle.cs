@@ -131,7 +131,8 @@ public enum TextDecoration : byte
 {
     None = 0,
     Underline = 1,
-    LineThrough = 2
+    LineThrough = 2,
+    DottedUnderline = 4
 }
 
 public enum CursorType : byte

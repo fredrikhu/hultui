@@ -546,6 +546,10 @@ Text.New("content")
 
 `TextOverflow` values: `Clip`, `Ellipsis`.
 
+A `TextSpan`'s `Decoration` is `Underline`, `LineThrough` or `DottedUnderline`, a row of squares
+under the text where `Underline` draws a solid line (an escape such as `\xE9` that stands for
+something the text cannot show); with both set, `Underline` wins.
+
 **Selection (opt-in via `.Selectable()`):**
 
 - Click-drag to select, Shift-click to extend, Ctrl+A / Ctrl+C, right-click Copy

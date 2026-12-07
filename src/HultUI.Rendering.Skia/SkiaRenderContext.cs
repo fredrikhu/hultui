@@ -1637,6 +1637,40 @@ public sealed class SkiaRenderContext : IRenderContext, IFadingImageContext, IDi
     private void DrawTextDecoration(ResolvedInheritedStyle style, float x, float baselineY, TextLine line)
         => DrawDecorationRects(style.Decoration, style.FontSize, line.Ascent, x, line.Width, baselineY);
 
+    /// <summary>
+    /// A dotted underline from <paramref name="x"/> to x + <paramref name="width"/>: squares of the
+    /// rule's thickness, one apart, on whole device pixels and on one grid for every run. Placed at
+    /// the run's fractional x and antialiased, a dot covered two pixels by halves, and at a period
+    /// of two pixels the row read as a faint solid line; started at each run's own edge, two escapes
+    /// side by side met with a double dot or a double gap. Only what the clip shows is drawn.
+    /// </summary>
+    private void DrawDots(float x, float width, float y, float thickness)
+    {
+        var m = Canvas.TotalMatrix;
+        // Snapped only where device pixels are rows and columns of the canvas's own space.
+        bool axisAligned = m.SkewX == 0f && m.SkewY == 0f && m.Persp0 == 0f && m.Persp1 == 0f
+            && m.Persp2 == 1f && m.ScaleX > 0f && m.ScaleY > 0f;
+        float sx = axisAligned ? m.ScaleX : 1f, sy = axisAligned ? m.ScaleY : 1f;
+        float tx = axisAligned ? m.TransX : 0f, ty = axisAligned ? m.TransY : 0f;
+
+        var clip = Canvas.LocalClipBounds;
+        float left = MathF.Round(Math.Max(x, clip.Left) * sx + tx);
+        float right = MathF.Round(Math.Min(x + width, clip.Right) * sx + tx);
+        if (!(right > left)) return;
+        float dot = Math.Max(1f, MathF.Round(thickness * sx));
+        float period = dot * 2;
+        float top = MathF.Round(y * sy + ty);
+        float height = Math.Max(1f, MathF.Round(thickness * sy));
+
+        long last = (long)MathF.Ceiling(right / period);
+        for (long k = (long)MathF.Floor(left / period); k < last; k++)
+        {
+            float d0 = Math.Max(k * period, left), d1 = Math.Min(k * period + dot, right);
+            if (d1 > d0)
+                Canvas.DrawRect(SKRect.Create((d0 - tx) / sx, (top - ty) / sy, (d1 - d0) / sx, height / sy), _pooledPaint);
+        }
+    }
+
     // One geometry for element-level and span-level decorations, in whatever color
     // the pooled paint currently holds.
     private void DrawDecorationRects(TextDecoration decoration, float fontSize, float ascent,
@@ -1648,6 +1682,10 @@ public sealed class SkiaRenderContext : IRenderContext, IFadingImageContext, IDi
         {
             float y = baselineY + Math.Max(1f, fontSize * 0.12f);
             Canvas.DrawRect(SKRect.Create(x, y, width, thickness), _pooledPaint);
+        }
+        else if ((decoration & TextDecoration.DottedUnderline) != 0)
+        {
+            DrawDots(x, width, baselineY + Math.Max(1f, fontSize * 0.12f), thickness);
         }
 
         if ((decoration & TextDecoration.LineThrough) != 0)
