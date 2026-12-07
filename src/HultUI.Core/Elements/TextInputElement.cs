@@ -40,6 +40,7 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing
             {
                 _history.Clear();
                 NotifyAccessibilityPropertyChanged(AccessibilityProperties.Value);
+                OnValueChanged();
             }
         }
     }
@@ -72,6 +73,7 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing
     {
         if (_composition.IsActive || !_history.Undo(ref _text, out _cursorPos, out _selectionStart))
             return false;
+        OnValueChanged();
         NotifyChanged();
         MarkPaintDirty();
         return true;
@@ -83,6 +85,7 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing
     {
         if (_composition.IsActive || !_history.Redo(ref _text, out _cursorPos, out _selectionStart))
             return false;
+        OnValueChanged();
         NotifyChanged();
         MarkPaintDirty();
         return true;
@@ -108,13 +111,14 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing
         return pos + 1;
     }
 
-    // If pos lands between halves of a surrogate pair, snap to the pair's start.
-    private int SnapToBoundary(int pos)
+    // If pos lands between halves of a surrogate pair, snap to the pair's start, or to its end
+    // for a positive bias (the far end of a range being widened outward).
+    private int SnapToBoundary(int pos, int bias = 0)
     {
         if (pos > 0 && pos < _text.Length
             && char.IsLowSurrogate(_text[pos])
             && char.IsHighSurrogate(_text[pos - 1]))
-            return pos - 1;
+            return bias > 0 ? pos + 1 : pos - 1;
         return pos;
     }
 
@@ -135,6 +139,60 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing
         CaretMoved();
         MarkPaintDirty();
     }
+
+    /// <summary>
+    /// Selects from <paramref name="anchor"/> to <paramref name="caret"/> (UTF-16 offsets into
+    /// <see cref="Text"/>, each clamped to it), the caret drawn at <paramref name="caret"/>, as
+    /// <see cref="TextAreaElement.Select"/> does: a rename field selecting a name without its
+    /// extension. The range is widened outward to whole surrogate pairs. An input method's
+    /// composition is cancelled first. Like <see cref="SelectAll"/>, it ends the current undo step
+    /// and does not publish the PRIMARY selection.
+    /// </summary>
+    public void Select(int anchor, int caret)
+    {
+        CancelComposition();
+        int a = Math.Clamp(anchor, 0, _text.Length);
+        int c = Math.Clamp(caret, 0, _text.Length);
+        if (a == c)
+            _selectionStart = _cursorPos = SnapToBoundary(c);   // a caret stays a caret
+        else if (a < c)
+            (_selectionStart, _cursorPos) = (SnapToBoundary(a, -1), SnapToBoundary(c, 1));
+        else
+            (_cursorPos, _selectionStart) = (SnapToBoundary(c, -1), SnapToBoundary(a, 1));
+        _history.Seal();
+        CaretMoved();
+        MarkPaintDirty();
+    }
+
+    /// <summary>
+    /// Types <paramref name="text"/> at the caret, replacing the selection, as a paste does: one
+    /// undo step, the caret after it, and <see cref="TextChanged"/> raised. Works on a field without
+    /// focus, for an Insert menu, a token picker or text typed elsewhere and forwarded here. An
+    /// input method's composition is cancelled first. Empty text with nothing selected does nothing.
+    /// </summary>
+    public void InsertText(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        if (text.Length == 0 && !HasSelection) return; // nothing to do, nothing to raise
+        CancelComposition();
+        Replace(SelectionStart, SelectionEnd, text, TextUndoHistory.EditKind.Other);
+        NotifyChanged();
+        MarkPaintDirty();
+    }
+
+    /// <summary>Drops a running composition, here and in the platform's input method: an edit or
+    /// a selection made from code would otherwise land under a preedit the input method still
+    /// places at the old caret.</summary>
+    private void CancelComposition()
+    {
+        if (!_composition.IsActive) return;
+        _composition.Clear();
+        TextInputHost?.ClearComposition();
+    }
+
+    /// <summary>Called whenever the value changes — <see cref="Text"/>, an edit, Undo and Redo —
+    /// for a subclass that keeps state derived from it (a combo box's open list).</summary>
+    internal virtual void OnValueChanged() { }
 
     /// <summary>The text shown in the empty field. When the app gives the field no other name, it is
     /// the field's accessible name too, and a change of it is told as one.</summary>
@@ -342,11 +400,7 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing
         {
             _focused = false;
             _history.Seal();
-            if (_composition.IsActive)
-            {
-                _composition.Clear();
-                TextInputHost?.ClearComposition();
-            }
+            CancelComposition();
             MarkPaintDirty();
         });
         OnOwn<TextInputEvent>(OnTextInput);
@@ -565,6 +619,7 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing
         _history.Record(kind, start, _text[start..end], inserted, _cursorPos, _selectionStart);
         _text = string.Concat(_text.AsSpan(0, start), inserted, _text.AsSpan(end));
         _cursorPos = _selectionStart = start + inserted.Length;
+        OnValueChanged();
     }
 
     private void OnPointerDown(PointerDownEvent evt)

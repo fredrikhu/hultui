@@ -652,6 +652,16 @@ the field is masked or an input method is composing.
 `Undo()` and `Redo()` do what Ctrl+Z and Ctrl+Y do, for an Edit menu or a toolbar button;
 both return false when there was nothing to do.
 
+`Select(anchor, caret)` selects a range from code, the caret drawn at `caret`, as
+`TextAreaElement.Select` does: a rename field selects the name without its extension with
+`Select(0, dot > 0 ? dot : name.Length)`, where `dot` is `name.LastIndexOf('.')`. Both offsets are clamped to the value and the range is
+widened outward to whole surrogate pairs; it raises nothing, since the text did not change, and
+it ends the current undo step. `InsertText(text)` types text at the caret over the selection, as
+a paste does: one undo step of its own, never merged with typing, the caret after it, and
+`TextChanged` raised so a controlled field's value follows. It works on a field without focus
+(an Insert menu, text typed elsewhere and forwarded here). Both cancel an input method's
+composition first, and neither publishes the PRIMARY selection.
+
 **Built-in interaction features:**
 
 - Click to place caret
