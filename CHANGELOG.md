@@ -1,0 +1,110 @@
+# Changelog
+
+Changes to HultUI that an app built on it may need to act on: what changed, why, and how to
+update the app. Newest first. Internal work that changes nothing an app sees is not listed here.
+
+## Unreleased
+
+### `HorizontalPan`: a pan step moves the cells on screen and no longer calls `onChanged`
+
+**What it does now.** Whatever moves the offset moves the content of the cells on screen, with
+no build:
+
+- a pan step: the arrow keys (`HandleKey`), the sideways wheel (`HandleScroll`, or a list's
+  `ScrollSidewaysWith(pan)`), a scrollbar drag, the middle-click autoscroll, `PanBy` and `PanTo`;
+- `Reset()`;
+- a `ViewportWidth` or `ContentWidth` that clamps the offset (a wider column at the far right
+  of a line), or gives back an offset it clamped (narrowed again).
+
+The pan keeps the content of each cell `Cell(content)` makes. When the offset moves, it gives
+every such content that is still in a tree the new left margin (`-Offset`) and marks it for
+layout. The scrollbar's thumb follows on its own, as before. A cell that a list recycled, or a
+twin a rebuild patched away, is let go.
+
+**When `onChanged` runs.** Only when the offset moves and no content made by `Cell` is in a
+tree: an owner that places its content from `Offset` itself, in its build, still hears of every
+step. An owner that uses `Cell` no longer hears of steps at all.
+
+**What a row must not hold.** The offset. Anything an app keeps from build to build to decide
+whether its rows are still good (a row-shape key, a cache, a memo) must not include `Offset`. A
+row made again is still right, but it costs a build of every row on screen for each step, which
+is what this change removes.
+
+**Why.** Every step called `onChanged`, the owner built, and because the offset was part of the
+rows' shape, every row on screen was made again at the new offset. Measured on the apps in this
+repository (plan 17 round 21, headless, per step, before → after):
+
+- Junction, Commit diff, Right/Left keys: 248.6 KB and 240 elements made → 5.0 KB and none.
+- Vesper Commander, reader: 314.6 KB and 317 elements → 6.0 KB and none.
+- Vesper Commander, compare view: 537.5 KB and 558 elements → 9.5 KB and none.
+- A 4 px window step with the view at the far right of a line (the offset clamps): 250–560 KB
+  and a build → 2.4–3.4 KB and no build (36 KB widening Junction's split diff); Junction drew
+  two frames a step, now one.
+
+In a real window (NativeAOT, 150 % scale, the mean step of 32 sideways wheel notches or 16
+keys): Junction's Commit diff 252 KB and 240 elements → 8 KB and none; Vesper Commander's
+reader 296–311 KB and 293 elements → 8 KB (wheel) and 6 KB (keys) and none, 23–28 KB in the
+first round after the reader opens.
+
+The frames drawn are the same pixels a full build at the same offset draws.
+
+**How to migrate.** Take the offset out of whatever decides that the rows must be made again.
+In Junction's diff the rows are kept while a `DiffRowShape` stays equal.
+
+Before:
+
+```csharp
+private readonly record struct DiffRowShape(
+    IReadOnlyList<DiffRow> Rows, FileHighlight? Highlight, DiffInteract? Interact, bool Wrap,
+    float PanOffset, string CodeFont, float CodeSize, /* … */);
+
+var rowShape = new DiffRowShape(rows, hl, interact, _diffWrap, _diffPan.Offset, CodeFont, DiffCodeSize, /* … */);
+```
+
+After:
+
+```csharp
+private readonly record struct DiffRowShape(
+    IReadOnlyList<DiffRow> Rows, FileHighlight? Highlight, DiffInteract? Interact, bool Wrap,
+    string CodeFont, float CodeSize, /* … */);
+
+var rowShape = new DiffRowShape(rows, hl, interact, _diffWrap, CodeFont, DiffCodeSize, /* … */);
+```
+
+And drop any check that builds because the offset moved, such as one that compares the offset
+with the one the rows were made at after the viewport changes:
+
+```csharp
+// Before
+_diffPan.ViewportWidth = CodeWidthFor(_diffLaidOutWidth);
+if (_diffBarBuilt != _diffPan.CanPan) { MarkDirty(); return true; }
+if (_diffPan.Offset != _diffRowShape.PanOffset) { MarkViewDirty(); return true; }
+
+// After: only the scrollbar coming or going needs a build
+_diffPan.ViewportWidth = CodeWidthFor(_diffLaidOutWidth);
+if (_diffBarBuilt != _diffPan.CanPan) { MarkDirty(); return true; }
+```
+
+Vesper Commander's reader did the same with a tuple: `(ViewerWrap, _viewerPan.Offset,
+ViewerCodeWidth())` became `(ViewerWrap, ViewerCodeWidth())`.
+
+Two more things to check:
+
+- **Decide whether the scrollbar is on screen from your own build.** Keep a flag where the
+  build adds `pan.Scrollbar(...)` (when `CanPan`), and build again when `CanPan` no longer
+  matches it. Do not read `pan.ScrollbarElement` for this: a build that drops the scrollbar
+  reconciles the next sibling into its place, so the old element stays in the tree. Vesper
+  Commander read it that way and kept a narrowed view with no scrollbar.
+- **Anything else that shows `Offset`** (a column readout, a header that pans with the rows
+  but is not made by `Cell`) is no longer brought up to date by a step. Make it with `Cell` too,
+  or update it where the app routes the step (for example, after `pan.HandleKey(e)` returns
+  true).
+
+**If an app does not migrate.** It still draws correctly: a step moves the cells on screen, and
+the owner does not build for it. But:
+
+- the next build for any other reason (a key elsewhere, a toast) finds the offset in its row
+  shape changed and makes every row on screen again, once;
+- a check that builds when the offset moves, run after a resize or a layout, still builds;
+- whatever the app updated from `onChanged` on a step (other than the cells) stays as it was
+  until the next build, because `onChanged` no longer runs while cells are on screen.

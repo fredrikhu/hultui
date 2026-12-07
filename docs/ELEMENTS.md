@@ -1419,7 +1419,8 @@ The draggable border between a fixed-size pane and whatever fills the rest of a 
 or column. It is a **model plus a handle**, not a container: `PaneSplitter` holds
 the pane's size as app state and reports it as it moves (the way `HorizontalPan` holds
 its offset), and the owner rebuilds the pane at that size. A size written onto an
-element would be overwritten by the next build.
+element would be overwritten by the next build. (A `HorizontalPan` moves its own cells and
+re-applies the offset in each `Cell` it makes, so its owner builds nothing for a step.)
 
 ```csharp
 // Once, in the component:
@@ -2046,7 +2047,8 @@ flow and size (in columns Left and Right move a column, a page is every whole co
 Assistive technology gets each item's own bounds: its cell in columns, its row in rows, across the whole row
 when rows are wider than the list. A list that pans a cell
 beside fixed gutters (a diff's line numbers) still uses a `HorizontalPan` and a negative-margin
-cell — see [LAYOUT.md — Nesting scroll views](LAYOUT.md#nesting-scroll-views).
+cell — see [LAYOUT.md — Nesting scroll views](LAYOUT.md#nesting-scroll-views). A pan step moves
+the cells on screen and builds nothing, so keep the offset out of what the rows are made from.
 
 **Revealing a row.** `ScrollRangeIntoView(top, height)` works from `OnAfterBuild`, before
 layout, because the virtual list clamps against the rows it holds *now* rather than the

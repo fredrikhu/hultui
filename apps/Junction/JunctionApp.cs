@@ -434,8 +434,9 @@ public partial class JunctionApp : Component, IDisposable
         // The window's dialogs are the real ones on a desktop and the scriptable
         // headless pair under test, so nothing needs substituting for either.
         _fileDialogs = fileDialogs ?? window.FileDialogs;
-        // The diff's sideways offset is app state, so moving it has to rebuild the rows — the
-        // view's: the chrome shows none of this, and a drag rebuilds once a frame.
+        // The diff's sideways offset: a step moves the code cells on screen and builds nothing
+        // (plan 17 round 21). The pan builds the view only for a step with no code cell in the
+        // tree (HorizontalPan's onChanged), and the chrome shows none of this.
         _diffPan = new HorizontalPan(MarkViewDirty);
         // A toast that comes builds everything, as the change it reports may be the chrome's; one
         // that goes builds the view, where the toast was and the chrome is not.

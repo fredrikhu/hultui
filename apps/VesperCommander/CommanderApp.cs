@@ -443,7 +443,8 @@ public partial class CommanderApp : Component, IDisposable
         window.InputActivity += NoteInput;
         _settings = SettingsStore.Load();
         SeedFindDefaults();
-        // A sideways offset is app state, so moving it has to rebuild the rows.
+        // A sideways step moves the cells on screen and builds nothing (plan 17 round 21); the
+        // build is for a step with no cell in the tree (HorizontalPan's onChanged).
         _diffPan = new HorizontalPan(MarkDirty);
         _viewerPan = new HorizontalPan(MarkDirty);
         _viewerFind = NewFindBar("Find in file…", _viewerScrollRef, RevealViewerHit);
@@ -3556,9 +3557,9 @@ public partial class CommanderApp : Component, IDisposable
         // Unwrapped, the reader's and the compare view's lines pan sideways, and the pan's viewport
         // is the code column's width: given here from the width the resize leads the body to, so
         // the scrollbar's thumb takes its size and place in the frame the resize lays out, with no
-        // build. A build only when what is on screen was built for something else: a wider column
-        // that clamps the offset the cells were built at, or a scrollbar that comes or goes. That
-        // build reads the led width too. Until plan 17 round 21 only a build gave the pan its
+        // build, and a wider column that clamps the offset moves the cells on screen to it. A build
+        // only when a scrollbar comes or goes; that build reads the led width too. Until plan 17
+        // round 21 a clamped offset built as well, and before that only a build gave the pan its
         // viewport: a window widened with the view at the far right of a line kept the line where
         // it was, with empty space after its end, and one narrowed again could not pan to the end.
         if ((_diffOpen || _viewerOpen) && LeadPanWidth()) { MarkDirty(); return; }
@@ -3618,8 +3619,8 @@ public partial class CommanderApp : Component, IDisposable
     /// leads from: the body's laid-out width and the window's then.</para>
     /// <para>Unwrapped it is the check of the pan's lead (<see cref="LeadPanWidth"/>), and the
     /// first width an open's pan is given from a layout. A viewport the lead got wrong is corrected
-    /// here, in this frame: the thumb takes it, and cells built for another offset are built again,
-    /// at once, and laid out before the frame is drawn, after a layout of the old ones.</para>
+    /// here, in this frame: the thumb takes it, and the cells move to an offset it clamps, laid out
+    /// again before the frame is drawn.</para>
     /// </remarks>
     private void BodyLaidOut(LayoutChangedEvent e)
     {
@@ -3692,8 +3693,9 @@ public partial class CommanderApp : Component, IDisposable
     /// A window resize of the unwrapped reader or compare view gives its pan the code column the
     /// resize leads the body to (<see cref="LeadBodyWidth"/>), before the frame is laid out: the
     /// scrollbar's thumb takes its size and place in that frame, and the offset reads clamped to
-    /// the new width. True when that needs a build (<see cref="FollowPan"/>); the build reads the
-    /// led width as well. The body's layout hook (<see cref="BodyLaidOut"/>) checks the lead.
+    /// the new width, the cells on screen moved to it. True when that needs a build
+    /// (<see cref="FollowPan"/>); the build reads the led width as well. The body's layout hook
+    /// (<see cref="BodyLaidOut"/>) checks the lead.
     /// </summary>
     private bool LeadPanWidth()
     {
@@ -3703,24 +3705,33 @@ public partial class CommanderApp : Component, IDisposable
     }
 
     private bool FollowViewerPan(float body) =>
-        _viewerState == ViewerState.Ok && FollowPan(_viewerPan, ViewerCodeWidthFor(body), _viewerRowShape.Pan);
+        _viewerState == ViewerState.Ok && FollowPan(_viewerPan, ViewerCodeWidthFor(body), _viewerBarBuilt);
 
     private bool FollowDiffPan(float body) =>
-        _diffState == DiffViewState.Ok && FollowPan(_diffPan, DiffCodeWidthFor(body), _diffRowShape.Pan);
+        _diffState == DiffViewState.Ok && FollowPan(_diffPan, DiffCodeWidthFor(body), _diffBarBuilt);
 
     /// <summary>
     /// Gives <paramref name="pan"/> its <paramref name="viewport"/>, the code column of a body
     /// laid out (or about to be) at a width no build read: the thumb of the scrollbar on screen
-    /// follows with no build (HorizontalPan.ViewportWidth). True when what is on screen needs a
-    /// build to show it: the scrollbar comes or goes, or the offset reads clamped to another than
-    /// the one the cells on screen were built at (<paramref name="builtAt"/>), as a wider column
-    /// clamps an offset at the far right, or one narrowed again gives back the offset it clamped.
+    /// follows with no build, and so do the cells when the offset reads clamped to another (a
+    /// wider column clamps an offset at the far right, one narrowed again gives back the offset
+    /// it clamped; HorizontalPan.ViewportWidth). True when what is on screen needs a build to
+    /// show it: the scrollbar (and the footer's key hint) comes or goes.
     /// </summary>
-    private static bool FollowPan(HorizontalPan pan, float viewport, float builtAt)
+    /// <remarks>
+    /// <para><paramref name="barBuilt"/> is what the last build decided, not
+    /// <c>pan.ScrollbarElement</c>: a build that drops the scrollbar reconciles the next sibling,
+    /// the footer, into its place by position, so the old track element stays in the tree and
+    /// reads as a scrollbar on screen. A window narrowed again then kept a view with no scrollbar
+    /// and no key hint.</para>
+    /// <para>Until plan 17 round 21 a clamped offset built the view, every row on screen made
+    /// again at it: a 4 px step of a far-right widening cost the reader about 340 KB and the
+    /// compare view about 560 KB (headless).</para>
+    /// </remarks>
+    private static bool FollowPan(HorizontalPan pan, float viewport, bool barBuilt)
     {
-        bool barOnScreen = pan.ScrollbarElement is { IsHosted: true };
         pan.ViewportWidth = viewport;
-        return pan.CanPan != barOnScreen || pan.Offset != builtAt;
+        return pan.CanPan != barBuilt;
     }
 
     /// <summary>The width a view's body is measured at: the one a resize leads it to until the
@@ -3758,11 +3769,11 @@ public partial class CommanderApp : Component, IDisposable
     {
         if (_viewerState != ViewerState.Ok || _viewerScrollRef.Current is not VirtualListElement<int> { IsHosted: true } list)
             return false;
-        var shape = (ViewerWrap, _viewerPan.Offset, ViewerCodeWidth());
+        var shape = (ViewerWrap, ViewerCodeWidth());
         if (!WrappedWidthOnly(_viewerRowShape, shape, _viewerTops.Length == _viewerLines.Length + 1)) return false;
-        if (_viewerHeightsWidth != shape.Item3)
+        if (_viewerHeightsWidth != shape.Item2)
         {
-            RebuildViewerHeights(shape.Item3);
+            RebuildViewerHeights(shape.Item2);
             list.InvalidateHeights();
         }
         _viewerRowShape = shape;
@@ -3773,11 +3784,11 @@ public partial class CommanderApp : Component, IDisposable
     {
         if (_diffState != DiffViewState.Ok || _diffScrollRef.Current is not VirtualListElement<DiffRow> { IsHosted: true } list)
             return false;
-        var shape = (DiffWrap, _diffPan.Offset, DiffCodeWidth());
+        var shape = (DiffWrap, DiffCodeWidth());
         if (!WrappedWidthOnly(_diffRowShape, shape, _diffTops.Length == _diffRows.Count + 1)) return false;
-        if (_diffHeightsWidth != shape.Item3)
+        if (_diffHeightsWidth != shape.Item2)
         {
-            RebuildDiffHeights(shape.Item3);
+            RebuildDiffHeights(shape.Item2);
             list.InvalidateHeights();
         }
         _diffRowShape = shape;
@@ -3792,7 +3803,7 @@ public partial class CommanderApp : Component, IDisposable
         if (_viewerTops.Length == _viewerLines.Length + 1 && MathF.Abs(_viewerHeightsWidth - width) <= LedWidthError) return;
         RebuildViewerHeights(width);
         // What a build at this width would note: a later one finds nothing moved.
-        _viewerRowShape = (ViewerWrap, _viewerPan.Offset, width);
+        _viewerRowShape = (ViewerWrap, width);
         (body as VirtualListElement<int>)?.InvalidateHeights();
     }
 
@@ -3802,7 +3813,7 @@ public partial class CommanderApp : Component, IDisposable
         float width = DiffCodeWidthFor(laidOut);
         if (_diffTops.Length == _diffRows.Count + 1 && MathF.Abs(_diffHeightsWidth - width) <= LedWidthError) return;
         RebuildDiffHeights(width);
-        _diffRowShape = (DiffWrap, _diffPan.Offset, width);
+        _diffRowShape = (DiffWrap, width);
         (body as VirtualListElement<DiffRow>)?.InvalidateHeights();
     }
 
@@ -3812,13 +3823,12 @@ public partial class CommanderApp : Component, IDisposable
     private const float LedWidthError = 0.01f;
 
     /// <summary>Whether the rows on screen of a wrapped view stay from one row shape to the next:
-    /// both wrapped, at the same pan, with heights for the lines on hand (<paramref name="heightsCurrent"/>).
+    /// both wrapped, with heights for the lines on hand (<paramref name="heightsCurrent"/>).
     /// Wrapped, a row's line wraps into whatever column it is laid out in, and the pan is used only
     /// unwrapped, so a width alone changes how tall the rows are and nothing they show; the list's
     /// kept rows take new heights by themselves.</summary>
-    private static bool WrappedWidthOnly((bool Wrap, float Pan, float Width) was, (bool Wrap, float Pan, float Width) now,
-        bool heightsCurrent) =>
-        heightsCurrent && was.Wrap && now.Wrap && was.Pan == now.Pan;
+    private static bool WrappedWidthOnly((bool Wrap, float Width) was, (bool Wrap, float Width) now, bool heightsCurrent) =>
+        heightsCurrent && was.Wrap && now.Wrap;
 
     public void Dispose()
     {

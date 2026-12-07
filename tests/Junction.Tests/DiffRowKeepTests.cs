@@ -338,11 +338,12 @@ public class DiffRowKeepTests
         });
     }
 
-    /// <summary>The sideways offset is baked into the code cells: a width change that keeps it keeps
-    /// the rows, and one that clamps it (the column widened past what is left to scroll to) makes
-    /// them again at the offset the pan now has.</summary>
+    /// <summary>The sideways offset is not part of what the rows are made from: a width change keeps
+    /// the rows whether it keeps the offset or clamps it (the column widened past what is left to
+    /// scroll to), and a clamp moves the code cells on screen to the offset the pan now has. Until
+    /// plan 17 round 21 the offset was baked into the cells and a clamp made every row again.</summary>
     [Fact]
-    public void APannedDiff_KeepsItsRowsOverAWidthChange_UntilTheOffsetClamps()
+    public void APannedDiff_KeepsItsRowsOverAWidthChange_AndAClampMovesTheCells()
     {
         DiffScrollTests.Hosted((session, app) =>
         {
@@ -365,11 +366,16 @@ public class DiffRowKeepTests
             Assert.True(app.DiffRowsMade == made, $"{app.DiffRowsMade - made} rows made at a kept offset");
             Assert.Equal(rows, Rows(app));
 
-            // Wider than when it was panned: the offset clamps, and the rows are made at it.
+            // Wider than when it was panned: the offset clamps, the rows stay, and their code cells
+            // show the clamped offset.
             Resize(session, app, 1440);
             Assert.True(pan.Offset < panned, $"the offset {pan.Offset} did not clamp below {panned}");
             Assert.Equal(pan.MaxOffset, pan.Offset);
-            Assert.True(app.DiffRowsMade - made >= Rows(app).Count, $"{app.DiffRowsMade - made} rows made of {Rows(app).Count} after the offset clamped");
+            Assert.True(app.DiffRowsMade == made, $"{app.DiffRowsMade - made} rows made of {Rows(app).Count} after the offset clamped");
+            Assert.Equal(rows, Rows(app));
+            var code = Rows(app).SelectMany(Descendants).OfType<TextElement>().Where(t => t.Selectable).ToList();
+            Assert.NotEmpty(code);
+            Assert.All(code, t => Assert.Equal(-pan.Offset, t.Box.Margin.Left));
         });
     }
 

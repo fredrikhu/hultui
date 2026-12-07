@@ -48,7 +48,7 @@ public class HorizontalPanFollowTests
 
         // At the end of the track, and kept there when the content grows: the thumb shrinks
         // and the offset, now short of the end, puts it where it is along the way.
-        panned.Pan.PanTo(float.MaxValue);   // builds, as an offset that moves does
+        panned.Pan.PanTo(float.MaxValue);   // builds: this owner has no cell for the pan to move
         session.PumpFrame();
         Assert.Equal(Track(panned).X + Track(panned).Width, Thumb(panned).X + Thumb(panned).Width, 1);
         int builds = panned.Builds;

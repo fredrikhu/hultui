@@ -29,7 +29,8 @@ public partial class JunctionApp
     // The list cannot provide this itself: VirtualListElement pins its content width to the
     // viewport, so its own ScrollOffsetX can never leave zero. HorizontalPan moves the code
     // by margin inside a clipping cell instead, which virtualization does not obstruct and
-    // which leaves the line-number and staging columns where they are.
+    // which leaves the line-number and staging columns where they are. It moves the cells on
+    // screen itself, so no row is made again for the offset.
     private readonly HorizontalPan _diffPan;
     // The comparison the line width was measured for, so it is measured once per file.
     private string _diffLongestFor = "";
@@ -624,10 +625,9 @@ public partial class JunctionApp
         bool perRow = _diffWrap || review is not null;
         // The width is part of the shape only when the rows are measured at it. Unwrapped and
         // with no review every row is one line high, and the width reaches only the pan's
-        // viewport: its offset, clamped when the column widens, is in the rows' own shape
-        // below. A split drag or a window resize then makes no row again (plan 17 round 10 step
-        // 8: a drag move 159.3 → 42.0 KB, a 4 px resize step 32.1 → 20.3). -1 is no width a
-        // column has.
+        // viewport, whose offset the pan moves the cells to when the column widens. A split drag
+        // or a window resize then makes no row again (plan 17 round 10 step 8: a drag move
+        // 159.3 → 42.0 KB, a 4 px resize step 32.1 → 20.3). -1 is no width a column has.
         var shape = (_diffWrap, _diffSplit, perRow ? codeWidth : -1f, rows.Count, review?.HeightKey ?? -1);
         // A list with no box on screen yet (the Commit or Changes view's first build, or the first
         // since it was away), or one in another place (the other view's, or the pane's for the
@@ -680,8 +680,10 @@ public partial class JunctionApp
         // the same objects from build to build until what they were flattened from changes), so
         // a keystroke elsewhere in the window makes no row again. Everything else a row shows is
         // gathered here, and when any of it moves the rows on screen are made again: the staging
-        // marks, find's tints, wrapping, the sideways offset baked into the code cells, the code
-        // face, size and tab width, the colour scheme, the file's colours. The review's cards read its composer and
+        // marks, find's tints, wrapping, the code face, size and tab width, the colour scheme, the
+        // file's colours. Not the sideways offset: the pan moves the code cells on screen itself,
+        // and a step made every row on screen again (plan 17 round 21: 250 KB and 240 elements a
+        // step in a real window, 8 KB and none now). The review's cards read its composer and
         // threads, so while reviewing the rows are made again on every build that wove them
         // again; a caret or range move only changes the marks of the line rows it moved
         // between, which their items carry. Typing in a comment makes no row; a move of its
@@ -689,7 +691,7 @@ public partial class JunctionApp
         // find step changes the row the current match left and the row it reached. The file's
         // colours landing changes what the code labels draw and nothing else: the rows on screen
         // are kept and their labels take the new spans (RecolourKeptRows).
-        var rowShape = new DiffRowShape(rows, hl, interact, _diffWrap, _diffPan.Offset, CodeFont, DiffCodeSize, TabWidth,
+        var rowShape = new DiffRowShape(rows, hl, interact, _diffWrap, CodeFont, DiffCodeSize, TabWidth,
             Nocturne.Theme, DiffFindShape(), Ui.DisplayScale);
         // Only the list this build patches: another file's list is replaced, rows and all.
         var mountedList = _diffBodyRef.Current is VirtualListElement<DiffRow> { Key: { } k } m && k == listKey ? m : null;
@@ -911,8 +913,9 @@ public partial class JunctionApp
     /// A build reads the width of the frame before it, and a window resize or a drag of the file
     /// list beside the diff lays out again without one, so the width the build gave the pan is
     /// a frame old at best, and at the start, before the list was ever laid out, the window's.
-    /// Asks for a build only when the scrollbar comes or goes, or when the offset the rows were
-    /// built at is clamped by a wider viewport. True when it asked.
+    /// Asks for a build only when the scrollbar comes or goes: an offset a wider viewport clamps
+    /// moves the code cells on screen with no build (plan 17 round 21; until then the rows were
+    /// made again at it). True when it asked.
     /// </summary>
     private bool FollowDiffWidth()
     {
@@ -923,7 +926,6 @@ public partial class JunctionApp
         if (_diffWrap) return false;
         _diffPan.ViewportWidth = CodeWidthFor(_diffLaidOutWidth);
         if (_diffBarBuilt != _diffPan.CanPan) { MarkDirty(); return true; }
-        if (_diffPan.Offset != _diffRowShape.PanOffset) { MarkViewDirty(); return true; }
         return false;
     }
 
@@ -954,14 +956,14 @@ public partial class JunctionApp
     /// width a frame late, and drew every size change of a diff with a scrollbar twice (plan 17
     /// round 12). It stays as the check: where the layout gives the diff some other width, it
     /// corrects the pan after the frame as before. What needs a build (the scrollbar coming or
-    /// going, a wider viewport clamping the offset the rows were built at) is left to it too.
+    /// going) is left to it too. A wider viewport that clamps the offset is led like any other:
+    /// the pan moves the code cells on screen to the clamped offset, laid out in this frame.
     /// </summary>
     private void LeadDiffWidth()
     {
         if (_diffWrap || _diffLaidOutWindowWidth <= 0 || _diffBodyRef.Current is not { IsHosted: true }) return;
         float viewport = CodeWidthFor(_diffLaidOutWidth + _window.LayoutWidth - _diffLaidOutWindowWidth);
-        float maxOffset = Math.Max(0, _diffPan.ContentWidth - viewport);
-        if ((maxOffset > 0) != _diffBarBuilt || maxOffset < _diffRowShape.PanOffset) return;
+        if ((_diffPan.ContentWidth > viewport) != _diffBarBuilt) return;
         _diffPan.ViewportWidth = viewport;
     }
 
@@ -1323,9 +1325,10 @@ public partial class JunctionApp
     /// compared by identity (the flattened list is new when anything they were made from is);
     /// the rest are the file's colours, the settings and state the row builders read, and the
     /// display scale the staging checkboxes' glyphs are cut at (a change retires the old rasters).
+    /// Not the sideways offset, which the pan gives the code cells on screen itself.
     /// </summary>
     private readonly record struct DiffRowShape(
-        IReadOnlyList<DiffRow> Rows, FileHighlight? Highlight, DiffInteract? Interact, bool Wrap, float PanOffset, string CodeFont, float CodeSize,
+        IReadOnlyList<DiffRow> Rows, FileHighlight? Highlight, DiffInteract? Interact, bool Wrap, string CodeFont, float CodeSize,
         int TabWidth, object Theme, (string Query, bool MatchCase, bool Regex, int Hits) Find,
         float Scale);
 

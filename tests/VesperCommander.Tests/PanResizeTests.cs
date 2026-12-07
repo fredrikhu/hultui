@@ -20,8 +20,10 @@ namespace VesperCommander.Tests;
 /// characters, 1440 → 1700 px: viewport 1404, offset 541, where a build gives 1664 and 281);
 /// narrowed again after a build, the compare view's pan stopped short of the line's end (largest
 /// offset 1138 against 1268). The resize now leads the pan to the body's new width (LeadPanWidth)
-/// and builds only when the cells on screen were built for another offset or the scrollbar comes
-/// or goes; the body's layout hook (BodyLaidOut) checks the lead.</para>
+/// and builds only when the scrollbar comes or goes; an offset the new width clamps moves the cells
+/// on screen with no build (since step 8 of the same round: before it, a clamp built the view and
+/// made every row on screen again, about 340 KB a 4 px step of the reader). The body's layout hook
+/// (BodyLaidOut) checks the lead.</para>
 /// </summary>
 public class PanResizeTests
 {
@@ -38,8 +40,8 @@ public class PanResizeTests
         t.Session.PumpUntil(() => t.Field<object>("_viewerState").ToString() != "Loading", System.TimeSpan.FromSeconds(30));
         AtTheFarRight(t, "_viewerPan", "_viewerScrollRef");
 
-        Resize(t, "_viewerPan", "_viewerScrollRef", 1700, builds: 1, "the reader widened at the far right");
-        Resize(t, "_viewerPan", "_viewerScrollRef", 1440, builds: 1, "the reader narrowed again");
+        Resize(t, "_viewerPan", "_viewerScrollRef", 1700, builds: 0, "the reader widened at the far right");
+        Resize(t, "_viewerPan", "_viewerScrollRef", 1440, builds: 0, "the reader narrowed again");
     }
 
     [Fact]
@@ -57,9 +59,9 @@ public class PanResizeTests
         var pan = t.Field<HorizontalPan>("_diffPan");
         float max = pan.MaxOffset;
 
-        Resize(t, "_diffPan", "_diffScrollRef", 1700, builds: 1, "the compare view widened at the far right");
+        Resize(t, "_diffPan", "_diffScrollRef", 1700, builds: 0, "the compare view widened at the far right");
         Assert.True(pan.MaxOffset < max, "the wider window left the largest offset where it was: not a clamp test");
-        Resize(t, "_diffPan", "_diffScrollRef", 1440, builds: 1, "the compare view narrowed back");
+        Resize(t, "_diffPan", "_diffScrollRef", 1440, builds: 0, "the compare view narrowed back");
         // The line's end is in reach again: the largest offset is the narrow column's, and the view
         // went back to the end it was at.
         Assert.Equal(max, pan.MaxOffset);
@@ -102,8 +104,9 @@ public class PanResizeTests
     /// The lead is the body's last laid-out width plus what the window gained or lost since the
     /// body's layout hook read it. Here the hook is told the window was 60 px wider then than it
     /// was, so the lead comes out 60 px short, as it would wherever the body did not take all of the
-    /// window's change: the resize builds the cells at the offset the short column clamps to, and
-    /// the hook gives the pan the column laid out and builds them again, in the same frame.
+    /// window's change: the resize moves the cells to the offset the short column clamps to, and
+    /// the hook gives the pan the column laid out and moves them again, in the same frame, with no
+    /// build (until step 8 of plan 17 round 21, two builds).
     /// </summary>
     [Fact]
     public void AWrongLead_IsCorrectedByTheBodysLayoutHook_InTheFrameItLaysOut()
@@ -123,9 +126,37 @@ public class PanResizeTests
         Assert.Equal(1440f, read);
         field.SetValue(t.App, read + 60f);
 
-        Resize(t, "_viewerPan", "_viewerScrollRef", 1700, builds: 2, "the reader after a wrong lead", leadRight: false);
+        Resize(t, "_viewerPan", "_viewerScrollRef", 1700, builds: 0, "the reader after a wrong lead", leadRight: false);
         // And the next resize leads from the width the hook read again.
-        Resize(t, "_viewerPan", "_viewerScrollRef", 1440, builds: 1, "the reader narrowed after the corrected lead");
+        Resize(t, "_viewerPan", "_viewerScrollRef", 1440, builds: 0, "the reader narrowed after the corrected lead");
+    }
+
+    /// <summary>
+    /// Widened until every line fits, the reader drops its scrollbar; narrowed again, the lines pan
+    /// and it builds to bring the scrollbar back, with the footer's key hint. The build that
+    /// dropped the scrollbar reconciled the footer into its place, so the old scrollbar element
+    /// stayed in the tree: read as "a scrollbar on screen", it kept the narrowed view with none.
+    /// </summary>
+    [Fact]
+    public void TheReader_WidenedUntilTheLinesFit_AndNarrowedAgain_BringsTheScrollbarBack()
+    {
+        using var t = new DiffViewTests.Fixture();
+        t.WriteLeft("a.txt", string.Join("\n", System.Linq.Enumerable.Range(0, 40).Select(k => $"{k:000} " + new string('x', 220))) + "\n");
+        t.Open(wrap: false);
+        t.Session.Window.SetClientSize(1100, 820);
+        t.Session.PumpFrames(3);
+        t.PutCursorOn('L', "a.txt");
+        t.Press(KeyCode.F3, KeyModifiers.Shift);
+        t.Session.PumpUntil(() => t.Field<object>("_viewerState").ToString() != "Loading", System.TimeSpan.FromSeconds(30));
+        Fresh(t, "_viewerScrollRef");
+        var pan = t.Field<HorizontalPan>("_viewerPan");
+        Assert.True(pan.CanPan, "the lines fit at 1,100 px: not a test of the scrollbar coming back");
+        int wide = 1100 + (int)MathF.Ceiling(pan.MaxOffset) + 40;
+
+        Resize(t, "_viewerPan", "_viewerScrollRef", wide, builds: 1, "the reader widened until the lines fit");
+        Assert.False(pan.CanPan);
+        Resize(t, "_viewerPan", "_viewerScrollRef", 1100, builds: 1, "the reader narrowed until the lines pan");
+        Assert.True(pan.CanPan);
     }
 
     // ── harness ──────────────────────────────────────────────────────────
@@ -144,7 +175,7 @@ public class PanResizeTests
     /// frame what a build from scratch at the new width gives, every row on screen made again. The
     /// pan has its new viewport before the frame is laid out (the lead): the body's layout hook
     /// alone would give it too, in the same frame, but only after laying out the cells on screen
-    /// at the new width, to build them again when the offset moved.</summary>
+    /// at the new width, to lay them out again when the offset moved.</summary>
     private static void Resize(DiffViewTests.Fixture t, string panField, string scrollRef, int width, int builds, string what,
         bool leadRight = true)
     {
