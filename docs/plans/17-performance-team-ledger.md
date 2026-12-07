@@ -1393,13 +1393,16 @@ Round 20's open question (asked at the survey merge, 2026-12-05). Recommendation
     menus). [When convenient; tell the team what a reader said or skipped.]
     User, 2026-12-06: after round 21; ask again after its release.
     User, 2026-12-07, parts A (menus: Fluent sample, Junction) and B (text fields: Meridian, Aperture) with Narrator
-    and NVDA on main c66b655b; C and D to come. Right in both: a pointer-opened menu reads its first or first checked
+    and NVDA on main c66b655b; D to come. Right in both: a pointer-opened menu reads its first or first checked
     item ("Dark mode, checked, 1 of 5") and highlights it; F10 then Down, Down/Up with places, separators skipped;
     Right and Escape; the dropdown ("When plugged in, combo box, collapsed", opened: "2 of 3"); character and word
     moves; Magnifier follows the caret; a password field reads "hidden"/"star", never a character (92 (a) holds).
     Found (Waiting a11y-reader-check-r21-findings): a dismissed menu leaves Narrator's highlight on its item; the
     first character typed in an empty single-line field is followed by "new line", and End reads "new line"
-    (Narrator; NVDA "blank"); F10 says "Menu bar, menu bar" in Narrator. NVDA draws no outline: its Visual Highlight is off by default, not ours.
+    (Narrator; NVDA "blank"); F10 says "Menu bar, menu bar" in Narrator. NVDA draws no outline: its Visual
+    Highlight is off by default, not ours.
+    Part C (Aperture by keyboard), both readers right: each card is read by its title, "button", and "watched"
+    when watched; Enter opens it on its play button ("Play <title>, button"), Back returns to the card.
 
 Round 21's open questions (92 asked after step 9, 93 after step 11, 2026-12-07). Recommendations in brackets.
 
@@ -1627,3 +1630,4 @@ From 2026-12-05 (round 20's survey merge); earlier entries are in the archive ([
 - 2026-12-07: the user's question 88 check, parts A and B (Narrator, NVDA): menus, dropdown, caret moves, Magnifier
   and password echo right; three findings in new Waiting a11y-reader-check-r21-findings (a fourth, NVDA's "1 of 2"
   on the File title, was the user's typo). Parts C and D to come.
+- 2026-12-07: question 88 part C (Aperture by keyboard): right in Narrator and NVDA. Part D to come.
