@@ -131,4 +131,20 @@ public interface IMediaLibrary : IDisposable
     /// </summary>
     Task<ApertureResult<bool>> AuthorizeQuickConnectAsync(string code, CancellationToken ct = default) =>
         Task.FromResult(ApertureResult<bool>.Fail(ApertureFailureKind.Forbidden, "Quick Connect is not available"));
+
+    /// <summary>
+    /// Whether the signed-in user may download: the server's "Allow media downloading" permission
+    /// (docs/design/OFFLINE-DOWNLOADS.md §2). A library that cannot say answers no, and no download
+    /// control is shown.
+    /// </summary>
+    Task<ApertureResult<bool>> CanDownloadAsync(CancellationToken ct = default) =>
+        Task.FromResult(ApertureResult<bool>.Success(false));
+
+    /// <summary>
+    /// What a download of the item fetches: the original file, its size and type, and the header the
+    /// request needs. Asked by the download queue as each download starts or continues.
+    /// </summary>
+    Task<ApertureResult<Downloads.DownloadOffer>> GetDownloadAsync(string itemId, CancellationToken ct = default) =>
+        Task.FromResult(ApertureResult<Downloads.DownloadOffer>.Fail(ApertureFailureKind.Forbidden,
+            "Downloads are not available"));
 }

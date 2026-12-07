@@ -261,6 +261,9 @@ public sealed partial class ApertureApp
             });
         }
 
+        // Download, or the download's verbs (ApertureApp.Downloads.cs).
+        AddDownloadMenu(items, item);
+
         // The first episode of a new season on Home's row: Dismiss, and Stop watching the series.
         if (NoticeFor(item) is { } notice) AddNewSeasonMenu(items, notice);
         // A series with seasons out that the library does not have: ask for them, or not.

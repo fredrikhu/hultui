@@ -605,8 +605,10 @@ public sealed partial class ApertureApp
         // What the server is actually doing with the stream: a direct play and a transcode
         // feel identical until something stutters, and then it is the first question.
         if (_playback is { } target)
-            strip.AddChild(Ui.Chip(target.Transcoding ? "Transcoding" : "Direct play",
-                target.Transcoding ? Halide.StatusWarn : Halide.StatusOk));
+            strip.AddChild(target.StreamUrl.IsFile
+                ? Ui.Chip("Downloaded", Halide.StatusOk)
+                : Ui.Chip(target.Transcoding ? "Transcoding" : "Direct play",
+                    target.Transcoding ? Halide.StatusWarn : Halide.StatusOk));
 
         if (_player?.Error is { Length: > 0 } error)
             strip.AddChild(Ui.Chip(error, Halide.StatusFail));

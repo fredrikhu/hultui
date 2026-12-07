@@ -267,8 +267,12 @@ public sealed partial class ApertureApp
                 "settings-signout", Icons.SignOut));
             page.AddChild(session);
 
-            page.AddChild(RequestServerCard());
-            page.AddChild(NewSeasonsSettingsCard());
+            if (!IsOffline)
+            {
+                page.AddChild(RequestServerCard());
+                page.AddChild(NewSeasonsSettingsCard());
+            }
+            if (DownloadsSettingsCard() is { } downloads) page.AddChild(downloads);
         }
 
         var storage = Card("Where things are kept");

@@ -1,0 +1,529 @@
+using System.Net;
+using System.Net.Http.Headers;
+using Aperture.Core;
+using Aperture.Core.Downloads;
+using Aperture.Core.Testing;
+using Xunit;
+
+namespace Aperture.Tests;
+
+/// <summary>
+/// The download queue against a fake server (docs/design/OFFLINE-DOWNLOADS.md §10): the bytes arrive
+/// whole, a cut continues where it stopped, a file replaced on the server starts again, and what the
+/// queue waits for (a session, room, a network that costs nothing) holds it without failing it.
+/// </summary>
+public sealed class DownloadQueueTests : IDisposable
+{
+    private readonly string _root = Path.Combine(Path.GetTempPath(), "aperture-downloads-tests", Guid.NewGuid().ToString("N"));
+
+    public void Dispose()
+    {
+        try { Directory.Delete(_root, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+    }
+
+    private static FakeMediaLibrary Server(int size, string id = "m1")
+    {
+        var library = new FakeMediaLibrary().AddLibrary("movies", "Films");
+        library.AddMovie(id, "Stonereach", "movies", 1979, 162);
+        library.Update(library.Item(id)! with { PrimaryImageTag = "p1", BackdropImageTag = "b1", Overview = "A fixture." });
+        library.DownloadSizes[id] = size;
+        return library;
+    }
+
+    private (DownloadQueue Queue, FakePlatform Platform) NewQueue(FakeFileServer files, FakeMediaLibrary library,
+        FakePlatform? platform = null)
+    {
+        platform ??= new FakePlatform(_root);
+        var catalog = new DownloadCatalog(_root, library.Server.Id, library.User.Id.ToString("N"));
+        var queue = new DownloadQueue(catalog, platform, files)
+        {
+            RetryDelays = [TimeSpan.FromMilliseconds(20), TimeSpan.FromMilliseconds(20), TimeSpan.FromMilliseconds(20)],
+        };
+        return (queue, platform);
+    }
+
+    private static async Task Until(Func<bool> condition, string what, int seconds = 15)
+    {
+        var end = DateTime.UtcNow.AddSeconds(seconds);
+        while (!condition())
+        {
+            if (DateTime.UtcNow > end) Assert.Fail("Timed out waiting for " + what);
+            await Task.Delay(10);
+        }
+    }
+
+    private static DownloadState? StateOf(DownloadQueue queue, string id = "m1") => queue.Catalog.Find(id)?.State;
+
+    [Fact]
+    public async Task ADownload_ArrivesWhole_WithItsPictures()
+    {
+        var files = new FakeFileServer(Bytes(300_000));
+        var library = Server(300_000);
+        var (queue, platform) = NewQueue(files, library);
+        using (queue)
+        {
+            queue.Attach(library);
+            Assert.True(queue.Enqueue(library.Item("m1")!));
+            await Until(() => StateOf(queue) == DownloadState.Done, "the download");
+
+            var record = queue.Catalog.Find("m1")!;
+            Assert.Equal("video.mkv", record.FileName);
+            Assert.Equal(300_000, record.Bytes);
+            Assert.Equal(files.Content, await File.ReadAllBytesAsync(queue.Catalog.PathOf("m1", "video.mkv")));
+            Assert.False(File.Exists(queue.Catalog.PathOf("m1", "video.mkv.part")));
+            Assert.True(record.HasPoster);
+            Assert.True(record.HasBackdrop);
+            // The session's header went with the request.
+            Assert.All(files.Requests, r => Assert.Equal("MediaBrowser Token=\"test-token\"", r.Authorization));
+            // Asked from a card, so the queue fetched the item in full for its page offline.
+            Assert.Equal("A fixture.", record.Item.Overview);
+            Assert.True(platform.AwakeHeld == 0, "the machine was left held awake");
+            Assert.True(platform.AwakeTaken > 0, "the machine was not held awake while bytes moved");
+        }
+    }
+
+    [Fact]
+    public async Task ACut_ContinuesFromTheBytesOnDisk()
+    {
+        var files = new FakeFileServer(Bytes(500_000)) { CutAfter = 200_000 };
+        var library = Server(500_000);
+        var (queue, _) = NewQueue(files, library);
+        using (queue)
+        {
+            queue.Attach(library);
+            queue.Enqueue(library.Item("m1")!);
+            await Until(() => StateOf(queue) == DownloadState.Done, "the download after the cut");
+
+            var videos = files.Requests.Where(r => r.Path.EndsWith("/Download")).ToList();
+            Assert.Equal(2, videos.Count);
+            Assert.Null(videos[0].Range);
+            Assert.Equal("bytes=200000-", videos[1].Range);
+            Assert.Equal(files.ETag, videos[1].IfRange);
+            Assert.Equal(files.Content, await File.ReadAllBytesAsync(queue.Catalog.PathOf("m1", "video.mkv")));
+        }
+    }
+
+    [Fact]
+    public async Task AFileReplacedOnTheServer_StartsAgain_RatherThanSplicing()
+    {
+        var files = new FakeFileServer(Bytes(400_000)) { CutAfter = 100_000 };
+        var library = Server(400_000);
+        var (queue, _) = NewQueue(files, library);
+        using (queue)
+        {
+            // Between the cut and the retry the server's file changes: same length, new bytes.
+            files.OnCut = () => files.Replace(Bytes(400_000, seed: 7), "\"v2\"");
+            queue.Attach(library);
+            queue.Enqueue(library.Item("m1")!);
+            await Until(() => StateOf(queue) == DownloadState.Done, "the download");
+
+            var videos = files.Requests.Where(r => r.Path.EndsWith("/Download")).ToList();
+            Assert.Equal("\"v1\"", videos[1].IfRange);
+            Assert.Equal(HttpStatusCode.OK, videos[1].Answered);
+            Assert.Equal(Bytes(400_000, seed: 7), await File.ReadAllBytesAsync(queue.Catalog.PathOf("m1", "video.mkv")));
+        }
+    }
+
+    [Fact]
+    public async Task ARefusedSession_HoldsTheQueue_UntilANewOne()
+    {
+        var files = new FakeFileServer(Bytes(50_000)) { Status = HttpStatusCode.Unauthorized };
+        var library = Server(50_000);
+        var (queue, _) = NewQueue(files, library);
+        using (queue)
+        {
+            queue.Attach(library);
+            queue.Enqueue(library.Item("m1")!);
+            await Until(() => queue.Wait == DownloadWait.SignIn, "the wait for sign-in");
+            Assert.Equal(DownloadState.Queued, StateOf(queue));
+
+            files.Status = null;
+            var again = Server(50_000);
+            queue.Attach(again);
+            await Until(() => StateOf(queue) == DownloadState.Done, "the download after signing in");
+            Assert.Equal(DownloadWait.None, queue.Wait);
+        }
+    }
+
+    [Fact]
+    public async Task TooLittleRoom_HoldsTheQueue_BeforeAByteMoves()
+    {
+        var files = new FakeFileServer(Bytes(50_000));
+        var library = Server(50_000);
+        var platform = new FakePlatform(_root) { Free = 10_000 };
+        var (queue, _) = NewQueue(files, library, platform);
+        using (queue)
+        {
+            queue.Attach(library);
+            queue.Enqueue(library.Item("m1")!);
+            await Until(() => queue.Wait == DownloadWait.NoSpace, "the wait for room");
+            Assert.DoesNotContain(files.Requests, r => r.Path.EndsWith("/Download"));
+            Assert.Equal(DownloadState.Queued, StateOf(queue));
+
+            platform.Free = null;
+            queue.Retry("m1");
+            await Until(() => StateOf(queue) == DownloadState.Done, "the download with room");
+        }
+    }
+
+    [Fact]
+    public async Task AMeteredNetwork_Waits_UnlessThisOneMayUseIt()
+    {
+        var files = new FakeFileServer(Bytes(50_000));
+        var library = Server(50_000);
+        var platform = new FakePlatform(_root) { IsMetered = true };
+        var (queue, _) = NewQueue(files, library, platform);
+        using (queue)
+        {
+            queue.Attach(library);
+            queue.Enqueue(library.Item("m1")!);
+            await Until(() => queue.Wait == DownloadWait.Metered, "the wait for Wi-Fi");
+            Assert.Empty(files.Requests);
+
+            queue.AllowMeteredFor("m1");
+            await Until(() => StateOf(queue) == DownloadState.Done, "the download on mobile data");
+        }
+    }
+
+    [Fact]
+    public async Task Removing_ARunningDownload_LetsGoOfItAndDeletesItsFiles()
+    {
+        var files = new FakeFileServer(Bytes(400_000)) { HoldAfter = 100_000 };
+        var library = Server(400_000);
+        var (queue, _) = NewQueue(files, library);
+        using (queue)
+        {
+            queue.Attach(library);
+            queue.Enqueue(library.Item("m1")!);
+            await Until(() => queue.Catalog.Find("m1")?.Bytes >= 100_000, "the first bytes");
+
+            queue.Remove("m1");
+            await Until(() => queue.Catalog.Find("m1") is null && queue.RunningId is null, "the removal");
+            Assert.False(Directory.Exists(queue.Catalog.ItemFolder("m1")));
+            files.Release();
+        }
+    }
+
+    [Fact]
+    public async Task Pausing_KeepsThePartialFile_AndResumingContinuesIt()
+    {
+        var files = new FakeFileServer(Bytes(400_000)) { HoldAfter = 150_000 };
+        var library = Server(400_000);
+        var (queue, _) = NewQueue(files, library);
+        using (queue)
+        {
+            queue.Attach(library);
+            queue.Enqueue(library.Item("m1")!);
+            await Until(() => queue.Catalog.Find("m1")?.Bytes >= 150_000, "the first bytes");
+
+            queue.Pause("m1");
+            await Until(() => queue.RunningId is null, "the pause");
+            Assert.Equal(DownloadState.Paused, StateOf(queue));
+            Assert.True(new FileInfo(queue.Catalog.PathOf("m1", "video.mkv.part")).Length >= 150_000);
+
+            files.HoldAfter = null;
+            files.Release();
+            queue.Resume("m1");
+            await Until(() => StateOf(queue) == DownloadState.Done, "the resumed download");
+            var videos = files.Requests.Where(r => r.Path.EndsWith("/Download")).ToList();
+            Assert.StartsWith("bytes=", videos[^1].Range);
+            Assert.Equal(files.Content, await File.ReadAllBytesAsync(queue.Catalog.PathOf("m1", "video.mkv")));
+        }
+    }
+
+    [Fact]
+    public async Task AFileGoneFromTheServer_Fails_AndSaysWhy()
+    {
+        var files = new FakeFileServer(Bytes(10_000)) { Status = HttpStatusCode.NotFound };
+        var library = Server(10_000);
+        var (queue, _) = NewQueue(files, library);
+        using (queue)
+        {
+            queue.Attach(library);
+            queue.Enqueue(library.Item("m1")!);
+            await Until(() => StateOf(queue) == DownloadState.Failed, "the failure");
+            Assert.Equal("It is no longer on the server", queue.Catalog.Find("m1")!.Error);
+        }
+    }
+
+    [Fact]
+    public async Task TheCatalogue_SurvivesARestart_AndARunThatDiedMidDownloadWaitsAgain()
+    {
+        var files = new FakeFileServer(Bytes(20_000));
+        var library = Server(20_000);
+        library.AddMovie("m2", "Soldrift", "movies");
+        library.DownloadSizes["m2"] = 20_000;
+        var (queue, _) = NewQueue(files, library);
+        using (queue)
+        {
+            queue.Attach(library);
+            queue.Enqueue(library.Item("m1")!);
+            await Until(() => StateOf(queue) == DownloadState.Done, "the download");
+        }
+
+        // A run that died with m2 running.
+        var catalog = new DownloadCatalog(_root, library.Server.Id, library.User.Id.ToString("N"));
+        catalog.Add(new DownloadRecord { Item = DownloadedItem.From(library.Item("m2")!), State = DownloadState.Running });
+
+        var reopened = new DownloadCatalog(_root, library.Server.Id, library.User.Id.ToString("N"));
+        Assert.Equal(DownloadState.Done, reopened.Find("m1")!.State);
+        Assert.NotNull(reopened.VideoPath("m1"));
+        Assert.Equal(DownloadState.Queued, reopened.Find("m2")!.State);
+        Assert.Equal(["m1", "m2"], reopened.Snapshot().Select(r => r.ItemId));
+    }
+
+    [Fact]
+    public async Task NoServer_WaitsForTheNetwork_AndBeginsWhenOneIsAttached()
+    {
+        var files = new FakeFileServer(Bytes(20_000));
+        var library = Server(20_000);
+        var (queue, _) = NewQueue(files, library);
+        using (queue)
+        {
+            queue.Enqueue(library.Item("m1")!);
+            await Until(() => queue.Wait == DownloadWait.Network, "the wait for a server");
+            queue.Attach(library);
+            await Until(() => StateOf(queue) == DownloadState.Done, "the download");
+        }
+    }
+
+    // ── The downloads as a library ───────────────────────────────────────
+
+    [Fact]
+    public async Task TheDownloadedLibrary_PlaysTheFile_AndKeepsWhereTheViewerStopped()
+    {
+        var files = new FakeFileServer(Bytes(20_000));
+        var library = Server(20_000);
+        var (queue, _) = NewQueue(files, library);
+        using (queue)
+        {
+            queue.Attach(library);
+            queue.Enqueue(library.Item("m1")!);
+            await Until(() => StateOf(queue) == DownloadState.Done, "the download");
+
+            var progress = new ProgressStore(queue.Catalog.Folder);
+            var offline = new DownloadedLibrary(library.Server, library.User, queue.Catalog, progress);
+
+            var target = (await offline.StartPlaybackAsync("m1", TimeSpan.Zero)).Value;
+            Assert.True(target.StreamUrl.IsFile);
+            Assert.Equal(queue.Catalog.PathOf("m1", "video.mkv"), target.StreamUrl.LocalPath);
+            Assert.Equal(TimeSpan.FromMinutes(162), target.Duration);
+
+            await offline.ReportStoppedAsync(target, TimeSpan.FromMinutes(40));
+            var item = (await offline.GetItemAsync("m1")).Value;
+            Assert.Equal(TimeSpan.FromMinutes(40), item.ResumePosition);
+            Assert.False(item.Played);
+
+            // Kept on disk for the server (slice 3), across a restart.
+            var again = new ProgressStore(queue.Catalog.Folder);
+            Assert.Equal(TimeSpan.FromMinutes(40).Ticks, again.Get("m1")!.PositionTicks);
+
+            // Past 90 % it counts as watched, and the resume point goes, as on the server.
+            await offline.ReportStoppedAsync(target, TimeSpan.FromMinutes(150));
+            item = (await offline.GetItemAsync("m1")).Value;
+            Assert.True(item.Played);
+            Assert.Null(item.ResumePosition);
+
+            // The saved pictures stand in for the server's.
+            Assert.True(offline.ImageUrl("m1", ImageKind.Primary, "p1")!.IsFile);
+            Assert.True(offline.ImageUrl("m1", ImageKind.Backdrop, "b1")!.IsFile);
+        }
+    }
+
+    [Fact]
+    public void TheDownloadedLibrary_MakesUpASeriesAndASeason_FromTheEpisodesDownloaded()
+    {
+        var catalog = new DownloadCatalog(_root, "server", "user");
+        foreach (var n in new[] { 2, 1 })
+        {
+            var id = "e" + n;
+            Directory.CreateDirectory(catalog.ItemFolder(id));
+            File.WriteAllBytes(catalog.PathOf(id, "video.mkv"), [1, 2, 3]);
+            catalog.Add(new DownloadRecord
+            {
+                Item = new DownloadedItem
+                {
+                    Id = id, Name = "Episode " + n, Kind = MediaKind.Episode, SeriesId = "s1", SeriesName = "Brackwell",
+                    SeasonId = "se1", ParentIndexNumber = 1, IndexNumber = n, RunTimeTicks = TimeSpan.FromMinutes(24).Ticks,
+                },
+                State = DownloadState.Done,
+                FileName = "video.mkv",
+            });
+        }
+        var offline = new DownloadedLibrary(new ServerInfo("http://x", "X", "1", "server"),
+            new SignedInUser(Guid.NewGuid(), "u", "", null), catalog, new ProgressStore(catalog.Folder));
+
+        var series = offline.GetItemAsync("s1").Result.Value;
+        Assert.Equal(MediaKind.Series, series.Kind);
+        Assert.Equal("Brackwell", series.Name);
+        var seasons = offline.GetItemsAsync(new ItemQuery { ParentId = "s1" }).Result.Value.Items;
+        Assert.Equal("se1", Assert.Single(seasons).Id);
+        var episodes = offline.GetItemsAsync(new ItemQuery { ParentId = "se1" }).Result.Value.Items;
+        Assert.Equal(["e1", "e2"], episodes.Select(e => e.Id));
+        var next = offline.GetNextEpisodeAsync(episodes[0]).Result.Value;
+        Assert.Equal("e2", next?.Id);
+    }
+
+    // ── Fixtures ─────────────────────────────────────────────────────────
+
+    private static byte[] Bytes(int length, int seed = 1)
+    {
+        var bytes = new byte[length];
+        new Random(seed).NextBytes(bytes);
+        return bytes;
+    }
+
+    internal sealed class FakePlatform(string root) : IDownloadPlatform
+    {
+        private int _held;
+        private int _taken;
+
+        public string StorageRoot { get; } = root;
+        public long? Free { get; set; }
+        public bool IsMetered { get; set; }
+        public int AwakeHeld => Volatile.Read(ref _held);
+        public int AwakeTaken => Volatile.Read(ref _taken);
+
+        public event Action? NetworkChanged;
+        public void RaiseNetworkChanged() => NetworkChanged?.Invoke();
+
+        public long? FreeBytes(string path) => Free;
+
+        public IDisposable KeepAwake()
+        {
+            Interlocked.Increment(ref _held);
+            Interlocked.Increment(ref _taken);
+            return new Release(() => Interlocked.Decrement(ref _held));
+        }
+
+        public void ShowProgress(DownloadQueueStatus status) { }
+
+        private sealed class Release(Action action) : IDisposable
+        {
+            private Action? _action = action;
+            public void Dispose() => Interlocked.Exchange(ref _action, null)?.Invoke();
+        }
+    }
+
+    /// <summary>A server's <c>/Items/{id}/Download</c> and its pictures: byte ranges, an ETag that
+    /// <c>If-Range</c> is checked against, and a connection that can be cut or held part-way.</summary>
+    internal sealed class FakeFileServer(byte[] content) : HttpMessageHandler
+    {
+        private readonly object _gate = new();
+        private readonly List<Seen> _requests = [];
+        private TaskCompletionSource _released = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private bool _cut;
+
+        public byte[] Content { get; private set; } = content;
+        public string ETag { get; private set; } = "\"v1\"";
+
+        /// <summary>The first answer's body breaks after this many bytes.</summary>
+        public int? CutAfter { get; set; }
+
+        /// <summary>Runs once, as the cut happens.</summary>
+        public Action? OnCut { get; set; }
+
+        /// <summary>The body stops after this many bytes until <see cref="Release"/>.</summary>
+        public int? HoldAfter { get; set; }
+
+        /// <summary>Every request to the file is answered with this, when set.</summary>
+        public HttpStatusCode? Status { get; set; }
+
+        public IReadOnlyList<Seen> Requests
+        {
+            get { lock (_gate) return _requests.ToList(); }
+        }
+
+        public sealed record Seen(string Path, string? Range, string? IfRange, string? Authorization)
+        {
+            public HttpStatusCode Answered { get; set; }
+        }
+
+        public void Replace(byte[] content, string etag)
+        {
+            Content = content;
+            ETag = etag;
+        }
+
+        public void Release() => _released.TrySetResult();
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            var path = request.RequestUri!.AbsolutePath;
+            var seen = new Seen(path, request.Headers.Range?.ToString(),
+                request.Headers.TryGetValues("If-Range", out var ifRange) ? ifRange.FirstOrDefault() : null,
+                request.Headers.TryGetValues("Authorization", out var auth) ? auth.FirstOrDefault() : null);
+            lock (_gate) _requests.Add(seen);
+
+            if (path.Contains("/Images/"))
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent([0xFF, 0xD8, 0xFF]) });
+
+            if (Status is { } status)
+            {
+                seen.Answered = status;
+                return Task.FromResult(new HttpResponseMessage(status));
+            }
+
+            var content = Content;
+            long from = 0;
+            var range = request.Headers.Range?.Ranges.FirstOrDefault();
+            bool partial = range?.From is > 0 && (seen.IfRange is null || seen.IfRange == ETag);
+            if (partial) from = range!.From!.Value;
+
+            var body = content.AsMemory((int)from).ToArray();
+            int? cutAt = null;
+            if (CutAfter is { } cut && !_cut)
+            {
+                _cut = true;
+                cutAt = cut;
+            }
+            var stream = new PartStream(body, cutAt, HoldAfter is { } hold ? (int)Math.Max(0, hold - from) : null,
+                () => _released.Task, () => OnCut?.Invoke());
+            var response = new HttpResponseMessage(partial ? HttpStatusCode.PartialContent : HttpStatusCode.OK)
+            {
+                Content = new StreamContent(stream),
+            };
+            response.Content.Headers.ContentLength = body.Length;
+            if (partial) response.Content.Headers.ContentRange = new ContentRangeHeaderValue(from, content.Length - 1, content.Length);
+            response.Headers.ETag = EntityTagHeaderValue.Parse(ETag);
+            seen.Answered = response.StatusCode;
+            return Task.FromResult(response);
+        }
+
+        /// <summary>A body that can break (an IOException, as a dropped socket) or wait part-way.</summary>
+        private sealed class PartStream(byte[] body, int? cutAt, int? holdAt, Func<Task> released, Action onCut) : Stream
+        {
+            private int _at;
+
+            public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default)
+            {
+                if (holdAt is { } hold && _at >= hold) await released().WaitAsync(ct).ConfigureAwait(false);
+                if (cutAt is { } cut && _at >= cut)
+                {
+                    onCut();
+                    throw new IOException("The connection was reset");
+                }
+                int limit = body.Length - _at;
+                if (cutAt is { } c) limit = Math.Min(limit, c - _at);
+                if (holdAt is { } h && _at < h) limit = Math.Min(limit, h - _at);
+                int n = Math.Min(Math.Min(buffer.Length, 16 * 1024), limit);
+                body.AsMemory(_at, n).CopyTo(buffer);
+                _at += n;
+                return n;
+            }
+
+            public override int Read(byte[] buffer, int offset, int count) =>
+                ReadAsync(buffer.AsMemory(offset, count)).AsTask().GetAwaiter().GetResult();
+
+            public override bool CanRead => true;
+            public override bool CanSeek => false;
+            public override bool CanWrite => false;
+            public override long Length => body.Length;
+            public override long Position { get => _at; set => throw new NotSupportedException(); }
+            public override void Flush() { }
+            public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+            public override void SetLength(long value) => throw new NotSupportedException();
+            public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        }
+    }
+}

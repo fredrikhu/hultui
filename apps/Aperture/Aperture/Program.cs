@@ -71,7 +71,9 @@ internal static class ApertureProgram
             settings.Save();
         };
 
-        var aperture = new ApertureApp(app, window, settings, library: null, backends: backends);
+        // Downloads to a folder in the user's data (docs/design/OFFLINE-DOWNLOADS.md §3).
+        using var downloads = new DesktopDownloads();
+        var aperture = new ApertureApp(app, window, settings, library: null, backends: backends, downloads: downloads);
         window.Closed += aperture.Dispose;
         app.SetRoot(aperture.Mount());
 

@@ -402,10 +402,24 @@ public sealed class PosterCache : IDisposable
         }
     }
 
+    private (IImageSource?, Status) Picture(Uri url, byte[] bytes, float band)
+    {
+        if (bytes.Length == 0 || bytes.Length > MaxBytes) return (null, Status.Failed);
+        var bitmap = Decode(bytes);
+        if (bitmap is not null && band > 0) bitmap = KeepBand(bitmap, band);
+        if (bitmap is null) return (null, Status.Failed);
+        var picture = new SkiaImageSource(bitmap);
+        _urls.AddOrUpdate(picture, url);
+        return (picture, Status.Ready);
+    }
+
     private async Task<(IImageSource?, Status)> FetchAsync(Uri url, float band)
     {
         try
         {
+            // A downloaded item's picture, saved beside its video (docs/design/OFFLINE-DOWNLOADS.md §2).
+            if (url.IsFile) return Picture(url, await File.ReadAllBytesAsync(url.LocalPath).ConfigureAwait(false), band);
+
             // From the slot, not from the ask: a download queued behind others is not late.
             using var deadline = new CancellationTokenSource(Deadline);
             using var request = new HttpRequestMessage(HttpMethod.Get, url);
@@ -419,18 +433,12 @@ public sealed class PosterCache : IDisposable
             if (response.Content.Headers.ContentLength is > MaxBytes) return (null, Status.Failed);
 
             var bytes = await response.Content.ReadAsByteArrayAsync(deadline.Token).ConfigureAwait(false);
-            if (bytes.Length == 0 || bytes.Length > MaxBytes) return (null, Status.Failed);
-
-            var bitmap = Decode(bytes);
-            if (bitmap is not null && band > 0) bitmap = KeepBand(bitmap, band);
-            if (bitmap is null) return (null, Status.Failed);
-            var picture = new SkiaImageSource(bitmap);
-            _urls.AddOrUpdate(picture, url);
-            return (picture, Status.Ready);
+            return Picture(url, bytes, band);
         }
         // A missed deadline is an OperationCanceledException from the body read (a TaskCanceledException
         // from the send).
-        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or IOException)
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or IOException
+                                   or UnauthorizedAccessException)
         {
             return (null, Status.Failed);
         }

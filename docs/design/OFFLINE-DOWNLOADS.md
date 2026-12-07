@@ -83,8 +83,8 @@ Streaming gains too: a server's external subtitle files do not show in Aperture 
 
 **Artwork and details.** The download also saves:
 - the poster, the backdrop and an episode's still, at the sizes this device draws;
-- `item.json`, with what the pages show: title, overview, year, runtime, the series, season and
-  episode numbers, the chapters and the file's tracks.
+- what the pages show, in the item's record in `downloads.json`: title, overview, year, runtime,
+  the series, season and episode numbers, the chapters and the file's tracks.
 
 The poster cache learns to read `file://` addresses. Trickplay stills are left out: the scrubber
 works without them, as it does on a server that has not made them.
@@ -104,7 +104,7 @@ Downloads says why. A user with one of the two is offered only that kind.
 
 **On the desktop:**
 - **A folder in the user's data:** `%LOCALAPPDATA%\Aperture\Downloads` on Windows,
-  `$XDG_DATA_HOME/aperture/downloads` (else `~/.local/share/aperture/downloads`) on Linux. It needs
+  `$XDG_DATA_HOME/Aperture/Downloads` (else `~/.local/share/Aperture/Downloads`) on Linux. It needs
   no permission and is not mixed with the user's own videos.
 - **Another folder or drive.** Settings → Downloads → Storage shows the folder with its free space
   and **Change…**, which opens the system's folder picker. New downloads go to the new folder, and
@@ -117,13 +117,13 @@ Downloads says why. A user with one of the two is offered only that kind.
 - **Layout.** Each server and user has its own folder, so two accounts never mix:
 
   ```
-  <root>/<serverId>/<userId>/downloads.json      the queue and the catalogue, in order
+  <root>/<serverId>/<userId>/downloads.json      the queue and the catalogue, in order, with
+                                                 each item's details and resume validator
   <root>/<serverId>/<userId>/progress.json       watch progress not yet sent (§6)
-  <root>/<serverId>/<userId>/<itemId>/item.json  the item's details
-                                     /video.mkv  (or .mp4 or .ts: the file's own type)
-                                     /video.mkv.part + resume.json while it downloads
+  <root>/<serverId>/<userId>/<itemId>/video.mkv  (or .mp4 or .ts: the file's own type)
+                                     /video.mkv.part while it downloads
                                      /subs/3.eng.srt
-                                     /poster.jpg, backdrop.jpg, still.jpg
+                                     /poster.jpg (an episode's still), backdrop.jpg
   ```
 - **Signing out** keeps the downloads but hides them until that account signs in again. The sign-out
   confirmation offers "Also delete 14 downloads (38 GB)".
@@ -245,16 +245,16 @@ the default.
 
 **The Downloads page**, in the rail once anything is downloaded or waiting:
 - **In progress:** each item with its bar, speed and time left, and its state's verbs.
-- **Downloaded:** films, then series by season, each with its size and resume point. Enter or a tap
-  plays.
+- **Downloaded:** films, then series by season, each with its size and resume point. A click or a
+  tap plays, as on every card in Aperture; from the keyboard, Space plays and Enter opens the item.
 - **The storage line**, and **Delete watched**, which removes every download marked watched.
 
 **Touch, mouse, keyboard and D-pad** all work, by the rules the rest of Aperture already follows:
 - The button is a button in the verb row, so Tab and the arrows reach it, and Enter, Space, a click
   or a tap presses it.
 - Its menu opens with the Menu key, Shift+F10, a right-click or a long press.
-- The Downloads page's rows are the page's walk cards: the arrows move between them, Enter plays,
-  and the menu holds the rest. Every verb is reachable without a pointer.
+- The Downloads page's rows are the page's walk cards: the arrows move between them, Space plays,
+  Enter opens the item, and the menu holds the rest. Every verb is reachable without a pointer.
 - Each state change is announced ("Downloaded", "Download failed: not enough space"), and the
   percentage is the button's value, read when asked, not spoken at every step.
 

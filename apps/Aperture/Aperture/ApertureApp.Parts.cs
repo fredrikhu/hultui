@@ -55,14 +55,14 @@ public sealed partial class ApertureApp
     /// server's user, whose permissions open its doors and badges (null: no request server, no
     /// doors); the waiting, open and new counts; and the display scale its icons are cut for.</summary>
     private readonly record struct RailShows(IReadOnlyList<LibraryView> Libraries, RequestUser? Requests,
-        int Waiting, int Open, int News, float Scale);
+        int Waiting, int Open, int News, float Scale, bool Downloads, bool Offline);
 
     /// <summary>A door on the rail, as the light finds it: a library's by its id.</summary>
     private readonly record struct RailLight(RailDoor Door, string? Library);
 
     /// <summary>The rail's doors, one lit for each page: the libraries share one, told apart by the
     /// library's id.</summary>
-    private enum RailDoor { None, Home, Library, Discover, Requests, Issues, Favourites, Search, Settings }
+    private enum RailDoor { None, Home, Library, Discover, Requests, Issues, Favourites, Search, Settings, Downloads }
 
     private static RailDoor DoorOf(ApertureView view) => view switch
     {
@@ -77,6 +77,7 @@ public sealed partial class ApertureApp
         ApertureView.Favourites => RailDoor.Favourites,
         ApertureView.Search => RailDoor.Search,
         ApertureView.Settings => RailDoor.Settings,
+        ApertureView.Downloads => RailDoor.Downloads,
         _ => RailDoor.None,
     };
 
@@ -89,7 +90,8 @@ public sealed partial class ApertureApp
     private TitleBarShows TitleBarNow() => new(_library?.Server, _library?.User, Ui.DisplayScale);
 
     private RailShows RailNow() => new(Libraries, _requestServer?.User,
-        PendingRequestCount, OpenIssueCount, MyIssueNewsCount, Ui.DisplayScale);
+        PendingRequestCount, OpenIssueCount, MyIssueNewsCount, Ui.DisplayScale,
+        Downloads: IsOffline || _downloads?.Catalog.Count > 0, Offline: IsOffline);
 
     private RailLight LightNow()
     {
@@ -159,7 +161,8 @@ public sealed partial class ApertureApp
 
     /// <summary>The rail's doors: whatever builds the rail builds every door with it.</summary>
     private readonly PartGroup _railDoors = new();
-    private RailDoorPart? _homeDoor, _discoverDoor, _requestsDoor, _issuesDoor, _favouritesDoor, _searchDoor, _settingsDoor;
+    private RailDoorPart? _homeDoor, _discoverDoor, _requestsDoor, _issuesDoor, _favouritesDoor, _searchDoor, _settingsDoor,
+        _downloadsDoor;
     private readonly List<RailDoorPart> _libraryDoors = [];
 
     /// <summary>The doors the rail's last build placed, and the one of them lit.</summary>
