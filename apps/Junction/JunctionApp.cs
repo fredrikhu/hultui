@@ -1233,6 +1233,10 @@ public partial class JunctionApp : Component, IDisposable
             _modalNameRef.Current?.Focus();
         }
 
+        // A sidebar build that made the focused row again took the focus with it: the row in the
+        // cursor's place takes it back, before the view's list would (JunctionApp.SidebarKeys.cs).
+        SidebarAfterBuild();
+
         // The view's list holds the focus while nothing else does: a reader is told what the keys
         // walk, and the Menu key and Shift+F10 open the menu of the row they are on (the window asks
         // a focused list for that row). Never from what holds it (a field, the diff, another list),

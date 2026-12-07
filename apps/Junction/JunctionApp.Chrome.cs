@@ -113,7 +113,7 @@ public partial class JunctionApp
     // the expanded list with the rail instead of patching one into the other.
     private HultUI.Core.Components.Part SidebarPart => _sidebarCollapsed
         ? _sidebarRailPart ??= new(_chromeParts, () => BuildSidebar(rail: true), _chromeRevision)
-        : _sidebarExpandedPart ??= new(_chromeParts, () => BuildSidebar(rail: false), _chromeRevision);
+        : _sidebarExpandedPart ??= new(_chromeParts, () => BuildSidebar(rail: false), _chromeRevision, SidebarAfterBuild);
 
     /// <summary>Rebuilds the window, the chrome with it. Hides <c>Component.MarkDirty</c>, so
     /// every rebuild this app asks for — and every helper it hands its MarkDirty to: the

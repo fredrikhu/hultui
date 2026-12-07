@@ -129,9 +129,11 @@ public class JunctionAppHostTests
             Assert.Equal(JunctionView.History, app.View);
             PumpUntilVisible(session, "a distinctive subject");
 
-            // Both commits, exposed as list items rather than anonymous boxes.
-            Assert.Contains(Walk(session.Window.AccessibilityTree), n => n.Role == AccessibilityRole.List);
-            Assert.Equal(2, Walk(session.Window.AccessibilityTree).Count(n => n.Role == AccessibilityRole.ListItem));
+            // Both commits, exposed as list items rather than anonymous boxes. Counted in the History list:
+            // the sidebar's rows are list items of their own list.
+            var history = Assert.Single(Walk(session.Window.AccessibilityTree),
+                n => n.Role == AccessibilityRole.List && n.Name == "History");
+            Assert.Equal(2, Walk(history).Count(n => n.Role == AccessibilityRole.ListItem));
             Assert.True(Contains(session, "initial"), "the root commit is missing from the list");
         });
     }

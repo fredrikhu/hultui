@@ -66,8 +66,17 @@ public class ChangesListTests
         });
 
         static string File(string? name) => name is null ? "" : name.Split(' ').First(w => w.StartsWith("file", StringComparison.Ordinal));
+        // The sidebar's active repository is a selected list item too: its list is left out.
         static List<string> SelectedNames(AccessibilityNode root) =>
-            Nodes(root).Where(n => n.IsSelected == true).Select(n => File(n.Name)).ToList();
+            OutsideSidebar(root).Where(n => n.IsSelected == true).Select(n => File(n.Name)).ToList();
+        static IEnumerable<AccessibilityNode> OutsideSidebar(AccessibilityNode node)
+        {
+            if (node.Role == AccessibilityRole.List && node.Name == "Workspaces and repositories") yield break;
+            yield return node;
+            foreach (var child in node.Children)
+                foreach (var n in OutsideSidebar(child))
+                    yield return n;
+        }
         static string CaretName(JunctionApp app) => System.IO.Path.GetFileName(CaretPath(app));
     }
 

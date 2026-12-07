@@ -123,6 +123,7 @@ public partial class JunctionApp
         row.OnPassive<PointerDownEvent>(e => { if (e.Button == 2 && !active) SelectRepo(wt.Path); });
         row.ContextMenu(() => WorktreeMenuItems(wt, active));
         if (!active) row.HoverBg(Nocturne.Neutral900, Color.Transparent);
+        SidebarRow(row, SidebarRowKind.Worktree, wt.Path, label, active);
         return row;
     }
 
@@ -144,6 +145,7 @@ public partial class JunctionApp
             PromptNewWorktree();
         });
         row.HoverBg(Nocturne.Neutral900, Color.Transparent);
+        SidebarRow(row, SidebarRowKind.AddWorktree, repoPath, "New worktree", null);
         return row;
     }
 }
