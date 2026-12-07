@@ -159,6 +159,27 @@ internal sealed class TextUndoHistory
         return true;
     }
 
+    /// <summary>The text <see cref="Undo"/> would leave, without moving any step: false where Undo
+    /// would return false. For a field that must check the result before committing it.</summary>
+    public bool TryPeekUndo(string text, out string result)
+    {
+        result = text;
+        if (_undo.Count == 0 || !Holds(text, _undo[^1].Start, _undo[^1].Inserted)) return false;
+        var step = _undo[^1];
+        result = string.Concat(text.AsSpan(0, step.Start), step.Removed, text.AsSpan(step.Start + step.Inserted.Length));
+        return true;
+    }
+
+    /// <summary>The text <see cref="Redo"/> would leave, without moving any step.</summary>
+    public bool TryPeekRedo(string text, out string result)
+    {
+        result = text;
+        if (_redo.Count == 0 || !Holds(text, _redo[^1].Start, _redo[^1].Removed)) return false;
+        var step = _redo[^1];
+        result = string.Concat(text.AsSpan(0, step.Start), step.Inserted, text.AsSpan(step.Start + step.Removed.Length));
+        return true;
+    }
+
     /// <summary>Re-applies the newest undone step; the caret lands collapsed after what it
     /// inserted, where it was when the edit was first made.</summary>
     public bool Redo(ref string text, out int caret, out int anchor)

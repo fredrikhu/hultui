@@ -32,8 +32,10 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing
         {
             var newValue = value ?? "";
             bool changed = _text != newValue;
+            var map = changed ? BuildShownMap(newValue, _atomicRuns, _spans) : null;
             _text = newValue;
-            _cursorPos = Math.Min(_cursorPos, _text.Length);
+            if (changed) SetMap(map);
+            _cursorPos = SnapToBoundary(Math.Min(_cursorPos, _text.Length));
             _selectionStart = _cursorPos;
             MarkPaintDirty();
             if (changed)
@@ -71,11 +73,13 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing
     /// </summary>
     public bool Undo()
     {
-        if (_composition.IsActive || !_history.Undo(ref _text, out _cursorPos, out _selectionStart))
-            return false;
-        OnValueChanged();
-        NotifyChanged();
-        MarkPaintDirty();
+        if (_composition.IsActive) return false;
+        // The map for the value the step gives back is built before anything moves (AtomicRuns).
+        if (!_history.TryPeekUndo(_text, out var next))
+            return _history.Undo(ref _text, out _, out _); // false; drops a history the value no longer matches
+        var map = BuildShownMap(next, _atomicRuns, _spans);
+        _history.Undo(ref _text, out int caret, out int anchor);
+        CommitUndone(map, caret, anchor);
         return true;
     }
 
@@ -83,21 +87,34 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing
     /// what could have been redone.</summary>
     public bool Redo()
     {
-        if (_composition.IsActive || !_history.Redo(ref _text, out _cursorPos, out _selectionStart))
-            return false;
+        if (_composition.IsActive) return false;
+        if (!_history.TryPeekRedo(_text, out var next))
+            return _history.Redo(ref _text, out _, out _);
+        var map = BuildShownMap(next, _atomicRuns, _spans);
+        _history.Redo(ref _text, out int caret, out int anchor);
+        CommitUndone(map, caret, anchor, bias: 1);   // after the edit, as Replace left it
+        return true;
+    }
+
+    private void CommitUndone(ShownMap? map, int caret, int anchor, int bias = 0)
+    {
+        SetMap(map);
+        _cursorPos = SnapToBoundary(caret, bias);
+        _selectionStart = SnapToBoundary(anchor, bias);
         OnValueChanged();
         NotifyChanged();
         MarkPaintDirty();
-        return true;
     }
 
     // ──── UTF-16 surrogate-pair stepping ────
     // Emojis and other supplementary-plane codepoints occupy two UTF-16 chars.
     // Treat them as a single unit for cursor movement / deletion so we never
     // leave an orphan surrogate in _text (which would later crash the shaper).
+    // An atomic run is one unit the same way: the caret steps over it whole.
     private int StepLeft(int pos)
     {
         if (pos <= 0) return 0;
+        if (Map?.RunEndingAt(pos) is { } r and >= 0) return Map!.Runs[r].Start;
         if (pos >= 2 && char.IsLowSurrogate(_text[pos - 1]) && char.IsHighSurrogate(_text[pos - 2]))
             return pos - 2;
         return pos - 1;
@@ -106,15 +123,19 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing
     private int StepRight(int pos)
     {
         if (pos >= _text.Length) return _text.Length;
+        if (Map?.RunStartingAt(pos) is { } r and >= 0) return Map!.Runs[r].End;
         if (pos + 1 < _text.Length && char.IsHighSurrogate(_text[pos]) && char.IsLowSurrogate(_text[pos + 1]))
             return pos + 2;
         return pos + 1;
     }
 
-    // If pos lands between halves of a surrogate pair, snap to the pair's start, or to its end
-    // for a positive bias (the far end of a range being widened outward).
+    // If pos lands between halves of a surrogate pair or inside an atomic run, snap to the
+    // pair's or the run's start, or to its end for a positive bias (the far end of a range being
+    // widened outward, a caret moving forward).
     private int SnapToBoundary(int pos, int bias = 0)
     {
+        if (Map?.RunIndexContaining(pos) is { } r and >= 0)
+            return bias > 0 ? Map!.Runs[r].End : Map!.Runs[r].Start;
         if (pos > 0 && pos < _text.Length
             && char.IsLowSurrogate(_text[pos])
             && char.IsHighSurrogate(_text[pos - 1]))
@@ -144,7 +165,7 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing
     /// Selects from <paramref name="anchor"/> to <paramref name="caret"/> (UTF-16 offsets into
     /// <see cref="Text"/>, each clamped to it), the caret drawn at <paramref name="caret"/>, as
     /// <see cref="TextAreaElement.Select"/> does: a rename field selecting a name without its
-    /// extension. The range is widened outward to whole surrogate pairs. An input method's
+    /// extension. The range is widened outward to whole surrogate pairs and atomic runs. An input method's
     /// composition is cancelled first. Like <see cref="SelectAll"/>, it ends the current undo step
     /// and does not publish the PRIMARY selection.
     /// </summary>
@@ -224,6 +245,7 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing
         {
             if (_masked == value) return;
             _masked = value;
+            _mapStale = true; // runs are not drawn over bullets
             _history.BreaksAtWords = !value;
             MarkLayoutDirty(); // the content is measured on what is shown
             MarkPaintDirty();
@@ -259,14 +281,10 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing
     /// <summary>What stands in for each character of a masked value.</summary>
     internal const char MaskGlyph = '●';
 
-    /// <summary>The value as it is shown: bullets while <see cref="Masked"/>, the text itself
-    /// otherwise. What a screen reader is given, so it learns no more than the screen shows.</summary>
-    internal string ShownText => Masked ? new string(MaskGlyph, _text.Length) : _text;
-
-    /// <summary>Optional paint-only colour spans over the value (e.g. mask-token highlighting).
-    /// The caret, selection, and clipboard still operate on the raw text; ignored while masked
-    /// or composing.</summary>
-    public IReadOnlyList<Rendering.TextSpan>? Spans { get; set; }
+    /// <summary>The value as it is shown: bullets while <see cref="Masked"/>, its atomic runs
+    /// drawn as their shown text, the text itself otherwise. What a screen reader is given, so it
+    /// learns no more than the screen shows.</summary>
+    internal string ShownText => Masked ? new string(MaskGlyph, _text.Length) : Map?.Shown ?? _text;
 
     public Action<string>? TextChanged { get; set; }
 
@@ -563,47 +581,85 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing
     // A masked value never reaches the clipboard, where any application can read it — what
     // browsers do with a password field. Cut does nothing at all, rather than delete what it
     // would not copy.
+    //
+    // While atomic runs are drawn, the clipboard gets what is shown (\xE9, never the lone surrogate
+    // no clipboard carries), and the field remembers what that stood for: pasting the same text back
+    // puts the value's characters back, so a cut and paste keeps a name's bytes.
     private void Copy()
     {
         if (HasSelection && !Masked && Clipboard is not null)
-            Clipboard.SetText(SelectedText);
+            PutSelectionOnClipboard(Clipboard);
     }
 
     private void Cut()
     {
         if (!HasSelection || Masked || Clipboard is null) return;
-        Clipboard.SetText(SelectedText);
+        PutSelectionOnClipboard(Clipboard);
         DeleteSelection();
         NotifyChanged();
+    }
+
+    private void PutSelectionOnClipboard(IClipboard clipboard)
+    {
+        var shown = SelectedShownText;
+        clipboard.SetText(shown);
+        _lastCopy = Map is null ? null : (shown, SelectedText);
     }
 
     private void Paste()
     {
         if (Clipboard?.GetText() is not { } clipText) return;
+        // Only into a field that still has runs to show it (the value it pasted into may have none
+        // yet): without them, or masked, the value's characters (a lone surrogate) could not be shown.
+        if (_atomicRuns is not null && !Masked && _lastCopy is { } copy && clipText == copy.Shown) clipText = copy.Value;
         Replace(SelectionStart, SelectionEnd, clipText, TextUndoHistory.EditKind.Other);
         NotifyChanged();
     }
 
     /// <summary>What an assistive tool's set-value does (UIA's value pattern): the whole value
     /// replaced as a paste over Ctrl+A would, one edit Ctrl+Z takes back, told through
-    /// <see cref="TextChanged"/>. Nothing while an input method is composing.</summary>
+    /// <see cref="TextChanged"/>. Nothing while an input method is composing.
+    /// A reader sends what it was given, the shown text: with atomic runs, only the stretch it
+    /// changed is replaced, widened to whole runs, so the escapes it left alone keep the characters
+    /// they stand for.</summary>
     internal void SetValueFromAssistiveTool(string value)
     {
-        if (_composition.IsActive || value == _text) return;
-        Replace(0, _text.Length, value, TextUndoHistory.EditKind.Other);
+        if (_composition.IsActive) return;
+        if (Map is not { } map)
+        {
+            if (value == _text) return;
+            Replace(0, _text.Length, value, TextUndoHistory.EditKind.Other);
+        }
+        else
+        {
+            var shown = map.Shown;
+            if (value == shown) return;
+            int prefix = 0, max = Math.Min(shown.Length, value.Length);
+            while (prefix < max && shown[prefix] == value[prefix]) prefix++;
+            // Not into a run: text added before an escape that starts as the escape does
+            // ("\\xE9" for "\xE9") is an insertion before it, not a change of it.
+            prefix = map.ToShown(map.FromShown(prefix, -1));
+            int suffix = 0;
+            while (suffix < max - prefix && shown[^(suffix + 1)] == value[^(suffix + 1)]) suffix++;
+            int start = map.FromShown(prefix, -1), end = map.FromShown(shown.Length - suffix, 1);
+            int keptAfter = shown.Length - map.ToShown(end);
+            Replace(start, end, value[map.ToShown(start)..(value.Length - keptAfter)], TextUndoHistory.EditKind.Other);
+        }
         NotifyChanged();
         MarkPaintDirty();
     }
 
     /// <summary>A reader's selection, from <paramref name="anchor"/> to <paramref name="caret"/>
-    /// (offsets in the value, clamped, kept off the middle of a surrogate pair), as a click there
-    /// would leave it: no edit, the current undo step ended. Nothing while an input method is
-    /// composing.</summary>
+    /// (offsets in the shown text the reader was given, clamped, widened to whole atomic runs and
+    /// kept off the middle of a surrogate pair), as a click there would leave it: no edit, the
+    /// current undo step ended. Nothing while an input method is composing.</summary>
     internal void SetSelectionFromAssistiveTool(int anchor, int caret)
     {
         if (_composition.IsActive) return;
-        _selectionStart = SnapToBoundary(Math.Clamp(anchor, 0, _text.Length));
-        _cursorPos = SnapToBoundary(Math.Clamp(caret, 0, _text.Length));
+        int length = ShownText.Length;
+        int a = Math.Clamp(anchor, 0, length), c = Math.Clamp(caret, 0, length);
+        _selectionStart = SnapToBoundary(Map?.FromShown(a, Math.Sign(a - c)) ?? a);
+        _cursorPos = SnapToBoundary(Map?.FromShown(c, Math.Sign(c - a)) ?? c);
         _history.Seal();
         CaretMoved();
         MarkPaintDirty();
@@ -616,9 +672,13 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing
     /// history.</summary>
     private void Replace(int start, int end, string inserted, TextUndoHistory.EditKind kind)
     {
+        var next = string.Concat(_text.AsSpan(0, start), inserted, _text.AsSpan(end));
+        // Built before anything is committed: a run function that throws leaves the field as it was.
+        var map = BuildShownMap(next, _atomicRuns, _spans);
         _history.Record(kind, start, _text[start..end], inserted, _cursorPos, _selectionStart);
-        _text = string.Concat(_text.AsSpan(0, start), inserted, _text.AsSpan(end));
-        _cursorPos = _selectionStart = start + inserted.Length;
+        _text = next;
+        SetMap(map);
+        _cursorPos = _selectionStart = SnapToBoundary(start + inserted.Length, 1);
         OnValueChanged();
     }
 
@@ -667,11 +727,14 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing
     /// press that started the drag settled on.</summary>
     private (int Start, int End) UnitRangeAt(int pos) => _dragUnit switch
     {
-        SelectionUnit.Word => Masked ? (0, _text.Length) : WordBoundary.RangeAt(_text, pos),
+        SelectionUnit.Word => Masked ? (0, _text.Length) : SnapOutward(WordBoundary.RangeAt(_text, pos)),
         // One line is the whole value here — an input holds no line breaks to divide it.
         SelectionUnit.Line => (0, _text.Length),
         _ => (pos, pos),
     };
+
+    private (int Start, int End) SnapOutward((int Start, int End) range) =>
+        (SnapToBoundary(range.Start, -1), SnapToBoundary(range.End, 1));
 
     // A pointer's point, from a move or from the window while the drag is held outside.
     private void DragTo(Point position)
@@ -718,7 +781,7 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing
         var contentBox = Layout.AbsoluteContentBox;
         var style = ResolvedInherited;
         var shown = ShownText;
-        float x = shown.Length > 0 ? _renderCtx!.TextCaretX(shown, style, Math.Clamp(index, 0, shown.Length)) : 0;
+        float x = shown.Length > 0 ? _renderCtx!.TextCaretX(shown, style, Math.Clamp(ToShown(index), 0, shown.Length)) : 0;
         float height = _renderCtx!.MeasureText("X", style).Height;
         return new Rect(contentBox.X + x - _scrollOffset, contentBox.Y + (contentBox.Height - height) / 2, CursorWidth, height);
     }
@@ -783,7 +846,18 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing
     {
         var contentBox = Layout.AbsoluteContentBox;
         float clickX = layoutPoint.X - contentBox.X + _scrollOffset;
-        return SnapToBoundary(HitTestTextPosition(clickX));
+        int shownPos = HitTestTextPosition(clickX);
+        if (Map is not { } map) return SnapToBoundary(shownPos);
+
+        // Inside a run's shown text: the edge nearer the click, by where each edge is drawn.
+        int r = map.RunAtShown(shownPos);
+        if (r < 0) return SnapToBoundary(map.FromShown(shownPos, 0));
+        var shown = map.Shown;
+        var style = ResolvedInherited;
+        int from = map.ToShown(map.Runs[r].Start), to = from + map.Runs[r].Shown.Length;
+        float x0 = _renderCtx?.TextCaretX(shown, style, from) ?? MeasureSubstring(shown, from, style);
+        float x1 = _renderCtx?.TextCaretX(shown, style, to) ?? MeasureSubstring(shown, to, style);
+        return Math.Abs(clickX - x0) <= Math.Abs(clickX - x1) ? map.Runs[r].Start : map.Runs[r].End;
     }
 
     private void MoveCursor(int delta, bool extendSelection)
@@ -808,10 +882,16 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing
         // the right-hand end of that word, because that is what is next on screen.
         // A line that reads left to right says so and keeps the logical step below — as a masked
         // value's bullets do, so the caret's path cannot trace where the text changes direction.
+        // The step is taken in the shown text and mapped back; a step into a run's shown text lands
+        // on the run's edge in the direction the step moved in the text (in right-to-left text Right
+        // lowers the offset), or the caret would snap back where it started and never cross the run.
+        int caretShown = ToShown(_cursorPos);
         if (_renderCtx is not null
-            && _renderCtx.TryMoveCaretVisually(ShownText, ResolvedInherited, _cursorPos, delta > 0, out int visual))
+            && _renderCtx.TryMoveCaretVisually(ShownText, ResolvedInherited, caretShown, delta > 0, out int visual))
         {
-            _cursorPos = SnapToBoundary(Math.Clamp(visual, 0, _text.Length));
+            visual = Math.Clamp(visual, 0, ShownText.Length);
+            _cursorPos = SnapToBoundary(Map?.FromShown(visual, Math.Sign(visual - caretShown)) ?? visual,
+                Math.Sign(visual - caretShown));
             if (!extendSelection)
                 _selectionStart = _cursorPos;
             return;
@@ -826,7 +906,7 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing
     private void MoveCursorTo(int pos, bool extendSelection)
     {
         _history.Seal();
-        _cursorPos = SnapToBoundary(Math.Clamp(pos, 0, _text.Length));
+        _cursorPos = SnapToBoundary(Math.Clamp(pos, 0, _text.Length), Math.Sign(pos - _cursorPos));
         if (!extendSelection)
             _selectionStart = _cursorPos;
         CaretMoved();
@@ -844,9 +924,9 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing
 
     // A masked value is one word, as a browser's password field is: a caret that stopped at
     // its word boundaries would show where its spaces and punctuation are.
-    private int FindWordBoundaryLeft(int from) => Masked ? 0 : WordBoundary.WordLeft(_text, from);
+    private int FindWordBoundaryLeft(int from) => Masked ? 0 : SnapToBoundary(WordBoundary.WordLeft(_text, from), -1);
 
-    private int FindWordBoundaryRight(int from) => Masked ? _text.Length : WordBoundary.WordRight(_text, from);
+    private int FindWordBoundaryRight(int from) => Masked ? _text.Length : SnapToBoundary(WordBoundary.WordRight(_text, from), 1);
 
     private void DeleteSelection()
     {
@@ -966,8 +1046,10 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing
         // width below is measured on this, never on _text: a highlight or a caret placed by the
         // real glyphs would trace what the bullets hide.
         string shown = ShownText;
+        // Where the caret is in what is drawn: an atomic run's shown text is longer than its value.
+        int caretShown = ToShown(_cursorPos);
         string displayText = composing
-            ? string.Concat(shown.AsSpan(0, _cursorPos), _composition.Text, shown.AsSpan(_cursorPos))
+            ? string.Concat(shown.AsSpan(0, caretShown), _composition.Text, shown.AsSpan(caretShown))
             : shown;
 
         // IME caret placement. SDL's start/length are ambiguous (Wayland
@@ -980,13 +1062,13 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing
         if (composing)
         {
             if (_composition.SegmentStart == 0 && _composition.SegmentLength == 0)
-                caretIndex = _cursorPos + _composition.Text.Length;
+                caretIndex = caretShown + _composition.Text.Length;
             else
-                caretIndex = _cursorPos + _composition.SegmentStart + _composition.SegmentLength;
+                caretIndex = caretShown + _composition.SegmentStart + _composition.SegmentLength;
         }
         else
         {
-            caretIndex = _cursorPos;
+            caretIndex = caretShown;
         }
 
         float cursorX = displayText.Length > 0
@@ -1010,7 +1092,7 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing
         {
             // One rect per contiguous visual stretch: a selection spanning a
             // direction change covers two pieces of the line, not the gap between.
-            foreach (var r in ctx.TextSelectionRanges(shown, style, SelectionStart, SelectionEnd))
+            foreach (var r in ctx.TextSelectionRanges(shown, style, ToShown(SelectionStart), ToShown(SelectionEnd)))
                 ctx.DrawRect(new Rect(
                     contentBox.X + r.X0 - _scrollOffset, contentBox.Y,
                     r.X1 - r.X0, contentBox.Height), SelectionColor);
@@ -1036,8 +1118,11 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing
         {
             var textRect = new Rect(contentBox.X - _scrollOffset, textTop, totalTextWidth + scrollPadding, textHeight);
             // Paint-only syntax spans (e.g. mask token highlighting) — only when the display
-            // text is the real value (not masked bullets or an IME preedit).
-            var spans = Masked || composing ? null : Spans;
+            // text is the real value (not masked bullets or an IME preedit). Atomic runs keep their
+            // style under a preedit, moved past it, so an escape never looks like typed text.
+            var spans = Map is { } map
+                ? composing ? ShiftPast(map.RunSpans, caretShown, _composition.Text.Length) : map.Spans
+                : Masked || composing ? null : _spans;
             ctx.DrawText(displayText, textRect, style, TextOverflow.Clip, 1, spans);
         }
 
@@ -1047,14 +1132,14 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing
             float underlineY = textTop + textHeight;
 
             foreach (var r in ctx.TextSelectionRanges(displayText, style,
-                _cursorPos, _cursorPos + _composition.Text.Length))
+                caretShown, caretShown + _composition.Text.Length))
                 ctx.DrawRect(new Rect(
                     contentBox.X + r.X0 - _scrollOffset, underlineY,
                     r.X1 - r.X0, 1f), CursorColor);
 
             if (_composition.SegmentLength > 0)
             {
-                int segStartIdx = _cursorPos + _composition.SegmentStart;
+                int segStartIdx = caretShown + _composition.SegmentStart;
                 foreach (var r in ctx.TextSelectionRanges(displayText, style,
                     segStartIdx, segStartIdx + _composition.SegmentLength))
                     ctx.DrawRect(new Rect(
@@ -1073,6 +1158,15 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing
         }
 
         ctx.Pop(); // clip
+    }
+
+    // The runs' spans with those at or after the caret moved past a preedit of length shift.
+    private static TextSpan[] ShiftPast(TextSpan[] spans, int caret, int shift)
+    {
+        var moved = new TextSpan[spans.Length];
+        for (int i = 0; i < spans.Length; i++)
+            moved[i] = spans[i].Start >= caret ? spans[i] with { Start = spans[i].Start + shift } : spans[i];
+        return moved;
     }
 
     // Its chrome is the theme's (compared on a themed twin); of what it copies below, the content
@@ -1106,6 +1200,7 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing
             Masked = input.Masked;
             InputKind = input.InputKind;
             Spans = input.Spans;
+            AtomicRuns = input.AtomicRuns; // before Text, so the value's map is built once
 
             // Preserve the caret and selection across a reconcile patch. The Text
             // setter resets both to an end-collapsed default, which would wipe a

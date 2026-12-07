@@ -20,6 +20,8 @@ public partial class TextInputElement
     // screen shows, never the value. Its version holds the length, the caret and the anchor, not the
     // string. The mask going on or off is a version of another kind, so it tells no text change, which
     // would have told the secret as deleted or inserted.
+    // With atomic runs the text is what is shown (an escape, never the lone surrogate it stands
+    // for), and the caret and the anchor are offsets in it (TextInputElement.AtomicRuns.cs).
     //
     // A move of the caret or the selection is told where it is made (CaretMoved), as the text area's
     // is: the keys, the pointer and its drag, the touch handles, a word selected by touch, a reader's
@@ -57,7 +59,7 @@ public partial class TextInputElement
         if (version is not null && version.Holds(this)) return version;
         _textVersion = version = Masked
             ? new MaskedTextVersion(source, _text.Length, _cursorPos, _selectionStart)
-            : new InputTextVersion(source, _text, _cursorPos, _selectionStart);
+            : new InputTextVersion(source, Map?.Shown ?? _text, ToShown(_cursorPos), ToShown(_selectionStart));
         // A reader asked where something was since the last version: this one's places are made now.
         source.MakeIfAsked();
         return version;
@@ -69,7 +71,7 @@ public partial class TextInputElement
     private void CaretMoved()
     {
         if (AccessibilityClients.Active && _textVersion is { } version
-            && (version.Cursor != _cursorPos || version.Anchor != _selectionStart))
+            && (version.Cursor != ToShown(_cursorPos) || version.Anchor != ToShown(_selectionStart)))
             NotifyAccessibilityPropertyChanged(AccessibilityProperties.TextSelection);
     }
 
@@ -177,7 +179,7 @@ public partial class TextInputElement
             var box = owner.Layout.AbsoluteContentBox;
             float scroll = owner._composition.IsActive
                 ? owner._scrollOffset
-                : ScrollToShow(owner._scrollOffset, boundaries.Xs[Math.Clamp(owner._cursorPos, 0, shown.Length)],
+                : ScrollToShow(owner._scrollOffset, boundaries.Xs[Math.Clamp(owner.ToShown(owner._cursorPos), 0, shown.Length)],
                     shown.Length > 0 ? ctx.MeasureText(shown, style).Width : 0, box.Width, owner.CursorWidth, style.FontSize);
             float height = ctx.MeasureText("X", style).Height;
             var window = owner.WindowContentBox;
@@ -297,7 +299,7 @@ public partial class TextInputElement
         private AccessibleText Make() => new(Characters, Cursor, Anchor, Cursor, source, isReadOnly: false);
     }
 
-    /// <summary>An unmasked field's version: the string itself.</summary>
+    /// <summary>An unmasked field's version: the string as shown, and the caret and the anchor in it.</summary>
     private sealed class InputTextVersion(InputTextSource source, string text, int cursor, int anchor)
         : FieldTextVersion(source, cursor, anchor)
     {
@@ -306,7 +308,8 @@ public partial class TextInputElement
         protected override int Length => String.Length;
 
         public override bool Holds(TextInputElement field) =>
-            !field.Masked && ReferenceEquals(String, field._text) && Cursor == field._cursorPos && Anchor == field._selectionStart;
+            !field.Masked && ReferenceEquals(String, field.Map?.Shown ?? field._text) && Cursor == field.ToShown(field._cursorPos)
+            && Anchor == field.ToShown(field._selectionStart);
 
         // Every edit makes a new string; the same string is the same text.
         public override bool SameText(AccessibleTextVersion other) =>

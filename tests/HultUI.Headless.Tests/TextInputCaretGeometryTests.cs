@@ -138,14 +138,23 @@ public sealed class TextInputCaretGeometryTests : IDisposable
     }
 
     [Fact]
-    public void ACaretRead_AsTheKeystrokeIsTold_IsWhereTheFrameThenDrawsIt_ScrollIncluded()
+    public void ACaretRead_AsTheKeystrokeIsTold_IsWhereTheFrameThenDrawsIt_ScrollIncluded() =>
+        AssertReadsAsToldAreDrawn(() => TextInput.New(string.Concat(Enumerable.Repeat("scroll ", 20))), "m");
+
+    [Fact]
+    public void WithAtomicRuns_ACaretRead_AsTheKeystrokeIsTold_IsWhereTheFrameThenDrawsIt() =>
+        // Each escape typed is one character of the value and four of what is drawn.
+        AssertReadsAsToldAreDrawn(() => TextInput.New(string.Concat(Enumerable.Repeat("caf\uDCE9 ", 12))).FindAtomicRuns(Escapes),
+            "\uDCE9");
+
+    private static void AssertReadsAsToldAreDrawn(Func<TextInputElement> make, string typed)
     {
         using var session = HeadlessSession.Create(600, 400);
         TextInputElement? field = null;
         Rect? ReadNow() => field?.AccessibleTextSource?.AccessibleText is { } t && t.RangeBounds(t.Caret, t.Caret) is [var box] ? box : null;
         var bridge = new ReadsAsTold(new HeadlessAccessibilityBridge(), ReadNow);
         session.Window.InstallAccessibilityBridge(bridge);
-        var input = field = Mount(session, TextInput.New(string.Concat(Enumerable.Repeat("scroll ", 20))), width: 120f);
+        var input = field = Mount(session, make(), width: 120f);
         session.Window.PressKey(KeyCode.End);
         session.PumpFrame();
 
@@ -153,7 +162,7 @@ public sealed class TextInputCaretGeometryTests : IDisposable
         for (int i = 0; i < 4; i++)
         {
             bridge.Reads.Clear();
-            session.Window.TypeText("m");
+            session.Window.TypeText(typed);
             session.PumpFrame();
             Assert.NotEmpty(bridge.Reads);
             foreach (var told in bridge.Reads)
@@ -239,6 +248,56 @@ public sealed class TextInputCaretGeometryTests : IDisposable
             .Select(c => c.PropertyName).ToList();
         Assert.Equal(2, told.Count(p => p == AccessibilityProperties.IsPassword));
         Assert.DoesNotContain(AccessibilityProperties.Text, told);
+    }
+
+    // An undecodable byte held as U+DC80 + byte, shown as \xHH.
+    private static IReadOnlyList<AtomicRun>? Escapes(string value)
+    {
+        List<AtomicRun>? runs = null;
+        for (int i = 0; i < value.Length; i++)
+            if (value[i] is >= '\uDC80' and <= '\uDCFF')
+                (runs ??= []).Add(new AtomicRun(i, 1, $"\\x{value[i] - 0xDC00:X2}"));
+        return runs;
+    }
+
+    [Fact]
+    public void WithAtomicRuns_TheCaretRange_IsAtTheCaretsShownOffset_WhereItIsDrawn()
+    {
+        using var session = HeadlessSession.Create(600, 400);
+        session.Window.InstallAccessibilityBridge();
+        var input = Mount(session, TextInput.New("a\uDCE9bc").FindAtomicRuns(Escapes));
+        FirstAsk(session, input);
+        Assert.Equal(@"a\xE9bc", Read(input, t => t.Text));
+        Assert.Equal(7, Read(input, t => t.Caret));
+        AssertAtCaret(input);
+
+        // Past the escape: one step in the value, four in the text a reader is given.
+        session.Window.PressKey(KeyCode.Home);
+        session.Window.PressKey(KeyCode.Right);
+        session.Window.PressKey(KeyCode.Right);
+        session.PumpFrame();
+        Assert.Equal(2, input.CursorPosition);
+        Assert.Equal(5, Read(input, t => t.Caret));
+        AssertAtCaret(input);
+    }
+
+    [Fact]
+    public void WithAtomicRuns_ACaretMove_IsToldByItsShownOffset()
+    {
+        using var session = HeadlessSession.Create(600, 400);
+        var bridge = session.Window.InstallAccessibilityBridge();
+        var input = Mount(session, TextInput.New("\uDCE9abcdef").FindAtomicRuns(Escapes));
+        input.CursorPosition = 1;
+        session.PumpFrame();
+        bridge.ClearDiffs();
+
+        // Value offset 4 is the shown offset the reader was told before (past the escape, 1): still a move.
+        input.CursorPosition = 4;
+        session.PumpFrame();
+        var change = Assert.Single(bridge.Diffs.SelectMany(d => d.PropertyChanged),
+            c => c.PropertyName == AccessibilityProperties.TextSelection);
+        Assert.Equal(7, change.Node.Text!.Caret);
+        Assert.Equal(4, change.Previous!.Text!.Caret);
     }
 
     [Fact]

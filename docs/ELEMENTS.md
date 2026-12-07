@@ -624,6 +624,7 @@ TextInput.New("initial text") // Pre-filled
 | `CursorWidth` | -- | `float` | `1.5f` |
 | `Masked` | `.Password()` | `bool` | `false` |
 | `Spans` | `.Spans(spans)` | `IReadOnlyList<TextSpan>?` | `null` |
+| `AtomicRuns` | `.FindAtomicRuns(fn)` | `Func<string, IReadOnlyList<AtomicRun>?>?` | `null` |
 | `TextChanged` | `.OnTextChanged(handler)` | `Action<string>?` | `null` |
 | `Clipboard` | -- | `IClipboard?` | Set by Application |
 | `CanUndo`, `CanRedo` | -- | `bool` (read-only) | |
@@ -653,13 +654,47 @@ goes away the live element that becomes the password field may be one that was b
 the same `TextSpan` that `TextElement` and `TextAreaElement` take. They are not drawn while
 the field is masked or an input method is composing.
 
+**`AtomicRuns`** draws stretches of the value as other text: an escape such as `\xE9` for a
+byte a file name holds that is not text (kept in the value as the lone surrogate U+DC80 + byte,
+which no shaper or clipboard takes), a chip for a token. The function is handed the value and
+returns `AtomicRun(Start, Length, Shown, Color, Decoration)`s, sorted and apart; each is drawn
+as `Shown` in its colour (transparent: the field's) and decoration (`DottedUnderline` marks an
+escape as not typed text), and the caret, the selection, Backspace, Delete and the word keys
+treat it as one character. The value stays the truth: deleting an escape and pressing Ctrl+Z
+brings the byte back with its escape, and typing `\xE9` types four characters no run covers.
+Copy and Cut carry the shown text, and pasting that same text back into the field puts the
+value's characters back; text copied anywhere else pastes as typed. A screen reader is given the
+shown text, with the caret in it, and its edits leave the runs it did not touch alone. The
+function is called once per change of the value, never per frame, and is ignored while the
+field is `Masked`. It is compared by reference, so hand the same function each build (a
+static). A run that is empty, shows nothing, overlaps the one before, leaves the value or
+splits a surrogate pair throws `InvalidOperationException`, and so does an unpaired surrogate
+in the value that no run covers, where the field first uses the answer; an edit that would
+throw is not made. The builder is `.FindAtomicRuns(fn)`, not `.AtomicRuns(fn)`, because the
+property is a delegate and `el.AtomicRuns(fn)` would call it.
+
+```csharp
+static IReadOnlyList<AtomicRun>? Escapes(string value)
+{
+    List<AtomicRun>? runs = null;
+    for (int i = 0; i < value.Length; i++)
+        if (value[i] is >= '\uDC80' and <= '\uDCFF')
+            (runs ??= []).Add(new AtomicRun(i, 1, $"\\x{value[i] - 0xDC00:X2}",
+                EscapeColor, TextDecoration.DottedUnderline));
+    return runs;
+}
+
+var name = TextInput.New(decoded).FindAtomicRuns(Escapes).OnTextChanged(v => edited = v);
+name.Select(0, decoded.LastIndexOf('.') is > 0 and var dot ? dot : decoded.Length);
+```
+
 `Undo()` and `Redo()` do what Ctrl+Z and Ctrl+Y do, for an Edit menu or a toolbar button;
 both return false when there was nothing to do.
 
 `Select(anchor, caret)` selects a range from code, the caret drawn at `caret`, as
 `TextAreaElement.Select` does: a rename field selects the name without its extension with
 `Select(0, dot > 0 ? dot : name.Length)`, where `dot` is `name.LastIndexOf('.')`. Both offsets are clamped to the value and the range is
-widened outward to whole surrogate pairs; it raises nothing, since the text did not change, and
+widened outward to whole surrogate pairs and atomic runs; it raises nothing, since the text did not change, and
 it ends the current undo step. `InsertText(text)` types text at the caret over the selection, as
 a paste does: one undo step of its own, never merged with typing, the caret after it, and
 `TextChanged` raised so a controlled field's value follows. It works on a field without focus
