@@ -4,24 +4,22 @@ State of [the performance team](17-performance-team.md). The orchestrator update
 file after every step and commits it with the step's work. Full survey reports are in
 [`17-reports/`](17-reports/).
 
-- **Round:** 21
-- **Phase:** release — all 12 steps landed; the whole suite passed on 7b2c5b8c (2026-12-07: Windows 31
-  assemblies, 15,701 passed, 0 failed; Fedora cross-platform 23 assemblies, 12,633 passed, 0 failed; Junction on
-  Fedora 1,290 at 5afb6092). Next: merge into main, push, wait for CI (questions 92 and 93 open). Round 21's survey merged 2026-12-06 (session 176d5129): brief
-  `brief-r21-survey.md`, agent ids `r21-agents.txt`, probes `r21-<area>\`, build briefs `brief-r21b<N>.md`,
-  `merge_r21.py` and `land_r21.py` in scratchpad `C:\Users\fredr\AppData\Local\Temp\claude\s\321629501168\scratchpad\`;
-  desktop lock `Global\HultUI-r21-desktop`. Landed: steps 1 (b1ee48fa), 2 (cb759457, 08ef9e2f), 3 (c45c7e95, 44dbbebb, 55e8029e), 4 (2fb3d10d), 5 (b130ca9a, 6fb489a0), 6 (643f20dd), 7 (8931be28), 8 (82899736, with CHANGELOG.md), 9 (a74f4408), 10 (7fd2735f, af44f027), 11 (69d4606e), 12 (5afb6092). The user answered 78 and 84–91 on 2026-12-06 (steps 8–12).
-  Round 20 RELEASED 2026-12-05: main 965a2240
-  (the merge of origin/main bdc17f67 and the branch 26eb7741), CI run 47517904543 and CodeQL 47517901735 green on the
-  first attempt; the whole suite passed on the merge a6989d10, which differs from 965a2240 only in this ledger. Steps
-  1–4 and 6–11 landed (c89f81c5, 680542a1, d1d72d3f and 670a7cfa, 50b6d405, 34dc7caa, 58d2230e, bcf61ca3 and 8a9140a8,
-  51c6accf, 4c0fb610, b79a2b2e); step 5 (question 84), 7 (b) (85), 10 (b) (86) and 12 (87) wait for the user: the round
-  21 survey re-ranks them, building any whose question is answered by then. Questions 84–90 wait in Needs the user. The
-  branch now sits on 965a2240 (main), so round 21's branch base is that merge. Round 20's files (the survey brief
-  `brief-r20-survey.md`, `archive_r20.py`, `phase_r20.py`, `merge_r20.py`,
-  `remap.py`, `desk.ps1`, agent ids `r20-agents.txt`, probes `r20-<area>\`) are in this session's scratchpad
-  `C:\Users\fredr\AppData\Local\Temp\claude\s\031310194617\scratchpad\`. Round 19's (the survey brief
-  `brief-r19-survey.md`, build briefs `brief-r19b<N>.md`, `brief-r19-presuite.md`, `brief-r19-fullsuite.md`,
+- **Round:** 22
+- **Phase:** survey — round 22 next, in a fresh context (nothing started). Round 21 RELEASED 2026-12-07: main c66b655b
+  (the merge of origin/main 965a2240 and the branch 3426685a, tree identical to the branch), CI run 47752846682 and
+  Push on main 47752842460 green on the first attempt; the whole suite passed on 7b2c5b8c (Windows 31 assemblies,
+  15,701 passed; Fedora cross-platform 23 assemblies, 12,633 passed; Junction on Fedora 1,290 at 5afb6092), which
+  differs from the merge only in this ledger. All 12 steps landed: 1 b1ee48fa, 2 cb759457 and 08ef9e2f, 3 c45c7e95,
+  44dbbebb and 55e8029e, 4 2fb3d10d, 5 b130ca9a and 6fb489a0, 6 643f20dd, 7 8931be28, 8 82899736 (with CHANGELOG.md),
+  9 a74f4408, 10 7fd2735f and af44f027, 11 69d4606e, 12 5afb6092. Questions 88 (the user's live reader check, due
+  now), 92 and 93 wait in Needs the user; 93 (a) would be a small round 22 step. The branch now sits on c66b655b
+  (main), so round 22's branch base is that merge. Round 21's files (the survey brief `brief-r21-survey.md`, build
+  briefs `brief-r21b<N>.md`, `merge_r21.py`, `land_r21.py`, `land-s<N>.json`, `release_r21.py`, agent ids
+  `r21-agents.txt`, probes `r21-<area>\` and `r21b<N>\`, suite logs `r21-suite\`) are in session 176d5129's
+  scratchpad `C:\Users\fredr\AppData\Local\Temp\claude\s\321629501168\scratchpad\`. Round 20's (the survey brief
+  `brief-r20-survey.md`, `archive_r20.py`, `merge_r20.py`, `remap.py`, `desk.ps1`, probes `r20-<area>\`) are in
+  `C:\Users\fredr\AppData\Local\Temp\claude\s\031310194617\scratchpad\`. Round 19's (the survey
+  brief `brief-r19-survey.md`, build briefs `brief-r19b<N>.md`, `brief-r19-presuite.md`, `brief-r19-fullsuite.md`,
   `brief-r19-cifix.md`, `merge_r19.py`, `land_r19.py`, probes `r19-<area>\` and `r19b<N>\`) are in session e91920b9's
   scratchpad
   `C:\Users\fredr\AppData\Local\Temp\claude\eb4e2037ca05cb48\e91920b9-3793-496a-9a73-f017250d8772\scratchpad\`. Old
@@ -1348,7 +1346,7 @@ From the round 1 surveys (details in `17-reports/`):
 
 ## Needs the user
 
-Questions 88 (the user does it after round 21), 92 (asked after step 9) and 93 (asked after step 11) are open (below). No other question is open.
+Questions 88 (the user's live reader check, due now that round 21 is released), 92 (asked after step 9) and 93 (asked after step 11) are open (below). No other question is open.
 The answered questions are in the archive
 ([round 19's 79–83](17-performance-team-ledger-archive.md#needs-the-user-round-19),
 [round 18's 73–77](17-performance-team-ledger-archive.md#needs-the-user-round-18),
@@ -1596,3 +1594,5 @@ From 2026-12-05 (round 20's survey merge); earlier entries are in the archive ([
   junction-sidebar-keyboard-followups. All 12 steps landed; Phase → the whole test suite, then release.
 - 2026-12-07: round 21's whole suite passed on 7b2c5b8c (Windows 15,701 in 31 assemblies; Fedora 12,633 in 23).
   Phase → release.
+- 2026-12-07: round 21 RELEASED: main c66b655b (base 965a2240, tree identical to the branch), CI run 47752846682
+  and Push on main 47752842460 green on the first attempt. Round → 22, Phase → survey (fresh context).
