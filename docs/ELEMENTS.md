@@ -636,7 +636,8 @@ input (`TextInputKind.Password`): on Wayland the input method is told the field 
 on Windows, where SDL ignores that, the window is left with no input context while the field
 has the keyboard, as a native password box does — no composition, nothing learned. A screen reader is told
 the field is a password (UIA's `IsPassword`, AT-SPI's `password text` role) and is given the
-bullets as its value, never the text; and Cut and Copy do nothing — the keys and the menu
+bullets as its value and its text, never the value itself (the text gives a magnifier the caret's
+place); and Cut and Copy do nothing — the keys and the menu
 items alike, greyed out in the menu — because any application can read the clipboard. Paste
 still works, and `Text`, `TextChanged`, the caret and the selection all work on the real
 value. Its fluent setter is `.Password()` (`.Password(false)` clears it), named unlike the

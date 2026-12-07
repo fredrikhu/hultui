@@ -1009,9 +1009,14 @@ public class A11yLeafPatchTests
         session.PumpFrame();
 
         Assert.Equal(1, counting.Patches);
-        var line = Assert.Single(signals.Lines);
-        Assert.Equal($"property-change:accessible-value {input.Id.Value} {new string(TextInputElement.MaskGlyph, 7)}", line);
-        Assert.DoesNotContain("hunter2", line);
+        // Its value and its text are the bullets (its text since plan 17 round 21, which gives its caret's box).
+        string bullets = new(TextInputElement.MaskGlyph, 7);
+        Assert.Equal(
+        [
+            $"property-change:accessible-value {input.Id.Value} {bullets}",
+            $"text-changed {input.Id.Value} True 0 {bullets}",
+        ], signals.Lines);
+        Assert.All(signals.Lines, line => Assert.DoesNotContain("hunter2", line));
         var acc = ((IAtSpiTree)linux).Find(AtSpiAccessible.PathFor(input.Id))!;
         Assert.Equal(new string(TextInputElement.MaskGlyph, 7), acc.Value);
         Assert.Equal(new string(TextInputElement.MaskGlyph, 7), Find(counting.Tree!, input)!.Value);

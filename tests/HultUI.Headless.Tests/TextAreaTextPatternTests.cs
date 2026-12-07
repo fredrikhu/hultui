@@ -322,13 +322,18 @@ public sealed class TextAreaTextPatternTests : IDisposable
 
     [WindowsFact]
     [SupportedOSPlatform("windows")]
-    public void UIA_APasswordField_OffersNoTextPattern()
+    public void UIA_APasswordField_OffersItsBulletsAsText()
     {
+        // Since plan 17 round 21, so a reader learns where its caret is (TextInputCaretGeometryTests).
         using var rig = new UiaRig();
         var input = MountInput(rig.Session, "");
         input.Masked = true;
         rig.Session.PumpFrame();
-        Assert.False(rig.HasTextPattern(input));
+        rig.Session.Window.TypeText("ab");
+        rig.Session.PumpFrame();
+        Assert.True(rig.HasTextPattern(input));
+        Assert.Equal("●●", OtherThread.Run(() => rig.Bridge.GetText(input.Id)!.Text));
+        Assert.Equal(("●●", "●●"), rig.Value(input));
     }
 
     [Fact]

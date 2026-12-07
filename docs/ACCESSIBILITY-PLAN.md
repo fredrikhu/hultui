@@ -39,7 +39,11 @@ macOS (NSAccessibility) is deferred.
    through by character, word and line. `TextArea` offers it since 2026-10-24 (plan 17
    round 4). Single-line text inputs offer it since 2026-11-26 (plan 20 phase 6, on the
    user's word; docs/design/TALKBACK.md §10). They keep their value pattern and their value
-   changes, as a browser's `<input>` does. A masked field offers no text.
+   changes, as a browser's `<input>` does. Since 2026-12-07 (plan 17 round 21, the user's word on
+   question 86) they also say where their caret, a selection and each character are, so a
+   magnifier or a caret tracker can follow the caret (below, *Who offers it*). A masked field
+   offers its bullets as its text, never the value, with the same boxes; before, it offered no
+   text and so no caret place.
 3. **Project layout:** separate per-platform projects
    (`HultUI.Platform.Accessibility.Windows`, `.Linux`), matching the existing
    `HultUI.Platform.SDL3` pattern. No `#if` shared project.
@@ -1069,7 +1073,9 @@ Elements expose these to UIA today (property/pattern → how to opt in):
   both the property and the value pattern, is the bullets on screen, never the text: any
   process in the session can ask UIA for it, not only a screen reader. On Linux the node
   takes AT-SPI's `password text` role (40) and the same bullets, and masking or revealing a
-  field sends a `property-change:accessible-role` signal.
+  field sends a `property-change:accessible-role` signal. Since 2026-12-07 the bullets are its
+  text too (UIA's text pattern, AT-SPI's Text), so a reader learns where its caret is; nothing
+  the bridges read holds the value.
 - **SelectionItem** (`IsSelected` + `Select`) — list items (`VirtualListElement.SelectedIndex`).
   Each item node carries its selected state (2026-10-10), and setting `SelectedIndex` tells the
   window, so a move is an IsSelected change on the item that had the selection and the one
@@ -1205,7 +1211,20 @@ providers), a UIA `ItemContainer` on virtualized lists.
     And a canvas, through `CanvasElement.TextSource` (2026-11-21): an app that draws
     a document itself (a file viewer too large to lay out) hands it the visible text as
     immutable snapshots, with the Document role, and calls `NotifyTextSourceChanged`.
-    Single-line text inputs are the next candidate.
+    And single-line text inputs (2026-11-26, plan 20 phase 6): the value as one line, its caret
+    and selection. Their boxes since 2026-12-07 (plan 17 round 21): the x of each character
+    boundary of the value as shown (one `TextCaretXs` ask, the same x the field draws its caret
+    at), placed where the line is in the window less the field's scroll. The array is made on
+    the UI thread only once a reader has asked where something is: that first ask answers no
+    boxes and has it made (posted from a bridge's thread), and while a reader keeps asking, each
+    next version's is made as the version is taken, with the scroll the frame will give the
+    caret, so a box read as a keystroke is told is where the frame then draws it. A field no
+    reader asks makes none (no client, or one that only listens: 0 bytes more a key, 8 bytes a
+    version for the version's link to the field); one that asks pays 4(n+1) bytes a version
+    (about 0.35 KB a keystroke at 68 characters) and nothing a caret move. An empty range is
+    the caret's place, of no width; a range is one box from its leftmost to its rightmost
+    boundary. A masked field's text is its bullets and its version holds the length, not the
+    string; the mask going on or off is a version of another kind, so it tells no text change.
 - **Announcements (A2).** `Element.Announce(text, politeness)`: a UIA notification
   (`UiaRaiseNotificationEvent`, activity `HultUI.Announcement`; polite is
   `NotificationProcessing_All`, assertive `ImportantAll`), an AT-SPI 2.46

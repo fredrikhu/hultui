@@ -946,12 +946,7 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing
         // preedit with shorter committed text) the offset snaps back and the
         // caret doesn't end up pinned to the left edge.
         float scrollPadding = style.FontSize;
-        float maxScroll = Math.Max(0, totalTextWidth + scrollPadding - contentBox.Width);
-        if (cursorX - _scrollOffset > contentBox.Width - CursorWidth)
-            _scrollOffset = cursorX - contentBox.Width + CursorWidth + scrollPadding;
-        if (cursorX - _scrollOffset < 0)
-            _scrollOffset = cursorX;
-        _scrollOffset = Math.Clamp(_scrollOffset, 0, maxScroll);
+        _scrollOffset = ScrollToShow(_scrollOffset, cursorX, totalTextWidth, contentBox.Width, CursorWidth, scrollPadding);
 
         ctx.PushClip(contentBox);
 
@@ -973,6 +968,7 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing
         // descenders, which is the kinder failure.
         float textHeight = ctx.MeasureText("X", style).Height;
         float textTop = contentBox.Y + (contentBox.Height - textHeight) / 2;
+        NoteReaderLine(contentBox, textTop, textHeight);
 
         // Draw text or placeholder
         if (displayText.Length == 0 && !string.IsNullOrEmpty(Placeholder) && !_focused)
