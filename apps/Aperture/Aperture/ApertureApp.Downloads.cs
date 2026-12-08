@@ -720,6 +720,10 @@ public sealed partial class ApertureApp
         Navigate(new Route(ApertureView.Downloads));
     }
 
+    /// <summary><see cref="ShowDownloads"/> from any thread (the notification's tap comes on
+    /// Android's): on this app's UI thread, or nowhere once its application has ended.</summary>
+    public void PostShowDownloads() => _app.Post(ShowDownloads);
+
     // ── Quitting with a download running (the desktop) ──────────────────
 
     /// <summary>Closing Aperture while a download runs asks first (§4): it continues when Aperture next opens.</summary>
