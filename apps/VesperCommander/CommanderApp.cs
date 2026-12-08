@@ -23,6 +23,11 @@ namespace VesperCommander;
 /// </summary>
 public partial class CommanderApp : Component, IDisposable
 {
+    // Work this app hands back to the UI thread (a listing's nudge, a walk landing, a timer, a
+    // worker's tick) goes to _app.Post: it runs in this app's frames or nowhere. The static
+    // Application.InvokeOnMainThread gives a disposed application's work to whichever is current,
+    // so in a test run a nudge due after its session had ended built the disposed app inside the
+    // next test's frames (DisposedAppWorkTests).
     private readonly Application _app;
     private readonly Window _window;
 
@@ -658,7 +663,7 @@ public partial class CommanderApp : Component, IDisposable
     /// or moves, asked again after the time left (the wall's clock can run ahead of a headless
     /// session's).</summary>
     private void MoveWhenDue(char side, string key, int delayMs) =>
-        _ = Task.Delay(Math.Max(1, delayMs)).ContinueWith(_ => HultUI.Application.InvokeOnMainThread(() =>
+        _ = Task.Delay(Math.Max(1, delayMs)).ContinueWith(_ => _app.Post(() =>
         {
             if (NavWaiting(side) is not { } nav || nav.Key != key || !Loader(side).IsLoading) return;
             double left = Math.Min(LocalMoveMs, ConnectingDelayMs) - _app.Time.GetElapsedTime(_loadStarted[Si(side)]).TotalMilliseconds;
@@ -705,7 +710,7 @@ public partial class CommanderApp : Component, IDisposable
         // strip, trail, header and footer with it. A nudge of an earlier load that finds a later
         // one waiting leaves it to its own.
         _ = Task.Delay(ConnectingDelayMs + 20).ContinueWith(_ =>
-            HultUI.Application.InvokeOnMainThread(() =>
+            _app.Post(() =>
             {
                 if (!Loader(side).IsLoading) return;
                 if (NavWaiting(side) is not { } nav) MarkViewDirty();
@@ -763,7 +768,7 @@ public partial class CommanderApp : Component, IDisposable
                 catch
                 {
                     // The loader keeps what it had and tries again; the navigation goes ahead.
-                    HultUI.Application.InvokeOnMainThread(() => ListingFailed(side, key));
+                    _app.Post(() => ListingFailed(side, key));
                     throw;
                 }
             },
@@ -1291,7 +1296,7 @@ public partial class CommanderApp : Component, IDisposable
         catch (OperationCanceledException) { cts.Dispose(); return; }   // Esc — the close already tidied up
         catch { kind = PathKind.Missing; }
 
-        HultUI.Application.InvokeOnMainThread(() =>
+        _app.Post(() =>
         {
             bool mine = ReferenceEquals(_gotoProbe, cts);
             cts.Dispose();
@@ -1780,7 +1785,7 @@ public partial class CommanderApp : Component, IDisposable
         System.Threading.Tasks.Task.Run(() =>
         {
             var spans = HultUI.Syntax.SyntaxHighlighter.SpansForText(name, excerpt);
-            Application.InvokeOnMainThread(() =>
+            _app.Post(() =>
             {
                 if (!ReferenceEquals(excerpt, _previewSpanExcerpt)) return;   // user moved on
                 _previewSpans = spans;
@@ -1814,7 +1819,7 @@ public partial class CommanderApp : Component, IDisposable
                 report: n => { ds.Set(n); Repaint(sizes: true); });
             ds.Set(total);
             ds.Done = true;
-            Application.InvokeOnMainThread(MarkDirty);
+            _app.Post(MarkDirty);
         });
     }
 
@@ -2321,7 +2326,7 @@ public partial class CommanderApp : Component, IDisposable
                         // Pause and ask; the UI releases the gate with the choice.
                         // Re-surface the progress overlay too (in case it was backgrounded).
                         op.Gate = new ManualResetEventSlim(false);
-                        Application.InvokeOnMainThread(() => { _progressOpen = true; _overwriteOpen = true; MarkDirty(); });
+                        _app.Post(() => { _progressOpen = true; _overwriteOpen = true; MarkDirty(); });
                         op.Gate.Wait();
                         op.Gate.Dispose(); op.Gate = null;
                         if (op.Cancelled) break;
@@ -2381,7 +2386,7 @@ public partial class CommanderApp : Component, IDisposable
             Repaint();
         }
 
-        Application.InvokeOnMainThread(FinishTransfer);
+        _app.Post(FinishTransfer);
     }
 
     /// <summary>Extract one archive member to a private temp folder and return the real
@@ -2445,7 +2450,7 @@ public partial class CommanderApp : Component, IDisposable
         if (_repainted && _app.Time.GetElapsedTime(_lastRepaintTick, now) < RepaintInterval) return;
         _repainted = true;
         _lastRepaintTick = now;
-        Application.InvokeOnMainThread(_progressDirty ??= ProgressDirty);
+        _app.Post(_progressDirty ??= ProgressDirty);
     }
 
     private static readonly TimeSpan RepaintInterval = TimeSpan.FromMilliseconds(40);

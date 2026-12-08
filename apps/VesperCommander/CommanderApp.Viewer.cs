@@ -172,7 +172,7 @@ public partial class CommanderApp
         {
             if (gate is not null) await gate().ConfigureAwait(false);
             var (state, lines) = member is null ? ReadViewerFile(path) : ReadViewerMember(member, password);
-            HultUI.Application.InvokeOnMainThread(() =>
+            _app.Post(() =>
             {
                 if (_viewerGen != generation) return;   // superseded, or the view was closed
                 ApplyViewer(state, lines);
@@ -296,7 +296,7 @@ public partial class CommanderApp
         Task.Run(() =>
         {
             var formatted = PrettyPrint.Format(kind, raw, out var error);
-            HultUI.Application.InvokeOnMainThread(() =>
+            _app.Post(() =>
             {
                 if (_viewerGen != generation) return;   // another file by now
                 if (formatted is null) { _viewerPrettyError = error; MarkDirty(); return; }
@@ -332,7 +332,7 @@ public partial class CommanderApp
             IReadOnlyList<TextSpan>[]? spans;
             try { spans = Tokenize(path, lines, token, ref cost); }
             catch (OperationCanceledException) { spans = null; cost.Cancelled = true; }
-            HultUI.Application.InvokeOnMainThread(() =>
+            _app.Post(() =>
             {
                 if (ReferenceEquals(_viewerHlCancel, cancel)) _viewerHlCancel = null;
                 WalkEnded(cancel, cost);

@@ -93,7 +93,7 @@ public partial class CommanderApp
         System.Threading.Tasks.Task.Run(() =>
         {
             var err = ArchiveVfs.DeleteMembers(archive, paths, password, sevenZip);
-            Application.InvokeOnMainThread(() =>
+            _app.Post(() =>
             {
                 _notice = err == null
                     ? $"Removed {paths.Count} item{(paths.Count == 1 ? "" : "s")} from {System.IO.Path.GetFileName(archive)}"
@@ -152,7 +152,7 @@ public partial class CommanderApp
         System.Threading.Tasks.Task.Run(() =>
         {
             var writeErr = ArchiveVfs.RenameMember(archive, plan, password, sevenZip);
-            Application.InvokeOnMainThread(() =>
+            _app.Post(() =>
             {
                 if (writeErr == null)
                 {
