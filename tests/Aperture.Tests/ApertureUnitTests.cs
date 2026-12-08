@@ -445,6 +445,36 @@ public class ApertureUnitTests
     }
 
     [Fact]
+    public void TheServersSubtitleFiles_AreTheExternalTextOnes_AtTheirOwnAddress()
+    {
+        // As the server sends it: whether a subtitle is text is the server's to say, and read only.
+        const string json = """
+            {
+              "Id": "source1",
+              "MediaStreams": [
+                { "Type": "Video", "Index": 0 },
+                { "Type": "Subtitle", "Index": 2, "IsExternal": false, "IsTextSubtitleStream": true, "Codec": "subrip", "Language": "eng" },
+                { "Type": "Subtitle", "Index": 3, "IsExternal": true, "IsTextSubtitleStream": true, "Codec": "subrip", "Language": "eng" },
+                { "Type": "Subtitle", "Index": 4, "IsExternal": true, "IsTextSubtitleStream": true, "Codec": "ass", "Language": "jpn", "IsForced": true },
+                { "Type": "Subtitle", "Index": 5, "IsExternal": true, "IsTextSubtitleStream": false, "Codec": "PGSSUB", "Language": "swe" }
+              ]
+            }
+            """;
+        var source = new Microsoft.Kiota.Serialization.Json.JsonParseNode(System.Text.Json.JsonDocument.Parse(json).RootElement)
+            .GetObjectValue(Jellyfin.Sdk.Generated.Models.MediaSourceInfo.CreateFromDiscriminatorValue)!;
+
+        var offers = JellyfinLibrary.MapExternalSubtitles("http://jellyfin.test:8096", "item1", source, key: null).ToList();
+        Assert.Equal([3, 4], offers.Select(o => o.Index));
+        Assert.Equal("http://jellyfin.test:8096/Videos/item1/source1/Subtitles/3/Stream.srt", offers[0].Url.AbsoluteUri);
+        Assert.Equal(("srt", "eng", "External"), (offers[0].Format, offers[0].Language, offers[0].Title));
+        Assert.Equal(("ass", "jpn", "Forced"), (offers[1].Format, offers[1].Language, offers[1].Title));
+
+        // The player's copy carries the key, as the stream's address does.
+        var keyed = JellyfinLibrary.MapExternalSubtitles("http://jellyfin.test:8096", "item1", source, key: "k1").First();
+        Assert.EndsWith("/Stream.srt?api_key=k1", keyed.Url.AbsoluteUri);
+    }
+
+    [Fact]
     public void ASeverWithNoStillsMapsToNothingRatherThanThrowing()
     {
         Assert.Empty(JellyfinLibrary.MapTrickplay(null));

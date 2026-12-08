@@ -31,6 +31,7 @@ public sealed partial class ApertureApp
     private readonly HttpMessageHandler? _downloadHttp;
     private DownloadQueue? _downloads;
     private ProgressStore? _offlineProgress;
+    private ProgressSync? _progressSync;
     private string? _downloadsAccount;
 
     /// <summary>Whether the signed-in user may download: null until the server has said.</summary>
@@ -69,6 +70,7 @@ public sealed partial class ApertureApp
         CloseDownloads();
         var catalog = new DownloadCatalog(_downloadPlatform.StorageRoot, server.Id, userId);
         _offlineProgress = new ProgressStore(catalog.Folder);
+        _progressSync = new ProgressSync(catalog, _offlineProgress);
         _downloads = new DownloadQueue(catalog, _downloadPlatform, _downloadHttp)
         {
             AllowMetered = _settings.Data.DownloadOnMobileData,
@@ -91,6 +93,7 @@ public sealed partial class ApertureApp
         }
         _downloads = null;
         _offlineProgress = null;
+        _progressSync = null;
         _downloadsAccount = null;
         _mayDownload = null;
     }
@@ -103,6 +106,37 @@ public sealed partial class ApertureApp
         _downloads!.Attach(library);
         _mayDownload = null;
         _ = AskMayDownloadAsync(library);
+        _ = SyncProgressAsync(library);
+    }
+
+    /// <summary>
+    /// Sends what was watched offline to the server that has just answered (§6): at a start online,
+    /// a sign-in, or the server coming back. The pages are built again if anything changed, as the
+    /// resume points and watched marks now agree with the server.
+    /// </summary>
+    private async Task SyncProgressAsync(IMediaLibrary library)
+    {
+        if (_progressSync is not { } sync || _offlineProgress is not { Count: > 0 }) return;
+        // Called as the library is, from here: the library's own calls leave this thread at their
+        // first wait.
+        var result = await sync.SyncAsync(library).ConfigureAwait(false);
+        if (result.Written + result.Superseded == 0) return;
+        _app.Post(() =>
+        {
+            if (!ReferenceEquals(_library, library)) return;
+            _dataGeneration++;
+            Rerender();
+        });
+    }
+
+    /// <summary>A finished download of the item, as something to play, while online (§5): the file
+    /// starts at once, costs the server nothing and plays through bad Wi-Fi. Null when there is none
+    /// or its file is gone.</summary>
+    private PlaybackTarget? DownloadedTarget(string itemId, TimeSpan from)
+    {
+        if (IsOffline || _downloads is not { } queue) return null;
+        if (queue.Catalog.VideoPath(itemId) is not { } path || queue.Catalog.Find(itemId) is not { } record) return null;
+        return DownloadedLibrary.TargetOf(queue.Catalog, record, path, from);
     }
 
     private async Task AskMayDownloadAsync(IMediaLibrary library)
@@ -706,6 +740,7 @@ public sealed partial class ApertureApp
         queue.Changed -= OnDownloadsChanged;
         _downloads = null;
         _offlineProgress = null;
+        _progressSync = null;
         _downloadsAccount = null;
         _mayDownload = null;
         _library = null;

@@ -147,4 +147,14 @@ public interface IMediaLibrary : IDisposable
     Task<ApertureResult<Downloads.DownloadOffer>> GetDownloadAsync(string itemId, CancellationToken ct = default) =>
         Task.FromResult(ApertureResult<Downloads.DownloadOffer>.Fail(ApertureFailureKind.Forbidden,
             "Downloads are not available"));
+
+    /// <summary>
+    /// Writes where the user is in an item, whether it is watched and when it was last watched:
+    /// what a watch made offline leaves for the server once it can be reached
+    /// (docs/design/OFFLINE-DOWNLOADS.md §6). A watched item's resume point goes, as the server's
+    /// own does. A library that cannot write refuses, and the record waits.
+    /// </summary>
+    Task<ApertureResult<bool>> WriteUserDataAsync(string itemId, TimeSpan position, bool played,
+        DateTimeOffset lastPlayed, CancellationToken ct = default) =>
+        Task.FromResult(ApertureResult<bool>.Fail(ApertureFailureKind.Forbidden, "This library keeps no watch state"));
 }

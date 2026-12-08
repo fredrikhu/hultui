@@ -200,10 +200,17 @@ public sealed class DownloadedLibrary : IMediaLibrary
         if (record is null || path is null)
             return Task.FromResult(ApertureResult<PlaybackTarget>.Fail(ApertureFailureKind.NotFound,
                 "The downloaded file is missing"));
+        return Task.FromResult(ApertureResult<PlaybackTarget>.Success(TargetOf(_catalog, record, path, startPosition)));
+    }
+
+    /// <summary>A finished download as something to play: its file, its saved subtitle files, and a
+    /// session id made here, as no server hands one out. Online it is the same file
+    /// (§5), and the server hears of a direct play under this id.</summary>
+    public static PlaybackTarget TargetOf(DownloadCatalog catalog, DownloadRecord record, string path, TimeSpan startPosition)
+    {
         var runtime = record.Item.RunTimeTicks is { } ticks ? new TimeSpan(ticks) : (TimeSpan?)null;
-        return Task.FromResult(ApertureResult<PlaybackTarget>.Success(new PlaybackTarget(
-            new Uri(path), itemId, "offline-" + Guid.NewGuid().ToString("N"), record.MediaSourceId,
-            Transcoding: false, startPosition, runtime)));
+        return new PlaybackTarget(new Uri(path), record.ItemId, "download-" + Guid.NewGuid().ToString("N"),
+            record.MediaSourceId, Transcoding: false, startPosition, runtime, catalog.SubtitlesOf(record), Downloaded: true);
     }
 
     public Task<ApertureResult<bool>> ReportStartedAsync(PlaybackTarget target, TimeSpan position, bool paused,

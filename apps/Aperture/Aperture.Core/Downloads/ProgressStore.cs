@@ -45,13 +45,15 @@ public sealed class ProgressStore
 
     /// <summary>Records where playback is. Past <see cref="WatchedShare"/> of
     /// <paramref name="runtime"/> it counts as watched and the resume point goes, as on the server.
-    /// <paramref name="wasPlayed"/>: the item was watched before this sitting, and stays so.</summary>
-    public void Record(string itemId, TimeSpan position, TimeSpan? runtime, bool wasPlayed = false, bool save = true)
+    /// <paramref name="wasPlayed"/>: the item was watched before this sitting, and stays so.
+    /// Returns the record as kept.</summary>
+    public ProgressEntry Record(string itemId, TimeSpan position, TimeSpan? runtime, bool wasPlayed = false, bool save = true)
     {
         bool watched = runtime is { Ticks: > 0 } run && position.Ticks >= run.Ticks * WatchedShare;
+        ProgressEntry entry;
         lock (_gate)
         {
-            _entries[itemId] = new ProgressEntry
+            entry = new ProgressEntry
             {
                 ItemId = itemId,
                 PositionTicks = watched ? 0 : Math.Max(0, position.Ticks),
@@ -59,8 +61,10 @@ public sealed class ProgressStore
                 Played = watched || wasPlayed || (_entries.TryGetValue(itemId, out var before) && before.Played),
                 WatchedAt = _time.GetUtcNow(),
             };
+            _entries[itemId] = entry;
         }
         if (save) Save();
+        return new ProgressEntry { ItemId = entry.ItemId, PositionTicks = entry.PositionTicks, Played = entry.Played, WatchedAt = entry.WatchedAt };
     }
 
     /// <summary>Marks an item watched or not, as the page's toggle does offline.</summary>
@@ -71,11 +75,30 @@ public sealed class ProgressStore
         Save();
     }
 
+    /// <summary>Every offline record, oldest watch first.</summary>
+    public IReadOnlyList<ProgressEntry> All()
+    {
+        lock (_gate)
+            return _entries.Values.OrderBy(e => e.WatchedAt)
+                .Select(e => new ProgressEntry { ItemId = e.ItemId, PositionTicks = e.PositionTicks, Played = e.Played, WatchedAt = e.WatchedAt })
+                .ToList();
+    }
+
     /// <summary>Forgets an item's offline record: the server has it, or the download is gone.</summary>
     public void Forget(string itemId)
     {
         bool removed;
         lock (_gate) removed = _entries.Remove(itemId);
+        if (removed) Save();
+    }
+
+    /// <summary>Forgets the record only if it is still the one made at <paramref name="watchedAt"/>:
+    /// a watch recorded while the server was being told of the earlier one stays, for the next sync.</summary>
+    public void Forget(string itemId, DateTimeOffset watchedAt)
+    {
+        bool removed;
+        lock (_gate)
+            removed = _entries.TryGetValue(itemId, out var entry) && entry.WatchedAt == watchedAt && _entries.Remove(itemId);
         if (removed) Save();
     }
 

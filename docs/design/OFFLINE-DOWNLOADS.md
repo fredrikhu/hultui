@@ -2,7 +2,7 @@
 
 **Status (2026-12-07): agreed. The user took the four recommendations of §9 and added two things:
 downloading over mobile data as an option (§4), and downloads on the desktop too, for a laptop
-(§3, §4). Slice 1 (§8) is merged; slice 2 is built.**
+(§3, §4). Slices 1 and 2 (§8) are merged; slice 3 is built.**
 
 Aperture plays only while it can reach the Jellyfin server. On a plane, a train or anywhere the
 server is out of reach it plays nothing. A launch that cannot reach the server lands on the sign-in
@@ -37,7 +37,8 @@ stays at home with its server.
   page or setting is built.
 - **`IMediaLibrary` grows** three things: what a download of an item is (URLs, size, tracks,
   subtitle files), whether the user may download (§2), and a write of an item's user data (§6).
-- **HultUI.Media** gains external subtitle files on `MediaSource` (mpv's `sub-files`, §2).
+- **HultUI.Media** gains external subtitle files on `MediaSource` (`WithSubtitles`; mpv's
+  `sub-add` as the file loads, §2; docs/MEDIA.md).
 
 ## 2. What is downloaded
 
@@ -80,6 +81,19 @@ tracks already. A smaller copy gets its embedded text tracks the same way. Pictu
 VobSub) cannot become text: the sheet offers to burn one into a smaller copy, and without that the
 copy has none. mpv loads the files as tracks, so the player's subtitle menu lists them with the rest.
 Streaming gains too: a server's external subtitle files do not show in Aperture today.
+
+As built (slice 3):
+- **Which:** the item's first media source's streams that are subtitles, external and text
+  (`IsExternal`, `IsTextSubtitleStream`). ASS stays ASS; anything else is asked for as SubRip.
+- **Their names:** the stream's own title, "Forced" and "SDH" as they apply, else "External", which
+  tells one from an embedded track in the same language.
+- **The download** saves them before the video, as `subs/{index}.{language}.{srt|ass}` in the item's
+  folder (`und` with no language), with the session's header. A 4xx leaves one out and the film is
+  whole without it; a dropped connection retries as the video does. One saved is not fetched again
+  when the video continues. `downloads.json` lists them; Delete takes the folder with them.
+- **Streaming** a direct play gets them as URLs carrying the key, as the stream's own address does.
+  A transcode gets none: its clock can start at the resume point, and the files' times are the
+  original's.
 
 **Artwork and details.** The download also saves:
 - the poster, the backdrop and an episode's still, at the sizes this device draws;
@@ -228,6 +242,11 @@ code the headless tests run. And Aperture needs such a service anyway for the wi
 - **A downloaded item plays from the file even online.** It starts at once, costs the server
   nothing, and works on bad Wi-Fi. Online it reports to the server as any playback does. The title
   strip says "Downloaded" where it says "Transcoding" today.
+  - As built: the server hears of a direct play, under a session id Aperture makes. The stop is kept
+    as an offline watch first (§6) and let go once the server has heard of it, so a server out of
+    reach, or a window closed before it answered, loses nothing: the next sync sends it.
+  - A file that will not open (damaged, or a codec the device lacks) is streamed instead, once, as
+    a transcode that will not open is played as the original.
 
 ## 6. Watch progress offline
 
@@ -243,6 +262,15 @@ code the headless tests run. And Aperture needs such a service anyway for the wi
 - **A failed play writes nothing.** A file that fails to open must not report "stopped at 0:00": on
   the user's server that cleared a resume point once (plan 20). The rule already in the player
   applies to the offline path.
+- **As built (slice 3):** `ProgressSync` runs each time a server is attached: a start online, a
+  sign-in, the server coming back. One round at a time, oldest watch first:
+  - an item the server no longer has is let go;
+  - a server out of reach, or one that refuses, ends the round, and the rest wait for the next;
+  - a record made while the server was being told of an earlier one stays, for the next round.
+
+  Whichever side wins, the download's saved watch state follows it, so the pages agree the next
+  time they are offline. The write is `IMediaLibrary.WriteUserDataAsync`; a library that cannot write
+  refuses, and the records wait.
 
 ## 7. The screens
 
@@ -331,13 +359,18 @@ Defaults taken without asking, each easy to change:
   - full storage pauses it;
   - Cancel deletes the partial file;
   - the catalogue survives a restart;
-  - the §6 rule picks the right side;
-  - `DownloadedLibrary` plays the file;
+  - the §6 rule picks the right side; a server out of reach keeps the records; an item gone from it
+    is let go; a play of the file online is kept until the server has heard of it;
+  - `DownloadedLibrary` plays the file, with its saved subtitle files;
+  - the server's external text subtitles are saved beside the video; one it refuses is left out, a
+    dropped one is fetched again;
   - a metered network holds the queue unless mobile data is allowed;
   - no control is built without a platform.
 
-  App tests (the headless host) cover the button's states, the Downloads page by keyboard, and the
-  offline start.
+  App tests (the headless host) cover the button's states, the Downloads page by keyboard, the
+  offline start, a watch made offline reaching the server when it comes back, a downloaded film
+  playing from its file online with its subtitle file as a track, and a file that will not open
+  streamed instead. HultUI.Media's backend tests load a subtitle file into the real libmpv.
 - **Live tests**, skipped without `APERTURE_LIVE_SERVER`; the key comes only from
   `APERTURE_API_KEY_FILE`:
   - an original download of a short item, cut halfway, continues with a 206;

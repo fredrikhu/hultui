@@ -102,6 +102,16 @@ displayName)`. The string form keeps its `Url` verbatim even when .NET cannot pa
 (mpv's `av://lavfi:testsrc` is one), so a backend gets what you typed. The mpv backend
 plays files and URLs, not streams.
 
+**Subtitle files beside the video.** `source.WithSubtitles([new ExternalSubtitle(location,
+title, language)])` opens the video with subtitle files it does not carry: a `.srt` or `.ass`
+on disk or at a URL. They become subtitle tracks, named as embedded ones are
+(`English · Forced`); the title is the menu's word beside the language, else the file's name
+(a URL's last segment, never its query, which can carry a key). The mpv backend adds them with
+`sub-add` on its event thread at `MPV_EVENT_FILE_LOADED`, before it reports the tracks, so a
+language preference applied at the first tracks report can pick one. An https location goes
+through the same .NET client as the video. A file that will not load is left out with a line
+on stderr; the video plays. `FakeMediaBackend` lists them after its own `SubtitleTracks`.
+
 ## Traps
 
 **`Play()` straight after `Open()` is a no-op with mpv.** A backend loads

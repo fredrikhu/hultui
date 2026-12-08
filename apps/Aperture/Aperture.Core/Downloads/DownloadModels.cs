@@ -43,7 +43,14 @@ public enum DownloadWait
 /// <param name="Size">Its length in bytes, when the server knows it.</param>
 /// <param name="Container">The file's own type (<c>mkv</c>, <c>mp4</c>), for the saved file's name.</param>
 /// <param name="Authorization">The <c>Authorization</c> header the request needs.</param>
-public sealed record DownloadOffer(Uri Url, long? Size, string? Container, string? MediaSourceId, string? Authorization);
+public sealed record DownloadOffer(Uri Url, long? Size, string? Container, string? MediaSourceId, string? Authorization,
+    IReadOnlyList<SubtitleOffer>? Subtitles = null);
+
+/// <summary>A subtitle file the server keeps beside the item's file (an <c>.srt</c> or <c>.ass</c>),
+/// which the file does not carry and a download saves beside the video (§2).</summary>
+/// <param name="Index">The stream's index on the server, which names the saved file.</param>
+/// <param name="Format">The extension it is saved with: <c>srt</c> or <c>ass</c>.</param>
+public sealed record SubtitleOffer(Uri Url, int Index, string Format, string? Language, string Title);
 
 /// <summary>
 /// The item as a download keeps it: what its pages show offline. Aperture's own record, not a
@@ -77,9 +84,20 @@ public sealed class DownloadedItem
 
     public List<DownloadedChapter> Chapters { get; set; } = [];
 
-    /// <summary>Where the server had the viewer at the moment of the download.</summary>
+    /// <summary>Where the server had the viewer at the moment of the download, or since, when a sync
+    /// or a play from the file told it more.</summary>
     public bool Played { get; set; }
     public long? ResumeTicks { get; set; }
+
+    /// <summary>A copy with another watch state. The catalog replaces an item rather than change it
+    /// in place: a snapshot handed out shares it.</summary>
+    public DownloadedItem WithWatchState(bool played, TimeSpan? resume)
+    {
+        var copy = (DownloadedItem)MemberwiseClone();
+        copy.Played = played;
+        copy.ResumeTicks = played || resume is not { Ticks: > 0 } ? null : resume.Value.Ticks;
+        return copy;
+    }
 
     public static DownloadedItem From(MediaItem item) => new()
     {
@@ -186,9 +204,24 @@ public sealed class DownloadRecord
     public bool HasPoster { get; set; }
     public bool HasBackdrop { get; set; }
 
+    /// <summary>The server's subtitle files saved beside the video, in <c>subs/</c>. Replaced
+    /// whole on change, never added to in place: a snapshot shares it.</summary>
+    public List<SavedSubtitle> Subtitles { get; set; } = [];
+
     [JsonIgnore] public string ItemId => Item.Id;
 
     public DownloadRecord Clone() => (DownloadRecord)MemberwiseClone();
+}
+
+/// <summary>A subtitle file saved with a download: <c>subs/3.eng.srt</c> in the item's folder.</summary>
+public sealed class SavedSubtitle
+{
+    /// <summary>The stream's index on the server.</summary>
+    public int Index { get; set; }
+    /// <summary>Its path under the item's folder, with <c>/</c>: <c>subs/3.eng.srt</c>.</summary>
+    public string File { get; set; } = "";
+    public string Title { get; set; } = "";
+    public string? Language { get; set; }
 }
 
 /// <summary>The file <c>downloads.json</c>: every download of one account, in queue order.</summary>

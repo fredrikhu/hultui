@@ -340,13 +340,33 @@ public sealed class FakeMediaLibrary : IMediaLibrary
         // A ceiling is what makes a server transcode, so a capped start reports one, at the HLS
         // playlist a Jellyfin server hands out for it.
         bool transcoding = maxBitrateBps is > 0;
+        // The server's subtitle files go with the file itself, keyed as its stream is.
+        List<PlaybackSubtitle> subtitles = transcoding ? [] : SubtitlesOf(itemId)
+            .Select(s => new PlaybackSubtitle($"{s.Url}?api_key={User.AccessToken}", s.Title, s.Language)).ToList();
         return Task.FromResult(ApertureResult<PlaybackTarget>.Success(new PlaybackTarget(
             new Uri(transcoding
                 ? $"{Server.Address}/videos/{itemId}/master.m3u8?playSessionId=play-session-{itemId}"
                 : $"{Server.Address}/Videos/{itemId}/stream?static=true"),
             itemId, "play-session-" + itemId, "source-" + itemId,
-            transcoding, startPosition, item.RunTime)));
+            transcoding, startPosition, item.RunTime, subtitles)));
     }
+
+    private readonly Dictionary<string, List<Downloads.SubtitleOffer>> _subtitles = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>A text subtitle the server keeps beside the item's file (an <c>.srt</c>), at the
+    /// address a Jellyfin server gives it; a test answers it with its own handler.</summary>
+    public FakeMediaLibrary AddSubtitle(string itemId, int index, string? language, string title = "External",
+        string format = "srt")
+    {
+        if (!_subtitles.TryGetValue(itemId, out var list)) _subtitles[itemId] = list = [];
+        list.Add(new Downloads.SubtitleOffer(
+            new Uri($"{Server.Address}/Videos/{itemId}/source-{itemId}/Subtitles/{index}/Stream.{format}"),
+            index, format, language, title));
+        return this;
+    }
+
+    private IReadOnlyList<Downloads.SubtitleOffer> SubtitlesOf(string itemId) =>
+        _subtitles.TryGetValue(itemId, out var list) ? list : [];
 
     public PlaybackTarget OriginalFileOf(PlaybackTarget transcode)
     {
@@ -426,7 +446,34 @@ public sealed class FakeMediaLibrary : IMediaLibrary
         return Task.FromResult(ApertureResult<Downloads.DownloadOffer>.Success(new Downloads.DownloadOffer(
             new Uri($"{Server.Address}/Items/{itemId}/Download"),
             DownloadSizes.TryGetValue(itemId, out var size) ? size : null, "mkv", "source-" + itemId,
-            $"MediaBrowser Token=\"{User.AccessToken}\"")));
+            $"MediaBrowser Token=\"{User.AccessToken}\"", SubtitlesOf(itemId))));
+    }
+
+    /// <summary>A write of an item's user data (<see cref="WriteUserDataAsync"/>).</summary>
+    public sealed record UserDataWrite(string ItemId, TimeSpan Position, bool Played, DateTimeOffset LastPlayed);
+
+    /// <summary>Every user data write, in order. Not in <see cref="Calls"/>: the sync writes from
+    /// its own thread.</summary>
+    public System.Collections.Concurrent.ConcurrentQueue<UserDataWrite> UserDataWrites { get; } = new();
+
+    /// <summary>Writes made while this is set fail with it, and are not kept (a server that cannot
+    /// be reached).</summary>
+    public ApertureFailure? FailWritesWith { get; set; }
+
+    public Task<ApertureResult<bool>> WriteUserDataAsync(string itemId, TimeSpan position, bool played,
+        DateTimeOffset lastPlayed, CancellationToken ct = default)
+    {
+        if (FailWritesWith is { } failure) return Task.FromResult(ApertureResult<bool>.Fail(failure));
+        if (!_items.TryGetValue(itemId, out var item))
+            return Task.FromResult(ApertureResult<bool>.Fail(ApertureFailureKind.NotFound, "No such item"));
+        UserDataWrites.Enqueue(new UserDataWrite(itemId, position, played, lastPlayed));
+        _items[itemId] = item with
+        {
+            Played = played,
+            ResumePosition = played || position <= TimeSpan.Zero ? null : position,
+            LastPlayed = lastPlayed,
+        };
+        return Task.FromResult(ApertureResult<bool>.Success(true));
     }
 
     public void Dispose() => Disposed = true;
