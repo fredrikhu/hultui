@@ -2,7 +2,7 @@
 
 **Status (2026-12-07): agreed. The user took the four recommendations of §9 and added two things:
 downloading over mobile data as an option (§4), and downloads on the desktop too, for a laptop
-(§3, §4). Slice 1 (§8) is being built.**
+(§3, §4). Slice 1 (§8) is merged; slice 2 is built.**
 
 Aperture plays only while it can reach the Jellyfin server. On a plane, a train or anywhere the
 server is out of reach it plays nothing. A launch that cannot reach the server lands on the sign-in
@@ -139,18 +139,24 @@ Downloads says why. A user with one of the two is offered only that kind.
 - **Mobile data:** off by default. On a metered network (mobile data, or a phone's hotspot) the
   queue waits and says "Waiting for Wi-Fi". Two ways past it:
   - Settings → Downloads → **Download on mobile data** lets every download use it.
-  - A waiting download's menu has **Download now on mobile data**, for that one item.
+  - A waiting download's menu has **Download now on mobile data**, for that one item, and its row on
+    the Downloads page has **Use mobile data**.
 
-  The phone also signs in from outside the home over https, so this matters.
+  The phone also signs in from outside the home over https, so this matters. The queue looks again
+  every 30 s while it waits for Wi-Fi, as a network can turn unmetered without a word. A download
+  that is running stops where it is when the network turns metered, or when the setting is turned
+  off, unless that item was let use mobile data; it continues with `Range` once it may.
 - **A 401** stops the queue: "Sign in to continue downloads".
 
 **On the desktop** the queue runs while Aperture is open:
-- **Sleep:** while bytes move, Windows is asked to stay awake (`SetThreadExecutionState` with
-  `ES_SYSTEM_REQUIRED`), so an idle laptop does not sleep halfway. Closing the lid still sleeps it;
-  the download continues with `Range` after waking.
+- **Sleep:** while bytes move, Windows is asked to stay awake (a power request,
+  `PowerCreateRequest` with `PowerRequestSystemRequired`; not `SetThreadExecutionState`, which holds
+  per thread while the queue's work hops between pool threads), so an idle laptop does not sleep
+  halfway. Closing the lid still sleeps it; the download continues with `Range` after waking.
 - **Metered networks:** Windows says whether the connection is metered (the Network List Manager's
-  connection cost), and the mobile data rule above follows it. Linux counts every network as
-  unmetered in the first version.
+  `INetworkCostManager::GetCost`, called through its vtable so the trimmed build needs no COM
+  interop): fixed, variable, over the data limit or roaming count as metered. The answer is kept for
+  2 s. Linux counts every network as unmetered in the first version.
 - **Closing Aperture** while a download runs asks "1 download is running. Quit anyway? It continues
   when Aperture next opens."
 - **No notification:** the Downloads page and the button show the progress.
@@ -175,21 +181,39 @@ code the headless tests run. And Aperture needs such a service anyway for the wi
 20, sound with the screen locked. What it has to follow:
 - **The service type:** `dataSync`. Android 14 and later require the type and the
   `FOREGROUND_SERVICE_DATA_SYNC` permission.
-- **The notification:** "Downloading 2 of 5 · S1:E3 · 42 %", with Pause. A tap opens the Downloads
-  page. Android 13 and later ask the viewer for notification permission at the first download.
-  Refused, the downloads still run, without the notification.
+- **The notification:** the item's title ("Series · S1:E3" for an episode), then "Downloading · 42 %
+  · 2 more waiting", with Pause. A tap opens the Downloads page. Android 13 and later ask the viewer
+  for notification permission at the first download. Refused, the downloads still run, without the
+  notification. Its wording lives in `DownloadNotice` (Aperture.Core), tested on Windows.
+- **When the service runs:** while something downloads, between two items, and while the queue
+  waits for Wi-Fi or for the network, as those end by themselves. It stops when nothing waits, and
+  when only the viewer can end the wait (sign in, make room, or open Aperture after the daily limit
+  below); it then leaves a plain notification as its last word ("Sign in to continue downloads").
+  Android 12 and later refuse to start it from the background: the refusal is logged, the queue
+  still runs while the process does, and the service starts at the next word said while Aperture is
+  in front. The queue says "held" at once when it is suspended, so the daily limit below does not
+  provoke such a start.
 - **Screen off:** a partial wake lock and a Wi-Fi lock are held while bytes move, and let go between
   items and while the queue waits.
-- **Android 15 and later** allow a `dataSync` service 6 hours a day. At the limit Android calls
-  `onTimeout`, the queue pauses, and the notification says "Paused · open Aperture to continue". On
-  home Wi-Fi six hours is hundreds of gigabytes. Android 14's user-initiated transfer jobs have no
-  such limit, and are the fix if it is ever reached.
+- **Android 15 and later** allow a `dataSync` service 6 hours a day, counted while Aperture is in
+  the background. At the limit Android calls `onTimeout`: the whole queue holds where it is
+  (`DownloadWait.Suspended`), the service stops, and the notification says "Downloads paused · 1
+  download waiting · open Aperture to continue". Opening Aperture lets go of the hold. On home Wi-Fi
+  six hours is hundreds of gigabytes. Android 14's user-initiated transfer jobs have no such limit,
+  and are the fix if it is ever reached.
 - **A reboot** does not restart the queue: Android 15 refuses a `dataSync` start at boot. The queue
   continues when Aperture next opens.
-- **Swiping Aperture away** from the recent apps keeps the downloads running, because the service
-  holds the process. Opening Aperture after that restarts the process, because SDL refuses a second
-  activity in one process (`docs/ANDROID.md`, the relaunch trap). The queue continues from the
-  partial file, so at most one segment, or a few seconds of bytes, is fetched twice.
+- **Swiping Aperture away** from the recent apps keeps the downloads running. When the activity
+  ends with work left, the app hands the queue and the library it downloads from on
+  (`DownloadHandoff`) instead of closing them, and the service holds the process; the queue is
+  closed once nothing is left to do. Opening Aperture after that restarts the process, because SDL
+  refuses a second activity in one process (`docs/ANDROID.md`, the relaunch trap). The queue
+  continues from the partial file with `Range` and `If-Range`, so at most a few seconds of bytes are
+  fetched twice.
+- **The TV** (`UiModeManager` says television) gets no download platform, so no control is built.
+- **Debug extras** for the emulator: `-e demoserver http://10.0.2.2:8765` points the demo library's
+  downloads at a local range server, and `-e tv 1` builds the TV's app on a phone. Both need
+  `am start -S`.
 
 ## 5. Offline start
 
@@ -325,7 +349,15 @@ Defaults taken without asking, each easy to change:
 - **The emulator** (`hultui35`, API 35): a download with the screen off, then swiped away; aeroplane
   mode, then launch, play, seek and subtitles; back online, the progress is sent (to the fake path,
   or with the user's OK on one named item); the TV check, with leanback forced, shows no control.
-  `scripts/android-smoke.ps1` gains one check: the offline start opens on Downloads.
+  `scripts/android-smoke.ps1` gains one check: the offline start opens on Downloads (not yet added:
+  the smoke script runs against the demo library, which has no server to fail).
+
+  Slice 2 was checked there against a local range server that sends 1.5 MB/s: waiting for Wi-Fi on
+  mobile data and the per-item verb; the setting; downloading with the screen off, the locks held
+  and let go; swiped away and still downloading; relaunched, continuing with a 206; the
+  notification's tap and Pause; the daily limit, shortened with
+  `device_config put activity_manager data_sync_fgs_timeout_duration 20000`; the TV check; and the
+  finished file's SHA-256 against the server's.
 - **The desktop:** the running app (`/run-hultui-app`) downloads a short item from the lab server,
   is closed halfway and reopened, then plays it with the server unreachable.
 - **The user's devices:** the S25 (Android 17, the server over https) and the Tab S4 (Android 10,
