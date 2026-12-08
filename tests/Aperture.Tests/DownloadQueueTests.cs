@@ -187,6 +187,110 @@ public sealed class DownloadQueueTests : IDisposable
     }
 
     [Fact]
+    public async Task ANetworkThatTurnsUnmetered_Unsaid_IsNoticed()
+    {
+        // Windows says nothing when a connection is set back to unmetered: the queue looks again.
+        var files = new FakeFileServer(Bytes(50_000));
+        var library = Server(50_000);
+        var platform = new FakePlatform(_root) { IsMetered = true };
+        var (queue, _) = NewQueue(files, library, platform);
+        using (queue)
+        {
+            queue.MeteredRecheck = TimeSpan.FromMilliseconds(50);
+            queue.Attach(library);
+            queue.Enqueue(library.Item("m1")!);
+            await Until(() => queue.Wait == DownloadWait.Metered, "the wait for Wi-Fi");
+
+            platform.IsMetered = false;
+            await Until(() => StateOf(queue) == DownloadState.Done, "the download once the network costs nothing");
+        }
+    }
+
+    [Fact]
+    public async Task ANetworkTurningMetered_StopsTheRunningDownload_UntilItMayGoOn()
+    {
+        var files = new FakeFileServer(Bytes(400_000)) { HoldAfter = 150_000 };
+        var library = Server(400_000);
+        var (queue, platform) = NewQueue(files, library);
+        using (queue)
+        {
+            queue.Attach(library);
+            queue.Enqueue(library.Item("m1")!);
+            await Until(() => queue.Catalog.Find("m1")?.Bytes >= 150_000, "the first bytes");
+
+            // Wi-Fi goes and mobile data takes over.
+            platform.IsMetered = true;
+            platform.RaiseNetworkChanged();
+            await Until(() => queue.RunningId is null && queue.Wait == DownloadWait.Metered, "the wait for Wi-Fi");
+            Assert.Equal(DownloadState.Queued, StateOf(queue));
+            Assert.True(new FileInfo(queue.Catalog.PathOf("m1", "video.mkv.part")).Length >= 150_000);
+
+            // The setting lets it go on, from where it stopped.
+            files.HoldAfter = null;
+            files.Release();
+            queue.AllowMetered = true;
+            await Until(() => StateOf(queue) == DownloadState.Done, "the download on mobile data");
+            Assert.StartsWith("bytes=", files.Requests.Where(r => r.Path.EndsWith("/Download")).Last().Range);
+            Assert.Equal(files.Content, await File.ReadAllBytesAsync(queue.Catalog.PathOf("m1", "video.mkv")));
+        }
+    }
+
+    [Fact]
+    public async Task TurningMobileDataOff_StopsADownloadUsingIt()
+    {
+        var files = new FakeFileServer(Bytes(400_000)) { HoldAfter = 150_000 };
+        var library = Server(400_000);
+        var platform = new FakePlatform(_root) { IsMetered = true };
+        var (queue, _) = NewQueue(files, library, platform);
+        using (queue)
+        {
+            queue.AllowMetered = true;
+            queue.Attach(library);
+            queue.Enqueue(library.Item("m1")!);
+            await Until(() => queue.Catalog.Find("m1")?.Bytes >= 150_000, "the first bytes");
+
+            queue.AllowMetered = false;
+            await Until(() => queue.RunningId is null && queue.Wait == DownloadWait.Metered, "the wait for Wi-Fi");
+            Assert.Equal(DownloadState.Queued, StateOf(queue));
+            files.Release();
+        }
+    }
+
+    [Fact]
+    public async Task Suspending_HoldsTheWholeQueue_AndLettingGoContinuesWhereItStopped()
+    {
+        var files = new FakeFileServer(Bytes(400_000)) { HoldAfter = 150_000 };
+        var library = Server(400_000);
+        var (queue, _) = NewQueue(files, library);
+        using (queue)
+        {
+            queue.Attach(library);
+            queue.Enqueue(library.Item("m1")!);
+            await Until(() => queue.Catalog.Find("m1")?.Bytes >= 150_000, "the first bytes");
+
+            queue.Suspended = true;
+            // Told at once, before the worker has stopped: "between two downloads" now would have
+            // Android try to start its download service again from the background.
+            Assert.Equal(new DownloadQueueStatus(null, null, 1, DownloadWait.Suspended), queue.Status());
+            Assert.False(DownloadNotice.For(queue.Status())!.Ongoing);
+            await Until(() => queue.RunningId is null && queue.Wait == DownloadWait.Suspended, "the hold");
+            // Held, not paused: it is still the queue's work, and goes on by itself.
+            Assert.Equal(DownloadState.Queued, StateOf(queue));
+            Assert.True(queue.HasWork);
+            int asked = files.Requests.Count;
+            await Task.Delay(100);
+            Assert.Equal(asked, files.Requests.Count);
+
+            files.HoldAfter = null;
+            files.Release();
+            queue.Suspended = false;
+            await Until(() => StateOf(queue) == DownloadState.Done, "the download after the hold");
+            Assert.StartsWith("bytes=", files.Requests.Where(r => r.Path.EndsWith("/Download")).Last().Range);
+            Assert.False(queue.HasWork);
+        }
+    }
+
+    [Fact]
     public async Task Removing_ARunningDownload_LetsGoOfItAndDeletesItsFiles()
     {
         var files = new FakeFileServer(Bytes(400_000)) { HoldAfter = 100_000 };

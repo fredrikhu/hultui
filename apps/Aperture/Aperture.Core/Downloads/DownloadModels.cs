@@ -30,6 +30,9 @@ public enum DownloadWait
     NoSpace,
     /// <summary>The server refused the session (401): nothing moves until the user signs in again.</summary>
     SignIn,
+    /// <summary>The device stopped downloads in the background (Android's daily allowance for a
+    /// background transfer ran out): they go on when Aperture is next opened.</summary>
+    Suspended,
 }
 
 /// <summary>

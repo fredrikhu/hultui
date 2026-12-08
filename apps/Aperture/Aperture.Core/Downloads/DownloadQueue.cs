@@ -74,12 +74,47 @@ public sealed class DownloadQueue : IDisposable
     /// <summary>Room below which a running download pauses the queue.</summary>
     public long FloorBytes { get; set; } = 1024L * 1024 * 1024;
 
-    /// <summary>Downloads may use a metered network (Settings → Downloads → Download on mobile data).</summary>
+    /// <summary>How often a queue held for Wi-Fi looks at the network again. Windows does not say when
+    /// a connection is set to metered or back, so the queue asks rather than waits to be told.</summary>
+    public TimeSpan MeteredRecheck { get; set; } = TimeSpan.FromSeconds(30);
+
+    /// <summary>Downloads may use a metered network (Settings → Downloads → Download on mobile data).
+    /// Turned off while a download runs on one, the download stops and waits for Wi-Fi.</summary>
     public bool AllowMetered
     {
         get { lock (_gate) return _allowMetered; }
-        set { lock (_gate) _allowMetered = value; Kick(); }
+        set
+        {
+            lock (_gate) _allowMetered = value;
+            StopIfMetered();
+            Kick();
+        }
     }
+
+    /// <summary>
+    /// Holds the whole queue: a running download stops where it is, and nothing starts until this is
+    /// false again. Android sets it when its daily allowance for a background transfer runs out, and
+    /// clears it when Aperture is next opened (docs/design/OFFLINE-DOWNLOADS.md §4).
+    /// </summary>
+    public bool Suspended
+    {
+        get { lock (_gate) return _suspended; }
+        set
+        {
+            lock (_gate)
+            {
+                if (_suspended == value) return;
+                _suspended = value;
+                if (value) CancelCurrent();
+            }
+            Kick();
+        }
+    }
+    private bool _suspended;
+
+    /// <summary>Whether anything waits to download or is downloading: what keeps Android's download
+    /// service, and so the process, alive.</summary>
+    public bool HasWork => Catalog.Snapshot().Any(r => r.State is DownloadState.Queued or DownloadState.Running);
 
     /// <summary>Raised, on any thread, when anything a page shows changed: a state, the wait, or
     /// progress (at most four times a second).</summary>
@@ -236,7 +271,16 @@ public sealed class DownloadQueue : IDisposable
         var records = Catalog.Snapshot();
         string? running;
         DownloadWait wait;
-        lock (_gate) { running = _runningId; wait = _wait; }
+        bool suspended;
+        lock (_gate) { running = _runningId; wait = _wait; suspended = _suspended; }
+        if (suspended)
+        {
+            // Said at once, before the worker has stopped what ran and looked again: a word "between
+            // two downloads" meanwhile would have Android start its download service again from the
+            // background, which it refuses.
+            int held = records.Count(r => r.State is DownloadState.Queued or DownloadState.Running);
+            return new DownloadQueueStatus(null, null, held, held > 0 ? DownloadWait.Suspended : DownloadWait.None);
+        }
         var current = running is null ? null : records.FirstOrDefault(r => r.ItemId == running);
         int waiting = records.Count(r => r.State == DownloadState.Queued);
         double? fraction = current is { TotalBytes: > 0 } c ? (double)c.Bytes / c.TotalBytes.Value : null;
@@ -257,6 +301,8 @@ public sealed class DownloadQueue : IDisposable
             SetWait(next is null ? wait : DownloadWait.None);
             if (next is null)
             {
+                // Held for Wi-Fi: look again in a while, as the network may turn unmetered unsaid.
+                if (wait == DownloadWait.Metered && until is null) until = DateTimeOffset.UtcNow + MeteredRecheck;
                 // Nothing to do: sleep until a kick, or until the earliest retry is due. (Infinite is
                 // -1 ms, so only a due time may be clamped, or an idle worker would spin.)
                 var sleep = Timeout.InfiniteTimeSpan;
@@ -277,15 +323,18 @@ public sealed class DownloadQueue : IDisposable
     private (DownloadRecord? Next, DownloadWait Wait, DateTimeOffset? Until) PickNext()
     {
         var records = Catalog.Snapshot();
+        // Asked outside the lock: on Windows it is a COM call.
+        bool meteredNetwork = records.Any(r => r.State == DownloadState.Queued) && _platform.IsMetered;
         lock (_gate)
         {
             var queued = records.Where(r => r.State == DownloadState.Queued && !_cancelled.Contains(r.ItemId)).ToList();
             if (queued.Count == 0) return (null, DownloadWait.None, null);
+            if (_suspended) return (null, DownloadWait.Suspended, null);
             if (_wait == DownloadWait.SignIn) return (null, DownloadWait.SignIn, null);
             if (_source is null) return (null, DownloadWait.Network, null);
             if (_wait == DownloadWait.NoSpace) return (null, DownloadWait.NoSpace, null);
 
-            bool metered = _platform.IsMetered && !_allowMetered;
+            bool metered = meteredNetwork && !_allowMetered;
             var now = DateTimeOffset.UtcNow;
             DateTimeOffset? soonest = null;
             bool heldByMeter = false;
@@ -639,6 +688,8 @@ public sealed class DownloadQueue : IDisposable
         bool tellPages, show, trail = false;
         lock (_gate)
         {
+            // A closed queue has said its last (Dispose): nothing is shown for it after that.
+            if (_disposed) return;
             tellPages = force || now - _lastTold >= 250;
             show = force || now - _lastShown >= 500;
             if (tellPages) _lastTold = now;
@@ -669,7 +720,22 @@ public sealed class DownloadQueue : IDisposable
             _attempts.Clear();
             if (_wait == DownloadWait.Network) _wait = DownloadWait.None;
         }
+        StopIfMetered();
         Kick();
+    }
+
+    /// <summary>Stops the running download when the network has turned metered and it may not use
+    /// one: Wi-Fi gone and mobile data taking over, or the setting turned off. It waits for Wi-Fi with
+    /// what it has.</summary>
+    private void StopIfMetered()
+    {
+        string? running;
+        bool allowed;
+        lock (_gate) { running = _runningId; allowed = _allowMetered; }
+        if (running is null || allowed || Catalog.Find(running) is not { AllowMetered: false }) return;
+        // Asked outside the lock: on Windows it is a COM call.
+        if (!_platform.IsMetered) return;
+        lock (_gate) if (_runningId == running && !_allowMetered) CancelCurrent();
     }
 
     public void Dispose()
@@ -689,6 +755,9 @@ public sealed class DownloadQueue : IDisposable
         bool stopped = true;
         try { stopped = worker?.Wait(TimeSpan.FromSeconds(3)) ?? true; } catch (AggregateException) { }
         Catalog.Save();
+        // Nothing of this queue's is under way any more: Android's notification goes, and its service
+        // stops (an account signed out mid-download, the window closed with nothing waiting).
+        _platform.ShowProgress(DownloadQueueStatus.Idle);
         // A worker still on its way out keeps the client and the token it uses; the GC takes them.
         if (!stopped) return;
         _http.Dispose();
