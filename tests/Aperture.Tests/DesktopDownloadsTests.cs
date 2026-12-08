@@ -18,11 +18,13 @@ public sealed class DesktopDownloadsTests
     public void Windows_SaysWhatTheConnectionCosts()
     {
         if (!OperatingSystem.IsWindows()) return;
-        // Asked from a pool thread, as the queue asks, and from this one: both get an answer, and the
-        // pool thread is left with no apartment it did not have.
+        // Asked from a pool thread, as the queue asks, and from this one: both get the same kind of
+        // answer, so the pool thread's apartment is no obstacle. A machine whose Windows will not say
+        // (a hosted CI runner) answers neither, and the queue then takes the network as free.
         var fromPool = Task.Run(DesktopDownloads.WindowsNetworkCost.Cost).Result;
-        Assert.NotNull(fromPool);
-        Assert.NotNull(DesktopDownloads.WindowsNetworkCost.Cost());
+        var here = DesktopDownloads.WindowsNetworkCost.Cost();
+        Assert.Equal(here.HasValue, fromPool.HasValue);
+        if (here is null) Assert.False(DesktopDownloads.WindowsNetworkCost.IsMetered());
         // Asked twice in a row, the second answer is the first one, kept.
         bool first = DesktopDownloads.WindowsNetworkCost.IsMetered();
         Assert.Equal(first, DesktopDownloads.WindowsNetworkCost.IsMetered());

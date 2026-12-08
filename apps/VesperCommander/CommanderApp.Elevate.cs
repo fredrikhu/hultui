@@ -49,7 +49,7 @@ public partial class CommanderApp
         System.Threading.Tasks.Task.Run(() =>
         {
             var result = Elevation.Run(job, out var launchError);
-            Application.InvokeOnMainThread(() =>
+            _app.Post(() =>
             {
                 _elevating = false;
                 _notice = result != null

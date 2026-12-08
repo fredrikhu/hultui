@@ -100,7 +100,7 @@ public partial class CommanderApp
         var members = ArchiveVfs.AllMembers(archive, password, _sevenZip);
         if (members == null)
         {
-            Application.InvokeOnMainThread(() => FinishArchiveAdd(op, "Add failed: couldn't read the archive", move, 0));
+            _app.Post(() => FinishArchiveAdd(op, "Add failed: couldn't read the archive", move, 0));
             return;
         }
 
@@ -118,7 +118,7 @@ public partial class CommanderApp
                 if (op.OverwriteAll == null)
                 {
                     op.Gate = new System.Threading.ManualResetEventSlim(false);
-                    Application.InvokeOnMainThread(() => { _progressOpen = true; _overwriteOpen = true; MarkDirty(); });
+                    _app.Post(() => { _progressOpen = true; _overwriteOpen = true; MarkDirty(); });
                     op.Gate.Wait();
                     op.Gate.Dispose(); op.Gate = null;
                     if (op.Cancelled) break;
@@ -141,7 +141,7 @@ public partial class CommanderApp
         {
             string why = op.Cancelled ? "Add cancelled"
                 : $"Nothing added — {(op.Skipped == 1 ? "the item was" : "all items were")} skipped";
-            Application.InvokeOnMainThread(() => FinishArchiveAdd(op, why, move: false, 0));
+            _app.Post(() => FinishArchiveAdd(op, why, move: false, 0));
             return;
         }
 
@@ -159,7 +159,7 @@ public partial class CommanderApp
             : $"Added {added} item{(added == 1 ? "" : "s")} to {System.IO.Path.GetFileName(archive)}"
               + (op.Skipped > 0 ? $" · {op.Skipped} skipped" : "");
 
-        Application.InvokeOnMainThread(() =>
+        _app.Post(() =>
             FinishArchiveAdd(op, notice, move && !cancelled && err == null, added));
     }
 

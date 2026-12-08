@@ -186,7 +186,7 @@ public partial class CommanderApp
             if (_active != side || _previewFocused)
             {
                 _active = side; _previewFocused = false;
-                HultUI.Application.InvokeOnMainThread(MarkViewDirty);
+                _app.Post(MarkViewDirty);
             }
         });
         // Mouse back / forward buttons navigate this pane's history — the same as
@@ -1308,8 +1308,8 @@ public partial class CommanderApp
                 // when reconciliation copies them onto the retained element. Blur can fire
                 // mid-reconcile (element removed while focused, e.g. Ctrl+Q away), so defer
                 // the repaint rather than re-enter the differ.
-                body.On<FocusEvent>(_ => { _previewFocused = true; HultUI.Application.InvokeOnMainThread(MarkViewDirty); });
-                body.On<BlurEvent>(_ => { _previewFocused = false; HultUI.Application.InvokeOnMainThread(MarkViewDirty); });
+                body.On<FocusEvent>(_ => { _previewFocused = true; _app.Post(MarkViewDirty); });
+                body.On<BlurEvent>(_ => { _previewFocused = false; _app.Post(MarkViewDirty); });
                 body.IsFocusable = true;
                 body.TabIndex = 0;
                 wrap.AddChild(body);
