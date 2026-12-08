@@ -46,6 +46,10 @@ public sealed partial class ReelApp : Component, IDisposable
     /// power cut costs seconds, rarely enough that it is not a write per frame.</summary>
     private static readonly TimeSpan SaveInterval = TimeSpan.FromSeconds(15);
 
+    // Work this app hands back to the UI thread (a worker landing, a timer, a watcher) goes to
+    // _app.Post: it runs in this app's frames or nowhere. The static Application.InvokeOnMainThread
+    // gives a disposed application's work to whichever is current: in a test run, to the next
+    // test's session (Vesper's connecting nudge built disposed apps there, PR #42).
     private readonly Application _app;
     private readonly Window _window;
     private readonly ReelSettings _settings;
@@ -191,7 +195,7 @@ public sealed partial class ReelApp : Component, IDisposable
             var picked = await _window.FileDialogs.OpenFileAsync(_settings.Data.LastFolder, Filters)
                 .ConfigureAwait(false);
             if (picked is null) return;
-            Application.InvokeOnMainThread(() => Open(picked));
+            _app.Post(() => Open(picked));
         }
         finally { _opening = false; }
     }

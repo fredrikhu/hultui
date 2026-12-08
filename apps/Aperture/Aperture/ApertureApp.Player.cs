@@ -150,7 +150,7 @@ public sealed partial class ApertureApp
     private async Task StartAsync(IMediaLibrary lib, MediaItem item, TimeSpan from)
     {
         var target = await lib.StartPlaybackAsync(item.Id, from, MaxStreamingBitrateBps).ConfigureAwait(false);
-        Application.InvokeOnMainThread(() =>
+        _app.Post(() =>
         {
             if (!target.Ok)
             {
@@ -358,7 +358,7 @@ public sealed partial class ApertureApp
         {
             _originalTried = true;
             // Posted: this runs inside the player's own effect, which a new stream disposes.
-            Application.InvokeOnMainThread(() => PlayOriginalFile(target, lib));
+            _app.Post(() => PlayOriginalFile(target, lib));
             return;
         }
 

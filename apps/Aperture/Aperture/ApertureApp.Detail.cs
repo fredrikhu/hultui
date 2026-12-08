@@ -517,7 +517,7 @@ public sealed partial class ApertureApp
         bool reload = true, Action? patch = null)
     {
         var result = await call().ConfigureAwait(false);
-        HultUI.Application.InvokeOnMainThread(() =>
+        _app.Post(() =>
         {
             if (!result.Ok)
             {

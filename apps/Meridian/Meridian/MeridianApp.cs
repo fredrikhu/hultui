@@ -26,6 +26,10 @@ public enum MeridianView { Requests, Runner, Discovery, History, Environments }
 /// </summary>
 public partial class MeridianApp : Component, IDisposable
 {
+    // Work this app hands back to the UI thread (a worker landing, a timer, a watcher) goes to
+    // _app.Post: it runs in this app's frames or nowhere. The static Application.InvokeOnMainThread
+    // gives a disposed application's work to whichever is current: in a test run, to the next
+    // test's session (Vesper's connecting nudge built disposed apps there, PR #42).
     private readonly Application _app;
     private readonly Window _window;
     private readonly IFileDialogs _fileDialogs;
@@ -446,7 +450,7 @@ public partial class MeridianApp : Component, IDisposable
         LoadTrustedCertificates(ws);
         _watcher?.Dispose();
         _watcher = new CollectionWatcher(ws.Root,
-            () => Application.InvokeOnMainThread(OnWorkspaceChangedOnDisk));
+            () => _app.Post(OnWorkspaceChangedOnDisk));
         SetView(MeridianView.Requests);
         Rerender();
     }

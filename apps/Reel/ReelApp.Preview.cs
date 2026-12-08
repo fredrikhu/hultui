@@ -52,7 +52,7 @@ public sealed partial class ReelApp
             // moved. The worker has no business touching the window, so it is posted.
             Action refresh = () => _videoPlayer?.RefreshPreview();
             _previews = new ScrubPreviewCache(source, DecodeStill,
-                onFrame: () => Application.InvokeOnMainThread(refresh));
+                onFrame: () => _app.Post(refresh));
         }
 
         // Every file has a player of its own (OpenStream), so each is handed the stills; only

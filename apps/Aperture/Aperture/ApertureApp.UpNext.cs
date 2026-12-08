@@ -88,7 +88,7 @@ public sealed partial class ApertureApp
     private async Task FindNextAsync(IMediaLibrary lib, MediaItem finished)
     {
         var next = await lib.GetNextEpisodeAsync(finished).ConfigureAwait(false);
-        Application.InvokeOnMainThread(() =>
+        _app.Post(() =>
         {
             // Playback moved on while we asked — a different episode, or stopped.
             if (_playingItem?.Id != finished.Id) return;
@@ -121,7 +121,7 @@ public sealed partial class ApertureApp
         // Quarter-second ticks: the number on screen only changes once a second, but a
         // tick that lands just after a second boundary would show it a beat late.
         _upNextTimer = new System.Threading.Timer(
-            _ => Application.InvokeOnMainThread(UpNextTick), null, 250, 250);
+            _ => _app.Post(UpNextTick), null, 250, 250);
     }
 
     private void UpNextTick()

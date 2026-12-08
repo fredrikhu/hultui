@@ -173,7 +173,7 @@ public sealed partial class ApertureApp
     private async Task ApplyIssueAsync(Func<Task<ApertureResult<MediaIssue>>> call, string done, bool clearReply)
     {
         var result = await call().ConfigureAwait(false);
-        Application.InvokeOnMainThread(() =>
+        _app.Post(() =>
         {
             _issueSending = false;
             if (!result.Ok)

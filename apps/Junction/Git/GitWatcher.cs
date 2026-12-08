@@ -29,6 +29,7 @@ public sealed class GitWatcher : IDisposable
     private readonly FileSystemWatcher _workTreeWatcher;
     private readonly FileSystemWatcher? _reftableWatcher;
     private readonly Action<bool> _onChange;
+    private readonly Action<Action> _post;
     private readonly int _debounceMs;
     /// <summary>The debounce: one timer, armed by the first event of a window and moved on by
     /// <see cref="OnDue"/> until <see cref="_due"/> has passed. A build writes hundreds of
@@ -111,10 +112,16 @@ public sealed class GitWatcher : IDisposable
     /// <param name="time">The clock the debounce is counted on, its timer included; the system's
     /// when null. A test passes one it moves itself, so that a runner stalled for longer than the
     /// debounce cannot close a window in the middle of a burst.</param>
-    public GitWatcher(string repoPath, Action<bool> onChange, int debounceMs = 300, TimeProvider? time = null)
+    /// <param name="post">Takes <paramref name="onChange"/> to the UI thread: the owner's
+    /// <c>Application.Post</c>, so a change heard after the owner's application is gone runs
+    /// nowhere. Null: <c>Application.InvokeOnMainThread</c>, which gives it to whichever
+    /// application is current then.</param>
+    public GitWatcher(string repoPath, Action<bool> onChange, int debounceMs = 300, TimeProvider? time = null,
+        Action<Action>? post = null)
     {
         _listening = DateTime.UtcNow;
         _onChange = onChange;
+        _post = post ?? HultUI.Application.InvokeOnMainThread;
         _debounceMs = debounceMs;
         _time = time ?? TimeProvider.System;
         _epoch = _time.GetTimestamp();
@@ -527,7 +534,7 @@ public sealed class GitWatcher : IDisposable
             if (!told) return;
         }
         lock (_lock) _posted = Math.Max(_posted, heard);
-        HultUI.Application.InvokeOnMainThread(() => Tell(moved, heard));
+        _post(() => Tell(moved, heard));
     }
 
     /// <summary>Reads the index and says whether its entries differ from the last read (or

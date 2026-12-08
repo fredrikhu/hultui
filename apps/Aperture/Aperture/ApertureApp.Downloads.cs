@@ -104,7 +104,7 @@ public sealed partial class ApertureApp
     private async Task AskMayDownloadAsync(IMediaLibrary library)
     {
         var may = await library.CanDownloadAsync().ConfigureAwait(false);
-        Application.InvokeOnMainThread(() =>
+        _app.Post(() =>
         {
             if (!ReferenceEquals(_library, library)) return;
             _mayDownload = may.Ok && may.Value;
@@ -116,7 +116,7 @@ public sealed partial class ApertureApp
     private void OnDownloadsChanged()
     {
         if (Interlocked.Exchange(ref _downloadsPosted, 1) == 1) return;
-        Application.InvokeOnMainThread(() =>
+        _app.Post(() =>
         {
             Interlocked.Exchange(ref _downloadsPosted, 0);
             DownloadsChangedOnUi();
@@ -154,7 +154,7 @@ public sealed partial class ApertureApp
     {
         if (_downloadsBuildScheduled) return;
         _downloadsBuildScheduled = true;
-        _ = Task.Delay(1000).ContinueWith(_ => Application.InvokeOnMainThread(() =>
+        _ = Task.Delay(1000).ContinueWith(_ => _app.Post(() =>
         {
             _downloadsBuildScheduled = false;
             _downloadsBuiltAt = Environment.TickCount64;
@@ -575,7 +575,7 @@ public sealed partial class ApertureApp
     private void StartReconnecting()
     {
         StopReconnecting();
-        _reconnectTimer = new Timer(_ => Application.InvokeOnMainThread(RetryServer), null,
+        _reconnectTimer = new Timer(_ => _app.Post(RetryServer), null,
             TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(1));
         if (_downloadPlatform is not null) _downloadPlatform.NetworkChanged += OnNetworkChangedOffline;
     }
@@ -587,7 +587,7 @@ public sealed partial class ApertureApp
         if (_downloadPlatform is not null) _downloadPlatform.NetworkChanged -= OnNetworkChangedOffline;
     }
 
-    private void OnNetworkChangedOffline() => Application.InvokeOnMainThread(RetryServer);
+    private void OnNetworkChangedOffline() => _app.Post(RetryServer);
 
     /// <summary>Tries the stored session again. When it answers, the whole app comes back.</summary>
     internal void RetryServer()
@@ -602,7 +602,7 @@ public sealed partial class ApertureApp
         _ = Task.Run(async () =>
         {
             var result = await ConnectSession(server, token, device).ConfigureAwait(false);
-            Application.InvokeOnMainThread(() =>
+            _app.Post(() =>
             {
                 _reconnecting = false;
                 if (!ReferenceEquals(_library, offline))
@@ -644,7 +644,7 @@ public sealed partial class ApertureApp
             .ContinueWith(answer =>
             {
                 if (answer.Status != TaskStatus.RanToCompletion || !answer.Result) return;
-                Application.InvokeOnMainThread(() =>
+                _app.Post(() =>
                 {
                     _quitAnyway = true;
                     _window.Close();

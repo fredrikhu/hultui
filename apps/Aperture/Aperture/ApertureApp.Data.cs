@@ -428,7 +428,7 @@ public sealed partial class ApertureApp
         if (result.Ok) return result.Value;
 
         var failure = result.Failure!;
-        Application.InvokeOnMainThread(() => FlashFailure(failure, what));
+        _app.Post(() => FlashFailure(failure, what));
         return fallback;
     }
 }

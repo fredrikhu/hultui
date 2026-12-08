@@ -34,7 +34,7 @@ public sealed partial class ApertureApp
     private void StartArrivalWatch()
     {
         StopArrivalWatch();
-        _arrivalTimer = new System.Threading.Timer(_ => Application.InvokeOnMainThread(() =>
+        _arrivalTimer = new System.Threading.Timer(_ => _app.Post(() =>
         {
             _ = CheckArrivalsAsync();
             // The same slow look for answers to a reporter's own problem reports.
@@ -68,10 +68,10 @@ public sealed partial class ApertureApp
         catch (ObjectDisposedException)
         {
             // Disconnected while it was asking.
-            Application.InvokeOnMainThread(() => _checkingArrivals = false);
+            _app.Post(() => _checkingArrivals = false);
             return;
         }
-        Application.InvokeOnMainThread(() =>
+        _app.Post(() =>
         {
             _checkingArrivals = false;
             // Quietly: a request server that is off is not worth a toast every five minutes.
