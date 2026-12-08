@@ -149,7 +149,9 @@ public sealed partial class ApertureApp : Component, IDisposable
         // The mouse's back and forward buttons, anywhere in the window (ApertureApp.History.cs).
         Mount().OnPassive<PointerDownEvent>(OnRootPointerDown);
         // A download running asks before the window closes (ApertureApp.Downloads.cs).
-        if (_downloadPlatform is not null) _window.CloseRequested += OnCloseRequested;
+        // The desktop asks before quitting with a download running; Android's window ends with its
+        // activity, which nothing may stop, and its downloads go on without it.
+        if (_downloadPlatform is not null && !OperatingSystem.IsAndroid()) _window.CloseRequested += OnCloseRequested;
     }
 
     /// <summary>The root hears every key passively and asks for the frame an ordinary handler's key
@@ -774,8 +776,14 @@ public sealed partial class ApertureApp : Component, IDisposable
         if (failure.Kind == ApertureFailureKind.Unauthorized) SignOut(keepAccount: true);
     }
 
+    private bool _disposed;
+
     public void Dispose()
     {
+        // Twice is once: Android's host ends the app through DisposeKeepingDownloads, its caller's
+        // using block too.
+        if (_disposed) return;
+        _disposed = true;
         StopPlayback(report: true);
         // Closing the window is the ordinary way to stop watching, so the resume point has
         // to survive it: give the report its moment before the connection goes.
@@ -791,7 +799,8 @@ public sealed partial class ApertureApp : Component, IDisposable
         _posters.Dispose();
         _requestServer?.Dispose();
         _requestServer = null;
-        CloseDownloads();
+        // Android hands a queue with work in it on, with the session it downloads with.
+        if (!_keepDownloads || (_handoff = HandOffDownloads()) is null) CloseDownloads();
         if (_downloadPlatform is not null) _window.CloseRequested -= OnCloseRequested;
         _library?.Dispose();
         _library = null;

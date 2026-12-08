@@ -25,7 +25,8 @@ public partial class ApertureAppHostTests
     private static void HostDownloads(FakeMediaLibrary? library, DownloadQueueTests.FakeFileServer files,
         Action<HeadlessSession, ApertureApp, string> body, Func<IMediaBackend>? backends = null,
         Action<ApertureSettings, string>? prepare = null,
-        Func<ServerInfo, string, DeviceIdentity, Task<ApertureResult<IMediaLibrary>>>? connect = null)
+        Func<ServerInfo, string, DeviceIdentity, Task<ApertureResult<IMediaLibrary>>>? connect = null,
+        Func<string, DownloadQueueTests.FakePlatform>? platform = null)
     {
         using var session = HeadlessSession.Create(1440, 900);
         var folder = Path.Combine(Path.GetTempPath(), "aperture-tests", Guid.NewGuid().ToString("N"));
@@ -36,9 +37,9 @@ public partial class ApertureAppHostTests
         {
             var settings = new ApertureSettings(new InMemoryCredentialStore(), settingsPath);
             prepare?.Invoke(settings, root);
-            var platform = new DownloadQueueTests.FakePlatform(root);
+            var downloads = platform?.Invoke(root) ?? new DownloadQueueTests.FakePlatform(root);
             app = new ApertureApp(session.Application, session.Window.Window, settings, library,
-                backends, posterHttp: new HttpClient(new NoArtworkHandler()), downloads: platform, downloadHttp: files);
+                backends, posterHttp: new HttpClient(new NoArtworkHandler()), downloads: downloads, downloadHttp: files);
             if (connect is not null) app.ConnectSession = connect;
             session.Application.SetRoot(app.Mount());
             session.PumpFrame();
@@ -149,6 +150,95 @@ public partial class ApertureAppHostTests
             PumpUntil(session, () => app.Downloads!.Catalog.Find("m1") is null, "the deletion");
             Assert.False(File.Exists(Path.Combine(app.Downloads!.Catalog.ItemFolder("m1"), "video.mkv")));
         });
+    }
+
+    [Fact]
+    public void OnMobileData_ADownloadWaitsForWiFi_UntilTheSettingLetsItGo()
+    {
+        var library = Library();
+        library.DownloadSizes["m1"] = 64_000;
+        var files = new DownloadQueueTests.FakeFileServer(FileBytes(64_000));
+        ApertureSettings? kept = null;
+        HostDownloads(library, files, (session, app, _) =>
+        {
+            app.Navigate(new Route(ApertureView.Detail, "m1", "Stonereach"));
+            PumpUntil(session, () => session.Window.FindByAutomationId("detail-download") is not null, "the Download button");
+            session.Window.FindByAutomationId("detail-download")!.Click();
+            PumpUntil(session, () => Shows(session, "Waiting for Wi-Fi"), "the wait for Wi-Fi");
+            Assert.Empty(files.Requests);
+
+            app.Navigate(new Route(ApertureView.Settings));
+            PumpUntil(session, () => session.Window.FindByAutomationId("settings-mobile-data") is not null, "the setting");
+            Assert.True(Shows(session, "On mobile data or a phone's hotspot, downloads wait for Wi-Fi."));
+            session.Window.FindByAutomationId("settings-mobile-data")!.Click();
+            PumpUntil(session, () => app.Downloads!.Catalog.Find("m1")?.State == DownloadState.Done, "the download on mobile data");
+            Assert.True(app.Downloads!.AllowMetered);
+            Assert.True(Shows(session, "Downloads use mobile data and a phone's hotspot as they would Wi-Fi."));
+        }, prepare: (settings, _) => kept = settings,
+        platform: root => new DownloadQueueTests.FakePlatform(root) { IsMetered = true });
+        Assert.True(kept!.Data.DownloadOnMobileData);
+    }
+
+    [Fact]
+    public void AppEndingWithADownloadRunning_HandsTheQueueOn_AndTheDownloadFinishes()
+    {
+        // Android: the activity is swiped away, the download service keeps the process, and the
+        // queue goes on with the session it downloads with (docs/design/OFFLINE-DOWNLOADS.md §4).
+        var library = Library();
+        library.DownloadSizes["m1"] = 400_000;
+        var files = new DownloadQueueTests.FakeFileServer(FileBytes(400_000)) { HoldAfter = 100_000 };
+        HostDownloads(library, files, (session, app, _) =>
+        {
+            app.Navigate(new Route(ApertureView.Detail, "m1", "Stonereach"));
+            PumpUntil(session, () => session.Window.FindByAutomationId("detail-download") is not null, "the Download button");
+            session.Window.FindByAutomationId("detail-download")!.Click();
+            PumpUntil(session, () => app.Downloads!.Catalog.Find("m1")?.Bytes >= 100_000, "the first bytes");
+
+            using var kept = app.DisposeKeepingDownloads();
+            Assert.NotNull(kept);
+            Assert.Null(app.Downloads);
+            Assert.Same(library, kept!.Library);
+            Assert.False(library.Disposed);
+            Assert.Equal("m1", kept.Queue.RunningId);
+
+            files.HoldAfter = null;
+            files.Release();
+            var end = DateTime.UtcNow.AddSeconds(15);
+            while (kept.Queue.Catalog.Find("m1")?.State != DownloadState.Done)
+            {
+                Assert.True(DateTime.UtcNow < end, "the handed-on download did not finish");
+                Thread.Sleep(10);
+            }
+            Assert.False(kept.Queue.HasWork);
+            Assert.Equal(files.Content, File.ReadAllBytes(kept.Queue.Catalog.VideoPath("m1")!));
+            kept.Dispose();
+            Assert.True(library.Disposed);
+        });
+    }
+
+    [Fact]
+    public void AppEndingWithNothingToDownload_HandsNothingOn()
+    {
+        var library = Library();
+        HostDownloads(library, new DownloadQueueTests.FakeFileServer([]), (session, app, root) =>
+        {
+            PumpUntil(session, () => app.Downloads is not null, "the account's downloads");
+            Assert.Null(app.DisposeKeepingDownloads());
+            Assert.True(library.Disposed);
+        }, prepare: (_, root) => PutDownload(root, library, "m1"));
+    }
+
+    [Fact]
+    public void TheDownloadNotification_OpensTheDownloadsPage()
+    {
+        var library = Library();
+        HostDownloads(library, new DownloadQueueTests.FakeFileServer([]), (session, app, _) =>
+        {
+            PumpUntil(session, () => app.Downloads is not null, "the account's downloads");
+            app.ShowDownloads();
+            PumpUntil(session, () => session.Window.FindByAutomationId("resume-m1") is not null, "the downloaded card");
+            Assert.Equal(ApertureView.Downloads, app.Current.View);
+        }, prepare: (_, root) => PutDownload(root, library, "m1"));
     }
 
     [Fact]

@@ -7,6 +7,7 @@ using HultUI.Core.Builders;
 using HultUI.Core.Components;
 using HultUI.Core.Dialogs;
 using HultUI.Core.Elements;
+using HultUI.Core.Events;
 using HultUI.Core.Layout;
 using HultUI.Core.Primitives;
 using HultUI.Core.Styling;
@@ -68,7 +69,10 @@ public sealed partial class ApertureApp
         CloseDownloads();
         var catalog = new DownloadCatalog(_downloadPlatform.StorageRoot, server.Id, userId);
         _offlineProgress = new ProgressStore(catalog.Folder);
-        _downloads = new DownloadQueue(catalog, _downloadPlatform, _downloadHttp);
+        _downloads = new DownloadQueue(catalog, _downloadPlatform, _downloadHttp)
+        {
+            AllowMetered = _settings.Data.DownloadOnMobileData,
+        };
         _downloads.Changed += OnDownloadsChanged;
         _downloadsAccount = account;
         _downloadsShown = "";
@@ -304,6 +308,7 @@ public sealed partial class ApertureApp
             case DownloadWait.Metered when !record.AllowMetered: return "Waiting for Wi-Fi";
             case DownloadWait.NoSpace: return "Waiting · not enough space";
             case DownloadWait.SignIn: return "Sign in to continue";
+            case DownloadWait.Suspended: return "Waiting · paused by Android";
         }
         var queued = queue.Catalog.Snapshot().Where(r => r.State == DownloadState.Queued).ToList();
         int place = queued.FindIndex(r => r.ItemId == record.ItemId) + 1;
@@ -408,6 +413,7 @@ public sealed partial class ApertureApp
         DownloadWait.Metered => "waiting for Wi-Fi",
         DownloadWait.NoSpace => "waiting: not enough space",
         DownloadWait.SignIn => "sign in to continue",
+        DownloadWait.Suspended => "paused by Android",
         _ => null,
     };
 
@@ -437,6 +443,13 @@ public sealed partial class ApertureApp
         row.AccessibleRole(AccessibilityRole.Group).AccessibleName($"{title}: {status}");
 
         var verbs = Flex.Row(gap: Halide.S2).AlignItems(AlignItems.Center).FlexShrink(0);
+        if (Halide.Phone)
+        {
+            // A line of their own under the text, wrapping there: "Pause · Use mobile data · Cancel"
+            // is wider than a phone held upright.
+            verbs.Box.Width = Dimension.Percent(100);
+            verbs.Flex.Wrap = FlexWrap.Wrap;
+        }
         var id = record.ItemId;
         switch (record.State)
         {
@@ -510,6 +523,7 @@ public sealed partial class ApertureApp
         var card = Card("Downloads");
         card.AddChild(Row("Folder", queue.Catalog.Folder));
         if (StorageLine() is { } storage) card.AddChild(Row("Space", storage));
+        card.AddChild(MobileDataRow());
         if (_mayDownload == false && !IsOffline)
             card.AddChild(Text.New("Your account on this server is not allowed to download. A server administrator can allow it under Users → Allow media downloading.")
                 .FontSize(11.5f).TextColor(Halide.TextFaint));
@@ -627,6 +641,83 @@ public sealed partial class ApertureApp
                 RerenderView();
             });
         });
+    }
+
+    // ── Mobile data ──────────────────────────────────────────────────────
+
+    /// <summary>Settings → Downloads → Download on mobile data (§4): off, a metered network holds the
+    /// queue, and a waiting download's menu still lets that one through.</summary>
+    private Element MobileDataRow()
+    {
+        bool on = _settings.Data.DownloadOnMobileData;
+        const string Label = "Download on mobile data";
+        var row = Flex.Row(gap: Halide.S3).AlignItems(AlignItems.Center).Cursor(CursorType.Pointer);
+        var toggle = ToggleSwitch.New(on).FlexShrink(0).OnToggled(SetDownloadOnMobileData);
+        // The switch handles its own click and stops it there, or a click on it would toggle twice.
+        toggle.On<ClickEvent>(e => e.StopPropagation = true);
+        toggle.AutomationId = "settings-mobile-data";
+        toggle.AccessibleName = Label;
+        row.AddChild(toggle);
+        var words = Flex.Column(gap: 2).FlexShrink(1).MinWidth(Dimension.Px(0));
+        words.AddChild(Ui.Line(Label, 12.5f, Halide.Text));
+        words.AddChild(Text.New(on
+                ? "Downloads use mobile data and a phone's hotspot as they would Wi-Fi."
+                : "On mobile data or a phone's hotspot, downloads wait for Wi-Fi.")
+            .FontSize(11.5f).TextColor(Halide.TextFaint));
+        row.AddChild(words);
+        row.OnClick(_ => SetDownloadOnMobileData(!_settings.Data.DownloadOnMobileData));
+        return row;
+    }
+
+    internal void SetDownloadOnMobileData(bool on)
+    {
+        if (_settings.Data.DownloadOnMobileData == on) return;
+        _settings.Data.DownloadOnMobileData = on;
+        _settings.Save();
+        if (_downloads is { } queue) queue.AllowMetered = on;
+        RerenderView();
+    }
+
+    // ── Android: the window goes, the downloads stay ─────────────────────
+
+    private bool _keepDownloads;
+    private DownloadHandoff? _handoff;
+
+    /// <summary>
+    /// <see cref="Dispose"/>, except that a queue with anything waiting or running is handed over
+    /// with the session it downloads with (§4: swiping Aperture away from the recent apps keeps the
+    /// downloads running, as Android's download service holds the process). Null when there was
+    /// nothing to keep. The caller disposes the handover once its queue is idle.
+    /// </summary>
+    public DownloadHandoff? DisposeKeepingDownloads()
+    {
+        _keepDownloads = true;
+        Dispose();
+        var kept = _handoff;
+        _handoff = null;
+        return kept;
+    }
+
+    /// <summary>Takes the queue and its session out of the app, so that disposing the app ends neither.</summary>
+    private DownloadHandoff? HandOffDownloads()
+    {
+        if (_downloads is not { HasWork: true } queue || IsOffline || _library is not { } library) return null;
+        StopReconnecting();
+        queue.Changed -= OnDownloadsChanged;
+        _downloads = null;
+        _offlineProgress = null;
+        _downloadsAccount = null;
+        _mayDownload = null;
+        _library = null;
+        return new DownloadHandoff(queue, library);
+    }
+
+    /// <summary>Opens the Downloads page (Android's download notification). Not over a film, and not
+    /// where there are no downloads.</summary>
+    public void ShowDownloads()
+    {
+        if (_downloads is null || _stage != ApertureStage.Browsing || _playingItem is not null) return;
+        Navigate(new Route(ApertureView.Downloads));
     }
 
     // ── Quitting with a download running (the desktop) ──────────────────

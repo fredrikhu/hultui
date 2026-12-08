@@ -1,4 +1,8 @@
+using Android.Content;
+using Android.Content.PM;
+using Android.Content.Res;
 using Aperture.Core;
+using Aperture.Core.Downloads;
 using Aperture.Core.Testing;
 using Aperture.Theme;
 using HultUI;
@@ -15,14 +19,44 @@ namespace Aperture.Android;
 /// Aperture on Android: what the desktop's Program.cs does, but the window. The settings and the
 /// token go where the platform keeps them (CredentialStore.Default is the Android Keystore there);
 /// a Vulkan request draws with GL ES on Android (RendererSelection).
+///
+/// <para>Downloads (docs/design/OFFLINE-DOWNLOADS.md §4) run in the process, not the window: when the
+/// window ends with downloads waiting (Aperture swiped away), the app hands its queue on and the
+/// download service keeps the process until the queue is idle. A TV gets no download platform, so
+/// no download control.</para>
 /// </summary>
 internal static class ApertureAndroid
 {
     /// <summary>Debug builds: browse a made-up library, with no server (<c>-e demo 1</c>).</summary>
     public static bool Demo;
 
+    /// <summary>Debug builds: the made-up library's server, for its downloads
+    /// (<c>-e demoserver http://10.0.2.2:8765</c>, a file server on the emulator's host).</summary>
+    public static string? DemoServer;
+
+    /// <summary>Debug builds: run as on a TV, with no download control (<c>-e tv 1</c>).</summary>
+    public static bool ForceTelevision;
+
+    /// <summary>The notification's tap: an intent extra that opens the Downloads page.</summary>
+    internal const string OpenExtra = "open";
+    internal const string OpenDownloads = "downloads";
+
+    /// <summary>The activity while it exists, for the notification permission.</summary>
+    internal static volatile MainActivity? Activity;
+
+    private static volatile ApertureApp? _app;
+    private static volatile DownloadHandoff? _kept;
+    private static int _askedForNotifications;
+
+    /// <summary>The queue downloading now: the window's, or the one a window that ended handed on.</summary>
+    internal static DownloadQueue? Queue() => _app?.Downloads ?? _kept?.Queue;
+
     public static void Run()
     {
+        // A queue an earlier window of this process handed on: this window's account opens its own,
+        // over the same files, so that one ends first. (SDL usually starts a new process instead.)
+        Interlocked.Exchange(ref _kept, null)?.Dispose();
+
         using var app = new Application("Aperture", 412, 915, WindowStyle.Borderless,
             renderer: RendererKind.Vulkan);
         app.Theme = Halide.ToHultTheme();
@@ -33,10 +67,60 @@ internal static class ApertureAndroid
 
         Func<IMediaBackend>? backends = MpvBackend.IsAvailable ? () => new MpvBackend() : null;
         var settings = new ApertureSettings(CredentialStore.Default);
-        var aperture = new ApertureApp(app, app.PrimaryWindow, settings, Demo ? DemoLibrary.Make() : null, backends);
+        var context = global::Android.App.Application.Context;
+        IDownloadPlatform? downloads = IsTelevision(context) ? null : AndroidDownloads.Get(context);
+        var aperture = new ApertureApp(app, app.PrimaryWindow, settings, Demo ? DemoLibrary.Make(DemoServer) : null,
+            backends, downloads: downloads);
+        _app = aperture;
         app.SetRoot(aperture.Mount());
         app.Run();
-        aperture.Dispose();
+        _app = null;
+        if (aperture.DisposeKeepingDownloads() is { } kept) Keep(kept);
+    }
+
+    /// <summary>A TV downloads nothing: the remote has no use for it, and the box has little room.</summary>
+    private static bool IsTelevision(Context context) =>
+        ForceTelevision
+        || (context.GetSystemService(Context.UiModeService) as UiModeManager)?.CurrentModeType == UiMode.TypeTelevision;
+
+    /// <summary>Holds a queue the ended window handed on, until nothing waits in it.</summary>
+    private static void Keep(DownloadHandoff kept)
+    {
+        _kept = kept;
+        kept.Queue.Changed += () =>
+        {
+            // Not on the queue's own thread: disposing it waits for that thread.
+            if (!kept.Queue.HasWork) Task.Run(() => Drop(kept));
+        };
+        if (!kept.Queue.HasWork) Drop(kept);
+    }
+
+    private static void Drop(DownloadHandoff kept)
+    {
+        if (Interlocked.CompareExchange(ref _kept, null, kept) == kept) kept.Dispose();
+    }
+
+    /// <summary>Android 13 and later show a notification only with the viewer's leave: asked once a
+    /// run, when a download first needs the service. Refused, the downloads run without one.</summary>
+    internal static void AskForNotifications()
+    {
+        if (!OperatingSystem.IsAndroidVersionAtLeast(33) || Activity is not { } activity) return;
+        const string Permission = "android.permission.POST_NOTIFICATIONS";
+        if (activity.CheckSelfPermission(Permission) == global::Android.Content.PM.Permission.Granted) return;
+        if (Interlocked.Exchange(ref _askedForNotifications, 1) == 1) return;
+        activity.RunOnUiThread(() => activity.RequestPermissions([Permission], 4101));
+    }
+
+    /// <summary>The notification's tap, with Aperture already open: its Downloads page.</summary>
+    internal static void ShowDownloads()
+    {
+        if (_app is { } app) Application.InvokeOnMainThread(app.ShowDownloads);
+    }
+
+    /// <summary>Aperture in front again: a queue Android held at its daily limit goes on.</summary>
+    internal static void Resumed()
+    {
+        if (Queue() is { Suspended: true } queue) queue.Suspended = false;
     }
 }
 
@@ -48,10 +132,16 @@ internal static class ApertureAndroid
 /// </summary>
 internal static class DemoLibrary
 {
-    public static IMediaLibrary Make()
+    /// <param name="server">A file server whose <c>/Items/&lt;id&gt;/Download</c> the downloads fetch;
+    /// none, and the library offers no download.</param>
+    public static IMediaLibrary Make(string? server = null)
     {
         string folder = Path.Combine(global::Android.App.Application.Context.FilesDir!.AbsolutePath, "demo");
-        var library = new FakeMediaLibrary(new ServerInfo("file://" + folder, "Demo library", "12.1.0", "demo"))
+        var library = new FakeMediaLibrary(new ServerInfo(server?.TrimEnd('/') ?? "file://" + folder, "Demo library", "12.1.0", "demo"))
+        {
+            AllowDownloads = server is not null,
+        };
+        library
             .AddLibrary("films", "Films", LibraryKind.Movies)
             .AddLibrary("shows", "Series", LibraryKind.TvShows);
         string[] films =

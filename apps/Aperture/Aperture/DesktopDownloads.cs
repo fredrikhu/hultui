@@ -26,9 +26,9 @@ internal sealed class DesktopDownloads : IDownloadPlatform, IDisposable
 
     public string StorageRoot { get; }
 
-    /// <summary>Windows' connection cost is read in slice 2; until then the desktop counts every
-    /// network as unmetered.</summary>
-    public bool IsMetered => false;
+    /// <summary>Windows says whether the connection costs by the byte (Settings → Network → Metered
+    /// connection, or a phone's hotspot it knows). Linux counts every network as unmetered.</summary>
+    public bool IsMetered => OperatingSystem.IsWindows() && WindowsNetworkCost.IsMetered();
 
     public event Action? NetworkChanged;
 
@@ -69,6 +69,77 @@ internal sealed class DesktopDownloads : IDownloadPlatform, IDisposable
     {
         NetworkChange.NetworkAvailabilityChanged -= OnAvailabilityChanged;
         NetworkChange.NetworkAddressChanged -= OnAddressChanged;
+    }
+
+    /// <summary>
+    /// The Network List Manager's connection cost (<c>INetworkCostManager::GetCost</c>), called through
+    /// its vtable: one call needs no COM interop layer, which a trimmed AOT build would not have. Asked
+    /// at most every two seconds; the queue asks before each download and while it waits for Wi-Fi.
+    /// </summary>
+    internal static unsafe class WindowsNetworkCost
+    {
+        private static readonly Guid NetworkListManager = new("DCB00C01-570F-4A9B-8D69-199FDBA5723B");
+        private static readonly Guid INetworkCostManager = new("DCB00008-570F-4A9B-8D69-199FDBA5723B");
+        private const uint ClsctxAll = 0x17;
+        private const uint CoinitMultithreaded = 0;
+        private const int RpcEChangedMode = unchecked((int)0x80010106);
+
+        // NLM_CONNECTION_COST: a plan that charges by the byte, or one over or out of its allowance.
+        private const uint CostFixed = 0x2, CostVariable = 0x4, CostOverDataLimit = 0x10000, CostRoaming = 0x40000;
+
+        private static readonly object Gate = new();
+        private static long _askedAt = long.MinValue;
+        private static bool _metered;
+
+        public static bool IsMetered()
+        {
+            lock (Gate)
+            {
+                long now = Environment.TickCount64;
+                if (now - _askedAt < 2000) return _metered;
+                _askedAt = now;
+                _metered = Cost() is { } cost && (cost & (CostFixed | CostVariable | CostOverDataLimit | CostRoaming)) != 0;
+                return _metered;
+            }
+        }
+
+        /// <summary>The cost flags, or null when Windows will not say.</summary>
+        internal static uint? Cost()
+        {
+            // A pool thread has no apartment; the UI thread's is single-threaded, which serves as well.
+            int init = CoInitializeEx(IntPtr.Zero, CoinitMultithreaded);
+            bool uninit = init >= 0;
+            if (init < 0 && init != RpcEChangedMode) return null;
+            try
+            {
+                if (CoCreateInstance(NetworkListManager, IntPtr.Zero, ClsctxAll, INetworkCostManager, out var manager) < 0
+                    || manager == IntPtr.Zero)
+                    return null;
+                try
+                {
+                    var getCost = (delegate* unmanaged[Stdcall]<IntPtr, uint*, IntPtr, int>)(*(void***)manager)[3];
+                    uint cost;
+                    return getCost(manager, &cost, IntPtr.Zero) >= 0 ? cost : null;
+                }
+                finally
+                {
+                    Marshal.Release(manager);
+                }
+            }
+            finally
+            {
+                if (uninit) CoUninitialize();
+            }
+        }
+
+        [DllImport("ole32.dll")]
+        private static extern int CoInitializeEx(IntPtr reserved, uint coInit);
+
+        [DllImport("ole32.dll")]
+        private static extern void CoUninitialize();
+
+        [DllImport("ole32.dll")]
+        private static extern int CoCreateInstance(in Guid clsid, IntPtr outer, uint context, in Guid iid, out IntPtr instance);
     }
 
     private sealed class NoHold : IDisposable

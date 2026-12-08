@@ -229,6 +229,10 @@ public sealed class ApertureSettingsData
     /// (docs/design/SYNC-OFFSETS.md §4).</summary>
     public double AudioDelaySeconds { get; set; }
 
+    /// <summary>Whether downloads may use a metered network: mobile data, or a phone's hotspot. Off,
+    /// they wait for Wi-Fi, as a film is a lot of someone's data plan (docs/design/OFFLINE-DOWNLOADS.md §4).</summary>
+    public bool DownloadOnMobileData { get; set; }
+
     /// <summary>Where the window was when Aperture last closed — the windowed bounds, if it
     /// was full screen — so it opens there again. Null until it has closed once.</summary>
     public HultUI.Core.Platform.WindowPlacement? WindowPlacement { get; set; }
