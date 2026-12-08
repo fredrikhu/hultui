@@ -484,6 +484,7 @@ public sealed class DownloadQueue : IDisposable
         }
 
         await SavePicturesAsync(source, id, offer.Authorization, ct).ConfigureAwait(false);
+        await SaveSubtitlesAsync(id, offer, ct).ConfigureAwait(false);
         await FetchFileAsync(id, offer, part, have, ct).ConfigureAwait(false);
 
         var final = Catalog.PathOf(id, fileName);
@@ -519,6 +520,53 @@ public sealed class DownloadQueue : IDisposable
         if (!record.HasBackdrop && backdropUrl is not null
             && await SavePictureAsync(backdropUrl, Catalog.PathOf(id, "backdrop.jpg"), authorization, ct).ConfigureAwait(false))
             Catalog.Update(id, r => r.HasBackdrop = true, save: false);
+    }
+
+    /// <summary>
+    /// The server's subtitle files (§2), saved beside the video in <c>subs/</c>, before it: they are
+    /// small, and the download is not whole without them. One saved already is not fetched again. A
+    /// connection that fails is retried as the video's would be; one the server will not send is
+    /// left out, and the film plays without it.
+    /// </summary>
+    private async Task SaveSubtitlesAsync(string id, DownloadOffer offer, CancellationToken ct)
+    {
+        if (offer.Subtitles is not { Count: > 0 } offers) return;
+        foreach (var subtitle in offers)
+        {
+            if (Catalog.Find(id)?.Subtitles.Any(s => s.Index == subtitle.Index) != false) continue;
+            string file = $"subs/{subtitle.Index}.{LanguageTag(subtitle.Language)}.{subtitle.Format}";
+            byte[] bytes;
+            try
+            {
+                using var request = new HttpRequestMessage(HttpMethod.Get, subtitle.Url);
+                if (offer.Authorization is { Length: > 0 } auth) request.Headers.TryAddWithoutValidation("Authorization", auth);
+                using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                deadline.CancelAfter(TimeSpan.FromSeconds(30));
+                using var response = await _http.SendAsync(request, deadline.Token).ConfigureAwait(false);
+                if (response.StatusCode == HttpStatusCode.Unauthorized)
+                    throw new DownloadFailure(DownloadWait.SignIn, "Sign in to continue downloads");
+                if (!response.IsSuccessStatusCode) continue;
+                bytes = await response.Content.ReadAsByteArrayAsync(deadline.Token).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is HttpRequestException
+                                       || (ex is OperationCanceledException && !ct.IsCancellationRequested))
+            {
+                throw new DownloadFailure(DownloadWait.Network, "The connection dropped");
+            }
+            var path = Catalog.PathOf(id, file);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            await File.WriteAllBytesAsync(path, bytes, ct).ConfigureAwait(false);
+            var saved = new SavedSubtitle { Index = subtitle.Index, File = file, Title = subtitle.Title, Language = subtitle.Language };
+            // A new list: a snapshot handed out shares the old one.
+            Catalog.Update(id, r => r.Subtitles = [.. r.Subtitles.Where(s => s.Index != subtitle.Index), saved], save: false);
+        }
+    }
+
+    /// <summary>A language tag fit for a file name: letters, digits and dashes, else <c>und</c>.</summary>
+    private static string LanguageTag(string? language)
+    {
+        var tag = new string((language ?? "").Where(c => char.IsAsciiLetterOrDigit(c) || c == '-').Take(16).ToArray());
+        return tag.Length > 0 ? tag : "und";
     }
 
     private async Task<bool> SavePictureAsync(Uri url, string path, string? authorization, CancellationToken ct)
