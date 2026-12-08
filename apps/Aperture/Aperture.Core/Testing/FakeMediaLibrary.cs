@@ -404,6 +404,31 @@ public sealed class FakeMediaLibrary : IMediaLibrary
         return Result(true);
     }
 
+    /// <summary>Whether the user may download (the server's "Allow media downloading").</summary>
+    public bool AllowDownloads { get; set; } = true;
+
+    /// <summary>The size each download reports, by item id; unset reports none.</summary>
+    public Dictionary<string, long> DownloadSizes { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    // Neither is recorded in Calls: the download queue asks from its own thread, and Calls is the UI
+    // thread's list.
+    public Task<ApertureResult<bool>> CanDownloadAsync(CancellationToken ct = default) =>
+        Task.FromResult(ApertureResult<bool>.Success(AllowDownloads));
+
+    /// <summary>The original file at the address a Jellyfin server gives it; a test answers it with its
+    /// own handler.</summary>
+    public Task<ApertureResult<Downloads.DownloadOffer>> GetDownloadAsync(string itemId, CancellationToken ct = default)
+    {
+        if (!AllowDownloads)
+            return Task.FromResult(ApertureResult<Downloads.DownloadOffer>.Fail(ApertureFailureKind.Forbidden, "No downloads"));
+        if (!_items.ContainsKey(itemId))
+            return Task.FromResult(ApertureResult<Downloads.DownloadOffer>.Fail(ApertureFailureKind.NotFound, "No such item"));
+        return Task.FromResult(ApertureResult<Downloads.DownloadOffer>.Success(new Downloads.DownloadOffer(
+            new Uri($"{Server.Address}/Items/{itemId}/Download"),
+            DownloadSizes.TryGetValue(itemId, out var size) ? size : null, "mkv", "source-" + itemId,
+            $"MediaBrowser Token=\"{User.AccessToken}\"")));
+    }
+
     public void Dispose() => Disposed = true;
 
     private Task<ApertureResult<T>> Result<T>(T value)

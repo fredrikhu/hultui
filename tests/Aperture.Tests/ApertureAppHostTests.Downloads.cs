@@ -1,0 +1,273 @@
+using Aperture;
+using Aperture.Core;
+using Aperture.Core.Downloads;
+using Aperture.Core.Testing;
+using HultUI.Core.Platform;
+using HultUI.Headless;
+using HultUI.Media;
+using HultUI.Media.Testing;
+using Xunit;
+
+namespace Aperture.Tests;
+
+/// <summary>
+/// Downloads in the whole app (docs/design/OFFLINE-DOWNLOADS.md): the Download button on an item's
+/// page and what it turns into, the Downloads page, the offline start on a server that cannot be
+/// reached, and the question before quitting with a download running.
+/// </summary>
+public partial class ApertureAppHostTests
+{
+    /// <summary>The app with a download platform over a temporary folder, and the fake file server
+    /// answering the queue. <paramref name="library"/> null starts signed out, from the account
+    /// <paramref name="prepare"/> remembers, through <paramref name="connect"/>.</summary>
+    private static void HostDownloads(FakeMediaLibrary? library, DownloadQueueTests.FakeFileServer files,
+        Action<HeadlessSession, ApertureApp, string> body, Func<IMediaBackend>? backends = null,
+        Action<ApertureSettings, string>? prepare = null,
+        Func<ServerInfo, string, DeviceIdentity, Task<ApertureResult<IMediaLibrary>>>? connect = null)
+    {
+        using var session = HeadlessSession.Create(1440, 900);
+        var folder = Path.Combine(Path.GetTempPath(), "aperture-tests", Guid.NewGuid().ToString("N"));
+        var root = Path.Combine(folder, "Downloads");
+        var settingsPath = Path.Combine(folder, "settings.json");
+        ApertureApp? app = null;
+        try
+        {
+            var settings = new ApertureSettings(new InMemoryCredentialStore(), settingsPath);
+            prepare?.Invoke(settings, root);
+            var platform = new DownloadQueueTests.FakePlatform(root);
+            app = new ApertureApp(session.Application, session.Window.Window, settings, library,
+                backends, posterHttp: new HttpClient(new NoArtworkHandler()), downloads: platform, downloadHttp: files);
+            if (connect is not null) app.ConnectSession = connect;
+            session.Application.SetRoot(app.Mount());
+            session.PumpFrame();
+            body(session, app, root);
+        }
+        finally
+        {
+            app?.Dispose();
+            try { Directory.Delete(folder, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        }
+    }
+
+    /// <summary>Pumps frames until <paramref name="condition"/> holds: the queue works on its own thread
+    /// and its news lands on the UI thread with a frame.</summary>
+    private static void PumpUntil(HeadlessSession session, Func<bool> condition, string what, int seconds = 15)
+    {
+        var end = DateTime.UtcNow.AddSeconds(seconds);
+        while (!condition())
+        {
+            if (DateTime.UtcNow > end) Assert.Fail($"Timed out waiting for {what}.\n{session.Window.DumpAccessibilityTree()}");
+            session.PumpFrame();
+            Thread.Sleep(5);
+        }
+        session.PumpFrame();
+    }
+
+    private static byte[] FileBytes(int length)
+    {
+        var bytes = new byte[length];
+        new Random(3).NextBytes(bytes);
+        return bytes;
+    }
+
+    /// <summary>A finished download on disk, as the queue leaves one.</summary>
+    private static void PutDownload(string root, FakeMediaLibrary library, string itemId)
+    {
+        var catalog = new DownloadCatalog(root, library.Server.Id, library.User.Id.ToString("N"));
+        Directory.CreateDirectory(catalog.ItemFolder(itemId));
+        File.WriteAllBytes(catalog.PathOf(itemId, "video.mkv"), FileBytes(4096));
+        catalog.Add(new DownloadRecord
+        {
+            Item = DownloadedItem.From(library.Item(itemId)!),
+            Detailed = true,
+            State = DownloadState.Done,
+            FileName = "video.mkv",
+            Bytes = 4096,
+            TotalBytes = 4096,
+        });
+    }
+
+    [Fact]
+    public void WithNoDownloadPlatform_NoDownloadControlIsBuilt()
+    {
+        // A TV: the app is given no platform (docs/design/OFFLINE-DOWNLOADS.md §1).
+        Host(Library(), (session, app) =>
+        {
+            app.Navigate(new Route(ApertureView.Detail, "m1", "Stonereach"));
+            PumpUntilShown(session, "Stonereach is a fixture.");
+            Assert.Null(session.Window.FindByAutomationId("detail-download"));
+            Assert.Null(session.Window.FindByAutomationId("rail-downloads"));
+            Assert.DoesNotContain(app.CardMenu(app.Library!.GetItemAsync("m1").Result.Value), i => i.Label == "Download");
+        });
+    }
+
+    [Fact]
+    public void AUserTheServerDoesNotLetDownload_IsOfferedNoDownload()
+    {
+        var library = Library();
+        library.AllowDownloads = false;
+        HostDownloads(library, new DownloadQueueTests.FakeFileServer(FileBytes(1000)), (session, app, _) =>
+        {
+            app.Navigate(new Route(ApertureView.Detail, "m1", "Stonereach"));
+            PumpUntilShown(session, "Stonereach is a fixture.");
+            for (int i = 0; i < 10; i++) { session.PumpFrame(); Thread.Sleep(2); }
+            Assert.Null(session.Window.FindByAutomationId("detail-download"));
+        });
+    }
+
+    [Fact]
+    public void TheDownloadButton_DownloadsTheFilm_AndTheDownloadsPageListsIt()
+    {
+        var library = Library();
+        library.DownloadSizes["m1"] = 64_000;
+        var files = new DownloadQueueTests.FakeFileServer(FileBytes(64_000));
+        HostDownloads(library, files, (session, app, _) =>
+        {
+            app.Navigate(new Route(ApertureView.Detail, "m1", "Stonereach"));
+            PumpUntilShown(session, "Stonereach is a fixture.");
+            PumpUntil(session, () => session.Window.FindByAutomationId("detail-download") is not null, "the Download button");
+            Assert.Null(session.Window.FindByAutomationId("rail-downloads"));
+
+            session.Window.FindByAutomationId("detail-download")!.Click();
+            PumpUntil(session, () => app.Downloads!.Catalog.Find("m1")?.State == DownloadState.Done, "the download");
+            PumpUntil(session, () => Shows(session, "Downloaded · 62 KB"), "the button saying so");
+            Assert.Equal(files.Content, File.ReadAllBytes(app.Downloads!.Catalog.VideoPath("m1")!));
+
+            // The rail has the Downloads door once anything is downloaded, and the page lists it.
+            var door = session.Window.FindByAutomationId("rail-downloads");
+            Assert.NotNull(door);
+            door!.Click();
+            PumpUntil(session, () => session.Window.FindByAutomationId("resume-m1") is not null, "the downloaded card");
+            Assert.Equal(ApertureView.Downloads, app.Current.View);
+            Assert.NotNull(session.Window.FindByAutomationId("downloads-storage"));
+
+            // The card's menu deletes it.
+            var menu = app.CardMenu(app.Library!.GetItemAsync("m1").Result.Value);
+            menu.Single(i => i.Label == "Delete download").Action!();
+            PumpUntil(session, () => app.Downloads!.Catalog.Find("m1") is null, "the deletion");
+            Assert.False(File.Exists(Path.Combine(app.Downloads!.Catalog.ItemFolder("m1"), "video.mkv")));
+        });
+    }
+
+    [Fact]
+    public void ARunningDownload_ShowsOnThePage_AndCanBePaused()
+    {
+        var library = Library();
+        library.DownloadSizes["m1"] = 400_000;
+        var files = new DownloadQueueTests.FakeFileServer(FileBytes(400_000)) { HoldAfter = 100_000 };
+        HostDownloads(library, files, (session, app, _) =>
+        {
+            app.Navigate(new Route(ApertureView.Detail, "m1", "Stonereach"));
+            PumpUntil(session, () => session.Window.FindByAutomationId("detail-download") is not null, "the Download button");
+            session.Window.FindByAutomationId("detail-download")!.Click();
+            PumpUntil(session, () => app.Downloads!.Catalog.Find("m1")?.Bytes >= 100_000, "the first bytes");
+            PumpUntil(session, () => Shows(session, "Downloading · 25 %"), "the button's percentage");
+
+            app.Navigate(new Route(ApertureView.Downloads));
+            PumpUntil(session, () => session.Window.FindByAutomationId("download-pause-m1") is not null, "the row's Pause");
+            session.Window.FindByAutomationId("download-pause-m1")!.Click();
+            PumpUntil(session, () => app.Downloads!.Catalog.Find("m1")?.State == DownloadState.Paused
+                                     && app.Downloads.RunningId is null, "the pause");
+            PumpUntil(session, () => session.Window.FindByAutomationId("download-resume-m1") is not null, "the row's Resume");
+            files.HoldAfter = null;
+            files.Release();
+        });
+    }
+
+    [Fact]
+    public void WithTheServerOutOfReach_TheAppOpensOnTheDownloads_AndPlaysTheFile()
+    {
+        var library = Library();
+        var backend = new FakeMediaBackend { Duration = TimeSpan.FromMinutes(162) };
+        HostDownloads(library: null, new DownloadQueueTests.FakeFileServer([]), (session, app, root) =>
+        {
+            PumpUntil(session, () => app.IsOffline, "the offline start");
+            Assert.Equal(ApertureView.Downloads, app.Current.View);
+            Assert.NotNull(session.Window.FindByAutomationId("offline-strip"));
+            // No Home, no Search: there is no server to ask.
+            Assert.Null(session.Window.FindByAutomationId("rail-home"));
+            Assert.Null(session.Window.FindByAutomationId("rail-search"));
+            Assert.NotNull(session.Window.FindByAutomationId("rail-downloads"));
+
+            PumpUntil(session, () => session.Window.FindByAutomationId("resume-m1") is not null, "the downloaded card");
+            session.Window.FindByAutomationId("resume-m1")!.Click();
+            PumpUntil(session, () => backend.Source is not null, "the player");
+            Assert.True(backend.Source!.Uri!.IsFile);
+            PlayQuietly(session, backend, 3);
+            session.PumpFrame();   // the backend's last queued frame, before the film stops
+            app.StopPlayback(report: true);
+            session.PumpFrame();
+
+            // Where the viewer stopped is kept on the device, for the server later (§6).
+            var progress = new ProgressStore(new DownloadCatalog(root, library.Server.Id, library.User.Id.ToString("N")).Folder);
+            Assert.True(progress.Get("m1")?.PositionTicks > 0);
+            // The library was never asked to play: there is no server.
+            Assert.DoesNotContain(library.Calls, c => c.StartsWith("StartPlayback", StringComparison.Ordinal));
+        }, () => backend,
+        prepare: (settings, root) =>
+        {
+            settings.Remember(library.Server, library.User);
+            PutDownload(root, library, "m1");
+        },
+        connect: (_, _, _) => Task.FromResult(ApertureResult<IMediaLibrary>.Fail(ApertureFailureKind.Network, "unreachable")));
+    }
+
+    [Fact]
+    public void Offline_RetryFindsTheServer_AndTheWholeAppComesBack()
+    {
+        var library = Library();
+        bool reachable = false;
+        HostDownloads(library: null, new DownloadQueueTests.FakeFileServer([]), (session, app, _) =>
+        {
+            PumpUntil(session, () => app.IsOffline, "the offline start");
+            reachable = true;
+            session.Window.FindByAutomationId("offline-retry")!.Click();
+            PumpUntil(session, () => !app.IsOffline && app.Stage == ApertureStage.Browsing, "the server");
+            Assert.Equal(ApertureView.Home, app.Current.View);
+            PumpUntil(session, () => session.Window.FindByAutomationId("rail-home") is not null, "Home on the rail");
+        },
+        prepare: (settings, root) =>
+        {
+            settings.Remember(library.Server, library.User);
+            PutDownload(root, library, "m1");
+        },
+        connect: (_, _, _) => Task.FromResult(reachable
+            ? ApertureResult<IMediaLibrary>.Success(library)
+            : ApertureResult<IMediaLibrary>.Fail(ApertureFailureKind.Timeout, "no answer")));
+    }
+
+    [Fact]
+    public void WithNothingDownloaded_AnUnreachableServerStillLandsOnTheForm()
+    {
+        var library = Library();
+        HostDownloads(library: null, new DownloadQueueTests.FakeFileServer([]), (session, app, _) =>
+        {
+            for (int i = 0; i < 30 && app.Stage == ApertureStage.Connect; i++) { session.PumpFrame(); Thread.Sleep(5); }
+            PumpUntilShown(session, "Can't reach", maxFrames: 60);
+            Assert.False(app.IsOffline);
+            Assert.Equal(ApertureStage.Connect, app.Stage);
+        },
+        prepare: (settings, _) => settings.Remember(library.Server, library.User),
+        connect: (_, _, _) => Task.FromResult(ApertureResult<IMediaLibrary>.Fail(ApertureFailureKind.Network, "unreachable")));
+    }
+
+    [Fact]
+    public void ClosingWithADownloadRunning_AsksFirst()
+    {
+        var library = Library();
+        library.DownloadSizes["m1"] = 400_000;
+        var files = new DownloadQueueTests.FakeFileServer(FileBytes(400_000)) { HoldAfter = 50_000 };
+        HostDownloads(library, files, (session, app, _) =>
+        {
+            app.Navigate(new Route(ApertureView.Detail, "m1", "Stonereach"));
+            PumpUntil(session, () => session.Window.FindByAutomationId("detail-download") is not null, "the Download button");
+            session.Window.FindByAutomationId("detail-download")!.Click();
+            PumpUntil(session, () => app.Downloads!.IsDownloading, "the download to start");
+
+            session.Window.Window.RequestClose();
+            PumpUntilShown(session, "Quit Aperture?");
+            Assert.True(session.Window.Window.IsOpen);
+            files.Release();
+        });
+    }
+}

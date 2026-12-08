@@ -36,6 +36,10 @@ public sealed partial class ApertureApp
     internal sealed record SignInOutcome(IMediaLibrary? Library, ServerInfo? Server, ApertureFailure? Failure);
 
     private ApertureFailure? _connectFailure;
+
+    /// <summary>Reopens a stored session: the server's own check, or a test's stand-in for it.</summary>
+    internal Func<ServerInfo, string, DeviceIdentity, Task<ApertureResult<IMediaLibrary>>> ConnectSession { get; set; } =
+        (server, token, device) => JellyfinConnection.ResumeAsync(server, token, device);
     private ServerInfo? _connectServer;
 
     /// <summary>True once the stored token has been tried, so the form does not flash up
@@ -61,7 +65,7 @@ public sealed partial class ApertureApp
         var server = account.ToServerInfo();
         _autoConnect.Load("auto", () =>
         {
-            var result = JellyfinConnection.ResumeAsync(server, token, device).GetAwaiter().GetResult();
+            var result = ConnectSession(server, token, device).GetAwaiter().GetResult();
             return (SignInOutcome?)new SignInOutcome(result.Ok ? result.Value : null, server, result.Failure);
         }, outcome =>
         {
@@ -72,6 +76,9 @@ public sealed partial class ApertureApp
             }
             else if (outcome?.Failure is { } failure)
             {
+                // No server, and this account has downloads here: open on them (§5 of
+                // docs/design/OFFLINE-DOWNLOADS.md), not on the form.
+                if (TryOpenOffline(account, failure)) return;
                 // A token the server no longer honours is the ordinary case here (it was
                 // revoked, or the server was rebuilt); say so on the form rather than in a
                 // toast that disappears before anyone reads it.
@@ -138,6 +145,7 @@ public sealed partial class ApertureApp
         _dataGeneration++;
         ResetHistory();
         StartSeasonWatch();
+        AttachDownloads(library);
 
         if (remember && !_settings.Remember(library.Server, library.User))
             Flash("Signed in, but this machine has nowhere to keep the token — you'll sign in again next launch.",
@@ -157,6 +165,8 @@ public sealed partial class ApertureApp
         // goes with it (and, when the account is forgotten, so does its row).
         CloseRequestServer();
         StopSeasonWatch();
+        // The account's downloads stay on the device, hidden until it signs in again.
+        CloseDownloads();
         _library?.Dispose();
         _library = null;
         _posters.Authorize(null, null);

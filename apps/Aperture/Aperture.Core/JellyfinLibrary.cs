@@ -562,6 +562,56 @@ public sealed class JellyfinLibrary : IMediaLibrary
         }
     }
 
+    /// <summary>The user's own policy: "Allow media downloading". An API-key session has no user to
+    /// ask about, and is told no.</summary>
+    public async Task<ApertureResult<bool>> CanDownloadAsync(CancellationToken ct = default)
+    {
+        try
+        {
+            var me = await _client.Users.Me.GetAsync(cancellationToken: ct).ConfigureAwait(false);
+            return ApertureResult<bool>.Success(me?.Policy?.EnableContentDownloading == true);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            return ApertureResult<bool>.Fail(JellyfinConnection.Classify(ex, Server.Host));
+        }
+    }
+
+    /// <summary>
+    /// The original file, from <c>/Items/{id}/Download</c>: the file as the server keeps it, served
+    /// with byte ranges. Its size and type come from the item's first media source. The session's
+    /// header goes with it rather than a token in the address, so the address can be logged.
+    /// </summary>
+    public async Task<ApertureResult<Downloads.DownloadOffer>> GetDownloadAsync(string itemId, CancellationToken ct = default)
+    {
+        if (ParseId(itemId) is not { } id)
+            return ApertureResult<Downloads.DownloadOffer>.Fail(ApertureFailureKind.NotFound, $"'{itemId}' is not an item id");
+        try
+        {
+            var dto = await _client.Items[id].GetAsync(q => q.QueryParameters.UserId = User.Id, ct).ConfigureAwait(false);
+            if (dto is null)
+                return ApertureResult<Downloads.DownloadOffer>.Fail(ApertureFailureKind.NotFound, "No such item");
+            var source = dto.MediaSources is { Count: > 0 } sources ? sources[0] : null;
+            if (!Uri.TryCreate($"{Server.Address}/Items/{Uri.EscapeDataString(itemId)}/Download", UriKind.Absolute, out var url))
+                return ApertureResult<Downloads.DownloadOffer>.Fail(ApertureFailureKind.NotJellyfin, "The download address could not be made");
+            return ApertureResult<Downloads.DownloadOffer>.Success(new Downloads.DownloadOffer(
+                url, source?.Size is > 0 ? source.Size : null, source?.Container, source?.Id,
+                _device.AuthorizationHeader(User.AccessToken)));
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            return ApertureResult<Downloads.DownloadOffer>.Fail(JellyfinConnection.Classify(ex, Server.Host));
+        }
+    }
+
     /// <summary>A call whose only interesting outcome is whether it worked. Progress
     /// reports run on a timer, so a failure is classified and handed back rather than
     /// thrown at a caller that has nowhere to put it.</summary>
