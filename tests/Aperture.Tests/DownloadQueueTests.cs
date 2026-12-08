@@ -77,7 +77,8 @@ public sealed class DownloadQueueTests : IDisposable
             Assert.All(files.Requests, r => Assert.Equal("MediaBrowser Token=\"test-token\"", r.Authorization));
             // Asked from a card, so the queue fetched the item in full for its page offline.
             Assert.Equal("A fixture.", record.Item.Overview);
-            Assert.True(platform.AwakeHeld == 0, "the machine was left held awake");
+            // The record turns Done a moment before the worker lets go of the machine, so wait for it.
+            await Until(() => platform.AwakeHeld == 0, "the machine to be let go of");
             Assert.True(platform.AwakeTaken > 0, "the machine was not held awake while bytes moved");
         }
     }
