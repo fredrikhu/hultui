@@ -9,6 +9,23 @@ public enum MediaSourceKind
 }
 
 /// <summary>
+/// A subtitle file that goes with a video (<see cref="MediaSource.Subtitles"/>).
+/// </summary>
+/// <param name="Location">A file path, or a URL the backend can read as it reads the video's.</param>
+/// <param name="Title">What the subtitle menu calls it with its language ("SDH", "Signs"); the
+/// file's name when null.</param>
+/// <param name="Language">Its language tag ("eng", "sv"), which <see cref="TrackPreference"/>
+/// matches and the menu names.</param>
+public sealed record ExternalSubtitle(string Location, string? Title = null, string? Language = null)
+{
+    /// <summary>What the menu calls it: its <see cref="Title"/>, else the file's name; a URL's last
+    /// segment, without the query, which can carry a key.</summary>
+    public string Name => Title ?? (Uri.TryCreate(Location, UriKind.Absolute, out var uri) && !uri.IsFile
+        ? Uri.UnescapeDataString(uri.Segments[^1])
+        : System.IO.Path.GetFileName(Location));
+}
+
+/// <summary>
 /// Something a backend can open: a file path, a URI, or a seekable stream. Which of
 /// the three a backend accepts is in its <see cref="BackendCapabilities"/>.
 /// </summary>
@@ -49,6 +66,24 @@ public sealed class MediaSource
     /// given with a stream. The video element uses it as the accessible name.
     /// </summary>
     public string DisplayName { get; }
+
+    /// <summary>
+    /// Subtitle files that go with it, beside the video rather than inside it: a server's
+    /// <c>.srt</c> beside a film, or one saved with a download. The backend adds them as subtitle
+    /// tracks before it reports the file's tracks, so they are listed with the file's own and a
+    /// remembered language (<see cref="TrackPreference"/>) can pick one. None is selected for
+    /// being here. A backend that cannot load them plays the video without them, and so does one
+    /// whose file cannot be read.
+    /// </summary>
+    public IReadOnlyList<ExternalSubtitle> Subtitles { get; private init; } = [];
+
+    /// <summary>The same source with these subtitle files (<see cref="Subtitles"/>), in place of
+    /// any it had.</summary>
+    public MediaSource WithSubtitles(IEnumerable<ExternalSubtitle> subtitles)
+    {
+        ArgumentNullException.ThrowIfNull(subtitles);
+        return new MediaSource(Kind, Path, Uri, Url, Stream, DisplayName) { Subtitles = subtitles.ToArray() };
+    }
 
     public static MediaSource FromFile(string path)
     {

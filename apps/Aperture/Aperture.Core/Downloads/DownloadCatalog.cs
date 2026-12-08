@@ -43,6 +43,21 @@ public sealed class DownloadCatalog
     /// <summary>A file in an item's folder.</summary>
     public string PathOf(string itemId, string fileName) => Path.Combine(ItemFolder(itemId), fileName);
 
+    /// <summary>A download's saved subtitle files that are on disk, for the player. A path that would
+    /// leave the item's folder (a hand-edited <c>downloads.json</c>) is not followed.</summary>
+    public IReadOnlyList<PlaybackSubtitle> SubtitlesOf(DownloadRecord record)
+    {
+        var folder = Path.GetFullPath(ItemFolder(record.ItemId)) + Path.DirectorySeparatorChar;
+        var files = new List<PlaybackSubtitle>();
+        foreach (var saved in record.Subtitles)
+        {
+            var path = Path.GetFullPath(PathOf(record.ItemId, saved.File));
+            if (path.StartsWith(folder, StringComparison.OrdinalIgnoreCase) && File.Exists(path))
+                files.Add(new PlaybackSubtitle(path, saved.Title, saved.Language));
+        }
+        return files;
+    }
+
     /// <summary>The video of a finished download, or null when it is not finished or the file is gone.</summary>
     public string? VideoPath(string itemId)
     {

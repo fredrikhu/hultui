@@ -329,6 +329,93 @@ public partial class ApertureAppHostTests
     }
 
     [Fact]
+    public void Offline_AWatchMadeThere_IsSentWhenTheServerComesBack()
+    {
+        var library = Library();
+        bool reachable = false;
+        HostDownloads(library: null, new DownloadQueueTests.FakeFileServer([]), (session, app, _) =>
+        {
+            PumpUntil(session, () => app.IsOffline, "the offline start");
+            Assert.Empty(library.UserDataWrites);
+            reachable = true;
+            session.Window.FindByAutomationId("offline-retry")!.Click();
+            PumpUntil(session, () => !library.UserDataWrites.IsEmpty, "the offline watch to reach the server");
+            Assert.Equal(TimeSpan.FromMinutes(40), library.UserDataWrites.Single().Position);
+            Assert.Equal(TimeSpan.FromMinutes(40), library.Item("m1")!.ResumePosition);
+        },
+        prepare: (settings, root) =>
+        {
+            settings.Remember(library.Server, library.User);
+            PutDownload(root, library, "m1");
+            var catalog = new DownloadCatalog(root, library.Server.Id, library.User.Id.ToString("N"));
+            new ProgressStore(catalog.Folder).Record("m1", TimeSpan.FromMinutes(40), TimeSpan.FromMinutes(162));
+        },
+        connect: (_, _, _) => Task.FromResult(reachable
+            ? ApertureResult<IMediaLibrary>.Success(library)
+            : ApertureResult<IMediaLibrary>.Fail(ApertureFailureKind.Network, "unreachable")));
+    }
+
+    [Fact]
+    public void ADownloadedFilm_PlaysFromTheFile_EvenOnline_WithItsSubtitles()
+    {
+        var library = Library();
+        var backend = new FakeMediaBackend { Duration = TimeSpan.FromMinutes(162) };
+        HostDownloads(library, new DownloadQueueTests.FakeFileServer([]), (session, app, root) =>
+        {
+            app.Play(library.Item("m1")!, TimeSpan.Zero);
+            PumpUntil(session, () => backend.Source is not null, "the player");
+            // The file, not the server's stream: the server was not asked for one.
+            Assert.True(backend.Source!.Uri!.IsFile);
+            Assert.DoesNotContain(library.Calls, c => c.StartsWith("StartPlayback", StringComparison.Ordinal));
+            Assert.Equal(["External"], backend.Source.Subtitles.Select(s => s.Title));
+            PumpUntil(session, () => app.Player?.SubtitleTracks.Count == 1, "the subtitle file as a track");
+
+            PlayQuietly(session, backend, 3);
+            session.PumpFrame();
+            // Online, the server hears of it as of any playback.
+            Assert.Contains(library.Calls, c => c.StartsWith("ReportStarted(m1", StringComparison.Ordinal));
+            app.StopPlayback(report: true);
+            PumpUntil(session, () => library.Calls.Any(c => c.StartsWith("ReportStopped(m1", StringComparison.Ordinal)), "the stop report");
+            // It heard, so nothing is kept for a sync.
+            var catalog = new DownloadCatalog(root, library.Server.Id, library.User.Id.ToString("N"));
+            Assert.Null(new ProgressStore(catalog.Folder).Get("m1"));
+        }, () => backend,
+        prepare: (_, root) =>
+        {
+            PutDownload(root, library, "m1");
+            var catalog = new DownloadCatalog(root, library.Server.Id, library.User.Id.ToString("N"));
+            Directory.CreateDirectory(Path.Combine(catalog.ItemFolder("m1"), "subs"));
+            File.WriteAllText(catalog.PathOf("m1", "subs/3.eng.srt"), "1\n00:00:01,000 --> 00:00:02,000\nSigns\n");
+            catalog.Update("m1", r => r.Subtitles = [new SavedSubtitle { Index = 3, File = "subs/3.eng.srt", Title = "External", Language = "eng" }]);
+        });
+    }
+
+    [Fact]
+    public void ADownloadedFileThatWillNotOpen_IsStreamedInstead()
+    {
+        var library = Library();
+        var backends = new List<FakeMediaBackend>();
+        HostDownloads(library, new DownloadQueueTests.FakeFileServer([]), (session, app, _) =>
+        {
+            app.Play(library.Item("m1")!, TimeSpan.Zero);
+            PumpUntil(session, () => backends.Count == 2 && backends[1].Source is not null, "the stream instead");
+            Assert.True(backends[0].Source!.Uri!.IsFile);
+            Assert.False(backends[1].Source!.Uri!.IsFile);
+            Assert.Contains(library.Calls, c => c.StartsWith("StartPlayback(m1", StringComparison.Ordinal));
+        }, () =>
+        {
+            // The first is the file's, which will not open.
+            var backend = new FakeMediaBackend
+            {
+                Duration = TimeSpan.FromMinutes(162), FailNextOpenWith = backends.Count == 0 ? "Unsupported codec" : null,
+            };
+            backends.Add(backend);
+            return backend;
+        },
+        prepare: (_, root) => PutDownload(root, library, "m1"));
+    }
+
+    [Fact]
     public void WithNothingDownloaded_AnUnreachableServerStillLandsOnTheForm()
     {
         var library = Library();

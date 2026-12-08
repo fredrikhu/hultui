@@ -250,8 +250,22 @@ public sealed class FakeMediaBackend : IMediaBackend
 
     private void RaiseTracks()
     {
-        Raise(new BackendEvent.TracksChanged(AudioTracks.ToArray(), SubtitleTracks.ToArray(), SelectedAudio, SelectedSubtitle));
+        Raise(new BackendEvent.TracksChanged(AudioTracks.ToArray(), AllSubtitles(), SelectedAudio, SelectedSubtitle));
         Raise(new BackendEvent.ChaptersChanged(Chapters.ToArray()));
+    }
+
+    /// <summary>The file's subtitle tracks, then the source's subtitle files after them
+    /// (<see cref="MediaSource.Subtitles"/>), numbered on and named as mpv's backend names them.</summary>
+    private MediaTrack[] AllSubtitles()
+    {
+        var tracks = SubtitleTracks.ToList();
+        int id = tracks.Count == 0 ? 1 : tracks.Max(t => t.Id) + 1;
+        foreach (var file in Source?.Subtitles ?? [])
+        {
+            string title = MediaTrack.Describe(file.Name, file.Language, id);
+            tracks.Add(new MediaTrack(id++, title, file.Language));
+        }
+        return tracks.ToArray();
     }
 
     private TimeSpan Clamp(TimeSpan position)

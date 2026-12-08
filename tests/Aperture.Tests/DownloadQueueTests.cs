@@ -471,6 +471,69 @@ public sealed class DownloadQueueTests : IDisposable
 
     // ── Fixtures ─────────────────────────────────────────────────────────
 
+    [Fact]
+    public async Task ADownload_SavesTheServersSubtitleFiles_AndTheFilePlaysWithThem()
+    {
+        var files = new FakeFileServer(Bytes(20_000));
+        var library = Server(20_000);
+        library.AddSubtitle("m1", 3, "eng").AddSubtitle("m1", 4, null, "Forced", "ass");
+        var (queue, _) = NewQueue(files, library);
+        using (queue)
+        {
+            queue.Attach(library);
+            queue.Enqueue(library.Item("m1")!);
+            await Until(() => StateOf(queue) == DownloadState.Done, "the download");
+
+            var record = queue.Catalog.Find("m1")!;
+            Assert.Equal(["subs/3.eng.srt", "subs/4.und.ass"], record.Subtitles.Select(s => s.File));
+            Assert.Contains("/Subtitles/3/Stream.srt", await File.ReadAllTextAsync(queue.Catalog.PathOf("m1", "subs/3.eng.srt")));
+            // The session's header went with them, as with the video: the address carries no key.
+            Assert.All(files.Requests.Where(r => r.Path.Contains("/Subtitles/")),
+                r => Assert.Equal("MediaBrowser Token=\"test-token\"", r.Authorization));
+
+            var offline = new DownloadedLibrary(library.Server, library.User, queue.Catalog, new ProgressStore(queue.Catalog.Folder));
+            var target = (await offline.StartPlaybackAsync("m1", TimeSpan.Zero)).Value;
+            Assert.True(target.Downloaded);
+            Assert.Equal(
+                new (string, string, string?)[]
+                {
+                    (Path.GetFullPath(queue.Catalog.PathOf("m1", "subs/3.eng.srt")), "External", "eng"),
+                    (Path.GetFullPath(queue.Catalog.PathOf("m1", "subs/4.und.ass")), "Forced", null),
+                },
+                target.Subtitles!.Select(s => (s.Location, s.Title, s.Language)));
+        }
+    }
+
+    [Fact]
+    public async Task ASubtitleTheServerRefuses_IsLeftOut_AndADroppedOneIsFetchedAgain()
+    {
+        var files = new FakeFileServer(Bytes(20_000)) { SubtitleStatus = HttpStatusCode.NotFound };
+        var library = Server(20_000);
+        library.AddSubtitle("m1", 3, "eng");
+        var (queue, _) = NewQueue(files, library);
+        using (queue)
+        {
+            queue.Attach(library);
+            queue.Enqueue(library.Item("m1")!);
+            await Until(() => StateOf(queue) == DownloadState.Done, "the download");
+            // The film is whole without it.
+            Assert.Empty(queue.Catalog.Find("m1")!.Subtitles);
+        }
+
+        var files2 = new FakeFileServer(Bytes(20_000)) { SubtitleDrops = 1 };
+        var library2 = Server(20_000, "m2");
+        library2.AddSubtitle("m2", 5, "swe");
+        var (queue2, _) = NewQueue(files2, library2);
+        using (queue2)
+        {
+            queue2.Attach(library2);
+            queue2.Enqueue(library2.Item("m2")!);
+            await Until(() => StateOf(queue2, "m2") == DownloadState.Done, "the second download");
+            Assert.Equal(["subs/5.swe.srt"], queue2.Catalog.Find("m2")!.Subtitles.Select(s => s.File));
+            Assert.True(File.Exists(queue2.Catalog.PathOf("m2", "subs/5.swe.srt")));
+        }
+    }
+
     private static byte[] Bytes(int length, int seed = 1)
     {
         var bytes = new byte[length];
@@ -534,6 +597,17 @@ public sealed class DownloadQueueTests : IDisposable
         /// <summary>Every request to the file is answered with this, when set.</summary>
         public HttpStatusCode? Status { get; set; }
 
+        /// <summary>Every request for a subtitle file is answered with this, when set.</summary>
+        public HttpStatusCode? SubtitleStatus { get; set; }
+
+        private int _subtitleDrops;
+
+        /// <summary>This many subtitle requests fail as a dropped connection does, before any is answered.</summary>
+        public int SubtitleDrops
+        {
+            set => Volatile.Write(ref _subtitleDrops, value);
+        }
+
         public IReadOnlyList<Seen> Requests
         {
             get { lock (_gate) return _requests.ToList(); }
@@ -562,6 +636,16 @@ public sealed class DownloadQueueTests : IDisposable
 
             if (path.Contains("/Images/"))
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent([0xFF, 0xD8, 0xFF]) });
+
+            if (path.Contains("/Subtitles/"))
+            {
+                if (Interlocked.Decrement(ref _subtitleDrops) >= 0) throw new HttpRequestException("The connection dropped");
+                if (SubtitleStatus is { } refused) return Task.FromResult(new HttpResponseMessage(refused));
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent($"1\n00:00:01,000 --> 00:00:02,000\n{path}\n"),
+                });
+            }
 
             if (Status is { } status)
             {
