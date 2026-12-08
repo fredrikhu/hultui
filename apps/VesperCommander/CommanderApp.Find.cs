@@ -144,7 +144,7 @@ public partial class CommanderApp
             onProgress: (s, t) => { if (!cts.IsCancellationRequested) { _findScanned = s; _findApproxTotal = t; FindRepaint(); } },
             onDenied: _ => { if (!cts.IsCancellationRequested) { System.Threading.Interlocked.Increment(ref _findDenied); FindRepaint(); } },
             cts.Token);
-        task.ContinueWith(_ => Application.InvokeOnMainThread(() =>
+        task.ContinueWith(_ => _app.Post(() =>
         {
             if (_findCts == cts) { _findSearching = false; MarkDirty(); }   // final refresh drains the tail
         }));
@@ -157,7 +157,7 @@ public partial class CommanderApp
         var now = Environment.TickCount64;
         if (now - _lastFindRepaint < 80) return;
         _lastFindRepaint = now;
-        Application.InvokeOnMainThread(MarkViewDirty);   // the dialog's results: the parts stay
+        _app.Post(MarkViewDirty);   // the dialog's results: the parts stay
     }
 
     /// <summary>Move queued hits onto the (main-thread-only) results list, honoring the cap.

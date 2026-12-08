@@ -200,7 +200,7 @@ public partial class CommanderApp
         System.Threading.Tasks.Task.Run(() =>
         {
             var err = ArchiveVfs.AddMembers(archive, folder, [(temp, name)], password, _sevenZip);
-            Application.InvokeOnMainThread(() =>
+            _app.Post(() =>
             {
                 _editWriting = false;
                 if (err != null)

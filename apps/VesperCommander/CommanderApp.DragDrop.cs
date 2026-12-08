@@ -183,7 +183,7 @@ public partial class CommanderApp
             // Deferred: this runs inside the DragStart dispatch, and MarkDirty reconciles
             // synchronously — rebuilding here would detach the element the drag just started
             // from, leaving the framework to ghost a node that is no longer in the tree.
-            HultUI.Application.InvokeOnMainThread(MarkDirty);
+            _app.Post(MarkDirty);
             return;
         }
 
@@ -197,6 +197,6 @@ public partial class CommanderApp
         // The drop may well have been into our own other pane, which runs its own transfer —
         // so refresh both sides and say nothing about a copy this app did not perform.
         if (performed != DragEffect.None) { _genL++; _genR++; }
-        HultUI.Application.InvokeOnMainThread(MarkDirty);
+        _app.Post(MarkDirty);
     }
 }

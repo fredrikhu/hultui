@@ -47,7 +47,7 @@ public partial class CommanderApp
         Task.Run(() =>
         {
             var holders = FileHolders.Find(paths);
-            Application.InvokeOnMainThread(() =>
+            _app.Post(() =>
             {
                 if (holders is null) Notice($"Couldn't find out who has {label} open");
                 else if (holders.Count == 0) Notice(whenNone);

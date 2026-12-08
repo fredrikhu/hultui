@@ -351,7 +351,7 @@ public partial class CommanderApp
         {
             if (gate is not null) await gate().ConfigureAwait(false);
             var outcome = CompareFiles(leftPath, rightPath);
-            HultUI.Application.InvokeOnMainThread(() =>
+            _app.Post(() =>
             {
                 if (_diffGen != generation) return;   // superseded, or the view was closed
                 ApplyDiff(outcome);

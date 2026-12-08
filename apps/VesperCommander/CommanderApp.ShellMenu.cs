@@ -146,7 +146,7 @@ public partial class CommanderApp
         if (!ShellContextMenu.IsSupported) return;
         _holdArmed = true; _holdSide = side; _holdEntry = entry; _holdX = x; _holdY = y;
         _holdTimer ??= new System.Threading.Timer(
-            _ => HultUI.Application.InvokeOnMainThread(FireContextHold));
+            _ => _app.Post(FireContextHold));
         _holdTimer.Change(HoldMs, System.Threading.Timeout.Infinite);
     }
 
