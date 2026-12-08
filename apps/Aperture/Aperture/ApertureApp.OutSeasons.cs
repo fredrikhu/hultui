@@ -50,7 +50,7 @@ public sealed partial class ApertureApp
     private void StartOutWatch()
     {
         StopOutWatch();
-        _outTimer = new System.Threading.Timer(_ => Application.InvokeOnMainThread(() => _ = LookForOutSeasonsAsync()),
+        _outTimer = new System.Threading.Timer(_ => _app.Post(() => _ = LookForOutSeasonsAsync()),
             null, FirstOutLook, OutLookInterval);
     }
 
@@ -95,11 +95,11 @@ public sealed partial class ApertureApp
         catch (ObjectDisposedException)
         {
             // Disconnected while it was asking.
-            Application.InvokeOnMainThread(() => _outLooking = false);
+            _app.Post(() => _outLooking = false);
             return;
         }
 
-        Application.InvokeOnMainThread(() =>
+        _app.Post(() =>
         {
             _outLooking = false;
             if (!result.Ok || _requestServer != server || _library != lib) return;

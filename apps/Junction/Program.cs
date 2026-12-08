@@ -122,7 +122,7 @@ internal static class JunctionProgram
                     var step = split[0].Trim();
                     var wait = long.Parse(split[1]) - clock.ElapsedMilliseconds;
                     if (wait > 0) System.Threading.Thread.Sleep((int)wait);
-                    Application.InvokeOnMainThread(() =>
+                    app.Post(() =>
                     {
                         window.Tracer.Annotate("BenchStep", step);
                         if (step == "close") window.Close();

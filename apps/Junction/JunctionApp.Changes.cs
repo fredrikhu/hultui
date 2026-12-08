@@ -1969,7 +1969,7 @@ public partial class JunctionApp
         try { success = await Task.Run(command).ConfigureAwait(false); }
         catch (Exception ex) { success = false; error = ex.Message; }
 
-        Application.InvokeOnMainThread(() =>
+        _app.Post(() =>
         {
             if (success)
             {
@@ -2028,11 +2028,11 @@ public partial class JunctionApp
             // Git throwing rather than failing is the unexpected case — a missing binary, a
             // path that vanished. Say so instead of leaving the click looking ignored.
             var message = ex.Message;
-            Application.InvokeOnMainThread(() => Flash(FirstLine(message, "Git command failed")));
+            _app.Post(() => Flash(FirstLine(message, "Git command failed")));
             return;
         }
 
-        Application.InvokeOnMainThread(() => apply(result));
+        _app.Post(() => apply(result));
     }
 
     private async void DoCommit()

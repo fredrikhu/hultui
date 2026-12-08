@@ -338,7 +338,7 @@ public partial class JunctionApp
     private void CollectWhenIdle(TimeSpan after)
     {
         int starts = _highlightStarts;
-        _ = Task.Delay(after).ContinueWith(_ => Application.InvokeOnMainThread(() =>
+        _ = Task.Delay(after).ContinueWith(_ => _app.Post(() =>
         {
             if (!_collectWhenIdle || starts != _highlightStarts || _highlightRunning is not null || _highlightNext is not null)
                 return;
@@ -540,7 +540,7 @@ public partial class JunctionApp
                 result = FileHighlight.None;   // cache the failure so it isn't retried every build
             }
 
-            Application.InvokeOnMainThread(() => HighlightLanded(ask, result, lines, allocated, texts));
+            _app.Post(() => HighlightLanded(ask, result, lines, allocated, texts));
             Interlocked.Increment(ref _highlightsPosted);
         });
     }

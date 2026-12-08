@@ -199,7 +199,7 @@ public partial class JunctionApp
                 !System.IO.Directory.Exists(target) ? RepoPathStatus.NotFound
                 : !IsGitRepo(target) ? RepoPathStatus.NotRepo
                 : RepoPathStatus.Ok;
-            Application.InvokeOnMainThread(() =>
+            _app.Post(() =>
             {
                 if (_modal != f || f.CheckedPath != target) return;   // superseded
                 f.PathStatus = status;

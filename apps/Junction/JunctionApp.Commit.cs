@@ -279,7 +279,7 @@ public partial class JunctionApp
             {
                 var app = (JunctionApp)state!;
                 if (app._detailRestContext is { } ui) ui.Post(static s => ((JunctionApp)s!).DetailRested(), app);
-                else HultUI.Application.InvokeOnMainThread(app.DetailRested);
+                else app._app.Post(app.DetailRested);
             }, this, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
         }
         _detailRest.Change(DetailRest, Timeout.InfiniteTimeSpan);

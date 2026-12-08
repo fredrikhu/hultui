@@ -160,7 +160,7 @@ public sealed partial class ApertureApp
             {
                 // Not a layout problem: the session is gone, and that has to be said (and
                 // the doors to Discover closed) rather than papered over with defaults.
-                Application.InvokeOnMainThread(() => FlashRequestFailure(refused));
+                _app.Post(() => FlashRequestFailure(refused));
                 return (IReadOnlyList<DiscoverRow>)[];
             }
             var sliders = layout.Ok && layout.Value.Count > 0 ? layout.Value : DefaultSliders;
@@ -559,7 +559,7 @@ public sealed partial class ApertureApp
     private void KeepProgressFresh(bool downloading)
     {
         if (downloading && _progressTimer is null)
-            _progressTimer = new System.Threading.Timer(_ => Application.InvokeOnMainThread(ProgressTick), null,
+            _progressTimer = new System.Threading.Timer(_ => _app.Post(ProgressTick), null,
                 ProgressInterval, ProgressInterval);
         else if (!downloading)
             StopProgressTimer();
@@ -640,7 +640,7 @@ public sealed partial class ApertureApp
     private async Task ApplyRequestAsync<T>(Func<Task<ApertureResult<T>>> call, Func<T, string> done)
     {
         var result = await call().ConfigureAwait(false);
-        Application.InvokeOnMainThread(() =>
+        _app.Post(() =>
         {
             if (!result.Ok)
             {
@@ -667,7 +667,7 @@ public sealed partial class ApertureApp
         var result = call().GetAwaiter().GetResult();
         if (result.Ok) return result.Value;
         var failure = result.Failure!;
-        Application.InvokeOnMainThread(() => FlashRequestFailure(failure, what));
+        _app.Post(() => FlashRequestFailure(failure, what));
         return fallback;
     }
 

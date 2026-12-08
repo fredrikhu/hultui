@@ -112,10 +112,7 @@ internal static class ApertureAndroid
     }
 
     /// <summary>The notification's tap, with Aperture already open: its Downloads page.</summary>
-    internal static void ShowDownloads()
-    {
-        if (_app is { } app) Application.InvokeOnMainThread(app.ShowDownloads);
-    }
+    internal static void ShowDownloads() => _app?.PostShowDownloads();
 
     /// <summary>Aperture in front again: a queue Android held at its daily limit goes on.</summary>
     internal static void Resumed()

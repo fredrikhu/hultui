@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Reflection;
 using Aperture;
 using Aperture.Core;
 using Aperture.Core.Downloads;
@@ -447,4 +449,34 @@ public partial class ApertureAppHostTests
             files.Release();
         });
     }
+
+    /// <summary>
+    /// A downloads build put off for a second (progress that came too soon after the last) is the
+    /// app's own work: an app disposed meanwhile runs it nowhere. Posted with the static
+    /// <c>Application.InvokeOnMainThread</c>, it ran in whichever session was current when it
+    /// landed, the next test's, as Vesper's connecting nudge did (PR #42). A measure of
+    /// Aperture.Tests saw it land in a later test once a run.
+    /// </summary>
+    [Fact]
+    public void ADownloadsBuildPutOff_WhenTheAppEnds_RunsNowhere()
+    {
+        ApertureApp? gone = null;
+        long builtAt = 0;
+        HostDownloads(Library(), new DownloadQueueTests.FakeFileServer(FileBytes(1000)), (_, app, _) =>
+        {
+            gone = app;
+            builtAt = BuiltAt(app);
+            typeof(ApertureApp).GetMethod("ScheduleDownloadsBuild", BindingFlags.NonPublic | BindingFlags.Instance)!
+                .Invoke(app, null);
+        });
+
+        using var next = HeadlessSession.Create(320, 200);
+        next.PumpFrame();
+        var clock = Stopwatch.StartNew();
+        next.PumpUntil(() => clock.ElapsedMilliseconds >= 1300);   // the build is due 1 s on
+        Assert.Equal(builtAt, BuiltAt(gone!));
+    }
+
+    private static long BuiltAt(ApertureApp app) =>
+        (long)typeof(ApertureApp).GetField("_downloadsBuiltAt", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(app)!;
 }

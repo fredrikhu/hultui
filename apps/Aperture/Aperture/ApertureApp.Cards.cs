@@ -330,7 +330,7 @@ public sealed partial class ApertureApp
     private void PostArtworkLanded()
     {
         if (Interlocked.Exchange(ref _artworkPosted, 1) == 0)
-            HultUI.Application.InvokeOnMainThread(OnArtworkLanded);
+            _app.Post(OnArtworkLanded);
     }
 
     private readonly List<PosterCache.Landing> _landings = [];

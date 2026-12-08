@@ -542,7 +542,7 @@ public sealed partial class ApertureApp
         if (GridHasMore && _gridAheadAsked != loaded && Math.Max(_gridReached + GridPageSize, screens) > loaded)
         {
             _gridAheadAsked = loaded;
-            HultUI.Application.InvokeOnMainThread(Rerender);
+            _app.Post(Rerender);
         }
         return r.Row < 0 ? GridTailRow(perRow)
             : asList ? ListRow(items[r.Row], r.Row)
