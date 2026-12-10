@@ -2,7 +2,7 @@
 
 **Status (2026-12-07): agreed. The user took the four recommendations of §9 and added two things:
 downloading over mobile data as an option (§4), and downloads on the desktop too, for a laptop
-(§3, §4). Slices 1 and 2 (§8) are merged; slice 3 is built.**
+(§3, §4). Slices 1 to 3 (§8) are merged; slice 4 is built.**
 
 Aperture plays only while it can reach the Jellyfin server. On a plane, a train or anywhere the
 server is out of reach it plays nothing. A launch that cannot reach the server lands on the sign-in
@@ -73,6 +73,28 @@ download asks the same at a fixed size:
 - **Speed** is set by the server's encoder. The lab server's Intel QSV made 3-second segments in about
   0.2 s (2026-11-26), about 15 times real time, so a two-hour film takes about 8 minutes.
 - It needs the user's transcoding permission (`EnableVideoPlaybackTranscoding`).
+
+As built (slice 4):
+- **The request:** `PlaybackInfo` with direct play, direct stream and stream copies off, a profile
+  of H.264 and stereo AAC in MPEG-TS HLS segments, Width and Height conditions at the copy's size
+  (1920×1080, 1280×720, 854×480, so a wide film keeps its shape), the copy's bitrate plus 192 kbps
+  of sound, the chosen audio track, and `SubtitleStreamIndex` either the picture subtitle to burn in
+  (with `Encode` for the picture formats) or -1. Text formats are `Drop`: they are saved as files.
+- **The playlists:** the master's first variant, then its media playlist, which must end with
+  `#EXT-X-ENDLIST`; encrypted, byte-range and other-host segments are refused. An `#EXT-X-MAP` init
+  segment is joined first, into `video.mp4`; MPEG-TS joins into `video.ts`.
+- **Resume:** after each segment the record keeps `SegmentsDone` and the file's length then
+  (`SegmentBytes`), saved every 5 seconds after the file is flushed. A copy that continues asks the
+  server again (a new transcode, a new play session), cuts the file back to `SegmentBytes` and asks
+  for the next segment. If the new playlist lists a different number of segments, it starts over.
+- **Errors:** a segment the server cannot find is one whose transcode was stopped under it, and is
+  retried as a dropped connection is; 401 waits for a sign-in; 403 fails.
+- **The size** is the bitrate's guess until three segments are in, then what they weigh, scaled to
+  the playlist. The bar is the segments joined, which is exact.
+- **The end:** `DELETE /Videos/ActiveEncodings?deviceId=…&playSessionId=…`, sent whether the copy
+  finished, paused or failed, best effort with its own timeout.
+- **Not yet:** HEVC. The profile asks for H.264 only, until a live check shows what the lab server
+  makes when HEVC encoding is allowed (fMP4 segments, which the join already handles).
 
 **Subtitles.** The server's external subtitle streams (a `.srt` or `.ass` file beside the video on
 the server) are saved as files beside the download, from
@@ -295,6 +317,20 @@ downloads". A downloaded card gets a small mark on its poster.
 for a smaller copy, and the free space. The last choice is remembered, and Settings → Downloads holds
 the default.
 
+As built (slice 4): a dialog opened by the page's Download and by a card's "Download…".
+- **The kinds** are rows, each with its size: "Original" with the server's, the copies with "about"
+  and the bitrate's guess. A copy taller or wider than the file is not offered (a 1920×800 film
+  counts as 1080p). A user with only one permission sees only that kind; with neither, there is no
+  Download at all, and Settings → Downloads says why.
+- **For a copy,** chips for the audio track (when there are two or more) and for a picture subtitle
+  to burn in (when there is one), each with its menu. The audio starts on Settings' preferred
+  language, else the file's default.
+- **The space line** says what is free; if the chosen kind would not fit, it says so and Download
+  is off.
+- **One setting** (`DownloadQuality`) is both the default and the remembered choice: the sheet opens
+  on it, and Download saves what was chosen. Settings → Downloads → Quality sets it.
+- The Downloads page's rows and the page's button name a copy's size ("Downloaded · 720p · 2.1 GB").
+
 **The Downloads page**, in the rail once anything is downloaded or waiting:
 - **In progress:** each item with its bar, speed and time left, and its state's verbs.
 - **Downloaded:** films, then series by season, each with its size and resume point. A click or a
@@ -371,6 +407,13 @@ Defaults taken without asking, each easy to change:
   offline start, a watch made offline reaching the server when it comes back, a downloaded film
   playing from its file online with its subtitle file as a track, and a file that will not open
   streamed instead. HultUI.Media's backend tests load a subtitle file into the real libmpv.
+
+  Slice 4 adds a fake HLS server (`SmallerCopyTests`): the playlists read and refused; the segments
+  joined in order and the transcode stopped; a cut segment asked for again with a new transcode; a
+  paused copy continued by a new queue at its next segment; a changed playlist started over; a lost
+  segment retried; a refused copy failed. App tests cover the sheet: the kinds with their sizes,
+  Escape, the audio and burn-in choices reaching the request, a copies-only user, too little room,
+  and Settings' default.
 - **Live tests**, skipped without `APERTURE_LIVE_SERVER`; the key comes only from
   `APERTURE_API_KEY_FILE`:
   - an original download of a short item, cut halfway, continues with a 206;

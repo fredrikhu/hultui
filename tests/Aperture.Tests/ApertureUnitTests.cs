@@ -1,5 +1,6 @@
 ﻿using Aperture;
 using Aperture.Core;
+using Aperture.Core.Downloads;
 using HultUI.Core.Platform;
 using HultUI.Icons;
 using HultUI.Media;
@@ -472,6 +473,70 @@ public class ApertureUnitTests
         // The player's copy carries the key, as the stream's address does.
         var keyed = JellyfinLibrary.MapExternalSubtitles("http://jellyfin.test:8096", "item1", source, key: "k1").First();
         Assert.EndsWith("/Stream.srt?api_key=k1", keyed.Url.AbsoluteUri);
+
+        // A smaller copy carries none of the file's own subtitles: its text ones are saved as files too.
+        var copy = JellyfinLibrary.MapExternalSubtitles("http://jellyfin.test:8096", "item1", source, key: null, embeddedToo: true).ToList();
+        Assert.Equal([2, 3, 4], copy.Select(o => o.Index));
+        Assert.Equal("Subtitles", copy[0].Title);
+    }
+
+    private static Jellyfin.Sdk.Generated.Models.MediaSourceInfo Source(string json) =>
+        new Microsoft.Kiota.Serialization.Json.JsonParseNode(System.Text.Json.JsonDocument.Parse(json).RootElement)
+            .GetObjectValue(Jellyfin.Sdk.Generated.Models.MediaSourceInfo.CreateFromDiscriminatorValue)!;
+
+    [Fact]
+    public void ADownloadsChoices_AreTheFilesSizeHeightAudioAndPictureSubtitles()
+    {
+        var source = Source("""
+            {
+              "Id": "source1", "Size": 9000000000,
+              "MediaStreams": [
+                { "Type": "Video", "Index": 0, "Height": 800, "Width": 1920 },
+                { "Type": "Audio", "Index": 1, "DisplayTitle": "English - DTS - 5.1 - Default", "Language": "eng", "IsDefault": true },
+                { "Type": "Audio", "Index": 2, "DisplayTitle": "Japanese - AAC - Stereo", "Language": "jpn" },
+                { "Type": "Subtitle", "Index": 3, "IsTextSubtitleStream": true, "Codec": "subrip", "Language": "eng" },
+                { "Type": "Subtitle", "Index": 4, "IsTextSubtitleStream": false, "Codec": "PGSSUB", "Language": "swe", "DisplayTitle": "Swedish - PGSSUB" }
+              ]
+            }
+            """);
+        var choices = JellyfinLibrary.MapDownloadChoices(source, TimeSpan.FromHours(2));
+        Assert.Equal(9_000_000_000, choices.OriginalSize);
+        // A 1920×800 film is a 1080p picture, cropped: every copy is offered.
+        Assert.Equal(1080, choices.VideoHeight);
+        Assert.Equal([1, 2], choices.AudioTracks.Select(t => t.Index));
+        Assert.True(choices.AudioTracks[0].IsDefault);
+        Assert.Equal("Japanese - AAC - Stereo", choices.AudioTracks[1].Title);
+        // Only the picture one: a text subtitle is saved as a file, not burned in.
+        var picture = Assert.Single(choices.PictureSubtitles);
+        Assert.Equal((4, "Swedish - PGSSUB"), (picture.Index, picture.Title));
+        Assert.Equal(DownloadQualities.Copies, choices.Copies);
+        // A 1280×720 file has no 1080p copy.
+        Assert.Equal([DownloadQuality.Copy720, DownloadQuality.Copy480],
+            JellyfinLibrary.MapDownloadChoices(Source("""{ "Id": "s", "MediaStreams": [ { "Type": "Video", "Index": 0, "Height": 720, "Width": 1280 } ] }"""), null).Copies);
+
+        var none = JellyfinLibrary.MapDownloadChoices(null, null);
+        Assert.Null(none.OriginalSize);
+        Assert.Empty(none.AudioTracks);
+    }
+
+    [Fact]
+    public void ASmallerCopysProfile_PlaysNothingDirectly_AndCapsItsHeight_AndBurnsInOnlyPictures()
+    {
+        var profile = JellyfinLibrary.CopyProfile(DownloadQuality.Copy720, 4_192_000);
+        Assert.Empty(profile.DirectPlayProfiles!);
+        Assert.Equal(4_192_000, profile.MaxStreamingBitrate);
+        var transcoding = Assert.Single(profile.TranscodingProfiles!);
+        Assert.Equal(("ts", "h264", "aac", "2"), (transcoding.Container, transcoding.VideoCodec, transcoding.AudioCodec, transcoding.MaxAudioChannels));
+        Assert.Equal(Jellyfin.Sdk.Generated.Models.TranscodingProfile_Protocol.Hls, transcoding.Protocol);
+        var limits = Assert.Single(profile.CodecProfiles!).Conditions!;
+        Assert.Equal([(Jellyfin.Sdk.Generated.Models.ProfileCondition_Property.Width, "1280"),
+                      (Jellyfin.Sdk.Generated.Models.ProfileCondition_Property.Height, "720")],
+            limits.Select(c => (c.Property!.Value, c.Value!)));
+        Assert.All(limits, c => Assert.Equal(Jellyfin.Sdk.Generated.Models.ProfileCondition_Condition.LessThanEqual, c.Condition));
+        Assert.Equal(Jellyfin.Sdk.Generated.Models.SubtitleProfile_Method.Encode,
+            profile.SubtitleProfiles!.Single(p => p.Format == "pgssub").Method);
+        Assert.Equal(Jellyfin.Sdk.Generated.Models.SubtitleProfile_Method.Drop,
+            profile.SubtitleProfiles!.Single(p => p.Format == "srt").Method);
     }
 
     [Fact]

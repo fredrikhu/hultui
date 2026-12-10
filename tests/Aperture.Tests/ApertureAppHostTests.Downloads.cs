@@ -22,7 +22,7 @@ public partial class ApertureAppHostTests
     /// <summary>The app with a download platform over a temporary folder, and the fake file server
     /// answering the queue. <paramref name="library"/> null starts signed out, from the account
     /// <paramref name="prepare"/> remembers, through <paramref name="connect"/>.</summary>
-    private static void HostDownloads(FakeMediaLibrary? library, DownloadQueueTests.FakeFileServer files,
+    private static void HostDownloads(FakeMediaLibrary? library, HttpMessageHandler files,
         Action<HeadlessSession, ApertureApp, string> body, Func<IMediaBackend>? backends = null,
         Action<ApertureSettings, string>? prepare = null,
         Func<ServerInfo, string, DeviceIdentity, Task<ApertureResult<IMediaLibrary>>>? connect = null,
@@ -66,6 +66,15 @@ public partial class ApertureAppHostTests
         session.PumpFrame();
     }
 
+    /// <summary>The page's Download, then the sheet's (ApertureApp.DownloadSheet.cs), on what it opens on.</summary>
+    private static void DownloadFromPage(HeadlessSession session)
+    {
+        session.Window.FindByAutomationId("detail-download")!.Click();
+        PumpUntil(session, () => session.Window.FindByAutomationId("download-sheet-confirm") is not null, "the download sheet");
+        session.Window.FindByAutomationId("download-sheet-confirm")!.Click();
+        session.PumpFrame();
+    }
+
     private static byte[] FileBytes(int length)
     {
         var bytes = new byte[length];
@@ -100,15 +109,17 @@ public partial class ApertureAppHostTests
             PumpUntilShown(session, "Stonereach is a fixture.");
             Assert.Null(session.Window.FindByAutomationId("detail-download"));
             Assert.Null(session.Window.FindByAutomationId("rail-downloads"));
-            Assert.DoesNotContain(app.CardMenu(app.Library!.GetItemAsync("m1").Result.Value), i => i.Label == "Download");
+            Assert.DoesNotContain(app.CardMenu(app.Library!.GetItemAsync("m1").Result.Value), i => i.Label?.StartsWith("Download") == true);
         });
     }
 
     [Fact]
     public void AUserTheServerDoesNotLetDownload_IsOfferedNoDownload()
     {
+        // Neither the original ("Allow media downloading") nor a smaller copy (transcoding).
         var library = Library();
         library.AllowDownloads = false;
+        library.AllowSmallerCopies = false;
         HostDownloads(library, new DownloadQueueTests.FakeFileServer(FileBytes(1000)), (session, app, _) =>
         {
             app.Navigate(new Route(ApertureView.Detail, "m1", "Stonereach"));
@@ -131,7 +142,7 @@ public partial class ApertureAppHostTests
             PumpUntil(session, () => session.Window.FindByAutomationId("detail-download") is not null, "the Download button");
             Assert.Null(session.Window.FindByAutomationId("rail-downloads"));
 
-            session.Window.FindByAutomationId("detail-download")!.Click();
+            DownloadFromPage(session);
             PumpUntil(session, () => app.Downloads!.Catalog.Find("m1")?.State == DownloadState.Done, "the download");
             PumpUntil(session, () => Shows(session, "Downloaded · 62 KB"), "the button saying so");
             Assert.Equal(files.Content, File.ReadAllBytes(app.Downloads!.Catalog.VideoPath("m1")!));
@@ -163,7 +174,7 @@ public partial class ApertureAppHostTests
         {
             app.Navigate(new Route(ApertureView.Detail, "m1", "Stonereach"));
             PumpUntil(session, () => session.Window.FindByAutomationId("detail-download") is not null, "the Download button");
-            session.Window.FindByAutomationId("detail-download")!.Click();
+            DownloadFromPage(session);
             PumpUntil(session, () => Shows(session, "Waiting for Wi-Fi"), "the wait for Wi-Fi");
             Assert.Empty(files.Requests);
 
@@ -191,7 +202,7 @@ public partial class ApertureAppHostTests
         {
             app.Navigate(new Route(ApertureView.Detail, "m1", "Stonereach"));
             PumpUntil(session, () => session.Window.FindByAutomationId("detail-download") is not null, "the Download button");
-            session.Window.FindByAutomationId("detail-download")!.Click();
+            DownloadFromPage(session);
             PumpUntil(session, () => app.Downloads!.Catalog.Find("m1")?.Bytes >= 100_000, "the first bytes");
 
             using var kept = app.DisposeKeepingDownloads();
@@ -251,7 +262,7 @@ public partial class ApertureAppHostTests
         {
             app.Navigate(new Route(ApertureView.Detail, "m1", "Stonereach"));
             PumpUntil(session, () => session.Window.FindByAutomationId("detail-download") is not null, "the Download button");
-            session.Window.FindByAutomationId("detail-download")!.Click();
+            DownloadFromPage(session);
             PumpUntil(session, () => app.Downloads!.Catalog.Find("m1")?.Bytes >= 100_000, "the first bytes");
             PumpUntil(session, () => Shows(session, "Downloading · 25 %"), "the button's percentage");
 
@@ -440,7 +451,7 @@ public partial class ApertureAppHostTests
         {
             app.Navigate(new Route(ApertureView.Detail, "m1", "Stonereach"));
             PumpUntil(session, () => session.Window.FindByAutomationId("detail-download") is not null, "the Download button");
-            session.Window.FindByAutomationId("detail-download")!.Click();
+            DownloadFromPage(session);
             PumpUntil(session, () => app.Downloads!.IsDownloading, "the download to start");
 
             session.Window.Window.RequestClose();
@@ -479,4 +490,122 @@ public partial class ApertureAppHostTests
 
     private static long BuiltAt(ApertureApp app) =>
         (long)typeof(ApertureApp).GetField("_downloadsBuiltAt", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(app)!;
+
+    // ── The sheet (slice 4) ──────────────────────────────────────────────
+
+    private static void OpenSheet(HeadlessSession session)
+    {
+        PumpUntil(session, () => session.Window.FindByAutomationId("detail-download") is not null, "the Download button");
+        session.Window.FindByAutomationId("detail-download")!.Click();
+        PumpUntil(session, () => session.Window.FindByAutomationId("download-sheet-confirm") is not null, "the download sheet");
+    }
+
+    private static bool ConfirmEnabled(HeadlessSession session) =>
+        ((HultUI.Core.Elements.ButtonElement)session.Window.FindByAutomationId("download-sheet-confirm")!.Element).IsEnabled;
+
+    [Fact]
+    public void TheSheet_OffersEachKindWithItsSize_AndDownloadsTheChosenCopy_WithTheChosenSound()
+    {
+        var library = Library();
+        library.DownloadChoices["m1"] = new DownloadChoices(9_000_000_000, TimeSpan.FromHours(2), 1080,
+        [
+            new DownloadTrack(1, "English - DTS - 5.1 - Default", "eng", true),
+            new DownloadTrack(2, "Japanese - AAC - Stereo", "jpn", false),
+        ],
+        [new DownloadTrack(5, "English - PGSSUB", "eng", false)]);
+        var server = new SmallerCopyTests.FakeHlsServer(segments: 4);
+        ApertureSettings? kept = null;
+        HostDownloads(library, server, (session, app, _) =>
+        {
+            app.Navigate(new Route(ApertureView.Detail, "m1", "Stonereach"));
+            OpenSheet(session);
+
+            // Escape is Cancel: nothing queued.
+            Press(session, HultUI.Core.Events.KeyCode.Escape);
+            PumpUntil(session, () => session.Window.FindByAutomationId("download-sheet") is null, "the sheet to close");
+            Assert.Empty(app.Downloads!.Catalog.Snapshot());
+
+            OpenSheet(session);
+            PumpUntil(session, () => Shows(session, ApertureApp.Size(9_000_000_000)), "the original's size");
+            Assert.NotNull(session.Window.FindByAutomationId("download-quality-original"));
+            // Two hours of 720p: 4 Mbps of picture and 192 kbps of sound.
+            Assert.True(Shows(session, "720p, A smaller copy, about " + ApertureApp.Size(3_772_800_000)));
+            Assert.NotNull(session.Window.FindByAutomationId("download-quality-copy1080"));
+            Assert.NotNull(session.Window.FindByAutomationId("download-quality-copy480"));
+            // The original has every track: nothing to choose.
+            Assert.Null(session.Window.FindByAutomationId("download-sheet-audio"));
+
+            session.Window.FindByAutomationId("download-quality-copy720")!.Click();
+            PumpUntil(session, () => session.Window.FindByAutomationId("download-sheet-audio") is not null, "the copy's choices");
+            // The preferred audio language from Settings, not the file's default.
+            Assert.True(Shows(session, "Audio: Japanese - AAC - Stereo"));
+            Assert.True(Shows(session, "Subtitles in the picture: None"));
+            session.Window.FindByAutomationId("download-sheet-burn")!.Element
+                .ContextMenuItems!().Single(i => i.Label == "English - PGSSUB").Action!();
+            PumpUntil(session, () => Shows(session, "Subtitles in the picture: English - PGSSUB"), "the burn-in choice");
+
+            session.Window.FindByAutomationId("download-sheet-confirm")!.Click();
+            PumpUntil(session, () => app.Downloads!.Catalog.Find("m1")?.State == DownloadState.Done, "the copy");
+            var record = app.Downloads!.Catalog.Find("m1")!;
+            Assert.Equal(DownloadQuality.Copy720, record.Quality);
+            Assert.Equal(new DownloadRequest(DownloadQuality.Copy720, 2, 5), Assert.Single(library.CopyRequests).Request);
+            PumpUntil(session, () => Shows(session, "Downloaded · 720p"), "the button naming the copy");
+            Assert.Equal(server.Joined, File.ReadAllBytes(app.Downloads!.Catalog.VideoPath("m1")!));
+        }, prepare: (settings, _) =>
+        {
+            settings.Data.PreferredAudioLanguage = "jpn";
+            kept = settings;
+        });
+        // The choice is remembered for the next sheet.
+        Assert.Equal(DownloadQuality.Copy720, kept!.Data.DownloadQuality);
+    }
+
+    [Fact]
+    public void AUserWhoMayOnlyHaveCopies_IsNotOfferedTheOriginal_AndTooLittleRoomHoldsTheDownload()
+    {
+        var library = Library();
+        library.AllowDownloads = false;
+        library.DownloadChoices["m1"] = new DownloadChoices(9_000_000_000, TimeSpan.FromHours(2), 1080,
+            [new DownloadTrack(1, "English - AAC - Stereo - Default", "eng", true)], []);
+        HostDownloads(library, new SmallerCopyTests.FakeHlsServer(segments: 2), (session, app, _) =>
+        {
+            app.Navigate(new Route(ApertureView.Detail, "m1", "Stonereach"));
+            OpenSheet(session);
+            PumpUntil(session, () => Shows(session, "about " + ApertureApp.Size(7_372_800_000)), "the copies' sizes");
+            Assert.Null(session.Window.FindByAutomationId("download-quality-original"));
+            // Remembered: the original, which this user may not have; the largest copy instead.
+            Assert.Equal(DownloadQuality.Copy1080, app.OpenSheet!.Quality);
+            // One audio track: nothing to choose.
+            Assert.Null(session.Window.FindByAutomationId("download-sheet-audio"));
+
+            // 1080p for two hours does not fit in 4 GB: Download is off, and the sheet says why.
+            Assert.True(Shows(session, "Not enough space"));
+            Assert.False(ConfirmEnabled(session));
+            session.Window.FindByAutomationId("download-quality-copy480")!.Click();
+            PumpUntil(session, () => ConfirmEnabled(session), "Download to come on");
+            Assert.True(Shows(session, "free on this device"));
+            session.Window.FindByAutomationId("download-sheet-confirm")!.Click();
+            PumpUntil(session, () => app.Downloads!.Catalog.Find("m1")?.State == DownloadState.Done, "the copy");
+            Assert.Equal(DownloadQuality.Copy480, app.Downloads!.Catalog.Find("m1")!.Quality);
+        }, platform: root => new DownloadQueueTests.FakePlatform(root) { Free = 4_000_000_000 });
+    }
+
+    [Fact]
+    public void SettingsDownloads_SetsWhatTheSheetOpensOn()
+    {
+        var library = Library();
+        HostDownloads(library, new SmallerCopyTests.FakeHlsServer(segments: 2), (session, app, _) =>
+        {
+            app.Navigate(new Route(ApertureView.Settings));
+            PumpUntil(session, () => session.Window.FindByAutomationId("settings-download-quality") is not null, "the setting");
+            Assert.True(Shows(session, "Download quality: Original"));
+            session.Window.FindByAutomationId("settings-download-quality")!.Element
+                .ContextMenuItems!().Single(i => i.Label == "480p").Action!();
+            PumpUntil(session, () => Shows(session, "Download quality: 480p"), "the setting's new value");
+
+            app.Navigate(new Route(ApertureView.Detail, "m1", "Stonereach"));
+            OpenSheet(session);
+            Assert.Equal(DownloadQuality.Copy480, app.OpenSheet!.Quality);
+        });
+    }
 }

@@ -21,7 +21,7 @@ namespace Aperture.Core.Downloads;
 /// <para>Thread-safe. The worker runs on the thread pool; <see cref="Changed"/> is raised there, and
 /// a UI marshals it to its own thread.</para>
 /// </summary>
-public sealed class DownloadQueue : IDisposable
+public sealed partial class DownloadQueue : IDisposable
 {
     private readonly object _gate = new();
     private readonly IDownloadPlatform _platform;
@@ -162,9 +162,12 @@ public sealed class DownloadQueue : IDisposable
     /// <summary>Puts an item at the end of the queue. False when it is already in it.</summary>
     /// <param name="full">The item is the full one (an item page's): the queue need not ask the server
     /// for its overview and chapters.</param>
-    public bool Enqueue(MediaItem item, bool full = false, bool allowMetered = false)
+    /// <param name="request">The original, or a smaller copy with its audio track (§2); the original
+    /// when not given.</param>
+    public bool Enqueue(MediaItem item, bool full = false, bool allowMetered = false, DownloadRequest? request = null)
     {
         if (!item.IsPlayable) return false;
+        request ??= DownloadRequest.Original;
         bool added = Catalog.Add(new DownloadRecord
         {
             Item = DownloadedItem.From(item),
@@ -172,6 +175,10 @@ public sealed class DownloadQueue : IDisposable
             State = DownloadState.Queued,
             AddedAt = DateTimeOffset.UtcNow,
             AllowMetered = allowMetered,
+            Quality = request.Quality,
+            AudioStreamIndex = request.Quality == DownloadQuality.Original ? null : request.AudioStreamIndex,
+            BurnSubtitleIndex = request.Quality == DownloadQuality.Original ? null : request.BurnSubtitleIndex,
+            TotalBytes = DownloadQualities.Estimate(request.Quality, item.RunTime),
         });
         if (added)
         {
@@ -283,7 +290,7 @@ public sealed class DownloadQueue : IDisposable
         }
         var current = running is null ? null : records.FirstOrDefault(r => r.ItemId == running);
         int waiting = records.Count(r => r.State == DownloadState.Queued);
-        double? fraction = current is { TotalBytes: > 0 } c ? (double)c.Bytes / c.TotalBytes.Value : null;
+        double? fraction = current?.Progress;
         return new DownloadQueueStatus(current?.Item, fraction, waiting, wait);
     }
 
@@ -451,22 +458,18 @@ public sealed class DownloadQueue : IDisposable
 
     private async Task FetchAsync(IMediaLibrary source, string id, CancellationToken ct)
     {
+        var record = Catalog.Find(id) ?? throw new OperationCanceledException(ct);
+        if (record.Quality != DownloadQuality.Original)
+        {
+            await FetchCopyAsync(source, id, record, ct).ConfigureAwait(false);
+            return;
+        }
+
         var offerResult = await source.GetDownloadAsync(id, ct).ConfigureAwait(false);
         if (!offerResult.Ok) throw DownloadFailure.From(offerResult.Failure!, source.Server.Host);
         var offer = offerResult.Value;
 
-        var record = Catalog.Find(id) ?? throw new OperationCanceledException(ct);
-
-        // The item in full (overview, chapters), once: a card's item is the lean one.
-        if (!record.Detailed)
-        {
-            var full = await source.GetItemAsync(id, ct).ConfigureAwait(false);
-            if (full.Ok)
-            {
-                var item = DownloadedItem.From(full.Value);
-                Catalog.Update(id, r => { r.Item = item; r.Detailed = true; }, save: false);
-            }
-        }
+        await DetailAsync(source, record, ct).ConfigureAwait(false);
 
         var fileName = record.FileName ?? "video." + Extension(offer.Container, offer.Url);
         Catalog.Update(id, r => { r.FileName = fileName; r.MediaSourceId = offer.MediaSourceId; r.TotalBytes ??= offer.Size; });
@@ -484,7 +487,7 @@ public sealed class DownloadQueue : IDisposable
         }
 
         await SavePicturesAsync(source, id, offer.Authorization, ct).ConfigureAwait(false);
-        await SaveSubtitlesAsync(id, offer, ct).ConfigureAwait(false);
+        await SaveSubtitlesAsync(id, offer.Subtitles, offer.Authorization, ct).ConfigureAwait(false);
         await FetchFileAsync(id, offer, part, have, ct).ConfigureAwait(false);
 
         var final = Catalog.PathOf(id, fileName);
@@ -498,6 +501,16 @@ public sealed class DownloadQueue : IDisposable
             r.CompletedAt = DateTimeOffset.UtcNow;
             r.Error = null;
         });
+    }
+
+    /// <summary>The item in full (overview, chapters), once: a card's item is the lean one.</summary>
+    private async Task DetailAsync(IMediaLibrary source, DownloadRecord record, CancellationToken ct)
+    {
+        if (record.Detailed) return;
+        var full = await source.GetItemAsync(record.ItemId, ct).ConfigureAwait(false);
+        if (!full.Ok) return;
+        var item = DownloadedItem.From(full.Value);
+        Catalog.Update(record.ItemId, r => { r.Item = item; r.Detailed = true; }, save: false);
     }
 
     /// <summary>The poster (an episode's still) and the backdrop, for the pages offline. Best
@@ -528,9 +541,10 @@ public sealed class DownloadQueue : IDisposable
     /// connection that fails is retried as the video's would be; one the server will not send is
     /// left out, and the film plays without it.
     /// </summary>
-    private async Task SaveSubtitlesAsync(string id, DownloadOffer offer, CancellationToken ct)
+    private async Task SaveSubtitlesAsync(string id, IReadOnlyList<SubtitleOffer>? subtitles, string? authorization,
+        CancellationToken ct)
     {
-        if (offer.Subtitles is not { Count: > 0 } offers) return;
+        if (subtitles is not { Count: > 0 } offers) return;
         foreach (var subtitle in offers)
         {
             if (Catalog.Find(id)?.Subtitles.Any(s => s.Index == subtitle.Index) != false) continue;
@@ -539,7 +553,7 @@ public sealed class DownloadQueue : IDisposable
             try
             {
                 using var request = new HttpRequestMessage(HttpMethod.Get, subtitle.Url);
-                if (offer.Authorization is { Length: > 0 } auth) request.Headers.TryAddWithoutValidation("Authorization", auth);
+                if (authorization is { Length: > 0 } auth) request.Headers.TryAddWithoutValidation("Authorization", auth);
                 using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
                 deadline.CancelAfter(TimeSpan.FromSeconds(30));
                 using var response = await _http.SendAsync(request, deadline.Token).ConfigureAwait(false);
@@ -681,8 +695,7 @@ public sealed class DownloadQueue : IDisposable
             long now = clock.ElapsedMilliseconds;
             if (now - windowStart >= 1000)
             {
-                double rate = windowBytes * 1000.0 / Math.Max(1, now - windowStart);
-                lock (_gate) _speed = _speed <= 0 ? rate : _speed * 0.7 + rate * 0.3;
+                CountSpeed(windowBytes, now - windowStart);
                 windowStart = now;
                 windowBytes = 0;
             }
