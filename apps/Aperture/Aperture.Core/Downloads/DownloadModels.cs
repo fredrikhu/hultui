@@ -35,6 +35,129 @@ public enum DownloadWait
     Suspended,
 }
 
+/// <summary>What a download is (docs/design/OFFLINE-DOWNLOADS.md §2): the file as the server keeps
+/// it, or a smaller copy the server makes at one of three sizes.</summary>
+public enum DownloadQuality
+{
+    /// <summary>The file itself: every track, the full picture.</summary>
+    Original,
+    /// <summary>A copy at 1080p and 8 Mbps.</summary>
+    Copy1080,
+    /// <summary>A copy at 720p and 4 Mbps.</summary>
+    Copy720,
+    /// <summary>A copy at 480p and 1.5 Mbps.</summary>
+    Copy480,
+}
+
+/// <summary>The sizes of a smaller copy (§2): its height, its bitrates, and what it comes to.</summary>
+public static class DownloadQualities
+{
+    /// <summary>A copy's one audio track: stereo AAC.</summary>
+    public const int AudioBitrate = 192_000;
+
+    /// <summary>The smaller copies, largest first.</summary>
+    public static IReadOnlyList<DownloadQuality> Copies { get; } =
+        [DownloadQuality.Copy1080, DownloadQuality.Copy720, DownloadQuality.Copy480];
+
+    public static int Height(DownloadQuality quality) => quality switch
+    {
+        DownloadQuality.Copy1080 => 1080,
+        DownloadQuality.Copy720 => 720,
+        DownloadQuality.Copy480 => 480,
+        _ => 0,
+    };
+
+    /// <summary>A copy's widest picture: a wide film keeps its shape inside both.</summary>
+    public static int Width(DownloadQuality quality) => quality switch
+    {
+        DownloadQuality.Copy1080 => 1920,
+        DownloadQuality.Copy720 => 1280,
+        DownloadQuality.Copy480 => 854,
+        _ => 0,
+    };
+
+    public static int VideoBitrate(DownloadQuality quality) => quality switch
+    {
+        DownloadQuality.Copy1080 => 8_000_000,
+        DownloadQuality.Copy720 => 4_000_000,
+        DownloadQuality.Copy480 => 1_500_000,
+        _ => 0,
+    };
+
+    /// <summary>What a copy of <paramref name="runtime"/> comes to, about; null for the original, whose
+    /// size the server says, or with no runtime.</summary>
+    public static long? Estimate(DownloadQuality quality, TimeSpan? runtime) =>
+        quality == DownloadQuality.Original || runtime is not { Ticks: > 0 } run
+            ? null
+            : (long)(run.TotalSeconds * (VideoBitrate(quality) + AudioBitrate) / 8);
+
+    /// <summary>What the pages call it: "Original", "720p".</summary>
+    public static string Label(DownloadQuality quality) => quality switch
+    {
+        DownloadQuality.Copy1080 => "1080p",
+        DownloadQuality.Copy720 => "720p",
+        DownloadQuality.Copy480 => "480p",
+        _ => "Original",
+    };
+}
+
+/// <summary>What a download is asked to be: the original, or a smaller copy with its one audio track
+/// and, when chosen, a picture subtitle burned into the picture (§2).</summary>
+/// <param name="AudioStreamIndex">The server's index of the audio track a copy carries; null for the
+/// file's default.</param>
+/// <param name="BurnSubtitleIndex">The server's index of a picture subtitle (PGS, VobSub) drawn into
+/// a copy's picture; null for none.</param>
+public sealed record DownloadRequest(DownloadQuality Quality, int? AudioStreamIndex = null, int? BurnSubtitleIndex = null)
+{
+    public static DownloadRequest Original { get; } = new(DownloadQuality.Original);
+}
+
+/// <summary>What the signed-in user may download (§2): the original needs "Allow media downloading",
+/// a smaller copy the transcoding permission. With neither, no download control is shown.</summary>
+public sealed record DownloadPermission(bool Original, bool SmallerCopy)
+{
+    public static DownloadPermission None { get; } = new(false, false);
+    public bool Any => Original || SmallerCopy;
+}
+
+/// <summary>A track a download's sheet offers: an audio track for a copy, or a picture subtitle to
+/// burn into one.</summary>
+/// <param name="Index">The server's stream index.</param>
+/// <param name="Title">What the server calls it ("English - AAC - 5.1").</param>
+public sealed record DownloadTrack(int Index, string Title, string? Language, bool IsDefault);
+
+/// <summary>What the sheet before a download offers for one item (§7): the original's size, the
+/// copies worth making, the audio tracks and the picture subtitles.</summary>
+/// <param name="VideoHeight">The file's height as a 16:9 picture of its width would have it, when the
+/// server says: a 1920×800 film is 1080p. No copy above it is offered.</param>
+public sealed record DownloadChoices(long? OriginalSize, TimeSpan? Runtime, int? VideoHeight,
+    IReadOnlyList<DownloadTrack> AudioTracks, IReadOnlyList<DownloadTrack> PictureSubtitles)
+{
+    /// <summary>The copies worth making: none taller than the file. A 720p film gets 720p and 480p.</summary>
+    public IReadOnlyList<DownloadQuality> Copies =>
+        DownloadQualities.Copies.Where(q => VideoHeight is not { } h || DownloadQualities.Height(q) <= Math.Max(h, 480)).ToList();
+
+    /// <summary>The audio track a copy carries unless the sheet says otherwise: the first in
+    /// <paramref name="language"/> (Settings' preferred audio language), else the file's default.</summary>
+    public DownloadTrack? PreferredAudio(string? language) =>
+        (language is { Length: > 0 }
+            ? AudioTracks.FirstOrDefault(t => string.Equals(t.Language, language, StringComparison.OrdinalIgnoreCase))
+            : null)
+        ?? AudioTracks.FirstOrDefault(t => t.IsDefault) ?? AudioTracks.FirstOrDefault();
+}
+
+/// <summary>
+/// A smaller copy as the server makes it (§2): an HLS playlist whose segments the queue fetches in
+/// order and joins into one file. Handed over by <see cref="IMediaLibrary.GetSmallerCopyAsync"/>.
+/// </summary>
+/// <param name="Playlist">The master playlist: <c>/videos/{id}/master.m3u8?…</c>.</param>
+/// <param name="StopUrl">Where the queue tells the server it is done, or stopped, so the transcode
+/// stops: <c>DELETE /Videos/ActiveEncodings</c>. Null where there is nothing to stop.</param>
+/// <param name="Subtitles">The text subtitles, saved as files beside the copy: a copy carries none
+/// of the file's own.</param>
+public sealed record SmallerCopyOffer(Uri Playlist, string? MediaSourceId, string? Authorization, Uri? StopUrl,
+    IReadOnlyList<SubtitleOffer>? Subtitles = null);
+
 /// <summary>
 /// What a download of an item fetches: the original file, as the server keeps it. Handed over by
 /// <see cref="IMediaLibrary.GetDownloadAsync"/>; the authorization travels with it, in memory only.
@@ -207,6 +330,37 @@ public sealed class DownloadRecord
     /// <summary>The server's subtitle files saved beside the video, in <c>subs/</c>. Replaced
     /// whole on change, never added to in place: a snapshot shares it.</summary>
     public List<SavedSubtitle> Subtitles { get; set; } = [];
+
+    /// <summary>The original, or a smaller copy (§2). Records from before copies existed are
+    /// originals.</summary>
+    public DownloadQuality Quality { get; set; }
+
+    /// <summary>A copy's audio track, by the server's index; null for the file's default.</summary>
+    public int? AudioStreamIndex { get; set; }
+
+    /// <summary>A picture subtitle burned into a copy's picture, by the server's index.</summary>
+    public int? BurnSubtitleIndex { get; set; }
+
+    /// <summary>A copy's segments in the server's playlist, once read.</summary>
+    public int? SegmentCount { get; set; }
+
+    /// <summary>A copy's segments joined on disk, in order: the next to fetch is this one.</summary>
+    public int SegmentsDone { get; set; }
+
+    /// <summary>The partial file's length at the end of the last whole segment: what a resumed copy
+    /// keeps, and where it writes on from.</summary>
+    public long SegmentBytes { get; set; }
+
+    [JsonIgnore] public DownloadRequest Request => new(Quality, AudioStreamIndex, BurnSubtitleIndex);
+
+    /// <summary>How far it is, 0 to 1: a copy by its segments, which the playlist lists before the first
+    /// is made, an original by its bytes. Null when nothing says yet.</summary>
+    [JsonIgnore]
+    public double? Progress =>
+        State == DownloadState.Done ? 1
+        : Quality != DownloadQuality.Original
+            ? SegmentCount is > 0 and var count ? Math.Clamp(SegmentsDone / (double)count, 0, 1) : null
+            : TotalBytes is > 0 and var total ? Math.Clamp(Bytes / (double)total, 0, 1) : null;
 
     [JsonIgnore] public string ItemId => Item.Id;
 

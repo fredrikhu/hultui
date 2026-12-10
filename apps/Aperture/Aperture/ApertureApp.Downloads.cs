@@ -34,8 +34,8 @@ public sealed partial class ApertureApp
     private ProgressSync? _progressSync;
     private string? _downloadsAccount;
 
-    /// <summary>Whether the signed-in user may download: null until the server has said.</summary>
-    private bool? _mayDownload;
+    /// <summary>What the signed-in user may download: null until the server has said.</summary>
+    private DownloadPermission? _mayDownload;
 
     /// <summary>A change from the queue is posted to the UI thread once until it has run.</summary>
     private int _downloadsPosted;
@@ -57,7 +57,7 @@ public sealed partial class ApertureApp
 
     /// <summary>Whether the Download verbs are offered: a device that downloads, a user the server
     /// lets, and a server to download from.</summary>
-    private bool CanOfferDownloads => _downloads is not null && _mayDownload == true && !IsOffline;
+    private bool CanOfferDownloads => _downloads is not null && _mayDownload is { Any: true } && !IsOffline;
 
     // ── The account's downloads ──────────────────────────────────────────
 
@@ -141,11 +141,11 @@ public sealed partial class ApertureApp
 
     private async Task AskMayDownloadAsync(IMediaLibrary library)
     {
-        var may = await library.CanDownloadAsync().ConfigureAwait(false);
+        var may = await library.GetDownloadPermissionAsync().ConfigureAwait(false);
         _app.Post(() =>
         {
             if (!ReferenceEquals(_library, library)) return;
-            _mayDownload = may.Ok && may.Value;
+            _mayDownload = may.Ok ? may.Value : DownloadPermission.None;
             Rerender();
         });
     }
@@ -227,10 +227,17 @@ public sealed partial class ApertureApp
 
     // ── Verbs ────────────────────────────────────────────────────────────
 
-    internal void StartDownload(MediaItem item, bool full)
+    /// <summary>Queues the item as <paramref name="request"/> says: what the sheet calls once its
+    /// Download is pressed (ApertureApp.DownloadSheet.cs).</summary>
+    internal void StartDownload(MediaItem item, bool full, DownloadRequest? request = null)
     {
         if (_downloads is not { } queue || !CanOfferDownloads) return;
-        if (queue.Enqueue(item, full)) RerenderView();
+        request ??= DownloadRequest.Original;
+        // What the server lets this user have: the sheet offers nothing else, and a caller that asks
+        // for it anyway gets nothing.
+        if (request.Quality == DownloadQuality.Original ? _mayDownload?.Original != true : _mayDownload?.SmallerCopy != true)
+            return;
+        if (queue.Enqueue(item, full, request: request)) RerenderView();
     }
 
     /// <summary>Takes a download off the device, stopping it first if it is what is playing.</summary>
@@ -254,7 +261,7 @@ public sealed partial class ApertureApp
         switch (record?.State)
         {
             case null when CanOfferDownloads && item.IsPlayable:
-                verbs.Add(new ContextMenuItem { Label = "Download", Action = () => StartDownload(item, full: false) });
+                verbs.Add(new ContextMenuItem { Label = "Download…", Action = () => OpenDownloadSheet(item, full: false) });
                 break;
             case DownloadState.Queued:
                 if (queue.Wait == DownloadWait.Metered && !record.AllowMetered)
@@ -306,7 +313,7 @@ public sealed partial class ApertureApp
         if (record is null && !CanOfferDownloads) return null;
 
         if (record is null)
-            return Ui.Button(ButtonVariant.Secondary, "Download", () => StartDownload(item, full: true),
+            return Ui.Button(ButtonVariant.Secondary, "Download", () => OpenDownloadSheet(item, full: true),
                 "detail-download", Icons.Download);
 
         var (label, glyph) = DownloadLabel(record, queue);
@@ -326,7 +333,8 @@ public sealed partial class ApertureApp
     {
         return record.State switch
         {
-            DownloadState.Done => (record.TotalBytes is { } size ? $"Downloaded · {Size(size)}" : "Downloaded", Icons.Downloaded),
+            DownloadState.Done => (string.Join(" · ", new[] { "Downloaded", CopyLabel(record), record.TotalBytes is { } size ? Size(size) : null }
+                .Where(p => p is not null)), Icons.Downloaded),
             DownloadState.Running => ($"Downloading · {Percent(record)}", Icons.Download),
             DownloadState.Paused => ($"Paused · {Percent(record)}", Icons.Pause),
             DownloadState.Failed => ("Download failed", Icons.Warning),
@@ -349,8 +357,12 @@ public sealed partial class ApertureApp
         return place <= 1 && queue.RunningId is null ? "Waiting" : $"Waiting · {Ordinal(place)} in line";
     }
 
+    /// <summary>A copy's size, "720p"; null for the original, which needs no word.</summary>
+    private static string? CopyLabel(DownloadRecord record) =>
+        record.Quality == DownloadQuality.Original ? null : DownloadQualities.Label(record.Quality);
+
     private static string Percent(DownloadRecord record) =>
-        record.TotalBytes is > 0 and var total ? $"{(int)(record.Bytes * 100 / total)} %" : Size(record.Bytes);
+        record.Progress is { } progress ? $"{(int)(progress * 100)} %" : Size(record.Bytes);
 
     private static string Ordinal(int n) => (n % 100) switch
     {
@@ -471,8 +483,8 @@ public sealed partial class ApertureApp
         text.AddChild(Ui.Line(title, 13f, Halide.Text));
         var status = RowStatus(record, queue);
         text.AddChild(Ui.Line(status, 11.5f, record.State == DownloadState.Failed ? Halide.StatusFail : Halide.TextMuted));
-        if (record.TotalBytes is > 0 and var total && record.State != DownloadState.Failed)
-            text.AddChild(Bar(record.Bytes / (double)total));
+        if (record.Progress is { } progress && record.State != DownloadState.Failed)
+            text.AddChild(Bar(progress));
         row.AddChild(text);
         row.AccessibleRole(AccessibilityRole.Group).AccessibleName($"{title}: {status}");
 
@@ -511,8 +523,14 @@ public sealed partial class ApertureApp
         {
             case DownloadState.Running:
             {
-                var parts = new List<string> { Percent(record) };
-                if (record.TotalBytes is { } total) parts.Add($"{Size(record.Bytes)} of {Size(total)}");
+                var parts = new List<string>();
+                if (CopyLabel(record) is { } copy) parts.Add(copy);
+                parts.Add(Percent(record));
+                // A copy's size is the server's to find out as it goes: until it is done, it is a guess.
+                if (record.TotalBytes is { } total)
+                    parts.Add(record.Quality == DownloadQuality.Original
+                        ? $"{Size(record.Bytes)} of {Size(total)}"
+                        : $"{Size(record.Bytes)} of about {Size(total)}");
                 double speed = queue.Speed;
                 if (speed > 0)
                 {
@@ -523,7 +541,7 @@ public sealed partial class ApertureApp
                 return "Downloading · " + string.Join(" · ", parts);
             }
             case DownloadState.Paused:
-                return "Paused · " + Percent(record);
+                return CopyLabel(record) is { } paused ? $"Paused · {paused} · {Percent(record)}" : "Paused · " + Percent(record);
             case DownloadState.Failed:
                 return "Failed: " + (record.Error ?? "unknown");
             default:
@@ -557,9 +575,14 @@ public sealed partial class ApertureApp
         var card = Card("Downloads");
         card.AddChild(Row("Folder", queue.Catalog.Folder));
         if (StorageLine() is { } storage) card.AddChild(Row("Space", storage));
+        card.AddChild(SettingRow("Quality", DownloadQualityChip()));
+        card.AddChild(Text.New(_settings.Data.DownloadQuality == DownloadQuality.Original
+                ? "Downloads start as the file itself. Each download's sheet can choose a smaller copy."
+                : "Downloads start as a smaller copy the server makes. Each download's sheet can choose otherwise.")
+            .FontSize(11.5f).TextColor(Halide.TextFaint));
         card.AddChild(MobileDataRow());
-        if (_mayDownload == false && !IsOffline)
-            card.AddChild(Text.New("Your account on this server is not allowed to download. A server administrator can allow it under Users → Allow media downloading.")
+        if (_mayDownload is { Any: false } && !IsOffline)
+            card.AddChild(Text.New("Your account on this server is not allowed to download. A server administrator can allow it under Users → Allow media downloading, or allow smaller copies with video transcoding.")
                 .FontSize(11.5f).TextColor(Halide.TextFaint));
         return card;
     }
