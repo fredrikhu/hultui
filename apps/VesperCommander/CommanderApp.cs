@@ -564,13 +564,13 @@ public partial class CommanderApp : Component, IDisposable
     /// <summary>Open <paramref name="path"/> as a new tab in the active pane and bring the
     /// window forward — used when a second launch is folded into this instance (single-instance
     /// IPC). Called on the UI thread.</summary>
-    public void OpenPathAsTab(string path)
+    public void OpenPathAsTab(string path, string? activationToken = null)
     {
         // A remote path is taken on trust — this runs on the UI thread, and the second launch
         // that sent it has already decided it wants that folder. The pane reports for itself.
         if (!PathProbe.IsRemote(path) && !Directory.Exists(path)) return;
         NewTab(_active, path);
-        _window.Raise();
+        _window.Raise(activationToken);
         MarkDirty();
     }
 

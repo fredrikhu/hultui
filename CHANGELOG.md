@@ -5,6 +5,19 @@ update the app. Newest first. Internal work that changes nothing an app sees is 
 
 ## Unreleased
 
+### A second launch brings its activation token: `Window.Raise(token)`
+
+**New.** `SecondLaunch.ActivationToken` is the token the forwarding launch's launcher gave it
+(`XDG_ACTIVATION_TOKEN` on Wayland, `DESKTOP_STARTUP_ID` on X11), and `Window.Raise(token)` raises
+with it. On Wayland that is the only way a window in the background may come forward: the
+compositor refuses a raise without a token from the person's own action, and the running copy has
+none. The single-instance message is version 2; version 1 is still read.
+
+**What to do.** In a `SingleInstance.Listen` handler, raise with the launch's token:
+`window.Raise(launch.ActivationToken)`. A launch from a terminal has no token; on Wayland its
+window stays where it is. `IPlatformWindow.Raise(string?)` has a default that raises as before,
+so a platform window of an app's own needs no change. X11 forwards the token but does not use it yet.
+
 ### `TerminalEmulator`: the desktop's terminal on Linux
 
 **New.** `HultUI.Core.Platform.TerminalEmulator.Find(preferred)` finds the terminal to open on

@@ -28,6 +28,7 @@ internal sealed unsafe partial class WaylandActivation
     private const uint SeatGetKeyboard = 1;
     private const uint ActivationDestroy = 0;
     private const uint ActivationGetToken = 1;
+    private const uint ActivationActivate = 2;
     private const uint TokenSetSerial = 0;
     private const uint TokenSetAppId = 1;
     private const uint TokenSetSurface = 2;
@@ -201,6 +202,22 @@ internal sealed unsafe partial class WaylandActivation
         }
         wl_proxy_marshal_array_flags(token, TokenDestroy, 0, version, MarshalFlagDestroy, null);
         return s_done ? s_token : null;
+    }
+
+    /// <summary>Asks the compositor to activate <paramref name="surface"/> with <paramref name="token"/>,
+    /// one another program's launcher made. Whether it does is the compositor's call; there is no answer.</summary>
+    internal bool Activate(string token, nint surface)
+    {
+        if (surface == 0 || string.IsNullOrEmpty(token)) return false;
+        var args = stackalloc WlArgument[2];
+        fixed (byte* text = Utf8Z(token))
+        {
+            args[0].S = text;
+            args[1].O = surface;
+            wl_proxy_marshal_array_flags(_activation, ActivationActivate, 0, wl_proxy_get_version(_activation), 0, args);
+        }
+        wl_display_flush(_display);
+        return true;
     }
 
     /// <summary>

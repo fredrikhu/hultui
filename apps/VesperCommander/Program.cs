@@ -34,10 +34,11 @@ internal static class VesperProgram
             : args.Length > 0 && Directory.Exists(args[0]) ? Path.GetFullPath(args[0])
             : Directory.GetCurrentDirectory();
 
-        // Single instance (Windows, when the option is on): a second launch hands its folder to the
-        // running window, which opens it as a tab, and exits. When the running copy does not take
-        // it — hung, or closing — this launch opens a window of its own rather than drop it.
-        using var instance = OperatingSystem.IsWindows() && SettingsStore.Load().SingleInstance
+        // Single instance (Windows and Linux, when the option is on): a second launch hands its folder
+        // to the running window, which opens it as a tab and comes forward, and exits. When the
+        // running copy does not take it — hung, or closing — this launch opens a window of its own
+        // rather than drop it.
+        using var instance = (OperatingSystem.IsWindows() || OperatingSystem.IsLinux()) && SettingsStore.Load().SingleInstance
             ? SingleInstance.Claim("VesperCommander")
             : null;
         if (instance is { IsFirst: false } && instance.Forward([startPath]))
@@ -71,7 +72,8 @@ internal static class VesperProgram
         if (instance is { IsFirst: true })
             instance.Listen(launch =>
             {
-                if (launch.Args.Count > 0) commander.OpenPathAsTab(launch.Args[0]);
+                // The launch's token is what lets the window come forward on Wayland.
+                if (launch.Args.Count > 0) commander.OpenPathAsTab(launch.Args[0], launch.ActivationToken);
             });
 
         app.Run();

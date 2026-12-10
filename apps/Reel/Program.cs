@@ -111,7 +111,7 @@ internal static class ReelProgram
             {
                 if (launch.Args.FirstOrDefault(a => !a.StartsWith('-')) is { } path)
                     reel.Open(launch.FullPath(path));
-                window.Raise();
+                window.Raise(launch.ActivationToken);
             });
 
         app.Run();

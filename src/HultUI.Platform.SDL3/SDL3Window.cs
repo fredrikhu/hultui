@@ -1459,6 +1459,20 @@ public sealed unsafe class SDL3Window : IPlatformWindow, IWindowChrome, INativeD
     }
 
     /// <inheritdoc />
+    /// <remarks>Wayland: xdg-activation-v1's <c>activate</c> with the token, which is how a window the
+    /// person is not using may come forward there — SDL's own raise asks for a token from this
+    /// window's latest input, and a window in the background has none. Elsewhere, and without a
+    /// token, <see cref="Raise()"/>. (X11 does not use the token yet.)</remarks>
+    public void Raise(string? activationToken)
+    {
+        if (!string.IsNullOrEmpty(activationToken) && OperatingSystem.IsLinux() && _window != null && IsWayland
+            && WaylandActivation.Open(GlobalWaylandDisplay()) is { } activation
+            && activation.Activate(activationToken, WindowPointer(SDL_PROP_WINDOW_WAYLAND_SURFACE_POINTER)))
+            return;
+        Raise();
+    }
+
+    /// <inheritdoc />
     /// <remarks>Wayland: xdg-activation-v1 with the serial of the person's latest key or click, which
     /// HultUI records only while <see cref="SetActivationTracking"/> is on (<see cref="WaylandActivation"/>).
     /// X11: a startup id carrying the window's <c>_NET_WM_USER_TIME</c> (<see cref="X11Activation"/>).

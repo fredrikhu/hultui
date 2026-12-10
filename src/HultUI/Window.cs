@@ -482,6 +482,11 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     /// <summary>Bring the window to the front (e.g. when a second launch is folded in).</summary>
     public void Raise() => PlatformWindow.Raise();
 
+    /// <summary>Bring the window to the front with a token from another program's launch — a second
+    /// launch's <see cref="SecondLaunch.ActivationToken"/>. On Wayland it is the only way a window the
+    /// person is not using may come forward; null, or elsewhere, it is <see cref="Raise()"/>.</summary>
+    public void Raise(string? activationToken) => PlatformWindow.Raise(activationToken);
+
     /// <summary>
     /// A token that lets a program this window starts come to the front. Desktops that refuse focus
     /// to windows the person did not ask for (every Wayland compositor, and X11 window managers with

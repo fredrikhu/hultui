@@ -27,6 +27,13 @@ public sealed partial class HeadlessWindow
     /// <summary>The framework window under test.</summary>
     public Window Window { get; }
 
+    /// <summary>How many times the window was raised (<see cref="Window.Raise()"/>), and the
+    /// activation token of the last raise — what a test of folding in a second launch checks.</summary>
+    public int RaiseCount => _platform.RaiseCount;
+
+    /// <inheritdoc cref="RaiseCount"/>
+    public string? LastRaiseToken => _platform.LastRaiseToken;
+
     /// <summary>The window's in-memory clipboard.</summary>
     public HeadlessClipboard Clipboard => (HeadlessClipboard)_platform.Clipboard;
 
