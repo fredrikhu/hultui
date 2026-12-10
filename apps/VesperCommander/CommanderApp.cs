@@ -4,6 +4,7 @@ using HultUI.Core.Components;
 using HultUI.Core.Elements;
 using HultUI.Core.Events;
 using HultUI.Core.Layout;
+using HultUI.Core.Platform;
 using HultUI.Core.Primitives;
 using HultUI.Core.Reactivity;
 using HultUI.Core.Rendering;
@@ -1868,7 +1869,9 @@ public partial class CommanderApp : Component, IDisposable
 
     // ── Clipboard (Ctrl+C / Ctrl+X / Ctrl+V) ─────────────────────────────
     // Full paths of files cut and awaiting paste — rendered ghosted in their pane
-    // until paste, Esc, or a new cut/copy clears them. Cut interops with Explorer.
+    // until paste, Esc, or a new cut/copy clears them. The system clipboard carries them in the
+    // desktop's own formats (HultUI's ClipboardFiles), so a copy or cut pastes in Explorer, GNOME
+    // Files or Dolphin, and one made there pastes here.
     private readonly HashSet<string> _cutPending = new(StringComparer.OrdinalIgnoreCase);
 
     private void CopyToClipboard(bool cut)
@@ -1876,19 +1879,42 @@ public partial class CommanderApp : Component, IDisposable
         var items = OperationTargets(_active);
         if (items.Count == 0) return;
         var paths = items.Select(e => e.FullPath).ToList();
-        Clipboard.SetFiles(paths, cut);
+        try { _window.Clipboard.SetFiles(paths, cut); }
+        catch { Notice("The clipboard is busy — try again"); return; }
         _cutPending.Clear();
         if (cut) foreach (var p in paths) _cutPending.Add(p);
         MarkDirty();
     }
 
+    /// <summary>Drop a pending cut: the ghosting, and the clipboard's copy of it — but only while the
+    /// clipboard still holds that cut. Something copied since, here or in another app, is not ours to
+    /// empty.</summary>
+    private void CancelCut()
+    {
+        if (_cutPending.Count == 0) return;
+        try
+        {
+            if (_window.Clipboard.GetFiles() is { Cut: true } held && held.Paths.All(_cutPending.Contains))
+                _window.Clipboard.Clear();
+        }
+        catch { /* clipboard busy — the ghosting still goes */ }
+        _cutPending.Clear();
+    }
+
     private void PasteFromClipboard()
     {
-        if (!Clipboard.TryGetFiles(out var paths, out bool cut) || paths.Count == 0) return;
+        // Where the paste would go is checked first: "you can't paste here" is the answer whatever
+        // the clipboard holds, and it costs no round trip to the clipboard's owner.
         char side = _active;
         if (LockedBlock(side, "paste into a locked tab") || ResultsBlock(side)) return;
         bool intoArchive = InArchive(side);
         if (intoArchive && !CanAddToArchive(side)) return;
+
+        ClipboardFileList? held;
+        try { held = _window.Clipboard.GetFiles(); }
+        catch { held = null; }
+        if (held is not { Paths.Count: > 0 }) return;
+        var (paths, cut) = (held.Paths, held.Cut);
         var dest = Dir(side);
         var items = new List<FileEntry>();
         foreach (var p in paths)
@@ -1904,7 +1930,7 @@ public partial class CommanderApp : Component, IDisposable
         if (intoArchive)
         {
             StartArchiveAdd(side, Dir(side), items, move: cut);
-            if (cut) { Clipboard.Clear(); _cutPending.Clear(); }
+            if (cut) CancelCut();              // a cut is consumed by its paste
             return;
         }
 
@@ -1915,7 +1941,9 @@ public partial class CommanderApp : Component, IDisposable
         System.Threading.Tasks.Task.Run(() => RunTransfer(op));
         if (cut)
         {
-            Clipboard.Clear();             // a cut is consumed by its paste
+            // A cut is consumed by its paste. Cleared whether or not it was cut here: the files are
+            // moving, and a second paste of the same cut would find them gone.
+            try { _window.Clipboard.Clear(); } catch { /* clipboard busy */ }
             _cutPending.Clear();
         }
     }
@@ -3492,7 +3520,7 @@ public partial class CommanderApp : Component, IDisposable
                 MarkViewDirty(); e.StopPropagation = true; return;
             case KeyCode.Escape:
                 if (_search.Length > 0) { ExitSearch(side); MarkViewDirty(); e.StopPropagation = true; }
-                else if (_cutPending.Count > 0) { _cutPending.Clear(); Clipboard.Clear(); MarkDirty(); e.StopPropagation = true; }
+                else if (_cutPending.Count > 0) { CancelCut(); MarkDirty(); e.StopPropagation = true; }
                 return;
             case KeyCode.Space:
                 ToggleMark(side, advance: false); MeasureFocusedDir(side); e.StopPropagation = true; return;

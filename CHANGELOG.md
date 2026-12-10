@@ -5,6 +5,25 @@ update the app. Newest first. Internal work that changes nothing an app sees is 
 
 ## Unreleased
 
+### Files on the clipboard: `IClipboard.SetFiles` and `GetFiles`
+
+**New.** `clipboard.SetFiles(paths, cut)` puts files on the system clipboard in the formats the
+desktop's file manager uses, and `clipboard.GetFiles()` reads them back — a `ClipboardFileList`
+of paths and whether they were cut — whichever app put them there. Both are extension methods on
+`IClipboard` (`HultUI.Core.Platform.ClipboardFiles`), so they work with every backend, headless
+included.
+
+What goes on the clipboard: on Windows the file list Explorer reads (`text/uri-list`, which the
+Windows clipboard turns into `CF_HDROP`) and Explorer's `Preferred DropEffect`; elsewhere
+`x-special/gnome-copied-files` (GNOME Files, Nemo, Caja, Thunar), `text/uri-list` with
+`application/x-kde-cutselection` on a cut (Dolphin), and the paths as plain text. The new names
+are on `ClipboardFormats`.
+
+**What to do.** An app that copies files with `SetData([Uris] = …)` of its own can call
+`SetFiles` instead, which adds the cut mark each desktop needs. Vesper Commander did this with
+its own Win32 code and an in-process list; it now uses `SetFiles`/`GetFiles`, which is what makes
+its copy, cut and paste work with GNOME Files and Dolphin.
+
 ### `HorizontalPan`: a pan step moves the cells on screen and no longer calls `onChanged`
 
 **What it does now.** Whatever moves the offset moves the content of the cells on screen, with
