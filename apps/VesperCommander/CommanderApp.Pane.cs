@@ -1330,9 +1330,27 @@ public partial class CommanderApp
         AddMeta(meta, mr++, "Modified", FileSystem.DateLabel(focused));
         if (image is { IsLoaded: true } isrc && isrc.IntrinsicSize.Width > 0)
             AddMeta(meta, mr++, "Dimensions", $"{(int)isrc.IntrinsicSize.Width} × {(int)isrc.IntrinsicSize.Height}");
-        AddMeta(meta, mr, "Attrs", FileSystem.AttrLabel(focused.Attributes));
+        if (!inArc && UnixPermissions.IsSupported)
+            AddUnixMeta(meta, ref mr, key, focused.FullPath);
+        else
+            AddMeta(meta, mr, "Attrs", FileSystem.AttrLabel(focused.Attributes));
         col.AddChild(meta);
         return col;
+    }
+
+    /// <summary>Mode, owner and (for a link) target, in place of the Windows attribute letters.
+    /// Read off-thread; until it lands, and while the loader still holds the last file's
+    /// answer, the rows are there but blank, so the grid doesn't jump. A file that can't be
+    /// read (gone, or behind a mount that refused) gets no rows at all.</summary>
+    private void AddUnixMeta(BoxElement meta, ref int mr, string key, string path)
+    {
+        _unixInfoLoader.Load(key, () => UnixPermissions.Read(path), onLoaded: _ => MarkViewDirty());
+        var info = _unixInfoLoader.Value is { } v && v.Path == path ? v : null;
+        if (info == null && !_unixInfoLoader.IsLoading) return;
+        AddMeta(meta, mr++, "Mode", info?.ModeLabel ?? "");
+        AddMeta(meta, mr++, "Owner", info?.OwnerLabel ?? "");
+        if (info?.LinkTarget is { } target)
+            AddMeta(meta, mr++, "Target", target);
     }
 
     private static void AddMeta(BoxElement grid, int row, string label, string value)

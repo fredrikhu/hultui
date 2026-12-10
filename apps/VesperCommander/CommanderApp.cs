@@ -349,6 +349,12 @@ public partial class CommanderApp : Component, IDisposable
     // path + mtime + size (so editing a file refreshes its preview).
     private readonly AsyncLoader<string> _previewLoader = new("");
 
+    // Off-thread mode / owner / link target for the preview's metadata on Linux, keyed like
+    // the excerpt. Off the UI thread because a stat can hang on a dead network mount and a
+    // user lookup can wait on a directory server. Null until the first load, and after a
+    // load that could not read the file.
+    private readonly AsyncLoader<UnixFileInfo?> _unixInfoLoader = new(null);
+
     // True while the read-only preview TextArea holds keyboard focus (Full mode), so
     // the pane draws the accent ring around it. Driven by its Focus/Blur handlers.
     private bool _previewFocused;
