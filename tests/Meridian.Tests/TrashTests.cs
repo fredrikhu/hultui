@@ -65,6 +65,44 @@ public class TrashTests : IDisposable
     }
 
     [Fact]
+    public void TheDeletionDateHasColonsInACultureWhoseTimeSeparatorIsNot()
+    {
+        var saved = System.Globalization.CultureInfo.CurrentCulture;
+        try
+        {
+            var dotted = (System.Globalization.CultureInfo)System.Globalization.CultureInfo.InvariantCulture.Clone();
+            dotted.DateTimeFormat.TimeSeparator = ".";
+            System.Globalization.CultureInfo.CurrentCulture = dotted;
+            Assert.Null(new FreedesktopTrash(Path.Combine(_dir, "Trash")).Delete(Make("a.req")));
+        }
+        finally { System.Globalization.CultureInfo.CurrentCulture = saved; }
+
+        Assert.Matches(@"\nDeletionDate=\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\n$",
+            File.ReadAllText(Path.Combine(_dir, "Trash", "info", "a.req.trashinfo")));
+    }
+
+    /// <summary>A file on another file system than the trash is refused, not copied over: the
+    /// refusal is what makes the app offer to delete it for good. File.Move copied it instead.</summary>
+    [CrossMountFact]
+    public void AFileOnAnotherFileSystemIsRefused_NotCopiedIntoTheTrash()
+    {
+        var elsewhere = Directory.CreateDirectory(Path.Combine("/dev/shm", "meridian-trash-" + Guid.NewGuid().ToString("N"))).FullName;
+        try
+        {
+            var path = Path.Combine(elsewhere, "big.req");
+            File.WriteAllText(path, "GET /x\n");
+
+            var refused = new FreedesktopTrash(Path.Combine(_dir, "Trash")).Delete(path);
+
+            Assert.NotNull(refused);
+            Assert.Equal("GET /x\n", File.ReadAllText(path));
+            Assert.Empty(Directory.EnumerateFileSystemEntries(Path.Combine(_dir, "Trash", "files")));
+            Assert.Empty(Directory.EnumerateFileSystemEntries(Path.Combine(_dir, "Trash", "info")));
+        }
+        finally { Directory.Delete(elsewhere, recursive: true); }
+    }
+
+    [Fact]
     public void WithoutABinADeleteIsPermanent()
     {
         var trash = new NoTrash();
@@ -72,5 +110,28 @@ public class TrashTests : IDisposable
         Assert.Null(trash.Name);
         Assert.Null(trash.Delete(path));
         Assert.False(File.Exists(path));
+    }
+}
+
+/// <summary>Runs where a rename from <c>/dev/shm</c> to the temp folder crosses file systems — found
+/// out by trying one, since that refusal is the thing under test. A tmpfs of its own on Fedora and on
+/// the Ubuntu CI runners; skipped elsewhere, with the reason.</summary>
+public sealed class CrossMountFactAttribute : FactAttribute
+{
+    public CrossMountFactAttribute()
+    {
+        if (!OperatingSystem.IsLinux() || !Directory.Exists("/dev/shm")) { Skip = "needs Linux's /dev/shm"; return; }
+        string probe = Path.Combine("/dev/shm", "meridian-probe-" + Guid.NewGuid().ToString("N"));
+        string target = Path.Combine(Path.GetTempPath(), Path.GetFileName(probe));
+        try
+        {
+            File.WriteAllText(probe, "");
+            Directory.Move(probe, target);
+            File.Delete(target);
+            Skip = "/dev/shm and the temp folder are on one file system here";
+        }
+        catch (IOException e) when (e.HResult == 18) { /* EXDEV: the case under test */ }
+        catch (Exception e) { Skip = "can't write to /dev/shm: " + e.Message; }
+        finally { try { File.Delete(probe); } catch { } }
     }
 }
