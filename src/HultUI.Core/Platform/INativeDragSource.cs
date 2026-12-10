@@ -40,7 +40,7 @@ public enum DragEffect
 /// </remarks>
 public interface INativeDragSource
 {
-    /// <summary>True when this platform can actually start one (Windows today). Lets an app
+    /// <summary>True when this platform can actually start one (Windows, and Wayland on Linux). Lets an app
     /// hide or disable a drag affordance rather than offer one that does nothing.</summary>
     bool CanDragFiles { get; }
 

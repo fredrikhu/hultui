@@ -5,6 +5,19 @@ update the app. Newest first. Internal work that changes nothing an app sees is 
 
 ## Unreleased
 
+### `Window.DragFilesOut` works on Wayland
+
+**New.** Dragging files out to other applications, which was Windows only, now works on Linux
+under Wayland: a `wl_data_source` offering `text/uri-list`, as file managers do, on SDL's own
+connection. `CanDragFilesOut` reports true there; on X11 (and XWayland) it stays false.
+`HULTUI_TRACE_DND=1` writes each step of a drag to stderr.
+
+**What to do.** Nothing, if the app already asks `CanDragFilesOut` before the press that starts a
+drag — while building its rows, say. On Wayland the compositor starts a drag only for a press it
+can name, and HultUI begins recording presses at that first question; a drag started from a press
+made before it does not start (it returns `DragEffect.None`). `DragFilesOut` returns at the drop;
+`Move` and `Copy` come back as on Windows, and `Link` is never chosen (Wayland has no such action).
+
 ### Files on the clipboard: `IClipboard.SetFiles` and `GetFiles`
 
 **New.** `clipboard.SetFiles(paths, cut)` puts files on the system clipboard in the formats the

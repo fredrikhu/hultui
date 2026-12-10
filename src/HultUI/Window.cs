@@ -5101,7 +5101,9 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     }
 
     /// <summary>True when this platform can start a drag other applications can accept
-    /// (Windows today). An app can hide the affordance where it reports false.</summary>
+    /// (Windows, and Wayland on Linux — not X11). An app can hide the affordance where it reports false.
+    /// On Wayland the first answer also starts recording press serials, which a drag needs, so ask
+    /// before the press that may start one: while building the first frame, say.</summary>
     public bool CanDragFilesOut => PlatformWindow is INativeDragSource { CanDragFiles: true };
 
     /// <summary>

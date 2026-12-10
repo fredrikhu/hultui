@@ -1337,6 +1337,7 @@ public sealed unsafe class SDL3Window : IPlatformWindow, IWindowChrome, INativeD
 
         if (OperatingSystem.IsWindows()) PollDisplayColor();
         WaylandActivation.Current?.DispatchPending();
+        WaylandFileDrag.Current?.DispatchPending();
         PurgeRestedSurfaces();
         return !quit;
     }
@@ -3029,6 +3030,7 @@ public sealed unsafe class SDL3Window : IPlatformWindow, IWindowChrome, INativeD
         if (!_sdlInitialized) return;
         _sdlInitialized = false;
         WaylandActivation.Close();
+        WaylandFileDrag.Close();
         SDL_Quit();
     }
 
@@ -3077,19 +3079,29 @@ public sealed unsafe class SDL3Window : IPlatformWindow, IWindowChrome, INativeD
 
     // ──── Native drag source ────
 
-    /// <summary>Windows only, and only from an STA thread — an outbound drag is an OLE
-    /// operation, and OLE will not initialise on an MTA one (which is what a .NET process gets
-    /// unless its entry point is marked <c>[STAThread]</c>). Elsewhere there is no portable way
-    /// through SDL to start a drag other applications can see. The capability reports itself
-    /// absent in all those cases rather than offering a gesture that would quietly do nothing.</summary>
+    /// <summary>Windows, from an STA thread — an outbound drag is an OLE operation, and OLE will
+    /// not initialise on an MTA one (which is what a .NET process gets unless its entry point is
+    /// marked <c>[STAThread]</c>). Wayland, where the compositor offers a data device manager of
+    /// version 3 (<see cref="WaylandFileDrag"/>). Not X11, whose drag protocol (XDND) HultUI does
+    /// not speak, nor macOS. The capability reports itself absent in those cases rather than
+    /// offering a gesture that would quietly do nothing.
+    /// <para>On Wayland, asking is what arms it: the first answer binds the seat, and from then on
+    /// the serial of each press is recorded — a drag can only start from a press seen after that.
+    /// Ask before the first press can matter (while building the first frame, say).</para></summary>
     public bool CanDragFiles =>
-        OperatingSystem.IsWindows() && GetWin32Hwnd() != IntPtr.Zero && WindowsFileDrag.IsAvailable;
+        OperatingSystem.IsWindows() ? GetWin32Hwnd() != IntPtr.Zero && WindowsFileDrag.IsAvailable
+        : OperatingSystem.IsLinux() && _window != null && IsWayland && WaylandFileDrag.Open(GlobalWaylandDisplay()) is not null;
 
     public DragEffect DragFiles(IReadOnlyList<string> paths, DragEffect allowed)
     {
-        if (!OperatingSystem.IsWindows()) return DragEffect.None;
-        var hwnd = GetWin32Hwnd();
-        return hwnd == IntPtr.Zero ? DragEffect.None : WindowsFileDrag.Drag(hwnd, paths, allowed);
+        if (OperatingSystem.IsWindows())
+        {
+            var hwnd = GetWin32Hwnd();
+            return hwnd == IntPtr.Zero ? DragEffect.None : WindowsFileDrag.Drag(hwnd, paths, allowed);
+        }
+        if (OperatingSystem.IsLinux() && _window != null && IsWayland && WaylandFileDrag.Current is { } wayland)
+            return wayland.Drag(WindowPointer(SDL_PROP_WINDOW_WAYLAND_SURFACE_POINTER), paths, allowed);
+        return DragEffect.None;
     }
 
     internal static byte[] MarshalUtf8(string text)
