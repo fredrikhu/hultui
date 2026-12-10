@@ -5,6 +5,19 @@ update the app. Newest first. Internal work that changes nothing an app sees is 
 
 ## Unreleased
 
+### `TerminalEmulator`: the desktop's terminal on Linux
+
+**New.** `HultUI.Core.Platform.TerminalEmulator.Find(preferred)` finds the terminal to open on
+Linux and the BSDs: the app's own choice, then `$TERMINAL`, then the desktop's (Konsole on KDE;
+ptyxis, GNOME Console or gnome-terminal on GNOME; …), then any known terminal on `PATH`. Null on
+Windows and macOS. `Open(dir)` and `Run(dir, argv)` give a `ProcessStartInfo` with that terminal's
+own arguments for the folder and the command — gnome-terminal and ptyxis ignore the launch's
+working directory — and `RunShellCommand(dir, line)` runs a typed line in the person's shell and
+leaves the window open, as `cmd /k` does.
+
+**What to do.** An app that launches `x-terminal-emulator` or a fixed list itself can use `Find`
+instead. Junction's "Open terminal" and Vesper Commander's command line now do.
+
 ### `Window.DragFilesOut` works on Wayland
 
 **New.** Dragging files out to other applications, which was Windows only, now works on Linux

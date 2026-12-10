@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using HultUI.Core.Platform;
 using System.Runtime.InteropServices;
 using System.Text;
 
@@ -182,23 +183,44 @@ public static class FileOps
         program.EndsWith(".cmd", StringComparison.OrdinalIgnoreCase)
         || program.EndsWith(".bat", StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>Run a typed command in a terminal at <paramref name="dir"/> (the command
-    /// line). Windows opens a cmd window that stays open (/k); other OSes run via sh.</summary>
-    public static void RunInTerminal(string command, string dir)
+    /// <summary>Run a typed command in a terminal window at <paramref name="dir"/> (the command
+    /// line), which stays open afterwards so its output can be read. Windows: a cmd window (/k).
+    /// Linux and the BSDs: the configured terminal when HultUI knows how to give it a command,
+    /// else the desktop's (<see cref="TerminalEmulator"/>), running the line in the person's shell
+    /// and then leaving that shell open. Null when it started; otherwise why not.</summary>
+    public static string? RunInTerminal(string command, string dir, string template = "")
     {
         try
         {
             if (OperatingSystem.IsWindows())
             {
-                if (Comspec() is not { } shell) return;
+                if (Comspec() is not { } shell) return "No command interpreter found";
                 Process.Start(new ProcessStartInfo(shell, "/k " + command)
                 { UseShellExecute = true, WorkingDirectory = dir });
+                return null;
             }
-            else
-                Process.Start(new ProcessStartInfo("/bin/sh", "-c \"" + command.Replace("\"", "\\\"") + "; exec $SHELL\"")
-                { UseShellExecute = false, WorkingDirectory = dir });
+            if (OperatingSystem.IsMacOS())
+            {
+                // Terminal.app takes no command from the command line; run it as before.
+                Process.Start(new ProcessStartInfo("/bin/sh", ["-c", command]) { UseShellExecute = false, WorkingDirectory = dir });
+                return null;
+            }
+            if (TerminalForCommands(template) is not { } terminal) return NoTerminal;
+            Process.Start(terminal.RunShellCommand(dir, command)!);
+            return null;
         }
-        catch { /* best-effort */ }
+        catch (Exception ex) { return "Couldn't start the terminal: " + ex.Message; }
+    }
+
+    private const string NoTerminal = "No terminal found — install one, or set one under Options › Tools";
+
+    /// <summary>The terminal a command runs in: the one the template names when HultUI knows how
+    /// to hand it a command, else the desktop's. Null when there is none.</summary>
+    internal static TerminalEmulator? TerminalForCommands(string template)
+    {
+        var tokens = Tokenize(template);
+        if (tokens.Count > 0 && TerminalEmulator.Find(tokens[0]) is { CanRun: true } named) return named;
+        return TerminalEmulator.Find() is { CanRun: true } desktop ? desktop : null;
     }
 
     /// <summary>The full path of the Windows command interpreter — <c>COMSPEC</c> when it
@@ -208,8 +230,10 @@ public static class FileOps
         ProgramPath.Resolve(Environment.GetEnvironmentVariable("COMSPEC")) ?? ProgramPath.Resolve("cmd.exe");
 
     /// <summary>Open a terminal at <paramref name="dir"/> using the configured template
-    /// (e.g. <c>wt.exe -d {dir}</c>); falls back to the OS default shell.</summary>
-    public static void OpenTerminal(string template, string dir)
+    /// (e.g. <c>wt.exe -d {dir}</c>); falls back to the OS default: cmd on Windows, Terminal.app
+    /// on macOS, the desktop's terminal elsewhere (<see cref="TerminalEmulator"/>). Null when one
+    /// started; otherwise why not.</summary>
+    public static string? OpenTerminal(string template, string dir)
     {
         if (!string.IsNullOrWhiteSpace(template))
         {
@@ -221,7 +245,7 @@ public static class FileOps
                     var psi = new ProcessStartInfo(program) { UseShellExecute = true, WorkingDirectory = dir };
                     for (int i = 1; i < tokens.Count; i++) psi.ArgumentList.Add(tokens[i].Replace("{dir}", dir));
                     Process.Start(psi);
-                    return;
+                    return null;
                 }
                 catch { /* fall through to the default shell */ }
             }
@@ -230,18 +254,21 @@ public static class FileOps
         {
             if (OperatingSystem.IsWindows())
             {
-                if (Comspec() is { } shell)
-                    Process.Start(new ProcessStartInfo(shell) { UseShellExecute = true, WorkingDirectory = dir });
+                if (Comspec() is not { } shell) return "No command interpreter found";
+                Process.Start(new ProcessStartInfo(shell) { UseShellExecute = true, WorkingDirectory = dir });
             }
             else if (OperatingSystem.IsMacOS())
             {
-                if (ProgramPath.Resolve("open") is { } open)
-                    Process.Start(new ProcessStartInfo(open, ["-a", "Terminal", dir]));
+                if (ProgramPath.Resolve("open") is not { } open) return NoTerminal;
+                Process.Start(new ProcessStartInfo(open, ["-a", "Terminal", dir]));
             }
-            else if (ProgramPath.Resolve("x-terminal-emulator") is { } term)
-                Process.Start(new ProcessStartInfo(term) { UseShellExecute = false, WorkingDirectory = dir });
+            else if (TerminalEmulator.Find() is { } terminal)
+                Process.Start(terminal.Open(dir));
+            else
+                return NoTerminal;
+            return null;
         }
-        catch { /* best-effort */ }
+        catch (Exception ex) { return "Couldn't start the terminal: " + ex.Message; }
     }
 
     /// <summary>Open the configured git client at <paramref name="dir"/> (a command

@@ -100,7 +100,8 @@ public static class ShellLauncher
     /// this, so a program does have to be named. Windows Terminal is tried first — it is
     /// what a current Windows install actually opens, and its <c>wt.exe</c> is an
     /// execution alias on PATH — and the machine's configured interpreter is the fallback
-    /// for a machine without it. The two Unix desktops each have one conventional opener.</para>
+    /// for a machine without it. On Linux and the BSDs it is the desktop's own terminal, found by
+    /// HultUI's <see cref="HultUI.Core.Platform.TerminalEmulator"/>.</para>
     /// </summary>
     public static bool OpenTerminal(string directory, out string error) =>
         OpenTerminal(directory, TerminalPreset.System, out error);
@@ -206,10 +207,13 @@ public static class ShellLauncher
             yield return ("open", ["-a", "Terminal", directory]);
             yield break;
         }
-        // Debian's alternatives symlink, then the two desktops' own terminals.
-        yield return ("x-terminal-emulator", []);
-        yield return ("gnome-terminal", []);
-        yield return ("konsole", []);
+        // The desktop's terminal (Konsole, ptyxis, GNOME Console, …, $TERMINAL first), told the
+        // folder in its own words: gnome-terminal and ptyxis ignore the launch's working directory.
+        if (HultUI.Core.Platform.TerminalEmulator.Find() is { } terminal)
+        {
+            var start = terminal.Open(directory);
+            yield return (start.FileName, [.. start.ArgumentList]);
+        }
     }
 
     // A missing association, a missing opener, and a refused launch all arrive as one of
