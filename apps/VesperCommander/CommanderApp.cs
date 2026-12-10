@@ -2581,7 +2581,7 @@ public partial class CommanderApp : Component, IDisposable
         if (LockedBlock(side, "delete here")) return;
         // "Confirm before delete" off ⇒ act immediately.
         if (!_settings.ConfirmDelete) { DoDelete(side, items); return; }
-        var dest = _settings.Recycle ? "\nItems are sent to the Recycle Bin." : "\nItems are permanently deleted.";
+        var dest = "\n" + FileOps.DeleteOutcome(_settings.Recycle);
         _confirm = new ConfirmSpec(
             $"Delete {(items.Count == 1 ? "item" : "items")}",
             $"Delete {SelectionLabel(side)}?{dest}",
@@ -2612,7 +2612,11 @@ public partial class CommanderApp : Component, IDisposable
         MarkDirty();
         // One answer at a time: rights first (that one has a fix to offer), then what is
         // holding the file (that one has a name to give), then anything else.
-        if (denied.Count > 0) OfferElevation(Job("delete", denied, recycle: _settings.Recycle), "Delete");
+        if (denied.Count > 0 && _settings.Recycle && !FileOps.RecycleElevates)
+            Notice($"Couldn't move {(denied.Count == 1 ? System.IO.Path.GetFileName(denied[0].Item1) : $"{denied.Count} items")} "
+                 + $"to the {FileOps.TrashName}: permission denied. Root can't put them in your {FileOps.TrashName} — "
+                 + "turn off \"Delete to Trash\" in Options to delete them permanently as root.");
+        else if (denied.Count > 0) OfferElevation(Job("delete", denied, recycle: _settings.Recycle), "Delete");
         else if (inUse.Count > 0) ReportInUse(inUse, "delete");
         else if (other != null) Notice(other);
     }

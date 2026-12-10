@@ -375,7 +375,28 @@ public static class FileOps
         catch (Exception ex) { return Fail(ex); }
     }
 
-    /// <summary>Send a path to the Recycle Bin (Windows); permanent delete elsewhere.</summary>
+    /// <summary>What this platform calls the bin <see cref="Recycle"/> sends things to — the
+    /// Recycle Bin on Windows, the Trash on Linux — or null where Vesper has none (macOS, for
+    /// now), and a "recycle" is a permanent delete. Every sentence that promises a delete can be
+    /// undone is built from this, so the promise and the behaviour can't drift apart.</summary>
+    public static string? TrashName =>
+        OperatingSystem.IsWindows() ? "Recycle Bin"
+        : OperatingSystem.IsLinux() ? "Trash"
+        : null;
+
+    /// <summary>Whether an elevated copy of Vesper can still put things in <i>this user's</i> bin.
+    /// On Windows the elevated shell does. On Linux the worker runs as root under pkexec, with
+    /// root's home, so its "trash" would be root's — where the user would never find it — and the
+    /// worker refuses a recycling delete instead (see <see cref="Elevation"/>).</summary>
+    public static bool RecycleElevates => OperatingSystem.IsWindows() || TrashName == null;
+
+    /// <summary>The line the delete confirmation ends with: where the items go.</summary>
+    public static string DeleteOutcome(bool recycle) =>
+        recycle && TrashName is { } bin ? $"Items are moved to the {bin}." : "Items are permanently deleted.";
+
+    /// <summary>Send a path to the bin: the Recycle Bin on Windows, the freedesktop.org Trash on
+    /// Linux (see <see cref="FreedesktopTrash"/>). Where there is none (<see cref="TrashName"/> is
+    /// null) the path is deleted permanently, which the confirmation will have said.</summary>
     public static string? Recycle(string path, bool isDir)
     {
         try
@@ -390,6 +411,8 @@ public static class FileOps
                     return (rc is 5 or 0x78 ? DeniedTag : rc is 0x20 or 0x21 ? InUseTag : "")
                          + $"delete failed (0x{rc:X})";
             }
+            else if (OperatingSystem.IsLinux())
+                FreedesktopTrash.ForCurrentUser().Trash(path);
             else
             {
                 if (isDir) Directory.Delete(path, recursive: true);
@@ -422,7 +445,7 @@ public static class FileOps
         }
     }
 
-    /// <summary>Permanently delete a path (used when "Delete to Recycle Bin" is off).</summary>
+    /// <summary>Permanently delete a path (used when "Delete to Recycle Bin / Trash" is off).</summary>
     public static string? DeletePermanent(string path, bool isDir)
     {
         try

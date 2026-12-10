@@ -196,6 +196,8 @@ public static class Elevation
                 return FileOps.Move(entry with { Name = Path.GetFileName(item.Target) }, destDir, job.Overwrite);
             }
             case "delete":
+                if (job.Recycle && !FileOps.RecycleElevates)
+                    return $"refused — with root rights it would go to root's {FileOps.TrashName}, not yours";
                 return job.Recycle
                     ? FileOps.Recycle(item.Source, item.IsDir)
                     : FileOps.DeletePermanent(item.Source, item.IsDir);
