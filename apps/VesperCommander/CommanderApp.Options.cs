@@ -175,6 +175,14 @@ public partial class CommanderApp
             : HultUI.Core.Platform.TerminalEmulator.Find() is { } t ? $"Automatic ({t.Name})" : "Automatic (none found)";
     private static string? s_automaticTerminal;
 
+    /// <summary>The Image editor setting as shown, the same way: left empty, which paint program
+    /// "automatic" opens here. Also looked up once.</summary>
+    private static string ImageEditorLabel(string template) =>
+        template.Trim().Length > 0 ? template : s_automaticImageEditor ??=
+            OperatingSystem.IsWindows() ? "The default app"
+            : FileOps.AutomaticImageEditor() is { } editor ? $"Automatic ({editor})" : "Automatic (the default app)";
+    private static string? s_automaticImageEditor;
+
     private List<OptRow> OptionCatalog()
     {
         var c = new List<OptRow>
@@ -235,7 +243,7 @@ public partial class CommanderApp
             new(3, "Editor", "external text",
                 () => FieldRow("Editor", ReadonlyField(_draft.Editor))),
             new(3, "Image editor", "external",
-                () => FieldRow("Image editor", ReadonlyField(_draft.ImageEditor))),
+                () => FieldRow("Image editor", ReadonlyField(ImageEditorLabel(_draft.ImageEditor)))),
             new(3, "Terminal", "external shell console",
                 () => FieldRow("Terminal", ReadonlyField(TerminalLabel(_draft.Terminal)))),
             new(3, "Git client", "external version control",
@@ -377,7 +385,7 @@ public partial class CommanderApp
             ("VS Code", _draft.DiffTool == DiffToolKind.VSCode, () => SetDraft(() => _draft.DiffTool = DiffToolKind.VSCode)),
             ("Junction", _draft.DiffTool == DiffToolKind.Junction, () => SetDraft(() => _draft.DiffTool = DiffToolKind.Junction)))));
         page.AddChild(FieldRow("Editor", ReadonlyField(_draft.Editor)));
-        page.AddChild(FieldRow("Image editor", ReadonlyField(_draft.ImageEditor)));
+        page.AddChild(FieldRow("Image editor", ReadonlyField(ImageEditorLabel(_draft.ImageEditor))));
         page.AddChild(FieldRow("Terminal", ReadonlyField(TerminalLabel(_draft.Terminal))));
         page.AddChild(FieldRow("Git client", ReadonlyField(_draft.GitClient.Length > 0 ? _draft.GitClient : "— not set —")));
         page.AddChild(FieldRow("Archiver", Seg(

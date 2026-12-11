@@ -159,6 +159,32 @@ public static class FileOps
         catch { OpenInShell(filePath); }
     }
 
+    /// <summary>Paint programs "automatic" picks from off Windows, in order: the lightweight
+    /// ones first, as Paint is, then the full editors. On GNOME its own (Drawing, Pinta) come
+    /// before KDE's KolourPaint.</summary>
+    internal static IReadOnlyList<string> ImageEditors(string? desktop) =>
+        (desktop ?? "").Contains("GNOME", StringComparison.OrdinalIgnoreCase)
+            ? ["drawing", "pinta", "kolourpaint", "gimp", "krita"]
+            : ["kolourpaint", "pinta", "drawing", "gimp", "krita"];
+
+    /// <summary>The paint program an empty Image editor setting means here, or null when none
+    /// is installed (the image then opens in the desktop's default app). Never on Windows,
+    /// where empty already means the default app.</summary>
+    internal static string? AutomaticImageEditor(Func<string, string?>? which = null, string? desktop = null)
+    {
+        if (OperatingSystem.IsWindows()) return null;
+        which ??= ProgramPath.Resolve;
+        desktop ??= Environment.GetEnvironmentVariable("XDG_CURRENT_DESKTOP");
+        return ImageEditors(desktop).FirstOrDefault(p => which(p) != null);
+    }
+
+    /// <summary>The template F4 uses for an image: the setting, or for an empty one the paint
+    /// program found here. Empty when there is none, which <see cref="LaunchEditor"/> takes to
+    /// mean the default app.</summary>
+    internal static string ImageEditorTemplate(string setting) =>
+        setting.Trim().Length > 0 ? setting
+        : AutomaticImageEditor() is { } editor ? editor + " {file}" : "";
+
     /// <summary>A <see cref="ProcessStartInfo"/> for launching an installed program with
     /// arguments. UseShellExecute so a batch launcher runs at all; the ArgumentList quotes
     /// each argument, so a token like <c>{file}</c> with spaces stays intact.

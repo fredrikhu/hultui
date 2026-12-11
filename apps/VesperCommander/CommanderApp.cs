@@ -1431,7 +1431,8 @@ public partial class CommanderApp : Component, IDisposable
     }
 
     /// <summary>F4 — open the focused file in its configured external editor. Images use
-    /// the ImageEditor template (Paint by default), everything else the Editor template
+    /// the ImageEditor template (Paint by default on Windows, the first paint program installed
+    /// elsewhere), everything else the Editor template
     /// (VS Code by default). Directories and ".." are ignored.</summary>
     private void EditFocused(char side)
     {
@@ -1440,7 +1441,8 @@ public partial class CommanderApp : Component, IDisposable
         if (cur < 0 || cur >= list.Count) return;
         var e = list[cur];
         if (e.IsDir || e.IsParent) return;
-        string template = Icons.KindFor(e) == IconKind.Image ? _settings.ImageEditor : _settings.Editor;
+        string template = Icons.KindFor(e) == IconKind.Image
+            ? FileOps.ImageEditorTemplate(_settings.ImageEditor) : _settings.Editor;
         // An archive member has no file on disk to hand over: it is unpacked first, and offered
         // back to the archive when Vesper next comes to the foreground.
         if (ArchivePath.InArchive(e.FullPath)) { EditArchiveMember(e, template); return; }

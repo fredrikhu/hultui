@@ -58,8 +58,9 @@ internal static class ReelProgram
         // opening a tenth copy of the app — which is what "set as default player and
         // select ten files" does otherwise. A launch with no file brings that window forward.
         // When the running copy does not take it — hung, or closing — this launch opens a
-        // window of its own rather than drop the file.
-        using var instance = OperatingSystem.IsWindows() && settings.Data.SingleInstance
+        // window of its own rather than drop the file. Windows and Linux: on Linux the launch's
+        // activation token goes with it, so Wayland lets the running window come forward.
+        using var instance = (OperatingSystem.IsWindows() || OperatingSystem.IsLinux()) && settings.Data.SingleInstance
             ? SingleInstance.Claim("Reel")
             : null;
         if (instance is { IsFirst: false } && instance.Forward(args))

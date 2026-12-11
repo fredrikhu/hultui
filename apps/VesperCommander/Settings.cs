@@ -75,7 +75,10 @@ public sealed class Settings
     public bool DiffWrap;
     public string GitClient = "";
     public string Editor = "code --goto {file}:{line}";
-    public string ImageEditor = "mspaint.exe {file}";
+    // Paint on Windows; elsewhere empty, which means the first paint program installed
+    // (KolourPaint, Pinta, Drawing, GIMP, Krita) or else the desktop's default app for the
+    // image — see FileOps.ImageEditorTemplate.
+    public string ImageEditor = OperatingSystem.IsWindows() ? "mspaint.exe {file}" : "";
     // Windows Terminal on Windows; elsewhere empty, which means the desktop's own terminal
     // (Terminal.app on macOS, Konsole, ptyxis, … on Linux — see FileOps.OpenTerminal).
     public string Terminal = OperatingSystem.IsWindows() ? "wt.exe -d {dir}" : "";
@@ -154,6 +157,10 @@ public static class SettingsStore
         // Windows it can only mean "the default", which is now the desktop's own terminal.
         if (!OperatingSystem.IsWindows() && loaded.Terminal == "wt.exe -d {dir}") loaded.Terminal = "";
         loaded.Terminal ??= "";
+        // Paint, likewise: the old default everywhere, which off Windows only ever fell through
+        // to the default viewer.
+        if (!OperatingSystem.IsWindows() && loaded.ImageEditor == "mspaint.exe {file}") loaded.ImageEditor = "";
+        loaded.ImageEditor ??= "";
         loaded.TextFontSize = loaded.TextFontSize <= 0f
             ? 11.5f
             : Math.Clamp(loaded.TextFontSize, Settings.MinTextFontSize, Settings.MaxTextFontSize);
