@@ -82,13 +82,16 @@ public sealed partial class ReelApp : Component, IDisposable
     private string? _error;
     private bool _opening;
 
+    /// <param name="desktopApps">The Linux desktop's programs, for the default-player offer; null reads
+    /// this session's (<see cref="DesktopApps.Current"/>). Tests hand in their own.</param>
     public ReelApp(Application app, Window window, ReelSettings? settings = null,
-        Func<IMediaBackend>? backends = null)
+        Func<IMediaBackend>? backends = null, Func<DesktopApps?>? desktopApps = null)
     {
         _app = app;
         _window = window;
         _settings = settings ?? new ReelSettings();
         _backends = backends;
+        _desktopApps = desktopApps ?? (() => DesktopApps.Current);
 
         // Passive, and it asks for the frame an ordinary handler's key gets (a handler may change
         // something without marking it), except for a modifier key on its own (Shift, Ctrl, Alt)
@@ -465,13 +468,15 @@ public sealed partial class ReelApp : Component, IDisposable
     }
 
     /// <summary>
-    /// The line under the Open button on Windows: register the associations, then send the
+    /// The line under the Open button. On Linux it makes Reel the default itself
+    /// (<see cref="LinuxDefaultPlayerOffer"/>). On Windows: register the associations, then send the
     /// user to the page where the choice is actually made. Windows has not let an
     /// application appoint itself the default since 8, so this asks rather than does — and
     /// says so, because a button that looked like it had failed would be worse.
     /// </summary>
     private Element? DefaultPlayerOffer()
     {
+        if (OperatingSystem.IsLinux()) return LinuxDefaultPlayerOffer();
         if (!OperatingSystem.IsWindows()) return null;
 
         var column = Flex.Column(gap: 6).AlignItems(AlignItems.Center);
@@ -498,6 +503,73 @@ public sealed partial class ReelApp : Component, IDisposable
     }
 
     private bool _associationsAsked;
+
+    // ── The default player on Linux ──────────────────────────────────────
+    // Where Windows only lets an app register and send the person to Settings, a freedesktop.org
+    // desktop's default is a line in the person's own mimeapps.list: the button makes the change,
+    // and the desktop's settings show it and can undo it. Offered only for an installed Reel (its
+    // .desktop file names the types it plays), and only while it is not already the default.
+
+    /// <summary>Reel's desktop file id, as packaging/linux installs it.</summary>
+    internal const string DesktopId = "org.hultui.Reel.desktop";
+
+    private readonly Func<DesktopApps?> _desktopApps;
+    private Task<DesktopApps?>? _desktopLoad;   // read off the UI thread: a few hundred small files
+    private string? _defaultOutcome;            // what the button did, shown in its place
+
+    /// <summary>The desktop being read for the offer, for tests: null until the empty screen asks.</summary>
+    internal Task? DesktopLoad => _desktopLoad;
+
+    private Element? LinuxDefaultPlayerOffer()
+    {
+        if (_desktopLoad is null)
+        {
+            _desktopLoad = Task.Run(() =>
+            {
+                try { return _desktopApps(); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+            });
+            // Drawn again only when there is something to offer: no installed Reel, no extra frame.
+            _desktopLoad.ContinueWith(t =>
+            {
+                if (t.IsCompletedSuccessfully && t.Result?.Find(DesktopId) is not null) _app.Post(Rerender);
+            }, TaskScheduler.Default);
+            return null;
+        }
+        if (!_desktopLoad.IsCompletedSuccessfully || _desktopLoad.Result is not { } apps
+            || apps.Find(DesktopId) is not { } reel)
+            return null;
+
+        var column = Flex.Column(gap: 6).AlignItems(AlignItems.Center);
+        column.AddChild(Box.New().Height(10f));
+        if (_defaultOutcome is { } outcome)
+        {
+            column.AddChild(Text.New(outcome).FontSize(12f).TextColor(new Color(148, 163, 184)));
+            return column;
+        }
+        if (apps.IsDefault(DesktopId, reel.MimeTypes)) return null;
+
+        var button = Button.New("Make Reel the default", ButtonVariant.Secondary)
+            .Width(220f)
+            .OnClick(_ => MakeDefaultPlayer())
+            .AutomationId("reel-register");
+        button.AccessibleName = "Make Reel the default video player";
+        column.AddChild(button);
+        column.AddChild(Text.New("For MKV, MP4, WebM and the other videos Reel plays.")
+            .FontSize(11.5f).TextColor(new Color(120, 130, 145)));
+        return column;
+    }
+
+    /// <summary>Makes Reel the default for every type its desktop file names, and says how it went.</summary>
+    internal void MakeDefaultPlayer()
+    {
+        if (_desktopLoad is not { IsCompletedSuccessfully: true, Result: { } apps }
+            || apps.Find(DesktopId) is not { } reel)
+            return;
+        _defaultOutcome = apps.MakeDefault(DesktopId, reel.MimeTypes)
+            ?? "Reel now opens your videos. Your desktop's settings for default apps can change that.";
+        Rerender();
+    }
 
     /// <summary>Registers the file types and opens the Settings page. Both halves are
     /// needed: the registration is what puts Reel on that page at all.</summary>

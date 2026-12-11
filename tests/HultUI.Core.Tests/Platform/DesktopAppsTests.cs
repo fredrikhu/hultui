@@ -348,6 +348,81 @@ public sealed class DesktopAppsTests : IDisposable
         Assert.Equal(["b.desktop", "a.desktop"], Load(Env()).For("application/pdf").Select(a => a.Id));
     }
 
+    // ── Making one the default ───────────────────────────────────────────
+
+    [Fact]
+    public void MakingADefaultPutsItFirst_KeepsWhatWasThereAfter_AndTouchesNothingElse()
+    {
+        const string before = """
+            # mine
+            [Added Associations]
+            video/mp4=mpv.desktop;
+            text/plain=nvim.desktop;
+
+            [Default Applications]
+            video/mp4=mpv.desktop;vlc.desktop;
+            image/png=gwenview.desktop;
+
+            [Removed Associations]
+            video/webm=reel.desktop;other.desktop;
+            video/mp4=reel.desktop;
+            """;
+
+        var after = DesktopApps.WithDefault(before, "reel.desktop", ["video/mp4", "video/webm"]);
+
+        Assert.Equal("""
+            # mine
+            [Added Associations]
+            video/mp4=reel.desktop;mpv.desktop;
+            text/plain=nvim.desktop;
+            video/webm=reel.desktop;
+
+            [Default Applications]
+            video/mp4=reel.desktop;mpv.desktop;vlc.desktop;
+            image/png=gwenview.desktop;
+            video/webm=reel.desktop;
+
+            [Removed Associations]
+            video/webm=other.desktop;
+
+            """.Replace("\r\n", "\n"), after);
+    }
+
+    [Fact]
+    public void MakingADefaultInAnEmptyList_WritesBothGroups_AndAgainChangesNothing()
+    {
+        var once = DesktopApps.WithDefault("", "reel.desktop", ["video/mp4"]);
+
+        Assert.Equal("[Default Applications]\nvideo/mp4=reel.desktop;\n\n[Added Associations]\nvideo/mp4=reel.desktop;\n", once);
+        Assert.Equal(once, DesktopApps.WithDefault(once, "reel.desktop", ["video/mp4"]));
+    }
+
+    [Fact]
+    public void MakeDefault_WinsOverTheDesktopsOwnList_AndIsReadBack()
+    {
+        App(System, "reel.desktop", "Name=Reel\nExec=reel %f\nMimeType=video/mp4;video/webm;\n");
+        App(System, "mpv.desktop", "Name=mpv\nExec=mpv %U\nMimeType=video/mp4;video/webm;\n");
+        MimeApps(Config, "[Default Applications]\nvideo/mp4=mpv.desktop\n", "kde-mimeapps.list");
+        MimeApps(SystemConfig, "[Default Applications]\nvideo/webm=mpv.desktop\n");
+        var apps = Load(Env("KDE"));
+        Assert.False(apps.IsDefault("reel.desktop", ["video/mp4", "video/webm"]));
+
+        Assert.Null(apps.MakeDefault("reel.desktop", ["video/mp4", "video/webm"]));
+
+        Assert.True(Load(Env("KDE")).IsDefault("reel.desktop", ["video/mp4", "video/webm"]));
+        Assert.Contains("video/mp4=reel.desktop;mpv.desktop;", File.ReadAllText(Path.Combine(Config, "kde-mimeapps.list")));
+        Assert.True(File.Exists(Path.Combine(Config, "mimeapps.list")));
+        // The system's list is the system's: the person's own list outranks it, so it is left alone.
+        Assert.Equal("[Default Applications]\nvideo/webm=mpv.desktop\n", File.ReadAllText(Path.Combine(SystemConfig, "mimeapps.list")));
+    }
+
+    [Fact]
+    public void AProgramThatIsNotInstalledCannotBeMadeTheDefault()
+    {
+        Assert.Equal("reel.desktop is not installed", Load(Env()).MakeDefault("reel.desktop", ["video/mp4"]));
+        Assert.False(File.Exists(Path.Combine(Config, "mimeapps.list")));
+    }
+
     // ── Starting one ─────────────────────────────────────────────────────
 
     [UnixFact]

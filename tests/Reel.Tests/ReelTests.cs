@@ -16,8 +16,13 @@ namespace Reel.Tests;
 /// the media layer's — the folder as a running order, where a file was left, and what the
 /// window says when there is nothing to play.
 /// </summary>
+[Collection(Headless)]
 public class ReelTests : IDisposable
 {
+    /// <summary>The collection of every test that hosts Reel headless: a session is the process's UI
+    /// thread, so two at once would each find the other's elements touched from a foreign thread.</summary>
+    internal const string Headless = "Reel headless";
+
     private readonly string _folder = Path.Combine(Path.GetTempPath(), "reel-tests", Guid.NewGuid().ToString("N"));
 
     public ReelTests() => Directory.CreateDirectory(_folder);
@@ -37,14 +42,16 @@ public class ReelTests : IDisposable
         return path;
     }
 
+    /// <param name="desktopApps">The Linux desktop the default-player offer reads; none by default, so
+    /// no test depends on what this machine has installed.</param>
     private (HeadlessSession Session, ReelApp App, FakeMediaBackend Backend) Host(ReelSettings? settings = null,
-        HeadlessOptions? options = null)
+        HeadlessOptions? options = null, Func<DesktopApps?>? desktopApps = null)
     {
         var session = HeadlessSession.Create(900, 600, options: options);
         var backend = new FakeMediaBackend { Duration = TimeSpan.FromMinutes(24) };
         var app = new ReelApp(session.Application, session.Window.Window,
             settings ?? new ReelSettings(Path.Combine(_folder, "settings.json")),
-            () => backend);
+            () => backend, desktopApps ?? (() => null));
         session.Application.SetRoot(app.Mount());
         session.PumpFrame();
         return (session, app, backend);
@@ -423,7 +430,7 @@ public class ReelTests : IDisposable
         backend.Chapters.Add(new MediaChapterMark(TimeSpan.FromMinutes(22), "Ending"));
 
         var app = new ReelApp(session.Application, session.Window.Window,
-            new ReelSettings(Path.Combine(_folder, "settings.json")), () => backend);
+            new ReelSettings(Path.Combine(_folder, "settings.json")), () => backend, () => null);
         session.Application.SetRoot(app.Mount());
         app.Open(path);
         session.PumpFrames(4);
@@ -466,7 +473,7 @@ public class ReelTests : IDisposable
         var session = HeadlessSession.Create(900, 600);
         using var _s = session;
         var app = new ReelApp(session.Application, session.Window.Window,
-            new ReelSettings(Path.Combine(_folder, "settings.json")), backends: null);
+            new ReelSettings(Path.Combine(_folder, "settings.json")), backends: null, desktopApps: () => null);
         session.Application.SetRoot(app.Mount());
         session.PumpFrames(2);
 

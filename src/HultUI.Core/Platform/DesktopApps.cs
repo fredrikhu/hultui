@@ -24,12 +24,16 @@ namespace HultUI.Core.Platform;
 public sealed class DesktopApps
 {
     private readonly XdgEnvironment _env;
+    private Func<string, string?> _which = TerminalEmulator.Which;
     private readonly Dictionary<string, DesktopEntry> _byId = new(StringComparer.Ordinal);
     private readonly Dictionary<string, List<DesktopEntry>> _declared = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<MimeAppsList> _lists = [];
 
     /// <summary>The MIME database these apps' types are read with.</summary>
     public MimeDatabase Mime { get; }
+
+    /// <summary>The folders these apps were read from, and where <see cref="MakeDefault"/> writes.</summary>
+    public XdgEnvironment Environment => _env;
 
     private DesktopApps(XdgEnvironment env, MimeDatabase mime)
     {
@@ -42,7 +46,7 @@ public sealed class DesktopApps
     public static DesktopApps Load(XdgEnvironment env, string? locale = null, Func<string, string?>? which = null)
     {
         which ??= TerminalEmulator.Which;
-        var apps = new DesktopApps(env, MimeDatabase.Load(env));
+        var apps = new DesktopApps(env, MimeDatabase.Load(env)) { _which = which };
 
         // The first file with an id wins: the data home's own copy hides the system's.
         var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -129,6 +133,117 @@ public sealed class DesktopApps
             common = common.Where(e => ids.Contains(e.Id));
         }
         return common.ToList();
+    }
+
+    /// <summary>Whether <paramref name="id"/> is what opens every one of <paramref name="types"/>
+    /// when nothing else is said.</summary>
+    public bool IsDefault(string id, IEnumerable<string> types) =>
+        types.All(t => Default(t)?.Id == id);
+
+    /// <summary>
+    /// Makes <paramref name="id"/> the default for <paramref name="types"/>, for this person: in the
+    /// config home's <c>mimeapps.list</c> (made when there is none), and in each desktop's own list
+    /// there, which would otherwise outrank it. Each type's default and its added programs get it
+    /// first, the programs named before it kept after it as fallbacks, and a list that took it away
+    /// for the type no longer does. What the desktop's own settings write, so they show the choice
+    /// and can undo it. Answers null when every type is now the program's (read back from the files),
+    /// else why not.
+    ///
+    /// <para>A desktop notices the change itself: Plasma and GLib both watch these files. The
+    /// <see cref="DesktopApps"/> this is called on still has what was there before; read them again
+    /// (<see cref="Current"/> does, when the file's time moves).</para>
+    /// </summary>
+    public string? MakeDefault(string id, IReadOnlyList<string> types)
+    {
+        if (Find(id) is null) return $"{id} is not installed";
+        var files = _env.Desktops
+            .Select(d => Path.Combine(_env.ConfigHome, d.ToLowerInvariant() + "-mimeapps.list"))
+            .Where(File.Exists)
+            .Append(Path.Combine(_env.ConfigHome, "mimeapps.list"));
+        try
+        {
+            foreach (var file in files)
+            {
+                var before = File.Exists(file) ? File.ReadAllText(file) : "";
+                var after = WithDefault(before, id, types);
+                if (after == before) continue;
+                Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+                // Whole or not at all: a half-written list loses every choice in it.
+                var temp = file + ".hultui-new";
+                File.WriteAllText(temp, after);
+                File.Move(temp, file, overwrite: true);
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return $"Couldn't save the choice: {e.Message}";
+        }
+        var reread = Load(_env, null, _which);
+        var missed = types.Where(t => reread.Default(t)?.Id != id).ToList();
+        return missed.Count == 0 ? null
+            : $"Another setting still chooses a different program for {string.Join(", ", missed)}";
+    }
+
+    /// <summary>A <c>mimeapps.list</c>'s text with <paramref name="id"/> first for each of
+    /// <paramref name="types"/> in <c>[Default Applications]</c> and <c>[Added Associations]</c>, and
+    /// out of <c>[Removed Associations]</c>. Everything else — other types, other groups, comments,
+    /// order — is kept as written.</summary>
+    internal static string WithDefault(string text, string id, IReadOnlyList<string> types)
+    {
+        var lines = text.Length == 0 ? new List<string>() : text.Replace("\r\n", "\n").TrimEnd('\n').Split('\n').ToList();
+
+        // Where a group's lines end (the next header, or the end), and where its header is.
+        (int Header, int End) Group(string name)
+        {
+            int header = lines.FindIndex(l => l.Trim() == name);
+            if (header < 0)
+            {
+                if (lines.Count > 0 && lines[^1].Trim().Length > 0) lines.Add("");
+                lines.Add(name);
+                return (lines.Count - 1, lines.Count);
+            }
+            int end = header + 1;
+            while (end < lines.Count && !lines[end].TrimStart().StartsWith('[')) end++;
+            // New keys go after the group's last key, not after the blank line that ends it.
+            while (end > header + 1 && lines[end - 1].Trim().Length == 0) end--;
+            return (header, end);
+        }
+
+        int KeyLine(int header, int end, string type)
+        {
+            for (int i = header + 1; i < end; i++)
+            {
+                int eq = lines[i].IndexOf('=');
+                if (eq > 0 && lines[i][..eq].Trim() == type) return i;
+            }
+            return -1;
+        }
+
+        foreach (var group in new[] { "[Default Applications]", "[Added Associations]" })
+            foreach (var type in types)
+            {
+                var (header, end) = Group(group);
+                int at = KeyLine(header, end, type);
+                var rest = at < 0 ? [] : DesktopEntry.SplitList(lines[at][(lines[at].IndexOf('=') + 1)..]).Where(x => x != id);
+                var line = $"{type}={string.Join(";", rest.Prepend(id))};";
+                if (at >= 0) lines[at] = line;
+                else lines.Insert(end, line);
+            }
+
+        int removed = lines.FindIndex(l => l.Trim() == "[Removed Associations]");
+        if (removed >= 0)
+        {
+            var (header, end) = Group("[Removed Associations]");
+            foreach (var type in types)
+            {
+                int at = KeyLine(header, end, type);
+                if (at < 0) continue;
+                var kept = DesktopEntry.SplitList(lines[at][(lines[at].IndexOf('=') + 1)..]).Where(x => x != id).ToList();
+                if (kept.Count > 0) lines[at] = $"{type}={string.Join(";", kept)};";
+                else { lines.RemoveAt(at); end--; }
+            }
+        }
+        return string.Join("\n", lines) + "\n";
     }
 
     /// <summary>The first default the lists name for <paramref name="type"/> that is installed.</summary>
