@@ -7,8 +7,9 @@ namespace Aperture;
 
 /// <summary>
 /// Downloads on the desktop (docs/design/OFFLINE-DOWNLOADS.md §3, §4): a folder in the user's data,
-/// the free space of the drive it is on, and Windows kept awake while bytes move, so an idle laptop
-/// does not sleep halfway through a film. The queue runs while Aperture is open; there is no
+/// the free space of the drive it is on, and the machine kept awake while bytes move, so an idle laptop
+/// does not sleep halfway through a film — Windows' power request, the Linux desktop's portal
+/// (<see cref="LinuxDownloadHost"/>). The queue runs while Aperture is open; there is no
 /// notification, as the Downloads page and the item's button show the progress.
 /// </summary>
 internal sealed class DesktopDownloads : IDownloadPlatform, IDisposable
@@ -18,7 +19,11 @@ internal sealed class DesktopDownloads : IDownloadPlatform, IDisposable
         StorageRoot = root ?? DefaultRoot;
         NetworkChange.NetworkAvailabilityChanged += OnAvailabilityChanged;
         NetworkChange.NetworkAddressChanged += OnAddressChanged;
+        // Marking a connection metered moves no address: only NetworkManager says so.
+        if (OperatingSystem.IsLinux()) _meteredWatch = LinuxDownloadHost.WatchMetered(() => NetworkChanged?.Invoke());
     }
+
+    private readonly IDisposable? _meteredWatch;
 
     /// <summary><c>%LOCALAPPDATA%\Aperture\Downloads</c> on Windows, <c>$XDG_DATA_HOME/Aperture/Downloads</c>
     /// (else <c>~/.local/share/Aperture/Downloads</c>) elsewhere.</summary>
@@ -26,9 +31,12 @@ internal sealed class DesktopDownloads : IDownloadPlatform, IDisposable
 
     public string StorageRoot { get; }
 
-    /// <summary>Windows says whether the connection costs by the byte (Settings → Network → Metered
-    /// connection, or a phone's hotspot it knows). Linux counts every network as unmetered.</summary>
-    public bool IsMetered => OperatingSystem.IsWindows() && WindowsNetworkCost.IsMetered();
+    /// <summary>Whether the connection costs by the byte: Windows says (Settings → Network → Metered
+    /// connection, or a phone's hotspot it knows), and on Linux NetworkManager does (the connection's
+    /// own setting, else its guess). Elsewhere every network counts as unmetered.</summary>
+    public bool IsMetered =>
+        OperatingSystem.IsWindows() ? WindowsNetworkCost.IsMetered()
+        : OperatingSystem.IsLinux() && LinuxDownloadHost.IsMetered();
 
     public event Action? NetworkChanged;
 
@@ -61,7 +69,10 @@ internal sealed class DesktopDownloads : IDownloadPlatform, IDisposable
         }
     }
 
-    public IDisposable KeepAwake() => OperatingSystem.IsWindows() ? new WindowsPowerRequest() : NoHold.Instance;
+    public IDisposable KeepAwake() =>
+        OperatingSystem.IsWindows() ? new WindowsPowerRequest()
+        : OperatingSystem.IsLinux() ? LinuxDownloadHost.KeepAwake("Aperture is downloading")
+        : NoHold.Instance;
 
     public void ShowProgress(DownloadQueueStatus status) { }
 
@@ -69,6 +80,7 @@ internal sealed class DesktopDownloads : IDownloadPlatform, IDisposable
     {
         NetworkChange.NetworkAvailabilityChanged -= OnAvailabilityChanged;
         NetworkChange.NetworkAddressChanged -= OnAddressChanged;
+        _meteredWatch?.Dispose();
     }
 
     /// <summary>
