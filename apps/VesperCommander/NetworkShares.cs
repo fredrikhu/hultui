@@ -21,8 +21,9 @@ public sealed record ShareListing(ShareListStatus Status, IReadOnlyList<string> 
 /// the first thing that is. Browsing one goes through the network provider instead, which is a
 /// different API with its own error vocabulary.</para>
 ///
-/// <para>Windows-only by nature. Elsewhere <see cref="ShareListStatus.Unsupported"/> comes back
-/// and the pane says so rather than pretending the server was unreachable.</para>
+/// <para>Windows' network provider, and on Linux Samba's client (<see cref="SmbShares"/>).
+/// Elsewhere <see cref="ShareListStatus.Unsupported"/> comes back and the pane says so rather than
+/// pretending the server was unreachable.</para>
 /// </summary>
 public static class NetworkShares
 {
@@ -35,6 +36,7 @@ public static class NetworkShares
     public static ShareListing List(string server, CancellationToken ct = default)
     {
         if (EnumerateOverride is { } fake) return fake(server);
+        if (OperatingSystem.IsLinux()) return SmbShares.List(server.TrimStart('\\', '/'), ct);
         if (!OperatingSystem.IsWindows()) return ShareListing.None;
         return Enumerate(@"\\" + server.TrimStart('\\'), ct);
     }

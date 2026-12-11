@@ -587,22 +587,37 @@ public partial class CommanderApp
 
     private CrumbPlan PlanCrumbs(string dir)
     {
-        // Leading segment: monospace accent crumb. Trim the trailing separator so the first
-        // "/" divider isn't doubled ("C:\ /").
+        // Leading segment: monospace accent crumb.
         string root = CrumbRoot(dir);
         bool server = PathProbe.HostOf(dir) != null;
+        string[] segs;
+        string[] prefixes;                    // full navigation target for each segment
+        if (SmbShares.Under(dir) is { } mounted)
+        {
+            // A share mounted on Linux reads as itself — smb://server / share / folder — rather than
+            // as the desktop's mount folder, while each crumb still goes to the folder it names.
+            root = mounted.Share.ServerPath;
+            server = true;
+            var inside = System.IO.Path.GetRelativePath(mounted.Root, dir);
+            string[] parts = inside == "." ? [] : inside.Split(System.IO.Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries);
+            segs = [mounted.Share.Share!, .. parts];
+            prefixes = new string[segs.Length];
+            prefixes[0] = mounted.Root;
+            for (int i = 1; i < segs.Length; i++) prefixes[i] = System.IO.Path.Combine(prefixes[i - 1], segs[i]);
+        }
+        else
+        {
+            var rest = dir.Length > root.Length ? dir[root.Length..] : "";
+            segs = rest.Split(
+                new[] { System.IO.Path.DirectorySeparatorChar, System.IO.Path.AltDirectorySeparatorChar },
+                StringSplitOptions.RemoveEmptyEntries);
+            prefixes = new string[segs.Length];
+            var p = root;
+            for (int i = 0; i < segs.Length; i++) { p = System.IO.Path.Combine(p, segs[i]); prefixes[i] = p; }
+        }
+        // Trim the trailing separator so the first "/" divider isn't doubled ("C:\ /").
         string driveLabel = root.TrimEnd(System.IO.Path.DirectorySeparatorChar,
             System.IO.Path.AltDirectorySeparatorChar);
-
-        var rest = dir.Length > root.Length ? dir[root.Length..] : "";
-        var segs = rest.Split(
-            new[] { System.IO.Path.DirectorySeparatorChar, System.IO.Path.AltDirectorySeparatorChar },
-            StringSplitOptions.RemoveEmptyEntries);
-
-        // Full navigation target for each segment (its path prefix).
-        var prefixes = new string[segs.Length];
-        var p = root;
-        for (int i = 0; i < segs.Length; i++) { p = System.IO.Path.Combine(p, segs[i]); prefixes[i] = p; }
 
         // The segment that is the archive file, if we're browsing inside one — it renders
         // as an amber crumb and is pinned against truncation.
@@ -678,7 +693,8 @@ public partial class CommanderApp
     {
         if (PathProbe.HostOf(dir) is { } host)
         {
-            var serverRoot = @"\\" + host;
+            // smb://server is a server as Linux writes it (SmbShares): the whole of it is the root.
+            var serverRoot = PathProbe.IsSmbUrl(dir) ? SmbShares.Scheme + host : @"\\" + host;
             if (dir.StartsWith(serverRoot, StringComparison.OrdinalIgnoreCase)) return serverRoot;
         }
         return System.IO.Path.GetPathRoot(dir) ?? dir;

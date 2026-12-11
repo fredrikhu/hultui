@@ -60,7 +60,7 @@ public partial class CommanderApp
         return [anchor];
     }
 
-    private void Notice(string message)
+    private void Notice(string? message)
     {
         _notice = message;
         MarkDirty();

@@ -26,8 +26,9 @@ case $app in
   vesper)
     pkg=vesper-commander; id=org.hultui.VesperCommander; exe=VesperCommander; command=vesper
     project=apps/VesperCommander/VesperCommander.csproj; ico=apps/VesperCommander/Assets/vesper.ico
-    # Archives other than zip go through 7-Zip; "Retry as root" through pkexec.
-    recommends="7zip"; recommends2="polkit" ;;
+    # Archives other than zip go through 7-Zip; "Retry as root" through pkexec; an smb:// server's
+    # shares are listed by Samba's smbclient.
+    recommends="7zip"; recommends2="polkit, samba-client" ;;
   junction)
     pkg=junction; id=org.hultui.Junction; exe=Junction; command=junction
     project=apps/Junction/Junction.csproj; ico=apps/Junction/Assets/junction.ico

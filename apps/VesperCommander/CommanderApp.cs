@@ -1101,6 +1101,15 @@ public partial class CommanderApp : Component, IDisposable
 
     private void Navigate(char side, PendingNav nav)
     {
+        // A share on Linux is opened by mounting it first: the pane moves when there is a folder.
+        // Any navigation here supersedes a mount still on its way.
+        int smbTicket = ++_smbOpen[Si(side)];
+        if (OperatingSystem.IsLinux() && PathProbe.IsSmbUrl(nav.Path)
+            && SmbShares.Parse(nav.Path) is { Share: not null } share)
+        {
+            MountThenNavigate(side, nav, share, smbTicket);
+            return;
+        }
         int i = Si(side);
         _pendingNav[i] = null;   // one waiting is replaced: the keys act on the folder on screen
         if (!WaitsForRows(side, nav.Path))
@@ -1262,6 +1271,14 @@ public partial class CommanderApp : Component, IDisposable
     {
         var input = raw.Trim().Trim('"');
         if (input.Length == 0) return "Enter a path.";
+
+        // A server or share typed on Linux (smb://server/share, or //server, \\server as Windows
+        // writes one): a path no folder answers for until it is listed or mounted.
+        if (OperatingSystem.IsLinux() && SmbShares.Parse(input) is { } smb)
+        {
+            NavigateTo(side, smb.ToString());
+            return null;
+        }
 
         string? resolved = ResolveTypedPath(side, input, out var resolveError);
         if (resolved == null) return resolveError;
@@ -2838,6 +2855,12 @@ public partial class CommanderApp : Component, IDisposable
         if (PathProbe.UncParentOf(dir) is { } host)
         {
             NavigateTo(side, host, ShareNameOf(dir));
+            return;
+        }
+        // On Linux a share is browsed where the desktop mounted it; its root climbs to the server too.
+        if (SmbShares.ShareAt(dir) is { Share: { } share } mounted)
+        {
+            NavigateTo(side, mounted.ServerPath, share);
             return;
         }
         // Already at a drive / server root → stay put. (Trimming the trailing separator off

@@ -50,7 +50,7 @@ public static class PathProbe
     public static bool IsRemote(string? path)
     {
         if (string.IsNullOrEmpty(path)) return false;
-        var p = path.Replace('/', '\\');
+        var p = Unc(path).Replace('/', '\\');
 
         // "\\?\" and "\\.\" are the extended-length and device prefixes, not shares. Only the
         // "\\?\UNC\server\share" form under them is remote; "\\?\C:\x" is the local disk.
@@ -137,10 +137,19 @@ public static class PathProbe
     /// <summary>The server name in a UNC path, or null when it is not one. Handles the bare
     /// <c>\\server</c> and the extended <c>\\?\UNC\server\share</c> forms as well as the
     /// ordinary <c>\\server\share\…</c>.</summary>
+    /// <summary>Whether <paramref name="path"/> is written <c>smb://server/…</c>, as Linux writes a
+    /// share (<see cref="SmbShares"/>).</summary>
+    internal static bool IsSmbUrl(string? path) =>
+        path is not null && path.StartsWith(SmbShares.Scheme, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary><c>smb://server/share</c> as <c>\\server\share</c>, which every question here is asked
+    /// of; any other path as it is.</summary>
+    private static string Unc(string path) => IsSmbUrl(path) ? @"\\" + path[SmbShares.Scheme.Length..] : path;
+
     internal static string? HostOf(string? path)
     {
         if (string.IsNullOrEmpty(path)) return null;
-        var p = path.Replace('/', '\\');
+        var p = Unc(path).Replace('/', '\\');
         if (p.StartsWith(@"\\?\UNC\", StringComparison.OrdinalIgnoreCase)) p = @"\\" + p[8..];
         else if (!p.StartsWith(@"\\", StringComparison.Ordinal)
                  || p.StartsWith(@"\\?\", StringComparison.Ordinal)
@@ -159,7 +168,7 @@ public static class PathProbe
     public static string? ServerRootOf(string? path)
     {
         if (HostOf(path) is not { } host) return null;
-        var p = path!.Replace('/', '\\');
+        var p = Unc(path!).Replace('/', '\\');
         if (p.StartsWith(@"\\?\UNC\", StringComparison.OrdinalIgnoreCase)) p = @"\\" + p[8..];
         // Nothing but the host: "\\server", or "\\server\" with the separator and no share.
         return p.TrimEnd('\\').Length == host.Length + 2 ? host : null;
@@ -172,10 +181,11 @@ public static class PathProbe
     {
         if (string.IsNullOrEmpty(path) || ServerRootOf(path) != null) return null;
         if (HostOf(path) is not { } host) return null;
-        var p = path.Replace('/', '\\').TrimEnd('\\');
+        var p = Unc(path).Replace('/', '\\').TrimEnd('\\');
         // Only a share root climbs to the server; deeper paths have a real parent directory.
         int afterHost = 2 + host.Length;
-        return p.Length > afterHost && p.IndexOf('\\', afterHost + 1) < 0 ? @"\\" + host : null;
+        if (!(p.Length > afterHost && p.IndexOf('\\', afterHost + 1) < 0)) return null;
+        return IsSmbUrl(path) ? SmbShares.Scheme + host : @"\\" + host;
     }
 
     // Drive letter → "is a mapped network drive". Rebuilt on a TTL so a drive mapped while

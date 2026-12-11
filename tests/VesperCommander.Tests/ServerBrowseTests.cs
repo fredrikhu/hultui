@@ -20,8 +20,12 @@ namespace VesperCommander.Tests;
 /// reachability dial, so these test Vesper's handling of every outcome rather than whether the
 /// machine running them happens to have a file server.</para>
 /// </summary>
+[Collection(Network)]
 public class ServerBrowseTests : IDisposable
 {
+    /// <summary>Every test that fakes the network through the static overrides: one at a time.</summary>
+    internal const string Network = "Network overrides";
+
     public ServerBrowseTests()
     {
         PathProbe.ResetCaches();
@@ -31,6 +35,7 @@ public class ServerBrowseTests : IDisposable
 
     public void Dispose()
     {
+        SmbShares.MountOverride = null;
         NetworkShares.EnumerateOverride = null;
         FileSystem.EnumerateOverride = null;
         PathProbe.ConnectOverride = null;
@@ -91,7 +96,9 @@ public class ServerBrowseTests : IDisposable
         Assert.Equal(PaneState.Ok, listing.State);
         Assert.Equal(["backup", "docs", "media"], listing.Entries.Select(e => e.Name));
         Assert.All(listing.Entries, e => Assert.True(e.IsDir));
-        Assert.Equal(@"\\server\docs", listing.Entries.Single(e => e.Name == "docs").FullPath);
+        // Linux writes a share as smb://server/share: opening one mounts it (SmbShares).
+        Assert.Equal(OperatingSystem.IsWindows() ? @"\\server\docs" : "smb://server/docs",
+            listing.Entries.Single(e => e.Name == "docs").FullPath);
     }
 
     /// <summary>No ".." — a server is the top of its tree, and an entry claiming otherwise would
@@ -260,6 +267,113 @@ public class ServerBrowseTests : IDisposable
         Assert.Null(fx.DrivePicker);
     }
 
+    // ── Linux: smb://server, and a share mounted to open it ──────────────
+
+    [Theory]
+    [InlineData("smb://server", "server")]
+    [InlineData("SMB://server/", "server")]
+    [InlineData("smb://server/share", null)]
+    public void ServerRootOf_ReadsTheLinuxSpellingToo(string path, string? expected)
+        => Assert.Equal(expected, PathProbe.ServerRootOf(path));
+
+    [Fact]
+    public void ASharesParentIsItsServer_SpelledAsTheShareWas()
+    {
+        Assert.Equal("smb://server", PathProbe.UncParentOf("smb://server/share"));
+        Assert.True(PathProbe.IsRemote("smb://server/share/sub"));
+    }
+
+    [LinuxFact("smb:// paths")]
+    public void TypingAServer_ListsItsShares_UnderItsOwnName()
+    {
+        Shares(ShareListStatus.Ok, "docs", "media");
+        using var fx = new Fixture();
+
+        Assert.Null(fx.Goto("smb://server"));
+        fx.WaitFor(() => fx.Dir('L') == "smb://server" && fx.Rows('L').Count == 2);
+
+        Assert.Equal(["smb://server/docs", "smb://server/media"], fx.Rows('L').Select(r => r.FullPath));
+        Assert.Equal(["smb://server"], fx.Crumbs());
+    }
+
+    /// <summary>A share opens where the desktop mounted it, reads as itself in the trail, and climbs
+    /// back to its server with the cursor on it — the mount folder's own parent is the desktop's.</summary>
+    [LinuxFact("smb:// paths")]
+    public void OpeningAShare_MountsIt_ShowsItAsItself_AndClimbsBackToTheServer()
+    {
+        Shares(ShareListStatus.Ok, "docs");
+        using var mount = new TempMount("readme.txt", Path.Combine("src", "main.c"));
+        var asked = new List<string>();
+        SmbShares.MountOverride = share => { asked.Add(share); return (mount.Root, null); };
+        using var fx = new Fixture();
+
+        Assert.Null(fx.Goto("//server/docs/src"));
+        fx.WaitFor(() => fx.Dir('L') == Path.Combine(mount.Root, "src"));
+
+        Assert.Equal(["smb://server/docs"], asked);
+        Assert.Equal(["smb://server", "docs", "src"], fx.Crumbs());
+        fx.Invoke("GoUp", 'L');
+        fx.WaitFor(() => fx.Dir('L') == mount.Root);
+        Assert.Equal(".." , fx.Rows('L')[0].Name);
+        Assert.Equal("smb://server", fx.Rows('L')[0].FullPath);
+        fx.Invoke("GoUp", 'L');
+        fx.WaitFor(() => fx.Dir('L') == "smb://server");
+        Assert.Equal("docs", fx.PendingFocusChild('L'));
+    }
+
+    [LinuxFact("smb:// paths")]
+    public void AShareThatWillNotOpen_SaysWhy_AndThePaneStays()
+    {
+        SmbShares.MountOverride = _ => (null, "smb://server/docs wants a password");
+        using var fx = new Fixture();
+        var before = fx.Dir('L');
+
+        fx.Invoke("NavigateTo", 'L', "smb://server/docs", null, true);
+        fx.WaitFor(() => fx.Notice == "smb://server/docs wants a password");
+
+        Assert.Equal(before, fx.Dir('L'));
+    }
+
+    /// <summary>A mount can take as long as the person takes to type a password. Gone somewhere else
+    /// meanwhile, the pane stays where it went.</summary>
+    [LinuxFact("smb:// paths")]
+    public void AMountThatAnswersAfterThePaneMovedOn_IsNotFollowed()
+    {
+        using var mount = new TempMount("x.txt");
+        var answer = new ManualResetEventSlim();
+        SmbShares.MountOverride = _ => { answer.Wait(TimeSpan.FromSeconds(10)); return (mount.Root, null); };
+        using var fx = new Fixture();
+
+        fx.Invoke("NavigateTo", 'L', "smb://server/docs", null, true);
+        fx.Invoke("NavigateTo", 'L', Path.GetTempPath().TrimEnd('/'), null, true);
+        answer.Set();
+        fx.WaitFor(() => fx.Notice is null || !fx.Notice.StartsWith("Opening", StringComparison.Ordinal), pumps: 20);
+
+        Assert.Equal(Path.GetTempPath().TrimEnd('/'), fx.Dir('L'));
+        Assert.NotEqual(mount.Root, fx.Dir('L'));
+    }
+
+    /// <summary>A folder standing in for a mounted share.</summary>
+    private sealed class TempMount : IDisposable
+    {
+        public string Root { get; } = Directory.CreateTempSubdirectory("vesper-share-").FullName;
+
+        public TempMount(params string[] files)
+        {
+            foreach (var f in files)
+            {
+                var path = Path.Combine(Root, f);
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                File.WriteAllText(path, "x");
+            }
+        }
+
+        public void Dispose()
+        {
+            try { Directory.Delete(Root, true); } catch (IOException) { }
+        }
+    }
+
     private static void Shares(ShareListStatus status, params string[] names)
         => NetworkShares.EnumerateOverride = _ => new(status, names);
 
@@ -283,6 +397,20 @@ public class ServerBrowseTests : IDisposable
         }
 
         public string Dir(char side) => (string)Method("Dir").Invoke(_app, [side])!;
+
+        public IReadOnlyList<FileEntry> Rows(char side) => (IReadOnlyList<FileEntry>)Method("Rows").Invoke(_app, [side])!;
+
+        public string? Notice => (string?)typeof(CommanderApp)
+            .GetField("_notice", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(_app);
+
+        /// <summary>What the Go-to prompt does with a typed path: null when it went, else why not.</summary>
+        public string? Goto(string typed) => (string?)Method("GotoPath").Invoke(_app, ['L', typed]);
+
+        public void WaitFor(Func<bool> condition, int pumps = 0)
+        {
+            _session.PumpUntil(condition, TimeSpan.FromSeconds(10));
+            for (int i = 0; i < pumps; i++) _session.PumpFrame();
+        }
 
         public char? DrivePicker => (char?)typeof(CommanderApp)
             .GetField("_drivePicker", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(_app);

@@ -189,8 +189,10 @@ public static class FileSystem
         // it stops at "\\server\share" and reports null, leaving the share with no way out.
         // "/" (and "\" on Windows) trims to nothing, which GetParent throws on: the top of the
         // tree has no parent. Thrown, the listing never landed, and Linux's root never listed.
+        // A share mounted on Linux climbs to its server the same way, not into the desktop's mounts.
         var parent = trimmed.Length == 0 ? null
-            : PathProbe.UncParentOf(trimmed) ?? Directory.GetParent(trimmed)?.FullName;
+            : PathProbe.UncParentOf(trimmed) ?? SmbShares.ShareAt(trimmed)?.ServerPath
+              ?? Directory.GetParent(trimmed)?.FullName;
         if (parent != null)
             result.Add(new FileEntry("..", parent, IsDir: true, 0, DateTime.Now, IsParent: true));
 
@@ -292,7 +294,9 @@ public static class FileSystem
         foreach (var name in listing.Shares)
         {
             if (!showHidden && name.EndsWith('$')) continue;
-            entries.Add(new FileEntry(name, $@"\\{server}\{name}", IsDir: true, 0, DateTime.Now));
+            // Linux writes a share smb://server/share, which is opened by mounting it (SmbShares).
+            var sharePath = OperatingSystem.IsWindows() ? $@"\\{server}\{name}" : $"{SmbShares.Scheme}{server}/{name}";
+            entries.Add(new FileEntry(name, sharePath, IsDir: true, 0, DateTime.Now));
         }
         entries.Sort(Comparator(sort, descending));
         return new(entries.Count == 0 ? PaneState.Empty : PaneState.Ok, entries);
