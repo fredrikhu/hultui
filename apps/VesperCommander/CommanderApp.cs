@@ -1416,7 +1416,14 @@ public partial class CommanderApp : Component, IDisposable
             var leaving = new DirectoryInfo(Dir(side)).Name;
             NavigateTo(side, e.FullPath, focusChildName: leaving);
         }
-        else if (e.IsDir)
+        else OpenEntry(side, e);
+    }
+
+    /// <summary>What Enter does to a row that is not "..": into a folder or an archive, else the
+    /// file opens in the desktop's app for it. The context menu's Open too.</summary>
+    private void OpenEntry(char side, FileEntry e)
+    {
+        if (e.IsDir)
         {
             NavigateTo(side, e.FullPath);
         }
@@ -1869,6 +1876,8 @@ public partial class CommanderApp : Component, IDisposable
     /// row when nothing is marked (never the ".." parent).</summary>
     private IReadOnlyList<FileEntry> OperationTargets(char side)
     {
+        // A command chosen from the context menu acts on what the menu was opened for.
+        if (_menuTargets is { } menu && menu.Side == side) return menu.Items;
         // Marks act on the full listing (a marked entry hidden by the filter still counts);
         // the cursor fallback indexes the filtered view.
         var marks = Marks(side);

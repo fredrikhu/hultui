@@ -47,11 +47,11 @@ public class PropertiesTests
         Assert.Equal("No context menu for archive members", t.Field<string?>("_notice"));
     }
 
-    /// <summary>Where there is no Windows shell, the keys say so rather than doing nothing. Alt+Enter
-    /// on Linux is the exception: it opens Vesper's own Properties, for permissions and ownership
-    /// (<see cref="UnixPropertiesTests"/>).</summary>
+    /// <summary>Where there is no Windows shell, the keys open Vesper's own instead: its menu
+    /// (<see cref="FileMenuTests"/>), and on Linux its Properties, for permissions and ownership
+    /// (<see cref="UnixPropertiesTests"/>). Elsewhere Alt+Enter says it has nothing to open.</summary>
     [NotWindowsFact("what the keys do where the Windows shell is missing")]
-    public void WithoutTheWindowsShellTheKeysSaySo_OrOpenVespersOwnProperties()
+    public void WithoutTheWindowsShellTheKeysOpenVespersOwn()
     {
         using var t = new DiffViewTests.Fixture();
         File.WriteAllText(Path.Combine(t.Left, "notes.txt"), "x");
@@ -70,7 +70,8 @@ public class PropertiesTests
 
         t.SetField("_notice", null);
         t.Press(KeyCode.Menu);
-        Assert.Equal("Context menu is a Windows shell feature", t.Field<string?>("_notice"));
+        Assert.Null(t.Field<string?>("_notice"));
+        Assert.NotEmpty(t.Session.Window.OverlayContents);
     }
 
     /// <summary>The headless harness injects a <see cref="KeyCode"/> directly, so the test

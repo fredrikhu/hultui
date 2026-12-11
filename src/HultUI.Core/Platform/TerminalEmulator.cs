@@ -170,7 +170,7 @@ public sealed class TerminalEmulator
     /// <summary>The full path of an executable <paramref name="name"/> on <c>PATH</c>, or of the
     /// path itself when it names one. Only absolute <c>PATH</c> entries count: an empty or relative
     /// one would run whatever sits in the current folder.</summary>
-    private static string? Which(string name)
+    internal static string? Which(string name)
     {
         if (name.Contains('/')) return IsExecutable(name) ? Path.GetFullPath(name) : null;
         foreach (var dir in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(':'))
