@@ -1331,7 +1331,7 @@ public partial class CommanderApp
         if (image is { IsLoaded: true } isrc && isrc.IntrinsicSize.Width > 0)
             AddMeta(meta, mr++, "Dimensions", $"{(int)isrc.IntrinsicSize.Width} × {(int)isrc.IntrinsicSize.Height}");
         if (!inArc && UnixPermissions.IsSupported)
-            AddUnixMeta(meta, ref mr, key, focused.FullPath);
+            AddUnixMeta(meta, ref mr, $"{key}#{_unixInfoGen}", focused.FullPath);
         else
             AddMeta(meta, mr, "Attrs", FileSystem.AttrLabel(focused.Attributes));
         col.AddChild(meta);

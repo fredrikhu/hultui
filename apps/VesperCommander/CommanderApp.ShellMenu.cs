@@ -68,6 +68,13 @@ public partial class CommanderApp
     // ── Properties (Alt+Enter) ───────────────────────────────────────────
     private void ShowProperties(char side)
     {
+        // Linux has no shell sheet to hand off to: Vesper's own dialog, for permissions and
+        // ownership, is what Properties means there.
+        if (!ShellProperties.IsSupported && UnixPermissions.IsSupported)
+        {
+            OpenUnixProperties(side);
+            return;
+        }
         if (ShellScope(side, "Properties") is not { } paths) return;
 
         // One file goes through ShellExecuteEx: no COM, and it is far and away the common

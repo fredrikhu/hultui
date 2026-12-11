@@ -47,10 +47,11 @@ public class PropertiesTests
         Assert.Equal("No context menu for archive members", t.Field<string?>("_notice"));
     }
 
-    /// <summary>Where there is no Windows shell, both keys say so rather than doing nothing — the
-    /// one thing they do there, and the only part of this class that runs on Linux.</summary>
-    [NotWindowsFact("what the keys say where the Windows shell is missing")]
-    public void WithoutTheWindowsShellBothKeysSaySo()
+    /// <summary>Where there is no Windows shell, the keys say so rather than doing nothing. Alt+Enter
+    /// on Linux is the exception: it opens Vesper's own Properties, for permissions and ownership
+    /// (<see cref="UnixPropertiesTests"/>).</summary>
+    [NotWindowsFact("what the keys do where the Windows shell is missing")]
+    public void WithoutTheWindowsShellTheKeysSaySo_OrOpenVespersOwnProperties()
     {
         using var t = new DiffViewTests.Fixture();
         File.WriteAllText(Path.Combine(t.Left, "notes.txt"), "x");
@@ -58,7 +59,14 @@ public class PropertiesTests
         t.PutCursorOn('L', "notes.txt");
 
         t.Press(KeyCode.Enter, KeyModifiers.Alt);
-        Assert.Equal("Properties is a Windows shell feature", t.Field<string?>("_notice"));
+        if (OperatingSystem.IsLinux())
+        {
+            Assert.True(t.Field<bool>("_propsOpen"), "Alt+Enter did not open Vesper's Properties");
+            Assert.Null(t.Field<string?>("_notice"));
+            t.Press(KeyCode.Escape);
+        }
+        else
+            Assert.Equal("Properties is a Windows shell feature", t.Field<string?>("_notice"));
 
         t.SetField("_notice", null);
         t.Press(KeyCode.Menu);

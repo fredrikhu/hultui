@@ -14,12 +14,20 @@ public sealed class ElevatedItem
 }
 
 /// <summary>A batch handed to an elevated copy of this executable. <see cref="Verb"/> is
-/// one of copy · move · delete · mkdir · rename.</summary>
+/// one of copy · move · delete · mkdir · rename · chmod.</summary>
 public sealed class ElevatedJob
 {
     public string Verb { get; set; } = "";
     public bool Overwrite { get; set; }
     public bool Recycle { get; set; }
+
+    // chmod: the bits to turn on and off, a new owner and group (-1 to leave it), and whether
+    // folders have everything inside them changed too. See PermissionChange.
+    public int ModeSet { get; set; }
+    public int ModeClear { get; set; }
+    public long Uid { get; set; } = -1;
+    public long Gid { get; set; } = -1;
+    public bool Recursive { get; set; }
     public List<ElevatedItem> Items { get; set; } = [];
 }
 
@@ -206,10 +214,38 @@ public static class Elevation
             case "mkdir":
                 try { Directory.CreateDirectory(item.Target); return null; }
                 catch (Exception ex) { return ex.Message; }
+            case "chmod":
+            {
+                var outcome = UnixPermissions.Apply([item.Source], PermissionChangeOf(job));
+                if (outcome.Failures.Count == 0) return null;
+                var (path, error, _) = outcome.Failures[0];
+                return outcome.Failures.Count == 1
+                    ? $"{Path.GetFileName(path)}: {error}"
+                    : $"{outcome.Failures.Count} files, the first {Path.GetFileName(path)}: {error}";
+            }
             default:
                 return $"unknown operation \"{job.Verb}\"";
         }
     }
+
+    /// <summary>The change a chmod job carries.</summary>
+    internal static PermissionChange PermissionChangeOf(ElevatedJob job) => new(
+        (UnixFileMode)(job.ModeSet & 0xFFF), (UnixFileMode)(job.ModeClear & 0xFFF),
+        job.Uid is >= 0 and <= uint.MaxValue ? (uint)job.Uid : null,
+        job.Gid is >= 0 and <= uint.MaxValue ? (uint)job.Gid : null,
+        job.Recursive);
+
+    /// <summary>A chmod job for <paramref name="paths"/>: the inverse of <see cref="PermissionChangeOf"/>.</summary>
+    internal static ElevatedJob PermissionJob(IEnumerable<string> paths, PermissionChange change) => new()
+    {
+        Verb = "chmod",
+        ModeSet = (int)change.Set,
+        ModeClear = (int)change.Clear,
+        Uid = change.Uid is { } uid ? uid : -1,
+        Gid = change.Gid is { } gid ? gid : -1,
+        Recursive = change.Recursive,
+        Items = paths.Select(p => new ElevatedItem { Source = p, Target = p }).ToList(),
+    };
 
     /// <summary>A per-user staging directory for job files, locked down to this account so
     /// no other user can influence what the elevated worker reads.

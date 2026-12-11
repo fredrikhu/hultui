@@ -946,6 +946,10 @@ public partial class CommanderApp : Component, IDisposable
         {
             var o = BuildRename(); o.Key = "rename"; root.AddChild(o);
         }
+        if (_propsOpen)
+        {
+            var o = BuildProperties(); o.Key = "properties"; root.AddChild(o);
+        }
         if (_pwOpen)
         {
             var o = BuildPasswordPrompt(); o.Key = "password"; root.AddChild(o);
@@ -1002,6 +1006,7 @@ public partial class CommanderApp : Component, IDisposable
         if (_pendingFindFocus) { _pendingFindFocus = false; _findPatternRef.Current?.Focus(); }
         if (_pendingCmdFocus) { _pendingCmdFocus = false; _cmdRef.Current?.Focus(); }
         if (_pendingPackFocus) { _pendingPackFocus = false; _packNameRef.Current?.Focus(); }
+        if (_pendingPropsFocus) { _pendingPropsFocus = false; _propsOctalRef.Current?.Focus(); }
         if (_pendingRenameFocus) { _pendingRenameFocus = false; _renNameRef.Current?.Focus(); }
         if (_pendingPwFocus) { _pendingPwFocus = false; _pwRef.Current?.Focus(); }
         if (_pendingDiffScroll)
@@ -2135,7 +2140,7 @@ public partial class CommanderApp : Component, IDisposable
 
     private bool AnyOverlayOpen => _drivePicker != null || _palette is { IsOpen: true } || _bookmarksOpen
         || _confirm != null || _overwriteOpen || _progressOpen || _optionsOpen || _namePrompt != null
-        || _findOpen || _packOpen || _pwOpen || _renameOpen || _historyPopover is { IsOpen: true };
+        || _findOpen || _packOpen || _pwOpen || _renameOpen || _propsOpen || _historyPopover is { IsOpen: true };
 
     private void CloseOverlays()
     {
@@ -2149,6 +2154,7 @@ public partial class CommanderApp : Component, IDisposable
         _packOpen = false;
         _pwOpen = false;
         _renameOpen = false;
+        if (_propsOpen) { _propsOpen = false; _propsRead++; }
         _historyPopover?.Close();
         if (_findOpen) { _findOpen = false; StopFind(); PersistFindDefaults(); }
         MarkDirty();
@@ -3407,6 +3413,7 @@ public partial class CommanderApp : Component, IDisposable
         if (_findOpen) { HandleFindKey(e); return; }
         if (_packOpen) { HandlePackKey(e); return; }
         if (_renameOpen) { HandleRenameKey(e); return; }
+        if (_propsOpen) { HandlePropertiesKey(e); return; }
         if (_pwOpen) { HandlePasswordKey(e); return; }
         if (_bookmarksOpen) { HandleBookmarksKey(e); e.StopPropagation = true; return; }
         if (_drivePicker is char dpKey)
