@@ -398,7 +398,6 @@ public sealed partial class ApertureApp
 
     /// <summary>Where this platform keeps the access token: what CredentialStore.Default is.</summary>
     private static string TokenStore() =>
-        OperatingSystem.IsWindows() ? "Windows Credential Manager"
-        : OperatingSystem.IsAndroid() ? "the Android Keystore"
-        : "not stored on this platform — you sign in each launch";
+        OperatingSystem.IsAndroid() ? "the Android Keystore"
+        : HultUI.CredentialStore.DefaultName ?? "not stored on this platform — you sign in each launch";
 }

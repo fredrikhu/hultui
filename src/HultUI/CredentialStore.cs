@@ -4,19 +4,33 @@ using HultUI.Core.Platform;
 
 namespace HultUI;
 
-/// <summary>The platform's secret store: the Windows Credential Manager on Windows, nothing
-/// elsewhere yet (macOS Keychain and libsecret are the obvious next two). Apps take an
+/// <summary>The platform's secret store: the Windows Credential Manager on Windows, the desktop's
+/// keyring on Linux (<see cref="SecretServiceCredentialStore"/>), nothing elsewhere yet (macOS's
+/// Keychain is the obvious next one). Apps take an
 /// <see cref="ICredentialStore"/> in their constructor and default to this, so tests can hand
 /// in an <see cref="InMemoryCredentialStore"/> and never touch the developer's machine.</summary>
 public static class CredentialStore
 {
-    /// <summary>The platform's store: the Windows Credential Manager on Windows, Android's
-    /// Keystore on Android (registered by <c>HultUI.Platform.Android</c>'s activity before the app
-    /// runs), and a store that keeps nothing elsewhere.</summary>
+    /// <summary>The platform's store: the Windows Credential Manager on Windows, the Secret Service
+    /// on Linux (KWallet, GNOME Keyring) where libsecret is installed, Android's Keystore on Android
+    /// (registered by <c>HultUI.Platform.Android</c>'s activity before the app runs), and a store that
+    /// keeps nothing elsewhere.</summary>
     public static ICredentialStore Default => s_platform ?? BuiltIn;
 
+    /// <summary>What <see cref="Default"/> keeps secrets in, in words for a settings page ("the Windows
+    /// Credential Manager", "your desktop's keyring"), or null where it keeps none.</summary>
+    public static string? DefaultName => Default switch
+    {
+        WindowsCredentialStore => "the Windows Credential Manager",
+        SecretServiceCredentialStore { Unavailable: null } => "your desktop's keyring",
+        NoCredentialStore or SecretServiceCredentialStore => null,
+        _ => "this device's secure storage",
+    };
+
     private static readonly ICredentialStore BuiltIn =
-        OperatingSystem.IsWindows() ? new WindowsCredentialStore() : new NoCredentialStore();
+        OperatingSystem.IsWindows() ? new WindowsCredentialStore()
+        : OperatingSystem.IsLinux() && SecretServiceCredentialStore.TryCreate(out _) is { } keyring ? keyring
+        : new NoCredentialStore();
 
     private static ICredentialStore? s_platform;
 
