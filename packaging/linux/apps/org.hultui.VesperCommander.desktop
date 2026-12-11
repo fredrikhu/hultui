@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Vesper Commander
+GenericName=File Manager
+Comment=Dual-pane file manager with archives, folder sync, multi-rename and find
+Exec=vesper %f
+Icon=org.hultui.VesperCommander
+Terminal=false
+StartupNotify=true
+StartupWMClass=org.hultui.VesperCommander
+Categories=System;FileTools;FileManager;
+MimeType=inode/directory;
+Keywords=files;folders;commander;dual-pane;archive;

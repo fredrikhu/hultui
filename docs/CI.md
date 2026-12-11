@@ -14,7 +14,7 @@ setup guide is in the history: `git show 65ff6ae6:docs/SELF-HOSTED-RUNNERS.md`.
 | Workflow | Runs on | Jobs | Proves or produces |
 |---|---|---|---|
 | `ci.yml` | push to `main`, a pull request into `main`, by hand | `test` (Windows), `test-linux`, `meridian-keyring` (Linux, macOS), `android`, `docs` | the whole solution's tests on both OSes; Meridian's secrets in the real Linux and macOS keyrings; the Android spike's and Aperture's APKs, smoke-tested on an emulator (`scripts/android-smoke.ps1`); the DocFX site with warnings as errors |
-| `<app>-installer.yml` (Junction, Vesper, Meridian, Aperture, Reel) | an `<app>-vX.Y.Z` tag, by hand | `test`, `test-linux` (Junction, Meridian), `installer` | the app's tests, a NativeAOT build, an Inno Setup installer; a GitHub release on a tag |
+| `<app>-installer.yml` (Junction, Vesper, Meridian, Aperture, Reel) | an `<app>-vX.Y.Z` tag, by hand | `test`, `test-linux` (Junction, Meridian), `installer`, `rpm` | the app's tests, a NativeAOT build, an Inno Setup installer, and a Fedora RPM (`linux-rpm.yml`, built in a Fedora container, signed when `RPM_SIGNING_KEY` is set; `packaging/linux/README.md`); a GitHub release on a tag with both |
 | `aperture-android.yml` | an `aperture-android-vX.Y.Z` tag, by hand from `main` | `build`, `sign` | Aperture's Release APK, smoke-tested on an emulator (`scripts/android-release-smoke.ps1`), then signed with the release key in the `android-release` environment; a GitHub release on a tag (`docs/ANDROID.md`, Releases) |
 | `mpv-natives.yml` | an `mpv-natives-v*` tag, by hand | `windows`, `linux`, `android`, `package` | the trimmed LGPL libmpv for both OSes, proved by the backend tests, and for Android (arm64, x86_64, checked by its build), and `HultUI.Media.Mpv.Natives` |
 | `cef-natives.yml` | a `cef-natives-v*` tag, by hand | `pack` | `HultUI.WebView.Cef.Natives.<rid>` for linux-x64 and linux-arm64, proved by the engine tests |
@@ -117,7 +117,7 @@ The UI-automation tests in `HultUI.UiTests` open real windows and need a GPU. Th
 ## Releases
 
 Pushing `<app>-vX.Y.Z` (for example `junction-v1.22.0`) runs that app's installer workflow, which
-creates the GitHub release with `GITHUB_TOKEN` and attaches the installer.
+creates the GitHub release with `GITHUB_TOKEN` and attaches the installer, then the RPM.
 
 - **Push at most three tags in one `git push`.** For a larger push GitHub fires no push events
   at all, so no release workflow starts. If that happens, start each one from its tag:

@@ -52,6 +52,10 @@ internal static class JunctionProgram
             return (settings, repoPaths);
         });
 
+        // The window's Wayland app_id and X11 class: how the desktop finds this app's
+        // org.hultui.Junction.desktop (packaging/linux), for its icon and for activation.
+        Application.SetAppMetadata("Junction", null, "org.hultui.Junction");
+
         // The Application ctor creates the SDL window + GL context + Skia GRContext
         // synchronously, on the main thread, concurrently with the settings worker.
         using var app = new Application("Junction", 1440, 900, WindowStyle.Borderless);

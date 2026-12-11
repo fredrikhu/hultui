@@ -65,6 +65,10 @@ internal static class ReelProgram
         if (instance is { IsFirst: false } && instance.Forward(args))
             return;
 
+        // The window's Wayland app_id and X11 class: how the desktop finds this app's
+        // org.hultui.Reel.desktop (packaging/linux), for its icon and for activation.
+        Application.SetAppMetadata("Reel", null, "org.hultui.Reel");
+
         // Vulkan, because Reel plays films and HDR needs it: it is the only renderer that can
         // present an HDR swapchain, and the only one that carries sixteen bits a channel from
         // the decoder to the screen. See docs/design/HDR.md.

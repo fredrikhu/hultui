@@ -10,6 +10,10 @@ internal static class Program
     [STAThread]
     private static void Main()
     {
+        // The window's Wayland app_id and X11 class: how the desktop finds this app's
+        // org.hultui.Meridian.desktop (packaging/linux), for its icon and for activation.
+        Application.SetAppMetadata("Meridian", null, "org.hultui.Meridian");
+
         // The Application ctor creates the SDL window + GL context + Skia GRContext
         // synchronously, on the main thread.
         using var app = new Application("Meridian", 1440, 900, WindowStyle.Borderless);

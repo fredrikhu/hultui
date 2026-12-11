@@ -1,0 +1,120 @@
+# Builds one app's Fedora RPM (packaging/linux/build-rpm.sh) and, on a release tag, attaches it
+# to the release the app's Windows installer job has just created. Called by each
+# <app>-installer.yml after its `installer` job, so a release has both or waits on both.
+#
+# Signing: Fedora's rpm refuses an unsigned package by default (rpm 6, _pkgverify_level all), so
+# a release RPM wants a signature. With the RPM_SIGNING_KEY secret (an ASCII-armoured OpenPGP
+# private key, RPM_SIGNING_PASSPHRASE if it has one) every RPM is signed and checked against the
+# key; the public half is attached to the release as RPM-GPG-KEY-hultui.asc. Without the secret
+# the RPMs are built unsigned, and say so in the run.
+
+name: Linux RPM
+
+on:
+  workflow_call:
+    inputs:
+      app:
+        description: vesper, junction, reel, aperture or meridian
+        required: true
+        type: string
+      version:
+        description: The release version (1.2.0), or a CI prerelease (0.1.0-ci.42)
+        required: true
+        type: string
+    secrets:
+      RPM_SIGNING_KEY:
+        required: false
+      RPM_SIGNING_PASSPHRASE:
+        required: false
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_NOLOGO: '1'
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+
+jobs:
+  rpm:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    # The oldest Fedora still supported. The package is built against its glibc and its rpm
+    # macros, so it installs there and on every release after it.
+    container: registry.fedoraproject.org/fedora:44
+    permissions:
+      contents: write # for attaching the RPM to the release on tag builds
+    steps:
+      # Native AOT needs clang, the linker and zlib; .NET itself needs ICU and OpenSSL; the
+      # rest is the packaging (rpmbuild, icotool) and its checks.
+      - name: Install build tools
+        run: >-
+          dnf install -y --setopt=install_weak_deps=False
+          git tar gzip findutils which
+          clang gcc binutils zlib-ng-compat-devel libicu openssl-libs krb5-libs
+          rpm-build rpm-sign gnupg2 icoutils desktop-file-utils appstream gh
+
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Check the desktop entries and AppStream metadata
+        run: |
+          desktop-file-validate packaging/linux/apps/*.desktop
+          appstreamcli validate --no-net packaging/linux/apps/*.metainfo.xml
+
+      - name: Build the RPM
+        env:
+          APP: ${{ inputs.app }}
+          VERSION: ${{ inputs.version }}
+        run: packaging/linux/build-rpm.sh "$APP" "$VERSION"
+
+      - name: Sign the RPM
+        env:
+          SIGNING_KEY: ${{ secrets.RPM_SIGNING_KEY }}
+          SIGNING_PASSPHRASE: ${{ secrets.RPM_SIGNING_PASSPHRASE }}
+        run: |
+          if [ -z "$SIGNING_KEY" ]; then
+            echo "::warning::No RPM_SIGNING_KEY secret: the RPM is unsigned, and Fedora's rpm refuses an unsigned package unless told not to check."
+            exit 0
+          fi
+          export GNUPGHOME="$(mktemp -d)"
+          chmod 700 "$GNUPGHOME"
+          printf '%s\n' "$SIGNING_KEY" | gpg --batch --import
+          fpr=$(gpg --batch --list-secret-keys --with-colons | awk -F: '/^fpr:/ { print $10; exit }')
+          pass="$GNUPGHOME/passphrase"
+          printf '%s' "$SIGNING_PASSPHRASE" > "$pass"
+          chmod 600 "$pass"
+          rpmsign --addsign \
+            --define "_gpg_name $fpr" \
+            --define "_gpg_sign_cmd_extra_args --batch --pinentry-mode loopback --passphrase-file $pass" \
+            packaging/linux/out/*.rpm
+          # Check the signature the way an installing machine will: against the public key alone.
+          gpg --batch --armor --export "$fpr" > packaging/linux/out/RPM-GPG-KEY-hultui.asc
+          rpmkeys --import packaging/linux/out/RPM-GPG-KEY-hultui.asc
+          rpmkeys --checksig packaging/linux/out/*.rpm
+
+      # A convenience copy, as the Windows installer's is: the release asset is the one that lasts.
+      - name: Upload RPM artifact
+        uses: actions/upload-artifact@v7
+        continue-on-error: true
+        with:
+          name: ${{ inputs.app }}-rpm-${{ inputs.version }}
+          path: |
+            packaging/linux/out/*.rpm
+            packaging/linux/out/RPM-GPG-KEY-hultui.asc
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Attach to the GitHub release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload "$GITHUB_REF_NAME" packaging/linux/out/*.rpm --repo "$GITHUB_REPOSITORY" --clobber
+          if [ -f packaging/linux/out/RPM-GPG-KEY-hultui.asc ]; then
+            gh release upload "$GITHUB_REF_NAME" packaging/linux/out/RPM-GPG-KEY-hultui.asc --repo "$GITHUB_REPOSITORY" --clobber
+          fi

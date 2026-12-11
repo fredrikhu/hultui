@@ -44,6 +44,10 @@ internal static class VesperProgram
         if (instance is { IsFirst: false } && instance.Forward([startPath]))
             return 0;
 
+        // The window's Wayland app_id and X11 class: how the desktop finds this app's
+        // org.hultui.VesperCommander.desktop (packaging/linux), for its icon and for activation.
+        Application.SetAppMetadata("Vesper Commander", null, "org.hultui.VesperCommander");
+
         // The Application ctor creates the SDL window + GL context + Skia GRContext
         // synchronously on the main thread. Borderless: Vesper draws its own chrome
         // (the Nocturne shell is a rounded, bordered card).

@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Junction
+GenericName=Git Client
+Comment=Git client with a history graph, staging, diffs, conflicts and rebase
+Exec=junction %F
+Icon=org.hultui.Junction
+Terminal=false
+StartupNotify=true
+StartupWMClass=org.hultui.Junction
+Categories=Development;RevisionControl;
+Keywords=git;repository;commit;diff;branch;

@@ -30,6 +30,10 @@ internal static class ApertureProgram
             return;
         }
 
+        // The window's Wayland app_id and X11 class: how the desktop finds this app's
+        // org.hultui.Aperture.desktop (packaging/linux), for its icon and for activation.
+        Application.SetAppMetadata("Aperture", null, "org.hultui.Aperture");
+
         // The Application ctor creates the SDL window + Vulkan device + Skia GRContext
         // synchronously, on this thread.
         //

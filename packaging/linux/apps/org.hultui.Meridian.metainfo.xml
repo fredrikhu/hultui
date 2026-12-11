@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- AppStream metadata: what software centres (Discover, GNOME Software) show for the app. -->
+<component type="desktop-application">
+  <id>org.hultui.Meridian</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MPL-2.0</project_license>
+  <name>Meridian</name>
+  <summary>HTTP and API client</summary>
+  <description>
+    <p>Meridian is a keyboard-first HTTP and API client. Collections are folders of plain text files, so a request can be reviewed in a pull request and run in CI with the meridian command.</p>
+    <p>Environments, secrets, OAuth2, a collection runner and OpenAPI discovery are included. No cloud, no login.</p>
+  </description>
+  <developer id="org.hultui">
+    <name>Fredrik Hult</name>
+  </developer>
+  <launchable type="desktop-id">org.hultui.Meridian.desktop</launchable>
+  <url type="homepage">https://github.com/fredrikhu/hultui</url>
+  <url type="bugtracker">https://github.com/fredrikhu/hultui/issues</url>
+  <content_rating type="oars-1.1"/>
+</component>
