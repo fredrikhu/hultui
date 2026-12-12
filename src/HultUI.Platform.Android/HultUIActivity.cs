@@ -146,6 +146,9 @@ public abstract class HultUIActivity : SDLActivity
             HultUI.Window.DefaultArrowKeysMoveFocus = config.Navigation == global::Android.Content.Res.Navigation.Dpad
                 && config.Touchscreen == global::Android.Content.Res.TouchScreenType.Notouch;
         base.OnCreate(savedInstanceState);
+        // Runtime permissions (docs/design/PERMISSIONS.md): made before the first resume, which lets
+        // questions be asked.
+        _permissions = new AndroidPermissions(this);
         // Android 8+ draws a translucent highlight over a focused view that is not in touch
         // mode. SDLSurface keeps the focus, so after text typed as key events and Back the whole
         // app sat under a 12 % white wash (spikes/AndroidHello, finding 7).
@@ -180,6 +183,29 @@ public abstract class HultUIActivity : SDLActivity
                     keyboard.RestartInput(editor);
             });
         };
+    }
+
+    // Runtime permissions behind HultUI.Permissions; told of the activity's life below.
+    private AndroidPermissions? _permissions;
+
+    protected override void OnResume()
+    {
+        base.OnResume();
+        _permissions?.Resumed();
+    }
+
+    protected override void OnPause()
+    {
+        _permissions?.Paused();
+        base.OnPause();
+    }
+
+    protected override void OnDestroy()
+    {
+        // Before SDL ends the app's loop: an open request says where its permission stands while the
+        // app can still hear it.
+        _permissions?.Destroyed();
+        base.OnDestroy();
     }
 
     /// <summary>
@@ -427,6 +453,7 @@ public abstract class HultUIActivity : SDLActivity
     private void RegisterServices()
     {
         CredentialStore.UsePlatformStore(new AndroidKeystoreCredentialStore(FilesDir!.AbsolutePath));
+        Permissions.UsePlatform(_permissions);
         // An unhandled Back (KeyCode.Back): Android's own back, on Android's UI thread. For a root
         // activity that moves the app to the background, as Android 12 and later do. Qualified:
         // inside an activity, Application is Android's (Activity.Application).

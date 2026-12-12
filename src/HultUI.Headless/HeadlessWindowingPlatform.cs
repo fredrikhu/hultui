@@ -14,8 +14,13 @@ namespace HultUI.Headless;
 /// desktop's colour scheme (<see cref="SetColorScheme"/>).
 /// </summary>
 internal sealed class HeadlessWindowingPlatform : IWindowingPlatform, IMonitorSource, IDesktopSettingsSource, ISideBySidePlatform,
-    IAppLifecycleSource, IAppFonts
+    IAppLifecycleSource, IAppFonts, IPermissionSource
 {
+    /// <summary>The session's permissions (<see cref="HeadlessSession.Permissions"/>).</summary>
+    public HeadlessPermissions Permissions { get; } = new();
+
+    IPermissionPlatform IPermissionSource.Permissions => Permissions;
+
     private readonly HeadlessTimeProvider _time;
     private readonly List<HeadlessPlatformWindow> _windows = [];
     private IReadOnlyList<MonitorInfo> _monitors = [];
