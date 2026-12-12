@@ -1112,7 +1112,8 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         TextInputHost = platformWindow.TextInputHost;
         _devTools = new DevToolsOverlay(_perf);
         _a11yObserver = new AccessibilityObserverAdapter(this);
-        PlatformWindow.InputReceived += FrameLog.On ? HandleInputEventLogged : HandleInputEvent;
+        _inputHandler = InputHandler();
+        PlatformWindow.InputReceived += _inputHandler;
         if (platformWindow is ISafeAreaSource safeArea)
         {
             _safeArea = safeArea.SafeArea;
@@ -3485,12 +3486,40 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         IsComposing = _composing,
     };
 
-    /// <summary><see cref="HandleInputEvent"/>, counted with its bytes for <see cref="FrameLog"/>.</summary>
+    /// <summary>The handler the platform's input goes to: <see cref="HandleInputEvent"/>, or with
+    /// <see cref="FrameLog"/> or the frame-times log on, the one that counts it.</summary>
+    private Action<InputEvent> _inputHandler;
+
+    private Action<InputEvent> InputHandler() =>
+        FrameLog.On || Application.FrameTimes is not null ? HandleInputEventLogged : HandleInputEvent;
+
+    /// <summary>Takes the input handler again, for a log started after the window was made
+    /// (<see cref="Application.StartFrameTimes"/>).</summary>
+    internal void ChooseInputHandler()
+    {
+        PlatformWindow.InputReceived -= _inputHandler;
+        _inputHandler = InputHandler();
+        PlatformWindow.InputReceived += _inputHandler;
+    }
+
+    /// <summary>Handles <paramref name="evt"/> as if the platform had delivered it, counted as the
+    /// platform's is: an input script's step (<see cref="InputScript"/>). UI thread.</summary>
+    internal void InjectInput(InputEvent evt) => _inputHandler(evt);
+
+    /// <summary>Which of the application's windows this is: 1 for the first it made. Rows of the
+    /// frame-times log name their window by it.</summary>
+    internal int Number { get; init; }
+
+    /// <summary><see cref="HandleInputEvent"/>, counted with its bytes for <see cref="FrameLog"/>
+    /// and timed for the frame-times log.</summary>
     private void HandleInputEventLogged(InputEvent evt)
     {
         long before = GC.GetAllocatedBytesForCurrentThread();
+        long start = System.Diagnostics.Stopwatch.GetTimestamp();
         HandleInputEvent(evt);
-        FrameLog.Input(GC.GetAllocatedBytesForCurrentThread() - before);
+        long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+        if (FrameLog.On) FrameLog.Input(bytes);
+        Application.FrameTimes?.Input(this, evt, System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds, bytes);
     }
 
     private void HandleInputEvent(InputEvent evt)
@@ -6613,7 +6642,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         if (_tracer.IsRecording && !string.IsNullOrEmpty(_envTracePath))
             _tracer.StopRecording(_envTracePath);
         // The handler the constructor subscribed: the logging one while a frame log is on.
-        PlatformWindow.InputReceived -= FrameLog.On ? HandleInputEventLogged : HandleInputEvent;
+        PlatformWindow.InputReceived -= _inputHandler;
         (_accessibilityBridge as IDisposable)?.Dispose();
         PlatformWindow.Dispose();
     }
