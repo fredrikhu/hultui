@@ -567,6 +567,9 @@ public sealed class Application : IDisposable
     public Application(IWindowingPlatform platform, string title = "HultUI Application",
         int width = 800, int height = 600, WindowStyle style = WindowStyle.Default)
     {
+        // Read before anything is claimed: a script that does not parse ends the application here.
+        var envScript = string.IsNullOrWhiteSpace(EnvInputScript) ? null : InputScript.Parse(EnvInputScript);
+
         lock (s_live)
         {
             if (s_live.Count > 0 && !(platform is ISideBySidePlatform
@@ -582,6 +585,9 @@ public sealed class Application : IDisposable
         }
 
         _platform = platform ?? throw new ArgumentNullException(nameof(platform));
+        _createdAt = _platform.TimeProvider.GetTimestamp();
+        // Before the first window: a window picks its input handler when it is made.
+        FrameTimes = FrameTimes.FromEnvironment(_platform.TimeProvider, _createdAt);
         // The one application steps the tweens that were current already, as it always has.
         _animations = s_live.Count == 1 ? AnimationManager.CurrentSet : new AnimationSet();
         if (_platform is IMonitorSource monitors) monitors.MonitorsChanged += () => MonitorsChanged?.Invoke();
@@ -620,11 +626,93 @@ public sealed class Application : IDisposable
         // A tool's requests for a frame (Window.SaveFrame), when it asked for the hook.
         _frameRequests = FrameRequests.Start(this, Environment.GetEnvironmentVariable(FrameRequests.Variable));
 
+        if (envScript is not null) Schedule(envScript);
+
         StartupTrace.Mark("application ready");
     }
 
     private Action<bool>? _onAccessibilityClients;
     private IDisposable? _frameRequests;
+
+    // ──── Scripted input and per-frame times (docs/ENVIRONMENT.md) ────
+
+    private const string InputScriptVariable = "HULTUI_INPUT_SCRIPT";
+    private static readonly string? EnvInputScript = Environment.GetEnvironmentVariable(InputScriptVariable);
+
+    /// <summary>When the application was created, on the platform's clock: where an input script's
+    /// <c>@ms</c> and the frame-times log's <c>ms</c> count from.</summary>
+    private readonly long _createdAt;
+
+    /// <summary>The input script running, or null.</summary>
+    private InputScript? _inputScript;
+
+    /// <summary>Windows made so far; the next one's <see cref="Window.Number"/> is one more.</summary>
+    private int _windowsMade;
+
+    /// <summary>The per-frame log (<c>HULTUI_FRAME_TIMES</c>), or null when off.</summary>
+    internal FrameTimes? FrameTimes { get; private set; }
+
+    /// <summary>
+    /// The application's own steps for an input script (<c>HULTUI_INPUT_SCRIPT</c>, or
+    /// <see cref="StartInputScript"/>): a step the framework does not know — anything but
+    /// <c>key:</c>, <c>wheel:</c>, <c>sweep:</c>, <c>move:</c>, <c>click:</c>, <c>type:</c>,
+    /// <c>dump:</c> and <c>close</c> — is handed here as written, without its <c>@ms</c>, on the UI
+    /// thread when it is due. Junction's are its view names and <c>row:N</c>. Set it before
+    /// <see cref="Run"/>; a script with such a step and nothing here stops the application with an
+    /// <see cref="InvalidOperationException"/> when it begins.
+    /// </summary>
+    public Action<string>? InputScriptSteps { get; set; }
+
+    /// <summary>
+    /// Runs an input script on the primary window, as <c>HULTUI_INPUT_SCRIPT</c> does: input sent
+    /// through the window's own input path, with no focus taken and no device, for measuring a
+    /// real window. The steps and their timing are in docs/ENVIRONMENT.md; an <c>@ms</c> counts from
+    /// when the application was created, so a step whose time has passed starts at once. For an
+    /// application's own switch with its own name (Junction's <c>JUNCTION_BENCH</c>). UI thread.
+    /// </summary>
+    /// <exception cref="FormatException">A step is not one the framework reads.</exception>
+    /// <exception cref="InvalidOperationException">A script is running already.</exception>
+    public void StartInputScript(string script)
+    {
+        var parsed = InputScript.Parse(script);
+        if (_inputScript is not null)
+            throw new InvalidOperationException(
+                $"An input script is running already ({InputScriptVariable}, or an earlier StartInputScript).");
+        Schedule(parsed);
+    }
+
+    private void Schedule(InputScript script)
+    {
+        script.Schedule(_platform.TimeProvider, _createdAt);
+        _inputScript = script;
+    }
+
+    /// <summary>Sends the script's input that is due, at the point in a pass where the platform's
+    /// own events have just been handled.</summary>
+    private void RunInputScript(InputScript script)
+    {
+        try
+        {
+            script.RunDue(this, _platform.TimeProvider.GetTimestamp());
+        }
+        catch
+        {
+            // A step that throws ends the script, not every pass after it.
+            _inputScript = null;
+            throw;
+        }
+        if (script.Done) _inputScript = null;
+    }
+
+    /// <summary>Starts the per-frame log on <paramref name="writer"/>, as <c>HULTUI_FRAME_TIMES</c>
+    /// does, for a test: windows open now take the logging input handler.</summary>
+    internal void StartFrameTimes(TextWriter writer)
+    {
+        FrameTimes?.Dispose();
+        FrameTimes = new FrameTimes(writer, _platform.TimeProvider, _createdAt);
+        foreach (var window in _windows)
+            window.ChooseInputHandler();
+    }
 
     /// <summary>
     /// Sets the root element of the primary window.
@@ -638,7 +726,7 @@ public sealed class Application : IDisposable
         WindowStyle style = WindowStyle.Default)
     {
         var platformWindow = _platform.CreateWindow(title, width, height, style);
-        var window = new Window(this, platformWindow);
+        var window = new Window(this, platformWindow) { Number = ++_windowsMade };
         platformWindow.LiveResizeFrame = () => RenderLiveResizeFrame(window);
         _windows.Add(window);
         return window;
@@ -908,6 +996,9 @@ public sealed class Application : IDisposable
         ProcessPendingActivations();
         ProcessPendingCloseRequests();
 
+        // Scripted input, where the platform's own would have been handled.
+        if (_inputScript is { } script) RunInputScript(script);
+
         // Drain actions posted from background threads
         DrainMainThreadQueue();
 
@@ -1106,6 +1197,7 @@ public sealed class Application : IDisposable
             }
         }
         if (FrameLog.On) FrameLog.LoopEnded(this);
+        FrameTimes?.Flush();
     }
 
     /// <summary>What an idle pass of the loop took when it parked 16 ms at a time: the shortest
@@ -1134,6 +1226,8 @@ public sealed class Application : IDisposable
             if (w.IsOpen) w.NextDeadline(ref at, ref deadline);
         if (_inspectorHost?.NextRefreshAt is { } inspector)
             Earliest(ref at, ref deadline, inspector, IdleDeadline.Inspector);
+        if (_inputScript is { } script)
+            Earliest(ref at, ref deadline, script.DueAt, IdleDeadline.InputScript);
         // Work posted on the UI thread after this pass drained the queue — by a frame (a menu's
         // close callback), by an await its code resumed, by a terminal's resize — is due now: a
         // post from the UI thread while the loop runs does not wake it.
@@ -1225,6 +1319,8 @@ public sealed class Application : IDisposable
             if (w.IsOpen) w.NextDeadline(ref at, ref deadline);
         if (_inspectorHost?.NextRefreshAt is { } inspector)
             Earliest(ref at, ref deadline, inspector, IdleDeadline.Inspector);
+        if (_inputScript is { } script)
+            Earliest(ref at, ref deadline, script.DueAt, IdleDeadline.InputScript);
         if (at == long.MaxValue) return null;
         return TimeSpan.FromSeconds(Math.Max(0, at - now) / (double)frequency);
     }
@@ -1497,9 +1593,12 @@ public sealed class Application : IDisposable
             window.PlatformWindow.MakeCurrent();
             window.Performance.DisplayHz = window.PlatformWindow.RefreshRate;
             window.Performance.Unpaced = FramePacing == FramePacing.Unlimited || window.ContinuousRedraw;
+            var frameTimes = FrameTimes;
+            long bytesBefore = frameTimes is null ? 0 : GC.GetAllocatedBytesForCurrentThread();
             window.Performance.BeginFrame();
             window.RenderFrame(evenIfMinimized: force);
             window.Performance.EndFrame();
+            frameTimes?.Frame(window, GC.GetAllocatedBytesForCurrentThread() - bytesBefore);
             if (FrameLog.On) FrameLog.Frame();
             // The window is created hidden; reveal it only now that its first
             // frame has been presented, so the OS never composites the blank
@@ -1610,6 +1709,7 @@ public sealed class Application : IDisposable
         foreach (var window in _windows)
             window.Dispose();
         _windows.Clear();
+        FrameTimes?.Dispose();
 
         _platform.Dispose();
     }
