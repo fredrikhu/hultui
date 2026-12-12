@@ -4,6 +4,7 @@ using HultUI.Core.Components;
 using HultUI.Core.Elements;
 using HultUI.Core.Events;
 using HultUI.Core.Layout;
+using HultUI.Core.Platform;
 using HultUI.Core.Primitives;
 using HultUI.Core.Reactivity;
 using HultUI.Core.Rendering;
@@ -348,6 +349,12 @@ public partial class CommanderApp : Component, IDisposable
     // path + mtime + size (so editing a file refreshes its preview).
     private readonly AsyncLoader<string> _previewLoader = new("");
 
+    // Off-thread mode / owner / link target for the preview's metadata on Linux, keyed like
+    // the excerpt. Off the UI thread because a stat can hang on a dead network mount and a
+    // user lookup can wait on a directory server. Null until the first load, and after a
+    // load that could not read the file.
+    private readonly AsyncLoader<UnixFileInfo?> _unixInfoLoader = new(null);
+
     // True while the read-only preview TextArea holds keyboard focus (Full mode), so
     // the pane draws the accent ring around it. Driven by its Focus/Blur handlers.
     private bool _previewFocused;
@@ -563,13 +570,13 @@ public partial class CommanderApp : Component, IDisposable
     /// <summary>Open <paramref name="path"/> as a new tab in the active pane and bring the
     /// window forward — used when a second launch is folded into this instance (single-instance
     /// IPC). Called on the UI thread.</summary>
-    public void OpenPathAsTab(string path)
+    public void OpenPathAsTab(string path, string? activationToken = null)
     {
         // A remote path is taken on trust — this runs on the UI thread, and the second launch
         // that sent it has already decided it wants that folder. The pane reports for itself.
         if (!PathProbe.IsRemote(path) && !Directory.Exists(path)) return;
         NewTab(_active, path);
-        _window.Raise();
+        _window.Raise(activationToken);
         MarkDirty();
     }
 
@@ -939,6 +946,10 @@ public partial class CommanderApp : Component, IDisposable
         {
             var o = BuildRename(); o.Key = "rename"; root.AddChild(o);
         }
+        if (_propsOpen)
+        {
+            var o = BuildProperties(); o.Key = "properties"; root.AddChild(o);
+        }
         if (_pwOpen)
         {
             var o = BuildPasswordPrompt(); o.Key = "password"; root.AddChild(o);
@@ -995,6 +1006,7 @@ public partial class CommanderApp : Component, IDisposable
         if (_pendingFindFocus) { _pendingFindFocus = false; _findPatternRef.Current?.Focus(); }
         if (_pendingCmdFocus) { _pendingCmdFocus = false; _cmdRef.Current?.Focus(); }
         if (_pendingPackFocus) { _pendingPackFocus = false; _packNameRef.Current?.Focus(); }
+        if (_pendingPropsFocus) { _pendingPropsFocus = false; _propsOctalRef.Current?.Focus(); }
         if (_pendingRenameFocus) { _pendingRenameFocus = false; _renNameRef.Current?.Focus(); }
         if (_pendingPwFocus) { _pendingPwFocus = false; _pwRef.Current?.Focus(); }
         if (_pendingDiffScroll)
@@ -1089,6 +1101,15 @@ public partial class CommanderApp : Component, IDisposable
 
     private void Navigate(char side, PendingNav nav)
     {
+        // A share on Linux is opened by mounting it first: the pane moves when there is a folder.
+        // Any navigation here supersedes a mount still on its way.
+        int smbTicket = ++_smbOpen[Si(side)];
+        if (OperatingSystem.IsLinux() && PathProbe.IsSmbUrl(nav.Path)
+            && SmbShares.Parse(nav.Path) is { Share: not null } share)
+        {
+            MountThenNavigate(side, nav, share, smbTicket);
+            return;
+        }
         int i = Si(side);
         _pendingNav[i] = null;   // one waiting is replaced: the keys act on the folder on screen
         if (!WaitsForRows(side, nav.Path))
@@ -1251,6 +1272,14 @@ public partial class CommanderApp : Component, IDisposable
         var input = raw.Trim().Trim('"');
         if (input.Length == 0) return "Enter a path.";
 
+        // A server or share typed on Linux (smb://server/share, or //server, \\server as Windows
+        // writes one): a path no folder answers for until it is listed or mounted.
+        if (OperatingSystem.IsLinux() && SmbShares.Parse(input) is { } smb)
+        {
+            NavigateTo(side, smb.ToString());
+            return null;
+        }
+
         string? resolved = ResolveTypedPath(side, input, out var resolveError);
         if (resolved == null) return resolveError;
 
@@ -1404,7 +1433,14 @@ public partial class CommanderApp : Component, IDisposable
             var leaving = new DirectoryInfo(Dir(side)).Name;
             NavigateTo(side, e.FullPath, focusChildName: leaving);
         }
-        else if (e.IsDir)
+        else OpenEntry(side, e);
+    }
+
+    /// <summary>What Enter does to a row that is not "..": into a folder or an archive, else the
+    /// file opens in the desktop's app for it. The context menu's Open too.</summary>
+    private void OpenEntry(char side, FileEntry e)
+    {
+        if (e.IsDir)
         {
             NavigateTo(side, e.FullPath);
         }
@@ -1414,12 +1450,15 @@ public partial class CommanderApp : Component, IDisposable
         }
         else
         {
-            FileOps.OpenInShell(e.FullPath);   // open with the OS default handler
+            // Open with the desktop's program for it. The token is asked for here, in the key or
+            // click's own handler, as one must be.
+            if (FileOps.OpenInShell(e.FullPath, _window.RequestActivationToken()) is { } failed) Notice(failed);
         }
     }
 
     /// <summary>F4 — open the focused file in its configured external editor. Images use
-    /// the ImageEditor template (Paint by default), everything else the Editor template
+    /// the ImageEditor template (Paint by default on Windows, the first paint program installed
+    /// elsewhere), everything else the Editor template
     /// (VS Code by default). Directories and ".." are ignored.</summary>
     private void EditFocused(char side)
     {
@@ -1428,11 +1467,12 @@ public partial class CommanderApp : Component, IDisposable
         if (cur < 0 || cur >= list.Count) return;
         var e = list[cur];
         if (e.IsDir || e.IsParent) return;
-        string template = Icons.KindFor(e) == IconKind.Image ? _settings.ImageEditor : _settings.Editor;
+        string template = Icons.KindFor(e) == IconKind.Image
+            ? FileOps.ImageEditorTemplate(_settings.ImageEditor) : _settings.Editor;
         // An archive member has no file on disk to hand over: it is unpacked first, and offered
         // back to the archive when Vesper next comes to the foreground.
         if (ArchivePath.InArchive(e.FullPath)) { EditArchiveMember(e, template); return; }
-        FileOps.LaunchEditor(template, e.FullPath);
+        FileOps.LaunchEditor(template, e.FullPath, activationToken: _window.RequestActivationToken());
     }
 
     /// <summary>Moves the cursor by <paramref name="delta"/> rows. <paramref name="marked"/>: the
@@ -1855,6 +1895,8 @@ public partial class CommanderApp : Component, IDisposable
     /// row when nothing is marked (never the ".." parent).</summary>
     private IReadOnlyList<FileEntry> OperationTargets(char side)
     {
+        // A command chosen from the context menu acts on what the menu was opened for.
+        if (_menuTargets is { } menu && menu.Side == side) return menu.Items;
         // Marks act on the full listing (a marked entry hidden by the filter still counts);
         // the cursor fallback indexes the filtered view.
         var marks = Marks(side);
@@ -1868,7 +1910,9 @@ public partial class CommanderApp : Component, IDisposable
 
     // ── Clipboard (Ctrl+C / Ctrl+X / Ctrl+V) ─────────────────────────────
     // Full paths of files cut and awaiting paste — rendered ghosted in their pane
-    // until paste, Esc, or a new cut/copy clears them. Cut interops with Explorer.
+    // until paste, Esc, or a new cut/copy clears them. The system clipboard carries them in the
+    // desktop's own formats (HultUI's ClipboardFiles), so a copy or cut pastes in Explorer, GNOME
+    // Files or Dolphin, and one made there pastes here.
     private readonly HashSet<string> _cutPending = new(StringComparer.OrdinalIgnoreCase);
 
     private void CopyToClipboard(bool cut)
@@ -1876,19 +1920,42 @@ public partial class CommanderApp : Component, IDisposable
         var items = OperationTargets(_active);
         if (items.Count == 0) return;
         var paths = items.Select(e => e.FullPath).ToList();
-        Clipboard.SetFiles(paths, cut);
+        try { _window.Clipboard.SetFiles(paths, cut); }
+        catch { Notice("The clipboard is busy — try again"); return; }
         _cutPending.Clear();
         if (cut) foreach (var p in paths) _cutPending.Add(p);
         MarkDirty();
     }
 
+    /// <summary>Drop a pending cut: the ghosting, and the clipboard's copy of it — but only while the
+    /// clipboard still holds that cut. Something copied since, here or in another app, is not ours to
+    /// empty.</summary>
+    private void CancelCut()
+    {
+        if (_cutPending.Count == 0) return;
+        try
+        {
+            if (_window.Clipboard.GetFiles() is { Cut: true } held && held.Paths.All(_cutPending.Contains))
+                _window.Clipboard.Clear();
+        }
+        catch { /* clipboard busy — the ghosting still goes */ }
+        _cutPending.Clear();
+    }
+
     private void PasteFromClipboard()
     {
-        if (!Clipboard.TryGetFiles(out var paths, out bool cut) || paths.Count == 0) return;
+        // Where the paste would go is checked first: "you can't paste here" is the answer whatever
+        // the clipboard holds, and it costs no round trip to the clipboard's owner.
         char side = _active;
         if (LockedBlock(side, "paste into a locked tab") || ResultsBlock(side)) return;
         bool intoArchive = InArchive(side);
         if (intoArchive && !CanAddToArchive(side)) return;
+
+        ClipboardFileList? held;
+        try { held = _window.Clipboard.GetFiles(); }
+        catch { held = null; }
+        if (held is not { Paths.Count: > 0 }) return;
+        var (paths, cut) = (held.Paths, held.Cut);
         var dest = Dir(side);
         var items = new List<FileEntry>();
         foreach (var p in paths)
@@ -1904,7 +1971,7 @@ public partial class CommanderApp : Component, IDisposable
         if (intoArchive)
         {
             StartArchiveAdd(side, Dir(side), items, move: cut);
-            if (cut) { Clipboard.Clear(); _cutPending.Clear(); }
+            if (cut) CancelCut();              // a cut is consumed by its paste
             return;
         }
 
@@ -1915,7 +1982,9 @@ public partial class CommanderApp : Component, IDisposable
         System.Threading.Tasks.Task.Run(() => RunTransfer(op));
         if (cut)
         {
-            Clipboard.Clear();             // a cut is consumed by its paste
+            // A cut is consumed by its paste. Cleared whether or not it was cut here: the files are
+            // moving, and a second paste of the same cut would find them gone.
+            try { _window.Clipboard.Clear(); } catch { /* clipboard busy */ }
             _cutPending.Clear();
         }
     }
@@ -2101,7 +2170,7 @@ public partial class CommanderApp : Component, IDisposable
 
     private bool AnyOverlayOpen => _drivePicker != null || _palette is { IsOpen: true } || _bookmarksOpen
         || _confirm != null || _overwriteOpen || _progressOpen || _optionsOpen || _namePrompt != null
-        || _findOpen || _packOpen || _pwOpen || _renameOpen || _historyPopover is { IsOpen: true };
+        || _findOpen || _packOpen || _pwOpen || _renameOpen || _propsOpen || _historyPopover is { IsOpen: true };
 
     private void CloseOverlays()
     {
@@ -2115,6 +2184,7 @@ public partial class CommanderApp : Component, IDisposable
         _packOpen = false;
         _pwOpen = false;
         _renameOpen = false;
+        if (_propsOpen) { _propsOpen = false; _propsRead++; }
         _historyPopover?.Close();
         if (_findOpen) { _findOpen = false; StopFind(); PersistFindDefaults(); }
         MarkDirty();
@@ -2581,7 +2651,7 @@ public partial class CommanderApp : Component, IDisposable
         if (LockedBlock(side, "delete here")) return;
         // "Confirm before delete" off ⇒ act immediately.
         if (!_settings.ConfirmDelete) { DoDelete(side, items); return; }
-        var dest = _settings.Recycle ? "\nItems are sent to the Recycle Bin." : "\nItems are permanently deleted.";
+        var dest = "\n" + FileOps.DeleteOutcome(_settings.Recycle);
         _confirm = new ConfirmSpec(
             $"Delete {(items.Count == 1 ? "item" : "items")}",
             $"Delete {SelectionLabel(side)}?{dest}",
@@ -2612,7 +2682,11 @@ public partial class CommanderApp : Component, IDisposable
         MarkDirty();
         // One answer at a time: rights first (that one has a fix to offer), then what is
         // holding the file (that one has a name to give), then anything else.
-        if (denied.Count > 0) OfferElevation(Job("delete", denied, recycle: _settings.Recycle), "Delete");
+        if (denied.Count > 0 && _settings.Recycle && !FileOps.RecycleElevates)
+            Notice($"Couldn't move {(denied.Count == 1 ? System.IO.Path.GetFileName(denied[0].Item1) : $"{denied.Count} items")} "
+                 + $"to the {FileOps.TrashName}: permission denied. Root can't put them in your {FileOps.TrashName} — "
+                 + "turn off \"Delete to Trash\" in Options to delete them permanently as root.");
+        else if (denied.Count > 0) OfferElevation(Job("delete", denied, recycle: _settings.Recycle), "Delete");
         else if (inUse.Count > 0) ReportInUse(inUse, "delete");
         else if (other != null) Notice(other);
     }
@@ -2783,6 +2857,12 @@ public partial class CommanderApp : Component, IDisposable
         if (PathProbe.UncParentOf(dir) is { } host)
         {
             NavigateTo(side, host, ShareNameOf(dir));
+            return;
+        }
+        // On Linux a share is browsed where the desktop mounted it; its root climbs to the server too.
+        if (SmbShares.ShareAt(dir) is { Share: { } share } mounted)
+        {
+            NavigateTo(side, mounted.ServerPath, share);
             return;
         }
         // Already at a drive / server root → stay put. (Trimming the trailing separator off
@@ -3369,6 +3449,7 @@ public partial class CommanderApp : Component, IDisposable
         if (_findOpen) { HandleFindKey(e); return; }
         if (_packOpen) { HandlePackKey(e); return; }
         if (_renameOpen) { HandleRenameKey(e); return; }
+        if (_propsOpen) { HandlePropertiesKey(e); return; }
         if (_pwOpen) { HandlePasswordKey(e); return; }
         if (_bookmarksOpen) { HandleBookmarksKey(e); e.StopPropagation = true; return; }
         if (_drivePicker is char dpKey)
@@ -3488,7 +3569,7 @@ public partial class CommanderApp : Component, IDisposable
                 MarkViewDirty(); e.StopPropagation = true; return;
             case KeyCode.Escape:
                 if (_search.Length > 0) { ExitSearch(side); MarkViewDirty(); e.StopPropagation = true; }
-                else if (_cutPending.Count > 0) { _cutPending.Clear(); Clipboard.Clear(); MarkDirty(); e.StopPropagation = true; }
+                else if (_cutPending.Count > 0) { CancelCut(); MarkDirty(); e.StopPropagation = true; }
                 return;
             case KeyCode.Space:
                 ToggleMark(side, advance: false); MeasureFocusedDir(side); e.StopPropagation = true; return;

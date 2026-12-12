@@ -8,8 +8,9 @@ namespace HultUI.Core.Platform;
 /// never collide with another's, nor two hosts' with each other.
 /// </summary>
 /// <remarks>
-/// The store is the operating system's own — the Windows Credential Manager today — so a
-/// secret survives reinstalling the app and never travels with a copied config folder.
+/// The store is the operating system's own — the Windows Credential Manager, the Secret Service
+/// on Linux — so a secret survives reinstalling the app and never travels with a copied config
+/// folder.
 /// Platforms without a store return <c>false</c> from writes and <c>null</c> from reads;
 /// callers treat that as "the user has to enter it each time", not as an error.
 /// </remarks>

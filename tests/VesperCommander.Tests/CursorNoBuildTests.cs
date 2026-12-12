@@ -307,7 +307,9 @@ public class CursorNoBuildTests
         throw new Xunit.Sdk.XunitException($"{name} is not realized in the right pane");
     }
 
-    /// <summary>With the preview open it shows the cursor's file, so a key builds.</summary>
+    /// <summary>With the preview open it shows the cursor's file, so a key builds — once. What
+    /// the preview reads for the new entry off the UI thread builds once more when it lands: on
+    /// Linux the folder the key lands on has a mode and an owner to show.</summary>
     [Fact]
     public void WithThePreviewOpen_ACursorKey_Builds()
     {
@@ -321,7 +323,7 @@ public class CursorNoBuildTests
             t.Session.PumpFrames(2);
             int builds = Builds(t);
             Press(t, KeyCode.Down);
-            Assert.Equal(1, Builds(t) - builds);
+            Assert.Equal(UnixPermissions.IsSupported ? 2 : 1, Builds(t) - builds);
         }
         finally { settings.PreviewPane = preview; }
     }

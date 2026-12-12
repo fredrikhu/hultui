@@ -8,11 +8,12 @@ namespace VesperCommander;
 public partial class CommanderApp
 {
     // ── Desktop drag & drop ──────────────────────────────────────────────
-    // Both directions, and both are the *same* OLE drag as far as the OS is concerned:
+    // Both directions, and both are the *same* desktop drag as far as the OS is concerned
+    // (OLE on Windows, the data device on Wayland):
     //
     //   out  — pressing and dragging an entry hands the selection to the desktop as a file
-    //          drag (Window.DragFilesOut). Explorer, an editor, a mail composer, anything
-    //          that takes CF_HDROP, accepts it.
+    //          drag (Window.DragFilesOut). Explorer, Dolphin, GNOME Files, an editor, a mail
+    //          composer, anything that takes a file list, accepts it.
     //   in   — a drag from any application (including Vesper's own, dropped on the other
     //          pane) arrives as the framework's OS-drop events, and lands in whichever
     //          folder is under the cursor.
@@ -147,9 +148,10 @@ public partial class CommanderApp
     /// nowhere.
     ///
     /// <para>Cached: every row asks on every build, and the answer is a property of the
-    /// process (its OS, and whether its entry point is STA) that cannot change while it
-    /// runs — so a listing of ten thousand files must not pay for the lookup ten thousand
-    /// times a frame.</para></summary>
+    /// process (its OS and window system, and on Windows whether its entry point is STA) that
+    /// cannot change while it runs — so a listing of ten thousand files must not pay for the
+    /// lookup ten thousand times a frame. On Wayland the first ask, from the first rows built,
+    /// is also what starts the recording of press serials a drag needs.</para></summary>
     private bool? _canDragOut;
     private bool CanDragOut => _canDragOut ??= _window.CanDragFilesOut;
 

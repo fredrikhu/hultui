@@ -5,6 +5,64 @@ update the app. Newest first. Internal work that changes nothing an app sees is 
 
 ## Unreleased
 
+### A second launch brings its activation token: `Window.Raise(token)`
+
+**New.** `SecondLaunch.ActivationToken` is the token the forwarding launch's launcher gave it
+(`XDG_ACTIVATION_TOKEN` on Wayland, `DESKTOP_STARTUP_ID` on X11), and `Window.Raise(token)` raises
+with it. On Wayland that is the only way a window in the background may come forward: the
+compositor refuses a raise without a token from the person's own action, and the running copy has
+none. The single-instance message is version 2; version 1 is still read.
+
+**What to do.** In a `SingleInstance.Listen` handler, raise with the launch's token:
+`window.Raise(launch.ActivationToken)`. A launch from a terminal has no token; on Wayland its
+window stays where it is. `IPlatformWindow.Raise(string?)` has a default that raises as before,
+so a platform window of an app's own needs no change. X11 forwards the token but does not use it yet.
+
+### `TerminalEmulator`: the desktop's terminal on Linux
+
+**New.** `HultUI.Core.Platform.TerminalEmulator.Find(preferred)` finds the terminal to open on
+Linux and the BSDs: the app's own choice, then `$TERMINAL`, then the desktop's (Konsole on KDE;
+ptyxis, GNOME Console or gnome-terminal on GNOME; …), then any known terminal on `PATH`. Null on
+Windows and macOS. `Open(dir)` and `Run(dir, argv)` give a `ProcessStartInfo` with that terminal's
+own arguments for the folder and the command — gnome-terminal and ptyxis ignore the launch's
+working directory — and `RunShellCommand(dir, line)` runs a typed line in the person's shell and
+leaves the window open, as `cmd /k` does.
+
+**What to do.** An app that launches `x-terminal-emulator` or a fixed list itself can use `Find`
+instead. Junction's "Open terminal" and Vesper Commander's command line now do.
+
+### `Window.DragFilesOut` works on Wayland
+
+**New.** Dragging files out to other applications, which was Windows only, now works on Linux
+under Wayland: a `wl_data_source` offering `text/uri-list`, as file managers do, on SDL's own
+connection. `CanDragFilesOut` reports true there; on X11 (and XWayland) it stays false.
+`HULTUI_TRACE_DND=1` writes each step of a drag to stderr.
+
+**What to do.** Nothing, if the app already asks `CanDragFilesOut` before the press that starts a
+drag — while building its rows, say. On Wayland the compositor starts a drag only for a press it
+can name, and HultUI begins recording presses at that first question; a drag started from a press
+made before it does not start (it returns `DragEffect.None`). `DragFilesOut` returns at the drop;
+`Move` and `Copy` come back as on Windows, and `Link` is never chosen (Wayland has no such action).
+
+### Files on the clipboard: `IClipboard.SetFiles` and `GetFiles`
+
+**New.** `clipboard.SetFiles(paths, cut)` puts files on the system clipboard in the formats the
+desktop's file manager uses, and `clipboard.GetFiles()` reads them back — a `ClipboardFileList`
+of paths and whether they were cut — whichever app put them there. Both are extension methods on
+`IClipboard` (`HultUI.Core.Platform.ClipboardFiles`), so they work with every backend, headless
+included.
+
+What goes on the clipboard: on Windows the file list Explorer reads (`text/uri-list`, which the
+Windows clipboard turns into `CF_HDROP`) and Explorer's `Preferred DropEffect`; elsewhere
+`x-special/gnome-copied-files` (GNOME Files, Nemo, Caja, Thunar), `text/uri-list` with
+`application/x-kde-cutselection` on a cut (Dolphin), and the paths as plain text. The new names
+are on `ClipboardFormats`.
+
+**What to do.** An app that copies files with `SetData([Uris] = …)` of its own can call
+`SetFiles` instead, which adds the cut mark each desktop needs. Vesper Commander did this with
+its own Win32 code and an in-process list; it now uses `SetFiles`/`GetFiles`, which is what makes
+its copy, cut and paste work with GNOME Files and Dolphin.
+
 ### `HorizontalPan`: a pan step moves the cells on screen and no longer calls `onChanged`
 
 **What it does now.** Whatever moves the offset moves the content of the cells on screen, with

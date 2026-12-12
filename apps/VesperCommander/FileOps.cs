@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
+using HultUI.Core.Platform;
 
 namespace VesperCommander;
 
@@ -122,18 +123,27 @@ public static class FileOps
     }
 
     /// <summary>Open a file with the OS default handler (Enter on a file). Windows
-    /// shell-executes; macOS uses <c>open</c>, Linux <c>xdg-open</c>.</summary>
-    public static void OpenInShell(string path)
+    /// shell-executes; macOS uses <c>open</c>; Linux starts the desktop's program for it itself
+    /// (<see cref="DesktopOpen"/>), so <paramref name="activationToken"/> can bring its window
+    /// forward on Wayland. Null when it started or nothing could be said, else why not.</summary>
+    public static string? OpenInShell(string path, string? activationToken = null)
     {
         try
         {
             if (OperatingSystem.IsWindows())
                 Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
-            else if (ProgramPath.Resolve(OperatingSystem.IsMacOS() ? "open" : "xdg-open") is { } opener)
-                Process.Start(opener, [path]);
+            else if (OperatingSystem.IsMacOS())
+            {
+                if (ProgramPath.Resolve("open") is { } opener) Process.Start(opener, [path]);
+            }
+            else return OpenOnDesktop(path, activationToken);
         }
         catch { /* no handler / launch failed — nothing sensible to do */ }
+        return null;
     }
+
+    /// <summary>How Linux opens a file with its default program; replaced by tests, which start nothing.</summary>
+    internal static Func<string, string?, string?> OpenOnDesktop { get; set; } = DesktopOpen.Open;
 
     /// <summary>Launch an external editor for <paramref name="filePath"/> from a command
     /// template (F4). The template is tokenized (double quotes group a token), then each
@@ -142,21 +152,57 @@ public static class FileOps
     /// launcher, not the template author, handles quoting paths with spaces). A template
     /// with no <c>{file}</c> gets the path appended as a final argument. A blank template
     /// or a launch failure falls back to the OS default handler.</summary>
-    public static void LaunchEditor(string template, string filePath, int line = 1)
+    public static void LaunchEditor(string template, string filePath, int line = 1, string? activationToken = null)
     {
         var inv = BuildEditorInvocation(template, filePath, line);
         if (inv is not (var exe, var args))   // blank/empty template ⇒ OS default handler
         {
-            OpenInShell(filePath);
+            OpenInShell(filePath, activationToken);
             return;
         }
         // Resolved to a full path first: ShellExecute searches the current directory, so a
         // bare "code" would run a code.exe left in the folder Vesper was launched from.
         // ProgramPath still finds launchers like VS Code's code.cmd, via PATHEXT.
-        if (ProgramPath.Resolve(exe) is not { } program) { OpenInShell(filePath); return; }
-        try { Process.Start(ShellLaunch(program, args)); }
-        catch { OpenInShell(filePath); }
+        if (ProgramPath.Resolve(exe) is not { } program) { OpenInShell(filePath, activationToken); return; }
+        try
+        {
+            var psi = ShellLaunch(program, args);
+            if (!OperatingSystem.IsWindows())
+            {
+                // Off Windows the shell adds nothing for a program, and an environment needs it off.
+                psi.UseShellExecute = false;
+                DesktopOpen.WithActivationToken(psi, activationToken);
+            }
+            Process.Start(psi);
+        }
+        catch { OpenInShell(filePath, activationToken); }
     }
+
+    /// <summary>Paint programs "automatic" picks from off Windows, in order: the lightweight
+    /// ones first, as Paint is, then the full editors. On GNOME its own (Drawing, Pinta) come
+    /// before KDE's KolourPaint.</summary>
+    internal static IReadOnlyList<string> ImageEditors(string? desktop) =>
+        (desktop ?? "").Contains("GNOME", StringComparison.OrdinalIgnoreCase)
+            ? ["drawing", "pinta", "kolourpaint", "gimp", "krita"]
+            : ["kolourpaint", "pinta", "drawing", "gimp", "krita"];
+
+    /// <summary>The paint program an empty Image editor setting means here, or null when none
+    /// is installed (the image then opens in the desktop's default app). Never on Windows,
+    /// where empty already means the default app.</summary>
+    internal static string? AutomaticImageEditor(Func<string, string?>? which = null, string? desktop = null)
+    {
+        if (OperatingSystem.IsWindows()) return null;
+        which ??= ProgramPath.Resolve;
+        desktop ??= Environment.GetEnvironmentVariable("XDG_CURRENT_DESKTOP");
+        return ImageEditors(desktop).FirstOrDefault(p => which(p) != null);
+    }
+
+    /// <summary>The template F4 uses for an image: the setting, or for an empty one the paint
+    /// program found here. Empty when there is none, which <see cref="LaunchEditor"/> takes to
+    /// mean the default app.</summary>
+    internal static string ImageEditorTemplate(string setting) =>
+        setting.Trim().Length > 0 ? setting
+        : AutomaticImageEditor() is { } editor ? editor + " {file}" : "";
 
     /// <summary>A <see cref="ProcessStartInfo"/> for launching an installed program with
     /// arguments. UseShellExecute so a batch launcher runs at all; the ArgumentList quotes
@@ -182,23 +228,44 @@ public static class FileOps
         program.EndsWith(".cmd", StringComparison.OrdinalIgnoreCase)
         || program.EndsWith(".bat", StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>Run a typed command in a terminal at <paramref name="dir"/> (the command
-    /// line). Windows opens a cmd window that stays open (/k); other OSes run via sh.</summary>
-    public static void RunInTerminal(string command, string dir)
+    /// <summary>Run a typed command in a terminal window at <paramref name="dir"/> (the command
+    /// line), which stays open afterwards so its output can be read. Windows: a cmd window (/k).
+    /// Linux and the BSDs: the configured terminal when HultUI knows how to give it a command,
+    /// else the desktop's (<see cref="TerminalEmulator"/>), running the line in the person's shell
+    /// and then leaving that shell open. Null when it started; otherwise why not.</summary>
+    public static string? RunInTerminal(string command, string dir, string template = "")
     {
         try
         {
             if (OperatingSystem.IsWindows())
             {
-                if (Comspec() is not { } shell) return;
+                if (Comspec() is not { } shell) return "No command interpreter found";
                 Process.Start(new ProcessStartInfo(shell, "/k " + command)
                 { UseShellExecute = true, WorkingDirectory = dir });
+                return null;
             }
-            else
-                Process.Start(new ProcessStartInfo("/bin/sh", "-c \"" + command.Replace("\"", "\\\"") + "; exec $SHELL\"")
-                { UseShellExecute = false, WorkingDirectory = dir });
+            if (OperatingSystem.IsMacOS())
+            {
+                // Terminal.app takes no command from the command line; run it as before.
+                Process.Start(new ProcessStartInfo("/bin/sh", ["-c", command]) { UseShellExecute = false, WorkingDirectory = dir });
+                return null;
+            }
+            if (TerminalForCommands(template) is not { } terminal) return NoTerminal;
+            Process.Start(terminal.RunShellCommand(dir, command)!);
+            return null;
         }
-        catch { /* best-effort */ }
+        catch (Exception ex) { return "Couldn't start the terminal: " + ex.Message; }
+    }
+
+    private const string NoTerminal = "No terminal found — install one, or set one under Options › Tools";
+
+    /// <summary>The terminal a command runs in: the one the template names when HultUI knows how
+    /// to hand it a command, else the desktop's. Null when there is none.</summary>
+    internal static TerminalEmulator? TerminalForCommands(string template)
+    {
+        var tokens = Tokenize(template);
+        if (tokens.Count > 0 && TerminalEmulator.Find(tokens[0]) is { CanRun: true } named) return named;
+        return TerminalEmulator.Find() is { CanRun: true } desktop ? desktop : null;
     }
 
     /// <summary>The full path of the Windows command interpreter — <c>COMSPEC</c> when it
@@ -208,8 +275,10 @@ public static class FileOps
         ProgramPath.Resolve(Environment.GetEnvironmentVariable("COMSPEC")) ?? ProgramPath.Resolve("cmd.exe");
 
     /// <summary>Open a terminal at <paramref name="dir"/> using the configured template
-    /// (e.g. <c>wt.exe -d {dir}</c>); falls back to the OS default shell.</summary>
-    public static void OpenTerminal(string template, string dir)
+    /// (e.g. <c>wt.exe -d {dir}</c>); falls back to the OS default: cmd on Windows, Terminal.app
+    /// on macOS, the desktop's terminal elsewhere (<see cref="TerminalEmulator"/>). Null when one
+    /// started; otherwise why not.</summary>
+    public static string? OpenTerminal(string template, string dir)
     {
         if (!string.IsNullOrWhiteSpace(template))
         {
@@ -221,7 +290,7 @@ public static class FileOps
                     var psi = new ProcessStartInfo(program) { UseShellExecute = true, WorkingDirectory = dir };
                     for (int i = 1; i < tokens.Count; i++) psi.ArgumentList.Add(tokens[i].Replace("{dir}", dir));
                     Process.Start(psi);
-                    return;
+                    return null;
                 }
                 catch { /* fall through to the default shell */ }
             }
@@ -230,18 +299,21 @@ public static class FileOps
         {
             if (OperatingSystem.IsWindows())
             {
-                if (Comspec() is { } shell)
-                    Process.Start(new ProcessStartInfo(shell) { UseShellExecute = true, WorkingDirectory = dir });
+                if (Comspec() is not { } shell) return "No command interpreter found";
+                Process.Start(new ProcessStartInfo(shell) { UseShellExecute = true, WorkingDirectory = dir });
             }
             else if (OperatingSystem.IsMacOS())
             {
-                if (ProgramPath.Resolve("open") is { } open)
-                    Process.Start(new ProcessStartInfo(open, ["-a", "Terminal", dir]));
+                if (ProgramPath.Resolve("open") is not { } open) return NoTerminal;
+                Process.Start(new ProcessStartInfo(open, ["-a", "Terminal", dir]));
             }
-            else if (ProgramPath.Resolve("x-terminal-emulator") is { } term)
-                Process.Start(new ProcessStartInfo(term) { UseShellExecute = false, WorkingDirectory = dir });
+            else if (TerminalEmulator.Find() is { } terminal)
+                Process.Start(terminal.Open(dir));
+            else
+                return NoTerminal;
+            return null;
         }
-        catch { /* best-effort */ }
+        catch (Exception ex) { return "Couldn't start the terminal: " + ex.Message; }
     }
 
     /// <summary>Open the configured git client at <paramref name="dir"/> (a command
@@ -375,7 +447,28 @@ public static class FileOps
         catch (Exception ex) { return Fail(ex); }
     }
 
-    /// <summary>Send a path to the Recycle Bin (Windows); permanent delete elsewhere.</summary>
+    /// <summary>What this platform calls the bin <see cref="Recycle"/> sends things to — the
+    /// Recycle Bin on Windows, the Trash on Linux — or null where Vesper has none (macOS, for
+    /// now), and a "recycle" is a permanent delete. Every sentence that promises a delete can be
+    /// undone is built from this, so the promise and the behaviour can't drift apart.</summary>
+    public static string? TrashName =>
+        OperatingSystem.IsWindows() ? "Recycle Bin"
+        : OperatingSystem.IsLinux() ? "Trash"
+        : null;
+
+    /// <summary>Whether an elevated copy of Vesper can still put things in <i>this user's</i> bin.
+    /// On Windows the elevated shell does. On Linux the worker runs as root under pkexec, with
+    /// root's home, so its "trash" would be root's — where the user would never find it — and the
+    /// worker refuses a recycling delete instead (see <see cref="Elevation"/>).</summary>
+    public static bool RecycleElevates => OperatingSystem.IsWindows() || TrashName == null;
+
+    /// <summary>The line the delete confirmation ends with: where the items go.</summary>
+    public static string DeleteOutcome(bool recycle) =>
+        recycle && TrashName is { } bin ? $"Items are moved to the {bin}." : "Items are permanently deleted.";
+
+    /// <summary>Send a path to the bin: the Recycle Bin on Windows, the freedesktop.org Trash on
+    /// Linux (see <see cref="FreedesktopTrash"/>). Where there is none (<see cref="TrashName"/> is
+    /// null) the path is deleted permanently, which the confirmation will have said.</summary>
     public static string? Recycle(string path, bool isDir)
     {
         try
@@ -390,6 +483,8 @@ public static class FileOps
                     return (rc is 5 or 0x78 ? DeniedTag : rc is 0x20 or 0x21 ? InUseTag : "")
                          + $"delete failed (0x{rc:X})";
             }
+            else if (OperatingSystem.IsLinux())
+                FreedesktopTrash.ForCurrentUser().Trash(path);
             else
             {
                 if (isDir) Directory.Delete(path, recursive: true);
@@ -422,7 +517,7 @@ public static class FileOps
         }
     }
 
-    /// <summary>Permanently delete a path (used when "Delete to Recycle Bin" is off).</summary>
+    /// <summary>Permanently delete a path (used when "Delete to Recycle Bin / Trash" is off).</summary>
     public static string? DeletePermanent(string path, bool isDir)
     {
         try

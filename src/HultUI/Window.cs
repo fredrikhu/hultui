@@ -482,6 +482,11 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     /// <summary>Bring the window to the front (e.g. when a second launch is folded in).</summary>
     public void Raise() => PlatformWindow.Raise();
 
+    /// <summary>Bring the window to the front with a token from another program's launch — a second
+    /// launch's <see cref="SecondLaunch.ActivationToken"/>. On Wayland it is the only way a window the
+    /// person is not using may come forward; null, or elsewhere, it is <see cref="Raise()"/>.</summary>
+    public void Raise(string? activationToken) => PlatformWindow.Raise(activationToken);
+
     /// <summary>
     /// A token that lets a program this window starts come to the front. Desktops that refuse focus
     /// to windows the person did not ask for (every Wayland compositor, and X11 window managers with
@@ -5101,7 +5106,9 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     }
 
     /// <summary>True when this platform can start a drag other applications can accept
-    /// (Windows today). An app can hide the affordance where it reports false.</summary>
+    /// (Windows, and Wayland on Linux — not X11). An app can hide the affordance where it reports false.
+    /// On Wayland the first answer also starts recording press serials, which a drag needs, so ask
+    /// before the press that may start one: while building the first frame, say.</summary>
     public bool CanDragFilesOut => PlatformWindow is INativeDragSource { CanDragFiles: true };
 
     /// <summary>

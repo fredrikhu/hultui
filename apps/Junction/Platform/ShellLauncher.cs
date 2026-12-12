@@ -14,8 +14,11 @@ namespace Junction.Platform;
 /// </summary>
 public static class ShellLauncher
 {
-    /// <summary>Opens a file (or folder) with whatever the desktop associates with it.</summary>
-    public static bool Open(string path, out string error)
+    /// <summary>Opens a file (or folder, or web address) with whatever the desktop associates
+    /// with it. On Linux the program is started here rather than by <c>xdg-open</c>, so that
+    /// <paramref name="activationToken"/> (<c>Window.RequestActivationToken</c>, asked for in the
+    /// click's handler) goes with it and its window comes forward on Wayland.</summary>
+    public static bool Open(string path, out string error, string? activationToken = null)
     {
         error = "";
         try
@@ -27,8 +30,14 @@ public static class ShellLauncher
                 Process.Start(new ProcessStartInfo(path) { UseShellExecute = true })?.Dispose();
                 return true;
             }
-            Process.Start(OperatingSystem.IsMacOS() ? "open" : "xdg-open", [path])?.Dispose();
-            return true;
+            if (OperatingSystem.IsMacOS())
+            {
+                Process.Start("open", [path])?.Dispose();
+                return true;
+            }
+            if (OpenOnDesktop(path, activationToken) is not { } failed) return true;
+            error = failed;
+            return false;
         }
         catch (Exception ex) when (IsLaunchFailure(ex))
         {
@@ -38,13 +47,15 @@ public static class ShellLauncher
     }
 
     /// <summary>
-    /// Shows a path in the desktop's file manager, selected where the platform can do that.
+    /// Shows a path in the desktop's file manager, selected.
     ///
-    /// <para>Windows and macOS both take the file itself and highlight it in its folder. Linux
-    /// has no portable equivalent — <c>xdg-open</c> on a file would <i>launch</i> it, which is
-    /// the opposite of what was asked — so there the containing folder is opened instead.</para>
+    /// <para>Windows and macOS both take the file itself and highlight it in its folder. Linux does
+    /// it over D-Bus (<see cref="FileManagerItems"/>), with <paramref name="activationToken"/> as
+    /// the startup id. Where no file manager answers that, the containing folder is opened instead:
+    /// <c>xdg-open</c> on the file would <i>launch</i> it, the opposite of what was asked. Blocks
+    /// while the file manager starts; call it off the UI thread.</para>
     /// </summary>
-    public static bool Reveal(string path, out string error)
+    public static bool Reveal(string path, out string error, string? activationToken = null)
     {
         error = "";
         try
@@ -63,14 +74,14 @@ public static class ShellLauncher
                 Process.Start("open", ["-R", path])?.Dispose();
                 return true;
             }
+            if (ShowItems([path], activationToken) is null) return true;
             var folder = Directory.Exists(path) ? path : Path.GetDirectoryName(path);
             if (string.IsNullOrEmpty(folder))
             {
                 error = "No containing folder.";
                 return false;
             }
-            Process.Start("xdg-open", [folder])?.Dispose();
-            return true;
+            return Open(folder, out error, activationToken);
         }
         catch (Exception ex) when (IsLaunchFailure(ex))
         {
@@ -84,7 +95,14 @@ public static class ShellLauncher
     public static string RevealLabel =>
         OperatingSystem.IsWindows() ? "Reveal in Explorer"
         : OperatingSystem.IsMacOS() ? "Reveal in Finder"
-        : "Open containing folder";
+        : "Show in file manager";
+
+    /// <summary>How Linux opens a file with its default program; replaced by tests, which start nothing.</summary>
+    internal static Func<string, string?, string?> OpenOnDesktop { get; set; } = HultUI.Core.Platform.DesktopOpen.Open;
+
+    /// <summary>How Linux asks the file manager to select files; replaced by tests.</summary>
+    internal static Func<IReadOnlyList<string>, string?, string?> ShowItems { get; set; } =
+        (paths, token) => FileManagerItems.Show(paths, token);
 
     /// <summary>The desktop's own name for the file manager <see cref="Open"/> puts a
     /// folder in.</summary>
@@ -100,7 +118,8 @@ public static class ShellLauncher
     /// this, so a program does have to be named. Windows Terminal is tried first — it is
     /// what a current Windows install actually opens, and its <c>wt.exe</c> is an
     /// execution alias on PATH — and the machine's configured interpreter is the fallback
-    /// for a machine without it. The two Unix desktops each have one conventional opener.</para>
+    /// for a machine without it. On Linux and the BSDs it is the desktop's own terminal, found by
+    /// HultUI's <see cref="HultUI.Core.Platform.TerminalEmulator"/>.</para>
     /// </summary>
     public static bool OpenTerminal(string directory, out string error) =>
         OpenTerminal(directory, TerminalPreset.System, out error);
@@ -206,10 +225,13 @@ public static class ShellLauncher
             yield return ("open", ["-a", "Terminal", directory]);
             yield break;
         }
-        // Debian's alternatives symlink, then the two desktops' own terminals.
-        yield return ("x-terminal-emulator", []);
-        yield return ("gnome-terminal", []);
-        yield return ("konsole", []);
+        // The desktop's terminal (Konsole, ptyxis, GNOME Console, …, $TERMINAL first), told the
+        // folder in its own words: gnome-terminal and ptyxis ignore the launch's working directory.
+        if (HultUI.Core.Platform.TerminalEmulator.Find() is { } terminal)
+        {
+            var start = terminal.Open(directory);
+            yield return (start.FileName, [.. start.ArgumentList]);
+        }
     }
 
     // A missing association, a missing opener, and a refused launch all arrive as one of

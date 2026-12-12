@@ -1,4 +1,4 @@
-# Builds the Junction Windows installer.
+# Builds the Junction Windows installer, and its Fedora RPM (linux-rpm.yml).
 #
 # Runs on release tags only. Pushing a tag like `junction-v1.2.0` builds the
 # installer and publishes a GitHub Release with it attached. Push at most three
@@ -88,6 +88,8 @@ jobs:
     needs: [test, test-linux]
     runs-on: windows-2025
     timeout-minutes: 45
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     permissions:
       contents: write # for the release step on tag builds
     steps:
@@ -157,3 +159,17 @@ jobs:
           gh release create $env:GITHUB_REF_NAME $exe.FullName `
             --title "Junction $env:VERSION" `
             --generate-notes
+
+  # The Fedora RPM (linux-rpm.yml), after the installer job so a tag's release exists to
+  # attach it to.
+  rpm:
+    needs: installer
+    permissions:
+      contents: write
+    uses: ./.github/workflows/linux-rpm.yml
+    with:
+      app: junction
+      version: ${{ needs.installer.outputs.version }}
+    secrets:
+      RPM_SIGNING_KEY: ${{ secrets.RPM_SIGNING_KEY }}
+      RPM_SIGNING_PASSPHRASE: ${{ secrets.RPM_SIGNING_PASSPHRASE }}

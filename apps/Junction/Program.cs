@@ -52,10 +52,23 @@ internal static class JunctionProgram
             return (settings, repoPaths);
         });
 
+        // The window's Wayland app_id and X11 class: how the desktop finds this app's
+        // org.hultui.Junction.desktop (packaging/linux), for its icon and for activation.
+        Application.SetAppMetadata("Junction", null, "org.hultui.Junction");
+
         // The Application ctor creates the SDL window + GL context + Skia GRContext
         // synchronously, on the main thread, concurrently with the settings worker.
         using var app = new Application("Junction", 1440, 900, WindowStyle.Borderless);
         app.Theme = Nocturne.ToHultTheme();
+        // Opening a file, a folder or a merge request starts another program: on Wayland its window
+        // comes to the front only on a token made from the click that started it, which takes
+        // listening for them.
+        if (OperatingSystem.IsLinux())
+        {
+            app.ActivationTokensEnabled = true;
+            // The first open would read every installed program's file; a link opens on the UI thread.
+            _ = System.Threading.Tasks.Task.Run(() => HultUI.Core.Platform.DesktopApps.Current);
+        }
 
         #if !DEBUG
         // No developer surfaces in a shipped build: the element inspector (Ctrl+Shift+I),

@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Reel
+GenericName=Video Player
+Comment=Play a video file, its folder in order, and pick up where you stopped
+Exec=reel %f
+Icon=org.hultui.Reel
+Terminal=false
+StartupNotify=true
+StartupWMClass=org.hultui.Reel
+Categories=AudioVideo;Video;Player;
+MimeType=video/x-matroska;video/mp4;video/x-m4v;video/x-msvideo;video/quicktime;video/webm;video/mp2t;video/mpeg;video/x-ms-wmv;video/x-flv;video/ogg;video/3gpp;
+Keywords=video;movie;film;player;mkv;mp4;

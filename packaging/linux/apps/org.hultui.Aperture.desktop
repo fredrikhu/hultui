@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Aperture
+GenericName=Jellyfin Client
+Comment=Browse and play your Jellyfin libraries
+Exec=aperture
+Icon=org.hultui.Aperture
+Terminal=false
+StartupNotify=true
+StartupWMClass=org.hultui.Aperture
+Categories=AudioVideo;Video;Player;
+Keywords=jellyfin;media;movies;tv;server;

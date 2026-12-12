@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- AppStream metadata: what software centres (Discover, GNOME Software) show for the app. -->
+<component type="desktop-application">
+  <id>org.hultui.VesperCommander</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MPL-2.0</project_license>
+  <name>Vesper Commander</name>
+  <summary>Dual-pane file manager</summary>
+  <description>
+    <p>Vesper Commander is a keyboard-driven, two-pane file manager in the tradition of the orthodox commanders.</p>
+    <p>Browse into archives, compare and synchronize folders, rename many files at once by pattern, find files by name and content, and change permissions and ownership.</p>
+  </description>
+  <developer id="org.hultui">
+    <name>Fredrik Hult</name>
+  </developer>
+  <launchable type="desktop-id">org.hultui.VesperCommander.desktop</launchable>
+  <url type="homepage">https://github.com/fredrikhu/hultui</url>
+  <url type="bugtracker">https://github.com/fredrikhu/hultui/issues</url>
+  <content_rating type="oars-1.1"/>
+</component>

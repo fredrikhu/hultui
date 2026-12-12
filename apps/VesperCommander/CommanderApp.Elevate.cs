@@ -69,7 +69,7 @@ public partial class CommanderApp
         string verb = job.Verb switch
         {
             "copy" => "Copied", "move" => "Moved", "delete" => "Deleted",
-            "rename" => "Renamed", "mkdir" => "Created", _ => "Completed",
+            "rename" => "Renamed", "mkdir" => "Created", "chmod" => "Changed", _ => "Completed",
         };
         if (result.Failed == 0) return $"{verb} {result.Succeeded} item(s) as {Elevation.AdminNoun}";
         var first = result.Errors.FirstOrDefault(e => e != null);

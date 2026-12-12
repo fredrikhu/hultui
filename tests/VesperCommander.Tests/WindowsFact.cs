@@ -33,3 +33,13 @@ public sealed class WindowsTheoryAttribute : TheoryAttribute
         if (!OperatingSystem.IsWindows()) Skip = "Windows-only: " + reason;
     }
 }
+
+/// <summary>A test of something only Linux has — the freedesktop.org Trash, <c>/proc</c>. Elsewhere it
+/// reports as skipped, with the reason.</summary>
+public sealed class LinuxFactAttribute : FactAttribute
+{
+    public LinuxFactAttribute(string reason)
+    {
+        if (!OperatingSystem.IsLinux()) Skip = "Linux-only: " + reason;
+    }
+}

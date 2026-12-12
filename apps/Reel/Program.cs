@@ -1,4 +1,5 @@
 ﻿using HultUI;
+using HultUI.Core.Platform;
 using HultUI.Core.Styling;
 using HultUI.Core.Rendering;
 using HultUI.Media;
@@ -42,13 +43,25 @@ internal static class ReelProgram
 
         // Registration runs without a window: an installer, a script, or a person who
         // would rather not hunt for a button can do it and be told what happened.
-        if (OperatingSystem.IsWindows() && args.Any(a => a is "--register" or "--unregister"))
+        if (args.Any(a => a is "--register" or "--unregister"))
         {
             bool register = args.Contains("--register");
-            bool ok = register ? FileAssociations.Register() : FileAssociations.Unregister();
-            if (register && ok && !args.Contains("--quiet")) FileAssociations.OpenDefaultAppsSettings();
-            Environment.ExitCode = ok ? 0 : 1;
-            return;
+            if (OperatingSystem.IsWindows())
+            {
+                bool ok = register ? FileAssociations.Register() : FileAssociations.Unregister();
+                if (register && ok && !args.Contains("--quiet")) FileAssociations.OpenDefaultAppsSettings();
+                Environment.ExitCode = ok ? 0 : 1;
+                return;
+            }
+            if (OperatingSystem.IsLinux())
+            {
+                // Linux lets the person's own list make the choice outright, so this is all of it.
+                var (ok, message) = DefaultPlayer.Change(DesktopApps.Current, register);
+                if (!ok) Console.Error.WriteLine(message);
+                else if (!args.Contains("--quiet")) Console.WriteLine(message);
+                Environment.ExitCode = ok ? 0 : 1;
+                return;
+            }
         }
 
         var file = args.FirstOrDefault(a => !a.StartsWith('-'));
@@ -58,12 +71,17 @@ internal static class ReelProgram
         // opening a tenth copy of the app — which is what "set as default player and
         // select ten files" does otherwise. A launch with no file brings that window forward.
         // When the running copy does not take it — hung, or closing — this launch opens a
-        // window of its own rather than drop the file.
-        using var instance = OperatingSystem.IsWindows() && settings.Data.SingleInstance
+        // window of its own rather than drop the file. Windows and Linux: on Linux the launch's
+        // activation token goes with it, so Wayland lets the running window come forward.
+        using var instance = (OperatingSystem.IsWindows() || OperatingSystem.IsLinux()) && settings.Data.SingleInstance
             ? SingleInstance.Claim("Reel")
             : null;
         if (instance is { IsFirst: false } && instance.Forward(args))
             return;
+
+        // The window's Wayland app_id and X11 class: how the desktop finds this app's
+        // org.hultui.Reel.desktop (packaging/linux), for its icon and for activation.
+        Application.SetAppMetadata("Reel", null, "org.hultui.Reel");
 
         // Vulkan, because Reel plays films and HDR needs it: it is the only renderer that can
         // present an HDR swapchain, and the only one that carries sixteen bits a channel from
@@ -111,7 +129,7 @@ internal static class ReelProgram
             {
                 if (launch.Args.FirstOrDefault(a => !a.StartsWith('-')) is { } path)
                     reel.Open(launch.FullPath(path));
-                window.Raise();
+                window.Raise(launch.ActivationToken);
             });
 
         app.Run();

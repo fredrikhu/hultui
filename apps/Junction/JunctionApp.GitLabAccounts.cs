@@ -94,8 +94,8 @@ public partial class JunctionApp
         var note = Flex.Row(gap: 5).AlignItems(AlignItems.Center).JustifyContent(JustifyContent.FlexEnd)
             .FlexGrow(1).FlexShrink(1).FlexBasis(Dimension.Px(0));
         note.AddChild(Ui.Icon(Icons.ShieldCheck, 12f, Nocturne.On(0.45)));
-        note.AddChild(Text.New(OperatingSystem.IsWindows()
-                ? "Tokens live in the Windows Credential Manager, never in the settings file."
+        note.AddChild(Text.New(HultUI.CredentialStore.DefaultName is { } store
+                ? $"Tokens live in {store}, never in the settings file."
                 : "Tokens are never written to the settings file.")
             .FontSize(10.5f).TextColor(Nocturne.On(0.45)).MaxLines(1).OverflowMode(TextOverflow.Ellipsis));
         row.AddChild(note);
@@ -229,10 +229,13 @@ public partial class JunctionApp
         var ct = _oauthCts.Token;
         MarkDirty();
 
+        // Asked here, in the click's handler: the browser opens from the sign-in's own thread.
+        var token = _window.RequestActivationToken();
         GitLabResult<GitLabAccountData> res;
         try
         {
-            res = await Task.Run(() => _gitlab.SignInWithOAuthAsync("https://gitlab.com", OpenInBrowser, ct: ct), ct);
+            res = await Task.Run(() => _gitlab.SignInWithOAuthAsync("https://gitlab.com",
+                url => Platform.ShellLauncher.Open(url, out _, token), ct: ct), ct);
         }
         catch (OperationCanceledException)
         {
@@ -254,8 +257,6 @@ public partial class JunctionApp
         }
         Rerender();
     }
-
-    private static bool OpenInBrowser(string url) => Platform.ShellLauncher.Open(url, out _);
 
     private void CancelOAuth()
     {

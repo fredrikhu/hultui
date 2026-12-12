@@ -126,10 +126,11 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # Meridian keeps secret values in the platform's keyring. The suites above fake it; this job
-  # runs PlatformKeyringTests against the real one, which is what proves the P/Invoke: libsecret
-  # and a gnome-keyring on Linux, a keychain on macOS (Windows' Credential Manager needs no setup
-  # and is checked by hand). The only macOS job: nothing else here builds for it.
+  # Meridian keeps secret values in the platform's keyring, and HultUI's CredentialStore (Junction's
+  # tokens, Aperture's sign-in) does on Linux. The suites above fake it; this job runs
+  # PlatformKeyringTests and CredentialStoreTests against the real one, which is what proves the
+  # P/Invoke: libsecret and a gnome-keyring on Linux, a keychain on macOS (Windows' Credential
+  # Manager needs no setup and is checked by hand). The only macOS job: nothing else here builds for it.
   meridian-keyring:
     strategy:
       fail-fast: false
@@ -151,6 +152,10 @@ jobs:
       - name: Build
         run: dotnet build tests/Meridian.Tests -c Release
 
+      - name: Build HultUI's keyring tests (Linux)
+        if: runner.os == 'Linux'
+        run: dotnet build tests/Junction.Tests -c Release
+
       # A private session bus with a Secret Service on it, its login keyring made and unlocked
       # from stdin: what a desktop session has after sign-in.
       - name: Run the keyring tests (Linux)
@@ -159,7 +164,8 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq --no-install-recommends gnome-keyring libsecret-1-0 dbus-daemon
           dbus-run-session -- sh -c 'printf ci | gnome-keyring-daemon --unlock --components=secrets >/dev/null &&
-            dotnet test tests/Meridian.Tests -c Release --no-build --filter FullyQualifiedName~PlatformKeyringTests'
+            dotnet test tests/Meridian.Tests -c Release --no-build --filter FullyQualifiedName~PlatformKeyringTests &&
+            HULTUI_KEYRING_TESTS=1 dotnet test tests/Junction.Tests -c Release --no-build --filter FullyQualifiedName~CredentialStoreTests'
 
       # A throwaway keychain, unlocked and made the default: the runner's own login keychain may
       # be locked, and a locked one would ask a person to unlock it.

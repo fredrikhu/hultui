@@ -37,8 +37,13 @@ namespace HultUI;
 /// not against wherever the running copy was started.</para>
 /// <para><b>Raising the window is allowed.</b> Windows does not let a background process take
 /// the foreground, and the running copy is one. The launch that forwards — which the person just
-/// started, so has that right — passes it on before it sends, and <see cref="Window.Raise"/> in
-/// the handler works. Wayland gives an app no way to raise itself for another process.</para>
+/// started, so has that right — passes it on before it sends, and <see cref="Window.Raise()"/> in
+/// the handler works. Wayland refuses a window that raises itself without a token from the
+/// person's own action, and a background copy has none; the launcher (a menu, KRunner, a file
+/// manager) gives its program one in <c>XDG_ACTIVATION_TOKEN</c>, which the launch forwards as
+/// <see cref="SecondLaunch.ActivationToken"/>. Raise with it:
+/// <c>window.Raise(launch.ActivationToken)</c>. A launch from a terminal has no token, and on
+/// Wayland its window stays where it is.</para>
 /// <para><b>Per person, and per session on Windows.</b> The claim is a locked file in the user's
 /// own temporary folder (the runtime folder on Linux) and the channel a named pipe only the same
 /// user can open, from either end. Two people on one machine each get their own copy; so do two
@@ -49,7 +54,9 @@ public sealed partial class SingleInstance : IDisposable
     /// <summary>How long <see cref="Forward"/> waits for the running copy to take a launch.</summary>
     public static readonly TimeSpan ForwardTimeout = TimeSpan.FromSeconds(3);
 
-    private const byte Version = 1;
+    // 1: working directory and args. 2: and the launch's activation token. Both are read, so a
+    // copy built before the token still takes a launch from one built after, and the other way.
+    private const byte Version = 2;
     private const byte Ack = 0x06;
     private const int MaxMessage = 1 << 20;
     private const int MaxArgs = 4096;
@@ -107,7 +114,7 @@ public sealed partial class SingleInstance : IDisposable
     {
         if (IsFirst) throw new InvalidOperationException("This launch claimed the app; there is no other copy to forward to.");
         ObjectDisposedException.ThrowIf(_disposed, this);
-        var message = Encode(args, Environment.CurrentDirectory);
+        var message = Encode(args, Environment.CurrentDirectory, LaunchActivationToken());
         int budget = (int)Math.Ceiling(timeout.TotalMilliseconds);
         long start = Environment.TickCount64;
         try
@@ -351,9 +358,20 @@ public sealed partial class SingleInstance : IDisposable
             AllowSetForegroundWindow(pid);
     }
 
-    // ──── Wire format: [int32 length][version, working directory, count, args...] ────
+    /// <summary>The token the launcher gave this launch for raising a window: Wayland's
+    /// <c>XDG_ACTIVATION_TOKEN</c>, else X11's <c>DESKTOP_STARTUP_ID</c>. Null on Windows, which
+    /// hands over the foreground right instead, and for a launch that got none (a terminal's).</summary>
+    internal static string? LaunchActivationToken()
+    {
+        if (OperatingSystem.IsWindows()) return null;
+        foreach (var name in (ReadOnlySpan<string>)["XDG_ACTIVATION_TOKEN", "DESKTOP_STARTUP_ID"])
+            if (Environment.GetEnvironmentVariable(name) is { Length: > 0 } token) return token;
+        return null;
+    }
 
-    internal static byte[] Encode(IReadOnlyList<string> args, string workingDirectory)
+    // ──── Wire format: [int32 length][version, working directory, count, args..., token] ────
+
+    internal static byte[] Encode(IReadOnlyList<string> args, string workingDirectory, string? activationToken = null)
     {
         using var body = new MemoryStream();
         using (var w = new BinaryWriter(body, Encoding.UTF8, leaveOpen: true))
@@ -362,6 +380,7 @@ public sealed partial class SingleInstance : IDisposable
             w.Write(workingDirectory);
             w.Write(args.Count);
             foreach (var arg in args) w.Write(arg);
+            w.Write(activationToken ?? "");
         }
         var message = new byte[4 + body.Length];
         BitConverter.TryWriteBytes(message, (int)body.Length);
@@ -372,13 +391,15 @@ public sealed partial class SingleInstance : IDisposable
     internal static SecondLaunch Decode(byte[] body)
     {
         using var r = new BinaryReader(new MemoryStream(body), Encoding.UTF8);
-        if (r.ReadByte() != Version) throw new InvalidDataException("Unknown single-instance message version.");
+        byte version = r.ReadByte();
+        if (version is not (1 or Version)) throw new InvalidDataException("Unknown single-instance message version.");
         var workingDirectory = r.ReadString();
         int count = r.ReadInt32();
         if (count is < 0 or > MaxArgs) throw new InvalidDataException("Implausible argument count.");
         var args = new string[count];
         for (int i = 0; i < count; i++) args[i] = r.ReadString();
-        return new SecondLaunch(args, workingDirectory);
+        string? token = version >= 2 ? r.ReadString() : null;
+        return new SecondLaunch(args, workingDirectory, string.IsNullOrEmpty(token) ? null : token);
     }
 
     [LibraryImport("kernel32.dll")]
@@ -393,7 +414,10 @@ public sealed partial class SingleInstance : IDisposable
 /// <summary>A later launch of the app, handed to the copy already running.</summary>
 /// <param name="Args">Its command line, as it was given.</param>
 /// <param name="WorkingDirectory">The directory it was started in.</param>
-public sealed record SecondLaunch(IReadOnlyList<string> Args, string WorkingDirectory)
+/// <param name="ActivationToken">The token its launcher gave it for raising a window (Wayland's
+/// <c>XDG_ACTIVATION_TOKEN</c>, X11's <c>DESKTOP_STARTUP_ID</c>), or null. Pass it to
+/// <see cref="Window.Raise(string?)"/>: on Wayland it is what lets the running copy come forward.</param>
+public sealed record SecondLaunch(IReadOnlyList<string> Args, string WorkingDirectory, string? ActivationToken = null)
 {
     /// <summary>
     /// <paramref name="path"/> resolved the way the launch would have resolved it: a relative

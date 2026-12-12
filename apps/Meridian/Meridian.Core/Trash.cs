@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Runtime.InteropServices;
 
 namespace Meridian.Core;
@@ -119,6 +120,12 @@ public sealed partial class RecycleBin : IFileTrash
 /// <c>files/</c> and <c>info/</c>, and <c>info/&lt;name&gt;.trashinfo</c> records where it came from
 /// and when. Only the home trash: a path on another file system than the trash cannot be moved
 /// there, and the app then offers to delete it for good instead.
+///
+/// <para>The move is <see cref="Directory.Move"/>, for a file as much as for a folder: it is a plain
+/// rename, which the kernel refuses across file systems ("Invalid cross-device link"). File.Move is
+/// not: on Unix it falls back to copying and deleting, so a file on a USB stick or another partition
+/// was copied into the home trash — slowly, filling the home disk — and the offer to delete it for
+/// good never came.</para>
 /// </summary>
 public sealed class FreedesktopTrash(string trashDir) : IFileTrash
 {
@@ -157,16 +164,16 @@ public sealed class FreedesktopTrash(string trashDir) : IFileTrash
                     infoFile = Path.Combine(info, candidate + ".trashinfo");
                     using (var stream = new FileStream(infoFile, FileMode.CreateNew))
                     using (var writer = new StreamWriter(stream))
-                        writer.Write($"[Trash Info]\nPath={EscapePath(full)}\nDeletionDate={DateTime.Now:yyyy-MM-ddTHH:mm:ss}\n");
+                        writer.Write("[Trash Info]\nPath=" + EscapePath(full) + "\nDeletionDate="
+                            // Invariant: in a format string ':' is the culture's time separator.
+                            + DateTime.Now.ToString("yyyy-MM-dd'T'HH:mm:ss", CultureInfo.InvariantCulture) + "\n");
                 }
                 catch (IOException) when (File.Exists(infoFile))
                 {
                     infoFile = null;
                     continue;
                 }
-                string target = Path.Combine(files, candidate);
-                if (isDir) Directory.Move(full, target);
-                else File.Move(full, target);
+                Directory.Move(full, Path.Combine(files, candidate));   // a rename, never a copy: see above
                 return null;
             }
         }
