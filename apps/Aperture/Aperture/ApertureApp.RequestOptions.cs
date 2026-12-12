@@ -151,12 +151,15 @@ public sealed partial class ApertureApp
         return row;
     }
 
-    private Element OptionChip(string label, string value, string automationId, Func<IReadOnlyList<ContextMenuItem>> menu)
+    /// <param name="border">The chip's edge: Halide's border, unless it sits on something it does not
+    /// show against (a dialog's lighter ground).</param>
+    private Element OptionChip(string label, string value, string automationId, Func<IReadOnlyList<ContextMenuItem>> menu,
+        Color? border = null)
     {
         var chip = Flex.Row(gap: 6).AlignItems(AlignItems.Center)
             .Padding(new Thickness(5, Halide.S3, 5, Halide.S3))
             .CornerRadius(Halide.Radius1)
-            .BorderColor(Halide.Border).BorderWidth(1f)
+            .BorderColor(border ?? Halide.Border).BorderWidth(1f)
             .Cursor(CursorType.Pointer)
             .AccessibleRole(AccessibilityRole.ComboBox)
             .AccessibleName($"{label}: {value}")
