@@ -110,16 +110,14 @@ public abstract class HultUIActivity : SDLActivity
         if (MLayout is not { } layout || _surface?.AutofillId is not { } id) return;
         try
         {
-            // SDL's static mTextEdit, which the binding leaves out, and the view's constructor,
-            // which is package-private: both through reflection, which Android allows an app's own
-            // classes.
+            // SDL's static mTextEdit, which the binding leaves out, through reflection, which Android
+            // allows an app's own classes. The view is SDL's, subclassed in SDL's package
+            // (Java/org/libsdl/app/HultUIKeyboardView.java) for its package-private constructor;
+            // its input connection's own text tells autofill nothing (docs/design/AUTOFILL.md §8).
             var textEdit = Java.Lang.Class.FromType(typeof(SDLActivity)).GetDeclaredField("mTextEdit");
             textEdit.Accessible = true;
             if (textEdit.Get(null) is not null) return;
-            var constructor = Java.Lang.Class.ForName("org.libsdl.app.SDLDummyEdit")
-                .GetDeclaredConstructor(Java.Lang.Class.FromType(typeof(global::Android.Content.Context)));
-            constructor.Accessible = true;
-            if (constructor.NewInstance(this)?.JavaCast<SDLDummyEdit>() is not { } view) return;
+            var view = new HultUIKeyboardView(this);
             // Before it is attached: Android refuses an attached view a new id.
             view.AutofillId = id;
             view.Visibility = ViewStates.Gone;

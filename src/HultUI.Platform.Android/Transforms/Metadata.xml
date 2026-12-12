@@ -1,0 +1,5 @@
+<metadata>
+  <!-- SDL's keyboard view (Java/org/libsdl/app/HultUIKeyboardView.java): HultUIActivity's own,
+       not part of the library's API. -->
+  <attr path="/api/package[@name='org.libsdl.app']/class[@name='HultUIKeyboardView']" name="visibility">internal</attr>
+</metadata>

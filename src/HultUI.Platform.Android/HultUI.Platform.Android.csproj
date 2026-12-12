@@ -20,6 +20,15 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- SDL's keyboard view, in SDL's package (Java/org/libsdl/app/HultUIKeyboardView.java;
+         docs/design/AUTOFILL.md §8). Bound: a library compiles and packs only bound Java source
+         (unbound source is compiled by an app's build alone), and the binding lets HultUIActivity
+         make it in C#. Transforms/Metadata.xml keeps the binding internal. -->
+    <AndroidJavaSource Update="Java\**\*.java" Bind="true" />
+    <TransformFile Include="Transforms\Metadata.xml" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\HultUI\HultUI.csproj" />
     <!-- The TalkBack bridge (docs/design/TALKBACK.md), built with its Android layer: HultUIAndroid
          adds its net11.0-android target, which the desktop builds leave out. -->
