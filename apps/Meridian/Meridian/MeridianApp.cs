@@ -69,6 +69,9 @@ public partial class MeridianApp : Component, IDisposable
         public string Path { get; set; } = path;
         public ReqDocument Doc { get; set; } = doc;
         public bool Dirty => Doc.Edited;
+        /// <summary>A folder's defaults (<c>_folder.req</c>) rather than a request: no request line,
+        /// nothing to send, Headers and Auth alone.</summary>
+        public bool IsFolder => FolderDefaults.IsFolderFile(Path);
         public SendResult? Result;
         public CancellationTokenSource? Sending;
         public long SendStartedTs;
@@ -565,6 +568,7 @@ public partial class MeridianApp : Component, IDisposable
 
     internal RequestTab? ActiveTab => _activeTab >= 0 && _activeTab < _tabs.Count ? _tabs[_activeTab] : null;
     internal int OpenTabCount => _tabs.Count;
+    internal IReadOnlyList<RequestTab> OpenTabs => _tabs;
 
     /// <param name="editUrl">Open a new tab with its URL box open and taking the keyboard — a
     /// request just made, whose URL is the first thing it needs.</param>
@@ -639,6 +643,11 @@ public partial class MeridianApp : Component, IDisposable
     private async void SendActive()
     {
         if (ActiveTab is not { } tab || tab.Sending != null) return;
+        if (tab.IsFolder)
+        {
+            Flash("A folder's defaults aren't sent: the requests below send them");
+            return;
+        }
         if (tab.Doc.Method is not { } method || tab.Doc.Url is not { } urlTemplate)
         {
             Flash("This file has no request line");
@@ -665,11 +674,11 @@ public partial class MeridianApp : Component, IDisposable
         var url = resolver.Resolve(urlTemplate);
         var headers = new List<(string, string)>();
         var unresolved = new List<string>(url.Unresolved);
-        foreach (var h in tab.Doc.Headers)
+        foreach (var (name, template) in FolderDefaults.Sent(InheritedHeaders(tab.Path, tab.Doc), tab.Doc))
         {
-            var value = resolver.Resolve(h.Value);
+            var value = resolver.Resolve(template);
             unresolved.AddRange(value.Unresolved);
-            headers.Add((h.Name, value.Text));
+            headers.Add((name, value.Text));
         }
         string? bodyText = null;
         if (tab.Doc.Body is { } body && body.Content.Length > 0)

@@ -124,7 +124,9 @@ public partial class MeridianApp
 
         if (tab.Result?.Response is not { } response)
         {
-            col.AddChild(CenterNote("Send with Ctrl ↵ to see the response here"));
+            col.AddChild(CenterNote(tab.IsFolder
+                ? "A folder's defaults aren't sent: the requests below send them"
+                : "Send with Ctrl ↵ to see the response here"));
             return col;
         }
 

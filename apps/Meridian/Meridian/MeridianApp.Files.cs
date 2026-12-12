@@ -253,9 +253,14 @@ public partial class MeridianApp
     // (MeridianApp.Requests.cs keeps it), so what it asks about is looked up when it asks.
     private IReadOnlyList<(string, Action)> FolderActions(string path) =>
     [
+        ("Headers and auth…", () => OpenFolderDefaults(path)),
         ("Rename…", () => OpenRenameFolderDialog(path)),
         ("Delete…", () => { if (FolderAt(path) is { } folder) ConfirmDeleteFolder(folder); }),
     ];
+
+    /// <summary>The tree header's menu: the collection root's defaults, which every request gets.</summary>
+    private IReadOnlyList<(string, Action)> CollectionActions() =>
+        _workspace is { } ws ? [("Headers and auth for every request…", () => OpenFolderDefaults(ws.Root))] : [];
 
     private CollectionFolder? FolderAt(string path)
     {
@@ -417,7 +422,8 @@ public partial class MeridianApp
     {
         bool rename = Shortcuts.Pressed("rename", e), delete = Shortcuts.Pressed("delete", e);
         if (!rename && !delete || _workspace is null) return false;
-        if (View == MeridianView.Requests && ActiveTab is { } tab && File.Exists(tab.Path))
+        // A folder's defaults go with their folder, which the tree renames and deletes.
+        if (View == MeridianView.Requests && ActiveTab is { IsFolder: false } tab && File.Exists(tab.Path))
         {
             if (rename) OpenRenameRequestDialog(tab.Path); else ConfirmDeleteRequest(tab.Path);
             return true;

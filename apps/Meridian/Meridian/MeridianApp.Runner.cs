@@ -48,7 +48,7 @@ public partial class MeridianApp
                 var doc = open?.Doc ?? (TryReadFile(request.Path) is { } text ? ReqDocument.Parse(text) : null);
                 if (doc != null)
                     list.Add(new CollectionRunner.Request(request.Path, request.DisplayName, doc,
-                        EffectiveAuth(request.Path, doc).Spec));
+                        EffectiveAuth(request.Path, doc).Spec, InheritedHeaders(request.Path, doc)));
             }
         }
         if (_tree is { } tree)

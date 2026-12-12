@@ -60,7 +60,10 @@ public sealed class CollectionRunner(HttpEngine engine, OAuth2? oauth = null)
     /// <param name="Auth">The auth in effect for the request — its own <c>auth</c>
     /// line or the one inherited from a <c>_folder.req</c> (<see cref="Meridian.Core.Auth.Effective"/>).
     /// The caller resolves it, since only the caller knows the collection root.</param>
-    public sealed record Request(string Path, string DisplayName, ReqDocument Doc, AuthSpec? Auth = null);
+    /// <param name="FolderHeaders">The headers inherited from the <c>_folder.req</c> files above the
+    /// request (<see cref="FolderDefaults.Headers"/>), sent before its own.</param>
+    public sealed record Request(string Path, string DisplayName, ReqDocument Doc, AuthSpec? Auth = null,
+        IReadOnlyList<FolderDefaults.InheritedHeader>? FolderHeaders = null);
 
     private readonly OAuth2 _oauth = oauth ?? new OAuth2(engine);
 
@@ -73,7 +76,7 @@ public sealed class CollectionRunner(HttpEngine engine, OAuth2? oauth = null)
     {
         var wall = Stopwatch.StartNew();
         var byPath = scope.ToDictionary(r => r.Path, StringComparer.OrdinalIgnoreCase);
-        var nodes = scope.Select(r => Chain.Analyze(r.Path, r.Doc)).ToList();
+        var nodes = scope.Select(r => Chain.Analyze(r.Path, r.Doc, FolderDefaults.Templates(r.FolderHeaders, r.Auth))).ToList();
         var nodeByPath = nodes.ToDictionary(n => n.Path, StringComparer.OrdinalIgnoreCase);
         var (order, cycleError) = Chain.RunOrderAll(nodes);
         if (cycleError != null)
@@ -154,11 +157,11 @@ public sealed class CollectionRunner(HttpEngine engine, OAuth2? oauth = null)
         var url = resolver.Resolve(urlTemplate);
         var unresolved = new List<string>(url.Unresolved);
         var headers = new List<(string, string)>();
-        foreach (var header in doc.Headers)
+        foreach (var (name, template) in FolderDefaults.Sent(request.FolderHeaders, doc))
         {
-            var value = resolver.Resolve(header.Value);
+            var value = resolver.Resolve(template);
             unresolved.AddRange(value.Unresolved);
-            headers.Add((header.Name, value.Text));
+            headers.Add((name, value.Text));
         }
         string? bodyText = null;
         if (doc.Body is { Content.Length: > 0 } body)

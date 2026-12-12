@@ -53,7 +53,7 @@ public sealed class TestHttpServer : IDisposable
             // Keep-alive: serve requests on this connection until close/stall.
             while (true)
             {
-                var (method, path, contentLength, authHeader) = await ReadRequestAsync(stream);
+                var (method, path, contentLength, authHeader, head) = await ReadRequestAsync(stream);
                 if (method == null) return;
 
                 byte[] body = new byte[contentLength];
@@ -98,6 +98,8 @@ public sealed class TestHttpServer : IDisposable
                     // auth actually put on the wire.
                     "/whoami" => Respond(stream, 200, "OK", "text/plain",
                         Encoding.UTF8.GetBytes(authHeader ?? "none")),
+                    // Mirrors every header line, so a test can see what went on the wire and in what order.
+                    "/headers" => Respond(stream, 200, "OK", "text/plain", Encoding.UTF8.GetBytes(head)),
                     _ when path == "/cookie-echo" => Respond(stream, 200, "OK", "text/plain",
                         Encoding.UTF8.GetBytes(_lastCookieHeader ?? "none")),
                     _ => Respond(stream, 404, "Not Found", "text/plain", []),
@@ -123,14 +125,14 @@ public sealed class TestHttpServer : IDisposable
     /// <summary>The Authorization header travels with its own request rather
     /// than through a field: connections are served concurrently, and a shared
     /// "last header seen" reports the wrong request's credentials.</summary>
-    private async Task<(string? Method, string Path, int ContentLength, string? Auth)> ReadRequestAsync(NetworkStream stream)
+    private async Task<(string? Method, string Path, int ContentLength, string? Auth, string Head)> ReadRequestAsync(NetworkStream stream)
     {
         var sb = new StringBuilder();
         var one = new byte[1];
         while (!sb.ToString().EndsWith("\r\n\r\n", StringComparison.Ordinal))
         {
             int n = await stream.ReadAsync(one.AsMemory(), _cts.Token);
-            if (n == 0) return (null, "", 0, null);
+            if (n == 0) return (null, "", 0, null, "");
             sb.Append((char)one[0]);
         }
         var lines = sb.ToString().Split("\r\n");
@@ -147,7 +149,8 @@ public sealed class TestHttpServer : IDisposable
             if (line.StartsWith("Authorization:", StringComparison.OrdinalIgnoreCase))
                 auth = line["Authorization:".Length..].Trim();
         }
-        return (parts[0], parts.Length > 1 ? parts[1] : "", contentLength, auth);
+        return (parts[0], parts.Length > 1 ? parts[1] : "", contentLength, auth,
+            string.Join("\n", lines[1..].Where(line => line.Length > 0)));
     }
 
     private static async Task Respond(NetworkStream stream, int status, string reason,

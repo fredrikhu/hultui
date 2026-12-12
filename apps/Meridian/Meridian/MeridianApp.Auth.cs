@@ -19,8 +19,7 @@ public partial class MeridianApp
     internal (AuthSpec Spec, string? InheritedFrom) EffectiveAuth(RequestTab tab) => EffectiveAuth(tab.Path, tab.Doc);
 
     private (AuthSpec Spec, string? InheritedFrom) EffectiveAuth(string requestPath, ReqDocument doc) =>
-        Auth.Effective(requestPath, doc, _workspace?.Root ?? Path.GetDirectoryName(requestPath) ?? ".",
-            path => TryReadFile(path) is { } text ? ReqDocument.Parse(text) : null);
+        Auth.Effective(requestPath, doc, _workspace?.Root ?? Path.GetDirectoryName(requestPath) ?? ".", ReadFolderDoc);
 
     // ── The Auth sub-tab ─────────────────────────────────────────────────
 
@@ -60,7 +59,9 @@ public partial class MeridianApp
                 col.AddChild(BuildTokenChip(spec));
                 break;
             default:
-                col.AddChild(Text.New("This request sends no credentials.")
+                col.AddChild(Text.New(tab.IsFolder
+                        ? "The requests below send no credentials, unless they set their own."
+                        : "This request sends no credentials.")
                     .FontSize(11.5f).TextColor(Azimuth.TextMuted));
                 break;
         }
@@ -68,9 +69,18 @@ public partial class MeridianApp
         col.AddChild(Box.New().Height(Azimuth.S3));
         col.AddChild(Ui.Mono(
             inheritedFrom != null
-                ? $"editing writes {Path.GetFileName(inheritedFrom)}/_folder.req"
-                : "auth config serializes into this .req file · secrets stay in the environment and keyring",
+                ? $"editing writes {FolderLabel(inheritedFrom)}{FolderDefaults.FileName}"
+                : tab.IsFolder
+                    ? "auth config serializes into this _folder.req · every request below without its own uses it"
+                    : "auth config serializes into this .req file · secrets stay in the environment and keyring",
             10f, Azimuth.TextFaint).AutomationId("auth-footer"));
+        // A request with no auth of its own or from above: the same auth for its whole folder is a
+        // click away, where one request's would be copied into each.
+        if (!tab.IsFolder && inheritedFrom == null && tab.Doc.Auth == null
+            && Path.GetDirectoryName(tab.Path) is { } own)
+            col.AddChild(Flex.Row(gap: 0).Children(BarAction(
+                IsCollectionRoot(own) ? "set auth for every request in the collection" : $"set auth for every request in {FolderLabel(own)}",
+                "auth-for-folder", () => OpenFolderDefaults(own, EditorTab.Auth))));
 
         scroll.AddChild(col);
         return scroll;
@@ -86,14 +96,17 @@ public partial class MeridianApp
             .Background(Azimuth.Tint(Azimuth.Accent));
         // A role, or the container never reaches the accessibility tree and
         // FindByAutomationId cannot see it.
+        string from = FolderLabel(folder);
         bar.AccessibleRole(AccessibilityRole.Label)
-            .AccessibleName($"auth inherited from {Path.GetFileName(folder)}");
+            .AccessibleName($"auth inherited from {from}");
         bar.AutomationId("auth-inheritance");
         bar.AddChild(Ui.Mono("⤴", 11f, Azimuth.Accent300));
-        bar.AddChild(Text.New($"inherited from {Path.GetFileName(folder)}/ — {KindLabel(spec.Kind)}")
-            .FontSize(11.5f).TextColor(Azimuth.TextDim));
+        bar.AddChild(Text.New($"inherited from {from} — {KindLabel(spec.Kind)}")
+            .FontSize(11.5f).TextColor(Azimuth.TextDim).MaxLines(1).TextOverflow(TextOverflow.Ellipsis).FlexShrink(1));
         bar.AddChild(Box.New().FlexGrow(1));
-        bar.AddChild(BarAction("override for this request", "auth-override", () =>
+        bar.AddChild(BarAction("open", "auth-open-defaults", () => OpenFolderDefaults(folder, EditorTab.Auth))
+            .Tooltip($"Open the defaults of {from}"));
+        bar.AddChild(BarAction(tab.IsFolder ? "override for this folder" : "override for this request", "auth-override", () =>
         {
             // Copy the inherited config down, so overriding starts from what
             // was actually in effect rather than from nothing.
@@ -154,8 +167,12 @@ public partial class MeridianApp
         var (_, inheritedFrom) = EffectiveAuth(tab);
         if (inheritedFrom is { } folder && tab.Doc.Auth == null)
         {
-            var file = Path.Combine(folder, "_folder.req");
-            if (TryReadFile(file) is { } text)
+            var file = Path.Combine(folder, FolderDefaults.FileName);
+            // Open in a tab: the change joins that tab's unsaved edits, which a write here would
+            // clobber or be clobbered by.
+            if (_tabs.FirstOrDefault(t => SamePath(t.Path, file)) is { } open)
+                open.Doc.SetAuth(Auth.Format(spec));
+            else if (TryReadFile(file) is { } text)
             {
                 var doc = ReqDocument.Parse(text);
                 doc.SetAuth(Auth.Format(spec));
