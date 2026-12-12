@@ -60,5 +60,7 @@
       href: design/WINFORMS-INTEROP.md
     - name: Media (video player)
       href: design/MEDIA.md
+    - name: Runtime permissions
+      href: design/PERMISSIONS.md
 - name: API
   href: api/toc.yml

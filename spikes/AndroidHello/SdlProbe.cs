@@ -13,6 +13,9 @@ internal static unsafe class SdlProbe
 {
     public static void Install() => SDL3.SDL_AddEventWatch(&Watch, IntPtr.Zero);
 
+    /// <summary>Logs each key and text event SDL queues (the password sample).</summary>
+    public static bool LogKeys;
+
     /// <summary>Set by the app: runs on HultUI's thread after the app returns to the foreground.</summary>
     public static Action? OnForeground;
 
@@ -50,6 +53,16 @@ internal static unsafe class SdlProbe
         bool window = type is >= (uint)SDL_EventType.SDL_EVENT_WINDOW_FIRST and <= (uint)SDL_EventType.SDL_EVENT_WINDOW_LAST;
         if (app || window)
             Log.Info(HelloApp.Tag, $"sdl event {(SDL_EventType)type}");
+        // The password-burst check: every key and text event, in the order SDL queues them.
+        if (LogKeys)
+        {
+            if (type is (uint)SDL_EventType.SDL_EVENT_KEY_DOWN or (uint)SDL_EventType.SDL_EVENT_KEY_UP)
+                Log.Info(HelloApp.Tag, $"sdl key {(type == (uint)SDL_EventType.SDL_EVENT_KEY_DOWN ? "down" : "up")} {evt->key.scancode}");
+            else if (type == (uint)SDL_EventType.SDL_EVENT_TEXT_INPUT)
+                Log.Info(HelloApp.Tag, $"sdl text \"{Marshal.PtrToStringUTF8((IntPtr)evt->text.text)}\"");
+            else if (type == (uint)SDL_EventType.SDL_EVENT_TEXT_EDITING)
+                Log.Info(HelloApp.Tag, $"sdl editing \"{Marshal.PtrToStringUTF8((IntPtr)evt->edit.text)}\"");
+        }
         if (type == (uint)SDL_EventType.SDL_EVENT_DID_ENTER_FOREGROUND && OnForeground is { } act)
             HultUI.Application.InvokeOnMainThread(act);
         return true;

@@ -44,6 +44,9 @@ and what breaks first?
   `dumpsys meminfo` every 10 trips, and checks the process, errors and the last frame.
 - `-e sample fluent` runs the Fluent sample's UI (`FluentApp`, from the unchanged sample project)
   instead of this app.
+- `-e sample password` is a sign-in form, an address field and a masked token field, which logs
+  each field's value as it changes and every key and text event SDL queues
+  (`scripts/password-burst-check.ps1`).
 - Intent extras for experiments: `-e renderer software`, `-e rebind 0|1`, `-e redraw <ms>`,
   `-e block 0` (SDL's `BLOCK_ON_PAUSE` off), `-e ticker 0` (no 1 s ticker, whose frame each
   second would hide a lost one; with it off and no `redraw`, the app changes nothing on return).
@@ -241,6 +244,17 @@ Two findings, both fixed in `HultUIActivity`, each checked by taking the fix out
   it (`SDLDummyEdit.setInputType`). A move from the text field to the number field kept the
   letters. On such a switch HultUI hands SDL's `showTextInput` the type SDL would have made and
   restarts the keyboard's input.
+
+## A burst of keys into a password field (2026-12-12)
+
+`scripts/password-burst-check.ps1` types 64 characters in one `adb shell input text` into the
+`-e sample password` form's token field while a password manager's list shows under it. The list
+comes from `spikes/AutofillTestService` (build it and `adb install` it first; the script makes it
+the device's autofill service for the run and puts the old one back). All six checks pass: the list
+shows, the burst arrives intact from a fresh focus and after a move from the address field, the
+list hides after the burst, Android dropped no key, and the login picked from the list fills the
+field. Without the fix three fail (43 and 52 of 64 arrived; 67 dropped-key lines). The cause and
+the fix are in [`docs/design/AUTOFILL.md`](../../docs/design/AUTOFILL.md) §8.
 
 ## Video on the emulator and the phone (phase 5, 2026-11-26)
 

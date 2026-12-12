@@ -194,6 +194,35 @@ internal static class HelloApp
         app.Run();
     }
 
+    /// <summary>
+    /// The password-burst check (scripts/password-burst-check.ps1): a sign-in form's two fields, an
+    /// address of kind Url and a masked token. Each field's value goes to logcat as it changes (test
+    /// strings only), and so does every key and text event SDL queues (<see cref="SdlProbe.LogKeys"/>).
+    /// </summary>
+    private static void RunPassword(Stopwatch clock)
+    {
+        using var app = new Application("HultUI password", 400, 800);
+        var address = TextInput.New().Kind(HultUI.Core.Platform.TextInputKind.Url);
+        address.Placeholder = "Server address";
+        address.TextChanged = text => Info($"address {text.Length} \"{text}\"");
+        var token = TextInput.New().Password();
+        token.Placeholder = "Token";
+        token.TextChanged = text => Info($"token {text.Length} \"{text}\"");
+        app.SetRoot(Flex.Column(gap: 12).Padding(16).Children(
+            Text.New("Sign in").FontSize(24f).FontWeight(FontWeight.Bold).FlexShrink(0),
+            address.FlexShrink(0), token.FlexShrink(0)));
+        var window = app.PrimaryWindow;
+        using var report = new Timer(_ => Application.InvokeOnMainThread(() =>
+        {
+            Info($"after 2 s: layout {window.LayoutWidth}x{window.LayoutHeight} DIP, display scale {window.DisplayScale}");
+            Info($"fields address {Dims(address.WindowBorderBox)} token {Dims(token.WindowBorderBox)}");
+        }), null, 2000, Timeout.Infinite);
+        SdlProbe.LogKeys = true;
+        SdlProbe.Install();
+        Info($"password sample made at {clock.ElapsedMilliseconds} ms");
+        app.Run();
+    }
+
     private static void RunFluent(Stopwatch clock)
     {
         using var app = new Application("Fluent Sample", 1280, 860, HultUI.Core.Styling.WindowStyle.Borderless);
@@ -223,6 +252,7 @@ internal static class HelloApp
             if (Sample == "fluent") RunFluent(clock);
             else if (Sample == "a11y") RunA11y(clock);
             else if (Sample == "video") RunVideo(clock);
+            else if (Sample == "password") RunPassword(clock);
             else if (Sample == "credentials") TestCredentials();
             else if (Sample == "notifications") RunNotifications(clock);
             else RunApp(clock);

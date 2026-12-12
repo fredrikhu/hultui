@@ -110,16 +110,14 @@ public abstract class HultUIActivity : SDLActivity
         if (MLayout is not { } layout || _surface?.AutofillId is not { } id) return;
         try
         {
-            // SDL's static mTextEdit, which the binding leaves out, and the view's constructor,
-            // which is package-private: both through reflection, which Android allows an app's own
-            // classes.
+            // SDL's static mTextEdit, which the binding leaves out, through reflection, which Android
+            // allows an app's own classes. The view is SDL's, subclassed in SDL's package
+            // (Java/org/libsdl/app/HultUIKeyboardView.java) for its package-private constructor;
+            // its input connection's own text tells autofill nothing (docs/design/AUTOFILL.md §8).
             var textEdit = Java.Lang.Class.FromType(typeof(SDLActivity)).GetDeclaredField("mTextEdit");
             textEdit.Accessible = true;
             if (textEdit.Get(null) is not null) return;
-            var constructor = Java.Lang.Class.ForName("org.libsdl.app.SDLDummyEdit")
-                .GetDeclaredConstructor(Java.Lang.Class.FromType(typeof(global::Android.Content.Context)));
-            constructor.Accessible = true;
-            if (constructor.NewInstance(this)?.JavaCast<SDLDummyEdit>() is not { } view) return;
+            var view = new HultUIKeyboardView(this);
             // Before it is attached: Android refuses an attached view a new id.
             view.AutofillId = id;
             view.Visibility = ViewStates.Gone;
@@ -151,6 +149,9 @@ public abstract class HultUIActivity : SDLActivity
         // process; this covers an app whose manifest left the provider out).
         HultUIInitializer.Register(this);
         base.OnCreate(savedInstanceState);
+        // Runtime permissions (docs/design/PERMISSIONS.md): made before the first resume, which lets
+        // questions be asked.
+        _permissions = new AndroidPermissions(this);
         // Notifications (docs/design/NOTIFICATIONS.md §5): the scheduled ones' alarms set again, which
         // a force-stop removed, and a tap that started the app.
         AndroidNotifier.Restore(this);
@@ -197,6 +198,29 @@ public abstract class HultUIActivity : SDLActivity
     {
         base.OnNewIntent(intent);
         AndroidNotifier.Tapped(intent);
+    }
+
+    // Runtime permissions behind HultUI.Permissions; told of the activity's life below.
+    private AndroidPermissions? _permissions;
+
+    protected override void OnResume()
+    {
+        base.OnResume();
+        _permissions?.Resumed();
+    }
+
+    protected override void OnPause()
+    {
+        _permissions?.Paused();
+        base.OnPause();
+    }
+
+    protected override void OnDestroy()
+    {
+        // Before SDL ends the app's loop: an open request says where its permission stands while the
+        // app can still hear it.
+        _permissions?.Destroyed();
+        base.OnDestroy();
     }
 
     /// <summary>
@@ -443,6 +467,7 @@ public abstract class HultUIActivity : SDLActivity
 
     private void RegisterServices()
     {
+        Permissions.UsePlatform(_permissions);
         // An unhandled Back (KeyCode.Back): Android's own back, on Android's UI thread. For a root
         // activity that moves the app to the background, as Android 12 and later do. Qualified:
         // inside an activity, Application is Android's (Activity.Application).
