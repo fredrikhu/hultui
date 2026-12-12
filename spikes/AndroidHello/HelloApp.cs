@@ -41,6 +41,10 @@ internal static class HelloApp
     /// <summary>The video sample's file (<c>-e file</c>).</summary>
     public static string? VideoFile;
 
+    /// <summary>The notifications sample's calls to make before it shows (NotificationsDemo.Run's words,
+    /// "schedule later 60 show now"): <c>-e sample notifications -e run "..."</c>.</summary>
+    public static string? RunWords;
+
     /// <summary>
     /// The Keystore store behind CredentialStore.Default, on the device: a round trip, a delete,
     /// and an entry kept across launches (written on the first run, read back on the next). Each
@@ -172,6 +176,24 @@ internal static class HelloApp
         app.Run();
     }
 
+    /// <summary>
+    /// samples/HultUI.Samples.Notifications (docs/design/NOTIFICATIONS.md §7): its page, and its calls
+    /// as words for scripted checks. Each call and each click goes to logcat as "notifications: …".
+    /// </summary>
+    private static void RunNotifications(Stopwatch clock)
+    {
+        Notifications.Configure(HultUI.Samples.Notifications.NotificationsDemo.Setup);
+        var notifier = Notifications.Default;
+        if (RunWords is { } words)
+            HultUI.Samples.Notifications.NotificationsDemo.Run(words.Split(' ', StringSplitOptions.RemoveEmptyEntries),
+                notifier, line => Info("notifications: " + line));
+        Info($"notifications: supported={notifier.IsSupported} scheduling={notifier.Scheduling} permission={notifier.Permission}");
+        using var app = new Application("Notifications");
+        app.SetRoot(HultUI.Samples.Notifications.NotificationsDemo.Mount(notifier, tag => Info($"notifications: activated {tag}")));
+        Info($"notifications sample made at {clock.ElapsedMilliseconds} ms");
+        app.Run();
+    }
+
     private static void RunFluent(Stopwatch clock)
     {
         using var app = new Application("Fluent Sample", 1280, 860, HultUI.Core.Styling.WindowStyle.Borderless);
@@ -202,6 +224,7 @@ internal static class HelloApp
             else if (Sample == "a11y") RunA11y(clock);
             else if (Sample == "video") RunVideo(clock);
             else if (Sample == "credentials") TestCredentials();
+            else if (Sample == "notifications") RunNotifications(clock);
             else RunApp(clock);
         }
         catch (Exception e)
