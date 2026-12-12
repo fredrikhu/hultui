@@ -725,8 +725,63 @@ public sealed unsafe class SDL3Window : IPlatformWindow, IWindowChrome, INativeD
     private static SDL_Window* CreateNativeWindow(byte[] titleBytes, int width, int height,
         SDL_WindowFlags flags)
     {
-        fixed (byte* titlePtr = titleBytes)
-            return SDL_CreateWindow(titlePtr, width, height, flags);
+        if (RequestedDisplay() is not { } display)
+        {
+            fixed (byte* titlePtr = titleBytes)
+                return SDL_CreateWindow(titlePtr, width, height, flags);
+        }
+
+        // Centred on the display HULTUI_WINDOW_DISPLAY names. Created there, the window has
+        // that display's scale from the start; moving it afterwards would hop DPI, which SDL
+        // gets wrong on the first move (see WindowsPlacement). An app that restores a saved
+        // placement still moves it there afterwards.
+        var props = SDL_CreateProperties();
+        try
+        {
+            long position = SDL_WINDOWPOS_CENTERED_DISPLAY(display);
+            fixed (byte* titlePtr = titleBytes)
+            fixed (byte* titleKey = SDL_PROP_WINDOW_CREATE_TITLE_STRING)
+            fixed (byte* xKey = SDL_PROP_WINDOW_CREATE_X_NUMBER)
+            fixed (byte* yKey = SDL_PROP_WINDOW_CREATE_Y_NUMBER)
+            fixed (byte* widthKey = SDL_PROP_WINDOW_CREATE_WIDTH_NUMBER)
+            fixed (byte* heightKey = SDL_PROP_WINDOW_CREATE_HEIGHT_NUMBER)
+            fixed (byte* flagsKey = SDL_PROP_WINDOW_CREATE_FLAGS_NUMBER)
+            {
+                SDL_SetStringProperty(props, titleKey, titlePtr);
+                SDL_SetNumberProperty(props, xKey, position);
+                SDL_SetNumberProperty(props, yKey, position);
+                SDL_SetNumberProperty(props, widthKey, width);
+                SDL_SetNumberProperty(props, heightKey, height);
+                SDL_SetNumberProperty(props, flagsKey, (long)flags);
+                return SDL_CreateWindowWithProperties(props);
+            }
+        }
+        finally { SDL_DestroyProperties(props); }
+    }
+
+    /// <summary>The display <c>HULTUI_WINDOW_DISPLAY</c> names (see
+    /// <see cref="WindowDisplayChoice"/>), or null when it is unset or names none.</summary>
+    private static SDL_DisplayID? RequestedDisplay()
+    {
+        var value = Environment.GetEnvironmentVariable("HULTUI_WINDOW_DISPLAY");
+        if (string.IsNullOrWhiteSpace(value)) return null;
+        int count;
+        var ids = SDL_GetDisplays(&count);
+        if (ids == null) return null;
+        try
+        {
+            var displays = new List<WindowDisplayChoice.Display>(count);
+            for (int i = 0; i < count; i++)
+            {
+                SDL_Rect r;
+                if (SDL_GetDisplayBounds(ids[i], &r))
+                    displays.Add(new((uint)ids[i], r.x));
+            }
+            return WindowDisplayChoice.Pick(value, displays, (uint)SDL_GetPrimaryDisplay()) is { } id
+                ? (SDL_DisplayID)id
+                : null;
+        }
+        finally { SDL_free(ids); }
     }
 
     /// <summary>
@@ -752,6 +807,14 @@ public sealed unsafe class SDL3Window : IPlatformWindow, IWindowChrome, INativeD
                 (int)MathF.Round(height / InputScale));
             SDL_SyncWindow(_window);
             UpdateSize();
+            // The resize kept the top-left corner, so a window HULTUI_WINDOW_DISPLAY centred is
+            // centred again. On the display it is already on: no DPI hop.
+            if (RequestedDisplay() is { } display)
+            {
+                int centred = SDL_WINDOWPOS_CENTERED_DISPLAY(display);
+                SDL_SetWindowPosition(_window, centred, centred);
+                SDL_SyncWindow(_window);
+            }
         }
     }
 
