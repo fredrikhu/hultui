@@ -17,9 +17,12 @@ public sealed class DownloadCatalog
     private readonly JsonFile<DownloadCatalogData> _file;
     private readonly List<DownloadRecord> _records;
 
+    private readonly string _account;
+
     public DownloadCatalog(string root, string serverId, string userId)
     {
-        Folder = Path.Combine(root, Safe(serverId), Safe(userId));
+        _account = Path.Combine(Safe(serverId), Safe(userId));
+        Folder = Path.Combine(root, _account);
         _file = new JsonFile<DownloadCatalogData>(Folder, "downloads.json", DownloadJsonContext.Default.DownloadCatalogData);
         var data = _file.Load() ?? new DownloadCatalogData();
         _records = (data.Downloads ?? [])
@@ -37,8 +40,17 @@ public sealed class DownloadCatalog
     /// <summary>Raised, on any thread, after anything changed.</summary>
     public event Action? Changed;
 
-    /// <summary>The folder of one item's files.</summary>
-    public string ItemFolder(string itemId) => Path.Combine(Folder, Safe(itemId));
+    /// <summary>This account's folder under another storage root (§3): a memory card, a chosen folder.
+    /// The catalogue itself stays in <see cref="Folder"/>.</summary>
+    public string FolderUnder(string? root) => root is { Length: > 0 } ? Path.Combine(root, _account) : Folder;
+
+    /// <summary>The folder of one item's files: under its own storage, else this account's folder.</summary>
+    public string ItemFolder(string itemId)
+    {
+        string? root;
+        lock (_gate) root = _records.FirstOrDefault(r => r.ItemId == itemId)?.Root;
+        return Path.Combine(FolderUnder(root), Safe(itemId));
+    }
 
     /// <summary>A file in an item's folder.</summary>
     public string PathOf(string itemId, string fileName) => Path.Combine(ItemFolder(itemId), fileName);
@@ -114,19 +126,22 @@ public sealed class DownloadCatalog
     /// nothing is writing to it.</summary>
     public bool Remove(string itemId)
     {
+        // Where its files are, read before the record that says so goes.
+        var folder = ItemFolder(itemId);
         bool removed;
         lock (_gate) removed = _records.RemoveAll(r => r.ItemId == itemId) > 0;
-        DeleteFolder(itemId);
+        DeleteFolder(folder);
         if (removed) SaveAndTell();
         return removed;
     }
 
     /// <summary>Deletes an item's folder, whether or not the list still has it.</summary>
-    public void DeleteFolder(string itemId)
+    public void DeleteItemFolder(string itemId) => DeleteFolder(ItemFolder(itemId));
+
+    private static void DeleteFolder(string folder)
     {
         try
         {
-            var folder = ItemFolder(itemId);
             if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

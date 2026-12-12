@@ -1,0 +1,140 @@
+
+running 1 test
+test program::tests::run_comparison ... 86 of 127 benchmarks, 5 iterations after 1 of warm-up
+  comparison::FerroUiLayout.create_and_layout_grid[Rows=1000, Columns=12, Text=Synthetic]: 3.425 ms (65 invocations an iteration)
+  comparison::FerroUiRender.create_and_layout_grid[Rows=1000, Columns=12, Text=Synthetic]: 3.617 ms (61 invocations an iteration)
+  comparison::FerroUiLayout.create_and_layout_grid[Rows=1000, Columns=12, Text=Platform]: 4.501 ms (62 invocations an iteration)
+  comparison::FerroUiRender.create_and_layout_grid[Rows=1000, Columns=12, Text=Platform]: 4.784 ms (55 invocations an iteration)
+  comparison::FerroUiLayout.create_and_first_layout[Rows=1000, Columns=6, Layout=Fixed, Text=Synthetic]: 2.560 ms (86 invocations an iteration)
+  comparison::FerroUiRender.create_and_first_layout[Rows=1000, Columns=6, Layout=Fixed, Text=Synthetic]: 2.703 ms (79 invocations an iteration)
+  comparison::FerroUiLayout.create_and_first_layout[Rows=1000, Columns=6, Layout=Fixed, Text=Platform]: 2.641 ms (82 invocations an iteration)
+  comparison::FerroUiRender.create_and_first_layout[Rows=1000, Columns=6, Layout=Fixed, Text=Platform]: 2.793 ms (78 invocations an iteration)
+  comparison::FerroUiLayout.create_and_first_layout[Rows=1000, Columns=6, Layout=Auto, Text=Synthetic]: 2.522 ms (83 invocations an iteration)
+  comparison::FerroUiRender.create_and_first_layout[Rows=1000, Columns=6, Layout=Auto, Text=Synthetic]: 2.616 ms (81 invocations an iteration)
+  comparison::FerroUiLayout.create_and_first_layout[Rows=1000, Columns=6, Layout=Auto, Text=Platform]: 2.604 ms (83 invocations an iteration)
+  comparison::FerroUiRender.create_and_first_layout[Rows=1000, Columns=6, Layout=Auto, Text=Platform]: 2.720 ms (79 invocations an iteration)
+  comparison::FerroUiLayout.create_and_first_layout[Rows=1000, Columns=6, Layout=Star, Text=Synthetic]: 2.815 ms (78 invocations an iteration)
+  comparison::FerroUiRender.create_and_first_layout[Rows=1000, Columns=6, Layout=Star, Text=Synthetic]: 2.915 ms (74 invocations an iteration)
+  comparison::FerroUiLayout.create_and_first_layout[Rows=1000, Columns=6, Layout=Star, Text=Platform]: 2.890 ms (77 invocations an iteration)
+  comparison::FerroUiRender.create_and_first_layout[Rows=1000, Columns=6, Layout=Star, Text=Platform]: 2.998 ms (73 invocations an iteration)
+  comparison::FerroUiLayout.vertical_small_scrolls[Rows=10000, Columns=12, Text=Synthetic]: 14.973 us (1 invocations an iteration)
+  comparison::FerroUiRender.vertical_small_scrolls[Rows=10000, Columns=12, Text=Synthetic]: 102.934 us (1 invocations an iteration)
+  comparison::FerroUiLayout.vertical_small_scrolls[Rows=10000, Columns=12, Text=Platform]: 15.001 us (1 invocations an iteration)
+  comparison::FerroUiRender.vertical_small_scrolls[Rows=10000, Columns=12, Text=Platform]: 105.501 us (1 invocations an iteration)
+  comparison::FerroUiLayout.vertical_small_scrolls[Rows=100000, Columns=12, Text=Synthetic]: 14.841 us (1 invocations an iteration)
+  comparison::FerroUiRender.vertical_small_scrolls[Rows=100000, Columns=12, Text=Synthetic]: 100.104 us (1 invocations an iteration)
+  comparison::FerroUiLayout.vertical_small_scrolls[Rows=100000, Columns=12, Text=Platform]: 15.044 us (1 invocations an iteration)
+  comparison::FerroUiRender.vertical_small_scrolls[Rows=100000, Columns=12, Text=Platform]: 102.917 us (1 invocations an iteration)
+  comparison::FerroUiLayout.vertical_row_scrolls[Rows=10000, Columns=12, Text=Synthetic]: 70.235 us (1 invocations an iteration)
+  comparison::FerroUiRender.vertical_row_scrolls[Rows=10000, Columns=12, Text=Synthetic]: 187.001 us (1 invocations an iteration)
+  comparison::FerroUiLayout.vertical_row_scrolls[Rows=10000, Columns=12, Text=Platform]: 75.976 us (1 invocations an iteration)
+  comparison::FerroUiRender.vertical_row_scrolls[Rows=10000, Columns=12, Text=Platform]: 196.208 us (1 invocations an iteration)
+  comparison::FerroUiLayout.vertical_row_scrolls[Rows=100000, Columns=12, Text=Synthetic]: 70.920 us (1 invocations an iteration)
+  comparison::FerroUiRender.vertical_row_scrolls[Rows=100000, Columns=12, Text=Synthetic]: 185.369 us (1 invocations an iteration)
+  comparison::FerroUiLayout.vertical_row_scrolls[Rows=100000, Columns=12, Text=Platform]: 77.612 us (1 invocations an iteration)
+  comparison::FerroUiRender.vertical_row_scrolls[Rows=100000, Columns=12, Text=Platform]: 199.265 us (1 invocations an iteration)
+  comparison::FerroUiLayout.vertical_jitter_scrolls[Rows=10000, Columns=12, Text=Synthetic]: 298.087 us (1 invocations an iteration)
+  comparison::FerroUiRender.vertical_jitter_scrolls[Rows=10000, Columns=12, Text=Synthetic]: 400.561 us (1 invocations an iteration)
+  comparison::FerroUiLayout.vertical_jitter_scrolls[Rows=10000, Columns=12, Text=Platform]: 294.155 us (1 invocations an iteration)
+  comparison::FerroUiRender.vertical_jitter_scrolls[Rows=10000, Columns=12, Text=Platform]: 407.101 us (1 invocations an iteration)
+  comparison::FerroUiLayout.vertical_jitter_scrolls[Rows=100000, Columns=12, Text=Synthetic]: 288.624 us (1 invocations an iteration)
+  comparison::FerroUiRender.vertical_jitter_scrolls[Rows=100000, Columns=12, Text=Synthetic]: 393.844 us (1 invocations an iteration)
+  comparison::FerroUiLayout.vertical_jitter_scrolls[Rows=100000, Columns=12, Text=Platform]: 289.254 us (1 invocations an iteration)
+  comparison::FerroUiRender.vertical_jitter_scrolls[Rows=100000, Columns=12, Text=Platform]: 401.111 us (1 invocations an iteration)
+  comparison::FerroUiLayout.forced_stationary_vertical_layouts[Rows=10000, Columns=12, Text=Synthetic]: 1.786 us (1 invocations an iteration)
+  comparison::FerroUiRender.forced_stationary_vertical_layouts[Rows=10000, Columns=12, Text=Synthetic]: 83.909 us (1 invocations an iteration)
+  comparison::FerroUiLayout.forced_stationary_vertical_layouts[Rows=10000, Columns=12, Text=Platform]: 1.785 us (1 invocations an iteration)
+  comparison::FerroUiRender.forced_stationary_vertical_layouts[Rows=10000, Columns=12, Text=Platform]: 84.592 us (1 invocations an iteration)
+  comparison::FerroUiLayout.horizontal_small_scrolls[Rows=1000, Columns=200, Text=Synthetic]: 15.036 us (1 invocations an iteration)
+  comparison::FerroUiRender.horizontal_small_scrolls[Rows=1000, Columns=200, Text=Synthetic]: 103.285 us (1 invocations an iteration)
+  comparison::FerroUiLayout.horizontal_small_scrolls[Rows=1000, Columns=200, Text=Platform]: 15.133 us (1 invocations an iteration)
+  comparison::FerroUiRender.horizontal_small_scrolls[Rows=1000, Columns=200, Text=Platform]: 101.971 us (1 invocations an iteration)
+  comparison::FerroUiLayout.horizontal_column_scrolls[Rows=1000, Columns=200, Text=Synthetic]: 344.510 us (1 invocations an iteration)
+  comparison::FerroUiRender.horizontal_column_scrolls[Rows=1000, Columns=200, Text=Synthetic]: 461.406 us (1 invocations an iteration)
+  comparison::FerroUiLayout.horizontal_column_scrolls[Rows=1000, Columns=200, Text=Platform]: 348.918 us (1 invocations an iteration)
+  comparison::FerroUiRender.horizontal_column_scrolls[Rows=1000, Columns=200, Text=Platform]: 464.302 us (1 invocations an iteration)
+  comparison::FerroUiLayout.horizontal_far_column_scrolls[Rows=1000, Columns=1000, Text=Synthetic]: 308.303 us (1 invocations an iteration)
+  comparison::FerroUiRender.horizontal_far_column_scrolls[Rows=1000, Columns=1000, Text=Synthetic]: 407.312 us (1 invocations an iteration)
+  comparison::FerroUiLayout.horizontal_far_column_scrolls[Rows=1000, Columns=1000, Text=Platform]: 309.249 us (1 invocations an iteration)
+  comparison::FerroUiRender.horizontal_far_column_scrolls[Rows=1000, Columns=1000, Text=Platform]: 402.424 us (1 invocations an iteration)
+  comparison::FerroUiLayout.sort_thousand_rows_with_frame[Rows=1000, Columns=2, Text=Synthetic]: 470.731 us (454 invocations an iteration)
+  comparison::FerroUiRender.sort_thousand_rows_with_frame[Rows=1000, Columns=2, Text=Synthetic]: 499.960 us (442 invocations an iteration)
+  comparison::FerroUiLayout.sort_thousand_rows_with_frame[Rows=1000, Columns=2, Text=Platform]: 495.772 us (449 invocations an iteration)
+  comparison::FerroUiRender.sort_thousand_rows_with_frame[Rows=1000, Columns=2, Text=Platform]: 528.471 us (412 invocations an iteration)
+  comparison::FerroUiLayout.sort_thousand_rows[Rows=1000, Columns=2, Text=Synthetic]: 41.518 us (5280 invocations an iteration)
+  comparison::FerroUiLayout.collection_insert_remove_burst[Rows=10000, Columns=12, Text=Synthetic]: 90.375 us (1 invocations an iteration)
+  comparison::FerroUiRender.collection_insert_remove_burst[Rows=10000, Columns=12, Text=Synthetic]: 305.656 us (1 invocations an iteration)
+  comparison::FerroUiLayout.collection_insert_remove_burst[Rows=10000, Columns=12, Text=Platform]: 97.668 us (1 invocations an iteration)
+  comparison::FerroUiRender.collection_insert_remove_burst[Rows=10000, Columns=12, Text=Platform]: 314.915 us (1 invocations an iteration)
+  comparison::FerroUiLayout.collection_insert_remove_burst[Rows=100000, Columns=12, Text=Synthetic]: 111.547 us (1 invocations an iteration)
+  comparison::FerroUiRender.collection_insert_remove_burst[Rows=100000, Columns=12, Text=Synthetic]: 355.817 us (1 invocations an iteration)
+  comparison::FerroUiLayout.collection_insert_remove_burst[Rows=100000, Columns=12, Text=Platform]: 116.194 us (1 invocations an iteration)
+  comparison::FerroUiRender.collection_insert_remove_burst[Rows=100000, Columns=12, Text=Platform]: 362.994 us (1 invocations an iteration)
+  comparison::FerroUiLayout.collection_move_burst[Rows=10000, Columns=12, Text=Synthetic]: 16.011 us (1 invocations an iteration)
+  comparison::FerroUiRender.collection_move_burst[Rows=10000, Columns=12, Text=Synthetic]: 192.902 us (1 invocations an iteration)
+  comparison::FerroUiLayout.collection_move_burst[Rows=10000, Columns=12, Text=Platform]: 16.000 us (1 invocations an iteration)
+  comparison::FerroUiRender.collection_move_burst[Rows=10000, Columns=12, Text=Platform]: 189.627 us (1 invocations an iteration)
+  comparison::FerroUiLayout.collection_move_burst[Rows=100000, Columns=12, Text=Synthetic]: 48.882 us (1 invocations an iteration)
+  comparison::FerroUiRender.collection_move_burst[Rows=100000, Columns=12, Text=Synthetic]: 259.019 us (1 invocations an iteration)
+  comparison::FerroUiLayout.collection_move_burst[Rows=100000, Columns=12, Text=Platform]: 49.657 us (1 invocations an iteration)
+  comparison::FerroUiRender.collection_move_burst[Rows=100000, Columns=12, Text=Platform]: 257.142 us (1 invocations an iteration)
+  comparison::FerroUiLayout.detach_reattach[Rows=10000, Columns=50, Text=Synthetic]: 1.389 ms (1 invocations an iteration)
+  comparison::FerroUiRender.detach_reattach[Rows=10000, Columns=50, Text=Synthetic]: 1.483 ms (1 invocations an iteration)
+  comparison::FerroUiLayout.detach_reattach[Rows=10000, Columns=50, Text=Platform]: 1.487 ms (1 invocations an iteration)
+  comparison::FerroUiRender.detach_reattach[Rows=10000, Columns=50, Text=Platform]: 1.638 ms (1 invocations an iteration)
+  comparison::FerroUiLayout.expand_collapse_thousand_rows[Rows=1000, Columns=2, Text=Synthetic]: 5.206 us (41591 invocations an iteration)
+  comparison::FerroUiLayout.expand_collapse_thousand_rows_with_frames[Rows=1000, Columns=2, Text=Synthetic]: 291.626 us (750 invocations an iteration)
+  comparison::FerroUiRender.expand_collapse_thousand_rows_with_frames[Rows=1000, Columns=2, Text=Synthetic]: 308.581 us (691 invocations an iteration)
+  comparison::FerroUiLayout.expand_collapse_thousand_rows_with_frames[Rows=1000, Columns=2, Text=Platform]: 313.795 us (673 invocations an iteration)
+  comparison::FerroUiRender.expand_collapse_thousand_rows_with_frames[Rows=1000, Columns=2, Text=Platform]: 333.088 us (659 invocations an iteration)
+
+| Scenario                                  | Parameters                                         | FerroUI TDG layout | FerroUI TDG layout+render | gpui-component | gpui uniform_list | gpui-component / FerroUI | uniform_list / FerroUI |
+| ----------------------------------------- | -------------------------------------------------- | -----------------: | ------------------------: | -------------: | ----------------: | -----------------------: | ---------------------: |
+| create_and_layout_grid                    | Rows=1000, Columns=12, Text=Synthetic              |           3.425 ms |                  3.617 ms |            n/a |               n/a |                      n/a |                    n/a |
+| create_and_layout_grid                    | Rows=1000, Columns=12, Text=Platform               |           4.501 ms |                  4.784 ms |            n/a |               n/a |                      n/a |                    n/a |
+| create_and_first_layout                   | Rows=1000, Columns=6, Layout=Fixed, Text=Synthetic |           2.560 ms |                  2.703 ms |            n/a |               n/a |                      n/a |                    n/a |
+| create_and_first_layout                   | Rows=1000, Columns=6, Layout=Fixed, Text=Platform  |           2.641 ms |                  2.793 ms |            n/a |               n/a |                      n/a |                    n/a |
+| create_and_first_layout                   | Rows=1000, Columns=6, Layout=Auto, Text=Synthetic  |           2.522 ms |                  2.616 ms |            n/a |               n/a |                      n/a |                    n/a |
+| create_and_first_layout                   | Rows=1000, Columns=6, Layout=Auto, Text=Platform   |           2.604 ms |                  2.720 ms |            n/a |               n/a |                      n/a |                    n/a |
+| create_and_first_layout                   | Rows=1000, Columns=6, Layout=Star, Text=Synthetic  |           2.815 ms |                  2.915 ms |            n/a |               n/a |                      n/a |                    n/a |
+| create_and_first_layout                   | Rows=1000, Columns=6, Layout=Star, Text=Platform   |           2.890 ms |                  2.998 ms |            n/a |               n/a |                      n/a |                    n/a |
+| vertical_small_scrolls                    | Rows=10000, Columns=12, Text=Synthetic             |          14.973 us |                102.934 us |            n/a |               n/a |                      n/a |                    n/a |
+| vertical_small_scrolls                    | Rows=10000, Columns=12, Text=Platform              |          15.001 us |                105.501 us |            n/a |               n/a |                      n/a |                    n/a |
+| vertical_small_scrolls                    | Rows=100000, Columns=12, Text=Synthetic            |          14.841 us |                100.104 us |            n/a |               n/a |                      n/a |                    n/a |
+| vertical_small_scrolls                    | Rows=100000, Columns=12, Text=Platform             |          15.044 us |                102.917 us |            n/a |               n/a |                      n/a |                    n/a |
+| vertical_row_scrolls                      | Rows=10000, Columns=12, Text=Synthetic             |          70.235 us |                187.001 us |            n/a |               n/a |                      n/a |                    n/a |
+| vertical_row_scrolls                      | Rows=10000, Columns=12, Text=Platform              |          75.976 us |                196.208 us |            n/a |               n/a |                      n/a |                    n/a |
+| vertical_row_scrolls                      | Rows=100000, Columns=12, Text=Synthetic            |          70.920 us |                185.369 us |            n/a |               n/a |                      n/a |                    n/a |
+| vertical_row_scrolls                      | Rows=100000, Columns=12, Text=Platform             |          77.612 us |                199.265 us |            n/a |               n/a |                      n/a |                    n/a |
+| vertical_jitter_scrolls                   | Rows=10000, Columns=12, Text=Synthetic             |         298.087 us |                400.561 us |            n/a |               n/a |                      n/a |                    n/a |
+| vertical_jitter_scrolls                   | Rows=10000, Columns=12, Text=Platform              |         294.155 us |                407.101 us |            n/a |               n/a |                      n/a |                    n/a |
+| vertical_jitter_scrolls                   | Rows=100000, Columns=12, Text=Synthetic            |         288.624 us |                393.844 us |            n/a |               n/a |                      n/a |                    n/a |
+| vertical_jitter_scrolls                   | Rows=100000, Columns=12, Text=Platform             |         289.254 us |                401.111 us |            n/a |               n/a |                      n/a |                    n/a |
+| forced_stationary_vertical_layouts        | Rows=10000, Columns=12, Text=Synthetic             |           1.786 us |                 83.909 us |            n/a |               n/a |                      n/a |                    n/a |
+| forced_stationary_vertical_layouts        | Rows=10000, Columns=12, Text=Platform              |           1.785 us |                 84.592 us |            n/a |               n/a |                      n/a |                    n/a |
+| horizontal_small_scrolls                  | Rows=1000, Columns=200, Text=Synthetic             |          15.036 us |                103.285 us |            n/a |               n/a |                      n/a |                    n/a |
+| horizontal_small_scrolls                  | Rows=1000, Columns=200, Text=Platform              |          15.133 us |                101.971 us |            n/a |               n/a |                      n/a |                    n/a |
+| horizontal_column_scrolls                 | Rows=1000, Columns=200, Text=Synthetic             |         344.510 us |                461.406 us |            n/a |               n/a |                      n/a |                    n/a |
+| horizontal_column_scrolls                 | Rows=1000, Columns=200, Text=Platform              |         348.918 us |                464.302 us |            n/a |               n/a |                      n/a |                    n/a |
+| horizontal_far_column_scrolls             | Rows=1000, Columns=1000, Text=Synthetic            |         308.303 us |                407.312 us |            n/a |               n/a |                      n/a |                    n/a |
+| horizontal_far_column_scrolls             | Rows=1000, Columns=1000, Text=Platform             |         309.249 us |                402.424 us |            n/a |               n/a |                      n/a |                    n/a |
+| sort_thousand_rows_with_frame             | Rows=1000, Columns=2, Text=Synthetic               |         470.731 us |                499.960 us |            n/a |               n/a |                      n/a |                    n/a |
+| sort_thousand_rows_with_frame             | Rows=1000, Columns=2, Text=Platform                |         495.772 us |                528.471 us |            n/a |               n/a |                      n/a |                    n/a |
+| sort_thousand_rows                        | Rows=1000, Columns=2, Text=Synthetic               |          41.518 us |                       n/a |            n/a |               n/a |                      n/a |                    n/a |
+| collection_insert_remove_burst            | Rows=10000, Columns=12, Text=Synthetic             |          90.375 us |                305.656 us |            n/a |               n/a |                      n/a |                    n/a |
+| collection_insert_remove_burst            | Rows=10000, Columns=12, Text=Platform              |          97.668 us |                314.915 us |            n/a |               n/a |                      n/a |                    n/a |
+| collection_insert_remove_burst            | Rows=100000, Columns=12, Text=Synthetic            |         111.547 us |                355.817 us |            n/a |               n/a |                      n/a |                    n/a |
+| collection_insert_remove_burst            | Rows=100000, Columns=12, Text=Platform             |         116.194 us |                362.994 us |            n/a |               n/a |                      n/a |                    n/a |
+| collection_move_burst                     | Rows=10000, Columns=12, Text=Synthetic             |          16.011 us |                192.902 us |            n/a |               n/a |                      n/a |                    n/a |
+| collection_move_burst                     | Rows=10000, Columns=12, Text=Platform              |          16.000 us |                189.627 us |            n/a |               n/a |                      n/a |                    n/a |
+| collection_move_burst                     | Rows=100000, Columns=12, Text=Synthetic            |          48.882 us |                259.019 us |            n/a |               n/a |                      n/a |                    n/a |
+| collection_move_burst                     | Rows=100000, Columns=12, Text=Platform             |          49.657 us |                257.142 us |            n/a |               n/a |                      n/a |                    n/a |
+| detach_reattach                           | Rows=10000, Columns=50, Text=Synthetic             |           1.389 ms |                  1.483 ms |            n/a |               n/a |                      n/a |                    n/a |
+| detach_reattach                           | Rows=10000, Columns=50, Text=Platform              |           1.487 ms |                  1.638 ms |            n/a |               n/a |                      n/a |                    n/a |
+| expand_collapse_thousand_rows             | Rows=1000, Columns=2, Text=Synthetic               |           5.206 us |                       n/a |            n/a |               n/a |                      n/a |                    n/a |
+| expand_collapse_thousand_rows_with_frames | Rows=1000, Columns=2, Text=Synthetic               |         291.626 us |                308.581 us |            n/a |               n/a |                      n/a |                    n/a |
+| expand_collapse_thousand_rows_with_frames | Rows=1000, Columns=2, Text=Platform                |         313.795 us |                333.088 us |            n/a |               n/a |                      n/a |                    n/a |
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 10 filtered out; finished in 416.53s
+

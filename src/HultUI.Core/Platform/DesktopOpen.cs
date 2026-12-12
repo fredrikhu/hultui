@@ -49,7 +49,9 @@ public static class DesktopOpen
     internal static (DesktopEntry App, string Argument)? ProgramFor(DesktopApps apps, string target)
     {
         if (target.Length == 0) return null;
-        if (Path.IsPathFullyQualified(target)) return Program(apps.ForFiles([target]).FirstOrDefault(), target, url: false);
+        // A freedesktop path is absolute when it starts with '/': what Path.IsPathFullyQualified
+        // says on Linux, but not on Windows, where this is tested too.
+        if (target[0] == '/') return Program(apps.ForFiles([target]).FirstOrDefault(), target, url: false);
         if (!Uri.TryCreate(target, UriKind.Absolute, out var uri)) return null;
         if (uri.IsFile)
             return uri.Host is "" or "localhost" && Uri.UnescapeDataString(uri.AbsolutePath) is var path

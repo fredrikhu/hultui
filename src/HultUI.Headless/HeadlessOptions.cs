@@ -32,6 +32,15 @@ public sealed class HeadlessOptions
     public bool PinnedText { get; set; }
 
     /// <summary>
+    /// Paints every frame into a Skia picture that is thrown away, rasterizing nothing (see
+    /// <see cref="Rendering.Skia.SkiaRasterRenderSurface.RecordOnly"/>): render times are then
+    /// what painting costs the CPU of a GPU window, not CPU rasterization. For comparing frame
+    /// costs with toolkits that paint into a scene or display list. The windows have no pixels:
+    /// <see cref="HeadlessWindow.CapturePixels"/> and golden images do not work.
+    /// </summary>
+    public bool RecordOnly { get; set; }
+
+    /// <summary>
     /// Simulated monitors, for testing and screenshotting multi-monitor behaviour on a machine
     /// with one screen (or none). With any, the session has a desktop:
     /// <c>Application.Monitors</c> lists them, <c>Window.Placement</c> and

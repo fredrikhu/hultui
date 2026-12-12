@@ -1,0 +1,67 @@
+14:37:49 configurations: 16, repetitions: 3, warm-up 1200 + 3000 frames
+14:37:49 web: a first Edge start in samples\HultUI.Samples.GridComparison\results\realwindow-2026-11-25\edge-profile
+14:38:02 HultUI-table-800x500-step1: capture 17 colours 
+14:38:21 HultUI-table-800x500-step1,1,3000,15.000,200.0,1.497,0.044,800x500@80/80,exit 0 engines ->14  [load 0%]
+14:38:29 HultUI-table-800x500-step24: capture 17 colours 
+14:38:48 HultUI-table-800x500-step24,1,3000,15.112,198.5,0.632,0.049,800x500@80/80,exit 0  [load 0%]
+14:38:57 HultUI-table-2560x1440-step1: capture 19 colours 
+14:39:15 HultUI-table-2560x1440-step1,1,3000,15.098,198.7,1.717,0.166,2560x1421@0/0,exit 0  [load 2%]
+14:39:24 HultUI-table-2560x1440-step24: capture 19 colours 
+14:39:42 HultUI-table-2560x1440-step24,1,3000,14.998,200.0,1.998,0.189,2560x1421@0/0,exit 0  [load 0%]
+14:39:53 HultUI-list-800x500-step1: capture 9 colours 
+14:40:13 HultUI-list-800x500-step1,1,3000,14.999,200.0,0.391,0.043,800x500@80/80,exit 0  [load 0%]
+14:40:20 HultUI-list-800x500-step24: capture 9 colours 
+14:40:39 HultUI-list-800x500-step24,1,3000,15.111,198.5,0.698,0.047,800x500@80/80,exit 0  [load 1%]
+14:40:48 HultUI-list-2560x1440-step1: capture 10 colours 
+14:41:06 HultUI-list-2560x1440-step1,1,3000,15.067,199.1,1.392,0.173,2560x1421@0/0,exit 0  [load 0%]
+14:41:34 HultUI-list-2560x1440-step24: capture 10 colours 
+14:41:52 HultUI-list-2560x1440-step24,1,3000,15.017,199.8,1.524,0.184,2560x1421@0/0,exit 0  [load 1%]
+14:42:03 Web-table-800x500-step1: capture 33 colours 
+14:42:23 Web-table-800x500-step1,1,3000,14.999,200.0,1.464,0.208,800x500@80/80,exit 0 processes 10->9 (10 processes, 2 started during the run)  [load 0%]
+14:42:30 Web-table-800x500-step24: capture 37 colours 
+14:42:49 Web-table-800x500-step24,1,3000,14.999,200.0,1.736,0.219,800x500@80/80,exit 0 processes 10->9 (10 processes, 2 started during the run)  [load 3%]
+14:42:59 Web-table-2560x1440-step1: capture 42 colours 
+14:43:16 Web-table-2560x1440-step1,1,3000,14.999,200.0,3.955,1.087,2560x1421@0/0,exit 0 processes 10->9 (10 processes)  [load 2%]
+14:43:35 Web-table-2560x1440-step24: capture 45 colours 
+14:43:52 Web-table-2560x1440-step24,1,3000,14.999,200.0,5.164,1.153,2560x1421@0/0,exit 0 (9 processes)  [load 2%]
+14:44:01 Web-list-800x500-step1: capture 29 colours 
+14:44:20 Web-list-800x500-step1,1,3000,14.999,200.0,1.347,0.208,800x500@80/80,exit 0 processes 10->9 (10 processes, 2 started during the run)  [load 0%]
+14:44:30 Web-list-800x500-step24: capture 33 colours 
+14:44:49 Web-list-800x500-step24,1,3000,14.999,200.0,1.584,0.231,800x500@80/80,exit 0 processes 10->9 (10 processes, 2 started during the run)  [load 2%]
+14:44:59 Web-list-2560x1440-step1: capture 42 colours 
+14:45:16 Web-list-2560x1440-step1,1,3000,14.998,200.0,4.049,1.185,2560x1421@0/0,exit 0 processes 10->9 (10 processes)  [load 0%]
+14:45:36 Web-list-2560x1440-step24: capture 41 colours 
+14:45:53 Web-list-2560x1440-step24,1,3000,14.998,200.0,5.157,1.062,2560x1421@0/0,exit 0 (8 processes)  [load 2%]
+14:46:24 HultUI-table-800x500-step1,2,3000,14.999,200.0,0.512,0.043,800x500@80/80,exit 0  [load 0%]
+14:46:51 HultUI-table-800x500-step24,2,3000,15.106,198.6,0.703,0.047,800x500@80/80,exit 0  [load 3%]
+14:47:18 HultUI-table-2560x1440-step1,2,3000,15.071,199.1,1.830,0.132,2560x1421@0/0,exit 0  [load 1%]
+14:48:02 HultUI-table-2560x1440-step24,2,3000,15.010,199.9,2.022,0.191,2560x1421@0/0,exit 0  [load 2%]
+14:48:29 HultUI-list-800x500-step1,2,3000,15.001,200.0,0.468,0.041,800x500@80/80,exit 0  [load 0%]
+14:48:57 HultUI-list-800x500-step24,2,3000,15.110,198.5,0.534,0.045,800x500@80/80,exit 0  [load 3%]
+14:49:45 HultUI-list-2560x1440-step1,2,3000,15.115,198.5,1.366,0.168,2560x1421@0/0,exit 0  [load 10%]
+14:50:12 HultUI-list-2560x1440-step24,2,3000,15.005,199.9,1.432,0.175,2560x1421@0/0,exit 0  [load 10%]
+14:50:39 Web-table-800x500-step1,2,3000,14.999,200.0,1.432,0.208,800x500@80/80,exit 0 processes 26->25 (26 processes, 2 started during the run)  [load 2%]
+14:51:06 Web-table-800x500-step24,2,3000,14.998,200.0,1.814,0.208,800x500@80/80,exit 0 processes 10->9 (10 processes, 2 started during the run)  [load 2%]
+14:51:59 Web-table-2560x1440-step1,2,3000,14.998,200.0,3.999,1.093,2560x1421@0/0,exit 0 processes 10->9 (10 processes)  [load 0%]
+14:52:26 Web-table-2560x1440-step24,2,3000,14.998,200.0,5.212,1.128,2560x1421@0/0,exit 0 (8 processes)  [load 1%]
+14:52:53 Web-list-800x500-step1,2,3000,14.998,200.0,1.375,0.236,800x500@80/80,exit 0 processes 10->9 (10 processes, 2 started during the run)  [load 2%]
+14:53:55 Web-list-800x500-step24,2,3000,14.999,200.0,1.700,0.207,800x500@80/80,exit 0 processes 10->9 (10 processes, 2 started during the run)  [load 2%]
+14:54:24 Web-list-2560x1440-step1,2,3000,14.999,200.0,3.890,1.080,2560x1421@0/0,exit 0 processes 10->9 (10 processes)  [load 1%]
+14:54:52 Web-list-2560x1440-step24,2,3000,14.999,200.0,5.257,1.284,2560x1421@0/0,exit 0 (8 processes)  [load 1%]
+14:55:19 HultUI-table-800x500-step1,3,3000,14.999,200.0,0.469,0.043,800x500@80/80,exit 0  [load 2%]
+14:56:03 HultUI-table-800x500-step24,3,3000,15.102,198.6,0.733,0.048,800x500@80/80,exit 0  [load 2%]
+14:56:30 HultUI-table-2560x1440-step1,3,3000,15.094,198.8,1.813,0.185,2560x1421@0/0,exit 0  [load 3%]
+14:56:57 HultUI-table-2560x1440-step24,3,3000,15.011,199.9,1.845,0.177,2560x1421@0/0,exit 0  [load 3%]
+14:57:24 HultUI-list-800x500-step1,3,3000,15.002,200.0,0.359,0.041,800x500@80/80,exit 0  [load 9%]
+14:57:58 HultUI-list-800x500-step24,3,3000,15.106,198.6,0.617,0.047,800x500@80/80,exit 0  [load 3%]
+14:58:25 HultUI-list-2560x1440-step1,3,3000,15.097,198.7,1.437,0.168,2560x1421@0/0,exit 0  [load 2%]
+14:58:52 HultUI-list-2560x1440-step24,3,3000,15.011,199.9,1.401,0.177,2560x1421@0/0,exit 0  [load 1%]
+14:59:18 Web-table-800x500-step1,3,3000,14.999,200.0,1.376,0.221,800x500@80/80,exit 0 processes 10->9 (10 processes, 2 started during the run)  [load 0%]
+14:59:45 Web-table-800x500-step24,3,3000,14.999,200.0,1.750,0.236,800x500@80/80,exit 0 processes 10->9 (10 processes, 2 started during the run)  [load 0%]
+15:00:12 Web-table-2560x1440-step1,3,3000,14.999,200.0,4.207,1.194,2560x1421@0/0,exit 0 processes 10->9 (10 processes)  [load 2%]
+15:00:39 Web-table-2560x1440-step24,3,3000,14.999,200.0,5.197,1.109,2560x1421@0/0,exit 0 (8 processes)  [load 1%]
+15:01:53 Web-list-800x500-step1,3,3000,14.998,200.0,1.455,0.208,800x500@80/80,exit 0 processes 10->9 (10 processes, 2 started during the run)  [load 2%]
+15:02:20 Web-list-800x500-step24,3,3000,14.998,200.0,1.758,0.207,800x500@80/80,exit 0 processes 10->9 (10 processes, 2 started during the run)  [load 0%]
+15:02:47 Web-list-2560x1440-step1,3,3000,14.999,200.0,3.956,1.085,2560x1421@0/0,exit 0 processes 10->9 (10 processes)  [load 6%]
+15:03:14 Web-list-2560x1440-step24,3,3000,14.999,200.0,5.023,1.086,2560x1421@0/0,exit 0 (8 processes)  [load 3%]
+15:03:14 done: samples\HultUI.Samples.GridComparison\results\realwindow-2026-11-25\summary.md

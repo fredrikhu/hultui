@@ -1,0 +1,3 @@
+[HultUI] gfx: video=windows renderer="NVIDIA GeForce RTX 4080/PCIe/SSE2" vendor="NVIDIA Corporation" gl="3.3.0 NVIDIA 610.88" swapInterval=0 samples=0 depth=0 stencil=8 drawable=1200x750px window=1200x750 density=1 scale=1.5 refresh=120Hz hdrDisplay=on sdrWhite=240nits os="Microsoft Windows 10.0.26200"
+START 1795483594685
+END 1795483619769 3000

@@ -1,0 +1,47 @@
+Microsoft Windows 10.0.26200, Edg/158.0.4370.33, headless
+pinned to the 16 fastest of 28 logical processors (hybrid CPU; --no-pin to disable)
+42 benchmarks, 5 iterations after 1 of warm-up, at least 200 ms an iteration, invalidate_rows = layout
+comparison::WebTable.create_and_layout_grid[Rows=1000, Columns=12, Text=Platform]: mean 2.129 ms, median 2.139 ms, min 2.101 ms, sd 19.776 us (86 invocations an iteration), wall 2.490 ms, frames 860
+comparison::WebList.create_and_layout_grid[Rows=1000, Columns=12, Text=Platform]: mean 1.496 ms, median 1.501 ms, min 1.451 ms, sd 28.011 us (122 invocations an iteration), wall 1.858 ms, frames 1220
+comparison::WebTable.create_and_first_layout[Rows=1000, Columns=6, Layout=Fixed, Text=Platform]: mean 1.321 ms, median 1.325 ms, min 1.300 ms, sd 13.921 us (138 invocations an iteration), wall 1.624 ms, frames 1380
+comparison::WebList.create_and_first_layout[Rows=1000, Columns=6, Layout=Fixed, Text=Platform]: mean 1.208 ms, median 1.200 ms, min 1.177 ms, sd 24.823 us (158 invocations an iteration), wall 1.516 ms, frames 1580
+comparison::WebTable.create_and_first_layout[Rows=1000, Columns=6, Layout=Star, Text=Platform]: mean 1.177 ms, median 1.168 ms, min 1.164 ms, sd 15.927 us (150 invocations an iteration), wall 1.519 ms, frames 1500
+comparison::WebList.create_and_first_layout[Rows=1000, Columns=6, Layout=Star, Text=Platform]: mean 1.091 ms, median 1.095 ms, min 1.071 ms, sd 19.124 us (158 invocations an iteration), wall 1.435 ms, frames 1580
+comparison::WebTable.vertical_small_scrolls[Rows=10000, Columns=12, Text=Platform]: mean 106.773 us, median 107.148 us, min 105.888 us, sd 637.026 ns (1 invocations an iteration), wall 410.716 us, frames 50000
+comparison::WebList.vertical_small_scrolls[Rows=10000, Columns=12, Text=Platform]: mean 91.864 us, median 91.849 us, min 91.287 us, sd 415.666 ns (1 invocations an iteration), wall 389.191 us, frames 50000
+comparison::WebTable.vertical_small_scrolls[Rows=100000, Columns=12, Text=Platform]: mean 106.798 us, median 106.152 us, min 105.509 us, sd 1.816 us (1 invocations an iteration), wall 413.963 us, frames 50000
+comparison::WebList.vertical_small_scrolls[Rows=100000, Columns=12, Text=Platform]: mean 93.790 us, median 94.120 us, min 92.825 us, sd 647.850 ns (1 invocations an iteration), wall 396.893 us, frames 50000
+comparison::WebTable.vertical_row_scrolls[Rows=10000, Columns=12, Text=Platform]: mean 416.686 us, median 416.219 us, min 410.172 us, sd 4.730 us (1 invocations an iteration), wall 777.418 us, frames 50000
+comparison::WebList.vertical_row_scrolls[Rows=10000, Columns=12, Text=Platform]: mean 326.606 us, median 324.529 us, min 321.083 us, sd 4.785 us (1 invocations an iteration), wall 693.983 us, frames 50000
+comparison::WebTable.vertical_row_scrolls[Rows=100000, Columns=12, Text=Platform]: mean 417.378 us, median 417.031 us, min 414.515 us, sd 2.355 us (1 invocations an iteration), wall 753.654 us, frames 50000
+comparison::WebList.vertical_row_scrolls[Rows=100000, Columns=12, Text=Platform]: mean 330.876 us, median 331.063 us, min 326.723 us, sd 3.766 us (1 invocations an iteration), wall 480.935 us, frames 50000
+comparison::WebTable.vertical_jitter_scrolls[Rows=10000, Columns=12, Text=Platform]: mean 524.680 us, median 523.716 us, min 522.171 us, sd 2.527 us (1 invocations an iteration), wall 854.069 us, frames 50000
+comparison::WebList.vertical_jitter_scrolls[Rows=10000, Columns=12, Text=Platform]: mean 394.387 us, median 395.887 us, min 390.108 us, sd 3.316 us (1 invocations an iteration), wall 732.991 us, frames 50000
+comparison::WebTable.vertical_jitter_scrolls[Rows=100000, Columns=12, Text=Platform]: mean 525.456 us, median 527.301 us, min 517.037 us, sd 5.845 us (1 invocations an iteration), wall 854.458 us, frames 50000
+comparison::WebList.vertical_jitter_scrolls[Rows=100000, Columns=12, Text=Platform]: mean 391.548 us, median 394.661 us, min 379.358 us, sd 6.858 us (1 invocations an iteration), wall 663.084 us, frames 50000
+comparison::WebTable.forced_stationary_vertical_layouts[Rows=10000, Columns=12, Text=Platform]: mean 102.825 us, median 102.824 us, min 102.555 us, sd 238.779 ns (1 invocations an iteration), wall 17.411 ms, frames 125000
+comparison::WebList.forced_stationary_vertical_layouts[Rows=10000, Columns=12, Text=Platform]: mean 102.303 us, median 102.552 us, min 101.761 us, sd 426.493 ns (1 invocations an iteration), wall 17.414 ms, frames 125000
+comparison::WebTable.horizontal_small_scrolls[Rows=1000, Columns=200, Text=Platform]: mean 131.120 us, median 131.392 us, min 130.097 us, sd 713.426 ns (1 invocations an iteration), wall 462.876 us, frames 30000
+comparison::WebList.horizontal_small_scrolls[Rows=1000, Columns=200, Text=Platform]: mean 86.179 us, median 86.214 us, min 85.556 us, sd 558.630 ns (1 invocations an iteration), wall 385.238 us, frames 30000
+comparison::WebTable.horizontal_column_scrolls[Rows=1000, Columns=200, Text=Platform]: mean 104.853 us, median 104.590 us, min 103.850 us, sd 980.953 ns (1 invocations an iteration), wall 416.747 us, frames 5000
+comparison::WebList.horizontal_column_scrolls[Rows=1000, Columns=200, Text=Platform]: mean 1.052 ms, median 1.050 ms, min 1.035 ms, sd 12.895 us (1 invocations an iteration), wall 1.374 ms, frames 5000
+comparison::WebTable.horizontal_far_column_scrolls[Rows=1000, Columns=1000, Text=Platform]: mean 131.180 us, median 130.870 us, min 128.835 us, sd 1.720 us (1 invocations an iteration), wall 289.657 us, frames 5000
+comparison::WebList.horizontal_far_column_scrolls[Rows=1000, Columns=1000, Text=Platform]: mean 1.079 ms, median 1.078 ms, min 1.062 ms, sd 16.670 us (1 invocations an iteration), wall 1.108 ms, frames 5000
+comparison::WebTable.sort_thousand_rows_with_frame[Rows=1000, Columns=2, Text=Platform]: mean 429.095 us, median 431.132 us, min 418.381 us, sd 7.976 us (349 invocations an iteration), wall 618.668 us, frames 1745
+comparison::WebList.sort_thousand_rows_with_frame[Rows=1000, Columns=2, Text=Platform]: mean 395.530 us, median 396.844 us, min 386.530 us, sd 6.972 us (366 invocations an iteration), wall 585.284 us, frames 1830
+comparison::WebTable.collection_insert_remove_burst[Rows=10000, Columns=12, Text=Platform]: mean 1.522 ms, median 1.523 ms, min 1.513 ms, sd 6.489 us (1 invocations an iteration), wall 2.135 ms, frames 15000
+comparison::WebList.collection_insert_remove_burst[Rows=10000, Columns=12, Text=Platform]: mean 1.188 ms, median 1.195 ms, min 1.160 ms, sd 16.208 us (1 invocations an iteration), wall 1.779 ms, frames 15000
+comparison::WebTable.collection_insert_remove_burst[Rows=100000, Columns=12, Text=Platform]: mean 1.527 ms, median 1.514 ms, min 1.509 ms, sd 27.556 us (1 invocations an iteration), wall 1.944 ms, frames 15000
+comparison::WebList.collection_insert_remove_burst[Rows=100000, Columns=12, Text=Platform]: mean 1.160 ms, median 1.160 ms, min 1.147 ms, sd 8.953 us (1 invocations an iteration), wall 1.683 ms, frames 15000
+comparison::WebTable.collection_move_burst[Rows=10000, Columns=12, Text=Platform]: mean 1.062 ms, median 1.070 ms, min 1.019 ms, sd 25.400 us (1 invocations an iteration), wall 1.533 ms, frames 60000
+comparison::WebList.collection_move_burst[Rows=10000, Columns=12, Text=Platform]: mean 819.426 us, median 814.520 us, min 796.852 us, sd 16.959 us (1 invocations an iteration), wall 1.291 ms, frames 60000
+comparison::WebTable.collection_move_burst[Rows=100000, Columns=12, Text=Platform]: mean 1.202 ms, median 1.206 ms, min 1.195 ms, sd 6.728 us (1 invocations an iteration), wall 1.492 ms, frames 60000
+comparison::WebList.collection_move_burst[Rows=100000, Columns=12, Text=Platform]: mean 1.005 ms, median 1.023 ms, min 971.597 us, sd 28.021 us (1 invocations an iteration), wall 1.294 ms, frames 60000
+comparison::WebTable.detach_reattach[Rows=10000, Columns=50, Text=Platform]: mean 6.096 ms, median 6.116 ms, min 5.967 ms, sd 76.435 us (1 invocations an iteration), wall 6.622 ms, frames 2000
+comparison::WebList.detach_reattach[Rows=10000, Columns=50, Text=Platform]: mean 1.232 ms, median 1.233 ms, min 1.225 ms, sd 6.720 us (1 invocations an iteration), wall 1.643 ms, frames 2000
+comparison::WebTable.sort_thousand_rows[Rows=1000, Columns=2, Text=Platform]: mean 6.333 us, median 6.331 us, min 6.321 us, sd 13.514 ns (32792 invocations an iteration), wall 6.333 us, frames 0
+comparison::WebTable.expand_collapse_thousand_rows[Rows=1000, Columns=2, Text=Platform]: mean 2.904 us, median 2.907 us, min 2.761 us, sd 99.468 ns (80581 invocations an iteration), wall 2.904 us, frames 0
+comparison::WebTable.expand_collapse_thousand_rows_with_frames[Rows=1000, Columns=2, Text=Platform]: mean 584.783 us, median 584.792 us, min 584.208 us, sd 386.570 ns (240 invocations an iteration), wall 947.229 us, frames 2400
+comparison::WebList.expand_collapse_thousand_rows_with_frames[Rows=1000, Columns=2, Text=Platform]: mean 581.266 us, median 581.371 us, min 577.616 us, sd 2.947 us (237 invocations an iteration), wall 951.063 us, frames 2370
+measured in 100.9 min
+saved samples\HultUI.Samples.GridComparison\results\2026-11-25-web.json

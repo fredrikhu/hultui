@@ -1,0 +1,18 @@
+02:45:17 configurations: 4, repetitions: 3, warm-up 600 + 3000 frames
+02:45:25 FerroUI-table-800x500-step1: capture 30 colours 
+02:46:03 FerroUI-table-800x500-step1,1,3000,32.657,91.9,1.063,0.115,800x500@-2480/394,exit 0 engines ->14  [load 2%]
+02:46:11 FerroUI-table-800x500-step24: capture 32 colours 
+02:46:49 FerroUI-table-800x500-step24,1,3000,32.751,91.6,1.594,0.123,800x500@-2480/394,exit 0  [load 0%]
+02:46:56 FerroUI-table-2560x1440-step1: capture 37 colours 
+02:47:29 FerroUI-table-2560x1440-step1,1,3000,28.616,104.8,3.354,0.282,2560x1440@-2560/314,exit 0  [load 1%]
+02:47:36 FerroUI-table-2560x1440-step24: capture 38 colours 
+02:48:09 FerroUI-table-2560x1440-step24,1,3000,28.514,105.2,4.351,0.293,2560x1440@-2560/314,exit 0  [load 0%]
+02:48:54 FerroUI-table-800x500-step1,2,3000,32.525,92.2,0.989,0.117,800x500@-2480/394,exit 0  [load 0%]
+02:49:43 FerroUI-table-800x500-step24,2,3000,32.469,92.4,1.531,0.123,800x500@-2480/394,exit 0  [load 0%]
+02:50:23 FerroUI-table-2560x1440-step1,2,3000,28.601,104.9,2.973,0.312,2560x1440@-2560/314,exit 0  [load 0%]
+02:51:03 FerroUI-table-2560x1440-step24,2,3000,28.458,105.4,3.458,0.306,2560x1440@-2560/314,exit 0  [load 0%]
+02:51:57 FerroUI-table-800x500-step1,3,3000,32.605,92.0,1.370,0.114,800x500@-2480/394,exit 0  [load 0%]
+02:52:42 FerroUI-table-800x500-step24,3,3000,32.605,92.0,1.688,0.123,800x500@-2480/394,exit 0  [load 0%]
+02:53:23 FerroUI-table-2560x1440-step1,3,3000,28.713,104.5,4.629,0.322,2560x1440@-2560/314,exit 0  [load 1%]
+02:54:03 FerroUI-table-2560x1440-step24,3,3000,28.502,105.3,3.629,0.294,2560x1440@-2560/314,exit 0  [load 0%]
+02:54:03 done: samples\HultUI.Samples.GridComparison\results\realwindow-2026-11-24-ferroui-interval0\summary.md

@@ -44,6 +44,8 @@ internal enum IdleDeadline
     /// <summary>A Vulkan window's purge once a size change has rested, or once it has drawn nothing
     /// for a while.</summary>
     SurfacePurge,
+    /// <summary>An input script's next step (<see cref="HultUI.InputScript"/>).</summary>
+    InputScript,
     Count,
 }
 
@@ -238,6 +240,7 @@ internal static class FrameLog
         IdleDeadline.Posted => "posted",
         IdleDeadline.DriverThreadWalk => "driver-walk",
         IdleDeadline.SurfacePurge => "surface-purge",
+        IdleDeadline.InputScript => "input-script",
         _ => "?",
     };
 
