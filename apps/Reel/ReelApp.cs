@@ -566,8 +566,7 @@ public sealed partial class ReelApp : Component, IDisposable
         if (_desktopLoad is not { IsCompletedSuccessfully: true, Result: { } apps }
             || apps.Find(DesktopId) is not { } reel)
             return;
-        _defaultOutcome = apps.MakeDefault(DesktopId, reel.MimeTypes)
-            ?? "Reel now opens your videos. Your desktop's settings for default apps can change that.";
+        _defaultOutcome = apps.MakeDefault(DesktopId, reel.MimeTypes) ?? DefaultPlayer.Made;
         Rerender();
     }
 

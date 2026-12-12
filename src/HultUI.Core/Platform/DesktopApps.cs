@@ -156,6 +156,34 @@ public sealed class DesktopApps
     public string? MakeDefault(string id, IReadOnlyList<string> types)
     {
         if (Find(id) is null) return $"{id} is not installed";
+        if (Rewrite(text => WithDefault(text, id, types)) is { } failed) return failed;
+        var reread = Load(_env, null, _which);
+        var missed = types.Where(t => reread.Default(t)?.Id != id).ToList();
+        return missed.Count == 0 ? null
+            : $"Another setting still chooses a different program for {string.Join(", ", missed)}";
+    }
+
+    /// <summary>
+    /// Undoes <see cref="MakeDefault"/>: takes <paramref name="id"/> out of the defaults and the added
+    /// programs for <paramref name="types"/> in the same lists, so that what was chosen before it,
+    /// which <see cref="MakeDefault"/> kept after it, is the choice again, or else the desktop's own
+    /// order. Answers null when <paramref name="id"/> no longer opens any of the types by choice
+    /// (read back from the files), else why not; a system-wide list may still choose it, and the
+    /// person's own lists cannot change that.
+    /// </summary>
+    public string? RemoveDefault(string id, IReadOnlyList<string> types)
+    {
+        if (Rewrite(text => WithoutDefault(text, id, types)) is { } failed) return failed;
+        var reread = Load(_env, null, _which);
+        var still = types.Where(t => reread.ChosenDefault(reread.Mime.Canonical(t))?.Id == id).ToList();
+        return still.Count == 0 ? null
+            : $"A setting for everyone on this computer still chooses it for {string.Join(", ", still)}";
+    }
+
+    /// <summary>Applies <paramref name="change"/> to the config home's <c>mimeapps.list</c> (made when
+    /// there is none) and to each desktop's own list there that exists. Null when saved, else why not.</summary>
+    private string? Rewrite(Func<string, string> change)
+    {
         var files = _env.Desktops
             .Select(d => Path.Combine(_env.ConfigHome, d.ToLowerInvariant() + "-mimeapps.list"))
             .Where(File.Exists)
@@ -165,7 +193,7 @@ public sealed class DesktopApps
             foreach (var file in files)
             {
                 var before = File.Exists(file) ? File.ReadAllText(file) : "";
-                var after = WithDefault(before, id, types);
+                var after = change(before);
                 if (after == before) continue;
                 Directory.CreateDirectory(Path.GetDirectoryName(file)!);
                 // Whole or not at all: a half-written list loses every choice in it.
@@ -173,15 +201,42 @@ public sealed class DesktopApps
                 File.WriteAllText(temp, after);
                 File.Move(temp, file, overwrite: true);
             }
+            return null;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             return $"Couldn't save the choice: {e.Message}";
         }
-        var reread = Load(_env, null, _which);
-        var missed = types.Where(t => reread.Default(t)?.Id != id).ToList();
-        return missed.Count == 0 ? null
-            : $"Another setting still chooses a different program for {string.Join(", ", missed)}";
+    }
+
+    /// <summary>A <c>mimeapps.list</c>'s text without <paramref name="id"/> for each of
+    /// <paramref name="types"/> in <c>[Default Applications]</c> and <c>[Added Associations]</c>; a
+    /// key it was the only program of goes. Everything else is kept as written, and a text that does
+    /// not name it comes back as it was.</summary>
+    internal static string WithoutDefault(string text, string id, IReadOnlyList<string> types)
+    {
+        if (text.Length == 0) return text;
+        var lines = text.Replace("\r\n", "\n").TrimEnd('\n').Split('\n').ToList();
+        var wanted = new HashSet<string>(types, StringComparer.Ordinal);
+        bool changed = false, inGroup = false;
+        for (int i = 0; i < lines.Count; i++)
+        {
+            var trimmed = lines[i].Trim();
+            if (trimmed.StartsWith('['))
+            {
+                inGroup = trimmed is "[Default Applications]" or "[Added Associations]";
+                continue;
+            }
+            int eq = lines[i].IndexOf('=');
+            if (!inGroup || eq <= 0 || !wanted.Contains(lines[i][..eq].Trim())) continue;
+            var ids = DesktopEntry.SplitList(lines[i][(eq + 1)..]).ToList();
+            if (!ids.Remove(id)) continue;
+            while (ids.Remove(id)) { }
+            changed = true;
+            if (ids.Count > 0) lines[i] = $"{lines[i][..eq]}={string.Join(";", ids)};";
+            else lines.RemoveAt(i--);
+        }
+        return changed ? string.Join("\n", lines) + "\n" : text;
     }
 
     /// <summary>A <c>mimeapps.list</c>'s text with <paramref name="id"/> first for each of

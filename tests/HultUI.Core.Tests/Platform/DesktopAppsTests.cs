@@ -417,6 +417,75 @@ public sealed class DesktopAppsTests : IDisposable
     }
 
     [Fact]
+    public void RemovingADefault_TakesOnlyThatProgramOut_AndLeavesTheRestAsWritten()
+    {
+        var before = """
+            # mine
+            [Added Associations]
+            video/mp4=reel.desktop;mpv.desktop;
+            video/webm=reel.desktop;
+            text/plain=nvim.desktop;
+
+            [Default Applications]
+            video/mp4=reel.desktop;mpv.desktop;
+            video/webm=reel.desktop;
+            image/png=reel.desktop;
+
+            [Removed Associations]
+            video/x-matroska=reel.desktop;
+            """.Replace("\r\n", "\n");
+
+        var after = DesktopApps.WithoutDefault(before, "reel.desktop", ["video/mp4", "video/webm", "video/x-matroska"]);
+
+        Assert.Equal("""
+            # mine
+            [Added Associations]
+            video/mp4=mpv.desktop;
+            text/plain=nvim.desktop;
+
+            [Default Applications]
+            video/mp4=mpv.desktop;
+            image/png=reel.desktop;
+
+            [Removed Associations]
+            video/x-matroska=reel.desktop;
+
+            """.Replace("\r\n", "\n"), after);
+        // A list that does not name it is not rewritten, not even to tidy its line endings.
+        Assert.Equal("[Default Applications]\r\nvideo/mp4=mpv.desktop\r\n",
+            DesktopApps.WithoutDefault("[Default Applications]\r\nvideo/mp4=mpv.desktop\r\n", "reel.desktop", ["video/mp4"]));
+        Assert.Equal("", DesktopApps.WithoutDefault("", "reel.desktop", ["video/mp4"]));
+    }
+
+    /// <summary>What <see cref="DesktopApps.MakeDefault"/> kept after the program is the choice again
+    /// once it is taken out: register, then unregister, and the person's mpv is back.</summary>
+    [Fact]
+    public void RemoveDefault_UndoesMakeDefault()
+    {
+        App(System, "reel.desktop", "Name=Reel\nExec=reel %f\nMimeType=video/mp4;video/webm;\n");
+        App(System, "mpv.desktop", "Name=mpv\nExec=mpv %U\nMimeType=video/mp4;video/webm;\n");
+        MimeApps(Config, "[Default Applications]\nvideo/mp4=mpv.desktop\n", "kde-mimeapps.list");
+        Assert.Null(Load(Env("KDE")).MakeDefault("reel.desktop", ["video/mp4", "video/webm"]));
+
+        Assert.Null(Load(Env("KDE")).RemoveDefault("reel.desktop", ["video/mp4", "video/webm"]));
+
+        var apps = Load(Env("KDE"));
+        Assert.Equal("mpv.desktop", apps.Default("video/mp4")!.Id);
+        Assert.Equal("[Default Applications]\nvideo/mp4=mpv.desktop;\n\n[Added Associations]\n",
+            File.ReadAllText(Path.Combine(Config, "kde-mimeapps.list")));
+    }
+
+    [Fact]
+    public void RemoveDefault_SaysSoWhenTheSystemStillChoosesIt()
+    {
+        App(System, "reel.desktop", "Name=Reel\nExec=reel %f\nMimeType=video/mp4;\n");
+        MimeApps(SystemConfig, "[Default Applications]\nvideo/mp4=reel.desktop\n");
+
+        Assert.Equal("A setting for everyone on this computer still chooses it for video/mp4",
+            Load(Env()).RemoveDefault("reel.desktop", ["video/mp4"]));
+    }
+
+    [Fact]
     public void AProgramThatIsNotInstalledCannotBeMadeTheDefault()
     {
         Assert.Equal("reel.desktop is not installed", Load(Env()).MakeDefault("reel.desktop", ["video/mp4"]));

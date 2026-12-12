@@ -1,4 +1,5 @@
 ﻿using HultUI;
+using HultUI.Core.Platform;
 using HultUI.Core.Styling;
 using HultUI.Core.Rendering;
 using HultUI.Media;
@@ -42,13 +43,25 @@ internal static class ReelProgram
 
         // Registration runs without a window: an installer, a script, or a person who
         // would rather not hunt for a button can do it and be told what happened.
-        if (OperatingSystem.IsWindows() && args.Any(a => a is "--register" or "--unregister"))
+        if (args.Any(a => a is "--register" or "--unregister"))
         {
             bool register = args.Contains("--register");
-            bool ok = register ? FileAssociations.Register() : FileAssociations.Unregister();
-            if (register && ok && !args.Contains("--quiet")) FileAssociations.OpenDefaultAppsSettings();
-            Environment.ExitCode = ok ? 0 : 1;
-            return;
+            if (OperatingSystem.IsWindows())
+            {
+                bool ok = register ? FileAssociations.Register() : FileAssociations.Unregister();
+                if (register && ok && !args.Contains("--quiet")) FileAssociations.OpenDefaultAppsSettings();
+                Environment.ExitCode = ok ? 0 : 1;
+                return;
+            }
+            if (OperatingSystem.IsLinux())
+            {
+                // Linux lets the person's own list make the choice outright, so this is all of it.
+                var (ok, message) = DefaultPlayer.Change(DesktopApps.Current, register);
+                if (!ok) Console.Error.WriteLine(message);
+                else if (!args.Contains("--quiet")) Console.WriteLine(message);
+                Environment.ExitCode = ok ? 0 : 1;
+                return;
+            }
         }
 
         var file = args.FirstOrDefault(a => !a.StartsWith('-'));

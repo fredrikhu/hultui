@@ -97,6 +97,33 @@ public sealed class DefaultPlayerTests : IDisposable
         Assert.Null(Offer(session));
         Assert.False(File.Exists(Path.Combine(Config, "mimeapps.list")));
     }
+
+    /// <summary><c>reel --register</c> and <c>--unregister</c>: the button's change and its undoing,
+    /// for a script. The person's earlier choice comes back.</summary>
+    [LinuxFact]
+    public void RegisterAndUnregister_MakeReelTheDefault_AndGiveTheChoiceBack()
+    {
+        InstallReel();
+        App("mpv.desktop", "Name=mpv\nExec=mpv %U\nMimeType=video/mp4;video/x-matroska;\n");
+        Directory.CreateDirectory(Config);
+        File.WriteAllText(Path.Combine(Config, "mimeapps.list"), "[Default Applications]\nvideo/mp4=mpv.desktop;\n");
+
+        Assert.Equal((true, DefaultPlayer.Made), DefaultPlayer.Change(Desktop(), register: true));
+        Assert.True(Desktop().IsDefault(ReelApp.DesktopId, ["video/mp4", "video/x-matroska"]));
+
+        Assert.Equal((true, DefaultPlayer.Removed), DefaultPlayer.Change(Desktop(), register: false));
+        Assert.Equal("mpv.desktop", Desktop().Default("video/mp4")!.Id);
+    }
+
+    [LinuxFact]
+    public void RegisteringAReelThatIsNotInstalled_SaysSo()
+    {
+        var (ok, message) = DefaultPlayer.Change(Desktop(), register: true);
+
+        Assert.False(ok);
+        Assert.Equal("Reel isn't installed on this desktop (there is no org.hultui.Reel.desktop), so it can't be made the default.", message);
+        Assert.False(DefaultPlayer.Change(null, register: false).Ok);
+    }
 }
 
 /// <summary>A test of something only Linux has.</summary>
