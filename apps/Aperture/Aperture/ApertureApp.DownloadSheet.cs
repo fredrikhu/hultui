@@ -30,16 +30,25 @@ public sealed partial class ApertureApp
     /// <param name="full">The item is the page's, in full: the queue need not fetch it again.</param>
     internal void OpenDownloadSheet(MediaItem item, bool full)
     {
+        var subtitle = item.Kind == MediaKind.Episode && item.SeriesName is { Length: > 0 } series
+            ? $"{series} · {item.SubLine}" : null;
+        OpenDownloadSheet([item], item.Name, subtitle, full);
+    }
+
+    /// <summary>Opens the sheet for several items at once (a season's episodes not yet downloaded, §7):
+    /// one choice for them all, queued in order.</summary>
+    internal void OpenDownloadSheet(IReadOnlyList<MediaItem> items, string title, string? subtitle, bool full = false)
+    {
         if (_downloads is null || !CanOfferDownloads || _library is not { } library || _sheet is not null) return;
-        if (_mayDownload is not { Any: true } permission) return;
-        var sheet = new DownloadSheet(this, item, full, permission, library);
+        if (_mayDownload is not { Any: true } permission || items.Count == 0) return;
+        var sheet = new DownloadSheet(this, items, title, subtitle, full && items.Count == 1, permission, library);
         _sheet = sheet;
         var shown = Dialog.Show<bool>(_window, controller =>
         {
             sheet.Controller = controller;
             var host = sheet.Mount();
             // Dialog.Show makes its panel the dialog: the name goes on it, as the palette's does.
-            host.AccessibleRole(AccessibilityRole.Dialog).AccessibleName($"Download {item.Name}").AutomationId("download-sheet");
+            host.AccessibleRole(AccessibilityRole.Dialog).AccessibleName($"Download {title}").AutomationId("download-sheet");
             return host;
         });
         // Completed inline as it closes, by Download, Cancel, Escape or the scrim.
@@ -50,7 +59,9 @@ public sealed partial class ApertureApp
 
     private async Task LoadSheetAsync(DownloadSheet sheet, IMediaLibrary library)
     {
-        var choices = await library.GetDownloadChoicesAsync(sheet.Item.Id).ConfigureAwait(false);
+        var choices = sheet.Items.Count == 1
+            ? await library.GetDownloadChoicesAsync(sheet.Item.Id).ConfigureAwait(false)
+            : await library.GetDownloadChoicesAsync([.. sheet.Items.Select(i => i.Id)]).ConfigureAwait(false);
         _app.Post(() =>
         {
             if (!ReferenceEquals(_sheet, sheet)) return;
@@ -103,17 +114,26 @@ public sealed partial class ApertureApp
         private readonly DownloadPermission _permission;
         private ApertureResult<DownloadChoices>? _choices;
 
-        public DownloadSheet(ApertureApp app, MediaItem item, bool full, DownloadPermission permission, IMediaLibrary library)
+        private readonly string _title;
+        private readonly string? _subtitle;
+
+        public DownloadSheet(ApertureApp app, IReadOnlyList<MediaItem> items, string title, string? subtitle, bool full,
+            DownloadPermission permission, IMediaLibrary library)
         {
             _app = app;
-            Item = item;
+            Items = items;
+            _title = title;
+            _subtitle = subtitle;
             _full = full;
             _permission = permission;
             Library = library;
             Quality = Allowed(app._settings.Data.DownloadQuality);
         }
 
-        public MediaItem Item { get; }
+        /// <summary>What the sheet downloads: one item, or a season's episodes.</summary>
+        public IReadOnlyList<MediaItem> Items { get; }
+        public MediaItem Item => Items[0];
+        private bool Several => Items.Count > 1;
         public IMediaLibrary Library { get; }
         public IDialogController<bool>? Controller { get; set; }
 
@@ -181,14 +201,24 @@ public sealed partial class ApertureApp
             MarkDirty();
         }
 
+        /// <summary>What is queued. Several items' tracks are each their own, so their copies carry the
+        /// chosen track's language, found in each as its copy starts, and nothing burned in.</summary>
         public DownloadRequest Request => Quality == DownloadQuality.Original
             ? DownloadRequest.Original
-            : new DownloadRequest(Quality, AudioStreamIndex, BurnSubtitleIndex);
+            : Several
+                ? new DownloadRequest(Quality, AudioLanguage:
+                    Choices?.AudioTracks.FirstOrDefault(t => t.Index == AudioStreamIndex)?.Language
+                    ?? _app._settings.Data.PreferredAudioLanguage)
+                : new DownloadRequest(Quality, AudioStreamIndex, BurnSubtitleIndex);
+
+        /// <summary>The items' runtimes added up, when each is known.</summary>
+        private TimeSpan? Runtime => Choices?.Runtime
+            ?? (Items.All(i => i.RunTime is not null) ? new TimeSpan(Items.Sum(i => i.RunTime!.Value.Ticks)) : null);
 
         /// <summary>The chosen kind's size: the server's for the original, the bitrate's guess for a copy.</summary>
         public long? SizeOf(DownloadQuality quality) => quality == DownloadQuality.Original
             ? Choices?.OriginalSize
-            : DownloadQualities.Estimate(quality, Choices?.Runtime ?? Item.RunTime);
+            : DownloadQualities.Estimate(quality, Runtime);
 
         /// <summary>Whether the room left is known to be too little for the chosen kind.</summary>
         public bool TooBig =>
@@ -199,7 +229,8 @@ public sealed partial class ApertureApp
         {
             if (Offered.Count == 0 || TooBig) return;
             _app.SetDownloadQuality(Quality);
-            _app.StartDownload(Item, _full, Request);
+            var request = Request;
+            foreach (var item in Items) _app.StartDownload(item, _full, request);
             Controller?.Close(true);
         }
 
@@ -213,10 +244,10 @@ public sealed partial class ApertureApp
                 .Background(Halide.Float)
                 .BorderColor(Halide.BorderStrong).BorderWidth(1f)
                 .Width(Dimension.Percent(92)).MaxWidth(Dimension.Px(460));
-            card.AddChild(Text.New($"Download {Item.Name}").FontSize(16f).FontWeight(FontWeight.SemiBold)
+            card.AddChild(Text.New($"Download {_title}").FontSize(16f).FontWeight(FontWeight.SemiBold)
                 .TextColor(Halide.Text).AccessibleRole(AccessibilityRole.Heading));
-            if (Item.Kind == MediaKind.Episode && Item.SeriesName is { Length: > 0 } series)
-                card.AddChild(Ui.Line($"{series} · {Item.SubLine}", 12f, Halide.TextMuted));
+            if (_subtitle is { Length: > 0 } subtitle)
+                card.AddChild(Ui.Line(subtitle, 12f, Halide.TextMuted));
 
             var kinds = Flex.Column(gap: Halide.S1).AccessibleRole(AccessibilityRole.Group).AccessibleName("Quality");
             foreach (var quality in Offered) kinds.AddChild(KindRow(quality));
@@ -292,7 +323,7 @@ public sealed partial class ApertureApp
                         Action = () => ChooseAudio(t.Index),
                     })], Halide.BorderStrong));
             }
-            if (set?.PictureSubtitles is { Count: > 0 } pictures)
+            if (!Several && set?.PictureSubtitles is { Count: > 0 } pictures)
             {
                 var burned = pictures.FirstOrDefault(t => t.Index == BurnSubtitleIndex);
                 chips.AddChild(_app.OptionChip("Subtitles in the picture", burned?.Title ?? "None", "download-sheet-burn",
@@ -308,7 +339,9 @@ public sealed partial class ApertureApp
                     ], Halide.BorderStrong));
             }
             if (chips.Children.Count > 0) into.AddChild(chips);
-            into.AddChild(Text.New(set?.PictureSubtitles is { Count: > 0 }
+            into.AddChild(Text.New(Several
+                    ? "Each copy has one audio track: the one in this language where an episode has it. Text subtitles are saved beside each."
+                    : set?.PictureSubtitles is { Count: > 0 }
                     ? "A smaller copy has one audio track. Text subtitles are saved beside it; a picture subtitle is kept only drawn into the picture."
                     : "A smaller copy has one audio track. Its subtitles are saved beside it.")
                 .FontSize(11.5f).TextColor(Halide.TextFaint));
@@ -330,6 +363,5 @@ public sealed partial class ApertureApp
     }
 
     /// <summary>The room left where downloads go, when the device says.</summary>
-    private long? FreeForDownloads() =>
-        _downloads is { } queue && _downloadPlatform is { } platform ? platform.FreeBytes(queue.Catalog.Folder) : null;
+    private long? FreeForDownloads() => _downloads?.FreeForNew();
 }

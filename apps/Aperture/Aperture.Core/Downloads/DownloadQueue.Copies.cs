@@ -16,6 +16,17 @@ public sealed partial class DownloadQueue
 
     private async Task FetchCopyAsync(IMediaLibrary source, string id, DownloadRecord record, CancellationToken ct)
     {
+        // A season's copy carries its audio track by language: this episode's own index, found once and
+        // kept, so a copy that continues asks for the same track.
+        if (record.AudioStreamIndex is null && record.AudioLanguage is { Length: > 0 } language)
+        {
+            var choices = await source.GetDownloadChoicesAsync(id, ct).ConfigureAwait(false);
+            if (choices.Ok && choices.Value.PreferredAudio(language) is { } track)
+            {
+                Catalog.Update(id, r => r.AudioStreamIndex = track.Index);
+                record = Catalog.Find(id) ?? throw new OperationCanceledException(ct);
+            }
+        }
         var offerResult = await source.GetSmallerCopyAsync(id, record.Request, ct).ConfigureAwait(false);
         if (!offerResult.Ok) throw DownloadFailure.From(offerResult.Failure!, source.Server.Host);
         var offer = offerResult.Value;
@@ -49,7 +60,7 @@ public sealed partial class DownloadQueue
             if (now.TotalBytes is { } size)
             {
                 long needed = Math.Max(0, size - now.SegmentBytes) + SpareBytes;
-                if (_platform.FreeBytes(Catalog.Folder) is { } free && free < needed)
+                if (_platform.FreeBytes(Catalog.ItemFolder(id)) is { } free && free < needed)
                     throw new DownloadFailure(DownloadWait.NoSpace, "Not enough space");
             }
 
@@ -165,7 +176,7 @@ public sealed partial class DownloadQueue
             if (sinceSpaceCheck >= 64L * 1024 * 1024)
             {
                 sinceSpaceCheck = 0;
-                if (_platform.FreeBytes(Catalog.Folder) is { } free && free < FloorBytes)
+                if (_platform.FreeBytes(Catalog.ItemFolder(id)) is { } free && free < FloorBytes)
                     throw new DownloadFailure(DownloadWait.NoSpace, "Not enough space");
             }
         }

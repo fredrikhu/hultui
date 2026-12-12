@@ -38,7 +38,7 @@ internal sealed class AndroidDownloads : IDownloadPlatform
     /// <summary>
     /// The app's own storage for films: no permission needed, other apps cannot read it, and
     /// uninstalling Aperture removes it. The first volume is the device's own; a memory card, when
-    /// there is one, is the second (slice 5 offers it). A <c>.nomedia</c> file keeps the gallery out.
+    /// there is one, is the second (<see cref="Storages"/>). A <c>.nomedia</c> file keeps the gallery out.
     /// </summary>
     private static string RootOf(Context context)
     {
@@ -46,6 +46,12 @@ internal sealed class AndroidDownloads : IDownloadPlatform
         string root = dirs is { Length: > 0 } && dirs[0] is { } own
             ? own.AbsolutePath
             : Path.Combine(context.FilesDir!.AbsolutePath, "Movies");
+        KeepGalleryOut(root);
+        return root;
+    }
+
+    private static void KeepGalleryOut(string root)
+    {
         try
         {
             Directory.CreateDirectory(root);
@@ -54,10 +60,34 @@ internal sealed class AndroidDownloads : IDownloadPlatform
         }
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }
-        return root;
     }
 
     public string StorageRoot { get; }
+
+    /// <summary>
+    /// The device's own storage, then each other volume Android gives the app a folder on that is
+    /// mounted now: a memory card ("SD card"), or a USB drive. Asked each time, as a card comes and goes.
+    /// </summary>
+    public IReadOnlyList<DownloadStorage> Storages
+    {
+        get
+        {
+            var list = new List<DownloadStorage> { new(StorageRoot, "This device") };
+            Java.IO.File?[]? dirs;
+            try { dirs = _context.GetExternalFilesDirs(global::Android.OS.Environment.DirectoryMovies); }
+            catch (Java.Lang.Exception) { return list; }
+            if (dirs is null) return list;
+            for (int i = 1; i < dirs.Length; i++)
+            {
+                if (dirs[i] is not { } dir) continue;   // a volume that is not mounted
+                if (global::Android.OS.Environment.GetExternalStorageState(dir) != global::Android.OS.Environment.MediaMounted) continue;
+                bool removable = global::Android.OS.Environment.InvokeIsExternalStorageRemovable(dir);
+                KeepGalleryOut(dir.AbsolutePath);
+                list.Add(new DownloadStorage(dir.AbsolutePath, removable ? "SD card" : "Other storage", removable));
+            }
+            return list;
+        }
+    }
 
     public long? FreeBytes(string path)
     {

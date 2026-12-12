@@ -78,6 +78,8 @@ public sealed partial class ApertureApp
         _downloads.Changed += OnDownloadsChanged;
         _downloadsAccount = account;
         _downloadsShown = "";
+        ApplyDownloadFolder();
+        CountDownloaded(_downloads.Catalog.Snapshot());
         _downloads.Start();
     }
 
@@ -96,6 +98,7 @@ public sealed partial class ApertureApp
         _progressSync = null;
         _downloadsAccount = null;
         _mayDownload = null;
+        CountDownloaded(null);
     }
 
     /// <summary>The signed-in server is where the queue downloads from; asks whether this user may.</summary>
@@ -168,12 +171,18 @@ public sealed partial class ApertureApp
         // A state that moved to Done or Failed is said, wherever the viewer is.
         var shown = ShownStates(records, queue.Wait);
         bool stateMoved = shown != _downloadsShown;
-        if (stateMoved) SayDownloadChanges(_downloadsShown, records);
+        if (stateMoved)
+        {
+            SayDownloadChanges(_downloadsShown, records);
+            CountDownloaded(records);
+        }
         _downloadsShown = shown;
 
-        // Only the pages that show a download build for it; the rail when its door comes or goes.
+        // Only the pages that show a download build for it (an item's, its season's); the rail when its
+        // door comes or goes.
         bool showsDownloads = Current.View == ApertureView.Downloads
-                              || (Current.View == ApertureView.Detail && Current.Id is { } id && records.Any(r => r.ItemId == id));
+                              || (Current.View == ApertureView.Detail && Current.Id is { } id
+                                  && records.Any(r => r.ItemId == id || r.Item.SeasonId == id));
         if (!showsDownloads)
         {
             if (stateMoved) Rerender();
@@ -435,6 +444,8 @@ public sealed partial class ApertureApp
         if (done.Count > 0)
         {
             page.AddChild(Ui.SectionHeading("Downloaded", done.Count.ToString()));
+            if (DeleteWatchedButton(done) is { } deleteWatched)
+                page.AddChild(Flex.Row(gap: Halide.S2).Children(deleteWatched));
             var wrap = Flex.Row(gap: Halide.PosterGap).AlignItems(AlignItems.FlexStart);
             wrap.Flex.Wrap = FlexWrap.Wrap;
             wrap.Gap(Halide.PosterGap);
@@ -564,7 +575,8 @@ public sealed partial class ApertureApp
     {
         if (_downloads is not { } queue || _downloadPlatform is null) return null;
         long used = queue.Catalog.BytesOnDisk();
-        var free = _downloadPlatform.FreeBytes(queue.Catalog.Folder);
+        // The room where new downloads go.
+        var free = queue.FreeForNew();
         return free is { } room ? $"{Size(used)} of downloads · {Size(room)} free" : $"{Size(used)} of downloads";
     }
 
@@ -573,8 +585,7 @@ public sealed partial class ApertureApp
     {
         if (_downloads is not { } queue) return null;
         var card = Card("Downloads");
-        card.AddChild(Row("Folder", queue.Catalog.Folder));
-        if (StorageLine() is { } storage) card.AddChild(Row("Space", storage));
+        AddStorageRows(card);
         card.AddChild(SettingRow("Quality", DownloadQualityChip()));
         card.AddChild(Text.New(_settings.Data.DownloadQuality == DownloadQuality.Original
                 ? "Downloads start as the file itself. Each download's sheet can choose a smaller copy."

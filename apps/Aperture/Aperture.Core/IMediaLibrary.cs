@@ -170,6 +170,26 @@ public interface IMediaLibrary : IDisposable
             "Downloads are not available"));
 
     /// <summary>
+    /// What the sheet offers for several items at once (a season, §7): their choices added up
+    /// (<see cref="Downloads.DownloadChoices.Combine"/>). One ask per item unless the library can do
+    /// better; any that fails fails the lot.
+    /// </summary>
+    async Task<ApertureResult<Downloads.DownloadChoices>> GetDownloadChoicesAsync(IReadOnlyList<string> itemIds,
+        CancellationToken ct = default)
+    {
+        var each = new List<Downloads.DownloadChoices>();
+        foreach (var id in itemIds)
+        {
+            var one = await GetDownloadChoicesAsync(id, ct).ConfigureAwait(false);
+            if (!one.Ok) return one;
+            each.Add(one.Value);
+        }
+        return each.Count == 0
+            ? ApertureResult<Downloads.DownloadChoices>.Fail(ApertureFailureKind.NotFound, "Nothing to download")
+            : ApertureResult<Downloads.DownloadChoices>.Success(Downloads.DownloadChoices.Combine(each));
+    }
+
+    /// <summary>
     /// A smaller copy of the item, made by the server as an HLS transcode (§2): the playlist the queue
     /// fetches its segments from, and where to say it is done. Asked by the queue as the copy starts or
     /// continues; each ask is a new transcode, which makes the same segments.

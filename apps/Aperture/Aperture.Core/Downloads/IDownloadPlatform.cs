@@ -11,6 +11,10 @@ public interface IDownloadPlatform
     /// <summary>The folder new downloads go under. Each account has its own folder inside it.</summary>
     string StorageRoot { get; }
 
+    /// <summary>Where downloads can go, the device's own first (§3): Android lists a memory card when
+    /// there is one. The desktop's own folder choice is the app's, not the platform's.</summary>
+    IReadOnlyList<DownloadStorage> Storages => [new DownloadStorage(StorageRoot, "This device")];
+
     /// <summary>Free bytes on the volume that holds <paramref name="path"/>, or null when the
     /// device will not say.</summary>
     long? FreeBytes(string path);

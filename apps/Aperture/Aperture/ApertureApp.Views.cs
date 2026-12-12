@@ -263,7 +263,7 @@ public sealed partial class ApertureApp
             session.Gap(Halide.S2);
             session.AddChild(Ui.Button(ButtonVariant.Secondary, "Refresh everything", Refresh,
                 "settings-refresh", Icons.Refresh));
-            session.AddChild(Ui.Button(ButtonVariant.Danger, "Sign out", () => SignOut(keepAccount: false),
+            session.AddChild(Ui.Button(ButtonVariant.Danger, "Sign out", AskSignOut,
                 "settings-signout", Icons.SignOut));
             page.AddChild(session);
 

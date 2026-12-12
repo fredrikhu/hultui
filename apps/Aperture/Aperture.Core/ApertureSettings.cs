@@ -239,6 +239,11 @@ public sealed class ApertureSettingsData
     [JsonConverter(typeof(JsonStringEnumConverter<Downloads.DownloadQuality>))]
     public Downloads.DownloadQuality DownloadQuality { get; set; }
 
+    /// <summary>Where new downloads go (docs/design/OFFLINE-DOWNLOADS.md §3): a memory card's folder on
+    /// Android, a folder the user picked on the desktop; null for the device's own. Downloads already
+    /// made stay where they are.</summary>
+    public string? DownloadFolder { get; set; }
+
     /// <summary>Where the window was when Aperture last closed — the windowed bounds, if it
     /// was full screen — so it opens there again. Null until it has closed once.</summary>
     public HultUI.Core.Platform.WindowPlacement? WindowPlacement { get; set; }
