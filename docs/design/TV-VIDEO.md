@@ -184,7 +184,10 @@ metadata passed on. Nothing public; `HULTUI_VIDEO_HDR=0` turns it off.
   the internal `MediaPlayer.VideoFrameRate`; null for a variable rate or none stated.
 - **The film, not a preview.** A `VideoElement` that covers at least half of its window hands the
   rate to the window (`Window.SetContentFrameRate`, internal) as frames arrive and as it draws, and
-  null when it unmounts or stops covering it; a smaller one hands none.
+  null when it unmounts or stops covering it; a smaller one hands none. `SetRoot` and an overlay's
+  close unmount nothing, so there the window tells the video (`IWindowClaimant.LeftWindow`, internal)
+  and lets go of it: held, a paused film's rate stayed on the TV, and the window kept the video, its
+  tree, its player and the player's GPU renderer for its life.
 - **The display.** The window passes it to an internal hook, `Window.ContentFrameRateChanged`, which
   `HultUIActivity` sets:
   - Everywhere from Android 11: the surface's frame-rate vote becomes the film's rate as a fixed
@@ -253,7 +256,8 @@ awake. HultUI sets `SDL_HINT_VIDEO_ALLOW_SCREENSAVER` and asks for the display o
 
 - A `VideoElement` whose player is playing (`MediaPlayer.IsPlaying`, told by the internal
   `PlayingChanged`) and that covers at least half of its window (the same rule as §5) asks its window
-  (`Window.SetKeepsDisplayAwake`, internal). Paused, ended, shrunk to a corner, or gone, it lets go.
+  (`Window.SetKeepsDisplayAwake`, internal). Paused, ended, shrunk to a corner, or gone, it lets go;
+  gone by `SetRoot` or an overlay's close, the window tells it (as in §5).
 - The window tells its platform when the first video asks and when the last lets go
   (`IFilmWindow.KeepDisplayAwake`). SDL's switch is one for the process, so `SDL3Window` counts the
   windows that ask: on Android it is the activity's `FLAG_KEEP_SCREEN_ON`, on Windows the thread's
