@@ -107,6 +107,22 @@ internal static class JunctionProgram
         window.Closed += junction.Dispose;
         app.SetRoot(junction.Mount());
 
+        // Scripted interaction, the same job as HULTUI_TRACE_MS below but for discrete actions:
+        // JUNCTION_BENCH="Branches@4000,History@12000,row:5@20000,close@26000" is an input script
+        // (HULTUI_INPUT_SCRIPT, docs/ENVIRONMENT.md) with Junction's own steps in it. Each step runs on
+        // the main thread at its ms since launch. A view name switches tabs, "row:N" selects the Nth
+        // branch row, "tree"/"flat" pick the ref presentation, "expand:all"/"expand:none" open or close
+        // every branch folder; the framework's own steps send keys, the wheel, pointer moves, clicks and
+        // text through the window's input path ("key:Down*30/80@14000"), "dump:<path>" writes the
+        // window's boxes for aiming them, and "close" ends the run (flushing HULTUI_TRACE). Each step is
+        // stamped into the trace as a Meta "ScriptStep" event, so captures need no wall-clock
+        // correlation, and HULTUI_FRAME_TIMES logs every frame with the step it fell in. Exists because
+        // there's no other way to drive an unfocused window: SDL drops posted keyboard/click messages,
+        // and the chrome tabs expose no UIA invoke pattern.
+        app.InputScriptSteps = junction.BenchStep;
+        if (Environment.GetEnvironmentVariable("JUNCTION_BENCH") is { Length: > 0 } benchScript)
+            app.StartInputScript(benchScript);
+
         // Trace-capture hook: with HULTUI_TRACE_MS set, drive continuous frames for that
         // long, then close the window so the normal shutdown flushes HULTUI_TRACE. The
         // window is otherwise dirty-driven (an idle repo view renders a handful of cold
@@ -115,36 +131,6 @@ internal static class JunctionProgram
         // Flush / Present are exercised every frame. This is how automation grabs a
         // steady-state GL trace without interaction (SDL3/Wayland doesn't turn
         // SIGINT/SIGTERM into a clean quit, so a signal can't do the flush).
-        // Scripted-interaction hook, same job as HULTUI_TRACE_MS but for discrete actions:
-        // JUNCTION_BENCH="Branches@4000,History@12000,row:5@20000,close@26000" runs each
-        // step on the main thread at its absolute ms-since-launch. A view name switches
-        // tabs, "row:N" selects the Nth branch row, "tree"/"flat" pick the ref presentation,
-        // "expand:all"/"expand:none" open or close every branch folder, "close" ends the run (flushing
-        // HULTUI_TRACE). Each step is stamped into the trace as a Meta "BenchStep" event,
-        // so captures need no wall-clock correlation. Exists because there's no other way
-        // to drive an unfocused window: SDL drops posted keyboard/click messages, and the
-        // chrome tabs expose no UIA invoke pattern.
-        if (Environment.GetEnvironmentVariable("JUNCTION_BENCH") is { Length: > 0 } benchScript)
-        {
-            var clock = System.Diagnostics.Stopwatch.StartNew();
-            _ = System.Threading.Tasks.Task.Run(() =>
-            {
-                foreach (var part in benchScript.Split(','))
-                {
-                    var split = part.Split('@');
-                    var step = split[0].Trim();
-                    var wait = long.Parse(split[1]) - clock.ElapsedMilliseconds;
-                    if (wait > 0) System.Threading.Thread.Sleep((int)wait);
-                    app.Post(() =>
-                    {
-                        window.Tracer.Annotate("BenchStep", step);
-                        if (step == "close") window.Close();
-                        else junction.BenchStep(step);
-                    });
-                }
-            });
-        }
-
         if (int.TryParse(Environment.GetEnvironmentVariable("HULTUI_TRACE_MS"), out var traceMs) && traceMs > 0)
         {
             var deadline = Environment.TickCount64 + traceMs;

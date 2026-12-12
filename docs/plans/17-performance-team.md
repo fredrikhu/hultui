@@ -116,7 +116,7 @@ changes; the others may comment on it in their review.
 ### 8. App workloads
 
 - **Owns:** no code. Measures the real apps end to end on NativeAOT publishes —
-  Junction (`JUNCTION_BENCH`, `JUNCTION_FRAMELOG` on branch `claude/render-probe`),
+  Junction (`JUNCTION_BENCH`; any app: `HULTUI_INPUT_SCRIPT` and `HULTUI_FRAME_TIMES`, docs/ENVIRONMENT.md),
   Vesper Commander, Aperture, Meridian, Reel, the rich text editor — and splits each
   app's frame time, start-up and working set by area.
 - **Job:** hands leads to the owning expert (a lead is a candidate with that expert as
@@ -366,8 +366,8 @@ The same work for fewer tokens. None of these rules changes what is built or how
 - **a11y state:** pin it with `HULTUI_A11Y=0` when comparing across OSes; measure it on
   when the change is in the a11y path.
 - **Never take focus** from the user's desktop: no `SendKeys`, no foreground windows,
-  no clicks in Junction; drive apps headlessly or through `JUNCTION_BENCH`
-  (branch `claude/render-probe`). The `SDL_WINDOW_ACTIVATE_WHEN_SHOWN=0` environment variable
+  no clicks in Junction; drive apps headlessly or through an input script
+  (`HULTUI_INPUT_SCRIPT`, Junction's `JUNCTION_BENCH`). The `SDL_WINDOW_ACTIVATE_WHEN_SHOWN=0` environment variable
   is **not enough**: on 2026-10-11 a probe's Borderless window took the foreground four times
   with only that set. Every real window an agent opens uses the default frame unless the
   frame is what is measured, sets `SDL_HINT_WINDOW_ACTIVATE_WHEN_SHOWN=0` in-process before
