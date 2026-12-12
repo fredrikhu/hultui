@@ -45,6 +45,10 @@ internal static class HelloApp
     /// "schedule later 60 show now"): <c>-e sample notifications -e run "..."</c>.</summary>
     public static string? RunWords;
 
+    /// <summary>The notifications sample asks for the permission once its window is up
+    /// (<c>-e ask 1</c>), and logs the answer as "notifications: asked, …".</summary>
+    public static bool AskOnStart;
+
     /// <summary>
     /// The Keystore store behind CredentialStore.Default, on the device: a round trip, a delete,
     /// and an entry kept across launches (written on the first run, read back on the next). Each
@@ -190,6 +194,8 @@ internal static class HelloApp
         Info($"notifications: supported={notifier.IsSupported} scheduling={notifier.Scheduling} permission={notifier.Permission}");
         using var app = new Application("Notifications");
         app.SetRoot(HultUI.Samples.Notifications.NotificationsDemo.Mount(notifier, tag => Info($"notifications: activated {tag}")));
+        if (AskOnStart)
+            app.Post(async () => Info($"notifications: asked, {await notifier.RequestPermissionAsync()}"));
         Info($"notifications sample made at {clock.ElapsedMilliseconds} ms");
         app.Run();
     }

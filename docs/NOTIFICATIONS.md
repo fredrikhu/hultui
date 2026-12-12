@@ -133,6 +133,11 @@ public sealed class OrganizerApplication(IntPtr handle, JniHandleOwnership owner
 }
 ```
 
+**Permission.** From Android 13, `RequestPermissionAsync` shows Android's question, through
+`Permissions.RequestAsync(AppPermission.Notifications)` ([PERMISSIONS.md](design/PERMISSIONS.md)).
+Android asks at most twice; after that it returns `Denied` at once, and
+`Permissions.OpenAppSettings(AppPermission.Notifications)` opens the app's notification settings.
+
 **A tap** opens the app's launcher activity (`HultUIActivity`), which hands the tag to
 `Activated`.
 

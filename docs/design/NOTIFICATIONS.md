@@ -514,12 +514,11 @@ while building it:
    if no connection is there. The connection was first made on the caller's thread, so on
    HultUI's UI thread its continuations waited for a frame while the getter blocked it. A
    test found it: it deadlocked, and now passes.
-7. **Android's permission request goes through `HultUI.Permissions`.** That API was being
-   built in parallel on `claude/runtime-permissions`, with
-   `Permissions.RequestAsync(AppPermission.Notifications)` and the activity's
-   `OnRequestPermissionsResult`. HultUI doesn't get two ways to ask, so `AndroidNotifier`
-   asks through an internal hook, `AndroidNotifier.Ask`. Until that branch merges and sets it,
-   `RequestPermissionAsync` returns `Permission` without a dialog.
+7. **Android's permission request goes through `HultUI.Permissions`.** That API
+   (docs/design/PERMISSIONS.md) was built in parallel and merged first, with its own question
+   in `HultUIActivity`. HultUI doesn't get two ways to ask, so `RequestPermissionAsync` calls
+   `Permissions.RequestAsync(AppPermission.Notifications)`, then reads `Permission`. §5.7's
+   own `RequestPermissions` call in the activity wasn't built.
 8. **The receivers come from attributes.** .NET for Android put `[BroadcastReceiver]` and
    `[ContentProvider]` entries from the package into the app's merged manifest, with their fixed
    Java names and the provider's authority (`${applicationId}.hultui-initializer`) filled in. No
@@ -580,6 +579,9 @@ while building it:
 - **Android** (`samples/…/scripts/android-check.ps1`, on `spikes/AndroidHello`; every check
   passed on the API 35 emulator after `adb reboot`, and on API 29 after `svc power reboot`, item
   10):
+  - With `POST_NOTIFICATIONS` revoked, `Permission` read `Unknown`; `RequestPermissionAsync`
+    showed Android's question, and after Allow it answered `Allowed` (API 35, after the
+    permissions branch merged).
   - `Scheduling` reads `WhenClosedApproximate` without exact alarms allowed (API 35, a new
     install), with an inexact alarm, and `WhenClosed` once allowed, with an exact one. On API 29
     it is always `WhenClosed`.
@@ -598,7 +600,3 @@ while building it:
 - **A real Linux desktop.** The tests use a server of their own. How GNOME or KDE shows the
   notification, and whether the window comes forward, needs a Wayland session.
 - **Android below API 33 with notifications off**, Doze, and standby's other buckets.
-
-**Before Organizer moves (§8):** merge `claude/runtime-permissions`, then set
-`AndroidNotifier.Ask` to `Permissions.RequestAsync(AppPermission.Notifications)` mapped to
-`NotificationPermission`.

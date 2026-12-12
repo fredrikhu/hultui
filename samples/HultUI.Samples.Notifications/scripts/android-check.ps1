@@ -86,9 +86,39 @@ function Tap-Notification([string] $tag) {
     return $true
 }
 
+function Tap-Text([string] $text) {
+    # A view of the system's (its permission question), by its text: HultUI's own controls are drawn
+    # on one surface and are not views.
+    Adb shell uiautomator dump /sdcard/screen.xml | Out-Null
+    $node = ([xml](Adb shell cat /sdcard/screen.xml)).SelectNodes('//node') |
+        Where-Object { $_.text -eq $text -or $_.'content-desc' -eq $text } | Select-Object -First 1
+    if (-not $node) { return $false }
+    $b = [regex]::Matches($node.bounds, '\d+') | ForEach-Object { [int]$_.Value }
+    Adb shell input tap ([int](($b[0] + $b[2]) / 2)) ([int](($b[1] + $b[3]) / 2))
+    return $true
+}
+
 $api = [int]((Adb shell getprop ro.build.version.sdk) -join '').Trim()
 "Device $Serial, API $api"
 Adb install -r -t $Apk | Out-Null
+
+# ── Permission: Android's question, from RequestPermissionAsync (through HultUI.Permissions) ──
+if ($api -ge 33) {
+    Adb shell pm revoke $pkg android.permission.POST_NOTIFICATIONS
+    Adb shell pm clear-permission-flags $pkg android.permission.POST_NOTIFICATIONS user-set user-fixed
+    Adb shell run-as $pkg rm -f shared_prefs/org.hultui.notifications.xml
+    Start-Sample 'facts'
+    Check ([bool](Log 'permission=Unknown')) 'before any question: Unknown'
+    Adb logcat -c
+    Adb shell am start -S -W -n (Activity) -e sample notifications -e ask 1 | Out-Null
+    $tapped = $false
+    for ($i = 0; $i -lt 30 -and -not $tapped; $i++) { Start-Sleep -Seconds 1; $tapped = Tap-Text 'Allow' }
+    Check $tapped "Android's question showed, and Allow was tapped"
+    for ($i = 0; $i -lt 20 -and -not (Log 'notifications: asked'); $i++) { Start-Sleep -Milliseconds 500 }
+    $answer = (Log 'notifications: asked') | Select-Object -Last 1
+    "      $answer"
+    Check ($answer -match 'asked, Allowed') 'RequestPermissionAsync answered Allowed'
+}
 if ($api -ge 33) { Adb shell pm grant $pkg android.permission.POST_NOTIFICATIONS }
 if ($api -ge 31) { Adb shell appops set $pkg SCHEDULE_EXACT_ALARM default }
 

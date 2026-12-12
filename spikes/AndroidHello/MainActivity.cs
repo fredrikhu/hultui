@@ -26,6 +26,7 @@ public class MainActivity : HultUIActivity
         HelloApp.Sample = Intent?.GetStringExtra("sample")
             ?? (Intent?.HasExtra("org.hultui.notification.tag") == true ? "notifications" : null);
         HelloApp.RunWords = Intent?.GetStringExtra("run");
+        HelloApp.AskOnStart = Intent?.GetStringExtra("ask") == "1";
         // The video sample (plan 20 phase 5): a file to play, and mpv's switches as environment
         // variables, "HULTUI_MPV_HWDEC=mediacodec-copy;HULTUI_MPV_LOG=info".
         HelloApp.VideoFile = Intent?.GetStringExtra("file");

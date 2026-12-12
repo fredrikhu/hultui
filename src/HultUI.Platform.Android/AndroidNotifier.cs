@@ -35,10 +35,6 @@ internal sealed class AndroidNotifier : NotifierBase
         _context = context.ApplicationContext ?? context;
     }
 
-    /// <summary>Asks the person for the permission: HultUI.Permissions' question, once it is there.
-    /// Until then <see cref="RequestPermissionAsync"/> only reads where it stands.</summary>
-    internal static Func<Task<NotificationPermission>>? Ask { get; set; }
-
     public override bool IsSupported => true;
 
     public override ScheduleSupport Scheduling =>
@@ -49,11 +45,14 @@ internal sealed class AndroidNotifier : NotifierBase
 
     public override NotificationPermission Permission => PermissionOf(_context);
 
+    /// <summary>Android's question through HultUI.Permissions (docs/design/PERMISSIONS.md): from
+    /// Android 13 the system's dialog, shown while an activity is on screen; before it, none. Then
+    /// where it stands, read as <see cref="Permission"/> reads it.</summary>
     public override async Task<NotificationPermission> RequestPermissionAsync()
     {
-        if (Ask is not { } ask) return Permission;
         _context.GetSharedPreferences(Preferences, FileCreationMode.Private)?.Edit()?.PutBoolean(AskedKey, true)?.Apply();
-        return await ask();
+        await Permissions.RequestAsync(AppPermission.Notifications);
+        return Permission;
     }
 
     protected override void ShowCore(SystemNotification notification) => Post(_context, notification, Setup);
