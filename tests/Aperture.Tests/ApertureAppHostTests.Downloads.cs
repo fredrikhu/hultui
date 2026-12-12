@@ -394,6 +394,9 @@ public partial class ApertureAppHostTests
             Assert.True(backend.Source!.Uri!.IsFile);
             Assert.DoesNotContain(library.Calls, c => c.StartsWith("StartPlayback", StringComparison.Ordinal));
             Assert.Equal(["External"], backend.Source.Subtitles.Select(s => s.Title));
+            // Named for the film, not the "video.mkv" its path ends in: the picture's accessible name.
+            Assert.Equal("Stonereach", backend.Source.DisplayName);
+            Assert.Equal("I Went to Market, Brackwell", ApertureApp.PlayingName(library.Item("e1")!));
             PumpUntil(session, () => app.Player?.SubtitleTracks.Count == 1, "the subtitle file as a track");
 
             PlayQuietly(session, backend, 3);
@@ -603,6 +606,43 @@ public partial class ApertureAppHostTests
             PumpUntil(session, () => app.Downloads!.Catalog.Find("m1")?.State == DownloadState.Done, "the copy");
             Assert.Equal(DownloadQuality.Copy480, app.Downloads!.Catalog.Find("m1")!.Quality);
         }, platform: root => new DownloadQueueTests.FakePlatform(root) { Free = 4_000_000_000 });
+    }
+
+    [Fact]
+    public void TheSheet_SaysTheRoomIsOnTheMemoryCard_WhenNewDownloadsGoThere()
+    {
+        var library = Library();
+        library.DownloadSizes["m1"] = 64_000;
+        string? card = null;
+        DownloadQueueTests.FakePlatform? platform = null;
+        HostDownloads(library, new DownloadQueueTests.FakeFileServer(FileBytes(64_000)), (session, app, root) =>
+        {
+            app.Navigate(new Route(ApertureView.Detail, "m1", "Stonereach"));
+            OpenSheet(session);
+            PumpUntil(session, () => Shows(session, "free on this device"), "the device's room");
+            session.Window.FindByAutomationId("download-sheet-cancel")!.Click();
+            PumpUntil(session, () => session.Window.FindByAutomationId("download-sheet-confirm") is null, "the sheet to close");
+
+            // The number was the card's all along (FreeForNew asks where new downloads go); the
+            // words said "this device" (an Android emulator with an SD card).
+            app.SetDownloadFolder(card);
+            Assert.Equal(card, app.Downloads!.NewRoot);
+            OpenSheet(session);
+            PumpUntil(session, () => Shows(session, "free on the SD card"), "the card's room");
+            Assert.False(Shows(session, "free on this device"));
+
+            // A volume Android does not call removable reads lower-case mid-sentence.
+            platform!.Storages = [new DownloadStorage(root, "This device"), new DownloadStorage(card!, "Other storage")];
+            Assert.Equal("the other storage", app.NewDownloadsPlace());
+        }, platform: root =>
+        {
+            card = Path.Combine(Path.GetDirectoryName(root)!, "Card");
+            return platform = new DownloadQueueTests.FakePlatform(root)
+            {
+                Free = 4_000_000_000,
+                Storages = [new DownloadStorage(root, "This device"), new DownloadStorage(card, "SD card", Removable: true)],
+            };
+        });
     }
 
     [Fact]

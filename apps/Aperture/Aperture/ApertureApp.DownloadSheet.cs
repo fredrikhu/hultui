@@ -354,10 +354,11 @@ public sealed partial class ApertureApp
                 return Text.New($"Could not read the file's tracks: {failed.Failure!.Message}")
                     .FontSize(11.5f).TextColor(Halide.TextMuted);
             var free = _app.FreeForDownloads();
+            var place = _app.NewDownloadsPlace();
             if (TooBig)
-                return Text.New($"Not enough space: {Size(free ?? 0)} free on this device.")
+                return Text.New($"Not enough space: {Size(free ?? 0)} free on {place}.")
                     .FontSize(11.5f).TextColor(Halide.StatusFail).AutomationId("download-sheet-space");
-            return Text.New(free is { } room ? $"{Size(room)} free on this device" : "")
+            return Text.New(free is { } room ? $"{Size(room)} free on {place}" : "")
                 .FontSize(11.5f).TextColor(Halide.TextMuted).AutomationId("download-sheet-space");
         }
     }

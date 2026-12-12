@@ -43,6 +43,22 @@ public sealed partial class ApertureApp
         return CanChooseDownloadFolder ? chosen : null;
     }
 
+    /// <summary>Where new downloads go, for "… free on …": "this device", or "the SD card" when
+    /// Settings chose a memory card. A folder chosen on the desktop is still on this device.</summary>
+    internal string NewDownloadsPlace()
+    {
+        if (_downloads?.NewRoot is { } root && _downloadPlatform is { } platform
+            && platform.Storages.Skip(1).FirstOrDefault(s => SameFolder(s.Root, root)) is { Name.Length: > 0 } storage)
+        {
+            // "Other storage" reads lower-case mid-sentence; "SD card" keeps its capitals.
+            var name = storage.Name;
+            if (name.Length > 1 && char.IsUpper(name[0]) && char.IsLower(name[1]))
+                name = char.ToLowerInvariant(name[0]) + name[1..];
+            return "the " + name;
+        }
+        return "this device";
+    }
+
     private static bool SameFolder(string a, string b)
     {
         try

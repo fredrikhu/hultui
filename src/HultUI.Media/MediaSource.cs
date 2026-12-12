@@ -85,6 +85,15 @@ public sealed class MediaSource
         return new MediaSource(Kind, Path, Uri, Url, Stream, DisplayName) { Subtitles = subtitles.ToArray() };
     }
 
+    /// <summary>The same source called <paramref name="displayName"/> (<see cref="DisplayName"/>): a
+    /// film's title in place of the <c>stream</c> or <c>video.ts</c> its URL ends in, so a screen
+    /// reader names the picture after what is playing.</summary>
+    public MediaSource WithDisplayName(string displayName)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(displayName);
+        return new MediaSource(Kind, Path, Uri, Url, Stream, displayName) { Subtitles = Subtitles };
+    }
+
     public static MediaSource FromFile(string path)
     {
         ArgumentException.ThrowIfNullOrEmpty(path);

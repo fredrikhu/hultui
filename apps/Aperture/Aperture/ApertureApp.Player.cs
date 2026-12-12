@@ -206,6 +206,9 @@ public sealed partial class ApertureApp
         // Subtitle files beside the video go in with it, before its tracks are reported, so the
         // language preference can pick one.
         var source = MediaSource.FromUri(target.StreamUrl);
+        // Named for what is playing: a URL ends in "stream", and a download in "video.ts", which is
+        // all a screen reader would say for the picture.
+        if (_playingItem is { Name.Length: > 0 } playing) source = source.WithDisplayName(PlayingName(playing));
         if (target.Subtitles is { Count: > 0 } subtitles)
             source = source.WithSubtitles(subtitles.Select(s => new ExternalSubtitle(s.Location, s.Title, s.Language)));
         _player.Open(source, autoPlay: true);
@@ -219,6 +222,12 @@ public sealed partial class ApertureApp
         WatchPlayback(_player);
         Rerender();
     }
+
+    /// <summary>What the picture is called: the film, or the episode with its series.</summary>
+    internal static string PlayingName(MediaItem item) =>
+        item.Kind == MediaKind.Episode && item.SeriesName is { Length: > 0 } series
+            ? $"{item.Name}, {series}"
+            : item.Name;
 
     /// <summary>
     /// Stops whatever is playing and tells the server where it got to. Called on Escape,
