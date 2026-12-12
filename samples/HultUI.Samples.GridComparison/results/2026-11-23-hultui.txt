@@ -1,0 +1,74 @@
+Microsoft Windows 10.0.26200, .NET 11.0.0, Intel(R) Core(TM) i7-14700K
+pinned to the 16 fastest of 28 logical processors (hybrid CPU; --no-pin to disable)
+42 of 42 benchmarks, 5 iterations after 1 of warm-up, at least 200 ms an iteration
+pre-warm: 42 benchmarks, at least 5 s
+pre-warm: 2 passes in 5.5 s
+comparison::HultUiTableView.create_and_layout_grid[Rows=1000, Columns=12, Text=Platform]: mean 267.751 us, median 267.820 us, min 266.845 us, sd 633.654 ns (798 invocations an iteration), 706.6 KB/op, GCs 165/0/0, frames 0
+comparison::HultUiVirtualList.create_and_layout_grid[Rows=1000, Columns=12, Text=Platform]: mean 134.655 us, median 134.117 us, min 133.397 us, sd 1.515 us (1563 invocations an iteration), 362.3 KB/op, GCs 165/0/0, frames 0
+comparison::HultUiTableView.create_and_first_layout[Rows=1000, Columns=6, Layout=Fixed, Text=Platform]: mean 182.914 us, median 182.193 us, min 181.104 us, sd 1.994 us (1207 invocations an iteration), 492.7 KB/op, GCs 175/0/0, frames 0
+comparison::HultUiVirtualList.create_and_first_layout[Rows=1000, Columns=6, Layout=Fixed, Text=Platform]: mean 114.726 us, median 114.187 us, min 113.960 us, sd 1.187 us (1863 invocations an iteration), 358.8 KB/op, GCs 195/0/0, frames 0
+comparison::HultUiTableView.create_and_first_layout[Rows=1000, Columns=6, Layout=Star, Text=Platform]: mean 176.734 us, median 176.075 us, min 175.988 us, sd 999.744 ns (1233 invocations an iteration), 484.4 KB/op, GCs 175/0/0, frames 0
+comparison::HultUiVirtualList.create_and_first_layout[Rows=1000, Columns=6, Layout=Star, Text=Platform]: mean 141.154 us, median 140.536 us, min 140.466 us, sd 1.258 us (1553 invocations an iteration), 338.5 KB/op, GCs 155/30/0, frames 0
+comparison::HultUiTableView.vertical_small_scrolls[Rows=10000, Columns=12, Text=Platform]: mean 53.380 us, median 53.310 us, min 53.144 us, sd 212.172 ns (1 invocations an iteration), 1.0 KB/op, GCs 0/0/0, frames 50000
+comparison::HultUiVirtualList.vertical_small_scrolls[Rows=10000, Columns=12, Text=Platform]: mean 28.531 us, median 28.291 us, min 28.202 us, sd 532.130 ns (1 invocations an iteration), 522 B/op, GCs 0/0/0, frames 50000
+comparison::HultUiTableView.vertical_small_scrolls[Rows=100000, Columns=12, Text=Platform]: mean 53.113 us, median 53.071 us, min 52.812 us, sd 291.587 ns (1 invocations an iteration), 1.0 KB/op, GCs 0/0/0, frames 50000
+comparison::HultUiVirtualList.vertical_small_scrolls[Rows=100000, Columns=12, Text=Platform]: mean 28.208 us, median 28.217 us, min 28.156 us, sd 43.338 ns (1 invocations an iteration), 522 B/op, GCs 0/0/0, frames 50000
+comparison::HultUiTableView.vertical_row_scrolls[Rows=10000, Columns=12, Text=Platform]: mean 272.116 us, median 272.989 us, min 266.560 us, sd 3.620 us (1 invocations an iteration), 516.8 KB/op, GCs 1597/389/67, frames 50000
+comparison::HultUiVirtualList.vertical_row_scrolls[Rows=10000, Columns=12, Text=Platform]: mean 129.190 us, median 128.611 us, min 128.370 us, sd 941.467 ns (1 invocations an iteration), 217.4 KB/op, GCs 694/169/49, frames 50000
+comparison::HultUiTableView.vertical_row_scrolls[Rows=100000, Columns=12, Text=Platform]: mean 261.481 us, median 261.391 us, min 257.994 us, sd 2.586 us (1 invocations an iteration), 516.9 KB/op, GCs 1561/362/31, frames 50000
+comparison::HultUiVirtualList.vertical_row_scrolls[Rows=100000, Columns=12, Text=Platform]: mean 121.664 us, median 121.729 us, min 120.519 us, sd 1.111 us (1 invocations an iteration), 217.4 KB/op, GCs 668/158/23, frames 50000
+comparison::HultUiTableView.vertical_jitter_scrolls[Rows=10000, Columns=12, Text=Platform]: mean 72.002 us, median 71.804 us, min 71.551 us, sd 436.932 ns (1 invocations an iteration), 66.4 KB/op, GCs 195/0/0, frames 50000
+comparison::HultUiVirtualList.vertical_jitter_scrolls[Rows=10000, Columns=12, Text=Platform]: mean 35.662 us, median 35.416 us, min 35.019 us, sd 664.044 ns (1 invocations an iteration), 27.6 KB/op, GCs 80/0/0, frames 50000
+comparison::HultUiTableView.vertical_jitter_scrolls[Rows=100000, Columns=12, Text=Platform]: mean 71.556 us, median 71.558 us, min 71.171 us, sd 326.682 ns (1 invocations an iteration), 66.4 KB/op, GCs 195/0/0, frames 50000
+comparison::HultUiVirtualList.vertical_jitter_scrolls[Rows=100000, Columns=12, Text=Platform]: mean 34.923 us, median 34.937 us, min 34.752 us, sd 118.202 ns (1 invocations an iteration), 27.6 KB/op, GCs 80/0/0, frames 50000
+comparison::HultUiTableView.forced_stationary_vertical_layouts[Rows=10000, Columns=12, Text=Platform]: mean 207.615 us, median 207.356 us, min 205.656 us, sd 2.154 us (1 invocations an iteration), 508.5 KB/op, GCs 3770/0/0, frames 125000
+comparison::HultUiVirtualList.forced_stationary_vertical_layouts[Rows=10000, Columns=12, Text=Platform]: mean 85.747 us, median 85.854 us, min 84.905 us, sd 553.010 ns (1 invocations an iteration), 210.9 KB/op, GCs 1560/0/0, frames 125000
+comparison::HultUiTableView.horizontal_small_scrolls[Rows=1000, Columns=200, Text=Platform]: mean 99.992 us, median 100.308 us, min 98.618 us, sd 770.246 ns (1 invocations an iteration), 124 B/op, GCs 0/0/0, frames 30000
+comparison::HultUiVirtualList.horizontal_small_scrolls[Rows=1000, Columns=200, Text=Platform]: mean 29.698 us, median 29.623 us, min 29.446 us, sd 250.189 ns (1 invocations an iteration), 4.4 KB/op, GCs 5/0/0, frames 30000
+comparison::HultUiTableView.horizontal_column_scrolls[Rows=1000, Columns=200, Text=Platform]: mean 100.530 us, median 99.767 us, min 99.345 us, sd 1.754 us (1 invocations an iteration), 120 B/op, GCs 0/0/0, frames 5000
+comparison::HultUiVirtualList.horizontal_column_scrolls[Rows=1000, Columns=200, Text=Platform]: mean 92.934 us, median 92.520 us, min 91.631 us, sd 1.551 us (1 invocations an iteration), 225.5 KB/op, GCs 65/0/0, frames 5000
+comparison::HultUiTableView.horizontal_far_column_scrolls[Rows=1000, Columns=1000, Text=Platform]: mean 268.815 us, median 267.560 us, min 267.010 us, sd 2.515 us (1 invocations an iteration), 107 B/op, GCs 0/0/0, frames 5000
+comparison::HultUiVirtualList.horizontal_far_column_scrolls[Rows=1000, Columns=1000, Text=Platform]: mean 92.120 us, median 92.433 us, min 89.185 us, sd 1.965 us (1 invocations an iteration), 227.1 KB/op, GCs 65/0/0, frames 5000
+comparison::HultUiTableView.sort_thousand_rows_with_frame[Rows=1000, Columns=2, Text=Platform]: mean 81.510 us, median 81.125 us, min 81.038 us, sd 730.024 ns (2578 invocations an iteration), 128.4 KB/op, GCs 95/40/0, frames 12890
+comparison::HultUiVirtualList.sort_thousand_rows_with_frame[Rows=1000, Columns=2, Text=Platform]: mean 49.374 us, median 49.599 us, min 48.540 us, sd 642.414 ns (3672 invocations an iteration), 61.6 KB/op, GCs 65/15/0, frames 18360
+comparison::HultUiTableView.collection_insert_remove_burst[Rows=10000, Columns=12, Text=Platform]: mean 518.217 us, median 516.377 us, min 506.118 us, sd 10.023 us (1 invocations an iteration), 1.1 MB/op, GCs 509/223/4, frames 15000
+comparison::HultUiVirtualList.collection_insert_remove_burst[Rows=10000, Columns=12, Text=Platform]: mean 207.586 us, median 206.754 us, min 206.426 us, sd 1.569 us (1 invocations an iteration), 424.9 KB/op, GCs 185/40/0, frames 15000
+comparison::HultUiTableView.collection_insert_remove_burst[Rows=100000, Columns=12, Text=Platform]: mean 572.503 us, median 573.285 us, min 562.424 us, sd 6.085 us (1 invocations an iteration), 1.1 MB/op, GCs 505/220/0, frames 15000
+comparison::HultUiVirtualList.collection_insert_remove_burst[Rows=100000, Columns=12, Text=Platform]: mean 233.366 us, median 234.310 us, min 230.580 us, sd 1.928 us (1 invocations an iteration), 425.8 KB/op, GCs 185/40/0, frames 15000
+comparison::HultUiTableView.collection_move_burst[Rows=10000, Columns=12, Text=Platform]: mean 460.951 us, median 461.631 us, min 456.611 us, sd 3.056 us (1 invocations an iteration), 1.1 MB/op, GCs 2015/730/0, frames 60000
+comparison::HultUiVirtualList.collection_move_burst[Rows=10000, Columns=12, Text=Platform]: mean 176.803 us, median 175.606 us, min 174.292 us, sd 2.407 us (1 invocations an iteration), 421.8 KB/op, GCs 750/0/0, frames 60000
+comparison::HultUiTableView.collection_move_burst[Rows=100000, Columns=12, Text=Platform]: mean 517.147 us, median 516.538 us, min 515.546 us, sd 1.551 us (1 invocations an iteration), 1.1 MB/op, GCs 2020/735/5, frames 60000
+comparison::HultUiVirtualList.collection_move_burst[Rows=100000, Columns=12, Text=Platform]: mean 215.703 us, median 215.310 us, min 214.375 us, sd 1.218 us (1 invocations an iteration), 421.8 KB/op, GCs 750/0/0, frames 60000
+comparison::HultUiTableView.detach_reattach[Rows=10000, Columns=50, Text=Platform]: mean 736.996 us, median 741.666 us, min 715.222 us, sd 19.742 us (1 invocations an iteration), 2.2 MB/op, GCs 135/70/0, frames 2000
+comparison::HultUiVirtualList.detach_reattach[Rows=10000, Columns=50, Text=Platform]: mean 83.861 us, median 85.072 us, min 80.171 us, sd 2.533 us (1 invocations an iteration), 236.9 KB/op, GCs 10/0/0, frames 2000
+comparison::HultUiTableView.sort_thousand_rows[Rows=1000, Columns=2, Text=Platform]: mean 29.038 us, median 29.029 us, min 28.832 us, sd 153.849 ns (7626 invocations an iteration), 12.0 KB/op, GCs 25/0/0, frames 0
+comparison::HultUiTableView.expand_collapse_thousand_rows[Rows=1000, Columns=2, Text=Platform]: mean 3.239 us, median 3.179 us, min 3.168 us, sd 121.245 ns (64992 invocations an iteration), 16.6 KB/op, GCs 315/10/0, frames 0
+comparison::HultUiTableView.expand_collapse_thousand_rows_with_frames[Rows=1000, Columns=2, Text=Platform]: mean 36.683 us, median 36.649 us, min 36.310 us, sd 338.649 ns (6001 invocations an iteration), 79.9 KB/op, GCs 140/15/0, frames 60010
+comparison::HultUiVirtualList.expand_collapse_thousand_rows_with_frames[Rows=1000, Columns=2, Text=Platform]: mean 32.128 us, median 31.743 us, min 31.642 us, sd 596.543 ns (6980 invocations an iteration), 58.6 KB/op, GCs 120/10/0, frames 69800
+measured in 3.4 min
+
+| Scenario                                  | Parameters                                        | HultUI TableView (alloc/op) | HultUI VirtualList (alloc/op) |
+| ----------------------------------------- | ------------------------------------------------- | --------------------------: | ----------------------------: |
+| create_and_layout_grid                    | Rows=1000, Columns=12, Text=Platform              |       267.751 us (706.6 KB) |         134.655 us (362.3 KB) |
+| create_and_first_layout                   | Rows=1000, Columns=6, Layout=Fixed, Text=Platform |       182.914 us (492.7 KB) |         114.726 us (358.8 KB) |
+| create_and_first_layout                   | Rows=1000, Columns=6, Layout=Star, Text=Platform  |       176.734 us (484.4 KB) |         141.154 us (338.5 KB) |
+| vertical_small_scrolls                    | Rows=10000, Columns=12, Text=Platform             |          53.380 us (1.0 KB) |             28.531 us (522 B) |
+| vertical_small_scrolls                    | Rows=100000, Columns=12, Text=Platform            |          53.113 us (1.0 KB) |             28.208 us (522 B) |
+| vertical_row_scrolls                      | Rows=10000, Columns=12, Text=Platform             |       272.116 us (516.8 KB) |         129.190 us (217.4 KB) |
+| vertical_row_scrolls                      | Rows=100000, Columns=12, Text=Platform            |       261.481 us (516.9 KB) |         121.664 us (217.4 KB) |
+| vertical_jitter_scrolls                   | Rows=10000, Columns=12, Text=Platform             |         72.002 us (66.4 KB) |           35.662 us (27.6 KB) |
+| vertical_jitter_scrolls                   | Rows=100000, Columns=12, Text=Platform            |         71.556 us (66.4 KB) |           34.923 us (27.6 KB) |
+| forced_stationary_vertical_layouts        | Rows=10000, Columns=12, Text=Platform             |       207.615 us (508.5 KB) |          85.747 us (210.9 KB) |
+| horizontal_small_scrolls                  | Rows=1000, Columns=200, Text=Platform             |           99.992 us (124 B) |            29.698 us (4.4 KB) |
+| horizontal_column_scrolls                 | Rows=1000, Columns=200, Text=Platform             |          100.530 us (120 B) |          92.934 us (225.5 KB) |
+| horizontal_far_column_scrolls             | Rows=1000, Columns=1000, Text=Platform            |          268.815 us (107 B) |          92.120 us (227.1 KB) |
+| sort_thousand_rows_with_frame             | Rows=1000, Columns=2, Text=Platform               |        81.510 us (128.4 KB) |           49.374 us (61.6 KB) |
+| collection_insert_remove_burst            | Rows=10000, Columns=12, Text=Platform             |         518.217 us (1.1 MB) |         207.586 us (424.9 KB) |
+| collection_insert_remove_burst            | Rows=100000, Columns=12, Text=Platform            |         572.503 us (1.1 MB) |         233.366 us (425.8 KB) |
+| collection_move_burst                     | Rows=10000, Columns=12, Text=Platform             |         460.951 us (1.1 MB) |         176.803 us (421.8 KB) |
+| collection_move_burst                     | Rows=100000, Columns=12, Text=Platform            |         517.147 us (1.1 MB) |         215.703 us (421.8 KB) |
+| detach_reattach                           | Rows=10000, Columns=50, Text=Platform             |         736.996 us (2.2 MB) |          83.861 us (236.9 KB) |
+| sort_thousand_rows                        | Rows=1000, Columns=2, Text=Platform               |         29.038 us (12.0 KB) |                           n/a |
+| expand_collapse_thousand_rows             | Rows=1000, Columns=2, Text=Platform               |          3.239 us (16.6 KB) |                           n/a |
+| expand_collapse_thousand_rows_with_frames | Rows=1000, Columns=2, Text=Platform               |         36.683 us (79.9 KB) |           32.128 us (58.6 KB) |
+saved samples/HultUI.Samples.GridComparison/results/2026-11-23-hultui.json
