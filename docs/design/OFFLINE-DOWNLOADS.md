@@ -2,7 +2,7 @@
 
 **Status (2026-12-07): agreed. The user took the four recommendations of §9 and added two things:
 downloading over mobile data as an option (§4), and downloads on the desktop too, for a laptop
-(§3, §4). Slices 1 to 3 (§8) are merged; slice 4 is built.**
+(§3, §4). Slices 1 to 3 (§8) are merged; slices 4 and 5 are built.**
 
 Aperture plays only while it can reach the Jellyfin server. On a plane, a train or anywhere the
 server is out of reach it plays nothing. A launch that cannot reach the server lands on the sign-in
@@ -163,6 +163,25 @@ Downloads says why. A user with one of the two is offered only that kind.
   ```
 - **Signing out** keeps the downloads but hides them until that account signs in again. The sign-out
   confirmation offers "Also delete 14 downloads (38 GB)".
+
+As built (slice 5):
+- **One setting**, `DownloadFolder`: the root new downloads go under; null for the device's own.
+  Each record carries its own `Root` (null for the default), so a download stays where it was made
+  when the setting changes, and the catalogue (`downloads.json`, `progress.json`) stays in the
+  account's folder under the default root. The account's folder under any root is
+  `<root>/<serverId>/<userId>`.
+- **On Android** the platform lists its volumes (`Storages`): the device's own first, then each
+  other mounted one, "SD card" when removable. Settings → Downloads → Storage is a chip with each and
+  its free space, shown only with two or more. A chosen card that is gone sends new downloads to the
+  device's own; one already queued for it fails with "The storage it goes to is not there", and
+  Retry finds it back.
+- **On the desktop** Settings → Downloads shows the folder, **Change…** (the window's folder dialog)
+  and, once changed, **Use the default folder**. A folder Aperture cannot write to is refused with a
+  message.
+- **The space** shown in the sheet and on the Downloads page is where new downloads go; the free
+  check while a download runs is on its own folder.
+- **Signing out** with downloads asks first: Cancel, **Sign out and delete them** or **Sign out**
+  (which keeps them, hidden). With none it signs out at once, as before.
 
 ## 4. Downloading in the background
 
@@ -331,6 +350,23 @@ As built (slice 4): a dialog opened by the page's Download and by a card's "Down
   on it, and Download saves what was chosen. Settings → Downloads → Quality sets it.
 - The Downloads page's rows and the page's button name a copy's size ("Downloaded · 720p · 2.1 GB").
 
+As built (slice 5):
+- **Download season** is on a season's page while none of its episodes is downloaded or on its way.
+  It opens the same sheet for the episodes, titled with the season and "{series} · 10 episodes", with
+  their sizes added up (one query for them all on Jellyfin). Download queues them in the page's
+  order.
+- **A season's copies** carry one choice for all: the quality, and the audio track by its language
+  (`AudioLanguage`), found in each episode as its copy starts, else that episode's default. Nothing
+  is burned in: one episode's picture subtitle is not the next one's.
+- **Then the button reads** "3 of 10 downloaded", or "Downloading · 3 of 10" while any is on its
+  way. Its menu has "Download the other 7…" (the sheet for those), "Cancel the season's downloads"
+  and "Delete the season's downloads", which asks first with the count and size.
+- **The mark** on a downloaded card is a small download tick in the artwork's top-left corner, on
+  cards 100 px wide and up, and its accessible name ends ", downloaded". Episode rows on a season's
+  page say it too.
+- **Delete watched** sits under the Downloads page's "Downloaded" heading when any download is marked
+  watched, and asks first with the count and size.
+
 **The Downloads page**, in the rail once anything is downloaded or waiting:
 - **In progress:** each item with its bar, speed and time left, and its state's verbs.
 - **Downloaded:** films, then series by season, each with its size and resume point. A click or a
@@ -414,6 +450,14 @@ Defaults taken without asking, each easy to change:
   segment retried; a refused copy failed. App tests cover the sheet: the kinds with their sizes,
   Escape, the audio and burn-in choices reaching the request, a copies-only user, too little room,
   and Settings' default.
+
+  Slice 5 adds: new downloads under a chosen root, found there by a new catalogue and deleted from
+  there; the default root not written; a storage that is gone failing the download; several items'
+  choices added up, one missing failing them all. App tests cover a season downloaded as one choice
+  in order, each episode asking for its own track in the chosen language; a season partly downloaded,
+  its count, its menu downloading the rest and deleting all; cancelling a season on its way; the card
+  marks and Delete watched; the desktop folder choice and its way back; a folder chosen earlier used
+  by the next session; and the sign-out question, kept and deleted.
 - **Live tests**, skipped without `APERTURE_LIVE_SERVER`; the key comes only from
   `APERTURE_API_KEY_FILE`:
   - an original download of a short item, cut halfway, continues with a 206;

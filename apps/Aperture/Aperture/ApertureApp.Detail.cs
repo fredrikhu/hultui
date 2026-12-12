@@ -242,6 +242,10 @@ public sealed partial class ApertureApp
         int verbs = row.Children.Count;
         bool verbsKnown = !ChildrenAreLoading && !(item.Kind == MediaKind.Series && _seriesNext.IsLoading);
 
+        // A season's episodes, downloaded together (ApertureApp.DownloadSeasons.cs). Not a verb the page
+        // opens on: Enter there would open the sheet, and a season of one episode has no Play all.
+        if (SeasonDownloadButton(item) is { } seasonDownload) row.AddChild(seasonDownload);
+
         row.AddChild(ToggleButton(item.Played ? Icons.Watched : "check", item.Played ? "Watched" : "Mark watched",
             item.Played, () => ToggleWatched(item), "detail-watched"));
         row.AddChild(ToggleButton(item.IsFavorite ? Icons.FavoriteOn : Icons.Favorite,
@@ -325,7 +329,7 @@ public sealed partial class ApertureApp
             .CornerRadius(Halide.Radius2)
             .Cursor(CursorType.Pointer)
             .AccessibleRole(AccessibilityRole.Button)
-            .AccessibleName(AccessibleNameFor(episode))
+            .AccessibleName(CardName(episode, AccessibleNameFor(episode)))
             .AutomationId("episode-" + episode.Id)
             .Pressable();
 

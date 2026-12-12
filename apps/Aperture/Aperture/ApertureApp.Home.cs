@@ -61,7 +61,8 @@ public sealed partial class ApertureApp
         var note = notice is not null ? notice.SeriesName + "|" + NewSeasonLine(notice) + "|" + NewSeasonAdded(notice)
             : outCard is not null ? "out|" + OutSeasonLine(outCard) + "|" + OutSeasonAired(outCard)
             : null;
-        var state = new HomeCardState(item, index, MarkOf(index), picture, _settings.Data.ShowCardTitles, Ui.DisplayScale, note);
+        var state = new HomeCardState(item, index, MarkOf(index), picture, _settings.Data.ShowCardTitles, Ui.DisplayScale, note,
+            IsDownloaded(item.Id));
         if (cards.TryKeep(item.Id, state, out var kept)) return kept;
         return cards.Made(item.Id, state,
             notice is not null ? NewSeasonCard(item, notice, index, picture)
@@ -71,7 +72,7 @@ public sealed partial class ApertureApp
 
     /// <summary>What a card on a shelf shows; see <see cref="HomeCard"/>.</summary>
     private readonly record struct HomeCardState(MediaItem Item, int Index, CardMark Mark,
-        CardArt Picture, bool Titles, float Scale, string? Note = null);
+        CardArt Picture, bool Titles, float Scale, string? Note = null, bool Downloaded = false);
 
     /// <summary>A shelf as Home's latest build drew it: where it starts in the walk, how many it
     /// holds, its items and its cards (null for the watchlist's titles), and its row, how many a page

@@ -74,6 +74,13 @@ public sealed partial class DownloadQueue : IDisposable
     /// <summary>Room below which a running download pauses the queue.</summary>
     public long FloorBytes { get; set; } = 1024L * 1024 * 1024;
 
+    /// <summary>The storage new downloads go under (§3): a memory card, a folder chosen on the desktop;
+    /// null for the account's own folder. Existing downloads stay where they are.</summary>
+    public string? NewRoot { get; set; }
+
+    /// <summary>The free bytes where new downloads go.</summary>
+    public long? FreeForNew() => _platform.FreeBytes(Catalog.FolderUnder(NewRoot));
+
     /// <summary>How often a queue held for Wi-Fi looks at the network again. Windows does not say when
     /// a connection is set to metered or back, so the queue asks rather than waits to be told.</summary>
     public TimeSpan MeteredRecheck { get; set; } = TimeSpan.FromSeconds(30);
@@ -178,6 +185,11 @@ public sealed partial class DownloadQueue : IDisposable
             Quality = request.Quality,
             AudioStreamIndex = request.Quality == DownloadQuality.Original ? null : request.AudioStreamIndex,
             BurnSubtitleIndex = request.Quality == DownloadQuality.Original ? null : request.BurnSubtitleIndex,
+            AudioLanguage = request.Quality == DownloadQuality.Original || request.AudioStreamIndex is not null
+                ? null : request.AudioLanguage,
+            Root = NewRoot is { Length: > 0 } root
+                   && !string.Equals(Catalog.FolderUnder(root), Catalog.Folder, StringComparison.OrdinalIgnoreCase)
+                ? root : null,
             TotalBytes = DownloadQualities.Estimate(request.Quality, item.RunTime),
         });
         if (added)
@@ -459,6 +471,9 @@ public sealed partial class DownloadQueue : IDisposable
     private async Task FetchAsync(IMediaLibrary source, string id, CancellationToken ct)
     {
         var record = Catalog.Find(id) ?? throw new OperationCanceledException(ct);
+        // A memory card taken out, a drive unplugged: not a network to wait for. Retry finds it back.
+        if (record.Root is { Length: > 0 } root && !Directory.Exists(root))
+            throw new DownloadFailure(DownloadWait.None, "The storage it goes to is not there");
         if (record.Quality != DownloadQuality.Original)
         {
             await FetchCopyAsync(source, id, record, ct).ConfigureAwait(false);
@@ -482,7 +497,7 @@ public sealed partial class DownloadQueue : IDisposable
         if (total is { } size)
         {
             long needed = Math.Max(0, size - have) + SpareBytes;
-            if (_platform.FreeBytes(Catalog.Folder) is { } free && free < needed)
+            if (_platform.FreeBytes(Catalog.ItemFolder(id)) is { } free && free < needed)
                 throw new DownloadFailure(DownloadWait.NoSpace, "Not enough space");
         }
 
@@ -703,7 +718,7 @@ public sealed partial class DownloadQueue : IDisposable
             if (sinceSpaceCheck >= 64L * 1024 * 1024)
             {
                 sinceSpaceCheck = 0;
-                if (_platform.FreeBytes(Catalog.Folder) is { } free && free < FloorBytes)
+                if (_platform.FreeBytes(Catalog.ItemFolder(id)) is { } free && free < FloorBytes)
                     throw new DownloadFailure(DownloadWait.NoSpace, "Not enough space");
             }
 

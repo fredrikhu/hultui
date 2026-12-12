@@ -37,7 +37,7 @@ public sealed partial class ApertureApp
             .CornerRadius(Halide.Radius2)
             .Cursor(CursorType.Pointer)
             .AccessibleRole(AccessibilityRole.Button)
-            .AccessibleName(AccessibleNameFor(item))
+            .AccessibleName(CardName(item, AccessibleNameFor(item)))
             .AutomationId("card-" + item.Id)
             .Tooltip(item.Name);
         MarkCursor(card, cursorIndex, item);
@@ -85,7 +85,7 @@ public sealed partial class ApertureApp
             .Width(Halide.StillWidth).FlexShrink(0)
             .Cursor(CursorType.Pointer)
             .AccessibleRole(AccessibilityRole.Button)
-            .AccessibleName(ResumeAccessibleName(item))
+            .AccessibleName(CardName(item, ResumeAccessibleName(item)))
             .AutomationId("resume-" + item.Id)
             .Tooltip(item.Name);
         MarkCursor(card, cursorIndex, item);
@@ -196,6 +196,9 @@ public sealed partial class ApertureApp
         // most of the artwork, and the row draws its own mark at the end instead.
         if (item.Played && width >= 100f)
             box.AddChild(WatchedTick());
+        // On the device, opposite the tick (ApertureApp.DownloadSeasons.cs).
+        if (width >= 100f && IsDownloaded(item.Id))
+            box.AddChild(DownloadedMark());
 
         // The sliver rides the bottom edge of the artwork, inside its corner radius.
         double percent = item.PlayedPercentage

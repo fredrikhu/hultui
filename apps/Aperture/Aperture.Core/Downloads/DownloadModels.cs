@@ -107,7 +107,11 @@ public static class DownloadQualities
 /// file's default.</param>
 /// <param name="BurnSubtitleIndex">The server's index of a picture subtitle (PGS, VobSub) drawn into
 /// a copy's picture; null for none.</param>
-public sealed record DownloadRequest(DownloadQuality Quality, int? AudioStreamIndex = null, int? BurnSubtitleIndex = null)
+/// <param name="AudioLanguage">For a copy of one of several items (a season), whose tracks are each its
+/// own: the language whose first track it carries, found in each item as its copy starts. Unused when
+/// <paramref name="AudioStreamIndex"/> is given.</param>
+public sealed record DownloadRequest(DownloadQuality Quality, int? AudioStreamIndex = null, int? BurnSubtitleIndex = null,
+    string? AudioLanguage = null)
 {
     public static DownloadRequest Original { get; } = new(DownloadQuality.Original);
 }
@@ -137,6 +141,20 @@ public sealed record DownloadChoices(long? OriginalSize, TimeSpan? Runtime, int?
     public IReadOnlyList<DownloadQuality> Copies =>
         DownloadQualities.Copies.Where(q => VideoHeight is not { } h || DownloadQualities.Height(q) <= Math.Max(h, 480)).ToList();
 
+    /// <summary>
+    /// What a sheet for several items offers (a season): their sizes and runtimes added up, when each
+    /// is known; the tallest picture; the first item's audio tracks, which a copy of each finds by
+    /// language; and no picture subtitles, whose tracks are each item's own.
+    /// </summary>
+    public static DownloadChoices Combine(IReadOnlyList<DownloadChoices> each)
+    {
+        if (each.Count == 1) return each[0];
+        long? size = each.All(c => c.OriginalSize is not null) ? each.Sum(c => c.OriginalSize!.Value) : null;
+        TimeSpan? runtime = each.All(c => c.Runtime is not null) ? new TimeSpan(each.Sum(c => c.Runtime!.Value.Ticks)) : null;
+        int? height = each.Where(c => c.VideoHeight is not null).Select(c => c.VideoHeight).Max();
+        return new DownloadChoices(size, runtime, height, each.Count > 0 ? each[0].AudioTracks : [], []);
+    }
+
     /// <summary>The audio track a copy carries unless the sheet says otherwise: the first in
     /// <paramref name="language"/> (Settings' preferred audio language), else the file's default.</summary>
     public DownloadTrack? PreferredAudio(string? language) =>
@@ -145,6 +163,11 @@ public sealed record DownloadChoices(long? OriginalSize, TimeSpan? Runtime, int?
             : null)
         ?? AudioTracks.FirstOrDefault(t => t.IsDefault) ?? AudioTracks.FirstOrDefault();
 }
+
+/// <summary>A place downloads can go (§3): the device's own storage, a memory card, a folder.</summary>
+/// <param name="Root">The folder each account's folder is made in.</param>
+/// <param name="Name">What Settings calls it: "This device", "SD card".</param>
+public sealed record DownloadStorage(string Root, string Name, bool Removable = false);
 
 /// <summary>
 /// A smaller copy as the server makes it (§2): an HLS playlist whose segments the queue fetches in
@@ -341,6 +364,14 @@ public sealed class DownloadRecord
     /// <summary>A picture subtitle burned into a copy's picture, by the server's index.</summary>
     public int? BurnSubtitleIndex { get; set; }
 
+    /// <summary>A season's copy: the audio language the queue finds this item's track by, as its copy
+    /// starts (<see cref="DownloadRequest.AudioLanguage"/>).</summary>
+    public string? AudioLanguage { get; set; }
+
+    /// <summary>The storage the item's folder is under, when not the account's own (§3): a memory card,
+    /// or a folder chosen on the desktop. New downloads go where Settings says; existing ones stay.</summary>
+    public string? Root { get; set; }
+
     /// <summary>A copy's segments in the server's playlist, once read.</summary>
     public int? SegmentCount { get; set; }
 
@@ -351,7 +382,7 @@ public sealed class DownloadRecord
     /// keeps, and where it writes on from.</summary>
     public long SegmentBytes { get; set; }
 
-    [JsonIgnore] public DownloadRequest Request => new(Quality, AudioStreamIndex, BurnSubtitleIndex);
+    [JsonIgnore] public DownloadRequest Request => new(Quality, AudioStreamIndex, BurnSubtitleIndex, AudioLanguage);
 
     /// <summary>How far it is, 0 to 1: a copy by its segments, which the playlist lists before the first
     /// is made, an original by its bytes. Null when nothing says yet.</summary>

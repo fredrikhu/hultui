@@ -701,6 +701,52 @@ public sealed class JellyfinLibrary : IMediaLibrary
         }
     }
 
+    /// <summary>A season's choices in one ask: the items with their media sources, in one query.</summary>
+    public async Task<ApertureResult<Downloads.DownloadChoices>> GetDownloadChoicesAsync(IReadOnlyList<string> itemIds,
+        CancellationToken ct = default)
+    {
+        var ids = itemIds.Select(ParseId).ToList();
+        if (ids.Count == 0 || ids.Any(i => i is null))
+            return ApertureResult<Downloads.DownloadChoices>.Fail(ApertureFailureKind.NotFound, "Not item ids");
+        try
+        {
+            var result = await _client.Items.GetAsync(q =>
+            {
+                var p = q.QueryParameters;
+                p.UserId = User.Id;
+                p.Ids = [.. ids.Select(i => (Guid?)i!.Value)];
+                p.Fields = [ItemFields.MediaSources];
+                p.EnableImages = false;
+                p.EnableUserData = false;
+            }, ct).ConfigureAwait(false);
+            var found = new Dictionary<Guid, Downloads.DownloadChoices>();
+            foreach (var dto in result?.Items ?? [])
+            {
+                if (dto.Id is not { } id) continue;
+                var source = dto.MediaSources is { Count: > 0 } sources ? sources[0] : null;
+                var runtime = (source?.RunTimeTicks ?? dto.RunTimeTicks) is { } ticks ? new TimeSpan(ticks) : (TimeSpan?)null;
+                found[id] = MapDownloadChoices(source, runtime);
+            }
+            // In the order asked, not the server's: the first item's tracks are the ones offered.
+            var each = new List<Downloads.DownloadChoices>(ids.Count);
+            foreach (var id in ids)
+            {
+                if (!found.TryGetValue(id!.Value, out var choices))
+                    return ApertureResult<Downloads.DownloadChoices>.Fail(ApertureFailureKind.NotFound, "Some are gone from the server");
+                each.Add(choices);
+            }
+            return ApertureResult<Downloads.DownloadChoices>.Success(Downloads.DownloadChoices.Combine(each));
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            return ApertureResult<Downloads.DownloadChoices>.Fail(JellyfinConnection.Classify(ex, Server.Host));
+        }
+    }
+
     /// <summary>What a download's sheet offers from a media source: its size and height, its audio
     /// tracks, and its picture subtitles, which only burning into a copy's picture can keep.</summary>
     internal static Downloads.DownloadChoices MapDownloadChoices(MediaSourceInfo? source, TimeSpan? runtime)

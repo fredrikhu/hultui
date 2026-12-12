@@ -66,6 +66,21 @@ public partial class ApertureAppHostTests
         session.PumpFrame();
     }
 
+    /// <summary>Clicks a control after scrolling its page to it: Settings is taller than the window,
+    /// and a click lands where the control is on screen.</summary>
+    private static void ClickInView(HeadlessSession session, string automationId)
+    {
+        var element = session.Window.FindByAutomationId(automationId)!.Element;
+        for (var up = element.Parent; up is not null; up = up.Parent)
+            if (up is HultUI.Core.Elements.ScrollViewElement scroll)
+            {
+                scroll.ScrollIntoView(element);
+                break;
+            }
+        session.PumpFrame();
+        session.Window.FindByAutomationId(automationId)!.Click();
+    }
+
     /// <summary>The page's Download, then the sheet's (ApertureApp.DownloadSheet.cs), on what it opens on.</summary>
     private static void DownloadFromPage(HeadlessSession session)
     {
@@ -181,7 +196,7 @@ public partial class ApertureAppHostTests
             app.Navigate(new Route(ApertureView.Settings));
             PumpUntil(session, () => session.Window.FindByAutomationId("settings-mobile-data") is not null, "the setting");
             Assert.True(Shows(session, "On mobile data or a phone's hotspot, downloads wait for Wi-Fi."));
-            session.Window.FindByAutomationId("settings-mobile-data")!.Click();
+            ClickInView(session, "settings-mobile-data");
             PumpUntil(session, () => app.Downloads!.Catalog.Find("m1")?.State == DownloadState.Done, "the download on mobile data");
             Assert.True(app.Downloads!.AllowMetered);
             Assert.True(Shows(session, "Downloads use mobile data and a phone's hotspot as they would Wi-Fi."));
