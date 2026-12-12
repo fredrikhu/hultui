@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    A minimal autofill service for the emulator (docs/design/AUTOFILL.md §7): it logs each fill
+    request's fields under the tag AutofillTest (never their values) and answers with one login,
+    "test-user" / "test-secret", as a list under the field (it declares no inline suggestions, so
+    no keyboard strip). spikes/AndroidHello/scripts/password-burst-check.ps1 needs it; enable it with
+      adb shell settings put secure autofill_service org.hultui.autofilltest/org.hultui.autofilltest.TestAutofillService
+
+    Not in HultUI.slnx: building it needs the .NET Android workload.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net11.0-android</TargetFramework>
+    <SupportedOSPlatformVersion>29</SupportedOSPlatformVersion>
+    <RuntimeIdentifiers>android-x64;android-arm64</RuntimeIdentifiers>
+    <OutputType>Exe</OutputType>
+    <ApplicationId>org.hultui.autofilltest</ApplicationId>
+    <ApplicationTitle>HultUI test autofill</ApplicationTitle>
+    <ApplicationVersion>1</ApplicationVersion>
+    <ApplicationDisplayVersion>1.0</ApplicationDisplayVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>AutofillTestService</RootNamespace>
+    <!-- Installed with plain `adb install`, not the fast-deployment Install target. -->
+    <EmbedAssembliesIntoApk>true</EmbedAssembliesIntoApk>
+  </PropertyGroup>
+
+</Project>
