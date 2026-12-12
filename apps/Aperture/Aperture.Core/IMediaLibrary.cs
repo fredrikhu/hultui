@@ -149,6 +149,37 @@ public interface IMediaLibrary : IDisposable
             "Downloads are not available"));
 
     /// <summary>
+    /// Which kinds the signed-in user may download (docs/design/OFFLINE-DOWNLOADS.md §2): the original
+    /// ("Allow media downloading") and a smaller copy (the transcoding permission). A library that
+    /// says only <see cref="CanDownloadAsync"/> offers originals.
+    /// </summary>
+    async Task<ApertureResult<Downloads.DownloadPermission>> GetDownloadPermissionAsync(CancellationToken ct = default)
+    {
+        var may = await CanDownloadAsync(ct).ConfigureAwait(false);
+        return may.Ok
+            ? ApertureResult<Downloads.DownloadPermission>.Success(new Downloads.DownloadPermission(may.Value, false))
+            : ApertureResult<Downloads.DownloadPermission>.Fail(may.Failure!);
+    }
+
+    /// <summary>
+    /// What the sheet before a download offers for an item (§7): the original's size, the file's
+    /// height, its audio tracks and its picture subtitles.
+    /// </summary>
+    Task<ApertureResult<Downloads.DownloadChoices>> GetDownloadChoicesAsync(string itemId, CancellationToken ct = default) =>
+        Task.FromResult(ApertureResult<Downloads.DownloadChoices>.Fail(ApertureFailureKind.Forbidden,
+            "Downloads are not available"));
+
+    /// <summary>
+    /// A smaller copy of the item, made by the server as an HLS transcode (§2): the playlist the queue
+    /// fetches its segments from, and where to say it is done. Asked by the queue as the copy starts or
+    /// continues; each ask is a new transcode, which makes the same segments.
+    /// </summary>
+    Task<ApertureResult<Downloads.SmallerCopyOffer>> GetSmallerCopyAsync(string itemId, Downloads.DownloadRequest request,
+        CancellationToken ct = default) =>
+        Task.FromResult(ApertureResult<Downloads.SmallerCopyOffer>.Fail(ApertureFailureKind.Forbidden,
+            "Smaller copies are not available"));
+
+    /// <summary>
     /// Writes where the user is in an item, whether it is watched and when it was last watched:
     /// what a watch made offline leaves for the server once it can be reached
     /// (docs/design/OFFLINE-DOWNLOADS.md §6). A watched item's resume point goes, as the server's

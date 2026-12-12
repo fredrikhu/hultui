@@ -449,6 +449,51 @@ public sealed class FakeMediaLibrary : IMediaLibrary
             $"MediaBrowser Token=\"{User.AccessToken}\"", SubtitlesOf(itemId))));
     }
 
+    /// <summary>Whether the user may have the server make smaller copies (its transcoding permission).</summary>
+    public bool AllowSmallerCopies { get; set; } = true;
+
+    public Task<ApertureResult<Downloads.DownloadPermission>> GetDownloadPermissionAsync(CancellationToken ct = default) =>
+        Task.FromResult(ApertureResult<Downloads.DownloadPermission>.Success(
+            new Downloads.DownloadPermission(AllowDownloads, AllowSmallerCopies)));
+
+    /// <summary>What an item's download sheet offers, by item id; unset offers a 1080p file of the
+    /// item's runtime with one English audio track and no picture subtitles.</summary>
+    public Dictionary<string, Downloads.DownloadChoices> DownloadChoices { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    public Task<ApertureResult<Downloads.DownloadChoices>> GetDownloadChoicesAsync(string itemId, CancellationToken ct = default)
+    {
+        if (!_items.TryGetValue(itemId, out var item))
+            return Task.FromResult(ApertureResult<Downloads.DownloadChoices>.Fail(ApertureFailureKind.NotFound, "No such item"));
+        var choices = DownloadChoices.TryGetValue(itemId, out var set) ? set
+            : new Downloads.DownloadChoices(DownloadSizes.TryGetValue(itemId, out var size) ? size : null, item.RunTime, 1080,
+                [new Downloads.DownloadTrack(1, "English - AAC - Stereo - Default", "eng", true)], []);
+        return Task.FromResult(ApertureResult<Downloads.DownloadChoices>.Success(choices));
+    }
+
+    /// <summary>Every smaller copy asked for, in order. Not in <see cref="Calls"/>: the queue asks from
+    /// its own thread.</summary>
+    public System.Collections.Concurrent.ConcurrentQueue<(string ItemId, Downloads.DownloadRequest Request)> CopyRequests { get; } = new();
+
+    private int _copies;
+
+    /// <summary>A copy at the playlist address a Jellyfin server gives one, each ask a new transcode with
+    /// its own session; a test answers it with its own handler.</summary>
+    public Task<ApertureResult<Downloads.SmallerCopyOffer>> GetSmallerCopyAsync(string itemId, Downloads.DownloadRequest request,
+        CancellationToken ct = default)
+    {
+        if (!AllowSmallerCopies)
+            return Task.FromResult(ApertureResult<Downloads.SmallerCopyOffer>.Fail(ApertureFailureKind.Forbidden, "No copies"));
+        if (!_items.ContainsKey(itemId))
+            return Task.FromResult(ApertureResult<Downloads.SmallerCopyOffer>.Fail(ApertureFailureKind.NotFound, "No such item"));
+        CopyRequests.Enqueue((itemId, request));
+        int session = Interlocked.Increment(ref _copies);
+        return Task.FromResult(ApertureResult<Downloads.SmallerCopyOffer>.Success(new Downloads.SmallerCopyOffer(
+            new Uri($"{Server.Address}/videos/{itemId}/master.m3u8?playSessionId=copy-{session}"),
+            "source-" + itemId, $"MediaBrowser Token=\"{User.AccessToken}\"",
+            new Uri($"{Server.Address}/Videos/ActiveEncodings?deviceId=test-device&playSessionId=copy-{session}"),
+            SubtitlesOf(itemId))));
+    }
+
     /// <summary>A write of an item's user data (<see cref="WriteUserDataAsync"/>).</summary>
     public sealed record UserDataWrite(string ItemId, TimeSpan Position, bool Played, DateTimeOffset LastPlayed);
 
