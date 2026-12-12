@@ -14,8 +14,11 @@ namespace Junction.Platform;
 /// </summary>
 public static class ShellLauncher
 {
-    /// <summary>Opens a file (or folder) with whatever the desktop associates with it.</summary>
-    public static bool Open(string path, out string error)
+    /// <summary>Opens a file (or folder, or web address) with whatever the desktop associates
+    /// with it. On Linux the program is started here rather than by <c>xdg-open</c>, so that
+    /// <paramref name="activationToken"/> (<c>Window.RequestActivationToken</c>, asked for in the
+    /// click's handler) goes with it and its window comes forward on Wayland.</summary>
+    public static bool Open(string path, out string error, string? activationToken = null)
     {
         error = "";
         try
@@ -27,8 +30,14 @@ public static class ShellLauncher
                 Process.Start(new ProcessStartInfo(path) { UseShellExecute = true })?.Dispose();
                 return true;
             }
-            Process.Start(OperatingSystem.IsMacOS() ? "open" : "xdg-open", [path])?.Dispose();
-            return true;
+            if (OperatingSystem.IsMacOS())
+            {
+                Process.Start("open", [path])?.Dispose();
+                return true;
+            }
+            if (OpenOnDesktop(path, activationToken) is not { } failed) return true;
+            error = failed;
+            return false;
         }
         catch (Exception ex) when (IsLaunchFailure(ex))
         {
@@ -85,6 +94,9 @@ public static class ShellLauncher
         OperatingSystem.IsWindows() ? "Reveal in Explorer"
         : OperatingSystem.IsMacOS() ? "Reveal in Finder"
         : "Open containing folder";
+
+    /// <summary>How Linux opens a file with its default program; replaced by tests, which start nothing.</summary>
+    internal static Func<string, string?, string?> OpenOnDesktop { get; set; } = HultUI.Core.Platform.DesktopOpen.Open;
 
     /// <summary>The desktop's own name for the file manager <see cref="Open"/> puts a
     /// folder in.</summary>

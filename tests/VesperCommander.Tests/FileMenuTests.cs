@@ -137,6 +137,32 @@ public class FileMenuTests
         Assert.Equal("Couldn't start Viewer: no such file", t.Field<string?>("_notice"));
     }
 
+    /// <summary>Enter opens a file in the desktop's program for it, started by Vesper with a token
+    /// made from the key, so that on Wayland its window comes to the front; a start that fails says so.</summary>
+    [LinuxFact("the freedesktop.org desktop's programs")]
+    public void EnterOpensTheFileWithAnActivationToken_AndAFailureIsANotice()
+    {
+        using var t = new DiffViewTests.Fixture();
+        t.WriteLeft("notes.txt", "x");
+        t.Open();
+        var opened = new List<(string Path, string? Token)>();
+        var before = FileOps.OpenOnDesktop;
+        try
+        {
+            FileOps.OpenOnDesktop = (path, token) => { opened.Add((path, token)); return opened.Count > 1 ? "Couldn't start Kate: gone" : null; };
+            t.PutCursorOn('L', "notes.txt");
+
+            t.Press(KeyCode.Enter);
+            Assert.Equal([(Path.Combine(t.Left, "notes.txt"), "headless-activation-1")], opened);
+            Assert.Null(t.Field<string?>("_notice"));
+
+            t.Press(KeyCode.Enter);
+            Assert.Equal("headless-activation-2", opened[1].Token);
+            Assert.Equal("Couldn't start Kate: gone", t.Field<string?>("_notice"));
+        }
+        finally { FileOps.OpenOnDesktop = before; }
+    }
+
     [NotWindowsFact("Vesper's own context menu")]
     public void InsideAnArchive_NothingIsOfferedThatNeedsARealFile()
     {

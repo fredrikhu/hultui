@@ -99,7 +99,7 @@ public partial class JunctionApp
 
     private void OpenIssue(string url)
     {
-        if (!Platform.ShellLauncher.Open(url, out var error))
+        if (!Platform.ShellLauncher.Open(url, out var error, _window.RequestActivationToken()))
             Flash($"Could not open {url}: {error}");
     }
 }

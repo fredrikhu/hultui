@@ -57,7 +57,7 @@ public partial class CommanderApp
             if (edit.Blocked is { } why) Notice($"Opened a copy — {why.ToLowerInvariant()}");
         }
 
-        FileOps.LaunchEditor(template, edit.TempPath);
+        FileOps.LaunchEditor(template, edit.TempPath, activationToken: _window.RequestActivationToken());
     }
 
     /// <summary>The copy already out for this member, or null. Matched on the archive plus the

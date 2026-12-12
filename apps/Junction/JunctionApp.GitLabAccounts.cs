@@ -229,10 +229,13 @@ public partial class JunctionApp
         var ct = _oauthCts.Token;
         MarkDirty();
 
+        // Asked here, in the click's handler: the browser opens from the sign-in's own thread.
+        var token = _window.RequestActivationToken();
         GitLabResult<GitLabAccountData> res;
         try
         {
-            res = await Task.Run(() => _gitlab.SignInWithOAuthAsync("https://gitlab.com", OpenInBrowser, ct: ct), ct);
+            res = await Task.Run(() => _gitlab.SignInWithOAuthAsync("https://gitlab.com",
+                url => Platform.ShellLauncher.Open(url, out _, token), ct: ct), ct);
         }
         catch (OperationCanceledException)
         {
@@ -254,8 +257,6 @@ public partial class JunctionApp
         }
         Rerender();
     }
-
-    private static bool OpenInBrowser(string url) => Platform.ShellLauncher.Open(url, out _);
 
     private void CancelOAuth()
     {

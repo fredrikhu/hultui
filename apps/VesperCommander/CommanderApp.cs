@@ -1450,7 +1450,9 @@ public partial class CommanderApp : Component, IDisposable
         }
         else
         {
-            FileOps.OpenInShell(e.FullPath);   // open with the OS default handler
+            // Open with the desktop's program for it. The token is asked for here, in the key or
+            // click's own handler, as one must be.
+            if (FileOps.OpenInShell(e.FullPath, _window.RequestActivationToken()) is { } failed) Notice(failed);
         }
     }
 
@@ -1470,7 +1472,7 @@ public partial class CommanderApp : Component, IDisposable
         // An archive member has no file on disk to hand over: it is unpacked first, and offered
         // back to the archive when Vesper next comes to the foreground.
         if (ArchivePath.InArchive(e.FullPath)) { EditArchiveMember(e, template); return; }
-        FileOps.LaunchEditor(template, e.FullPath);
+        FileOps.LaunchEditor(template, e.FullPath, activationToken: _window.RequestActivationToken());
     }
 
     /// <summary>Moves the cursor by <paramref name="delta"/> rows. <paramref name="marked"/>: the

@@ -297,7 +297,8 @@ public sealed class DesktopEntry
         if (commands.Count == 0) return $"{Name} has no command to run";
         string? dir = WorkingDirectory is { } wd && System.IO.Directory.Exists(wd) ? wd
             : paths.Count > 0 ? (System.IO.Directory.Exists(paths[0]) ? paths[0] : Path.GetDirectoryName(paths[0])) : null;
-        dir ??= Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        // An address (https://…) has no folder of its own; a folder that has gone would fail the start.
+        if (dir is null || !System.IO.Directory.Exists(dir)) dir = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         TerminalEmulator? terminal = null;
         if (Terminal && (terminal = TerminalEmulator.Find()) is not { CanRun: true })
             return $"{Name} runs in a terminal, and no terminal was found";
@@ -321,7 +322,7 @@ public sealed class DesktopEntry
     }
 
     // HultUI.ActivationTokens lives above this assembly; these are its names.
-    private static void ActivationTokenEnvironment(IDictionary<string, string?> env, string? token)
+    internal static void ActivationTokenEnvironment(IDictionary<string, string?> env, string? token)
     {
         foreach (var name in (ReadOnlySpan<string>)["XDG_ACTIVATION_TOKEN", "DESKTOP_STARTUP_ID"])
         {

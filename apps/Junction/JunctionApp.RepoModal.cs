@@ -453,9 +453,10 @@ public partial class JunctionApp
     /// lookup goes through COM and can stall for most of a second.</summary>
     private async void OpenRepoFolder(string path)
     {
+        var token = _window.RequestActivationToken();
         var (ok, error) = await Task.Run(() =>
         {
-            var started = ShellLauncher.Open(path, out var err);
+            var started = ShellLauncher.Open(path, out var err, token);
             return (started, err);
         });
         if (!ok)

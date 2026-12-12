@@ -1,7 +1,7 @@
 using System.Diagnostics;
-using HultUI.Core.Platform;
 using System.Runtime.InteropServices;
 using System.Text;
+using HultUI.Core.Platform;
 
 namespace VesperCommander;
 
@@ -123,18 +123,27 @@ public static class FileOps
     }
 
     /// <summary>Open a file with the OS default handler (Enter on a file). Windows
-    /// shell-executes; macOS uses <c>open</c>, Linux <c>xdg-open</c>.</summary>
-    public static void OpenInShell(string path)
+    /// shell-executes; macOS uses <c>open</c>; Linux starts the desktop's program for it itself
+    /// (<see cref="DesktopOpen"/>), so <paramref name="activationToken"/> can bring its window
+    /// forward on Wayland. Null when it started or nothing could be said, else why not.</summary>
+    public static string? OpenInShell(string path, string? activationToken = null)
     {
         try
         {
             if (OperatingSystem.IsWindows())
                 Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
-            else if (ProgramPath.Resolve(OperatingSystem.IsMacOS() ? "open" : "xdg-open") is { } opener)
-                Process.Start(opener, [path]);
+            else if (OperatingSystem.IsMacOS())
+            {
+                if (ProgramPath.Resolve("open") is { } opener) Process.Start(opener, [path]);
+            }
+            else return OpenOnDesktop(path, activationToken);
         }
         catch { /* no handler / launch failed — nothing sensible to do */ }
+        return null;
     }
+
+    /// <summary>How Linux opens a file with its default program; replaced by tests, which start nothing.</summary>
+    internal static Func<string, string?, string?> OpenOnDesktop { get; set; } = DesktopOpen.Open;
 
     /// <summary>Launch an external editor for <paramref name="filePath"/> from a command
     /// template (F4). The template is tokenized (double quotes group a token), then each
@@ -143,20 +152,30 @@ public static class FileOps
     /// launcher, not the template author, handles quoting paths with spaces). A template
     /// with no <c>{file}</c> gets the path appended as a final argument. A blank template
     /// or a launch failure falls back to the OS default handler.</summary>
-    public static void LaunchEditor(string template, string filePath, int line = 1)
+    public static void LaunchEditor(string template, string filePath, int line = 1, string? activationToken = null)
     {
         var inv = BuildEditorInvocation(template, filePath, line);
         if (inv is not (var exe, var args))   // blank/empty template ⇒ OS default handler
         {
-            OpenInShell(filePath);
+            OpenInShell(filePath, activationToken);
             return;
         }
         // Resolved to a full path first: ShellExecute searches the current directory, so a
         // bare "code" would run a code.exe left in the folder Vesper was launched from.
         // ProgramPath still finds launchers like VS Code's code.cmd, via PATHEXT.
-        if (ProgramPath.Resolve(exe) is not { } program) { OpenInShell(filePath); return; }
-        try { Process.Start(ShellLaunch(program, args)); }
-        catch { OpenInShell(filePath); }
+        if (ProgramPath.Resolve(exe) is not { } program) { OpenInShell(filePath, activationToken); return; }
+        try
+        {
+            var psi = ShellLaunch(program, args);
+            if (!OperatingSystem.IsWindows())
+            {
+                // Off Windows the shell adds nothing for a program, and an environment needs it off.
+                psi.UseShellExecute = false;
+                DesktopOpen.WithActivationToken(psi, activationToken);
+            }
+            Process.Start(psi);
+        }
+        catch { OpenInShell(filePath, activationToken); }
     }
 
     /// <summary>Paint programs "automatic" picks from off Windows, in order: the lightweight

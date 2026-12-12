@@ -53,12 +53,12 @@ internal static class VesperProgram
         // (the Nocturne shell is a rounded, bordered card).
         using var app = new Application("Vesper Commander", 1240, 820, WindowStyle.Borderless);
         app.Theme = Nocturne.ToHultTheme();
-        // "Open with" starts programs: on Wayland a program's window comes to the front only on a
-        // token made from the key or click that started it, which takes listening for them.
+        // Enter, F4 and "Open with" start programs: on Wayland a program's window comes to the front
+        // only on a token made from the key or click that started it, which takes listening for them.
         if (OperatingSystem.IsLinux())
         {
             app.ActivationTokensEnabled = true;
-            // The first menu would read every installed program's file on the UI thread.
+            // The first open or menu would read every installed program's file on the UI thread.
             _ = Task.Run(() => HultUI.Core.Platform.DesktopApps.Current);
         }
 
