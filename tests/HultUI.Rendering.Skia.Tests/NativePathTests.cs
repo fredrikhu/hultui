@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using SkiaSharp;
 using Xunit;
@@ -48,8 +49,9 @@ public class NativePathTests
         Assert.Equal(returns, method.ReturnType);
         Assert.Equal(parameters, method.GetParameters().Select(p => p.ParameterType));
         // SkiaSharp binds a function with a bool through [LibraryImport], the rest through
-        // [DllImport]; either way the library is SkiaSharp's own and the convention the
-        // platform's default, which `delegate* unmanaged<...>` uses.
+        // [DllImport]; either way the library is SkiaSharp's own and the convention cdecl, which
+        // `delegate* unmanaged[Cdecl]<...>` uses. Since 4.158 SkiaSharp names it with
+        // [UnmanagedCallConv]; a [DllImport]'s own Winapi defers to that.
         if (method.GetCustomAttribute<DllImportAttribute>() is { } dllImport)
         {
             Assert.Equal(NativeTextBlob.Library, dllImport.Value);
@@ -60,8 +62,8 @@ public class NativePathTests
             var libraryImport = method.GetCustomAttribute<LibraryImportAttribute>();
             Assert.NotNull(libraryImport);
             Assert.Equal(NativeTextBlob.Library, libraryImport.LibraryName);
-            Assert.Null(method.GetCustomAttribute<UnmanagedCallConvAttribute>());
         }
+        Assert.Equal([typeof(CallConvCdecl)], method.GetCustomAttribute<UnmanagedCallConvAttribute>()?.CallConvs);
         // The clip's bool is C's one-byte bool, which NativePath passes as a byte.
         foreach (var parameter in method.GetParameters().Where(p => p.ParameterType == typeof(bool)))
             Assert.Equal(UnmanagedType.I1, parameter.GetCustomAttribute<MarshalAsAttribute>()?.Value);

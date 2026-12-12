@@ -20,8 +20,9 @@ namespace HultUI.Rendering.Skia;
 /// keeps glyphs of its own, told by the blob's destructor when it goes), so the owner may unref
 /// it straight after a draw, as disposing the wrapper did.</para>
 ///
-/// <para>This ties the renderer to SkiaSharp's C API at the pinned version (4.156.1), as
-/// SkiaSharp's own bindings are tied to it. The exports are looked up in the library SkiaSharp
+/// <para>This ties the renderer to SkiaSharp's C API at the pinned version (4.158.1), as
+/// SkiaSharp's own bindings are tied to it. The calls use the convention those bindings name,
+/// cdecl (the only one on x64 and arm64, so the same code there as the platform default). The exports are looked up in the library SkiaSharp
 /// itself loaded, when the first render context is made, and a missing one stops it there with
 /// an error that names it; <c>NativeTextBlobTests</c> fails when the exports or SkiaSharp's own
 /// signatures for them change (docs/DECISIONS.md, Rendering).</para>
@@ -31,6 +32,10 @@ internal static unsafe class NativeTextBlob
     /// <summary>The library SkiaSharp's own bindings import.</summary>
     internal const string Library = "libSkiaSharp";
 
+    /// <summary>The SkiaSharp whose bindings these calls were checked against (docs/DECISIONS.md,
+    /// Rendering). <c>NativeTextBlobTests</c> fails on any other.</summary>
+    internal const string PinnedSkiaSharp = "4.158.1";
+
     internal const string MakeExport = "sk_textblob_builder_make";
     internal const string DrawExport = "sk_canvas_draw_text_blob";
     internal const string UnrefExport = "sk_textblob_unref";
@@ -39,13 +44,13 @@ internal static unsafe class NativeTextBlob
     internal static readonly string[] Exports = [MakeExport, DrawExport, UnrefExport, BoundsExport];
 
     // sk_textblob_t* sk_textblob_builder_make(sk_textblob_builder_t*)
-    private static readonly delegate* unmanaged<nint, nint> s_make;
+    private static readonly delegate* unmanaged[Cdecl]<nint, nint> s_make;
     // void sk_canvas_draw_text_blob(sk_canvas_t*, sk_textblob_t*, float x, float y, const sk_paint_t*)
-    private static readonly delegate* unmanaged<nint, nint, float, float, nint, void> s_draw;
+    private static readonly delegate* unmanaged[Cdecl]<nint, nint, float, float, nint, void> s_draw;
     // void sk_textblob_unref(const sk_textblob_t*)
-    private static readonly delegate* unmanaged<nint, void> s_unref;
+    private static readonly delegate* unmanaged[Cdecl]<nint, void> s_unref;
     // void sk_textblob_get_bounds(const sk_textblob_t*, sk_rect_t*)
-    private static readonly delegate* unmanaged<nint, SKRect*, void> s_bounds;
+    private static readonly delegate* unmanaged[Cdecl]<nint, SKRect*, void> s_bounds;
 
     /// <summary>Why the exports could not be used, or null when all of them were found.</summary>
     internal static readonly string? Missing;
@@ -62,10 +67,10 @@ internal static unsafe class NativeTextBlob
             Missing = $"{Library} does not export {string.Join(", ", absent)}";
             return;
         }
-        s_make = (delegate* unmanaged<nint, nint>)NativeLibrary.GetExport(library, MakeExport);
-        s_draw = (delegate* unmanaged<nint, nint, float, float, nint, void>)NativeLibrary.GetExport(library, DrawExport);
-        s_unref = (delegate* unmanaged<nint, void>)NativeLibrary.GetExport(library, UnrefExport);
-        s_bounds = (delegate* unmanaged<nint, SKRect*, void>)NativeLibrary.GetExport(library, BoundsExport);
+        s_make = (delegate* unmanaged[Cdecl]<nint, nint>)NativeLibrary.GetExport(library, MakeExport);
+        s_draw = (delegate* unmanaged[Cdecl]<nint, nint, float, float, nint, void>)NativeLibrary.GetExport(library, DrawExport);
+        s_unref = (delegate* unmanaged[Cdecl]<nint, void>)NativeLibrary.GetExport(library, UnrefExport);
+        s_bounds = (delegate* unmanaged[Cdecl]<nint, SKRect*, void>)NativeLibrary.GetExport(library, BoundsExport);
     }
 
     /// <summary>The library SkiaSharp's assembly resolves its imports to (its resolver, if an
@@ -94,7 +99,7 @@ internal static unsafe class NativeTextBlob
 
     internal static EntryPointNotFoundException Unavailable(string why) => new(
         $"HultUI.Rendering.Skia draws text through four functions of SkiaSharp's native C API " +
-        $"({string.Join(", ", Exports)}), built against SkiaSharp 4.156.1, but {why}. " +
+        $"({string.Join(", ", Exports)}), built against SkiaSharp {PinnedSkiaSharp}, but {why}. " +
         $"The SkiaSharp package and its native assets must be the version HultUI.Rendering.Skia references.");
 
     /// <summary>The blob of the runs <paramref name="builder"/> holds, with one reference for the
