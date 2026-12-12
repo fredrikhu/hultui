@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>$(HultUITargetFramework)</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <RootNamespace>GridComparison</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\HultUI\HultUI.csproj" />
+    <ProjectReference Include="..\..\src\HultUI.Headless\HultUI.Headless.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The web side (Browser.cs): the page, its grids and its harness, served from the output. -->
+    <None Include="web\**" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The perf suite's pinning to the performance cores of a hybrid CPU. -->
+    <Compile Include="..\HultUI.Samples.PerfSuite\CorePinning.cs" Link="CorePinning.cs" />
+  </ItemGroup>
+
+</Project>

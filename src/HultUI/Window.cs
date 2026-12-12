@@ -1112,7 +1112,8 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         TextInputHost = platformWindow.TextInputHost;
         _devTools = new DevToolsOverlay(_perf);
         _a11yObserver = new AccessibilityObserverAdapter(this);
-        PlatformWindow.InputReceived += FrameLog.On ? HandleInputEventLogged : HandleInputEvent;
+        _inputHandler = InputHandler();
+        PlatformWindow.InputReceived += _inputHandler;
         if (platformWindow is ISafeAreaSource safeArea)
         {
             _safeArea = safeArea.SafeArea;
@@ -1293,7 +1294,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     /// </summary>
     internal static Action<double?>? ContentFrameRateChanged { get; set; }
 
-    private object? _contentRateOwner;
+    private Element? _contentRateOwner;
     private double? _contentRate;
 
     /// <summary>The frame rate this window last asked the platform to match, for the tests.</summary>
@@ -1302,9 +1303,10 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     /// <summary>
     /// A video this window shows over most of itself plays at <paramref name="framesPerSecond"/>, or no
     /// longer (null). The last video to say a rate is the one matched; a null from any other is
-    /// ignored, so a second, small player going away leaves the film's rate alone.
+    /// ignored, so a second, small player going away leaves the film's rate alone. A video that leaves
+    /// by an exit that unmounts nothing is told (<see cref="ReleaseClaimsOfElementsNotShown"/>).
     /// </summary>
-    internal void SetContentFrameRate(object owner, double? framesPerSecond)
+    internal void SetContentFrameRate(Element owner, double? framesPerSecond)
     {
         if (framesPerSecond is null)
         {
@@ -1318,7 +1320,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         (PlatformWindow as IFilmWindow)?.FilmFrameRateChanged(framesPerSecond);
     }
 
-    private readonly HashSet<object> _awakeOwners = new(ReferenceEqualityComparer.Instance);
+    private readonly HashSet<Element> _awakeOwners = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>Whether a video asked this window to keep the display awake, for the tests.</summary>
     internal bool KeepsDisplayAwake => _awakeOwners.Count > 0;
@@ -1329,13 +1331,39 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     /// system's idle rules apply again, so a TV sleeps over a paused film and an editor lets the monitor
     /// sleep. docs/design/TV-VIDEO.md §7.
     /// </summary>
-    internal void SetKeepsDisplayAwake(object owner, bool awake)
+    internal void SetKeepsDisplayAwake(Element owner, bool awake)
     {
         bool before = _awakeOwners.Count > 0;
         if (awake) _awakeOwners.Add(owner);
         else _awakeOwners.Remove(owner);
         bool after = _awakeOwners.Count > 0;
         if (after != before) (PlatformWindow as IFilmWindow)?.KeepDisplayAwake(after);
+    }
+
+    /// <summary>
+    /// The elements that asked for a film's frame rate or the display kept awake and are no longer
+    /// shown, after an exit that unmounts nothing (<see cref="SetRoot"/>, an overlay's close): each is
+    /// told (<see cref="IWindowClaimant.LeftWindow"/>), and what it did not take back goes. Held, such
+    /// a video kept its whole tree, its player and the player's GPU renderer for the window's life, a
+    /// TV at the film's rate and its display awake. Nothing when nothing asked.
+    /// </summary>
+    private void ReleaseClaimsOfElementsNotShown()
+    {
+        if (_contentRateOwner is { } rateOwner && !IsShownInWindow(rateOwner))
+        {
+            (rateOwner as IWindowClaimant)?.LeftWindow();
+            SetContentFrameRate(rateOwner, null);
+        }
+        if (_awakeOwners.Count == 0) return;
+        List<Element>? gone = null;
+        foreach (var owner in _awakeOwners)
+            if (!IsShownInWindow(owner)) (gone ??= new()).Add(owner);
+        if (gone is null) return;
+        foreach (var owner in gone)
+        {
+            (owner as IWindowClaimant)?.LeftWindow();
+            SetKeepsDisplayAwake(owner, false);
+        }
     }
 
     /// <summary>A bare arrow nothing used, with <see cref="ArrowKeysMoveFocus"/> on: the focus to the
@@ -2544,13 +2572,21 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         // The old tree is gone; anything held from it is a reference to a discarded element.
         // Releasing its host is what lets an element still animating in it (a looping
         // progress sweep) notice on its next tick — see Element.IsHosted.
-        if (_root is not null && !ReferenceEquals(_root, root))
+        bool replaced = !ReferenceEquals(_root, root);
+        if (_root is not null && replaced)
+        {
             _root.OverlayHost = null;
+            _rootsLeft.AddOrUpdate(_root, new RootLeft(_displayScale, _fontsChanges));
+        }
         _root = root;
+        if (replaced) MarkRootTaken(root);
         _maxButtonCache = null;
         _hoverMayBeStale = true;   // hover may be on the old tree: settled after the next frame
         // A wheel gesture latched to a scroller of the old tree lets go of it, and so of the tree.
         if (_wheelGesture.Latched is { } latched && !IsShownInWindow(latched)) _wheelGesture.Release();
+        // A film of the old tree hears of no unmount: told here, it takes back its frame rate and the
+        // display it kept awake, and the window lets go of it.
+        ReleaseClaimsOfElementsNotShown();
         SetScrollbarHover(null, default);
         root.OverlayHost = this;
         root.FocusManager = _focusManager;
@@ -2562,6 +2598,39 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     }
 
     internal Element? Root => _root;
+
+    /// <summary>
+    /// The roots <see cref="SetRoot"/> replaced, each with the display scale and the count of font
+    /// registrations (<see cref="FontsChanged()"/>) at the time: a root set again is told what it
+    /// missed. Weak, so a root the app drops goes as it would without this.
+    /// </summary>
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<Element, RootLeft> _rootsLeft = new();
+    private sealed record RootLeft(float DisplayScale, int FontsChanges);
+    private int _fontsChanges;
+
+    /// <summary>
+    /// <paramref name="root"/> is the root from now on. A tree drawn before comes back with its flags
+    /// clear, so it is marked as a new tree comes from its builder: for style (the theme may have
+    /// changed while it was out), layout (the window's size may have) and paint. Unmarked, nothing
+    /// asked for a frame, and the window went on showing the tree it replaced until an input or a
+    /// reader's frame happened to draw one. In a real GL window with accessibility off, the old tree
+    /// was still on screen ten passes after the swap. A root this window let go of is also told of a
+    /// display scale change it missed, as a resize tells the tree (a list's kept rows hold rasters cut
+    /// for the old scale), and of a font registration, as <see cref="FontsChanged()"/> tells it. A new
+    /// tree is dirty throughout already, and these marks stop at its root.
+    /// </summary>
+    private void MarkRootTaken(Element root)
+    {
+        if (_rootsLeft.TryGetValue(root, out var left))
+        {
+            _rootsLeft.Remove(root);
+            if (left.DisplayScale != _displayScale) TellDisplayScaleChanged(root);
+            if (left.FontsChanges != _fontsChanges) FontsChanged(root);
+        }
+        root.MarkStyleDirty();
+        root.MarkLayoutDirty();
+        root.MarkPaintDirty();
+    }
 
     /// <summary>
     /// True when the element is currently part of this window's live tree — reachable
@@ -2580,6 +2649,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     /// </summary>
     internal void FontsChanged()
     {
+        _fontsChanges++;   // a root SetRoot took away is told when it comes back (MarkRootTaken)
         if (_root is not null) FontsChanged(_root);
         foreach (var overlay in _overlays)
             FontsChanged(overlay.Content);
@@ -3485,12 +3555,40 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         IsComposing = _composing,
     };
 
-    /// <summary><see cref="HandleInputEvent"/>, counted with its bytes for <see cref="FrameLog"/>.</summary>
+    /// <summary>The handler the platform's input goes to: <see cref="HandleInputEvent"/>, or with
+    /// <see cref="FrameLog"/> or the frame-times log on, the one that counts it.</summary>
+    private Action<InputEvent> _inputHandler;
+
+    private Action<InputEvent> InputHandler() =>
+        FrameLog.On || Application.FrameTimes is not null ? HandleInputEventLogged : HandleInputEvent;
+
+    /// <summary>Takes the input handler again, for a log started after the window was made
+    /// (<see cref="Application.StartFrameTimes"/>).</summary>
+    internal void ChooseInputHandler()
+    {
+        PlatformWindow.InputReceived -= _inputHandler;
+        _inputHandler = InputHandler();
+        PlatformWindow.InputReceived += _inputHandler;
+    }
+
+    /// <summary>Handles <paramref name="evt"/> as if the platform had delivered it, counted as the
+    /// platform's is: an input script's step (<see cref="InputScript"/>). UI thread.</summary>
+    internal void InjectInput(InputEvent evt) => _inputHandler(evt);
+
+    /// <summary>Which of the application's windows this is: 1 for the first it made. Rows of the
+    /// frame-times log name their window by it.</summary>
+    internal int Number { get; init; }
+
+    /// <summary><see cref="HandleInputEvent"/>, counted with its bytes for <see cref="FrameLog"/>
+    /// and timed for the frame-times log.</summary>
     private void HandleInputEventLogged(InputEvent evt)
     {
         long before = GC.GetAllocatedBytesForCurrentThread();
+        long start = System.Diagnostics.Stopwatch.GetTimestamp();
         HandleInputEvent(evt);
-        FrameLog.Input(GC.GetAllocatedBytesForCurrentThread() - before);
+        long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+        if (FrameLog.On) FrameLog.Input(bytes);
+        Application.FrameTimes?.Input(this, evt, System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds, bytes);
     }
 
     private void HandleInputEvent(InputEvent evt)
@@ -5550,6 +5648,8 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         // A wheel gesture latched to a scroller in it lets go: nothing can be over that now, and
         // the latch would keep the overlay's whole tree alive until the next wheel event.
         if (_wheelGesture.Latched is { } latched && TopOf(latched) == entry.Content) _wheelGesture.Release();
+        // A film in it, as one of a tree SetRoot replaced, hears of no unmount.
+        ReleaseClaimsOfElementsNotShown();
         // What changes in it from now on is nothing a reader sees.
         if (ReferenceEquals(entry.Content.AccessibilityObserver, _a11yObserver))
             entry.Content.AccessibilityObserver = null;
@@ -6613,7 +6713,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         if (_tracer.IsRecording && !string.IsNullOrEmpty(_envTracePath))
             _tracer.StopRecording(_envTracePath);
         // The handler the constructor subscribed: the logging one while a frame log is on.
-        PlatformWindow.InputReceived -= FrameLog.On ? HandleInputEventLogged : HandleInputEvent;
+        PlatformWindow.InputReceived -= _inputHandler;
         (_accessibilityBridge as IDisposable)?.Dispose();
         PlatformWindow.Dispose();
     }

@@ -541,6 +541,111 @@ public sealed class DownloadQueueTests : IDisposable
         return bytes;
     }
 
+    // ── Where downloads go (slice 5) ─────────────────────────────────────
+
+    [Fact]
+    public async Task NewDownloads_GoUnderTheNewRoot_AndTheCatalogueFindsThemThere()
+    {
+        var files = new FakeFileServer(Bytes(50_000));
+        var library = Server(50_000);
+        library.AddMovie("m2", "Soldrift", "movies", 1972, 167);
+        library.DownloadSizes["m2"] = 50_000;
+        var card = Path.Combine(_root, "Card");
+        Directory.CreateDirectory(card);
+        var (queue, _) = NewQueue(files, library);
+        string folder;
+        using (queue)
+        {
+            queue.Attach(library);
+            Assert.True(queue.Enqueue(library.Item("m1")!));
+            queue.NewRoot = card;
+            Assert.True(queue.Enqueue(library.Item("m2")!));
+            await Until(() => StateOf(queue) == DownloadState.Done && StateOf(queue, "m2") == DownloadState.Done, "both");
+
+            Assert.Null(queue.Catalog.Find("m1")!.Root);
+            Assert.Equal(card, queue.Catalog.Find("m2")!.Root);
+            Assert.StartsWith(queue.Catalog.Folder, queue.Catalog.VideoPath("m1")!, StringComparison.Ordinal);
+            Assert.StartsWith(queue.Catalog.FolderUnder(card), queue.Catalog.VideoPath("m2")!, StringComparison.Ordinal);
+            Assert.Equal(files.Content, await File.ReadAllBytesAsync(queue.Catalog.VideoPath("m2")!));
+            folder = queue.Catalog.ItemFolder("m2");
+            Assert.StartsWith(card, folder, StringComparison.Ordinal);
+        }
+
+        // The catalogue stays in the account's own folder (saved as the queue closes); the next start
+        // finds the other there, and deleting it clears its folder on the card.
+        var again = new DownloadCatalog(_root, library.Server.Id, library.User.Id.ToString("N"));
+        Assert.StartsWith(folder, again.VideoPath("m2")!, StringComparison.Ordinal);
+        again.Remove("m2");
+        Assert.False(Directory.Exists(folder));
+    }
+
+    [Fact]
+    public void ANewRootThatIsTheDefault_IsNotWritten()
+    {
+        var library = Server(1000);
+        var (queue, _) = NewQueue(new FakeFileServer(Bytes(1000)), library);
+        using (queue)
+        {
+            // The device's own storage named as a root: the record says nothing, as before slice 5.
+            queue.NewRoot = _root;
+            Assert.True(queue.Enqueue(library.Item("m1")!));
+            Assert.Null(queue.Catalog.Find("m1")!.Root);
+        }
+    }
+
+    [Fact]
+    public async Task AStorageThatIsGone_FailsTheDownload_SayingSo()
+    {
+        var files = new FakeFileServer(Bytes(1000));
+        var library = Server(1000);
+        var card = Path.Combine(_root, "Card");
+        Directory.CreateDirectory(card);
+        var (queue, _) = NewQueue(files, library);
+        using (queue)
+        {
+            queue.NewRoot = card;
+            Assert.True(queue.Enqueue(library.Item("m1")!));
+            // The card comes out before the download starts.
+            Directory.Delete(card, recursive: true);
+            queue.Attach(library);
+            await Until(() => StateOf(queue) == DownloadState.Failed, "the failure");
+            Assert.Equal("The storage it goes to is not there", queue.Catalog.Find("m1")!.Error);
+            Assert.Empty(files.Requests);
+        }
+    }
+
+    [Fact]
+    public void SeveralItemsChoices_AddUp_WithTheFirstOnesTracks()
+    {
+        var first = new DownloadChoices(100, TimeSpan.FromMinutes(20), 720,
+            [new DownloadTrack(1, "English", "eng", true)], [new DownloadTrack(4, "PGS", "eng", false)]);
+        var second = new DownloadChoices(200, TimeSpan.FromMinutes(25), 1080,
+            [new DownloadTrack(2, "Swedish", "swe", true)], []);
+        var both = DownloadChoices.Combine([first, second]);
+        Assert.Equal(300, both.OriginalSize);
+        Assert.Equal(TimeSpan.FromMinutes(45), both.Runtime);
+        Assert.Equal(1080, both.VideoHeight);
+        Assert.Equal(first.AudioTracks, both.AudioTracks);
+        // Nothing to burn in: one episode's picture subtitle is not the next one's.
+        Assert.Empty(both.PictureSubtitles);
+
+        // One size unknown: the total is unknown, not too small.
+        var unknown = DownloadChoices.Combine([first, second with { OriginalSize = null }]);
+        Assert.Null(unknown.OriginalSize);
+        Assert.Equal(TimeSpan.FromMinutes(45), unknown.Runtime);
+    }
+
+    [Fact]
+    public async Task ALibrarysSeveralItemsChoices_AskEachInTurn_AndOneMissingFailsTheLot()
+    {
+        IMediaLibrary library = Server(1000);
+        ((FakeMediaLibrary)library).AddMovie("m2", "Soldrift", "movies", 1972, 167);
+        var both = await library.GetDownloadChoicesAsync(["m1", "m2"]);
+        Assert.True(both.Ok);
+        Assert.Equal(TimeSpan.FromMinutes(162 + 167), both.Value.Runtime);
+        Assert.False((await library.GetDownloadChoicesAsync(["m1", "gone"])).Ok);
+    }
+
     internal sealed class FakePlatform(string root) : IDownloadPlatform
     {
         private int _held;

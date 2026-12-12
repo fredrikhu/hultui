@@ -1,0 +1,55 @@
+# Edge's main thread, traced: --browser-trace "<benchmark>" for three web benchmarks, 2026-11-26.
+# Edg/158.0.4370.33 headless, 800x500, categories devtools.timeline, blink, cc, v8. Each event's own
+# time (its time less its children's) on CrRendererMain, per frame, the 15 largest. Tracing adds its
+# own cost: compare "busy" with the untraced runs in 2026-11-25-web.txt.
+
+comparison::WebList.vertical_row_scrolls[Rows=10000, Columns=12, Text=Platform]: busy 450.489 us/op; traced main thread 5047 ms over 10406 frames = 485.0 us a frame (pre-warm and pilot included)
+  PaintArtifactCompositor::Update             118.6 us a frame   24.5 %
+  LocalFrameView::performLayout                54.1 us a frame   11.2 %
+  LayerTreeHost::DoUpdateLayers                34.7 us a frame    7.2 %
+  Paint                                        28.9 us a frame    6.0 %
+  FunctionCall                                 26.7 us a frame    5.5 %
+  Blink.PrePaint.UpdateTime                    23.4 us a frame    4.8 %
+  ProxyMain::BeginMainFrame                    18.9 us a frame    3.9 %
+  InlineNode::ShapeTextIncludingFirstLine      15.8 us a frame    3.3 %
+  v8.callFunction                              12.9 us a frame    2.7 %
+  Document::recalcStyle                        11.1 us a frame    2.3 %
+  LocalFrameView::ScheduleAnimation             9.1 us a frame    1.9 %
+  Layout                                        8.0 us a frame    1.6 %
+  Blink.Paint.UpdateTime                        7.1 us a frame    1.5 %
+  MessagePort::Accept                           5.8 us a frame    1.2 %
+  Document::updateStyle                         5.8 us a frame    1.2 %
+
+comparison::WebList.vertical_small_scrolls[Rows=10000, Columns=12, Text=Platform]: busy 141.382 us/op; traced main thread 1750 ms over 10406 frames = 168.2 us a frame (pre-warm and pilot included)
+  ProxyMain::BeginMainFrame                    16.6 us a frame    9.9 %
+  Layerize                                     15.8 us a frame    9.4 %
+  FunctionCall                                 14.7 us a frame    8.7 %
+  PaintArtifactCompositor::Update              11.5 us a frame    6.8 %
+  Blink.PrePaint.UpdateTime                     9.5 us a frame    5.6 %
+  v8.callFunction                               8.5 us a frame    5.1 %
+  LocalFrameView::ScheduleAnimation             7.6 us a frame    4.5 %
+  LayerTreeHost::DoUpdateLayers                 5.5 us a frame    3.3 %
+  MessagePort::Accept                           4.7 us a frame    2.8 %
+  PageAnimator::serviceScriptedAnimations       4.4 us a frame    2.6 %
+  LocalFrameView::performLayout                 4.2 us a frame    2.5 %
+  AsyncTask Run                                 3.9 us a frame    2.3 %
+  ScrollableArea::SetScrollOffset               3.8 us a frame    2.3 %
+  ScrollLayer                                   3.8 us a frame    2.2 %
+  Blink.Paint.UpdateTime                        3.4 us a frame    2.0 %
+
+comparison::WebTable.create_and_layout_grid[Rows=1000, Columns=12, Text=Platform]: busy 2.556 ms/op; traced main thread 638 ms over 450 frames = 1416.8 us a frame (pre-warm and pilot included)
+  LocalFrameView::performLayout               303.2 us a frame   21.4 %
+  Paint                                       238.0 us a frame   16.8 %
+  FunctionCall                                107.4 us a frame    7.6 %
+  v8.callFunction                             101.8 us a frame    7.2 %
+  Document::rebuildLayoutTree                  89.2 us a frame    6.3 %
+  PaintArtifactCompositor::Update              87.7 us a frame    6.2 %
+  Blink.PrePaint.UpdateTime                    85.3 us a frame    6.0 %
+  Document::recalcStyle                        64.9 us a frame    4.6 %
+  InlineNode::ShapeTextIncludingFirstLine      61.0 us a frame    4.3 %
+  Blink.CompositingInputs.UpdateTime           44.2 us a frame    3.1 %
+  V8.GCCompactor                               36.8 us a frame    2.6 %
+  ProxyMain::BeginMainFrame                    21.0 us a frame    1.5 %
+  Blink.Paint.UpdateTime                       14.0 us a frame    1.0 %
+  CullRectUpdate                               13.8 us a frame    1.0 %
+  LocalFrameView::RunPaintLifecyclePhase       13.7 us a frame    1.0 %

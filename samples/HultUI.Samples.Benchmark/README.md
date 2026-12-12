@@ -69,6 +69,20 @@ dotnet run --project samples/HultUI.Samples.Benchmark -- --auto
 > figure). A browser's V8 is warmed the same way, so this is what makes the
 > comparison fair. See [docs/NATIVE-AOT.md](../../docs/NATIVE-AOT.md#aot-vs-jit-throughput).
 
+`--profile` runs the same operations, each on the table the suite gives it, and splits
+each median into the frame's passes instead: `build` (making the rows, timed directly),
+then `style`, `layout`, `render` (recording the draw calls), `flush` (Skia turning them
+into GPU work), `present` and `other` (what the frame timer saw that no pass did:
+accessibility, overlays), read from `PerformanceCounters`:
+
+```
+dotnet run --project samples/HultUI.Samples.Benchmark -c Release -- --profile
+```
+
+For an app rather than this table, `HULTUI_FRAME_TIMES` writes the same passes for every
+frame, and `HULTUI_INPUT_SCRIPT` drives the window while it does
+([docs/ENVIRONMENT.md](../../docs/ENVIRONMENT.md)).
+
 The suite's operation *parameters* match js-framework-benchmark exactly — including
 that "append rows to large table" appends 1,000 to a table of **1,000** rows, and
 "clear rows" clears a table of **1,000** — so every row above lines up with a web
