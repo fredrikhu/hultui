@@ -22,7 +22,8 @@ namespace HultUI.Rendering.Skia;
 /// geometry), so the path is deleted straight after, as disposing the wrapper did.</para>
 ///
 /// <para>Like <see cref="NativeTextBlob"/>, this ties the renderer to SkiaSharp's C API at the
-/// pinned version, and the exports are looked up in the library SkiaSharp itself loaded;
+/// pinned version and calls them cdecl, as SkiaSharp's bindings do, and the exports are looked
+/// up in the library SkiaSharp itself loaded;
 /// <c>NativePathTests</c> fails when they go (docs/DECISIONS.md, Rendering).</para>
 /// </summary>
 internal static unsafe class NativePath
@@ -35,13 +36,13 @@ internal static unsafe class NativePath
     internal static readonly string[] Exports = [DetachExport, DrawExport, ClipExport, DeleteExport];
 
     // sk_path_t* sk_pathbuilder_detach_path(sk_pathbuilder_t*)
-    private static readonly delegate* unmanaged<nint, nint> s_detach;
+    private static readonly delegate* unmanaged[Cdecl]<nint, nint> s_detach;
     // void sk_canvas_draw_path(sk_canvas_t*, const sk_path_t*, const sk_paint_t*)
-    private static readonly delegate* unmanaged<nint, nint, nint, void> s_draw;
+    private static readonly delegate* unmanaged[Cdecl]<nint, nint, nint, void> s_draw;
     // void sk_canvas_clip_path_with_operation(sk_canvas_t*, const sk_path_t*, sk_clipop_t, bool doAA)
-    private static readonly delegate* unmanaged<nint, nint, int, byte, void> s_clip;
+    private static readonly delegate* unmanaged[Cdecl]<nint, nint, int, byte, void> s_clip;
     // void sk_path_delete(sk_path_t*)
-    private static readonly delegate* unmanaged<nint, void> s_delete;
+    private static readonly delegate* unmanaged[Cdecl]<nint, void> s_delete;
 
     /// <summary>Why the exports could not be used, or null when all of them were found.</summary>
     internal static readonly string? Missing;
@@ -58,10 +59,10 @@ internal static unsafe class NativePath
             Missing = $"{NativeTextBlob.Library} does not export {string.Join(", ", absent)}";
             return;
         }
-        s_detach = (delegate* unmanaged<nint, nint>)NativeLibrary.GetExport(library, DetachExport);
-        s_draw = (delegate* unmanaged<nint, nint, nint, void>)NativeLibrary.GetExport(library, DrawExport);
-        s_clip = (delegate* unmanaged<nint, nint, int, byte, void>)NativeLibrary.GetExport(library, ClipExport);
-        s_delete = (delegate* unmanaged<nint, void>)NativeLibrary.GetExport(library, DeleteExport);
+        s_detach = (delegate* unmanaged[Cdecl]<nint, nint>)NativeLibrary.GetExport(library, DetachExport);
+        s_draw = (delegate* unmanaged[Cdecl]<nint, nint, nint, void>)NativeLibrary.GetExport(library, DrawExport);
+        s_clip = (delegate* unmanaged[Cdecl]<nint, nint, int, byte, void>)NativeLibrary.GetExport(library, ClipExport);
+        s_delete = (delegate* unmanaged[Cdecl]<nint, void>)NativeLibrary.GetExport(library, DeleteExport);
     }
 
     /// <summary>Throws, naming what is missing, unless every export was found. The render
