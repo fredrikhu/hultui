@@ -237,7 +237,7 @@ public partial class MeridianApp
     private Element BuildChainEditor(RequestTab tab)
     {
         var nodes = AnalyzeAllRequests();
-        var self = Chain.Analyze(tab.Path, tab.Doc);
+        var self = ChainOf(tab.Path, tab.Doc);
         var envValues = Resolver();
 
         var scroll = ScrollView.New();
@@ -342,14 +342,14 @@ public partial class MeridianApp
                 foreach (var tab in _tabs)
                     if (tab.Path.Equals(request.Path, StringComparison.OrdinalIgnoreCase)) { open = tab; break; }
                 if (open != null)
-                    nodes.Add(Chain.Analyze(open.Path, open.Doc));
+                    nodes.Add(ChainOf(open.Path, open.Doc));
                 else if (_chainNodes.TryGetValue(request.Path, out var known))
                     nodes.Add(known);
                 else
                 {
                     ChainFilesRead++;
                     if (TryReadFile(request.Path) is not { } text) continue;   // read again next build
-                    var node = Chain.Analyze(request.Path, ReqDocument.Parse(text));
+                    var node = ChainOf(request.Path, ReqDocument.Parse(text));
                     _chainNodes[request.Path] = node;
                     nodes.Add(node);
                 }

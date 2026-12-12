@@ -117,7 +117,9 @@ public partial class MeridianApp
                 Text.New("Collections").FontSize(13f).FontWeight(FontWeight.Medium).TextColor(Azimuth.TextDim)
                     .MaxLines(1).FlexGrow(1),
                 TreeAction(Icons.NewRequest, "New request", "tree-new-request", () => OpenNewRequestDialog(ws.Root)),
-                TreeAction(Icons.NewFolder, "New folder", "tree-new-folder", () => OpenNewFolderDialog(ws.Root))));
+                TreeAction(Icons.NewFolder, "New folder", "tree-new-folder", () => OpenNewFolderDialog(ws.Root)),
+                RowActionsButton("actions for the collection", "collection-actions", CollectionActions,
+                    tooltip: "headers and auth for every request")));
 
         var scroll = ScrollView.New();
         var list = Flex.Column(gap: 0);
@@ -200,7 +202,8 @@ public partial class MeridianApp
                     () => OpenNewRequestDialog(path)),
                 TreeAction(Icons.NewFolder, $"New folder in {relative}", "tree-new-folder-" + relative,
                     () => OpenNewFolderDialog(path)),
-                RowActionsButton($"actions for folder {state.Name}", "folder-actions-" + id, () => FolderActions(path)));
+                RowActionsButton($"actions for folder {state.Name}", "folder-actions-" + id, () => FolderActions(path),
+                    tooltip: "headers and auth · rename · delete"));
         RowContextMenu(row, () => FolderActions(path));
         return row;
     }
@@ -308,8 +311,10 @@ public partial class MeridianApp
             col.AddChild(bar);
         }
 
-        var urlBar = BuildUrlBar(tab); urlBar.Key = "urlbar";
+        var urlBar = tab.IsFolder ? BuildFolderBar(tab) : BuildUrlBar(tab);
+        urlBar.Key = tab.IsFolder ? "folderbar" : "urlbar";
         col.AddChild(urlBar);
+        if (tab.IsFolder && tab.SubTab is not (EditorTab.Headers or EditorTab.Auth)) tab.SubTab = EditorTab.Headers;
 
         var subTabs = BuildSubTabs(tab); subTabs.Key = "subtabs";
         col.AddChild(subTabs);
@@ -372,7 +377,7 @@ public partial class MeridianApp
                 .AccessibleName($"{name} tab{(tab.Dirty ? ", unsaved" : "")}")
                 .AutomationId("request-tab-" + i);
             if (active) t.Background(Azimuth.Raised);
-            t.AddChild(MethodChip(tab.Doc.Method, treeScale: true));
+            t.AddChild(tab.IsFolder ? DefaultsChip(treeScale: true) : MethodChip(tab.Doc.Method, treeScale: true));
             t.AddChild(Text.New(name).FontSize(12f).TextColor(active ? Azimuth.Text : Azimuth.TextMuted)
                 .MaxLines(1).TextOverflow(TextOverflow.Ellipsis).MaxWidth(Dimension.Px(TabTitleMaxWidth)));
             if (tab.Dirty) t.AddChild(Dot(Azimuth.Accent));
@@ -392,7 +397,8 @@ public partial class MeridianApp
     }
 
     private string TabTitle(RequestTab tab) =>
-        tab.Doc.Name ?? CollectionScanner.Prettify(System.IO.Path.GetFileNameWithoutExtension(tab.Path));
+        tab.IsFolder ? $"{FolderLabel(System.IO.Path.GetDirectoryName(tab.Path)!)} defaults"
+        : tab.Doc.Name ?? CollectionScanner.Prettify(System.IO.Path.GetFileNameWithoutExtension(tab.Path));
 
     // ── URL bar ──────────────────────────────────────────────────────────
 
@@ -557,8 +563,19 @@ public partial class MeridianApp
         bar.ShowScrollbarX = false;
 
         var counts = _urlCountsShown = UrlCountsOf(tab);
+        // What the request sends: its own headers and the ones its folders give it.
+        string headers = $"Headers {CountLabel(tab.Doc.Headers.Count + InheritedHeaders(tab.Path, tab.Doc).Count)}";
+        if (tab.IsFolder)
+        {
+            // A folder's defaults are headers and auth; the rest is a request's.
+            bar.AddChild(SubTabButton(tab, EditorTab.Headers, headers));
+            bar.AddChild(SubTabButton(tab, EditorTab.Auth, EffectiveAuth(tab) is var (spec, from) && spec.Kind != AuthKind.None
+                ? from != null ? "Auth inherited" : "Auth " + KindLabel(spec.Kind)
+                : "Auth"));
+            return bar;
+        }
         bar.AddChild(SubTabButton(tab, EditorTab.Params, $"Params {CountLabel(counts.Params)}"));
-        bar.AddChild(SubTabButton(tab, EditorTab.Headers, $"Headers {CountLabel(tab.Doc.Headers.Count)}"));
+        bar.AddChild(SubTabButton(tab, EditorTab.Headers, headers));
         bar.AddChild(SubTabButton(tab, EditorTab.Body, tab.Doc.Body is { Type.Length: > 0 } b ? $"Body {b.Type}" : "Body"));
         var (authSpec, authInherited) = EffectiveAuth(tab);
         bar.AddChild(SubTabButton(tab, EditorTab.Auth,
@@ -579,9 +596,9 @@ public partial class MeridianApp
     /// header value or the body that moves neither leaves as they are.</summary>
     private UrlCounts _urlCountsShown;
 
-    private static UrlCounts UrlCountsOf(RequestTab tab)
+    private UrlCounts UrlCountsOf(RequestTab tab)
     {
-        var chain = Chain.Analyze(tab.Path, tab.Doc);
+        var chain = ChainOf(tab.Path, tab.Doc);
         return new(tab, QueryParams(tab).Count, chain.Uses.Count + chain.Produces.Count);
     }
 
@@ -651,6 +668,7 @@ public partial class MeridianApp
     {
         var scroll = ScrollView.New();
         var col = Flex.Column(gap: 2).Padding(new Thickness(Azimuth.S2, Azimuth.S3, Azimuth.S3, Azimuth.S3));
+        AddInheritedHeaders(col, tab);
         for (int i = 0; i < tab.Doc.Headers.Count; i++)
         {
             var header = tab.Doc.Headers[i];

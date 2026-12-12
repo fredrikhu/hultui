@@ -272,42 +272,59 @@ public partial class MeridianApp
     /// a removed secret whose values wait for the save.</summary>
     private IEnumerable<string> KeyringKeys() => AllKeys().Union(_removedSecrets);
 
-    /// <summary>The keys <paramref name="envName"/> has a keyring value of its own for.</summary>
-    private List<string> OwnSecrets(string envName) =>
-        KeyringKeys().Where(k => _keyring.Get(_workspace!.Root, envName, k) != null).ToList();
+    /// <summary>The keys <paramref name="envName"/> has a keyring value of its own for, as far as
+    /// known: <paramref name="complete"/> is false while some are still being read.</summary>
+    private List<string> OwnSecrets(string envName, out bool complete)
+    {
+        var root = _workspace!.Root;
+        var keys = KeyringKeys().ToList();
+        complete = keys.Aggregate(true, (all, k) => _keyring.Knows(root, envName, k) && all);
+        return keys.Where(k => _keyring.Get(root, envName, k) != null).ToList();
+    }
 
     /// <summary>A renamed environment's own keyring values go with it, so its secrets resolve under
     /// the new name as they did under the old. A change of letter case alone forgets the entry
-    /// first: a store that ignores case (Windows) would take the new name for the old.</summary>
+    /// first: a store that ignores case (Windows) would take the new name for the old. Done on the
+    /// keyring's own thread against the store itself, after every call before it, so a value still
+    /// being read moves too.</summary>
     private void MoveEnvironmentSecrets(string from, string to)
     {
         var root = _workspace!.Root;
+        var keys = KeyringKeys().ToList();
         bool caseOnly = string.Equals(from, to, StringComparison.OrdinalIgnoreCase);
-        foreach (var key in KeyringKeys())
+        _keyring.Run(root, keys.SelectMany(k => new[] { ((string?)from, k), (to, k) }), store =>
         {
-            if (_keyring.Get(root, from, key) is not { } value)
+            foreach (var key in keys)
             {
-                // Left by an environment of the new name made and deleted outside the app.
-                if (!caseOnly) _keyring.Delete(root, to, key);
-                continue;
+                if (store.Get(root, from, key) is not { } value)
+                {
+                    // Left by an environment of the new name made and deleted outside the app.
+                    if (!caseOnly) store.Delete(root, to, key);
+                    continue;
+                }
+                if (caseOnly)
+                {
+                    store.Delete(root, from, key);
+                    if (!store.Set(root, to, key, value)) store.Set(root, from, key, value);
+                }
+                else if (store.Set(root, to, key, value))
+                    store.Delete(root, from, key);
             }
-            if (caseOnly)
-            {
-                _keyring.Delete(root, from, key);
-                if (!_keyring.Set(root, to, key, value)) _keyring.Set(root, from, key, value);
-            }
-            else if (_keyring.Set(root, to, key, value))
-                _keyring.Delete(root, from, key);
-        }
+        });
     }
 
     /// <summary>A deleted environment's own keyring values are forgotten: an entry left behind would
     /// come back if an environment of that name were made again. The shared values stay; the
-    /// others use them.</summary>
+    /// others use them. On the keyring's thread, as <see cref="MoveEnvironmentSecrets"/>.</summary>
     private void ForgetEnvironmentSecrets(string envName)
     {
-        foreach (var key in OwnSecrets(envName))
-            _keyring.Delete(_workspace!.Root, envName, key);
+        var root = _workspace!.Root;
+        var keys = KeyringKeys().ToList();
+        _keyring.Run(root, keys.Select(k => ((string?)envName, k)), store =>
+        {
+            foreach (var key in keys)
+                if (store.Get(root, envName, key) != null) store.Delete(root, envName, key);
+        });
     }
 
     private Element BuildCell(string envName, string key, bool secret)
@@ -365,6 +382,12 @@ public partial class MeridianApp
     {
         var ws = _workspace!;
         var cell = Flex.Row(gap: Azimuth.S1).FlexGrow(1).AlignItems(AlignItems.Center);
+
+        if (KeyringReading(envName, key) is { } waiting)
+        {
+            cell.AddChild(waiting);
+            return cell;
+        }
 
         if (Secrets.Resolve(_keyring, ws.Root, envName, key) is not { } secret)
         {
@@ -452,7 +475,7 @@ public partial class MeridianApp
     /// <param name="envName">The environment the value was for, or null for every environment.</param>
     private void FlashNoKeyring(string? envName, string key)
     {
-        string problem = _keyring is DefaultKeyring { Unavailable: { } why }
+        string problem = _keyring.Store is DefaultKeyring { Unavailable: { } why }
             ? $"No keyring on this machine: {why}"
             : $"The keyring didn't store {key}";
         Flash(envName == null
@@ -466,6 +489,7 @@ public partial class MeridianApp
     private void ShareSecret(string envName, string key)
     {
         var root = _workspace!.Root;
+        if (StillReading(key, _envFiles.Select(e => e.Name))) return;
         if (_keyring.Get(root, envName, key) is not { } value) return;
         var others = _envFiles.Select(e => e.Name)
             .Where(n => n != envName && _keyring.Get(root, n, key) != null).ToList();
@@ -492,6 +516,8 @@ public partial class MeridianApp
     private Element BuildPlainSecretFix(EnvDocument doc, string envName, string key, string plain)
     {
         var ws = _workspace!;
+        if (KeyringReading(envName, key) is { } waiting)
+            return Flex.Row(gap: Azimuth.S1).FlexGrow(1).AlignItems(AlignItems.Center).Children(waiting);
         bool keyringHasIt = _keyring.Get(ws.Root, envName, key) != null;
         var fix = Ui.Button(ButtonVariant.Ghost,
                 keyringHasIt ? $"! still in {envName}.env — clear" : $"! still in {envName}.env — move to keyring",

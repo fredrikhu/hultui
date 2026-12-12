@@ -48,7 +48,7 @@ public partial class MeridianApp
                 var doc = open?.Doc ?? (TryReadFile(request.Path) is { } text ? ReqDocument.Parse(text) : null);
                 if (doc != null)
                     list.Add(new CollectionRunner.Request(request.Path, request.DisplayName, doc,
-                        EffectiveAuth(request.Path, doc).Spec));
+                        EffectiveAuth(request.Path, doc).Spec, InheritedHeaders(request.Path, doc)));
             }
         }
         if (_tree is { } tree)
@@ -82,6 +82,8 @@ public partial class MeridianApp
         _lastScope = scope;
         var cts = _runCts = new CancellationTokenSource();
         MarkDirty();
+        EnvironmentValues();   // starts the reads of the secrets not asked for yet
+        await KeyringAnswered(cts.Token, "run");   // cancelled meanwhile: the run below ends at once
 
         var runner = new CollectionRunner(Engine, _oauth);
         // Awaits resume on the UI thread, so the stream callback mutates state

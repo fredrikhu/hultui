@@ -169,17 +169,12 @@ public static class Auth
         if (doc.Auth is { } own && Parse(own.Args, out _) is { } ownSpec)
             return (ownSpec, null);
 
-        var dir = Path.GetDirectoryName(Path.GetFullPath(requestPath));
-        var root = Path.GetFullPath(collectionRoot);
-        // The StartsWith guard IS the boundary: stepping to the root's parent
-        // ends the loop, so a _folder.req outside the collection is never read.
-        while (dir != null && dir.StartsWith(root, StringComparison.OrdinalIgnoreCase))
+        // A _folder.req outside the collection is never read; one asks the folders above its own.
+        foreach (var dir in FolderDefaults.FoldersAbove(requestPath, collectionRoot))
         {
-            var folderFile = Path.Combine(dir, "_folder.req");
-            if (readFolderFile(folderFile) is { Auth: { } inherited }
+            if (readFolderFile(Path.Combine(dir, FolderDefaults.FileName)) is { Auth: { } inherited }
                 && Parse(inherited.Args, out _) is { } spec)
                 return (spec, dir);
-            dir = Path.GetDirectoryName(dir);
         }
         return (AuthSpec.None, null);
     }
