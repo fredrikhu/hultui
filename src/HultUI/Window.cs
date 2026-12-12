@@ -1293,7 +1293,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     /// </summary>
     internal static Action<double?>? ContentFrameRateChanged { get; set; }
 
-    private object? _contentRateOwner;
+    private Element? _contentRateOwner;
     private double? _contentRate;
 
     /// <summary>The frame rate this window last asked the platform to match, for the tests.</summary>
@@ -1302,9 +1302,10 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     /// <summary>
     /// A video this window shows over most of itself plays at <paramref name="framesPerSecond"/>, or no
     /// longer (null). The last video to say a rate is the one matched; a null from any other is
-    /// ignored, so a second, small player going away leaves the film's rate alone.
+    /// ignored, so a second, small player going away leaves the film's rate alone. A video that leaves
+    /// by an exit that unmounts nothing is told (<see cref="ReleaseClaimsOfElementsNotShown"/>).
     /// </summary>
-    internal void SetContentFrameRate(object owner, double? framesPerSecond)
+    internal void SetContentFrameRate(Element owner, double? framesPerSecond)
     {
         if (framesPerSecond is null)
         {
@@ -1318,7 +1319,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         (PlatformWindow as IFilmWindow)?.FilmFrameRateChanged(framesPerSecond);
     }
 
-    private readonly HashSet<object> _awakeOwners = new(ReferenceEqualityComparer.Instance);
+    private readonly HashSet<Element> _awakeOwners = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>Whether a video asked this window to keep the display awake, for the tests.</summary>
     internal bool KeepsDisplayAwake => _awakeOwners.Count > 0;
@@ -1329,13 +1330,39 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     /// system's idle rules apply again, so a TV sleeps over a paused film and an editor lets the monitor
     /// sleep. docs/design/TV-VIDEO.md §7.
     /// </summary>
-    internal void SetKeepsDisplayAwake(object owner, bool awake)
+    internal void SetKeepsDisplayAwake(Element owner, bool awake)
     {
         bool before = _awakeOwners.Count > 0;
         if (awake) _awakeOwners.Add(owner);
         else _awakeOwners.Remove(owner);
         bool after = _awakeOwners.Count > 0;
         if (after != before) (PlatformWindow as IFilmWindow)?.KeepDisplayAwake(after);
+    }
+
+    /// <summary>
+    /// The elements that asked for a film's frame rate or the display kept awake and are no longer
+    /// shown, after an exit that unmounts nothing (<see cref="SetRoot"/>, an overlay's close): each is
+    /// told (<see cref="IWindowClaimant.LeftWindow"/>), and what it did not take back goes. Held, such
+    /// a video kept its whole tree, its player and the player's GPU renderer for the window's life, a
+    /// TV at the film's rate and its display awake. Nothing when nothing asked.
+    /// </summary>
+    private void ReleaseClaimsOfElementsNotShown()
+    {
+        if (_contentRateOwner is { } rateOwner && !IsShownInWindow(rateOwner))
+        {
+            (rateOwner as IWindowClaimant)?.LeftWindow();
+            SetContentFrameRate(rateOwner, null);
+        }
+        if (_awakeOwners.Count == 0) return;
+        List<Element>? gone = null;
+        foreach (var owner in _awakeOwners)
+            if (!IsShownInWindow(owner)) (gone ??= new()).Add(owner);
+        if (gone is null) return;
+        foreach (var owner in gone)
+        {
+            (owner as IWindowClaimant)?.LeftWindow();
+            SetKeepsDisplayAwake(owner, false);
+        }
     }
 
     /// <summary>A bare arrow nothing used, with <see cref="ArrowKeysMoveFocus"/> on: the focus to the
@@ -2551,6 +2578,9 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         _hoverMayBeStale = true;   // hover may be on the old tree: settled after the next frame
         // A wheel gesture latched to a scroller of the old tree lets go of it, and so of the tree.
         if (_wheelGesture.Latched is { } latched && !IsShownInWindow(latched)) _wheelGesture.Release();
+        // A film of the old tree hears of no unmount: told here, it takes back its frame rate and the
+        // display it kept awake, and the window lets go of it.
+        ReleaseClaimsOfElementsNotShown();
         SetScrollbarHover(null, default);
         root.OverlayHost = this;
         root.FocusManager = _focusManager;
@@ -5550,6 +5580,8 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         // A wheel gesture latched to a scroller in it lets go: nothing can be over that now, and
         // the latch would keep the overlay's whole tree alive until the next wheel event.
         if (_wheelGesture.Latched is { } latched && TopOf(latched) == entry.Content) _wheelGesture.Release();
+        // A film in it, as one of a tree SetRoot replaced, hears of no unmount.
+        ReleaseClaimsOfElementsNotShown();
         // What changes in it from now on is nothing a reader sees.
         if (ReferenceEquals(entry.Content.AccessibilityObserver, _a11yObserver))
             entry.Content.AccessibilityObserver = null;
