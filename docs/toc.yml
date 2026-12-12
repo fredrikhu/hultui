@@ -28,6 +28,8 @@
       href: CUSTOM-CHROME.md
     - name: Android
       href: ANDROID.md
+    - name: System notifications
+      href: NOTIFICATIONS.md
     - name: Icons
       href: ICONS.md
     - name: Themes

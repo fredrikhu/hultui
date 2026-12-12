@@ -145,10 +145,17 @@ public abstract class HultUIActivity : SDLActivity
         if (Resources?.Configuration is { } config)
             HultUI.Window.DefaultArrowKeysMoveFocus = config.Navigation == global::Android.Content.Res.Navigation.Dpad
                 && config.Touchscreen == global::Android.Content.Res.TouchScreenType.Notouch;
+        // The services that need only a Context (HultUIInitializer registers them first in every
+        // process; this covers an app whose manifest left the provider out).
+        HultUIInitializer.Register(this);
         base.OnCreate(savedInstanceState);
         // Runtime permissions (docs/design/PERMISSIONS.md): made before the first resume, which lets
         // questions be asked.
         _permissions = new AndroidPermissions(this);
+        // Notifications (docs/design/NOTIFICATIONS.md §5): the scheduled ones' alarms set again, which
+        // a force-stop removed, and a tap that started the app.
+        AndroidNotifier.Restore(this);
+        AndroidNotifier.Tapped(Intent);
         // Android 8+ draws a translucent highlight over a focused view that is not in touch
         // mode. SDLSurface keeps the focus, so after text typed as key events and Back the whole
         // app sat under a 12 % white wash (spikes/AndroidHello, finding 7).
@@ -183,6 +190,14 @@ public abstract class HultUIActivity : SDLActivity
                     keyboard.RestartInput(editor);
             });
         };
+    }
+
+    /// <summary>The app brought back by an intent (one activity per task, <see cref="LaunchMode"/>): a
+    /// tap on a notification while it runs.</summary>
+    protected override void OnNewIntent(global::Android.Content.Intent? intent)
+    {
+        base.OnNewIntent(intent);
+        AndroidNotifier.Tapped(intent);
     }
 
     // Runtime permissions behind HultUI.Permissions; told of the activity's life below.
@@ -452,7 +467,6 @@ public abstract class HultUIActivity : SDLActivity
 
     private void RegisterServices()
     {
-        CredentialStore.UsePlatformStore(new AndroidKeystoreCredentialStore(FilesDir!.AbsolutePath));
         Permissions.UsePlatform(_permissions);
         // An unhandled Back (KeyCode.Back): Android's own back, on Android's UI thread. For a root
         // activity that moves the app to the background, as Android 12 and later do. Qualified:

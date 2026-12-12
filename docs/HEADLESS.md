@@ -184,6 +184,12 @@ window.Compose("");                       // the composition ends (a commit or a
 window.CommitText("你好");                 // the commit: one TextInputEvent, no key
 ```
 
+System notifications have a fake of their own: `new HeadlessNotifier(session)`, handed to the app
+in place of `Notifications.Default`. It keeps the real rules (one notification per tag, a past
+time shown at once, a click held until a handler subscribes), moves scheduled ones to `Shown` as
+the session's clock passes them, and `Click(tag)` raises `Activated` at the next frame.
+[NOTIFICATIONS.md](NOTIFICATIONS.md) has an example.
+
 ## Queries
 
 Queries read a fresh **accessibility-tree snapshot** per call — the same tree a screen reader walks. What a test can find is exactly what assistive technology can find, which makes every query a soft accessibility check: an unnamed, role-less element is invisible to both.

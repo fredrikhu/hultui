@@ -41,6 +41,14 @@ internal static class HelloApp
     /// <summary>The video sample's file (<c>-e file</c>).</summary>
     public static string? VideoFile;
 
+    /// <summary>The notifications sample's calls to make before it shows (NotificationsDemo.Run's words,
+    /// "schedule later 60 show now"): <c>-e sample notifications -e run "..."</c>.</summary>
+    public static string? RunWords;
+
+    /// <summary>The notifications sample asks for the permission once its window is up
+    /// (<c>-e ask 1</c>), and logs the answer as "notifications: asked, …".</summary>
+    public static bool AskOnStart;
+
     /// <summary>
     /// The Keystore store behind CredentialStore.Default, on the device: a round trip, a delete,
     /// and an entry kept across launches (written on the first run, read back on the next). Each
@@ -173,6 +181,26 @@ internal static class HelloApp
     }
 
     /// <summary>
+    /// samples/HultUI.Samples.Notifications (docs/design/NOTIFICATIONS.md §7): its page, and its calls
+    /// as words for scripted checks. Each call and each click goes to logcat as "notifications: …".
+    /// </summary>
+    private static void RunNotifications(Stopwatch clock)
+    {
+        Notifications.Configure(HultUI.Samples.Notifications.NotificationsDemo.Setup);
+        var notifier = Notifications.Default;
+        if (RunWords is { } words)
+            HultUI.Samples.Notifications.NotificationsDemo.Run(words.Split(' ', StringSplitOptions.RemoveEmptyEntries),
+                notifier, line => Info("notifications: " + line));
+        Info($"notifications: supported={notifier.IsSupported} scheduling={notifier.Scheduling} permission={notifier.Permission}");
+        using var app = new Application("Notifications");
+        app.SetRoot(HultUI.Samples.Notifications.NotificationsDemo.Mount(notifier, tag => Info($"notifications: activated {tag}")));
+        if (AskOnStart)
+            app.Post(async () => Info($"notifications: asked, {await notifier.RequestPermissionAsync()}"));
+        Info($"notifications sample made at {clock.ElapsedMilliseconds} ms");
+        app.Run();
+    }
+
+    /// <summary>
     /// The password-burst check (scripts/password-burst-check.ps1): a sign-in form's two fields, an
     /// address of kind Url and a masked token. Each field's value goes to logcat as it changes (test
     /// strings only), and so does every key and text event SDL queues (<see cref="SdlProbe.LogKeys"/>).
@@ -232,6 +260,7 @@ internal static class HelloApp
             else if (Sample == "video") RunVideo(clock);
             else if (Sample == "password") RunPassword(clock);
             else if (Sample == "credentials") TestCredentials();
+            else if (Sample == "notifications") RunNotifications(clock);
             else RunApp(clock);
         }
         catch (Exception e)

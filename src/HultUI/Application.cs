@@ -663,6 +663,9 @@ public sealed class Application : IDisposable
 
         if (envScript is not null) Schedule(envScript);
 
+        // A click on a system notification that started the app waits for it (docs/design/NOTIFICATIONS.md).
+        Notifications.ApplicationStarted();
+
         StartupTrace.Mark("application ready");
     }
 
