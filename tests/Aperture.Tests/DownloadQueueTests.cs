@@ -652,6 +652,7 @@ public sealed class DownloadQueueTests : IDisposable
         private int _taken;
 
         public string StorageRoot { get; } = root;
+        public IReadOnlyList<DownloadStorage> Storages { get; set; } = [new DownloadStorage(root, "This device")];
         public long? Free { get; set; }
         public bool IsMetered { get; set; }
         public int AwakeHeld => Volatile.Read(ref _held);
