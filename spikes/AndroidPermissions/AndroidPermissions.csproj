@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The device checks for HultUI.Permissions (docs/design/PERMISSIONS.md §7): a small HultUI app
+    that asks for the microphone, notifications and the camera (left out of the manifest on
+    purpose), alone, together and through SDL's own audio recording, and logs each answer under
+    the tag PermCheck. scripts/permissions-check.ps1 drives it on an emulator. A spike: not in the
+    solution. Android 10 is its minimum, so it runs where notifications need no permission.
+
+      dotnet build spikes/AndroidPermissions -c Debug -p:HultUIAndroid=true -p:EmbedAssembliesIntoApk=true
+        -p:AndroidSdkDirectory=$env:LOCALAPPDATA\Android\Sdk -p:JavaSdkDirectory=$env:LOCALAPPDATA\Android\jdk
+  -->
+  <PropertyGroup>
+    <TargetFramework>net11.0-android</TargetFramework>
+    <SupportedOSPlatformVersion>29</SupportedOSPlatformVersion>
+    <RuntimeIdentifiers>android-x64;android-arm64</RuntimeIdentifiers>
+    <OutputType>Exe</OutputType>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ApplicationId>org.hultui.spike.permissions</ApplicationId>
+    <ApplicationTitle>HultUI permissions</ApplicationTitle>
+    <ApplicationVersion>1</ApplicationVersion>
+    <ApplicationDisplayVersion>0.1</ApplicationDisplayVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\HultUI\HultUI.csproj" />
+    <ProjectReference Include="..\..\src\HultUI.Platform.Android\HultUI.Platform.Android.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -250,14 +250,49 @@ public sealed class Application : IDisposable
     /// <see cref="ExecutionContext"/>), else the one entered last. With one application, it is
     /// that one. A caller that holds its application can <see cref="Post"/> to it instead.
     /// </remarks>
-    public static void InvokeOnMainThread(Action action)
-    {
-        // An application since disposed is no target: work it started (a long-lived worker made
-        // in one test and used by the next) goes to the current one, as it always has.
-        var app = SynchronizationContext.Current is UIThreadSynchronizationContext { Owner: { _disposed: false } owner }
+    public static void InvokeOnMainThread(Action action) => ForCallingCode?.Post(action);
+
+    /// <summary>
+    /// The application the calling code runs for, as <see cref="InvokeOnMainThread"/> picks it: the
+    /// one whose synchronization context this thread has, else the one whose code started this work,
+    /// else the one entered last. An application since disposed is no answer: work it started (a
+    /// long-lived worker made in one test and used by the next) goes to the current one.
+    /// </summary>
+    internal static Application? ForCallingCode =>
+        SynchronizationContext.Current is UIThreadSynchronizationContext { Owner: { _disposed: false } owner }
             ? owner
             : s_ambient.Value is { _disposed: false } ambient ? ambient : _current;
-        app?.Post(action);
+
+    // Work posted with PostUnlessGone that has not run yet: Dispose runs what is left.
+    private readonly List<RunOnce> _mustRun = [];
+
+    /// <summary>
+    /// <see cref="Post"/> for work that must run even if this application goes first: a task's
+    /// completion that something awaits (Permissions' answer). Should the application be disposed
+    /// before its loop runs it, it runs then, on the disposing thread. False, and nothing posted,
+    /// when the application is already gone: the caller runs it itself.
+    /// </summary>
+    internal bool PostUnlessGone(Action action)
+    {
+        if (_disposed) return false;
+        var once = new RunOnce(action, _mustRun);
+        lock (_mustRun) _mustRun.Add(once);
+        Post(once.Run);
+        // Disposed between the check and the post: its queue is never drained again.
+        if (_disposed) once.Run();
+        return true;
+    }
+
+    private sealed class RunOnce(Action action, List<RunOnce> owner)
+    {
+        private int _ran;
+
+        public void Run()
+        {
+            if (Interlocked.Exchange(ref _ran, 1) == 1) return;
+            lock (owner) owner.Remove(this);
+            action();
+        }
     }
 
     /// <summary>
@@ -1712,6 +1747,11 @@ public sealed class Application : IDisposable
         FrameTimes?.Dispose();
 
         _platform.Dispose();
+
+        // Last, with the application gone: what PostUnlessGone was promised runs here.
+        RunOnce[] left;
+        lock (_mustRun) left = [.. _mustRun];
+        foreach (var once in left) once.Run();
     }
 }
 
