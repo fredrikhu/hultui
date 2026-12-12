@@ -83,6 +83,12 @@ reads each entry once per run and remembers the answer, so a change made in one
 of the tools above shows after a restart. A value set, changed or forgotten in
 the app shows at once.
 
+The window never waits on the keyring. When the keyring stops to ask you
+something — the Secret Service to unlock the login keyring, or the macOS
+keychain to let Meridian read an item — the window keeps running, the secret's
+cell shows **… waiting for the keyring**, and a send or a run waits for your
+answer (Esc cancels it) rather than calling the secret missing.
+
 The variables are what a machine without a keyring has: CI, or a Linux machine
 without libsecret or a running Secret Service (a server, a container, an SSH
 session with no desktop). Setting a value there says why, and names the

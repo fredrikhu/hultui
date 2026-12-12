@@ -50,7 +50,9 @@ public partial class MeridianApp : Component, IDisposable
     private EnvDocument? _env => _envName != null ? _envDocs.GetValueOrDefault(_envName) : null;
     internal string? ActiveEnvName => _envName;
 
-    private readonly IKeyring _keyring;
+    /// <summary>The keyring, called from its own thread: a store that stops to ask the person (unlock
+    /// the login keyring, let Meridian read an item) leaves the window running meanwhile.</summary>
+    private readonly BackgroundKeyring _keyring;
 
     // The one secret whose value is momentarily revealed, and until when.
     private (string Env, string Key, long UntilTs)? _reveal;
@@ -207,7 +209,7 @@ public partial class MeridianApp : Component, IDisposable
         // The window's dialogs are the real ones on a desktop and the scriptable
         // headless pair under test, so nothing needs substituting for either.
         _fileDialogs = fileDialogs ?? window.FileDialogs;
-        _keyring = keyring ?? new DefaultKeyring();
+        _keyring = new BackgroundKeyring(keyring ?? new DefaultKeyring(), _app.Post, MarkDirty, FlashNoKeyring);
         _trash = trash ?? FileTrash.Default();
         Engine = new HttpEngine(viewerCapBytes);
         _oauth = new OAuth2(Engine);
@@ -642,6 +644,22 @@ public partial class MeridianApp : Component, IDisposable
             Flash("This file has no request line");
             return;
         }
+        EnvironmentValues();   // starts the reads of the secrets not asked for yet
+        if (_keyring.Busy)
+        {
+            // Shown as sending while the keyring's prompt waits, so Esc cancels it as it would the send.
+            var waiting = tab.Sending = new CancellationTokenSource();
+            tab.SendStartedTs = System.Diagnostics.Stopwatch.GetTimestamp();
+            TabDirty();
+            TickWhileSending(tab, waiting);
+            bool answered = await KeyringAnswered(waiting.Token, "send");
+            tab.Sending = null;
+            if (!answered)
+            {
+                TabDirty();
+                return;
+            }
+        }
 
         var resolver = Resolver();
         var url = resolver.Resolve(urlTemplate);
@@ -871,6 +889,7 @@ public partial class MeridianApp : Component, IDisposable
         _watcher?.Dispose();
         DisposePreview();
         Engine.Dispose();
+        _keyring.Dispose();
         FlushMapCache();   // a map saved just before is on disk when the app is gone
     }
 }

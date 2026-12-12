@@ -82,6 +82,8 @@ public partial class MeridianApp
         _lastScope = scope;
         var cts = _runCts = new CancellationTokenSource();
         MarkDirty();
+        EnvironmentValues();   // starts the reads of the secrets not asked for yet
+        await KeyringAnswered(cts.Token, "run");   // cancelled meanwhile: the run below ends at once
 
         var runner = new CollectionRunner(Engine, _oauth);
         // Awaits resume on the UI thread, so the stream callback mutates state

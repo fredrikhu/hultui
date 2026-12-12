@@ -165,9 +165,11 @@ public partial class MeridianApp
         if (_workspace is null || _envFiles.All(e => e.Name != name)) return;
         string message = WhereItGoes($"envs/{name}.env");
         if (_envDocs.GetValueOrDefault(name)?.Edited == true) message += " Its unsaved changes go with it.";
-        if (OwnSecrets(name) is { Count: > 0 } secrets)
+        if (OwnSecrets(name, out bool complete) is { Count: > 0 } secrets && complete)
             message += $" Its own {(secrets.Count == 1 ? "value" : "values")} of {string.Join(", ", secrets)} on this machine "
                 + $"{(secrets.Count == 1 ? "is" : "are")} forgotten.";
+        else if (!complete)
+            message += " Its own secret values on this machine, if any, are forgotten.";   // the keyring has yet to answer
         if (name == _envName)
         {
             var next = _envFiles.Select(e => e.Name).Where(n => n != name).ToList();
