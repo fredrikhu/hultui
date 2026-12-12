@@ -881,9 +881,10 @@ public partial class JunctionApp
     private async void RevealFilesPath(string relPath)
     {
         if (WorktreePath(relPath) is not { } full) { Flash(NotOnDisk(relPath)); return; }
+        var token = _window.RequestActivationToken();
         var (ok, error) = await Task.Run(() =>
         {
-            var started = ShellLauncher.Reveal(full, out var err);
+            var started = ShellLauncher.Reveal(full, out var err, token);
             return (started, err);
         });
         if (!ok)

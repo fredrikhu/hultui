@@ -47,13 +47,15 @@ public static class ShellLauncher
     }
 
     /// <summary>
-    /// Shows a path in the desktop's file manager, selected where the platform can do that.
+    /// Shows a path in the desktop's file manager, selected.
     ///
-    /// <para>Windows and macOS both take the file itself and highlight it in its folder. Linux
-    /// has no portable equivalent — <c>xdg-open</c> on a file would <i>launch</i> it, which is
-    /// the opposite of what was asked — so there the containing folder is opened instead.</para>
+    /// <para>Windows and macOS both take the file itself and highlight it in its folder. Linux does
+    /// it over D-Bus (<see cref="FileManagerItems"/>), with <paramref name="activationToken"/> as
+    /// the startup id. Where no file manager answers that, the containing folder is opened instead:
+    /// <c>xdg-open</c> on the file would <i>launch</i> it, the opposite of what was asked. Blocks
+    /// while the file manager starts; call it off the UI thread.</para>
     /// </summary>
-    public static bool Reveal(string path, out string error)
+    public static bool Reveal(string path, out string error, string? activationToken = null)
     {
         error = "";
         try
@@ -72,14 +74,14 @@ public static class ShellLauncher
                 Process.Start("open", ["-R", path])?.Dispose();
                 return true;
             }
+            if (ShowItems([path], activationToken) is null) return true;
             var folder = Directory.Exists(path) ? path : Path.GetDirectoryName(path);
             if (string.IsNullOrEmpty(folder))
             {
                 error = "No containing folder.";
                 return false;
             }
-            Process.Start("xdg-open", [folder])?.Dispose();
-            return true;
+            return Open(folder, out error, activationToken);
         }
         catch (Exception ex) when (IsLaunchFailure(ex))
         {
@@ -93,10 +95,14 @@ public static class ShellLauncher
     public static string RevealLabel =>
         OperatingSystem.IsWindows() ? "Reveal in Explorer"
         : OperatingSystem.IsMacOS() ? "Reveal in Finder"
-        : "Open containing folder";
+        : "Show in file manager";
 
     /// <summary>How Linux opens a file with its default program; replaced by tests, which start nothing.</summary>
     internal static Func<string, string?, string?> OpenOnDesktop { get; set; } = HultUI.Core.Platform.DesktopOpen.Open;
+
+    /// <summary>How Linux asks the file manager to select files; replaced by tests.</summary>
+    internal static Func<IReadOnlyList<string>, string?, string?> ShowItems { get; set; } =
+        (paths, token) => FileManagerItems.Show(paths, token);
 
     /// <summary>The desktop's own name for the file manager <see cref="Open"/> puts a
     /// folder in.</summary>
