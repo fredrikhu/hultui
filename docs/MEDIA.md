@@ -176,8 +176,10 @@ loaded. A backend of your own that waits for its frames to be taken should say s
 **A `VideoElement` listens only while a window shows it.** It subscribes to
 `FrameArrived` at its first paint (or on mounting into a shown tree), never from a
 rebuild's throwaway twin, and unsubscribes on unmount or on the first frame that finds
-it no longer hosted. That last case covers `Window.SetRoot`, which unmounts nothing;
-removing a panel unmounts the video inside it like any other descendant. Before this,
+it no longer hosted. `Window.SetRoot` and an overlay's close unmount nothing, so after
+either the window tells the video it left (`IWindowClaimant`). The video stops listening
+then, and takes back the frame rate and the display it asked for (docs/design/TV-VIDEO.md
+§5, §7). Removing a panel unmounts the video inside it like any other descendant. Before this,
 `VideoPlayer` collected one dead listener per rebuild:
 47 after four seconds of 10 fps playback in `VideoElementTests`.
 

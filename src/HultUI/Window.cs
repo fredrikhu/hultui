@@ -2572,9 +2572,14 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         // The old tree is gone; anything held from it is a reference to a discarded element.
         // Releasing its host is what lets an element still animating in it (a looping
         // progress sweep) notice on its next tick — see Element.IsHosted.
-        if (_root is not null && !ReferenceEquals(_root, root))
+        bool replaced = !ReferenceEquals(_root, root);
+        if (_root is not null && replaced)
+        {
             _root.OverlayHost = null;
+            _rootsLeft.AddOrUpdate(_root, new RootLeft(_displayScale, _fontsChanges));
+        }
         _root = root;
+        if (replaced) MarkRootTaken(root);
         _maxButtonCache = null;
         _hoverMayBeStale = true;   // hover may be on the old tree: settled after the next frame
         // A wheel gesture latched to a scroller of the old tree lets go of it, and so of the tree.
@@ -2595,6 +2600,39 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     internal Element? Root => _root;
 
     /// <summary>
+    /// The roots <see cref="SetRoot"/> replaced, each with the display scale and the count of font
+    /// registrations (<see cref="FontsChanged()"/>) at the time: a root set again is told what it
+    /// missed. Weak, so a root the app drops goes as it would without this.
+    /// </summary>
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<Element, RootLeft> _rootsLeft = new();
+    private sealed record RootLeft(float DisplayScale, int FontsChanges);
+    private int _fontsChanges;
+
+    /// <summary>
+    /// <paramref name="root"/> is the root from now on. A tree drawn before comes back with its flags
+    /// clear, so it is marked as a new tree comes from its builder: for style (the theme may have
+    /// changed while it was out), layout (the window's size may have) and paint. Unmarked, nothing
+    /// asked for a frame, and the window went on showing the tree it replaced until an input or a
+    /// reader's frame happened to draw one. In a real GL window with accessibility off, the old tree
+    /// was still on screen ten passes after the swap. A root this window let go of is also told of a
+    /// display scale change it missed, as a resize tells the tree (a list's kept rows hold rasters cut
+    /// for the old scale), and of a font registration, as <see cref="FontsChanged()"/> tells it. A new
+    /// tree is dirty throughout already, and these marks stop at its root.
+    /// </summary>
+    private void MarkRootTaken(Element root)
+    {
+        if (_rootsLeft.TryGetValue(root, out var left))
+        {
+            _rootsLeft.Remove(root);
+            if (left.DisplayScale != _displayScale) TellDisplayScaleChanged(root);
+            if (left.FontsChanges != _fontsChanges) FontsChanged(root);
+        }
+        root.MarkStyleDirty();
+        root.MarkLayoutDirty();
+        root.MarkPaintDirty();
+    }
+
+    /// <summary>
     /// True when the element is currently part of this window's live tree — reachable
     /// from the root by walking <see cref="Element.Parent"/>. A <see cref="Core.Reactivity.Ref{T}"/>
     /// keeps pointing at an element after a rebuild unmounts it, so a non-null ref is
@@ -2611,6 +2649,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     /// </summary>
     internal void FontsChanged()
     {
+        _fontsChanges++;   // a root SetRoot took away is told when it comes back (MarkRootTaken)
         if (_root is not null) FontsChanged(_root);
         foreach (var overlay in _overlays)
             FontsChanged(overlay.Content);

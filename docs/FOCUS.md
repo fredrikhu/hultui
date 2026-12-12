@@ -247,6 +247,12 @@ discarded tree afterwards — the detached-focus trap above by another route. Ca
 `ClearFocus()` (or focus something in the new tree) when you swap roots, and prefer
 rebuilding one component over swapping roots for view changes.
 
+A tree you swap back in is drawn again as a new one is. `SetRoot` marks it for style, layout and
+paint, and tells it of a display scale change or font registration it missed while it was away.
+Before, a tree drawn earlier came back with nothing marked. The window kept showing the tree it
+replaced until an input or a screen reader's frame happened to draw one. The tree also kept the
+old window size and theme.
+
 ### Blur fires during reconciliation
 
 When a patch removes the focused element, `BlurEvent` fires synchronously from inside
