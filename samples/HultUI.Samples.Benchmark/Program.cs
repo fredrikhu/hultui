@@ -25,7 +25,8 @@ using HultUI.Core.Styling;
 //              layout is O(visible rows).
 //
 // Flags: --auto runs the scripted suite and prints medians; --profile prints a
-// per-pass breakdown of the create operations. Both close the window when done.
+// per-pass breakdown (build, style, layout, render, flush, present, other) of every
+// operation of the suite. Both close the window when done.
 // ─────────────────────────────────────────────────────────────────────────────
 
 bool auto = args.Contains("--auto");
@@ -334,11 +335,14 @@ sealed class Benchmark
     // ── Per-pass profiling ("--profile") ──────────────────────────────────────
     //
     // Decomposes an operation's end-to-end cost into: build (constructing rows +
-    // bookkeeping, timed directly) and the frame's style / layout / render /
-    // present passes (read from PerformanceCounters).
+    // bookkeeping, timed directly) and the frame's passes, read from
+    // PerformanceCounters: style, layout, render (recording the draw calls),
+    // flush (Skia turning them into GPU work), present, and other (whatever the
+    // frame timer saw that no pass did: accessibility, overlays).
 
     private readonly Queue<BenchStep> _profSteps = new();
-    private readonly List<(double Build, double Style, double Layout, double Render, double Present)> _profSamples = [];
+    private readonly List<ProfSample> _profSamples = [];
+    private record struct ProfSample(double Build, double Style, double Layout, double Render, double Flush, double Present, double Other);
     private string? _profMetric;
     private double _profBuildMs;
 
@@ -351,19 +355,26 @@ sealed class Benchmark
 
         PreWarm();
 
-        QueueProfile("create 1,000", () => _target.Create(1_000));
-        QueueProfile("create 10,000", () => _target.Create(10_000));
+        // The suite's operations, each on the table the suite gives it (RunAll).
+        QueueProfile("create 1,000", _target.Clear, () => _target.Create(1_000));
+        QueueProfile("update every 10th", () => _target.Create(1_000), _target.UpdateEveryTenth);
+        QueueProfile("select row", () => _target.Create(1_000), _target.SelectRandom);
+        QueueProfile("swap rows", () => _target.Create(1_000), _target.Swap);
+        QueueProfile("remove row", () => _target.Create(1_000), _target.RemoveRandom);
+        QueueProfile("create 10,000", _target.Clear, () => _target.Create(10_000));
+        QueueProfile("append 1,000 to 1,000", () => _target.Create(1_000), () => _target.Append(1_000));
+        QueueProfile("clear 1,000", () => _target.Create(1_000), _target.Clear);
 
         Console.WriteLine($"\n=== profile ({(_virtual ? "virtualized" : "non-virtualized")}): per-pass breakdown, median ms over 5 runs ===");
-        Console.WriteLine($"{"operation",-16}{"build",9}{"style",9}{"layout",9}{"render",9}{"present",9}{"sum",9}");
+        Console.WriteLine($"{"operation",-22}{"build",8}{"style",8}{"layout",8}{"render",8}{"flush",8}{"present",8}{"other",8}{"sum",8}");
         Pump(_profSteps, measured: PumpProfileSample, done: FinishProfile);
     }
 
-    private void QueueProfile(string metric, Action op)
+    private void QueueProfile(string metric, Action setup, Action op)
     {
         for (int i = 0; i < Warmup + Repeats; i++)
         {
-            _profSteps.Enqueue(new BenchStep(null, _target.Clear));
+            _profSteps.Enqueue(new BenchStep(null, setup));
             _profSteps.Enqueue(new BenchStep(i >= Warmup ? metric : null, op));
         }
     }
@@ -405,23 +416,24 @@ sealed class Benchmark
     private void PumpProfileSample(string _)
     {
         var p = _window.Performance;
-        _profSamples.Add((_profBuildMs, p.StyleTimeMs, p.LayoutTimeMs, p.RenderTimeMs, p.PresentTimeMs));
+        _profSamples.Add(new(_profBuildMs, p.StyleTimeMs, p.LayoutTimeMs, p.RenderTimeMs, p.FlushTimeMs, p.PresentTimeMs, p.OtherTimeMs));
     }
 
     private void FlushProfile()
     {
         if (_profMetric is null || _profSamples.Count == 0) return;
 
-        double Median(Func<(double Build, double Style, double Layout, double Render, double Present), double> sel)
+        double Median(Func<ProfSample, double> sel)
         {
             var xs = _profSamples.Select(sel).OrderBy(x => x).ToList();
             return xs[xs.Count / 2];
         }
 
         double build = Median(s => s.Build), style = Median(s => s.Style), layout = Median(s => s.Layout),
-            render = Median(s => s.Render), present = Median(s => s.Present);
-        double sum = build + style + layout + render + present;
-        Console.WriteLine($"{_profMetric,-16}{build,9:0.0}{style,9:0.0}{layout,9:0.0}{render,9:0.0}{present,9:0.0}{sum,9:0.0}");
+            render = Median(s => s.Render), flush = Median(s => s.Flush), present = Median(s => s.Present),
+            other = Median(s => s.Other);
+        double sum = build + style + layout + render + flush + present + other;
+        Console.WriteLine($"{_profMetric,-22}{build,8:0.00}{style,8:0.00}{layout,8:0.00}{render,8:0.00}{flush,8:0.00}{present,8:0.00}{other,8:0.00}{sum,8:0.00}");
         _profSamples.Clear();
     }
 
