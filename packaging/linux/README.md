@@ -45,7 +45,7 @@ sudo rpm -i --define '_pkgverify_level digest' ./vesper-commander-….rpm
 ```
 
 rpm doesn't fetch dependencies, so install any that are missing first. On a Fedora desktop that
-is usually only `mpv-libs` for Reel and Aperture.
+is usually only `mpv-libs` for Reel and Aperture, and `cef` for Meridian's web preview.
 
 ## What is in a package, and why
 
@@ -60,6 +60,9 @@ is usually only `mpv-libs` for Reel and Aperture.
 - **Reel and Aperture use Fedora's libmpv** (`mpv-libs`). The LGPL build the Windows installers
   bundle is made on Ubuntu and links Debian's `libbz2.so.1.0`, which Fedora doesn't have. Stock
   Fedora's FFmpeg leaves out some codecs (HEVC among them); RPM Fusion's `ffmpeg-libs` adds them.
+- **Meridian's web preview uses Fedora's CEF** (`cef`, in `/usr/lib64/cef`), which is recommended
+  rather than required: without it, everything else works and the preview says what is missing.
+  The helper CEF starts its child processes from, `hultui-cef-helper`, is in the package.
 - **The desktop entry** is named after the app's id, which the app also gives its window
   (`Application.SetAppMetadata` in each `Program.cs`). The desktop matches the window's Wayland
   `app_id` against it, for the taskbar icon and for passing activation along. With

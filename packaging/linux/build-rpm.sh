@@ -48,7 +48,10 @@ case $app in
     # is started from the desktop entry.
     pkg=meridian; id=org.hultui.Meridian; exe=Meridian; command=meridian
     project=apps/Meridian/Meridian/Meridian.csproj; ico=apps/Meridian/Meridian/Assets/meridian.ico
-    cli_project=apps/Meridian/Meridian.Cli/Meridian.Cli.csproj ;;
+    cli_project=apps/Meridian/Meridian.Cli/Meridian.Cli.csproj
+    # The web preview runs on Fedora's CEF (/usr/lib64/cef); its helper comes in the package.
+    # Recommended, not required: without it, responses still show, and the preview says what's missing.
+    recommends="cef" ;;
   *) echo "unknown app '$app': vesper, junction, reel, aperture or meridian" >&2; exit 2 ;;
 esac
 
