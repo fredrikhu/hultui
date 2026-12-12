@@ -73,7 +73,7 @@ internal static unsafe class NativePath
         if (Missing is { } why)
             throw new EntryPointNotFoundException(
                 $"HultUI.Rendering.Skia draws paths through four functions of SkiaSharp's native C API " +
-                $"({string.Join(", ", Exports)}), built against SkiaSharp 4.156.1, but {why}. " +
+                $"({string.Join(", ", Exports)}), built against SkiaSharp {NativeTextBlob.PinnedSkiaSharp}, but {why}. " +
                 $"The SkiaSharp package and its native assets must be the version HultUI.Rendering.Skia references.");
     }
 

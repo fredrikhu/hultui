@@ -32,6 +32,10 @@ internal static unsafe class NativeTextBlob
     /// <summary>The library SkiaSharp's own bindings import.</summary>
     internal const string Library = "libSkiaSharp";
 
+    /// <summary>The SkiaSharp whose bindings these calls were checked against (docs/DECISIONS.md,
+    /// Rendering). <c>NativeTextBlobTests</c> fails on any other.</summary>
+    internal const string PinnedSkiaSharp = "4.158.1";
+
     internal const string MakeExport = "sk_textblob_builder_make";
     internal const string DrawExport = "sk_canvas_draw_text_blob";
     internal const string UnrefExport = "sk_textblob_unref";
@@ -95,7 +99,7 @@ internal static unsafe class NativeTextBlob
 
     internal static EntryPointNotFoundException Unavailable(string why) => new(
         $"HultUI.Rendering.Skia draws text through four functions of SkiaSharp's native C API " +
-        $"({string.Join(", ", Exports)}), built against SkiaSharp 4.156.1, but {why}. " +
+        $"({string.Join(", ", Exports)}), built against SkiaSharp {PinnedSkiaSharp}, but {why}. " +
         $"The SkiaSharp package and its native assets must be the version HultUI.Rendering.Skia references.");
 
     /// <summary>The blob of the runs <paramref name="builder"/> holds, with one reference for the
