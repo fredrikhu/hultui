@@ -20,6 +20,8 @@ public sealed class HelloApplication(nint handle, JniHandleOwnership ownership) 
 {
     public override void OnCreate()
     {
+        // The widgets spike: how much of a receiver's cold start is the runtime and HultUI's provider.
+        Log.Info(HelloApp.Tag, $"process: Application.OnCreate at {HelloWidget.SinceStart} ms after the process started (pid {Environment.ProcessId})");
         base.OnCreate();
         Notifications.Configure(NotificationsDemo.Setup);
         if (File.Exists(Path.Combine(FilesDir!.AbsolutePath, "no-button-hook")))

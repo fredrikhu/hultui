@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12 and later: a real check box (setCompoundButtonChecked, setOnCheckedChangeResponse). -->
+<CheckBox xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/check"
+    android:layout_width="wrap_content"
+    android:layout_height="40dp"
+    android:buttonTint="@color/widget_accent"
+    android:textColor="@color/widget_on_surface"
+    android:textSize="14sp" />

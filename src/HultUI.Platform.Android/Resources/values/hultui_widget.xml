@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- HultUI's widget colour roles (docs/design/WIDGETS.md §5.5): fixed ones for Android 10 and 11, light and -night; 12 and later map them to the system's colours (values-v31). An app sets its own by declaring the same names in its Resources: an app's resource wins over a library's. -->
+<resources>
+    <color name="hultui_widget_surface">#FFF7F7FA</color>
+    <color name="hultui_widget_on_surface">#FF1C1B1F</color>
+    <color name="hultui_widget_muted">#FF5F5D66</color>
+    <color name="hultui_widget_accent">#FF4F46E5</color>
+    <color name="hultui_widget_on_accent">#FFFFFFFF</color>
+    <dimen name="hultui_widget_radius">16dp</dimen>
+    <string name="hultui_widget_loading">Loading…</string>
+</resources>

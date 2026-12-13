@@ -2,8 +2,12 @@
 
 **Status (2026-12-13): notification buttons built** (`docs/design/NOTIFICATION-BUTTONS.md`, its
 §14 says what was checked), uncommitted. The checklist app (§4.2) isn't built: its notification
-half was checked through `spikes/AndroidHello` instead, and it comes with the widgets. The widgets
-spike hasn't started. Two Android features:
+half was checked through `spikes/AndroidHello` instead, and it comes with the widgets. **Widgets
+spike run on the emulators** (§3.4 step 1; `spikes/AndroidHello/README.md`, "Home-screen widgets"):
+the native-views design works on the Pixel launcher and One UI (S25); the Tab S4 isn't measured.
+**Widgets design note approved** (`docs/design/WIDGETS.md`), and **the widgets built** (§3.4
+steps 3 and 4): checked on the API 35 and API 29 emulators and the S25 through the spike's
+`ChecklistWidget`; WIDGETS.md §13 says what the build found. Two Android features:
 - **Buttons on system notifications**, the ones in the shade you pull down from the top
   ("Snooze", "Mark done", "Pause"). Not Android's `Toast` pop-ups, which have no buttons, and not
   HultUI's in-app `ToastHost`.
@@ -250,13 +254,35 @@ held until a handler subscribes, as notification taps are.
    - the bitmap size at which Binder fails
    - how One UI's launcher (S25, Tab S4) and the Pixel launcher (emulator) differ
 
-   The report decides whether the note goes ahead as written.
-2. **Design note `docs/design/WIDGETS.md` (about 1 day).** The user OKs it.
+   The report decides whether the note goes ahead as written. **Run 2026-12-13 on the API 35 and
+   API 29 emulators and the S25:** it goes ahead, with six changes. They cover:
+   - emptying a container before adding to it
+   - choosing a tree by dp (One UI also scales the widget by about 0.83)
+   - Android 10 pinning at the minimum size
+   - a resize starting the process
+   - the shell not being allowed to send updates
+   - colours confirmed
+
+   Cold update in Release, after the process started:
+   - 93 ms on API 35
+   - 74 ms on API 29
+   - 115 ms on the S25
+
+   Android caps bitmaps at 1.5 × the screen's bytes, and Binder never limited them. Nesting stops
+   at ten containers. The Tab S4 is still to run.
+2. **Design note `docs/design/WIDGETS.md` (about 1 day).** The user OKs it. **Drafted
+   2026-12-13** with the spike's changes, and **approved** the same day: the recommendation on each
+   of its §12 questions.
 3. **The model and the mapper (about 3 days):** `net11.0`, with tests that the operation list is
-   right for each node, size and Android level, as the TalkBack mapper's tests do.
+   right for each node, size and Android level, as the TalkBack mapper's tests do. **Built
+   2026-12-13.**
 4. **The Android layer (about 5 days):** `HultUIWidget`, the layout XMLs and colour resources,
    sizes, actions (foreground and background, sharing the hook from §2.3), images, `Widgets.Update`
-   and `RequestPin`.
+   and `RequestPin`. **Built 2026-12-13**, checked on the API 35 and API 29 emulators (Debug and
+   Release) with the spike's `ChecklistWidget`. The notification buttons' check passed again after
+   the hook moved into the shared helper. **Checked on the S25** the same day (Release): pinning,
+presses with the app closed, running and listening, opening, a resize, light and dark. The Tab S4
+comes with step 5.
 5. **The checklist app's widget and device checks (about 3 days, §4.2):** the API 35 and API 29
    emulators, the S25 and the Tab S4. A script puts the widget on the home screen through
    `RequestPin` and a tap on the system's Add dialog. `uiautomator dump` reads the widget's text

@@ -29,7 +29,7 @@ internal sealed class AndroidNotifier : NotifierBase
     internal const string ButtonExtra = "org.hultui.notification.button";
     /// <summary>How long a background press's hook has before its receiver ends, under the 10 seconds
     /// Android gives a receiver.</summary>
-    internal static readonly TimeSpan HookTime = TimeSpan.FromSeconds(8);
+    internal static TimeSpan HookTime => ReceiverWork.Time;
     internal const string ChannelId = "hultui";
     private const string Scheme = "hultui-notification";
     private const int Id = 1;
@@ -143,9 +143,8 @@ internal sealed class AndroidNotifier : NotifierBase
     /// A press on a button that doesn't open the app, in <see cref="ButtonReceiver"/> on Android's main
     /// thread: the notification goes at once; then the press goes to the app's
     /// <see cref="INotifier.ButtonPressed"/> where a HultUI application runs in this process, or to
-    /// <see cref="AndroidNotifications.ButtonPressedWhileClosed"/> where none does. The receiver never
-    /// blocks waiting for the hook (an <c>await</c> there resumes through this thread's looper): it
-    /// ends when the hook's task does, or after <see cref="HookTime"/>.
+    /// <see cref="AndroidNotifications.ButtonPressedWhileClosed"/> where none does, through
+    /// <see cref="ReceiverWork"/>: it ends when the hook's task does, or after <see cref="HookTime"/>.
     /// </summary>
     internal static void Pressed(Context context, BroadcastReceiver receiver, Uri data)
     {
@@ -164,34 +163,8 @@ internal sealed class AndroidNotifier : NotifierBase
             return;
         }
         Log.Info(LogTag, $"Notifications: \"{press.Tag}\" button \"{press.ButtonId}\" pressed with the app closed");
-        var pending = receiver.GoAsync();
-        int finished = 0;
-        void Finish()
-        {
-            if (Interlocked.Exchange(ref finished, 1) == 0) pending?.Finish();
-        }
-        Task work;
-        try
-        {
-            work = hook(context, press) ?? Task.CompletedTask;
-        }
-        catch (Exception e)
-        {
-            work = Task.FromException(e);
-        }
-        // Neither continuation needs this thread: the broadcast is finished from the pool.
-        work.ContinueWith(t =>
-        {
-            if (t.Exception is { } e)
-                Log.Error(LogTag, $"Notifications: ButtonPressedWhileClosed failed for \"{press.Tag}\" button \"{press.ButtonId}\": {e.InnerException ?? e}");
-            Finish();
-        }, CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
-        Task.Delay(HookTime).ContinueWith(_ =>
-        {
-            if (!work.IsCompleted)
-                Log.Warn(LogTag, $"Notifications: ButtonPressedWhileClosed for \"{press.Tag}\" button \"{press.ButtonId}\" still runs after {HookTime.TotalSeconds:0} s; the receiver ends, and Android may stop the process");
-            Finish();
-        }, TaskScheduler.Default);
+        ReceiverWork.Run(receiver, () => hook(context, press),
+            $"Notifications: ButtonPressedWhileClosed for \"{press.Tag}\" button \"{press.ButtonId}\"");
     }
 
     internal static string TagOf(Uri data) => data.SchemeSpecificPart ?? "";

@@ -173,7 +173,12 @@ public abstract class HultUIActivity : SDLActivity
         // Notifications (docs/design/NOTIFICATIONS.md §5): the scheduled ones' alarms set again, which
         // a force-stop removed, and a tap or a button's press that started the app.
         AndroidNotifier.Restore(this);
-        if (IsFirstDelivery(Intent, savedInstanceState)) AndroidNotifier.Tapped(Intent);
+        if (IsFirstDelivery(Intent, savedInstanceState))
+        {
+            AndroidNotifier.Tapped(Intent);
+            // A tap on a home-screen widget that opens the app (docs/design/WIDGETS.md §5.3).
+            AndroidWidgets.Opened(Intent);
+        }
         // Android 8+ draws a translucent highlight over a focused view that is not in touch
         // mode. SDLSurface keeps the focus, so after text typed as key events and Back the whole
         // app sat under a 12 % white wash (spikes/AndroidHello, finding 7).
@@ -228,6 +233,7 @@ public abstract class HultUIActivity : SDLActivity
     {
         base.OnNewIntent(intent);
         AndroidNotifier.Tapped(intent);
+        AndroidWidgets.Opened(intent);
     }
 
     // Runtime permissions behind HultUI.Permissions; told of the activity's life below.

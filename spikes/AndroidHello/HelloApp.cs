@@ -263,7 +263,13 @@ internal static class HelloApp
             else if (Sample == "password") RunPassword(clock);
             else if (Sample == "credentials") TestCredentials();
             else if (Sample == "notifications") RunNotifications(clock);
-            else RunApp(clock);
+            else if (Sample == "widgets") ChecklistState.RunApp();
+            else
+            {
+                // A tap on the checklist widget that started the app (ChecklistWidget).
+                Widgets.Opened += press => Info($"checklist: Opened {press.Widget.Name} {press.Name} {press.Argument}");
+                RunApp(clock);
+            }
         }
         catch (Exception e)
         {

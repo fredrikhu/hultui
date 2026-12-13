@@ -256,6 +256,104 @@ list hides after the burst, Android dropped no key, and the login picked from th
 field. Without the fix three fail (43 and 52 of 64 arrived; 67 dropped-key lines). The cause and
 the fix are in [`docs/design/AUTOFILL.md`](../../docs/design/AUTOFILL.md) §8.
 
+## Home-screen widgets (plan 21 §3.4 step 1, 2026-12-13)
+
+**Result: plan 21's native-views design works on the Pixel launcher and on One UI, and the design
+note can go ahead with the changes below. The Tab S4 isn't measured.** `HelloWidget.cs` builds one widget by hand from
+`RemoteViews`, as HultUI's mapper would. It nests one small layout per kind
+(`Resources/layout/widget_*.xml`) with `addView`, and has a background button, a check box (Android
+12's real one, a drawn one before), a poster bitmap, and a tree per size.
+`scripts/widget-check.ps1` puts it on the home screen through the launcher's own pin dialog,
+presses its parts in the launcher (found with uiautomator), and times its updates. `-Probes` also
+sends the limit probes.
+
+**Checked on the Pixel launcher** (API 35 and API 29 emulators, Debug and Release) **and on One
+UI** (the S25, Android 17, Release); every check passes:
+- **Pinning:** the launcher's dialog adds the widget.
+- **The launcher's tree:** it reads the title, the count, the button ("Add one"), the tick (a
+  `CheckBox` from Android 12; "Done, ticked" or "Done, not ticked" before it) and the poster ("A
+  poster").
+- **Background presses:** +1 works with the app running and with its process gone.
+- **The tick:** a tap tells the app its new state, and the widget shows it.
+- **Opening the app:** a tap on the widget starts the app, which sees where the tap came from.
+
+**Cold start**: from the process's start to `updateAppWidget`, through an update broadcast sent to a
+process that had ended (five runs each, medians):
+
+| | Debug: `Application.OnCreate` / updated | Release: `Application.OnCreate` / updated | Release: `am broadcast` round trip |
+|---|---|---|---|
+| API 35 emulator | 178 / 245 ms | 76 / 93 ms | 168 ms |
+| API 29 emulator | 91 / 130 ms | 63 / 74 ms | 133 ms |
+| S25, Android 17 | | 97 / 115 ms | 206 ms |
+
+Before `Application.OnCreate`, the process starts the runtime and HultUI's initializer. The
+receiver runs 3 to 15 ms after it. Building all three trees with their poster takes 10 ms cold in
+Release (40 ms in Debug) and 2 to 5 ms once warm. CoreCLR is no obstacle: Android gives a receiver
+10 s.
+
+**Limits:**
+- **Bitmaps:** Android refuses an update whose bitmaps add up to more than 1.5 × the screen's
+  bytes. It throws `IllegalArgumentException: RemoteViews for widget update exceeds maximum bitmap
+  memory usage` in the app: 15.5 MB at 1080 × 2400, 14 MB at 1080 × 2160, 20 MB on the S25. Below that the launcher
+  showed every size tried, up to 12 MB. Binder's 1 MB limit never came into it: Android sends
+  large bitmaps through shared memory, not in the Binder call. Downscaling to the view's size
+  (plan 21 §3.3) stays right for the launcher's memory, but there's no hard limit near a poster.
+- **Nesting:** the update throws `Too many nested views` in the app at the tenth nested container.
+  It throws when the update is sent, not at `addView`: a run with no widget placed sent nothing
+  and refused nothing. The deepest that works is the root, nine containers and a leaf. The mapper
+  must count levels.
+- **An image drawn with Skia:** a 168 px poster drawn with SkiaSharp in a receiver's cold process
+  took 41 to 47 ms on API 35 (Debug), loading Skia included, 18 ms on API 29, 39 ms for 192 px on
+  the S25 (Release), and 0 ms after that.
+  An image drawn by HultUI's renderer inside a native widget is affordable.
+
+**Findings that change the plan:**
+1. **Empty a container before adding to it.** A launcher that already shows a tree of the same
+   layout keeps its views and replays the new tree's actions on them (`RemoteViews.reapply`). So
+   `addView` appended a second set of children below the first, which stayed on top: on screen
+   the count never changed, though the app sent each new one. `removeAllViews` before the first
+   `addView` fixed it. The mapper must emit it for every container it fills. A nested tree that
+   `addView` adds is made afresh; only containers in the replayed tree keep old children.
+2. **Choose a tree by its size in dp, never by cells.** A 2 × 2 is 172 × 224 dp on the API 35
+   emulator (Pixel 6 profile). On the API 29 emulator it's 130 × 198 dp in portrait, and a 3 × 2 is
+   203 × 198 dp. Android 12 and later report each size twice, portrait and landscape. The
+   checklist app's widget has to work at the narrow end.
+   **One UI scales the widget.** On the S25 it reports one size, 176 × 194 dp, for a 2 × 2. It lays
+   the tree out at that size and draws it at 147 × 162 dp, everything about 0.83 × its size (a
+   40 dp button is 100 px tall at 3 px per dp). The Pixel launcher reports portrait and landscape
+   and doesn't scale. So the dp a tree is chosen by isn't the size it is seen at. Text set in sp
+   comes out smaller on One UI than the same widget on a Pixel.
+3. **Android 10 puts a pinned widget at its minimum size**, here 2 × 1. It doesn't read
+   `targetCellWidth`/`targetCellHeight`, so the smallest tree is the one Android 10 shows first.
+4. **A resize starts the app's process** (`APPWIDGET_UPDATE_OPTIONS`), even on Android 12, where
+   the size map switched trees without the app. At about 95 ms in Release this costs little.
+5. **The shell may not send `APPWIDGET_UPDATE`** (Android protects it). The checks send the
+   spike's own `org.hultui.spike.widget.UPDATE` instead. The spike's receiver is exported so that
+   a phone's shell can send it. Unexported, it still got the system's updates and its own button
+   presses, as an app's widget should (the API 35 emulator, Debug). An earlier version of this
+   note said the shell reached it there too. The widgets build found it didn't:
+   `am broadcast -n` from the shell didn't reach an unexported receiver in a Debug build (API 35
+   emulator), and did once it was exported. So the spike's receivers stay exported.
+6. **Colours and corners work as plan 21 §3.3 says.** On Android 12 and later, the system's dynamic
+   colours and `system_app_widget_background_radius` follow dark mode with no update from the app,
+   on One UI too.
+   Android 10 shows the fixed colours. The Pixel launcher's pin dialog shows `previewLayout`, the
+   description and "2 × 2" on Android 12+.
+
+**One UI's other differences:**
+- **The pin dialog's button reads "Add".**
+- **It dropped a tap on the new widget** that came within a few seconds of adding it. The script
+  now waits 5 s.
+
+**Not done yet:**
+- **The Tab S4** (Android 10, One UI, the slowest device) wasn't connected. Its cold time and how
+  One UI 2 sizes a widget are still open.
+- **Dark mode on Android 10:** neither `cmd uimode night yes` nor a tap in Settings switched that
+  emulator's theme.
+- **Generated previews** (`setWidgetPreview`, Android 15).
+- **Layouts kept in `HultUI.Platform.Android`** rather than in the app. The library's
+  notification icon reaches apps the same way, so this should work, but layouts weren't tried.
+
 ## Video on the emulator and the phone (phase 5, 2026-11-26)
 
 `-e sample video -e file <path>` plays a file in HultUI's player over the Android libmpv
