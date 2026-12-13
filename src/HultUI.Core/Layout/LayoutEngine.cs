@@ -1456,6 +1456,17 @@ public sealed partial class LayoutEngine
         {
             content = e.MeasureContent(inner, LayoutSpace.Unbounded, _measureContext).Height;
         }
+        else if (e.FlexRead.Direction is FlexDirection.Row or FlexDirection.RowReverse
+            && e.FlexRead.Wrap is not FlexWrap.NoWrap && !e.GridRead.HasTemplate)
+        {
+            // The row breaks its lines at its own width where it sets one (a border box, so less
+            // its padding and border), not at the width it is offered: a row narrower than its
+            // column wraps to more lines than the column's width would make.
+            float rowInner = inner;
+            if (box.Width.Resolve(availWidth) is { } width) rowInner = Math.Max(0f, width - spacing.Horizontal);
+            if (box.MaxWidth.Resolve(availWidth) is { } maxWidth) rowInner = Math.Min(rowInner, Math.Max(0f, maxWidth - spacing.Horizontal));
+            content = WrappedRowMinContentHeight(e, children, rowInner);
+        }
         else
         {
             bool row = e.FlexRead.Direction is FlexDirection.Row or FlexDirection.RowReverse;
@@ -1479,6 +1490,49 @@ public sealed partial class LayoutEngine
         if (box.Height.Resolve(LayoutSpace.Unbounded) is { } definite) result = Math.Min(result, definite);
         if (box.MinHeight.Resolve(LayoutSpace.Unbounded) is { } explicitMin) result = Math.Max(result, explicitMin);
         return result;
+    }
+
+    /// <summary>
+    /// The content floor of a wrapping row <paramref name="inner"/> wide: the lines its children
+    /// break into there, broken as the layout breaks them (MeasureFlexItems, CollectLines), each
+    /// as tall as the highest floor on it, and the gaps between. Its tallest child alone, as for a
+    /// row that does not wrap, is one line: a column short of room shrank a card to that, forced
+    /// the row to one line's height, and the row's other lines were drawn over what came after it.
+    /// Each child is offered the whole width, as in a row that does not wrap, so the floor stays a
+    /// floor.
+    /// </summary>
+    private float WrappedRowMinContentHeight(Element row, IReadOnlyList<Element> children, float inner)
+    {
+        var flex = row.FlexRead;
+        float mainDistribute = row.BoxRead.OverflowX == Overflow.Scroll || LayoutSpace.IsUnbounded(inner)
+            ? LayoutSpace.Unbounded : inner;
+        // Measuring the children leaves what the measurement holds for in these two, which the
+        // flex pass that asked for this floor may still be gathering.
+        float measuredFromH = _measuredFromH;
+        var measuredW = _measuredW;
+        var (items, count, _, _, _) = MeasureFlexItems(children, isRow: true, mainDistribute, LayoutSpace.Unbounded, flex.AlignItems);
+        List<FlexLine>? lines = null;
+        try
+        {
+            lines = CollectLines(items, count, mainDistribute, flex.ResolvedColumnGap, isWrap: true);
+            float total = 0f;
+            for (int li = 0; li < lines.Count; li++)
+            {
+                float tallest = 0f;
+                foreach (var item in lines[li].Items)
+                    tallest = Math.Max(tallest, MinContentHeight(item.Element, inner) + item.Element.BoxRead.Margin.Vertical);
+                total += tallest;
+                if (li > 0) total += flex.ResolvedRowGap;
+            }
+            return total;
+        }
+        finally
+        {
+            ArrayPool<FlexItem>.Shared.Return(items, clearArray: true);
+            if (lines is not null) ReturnLines(lines);
+            _measuredFromH = measuredFromH;
+            _measuredW = measuredW;
+        }
     }
 
     /// <summary>
