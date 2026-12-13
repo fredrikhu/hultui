@@ -193,6 +193,180 @@ public sealed class NotificationTests
         Assert.Equal(1, notifier.PermissionRequests);
     }
 
+    // ──── Buttons (docs/design/NOTIFICATION-BUTTONS.md §3) ────
+
+    private static SystemNotification WithButtons(string tag, params NotificationButton[] buttons) =>
+        N(tag) with { Buttons = buttons };
+
+    private static NotificationButton B(string id, string label = "Label") => new(id, label);
+
+    [Fact]
+    public void Buttons_BreakingTheirRules_Throw_OnShowAndOnSchedule()
+    {
+        using var session = HeadlessSession.Create();
+        var notifier = new HeadlessNotifier(session);
+        var broken = new[]
+        {
+            WithButtons("four", B("a"), B("b"), B("c"), B("d")),
+            WithButtons("empty-id", B("")),
+            WithButtons("long-id", B(new string('x', NotificationButton.MaxIdLength + 1))),
+            WithButtons("space", B("two words")),
+            WithButtons("colon", B("a:b")),
+            WithButtons("non-ascii", B("klarå")),
+            WithButtons("default", B("default")),
+            WithButtons("twice", B("done"), B("done")),
+            WithButtons("no-label", B("done", "")),
+            WithButtons("blank-label", B("done", "  ")),
+            WithButtons("null-button", [null!]),
+        };
+
+        foreach (var notification in broken)
+        {
+            Assert.Throws<ArgumentException>(() => notifier.Show(notification));
+            Assert.Throws<ArgumentException>(() => notifier.Schedule(notification, DateTimeOffset.MaxValue));
+        }
+        Assert.Empty(notifier.Shown);
+        Assert.Empty(notifier.Scheduled);
+
+        // The edges that are fine: three buttons, a 32-character id of every kind of character allowed,
+        // ids that differ only in case.
+        var longest = "Az09.-_" + new string('q', NotificationButton.MaxIdLength - 7);
+        notifier.Show(WithButtons("fine", B(longest), B("done"), B("Done")));
+        Assert.Equal(3, notifier.Shown.Single().Buttons.Count);
+    }
+
+    [Fact]
+    public void ATag_StartingWithWindowsButtonPrefix_Throws()
+    {
+        using var session = HeadlessSession.Create();
+        var notifier = new HeadlessNotifier(session);
+
+        Assert.Throws<ArgumentException>(() => notifier.Show(N("hultui-button:b:done:x")));
+        Assert.Throws<ArgumentException>(() => notifier.Cancel("hultui-button:"));
+        Assert.Throws<ArgumentException>(() => SystemNotification.CheckTag("hultui-button:"));
+        notifier.Show(N("x-hultui-button:"));   // only the start is reserved
+        notifier.Show(N("hultui-buttons"));
+        Assert.Equal(2, notifier.Shown.Count);
+    }
+
+    [Fact]
+    public void APress_RaisesButtonPressed_OnTheUiThread_AndRemovesTheNotification_ButNotActivated()
+    {
+        using var session = HeadlessSession.Create();
+        var notifier = new HeadlessNotifier(session);
+        int uiThread = Environment.CurrentManagedThreadId;
+        var presses = new List<(NotificationButtonPress Press, int Thread)>();
+        var clicks = new List<string>();
+        notifier.ButtonPressed += press => presses.Add((press, Environment.CurrentManagedThreadId));
+        notifier.Activated += clicks.Add;
+        notifier.Show(WithButtons("task:42", B("done", "Done"), B("snooze", "Snooze")));
+        notifier.Show(WithButtons("other", B("done", "Done")));
+
+        OtherThread.Run(() => notifier.Press("task:42", "snooze"));
+        Assert.Empty(presses);
+        session.PumpFrame();
+
+        Assert.Equal([(new NotificationButtonPress("task:42", "snooze"), uiThread)], presses);
+        Assert.Equal(["other"], notifier.Shown.Select(n => n.Tag));   // a pressed notification goes
+        Assert.Empty(clicks);
+
+        // And a tap on the body is a tap, not a press.
+        notifier.Click("other");
+        session.PumpFrame();
+        Assert.Equal(["other"], clicks);
+        Assert.Single(presses);
+    }
+
+    [Fact]
+    public void APressBeforeAnyHandler_IsKept_AndRaisedWhenTheFirstSubscribes()
+    {
+        using var session = HeadlessSession.Create();
+        var notifier = new HeadlessNotifier(session);
+        notifier.Activated += _ => { };   // a click handler doesn't take presses
+        notifier.Show(WithButtons("started-the-app", B("open", "Open") with { OpensApp = true }));
+        notifier.Press("started-the-app", "open");
+        session.PumpFrames(3);
+        Assert.Equal(1, notifier.HeldPresses);
+        Assert.Equal(0, notifier.HeldClicks);
+
+        var presses = new List<NotificationButtonPress>();
+        notifier.ButtonPressed += presses.Add;
+        Assert.Empty(presses);   // not inside the subscription: at the next frame
+        session.PumpFrame();
+
+        Assert.Equal([new NotificationButtonPress("started-the-app", "open")], presses);
+        Assert.Equal(0, notifier.HeldPresses);
+    }
+
+    [Fact]
+    public void OnlyAButtonThatOpensTheApp_BringsTheWindowForward()
+    {
+        using var session = HeadlessSession.Create();
+        var notifier = new HeadlessNotifier(session);
+        var presses = new List<string>();
+        notifier.ButtonPressed += press => presses.Add(press.ButtonId);
+        var window = (HeadlessPlatformWindow)session.Application.PrimaryWindow.PlatformWindow;
+        int before = window.RaiseCount;
+
+        notifier.Show(WithButtons("a", B("quiet", "Done"), B("open", "Open") with { OpensApp = true }));
+        notifier.Press("a", "quiet");
+        session.PumpFrame();
+        Assert.Equal(before, window.RaiseCount);
+
+        notifier.Show(WithButtons("a", B("quiet", "Done"), B("open", "Open") with { OpensApp = true }));
+        notifier.Press("a", "open");
+        session.PumpFrame();
+        Assert.Equal(before + 1, window.RaiseCount);
+        Assert.Equal(["quiet", "open"], presses);
+    }
+
+    [Fact]
+    public void Press_OnAMissingNotificationOrButton_Throws()
+    {
+        using var session = HeadlessSession.Create();
+        var notifier = new HeadlessNotifier(session);
+        notifier.Show(WithButtons("a", B("done")));
+
+        Assert.Throws<InvalidOperationException>(() => notifier.Press("b", "done"));
+        Assert.Throws<InvalidOperationException>(() => notifier.Press("a", "snooze"));
+        Assert.Single(notifier.Shown);
+    }
+
+    [Fact]
+    public void AScheduledNotification_KeepsItsButtons_WhenItShows()
+    {
+        using var session = HeadlessSession.Create();
+        var notifier = new HeadlessNotifier(session);
+        var reminder = WithButtons("later", B("done", "Done"), B("snooze", "Snooze 10 min") with { NeedsUnlock = true });
+
+        notifier.Schedule(reminder, session.Application.Time.GetUtcNow().AddMinutes(1));
+        session.AdvanceTime(TimeSpan.FromMinutes(2));
+
+        Assert.Equal(reminder, notifier.Shown.Single());
+        notifier.Press("later", "snooze");
+        Assert.Empty(notifier.Shown);
+    }
+
+    [Fact]
+    public void TwoNotificationsBuiltAlike_AreEqual_ButtonsIncluded()
+    {
+        var buttons = new List<NotificationButton> { B("done", "Done"), B("snooze", "Snooze") };
+        var a = WithButtons("t", [.. buttons]);
+        var b = N("t") with { Buttons = buttons };
+
+        Assert.Equal(a, b);
+        Assert.Equal(a.GetHashCode(), b.GetHashCode());
+        Assert.NotEqual(a, N("t"));
+        Assert.NotEqual(a, WithButtons("t", B("snooze", "Snooze"), B("done", "Done")));   // the order counts
+        Assert.NotEqual(a, WithButtons("t", B("done", "Done") with { OpensApp = true }, B("snooze", "Snooze")));
+        Assert.Contains("Buttons = [", a.ToString());
+
+        // The list is copied: changing it afterwards changes nothing.
+        buttons.Add(B("skip", "Skip"));
+        Assert.Equal(2, b.Buttons.Count);
+        Assert.Throws<ArgumentNullException>(() => N("t") with { Buttons = null! });
+    }
+
     [Fact]
     public void Configure_RefusesAnAppIdWindowsWouldRefuse()
     {

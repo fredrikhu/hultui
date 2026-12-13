@@ -15,6 +15,9 @@ namespace HultUI;
 /// <para><b>Clicks.</b> Each notification carries the <c>default</c> action, which is what a click on
 /// its body invokes. <c>ActionInvoked</c> comes back with its id; the server's
 /// <c>ActivationToken</c> (spec 1.2), sent just before, lets the window come forward on Wayland.</para>
+/// <para><b>Buttons</b> are actions of their own after <c>default</c>, keyed by the button's id
+/// (docs/design/NOTIFICATION-BUTTONS.md §7). The token is used only for a button that opens the app.
+/// A server without the <c>actions</c> capability shows no buttons.</para>
 /// <para><b>Scheduling</b> is a timer in the app (Linux has no system scheduler for this), which wakes at
 /// the due time or every minute, whichever is sooner, and reads the wall clock: .NET's timers run on a
 /// clock that stops while the computer sleeps.</para>
@@ -31,6 +34,7 @@ internal sealed class LinuxNotifier : NotifierBase
     private readonly Dictionary<string, uint> _idByTag = new(StringComparer.Ordinal);
     private readonly Dictionary<uint, string> _tagById = [];
     private readonly Dictionary<uint, string> _tokenById = [];
+    private readonly Dictionary<uint, IReadOnlyList<NotificationButton>> _buttonsById = [];
     private readonly Dictionary<string, (SystemNotification Notification, DateTimeOffset At)> _scheduled = new(StringComparer.Ordinal);
     private ITimer? _timer;
     private Task _queue = Task.CompletedTask;
@@ -167,6 +171,7 @@ internal sealed class LinuxNotifier : NotifierBase
             _idByTag.Clear();
             _tagById.Clear();
             _tokenById.Clear();
+            _buttonsById.Clear();
         }
         old?.Dispose();
     }
@@ -201,9 +206,14 @@ internal sealed class LinuxNotifier : NotifierBase
             static (Message message, object? _) => message.GetBodyReader().ReadUInt32(), null);
         lock (_gate)
         {
-            if (_idByTag.Remove(notification.Tag, out var old)) _tagById.Remove(old);
+            if (_idByTag.Remove(notification.Tag, out var old))
+            {
+                _tagById.Remove(old);
+                _buttonsById.Remove(old);
+            }
             _idByTag[notification.Tag] = id;
             _tagById[id] = notification.Tag;
+            if (actions && notification.Buttons.Count > 0) _buttonsById[id] = notification.Buttons;
         }
     }
 
@@ -218,7 +228,7 @@ internal sealed class LinuxNotifier : NotifierBase
         writer.WriteString(setup.IconPath is { } icon && File.Exists(icon) ? Path.GetFullPath(icon) : "");
         writer.WriteString(notification.Title);
         writer.WriteString(Body(notification.Body, markup));
-        writer.WriteArray(actions ? ["default", "Open"] : Array.Empty<string>());
+        writer.WriteArray(actions ? Actions(notification) : Array.Empty<string>());
         var hints = writer.WriteDictionaryStart();
         writer.WriteDictionaryEntryStart();
         writer.WriteString("desktop-entry");
@@ -231,6 +241,21 @@ internal sealed class LinuxNotifier : NotifierBase
         return writer.CreateMessage();
     }
 
+    /// <summary>The notification's actions as <c>Notify</c> takes them, key then label: the body's
+    /// <c>default</c>, then a pair per button, keyed by its id.</summary>
+    internal static string[] Actions(SystemNotification notification)
+    {
+        var actions = new string[2 + 2 * notification.Buttons.Count];
+        actions[0] = "default";
+        actions[1] = "Open";
+        for (int i = 0; i < notification.Buttons.Count; i++)
+        {
+            actions[2 + 2 * i] = notification.Buttons[i].Id;
+            actions[3 + 2 * i] = notification.Buttons[i].Label;
+        }
+        return actions;
+    }
+
     private async Task CloseAsync(DBusConnection connection, string tag)
     {
         uint id;
@@ -239,6 +264,7 @@ internal sealed class LinuxNotifier : NotifierBase
             if (!_idByTag.Remove(tag, out id)) return;
             _tagById.Remove(id);
             _tokenById.Remove(id);
+            _buttonsById.Remove(id);
         }
         await connection.CallMethodAsync(Call(connection, "CloseNotification", "u", id));
     }
@@ -304,6 +330,7 @@ internal sealed class LinuxNotifier : NotifierBase
     private void OnSignal(Signal signal)
     {
         string? tag = null, token = null;
+        NotificationButton? button = null;
         lock (_gate)
         {
             switch (signal.Member)
@@ -315,16 +342,27 @@ internal sealed class LinuxNotifier : NotifierBase
                     tag = clicked;
                     _tokenById.Remove(signal.Id, out token);
                     break;
+                case "ActionInvoked" when _tagById.TryGetValue(signal.Id, out var pressed)
+                        && _buttonsById.TryGetValue(signal.Id, out var buttons)
+                        && buttons.FirstOrDefault(b => b.Id == signal.Text) is { } match:
+                    // The server closes the notification after an action (HultUI never sets
+                    // "resident"), and says so with NotificationClosed.
+                    tag = pressed;
+                    button = match;
+                    _tokenById.Remove(signal.Id, out token);
+                    break;
                 case "NotificationClosed" when _tagById.Remove(signal.Id, out var closed):
                     // The person dismissed it, or it expired: a new Notify for the tag makes a new one.
                     _idByTag.Remove(closed);
                     _tokenById.Remove(signal.Id);
+                    _buttonsById.Remove(signal.Id);
                     return;
                 default:
                     return;
             }
         }
-        OnActivated(tag, token);
+        if (button is null) OnActivated(tag, token);
+        else OnPressed(new(tag, button.Id), button.OpensApp, button.OpensApp ? token : null);
     }
 
     private readonly record struct Signal(string Member, uint Id, string Text)

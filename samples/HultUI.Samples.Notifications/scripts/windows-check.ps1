@@ -1,6 +1,8 @@
 # Windows' closed-app checks for system notifications (docs/design/NOTIFICATIONS.md §3), on a published
 # sample: a scheduled toast arrives with the app closed, and a click on it, made as the shell makes one
-# (create the app's CustomActivator class, call Activate), starts the app, which raises Activated.
+# (create the app's CustomActivator class, call Activate), starts the app, which raises Activated. Then
+# a press on a background button of a toast, with the app closed again, starts it and raises
+# ButtonPressed (docs/design/NOTIFICATION-BUTTONS.md §6).
 #
 #   dotnet publish samples/HultUI.Samples.Notifications -c Release -r win-x64 -o <dir>
 #   powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\windows-check.ps1 -Exe <dir>\HultUI.Samples.Notifications.exe
@@ -58,6 +60,22 @@ $t = [Diagnostics.Stopwatch]::StartNew()
 "      Activate returned after $($t.ElapsedMilliseconds) ms"
 for ($i = 0; $i -lt 60 -and -not (Test-Path $log); $i++) { Start-Sleep -Milliseconds 250 }
 Check (Test-Path $log) "the click started the app and raised Activated, $($t.ElapsedMilliseconds) ms after it"
+Get-Content $log -ErrorAction SilentlyContinue | ForEach-Object { "      $_" }
+Get-CimInstance Win32_Process -Filter "Name='HultUI.Samples.Notifications.exe'" | ForEach-Object { "      running: pid $($_.ProcessId) $($_.CommandLine)" }
+
+# ── A press on a background button, with the app closed ──
+Get-Process HultUI.Samples.Notifications -ErrorAction SilentlyContinue | Stop-Process -Force
+Start-Sleep -Seconds 1
+Remove-Item $log -ErrorAction SilentlyContinue
+& $Exe --run cancel-all show-buttons press-check
+Check ($LASTEXITCODE -eq 0) "the sample showed a toast with buttons and exited"
+Check ((Shown) -contains 'press-check') "the toast with buttons is in Action Center"
+$t = [Diagnostics.Stopwatch]::StartNew()
+[Shell]::Click([Guid]$clsid, $aumid, 'hultui-button:b:done:press-check')
+function Logged([string]$text) { (Test-Path $log) -and [bool](Select-String -Path $log -SimpleMatch $text -Quiet) }
+for ($i = 0; $i -lt 60 -and -not (Logged 'pressed press-check done'); $i++) { Start-Sleep -Milliseconds 250 }
+Check (Logged 'pressed press-check done') "the press started the app and raised ButtonPressed, $($t.ElapsedMilliseconds) ms after it"
+Check (-not (Logged 'activated')) "and not Activated"
 Get-Content $log -ErrorAction SilentlyContinue | ForEach-Object { "      $_" }
 Get-CimInstance Win32_Process -Filter "Name='HultUI.Samples.Notifications.exe'" | ForEach-Object { "      running: pid $($_.ProcessId) $($_.CommandLine)" }
 if ($failed) { "FAILED"; exit 1 } else { "ALL PASSED" }

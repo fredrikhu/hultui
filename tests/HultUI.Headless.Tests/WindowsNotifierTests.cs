@@ -27,6 +27,47 @@ public sealed class WindowsNotifierTests
     }
 
     [Fact]
+    public void TheToastXml_HasAnActionPerButton_AfterTheVisual_Escaped()
+    {
+        var xml = WindowsNotifier.Xml(new SystemNotification("task:42:2026-12-14", "Water the plants", "Due now")
+        {
+            Buttons =
+            [
+                new("done", "Done & \"dusted\" <now>"),
+                new("open", "Open") { OpensApp = true },
+            ],
+        });
+
+        Assert.Equal(
+            "<toast launch=\"task:42:2026-12-14\"><visual><binding template=\"ToastGeneric\">" +
+            "<text>Water the plants</text><text>Due now</text></binding></visual><actions>" +
+            "<action content=\"Done &amp; &quot;dusted&quot; &lt;now&gt;\" arguments=\"hultui-button:b:done:task:42:2026-12-14\" activationType=\"background\"/>" +
+            "<action content=\"Open\" arguments=\"hultui-button:f:open:task:42:2026-12-14\" activationType=\"foreground\"/>" +
+            "</actions></toast>", xml);
+        // No buttons, no actions: the XML of a toast scheduled before buttons existed.
+        Assert.DoesNotContain("<actions>", WindowsNotifier.Xml(new("t", "a", "b")));
+    }
+
+    [Fact]
+    public void AButtonsArguments_ReadBack_WithATagThatHoldsColons()
+    {
+        var tag = "task:42:snooze:1765700000";
+        foreach (var button in new NotificationButton[] { new("done", "Done"), new("in-bed.now_2", "In bed") { OpensApp = true } })
+        {
+            var arguments = WindowsNotifier.ButtonArguments(tag, button);
+            Assert.Equal((new NotificationButtonPress(tag, button.Id), button.OpensApp), WindowsNotifier.ParseButtonArguments(arguments));
+        }
+
+        // A tap's arguments are the tag; what starts like a press but isn't one reads as nothing.
+        Assert.Null(WindowsNotifier.ParseButtonArguments(tag));
+        Assert.Null(WindowsNotifier.ParseButtonArguments("hultui-button:"));
+        Assert.Null(WindowsNotifier.ParseButtonArguments("hultui-button:x:done:tag"));
+        Assert.Null(WindowsNotifier.ParseButtonArguments("hultui-button:b:done"));
+        Assert.Null(WindowsNotifier.ParseButtonArguments("hultui-button:b::tag"));
+        Assert.Null(WindowsNotifier.ParseButtonArguments("hultui-button:b:done:"));
+    }
+
+    [Fact]
     public void TheActivatorClsid_IsAVersion5Uuid_OfTheAppId_TheSameOnEveryMachine()
     {
         var clsid = WindowsNotifier.ActivatorClsid("org.hultui.Junction");
@@ -100,6 +141,61 @@ public sealed class WindowsNotifierTests
 
         session.PumpUntil(() => clicks.Count > 0, TimeSpan.FromSeconds(10));
         Assert.Equal([("build:42", uiThread)], clicks);
+    }
+
+    [Fact]
+    public void ToastsWithButtons_ShownAndScheduled_AreTakenByWindows()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        using var app = new TestApp();
+        NotificationButton[] buttons = [new("done", "Done"), new("snooze", "Snooze 10 min"), new("open", "Open") { OpensApp = true }];
+
+        // Windows reads the XML when the toast is made: one it refused would throw, and Show would
+        // write the failure to stderr and show nothing.
+        app.Notifier.Show(new("task:1", "HultUI test", "with buttons") { Buttons = buttons });
+        app.Notifier.Schedule(new("task:2", "HultUI test", "later, with buttons") { Buttons = buttons }, DateTimeOffset.Now.AddHours(1));
+
+        Assert.Equal(["task:1"], app.Notifier.ShownTags());
+        Assert.Equal(["task:2"], app.Notifier.ScheduledTags());
+    }
+
+    [Fact]
+    public void APressFromAnotherProcess_ThroughCom_RaisesButtonPressed_OnTheUiThread_NotActivated()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        using var session = HeadlessSession.Create();
+        using var app = new TestApp(() => session.Application);
+        var presses = new List<(NotificationButtonPress Press, int Thread)>();
+        var clicks = new List<string>();
+        int uiThread = Environment.CurrentManagedThreadId;
+        app.Notifier.ButtonPressed += press => presses.Add((press, Environment.CurrentManagedThreadId));
+        app.Notifier.Activated += clicks.Add;
+        var window = (HeadlessPlatformWindow)session.Application.PrimaryWindow.PlatformWindow;
+        int raised = window.RaiseCount;
+        var notification = new SystemNotification("task:42:2026-12-14", "HultUI test", "press me")
+        {
+            Buttons = [new("done", "Done"), new("open", "Open") { OpensApp = true }],
+        };
+        app.Notifier.Show(notification);   // registers the app and its class
+        var clsid = WindowsNotifier.ActivatorClsid(app.Setup.AppId);
+
+        // A background button: the press, and the window stays where it is.
+        Click(clsid, app.Setup.AppId, WindowsNotifier.ButtonArguments(notification.Tag, notification.Buttons[0]));
+        session.PumpUntil(() => presses.Count > 0, TimeSpan.FromSeconds(10));
+        Assert.Equal([(new NotificationButtonPress("task:42:2026-12-14", "done"), uiThread)], presses);
+        Assert.Equal(raised, window.RaiseCount);
+
+        // A button that opens the app brings the window forward first.
+        Click(clsid, app.Setup.AppId, WindowsNotifier.ButtonArguments(notification.Tag, notification.Buttons[1]));
+        session.PumpUntil(() => presses.Count > 1, TimeSpan.FromSeconds(10));
+        Assert.Equal(new NotificationButtonPress("task:42:2026-12-14", "open"), presses[1].Press);
+        Assert.Equal(raised + 1, window.RaiseCount);
+
+        // Arguments that start like a press but aren't one reach neither event.
+        app.Notifier.Clicked("hultui-button:x:done:tag");
+        session.PumpFrames(2);
+        Assert.Equal(2, presses.Count);
+        Assert.Empty(clicks);
     }
 
     /// <summary>

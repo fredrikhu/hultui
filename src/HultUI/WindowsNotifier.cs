@@ -14,8 +14,9 @@ namespace HultUI;
 /// Windows' toasts for an unpackaged app (docs/design/NOTIFICATIONS.md §3). The app is registered for
 /// the current user under its <see cref="NotificationSetup.AppId"/> (name, icon, and the COM class a
 /// click starts it through); toasts are made from <c>ToastGeneric</c> XML with the tag as both their
-/// <c>Tag</c> and their <c>launch</c> argument, in one <see cref="Group"/>. Windows keeps scheduled
-/// toasts itself, so they show with the app closed and across a restart.
+/// <c>Tag</c> and their <c>launch</c> argument, in one <see cref="Group"/>, and an action per button
+/// (docs/design/NOTIFICATION-BUTTONS.md §6). Windows keeps scheduled toasts itself, so they show with
+/// the app closed and across a restart.
 /// </summary>
 [SupportedOSPlatform("windows")]
 internal sealed class WindowsNotifier : NotifierBase
@@ -154,11 +155,46 @@ internal sealed class WindowsNotifier : NotifierBase
     }
 
     /// <summary>The toast's XML: the tag as its launch argument (what a click hands the activator), the
-    /// title and the body as ToastGeneric's two text lines.</summary>
-    internal static string Xml(SystemNotification notification) =>
-        $"<toast launch=\"{SecurityElement.Escape(notification.Tag)}\"><visual><binding template=\"ToastGeneric\">" +
-        $"<text>{SecurityElement.Escape(notification.Title)}</text><text>{SecurityElement.Escape(notification.Body)}</text>" +
-        "</binding></visual></toast>";
+    /// title and the body as ToastGeneric's two text lines, and an action per button, whose arguments
+    /// are <see cref="ButtonArguments"/> (docs/design/NOTIFICATION-BUTTONS.md §6).</summary>
+    internal static string Xml(SystemNotification notification)
+    {
+        var xml = new StringBuilder()
+            .Append($"<toast launch=\"{SecurityElement.Escape(notification.Tag)}\"><visual><binding template=\"ToastGeneric\">")
+            .Append($"<text>{SecurityElement.Escape(notification.Title)}</text><text>{SecurityElement.Escape(notification.Body)}</text>")
+            .Append("</binding></visual>");
+        if (notification.Buttons.Count > 0)
+        {
+            xml.Append("<actions>");
+            foreach (var button in notification.Buttons)
+                xml.Append($"<action content=\"{SecurityElement.Escape(button.Label)}\" ")
+                    .Append($"arguments=\"{SecurityElement.Escape(ButtonArguments(notification.Tag, button))}\" ")
+                    .Append($"activationType=\"{(button.OpensApp ? "foreground" : "background")}\"/>");
+            xml.Append("</actions>");
+        }
+        return xml.Append("</toast>").ToString();
+    }
+
+    /// <summary>What a press on a button hands the activator: <c>hultui-button:</c>, then <c>f</c> for a
+    /// button that opens the app or <c>b</c> for one that doesn't, the id and the tag, split by colons.
+    /// An id has no colon, so the tag may.</summary>
+    internal static string ButtonArguments(string tag, NotificationButton button) =>
+        $"{SystemNotification.ReservedTagStart}{(button.OpensApp ? 'f' : 'b')}:{button.Id}:{tag}";
+
+    /// <summary>The press in a toast's arguments; null for a tap on the body (the tag), and for
+    /// arguments that start like a press but aren't one.</summary>
+    internal static (NotificationButtonPress Press, bool OpensApp)? ParseButtonArguments(string arguments)
+    {
+        var prefix = SystemNotification.ReservedTagStart;
+        if (!arguments.StartsWith(prefix, StringComparison.Ordinal)) return null;
+        var rest = arguments.AsSpan(prefix.Length);
+        if (rest.Length < 2 || rest[0] is not ('f' or 'b') || rest[1] != ':') return null;
+        bool opensApp = rest[0] == 'f';
+        rest = rest[2..];
+        int colon = rest.IndexOf(':');
+        if (colon <= 0 || colon == rest.Length - 1) return null;
+        return (new NotificationButtonPress(rest[(colon + 1)..].ToString(), rest[..colon].ToString()), opensApp);
+    }
 
     /// <summary>
     /// The CLSID a click starts the app through: a name-based UUID (RFC 4122 version 5) of the app id,
@@ -303,15 +339,20 @@ internal sealed class WindowsNotifier : NotifierBase
         return toasts;
     }
 
-    /// <summary>A click, from the COM activator on a COM thread.</summary>
-    internal void Clicked(string tag)
+    /// <summary>A click on the body (the tag) or a press on a button (<see cref="ButtonArguments"/>),
+    /// from the COM activator on a COM thread.</summary>
+    internal void Clicked(string arguments)
     {
-        if (tag.Length > 0) OnActivated(tag);
+        if (ParseButtonArguments(arguments) is { } pressed) OnPressed(pressed.Press, pressed.OpensApp);
+        else if (arguments.StartsWith(SystemNotification.ReservedTagStart, StringComparison.Ordinal))
+            Console.Error.WriteLine($"[HultUI] Notifications: a press with arguments HultUI doesn't read, dropped: \"{arguments}\"");
+        else if (arguments.Length > 0) OnActivated(arguments);
     }
 }
 
 /// <summary>
-/// The COM class a click on a toast reaches the app through (<c>INotificationActivationCallback</c>),
+/// The COM class a click on a toast, or a press on one of its buttons, reaches the app through
+/// (<c>INotificationActivationCallback</c>),
 /// registered in the process's multithreaded apartment so clicks arrive on COM's own threads, whatever
 /// the UI thread's apartment and whether or not it is pumping messages.
 /// </summary>

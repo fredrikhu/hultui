@@ -187,8 +187,9 @@ window.CommitText("你好");                 // the commit: one TextInputEvent, 
 System notifications have a fake of their own: `new HeadlessNotifier(session)`, handed to the app
 in place of `Notifications.Default`. It keeps the real rules (one notification per tag, a past
 time shown at once, a click held until a handler subscribes), moves scheduled ones to `Shown` as
-the session's clock passes them, and `Click(tag)` raises `Activated` at the next frame.
-[NOTIFICATIONS.md](NOTIFICATIONS.md) has an example.
+the session's clock passes them, `Click(tag)` raises `Activated` at the next frame, and
+`Press(tag, buttonId)` raises `ButtonPressed` there. [NOTIFICATIONS.md](NOTIFICATIONS.md) has an
+example.
 
 ## Queries
 

@@ -10,8 +10,8 @@ namespace HultUI.Headless;
 /// </summary>
 /// <remarks>
 /// <para><b>The rules are the real ones.</b> The fake runs on the same base every platform's notifier
-/// does: a tag replaces itself, a long tag throws, a past time shows at once, a click before any
-/// handler is kept.</para>
+/// does: a tag replaces itself, a long tag or a fourth button throws, a past time shows at once, a
+/// click or a press before any handler is kept.</para>
 /// <para><b>Time is the session's.</b> A scheduled notification moves to <see cref="Shown"/> once the
 /// session's clock passes its time (<see cref="HeadlessSession.AdvanceTime"/>, or frames pumped).</para>
 /// </remarks>
@@ -140,6 +140,38 @@ public sealed class HeadlessNotifier : INotifier
     /// <summary>How many clicks wait for a handler.</summary>
     public int HeldClicks => _backend.Activations.HeldCount;
 
+    public event Action<NotificationButtonPress>? ButtonPressed
+    {
+        add => _backend.ButtonPressed += value;
+        remove => _backend.ButtonPressed -= value;
+    }
+
+    /// <summary>
+    /// The person presses a button on the tag's notification: <see cref="ButtonPressed"/> is raised
+    /// on the session's UI thread at its next frame, or held until a handler subscribes. The window
+    /// comes forward only for a button with <see cref="NotificationButton.OpensApp"/>. The
+    /// notification goes, as a pressed one does (docs/design/NOTIFICATION-BUTTONS.md §8).
+    /// </summary>
+    /// <exception cref="InvalidOperationException">Nothing with that tag shows, or it has no button
+    /// with that id.</exception>
+    public void Press(string tag, string buttonId)
+    {
+        NotificationButton button;
+        lock (_gate)
+        {
+            _backend.Release();
+            var shown = _backend.ShownList.Find(n => n.Tag == tag)
+                ?? throw new InvalidOperationException($"No notification tagged \"{tag}\" shows; shown: {string.Join(", ", _backend.ShownList.Select(n => n.Tag))}.");
+            button = shown.Buttons.FirstOrDefault(b => b.Id == buttonId)
+                ?? throw new InvalidOperationException($"\"{tag}\" has no button \"{buttonId}\"; it has: {string.Join(", ", shown.Buttons.Select(b => b.Id))}.");
+            _backend.Dismiss(tag);
+        }
+        _backend.Press(new(tag, buttonId), button.OpensApp);
+    }
+
+    /// <summary>How many presses wait for a handler.</summary>
+    public int HeldPresses => _backend.Presses.HeldCount;
+
     private sealed class Backend(HeadlessNotifier owner, HeadlessSession session)
         : NotifierBase(() => session.Application, () => new NotificationSetup { AppId = "headless", DisplayName = "Headless" })
     {
@@ -164,6 +196,8 @@ public sealed class HeadlessNotifier : INotifier
         public void Dismiss(string tag) => ShownList.RemoveAll(n => n.Tag == tag);
 
         public void Click(string tag) => OnActivated(tag, "headless-notification");
+
+        public void Press(NotificationButtonPress press, bool opensApp) => OnPressed(press, opensApp, "headless-notification");
 
         protected override void ShowCore(SystemNotification notification)
         {

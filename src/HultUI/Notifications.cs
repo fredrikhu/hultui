@@ -116,6 +116,7 @@ public static class Notifications
         NotifierBase? made;
         lock (s_gate) made = (s_platform as NotifierBase) ?? s_builtIn;
         made?.Activations.Deliver();
+        made?.Presses.Deliver();
     }
 
     private static NotifierBase CreateBuiltIn()
@@ -146,9 +147,9 @@ public static class Notifications
 }
 
 /// <summary>
-/// What every platform's notifier shares: the rules (a tag's checks, a past time shown at once, one
-/// notification per tag) and the clicks held until a handler subscribes. A platform supplies the
-/// five calls underneath. Failures of the platform's own calls are written to stderr, not thrown: a
+/// What every platform's notifier shares: the rules (a tag's checks, the buttons' checks, a past time
+/// shown at once, one notification per tag) and the clicks and presses held until a handler
+/// subscribes. A platform supplies the five calls underneath. Failures of the platform's own calls are written to stderr, not thrown: a
 /// notification that could not be shown must not take the app down.
 /// </summary>
 internal abstract class NotifierBase : INotifier
@@ -162,7 +163,9 @@ internal abstract class NotifierBase : INotifier
     /// <param name="setup">Who the app is: <see cref="Notifications.Setup"/>, or a test's.</param>
     protected NotifierBase(Func<Application?>? target = null, Func<NotificationSetup>? setup = null)
     {
-        Activations = new HeldActivations(target ?? (() => Application.Current), BringsWindowForward);
+        var application = target ?? (() => Application.Current);
+        Activations = new HeldActivations<string>(application, BringsWindowForward);
+        Presses = new HeldActivations<NotificationButtonPress>(application, BringsWindowForward);
         _setup = setup ?? (() => Notifications.Setup);
     }
 
@@ -170,9 +173,13 @@ internal abstract class NotifierBase : INotifier
     protected NotificationSetup Setup => _setup();
 
     /// <summary>The clicks on their way to <see cref="Activated"/>.</summary>
-    internal HeldActivations Activations { get; }
+    internal HeldActivations<string> Activations { get; }
 
-    /// <summary>Whether a click brings the primary window forward before <see cref="Activated"/>.</summary>
+    /// <summary>The presses on their way to <see cref="ButtonPressed"/>.</summary>
+    internal HeldActivations<NotificationButtonPress> Presses { get; }
+
+    /// <summary>Whether a click, or a press on a button that opens the app, brings the primary window
+    /// forward before the event.</summary>
     protected virtual bool BringsWindowForward => true;
 
     public abstract bool IsSupported { get; }
@@ -243,6 +250,17 @@ internal abstract class NotifierBase : INotifier
     /// (Wayland's xdg-activation token).</param>
     internal void OnActivated(string tag, string? activationToken = null) => Activations.Raise(tag, activationToken);
 
+    public event Action<NotificationButtonPress>? ButtonPressed
+    {
+        add => Presses.Add(value);
+        remove => Presses.Remove(value);
+    }
+
+    /// <summary>A press on a button: from any thread, held until a handler subscribes, then raised on
+    /// the UI thread. The window comes forward first only for a button that opens the app.</summary>
+    internal void OnPressed(NotificationButtonPress press, bool opensApp, string? activationToken = null) =>
+        Presses.Raise(press, activationToken, forward: opensApp);
+
     protected abstract void ShowCore(SystemNotification notification);
     protected abstract void ScheduleCore(SystemNotification notification, DateTimeOffset at);
     protected abstract void CancelShownCore(string tag);
@@ -255,6 +273,43 @@ internal abstract class NotifierBase : INotifier
         SystemNotification.CheckTag(notification.Tag);
         ArgumentNullException.ThrowIfNull(notification.Title);
         ArgumentNullException.ThrowIfNull(notification.Body);
+        CheckButtons(notification);
+    }
+
+    /// <summary>The buttons' rules (docs/design/NOTIFICATION-BUTTONS.md §3): at most three, each id
+    /// 1 to 32 characters every platform carries unescaped and unique, each label not blank.</summary>
+    internal static void CheckButtons(SystemNotification notification)
+    {
+        var buttons = notification.Buttons;
+        if (buttons.Count > SystemNotification.MaxButtons)
+            throw new ArgumentException(
+                $"A notification has at most {SystemNotification.MaxButtons} buttons (Android's limit); \"{notification.Tag}\" has {buttons.Count}.",
+                nameof(notification));
+        for (int i = 0; i < buttons.Count; i++)
+        {
+            var button = buttons[i] ?? throw new ArgumentException($"Button {i} of \"{notification.Tag}\" is null.", nameof(notification));
+            CheckButtonId(button.Id, notification.Tag);
+            if (string.IsNullOrWhiteSpace(button.Label))
+                throw new ArgumentException($"Button \"{button.Id}\" of \"{notification.Tag}\" has no label.", nameof(notification));
+            for (int j = 0; j < i; j++)
+                if (string.Equals(buttons[j].Id, button.Id, StringComparison.Ordinal))
+                    throw new ArgumentException($"Two buttons of \"{notification.Tag}\" have the id \"{button.Id}\".", nameof(notification));
+        }
+    }
+
+    private static void CheckButtonId(string? id, string tag)
+    {
+        if (string.IsNullOrEmpty(id) || id.Length > NotificationButton.MaxIdLength)
+            throw new ArgumentException(
+                $"A button's id is 1 to {NotificationButton.MaxIdLength} characters; \"{tag}\" has one of {id?.Length ?? 0}: \"{id}\".",
+                nameof(id));
+        foreach (char c in id)
+            if (!(char.IsAsciiLetterOrDigit(c) || c is '.' or '-' or '_'))
+                throw new ArgumentException(
+                    $"A button's id holds only A–Z, a–z, 0–9, '.', '-' and '_'; \"{tag}\" has \"{id}\".", nameof(id));
+        // Linux's key for a tap on the body.
+        if (id == "default")
+            throw new ArgumentException($"A button's id can't be \"default\", which Linux keeps for the body (\"{tag}\").", nameof(id));
     }
 
     private void Run(string what, Action call)
@@ -278,30 +333,31 @@ internal abstract class NotifierBase : INotifier
 }
 
 /// <summary>
-/// The clicks on their way to <see cref="INotifier.Activated"/>. A click that comes before any handler
-/// (one that started the app, delivered while it starts) is kept until the first handler subscribes;
-/// every click is raised on the UI thread of <c>target</c>'s application, once there is one.
+/// The clicks on their way to <see cref="INotifier.Activated"/>, or the presses on their way to
+/// <see cref="INotifier.ButtonPressed"/>. One that comes before any handler (one that started the
+/// app, delivered while it starts) is kept until the first handler subscribes; each is raised on the
+/// UI thread of <c>target</c>'s application, once there is one.
 /// </summary>
-internal sealed class HeldActivations(Func<Application?> target, bool bringForward = true)
+internal sealed class HeldActivations<T>(Func<Application?> target, bool bringForward = true)
 {
     private readonly Lock _gate = new();
-    private readonly List<string> _held = [];
-    private Action<string>? _handlers;
+    private readonly List<T> _held = [];
+    private Action<T>? _handlers;
 
-    public void Add(Action<string>? handler)
+    public void Add(Action<T>? handler)
     {
         if (handler is null) return;
         lock (_gate) _handlers += handler;
         Deliver();
     }
 
-    public void Remove(Action<string>? handler)
+    public void Remove(Action<T>? handler)
     {
         if (handler is null) return;
         lock (_gate) _handlers -= handler;
     }
 
-    /// <summary>How many clicks wait for a handler or an application.</summary>
+    /// <summary>How many wait for a handler or an application.</summary>
     public int HeldCount
     {
         get
@@ -310,14 +366,16 @@ internal sealed class HeldActivations(Func<Application?> target, bool bringForwa
         }
     }
 
-    public void Raise(string tag, string? activationToken)
+    /// <param name="forward">False: the window stays where it is (a button that doesn't open the
+    /// app), whatever the platform does for a click.</param>
+    public void Raise(T item, string? activationToken, bool forward = true)
     {
-        lock (_gate) _held.Add(tag);
-        if (bringForward && Live() is { } app) app.Post(() => BringForward(app, activationToken));
+        lock (_gate) _held.Add(item);
+        if (forward && bringForward && Live() is { } app) app.Post(() => BringForward(app, activationToken));
         Deliver();
     }
 
-    /// <summary>Posts the held clicks to the application, when there are handlers and an application.</summary>
+    /// <summary>Posts the held ones to the application, when there are handlers and an application.</summary>
     public void Deliver()
     {
         Application? app;
@@ -333,8 +391,8 @@ internal sealed class HeldActivations(Func<Application?> target, bool bringForwa
 
     private void Drain()
     {
-        string[] batch;
-        Action<string>? handlers;
+        T[] batch;
+        Action<T>? handlers;
         lock (_gate)
         {
             handlers = _handlers;
@@ -342,7 +400,7 @@ internal sealed class HeldActivations(Func<Application?> target, bool bringForwa
             batch = [.. _held];
             _held.Clear();
         }
-        foreach (var tag in batch) handlers(tag);
+        foreach (var item in batch) handlers(item);
     }
 
     private static void BringForward(Application app, string? activationToken)

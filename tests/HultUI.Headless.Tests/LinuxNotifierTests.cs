@@ -106,6 +106,78 @@ public sealed class LinuxNotifierTests
         Assert.Equal("xdg-token-1", window.LastRaiseToken);
     }
 
+    // ──── Buttons (docs/design/NOTIFICATION-BUTTONS.md §7) ────
+
+    private static readonly SystemNotification Reminder = new("task:42", "Water the plants", "Due now")
+    {
+        Buttons = [new("done", "Done"), new("open", "Open it") { OpensApp = true }],
+    };
+
+    [Fact]
+    public void TheActions_AreTheBodysDefault_ThenAPairPerButton()
+    {
+        Assert.Equal(["default", "Open", "done", "Done", "open", "Open it"], LinuxNotifier.Actions(Reminder));
+        Assert.Equal(["default", "Open"], LinuxNotifier.Actions(new("t", "a", "b")));
+    }
+
+    [Fact]
+    public async Task AServerWithoutActions_GetsNoButtons()
+    {
+        if (!OperatingSystem.IsLinux() || PrivateBus.Start() is not { } bus) return;
+        using var _ = bus;
+        var server = bus.Serve(LinuxNotifier.Service, new FakeNotificationServer { Capabilities = ["body"] });
+        var notifier = new LinuxNotifier(bus.Address, setup: () => Setup);
+
+        notifier.Show(Reminder);
+        await notifier.FlushAsync();
+        Assert.Empty(server.Calls.Single().Actions);
+    }
+
+    [Fact]
+    public void APress_RaisesButtonPressed_NotActivated_AndOnlyAButtonThatOpensTheApp_UsesTheToken()
+    {
+        if (!OperatingSystem.IsLinux() || PrivateBus.Start() is not { } bus) return;
+        using var _ = bus;
+        using var session = HeadlessSession.Create();
+        var server = bus.Serve(LinuxNotifier.Service, new FakeNotificationServer());
+        var notifier = new LinuxNotifier(bus.Address, target: () => session.Application, setup: () => Setup);
+        int uiThread = Environment.CurrentManagedThreadId;
+        var presses = new List<(NotificationButtonPress Press, int Thread)>();
+        var clicks = new List<string>();
+        notifier.ButtonPressed += press => presses.Add((press, Environment.CurrentManagedThreadId));
+        notifier.Activated += clicks.Add;
+        var window = (HeadlessPlatformWindow)session.Application.PrimaryWindow.PlatformWindow;
+
+        notifier.Show(Reminder);
+        notifier.Show(Reminder with { Tag = "task:43" });
+        var flushed = notifier.FlushAsync();
+        session.PumpUntil(() => flushed.IsCompleted, TimeSpan.FromSeconds(10));
+        Assert.Equal(["default", "Open", "done", "Done", "open", "Open it"], server.Calls[0].Actions);
+
+        // A background button: the press, and the server's token is dropped.
+        server.Invoke(server.Calls[0].Id, "done", "xdg-token-quiet");
+        session.PumpUntil(() => presses.Count > 0, TimeSpan.FromSeconds(10));
+        Assert.Equal([(new NotificationButtonPress("task:42", "done"), uiThread)], presses);
+        Assert.Equal(0, window.RaiseCount);
+
+        // A button that opens the app: the window comes forward with the token.
+        server.Invoke(server.Calls[1].Id, "open", "xdg-token-open");
+        session.PumpUntil(() => presses.Count > 1, TimeSpan.FromSeconds(10));
+        Assert.Equal(new NotificationButtonPress("task:43", "open"), presses[1].Press);
+        Assert.Equal(1, window.RaiseCount);
+        Assert.Equal("xdg-token-open", window.LastRaiseToken);
+
+        // A key that is no button of the notification's reaches no one; the body is a click.
+        notifier.Show(Reminder with { Tag = "task:44" });
+        flushed = notifier.FlushAsync();
+        session.PumpUntil(() => flushed.IsCompleted, TimeSpan.FromSeconds(10));
+        server.Invoke(server.Calls[2].Id, "snooze", "t", closes: false);
+        server.Click(server.Calls[2].Id, "xdg-token-body");
+        session.PumpUntil(() => clicks.Count > 0, TimeSpan.FromSeconds(10));
+        Assert.Equal(["task:44"], clicks);
+        Assert.Equal(2, presses.Count);
+    }
+
     [Fact]
     public async Task ANotificationThePersonDismissed_IsNotReplaced_ButShownAnew()
     {
@@ -292,10 +364,15 @@ public sealed class LinuxNotifierTests
 
         /// <summary>The person clicks the notification's body: the token first (spec 1.2), then the
         /// default action.</summary>
-        public void Click(uint id, string token)
+        public void Click(uint id, string token) => Invoke(id, "default", token);
+
+        /// <summary>The person invokes one of the notification's actions: the token, the action, and
+        /// then, as servers do for a notification that isn't resident, its closing.</summary>
+        public void Invoke(uint id, string key, string token, bool closes = true)
         {
             Send("ActivationToken", id, token);
-            Send("ActionInvoked", id, "default");
+            Send("ActionInvoked", id, key);
+            if (closes && key != "default") SignalClosed(id, reason: 2);
         }
 
         /// <summary>The person dismisses it.</summary>
