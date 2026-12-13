@@ -30,6 +30,8 @@
       href: ANDROID.md
     - name: System notifications
       href: NOTIFICATIONS.md
+    - name: Home-screen widgets
+      href: WIDGETS.md
     - name: Icons
       href: ICONS.md
     - name: Themes

@@ -2,8 +2,9 @@
 
 **Status (2026-12-13): approved by the user, and built.** §13 says what the build found and where
 it differs from the note. Checked through the spike's `ChecklistWidget` on the API 35 and API 29
-emulators (Debug and Release) and the S25 (One UI, Release). Not yet checked: the Tab S4, and the
-checklist app (plan 21 §4.2), which isn't built. Plan 21 §3. It builds on the
+emulators (Debug and Release) and the S25 (One UI, Release), then through the checklist app (plan
+21 §4.2, `samples/HultUI.Samples.Checklist`) on the same three. Not yet checked: the Tab S4. The
+app guide is [`docs/WIDGETS.md`](../WIDGETS.md). Plan 21 §3. It builds on the
 widgets spike: `spikes/AndroidHello/README.md`, "Home-screen widgets", run on the API 35 and API 29
 emulators (Pixel launcher) and the S25 (One UI). Each Android rule below that says "the spike"
 was seen there. Calls the spike didn't try were marked **not tried**. The build tried them all
@@ -626,6 +627,6 @@ Heights measured on One UI, for an app sizing its trees:
 - a button, or a check box with its label: 40 dp
 - a thumbnail: 48 dp
 
-`docs/WIDGETS.md` will give these, and tell apps to check each tree on One UI. A headless check of
+`docs/WIDGETS.md` gives these, and tells apps to check each tree on One UI. A headless check of
 a tree's height against its size could find this in a test. It would be new API, so it waits for
 a decision.

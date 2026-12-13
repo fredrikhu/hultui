@@ -5,7 +5,8 @@ notification server on Linux, and Android's notifications. An app can show one n
 for later, take one down by its tag, and hear when the person clicks one or presses one of its
 buttons. The design and its reasons are in [`design/NOTIFICATIONS.md`](design/NOTIFICATIONS.md)
 and, for buttons, [`design/NOTIFICATION-BUTTONS.md`](design/NOTIFICATION-BUTTONS.md); the sample is
-`samples/HultUI.Samples.Notifications`.
+`samples/HultUI.Samples.Notifications`. Android's home-screen widgets, whose ticks and buttons work
+the same way, are in [WIDGETS.md](WIDGETS.md).
 
 ```csharp
 Notifications.Configure(new() { AppId = "org.hultui.Junction", DisplayName = "Junction", IconPath = icon });
