@@ -1459,7 +1459,13 @@ public sealed partial class LayoutEngine
         else if (e.FlexRead.Direction is FlexDirection.Row or FlexDirection.RowReverse
             && e.FlexRead.Wrap is not FlexWrap.NoWrap && !e.GridRead.HasTemplate)
         {
-            content = WrappedRowMinContentHeight(e, children, inner);
+            // The row breaks its lines at its own width where it sets one (a border box, so less
+            // its padding and border), not at the width it is offered: a row narrower than its
+            // column wraps to more lines than the column's width would make.
+            float rowInner = inner;
+            if (box.Width.Resolve(availWidth) is { } width) rowInner = Math.Max(0f, width - spacing.Horizontal);
+            if (box.MaxWidth.Resolve(availWidth) is { } maxWidth) rowInner = Math.Min(rowInner, Math.Max(0f, maxWidth - spacing.Horizontal));
+            content = WrappedRowMinContentHeight(e, children, rowInner);
         }
         else
         {

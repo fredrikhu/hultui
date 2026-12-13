@@ -127,9 +127,11 @@ public class WrapInGrowItemTests
 
     /// <summary>A card holding a row of five 40-wide chips (padded labels) that wraps at 120 to
     /// three lines of two, 3 × 26 + 2 × 8 = 94 tall, and a one-line label below it.</summary>
-    private static (Element Card, Element Row, Element Next) ChipCard()
+    private static (Element Card, Element Row, Element Next) ChipCard(float? width = null, float? maxWidth = null, float padding = 0)
     {
-        var row = Flex.Row(gap: 8).FlexWrap(FlexWrap.Wrap);
+        var row = Flex.Row(gap: 8).FlexWrap(FlexWrap.Wrap).Padding(new Thickness(padding));
+        if (width is { } w) row = row.Width(w);
+        if (maxWidth is { } m) row = row.MaxWidth(m);
         for (int i = 0; i < 5; i++)
             row.AddChild(Flex.Row().Padding(new Thickness(6)).FlexShrink(0).Children(Text.New("Chip")));
         var next = Text.New("Next");
@@ -182,6 +184,24 @@ public class WrapInGrowItemTests
 
         Assert.Equal(60, row.Layout.Height, 1f);
         Assert.Equal(74, card.Layout.Height, 1f);
+        AssertLinesAboveNext(row, next);
+    }
+
+    [Theory]
+    [InlineData(120f, null, 0f)]
+    [InlineData(null, 120f, 0f)]
+    [InlineData(132f, null, 6f)]   // a border box: 6 of padding each side leaves 120 for the chips
+    public void AWrappingRow_NarrowerThanItsColumn_ItsFloorIsTheLinesAtItsOwnWidth(float? width, float? maxWidth, float padding)
+    {
+        // Its chips get 120 in a 200-wide column: two to a line, three lines, 94, where the
+        // column's width would make two lines, 60, and the third would overlap the label.
+        var (card, row, next) = ChipCard(width, maxWidth, padding);
+        var column = Flex.Column().Width(200).Height(60).Children(card);
+        _engine.PerformLayout(column, 800, 600);
+
+        Assert.Equal(120 + 2 * padding, row.Layout.Width, 1f);
+        Assert.Equal(94 + 2 * padding, row.Layout.Height, 1f);
+        Assert.Equal(108 + 2 * padding, card.Layout.Height, 1f);
         AssertLinesAboveNext(row, next);
     }
 
