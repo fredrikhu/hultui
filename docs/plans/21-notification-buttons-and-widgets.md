@@ -6,7 +6,7 @@ spike run on the emulators** (§3.4 step 1; `spikes/AndroidHello/README.md`, "Ho
 the native-views design works on the Pixel launcher and One UI (S25); the Tab S4 isn't measured.
 **Widgets design note approved** (`docs/design/WIDGETS.md`), and **the widgets built** (§3.4
 steps 3 and 4): checked on the API 35 and API 29 emulators and the S25 through the spike's
-`ChecklistWidget`; WIDGETS.md §13 says what the build found (PR #65). **The checklist app built**
+`ChecklistWidget`; WIDGETS.md §13 says what the build found (merged in PR #65). **The checklist app built**
 (§4.2, §3.4 step 5; `samples/HultUI.Samples.Checklist/README.md`): its 40 device checks pass on the
 API 35 and API 29 emulators and the S25. Left: the Tab S4, `docs/WIDGETS.md` (step 6) and
 Organizer's hand-over (step 7). Two Android features:
