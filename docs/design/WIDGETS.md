@@ -1,8 +1,8 @@
 # Home-screen widgets — design note
 
-**Status (2026-12-13): approved by the user, and built** (uncommitted). §13 says what the build
-found and where it differs from the note. Checked on the API 35 and API 29 emulators, in Debug and
-Release, through the spike's `ChecklistWidget`. Not yet checked: the S25 and the Tab S4, and the
+**Status (2026-12-13): approved by the user, and built.** §13 says what the build found and where
+it differs from the note. Checked through the spike's `ChecklistWidget` on the API 35 and API 29
+emulators (Debug and Release) and the S25 (One UI, Release). Not yet checked: the Tab S4, and the
 checklist app (plan 21 §4.2), which isn't built. Plan 21 §3. It builds on the
 widgets spike: `spikes/AndroidHello/README.md`, "Home-screen widgets", run on the API 35 and API 29
 emulators (Pixel launcher) and the S25 (One UI). Each Android rule below that says "the spike"
@@ -511,6 +511,7 @@ Built as §3 to §8 say, except where §13.2 says otherwise. The files:
 - **Tests:** `tests/HultUI.Core.Tests/Widgets/WidgetTests.cs` (11),
   `tests/HultUI.Headless.Tests/WidgetMapperTests.cs` and `WidgetsTests.cs` (30 with theory cases).
 - **The spike's widget:** `spikes/AndroidHello/ChecklistWidget.cs`, three sizes, every kind of node.
+  Its sizes are 110 × 65, 120 × 110 and 120 × 235 dp (§13.4).
 
 ### 13.1 The calls §5.9 listed
 
@@ -586,8 +587,45 @@ On the API 29 emulator (Pixel launcher, the portrait and landscape pair), Debug:
   `Widgets.Opened`.
 - **The `values-v31` accent wasn't used**, as expected: Android 10 took HultUI's own blue.
 
-Two traps:
+On the S25 (One UI, Android 17), Release:
+- **"Add" in One UI's dialog** placed it at 2 × 2, which One UI reports as 176 × 194 dp. The first
+  tree took 21 ms.
+- **Presses:**
+  - +1 with the app running and not listening: `OnAction`, then an update in 7 ms
+  - +1 and a tick with the process gone: `OnAction` cold, then an update in 38 to 40 ms
+  - with the "widgets" sample listening: `Widgets.Pressed` on the UI thread, then the app's update
+    in 11 ms
+- **Opening:** a tap on the title with the process gone started the app, which came to the front
+  and got `Widgets.Opened`.
+- **A resize** to 2 × 3 showed the large tree from the size map, with no call to the app.
+- **Light and dark** followed the phone's mode with no update, and the `values-v31` accent showed in
+  light mode.
+- **An aligned stack** centred its caption on the picture.
+
+Three traps:
 - **Android 15 masks a stopped app's widgets** with its icon after a reinstall, until the app is
   started once. A check starts the app before it looks at the widget.
 - **`am force-stop` puts the app in the stopped state**, so no broadcast reaches it, presses
   included. A check closes the app with `am kill` after pressing Home.
+- **Android rebuilds an activity from its task's first intent.** After the process ended, a launch
+  brought the old task back with the switches it was first started with. The new intent still
+  arrived, so `Widgets.Opened` was raised. A check that needs a fresh start uses
+  `am start --activity-clear-task`.
+
+### 13.4 A size must hold its tree
+
+The app's `Sizes` say how much room each tree needs, and Android shows the largest that fits.
+HultUI can't measure a `RemoteViews` tree, so it trusts them. A tree taller than its size is cut
+off at the bottom. The spike's large tree claimed 120 × 190 dp but needed about 233 dp on One UI
+(221 dp on the Pixel launcher, whose text is a little shorter). One UI's 2 × 2 is 194 dp tall, so
+it chose that tree and cut off its last row.
+
+Heights measured on One UI, for an app sizing its trees:
+- the root's padding: 24 dp (12 dp top and bottom)
+- a title line: 22 dp; a body line: 19 dp
+- a button, or a check box with its label: 40 dp
+- a thumbnail: 48 dp
+
+`docs/WIDGETS.md` will give these, and tell apps to check each tree on One UI. A headless check of
+a tree's height against its size could find this in a test. It would be new API, so it waits for
+a decision.

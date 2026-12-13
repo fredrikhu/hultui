@@ -21,7 +21,11 @@ public sealed class ChecklistWidget : WidgetContent
 {
     private static WidgetImage? s_poster;
 
-    public override IReadOnlyList<WidgetSize> Sizes => [new(110, 50), new(120, 100), new(120, 190)];
+    // Each height is what its tree needs, measured on One UI (S25), whose text is a little taller than
+    // the Pixel launcher's: the root's 24 dp of padding, the title row 22 dp, the count 19 dp, a row of
+    // buttons or a check 40 dp, the poster's row 48 dp. A size that claims less is cut off at the bottom:
+    // the large tree claimed 190 dp, and One UI's 2 × 2 (194 dp) cut its last row.
+    public override IReadOnlyList<WidgetSize> Sizes => [new(110, 65), new(120, 110), new(120, 235)];
 
     public override WidgetNode Build(WidgetSize size)
     {
@@ -36,12 +40,12 @@ public sealed class ChecklistWidget : WidgetContent
                 Widget.Text($"{done}/{state.Done.Length}").Style(WidgetTextStyle.Caption).Color(WidgetColor.Accent)),
             Widget.Text($"Count {state.Count}, {done} of {state.Done.Length} done").Color(WidgetColor.Muted),
         };
-        if (size.Height >= 100)
+        if (size.Height >= 110)
             parts.Add(Widget.Row(
                     Widget.Button("+1", WidgetAction.Background("add")).Description("Add one"),
                     Widget.Check(ChecklistState.Items[0], state.Done[0], WidgetAction.Background("toggle", "0")))
                 .Align(WidgetAlign.Center));
-        if (size.Height >= 190)
+        if (size.Height >= 235)
         {
             for (int i = 1; i < state.Done.Length; i++)
                 parts.Add(Widget.Check(ChecklistState.Items[i], state.Done[i], WidgetAction.Background("toggle", $"{i}")));

@@ -6,7 +6,7 @@ half was checked through `spikes/AndroidHello` instead, and it comes with the wi
 spike run on the emulators** (§3.4 step 1; `spikes/AndroidHello/README.md`, "Home-screen widgets"):
 the native-views design works on the Pixel launcher and One UI (S25); the Tab S4 isn't measured.
 **Widgets design note approved** (`docs/design/WIDGETS.md`), and **the widgets built** (§3.4
-steps 3 and 4), uncommitted: checked on the API 35 and API 29 emulators through the spike's
+steps 3 and 4): checked on the API 35 and API 29 emulators and the S25 through the spike's
 `ChecklistWidget`; WIDGETS.md §13 says what the build found. Two Android features:
 - **Buttons on system notifications**, the ones in the shade you pull down from the top
   ("Snooze", "Mark done", "Pause"). Not Android's `Toast` pop-ups, which have no buttons, and not
@@ -280,7 +280,9 @@ held until a handler subscribes, as notification taps are.
    sizes, actions (foreground and background, sharing the hook from §2.3), images, `Widgets.Update`
    and `RequestPin`. **Built 2026-12-13**, checked on the API 35 and API 29 emulators (Debug and
    Release) with the spike's `ChecklistWidget`. The notification buttons' check passed again after
-   the hook moved into the shared helper. The S25 and the Tab S4 come with step 5.
+   the hook moved into the shared helper. **Checked on the S25** the same day (Release): pinning,
+presses with the app closed, running and listening, opening, a resize, light and dark. The Tab S4
+comes with step 5.
 5. **The checklist app's widget and device checks (about 3 days, §4.2):** the API 35 and API 29
    emulators, the S25 and the Tab S4. A script puts the widget on the home screen through
    `RequestPin` and a tap on the system's Add dialog. `uiautomator dump` reads the widget's text
