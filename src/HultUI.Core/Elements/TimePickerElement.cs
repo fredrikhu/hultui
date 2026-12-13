@@ -309,14 +309,30 @@ public class TimePickerElement : Element
 
     // ── Input ────────────────────────────────────────────────────────────
 
+    // Typed digits reach an element only while the platform's text input is armed, and a phone
+    // shows its keyboard only then: without it a time field on Android took a tap and nothing else
+    // (2026-12-13). The digits still arrive as keys (SDL sends a key for each typed digit).
+    protected internal override bool WantsTextInput => true;
+
+    /// <summary>The digits keyboard: hours and minutes are typed as digits, and AM/PM is a tap
+    /// (<see cref="OnPointerDown"/>).</summary>
+    internal override Platform.TextInputKind WantedInputKind => Platform.TextInputKind.Number;
+
     private void OnPointerDown(PointerDownEvent evt)
     {
         if (evt.Button != 0) return;
         Focus();
-        if (SegmentIndexAt(evt.LocalPosition.X) is { } index && index != _segment)
+        if (SegmentIndexAt(evt.LocalPosition.X) is { } index)
         {
-            _segment = index;
-            ResetTyping();
+            if (index != _segment)
+            {
+                _segment = index;
+                ResetTyping();
+            }
+            // A finger has no Up, Down, A or P (a phone's digits keyboard has no letters): a tap on
+            // the AM/PM segment it is on already swings it. A mouse keeps the keys.
+            else if (evt.PointerType != PointerType.Mouse && SegmentAt(index) == Segment.Meridiem)
+                SetMeridiem(pm: _value is not { Hour: >= 12 });
         }
         MarkPaintDirty();
         evt.StopPropagation = true;

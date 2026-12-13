@@ -1,4 +1,4 @@
-﻿using System.Runtime.InteropServices;
+using System.Runtime.InteropServices;
 using HultUI.Core.Events;
 using HultUI.Core.DevTools;
 using HultUI.Core.Platform;
@@ -1261,6 +1261,12 @@ public sealed unsafe class SDL3Window : IPlatformWindow, IWindowChrome, INativeD
                 && !OperatingSystem.IsWindows()
                 && _registry.TryGetValue(evt.window.windowID, out var placed))
                 placed.NoteNormalBounds();
+
+            if (evt.type == _inputMethodEditEventType && _inputMethodEditEventType != 0)
+            {
+                DispatchInputMethodEdit(evt.user.code);
+                continue;
+            }
 
             switch (evt.type)
             {
@@ -2700,7 +2706,7 @@ public sealed unsafe class SDL3Window : IPlatformWindow, IWindowChrome, INativeD
         _textInputKind = kind;
         _textInputMultiline = multiline;
 
-        var (type, caps, correct, android) = TextInputProperties(kind);
+        var (type, caps, correct, _) = TextInputProperties(kind);
         // SDL copies the properties into the window, so they are ours to destroy.
         var props = SDL_CreateProperties();
         fixed (byte* name = SDL_PROP_TEXTINPUT_TYPE_NUMBER)
@@ -2711,9 +2717,11 @@ public sealed unsafe class SDL3Window : IPlatformWindow, IWindowChrome, INativeD
             SDL_SetBooleanProperty(props, name, correct);
         fixed (byte* name = SDL_PROP_TEXTINPUT_MULTILINE_BOOLEAN)
             SDL_SetBooleanProperty(props, name, multiline);
-        if (android != 0)
-            fixed (byte* name = SDL_PROP_TEXTINPUT_ANDROID_INPUTTYPE_NUMBER)
-                SDL_SetNumberProperty(props, name, android);
+        // Android's input type always HultUI's own (AndroidInputType): SDL's says auto-complete
+        // wherever it says correct, which tells a keyboard the app shows the suggestions. Only Android
+        // reads it.
+        fixed (byte* name = SDL_PROP_TEXTINPUT_ANDROID_INPUTTYPE_NUMBER)
+            SDL_SetNumberProperty(props, name, AndroidInputType(kind, multiline));
         SDL_StartTextInputWithProperties(_window, props);
         SDL_DestroyProperties(props);
         KeepInputMethodOut();
@@ -2729,14 +2737,85 @@ public sealed unsafe class SDL3Window : IPlatformWindow, IWindowChrome, INativeD
     /// </summary>
     internal static Action<int, SDL_Rect>? TextInputSwitched { get; set; }
 
+    /// <summary>
+    /// The focused field's text and selection, for an input method that keeps a copy of it
+    /// (<see cref="ITextInputHost.SyncTextInput"/>): on Android, through <see cref="TextInputSynced"/>,
+    /// with the last keyboard edit taken, so the keyboard lets go of a word older than an edit still
+    /// on its way (docs/design/SOFT-KEYBOARD.md §11). Nothing elsewhere: SDL's desktop input methods
+    /// ask the app for nothing.
+    /// </summary>
+    public void SyncTextInput(string? text, int selectionStart, int selectionEnd)
+    {
+        if (TextInputSynced is { } synced)
+            synced(text, selectionStart, selectionEnd, Volatile.Read(ref _inputMethodEditsTaken));
+    }
+
+    /// <summary>
+    /// Raised on the UI thread with a field's text (null for one the keyboard is not to know), its
+    /// anchor and caret, and the number of the last keyboard edit taken. HultUI.Platform.Android hands
+    /// them to its keyboard view.
+    /// </summary>
+    internal static Action<string?, int, int, int>? TextInputSynced { get; set; }
+
+    // The keyboard's edits on their way from Android's UI thread, by number, each with an event of
+    // this type in SDL's queue behind the keys SDL sent for it.
+    private static uint _inputMethodEditEventType;
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<int, InputEvent.InputMethodEditInput> _inputMethodEdits = new();
+    private static int _inputMethodEditsTaken;
+
+    /// <summary>
+    /// An edit the keyboard made in its copy of the field, <paramref name="seq"/> counting them from
+    /// 1, on the text it was told (<paramref name="baseLength"/> long, with Java's hash
+    /// <paramref name="baseHash"/>). Android's UI thread: it goes to the window with text input on
+    /// through SDL's queue, so it comes after the keys SDL sent before it.
+    /// </summary>
+    internal static void PostInputMethodEdit(int seq, int baseLength, int baseHash, int start, int end, string text,
+        int selectionStart, int selectionEnd)
+    {
+        _inputMethodEdits[seq] = new InputEvent.InputMethodEditInput(start, end, text, selectionStart, selectionEnd,
+            baseLength, baseHash);
+        SDL_Event evt = default;
+        evt.type = _inputMethodEditEventType;
+        evt.user.code = seq;
+        if (_inputMethodEditEventType != 0 && SDL_PushEvent(&evt)) return;
+        // Lost: taken all the same, or the keyboard would let go of every word after it.
+        if (_inputMethodEdits.TryRemove(seq, out _)) TakeInputMethodEdit(seq);
+    }
+
+    /// <summary>Counts edit <paramref name="seq"/> taken, from either thread.</summary>
+    private static void TakeInputMethodEdit(int seq)
+    {
+        int seen;
+        do seen = Volatile.Read(ref _inputMethodEditsTaken);
+        while (seq > seen && Interlocked.CompareExchange(ref _inputMethodEditsTaken, seq, seen) != seen);
+    }
+
+    /// <summary>Hands edit <paramref name="seq"/> to the window with text input on; dropped when none
+    /// has it. Taken first, so a word the window gives during it counts it.</summary>
+    private static void DispatchInputMethodEdit(int seq)
+    {
+        if (!_inputMethodEdits.TryRemove(seq, out var edit)) return;
+        TakeInputMethodEdit(seq);
+        foreach (var window in _registry.Values)
+        {
+            if (!window._textInputActive) continue;
+            window.InputReceived?.Invoke(edit);
+            return;
+        }
+    }
+
     /// <summary>The text-input area last given to SDL, in window coordinates.</summary>
     private SDL_Rect _textInputArea;
 
     /// <summary>
-    /// Android's <c>InputType</c> bits for a kind, as SDL's <c>Android_ShowScreenKeyboard</c> makes
-    /// them from the properties <see cref="StartTextInput(TextInputKind, bool)"/> passes: Android's
-    /// own bits where given, else the class and variation for SDL's type, the capitalization,
-    /// auto-correct and auto-complete with correction, and multi-line. A one-line text field is
+    /// Android's <c>InputType</c> bits for a kind, which <see cref="StartTextInput(TextInputKind, bool)"/>
+    /// gives SDL as Android's own: as SDL's <c>Android_ShowScreenKeyboard</c> makes them from the other
+    /// properties (Android's own bits where <see cref="TextInputProperties"/> has them, else the class
+    /// and variation for SDL's type, the capitalization, auto-correct with correction, and multi-line),
+    /// but never <c>TYPE_TEXT_FLAG_AUTO_COMPLETE</c>, which SDL adds with correction. That flag says the
+    /// app shows its own completions and the keyboard should not show candidates. Gboard shows them
+    /// anyway; SwiftKey offered none and took no swipe on a Galaxy S25, the likely reason
+    /// (docs/design/SOFT-KEYBOARD.md §12). A one-line text field is <c>0xc001</c>; SDL made it
     /// <c>0x1c001</c>, as the emulator's keyboard reported.
     /// </summary>
     internal static int AndroidInputType(TextInputKind kind, bool multiline)
@@ -2762,7 +2841,7 @@ public sealed unsafe class SDL3Window : IPlatformWindow, IWindowChrome, INativeD
             SDL_Capitalization.SDL_CAPITALIZE_SENTENCES => 0x4000,   // CAP_SENTENCES
             _ => 0,
         };
-        if (correct) bits |= 0x8000 | 0x10000;   // AUTO_CORRECT, AUTO_COMPLETE
+        if (correct) bits |= 0x8000;             // AUTO_CORRECT
         if (multiline) bits |= 0x20000;          // MULTI_LINE
         return bits;
     }
@@ -3099,6 +3178,10 @@ public sealed unsafe class SDL3Window : IPlatformWindow, IWindowChrome, INativeD
         // then ends a pass when the queue is empty, as in SDL 2. Drop this with that SDL.
         if (OperatingSystem.IsAndroid())
             SDL_SetEventEnabled((uint)SDL_EventType.SDL_EVENT_POLL_SENTINEL, false);
+
+        // Android: the keyboard's edits of its copy of the field (PostInputMethodEdit).
+        if (OperatingSystem.IsAndroid())
+            _inputMethodEditEventType = SDL_RegisterEvents(1);
 
     }
 

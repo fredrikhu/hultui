@@ -65,7 +65,8 @@ autocorrect a phone gives such a field:
 - **Multiline is not a kind.** The text area and the rich text editor always ask for it
   (`SDL_PROP_TEXTINPUT_MULTILINE_BOOLEAN`), so Enter makes a new line rather than closing the
   keyboard. A `TextInput` never does.
-- **`NumericUpDown`** asks for `Number` (or `Decimal` when it has decimal places).
+- **`NumericUpDown`** asks for `Number` (or `Decimal` when it has decimal places); so does the
+  time field, `TimePicker`, for its digits (since §12).
 - **A `TextInput` says its kind** through a new property; `Masked` still wins and makes it
   `Password`.
 - **The desktop** ignores every kind but `Password`, as today.
@@ -282,7 +283,8 @@ No public API.
 - **Finding: a finger on empty space no longer clears the focus at the press.** A press there
   may be a scroll starting, and clearing the focus dropped the field's keyboard and its
   selection under any scroll of the page. The focus is cleared when the finger lifts as a tap,
-  so a tap there still does what a click does.
+  so a tap there still does what a click does. (Since §13, only if the tap's own click left the
+  focus where the press found it.)
 
 **Tests:** `TouchTextEditingTests` (25): the long press, the handles' place and colour, the double
 tap, Copy, Select All and Cut from the bar, the bar above the selection and below it with no
@@ -327,3 +329,200 @@ inset and by SDL's stop).
 **Found the same day in the Fluent sample:** a read-only text area or editor brought the keyboard up
 as it took the focus (the Markdown box). It takes no typing, so it asks for no input now and puts away
 a keyboard another field had up; it still copies (`Window.ResolveTextInput`).
+
+## 11. The keyboard's copy of the field (2026-12-13)
+
+**Status: built, headless-tested, checked on the emulator (Gboard) and on the S25 with SwiftKey
+(§13). The new public member `ITextInputHost.SyncTextInput` waits for the user's OK (§5, §6).**
+
+**The fault.** Organizer's command bar on the Galaxy S25 (Android 17): a value the app put in the
+field (an example tapped) was unknown to the keyboard. A held Backspace deleted it a letter at a
+time, where the phone's keyboard deletes whole words, and nothing was suggested for its words.
+
+**The cause,** in SDL 3.5.0's Java as ppy.SDL3-CS 2026.1002.1 ships it:
+- **The copy starts empty.** `SDLInputConnection` keeps the keyboard's text in an `EditText` of its
+  own, which starts empty and holds only what the keyboard typed. Nothing writes the field into
+  it, and `SDLDummyEdit` sets no `initialSelStart`/`initialSelEnd`.
+- **So the keyboard sends keys.** A keyboard deletes a word with `deleteSurroundingText` only when
+  it sees text before the caret. With none, it sends `KEYCODE_DEL`, one letter each.
+- **SDL's word delete leaves the copy behind.** Its `deleteSurroundingText(before, 0)` sends that
+  many backspaces and does not edit the copy.
+- **Found beyond the report: SDL's diff assumes the caret is at the copy's end.** `updateText`
+  compares the copy with what it last sent, from the start, and sends the change as backspaces
+  and then text at the app's caret. Writing the field into the copy alone would have broken every
+  edit away from the end: a word picked up mid-text for correction would have gone out as
+  backspaces at the end. So the copy's changes now go to HultUI as the edits they are.
+
+**What HultUI tells the keyboard** (`ITextInputHost.SyncTextInput(string? text, int selectionStart,
+int selectionEnd)`, a default no-op; `selectionStart` is the anchor and `selectionEnd` the caret,
+in UTF-16 offsets, as Android's):
+- **When:** at input start (`Window.ResolveTextInput`), and once a pass whenever the focused field's
+  text or selection differs from what the keyboard last had (`Window.UpdateTextInputSync`, called
+  from the application's loop). That covers a value the app sets, undo, cut and paste, a tap or a
+  drag that moves the caret, the arrow keys and Select All.
+- **Not echoed:** the keyboard's own edits update what the window last told, so they cause no sync
+  back. Text a desktop input method or a hardware keyboard typed (`TextInputInput`) counts as the
+  keyboard's own; a start after such typing tells the copy again.
+- **Which fields:** `TextInputElement` and `TextAreaElement` (internal `IInputMethodText`). Null text,
+  so the keyboard keeps SDL's own empty copy, for: a masked field (below), a `TextInput` with atomic
+  runs (its shown text is not its value), a read-only text area, the rich text editor, the terminal,
+  the web view, and after input stops. **The rich text editor is left out:** its model holds runs
+  and embeds, and a plain-text copy would need a mapping both ways for every edit; it keeps SDL's
+  path, as before.
+- **Masked fields are never handed over, and a field once masked never is, even revealed.** A
+  keyboard learns what it is given (suggestions, its personal dictionary, a cloud sync), and any
+  keyboard, a third party's too, can read a connection's copy. A reveal switches to the text
+  keyboard, which would learn it then. This matches what HultUI does on Windows, where a password
+  field detaches the input method (`SDL3Window.KeepInputMethodOut`). The cost: in a password field a held
+  Backspace still deletes a letter at a time, which keyboards do there anyway, as they offer no
+  words for a password. The copy's `EditText` also has no autofill type (AUTOFILL.md §8), so a
+  synced value never reaches an autofill session either.
+
+**What the keyboard sends back.** `HultUIInputConnection` (Java, in SDL's package) sends each change
+of its copy as one edit: [start, end) of the text it was told, replaced by the text, and the
+selection after it, with the told text's length and Java hash. The window applies an edit only to
+the field's current text (length and hash match); otherwise it drops the edit and tells the copy
+again (`Window.HandleInputMethodEdit`). Also:
+- **Typed text reaches the app as before:** the inserted text goes through `OnTextInput` handlers
+  first (`TextInputEvent`, internal `IsInputMethodEdit`); a handler that stops it drops the edit.
+- **Undo groups as for keys:** typing as typing, a delete ending at the caret as Backspace's, one
+  starting there as Delete's (`TextUndoHistory.KindOfInputMethodEdit`).
+- **A control character is not inserted.** SDL drops text that starts with one; Enter reaches a field
+  as the Return key, which the connection sends for a typed new line, as SDL does.
+- **Order:** edits go through SDL's queue (a registered event type, `SDL3Window.PostInputMethodEdit`),
+  behind the keys SDL sent before them. Each sync carries the number of the last edit the window took;
+  the keyboard view ignores a sync made before an edit still on its way. That edit, applied, makes the
+  field equal the copy; dropped, the window tells the copy again.
+
+**In the keyboard view** (`HultUIKeyboardView`, on Android's UI thread): the same text with another
+selection moves the copy's selection and tells the keyboard (`InputMethodManager.updateSelection`),
+as an `EditText` does for a tap. Other text, or a field handed over where the last was not, restarts
+input. A new connection starts from the field: its copy, `initialSelStart`/`initialSelEnd`,
+`initialCapsMode` and, from Android 11, `setInitialSurroundingText`. The connection batches edits,
+makes the word delete in its copy (never splitting a surrogate pair), reports the keyboard's
+`setSelection`, `setComposingRegion`, `finishComposingText` and code-point deletes, and tells the
+keyboard the selection and composing span after each change. A delete key (a hardware keyboard, or a
+keyboard that sends keys) goes to HultUI as SDL sends it, and the copy deletes the same, so it needs
+no new connection each key.
+
+**Cost.** Each edit takes a few passes over the field's text on each side (the diff, the hash, the
+copy), where SDL's own diff took one; a sync, a caret move too, hands the whole text to Java. Nothing
+for a one-line field. In a text area of a megabyte it would be milliseconds a key; if that matters, a
+sync of the selection alone, when the text is the copy's already, is the next step.
+
+**Composition does not change.** SDL on Android never sent a composing word as one (it committed it),
+so HultUI never underlined it there. With the copy, the composing word is in the field as text, as
+before.
+
+**Checks:**
+- **Headless:** `KeyboardCopyTests` (20), each rule with a negative control: the syncs at focus, for a
+  value the app sets, a click, the arrow keys and a selection, undo and paste; none for typed text;
+  typing while the keyboard was down; a password; the rich text editor; the keyboard's word delete,
+  correction, caret keys and new line; an edit on text the app replaced; the text area.
+- **Emulator** (`hultui35`, Gboard), the spike: Gboard suggests the word at the caret as soon as the
+  field is tapped; its swipe left from Backspace deletes whole words, in one edit, at the end and
+  after a Cut moved the caret; typing and a picked suggestion mid-text land where the caret is;
+  the number field and back; one new line in the text area; a 64-key burst intact.
+  `keyboard-check.ps1` 5/5, `touch-check.ps1` 6/6, `password-burst-check.ps1` 6/6. **Negative
+  control:** with the sync hook unset, Gboard takes the field for empty (capitals, no suggestions)
+  and its swipe deletes nothing.
+- **Left for the S25:** Gboard deletes a letter at a time on a held Backspace whatever it knows (its own
+  behaviour), and its autocorrect on space is off on this emulator image. The phone's keyboard's
+  word delete, the caret mid-title, and a command run then a new word typed need the phone.
+
+## 12. SwiftKey, and the time field (2026-12-13)
+
+**Status: built, headless-tested, checked on the emulator with Gboard and on the S25 with SwiftKey
+(§13).**
+
+Two more faults on the Galaxy S25: SwiftKey offered no suggestions and took no swipe typing, and a
+time field (`TimePicker`) could not be set.
+
+**SwiftKey: three things a keyboard reads, two of them missing before §11.**
+- **SDL told every corrected field it completes itself.** SDL's `Android_ShowScreenKeyboard` adds
+  `TYPE_TEXT_FLAG_AUTO_COMPLETE` wherever it adds auto-correct: a one-line field was `0x1c001`.
+  Android defines the flag as the app showing its own completions, with the keyboard showing no
+  candidates of its own. Gboard shows them anyway; a keyboard that honours the flag shows none,
+  and swipe typing needs the candidates. Now `SDL3Window.StartTextInput` always gives SDL Android's
+  own input type (`SDL_PROP_TEXTINPUT_ANDROID_INPUTTYPE_NUMBER`), made by `AndroidInputType`: SDL's
+  bits less that flag. A one-line field is `0xc001`, a text area `0x2c001`, a search field `0x8001`.
+  A focus move between kinds and AndroidAutofill's field type use the same bits.
+- **No caret, no text** (fixed in §11): SDL left `initialSelStart` at -1, which tells a keyboard it
+  does not know the caret, and its copy was empty.
+- **No extracted text.** `BaseInputConnection.getExtractedText` returns null, where an `EditText`
+  returns the text and keeps a keyboard that asks (`GET_EXTRACTED_TEXT_MONITOR`) up to date. Gboard
+  reads it (below); whether SwiftKey does is not known. `HultUIInputConnection` now returns
+  the copy for a field handed over, and tells a keyboard that asked of each change of the text or
+  selection (`InputMethodManager.updateExtractedText`). Gboard asks, with monitoring, as a swipe from
+  Backspace starts (seen with a probe on the emulator, since removed), and its deletes still land right.
+
+**Which of the three SwiftKey needed is not known**; all three are what an `EditText` gives. The
+input type is the likeliest: a keyboard told not to show candidates offers no suggestions and no swipe.
+
+**The time field never asked for the keyboard.** A phone shows its keyboard only for an element
+that arms text input (`Element.WantsTextInput`). `NumericUpDown` does; `TimePicker` did not, so a
+tap focused it and brought no keyboard: its digits, arrows, A and P never came.
+Now it asks for `Number`. The digits keyboard's keys reach it as digit keys (SDL sends a key for
+each ASCII character typed, or the keyboard sends the key itself), as a hardware keyboard's do,
+and its Backspace clears the field (`AllowClear`). A phone's digits keyboard has no A or P, and a
+finger no Up or Down: a tap with a finger or a pen on the AM/PM segment the field is on already
+swings it. A mouse click only selects the segment, as before. On the desktop the field now arms
+text input too, as a number field does: a letter typed into it is typing, not a shortcut
+(`Element.TakesTypedText`), and an input method is armed while it has the focus.
+
+**Not changed:** `DatePicker` with `AllowTyping` still asks for no keyboard. On a phone its
+segments take no digits, but its calendar opens from the chevron.
+
+**Checks:**
+- **Headless:** `TimePickerTests` (3 new): the field asks for `Number` on one line; a tapped field
+  takes 14:30 from four digit keys; a finger's tap on the AM/PM segment it is on swings it, and a
+  mouse click does not. `TextInputPropertiesTests`: the bits of each kind, and no kind with
+  auto-complete. Each with a negative control: no text input, no tap swing, the swing for a mouse
+  too, auto-complete back.
+- **Emulator** (`hultui35`, Gboard, the spike's two time fields, logged as `time:` and `time12:`):
+  a tap on the hours brings the digits keyboard (`0x2`); its keys 1, 4, 3, 0 give 14:30. The
+  12-hour field: 3, 4, 5 give 03:45 AM, a tap on AM/PM 15:45, another 03:45; Backspace empties it.
+  The text field reports `0xc001` with the caret at 19, Gboard suggests the word at the caret, its
+  swipe from Backspace deletes every word in one edit, and typing capitalizes the new sentence.
+  `keyboard-check.ps1` 5/5, `touch-check.ps1` 6/6, `password-burst-check.ps1` 6/6.
+- **Left for the S25:** SwiftKey's suggestions and swipe typing, with the release that has §11 and §12.
+  Done in §13.
+
+## 13. On the Galaxy S25, and a tap that took the focus back (2026-12-13)
+
+The spike with §11 and §12 on the S25 (Android 17, SwiftKey as its keyboard), from the spike's own
+log and the system's. The spike gained a command bar like Organizer's for it: an Example box that
+sets a long sentence and focuses the field, and Enter that logs the command and empties the field,
+in a row with the box and no `MinWidth(0)`.
+
+**Confirmed:**
+- **SwiftKey knows text it did not type:** for the app's "alpha bravo charlie" it offered Charlie,
+  picked as one edit.
+- **Swipe typing:** whole words arrived as one edit each ("test", "hej"), as a swipe sends them (the
+  log does not tell a swipe from a picked suggestion; the user tried swipes).
+- **A held Backspace deletes words, mid-text:** with the caret after "corner" in the example, it
+  took "corner", "the", "at", a word a step, and a word typed then landed there.
+- **A command run, then typing:** SwiftKey's next-word suggestions chained in the emptied field.
+- **Autocorrect on space** ("misnderstood" to "misunderstood"); the composing word reached the field
+  at each step. HultUI draws no underline for it on Android, as before §11.
+- **The time fields:** 1, 2, 3, 5 gave 12:35; in the 12-hour field 1, 0, 3, 9 gave 10:39 AM, a tap on
+  AM/PM 22:39, another 10:39. Focus from a time field to the text field changed digits to letters.
+- No errors in the app's log.
+
+**Found: a finger's tap on Example dropped the keyboard.** The system log showed SDL hiding it
+(`SDLActivity$SDLCommandHandler`, a stop from HultUI) 8 ms after the click. A finger on nothing
+focusable clears the focus when it lifts as a tap (§9). The click comes first, at the release: the
+Example box focused the field, then the release cleared that focus, input stopped, and the keyboard
+went. A mouse clears the focus at the press, before the click, so the desktop never had it. Now the
+press keeps the element it found focused (`Window._touchTapClearsFocusOf`), and the release clears
+the focus only if that element still has it. `TouchTextEditingTests.ATapOnABoxThatFocusesAField_LeavesTheFocusThere_AndTheKeyboardUp`,
+with its negative control; the tap on empty space still clears the focus.
+
+**Rechecked on the S25 with the fix:** a tap on Example moved the focus to the command field and the
+keyboard stayed up (the system restarted input for the new field and hid nothing until the user's
+Back), and Backspace in a time field emptied it.
+
+**Noise, not a fault:** the app's log has Android's `E/SpannableStringBuilder: SPAN_EXCLUSIVE_EXCLUSIVE
+spans cannot have a zero length` at keyboard edits (66 in the first run) and once per new connection.
+Android logs it when a zero-length composing span is set on the copy, likely the keyboard's empty
+composing region, and leaves the span out; every edit in those runs landed as typed.

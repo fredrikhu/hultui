@@ -8,7 +8,7 @@ using HultUI.Core.Styling;
 
 namespace HultUI.Core.Elements;
 
-public partial class TextInputElement : BoxElement, ITouchTextEditing
+public partial class TextInputElement : BoxElement, ITouchTextEditing, IInputMethodText
 {
     private string _text = "";
     private int _cursorPos;
@@ -42,6 +42,7 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing
             {
                 _history.Clear();
                 NotifyAccessibilityPropertyChanged(AccessibilityProperties.Value);
+                RemeasureIfValueWidthChanged();
                 OnValueChanged();
             }
         }
@@ -101,6 +102,7 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing
         SetMap(map);
         _cursorPos = SnapToBoundary(caret, bias);
         _selectionStart = SnapToBoundary(anchor, bias);
+        RemeasureIfValueWidthChanged();
         OnValueChanged();
         NotifyChanged();
         MarkPaintDirty();
@@ -245,6 +247,8 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing
         {
             if (_masked == value) return;
             _masked = value;
+            // Once a password, never handed to the keyboard's copy (IInputMethodText), revealed or not.
+            if (value) _wasMasked = true;
             _mapStale = true; // runs are not drawn over bullets
             _history.BreaksAtWords = !value;
             MarkLayoutDirty(); // the content is measured on what is shown
@@ -256,6 +260,7 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing
         }
     }
     private bool _masked;
+    private bool _wasMasked;
 
     /// <summary>
     /// What this field holds, for the platform's text input: on a phone, which keyboard it shows
@@ -464,12 +469,43 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing
 
     private void OnTextInput(TextInputEvent evt)
     {
-        if (!_focused) return;
+        // An input method's edit, which the window applies whole (ApplyInputMethodEdit).
+        if (!_focused || evt.IsInputMethodEdit) return;
         // IME commit arrives as a normal TextInput — the selection was already
         // consumed when composition started, so only clear the preedit.
         _composition.Clear();
         Replace(SelectionStart, SelectionEnd, evt.Text, TextUndoHistory.EditKind.Typing);
         NotifyChanged();
+        MarkPaintDirty();
+    }
+
+    // ──── An input method's copy of the value (docs/design/SOFT-KEYBOARD.md §11) ────
+
+    // A masked value is never handed to the keyboard, nor one revealed after it was masked: a
+    // revealed password asks for the text keyboard, which learns what it is given. With atomic runs
+    // the keyboard would edit what is shown, which is not the value.
+    string? IInputMethodText.InputMethodText => _masked || _wasMasked || Map is not null ? null : _text;
+    int IInputMethodText.InputMethodAnchor => _selectionStart;
+    int IInputMethodText.InputMethodCaret => _cursorPos;
+
+    void IInputMethodText.ApplyInputMethodEdit(int start, int end, string text, int anchor, int caret)
+    {
+        _composition.Clear();
+        bool edited = start != end || text.Length > 0;
+        if (edited)
+            Replace(start, end, text,
+                TextUndoHistory.KindOfInputMethodEdit(start, end, text.Length, SelectionStart, SelectionEnd));
+        int a = SnapToBoundary(Math.Clamp(anchor, 0, _text.Length));
+        int c = SnapToBoundary(Math.Clamp(caret, 0, _text.Length));
+        if (a != _selectionStart || c != _cursorPos)
+        {
+            // Where the keyboard left it: its own caret keys, or a word it put in with the caret
+            // elsewhere. A caret moved ends the undo step, as a click does.
+            (_selectionStart, _cursorPos) = (a, c);
+            _history.Seal();
+            CaretMoved();
+        }
+        if (edited) NotifyChanged();
         MarkPaintDirty();
     }
 
@@ -679,6 +715,7 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing
         _text = next;
         SetMap(map);
         _cursorPos = _selectionStart = SnapToBoundary(start + inserted.Length, 1);
+        RemeasureIfValueWidthChanged();
         OnValueChanged();
     }
 
@@ -1008,8 +1045,42 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing
             ? 0f
             : ctx.MeasureText(ShownText, style, float.PositiveInfinity, 1).Width;
         float width = Math.Max(textWidth + CursorWidth, DefaultContentWidth) + TrailingReserve;
+        _measuredWidth = width;
 
         return new Size(width, lineHeight);
+    }
+
+    /// <summary>
+    /// The field's minimum is its empty width, whatever it holds, as a browser's <c>&lt;input&gt;</c>
+    /// sizes by its <c>size</c>, not its value. A flex item shrinks no narrower than this (its
+    /// automatic minimum, LayoutEngine.AutomaticMinMain), and it was the value's width: a long value
+    /// held a shrinking row past its container (Organizer's command bar, worked around with
+    /// <c>MinWidth(0)</c>). A narrowed field scrolls its text to the caret, as it does at a set width.
+    /// </summary>
+    internal override float MeasureMinContentWidth(IMeasureContext ctx) =>
+        Math.Max(CursorWidth, DefaultContentWidth) + TrailingReserve;
+
+    // The width the last measure gave, for an edit to compare its value's width with; NaN before one.
+    private float _measuredWidth = float.NaN;
+
+    /// <summary>
+    /// The value changed: lays the field out again when its content width changed with it. A field
+    /// sized by its value kept the width of the value it was last laid out with while it was typed
+    /// in, as an edit marked paint only and a rebuild handing back the typed value found nothing new
+    /// (<see cref="PatchFrom"/> compares with the live text). A set width, which the value never
+    /// moves, asks for nothing; nor a width that stays at the empty field's.
+    /// </summary>
+    private void RemeasureIfValueWidthChanged()
+    {
+        if (float.IsNaN(_measuredWidth) || BoxRead.Width.Resolve(LayoutSpace.Unbounded) is not null) return;
+        if (_renderCtx is { } ctx)
+        {
+            float text = _text.Length == 0 ? 0f : ctx.MeasureText(ShownText, ResolvedInherited).Width;
+            float width = Math.Max(text + CursorWidth, DefaultContentWidth) + TrailingReserve;
+            if (Math.Abs(width - _measuredWidth) < 0.5f) return;
+        }
+        _measuredWidth = float.NaN;   // marked once; the next measure records it again
+        MarkLayoutDirty();
     }
 
     // The line the field reserves — an "X" — centred in the content box, as Render places it.

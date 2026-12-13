@@ -154,7 +154,8 @@ Gestures (`docs/design/GESTURES.md`):
 - **A slider** follows a sideways swipe and lets a vertical one scroll the page.
 - **An element that captures the pointer on its press** keeps the finger from every scroller.
 - **A finger on empty space** clears the focus when it lifts as a tap, not when it lands, so a
-  scroll of the page keeps the field's focus and its keyboard.
+  scroll of the page keeps the field's focus and its keyboard. Only the focus it pressed on: the
+  tap's click comes first, and a click that moved the focus (a box that focuses a field) keeps it.
 
 Text by touch (`TextInput`, `TextArea`, the rich text editor), as on Android:
 - **A tap** places the caret and shows a handle under it for a few seconds; drag it to move the

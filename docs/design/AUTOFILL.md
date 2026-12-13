@@ -118,14 +118,15 @@ cancelling calling fill request due to waiting for inline request", then "Never 
 InlineSuggestionsRequest from the IME"). The emulator's test service declared no inline support,
 so its request was never held.
 
-`HultUIActivity.MakeKeyboardViewForAutofill` makes SDL's keyboard view itself, after SDL's
+`HultUIActivity.MakeKeyboardView` makes SDL's keyboard view itself, after SDL's
 `onCreate` and before SDL's first show, and gives it the surface's autofill id:
 - **SDL makes its view only when it has none** (`ShowTextInputTask` checks the static
   `mTextEdit`), and otherwise moves, shows and focuses the one it has. This one is added to
   SDL's layout hidden, at no size.
 - **Its constructor is package-private,** so it is a subclass of SDL's in SDL's own package,
   `org.libsdl.app.HultUIKeyboardView` (`src/HultUI.Platform.Android/Java/`), bound as an
-  internal C# class. The subclass also keeps SDL's own text out of autofill (§8).
+  internal C# class. The subclass also keeps SDL's own text out of autofill (§8), and keeps the
+  keyboard's copy of the field (SOFT-KEYBOARD.md §11).
 - **The id is set before it is attached;** Android refuses an attached view a new id.
 - **The surface comes first in SDL's layout,** so a fill, which finds its view by the id from the
   top of the window down, reaches the surface.
@@ -198,9 +199,10 @@ focused one's. That also put the typed password into the autofill session as the
 field no service is shown.
 
 **The fix, two parts, each needed:**
-- **SDL's `EditText` tells nothing.** `HultUIKeyboardView` (§6) replaces each new connection's
-  `EditText`, before anything is typed into it, with one whose `getAutofillType()` is
-  `AUTOFILL_TYPE_NONE`. Disabled, an `EditText` still had the text type on Android 15. With
+- **SDL's `EditText` tells nothing.** `HultUIKeyboardView` (§6) gives each new connection an
+  `EditText`, before anything is typed into it, whose `getAutofillType()` is
+  `AUTOFILL_TYPE_NONE` (since SOFT-KEYBOARD.md §11, the connection is `HultUIInputConnection`,
+  made with it). Disabled, an `EditText` still had the text type on Android 15. With
   this alone, 51 to 58 of 64 arrived.
 - **HultUI's value waits for a pause.** `AndroidAutofill` tells Android a value once it has stayed
   the same for 500 ms, longer than the time between a typist's keys. A move of the focus, a move of

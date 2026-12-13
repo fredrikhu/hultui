@@ -1611,13 +1611,18 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
             TextInputHost.StopTextInput();
             again = true;
         }
+        bool started = false;
         if (again || _armedTextInput != request)
         {
             // A switch restarts the input method, which drops a composition.
             if (_armedTextInput != request) _composing = false;
             TextInputHost.StartTextInput(request.Kind, request.Multiline);
             _armedTextInput = request;
+            started = true;
         }
+        // The keyboard's copy of the field (Window.TextInputSync.cs), after the start: a start for another
+        // kind of field may make a new input connection, which reads what it was told.
+        SyncTextInputOnStart(target, started);
         PushTextInputArea();
     }
 
@@ -1635,6 +1640,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         TextInputHost.StopTextInput();
         _armedTextInput = null;
         _textInputOwner = null;
+        ForgetTextInputSync();
     }
 
     /// <summary>Places the input method's candidate window at the <see cref="Element.TextInputArea"/>
@@ -3893,9 +3899,9 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
                     var focusTarget = FindFocusableAncestor(target);
                     // A finger on nothing focusable may be a scroll starting, which keeps the
                     // focus: its tap clears it, at the release (Window.TouchText.cs).
-                    _touchTapClearsFocus = PointerContext.IsTouch && focusTarget is null && !isOverlayHit
-                        && _focusManager.FocusedElement is not null;
-                    if (!_touchTapClearsFocus && (!isOverlayHit || focusTarget is not null))
+                    _touchTapClearsFocusOf = PointerContext.IsTouch && focusTarget is null && !isOverlayHit
+                        ? _focusManager.FocusedElement : null;
+                    if (_touchTapClearsFocusOf is null && (!isOverlayHit || focusTarget is not null))
                     {
                         // What a reader hears of the move waits for the click (BeginA11yPressHold).
                         bool focusedAlready = focusTarget is not null && ReferenceEquals(focusTarget, _focusManager.FocusedElement);
@@ -4270,8 +4276,13 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
                 }
                 var target = KeyTarget();
                 EventDispatcher.Dispatch(new TextInputEvent { Text = textInput.Text }, target);
+                NoteTypedIntoSyncTarget(target);
                 break;
             }
+
+            case InputEvent.InputMethodEditInput edit:
+                HandleInputMethodEdit(edit);
+                break;
 
             case InputEvent.TextEditingInput editInput:
             {

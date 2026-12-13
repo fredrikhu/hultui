@@ -50,4 +50,22 @@ public interface ITextInputHost
     /// text input while a preedit is active.
     /// </summary>
     void ClearComposition();
+
+    /// <summary>
+    /// Tells an input method that keeps a copy of the field's text the field's text and selection.
+    /// Android's keyboard reads the words before the caret, the caret itself and the start of a
+    /// sentence from such a copy; told nothing, it knows only what it typed, so a value the app set
+    /// or a caret the user moved never reached it (docs/design/SOFT-KEYBOARD.md §11).
+    /// <para>The window calls it as text input starts for a field and whenever the field's value or
+    /// selection changes in any other way than by the input method's own edits: the app setting the
+    /// value, undo, a paste, a tap or the arrow keys moving the caret. The offsets are UTF-16 units into
+    /// <paramref name="text"/>: <paramref name="selectionStart"/> is where the selection was started
+    /// (its anchor) and <paramref name="selectionEnd"/> the caret, so the start is after the end for a
+    /// selection made backwards, as on Android. Both are the caret for no selection.</para>
+    /// <para><paramref name="text"/> is null for a target whose text the window does not hand over: a
+    /// password, a field with atomic runs, the rich text editor, a terminal, a web view, and when input
+    /// stops. The input method then keeps only what it typed itself, as before.</para>
+    /// <para>The default does nothing, for a platform whose input method asks the app for the text.</para>
+    /// </summary>
+    void SyncTextInput(string? text, int selectionStart, int selectionEnd) { }
 }

@@ -248,6 +248,24 @@ public sealed partial class HeadlessWindow
         _platform.RaiseInput(new InputEvent.TextEditingInput(preedit, segmentStart, segmentLength));
     }
 
+    /// <summary>
+    /// The input method edits its copy of the focused field, as Android's keyboard does through its
+    /// input connection (docs/design/SOFT-KEYBOARD.md §11): [<paramref name="start"/>,
+    /// <paramref name="end"/>) of the copy becomes <paramref name="text"/>, then the selection runs from
+    /// <paramref name="selectionStart"/> to <paramref name="selectionEnd"/> (the caret). A word deleted by a
+    /// held Backspace, a word corrected, the keyboard's own caret keys. Made on the copy as it is
+    /// (<see cref="HeadlessTextInputHost.CopyText"/>), or on <paramref name="baseText"/>: an edit already
+    /// on its way when the app changed the value.
+    /// </summary>
+    public void InputMethodEdit(int start, int end, string text, int selectionStart, int selectionEnd, string? baseText = null)
+    {
+        var on = baseText ?? TextInputHost.CopyText ?? "";
+        _platform.RaiseInput(new InputEvent.InputMethodEditInput(start, end, text, selectionStart, selectionEnd,
+            on.Length, InputEvent.InputMethodEditInput.JavaHash(on)));
+        if (baseText is null && start >= 0 && start <= end && end <= on.Length)
+            TextInputHost.CopyText = string.Concat(on.AsSpan(0, start), text, on.AsSpan(end));
+    }
+
     /// <summary>The input method commits <paramref name="text"/>: one <see cref="TextInputEvent"/>
     /// with the whole string, with no key, as an input method's commit arrives.</summary>
     public void CommitText(string text)

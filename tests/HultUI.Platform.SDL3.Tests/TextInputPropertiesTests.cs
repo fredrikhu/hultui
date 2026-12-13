@@ -57,22 +57,32 @@ public class TextInputPropertiesTests
     }
 
     [Theory]
-    // As the emulator's keyboard reported them (adb shell dumpsys input_method):
-    [InlineData(TextInputKind.Text, false, 0x1c001)]     // CLASS_TEXT, CAP_SENTENCES, AUTO_CORRECT, AUTO_COMPLETE
+    // As SDL's Android_ShowScreenKeyboard makes them, less AUTO_COMPLETE (0x10000): the emulator's
+    // keyboard reported SDL's own as 0x1c001 for a one-line field and 0x2 for a number field.
+    [InlineData(TextInputKind.Text, false, 0xc001)]      // CLASS_TEXT, CAP_SENTENCES, AUTO_CORRECT
     [InlineData(TextInputKind.Number, false, 0x2)]       // CLASS_NUMBER
-    // As SDL's Android_ShowScreenKeyboard makes them:
-    [InlineData(TextInputKind.Text, true, 0x3c001)]      // and MULTI_LINE
+    [InlineData(TextInputKind.Text, true, 0x2c001)]      // and MULTI_LINE
     [InlineData(TextInputKind.Email, false, 0x21)]       // EMAIL_ADDRESS
     [InlineData(TextInputKind.Name, false, 0x2061)]      // PERSON_NAME, CAP_WORDS
     [InlineData(TextInputKind.Password, false, 0x81)]    // PASSWORD
     [InlineData(TextInputKind.Username, false, 0x1)]
-    [InlineData(TextInputKind.Search, false, 0x18001)]   // correction, no capitals
+    [InlineData(TextInputKind.Search, false, 0x8001)]    // correction, no capitals
     [InlineData(TextInputKind.Url, true, 0x80011)]       // Android's own bits win, lines and all
-    public void TheAndroidInputType_IsWhatSdlWouldHaveMade(TextInputKind kind, bool multiline, int expected)
+    public void TheAndroidInputType_IsSdlsLessAutoComplete(TextInputKind kind, bool multiline, int expected)
     {
-        // Handed to SDL's Java when focus moves between kinds with the keyboard up, which SDL
-        // itself does not do: it must match what SDL gives a field focused first.
+        // Given SDL as Android's own on every start, and handed to SDL's Java when focus moves
+        // between kinds with the keyboard up, which SDL itself does not do.
         Assert.Equal(expected, SDL3Window.AndroidInputType(kind, multiline));
+    }
+
+    [Fact]
+    public void NoKind_AsksForAutoComplete()
+    {
+        // TYPE_TEXT_FLAG_AUTO_COMPLETE: the app shows the completions, so the keyboard shows no
+        // candidates. The likely reason SwiftKey offered no suggestions and took no swipe (SOFT-KEYBOARD.md §12).
+        foreach (var kind in Enum.GetValues<TextInputKind>())
+            foreach (bool multiline in new[] { false, true })
+                Assert.Equal(0, SDL3Window.AndroidInputType(kind, multiline) & 0x10000);
     }
 
     [Fact]

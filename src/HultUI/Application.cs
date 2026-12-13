@@ -1063,6 +1063,10 @@ public sealed class Application : IDisposable
         // and back within the pass made no call (Window.ResolveTextInput).
         for (int i = 0; i < _windows.Count; i++)
             if (_windows[i].IsOpen) _windows[i].ApplyPendingTextInputStop();
+        // And an input method that keeps a copy of the field hears of what changed in it other than by
+        // its own edits: a value the app set, a caret the user moved (Window.TextInputSync.cs).
+        for (int i = 0; i < _windows.Count; i++)
+            if (_windows[i].IsOpen) _windows[i].UpdateTextInputSync();
         // And a password manager hears of what was typed, and of a form that is gone.
         if (Window.AutofillPlatform is not null)
             for (int i = 0; i < _windows.Count; i++)

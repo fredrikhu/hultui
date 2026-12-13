@@ -121,6 +121,11 @@ public sealed class KeyUpEvent : ElementEvent
 public sealed class TextInputEvent : ElementEvent
 {
     public string Text { get; init; } = "";
+
+    /// <summary>The text an input method's edit of its copy of the field put in, told to the app as
+    /// typed text; the field takes the whole edit itself, range and selection, so it skips this one
+    /// (docs/design/SOFT-KEYBOARD.md §11). A handler that stops it drops the edit.</summary>
+    internal bool IsInputMethodEdit { get; init; }
 }
 
 /// <summary>

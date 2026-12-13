@@ -42,4 +42,7 @@ public sealed class SDL3TextInputHost : ITextInputHost
     }
 
     public void ClearComposition() => _window.ClearComposition();
+
+    public void SyncTextInput(string? text, int selectionStart, int selectionEnd) =>
+        _window.SyncTextInput(text, selectionStart, selectionEnd);
 }

@@ -104,8 +104,13 @@ public abstract class HultUIActivity : SDLActivity
     /// SwiftKey, a Galaxy S25). SDL makes its view only when it has none, and adds it to its
     /// layout; this one is that view, hidden until SDL's first show. The surface comes first in
     /// the layout, so a fill finds the surface by the id they share.
+    ///
+    /// The view also keeps the keyboard's copy of the focused field (docs/design/SOFT-KEYBOARD.md
+    /// §11): HultUI's window tells it the field's text and selection
+    /// (<see cref="global::HultUI.Platform.SDL3.SDL3Window.TextInputSynced"/>), and the keyboard's
+    /// edits come back to the window through SDL's queue (<see cref="KeyboardEdits"/>).
     /// </summary>
-    private void MakeKeyboardViewForAutofill()
+    private void MakeKeyboardView()
     {
         if (MLayout is not { } layout || _surface?.AutofillId is not { } id) return;
         try
@@ -123,13 +128,26 @@ public abstract class HultUIActivity : SDLActivity
             view.Visibility = ViewStates.Gone;
             layout.AddView(view, new global::Android.Widget.RelativeLayout.LayoutParams(0, 0));
             textEdit.Set(null, view);
-            Log.Info(Tag, "autofill: SDL's keyboard view shares the surface's autofill id");
+            view.SetEditListener(new KeyboardEdits());
+            global::HultUI.Platform.SDL3.SDL3Window.TextInputSynced = (text, start, end, seen) => view.Sync(text, start, end, seen);
+            Log.Info(Tag, "keyboard: SDL's keyboard view shares the surface's autofill id and keeps the field's text");
         }
         catch (Java.Lang.Exception e)
         {
-            // SDL's own view then, as before: a password manager may still show its list.
-            Log.Warn(Tag, "autofill: SDL's keyboard view could not be made: " + e.Message);
+            // SDL's own view then, as before: a password manager may still show its list, and the
+            // keyboard knows only what it typed.
+            Log.Warn(Tag, "keyboard: SDL's keyboard view could not be made: " + e.Message);
         }
+    }
+
+    /// <summary>The keyboard's edits of its copy of the field, from the keyboard view on Android's UI
+    /// thread, on to HultUI's window through SDL's queue (docs/design/SOFT-KEYBOARD.md §11).</summary>
+    private sealed class KeyboardEdits : Java.Lang.Object, HultUIKeyboardView.IEditListener
+    {
+        public void OnEdit(int seq, int baseLength, int baseHash, int start, int end, string? text,
+            int selectionStart, int selectionEnd) =>
+            global::HultUI.Platform.SDL3.SDL3Window.PostInputMethodEdit(seq, baseLength, baseHash, start, end,
+                text ?? "", selectionStart, selectionEnd);
     }
 
     protected override void OnCreate(Bundle? savedInstanceState)
@@ -160,8 +178,9 @@ public abstract class HultUIActivity : SDLActivity
         // mode. SDLSurface keeps the focus, so after text typed as key events and Back the whole
         // app sat under a 12 % white wash (spikes/AndroidHello, finding 7).
         if (Window?.DecorView is { } decor) DisableFocusHighlight(decor);
-        // A password manager's logins in the keyboard's strip (docs/design/AUTOFILL.md §6).
-        MakeKeyboardViewForAutofill();
+        // A password manager's logins in the keyboard's strip (docs/design/AUTOFILL.md §6), and the
+        // keyboard's copy of the field (docs/design/SOFT-KEYBOARD.md §11).
+        MakeKeyboardView();
         // The safe area HultUI lays out in: the bars and the cutout, as they arrive and change.
         FindViewById(global::Android.Resource.Id.Content)?.SetOnApplyWindowInsetsListener(new ContentInsetsListener());
         // The keyboard's area is HultUI's to keep clear (Window.KeyboardInset). Under the default,
