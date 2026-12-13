@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The checklist app on Android (plan 21 §4.2): HultUI.Samples.Checklist's screen on
+    HultUIActivity, with its own package id, so it installs beside the other apps and the widget
+    picker lists its "Today" widget under its own name. Not in HultUI.slnx, whose CI jobs have no
+    Android workload; CI's android job builds it. Build and install (README.md has the checks):
+
+      dotnet build samples/HultUI.Samples.Checklist.Android -t:Install -p:HultUIAndroid=true -p:AdbTarget="-s <serial>"
+
+    (HultUIAndroid: HultUI.Platform.Android's TalkBack bridge, docs/ANDROID.md.)
+  -->
+  <PropertyGroup>
+    <TargetFramework>net11.0-android</TargetFramework>
+    <!-- Android 10: plan 20's minimum. -->
+    <SupportedOSPlatformVersion>29</SupportedOSPlatformVersion>
+    <RuntimeIdentifiers>android-arm64;android-x64</RuntimeIdentifiers>
+    <OutputType>Exe</OutputType>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>ChecklistSample.Android</RootNamespace>
+    <ApplicationId>org.hultui.samples.checklist</ApplicationId>
+    <ApplicationTitle>HultUI checklist</ApplicationTitle>
+    <ApplicationVersion>1</ApplicationVersion>
+    <ApplicationDisplayVersion>0.1</ApplicationDisplayVersion>
+    <!-- The desktop app is an exe: only its assembly is used here, never its entry point. -->
+    <ValidateExecutableReferencesMatchSelfContained>false</ValidateExecutableReferencesMatchSelfContained>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\HultUI.Samples.Checklist\HultUI.Samples.Checklist.csproj" GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained;PublishAot" />
+    <ProjectReference Include="..\..\src\HultUI.Platform.Android\HultUI.Platform.Android.csproj" />
+  </ItemGroup>
+
+  <!-- The app's icon, the desktop one. -->
+  <ItemGroup>
+    <AndroidResource Include="..\HultUI.Samples.Checklist\checklist.png" Link="Resources\mipmap\checklist.png" />
+  </ItemGroup>
+
+</Project>

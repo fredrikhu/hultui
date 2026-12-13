@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The "Today" widget's provider (docs/design/WIDGETS.md §5.7). Its sizes match TodayWidget.Sizes:
+     the small tree needs 65 dp of height, the large one 190 dp. initialLayout is HultUI's loading
+     layout; the picker shows previewLayout on Android 12 and later. -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="110dp"
+    android:minHeight="65dp"
+    android:minResizeWidth="110dp"
+    android:minResizeHeight="65dp"
+    android:maxResizeWidth="530dp"
+    android:maxResizeHeight="450dp"
+    android:targetCellWidth="2"
+    android:targetCellHeight="2"
+    android:resizeMode="horizontal|vertical"
+    android:widgetCategory="home_screen"
+    android:updatePeriodMillis="0"
+    android:initialLayout="@layout/hultui_widget_loading"
+    android:previewLayout="@layout/today_widget_preview"
+    android:description="@string/today_widget_description" />

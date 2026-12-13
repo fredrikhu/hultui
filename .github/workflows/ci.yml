@@ -182,8 +182,9 @@ jobs:
   # Plan 20: Android. The spike (spikes/AndroidHello) and Aperture build as Debug APKs with the
   # Android libmpv, and scripts/android-smoke.ps1 runs them on an API 35 x86_64 emulator with
   # software GL ES: first frames, a tap, the Fluent sample, a video, and Aperture's demo library.
-  # Neither project is in HultUI.slnx, whose jobs have no Android workload, so this is their only
-  # build here.
+  # The checklist app's Android head (plan 21 §4.2) is built too, not run: its widget and reminders
+  # are checked on devices (samples/HultUI.Samples.Checklist/README.md). None of these projects is
+  # in HultUI.slnx, whose jobs have no Android workload, so this is their only build here.
   android:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -229,6 +230,7 @@ jobs:
         run: |
           dotnet build spikes/AndroidHello -c Debug -p:HultUIAndroid=true -p:EmbedAssembliesIntoApk=true
           dotnet build apps/Aperture/Aperture.Android -c Debug -p:HultUIAndroid=true -p:EmbedAssembliesIntoApk=true
+          dotnet build samples/HultUI.Samples.Checklist.Android -c Debug -p:HultUIAndroid=true -p:EmbedAssembliesIntoApk=true
 
       # The video check plays a file: the trimmed libmpv has no lavfi to make a picture itself.
       - name: Make a test clip

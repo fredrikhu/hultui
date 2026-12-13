@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The picker's preview on Android 12 and later (previewLayout): static, no code runs for it. It uses
+     HultUI's widget colours and background, so it looks like the widget in light and dark. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/hultui_widget_background"
+    android:orientation="vertical"
+    android:padding="12dp">
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/today_widget_title"
+        android:textColor="@color/hultui_widget_on_surface"
+        android:textSize="16sp"
+        android:textStyle="bold" />
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/today_widget_preview"
+        android:textColor="@color/hultui_widget_muted"
+        android:textSize="14sp" />
+</LinearLayout>
