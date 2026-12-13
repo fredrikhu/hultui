@@ -182,7 +182,8 @@ internal static class HelloApp
 
     /// <summary>
     /// samples/HultUI.Samples.Notifications (docs/design/NOTIFICATIONS.md §7): its page, and its calls
-    /// as words for scripted checks. Each call and each click goes to logcat as "notifications: …".
+    /// as words for scripted checks. Each call, click and press goes to logcat as "notifications: …";
+    /// a press with the app closed goes through <see cref="HelloApplication"/>'s hook.
     /// </summary>
     private static void RunNotifications(Stopwatch clock)
     {
@@ -193,7 +194,8 @@ internal static class HelloApp
                 notifier, line => Info("notifications: " + line));
         Info($"notifications: supported={notifier.IsSupported} scheduling={notifier.Scheduling} permission={notifier.Permission}");
         using var app = new Application("Notifications");
-        app.SetRoot(HultUI.Samples.Notifications.NotificationsDemo.Mount(notifier, tag => Info($"notifications: activated {tag}")));
+        app.SetRoot(HultUI.Samples.Notifications.NotificationsDemo.Mount(notifier, tag => Info($"notifications: activated {tag}"),
+            press => Info($"notifications: button {press.Tag} {press.ButtonId}, app running")));
         if (AskOnStart)
             app.Post(async () => Info($"notifications: asked, {await notifier.RequestPermissionAsync()}"));
         Info($"notifications sample made at {clock.ElapsedMilliseconds} ms");

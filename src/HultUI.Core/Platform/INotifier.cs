@@ -33,15 +33,15 @@ public interface INotifier
     Task<NotificationPermission> RequestPermissionAsync();
 
     /// <summary>Shows the notification now, replacing whatever its tag showed or had scheduled.</summary>
-    /// <exception cref="ArgumentException">The tag is empty or longer than
-    /// <see cref="SystemNotification.MaxTagLength"/>.</exception>
+    /// <exception cref="ArgumentException">The tag or the buttons break their rules
+    /// (<see cref="SystemNotification.CheckTag"/>, <see cref="SystemNotification.Buttons"/>).</exception>
     void Show(SystemNotification notification);
 
     /// <summary>Shows the notification at <paramref name="at"/>, replacing whatever its tag showed or
     /// had scheduled. A time that has already passed shows it at once. See
     /// <see cref="Scheduling"/> for whether it can show while the app is closed.</summary>
-    /// <exception cref="ArgumentException">The tag is empty or longer than
-    /// <see cref="SystemNotification.MaxTagLength"/>.</exception>
+    /// <exception cref="ArgumentException">The tag or the buttons break their rules
+    /// (<see cref="SystemNotification.CheckTag"/>, <see cref="SystemNotification.Buttons"/>).</exception>
     void Schedule(SystemNotification notification, DateTimeOffset at);
 
     /// <summary>Removes the tag's notification: shown, scheduled, or both. Nothing there is fine.</summary>
@@ -53,24 +53,60 @@ public interface INotifier
     /// <summary>
     /// The person clicked a notification: its tag, on HultUI's UI thread. A click that arrives before
     /// any handler (one that started the app) is kept, and raised once the first handler subscribes.
-    /// HultUI brings the primary window forward first, where the platform allows it.
+    /// HultUI brings the primary window forward first, where the platform allows it. A press on one
+    /// of its buttons raises <see cref="ButtonPressed"/> instead.
     /// </summary>
     event Action<string>? Activated;
+
+    /// <summary>
+    /// The person pressed one of a notification's buttons (<see cref="SystemNotification.Buttons"/>):
+    /// on HultUI's UI thread, where the app is running. A press that arrives before any handler (one
+    /// that started the app) is kept, and raised once the first handler subscribes. A press on a
+    /// button with <see cref="NotificationButton.OpensApp"/> brings the primary window forward first.
+    /// With the app closed, Android runs <c>AndroidNotifications.ButtonPressedWhileClosed</c> instead
+    /// (docs/design/NOTIFICATION-BUTTONS.md §4).
+    /// </summary>
+    /// <remarks>Empty by default, so a notifier written outside HultUI, which shows no buttons, keeps
+    /// compiling and never raises it.</remarks>
+    event Action<NotificationButtonPress>? ButtonPressed
+    {
+        add { }
+        remove { }
+    }
 }
 
-/// <summary>A notification: the tag that names it, and what it says.</summary>
+/// <summary>A notification: the tag that names it, what it says, and its buttons.</summary>
 /// <param name="Tag">Names the notification for replacing, cancelling and <see cref="INotifier.Activated"/>.
-/// At most <see cref="MaxTagLength"/> characters.</param>
+/// At most <see cref="MaxTagLength"/> characters, and not starting with <see cref="ReservedTagStart"/>.</param>
 /// <param name="Title">The first line, in bold on most systems.</param>
 /// <param name="Body">The text under it, as plain text.</param>
+/// <remarks>Two notifications are equal when their tag, text and buttons are, button by button.</remarks>
 public sealed record SystemNotification(string Tag, string Title, string Body)
 {
     /// <summary>The longest tag: Windows' limit for a toast's tag, kept everywhere so a tag that works
     /// on one platform works on all of them.</summary>
     public const int MaxTagLength = 64;
 
+    /// <summary>The most buttons a notification has: Android's limit, kept everywhere.</summary>
+    public const int MaxButtons = 3;
+
+    /// <summary>What no tag starts with: Windows' button arguments do (docs/design/NOTIFICATION-BUTTONS.md §6).</summary>
+    internal const string ReservedTagStart = "hultui-button:";
+
+    private readonly NotificationButton[] _buttons = [];
+
+    /// <summary>The buttons under the text, in order; at most <see cref="MaxButtons"/>. Empty: none.
+    /// A press raises <see cref="INotifier.ButtonPressed"/> and removes the notification. The list is
+    /// copied, so changing it afterwards changes nothing here.</summary>
+    public IReadOnlyList<NotificationButton> Buttons
+    {
+        get => _buttons;
+        init => _buttons = value is null ? throw new ArgumentNullException(nameof(Buttons)) : [.. value];
+    }
+
     /// <summary>Throws when <paramref name="tag"/> is not a usable tag.</summary>
-    /// <exception cref="ArgumentException">Null, empty, or longer than <see cref="MaxTagLength"/>.</exception>
+    /// <exception cref="ArgumentException">Null, empty, longer than <see cref="MaxTagLength"/>, or
+    /// starting with <c>hultui-button:</c>.</exception>
     public static void CheckTag(string tag)
     {
         ArgumentException.ThrowIfNullOrEmpty(tag);
@@ -78,8 +114,57 @@ public sealed record SystemNotification(string Tag, string Title, string Body)
             throw new ArgumentException(
                 $"A notification tag is at most {MaxTagLength} characters (Windows' limit); this one has {tag.Length}: \"{tag}\".",
                 nameof(tag));
+        if (tag.StartsWith(ReservedTagStart, StringComparison.Ordinal))
+            throw new ArgumentException(
+                $"A notification tag can't start with \"{ReservedTagStart}\", which HultUI's buttons use on Windows: \"{tag}\".",
+                nameof(tag));
+    }
+
+    /// <inheritdoc/>
+    public bool Equals(SystemNotification? other) =>
+        other is not null && Tag == other.Tag && Title == other.Title && Body == other.Body
+        && _buttons.AsSpan().SequenceEqual(other._buttons);
+
+    /// <inheritdoc/>
+    public override int GetHashCode()
+    {
+        var hash = new HashCode();
+        hash.Add(Tag);
+        hash.Add(Title);
+        hash.Add(Body);
+        foreach (var button in _buttons) hash.Add(button);
+        return hash.ToHashCode();
+    }
+
+    private bool PrintMembers(System.Text.StringBuilder builder)
+    {
+        builder.Append($"Tag = {Tag}, Title = {Title}, Body = {Body}");
+        if (_buttons.Length > 0) builder.Append($", Buttons = [{string.Join(", ", _buttons.AsEnumerable())}]");
+        return true;
     }
 }
+
+/// <summary>A button on a notification (docs/design/NOTIFICATION-BUTTONS.md).</summary>
+/// <param name="Id">What <see cref="INotifier.ButtonPressed"/> hands back: 1 to <see cref="MaxIdLength"/>
+/// characters from A–Z, a–z, 0–9, '.', '-' and '_', unique within the notification, not "default".</param>
+/// <param name="Label">The button's text: short, and not empty. Each system shortens a long one its own way.</param>
+public sealed record NotificationButton(string Id, string Label)
+{
+    /// <summary>The longest id.</summary>
+    public const int MaxIdLength = 32;
+
+    /// <summary>True: the press brings the app forward, starting it if it is closed, then raises
+    /// <see cref="INotifier.ButtonPressed"/> there, as a tap on the body does. False (the default): the
+    /// press runs without opening the app.</summary>
+    public bool OpensApp { get; init; }
+
+    /// <summary>Android 12 and later, on a locked phone: the press asks for the unlock first.
+    /// Elsewhere it does nothing.</summary>
+    public bool NeedsUnlock { get; init; }
+}
+
+/// <summary>A press on a notification's button: the notification's tag and the button's id.</summary>
+public sealed record NotificationButtonPress(string Tag, string ButtonId);
 
 /// <summary>What <see cref="INotifier.Schedule"/> gets on this platform.</summary>
 public enum ScheduleSupport

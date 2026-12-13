@@ -25,8 +25,13 @@ public class MainActivity : HultUIActivity
         // the sample then, so the tap reaches its handler.
         HelloApp.Sample = Intent?.GetStringExtra("sample")
             ?? (Intent?.HasExtra("org.hultui.notification.tag") == true ? "notifications" : null);
-        HelloApp.RunWords = Intent?.GetStringExtra("run");
-        HelloApp.AskOnStart = Intent?.GetStringExtra("ask") == "1";
+        // Once per start from the command line: not again when Android rebuilds the activity from the
+        // intent that first started it (its process ended in the background, or it came back from the
+        // recent apps), which would run them a second time.
+        bool first = savedInstanceState is null
+            && (Intent?.Flags & Android.Content.ActivityFlags.LaunchedFromHistory) is null or 0;
+        HelloApp.RunWords = first ? Intent?.GetStringExtra("run") : null;
+        HelloApp.AskOnStart = first && Intent?.GetStringExtra("ask") == "1";
         // The video sample (plan 20 phase 5): a file to play, and mpv's switches as environment
         // variables, "HULTUI_MPV_HWDEC=mediacodec-copy;HULTUI_MPV_LOG=info".
         HelloApp.VideoFile = Intent?.GetStringExtra("file");

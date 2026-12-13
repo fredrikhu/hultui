@@ -16,11 +16,20 @@ namespace HultUI.Platform.Android;
 /// <para><b>Scheduling</b> keeps a list on disk (<see cref="NotificationStore"/>) and sets an alarm per
 /// tag, aimed at <see cref="AlarmReceiver"/>; <see cref="RestoreReceiver"/> and every activity start set
 /// them again (alarms vanish on reboot and force-stop).</para>
+/// <para><b>Buttons</b> are actions (docs/design/NOTIFICATION-BUTTONS.md §5): one that opens the app
+/// is the launch intent with the button's extra, which <see cref="Tapped"/> reads; one that doesn't is
+/// a broadcast to <see cref="ButtonReceiver"/>, which raises the press in a running app or runs
+/// <see cref="AndroidNotifications.ButtonPressedWhileClosed"/>.</para>
 /// </remarks>
 internal sealed class AndroidNotifier : NotifierBase
 {
     /// <summary>The extra a tap's intent carries the tag in.</summary>
     internal const string TagExtra = "org.hultui.notification.tag";
+    /// <summary>The extra a button's intent carries the button's id in, beside the tag.</summary>
+    internal const string ButtonExtra = "org.hultui.notification.button";
+    /// <summary>How long a background press's hook has before its receiver ends, under the 10 seconds
+    /// Android gives a receiver.</summary>
+    internal static readonly TimeSpan HookTime = TimeSpan.FromSeconds(8);
     internal const string ChannelId = "hultui";
     private const string Scheme = "hultui-notification";
     private const int Id = 1;
@@ -108,15 +117,81 @@ internal sealed class AndroidNotifier : NotifierBase
         }
     }
 
-    /// <summary>The tap's tag, if <paramref name="intent"/> is a tap on a notification: handed to the
-    /// notifier, which keeps it until a handler subscribes. Taken off the intent, so a re-created
-    /// activity doesn't deliver it twice.</summary>
+    /// <summary>The tap's tag, if <paramref name="intent"/> is a tap on a notification, or the press, if
+    /// it is a press on a button that opens the app: handed to the notifier, which keeps it until a
+    /// handler subscribes. Taken off the intent, so a re-created activity doesn't deliver it twice.
+    /// Android removes a tapped notification itself, and a pressed one here.</summary>
     internal static void Tapped(Intent? intent)
     {
         if (intent?.GetStringExtra(TagExtra) is not { } tag) return;
+        var button = intent.GetStringExtra(ButtonExtra);
         intent.RemoveExtra(TagExtra);
-        Log.Info(LogTag, $"Notifications: tapped \"{tag}\"");
-        if (Notifications.Default is AndroidNotifier notifier) notifier.OnActivated(tag);
+        intent.RemoveExtra(ButtonExtra);
+        if (Notifications.Default is not AndroidNotifier notifier) return;
+        if (button is null)
+        {
+            Log.Info(LogTag, $"Notifications: tapped \"{tag}\"");
+            notifier.OnActivated(tag);
+            return;
+        }
+        Log.Info(LogTag, $"Notifications: \"{tag}\" button \"{button}\" pressed, opening the app");
+        Manager(notifier._context).Cancel(tag, Id);
+        notifier.OnPressed(new(tag, button), opensApp: true);
+    }
+
+    /// <summary>
+    /// A press on a button that doesn't open the app, in <see cref="ButtonReceiver"/> on Android's main
+    /// thread: the notification goes at once; then the press goes to the app's
+    /// <see cref="INotifier.ButtonPressed"/> where a HultUI application runs in this process, or to
+    /// <see cref="AndroidNotifications.ButtonPressedWhileClosed"/> where none does. The receiver never
+    /// blocks waiting for the hook (an <c>await</c> there resumes through this thread's looper): it
+    /// ends when the hook's task does, or after <see cref="HookTime"/>.
+    /// </summary>
+    internal static void Pressed(Context context, BroadcastReceiver receiver, Uri data)
+    {
+        var press = new NotificationButtonPress(TagOf(data), data.Fragment ?? "");
+        if (press.Tag.Length == 0 || press.ButtonId.Length == 0) return;
+        Manager(context).Cancel(press.Tag, Id);
+        if (global::HultUI.Application.Current is { IsDisposed: false } && Notifications.Default is AndroidNotifier notifier)
+        {
+            Log.Info(LogTag, $"Notifications: \"{press.Tag}\" button \"{press.ButtonId}\" pressed");
+            notifier.OnPressed(press, opensApp: false);
+            return;
+        }
+        if (AndroidNotifications.ButtonPressedWhileClosed is not { } hook)
+        {
+            Log.Warn(LogTag, $"Notifications: \"{press.Tag}\" button \"{press.ButtonId}\" pressed with the app closed and no ButtonPressedWhileClosed set; dropped");
+            return;
+        }
+        Log.Info(LogTag, $"Notifications: \"{press.Tag}\" button \"{press.ButtonId}\" pressed with the app closed");
+        var pending = receiver.GoAsync();
+        int finished = 0;
+        void Finish()
+        {
+            if (Interlocked.Exchange(ref finished, 1) == 0) pending?.Finish();
+        }
+        Task work;
+        try
+        {
+            work = hook(context, press) ?? Task.CompletedTask;
+        }
+        catch (Exception e)
+        {
+            work = Task.FromException(e);
+        }
+        // Neither continuation needs this thread: the broadcast is finished from the pool.
+        work.ContinueWith(t =>
+        {
+            if (t.Exception is { } e)
+                Log.Error(LogTag, $"Notifications: ButtonPressedWhileClosed failed for \"{press.Tag}\" button \"{press.ButtonId}\": {e.InnerException ?? e}");
+            Finish();
+        }, CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
+        Task.Delay(HookTime).ContinueWith(_ =>
+        {
+            if (!work.IsCompleted)
+                Log.Warn(LogTag, $"Notifications: ButtonPressedWhileClosed for \"{press.Tag}\" button \"{press.ButtonId}\" still runs after {HookTime.TotalSeconds:0} s; the receiver ends, and Android may stop the process");
+            Finish();
+        }, TaskScheduler.Default);
     }
 
     internal static string TagOf(Uri data) => data.SchemeSpecificPart ?? "";
@@ -152,6 +227,14 @@ internal sealed class AndroidNotifier : NotifierBase
             .SetStyle(new Notification.BigTextStyle().BigText(notification.Body))
             .SetAutoCancel(true)
             .SetContentIntent(TapIntent(context, notification.Tag));
+        // No icon: Android 7 and later show none on a notification's buttons.
+        foreach (var button in notification.Buttons)
+        {
+            var action = new Notification.Action.Builder((global::Android.Graphics.Drawables.Icon?)null, button.Label,
+                ButtonIntent(context, notification.Tag, button));
+            if (button.NeedsUnlock && OperatingSystem.IsAndroidVersionAtLeast(31)) action.SetAuthenticationRequired(true);
+            builder.AddAction(action.Build());
+        }
         if (setup.AccentColor is { } c) builder.SetColor(c.A << 24 | c.R << 16 | c.G << 8 | c.B);
         manager.Notify(notification.Tag, Id, builder.Build());
     }
@@ -182,7 +265,27 @@ internal sealed class AndroidNotifier : NotifierBase
         return PendingIntent.GetActivity(context, 0, launch, PendingIntentFlags.Immutable | PendingIntentFlags.UpdateCurrent)!;
     }
 
-    private static Uri UriOf(string tag) => Uri.FromParts(Scheme, tag, null)!;
+    /// <summary>A button's intent: the launch intent with the tag and the button for one that opens the
+    /// app (an activity's, which Android 12's rule on notification trampolines asks for), else a
+    /// broadcast to <see cref="ButtonReceiver"/>. Each (tag, button) has a data URI of its own.</summary>
+    private static PendingIntent ButtonIntent(Context context, string tag, NotificationButton button)
+    {
+        var data = UriOf(tag, button.Id);
+        if (button.OpensApp)
+        {
+            var launch = context.PackageManager!.GetLaunchIntentForPackage(context.PackageName!)
+                ?? throw new InvalidOperationException("The app has no launcher activity for a button to open.");
+            launch.SetData(data);
+            launch.PutExtra(TagExtra, tag);
+            launch.PutExtra(ButtonExtra, button.Id);
+            return PendingIntent.GetActivity(context, 0, launch, PendingIntentFlags.Immutable | PendingIntentFlags.UpdateCurrent)!;
+        }
+        var broadcast = new Intent(context, typeof(ButtonReceiver)).SetData(data);
+        return PendingIntent.GetBroadcast(context, 0, broadcast, PendingIntentFlags.Immutable | PendingIntentFlags.UpdateCurrent)!;
+    }
+
+    /// <summary><c>hultui-notification:&lt;tag&gt;</c>, and <c>#&lt;button&gt;</c> for a button's.</summary>
+    private static Uri UriOf(string tag, string? button = null) => Uri.FromParts(Scheme, tag, button)!;
 
     private static PendingIntent? AlarmIntent(Context context, string tag, PendingIntentFlags flags)
     {
@@ -230,7 +333,8 @@ internal sealed class AndroidNotifier : NotifierBase
 }
 
 /// <summary>Android's part of notifications that app code sets: a check before a scheduled one shows
-/// (docs/design/NOTIFICATIONS.md §5.5).</summary>
+/// (docs/design/NOTIFICATIONS.md §5.5), and a press on a button with the app closed
+/// (docs/design/NOTIFICATION-BUTTONS.md §5.3).</summary>
 public static class AndroidNotifications
 {
     /// <summary>
@@ -241,6 +345,18 @@ public static class AndroidNotifications
     /// Android runs before any receiver. An exception shows the notification anyway.
     /// </summary>
     public static Func<Context, SystemNotification, DateTimeOffset, bool>? BeforeShowing { get; set; }
+
+    /// <summary>
+    /// A press on a button without <see cref="NotificationButton.OpensApp"/>, with no HultUI
+    /// application running in this process (where one runs, the press is its
+    /// <see cref="INotifier.ButtonPressed"/>). The notification is already gone. Runs on Android's main
+    /// thread, in a receiver, in a process that may have no activity: HultUI ends the receiver when the
+    /// task completes, or after 8 seconds, and work still running then may be lost when Android stops
+    /// the process. Work that needs the network or longer starts a job (<c>JobScheduler</c>). Set it in
+    /// the app's <c>[Application]</c> subclass's <c>OnCreate</c>, which Android runs before any
+    /// receiver. Null: the press is logged and dropped. An exception is logged.
+    /// </summary>
+    public static Func<Context, NotificationButtonPress, Task>? ButtonPressedWhileClosed { get; set; }
 }
 
 /// <summary>A scheduled notification's alarm. Fixed Java name: an alarm set before an update finds it
@@ -252,6 +368,19 @@ internal sealed class AlarmReceiver : BroadcastReceiver
     {
         if (context is null || intent?.Data is not { } data) return;
         AndroidNotifier.Fire(context, AndroidNotifier.TagOf(data));
+    }
+}
+
+/// <summary>A press on a notification's button that doesn't open the app
+/// (docs/design/NOTIFICATION-BUTTONS.md §5.3). Fixed Java name: a notification shown before an update
+/// finds it after one.</summary>
+[BroadcastReceiver(Name = "org.hultui.notifications.ButtonReceiver", Exported = false)]
+internal sealed class ButtonReceiver : BroadcastReceiver
+{
+    public override void OnReceive(Context? context, Intent? intent)
+    {
+        if (context is null || intent?.Data is not { } data) return;
+        AndroidNotifier.Pressed(context, this, data);
     }
 }
 

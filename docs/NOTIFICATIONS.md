@@ -2,8 +2,9 @@
 
 `Notifications.Default` shows the system's own notifications: toasts on Windows, the desktop's
 notification server on Linux, and Android's notifications. An app can show one now, schedule one
-for later, take one down by its tag, and hear when the person clicks one. The design and its
-reasons are in [`design/NOTIFICATIONS.md`](design/NOTIFICATIONS.md); the sample is
+for later, take one down by its tag, and hear when the person clicks one or presses one of its
+buttons. The design and its reasons are in [`design/NOTIFICATIONS.md`](design/NOTIFICATIONS.md)
+and, for buttons, [`design/NOTIFICATION-BUTTONS.md`](design/NOTIFICATION-BUTTONS.md); the sample is
 `samples/HultUI.Samples.Notifications`.
 
 ```csharp
@@ -25,6 +26,7 @@ notifier.Cancel("standup");
 | `Scheduling` | `WhenClosed` | `WhileRunning` | `WhenClosed`, or `WhenClosedApproximate` without exact alarms |
 | A click | Starts or focuses the app | Brings the window forward (Wayland's activation token) | Opens the app |
 | `Permission` | The user's setting for the app | `Allowed` when a server answers | `POST_NOTIFICATIONS` (Android 13 and later) |
+| A press on a button, app closed | Starts the app, with its window | Reaches no one | The app's hook runs, or the app starts for `OpensApp` |
 
 Where none of these is there, `IsSupported` is false and every call does nothing.
 
@@ -41,6 +43,42 @@ Where none of these is there, `IsSupported` is false and every call does nothing
 - **Scheduling `WhileRunning` (Linux) needs the app running.** There is no system scheduler for
   notifications on the Linux desktop. The app's own timer wakes at least once a minute and reads
   the wall clock, so one that fell due while the computer slept shows within a minute of waking.
+
+## Buttons
+
+A notification takes up to three buttons. A press raises `ButtonPressed` with the tag and the
+button's id, and removes the notification:
+
+```csharp
+notifier.ButtonPressed += press =>   // on the UI thread
+{
+    if (press.ButtonId == "done") Tasks.Complete(press.Tag);
+    else if (press.ButtonId == "snooze") Tasks.Snooze(press.Tag, TimeSpan.FromMinutes(10));
+};
+notifier.Schedule(new SystemNotification("task:42", "Water the plants", "Due now")
+{
+    Buttons = [new("done", "Done"), new("snooze", "Snooze"), new("open", "Open") { OpensApp = true }],
+}, due);
+```
+
+- **A button doesn't open the app** unless `OpensApp` is set. Where the app runs, `ButtonPressed` is
+  raised and the window stays where it is. With `OpensApp`, the window comes forward first, as for
+  a click.
+- **An id** is 1 to 32 characters from `A–Z a–z 0–9 . - _`, unique within the notification, and not
+  `default`. **A label** isn't empty. A fourth button, or an id or label that breaks these, throws
+  `ArgumentException`.
+- **Every press removes the notification**, on every platform. To keep something on screen
+  ("Snoozed until 14:10"), show a new notification with the same tag.
+- **A press is not a click.** A click on the body raises `Activated`; a press raises
+  `ButtonPressed`. A press that started the app is held until the first handler subscribes.
+- **Scheduled notifications keep their buttons.**
+- **A tag can't start with `hultui-button:`**, which Windows' button arguments use.
+- **`NeedsUnlock`** asks for the unlock first on a locked Android 12 or later phone. Elsewhere it
+  does nothing.
+
+With the app closed, a press reaches the app as the table above says. On Windows, a press on any
+button starts the app with its window, then raises `ButtonPressed`. On Android, see
+[the hook](#a-press-with-the-app-closed-android).
 
 ## Setup: `Configure`
 
@@ -139,7 +177,38 @@ Android asks at most twice; after that it returns `Denied` at once, and
 `Permissions.OpenAppSettings(AppPermission.Notifications)` opens the app's notification settings.
 
 **A tap** opens the app's launcher activity (`HultUIActivity`), which hands the tag to
-`Activated`.
+`Activated`. So does a press on a button with `OpensApp`, which hands the press to
+`ButtonPressed`.
+
+### A press with the app closed (Android)
+
+A button without `OpensApp` doesn't start an activity. Android 12 and later don't let an app open
+one from a receiver after a press. Where a HultUI application runs in the process, even in the
+background, the press is its `ButtonPressed`. Where none does, HultUI runs the app's hook, set in
+the same `[Application]` class:
+
+```csharp
+public override void OnCreate()
+{
+    base.OnCreate();
+    Notifications.Configure(Setup);   // so a notification posted from here looks like the app's
+    AndroidNotifications.ButtonPressedWhileClosed = async (context, press) =>
+    {
+        var store = await Store.OpenAsync(context);      // the app's saved data
+        Reminders.Apply(store, press);                   // the same code ButtonPressed calls
+        Reminders.Replan(store, Notifications.Default);
+    };
+}
+```
+
+- **It runs on Android's main thread**, in a receiver, in a process that may have no activity. The
+  notification is already gone.
+- **It has eight seconds.** HultUI ends the receiver when the task completes, or then; work still
+  running may be lost when Android stops the process. For the network, or anything longer, start a
+  job (`JobScheduler`).
+- **Without a hook**, the press is logged and dropped.
+- **Keep it thin:** open the saved data and call the code `ButtonPressed` calls. The shared code is
+  what tests cover; the hook needs an Android `Context` and isn't run headless.
 
 ## Testing
 
@@ -156,4 +225,9 @@ session.AdvanceTime(TimeSpan.FromMinutes(5));
 Assert.Equal(["standup"], notifier.Shown.Select(n => n.Tag));
 notifier.Click("standup");
 session.PumpFrame();   // Activated runs here
+
+notifier.Press("task:42", "done");
+session.PumpFrame();   // ButtonPressed runs here
 ```
+
+`HeldClicks` and `HeldPresses` count what waits for a handler.

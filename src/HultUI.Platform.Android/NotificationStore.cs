@@ -7,7 +7,7 @@ namespace HultUI.Platform.Android;
 
 /// <summary>
 /// The scheduled notifications, on disk: <c>FilesDir/hultui/notifications.json</c>
-/// (docs/design/NOTIFICATIONS.md §5.2). Alarms vanish on reboot and force-stop; this list is what sets
+/// (docs/design/NOTIFICATIONS.md §5.2), with their buttons (docs/design/NOTIFICATION-BUTTONS.md §5.4). Alarms vanish on reboot and force-stop; this list is what sets
 /// them again, and what an alarm reads to post. Each entry carries the setup it was scheduled under, so
 /// a receiver in a process the app never configured posts it as the app would.
 /// </summary>
@@ -88,7 +88,16 @@ internal static class NotificationStore
                         ? new Color((byte)(argb >> 16), (byte)(argb >> 8), (byte)argb, (byte)(argb >> 24))
                         : null,
                 };
-                list.Add(new(new(Text("tag")!, Text("title") ?? "", Text("body") ?? ""),
+                // An entry written before buttons existed has none.
+                var buttons = new List<NotificationButton>();
+                if (item.TryGetProperty("buttons", out var array) && array.ValueKind == JsonValueKind.Array)
+                    foreach (var b in array.EnumerateArray())
+                        buttons.Add(new(b.GetProperty("id").GetString()!, b.GetProperty("label").GetString()!)
+                        {
+                            OpensApp = b.TryGetProperty("opensApp", out var o) && o.ValueKind == JsonValueKind.True,
+                            NeedsUnlock = b.TryGetProperty("needsUnlock", out var u) && u.ValueKind == JsonValueKind.True,
+                        });
+                list.Add(new(new(Text("tag")!, Text("title") ?? "", Text("body") ?? "") { Buttons = buttons },
                     DateTimeOffset.FromUnixTimeMilliseconds(item.GetProperty("at").GetInt64()), setup));
             }
             return list;
@@ -121,6 +130,20 @@ internal static class NotificationStore
                 json.WriteString("channel", setup.ChannelName);
                 if (setup.AndroidSmallIcon is { } icon) json.WriteString("smallIcon", icon);
                 if (setup.AccentColor is { } c) json.WriteNumber("accent", (uint)(c.A << 24 | c.R << 16 | c.G << 8 | c.B));
+                if (notification.Buttons.Count > 0)
+                {
+                    json.WriteStartArray("buttons");
+                    foreach (var button in notification.Buttons)
+                    {
+                        json.WriteStartObject();
+                        json.WriteString("id", button.Id);
+                        json.WriteString("label", button.Label);
+                        json.WriteBoolean("opensApp", button.OpensApp);
+                        json.WriteBoolean("needsUnlock", button.NeedsUnlock);
+                        json.WriteEndObject();
+                    }
+                    json.WriteEndArray();
+                }
                 json.WriteEndObject();
             }
             json.WriteEndArray();

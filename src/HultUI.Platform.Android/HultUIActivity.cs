@@ -171,9 +171,9 @@ public abstract class HultUIActivity : SDLActivity
         // questions be asked.
         _permissions = new AndroidPermissions(this);
         // Notifications (docs/design/NOTIFICATIONS.md §5): the scheduled ones' alarms set again, which
-        // a force-stop removed, and a tap that started the app.
+        // a force-stop removed, and a tap or a button's press that started the app.
         AndroidNotifier.Restore(this);
-        AndroidNotifier.Tapped(Intent);
+        if (IsFirstDelivery(Intent, savedInstanceState)) AndroidNotifier.Tapped(Intent);
         // Android 8+ draws a translucent highlight over a focused view that is not in touch
         // mode. SDLSurface keeps the focus, so after text typed as key events and Back the whole
         // app sat under a 12 % white wash (spikes/AndroidHello, finding 7).
@@ -210,6 +210,17 @@ public abstract class HultUIActivity : SDLActivity
             });
         };
     }
+
+    /// <summary>
+    /// Whether <paramref name="intent"/> is new to the app: false when the activity is rebuilt from its
+    /// saved state (its process ended in the background) or reopened from the recent apps. Android then
+    /// hands <c>OnCreate</c> the intent that first started it, with the extras it had then, so a tap or
+    /// press that started the app would be delivered again; one that brings it back comes through
+    /// <c>OnNewIntent</c> (docs/design/NOTIFICATION-BUTTONS.md §14).
+    /// </summary>
+    internal static bool IsFirstDelivery(global::Android.Content.Intent? intent, Bundle? savedInstanceState) =>
+        intent is not null && savedInstanceState is null
+        && (intent.Flags & global::Android.Content.ActivityFlags.LaunchedFromHistory) == 0;
 
     /// <summary>The app brought back by an intent (one activity per task, <see cref="LaunchMode"/>): a
     /// tap on a notification while it runs.</summary>

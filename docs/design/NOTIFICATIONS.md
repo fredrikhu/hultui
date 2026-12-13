@@ -444,7 +444,8 @@ Organizer isn't edited here. To move onto the API, it would:
 
 ## 9. Not covered by this note
 
-- Buttons, replies, images, progress bars, and per-notification sounds
+- Buttons, replies, images, progress bars, and per-notification sounds. Buttons have a note of
+  their own since 2026-12-13: `docs/design/NOTIFICATION-BUTTONS.md`.
 - More than one Android channel
 - Repeating schedules: the app schedules each time itself
 - Telling the app that a notification was dismissed
@@ -557,6 +558,9 @@ while building it:
   `-e sample notifications`, and a tap on one of its notifications opens it.
 - **Docs:** `docs/NOTIFICATIONS.md`, an app's guide, in the site's table of contents, and a
   paragraph in `docs/HEADLESS.md`.
+
+**Buttons** came later, with a note of their own: `docs/design/NOTIFICATION-BUTTONS.md`, built
+2026-12-13 (its §14).
 - **Tests' private bus:** `PrivateBus` moved from Junction's tests to `tests/Shared`, so both
   test projects use one.
 
