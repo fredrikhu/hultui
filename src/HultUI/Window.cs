@@ -84,6 +84,11 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     private TextInputElement? _textInputDragTarget;
     private TextAreaElement? _textAreaDragTarget;
     private TextElement? _textElementDragTarget;
+    // The tree a scrollbar or text drag started in: the root, or an open overlay's content. The
+    // window's point goes into its space on every move (ToDragTree), as a capture's does: an
+    // overlay's elements are laid out from its own corner, so a popover's would otherwise take
+    // the pointer as far off as the popover is from the window's corner.
+    private Element? _dragTree;
     // Cross-label (group) text selection: a drag that spans several selectable labels
     // sharing a SelectionGroup token (e.g. a diff's per-line code labels).
     // The anchor lives in the group, in model coordinates, not as a reference to the label
@@ -100,7 +105,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     // and carries the selection on to what comes into sight, as a text editor does
     // (TickSelectionEdgeScroll).
     private ScrollViewElement? _selectionScroll;   // the view around the label the drag started in
-    private Point _selectionPointer;               // where the pointer last was
+    private Point _selectionPointer;               // where the pointer last was, in the drag's tree (ToDragTree)
     private long _selectionScrollLastMs;
     private bool _selectionScrollStalled;          // the view is at its end: idle until the pointer moves
 
@@ -3648,37 +3653,27 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
                     }
                 }
 
-                // If dragging a scrollbar, route directly to the drag target
-                if (_scrollbarDragTarget is not null)
+                // A scrollbar or text drag gets every move, wherever the pointer is, in the
+                // space of the tree it started in.
+                if (HoldsElementDrag())
                 {
-                    _scrollbarDragTarget.UpdateScrollbarDrag(pos);
-                    break;
-                }
-
-                // If dragging in a text input, route move to the capture target
-                if (_textInputDragTarget is not null)
-                {
-                    _textInputDragTarget.UpdateDragPosition(pos);
-                    break;
-                }
-
-                if (_textAreaDragTarget is not null)
-                {
-                    _textAreaDragTarget.UpdateDragPosition(pos);
-                    break;
-                }
-
-                if (_groupDragToken is not null)
-                {
-                    TrackSelectionPointer(pos);
-                    UpdateGroupDrag(WithinSelectionView(pos));
-                    break;
-                }
-
-                if (_textElementDragTarget is not null)
-                {
-                    TrackSelectionPointer(pos);
-                    _textElementDragTarget.UpdateDragPosition(WithinSelectionView(pos));
+                    var inTree = ToDragTree(pos);
+                    if (_scrollbarDragTarget is not null)
+                        _scrollbarDragTarget.UpdateScrollbarDrag(inTree);
+                    else if (_textInputDragTarget is not null)
+                        _textInputDragTarget.UpdateDragPosition(inTree);
+                    else if (_textAreaDragTarget is not null)
+                        _textAreaDragTarget.UpdateDragPosition(inTree);
+                    else if (_groupDragToken is not null)
+                    {
+                        TrackSelectionPointer(inTree);
+                        UpdateGroupDrag(WithinSelectionView(inTree));
+                    }
+                    else
+                    {
+                        TrackSelectionPointer(inTree);
+                        _textElementDragTarget!.UpdateDragPosition(WithinSelectionView(inTree));
+                    }
                     break;
                 }
 
@@ -3782,6 +3777,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
                 {
                     _scrollbarDragTarget.EndScrollbarDrag();
                     _scrollbarDragTarget = null;
+                    _dragTree = null;
                     break;
                 }
 
@@ -3811,11 +3807,15 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
                 // extending the selection on a plain hover after the button is released.
                 if (!button.IsDown && _groupDragToken is not null)
                 {
-                    ForEachGroupLabel(_root, _groupDragToken, static label => label.EndDrag());
+                    ForEachShownGroupLabel(_groupDragToken, static label => label.EndDrag());
                     _groupDragToken = null;
                 }
 
-                if (!button.IsDown) _selectionScroll = null;
+                if (!button.IsDown)
+                {
+                    _selectionScroll = null;
+                    _dragTree = null;   // held past the release, a closed dialog's tree could not be collected
+                }
 
                 // Check overlays first, then main tree
                 var (overlayTarget, overlayOffset) = HitTestOverlays(pos);
@@ -3859,9 +3859,14 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
 
                     // Check if click is on a scrollbar — walk up from target to find a ScrollViewElement
                     // Not for a finger: a finger anywhere in the view scrolls it, and the thin desktop
-                    // bar is no target for one (touch scrollbars are later, GESTURES.md §7).
-                    if (!isOverlayHit && button.Button == 0 && !PointerContext.IsTouch && TryStartScrollbarDrag(target, pos))
+                    // bar is no target for one (touch scrollbars are later, GESTURES.md §7). In an
+                    // overlay too, in its space: a dialog's bars took no press at all, and a text
+                    // area's put the caret under the bar instead.
+                    if (button.Button == 0 && !PointerContext.IsTouch && TryStartScrollbarDrag(target, effectiveBtnPos))
+                    {
+                        if (_scrollbarDragTarget is not null) _dragTree = TopOf(target);
                         break;
+                    }
 
                     // Middle button in anything that can scroll: anchor an autoscroll here.
                     // Claimed before the press is dispatched, but the press still goes out —
@@ -3931,13 +3936,17 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
 
                     // Start pointer capture for text input drag selection. Not for a finger, which
                     // would then never scroll the page it landed on: touch selection starts from a
-                    // long press (phase 4, GESTURES.md §2).
-                    bool selects = !isOverlayHit && button.Button == 0 && !PointerContext.IsTouch;
-                    if (selects && target is TextInputElement dragInput && dragInput.IsDragging)
+                    // long press (phase 4, GESTURES.md §2). In an overlay too: a field in a dialog
+                    // left alone heard neither the moves outside it nor the release, and took the
+                    // button for still down when the pointer came back, moving the caret to it.
+                    bool textDrag = button.Button == 0 && !PointerContext.IsTouch
+                        && target is TextInputElement { IsDragging: true } or TextAreaElement { IsDragging: true }
+                            or TextElement { IsDragging: true };
+                    if (textDrag && target is TextInputElement dragInput)
                         _textInputDragTarget = dragInput;
-                    else if (selects && target is TextAreaElement dragArea && dragArea.IsDragging)
+                    else if (textDrag && target is TextAreaElement dragArea)
                         _textAreaDragTarget = dragArea;
-                    else if (selects && target is TextElement dragLabel && dragLabel.IsDragging)
+                    else if (textDrag && target is TextElement dragLabel)
                     {
                         if (dragLabel.SelectionGroup is { } grp && dragLabel.SelectionIndex >= 0)
                         {
@@ -3972,8 +3981,9 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
                             _textElementDragTarget = dragLabel;
                         }
                         _selectionScroll = NearestScrollView(dragLabel);
-                        TrackSelectionPointer(pos);
+                        TrackSelectionPointer(effectiveBtnPos);
                     }
+                    if (textDrag) _dragTree = TopOf(target);
 
                     // Record potential drag source if the element (or ancestor) is draggable
                     // In an overlay too (a dialog's own drag and drop: its rows, chips, tiles).
@@ -4459,6 +4469,66 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     }
 
     /// <summary>
+    /// Whether a scrollbar or text drag holds the pointer, after letting go of any whose element
+    /// has left the window — its dialog closed, or a rebuild replaced it — as a capture ends with
+    /// its element. Held on, every move went to an element nobody could see, and nothing on
+    /// screen heard the pointer until the release.
+    /// </summary>
+    private bool HoldsElementDrag()
+    {
+        if (_scrollbarDragTarget is null && _textInputDragTarget is null && _textAreaDragTarget is null
+            && _textElementDragTarget is null && _groupDragToken is null)
+            return false;
+
+        if (_scrollbarDragTarget is Element bar && !IsShownInWindow(bar))
+        {
+            _scrollbarDragTarget.EndScrollbarDrag();
+            _scrollbarDragTarget = null;
+        }
+        if (_textInputDragTarget is { } input && !IsShownInWindow(input))
+        {
+            input.EndDrag();
+            _textInputDragTarget = null;
+        }
+        if (_textAreaDragTarget is { } area && !IsShownInWindow(area))
+        {
+            area.EndDrag();
+            _textAreaDragTarget = null;
+        }
+        if (_textElementDragTarget is { } label && !IsShownInWindow(label))
+        {
+            label.EndDrag();
+            _textElementDragTarget = null;
+        }
+        // A group's labels come and go as a list recycles them; only its whole tree going ends it.
+        if (_groupDragToken is not null && (_dragTree is null || !IsShownInWindow(_dragTree)))
+            _groupDragToken = null;
+
+        if (_scrollbarDragTarget is null && _textInputDragTarget is null && _textAreaDragTarget is null
+            && _textElementDragTarget is null && _groupDragToken is null)
+        {
+            _dragTree = null;
+            _selectionScroll = null;
+            return false;
+        }
+        return true;
+    }
+
+    /// <summary>A window point in the space of the tree the drag started in (<see cref="_dragTree"/>):
+    /// less the overlay's place, read live, so a popover placed again mid-drag stays right.</summary>
+    private Point ToDragTree(Point pos)
+    {
+        var origin = _dragTree?.OverlayOrigin ?? default;
+        return new Point(pos.X - origin.X, pos.Y - origin.Y);
+    }
+
+    private static Element TopOf(Element element)
+    {
+        while (element.Parent is { } parent) element = parent;
+        return element;
+    }
+
+    /// <summary>
     /// <paramref name="pos"/> held inside the selection's view. Past its edge the selection
     /// stops at the text on the edge, and the scroll brings the rest to it: extending to text the
     /// reader cannot see would select lines they never saw go by, and a group finds no label out
@@ -4503,7 +4573,8 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
 
         var view = _selectionScroll!;
         // Replaced by a rebuild rather than patched: scrolling it would move nothing on screen.
-        if (!IsAttachedToRoot(view)) { _selectionScroll = null; return; }
+        // Shown rather than in the root: the view can be a dialog's.
+        if (!IsShownInWindow(view)) { _selectionScroll = null; return; }
 
         if (!view.ScrollByUser(0f, SelectionEdgeDistance(view) * SelectionEdgeScrollGain * dt))
         {
@@ -4521,7 +4592,16 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     /// labels that are not realized need nothing, which is the point.
     /// </summary>
     private void RepaintGroup(TextSelectionGroup group) =>
-        ForEachGroupLabel(_root, group, static label => label.MarkPaintDirty());
+        ForEachShownGroupLabel(group, static label => label.MarkPaintDirty());
+
+    /// <summary><see cref="ForEachGroupLabel"/> over the root and every open overlay: a group can
+    /// be in a dialog, whose labels the root's walk never reaches. No overlays, no extra walk.</summary>
+    private void ForEachShownGroupLabel(TextSelectionGroup token, Action<TextElement> visit)
+    {
+        ForEachGroupLabel(_root, token, visit);
+        for (int i = 0; i < _overlays.Count; i++)
+            ForEachGroupLabel(_overlays[i].Content, token, visit);
+    }
 
     /// <summary>
     /// Calls <paramref name="visit"/> on every realized label of <paramref name="token"/> under
@@ -4547,14 +4627,16 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     /// X) at the pointer's Y so the drag still lands on the right line.</summary>
     private TextElement? FindGroupLabelAt(Point pos, TextSelectionGroup token)
     {
-        if (_root is null) return null;
-        if (GroupLabelFromHit(HitTester.HitTest(_root, pos), token) is { } direct)
+        // The tree the drag started in, whose space pos is in: a group in a dialog is not in the root.
+        var tree = _dragTree ?? _root;
+        if (tree is null) return null;
+        if (GroupLabelFromHit(HitTester.HitTest(tree, pos), token) is { } direct)
             return direct;
         // Re-probe at the X the drag started from — remembered as a coordinate rather than as
         // the anchor label, which a virtualized list may already have recycled. The column
         // does not move, so the coordinate stays good for the life of the drag.
         return _groupDragX > 0
-            ? GroupLabelFromHit(HitTester.HitTest(_root, new Point(_groupDragX, pos.Y)), token)
+            ? GroupLabelFromHit(HitTester.HitTest(tree, new Point(_groupDragX, pos.Y)), token)
             : null;
     }
 
@@ -4698,12 +4780,13 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         // Update cursor based on hovered element's resolved style. A scrollbar
         // track overrides to the default arrow, so a scrollable element's own
         // cursor (e.g. a TextArea's text caret) doesn't bleed onto its bar.
+        // The bars are asked in their tree's space (at), as the press asks them.
         var cursor = target?.ResolvedInherited.Cursor ?? CursorType.Default;
         var cursorImage = CursorImageOf(target, cursor);
         IScrollbarDraggable? overScrollbar = null;
         for (var el = target; el is not null; el = el.Parent)
         {
-            if (el is IScrollbarDraggable sb && sb.IsPointOverScrollbar(pos))
+            if (el is IScrollbarDraggable sb && sb.IsPointOverScrollbar(at))
             {
                 cursor = CursorType.Default;
                 cursorImage = null;
@@ -4718,7 +4801,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         _hoverCursor = cursor;
         _hoverCursorImage = cursorImage;
         _cursorFollowsHover = overScrollbar is null;
-        SetScrollbarHover(overScrollbar, pos);
+        SetScrollbarHover(overScrollbar, at);
         return FinishHover(target, at);
     }
 
