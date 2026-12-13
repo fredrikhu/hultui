@@ -35,6 +35,7 @@
     <Project Path="samples/HultUI.Samples.ThemedControl/HultUI.Samples.ThemedControl.csproj" />
     <Project Path="samples/HultUI.Samples.Clipboard/HultUI.Samples.Clipboard.csproj" />
     <Project Path="samples/HultUI.Samples.Notifications/HultUI.Samples.Notifications.csproj" />
+    <Project Path="samples/HultUI.Samples.Checklist/HultUI.Samples.Checklist.csproj" />
     <Project Path="samples/HultUI.Samples.Dropdown/HultUI.Samples.Dropdown.csproj" />
     <Project Path="samples/HultUI.Samples.DateTime/HultUI.Samples.DateTime.csproj" />
     <Project Path="samples/HultUI.Samples.Fluent/HultUI.Samples.Fluent.csproj" />
@@ -84,6 +85,7 @@
     <Project Path="tests/HultUI.Platform.SDL3.Tests/HultUI.Platform.SDL3.Tests.csproj" />
     <Project Path="tests/HultUI.SourceGenerators.Tests/HultUI.SourceGenerators.Tests.csproj" />
     <Project Path="tests/HultUI.Samples.TodoList.Tests/HultUI.Samples.TodoList.Tests.csproj" />
+    <Project Path="tests/HultUI.Samples.Checklist.Tests/HultUI.Samples.Checklist.Tests.csproj" />
     <Project Path="tests/HultUI.Samples.Fluent.Tests/HultUI.Samples.Fluent.Tests.csproj" />
     <Project Path="tests/HultUI.UiTests/HultUI.UiTests.csproj" />
     <Project Path="tests/HultUI.UiTests.VulkanProbe/HultUI.UiTests.VulkanProbe.csproj" />

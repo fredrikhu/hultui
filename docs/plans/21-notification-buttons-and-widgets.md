@@ -1,13 +1,15 @@
 # Notification buttons and home-screen widgets
 
 **Status (2026-12-13): notification buttons built** (`docs/design/NOTIFICATION-BUTTONS.md`, its
-§14 says what was checked), uncommitted. The checklist app (§4.2) isn't built: its notification
-half was checked through `spikes/AndroidHello` instead, and it comes with the widgets. **Widgets
+§14 says what was checked), merged in PR #64. **Widgets
 spike run on the emulators** (§3.4 step 1; `spikes/AndroidHello/README.md`, "Home-screen widgets"):
 the native-views design works on the Pixel launcher and One UI (S25); the Tab S4 isn't measured.
 **Widgets design note approved** (`docs/design/WIDGETS.md`), and **the widgets built** (§3.4
 steps 3 and 4): checked on the API 35 and API 29 emulators and the S25 through the spike's
-`ChecklistWidget`; WIDGETS.md §13 says what the build found. Two Android features:
+`ChecklistWidget`; WIDGETS.md §13 says what the build found (merged in PR #65). **The checklist app built**
+(§4.2, §3.4 step 5; `samples/HultUI.Samples.Checklist/README.md`): its 40 device checks pass on the
+API 35 and API 29 emulators and the S25. Left: the Tab S4, `docs/WIDGETS.md` (step 6) and
+Organizer's hand-over (step 7). Two Android features:
 - **Buttons on system notifications**, the ones in the shade you pull down from the top
   ("Snooze", "Mark done", "Pause"). Not Android's `Toast` pop-ups, which have no buttons, and not
   HultUI's in-app `ToastHost`.
@@ -286,7 +288,9 @@ comes with step 5.
 5. **The checklist app's widget and device checks (about 3 days, §4.2):** the API 35 and API 29
    emulators, the S25 and the Tab S4. A script puts the widget on the home screen through
    `RequestPin` and a tap on the system's Add dialog. `uiautomator dump` reads the widget's text
-   views in the launcher's tree, so the checks can assert on text.
+   views in the launcher's tree, so the checks can assert on text. **Built 2026-12-13**
+   (`samples/HultUI.Samples.Checklist/scripts/android-check.ps1`): all 40 checks pass on the API 35
+   and API 29 emulators and the S25 (Debug). The Tab S4 isn't checked.
 6. **Docs (about 1 day):** `docs/WIDGETS.md`, an app's guide, with the manifest template.
 7. **Organizer's hand-over (about half a day):** what Organizer would change, as NOTIFICATIONS.md
    §8 was. Organizer's own session builds its widget.
@@ -311,7 +315,8 @@ foreground and background presses.
 
 ### 4.2 A new checklist app
 
-`samples/HultUI.Samples.Checklist` (the name is open) is Organizer in miniature, with no server:
+`samples/HultUI.Samples.Checklist` is Organizer in miniature, with no server. **Built 2026-12-13**;
+its README says what is where and how each check ran.
 - **A list of items**, each with an optional time, kept in a file in the app's data folder. A
   process with no activity reads and writes the same file, as Organizer's receivers do.
 - **A reminder for each timed item**, with buttons: Done and "Snooze 10 min" in the background,
@@ -332,7 +337,8 @@ nothing on disk and has no times.
 - A tick on the widget with the process gone: that item's reminder is cancelled.
 - Both with the app open: the app's screen changes at once.
 
-It is built in two halves: the notification half with Part A, the widget half in §3.4 step 5.
+It was built after both features, in one go: Part A's notification checks ran through
+`spikes/AndroidHello` instead.
 
 ### 4.3 What Organizer would use (its session decides)
 
