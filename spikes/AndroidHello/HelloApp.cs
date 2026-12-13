@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using HultUI;
 using HultUI.Core.Builders;
 using HultUI.Core.Layout;
@@ -298,6 +298,36 @@ internal static class HelloApp
         input.TextChanged = text => Info($"text: \"{text}\"");
         var number = TextInput.New().Kind(HultUI.Core.Platform.TextInputKind.Number);
         number.Placeholder = "A number";
+        // Like Organizer's command bar (SOFT-KEYBOARD.md §11): Example sets a value the keyboard did not
+        // type, Enter "runs" it and empties the field. No MinWidth(0): a long value must not push the
+        // button off the row (LAYOUT.md).
+        var command = TextInput.New();
+        command.Placeholder = "Command";
+        command.TextChanged = text => Info($"command: \"{text}\"");
+        command.OnKeyDown(e =>
+        {
+            if (e.Key is not (HultUI.Core.Events.KeyCode.Enter or HultUI.Core.Events.KeyCode.NumpadEnter)) return;
+            Info($"ran: \"{command.Text}\"");
+            command.Text = "";
+            e.StopPropagation = true;
+        });
+        var example = Box.New().Padding(new Thickness(8, 14, 8, 14)).Background(Color.FromHex("#4F46E5"))
+            .CornerRadius(8f).TextColor(Color.White).FlexShrink(0)
+            .Children(Text.New("Example").FontSize(15f));
+        example.OnClick(_ =>
+        {
+            command.Text = "Buy milk and bread at the corner shop on the way home tomorrow";
+            command.Focus();
+            Info("example set");
+        });
+        // Time fields (SOFT-KEYBOARD.md §12): digits from the keyboard, and AM/PM by a tap.
+        var invariant = System.Globalization.CultureInfo.InvariantCulture;
+        var time = HultUI.Core.Builders.TimePicker.New(new TimeOnly(9, 0));
+        time.Changed(t => Info($"time: {t?.ToString("HH:mm", invariant) ?? "none"}"));
+        var time12 = HultUI.Core.Builders.TimePicker.New(new TimeOnly(9, 0));
+        time12.Use12Hour = true;
+        time12.Culture = invariant;
+        time12.Changed(t => Info($"time12: {t?.ToString("HH:mm", invariant) ?? "none"}"));
 
         var rows = Enumerable.Range(1, 40).Select(i =>
             Box.New().Padding(new Thickness(12, 16, 12, 16))
@@ -326,8 +356,10 @@ internal static class HelloApp
             Flex.Row(gap: 16).AlignItems(AlignItems.Center).FlexShrink(0).Children(button, label),
             input.FlexShrink(0),
             number.FlexShrink(0),
+            Flex.Row(gap: 8).AlignItems(AlignItems.Center).FlexShrink(0).Children(command.FlexGrow(1), example),
             // An overlay for Back to close: tapped open, its list is an overlay of the window.
             Dropdown.New(["First choice", "Second choice", "Third choice"], 0).FlexShrink(0),
+            Flex.Row(gap: 16).FlexShrink(0).Children(time, time12),
             list);
 
         // Logs Back without taking it, so it goes on to Escape's work and then the system's back.
@@ -352,6 +384,7 @@ internal static class HelloApp
             Info($"after 2 s: layout {window.LayoutWidth}x{window.LayoutHeight} DIP, display scale {window.DisplayScale}");
             // Where the touch check aims, in layout units: the button and the list.
             Info($"geometry button {Dims(button.WindowBorderBox)} list {Dims(list.WindowBorderBox)}");
+            Info($"time fields at {Dims(time.WindowBorderBox)} time12 {Dims(time12.WindowBorderBox)}");
             Info($"fields text {Dims(input.WindowContentBox)} number {Dims(number.WindowContentBox)}");
             // The start-up trace, into logcat too: run-as cannot read it from a release build.
             string trace = Environment.GetEnvironmentVariable("HULTUI_STARTUP")!;

@@ -171,6 +171,7 @@ internal sealed class FrameTimes : IDisposable
         InputEvent.KeyInput => "key-up",
         InputEvent.TextInputInput => "text",
         InputEvent.TextEditingInput => "text-editing",
+        InputEvent.InputMethodEditInput => "input-method-edit",
         InputEvent.MouseMoveInput => "mouse-move",
         InputEvent.MouseButtonInput { IsDown: true } => "mouse-down",
         InputEvent.MouseButtonInput => "mouse-up",

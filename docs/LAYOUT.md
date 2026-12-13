@@ -310,6 +310,13 @@ Text.New("Send").MaxLines(1).FlexShrink(0);   // never truncated by the row
 A label that wraps (no `MaxLines`, or more than one) keeps its widest word as its floor, and
 down a column a one-line label keeps its line's height.
 
+**A one-line text field shrinks to its empty width, whatever it holds.** A `TextInput` with no
+set width is as wide as its value (at least 120 px plus its padding), and a row shrinks it no
+narrower than its empty width, as a browser's `<input>` sizes by its `size`, not its value. Its
+text then scrolls to the caret inside it. Before 2026-12-13 its floor was its value's width, so a
+long value held a row past its container unless the field had `MinWidth(0)`. An edit that changes
+the value's width lays the field out again; at a set width, or below its empty width, it does not.
+
 **A margin counts in an item's share of the shrink.** When a row lacks room, each item that
 shrinks gives up a share weighted by its `FlexShrink` times its outer size, margins included,
 where CSS weighs the flex basis alone. A margin on an item that shrinks therefore makes it give

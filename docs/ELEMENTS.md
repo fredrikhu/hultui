@@ -2423,6 +2423,11 @@ Design calls that are settled:
   so the day under the pointer becomes a different day.
 - **The time picker is a segmented spinner, not a dropdown of times.** A list is either
   1,440 rows or cannot express 14:37.
+- **On a phone the time field asks for the digits keyboard** (`TextInputKind.Number`, as a
+  number field does): a tap brings it up, its digits type as a hardware keyboard's do, and its
+  Backspace clears. A finger has no Up, Down, A or P, so a tap on the AM/PM segment the field
+  is on already swings it; a mouse click only puts the keyboard there, as before.
+  docs/design/SOFT-KEYBOARD.md §12.
 - **A date can be typed the same way, if asked for.** With `AllowTyping` the date field's
   year, month and day are segments in the order its format puts them (the culture's short
   date by default): a press on one puts the keyboard there, digits type and move on, Up and

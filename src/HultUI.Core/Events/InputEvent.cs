@@ -38,6 +38,28 @@ public abstract record InputEvent
         int LayoutKey = 0, ModifierKeys ModifierKeys = ModifierKeys.None, string? Text = null) : InputEvent;
     public record TextInputInput(string Text) : InputEvent;
     public record TextEditingInput(string Text, int SegmentStart, int SegmentLength) : InputEvent;
+
+    /// <summary>
+    /// An edit an input method made in its copy of the focused field (docs/design/SOFT-KEYBOARD.md
+    /// §11): [<paramref name="Start"/>, <paramref name="End"/>) of the text it was told
+    /// (<see cref="Platform.ITextInputHost.SyncTextInput"/>) became <paramref name="Text"/>, and the
+    /// selection is then <paramref name="SelectionStart"/> (its anchor) to <paramref name="SelectionEnd"/>
+    /// (the caret). UTF-16 offsets. The copy's text before the edit is named by its length and its Java
+    /// string hash (<c>31 * h + c</c> over the UTF-16 units), so the window applies the edit only to the
+    /// text it was made on.
+    /// </summary>
+    internal sealed record InputMethodEditInput(int Start, int End, string Text, int SelectionStart, int SelectionEnd,
+        int BaseLength, int BaseHash) : InputEvent
+    {
+        /// <summary>Java's <c>String.hashCode</c> of <paramref name="text"/>, which an Android input
+        /// connection names the text its edit was made on by.</summary>
+        public static int JavaHash(string text)
+        {
+            int h = 0;
+            foreach (char c in text) h = unchecked(31 * h + c);
+            return h;
+        }
+    }
     /// <summary>An OS drag entered the window.</summary>
     /// <param name="NativeData">The platform's own data object for the drag, when the platform
     /// has one to give (<see cref="DragData.NativeData"/>); zero otherwise.</param>

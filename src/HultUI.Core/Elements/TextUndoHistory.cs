@@ -118,6 +118,20 @@ internal sealed class TextUndoHistory
         }
     }
 
+    /// <summary>What an input method's edit of [<paramref name="start"/>, <paramref name="end"/>)
+    /// into <paramref name="insertedLength"/> units is, with the selection before it from
+    /// <paramref name="selectionStart"/> to <paramref name="selectionEnd"/> (docs/design/SOFT-KEYBOARD.md
+    /// §11): text put in over the selection or at the caret is typing, a deletion that ends or starts at
+    /// a caret a Backspace or a Delete, and anything else (a word the keyboard corrected) a step of its own.</summary>
+    public static EditKind KindOfInputMethodEdit(int start, int end, int insertedLength, int selectionStart, int selectionEnd)
+    {
+        if (insertedLength > 0)
+            return start == selectionStart && end == selectionEnd ? EditKind.Typing : EditKind.Other;
+        if (selectionStart != selectionEnd) return EditKind.Other;
+        if (end == selectionStart) return EditKind.DeleteBackward;
+        return start == selectionStart ? EditKind.DeleteForward : EditKind.Other;
+    }
+
     /// <summary>One keystroke can type a surrogate pair; more than one code point is an input
     /// method committing a phrase, or a test typing a string at once.</summary>
     private static bool IsMoreThanOneCodePoint(string s) =>

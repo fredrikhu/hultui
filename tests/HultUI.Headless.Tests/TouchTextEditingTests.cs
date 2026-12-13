@@ -659,6 +659,34 @@ public sealed class TouchTextEditingTests
     }
 
     [Fact]
+    public void ATapOnABoxThatFocusesAField_LeavesTheFocusThere_AndTheKeyboardUp()
+    {
+        // The tap's click comes at the release, before the release clears the focus of a press on
+        // nothing focusable: a box that set a field's value and focused it (Organizer's examples) had
+        // the focus taken away again, and the keyboard with it (a Galaxy S25, 2026-12-13).
+        using var session = HeadlessSession.Create(width: 400, height: 300);
+        var field = TextInput.New(Words).Width(320);
+        var command = TextInput.New().Width(320);
+        var example = Box.New().Width(120).Height(40).Children(TextB.New("Example"));
+        example.OnClick(_ =>
+        {
+            command.Text = "buy milk";
+            command.Focus();
+        });
+        session.Window.SetRoot(Flex.Column(gap: 40).Padding(20).Children(field, command, example));
+        session.PumpFrame();
+        session.Window.Tap(field);
+        Assert.Same(field, W(session).FocusedElement);
+
+        session.Window.Tap(example);
+        session.PumpFrame();
+
+        Assert.Same(command, W(session).FocusedElement);
+        Assert.True(session.Window.TextInputHost.IsTextInputActive);
+        Assert.Equal("buy milk", session.Window.TextInputHost.LastSync?.Text);   // the keyboard's copy
+    }
+
+    [Fact]
     public void AScrollStartingOnEmptySpace_KeepsTheFocusAndTheKeyboard()
     {
         // A finger on the page under a field is a scroll as often as a tap: the focus, and a

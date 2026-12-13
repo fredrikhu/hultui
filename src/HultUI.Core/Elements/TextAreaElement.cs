@@ -9,7 +9,8 @@ using HultUI.Core.Styling;
 
 namespace HultUI.Core.Elements;
 
-public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScrollable, IPanScrollable, ITouchTextEditing
+public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScrollable, IPanScrollable, ITouchTextEditing,
+    IInputMethodText
 {
     private string _text = "";
     private int _cursorPos;
@@ -1774,10 +1775,41 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
 
     private void OnTextInput(TextInputEvent evt)
     {
-        if (!_focused || ReadOnly) return;
+        // An input method's edit, which the window applies whole (ApplyInputMethodEdit).
+        if (!_focused || ReadOnly || evt.IsInputMethodEdit) return;
         _composition.Clear();
         Replace(SelectionStart, SelectionEnd, evt.Text, TextUndoHistory.EditKind.Typing);
         NotifyChanged();
+        MarkPaintDirty();
+    }
+
+    // ──── An input method's copy of the text (docs/design/SOFT-KEYBOARD.md §11) ────
+
+    // A read-only area takes no typing: no keyboard is armed for it (Window.ResolveTextInput).
+    string? IInputMethodText.InputMethodText => ReadOnly ? null : _text;
+    int IInputMethodText.InputMethodAnchor => _selectionStart;
+    int IInputMethodText.InputMethodCaret => _cursorPos;
+
+    void IInputMethodText.ApplyInputMethodEdit(int start, int end, string text, int anchor, int caret)
+    {
+        if (ReadOnly) return;
+        _composition.Clear();
+        bool edited = start != end || text.Length > 0;
+        if (edited)
+            Replace(start, end, text,
+                TextUndoHistory.KindOfInputMethodEdit(start, end, text.Length, SelectionStart, SelectionEnd));
+        int a = SnapToBoundary(Math.Clamp(anchor, 0, _text.Length));
+        int c = SnapToBoundary(Math.Clamp(caret, 0, _text.Length));
+        if (a != _selectionStart || c != _cursorPos)
+        {
+            // Where the keyboard left it (its own caret keys): a caret moved ends the undo step.
+            (_selectionStart, _cursorPos) = (a, c);
+            _history.Seal();
+            _preferredX = -1;
+            _needsScrollToCursor = true;
+            CaretMoved();
+        }
+        if (edited) NotifyChanged();
         MarkPaintDirty();
     }
 

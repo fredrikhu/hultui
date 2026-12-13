@@ -3,6 +3,7 @@ using HultUI.Core.Accessibility;
 using HultUI.Core.Builders;
 using HultUI.Core.Elements;
 using HultUI.Core.Events;
+using HultUI.Core.Platform;
 using HultUI.Core.Primitives;
 using Xunit;
 
@@ -357,6 +358,62 @@ public class TimePickerTests
         session.PumpFrame();
 
         Assert.Equal(TimePickerElement.Segment.Minute, picker.ActiveSegment);
+    }
+
+    // ── On a phone ───────────────────────────────────────────────────────
+
+    [Fact]
+    public void TheFieldAsksForTheDigitsKeyboard()
+    {
+        // A phone shows its keyboard only for an element that arms text input: without it a tap on
+        // the field brought no keyboard, and no time could be typed (Android, 2026-12-13).
+        using var session = HeadlessSession.Create();
+        Mount(session);
+
+        Assert.True(session.Window.TextInputHost.IsTextInputActive);
+        Assert.Equal(TextInputKind.Number, session.Window.TextInputHost.Kind);
+        Assert.False(session.Window.TextInputHost.Multiline);
+    }
+
+    [Fact]
+    public void ATappedField_TakesATimeFromTheKeyboard()
+    {
+        using var session = HeadlessSession.Create();
+        var picker = TimePicker.New();
+        session.Window.SetRoot(Box.New().Padding(new Thickness(40)).Children(picker));
+        session.PumpFrame();
+        var box = picker.Layout.AbsoluteBorderBox;
+
+        session.Window.Tap(box.X + 8f, box.Y + box.Height / 2f);   // the hours
+        session.PumpFrame();
+        Assert.True(session.Window.TextInputHost.IsTextInputActive);
+        foreach (var key in new[] { KeyCode.Digit1, KeyCode.Digit4, KeyCode.Digit3, KeyCode.Digit0 })
+            session.Window.PressKey(key);
+
+        Assert.Equal(new TimeOnly(14, 30), picker.Value);
+    }
+
+    [Fact]
+    public void AFingersTapOnTheAmPmItIsOn_SwingsIt_AndAMouseClickDoesNot()
+    {
+        // A phone's digits keyboard has no A or P, and a finger no Up or Down.
+        using var session = HeadlessSession.Create();
+        var picker = Mount(session, new TimeOnly(14, 30), twelveHour: true);
+        var box = picker.Layout.AbsoluteBorderBox;
+        float x = box.Right - 8f, y = box.Y + box.Height / 2f;
+
+        session.Window.Tap(x, y);   // onto the AM/PM segment
+        session.PumpFrame();
+        Assert.Equal(TimePickerElement.Segment.Meridiem, picker.ActiveSegment);
+        Assert.Equal(new TimeOnly(14, 30), picker.Value);
+
+        session.Window.Tap(x, y);   // on it: PM to AM
+        session.PumpFrame();
+        Assert.Equal(new TimeOnly(2, 30), picker.Value);
+
+        session.Window.Click(x, y);   // a mouse keeps A, P and the arrows
+        session.PumpFrame();
+        Assert.Equal(new TimeOnly(2, 30), picker.Value);
     }
 
     // ── Clearing and reporting ───────────────────────────────────────────

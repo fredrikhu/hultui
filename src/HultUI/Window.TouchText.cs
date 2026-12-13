@@ -1,4 +1,4 @@
-﻿using HultUI.Core.Accessibility;
+using HultUI.Core.Accessibility;
 using HultUI.Core.Animation;
 using HultUI.Core.Builders;
 using HultUI.Core.Elements;
@@ -50,10 +50,12 @@ public sealed partial class Window
     /// stay, following the text, if it scrolls (the bar comes back when it ends).</summary>
     private bool _touchTextPendingHide;
 
-    /// <summary>A finger pressed nothing focusable: the focus is cleared if it lifts as a tap, as a
-    /// click there clears it, and kept if it scrolls, so a field keeps its keyboard and its
-    /// selection while the page under it moves.</summary>
-    private bool _touchTapClearsFocus;
+    /// <summary>A finger pressed nothing focusable, with this element focused: the focus is cleared if
+    /// it lifts as a tap, as a click there clears it, and kept if it scrolls, so a field keeps its
+    /// keyboard and its selection while the page under it moves. Only this element's: the tap's own
+    /// click may have moved the focus (a button that focuses a field), and that move stays. Null for
+    /// no such press.</summary>
+    private Element? _touchTapClearsFocusOf;
 
     /// <summary>The handles shown, for tests: none, the insertion handle, or a selection's two.</summary>
     internal int TouchHandleCount => _touchText is null ? 0 : _touchTextSelects ? 2 : 1;
@@ -214,6 +216,7 @@ public sealed partial class Window
         {
             case InputEvent.KeyInput { IsDown: true }:
             case InputEvent.TextInputInput:
+            case InputEvent.InputMethodEditInput:
             case InputEvent.MouseWheelInput:
             case InputEvent.MouseButtonInput { IsDown: true } when !PointerContext.IsTouch:
                 HideTouchText();
@@ -350,7 +353,7 @@ public sealed partial class Window
     /// scroll the handles stay where the text went, and the bar comes back for a selection.</summary>
     private void AfterTouchGesture(bool longPressed)
     {
-        _touchTapClearsFocus = false;   // a scroll or a long press is no tap on empty space
+        _touchTapClearsFocusOf = null;   // a scroll or a long press is no tap on empty space
         if (!_touchTextPendingHide) return;
         _touchTextPendingHide = false;
         if (longPressed || _touchText is null) return;   // the long press decided for itself
@@ -362,10 +365,14 @@ public sealed partial class Window
     /// tap on a focused field shows its own.</summary>
     private void AfterTouchTap(Element? pressed, bool cancel, bool tap)
     {
-        if (_touchTapClearsFocus)
+        if (_touchTapClearsFocusOf is { } focused)
         {
-            _touchTapClearsFocus = false;
-            if (tap && !cancel) _focusManager.SetFocus(null, FocusReason.Pointer);
+            _touchTapClearsFocusOf = null;
+            // The click comes first, at the release, so a click that moved the focus already did. A
+            // button that focused a field lost it again here, and with it the keyboard (Organizer's
+            // examples on a Galaxy S25, 2026-12-13); a mouse clears the focus at the press, before the click.
+            if (tap && !cancel && ReferenceEquals(_focusManager.FocusedElement, focused))
+                _focusManager.SetFocus(null, FocusReason.Pointer);
         }
         if (_touchTextPendingHide)
         {
