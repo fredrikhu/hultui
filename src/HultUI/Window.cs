@@ -65,6 +65,11 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     // than re-hit-tested per frame, so a pointer dragged out over another list (or off the
     // window entirely) keeps scrolling the one the gesture started in.
     private IAutoScrollable? _autoScrollTarget;
+    // The tree the press was in (the root, or an open overlay's content), and whether it was an
+    // overlay's: a view a rebuild replaced is found again in it, and one whose overlay closed
+    // ends the gesture rather than handing it to the page underneath.
+    private Element? _autoScrollTree;
+    private bool _autoScrollInOverlay;
     private Point _autoScrollOrigin;
     private Point _autoScrollPointer;
     private long _autoScrollLastMs;
@@ -3730,11 +3735,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
                 // release below, which ends in a break: an element that captured the middle
                 // press (a web view) left the gesture running after the button came up.
                 if (!button.IsDown && button.Button == 1 && _autoScrollTarget is not null)
-                {
-                    _autoScrollTarget = null;
-                    _root!.MarkPaintDirty();   // take the anchor marker off the screen
-                    SetCursorOf(_lastHoveredElement);
-                }
+                    EndAutoScroll();
 
                 // The release ends a pointer capture: it goes to the captured element
                 // (with the click, if that element was also pressed), then hover catches
@@ -3875,6 +3876,8 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
                     if (button.Button == 1 && FindAutoScrollAncestor(target) is { } scroller)
                     {
                         _autoScrollTarget = scroller;
+                        _autoScrollTree = TopOf(target);
+                        _autoScrollInOverlay = isOverlayHit;
                         _autoScrollOrigin = pos;
                         _autoScrollPointer = pos;
                         _autoScrollLastMs = Application.Platform.TimeProvider.GetUtcNow().ToUnixTimeMilliseconds();
@@ -4688,7 +4691,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     /// <remarks>The target was captured on press and a rebuild in between can reconcile it
     /// away; writing a scroll offset on that corpse lands on state nothing consumes (and
     /// throws under strict lifetime checks), so a detached one is re-resolved from the
-    /// pointer and the gesture carries on.</remarks>
+    /// anchor and the gesture carries on.</remarks>
     private void TickAutoScroll()
     {
         if (_autoScrollTarget is null || _root is null) return;
@@ -4699,15 +4702,27 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         // element instead drops the old one from the tree without marking anything — it looks
         // perfectly alive, and scrolling it moves something nobody can see. Junction's diff
         // does exactly that, once, part way through a gesture: the scroll stopped dead and the
-        // view sat at the top.
+        // view sat at the top. Shown in the window, not in the root: a dialog's view is never
+        // in the root, and taken for replaced on every frame it was found again under the
+        // pointer — the scrim once the pointer left it, a second view, the page under a popover.
         var captured = (Element)_autoScrollTarget;
-        if (captured.IsDetached || !IsAttachedToRoot(captured))
+        if (captured.IsDetached || !IsShownInWindow(captured))
         {
-            // Overlays first, the same order the press used to find the target. A dropdown's
-            // popup list is a real overlay: hit-testing only the main tree would re-resolve to
-            // whatever sits *underneath* it and scroll that instead.
-            var (overlay, _) = HitTestOverlays(_autoScrollPointer);
-            var live = FindAutoScrollAncestor(overlay ?? HitTester.HitTest(_root, _autoScrollPointer));
+            // Found again in the tree the press was in, under the anchor the press made rather
+            // than the pointer, which is off the view by then: moving it away is the gesture. A
+            // replaced root is the new root; an overlay that closed took its view with it, and
+            // the gesture ends rather than going on in whatever is under the anchor now.
+            Element tree;
+            if (!_autoScrollInOverlay) tree = _root;
+            else if (_autoScrollTree is { } overlayTree && IsShownInWindow(overlayTree)) tree = overlayTree;
+            else
+            {
+                EndAutoScroll();
+                return;
+            }
+            var origin = tree.OverlayOrigin;
+            var anchor = new Point(_autoScrollOrigin.X - origin.X, _autoScrollOrigin.Y - origin.Y);
+            var live = FindAutoScrollAncestor(HitTester.HitTest(tree, anchor));
             // Nothing yet: the replacement is built but this tick runs before layout, so on
             // its first frame it has no content size and cannot say whether it scrolls. Keep
             // the old reference and ask again next frame rather than giving up — dropping it
@@ -4740,6 +4755,15 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
             float magnitude = Math.Abs(displacement) - AutoScrollDeadZone;
             return magnitude <= 0f ? 0f : Math.Sign(displacement) * magnitude * AutoScrollGain;
         }
+    }
+
+    /// <summary>Ends a middle-button autoscroll: on the release, or when its overlay closes.</summary>
+    private void EndAutoScroll()
+    {
+        _autoScrollTarget = null;
+        _autoScrollTree = null;    // held past the gesture, a closed dialog's tree could not be collected
+        _root?.MarkPaintDirty();   // take the anchor marker off the screen
+        SetCursorOf(_lastHoveredElement);
     }
 
     /// <summary>The anchor an autoscroll is measured from: a ring at the dead zone's radius,
