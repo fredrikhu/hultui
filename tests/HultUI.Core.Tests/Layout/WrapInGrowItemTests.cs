@@ -117,6 +117,74 @@ public class WrapInGrowItemTests
         Assert.Equal(100, half.Layout.Width, 1f);
     }
 
+    // ── A wrapping row in a column short of room ──
+    //
+    // A column with less room than its items need shrinks them, but never below their floor
+    // (the automatic minimum, MinContentHeight). A wrapping row's floor was its tallest item, one
+    // line: a card holding one was shrunk to that, the row was forced to one line's height, and
+    // its other lines were drawn over the next sibling in the card (Organizer's meal composer,
+    // whose tag chips wrap to two lines on a desktop and four on a phone).
+
+    /// <summary>A card holding a row of five 40-wide chips (padded labels) that wraps at 120 to
+    /// three lines of two, 3 × 26 + 2 × 8 = 94 tall, and a one-line label below it.</summary>
+    private static (Element Card, Element Row, Element Next) ChipCard()
+    {
+        var row = Flex.Row(gap: 8).FlexWrap(FlexWrap.Wrap);
+        for (int i = 0; i < 5; i++)
+            row.AddChild(Flex.Row().Padding(new Thickness(6)).FlexShrink(0).Children(Text.New("Chip")));
+        var next = Text.New("Next");
+        var card = Flex.Column().Children(row, next);
+        return (card, row, next);
+    }
+
+    private static void AssertLinesAboveNext(Element row, Element next)
+    {
+        float lowest = row.Children.Max(c => c.Layout.AbsoluteY + c.Layout.Height);
+        Assert.True(row.Layout.AbsoluteY + row.Layout.Height >= lowest - 0.5f,
+            $"row {row.Layout.Height} tall at {row.Layout.AbsoluteY}, its last line ends at {lowest}");
+        Assert.True(next.Layout.AbsoluteY >= lowest - 0.5f,
+            $"next sibling at {next.Layout.AbsoluteY} overlaps the wrapped lines ending at {lowest}");
+    }
+
+    [Fact]
+    public void AWrappingRow_InAColumnShortOfRoom_KeepsAllItsLines()
+    {
+        var (card, row, next) = ChipCard();
+        var column = Flex.Column().Width(120).Height(60).Children(card);
+        _engine.PerformLayout(column, 800, 600);
+
+        Assert.Equal(94, row.Layout.Height, 1f);
+        Assert.Equal(108, card.Layout.Height, 1f);
+        AssertLinesAboveNext(row, next);
+    }
+
+    [Fact]
+    public void AWrappingRow_InAColumnShortOfRoom_LeavesTheShrinkingToASiblingThatCanTakeIt()
+    {
+        // 108 + 100 in 150: the scroll view, whose floor is 0, gives up all 58.
+        var (card, row, next) = ChipCard();
+        var scroll = ScrollView.New().Children(Box.New().Height(100));
+        var column = Flex.Column().Width(120).Height(150).Children(card, scroll);
+        _engine.PerformLayout(column, 800, 600);
+
+        Assert.Equal(108, card.Layout.Height, 1f);
+        Assert.Equal(42, scroll.Layout.Height, 1f);
+        AssertLinesAboveNext(row, next);
+    }
+
+    [Fact]
+    public void AWrappingRow_InsideAShrinkingCard_ItsFloorIsTheLinesAtTheCardsWidth()
+    {
+        // The same chips at 200 wide: four to a line, two lines, 26 + 8 + 26 = 60.
+        var (card, row, next) = ChipCard();
+        var column = Flex.Column().Width(200).Height(40).Children(card);
+        _engine.PerformLayout(column, 800, 600);
+
+        Assert.Equal(60, row.Layout.Height, 1f);
+        Assert.Equal(74, card.Layout.Height, 1f);
+        AssertLinesAboveNext(row, next);
+    }
+
     [Fact]
     public void WhenEverythingFits_OneLine()
     {
