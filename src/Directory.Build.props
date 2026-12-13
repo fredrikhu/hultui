@@ -21,8 +21,10 @@
     <SymbolPackageFormat>snupkg</SymbolPackageFormat>
   </PropertyGroup>
 
+  <!-- The package page's README: its own file, not the repository's, because nuget.org shows
+       a README without the repository around it, so its links must be absolute. -->
   <ItemGroup>
-    <None Include="$(MSBuildThisFileDirectory)..\README.md" Pack="true" PackagePath="\" Visible="false" />
+    <None Include="$(MSBuildThisFileDirectory)PACKAGE-README.md" Pack="true" PackagePath="\README.md" Visible="false" />
   </ItemGroup>
 
 </Project>

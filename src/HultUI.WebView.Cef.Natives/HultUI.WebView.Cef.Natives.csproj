@@ -29,7 +29,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <None Remove="$(MSBuildThisFileDirectory)..\..\README.md" />
+    <None Remove="$(MSBuildThisFileDirectory)..\PACKAGE-README.md" />
     <None Include="README.md" Pack="true" PackagePath="\" />
     <!-- A folder PackagePath keeps each file's directory under it (locales/). -->
     <None Include="$(NativesDir)**\*" Pack="true" PackagePath="cef" />
