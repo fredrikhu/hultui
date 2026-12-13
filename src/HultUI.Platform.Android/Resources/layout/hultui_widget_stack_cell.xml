@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One child of an aligned stack: as big as the stack, its gravity placing the child (a FrameLayout's
+     children can't be placed from code, and a RelativeLayout's gravity moves them all as one group). -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/hultui_widget_box"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical" />

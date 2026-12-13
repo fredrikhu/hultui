@@ -366,6 +366,21 @@ internal sealed class HeldActivations<T>(Func<Application?> target, bool bringFo
         }
     }
 
+    /// <summary>Whether any handler is subscribed.</summary>
+    public bool HasHandlers
+    {
+        get
+        {
+            lock (_gate) return _handlers is not null;
+        }
+    }
+
+    /// <summary>Drops the held ones (a headless fake's end).</summary>
+    public void ClearHeld()
+    {
+        lock (_gate) _held.Clear();
+    }
+
     /// <param name="forward">False: the window stays where it is (a button that doesn't open the
     /// app), whatever the platform does for a click.</param>
     public void Raise(T item, string? activationToken, bool forward = true)

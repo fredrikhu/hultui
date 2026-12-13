@@ -37,7 +37,28 @@ public class MainActivity : HultUIActivity
         HelloApp.VideoFile = Intent?.GetStringExtra("file");
         foreach (var pair in (Intent?.GetStringExtra("env") ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries))
             if (pair.Split('=', 2) is [var key, var value]) Environment.SetEnvironmentVariable(key, value);
+        // The widgets spike (HelloWidget): a tap on the widget that started the app, and `-e widget pin`,
+        // which asks the launcher to put the widget on the home screen once the activity is in front.
+        if (first) LogWidgetOpen(Intent);
+        bool pin = first && Intent?.GetStringExtra("widget") == "pin";
         base.OnCreate(savedInstanceState);
+        if (pin) new Android.OS.Handler(Android.OS.Looper.MainLooper!).PostDelayed(() => HelloWidget.RequestPin(this), 1500);
+        // `-e widget pin-checklist`: the same through HultUI's Widgets.RequestPin (ChecklistWidget).
+        if (first && Intent?.GetStringExtra("widget") == "pin-checklist")
+            new Android.OS.Handler(Android.OS.Looper.MainLooper!).PostDelayed(
+                () => Android.Util.Log.Info(HelloApp.Tag, $"checklist: RequestPin {HultUI.Widgets.RequestPin<ChecklistWidget>()}"), 1500);
+    }
+
+    protected override void OnNewIntent(Android.Content.Intent? intent)
+    {
+        LogWidgetOpen(intent);
+        base.OnNewIntent(intent);
+    }
+
+    private static void LogWidgetOpen(Android.Content.Intent? intent)
+    {
+        if (intent?.GetStringExtra(HelloWidget.OpenExtra) is { } what)
+            Android.Util.Log.Info(HelloApp.Tag, $"widget: opened the app from {what}, {HelloWidget.SinceStart} ms after the process started");
     }
 
     /// <summary>Runs on SDL's thread once the surface exists.</summary>

@@ -665,6 +665,8 @@ public sealed class Application : IDisposable
 
         // A click on a system notification that started the app waits for it (docs/design/NOTIFICATIONS.md).
         Notifications.ApplicationStarted();
+        // So does a tap on a home-screen widget (docs/design/WIDGETS.md §5.3).
+        Widgets.ApplicationStarted();
 
         StartupTrace.Mark("application ready");
     }

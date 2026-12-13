@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Takes the room left in a column. An empty FrameLayout: RemoteViews takes no plain View. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/hultui_widget_spacer"
+    android:layout_width="1dp"
+    android:layout_height="0dp"
+    android:layout_weight="1" />

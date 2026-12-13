@@ -9,7 +9,7 @@ namespace HultUI.Platform.Android;
 /// as AndroidX's startup library does (docs/design/NOTIFICATIONS.md §5.4): Android creates content
 /// providers before <c>Application.OnCreate</c> and before any receiver runs. A process Android starts
 /// for a receiver alone (an alarm, a re-plan) then finds <c>Notifications.Default</c> and
-/// <c>CredentialStore.Default</c> as the app's activity does. What needs an activity (Back, autofill,
+/// <c>CredentialStore.Default</c> and <c>Widgets</c> as the app's activity does. What needs an activity (Back, autofill,
 /// TalkBack) is <see cref="HultUIActivity"/>'s.
 /// </summary>
 [ContentProvider(["${applicationId}.hultui-initializer"], Name = "org.hultui.Initializer", Exported = false)]
@@ -36,6 +36,7 @@ internal sealed class HultUIInitializer : ContentProvider
         var app = context.ApplicationContext ?? context;
         CredentialStore.UsePlatformStore(new AndroidKeystoreCredentialStore(app.FilesDir!.AbsolutePath));
         Notifications.UsePlatform(new AndroidNotifier(app));
+        Widgets.UsePlatform(new AndroidWidgets(app));
     }
 
     // Not a provider of anything: no data to query.

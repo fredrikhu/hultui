@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Plan 21 §3.4 step 1, the widgets spike: HelloWidget's provider info, which Android reads as a
+     resource of the app's own. targetCell*, maxResize* and previewLayout are Android 12's; earlier
+     ones read min*, and show the app's icon in the picker. updatePeriodMillis 0: no periodic update,
+     the app updates the widget when its data changes. -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="110dp"
+    android:minHeight="50dp"
+    android:minResizeWidth="110dp"
+    android:minResizeHeight="50dp"
+    android:maxResizeWidth="530dp"
+    android:maxResizeHeight="450dp"
+    android:targetCellWidth="2"
+    android:targetCellHeight="2"
+    android:resizeMode="horizontal|vertical"
+    android:widgetCategory="home_screen"
+    android:updatePeriodMillis="0"
+    android:initialLayout="@layout/widget_loading"
+    android:previewLayout="@layout/widget_preview"
+    android:description="@string/widget_description" />

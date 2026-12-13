@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What the launcher shows before the first update: an app's appwidget-provider names it as initialLayout. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/hultui_widget_background"
+    android:padding="12dp">
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="@string/hultui_widget_loading"
+        android:textColor="@color/hultui_widget_muted"
+        android:textSize="14sp" />
+</FrameLayout>
