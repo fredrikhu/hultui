@@ -8,8 +8,9 @@ the native-views design works on the Pixel launcher and One UI (S25); the Tab S4
 steps 3 and 4): checked on the API 35 and API 29 emulators and the S25 through the spike's
 `ChecklistWidget`; WIDGETS.md §13 says what the build found (merged in PR #65). **The checklist app built**
 (§4.2, §3.4 step 5; `samples/HultUI.Samples.Checklist/README.md`): its 40 device checks pass on the
-API 35 and API 29 emulators and the S25. Left: the Tab S4, `docs/WIDGETS.md` (step 6) and
-Organizer's hand-over (step 7). Two Android features:
+API 35 and API 29 emulators and the S25 (merged in PR #66). **The app guide written**
+(`docs/WIDGETS.md`, step 6). Left: the Tab S4 and Organizer's hand-over (step 7). Two Android
+features:
 - **Buttons on system notifications**, the ones in the shade you pull down from the top
   ("Snooze", "Mark done", "Pause"). Not Android's `Toast` pop-ups, which have no buttons, and not
   HultUI's in-app `ToastHost`.
@@ -292,6 +293,7 @@ comes with step 5.
    (`samples/HultUI.Samples.Checklist/scripts/android-check.ps1`): all 40 checks pass on the API 35
    and API 29 emulators and the S25 (Debug). The Tab S4 isn't checked.
 6. **Docs (about 1 day):** `docs/WIDGETS.md`, an app's guide, with the manifest template.
+   **Written 2026-12-13.**
 7. **Organizer's hand-over (about half a day):** what Organizer would change, as NOTIFICATIONS.md
    §8 was. Organizer's own session builds its widget.
 
