@@ -526,3 +526,45 @@ Back), and Backspace in a time field emptied it.
 spans cannot have a zero length` at keyboard edits (66 in the first run) and once per new connection.
 Android logs it when a zero-length composing span is set on the copy, likely the keyboard's empty
 composing region, and leaves the span out; every edit in those runs landed as typed.
+
+## 14. A scroll that started on a field brought its keyboard up (2026-12-14)
+
+**Found by the user on a phone:** a swipe to scroll the page that happened to start on a text field
+showed the keyboard. Android does not: a view takes the focus at a tap's `ACTION_UP`, and a scroll
+view that takes the gesture past the touch slop sends the field `ACTION_CANCEL`, so neither the
+focus nor the keyboard comes. The window focused the field at the finger's press, as at a mouse's,
+and the focus starts text input.
+
+**Now a finger's press holds its focus move** (`Window._touchPressFocus`, Window.TouchText.cs): to the
+focusable element it found, or off everything when it found none. That replaces §9's and §13's
+`_touchTapClearsFocusOf`, which held only the clearing.
+- **A tap makes the move at its release, before the click**, the order a mouse press has; so a
+  click that focuses a field (§13's Example box) still moves the focus after it.
+- **A long press, or a press a handler captured,** makes a move to an element at once, as before:
+  no scroll comes of either. A long press on nothing focusable still keeps the focus (§9).
+- **A scroll, a pan, a slide past the slop or a cancel** drops it. A sideways drag on the focused
+  field still moves its caret; one on a field without the focus scrolls, or does nothing.
+- **The move is made only while the focus is where the press found it:** a `PointerDown` handler
+  that moved it keeps its move, which came after the mouse's.
+- **A press on the focused field asks for its keyboard again** (Back put it away) at the tap, not at
+  the press: a scroll from there leaves the keyboard down.
+
+**Controls that focused themselves on a press** did it again inside the window's rule: the time
+picker and the number box, which want the digits keyboard, the slider, the calendar and the date
+picker's typed date. They call `Element.FocusOnPress(evt)` now, which leaves a finger's focus to the
+window. The slider takes the focus as its sideways drag starts (`PanStart`). The terminal captures
+the finger on its press, so it keeps focusing there.
+
+**Tests:** `TouchTextEditingTests`, "The focus, under a finger on something focusable" and
+"Controls that focused themselves at a press": a scroll from an unfocused field, from another
+field, from a button and from the focused field (no second start); a tap focuses at the release;
+a press handler's move kept; a long press and a capture focus at once; a scroll from each of the
+four controls leaves the field's text keyboard; a tap still focuses each; a slider's sideways drag
+focuses it. Negative controls: focusing at the press again fails the five field and button tests
+and the four controls' scroll tests; the guard and the long-press move removed fail theirs; the
+slider's `PanStart` focus removed fails its drag test.
+
+**Left alone, found in passing:** a finger's press still acts at once in a few controls, so a scroll
+that starts on one changes it: the time picker swings AM/PM on a press of the segment it is on, the
+number box steps (and repeats) on a press of its buttons, the date picker opens its calendar, and a
+text field moves its caret to the press. Android does each at the tap.

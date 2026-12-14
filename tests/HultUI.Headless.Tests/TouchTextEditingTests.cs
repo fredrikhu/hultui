@@ -1,6 +1,7 @@
 using HultUI.Core.Builders;
 using HultUI.Core.Elements;
 using HultUI.Core.Events;
+using HultUI.Core.Platform;
 using HultUI.Core.Primitives;
 using Xunit;
 using TextB = HultUI.Core.Builders.Text;
@@ -707,6 +708,261 @@ public sealed class TouchTextEditingTests
         Assert.True(scroll.ScrollOffsetY > 20);
         Assert.Same(field, W(session).FocusedElement);
         Assert.True(session.Window.TextInputHost.IsTextInputActive);
+    }
+
+    // ──── The focus, under a finger on something focusable (SOFT-KEYBOARD.md §14) ────
+
+    /// <summary>A page that scrolls, with two fields and a button near its top: rows above them, so
+    /// a swipe's scroll leaves them in view.</summary>
+    private static (HeadlessSession Session, ScrollViewElement Scroll, TextInputElement First, TextInputElement Second, ButtonElement Send) ScrollingForm()
+    {
+        var session = HeadlessSession.Create(width: 400, height: 300);
+        var first = TextInput.New(Words).Width(320);
+        var second = TextInput.New("second").Width(320);
+        var send = Button.New("Send");
+        var rows = new List<Element>();
+        for (int i = 0; i < 3; i++) rows.Add(TextB.New($"Top {i}").Height(30f).FlexShrink(0));
+        rows.AddRange([first, second, send]);
+        for (int i = 0; i < 20; i++) rows.Add(TextB.New($"Row {i}").Height(30f).FlexShrink(0));
+        var scroll = ScrollView.Vertical().FlexGrow(1);
+        scroll.Children(Flex.Column(gap: 4).Padding(10).Children(rows.ToArray()));
+        session.Window.SetRoot(Flex.Column().Height(Dimension.Percent(100)).Children(scroll));
+        session.PumpFrame();
+        return (session, scroll, first, second, send);
+    }
+
+    /// <summary>An upward swipe from the middle of <paramref name="from"/>, the page following it, and
+    /// the time for its fling to stop: a finger that lands on a fling stops it and taps nothing.</summary>
+    private static void SwipeUpFrom(HeadlessSession session, Element from)
+    {
+        var at = Centre(from.WindowBorderBox);
+        session.Window.Swipe(at, new Point(at.X, at.Y - 60), TimeSpan.FromMilliseconds(800));
+        session.PumpFrame(TimeSpan.FromSeconds(2));
+        session.PumpFrame();
+    }
+
+    [Fact]
+    public void AScrollStartingOnAField_FocusesNothing_AndBringsNoKeyboard()
+    {
+        // Android focuses a field at the tap's release: a scroll that starts on one takes the press
+        // first. Focused at the press, the field brought its keyboard up under every such scroll.
+        var (session, scroll, _, second, _) = ScrollingForm();
+        using var _s = session;
+
+        SwipeUpFrom(session, second);
+
+        Assert.True(scroll.ScrollOffsetY > 20, $"the page scrolled {scroll.ScrollOffsetY}");
+        Assert.Null(W(session).FocusedElement);
+        Assert.False(session.Window.TextInputHost.IsTextInputActive);
+        Assert.Equal(0, session.Window.TextInputHost.StartCount);
+    }
+
+    [Fact]
+    public void AScrollStartingOnAnotherField_LeavesTheFocusAndTheKeyboardWhereTheyWere()
+    {
+        var (session, scroll, first, second, _) = ScrollingForm();
+        using var _s = session;
+        session.Window.Tap(first);
+        session.PumpFrame();
+
+        SwipeUpFrom(session, second);
+
+        Assert.True(scroll.ScrollOffsetY > 20);
+        Assert.Same(first, W(session).FocusedElement);
+        Assert.True(session.Window.TextInputHost.IsTextInputActive);
+    }
+
+    [Fact]
+    public void AScrollStartingOnAButton_LeavesTheFieldItsFocusAndItsKeyboard()
+    {
+        var (session, scroll, first, _, send) = ScrollingForm();
+        using var _s = session;
+        session.Window.Tap(first);
+        session.PumpFrame();
+
+        SwipeUpFrom(session, send);
+
+        Assert.True(scroll.ScrollOffsetY > 20);
+        Assert.Same(first, W(session).FocusedElement);
+        Assert.True(session.Window.TextInputHost.IsTextInputActive);
+    }
+
+    [Fact]
+    public void AScrollStartingOnTheFocusedField_AsksForNoKeyboardAgain()
+    {
+        // A press on the focused field asks for its keyboard again (Back put it away); a scroll
+        // from there does not, as Android's does not.
+        var (session, scroll, first, _, _) = ScrollingForm();
+        using var _s = session;
+        session.Window.Tap(first);
+        session.PumpFrame();
+        int starts = session.Window.TextInputHost.StartCount;
+
+        SwipeUpFrom(session, first);
+
+        Assert.True(scroll.ScrollOffsetY > 20);
+        Assert.Same(first, W(session).FocusedElement);
+        Assert.Equal(starts, session.Window.TextInputHost.StartCount);
+
+        session.Window.Tap(first);   // the tap still does
+        session.PumpFrame();
+        Assert.Equal(starts + 1, session.Window.TextInputHost.StartCount);
+    }
+
+    [Fact]
+    public void ATapOnAField_FocusesItAtTheRelease_NotThePress()
+    {
+        var (session, _, first, _, _) = ScrollingForm();
+        using var _s = session;
+        var at = Centre(first.WindowBorderBox);
+
+        session.Window.TouchDown(1, at.X, at.Y);
+        session.PumpFrame();
+        Assert.Null(W(session).FocusedElement);
+        Assert.False(session.Window.TextInputHost.IsTextInputActive);
+
+        session.Window.TouchUp(1);
+        session.PumpFrame();
+        Assert.Same(first, W(session).FocusedElement);
+        Assert.True(session.Window.TextInputHost.IsTextInputActive);
+        Assert.Equal(1, W(session).TouchHandleCount);   // and the insertion handle, as before
+    }
+
+    [Fact]
+    public void APressHandlerThatMovesTheFocus_KeepsItsMove_AtTheTap()
+    {
+        // The mouse's press focuses, then the press's handlers run: a handler's move wins. The tap's
+        // move, made later, must not undo it.
+        var (session, _, _, second, send) = ScrollingForm();
+        using var _s = session;
+        send.OnPointerDown(_ => second.Focus());
+
+        session.Window.Tap(send);
+        session.PumpFrame();
+
+        Assert.Same(second, W(session).FocusedElement);
+        Assert.True(session.Window.TextInputHost.IsTextInputActive);
+    }
+
+    [Fact]
+    public void ALongPress_StillFocusesWhatItHeld()
+    {
+        var (session, _, first, _, send) = ScrollingForm();
+        using var _s = session;
+        int held = 0;
+        send.OnLongPress(_ => held++);
+        session.Window.Tap(first);
+        session.PumpFrame();
+
+        LongPressAt(session, Centre(send.WindowBorderBox));
+
+        Assert.Equal(1, held);
+        Assert.Same(send, W(session).FocusedElement);
+    }
+
+    [Fact]
+    public void APressThatCapturesThePointer_FocusesAtThePress()
+    {
+        // No scroll comes of a press a handler captured: its focus moves at once, as the mouse's does.
+        var (session, _, first, _, send) = ScrollingForm();
+        using var _s = session;
+        send.OnPointerDown(e => e.CapturePointer());
+        session.Window.Tap(first);
+        session.PumpFrame();
+        var at = Centre(send.WindowBorderBox);
+
+        session.Window.TouchDown(1, at.X, at.Y);
+        session.PumpFrame();
+        Assert.Same(send, W(session).FocusedElement);
+
+        session.Window.TouchMove(1, at.X, at.Y - 60);
+        session.Window.TouchUp(1);
+        session.PumpFrame();
+        Assert.Same(send, W(session).FocusedElement);
+    }
+
+    // ──── Controls that focused themselves at a press ────
+
+    /// <summary>A page that scrolls with a focused field at its top and <paramref name="control"/>
+    /// under it.</summary>
+    private static (HeadlessSession Session, ScrollViewElement Scroll, TextInputElement Field) PageWith(Element control)
+    {
+        var session = HeadlessSession.Create(width: 400, height: 300);
+        var field = TextInput.New(Words).Width(320);
+        var rows = new List<Element>();
+        for (int i = 0; i < 3; i++) rows.Add(TextB.New($"Top {i}").Height(30f).FlexShrink(0));
+        rows.AddRange([field, control]);
+        for (int i = 0; i < 20; i++) rows.Add(TextB.New($"Row {i}").Height(30f).FlexShrink(0));
+        var scroll = ScrollView.Vertical().FlexGrow(1);
+        scroll.Children(Flex.Column(gap: 4).Padding(10).Children(rows.ToArray()));
+        session.Window.SetRoot(Flex.Column().Height(Dimension.Percent(100)).Children(scroll));
+        session.PumpFrame();
+        session.Window.Tap(field);
+        session.PumpFrame(TimeSpan.FromSeconds(5));   // the tap's insertion handle goes, out of a finger's way
+        session.PumpFrame();
+        return (session, scroll, field);
+    }
+
+    public static TheoryData<string> SelfFocusingControls => ["time", "number", "slider", "calendar"];
+
+    private static Element MakeControl(string kind) => kind switch
+    {
+        "time" => TimePicker.New(new TimeOnly(10, 30)).Width(200),
+        "number" => NumericUpDown.New(5, 0, 10).Width(Dimension.Px(160)),
+        "slider" => Slider.New(50).Width(300),
+        _ => MonthCalendar.New(new DateOnly(2026, 12, 14)),
+    };
+
+    [Theory]
+    [MemberData(nameof(SelfFocusingControls))]
+    public void AScrollStartingOnAControl_LeavesTheFieldItsFocusAndItsKeyboard(string kind)
+    {
+        // The time picker and the number box want the digits keyboard: a scroll that started on one
+        // focused it at the press and brought the keyboard up for it.
+        var control = MakeControl(kind);
+        var (session, scroll, field) = PageWith(control);
+        using var _s = session;
+        // On the control's left part: the number box's buttons are on its right.
+        var box = control.WindowBorderBox;
+        var at = new Point(box.X + 12, box.Y + Math.Min(box.Height / 2, 20));
+
+        session.Window.Swipe(at, new Point(at.X, at.Y - 60), TimeSpan.FromMilliseconds(800));
+        session.PumpFrame(TimeSpan.FromSeconds(2));
+        session.PumpFrame();
+
+        Assert.True(scroll.ScrollOffsetY > 20, $"the page scrolled {scroll.ScrollOffsetY}");
+        Assert.Same(field, W(session).FocusedElement);
+        Assert.Equal(TextInputKind.Text, session.Window.TextInputHost.Kind);
+    }
+
+    [Theory]
+    [MemberData(nameof(SelfFocusingControls))]
+    public void ATapOnAControl_StillFocusesIt(string kind)
+    {
+        var control = MakeControl(kind);
+        var (session, _, _) = PageWith(control);
+        using var _s = session;
+        var box = control.WindowBorderBox;
+
+        session.Window.Tap(box.X + 12, box.Y + Math.Min(box.Height / 2, 20));
+        session.PumpFrame();
+
+        Assert.Same(control, W(session).FocusedElement);
+    }
+
+    [Fact]
+    public void ASidewaysDragOfASlider_FocusesIt()
+    {
+        var slider = Slider.New(50).Width(300);
+        var (session, _, _) = PageWith(slider);
+        using var _s = session;
+        var at = Centre(slider.WindowBorderBox);
+
+        session.Window.Swipe(at, new Point(at.X + 80, at.Y), TimeSpan.FromMilliseconds(400));
+        session.PumpFrame();
+
+        Assert.True(slider.Value > 50, $"the thumb moved to {slider.Value}");
+        Assert.Same(slider, W(session).FocusedElement);
     }
 
     // ──── The other controls ────

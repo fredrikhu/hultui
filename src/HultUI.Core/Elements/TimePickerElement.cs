@@ -321,7 +321,7 @@ public class TimePickerElement : Element
     private void OnPointerDown(PointerDownEvent evt)
     {
         if (evt.Button != 0) return;
-        Focus();
+        FocusOnPress(evt);
         if (SegmentIndexAt(evt.LocalPosition.X) is { } index)
         {
             if (index != _segment)

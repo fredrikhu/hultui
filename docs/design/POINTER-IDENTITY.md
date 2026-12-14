@@ -48,6 +48,7 @@ web's names, so the change is fields, not new events, plus one new event: cancel
 **The primary pointer** is the mouse, or the first finger to touch the window while no other
 finger does. It goes through **the paths that exist today**: hover, capture, press and click,
 focus on press, text selection, drags, the drag threshold, and the accessibility press hold.
+(A finger's focus moves at its tap, not its press, since 2026-12-14: SOFT-KEYBOARD.md §14.)
 That keeps the work to a known surface. Today's mouse code is the primary pointer's code, and
 every existing test keeps passing unchanged.
 

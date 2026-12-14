@@ -241,7 +241,7 @@ public class CalendarElement : Element
     private void OnPointerDown(PointerDownEvent evt)
     {
         if (evt.Button != 0) return;
-        Focus();
+        FocusOnPress(evt);
         var local = evt.LocalPosition;
 
         if (HeaderHit(local) is { } step)

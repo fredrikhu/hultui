@@ -8,7 +8,8 @@ namespace HultUI;
 // the primary pointer: it goes through the mouse's own paths (hover, press, capture, click, focus,
 // selection), with its ID and type stamped on every event they make (PointerContext), and the
 // touch rules applied where those paths read them (PointerState's slop and double-tap timing, no
-// tooltip, no cursor, no drag source, hover ending at the release). Other fingers hit-test nothing:
+// tooltip, no cursor, no drag source, hover ending at the release, the focus moving at the tap
+// rather than the press: Window.TouchText.cs). Other fingers hit-test nothing:
 // they reach the element holding the primary pointer's capture, or nowhere.
 public sealed partial class Window
 {

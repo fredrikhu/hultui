@@ -885,6 +885,15 @@ public abstract class Element
         fm?.SetFocus(this);
     }
 
+    /// <summary>A control's own focus on a press: the mouse's at once. A finger's press may be a scroll
+    /// starting, which must leave the focus where it is, and a phone's keyboard with it: the window
+    /// moves the focus at the finger's tap, or as a long press or a capture takes the finger
+    /// (docs/design/SOFT-KEYBOARD.md §14).</summary>
+    private protected void FocusOnPress(PointerEvent evt)
+    {
+        if (evt.PointerType != PointerType.Touch) Focus();
+    }
+
     // ──── Accessibility ────
     // The accessibility properties below tell the window when they change, as a checkbox's toggle
     // does: a component's rebuild patches them onto its elements, and patching a box, a text or a

@@ -164,7 +164,7 @@ public class DatePickerElement : Element
                 _segment = index;
                 ResetTyping();
             }
-            Focus();
+            FocusOnPress(evt);
             MarkPaintDirty();
             evt.StopPropagation = true;
             return;
