@@ -1,8 +1,10 @@
+using System.Globalization;
 using HultUI.Core.Builders;
 using HultUI.Core.Elements;
 using HultUI.Core.Events;
 using HultUI.Core.Platform;
 using HultUI.Core.Primitives;
+using HultUI.Core.RichText;
 using Xunit;
 using TextB = HultUI.Core.Builders.Text;
 
@@ -963,6 +965,220 @@ public sealed class TouchTextEditingTests
 
         Assert.True(slider.Value > 50, $"the thumb moved to {slider.Value}");
         Assert.Same(slider, W(session).FocusedElement);
+    }
+
+    // ──── Controls that acted at a press (SOFT-KEYBOARD.md §15) ────
+
+    /// <summary>An upward swipe from <paramref name="at"/>, the page following it, and the time for its
+    /// fling to stop: a finger that lands on a fling stops it and taps nothing.</summary>
+    private static void SwipeUpFrom(HeadlessSession session, Point at)
+    {
+        session.Window.Swipe(at, new Point(at.X, at.Y - 60), TimeSpan.FromMilliseconds(800));
+        session.PumpFrame(TimeSpan.FromSeconds(2));
+        session.PumpFrame();
+    }
+
+    [Fact]
+    public void AScrollStartingOnTheAmPmItIsOn_LeavesIt_AndATapStillSwingsIt()
+    {
+        // A finger's tap on the AM/PM segment the time picker is on swings it; its press did, so a
+        // scroll that started there swung it too.
+        var picker = TimePicker.New(new TimeOnly(14, 30));
+        picker.Culture = CultureInfo.InvariantCulture;
+        picker.Use12Hour = true;
+        var (session, scroll, _) = PageWith(picker);
+        using var _s = session;
+        Point AmPm() { var b = picker.WindowBorderBox; return new Point(b.Right - 8, b.Y + b.Height / 2); }
+        var at = AmPm();
+        session.Window.Tap(at.X, at.Y);   // onto the AM/PM segment
+        session.PumpFrame();
+        Assert.Equal(TimePickerElement.Segment.Meridiem, picker.ActiveSegment);
+
+        SwipeUpFrom(session, AmPm());
+
+        Assert.True(scroll.ScrollOffsetY > 20, $"the page scrolled {scroll.ScrollOffsetY}");
+        Assert.Equal(new TimeOnly(14, 30), picker.Value);
+        at = AmPm();
+        session.Window.Tap(at.X, at.Y);
+        session.PumpFrame();
+        Assert.Equal(new TimeOnly(2, 30), picker.Value);
+    }
+
+    /// <summary>The number box's up button, in the window.</summary>
+    private static Point UpButtonOf(Element box)
+    {
+        var b = box.WindowBorderBox;
+        return new Point(b.Right - 8, b.Y + b.Height * 0.25f);
+    }
+
+    [Fact]
+    public void AScrollStartingOnTheNumberBoxsButton_StepsNothing_AndATapStepsOnce()
+    {
+        var box = NumericUpDown.New(5, 0, 100).Width(Dimension.Px(160));
+        int changes = 0;
+        box.Changed(_ => changes++);
+        var (session, scroll, _) = PageWith(box);
+        using var _s = session;
+
+        SwipeUpFrom(session, UpButtonOf(box));
+
+        Assert.True(scroll.ScrollOffsetY > 20, $"the page scrolled {scroll.ScrollOffsetY}");
+        Assert.Equal(5, box.Value);
+        Assert.Equal(0, changes);
+        var at = UpButtonOf(box);
+        session.Window.Tap(at.X, at.Y);
+        session.PumpFrame(TimeSpan.FromSeconds(1));   // a tap starts no repeat
+        Assert.Equal(6, box.Value);
+        Assert.Same(box, W(session).FocusedElement);
+    }
+
+    [Fact]
+    public void AFingerHeldOnTheNumberBoxsButton_StepsAndRepeats_AndItsLiftStepsNoMore()
+    {
+        // Held still past the repeat's delay, the press is no scroll: it steps, and repeats, as a
+        // mouse's held press does from the start.
+        var box = NumericUpDown.New(5, 0, 100).Width(Dimension.Px(160));
+        var (session, _, _) = PageWith(box);
+        using var _s = session;
+        var at = UpButtonOf(box);
+
+        session.Window.TouchDown(1, at.X, at.Y);
+        session.PumpFrame(TimeSpan.FromSeconds(0.2));
+        Assert.Equal(5, box.Value);   // not yet: it may be a scroll starting
+        session.PumpFrame(TimeSpan.FromSeconds(0.5));
+        double held = box.Value;
+        Assert.True(held > 6, $"held, it stepped to {held}");
+        session.Window.TouchUp(1);
+        session.PumpFrame(TimeSpan.FromSeconds(1));
+
+        Assert.Equal(held, box.Value);
+    }
+
+    [Fact]
+    public void AScrollStartingOnTheDatePicker_LeavesItsCalendarClosed_AndATapOpensIt()
+    {
+        var picker = DatePicker.New(new DateOnly(2026, 12, 14)).Width(200);
+        var (session, scroll, _) = PageWith(picker);
+        using var _s = session;
+
+        SwipeUpFrom(session, Centre(picker.WindowBorderBox));
+
+        Assert.True(scroll.ScrollOffsetY > 20, $"the page scrolled {scroll.ScrollOffsetY}");
+        Assert.False(picker.IsOpen);
+        session.Window.Tap(picker);
+        session.PumpFrame();
+        Assert.True(picker.IsOpen);
+        Assert.Same(picker, W(session).FocusedElement);
+
+        session.Window.Tap(picker);   // the press closes it, and the tap opens nothing again
+        session.PumpFrame();
+        Assert.False(picker.IsOpen);
+    }
+
+    public static TheoryData<string> TextControls => ["input", "area", "rich"];
+
+    private static Element MakeTextControl(string kind) => kind switch
+    {
+        "input" => TextInput.New(Words).Width(320),
+        "area" => TextArea.New(Words).Width(320).Height(60),
+        _ => RichTextEditor.New(new RichDocument([RichBlock.Paragraph(Words)])).Width(320).Height(60),
+    };
+
+    private static int CaretOf(Element control) => control switch
+    {
+        TextInputElement input => input.CursorPosition,
+        TextAreaElement area => area.CursorPosition,
+        RichTextEditorElement rich => rich.State.Selection.Focus.Offset,
+        _ => throw new ArgumentException(control.GetType().Name),
+    };
+
+    private static string SelectedTextOf(Element control) => control switch
+    {
+        TextInputElement input => input.SelectedText,
+        TextAreaElement area => area.SelectedText,
+        RichTextEditorElement rich => rich.State.SelectedText,
+        _ => throw new ArgumentException(control.GetType().Name),
+    };
+
+    /// <summary>Where character <paramref name="index"/> of the control's text is, from its border
+    /// box's corner: the caret is put there to read it.</summary>
+    private static Point OffsetOfIndex(HeadlessSession session, Element control, int index)
+    {
+        switch (control)
+        {
+            case RichTextEditorElement rich: rich.State.Select(RichSelection.Caret(0, index)); break;
+            default: AtIndex(session, control, index); break;
+        }
+        session.PumpFrame();
+        var at = AtIndexOfSelectionEnd(session, control);
+        var box = control.WindowBorderBox;
+        return new Point(at.X - box.X, at.Y - box.Y);
+    }
+
+    private static Point Plus(Rect box, Point offset) => new(box.X + offset.X, box.Y + offset.Y);
+
+    [Theory]
+    [MemberData(nameof(TextControls))]
+    public void AScrollStartingOnTheFocusedText_LeavesItsCaret_AndATapStillPlacesIt(string kind)
+    {
+        // A finger's press put the caret under it, so a scroll that started on the focused field
+        // moved its caret, and told the keyboard so. Android places it at the tap.
+        var control = MakeTextControl(kind);
+        var (session, scroll, _) = PageWith(control);
+        using var _s = session;
+        session.Window.Tap(control);
+        session.PumpFrame(TimeSpan.FromSeconds(5));   // the tap's insertion handle goes, out of a finger's way
+        session.PumpFrame();
+        Assert.Same(control, W(session).FocusedElement);
+        var bravo = OffsetOfIndex(session, control, 8);
+        session.Window.PressKey(KeyCode.End);
+        session.PumpFrame();
+        Assert.Equal(Words.Length, CaretOf(control));
+        var host = session.Window.TextInputHost;
+        int syncs = host.Syncs.Count;
+
+        SwipeUpFrom(session, Plus(control.WindowBorderBox, bravo));
+
+        Assert.True(scroll.ScrollOffsetY > 20, $"the page scrolled {scroll.ScrollOffsetY}");
+        Assert.Equal(Words.Length, CaretOf(control));
+        Assert.Equal(syncs, host.Syncs.Count);
+        Assert.Same(control, W(session).FocusedElement);
+
+        var at = Plus(control.WindowBorderBox, bravo);
+        session.Window.Tap(at.X, at.Y);
+        session.PumpFrame();
+        Assert.Equal(8, CaretOf(control));
+        if (control is IInputMethodText) Assert.Equal(8, host.LastSync?.SelectionEnd);
+        Assert.Equal(1, W(session).TouchHandleCount);
+
+        session.PumpFrame(TimeSpan.FromMilliseconds(100));   // a double tap still takes the word
+        session.Window.Tap(at.X, at.Y);
+        session.PumpFrame();
+        Assert.Equal("bravo", SelectedTextOf(control));
+    }
+
+    [Fact]
+    public void AScrollStartingOnATasksBox_LeavesItUnticked_AndATapTicksIt()
+    {
+        var editor = RichTextEditor.New(new RichDocument([RichBlock.Of(BlockKind.TaskItem, "do it")])).Width(320).Height(60);
+        var (session, scroll, _) = PageWith(editor);
+        using var _s = session;
+        var indent = session.Application.Theme.RichText.IndentWidth;
+        // The box sits in the marker column, centred on the first line.
+        Point Box()
+        {
+            var content = editor.WindowContentBox;
+            return new Point(content.X + indent / 2 - 2, content.Y + editor.ResolvedInherited.FontSize * 0.6f);
+        }
+
+        SwipeUpFrom(session, Box());
+
+        Assert.True(scroll.ScrollOffsetY > 20, $"the page scrolled {scroll.ScrollOffsetY}");
+        Assert.False(editor.Document[0].Checked);
+        var at = Box();
+        session.Window.Tap(at.X, at.Y);
+        session.PumpFrame();
+        Assert.True(editor.Document[0].Checked);
     }
 
     // ──── The other controls ────

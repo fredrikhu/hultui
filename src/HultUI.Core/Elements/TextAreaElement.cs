@@ -2018,13 +2018,38 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
     private void OnPointerDown(PointerDownEvent evt)
     {
         if (evt.Button != 0) return;
+        _touchPress = null;
+        // A finger's press may be a scroll starting, which must leave the caret where it is, and the
+        // keyboard's copy of it with it, as Android's does: the caret goes to the tap, at its release
+        // (OnPointerUp). A scroll that takes the finger cancels the press. It moved the caret under
+        // every scroll that started on the focused area. A finger's drag does not select either, as
+        // on a phone: a sideways one moves the caret and an upright one scrolls (the window's
+        // gestures), and a long press selects.
+        if (evt.PointerType == PointerType.Touch)
+        {
+            _isDragging = false;
+            _touchPress = evt;
+            return;
+        }
 
-        int pos = PositionFromPoint(PointerToLayout(evt.Position));
         // The word or the line is taken on the press that completes the double or triple
         // click, so the drag that follows extends the selection in the same unit instead of
         // dropping back to characters the moment the pointer moves.
-        _dragUnit = DragSelection.UnitFor(evt.ClickCount);
-        bool shift = evt.Modifiers.HasFlag(KeyModifiers.Shift);
+        PlaceCaretAt(evt.Position, evt.ClickCount, evt.Modifiers);
+        _isDragging = true;
+    }
+
+    /// <summary>A finger's press on the text, which its tap acts on (<see cref="OnPointerUp"/>): its
+    /// point, its place in a double tap's run and its modifiers. Null for none.</summary>
+    private PointerDownEvent? _touchPress;
+
+    /// <summary>A press's caret, at window point <paramref name="position"/>: there, or the word or
+    /// the line around it for a double or triple press; Shift moves the caret alone.</summary>
+    private void PlaceCaretAt(Point position, int clickCount, KeyModifiers modifiers)
+    {
+        int pos = PositionFromPoint(PointerToLayout(position));
+        _dragUnit = DragSelection.UnitFor(clickCount);
+        bool shift = modifiers.HasFlag(KeyModifiers.Shift);
         if (shift && _dragUnit == SelectionUnit.Character)
         {
             _cursorPos = pos;
@@ -2037,9 +2062,6 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
         _history.Seal();
         _preferredX = -1;
         _needsScrollToCursor = true;
-        // A finger's drag does not select, as on a phone: a sideways one moves the caret and an
-        // upright one scrolls (the window's gestures), and a long press selects.
-        _isDragging = evt.PointerType != PointerType.Touch;
         MarkPaintDirty();
         CaretMoved();
     }
@@ -2050,7 +2072,17 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
         DragTo(evt.Position);
     }
 
-    private void OnPointerUp(PointerUpEvent evt) => _isDragging = false;
+    private void OnPointerUp(PointerUpEvent evt)
+    {
+        _isDragging = false;
+        // A finger's tap, a release within the touch slop of its press as a click is: what the mouse's
+        // press does, at the press's point, made now: the caret there, or the word for the second tap
+        // of a double tap (TextInputElement.TakeTouchTap).
+        if (_touchPress is not { } press) return;
+        _touchPress = null;
+        if (evt.PointerType == PointerType.Touch && PointerState.WithinTouchSlop(press.Position, evt.Position))
+            PlaceCaretAt(press.Position, press.ClickCount, press.Modifiers);
+    }
 
     /// <summary>The range one drag step covers at <paramref name="pos"/>, under the unit the
     /// press that started the drag settled on.</summary>
@@ -2306,6 +2338,16 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
             (_selectionStart, _cursorPos) = movesEnd ? (start, end) : (end, start);
         }
         _history.Seal();
+    }
+
+    void ITouchTextEditing.TouchBeginCaretDrag()
+    {
+        _touchCaretOnly = true;
+        _history.Seal();
+        if (_selectionStart == _cursorPos) return;
+        _selectionStart = _cursorPos;
+        CaretMoved();
+        MarkPaintDirty();
     }
 
     void ITouchTextEditing.TouchDragHandleTo(Point position)

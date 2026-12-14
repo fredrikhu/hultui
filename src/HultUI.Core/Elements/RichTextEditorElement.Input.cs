@@ -285,21 +285,49 @@ public partial class RichTextEditorElement
             return;
         }
         if (evt.Button != 0 || !EnsureFreshLayout()) return;
-        var at = PointerToDocument(evt.Position);
+        _touchPress = null;
+        // A finger's press may be a scroll starting, which must leave the caret, the keyboard's copy
+        // of it and a task's box as they are, as Android's does: what the press does is made at the
+        // tap, at its release (OnPointerUp). A scroll that takes the finger cancels the press. It
+        // moved the caret, or ticked a task, under every scroll that started on the editor. Nor is a
+        // finger held: a press that captured it could never scroll the page or the editor
+        // (docs/design/GESTURES.md §2).
+        if (evt.PointerType == PointerType.Touch)
+        {
+            _dragging = false;
+            _pressedLink = null;
+            _touchPress = evt;
+            return;
+        }
+        if (!PressAt(evt.Position, evt.ClickCount, evt.Modifiers)) return;
+        _dragging = true;
+        evt.CapturePointer();
+    }
+
+    /// <summary>A finger's press, which its tap acts on (<see cref="OnPointerUp"/>): its point, its
+    /// place in a double tap's run and its modifiers. Null for none.</summary>
+    private PointerDownEvent? _touchPress;
+
+    /// <summary>What a press does at window point <paramref name="position"/>: a task's box is ticked
+    /// or cleared (false), or the caret goes there, the word or the block around it for a double or
+    /// triple press, and a link under it is noted for the release.</summary>
+    private bool PressAt(Point position, int clickCount, KeyModifiers modifiers)
+    {
+        var at = PointerToDocument(position);
 
         if (!_readOnly && TaskBoxAt(at) is int task)
         {
             _state.ToggleChecked(task);
-            return;
+            return false;
         }
 
         var (pos, upstream) = PositionAt(at.X, at.Y);
-        bool follows = _readOnly || evt.Modifiers.HasFlag(KeyModifiers.Ctrl);
+        bool follows = _readOnly || modifiers.HasFlag(KeyModifiers.Ctrl);
         _pressedLink = follows ? LinkUnder(at, pos) : null;
-        _pressPoint = evt.Position;
+        _pressPoint = position;
 
-        _dragUnit = DragSelection.UnitFor(evt.ClickCount);
-        if (evt.Modifiers.HasFlag(KeyModifiers.Shift) && _dragUnit == SelectionUnit.Character)
+        _dragUnit = DragSelection.UnitFor(clickCount);
+        if (modifiers.HasFlag(KeyModifiers.Shift) && _dragUnit == SelectionUnit.Character)
             _state.MoveTo(pos, extend: true);
         else
         {
@@ -308,11 +336,8 @@ public partial class RichTextEditorElement
         }
         _upstream = upstream;
         _preferredX = -1;
-        _dragging = true;
-        // A finger is not held: a press that captured it could never scroll the page or the
-        // editor (docs/design/GESTURES.md §2).
-        if (evt.PointerType != PointerType.Touch) evt.CapturePointer();
         MarkPaintDirty();
+        return true;
     }
 
     private void OnPointerMove(PointerMoveEvent evt)
@@ -337,19 +362,30 @@ public partial class RichTextEditorElement
 
     private void OnPointerUp(PointerUpEvent evt)
     {
-        if (!_dragging || !evt.IsPrimary) return;
+        if (!evt.IsPrimary) return;
+        if (_touchPress is { } press)
+        {
+            // A finger's tap, a release within the touch slop of its press as a click is: what the
+            // mouse's press does, at the press's point, made now, and the link under it followed.
+            _touchPress = null;
+            if (evt.PointerType != PointerType.Touch || !PointerState.WithinTouchSlop(press.Position, evt.Position)
+                || !EnsureFreshLayout() || !PressAt(press.Position, press.ClickCount, press.Modifiers)) return;
+        }
+        else if (!_dragging) return;
         _dragging = false;
         if (_pressedLink is { } link && _state.Selection.IsCollapsed)
             LinkActivated?.Invoke(link);
         _pressedLink = null;
     }
 
-    /// <summary>The system took the press: the selection it made stays, and no link opens.</summary>
+    /// <summary>The system took the press: the selection it made stays, and no link opens. A finger's
+    /// press made none, and its tap will not come.</summary>
     private void OnPointerCancel(PointerCancelEvent evt)
     {
         if (!evt.IsPrimary) return;
         _dragging = false;
         _pressedLink = null;
+        _touchPress = null;
     }
 
     private static float Distance(Point a, Point b) => MathF.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y));
@@ -489,6 +525,15 @@ public partial class RichTextEditorElement
         _touchCaretOnly = selection.IsCollapsed;
         if (!_touchCaretOnly)
             _state.Select(movesEnd ? selection.Start : selection.End, movesEnd ? selection.End : selection.Start);
+    }
+
+    void ITouchTextEditing.TouchBeginCaretDrag()
+    {
+        _touchCaretOnly = true;
+        var selection = _state.Selection;
+        if (selection.IsCollapsed) return;
+        _state.Select(selection.Focus, selection.Focus);
+        MarkPaintDirty();
     }
 
     void ITouchTextEditing.TouchDragHandleTo(Point position)
