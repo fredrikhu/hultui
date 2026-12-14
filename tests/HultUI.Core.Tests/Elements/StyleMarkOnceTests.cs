@@ -48,6 +48,26 @@ public class StyleMarkOnceTests
         e.Children.SelectMany(All).Prepend(e);
 
     [Fact]
+    public void AnElementThePassHasNotReached_IsDescribedUpToItsResolvedAncestors()
+    {
+        // What StyleResolver.UnresolvedAtLayout tells an app's log: which element, and where on
+        // the way up the mark for style stopped.
+        var root = new BoxElement { Key = "root" };
+        var row = new BoxElement();
+        root.AddChild(row);
+        StyleResolver.Resolve(root);
+        ClearAll(root);
+        var label = new TextElement { Content = "a label that joined after the pass" };
+        row.AddChild(label);
+
+        var text = StyleResolver.DescribeUnresolved(label);
+
+        Assert.StartsWith("measured before its style was resolved: TextElement \"a label that joined after the pass\" (unresolved, ", text);
+        // Joining marked the row and the root for style, so here the pass would have reached it.
+        Assert.Matches(@" < BoxElement \(resolved, [^)]*Style\) < BoxElement key=root \(resolved, [^)]*Style", text);
+    }
+
+    [Fact]
     public void ARebuild_MarksEachElementItPatches_AndWalksNoSubtree()
     {
         var root = Box.New();
