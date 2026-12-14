@@ -1158,6 +1158,34 @@ public sealed class TouchTextEditingTests
     }
 
     [Fact]
+    public void ASidewaysDragOnAFieldWithASelection_MovesTheCaretAlone()
+    {
+        // The press put the caret under the finger, which dropped the selection before the drag
+        // moved the caret on. The press leaves it now, as it may be a scroll starting: the drag drops
+        // it itself, or it moved the selection's end.
+        var (session, field, _) = Started();
+        using var _s = session;
+        var from = AtIndex(session, field, 2);
+        var to = AtIndex(session, field, 5);
+        LongPressAt(session, AtIndex(session, field, 15));
+        Assert.Equal("charlie", field.SelectedText);
+
+        session.Window.TouchDown(1, from.X, from.Y);
+        session.Window.TouchMove(1, from.X + PointerState.TouchSlop - 1, from.Y);
+        for (int i = 1; i <= 5; i++)
+        {
+            session.PumpFrame(TimeSpan.FromMilliseconds(16));
+            session.Window.TouchMove(1, from.X + (to.X - from.X) * i / 5f, from.Y);
+        }
+        session.Window.TouchUp(1);
+        session.PumpFrame();
+
+        Assert.Equal("", field.SelectedText);
+        Assert.Equal(5, field.CursorPosition);
+        Assert.Equal(1, W(session).TouchHandleCount);
+    }
+
+    [Fact]
     public void AScrollStartingOnATasksBox_LeavesItUnticked_AndATapTicksIt()
     {
         var editor = RichTextEditor.New(new RichDocument([RichBlock.Of(BlockKind.TaskItem, "do it")])).Width(320).Height(60);
