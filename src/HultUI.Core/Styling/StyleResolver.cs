@@ -32,6 +32,45 @@ public static class StyleResolver
         TextDirection: TextDirection.Ltr,
         Cursor: CursorType.Default);
 
+    /// <summary>
+    /// Told when layout measures an element the style pass never resolved: its
+    /// <see cref="Element.ResolvedInherited"/> is still the empty default, with no font family and
+    /// a font size of 0. Some mark for style did not reach the root, and the window resolves only
+    /// when the root is marked. The text says which element it was and how far up the mark went:
+    /// the element, then each ancestor with whether it is resolved, its dirty flags and whether it
+    /// is mounted, up to a few resolved ones. Null by default, and then free; the first ten only.
+    /// </summary>
+    public static Action<string>? UnresolvedAtLayout { get; set; }
+
+    private static int s_unresolvedReports;
+
+    internal static void ReportUnresolved(Element element)
+    {
+        // ponytail: the first ten for the process; a counter per element if those are all one element.
+        if (UnresolvedAtLayout is not { } report || Interlocked.Increment(ref s_unresolvedReports) > 10) return;
+        report(DescribeUnresolved(element));
+    }
+
+    internal static string DescribeUnresolved(Element element)
+    {
+        var b = new System.Text.StringBuilder("measured before its style was resolved: ");
+        int resolvedSeen = 0;
+        for (var e = element; e is not null && resolvedSeen < 3; e = e.Parent)
+        {
+            if (!ReferenceEquals(e, element)) b.Append(" < ");
+            b.Append(e.GetType().Name);
+            if (e.Key is { } key) b.Append(" key=").Append(key);
+            if (e is TextElement { Content: { Length: > 0 } text })
+                b.Append(" \"").Append(text.Length > 40 ? text[..40] + "…" : text).Append('"');
+            bool resolved = e.ResolvedInherited.FontFamily is not null;
+            if (resolved) resolvedSeen++;
+            b.Append(resolved ? " (resolved, " : " (unresolved, ").Append(e.DirtyFlags);
+            if (!e.IsMounted) b.Append(", unmounted");
+            b.Append(')');
+        }
+        return b.ToString();
+    }
+
     public static void Resolve(Element root)
     {
         ResolveRecursive(root, DefaultStyle, null);

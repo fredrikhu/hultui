@@ -60,6 +60,17 @@ public class FontFamilyAndMetricsTests
         Assert.Equal(alone, fonts.Resolve($"{Missing}, Another Missing Font", FontWeight.Regular, FontSlant.Normal).FamilyName);
     }
 
+    [Fact]
+    public void NoFamily_LaysOutInTheDefaultFace()
+    {
+        // An element the style pass never reached still has the empty default style. Junction died
+        // laying one out: a NullReferenceException in Match, from a layout in the middle of a frame.
+        var pipeline = Pipeline();
+        pipeline.Layout("Junction", default(ResolvedInheritedStyle), float.PositiveInfinity, 1);
+        Assert.Equal(pipeline.Layout("Junction", Style(StyleResolver.DefaultStyle.FontFamily), float.PositiveInfinity, 1).Size.Width,
+            pipeline.Layout("Junction", Style(null!), float.PositiveInfinity, 1).Size.Width);
+    }
+
     // ──── Metrics ────
 
     [Fact]
