@@ -614,7 +614,37 @@ and the two older tap tests (`ATap_PlacesTheCaret…`, `ADoubleTap_SelectsTheWor
 begin put back fails the sideways test; the held press's own step removed fails the hold test at
 the lift.
 
-**Left alone, found in passing:** other controls still act at a finger's press. The month calendar
-picks a day, or turns the month at its arrows (in the date picker's popup a picked day commits and
-closes); the dropdown opens its list; the combo box's chevron opens its history; a context menu runs
-an item. A scroll that starts on one of them does the same.
+**Then the rest, the same day:** four more controls acted at a finger's press. The month calendar
+picked a day, or turned the month at its arrows (in the date picker's popup a picked day commits and
+closes); the dropdown opened its list; the combo box's chevron opened its history; a context menu ran
+an item. A scroll that started on one of the first three did the same; a menu does not scroll, but a
+finger that landed on the wrong item could not slide off it.
+- **Month calendar** (`_tapStep`, `_tapDate`): the arrow or the day under the press turns the month
+  or is picked at the `ClickEvent`.
+- **Dropdown** (`_tapToggles`) and **the combo box's chevron** (`_chevronTap`): the list opens (or
+  closes) at the `ClickEvent`. The combo box is a text input, so this is its twelfth handler; it
+  fits, as the text input's eight and the combo box's own three already need an array of sixteen.
+- **Menu item** (`ContextMenuElement._fingerIndex`), and so a dropdown's list item: the press
+  highlights the item, and it runs at the lift if the finger is still on that item, wherever it went
+  between (Android's rule for a pressed view), not only within the touch slop. A submenu's parent
+  opens its flyout at the lift too.
+
+**`LocalPosition` and a scrolled page, found on the way:** the calendar's tap test failed after the
+page scrolled, and so did a mouse's click there. `PointerEvent.LocalPosition` measured the window
+point against the element's unscrolled layout box, so every control that reads it was off by the
+scroll of the scroll views above it: the calendar read a press a scroll's height away, and a number
+box's down button stepped up. It goes through `Element.PointerToLayout` now, as the text controls and
+the combo box's chevron already did. Its readers are the calendar, the date picker, the number box,
+the slider, the time picker and the scrollbar; only the calendar and the number box read Y, so a
+sideways scroll was needed to show it in the others.
+
+**Tests:** `TouchTextEditingTests`, after the date picker's: a scroll from a calendar's day picks
+nothing, and a tap picks it; a scroll from its next-month arrow turns nothing, and a tap turns it; a
+scroll from the combo box's chevron leaves its list shut, and a tap opens it; a scroll from the
+dropdown leaves it shut, a tap opens it, a finger that slides off an item picks nothing, and a tap on
+it picks it; a finger that slides off a context menu's item runs nothing, and a tap runs it.
+`TransformedLocalPositionTests`: in a scrolled page `LocalPosition` takes the scroll back, and a
+number box's down button steps down. Negative controls: the old `LocalPosition` fails the two
+scrolled-page tests and both calendar taps; acting at the press again fails all five at their check
+after the swipe or the slide; a tap (or lift) that does nothing fails all five at their tap; the menu
+running at the press again fails the dropdown's slide and the menu's slide.
