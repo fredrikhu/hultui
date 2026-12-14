@@ -3897,28 +3897,13 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
                     // a context menu opened on a TextInput must keep the underlying
                     // element's focus and selection.
                     var focusTarget = FindFocusableAncestor(target);
-                    // A finger on nothing focusable may be a scroll starting, which keeps the
-                    // focus: its tap clears it, at the release (Window.TouchText.cs).
-                    _touchTapClearsFocusOf = PointerContext.IsTouch && focusTarget is null && !isOverlayHit
-                        ? _focusManager.FocusedElement : null;
-                    if (_touchTapClearsFocusOf is null && (!isOverlayHit || focusTarget is not null))
+                    // A finger's press may be a scroll starting, which keeps the focus and a phone's
+                    // keyboard: its move waits for the release (Window.TouchText.cs).
+                    _touchPressFocus = null;
+                    if (!isOverlayHit || focusTarget is not null)
                     {
-                        // What a reader hears of the move waits for the click (BeginA11yPressHold).
-                        bool focusedAlready = focusTarget is not null && ReferenceEquals(focusTarget, _focusManager.FocusedElement);
-                        if (!focusedAlready && _accessibilityBridge.IsActive)
-                            BeginA11yPressHold(button.Button);
-                        _focusManager.SetFocus(focusTarget, FocusReason.Pointer);
-                        if (focusedAlready) TextInputAgain(focusTarget!);
-
-                        // Provide clipboard to text inputs when focused
-                        if (focusTarget is TextInputElement textInput)
-                            textInput.Clipboard = Clipboard;
-                        else if (focusTarget is TextAreaElement textArea)
-                            textArea.Clipboard = Clipboard;
-                        else if (focusTarget is ITextServicesClient client)
-                            client.Clipboard = Clipboard;
-                        else if (focusTarget is TextElement selectableLabel && selectableLabel.Selectable)
-                            selectableLabel.Clipboard = Clipboard;
+                        if (PointerContext.IsTouch) HoldTouchPressFocus(focusTarget);
+                        else FocusForPress(focusTarget, button.Button);
                     }
 
                     var downEvt = _pointerState.HandlePointerDown(target, effectiveBtnPos, button.Button, button.Modifiers);
@@ -3928,6 +3913,8 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
                     // text drag, no drag source, no context menu comes of this press.
                     if (downEvt.CaptureTarget is { } capture)
                     {
+                        // Nor a scroll: a finger's press moves the focus now, as the mouse's did.
+                        TakeTouchPressFocusToElement(target);
                         _pointerCaptureTarget = capture;
                         _pointerCaptureOffset = isOverlayHit ? overlayOffset : default;
                         break;
@@ -4017,6 +4004,10 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
                 }
                 else
                 {
+                    // A finger's tap moves the focus its press would have moved, before the click, as a
+                    // mouse's press does; a cancel, a slide or a gesture's claim drops the move.
+                    if (_releaseOnPressed && !PointerContext.Cancelling) TakeTouchPressFocus(target);
+                    else _touchPressFocus = null;
                     var (upEvt, clickEvt, dblClickEvt) = _pointerState.HandlePointerUp(target, effectiveBtnPos, button.Button, button.Modifiers);
                     DispatchRelease(upEvt, target);
                     if (clickEvt is not null)
@@ -4660,6 +4651,29 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
             if (e is TextElement te && te.Selectable && ReferenceEquals(te.SelectionGroup, token))
                 return te;
         return null;
+    }
+
+    /// <summary>A press's focus move: to <paramref name="focusTarget"/>, or off everything when it is
+    /// null (a press on nothing focusable). The mouse's at its press; a finger's at its tap, or as a
+    /// long press or a capture takes it (<see cref="TakeTouchPressFocus"/>).</summary>
+    private void FocusForPress(Element? focusTarget, int button)
+    {
+        // What a reader hears of the move waits for the click (BeginA11yPressHold).
+        bool focusedAlready = focusTarget is not null && ReferenceEquals(focusTarget, _focusManager.FocusedElement);
+        if (!focusedAlready && _accessibilityBridge.IsActive)
+            BeginA11yPressHold(button);
+        _focusManager.SetFocus(focusTarget, FocusReason.Pointer);
+        if (focusedAlready) TextInputAgain(focusTarget!);
+
+        // Provide clipboard to text inputs when focused
+        if (focusTarget is TextInputElement textInput)
+            textInput.Clipboard = Clipboard;
+        else if (focusTarget is TextAreaElement textArea)
+            textArea.Clipboard = Clipboard;
+        else if (focusTarget is ITextServicesClient client)
+            client.Clipboard = Clipboard;
+        else if (focusTarget is TextElement selectableLabel && selectableLabel.Selectable)
+            selectableLabel.Clipboard = Clipboard;
     }
 
     /// <summary>

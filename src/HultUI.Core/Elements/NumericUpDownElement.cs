@@ -207,7 +207,7 @@ public class NumericUpDownElement : Element, IRangeValueElement
     private void OnPointerDown(PointerDownEvent evt)
     {
         if (evt.Button != 0) return;
-        Focus();
+        FocusOnPress(evt);
         int button = ButtonAt(evt.LocalPosition);
         if (button != 0)
         {

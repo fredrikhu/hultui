@@ -50,12 +50,45 @@ public sealed partial class Window
     /// stay, following the text, if it scrolls (the bar comes back when it ends).</summary>
     private bool _touchTextPendingHide;
 
-    /// <summary>A finger pressed nothing focusable, with this element focused: the focus is cleared if
-    /// it lifts as a tap, as a click there clears it, and kept if it scrolls, so a field keeps its
-    /// keyboard and its selection while the page under it moves. Only this element's: the tap's own
-    /// click may have moved the focus (a button that focuses a field), and that move stays. Null for
-    /// no such press.</summary>
-    private Element? _touchTapClearsFocusOf;
+    /// <summary>The focus move a finger's press would make, as a mouse's press makes it: to
+    /// <see cref="TouchPressFocus.To"/>, or off everything when the press found nothing focusable. A
+    /// press may be a scroll starting, which leaves the focus where it is, and a phone's keyboard with
+    /// it, as Android's does: a swipe that started on a field brought its keyboard up
+    /// (SOFT-KEYBOARD.md §14). So the move waits. A tap makes it at its release, before the click, the
+    /// order a mouse has; a long press, or a press a handler captured, makes a move to an element at
+    /// once; a scroll, a pan, a slide or a cancel drops it. Made only while the focus is where the press
+    /// found it (<see cref="TouchPressFocus.Was"/>): a handler that moved it meanwhile keeps its move,
+    /// which came after the mouse's. Null for no such press.</summary>
+    private TouchPressFocus? _touchPressFocus;
+
+    private readonly record struct TouchPressFocus(Element? To, Element? Was);
+
+    /// <summary>A finger's press: its focus move to <paramref name="to"/> (null: off everything) waits.</summary>
+    private void HoldTouchPressFocus(Element? to) =>
+        _touchPressFocus = new TouchPressFocus(to, _focusManager.FocusedElement);
+
+    /// <summary>Makes the focus move a finger's press held, if the focus is still where the press
+    /// found it. <paramref name="releasedOn"/> is what the release went to: the focus goes to its
+    /// focusable ancestor when the element the press found was rebuilt away meanwhile.</summary>
+    private void TakeTouchPressFocus(Element? releasedOn)
+    {
+        if (_touchPressFocus is not { } held) return;
+        _touchPressFocus = null;
+        if (!ReferenceEquals(_focusManager.FocusedElement, held.Was)) return;
+        var to = held.To;
+        if (to is not null && !IsShownInWindow(to) && (to = FindFocusableAncestor(releasedOn)) is null) return;
+        FocusForPress(to, PointerEvent.LeftButton);
+    }
+
+    /// <summary>A long press, or a press a handler captured: no scroll comes of it, and a move to an
+    /// element is made now, as the mouse's press made it, <paramref name="pressed"/> being what the
+    /// finger is on now. A press on nothing focusable keeps the focus, as its scroll would (§9): only
+    /// a tap clears it.</summary>
+    private void TakeTouchPressFocusToElement(Element pressed)
+    {
+        if (_touchPressFocus is { To: not null }) TakeTouchPressFocus(pressed);
+        else _touchPressFocus = null;
+    }
 
     /// <summary>The handles shown, for tests: none, the insertion handle, or a selection's two.</summary>
     internal int TouchHandleCount => _touchText is null ? 0 : _touchTextSelects ? 2 : 1;
@@ -353,7 +386,7 @@ public sealed partial class Window
     /// scroll the handles stay where the text went, and the bar comes back for a selection.</summary>
     private void AfterTouchGesture(bool longPressed)
     {
-        _touchTapClearsFocusOf = null;   // a scroll or a long press is no tap on empty space
+        _touchPressFocus = null;   // a scroll moves no focus; a long press made its move as it fired
         if (!_touchTextPendingHide) return;
         _touchTextPendingHide = false;
         if (longPressed || _touchText is null) return;   // the long press decided for itself
@@ -365,15 +398,9 @@ public sealed partial class Window
     /// tap on a focused field shows its own.</summary>
     private void AfterTouchTap(Element? pressed, bool cancel, bool tap)
     {
-        if (_touchTapClearsFocusOf is { } focused)
-        {
-            _touchTapClearsFocusOf = null;
-            // The click comes first, at the release, so a click that moved the focus already did. A
-            // button that focused a field lost it again here, and with it the keyboard (Organizer's
-            // examples on a Galaxy S25, 2026-12-13); a mouse clears the focus at the press, before the click.
-            if (tap && !cancel && ReferenceEquals(_focusManager.FocusedElement, focused))
-                _focusManager.SetFocus(null, FocusReason.Pointer);
-        }
+        // The release made the press's focus move, or dropped it; a release that found nothing
+        // under the finger did neither.
+        _touchPressFocus = null;
         if (_touchTextPendingHide)
         {
             _touchTextPendingHide = false;

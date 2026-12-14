@@ -50,6 +50,14 @@ stay in sync. `FocusEvent.Reason` says how focus arrived — `Next` (Tab), `Prev
 of its own inside it, such as a web page, which starts at its first stop on `Next`
 and its last on `Previous`.
 
+**A finger moves the focus at its tap, not its press**, as Android does: a press may be a
+scroll starting, and a field focused at the press brought its keyboard up under every scroll
+that started on it. The tap moves the focus at its release, before its click (the order a
+mouse press has); a long press, or a press a handler captured, moves it at once; a scroll, a
+pan or a slide moves nothing. A control that focuses itself in its `PointerDown` handler
+calls `FocusOnPress(evt)`, not `Focus()`, so a finger's press leaves the focus to the window
+(docs/design/SOFT-KEYBOARD.md §14).
+
 ---
 
 ## The focus ring
