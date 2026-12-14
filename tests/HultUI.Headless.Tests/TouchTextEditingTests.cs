@@ -993,6 +993,7 @@ public sealed class TouchTextEditingTests
         session.Window.Tap(at.X, at.Y);   // onto the AM/PM segment
         session.PumpFrame();
         Assert.Equal(TimePickerElement.Segment.Meridiem, picker.ActiveSegment);
+        Assert.Equal(new TimeOnly(14, 30), picker.Value);   // a tap that picks the segment swings nothing
 
         SwipeUpFrom(session, AmPm());
 
@@ -1063,8 +1064,9 @@ public sealed class TouchTextEditingTests
 
         SwipeUpFrom(session, Centre(picker.WindowBorderBox));
 
-        Assert.True(scroll.ScrollOffsetY > 20, $"the page scrolled {scroll.ScrollOffsetY}");
+        // Opened at the press, the calendar took the page's scroll as well.
         Assert.False(picker.IsOpen);
+        Assert.True(scroll.ScrollOffsetY > 20, $"the page scrolled {scroll.ScrollOffsetY}");
         session.Window.Tap(picker);
         session.PumpFrame();
         Assert.True(picker.IsOpen);
