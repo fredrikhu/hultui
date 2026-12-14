@@ -289,3 +289,16 @@ public sealed class PointerState(TimeProvider? timeProvider = null)
         return MathF.Sqrt(dx * dx + dy * dy);
     }
 }
+
+/// <summary>A finger's press that a control acts on at its tap, at the release: where it landed, in
+/// the window, its place in a run of taps, and its modifiers. Values, not the press's event: that
+/// holds the element the press last reached, which may be a page since rebuilt away.</summary>
+internal readonly record struct TouchPress(Point At, int ClickCount, KeyModifiers Modifiers)
+{
+    public static TouchPress Of(PointerDownEvent press) => new(press.Position, press.ClickCount, press.Modifiers);
+
+    /// <summary>Whether <paramref name="release"/> ends this press as a tap: a finger's, within the
+    /// touch slop, as a click needs (<see cref="PointerState.WithinTouchSlop"/>).</summary>
+    public bool IsTapBy(PointerUpEvent release) =>
+        release.PointerType == PointerType.Touch && PointerState.WithinTouchSlop(At, release.Position);
+}

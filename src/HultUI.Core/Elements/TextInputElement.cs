@@ -735,7 +735,7 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing, IInputMet
         if (evt.PointerType == PointerType.Touch)
         {
             _isDragging = false;
-            _touchPress = evt;
+            _touchPress = TouchPress.Of(evt);
             return;
         }
 
@@ -748,7 +748,7 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing, IInputMet
 
     /// <summary>A finger's press on the text, which its tap acts on (<see cref="OnPointerUp"/>): its
     /// point, its place in a double tap's run and its modifiers. Null for none.</summary>
-    private PointerDownEvent? _touchPress;
+    private TouchPress? _touchPress;
 
     /// <summary>A finger's tap, a release within the touch slop of its press as a click is: what the
     /// mouse's press does, at the press's point, made now: the caret there, or the word for the second
@@ -758,8 +758,8 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing, IInputMet
     {
         if (_touchPress is not { } press) return;
         _touchPress = null;
-        if (evt.PointerType == PointerType.Touch && PointerState.WithinTouchSlop(press.Position, evt.Position))
-            PlaceCaretAt(press.Position, press.ClickCount, press.Modifiers);
+        if (press.IsTapBy(evt))
+            PlaceCaretAt(press.At, press.ClickCount, press.Modifiers);
     }
 
     /// <summary>A press's caret, at window point <paramref name="position"/>: there, or the word or

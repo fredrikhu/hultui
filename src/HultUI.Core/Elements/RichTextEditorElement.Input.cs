@@ -296,7 +296,7 @@ public partial class RichTextEditorElement
         {
             _dragging = false;
             _pressedLink = null;
-            _touchPress = evt;
+            _touchPress = TouchPress.Of(evt);
             return;
         }
         if (!PressAt(evt.Position, evt.ClickCount, evt.Modifiers)) return;
@@ -306,7 +306,7 @@ public partial class RichTextEditorElement
 
     /// <summary>A finger's press, which its tap acts on (<see cref="OnPointerUp"/>): its point, its
     /// place in a double tap's run and its modifiers. Null for none.</summary>
-    private PointerDownEvent? _touchPress;
+    private TouchPress? _touchPress;
 
     /// <summary>What a press does at window point <paramref name="position"/>: a task's box is ticked
     /// or cleared (false), or the caret goes there, the word or the block around it for a double or
@@ -368,8 +368,7 @@ public partial class RichTextEditorElement
             // A finger's tap, a release within the touch slop of its press as a click is: what the
             // mouse's press does, at the press's point, made now, and the link under it followed.
             _touchPress = null;
-            if (evt.PointerType != PointerType.Touch || !PointerState.WithinTouchSlop(press.Position, evt.Position)
-                || !EnsureFreshLayout() || !PressAt(press.Position, press.ClickCount, press.Modifiers)) return;
+            if (!press.IsTapBy(evt) || !EnsureFreshLayout() || !PressAt(press.At, press.ClickCount, press.Modifiers)) return;
         }
         else if (!_dragging) return;
         _dragging = false;
