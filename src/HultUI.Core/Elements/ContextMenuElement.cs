@@ -22,6 +22,9 @@ internal sealed class ContextMenuElement : Element, Accessibility.IAccessibleIte
     private readonly Action _closeMenu;
     private readonly bool _hasIcons;
     private int _hoveredIndex = -1;
+    // The item a finger pressed: it runs at the lift, and only if the finger is still on it, so a
+    // finger that lands on the wrong item can slide off it (SOFT-KEYBOARD.md §15).
+    private int _fingerIndex = -1;
 
     // Each item's top and height, element-local: for hit-testing, keyboard moves, a flyout's anchor
     // and the accessible items' bounds. Placed when the menu is measured, so they are there before
@@ -53,6 +56,8 @@ internal sealed class ContextMenuElement : Element, Accessibility.IAccessibleIte
 
         OnOwn<PointerMoveEvent>(OnPointerMove);
         OnOwn<PointerDownEvent>(OnPointerDown);
+        OnOwn<PointerUpEvent>(OnPointerUp);
+        OnOwn<PointerCancelEvent>(_ => _fingerIndex = -1);
         OnOwn<PointerLeaveEvent>(_ => Hover(-1));
     }
 
@@ -393,6 +398,7 @@ internal sealed class ContextMenuElement : Element, Accessibility.IAccessibleIte
 
     private void OnPointerDown(PointerDownEvent evt)
     {
+        _fingerIndex = -1;
         if (evt.Button != 0) return;
 
         int index = IndexFromPoint(evt.Position);
@@ -401,6 +407,29 @@ internal sealed class ContextMenuElement : Element, Accessibility.IAccessibleIte
         var item = _items[index];
         if (item.IsSeparator || item.IsDisabled) return;
 
+        if (evt.PointerType == PointerType.Touch)
+        {
+            _fingerIndex = index;
+            Hover(index);
+            return;
+        }
+        Press(index);
+    }
+
+    private void OnPointerUp(PointerUpEvent evt)
+    {
+        int index = _fingerIndex;
+        _fingerIndex = -1;
+        if (index < 0 || evt.Button != 0 || evt.PointerType != PointerType.Touch) return;
+        if (IndexFromPoint(evt.Position) != index) return;
+        Press(index);
+    }
+
+    /// <summary>A press of item <paramref name="index"/>: a submenu's parent opens its flyout, any
+    /// other item closes the menu and runs.</summary>
+    private void Press(int index)
+    {
+        var item = _items[index];
         if (item.HasChildren)
         {
             HoverChanged?.Invoke(index);

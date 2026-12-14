@@ -460,7 +460,8 @@ public sealed partial class Window
         _insertionHandleTimer = null;
         _touchText = field;
         _touchTextSelects = false;
-        text.TouchBeginHandleDrag(movesEnd: true);
+        // The press left a selection as it was (it may have been a scroll): the caret alone moves.
+        text.TouchBeginCaretDrag();
         _root?.MarkPaintDirty();
     }
 

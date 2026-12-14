@@ -326,6 +326,13 @@ The API is §5's, with these names and shapes. Where the build settles what the 
   when there is one; otherwise the context menu, otherwise the tooltip until the finger lifts.
 - **The slider** is a horizontal pan candidate on touch, not a capture: a sideways drag moves the
   thumb, a vertical one scrolls the page, and a tap sets the value at the tap.
+- **Controls act at a finger's tap, not its press** (SOFT-KEYBOARD.md §14, §15): the focus, the time
+  picker's AM/PM, the number box's step, the date picker's calendar, a text control's caret, the month
+  calendar's day and arrows, the dropdown's and the combo box's lists. A press may be a scroll
+  starting, which cancels it. A control that does something on a press does it, for a finger, at the
+  `ClickEvent` or at a release within `PointerState.WithinTouchSlop`, or once a held press is known
+  to be no scroll (the number box's repeat). A menu item runs at the lift if the finger is still on
+  it, so a finger can slide off the wrong one.
 - **Text elements no longer drag-select by finger.** On a touch press the window sets no text drag
   target, and the rich text editor does not capture, so a finger on a field scrolls the page. A
   cancelled press ends their drag through the window (24 B a selectable label otherwise).

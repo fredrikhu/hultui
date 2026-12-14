@@ -42,6 +42,10 @@ public class DatePickerElement : Element
     // frame.
     private bool _suppressOpenFromDismiss;
 
+    // Where a finger's press landed, across the field from its border: its tap does there what the
+    // mouse's press does (OnTap). Null with no such press.
+    private float? _tapX;
+
     private DropdownTheme _theme = new();
     private Color _focusRingColor = new(59, 130, 246, 180);
 
@@ -53,6 +57,7 @@ public class DatePickerElement : Element
         Inherited.Cursor = CursorType.Pointer;
 
         OnOwn<PointerDownEvent>(OnPointerDown);
+        OnOwn<ClickEvent>(OnTap);
         OnOwn<FocusEvent>(_ => { _focused = true; MarkPaintDirty(); });
         OnOwn<BlurEvent>(_ =>
         {
@@ -154,26 +159,53 @@ public class DatePickerElement : Element
         // Typed into, the date is where a press puts the keyboard; only the chevron opens the
         // calendar. A press that closed the calendar lands on the date as well.
         float x = evt.LocalPosition.X + Layout.AbsoluteContentBox.X - Layout.AbsoluteBorderBox.X;
-        if (Typing && x < ChevronLeft)
+        bool onDate = Typing && x < ChevronLeft;
+        // The press that closed the calendar (it is outside it) did that alone.
+        bool closedIt = !onDate && _suppressOpenFromDismiss;
+        _suppressOpenFromDismiss = false;
+        _tapX = null;
+        if (onDate) evt.StopPropagation = true;
+        if (closedIt) return;
+        // A finger's press may be a scroll starting, which must leave the field alone, as Android's
+        // does: the calendar opens, or the date's part is picked, at its tap (OnTap). A scroll that
+        // takes the finger cancels the press. A swipe from the field opened the calendar.
+        if (evt.PointerType == PointerType.Touch)
         {
-            _suppressOpenFromDismiss = false;
-            ClosePopup();
-            CommitPendingYear();
-            if (SegmentIndexAt(x) is { } index && index != _segment)
-            {
-                _segment = index;
-                ResetTyping();
-            }
+            _tapX = x;
+            return;
+        }
+        if (onDate)
+        {
+            PressDate(x);
             FocusOnPress(evt);
-            MarkPaintDirty();
-            evt.StopPropagation = true;
-            return;
         }
-        if (_suppressOpenFromDismiss)
+        else ToggleFromPress();
+    }
+
+    /// <summary>A finger's tap: what its press found to do (<see cref="OnPointerDown"/>).</summary>
+    private void OnTap(ClickEvent evt)
+    {
+        if (evt.PointerType != PointerType.Touch || _tapX is not { } x) return;
+        _tapX = null;
+        if (Typing && x < ChevronLeft) PressDate(x);
+        else ToggleFromPress();
+    }
+
+    /// <summary>A press on the typed date: the calendar closes and the part under it is picked.</summary>
+    private void PressDate(float x)
+    {
+        ClosePopup();
+        CommitPendingYear();
+        if (SegmentIndexAt(x) is { } index && index != _segment)
         {
-            _suppressOpenFromDismiss = false;
-            return;
+            _segment = index;
+            ResetTyping();
         }
+        MarkPaintDirty();
+    }
+
+    private void ToggleFromPress()
+    {
         if (_open) ClosePopup();
         else OpenPopup();
     }

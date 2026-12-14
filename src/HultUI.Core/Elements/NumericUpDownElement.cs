@@ -30,6 +30,7 @@ public class NumericUpDownElement : Element, IRangeValueElement
     private bool _focused;
     private string? _typed;          // the text being edited; null when showing the value
     private int _held;               // +1 up, -1 down, 0 none
+    private int _tapStep;            // a finger's press on a button: the step its tap or hold makes; 0 none
     private TweenHandle _repeat;
     private int _repeatDone;
 
@@ -52,7 +53,8 @@ public class NumericUpDownElement : Element, IRangeValueElement
         // suite's controls/gallery mount, plan 20 phase 3).
         OnOwn<PointerDownEvent>(static e => Of(e).OnPointerDown(e));
         OnOwn<PointerUpEvent>(static e => Of(e).Release());
-        OnOwn<PointerCancelEvent>(static e => Of(e).Release());
+        OnOwn<PointerCancelEvent>(static e => Of(e).CancelPress());
+        OnOwn<ClickEvent>(static e => Of(e).OnTap(e));
         OnOwn<PointerLeaveEvent>(static e => Of(e).Release());
         OnOwn<FocusEvent>(static e => Of(e).SetFocused(true));
         OnOwn<BlurEvent>(static e => Of(e).SetFocused(false));
@@ -209,15 +211,39 @@ public class NumericUpDownElement : Element, IRangeValueElement
         if (evt.Button != 0) return;
         FocusOnPress(evt);
         int button = ButtonAt(evt.LocalPosition);
+        _tapStep = 0;
         if (button != 0)
         {
-            Commit();
             _held = button;
-            StepBy(button * _step);
+            // A finger's press may be a scroll starting, which must leave the value alone, as
+            // Android's does: its tap steps (OnTap), and held still it steps as the repeat's delay
+            // ends, then repeats (StartRepeat). A scroll that takes the finger cancels the press,
+            // and the wait with it (CancelPress). It stepped at the press, under every such scroll.
+            if (evt.PointerType == PointerType.Touch) _tapStep = button;
+            else
+            {
+                Commit();
+                StepBy(button * _step);
+            }
             StartRepeat();
         }
         MarkPaintDirty();
         evt.StopPropagation = true;
+    }
+
+    /// <summary>A finger's tap on a button, its press not held into the repeat: the step it waited with.</summary>
+    private void OnTap(ClickEvent evt)
+    {
+        if (evt.PointerType != PointerType.Touch || _tapStep == 0) return;
+        TakeTapStep();
+    }
+
+    private void TakeTapStep()
+    {
+        int step = _tapStep;
+        _tapStep = 0;
+        Commit();
+        StepBy(step * _step);
     }
 
     private void Release()
@@ -226,6 +252,13 @@ public class NumericUpDownElement : Element, IRangeValueElement
         _held = 0;
         _repeat.Cancel();
         MarkPaintDirty();
+    }
+
+    /// <summary>The system took the press (a scroll claimed the finger): no step, now or at a tap.</summary>
+    private void CancelPress()
+    {
+        _tapStep = 0;
+        Release();
     }
 
     // A held button repeats on a tween that plays the clock: after the initial delay its
@@ -242,6 +275,8 @@ public class NumericUpDownElement : Element, IRangeValueElement
         _repeat = Animate.Value(0f, LongestHoldSeconds, seconds =>
             {
                 if (_held == 0 || !IsHosted) { _repeat.Cancel(); return; }
+                // A finger held still past the delay is no scroll: the step its press waited with.
+                if (_tapStep != 0) TakeTapStep();
                 int due = (int)(seconds / _theme.RepeatIntervalSeconds);
                 while (_repeatDone < due)
                 {

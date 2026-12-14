@@ -28,6 +28,11 @@ public sealed class PointerState(TimeProvider? timeProvider = null)
     /// <summary>How far a finger may move between press and release and still tap, in layout
     /// units: Android's touch slop (8 dp).</summary>
     internal const float TouchSlop = 8f;
+
+    /// <summary>Whether a finger that pressed at <paramref name="press"/> and lifted at
+    /// <paramref name="release"/> tapped: within the touch slop, as a click needs. For a control that
+    /// acts on a tap at its release, where a click handler would cost it a handler of its own.</summary>
+    internal static bool WithinTouchSlop(Point press, Point release) => Distance(press, release) <= TouchSlop;
     private const double DoubleTapMaxMs = 300;
     private const float DoubleTapMaxDistance = 32f;
 
@@ -231,7 +236,7 @@ public sealed class PointerState(TimeProvider? timeProvider = null)
         // A finger's tap is a click only within the touch slop of its press: a finger that slid
         // was doing something else (docs/design/POINTER-IDENTITY.md §3). A cancelled press is no
         // click at all.
-        bool withinSlop = !PointerContext.IsTouch || Distance(position, _pressedPosition) <= TouchSlop;
+        bool withinSlop = !PointerContext.IsTouch || WithinTouchSlop(_pressedPosition, position);
         if (button == PointerEvent.LeftButton && button == _pressedButton && (sameTarget || pressedRecycled)
             && withinSlop && !PointerContext.Cancelling)
         {
@@ -283,4 +288,17 @@ public sealed class PointerState(TimeProvider? timeProvider = null)
         float dy = a.Y - b.Y;
         return MathF.Sqrt(dx * dx + dy * dy);
     }
+}
+
+/// <summary>A finger's press that a control acts on at its tap, at the release: where it landed, in
+/// the window, its place in a run of taps, and its modifiers. Values, not the press's event: that
+/// holds the element the press last reached, which may be a page since rebuilt away.</summary>
+internal readonly record struct TouchPress(Point At, int ClickCount, KeyModifiers Modifiers)
+{
+    public static TouchPress Of(PointerDownEvent press) => new(press.Position, press.ClickCount, press.Modifiers);
+
+    /// <summary>Whether <paramref name="release"/> ends this press as a tap: a finger's, within the
+    /// touch slop, as a click needs (<see cref="PointerState.WithinTouchSlop"/>).</summary>
+    public bool IsTapBy(PointerUpEvent release) =>
+        release.PointerType == PointerType.Touch && PointerState.WithinTouchSlop(At, release.Position);
 }

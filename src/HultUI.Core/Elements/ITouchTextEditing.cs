@@ -34,6 +34,12 @@ internal interface ITouchTextEditing
     /// moves, and the other stays. With nothing selected the caret moves alone.</summary>
     void TouchBeginHandleDrag(bool movesEnd);
 
+    /// <summary>The caret alone follows a finger from here (a sideways drag on the focused field, or
+    /// a long press past its text), through <see cref="TouchDragHandleTo"/>: a selection gives way
+    /// to the caret at its moving end. A finger's press leaves the selection as it is, as it may be
+    /// a scroll starting (docs/design/SOFT-KEYBOARD.md §15), so the drag drops it.</summary>
+    void TouchBeginCaretDrag();
+
     /// <summary>The moving end, or the caret, to the text at <paramref name="position"/>. An end
     /// never reaches the one that stays: the selection never collapses under a handle.</summary>
     void TouchDragHandleTo(Point position);

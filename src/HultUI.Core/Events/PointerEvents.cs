@@ -10,15 +10,18 @@ public abstract class PointerEvent : ElementEvent
 
     /// <summary>
     /// Position relative to the current target element's content box, in the element's own
-    /// layout units: inside a scaled or rotated subtree (<see cref="Element.Transform"/>) the
-    /// transforms are undone first (<see cref="HitTester.ToElementSpace"/>).
+    /// layout units: the scroll of every scroll view above it is taken back first
+    /// (<see cref="Element.PointerToLayout"/>), then inside a scaled or rotated subtree
+    /// (<see cref="Element.Transform"/>) the transforms are undone (<see cref="HitTester.ToElementSpace"/>).
+    /// Without the scroll a month calendar on a scrolled page read a press a scroll's height away,
+    /// and a number box's down button stepped up.
     /// </summary>
     public Point LocalPosition
     {
         get
         {
             var box = CurrentTarget.Layout.AbsoluteContentBox;
-            var p = HitTester.ToElementSpace(CurrentTarget, Position);
+            var p = HitTester.ToElementSpace(CurrentTarget, CurrentTarget.PointerToLayout(Position));
             return new(p.X - box.X, p.Y - box.Y);
         }
     }
@@ -128,15 +131,18 @@ public sealed class ScrollEvent : ElementEvent
 
     /// <summary>
     /// Position relative to the current target element's content box, in the element's own
-    /// layout units: inside a scaled or rotated subtree (<see cref="Element.Transform"/>) the
-    /// transforms are undone first (<see cref="HitTester.ToElementSpace"/>).
+    /// layout units: the scroll of every scroll view above it is taken back first
+    /// (<see cref="Element.PointerToLayout"/>), then inside a scaled or rotated subtree
+    /// (<see cref="Element.Transform"/>) the transforms are undone (<see cref="HitTester.ToElementSpace"/>).
+    /// Without the scroll a month calendar on a scrolled page read a press a scroll's height away,
+    /// and a number box's down button stepped up.
     /// </summary>
     public Point LocalPosition
     {
         get
         {
             var box = CurrentTarget.Layout.AbsoluteContentBox;
-            var p = HitTester.ToElementSpace(CurrentTarget, Position);
+            var p = HitTester.ToElementSpace(CurrentTarget, CurrentTarget.PointerToLayout(Position));
             return new(p.X - box.X, p.Y - box.Y);
         }
     }

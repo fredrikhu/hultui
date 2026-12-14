@@ -28,6 +28,7 @@ public class ComboBoxElement : TextInputElement
         AccessibleExpanded = false;
         OnOwn<KeyDownEvent>(OnComboKeyDown);
         OnOwn<PointerDownEvent>(OnComboPointerDown);
+        OnOwn<ClickEvent>(OnComboTap);
         OnOwn<BlurEvent>(_ =>
         {
             Close();
@@ -117,6 +118,8 @@ public class ComboBoxElement : TextInputElement
         }
     }
     private bool _showsDropButton = true;
+    // A finger's press on the chevron, kept for its tap.
+    private bool _chevronTap;
 
     /// <summary>The most rows the list shows before it scrolls.</summary>
     public int MaxVisibleRows { get; set; } = 10;
@@ -194,8 +197,28 @@ public class ComboBoxElement : TextInputElement
 
     private void OnComboPointerDown(PointerDownEvent evt)
     {
+        _chevronTap = false;
         if (evt.Button != 0 || TrailingReserve <= 0) return;
         if (PointerToLayout(evt.Position).X < TextBox.Right) return;
+        // A finger opens the list at its tap, so a scroll that starts on the chevron leaves it shut
+        // (SOFT-KEYBOARD.md §15).
+        if (evt.PointerType == PointerType.Touch)
+        {
+            _chevronTap = true;
+            return;
+        }
+        ToggleFromChevron();
+    }
+
+    private void OnComboTap(ClickEvent evt)
+    {
+        if (evt.PointerType != PointerType.Touch || !_chevronTap) return;
+        _chevronTap = false;
+        ToggleFromChevron();
+    }
+
+    private void ToggleFromChevron()
+    {
         // A press on the field while its list is open is taken by the overlay host, which closes
         // the list (the anchored overlay's rule), so this only ever opens.
         if (IsOpen) Close();

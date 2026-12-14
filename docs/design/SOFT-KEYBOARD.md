@@ -567,4 +567,84 @@ slider's `PanStart` focus removed fails its drag test.
 **Left alone, found in passing:** a finger's press still acts at once in a few controls, so a scroll
 that starts on one changes it: the time picker swings AM/PM on a press of the segment it is on, the
 number box steps (and repeats) on a press of its buttons, the date picker opens its calendar, and a
-text field moves its caret to the press. Android does each at the tap.
+text field moves its caret to the press. Android does each at the tap. (Done the same day: §15.)
+
+## 15. Controls that acted at a finger's press (2026-12-14)
+
+**§14's leftovers:** a scroll swipe that started on one of these controls changed it. The time picker
+swung AM/PM on a press of the segment it was on; the number box stepped, and started its repeat, on a
+press of its buttons; the date picker opened its calendar (which then took the page's scroll); a text
+field, a text area or the rich text editor moved its caret to the press, and the window told the
+keyboard's copy (§11) so; the rich text editor also ticked a task's box. Android acts at the tap's
+`ACTION_UP`, and a scroll that takes the gesture sends `ACTION_CANCEL`; the window already does the
+same (`PointerCancelEvent` when a gesture claims the finger, a click only within the touch slop).
+
+**Now a finger's press notes what it found, and the tap does it.** The mouse and the pen act at the
+press, as before.
+- **Time picker** (`_tapSegment`): the segment under the press is picked, or AM/PM swung, at the
+  `ClickEvent`.
+- **Date picker** (`_tapX`): the calendar opens (or the typed date's part is picked) at the
+  `ClickEvent`. The press that closed the calendar does that alone, at the press, as before: the
+  window dismisses the overlay on any press outside it, a finger's included.
+- **Number box** (`_tapStep`): the tap steps once. A finger held still past the repeat's delay
+  (`RepeatDelaySeconds`, 0.4 s) is no scroll: the step it waited with is made then, and the repeat
+  goes on as a mouse's does; the lift steps no more. A scroll that claims the finger cancels the
+  press, and the wait with it. A long press is not needed: the number box has no long-press
+  meaning, and the timer is the repeat's own.
+- **Text input, text area, rich text editor** (`_touchPress`): at a release within the touch slop of
+  the press (`PointerState.WithinTouchSlop`, the click's own rule), what the mouse's press does, at
+  the press's point, with its click count: the caret, the word of a double tap, the block of a triple
+  one, a task's box, a link followed (read-only, or Ctrl). Not at the `ClickEvent`: a click handler
+  would be the text input's ninth, which doubles its handler array. The long press is the window's
+  (§4) and needed nothing.
+- **The sideways caret drag** (§9, Window.TouchText.cs `BeginTouchCaretDrag`) relied on the press
+  having collapsed a selection under the finger; with a selection it moved the selection's end.
+  `ITouchTextEditing.TouchBeginCaretDrag` collapses it now, and the caret alone follows the finger.
+
+**Tests:** `TouchTextEditingTests`, "Controls that acted at a press": a scroll from the AM/PM segment
+leaves the time, and a tap still swings it; a scroll from the number box's button steps nothing, and
+a tap steps once with no repeat; a held finger steps and repeats, and its lift steps no more; a scroll
+from the date picker leaves its calendar closed, a tap opens it and a second tap closes it; for each
+of the three text controls a scroll from the focused text leaves its caret and the keyboard's copy,
+a tap places the caret (and tells the copy), and a double tap takes the word; a scroll from a task's
+box leaves it, and a tap ticks it; a sideways drag on a field with a selection moves the caret alone.
+Negative controls: acting at the press again fails the seven scroll tests at their check after the
+swipe (and the hold test, which steps at once); a tap that does nothing fails the seven tap checks
+and the two older tap tests (`ATap_PlacesTheCaret…`, `ADoubleTap_SelectsTheWord…`); the drag's
+begin put back fails the sideways test; the held press's own step removed fails the hold test at
+the lift.
+
+**Then the rest, the same day:** four more controls acted at a finger's press. The month calendar
+picked a day, or turned the month at its arrows (in the date picker's popup a picked day commits and
+closes); the dropdown opened its list; the combo box's chevron opened its history; a context menu ran
+an item. A scroll that started on one of the first three did the same; a menu does not scroll, but a
+finger that landed on the wrong item could not slide off it.
+- **Month calendar** (`_tapStep`, `_tapDate`): the arrow or the day under the press turns the month
+  or is picked at the `ClickEvent`.
+- **Dropdown** (`_tapToggles`) and **the combo box's chevron** (`_chevronTap`): the list opens (or
+  closes) at the `ClickEvent`. The combo box is a text input, so this is its twelfth handler; it
+  fits, as the text input's eight and the combo box's own three already need an array of sixteen.
+- **Menu item** (`ContextMenuElement._fingerIndex`), and so a dropdown's list item: the press
+  highlights the item, and it runs at the lift if the finger is still on that item, wherever it went
+  between (Android's rule for a pressed view), not only within the touch slop. A submenu's parent
+  opens its flyout at the lift too.
+
+**`LocalPosition` and a scrolled page, found on the way:** the calendar's tap test failed after the
+page scrolled, and so did a mouse's click there. `PointerEvent.LocalPosition` measured the window
+point against the element's unscrolled layout box, so every control that reads it was off by the
+scroll of the scroll views above it: the calendar read a press a scroll's height away, and a number
+box's down button stepped up. It goes through `Element.PointerToLayout` now, as the text controls and
+the combo box's chevron already did. Its readers are the calendar, the date picker, the number box,
+the slider, the time picker and the scrollbar; only the calendar and the number box read Y, so a
+sideways scroll was needed to show it in the others.
+
+**Tests:** `TouchTextEditingTests`, after the date picker's: a scroll from a calendar's day picks
+nothing, and a tap picks it; a scroll from its next-month arrow turns nothing, and a tap turns it; a
+scroll from the combo box's chevron leaves its list shut, and a tap opens it; a scroll from the
+dropdown leaves it shut, a tap opens it, a finger that slides off an item picks nothing, and a tap on
+it picks it; a finger that slides off a context menu's item runs nothing, and a tap runs it.
+`TransformedLocalPositionTests`: in a scrolled page `LocalPosition` takes the scroll back, and a
+number box's down button steps down. Negative controls: the old `LocalPosition` fails the two
+scrolled-page tests and both calendar taps; acting at the press again fails all five at their check
+after the swipe or the slide; a tap (or lift) that does nothing fails all five at their tap; the menu
+running at the press again fails the dropdown's slide and the menu's slide.
