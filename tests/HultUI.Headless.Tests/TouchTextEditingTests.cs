@@ -5,6 +5,7 @@ using HultUI.Core.Events;
 using HultUI.Core.Platform;
 using HultUI.Core.Primitives;
 using HultUI.Core.RichText;
+using HultUI.Core.Styling;
 using Xunit;
 using TextB = HultUI.Core.Builders.Text;
 
@@ -1075,6 +1076,145 @@ public sealed class TouchTextEditingTests
         session.Window.Tap(picker);   // the press closes it, and the tap opens nothing again
         session.PumpFrame();
         Assert.False(picker.IsOpen);
+    }
+
+    /// <summary>A day in the month calendar's first week, and the middle of its next-month arrow: the
+    /// grid is centred in the calendar, as its default theme lays it out.</summary>
+    private static (Point Day, Point NextMonth) CalendarSpots(Element calendar)
+    {
+        var theme = new CalendarTheme();
+        var b = calendar.WindowBorderBox;
+        float gridWidth = 7 * theme.CellWidth;
+        float left = theme.Padding.Left + Math.Max(0f, b.Width - theme.Padding.Left - theme.Padding.Right - gridWidth) / 2f;
+        float headerY = b.Y + theme.Padding.Top + theme.HeaderHeight / 2f;
+        var day = new Point(b.X + b.Width / 2f, headerY + theme.HeaderHeight / 2f + theme.WeekdayHeight + 12f);
+        return (day, new Point(b.X + left + gridWidth - theme.CellWidth / 2f, headerY));
+    }
+
+    [Fact]
+    public void AScrollStartingOnACalendarsDay_PicksNothing_AndATapPicksIt()
+    {
+        var calendar = MonthCalendar.New(new DateOnly(2026, 12, 14));
+        var (session, scroll, _) = PageWith(calendar);
+        using var _s = session;
+
+        SwipeUpFrom(session, CalendarSpots(calendar).Day);
+
+        Assert.True(scroll.ScrollOffsetY > 20, $"the page scrolled {scroll.ScrollOffsetY}");
+        Assert.Equal(new DateOnly(2026, 12, 14), calendar.SelectedDate);
+        var day = CalendarSpots(calendar).Day;
+        session.Window.Tap(day.X, day.Y);
+        session.PumpFrame();
+        Assert.NotNull(calendar.SelectedDate);   // a day of the first week: not the 14th
+        Assert.True(calendar.SelectedDate!.Value.Day < 8 || calendar.SelectedDate.Value.Month == 11,
+            $"the tap picked {calendar.SelectedDate}");
+    }
+
+    [Fact]
+    public void AScrollStartingOnACalendarsMonthArrow_TurnsNothing_AndATapTurnsIt()
+    {
+        var calendar = MonthCalendar.New(new DateOnly(2026, 12, 14));
+        var (session, scroll, _) = PageWith(calendar);
+        using var _s = session;
+        Assert.Equal(new DateOnly(2026, 12, 1), calendar.DisplayMonth);
+
+        SwipeUpFrom(session, CalendarSpots(calendar).NextMonth);
+
+        Assert.True(scroll.ScrollOffsetY > 20, $"the page scrolled {scroll.ScrollOffsetY}");
+        Assert.Equal(new DateOnly(2026, 12, 1), calendar.DisplayMonth);
+        var arrow = CalendarSpots(calendar).NextMonth;
+        session.Window.Tap(arrow.X, arrow.Y);
+        session.PumpFrame();
+        Assert.Equal(new DateOnly(2027, 1, 1), calendar.DisplayMonth);
+    }
+
+    [Fact]
+    public void AScrollStartingOnTheComboBoxsChevron_LeavesItsListShut_AndATapOpensIt()
+    {
+        var combo = ComboBox.New("").Width(200);
+        combo.History = ["alpha", "bravo"];
+        var (session, scroll, _) = PageWith(combo);
+        using var _s = session;
+        Point Chevron() { var b = combo.WindowBorderBox; return new Point(b.Right - 10, b.Y + b.Height / 2); }
+
+        SwipeUpFrom(session, Chevron());
+
+        Assert.False(combo.IsOpen);
+        Assert.True(scroll.ScrollOffsetY > 20, $"the page scrolled {scroll.ScrollOffsetY}");
+        var at = Chevron();
+        session.Window.Tap(at.X, at.Y);
+        session.PumpFrame();
+        Assert.True(combo.IsOpen);
+    }
+
+    /// <summary>A finger pressed at <paramref name="at"/>, slid <paramref name="dx"/> sideways and
+    /// lifted there.</summary>
+    private static void PressSlideAndLift(HeadlessSession session, Point at, float dx)
+    {
+        session.Window.TouchDown(1, at.X, at.Y);
+        session.PumpFrame(TimeSpan.FromMilliseconds(50));
+        for (int i = 1; i <= 5; i++)
+        {
+            session.Window.TouchMove(1, at.X + dx * i / 5f, at.Y);
+            session.PumpFrame(TimeSpan.FromMilliseconds(16));
+        }
+        session.Window.TouchUp(1);
+        session.PumpFrame();
+    }
+
+    [Fact]
+    public void AScrollStartingOnTheDropdown_LeavesItShut_AndItsItemRunsAtTheLiftOnIt()
+    {
+        var dropdown = Dropdown.New(["One", "Two", "Three"], 0).Width(200);
+        var (session, scroll, _) = PageWith(dropdown);
+        using var _s = session;
+
+        SwipeUpFrom(session, Centre(dropdown.WindowBorderBox));
+
+        Assert.False(dropdown.IsOpen);
+        Assert.True(scroll.ScrollOffsetY > 20, $"the page scrolled {scroll.ScrollOffsetY}");
+        session.Window.Tap(dropdown);
+        session.PumpFrame();
+        Assert.True(dropdown.IsOpen);
+
+        // A finger that lands on the wrong item slides off it, and nothing is picked.
+        Point Three() { var l = dropdown.OpenList!.WindowBorderBox; return new Point(l.X + 20, l.Y + l.Height * 0.85f); }
+        var list = dropdown.OpenList!.WindowBorderBox;
+        PressSlideAndLift(session, Three(), list.Width + 40);
+        Assert.Equal(0, dropdown.SelectedIndex);
+        Assert.True(dropdown.IsOpen);
+
+        var three = Three();
+        session.Window.Tap(three.X, three.Y);
+        session.PumpFrame();
+        Assert.Equal(2, dropdown.SelectedIndex);
+        Assert.False(dropdown.IsOpen);
+    }
+
+    [Fact]
+    public void AFingerThatSlidesOffAMenuItem_RunsNothing_AndATapRunsIt()
+    {
+        var chosen = new List<string>();
+        var button = Button.New("Options").ContextMenu(
+        [
+            new ContextMenuItem { Label = "Rename", Action = () => chosen.Add("rename") },
+            new ContextMenuItem { Label = "Delete", Action = () => chosen.Add("delete") },
+        ]);
+        var (session, _, _) = PageWith(button);
+        using var _s = session;
+        session.Window.LongPress(button);
+        session.PumpFrame(TimeSpan.FromSeconds(1));
+        var menu = session.Window.OverlayContents.OfType<ContextMenuElement>().Single();
+        Point Delete() { var m = menu.WindowBorderBox; return new Point(m.X + 20, m.Y + m.Height * 0.75f); }
+
+        PressSlideAndLift(session, Delete(), menu.WindowBorderBox.Width + 40);
+        Assert.Empty(chosen);
+        Assert.Contains(menu, session.Window.OverlayContents);
+
+        var at = Delete();
+        session.Window.Tap(at.X, at.Y);
+        session.PumpFrame();
+        Assert.Equal(["delete"], chosen);
     }
 
     public static TheoryData<string> TextControls => ["input", "area", "rich"];
