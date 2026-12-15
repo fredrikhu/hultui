@@ -648,3 +648,10 @@ number box's down button steps down. Negative controls: the old `LocalPosition` 
 scrolled-page tests and both calendar taps; acting at the press again fails all five at their check
 after the swipe or the slide; a tap (or lift) that does nothing fails all five at their tap; the menu
 running at the press again fails the dropdown's slide and the menu's slide.
+
+**The mouse, checked (2026-12-15):** `TouchTextEditingTests`, `TheMouse_…AtThePress`, one for each of
+the four: a mouse press, before its release, turns the calendar's month and picks its day, opens the
+combo box's list from its chevron, opens the dropdown and picks its item, and runs a menu's item; the
+release then does no more. Negative controls: the four acting at the release for the mouse as for a
+finger fails all four at their first check before the release; the calendar's day and the menu item
+alone doing so fails the calendar's day, the dropdown's item and the menu.
