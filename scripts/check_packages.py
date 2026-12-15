@@ -5,8 +5,8 @@
 
 The framework packages are every project under src/ but the natives, which have workflows
 and versions of their own (docs/PACKAGING.md). For each one this checks that exactly one
-.nupkg of <version> is there, that it names its licence and carries a README, and that its
-repository commit is the one being built. Two packages are checked for what only a full
+.nupkg of <version> is there, that it names its licence and carries a README and the icon,
+and that its repository commit is the one being built. Two packages are checked for what only a full
 release pack puts in them, because a pack without it still succeeds:
 
 - HultUI.Platform.Accessibility.Android and HultUI.Platform.Android need the Android
@@ -56,6 +56,8 @@ for pid in expected:
         problems.append(f"{pid}: no licence")
     if "readme" not in meta or meta["readme"].text not in names:
         problems.append(f"{pid}: no README")
+    if "icon" not in meta or meta["icon"].text not in names:
+        problems.append(f"{pid}: no icon")
     repo = meta.get("repository")
     if repo is None or repo.get("commit") != commit:
         problems.append(f"{pid}: repository commit {None if repo is None else repo.get('commit')}, expected {commit}")

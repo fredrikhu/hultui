@@ -20,7 +20,8 @@ workflow and version.
 
 Each package carries `src/PACKAGE-README.md` as its README, not the repository's: nuget.org
 shows it with no repository around it, so its links are absolute. `HultUI.Media.Mpv` and the
-natives packages carry their own.
+natives packages carry their own. Every package carries `src/icon.png`, the HultUI icon at
+128 px, which `scripts/generate-hultui-icons.py` draws ([Brand](BRAND.md)).
 
 | Package | What it is |
 |---|---|
@@ -205,7 +206,5 @@ publish them.
 - **Hosting the docs site.** CI builds it and keeps it as an artifact; deploying it (GitHub
   Pages is the obvious target, and the workflow needs `pages: write`) is a separate, deliberate
   step.
-- **A package icon.** There is no HultUI logo yet; nuget.org shows its default icon until
-  `PackageIcon` names one.
 - **Stability statement.** Everything is `0.x` previews; nothing is API-stable yet, and the
   version says so.

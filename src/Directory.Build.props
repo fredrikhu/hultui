@@ -12,6 +12,8 @@
     <PackageLicenseExpression>MPL-2.0</PackageLicenseExpression>
     <PackageProjectUrl>https://github.com/fredrikhu/hultui</PackageProjectUrl>
     <PackageReadmeFile>README.md</PackageReadmeFile>
+    <!-- The HultUI icon at nuget.org's 128px, drawn by scripts/generate-hultui-icons.py (docs/BRAND.md). -->
+    <PackageIcon>icon.png</PackageIcon>
     <PackageTags>ui;gui;framework;flexbox;reactive;skia;sdl3;cross-platform</PackageTags>
     <!-- The XML docs the API reference will harvest; missing-comment noise is not
          a build error the framework wants (docs are added where they earn keep). -->
@@ -25,6 +27,7 @@
        a README without the repository around it, so its links must be absolute. -->
   <ItemGroup>
     <None Include="$(MSBuildThisFileDirectory)PACKAGE-README.md" Pack="true" PackagePath="\README.md" Visible="false" />
+    <None Include="$(MSBuildThisFileDirectory)icon.png" Pack="true" PackagePath="\" Visible="false" />
   </ItemGroup>
 
 </Project>
