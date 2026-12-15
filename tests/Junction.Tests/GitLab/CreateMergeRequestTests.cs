@@ -429,9 +429,8 @@ public class CreateMergeRequestTests
     [Fact]
     public void TheIssueListsKeys_BuildTheComposerAlone()
     {
-        Hosted((repo, session, app) =>
+        Hosted((_, session, app) =>
         {
-            repo.Write("new.txt", "x\n");
             session.Window.PressKey(KeyCode.Digit4);
             session.PumpUntil(() => SummaryField(session) is not null, TimeSpan.FromSeconds(15));
             session.PumpFrames(2);
@@ -463,7 +462,7 @@ public class CreateMergeRequestTests
             }
             Assert.Same(summary, session.Window.Window.FocusedElement);
             Assert.Equal("Fix #1", summary.Text);
-        });
+        }, arrange: repo => repo.Write("new.txt", "x\n"));
     }
 
     /// <summary>A character builds the composer alone (ComposerPart), and only when the list or
@@ -473,9 +472,8 @@ public class CreateMergeRequestTests
     [Fact]
     public void TypingInTheComposer_BuildsItAlone_AndItsListAndHintFollow()
     {
-        Hosted((repo, session, app) =>
+        Hosted((_, session, app) =>
         {
-            repo.Write("new.txt", "x\n");
             session.Window.PressKey(KeyCode.Digit4);
             session.PumpUntil(() => SummaryField(session) is not null, TimeSpan.FromSeconds(15));
             session.PumpFrames(2);
@@ -518,7 +516,7 @@ public class CreateMergeRequestTests
             }
             Assert.Null(ById(session, "closing-hint"));
             Assert.Equal(window, app.Builds);
-        });
+        }, arrange: repo => repo.Write("new.txt", "x\n"));
     }
 
     [Fact]
@@ -551,7 +549,10 @@ public class CreateMergeRequestTests
             .Map($"GET {Api}/projects/7781/merge_requests/412/discussions?per_page=100&page=1", "discussions")
             .MapJson($"GET {Api}/projects/7781/merge_requests/412/diffs?per_page=100&page=1", "[]");
 
-    private static void Hosted(Action<TempRepo, HeadlessSession, JunctionApp> body, FakeGitLabHandler? handler = null)
+    /// <param name="arrange">Puts what the test needs into the working tree, before the app
+    /// opens.</param>
+    private static void Hosted(Action<TempRepo, HeadlessSession, JunctionApp> body, FakeGitLabHandler? handler = null,
+        Action<TempRepo>? arrange = null)
     {
         using var repo = TempRepo.CreateWithInitialCommit();
         repo.Git("remote", "add", "origin", "https://gitlab.com/acme/core-api.git");
@@ -566,6 +567,15 @@ public class CreateMergeRequestTests
         repo.Git("branch", "-q", "--set-upstream-to=origin/" + Feature);
         repo.Git("update-ref", "refs/remotes/origin/main", "main");
         repo.Git("checkout", "-q", "main");
+        // A file written once the app is open is heard by its watcher, which reloads the Changes
+        // view 300 ms later and builds the window when the reload lands. A test that counts
+        // builds has finished by then on a fast machine; on a slow runner the reload landed
+        // inside the count (CI, 2026-12-14: 7 window builds over the composer's typing,
+        // expected 6). Written before the app opens, the file is in the first load and the
+        // watcher never hears of it. Settle spends the change reports of the folders the setup
+        // made (see TempRepo.Settle).
+        arrange?.Invoke(repo);
+        repo.Settle();
         handler ??= Routes();
 
         var store = new InMemoryCredentialStore();
