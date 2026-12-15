@@ -2,9 +2,12 @@
 """Regenerates HultUI's own icons: the framework mark and its family.
 
 The mark is an H with a leaf in its lower counter. "Hult" is Swedish for a small grove, and the
-leaf is the grove; the H's crossbar sweeps down around it at an even distance, so the two read
-as one shape. Indigo and amber are the framework's accent colours (Theme's indigo-500 and the
-amber it emphasises with), on the dark rounded tile the sample apps' icons share.
+leaf is the grove. The leaf is a parallelogram with upright sides, two sharp tips and its other
+two corners rounded; the H's lower counter is that same outline pushed out by an even gap, so
+the crossbar's underside follows the leaf's top edge into the right stem, and the stems' inner
+edges below it follow the leaf's sides. Indigo and amber are the framework's accent colours
+(Theme's indigo-500 and the amber it emphasises with), on the dark rounded tile the sample apps'
+icons share.
 
 The family (sample app, tooling, utilities) is the same tile and palette around other marks, for
 whatever HultUI ships beside the framework.
@@ -13,16 +16,16 @@ Drawn here rather than committed as opaque binaries, like the apps' icons, so a 
 colour is changed by editing this and running it again:
 
     python scripts/generate-hultui-icons.py              writes the files below
-    python scripts/generate-hultui-icons.py --preview D  also writes 512px PNGs of each into D
+    python scripts/generate-hultui-icons.py --preview D  also writes 512, 32 and 16px PNGs into D
 
 Writes, into docs/brand/: hultui-icon.svg (the mark on its tile), hultui-mark.svg (the mark
 alone), sample-app.svg, tooling.svg, utilities.svg, and docs-logo.svg (the icon at the docs
-site's navbar size); and src/icon.png, the
-tile at 128px, which every package carries as its nuget.org icon (src/Directory.Build.props).
-docs/BRAND.md shows them and says what each is for.
+site's navbar size); and src/icon.png, the tile at 128px, which every package carries as its
+nuget.org icon (src/Directory.Build.props). docs/BRAND.md shows them and says what each is for.
 
-Pure standard library, like the app icons' scripts: every shape is an inside test, rendered by
-supersampling into a PNG that zlib and struct write. The SVGs draw the same geometry.
+Pure standard library, like the app icons' scripts. The mark's shapes are outlines of straight
+lines and circular arcs, written into the SVGs as paths and filled into the PNGs by
+supersampling, so both draw the same geometry.
 """
 
 import math
@@ -39,26 +42,193 @@ ROOT = Path(__file__).resolve().parent.parent
 BRAND = ROOT / "docs" / "brand"
 PACKAGE_ICON = ROOT / "src" / "icon.png"
 
-# Everything below is in tile units: the tile is the square 0..1.
+# Tile units: the tile is the square 0..1.
 TILE_RADIUS = 0.205
+H_SIZE = 0.617                   # the H's height on the tile
+H_TOP = (1 - H_SIZE) / 2          # centred
 
 # --- The H, in its own units: height 1, origin at its top left. --------------------------------
 H_WIDTH = 1.028
-STEM = 0.305                     # each stem's width
-CROSS_TOP = 0.33                 # where the crossbar starts, below the top counter
-OUTER_R = 0.075                  # the stems' corners
+STEM = 0.305                     # each stem's width, as the top counter shows it
+CROSS_TOP = 0.34                 # the top counter's floor: where the crossbar starts
+OUTER_R = 0.085                  # the stems' outer corners, and the top counter's upper ones
 INNER_R = 0.03                   # the top counter's lower corners
-# The leaf: two circular arcs between its tips. A is the upper-left edge, B the lower-right.
-LEAF_A = (0.691, 0.884, 0.344)   # centre x, centre y, radius
-LEAF_B = (0.320, 0.630, 0.348)
-GAP = 0.09                       # the dark outline between the leaf and the crossbar
-H_SIZE = 0.617                   # the H's height on the tile
+FOOT_R = 0.07                    # the stems' lower inner corners, where the counter opens
+
+# The leaf: a parallelogram with upright sides from LEAF_LEFT to LEAF_RIGHT, its other two sides
+# rising LEAF_SLOPE degrees to the right. Its upper-right and lower-left corners are the tips;
+# the other two are rounded by LEAF_R.
+LEAF_LEFT, LEAF_RIGHT = 0.358, 0.66
+LEAF_TIP_Y = 0.529               # the upper tip, at the top of the right side
+LEAF_SIDE = 0.322                # the upright sides' length
+LEAF_SLOPE = 24.0
+LEAF_R = 0.217
+GAP = 0.08                       # the dark outline between the leaf and the H
+NOTCH_R = 0.04                   # where the crossbar's underside meets the right stem
 
 
-def h_to_tile(size, x0, y0):
-    """Maps H units to tile units for an H of the given height with its top left at x0, y0."""
-    return lambda x, y: ((x - x0) / size, (y - y0) / size)
+# --- Outlines: closed paths of lines and arcs, filled by the PNG renderer and written to SVG. --
 
+class Outline:
+    def __init__(self, start):
+        self.start = start
+        self.segments = []       # ("L", end) or ("A", centre, radius, from angle, to angle, end)
+        self._end = start
+
+    def line(self, end):
+        self.segments.append(("L", end))
+        self._end = end
+        return self
+
+    def arc(self, centre, radius, end):
+        """An arc around centre from the current point to end, the short way round."""
+        a0 = math.atan2(self._end[1] - centre[1], self._end[0] - centre[0])
+        a1 = math.atan2(end[1] - centre[1], end[0] - centre[0])
+        sweep = (a1 - a0 + math.pi) % (2 * math.pi) - math.pi
+        self.segments.append(("A", centre, radius, a0, a0 + sweep, end))
+        self._end = end
+        return self
+
+    def polygon(self):
+        pts = [self.start]
+        for seg in self.segments:
+            if seg[0] == "L":
+                pts.append(seg[1])
+            else:
+                _, (cx, cy), r, a0, a1, _ = seg
+                steps = max(2, int(abs(a1 - a0) / math.radians(3)))
+                pts += [(cx + r * math.cos(a0 + (a1 - a0) * i / steps),
+                         cy + r * math.sin(a0 + (a1 - a0) * i / steps)) for i in range(1, steps + 1)]
+        return pts
+
+    def svg(self, to_px):
+        """The path's d attribute; to_px maps a point to its SVG coordinates (two strings)."""
+        d = "M{} {}".format(*to_px(self.start))
+        for seg in self.segments:
+            if seg[0] == "L":
+                d += "L{} {}".format(*to_px(seg[1]))
+            else:
+                _, _, r, a0, a1, end = seg
+                # Angles grow clockwise on screen (y points down), which is SVG's sweep flag 1.
+                d += "A{r} {r} 0 0 {s} {x} {y}".format(r=seg_radius(to_px, r), s=1 if a1 > a0 else 0,
+                                                     x=to_px(end)[0], y=to_px(end)[1])
+        return d + "Z"
+
+
+def seg_radius(to_px, r):
+    """A length through to_px, which maps points: the distance from (0, 0) to (r, 0)."""
+    (x0, _), (x1, _) = to_px((0, 0)), to_px((r, 0))
+    return f"{float(x1) - float(x0):.1f}".rstrip("0").rstrip(".")
+
+
+def rounded_polygon(vertices, radii):
+    """A convex polygon's outline with each vertex rounded by its radius (0 keeps it sharp)."""
+    n = len(vertices)
+    corners = []
+    for i in range(n):
+        v, prev, nxt = vertices[i], vertices[i - 1], vertices[(i + 1) % n]
+        r = radii[i]
+        if r == 0:
+            corners.append((v, v, None))
+            continue
+        din = unit(v[0] - prev[0], v[1] - prev[1])
+        dout = unit(nxt[0] - v[0], nxt[1] - v[1])
+        half = math.acos(max(-1.0, min(1.0, -din[0] * dout[0] - din[1] * dout[1]))) / 2
+        t = r / math.tan(half)
+        bis = unit(dout[0] - din[0], dout[1] - din[1])
+        centre = (v[0] + bis[0] * r / math.sin(half), v[1] + bis[1] * r / math.sin(half))
+        corners.append(((v[0] - din[0] * t, v[1] - din[1] * t), (v[0] + dout[0] * t, v[1] + dout[1] * t), (centre, r)))
+    path = Outline(corners[0][1])
+    for i in range(1, n + 1):
+        into, out, rounding = corners[i % n]
+        path.line(into)
+        if rounding:
+            path.arc(rounding[0], rounding[1], out)
+    return path
+
+
+def unit(x, y):
+    d = math.hypot(x, y)
+    return x / d, y / d
+
+
+def inside_polygon(pts, x, y):
+    hit = False
+    j = len(pts) - 1
+    for i in range(len(pts)):
+        xi, yi = pts[i]
+        xj, yj = pts[j]
+        if (yi > y) != (yj > y) and x < xi + (y - yi) * (xj - xi) / (yj - yi):
+            hit = not hit
+        j = i
+    return hit
+
+
+class Shape:
+    """An outline's filled inside, with a bounding box for quick rejection."""
+
+    def __init__(self, outline):
+        self.outline = outline
+        self.pts = outline.polygon()
+        self.box = (min(p[0] for p in self.pts), min(p[1] for p in self.pts),
+                    max(p[0] for p in self.pts), max(p[1] for p in self.pts))
+
+    def __contains__(self, p):
+        x, y = p
+        b = self.box
+        return b[0] <= x <= b[2] and b[1] <= y <= b[3] and inside_polygon(self.pts, x, y)
+
+
+# --- The mark's shapes, in H units. ---------------------------------------------------------------
+
+def mark_shapes():
+    """The H's parts and the leaf: what is indigo is (stems or crossbar) minus (counters and feet)."""
+    right = H_WIDTH - STEM
+    rise = math.tan(math.radians(LEAF_SLOPE))
+    width = LEAF_RIGHT - LEAF_LEFT
+    tip_top = (LEAF_RIGHT, LEAF_TIP_Y)
+    tip_bottom = (LEAF_LEFT, LEAF_TIP_Y + width * rise + LEAF_SIDE)
+    upper_left = (LEAF_LEFT, LEAF_TIP_Y + width * rise)                # rounded
+    lower_right = (LEAF_RIGHT, LEAF_TIP_Y + LEAF_SIDE)                 # rounded
+    leaf = rounded_polygon([tip_bottom, upper_left, tip_top, lower_right], [0, LEAF_R, 0, LEAF_R])
+
+    # The lower counter: the leaf's left side, rounded corner and top side, each pushed out by GAP,
+    # running down to below the baseline. The top side goes on straight to the right stem.
+    cav_left = LEAF_LEFT - GAP
+    cav_right = LEAF_RIGHT + GAP
+    lift = GAP / math.cos(math.radians(LEAF_SLOPE))                    # the top side, moved out by GAP
+
+    def top_line(x):
+        return LEAF_TIP_Y + (LEAF_RIGHT - x) * rise - lift
+
+    lower = rounded_polygon([(cav_left, 1.3), (cav_left, top_line(cav_left)), (cav_right, top_line(cav_right)), (cav_right, 1.3)],
+                            [0, LEAF_R + GAP, NOTCH_R, 0])
+    counter = rounded_polygon([(STEM, -0.3), (right, -0.3), (right, CROSS_TOP), (STEM, CROSS_TOP)],
+                              [0, 0, INNER_R, INNER_R])
+    stem_left = rounded_polygon([(0, 0), (STEM, 0), (STEM, 1), (0, 1)], [OUTER_R, OUTER_R, 0, OUTER_R])
+    stem_right = rounded_polygon([(right, 0), (H_WIDTH, 0), (H_WIDTH, 1), (right, 1)], [OUTER_R, OUTER_R, OUTER_R, 0])
+    crossbar = rounded_polygon([(STEM, 0), (right, 0), (right, 1), (STEM, 1)], [0, 0, 0, 0])
+    # The stems' lower inner corners, rounded where the lower counter meets the baseline.
+    foot_left = Outline((cav_left, 1 - FOOT_R)).line((cav_left, 1)).line((cav_left - FOOT_R, 1)) \
+        .arc((cav_left - FOOT_R, 1 - FOOT_R), FOOT_R, (cav_left, 1 - FOOT_R))
+    foot_right = Outline((cav_right, 1 - FOOT_R)).arc((cav_right + FOOT_R, 1 - FOOT_R), FOOT_R, (cav_right + FOOT_R, 1)) \
+        .line((cav_right, 1))
+    return {
+        "solid": [stem_left, stem_right, crossbar],
+        "holes": [counter, lower, foot_left, foot_right],
+        "leaf": leaf,
+    }
+
+
+def mark_placement(on_tile):
+    """The H's height and top left on the tile, in tile units."""
+    if on_tile:
+        return H_SIZE, (1 - H_SIZE * H_WIDTH) / 2, H_TOP
+    size = 0.9 / H_WIDTH
+    return size, 0.05, (1 - size) / 2
+
+
+# --- Inside tests for the PNG renderer, in tile units. -----------------------------------------
 
 def in_rounded_rect(x, y, x0, y0, x1, y1, r):
     if x < x0 or x > x1 or y < y0 or y > y1:
@@ -66,31 +236,6 @@ def in_rounded_rect(x, y, x0, y0, x1, y1, r):
     cx = min(max(x, x0 + r), x1 - r)
     cy = min(max(y, y0 + r), y1 - r)
     return (x - cx) ** 2 + (y - cy) ** 2 <= r * r
-
-
-def in_disc(x, y, c):
-    return (x - c[0]) ** 2 + (y - c[1]) ** 2 <= c[2] ** 2
-
-
-def in_h(x, y):
-    """The H, without the leaf: two stems and a crossbar whose underside is the leaf's upper
-    edge pushed out by GAP, so the space below it, down to the baseline, is open."""
-    right = H_WIDTH - STEM
-    if in_rounded_rect(x, y, 0, 0, STEM, 1, OUTER_R) or in_rounded_rect(x, y, right, 0, H_WIDTH, 1, OUTER_R):
-        return True
-    if not (STEM <= x <= right and CROSS_TOP - INNER_R <= y <= 1):
-        return False
-    # The top counter's lower corners are rounded, so the crossbar's top corners are concave.
-    if y < CROSS_TOP:
-        left = x < (STEM + right) / 2
-        corner_x = STEM + INNER_R if left else right - INNER_R
-        beside = x <= corner_x if left else x >= corner_x
-        return beside and (x - corner_x) ** 2 + (y - (CROSS_TOP - INNER_R)) ** 2 >= INNER_R ** 2
-    return not in_disc(x, y, (LEAF_A[0], LEAF_A[1], LEAF_A[2] + GAP))
-
-
-def in_leaf(x, y):
-    return in_disc(x, y, LEAF_A) and in_disc(x, y, LEAF_B)
 
 
 def capsule(x, y, ax, ay, bx, by, r):
@@ -125,23 +270,27 @@ def in_rounded_polygon(x, y, pts, r):
     return any(capsule(x, y, *inner[i], *inner[(i + 1) % len(inner)], r) for i in range(len(inner)))
 
 
-# --- The icons: each is a list of (colour, inside test) layers, painted in order. ---------------
-
 def tile_layer():
     return (NAVY, lambda x, y: in_rounded_rect(x, y, 0, 0, 1, 1, TILE_RADIUS))
 
 
 def hultui_layers(on_tile):
-    if on_tile:
-        size, x0 = H_SIZE, (1 - H_SIZE * H_WIDTH) / 2
-        y0 = (1 - H_SIZE) / 2
-    else:
-        size = 0.9 / H_WIDTH
-        x0, y0 = 0.05, (1 - size) / 2
-    to_h = h_to_tile(size, x0, y0)
+    shapes = mark_shapes()
+    solid = [Shape(o) for o in shapes["solid"]]
+    holes = [Shape(o) for o in shapes["holes"]]
+    leaf = Shape(shapes["leaf"])
+    size, x0, y0 = mark_placement(on_tile)
+
+    def to_h(x, y):
+        return (x - x0) / size, (y - y0) / size
+
+    def in_h(x, y):
+        p = to_h(x, y)
+        return any(p in s for s in solid) and not any(p in h for h in holes)
+
     layers = [tile_layer()] if on_tile else []
-    layers.append((INDIGO, lambda x, y: in_h(*to_h(x, y))))
-    layers.append((AMBER, lambda x, y: in_leaf(*to_h(x, y))))
+    layers.append((INDIGO, in_h))
+    layers.append((AMBER, lambda x, y: to_h(x, y) in leaf))
     return layers
 
 
@@ -204,19 +353,25 @@ SAMPLES = 4
 
 
 def render(layers, size):
+    """Each layer is tested at the pixel grid's corners first; only a pixel whose corners disagree
+    is on an edge and gets supersampled, which keeps a 512px preview to seconds."""
     offsets = [(i + 0.5) / SAMPLES for i in range(SAMPLES)]
+    grids = [[[inside(gx / size, gy / size) for gx in range(size + 1)] for gy in range(size + 1)]
+             for _, inside in layers]
     rows = []
     for py in range(size):
         row = bytearray()
         for px in range(size):
             r = g = b = a = 0.0
-            for colour, inside in layers:
-                hits = 0
-                for oy in offsets:
-                    for ox in offsets:
-                        if inside((px + ox) / size, (py + oy) / size):
-                            hits += 1
-                cover = hits / (SAMPLES * SAMPLES)
+            for (colour, inside), grid in zip(layers, grids):
+                corners = (grid[py][px], grid[py][px + 1], grid[py + 1][px], grid[py + 1][px + 1])
+                if all(corners):
+                    cover = 1.0
+                elif not any(corners):
+                    cover = 0.0
+                else:
+                    hits = sum(1 for oy in offsets for ox in offsets if inside((px + ox) / size, (py + oy) / size))
+                    cover = hits / (SAMPLES * SAMPLES)
                 if cover:
                     # "Over", in premultiplied terms.
                     r = colour[0] * cover + r * (1 - cover)
@@ -262,53 +417,24 @@ def svg_tile():
 
 
 def svg_hultui(on_tile):
-    if on_tile:
-        size, x0, y0 = H_SIZE, (1 - H_SIZE * H_WIDTH) / 2, (1 - H_SIZE) / 2
-    else:
-        size = 0.9 / H_WIDTH
-        x0, y0 = 0.05, (1 - size) / 2
+    shapes = mark_shapes()
+    size, x0, y0 = mark_placement(on_tile)
 
-    def x(v):
-        return f(x0 + v * size)
+    def to_px(p):
+        return f(x0 + p[0] * size), f(y0 + p[1] * size)
 
-    def y(v):
-        return f(y0 + v * size)
-
-    def d(v):
-        return f(v * size)
-
-    right = H_WIDTH - STEM
-    ax, ay, ar = LEAF_A
-    bx, by, br = LEAF_B
-    # The leaf's tips: where its two circles cross.
-    dist = math.hypot(bx - ax, by - ay)
-    along = (ar * ar - br * br + dist * dist) / (2 * dist)
-    half = math.sqrt(ar * ar - along * along)
-    mx, my = ax + along * (bx - ax) / dist, ay + along * (by - ay) / dist
-    tips = sorted([(mx + half * (by - ay) / dist, my - half * (bx - ax) / dist),
-                   (mx - half * (by - ay) / dist, my + half * (bx - ax) / dist)], key=lambda p: -p[1])
-    (lx, ly), (ux, uy) = tips  # lower tip, upper tip
-    parts = []
-    if on_tile:
-        parts.append(svg_tile())
-    parts.append(
-        '<defs>'
-        f'<clipPath id="counter"><rect x="{x(STEM)}" y="{y(CROSS_TOP)}" width="{d(right - STEM)}" height="{d(1.2 - CROSS_TOP)}"/></clipPath>'
-        '<mask id="h">'
-        f'<rect x="{x(0)}" y="{y(0)}" width="{d(STEM)}" height="{d(1)}" rx="{d(OUTER_R)}" fill="#fff"/>'
-        f'<rect x="{x(right)}" y="{y(0)}" width="{d(STEM)}" height="{d(1)}" rx="{d(OUTER_R)}" fill="#fff"/>'
-        # The crossbar, across the whole H so it shares no anti-aliased edge with a stem (two
-        # half-covered edges in one pixel leave a seam), and stopping above the stems' rounded
-        # lower corners: everything between the stems below it is the counter anyway.
-        f'<rect x="{x(0)}" y="{y(CROSS_TOP - INNER_R)}" width="{d(H_WIDTH)}" height="{d(0.9 - CROSS_TOP + INNER_R)}" fill="#fff"/>'
-        f'<rect x="{x(STEM)}" y="{y(-1)}" width="{d(right - STEM)}" height="{d(1 + CROSS_TOP)}" rx="{d(INNER_R)}" fill="#000"/>'
-        f'<circle cx="{x(ax)}" cy="{y(ay)}" r="{d(ar + GAP)}" fill="#000" clip-path="url(#counter)"/>'
-        '</mask>'
-        '</defs>')
-    parts.append(f'<rect x="{x(0)}" y="{y(0)}" width="{d(H_WIDTH)}" height="{d(1)}" fill="{hex_colour(INDIGO)}" mask="url(#h)"/>')
-    # Lower tip to upper tip along A (the upper-left edge), back along B.
-    parts.append(f'<path d="M{x(lx)} {y(ly)}A{d(ar)} {d(ar)} 0 0 1 {x(ux)} {y(uy)}'
-                 f'A{d(br)} {d(br)} 0 0 1 {x(lx)} {y(ly)}Z" fill="{hex_colour(AMBER)}"/>')
+    parts = [svg_tile()] if on_tile else []
+    # The H: its solid parts in white in a mask, its holes in black, then one indigo rect through it.
+    # The crossbar's rect reaches well into both stems but stops short of their edges and corners,
+    # so no two white edges share a pixel (two half-covered edges in one pixel leave a seam).
+    band = [(0.05, CROSS_TOP - 0.1), (H_WIDTH - 0.05, CROSS_TOP - 0.1), (H_WIDTH - 0.05, 0.95), (0.05, 0.95)]
+    mask = "".join(f'<path d="{o.svg(to_px)}" fill="#fff"/>' for o in shapes["solid"][:2])
+    mask += f'<path d="{rounded_polygon(band, [0, 0, 0, 0]).svg(to_px)}" fill="#fff"/>'
+    mask += "".join(f'<path d="{o.svg(to_px)}" fill="#000"/>' for o in shapes["holes"])
+    parts.append(f'<defs><mask id="h">{mask}</mask></defs>')
+    parts.append(f'<rect x="{to_px((0, 0))[0]}" y="{to_px((0, 0))[1]}" width="{f(H_WIDTH * size)}" height="{f(size)}" '
+                 f'fill="{hex_colour(INDIGO)}" mask="url(#h)"/>')
+    parts.append(f'<path d="{shapes["leaf"].svg(to_px)}" fill="{hex_colour(AMBER)}"/>')
     return parts
 
 

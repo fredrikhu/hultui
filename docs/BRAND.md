@@ -1,8 +1,10 @@
 # Brand
 
 HultUI's mark is an H with a leaf in its lower counter. "Hult" is Swedish for a small grove, and
-the leaf is the grove; the crossbar sweeps down around it at an even distance, so the two read as
-one shape. It sits on the dark rounded tile the sample apps' icons share.
+the leaf is the grove. The H's lower counter is the leaf's own outline pushed out by an even gap:
+the crossbar's underside follows the leaf's top edge into the right stem, and the stems' inner
+edges below it follow the leaf's sides, so the two read as one shape. It sits on the dark rounded
+tile the sample apps' icons share.
 
 | | File | For |
 |---|---|---|
