@@ -429,9 +429,8 @@ public class CreateMergeRequestTests
     [Fact]
     public void TheIssueListsKeys_BuildTheComposerAlone()
     {
-        Hosted((repo, session, app) =>
+        Hosted((_, session, app) =>
         {
-            repo.Write("new.txt", "x\n");
             session.Window.PressKey(KeyCode.Digit4);
             session.PumpUntil(() => SummaryField(session) is not null, TimeSpan.FromSeconds(15));
             session.PumpFrames(2);
@@ -463,7 +462,7 @@ public class CreateMergeRequestTests
             }
             Assert.Same(summary, session.Window.Window.FocusedElement);
             Assert.Equal("Fix #1", summary.Text);
-        });
+        }, arrange: repo => repo.Write("new.txt", "x\n"));
     }
 
     /// <summary>A character builds the composer alone (ComposerPart), and only when the list or
