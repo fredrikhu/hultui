@@ -345,14 +345,17 @@ Release (40 ms in Debug) and 2 to 5 ms once warm. CoreCLR is no obstacle: Androi
 - **It dropped a tap on the new widget** that came within a few seconds of adding it. The script
   now waits 5 s.
 
-**Not done yet:**
+**Not done yet** (the first two are in `docs/plans/22-device-checks-notifications-widgets.md` §4):
 - **The Tab S4** (Android 10, One UI, the slowest device) wasn't connected. Its cold time and how
   One UI 2 sizes a widget are still open.
 - **Dark mode on Android 10:** neither `cmd uimode night yes` nor a tap in Settings switched that
   emulator's theme.
-- **Generated previews** (`setWidgetPreview`, Android 15).
-- **Layouts kept in `HultUI.Platform.Android`** rather than in the app. The library's
-  notification icon reaches apps the same way, so this should work, but layouts weren't tried.
+- **Generated previews** (`setWidgetPreview`, Android 15). Left out of the first version
+  (`docs/design/WIDGETS.md` §10).
+
+**Settled by the build:** layouts kept in `HultUI.Platform.Android` rather than in the app work. The
+build keeps its 33 widget layouts there, and apps get them as they get the library's notification
+icon.
 
 ## Video on the emulator and the phone (phase 5, 2026-11-26)
 
