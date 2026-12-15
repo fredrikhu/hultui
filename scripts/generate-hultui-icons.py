@@ -2,7 +2,7 @@
 """Regenerates HultUI's own icons: the framework mark and its family.
 
 The mark is an H with a leaf in its lower counter. "Hult" is Swedish for a small grove, and the
-leaf is the grove. The leaf is a parallelogram with upright sides, two sharp tips and its other
+leaf is the grove; the crossbar's top rises a little to the right, so the H itself reads as a branch. The leaf is a parallelogram with upright sides, two sharp tips and its other
 two corners rounded; the H's lower counter is that same outline pushed out by an even gap, so
 the crossbar's underside follows the leaf's top edge into the right stem, and the stems' inner
 edges below it follow the leaf's sides. Indigo and amber are the framework's accent colours
@@ -50,9 +50,11 @@ H_TOP = (1 - H_SIZE) / 2          # centred
 # --- The H, in its own units: height 1, origin at its top left. --------------------------------
 H_WIDTH = 1.028
 STEM = 0.305                     # each stem's width, as the top counter shows it
-CROSS_TOP = 0.34                 # the top counter's floor: where the crossbar starts
+# The top counter's floor, where the crossbar starts. It rises to the right, like a branch.
+CROSS_TOP_LEFT, CROSS_TOP_RIGHT = 0.344, 0.319
 OUTER_R = 0.085                  # the stems' outer corners, and the top counter's upper ones
-INNER_R = 0.03                   # the top counter's lower corners
+INNER_R_LEFT = 0.035             # the top counter's lower corners: the low one
+INNER_R_RIGHT = 0.048            # and the high one, which is the wider angle
 FOOT_R = 0.07                    # the stems' lower inner corners, where the counter opens
 
 # The leaf: a parallelogram with upright sides from LEAF_LEFT to LEAF_RIGHT, its other two sides
@@ -203,8 +205,8 @@ def mark_shapes():
 
     lower = rounded_polygon([(cav_left, 1.3), (cav_left, top_line(cav_left)), (cav_right, top_line(cav_right)), (cav_right, 1.3)],
                             [0, LEAF_R + GAP, NOTCH_R, 0])
-    counter = rounded_polygon([(STEM, -0.3), (right, -0.3), (right, CROSS_TOP), (STEM, CROSS_TOP)],
-                              [0, 0, INNER_R, INNER_R])
+    counter = rounded_polygon([(STEM, -0.3), (right, -0.3), (right, CROSS_TOP_RIGHT), (STEM, CROSS_TOP_LEFT)],
+                              [0, 0, INNER_R_RIGHT, INNER_R_LEFT])
     stem_left = rounded_polygon([(0, 0), (STEM, 0), (STEM, 1), (0, 1)], [OUTER_R, OUTER_R, 0, OUTER_R])
     stem_right = rounded_polygon([(right, 0), (H_WIDTH, 0), (H_WIDTH, 1), (right, 1)], [OUTER_R, OUTER_R, OUTER_R, 0])
     crossbar = rounded_polygon([(STEM, 0), (right, 0), (right, 1), (STEM, 1)], [0, 0, 0, 0])
@@ -427,7 +429,8 @@ def svg_hultui(on_tile):
     # The H: its solid parts in white in a mask, its holes in black, then one indigo rect through it.
     # The crossbar's rect reaches well into both stems but stops short of their edges and corners,
     # so no two white edges share a pixel (two half-covered edges in one pixel leave a seam).
-    band = [(0.05, CROSS_TOP - 0.1), (H_WIDTH - 0.05, CROSS_TOP - 0.1), (H_WIDTH - 0.05, 0.95), (0.05, 0.95)]
+    top = min(CROSS_TOP_LEFT, CROSS_TOP_RIGHT) - 0.1
+    band = [(0.05, top), (H_WIDTH - 0.05, top), (H_WIDTH - 0.05, 0.95), (0.05, 0.95)]
     mask = "".join(f'<path d="{o.svg(to_px)}" fill="#fff"/>' for o in shapes["solid"][:2])
     mask += f'<path d="{rounded_polygon(band, [0, 0, 0, 0]).svg(to_px)}" fill="#fff"/>'
     mask += "".join(f'<path d="{o.svg(to_px)}" fill="#000"/>' for o in shapes["holes"])
