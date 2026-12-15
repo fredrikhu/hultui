@@ -66,7 +66,7 @@ LEAF_SIDE = 0.322                # the upright sides' length
 LEAF_SLOPE = 24.0
 LEAF_R = 0.217
 GAP = 0.08                       # the dark outline between the leaf and the H
-NOTCH_R = 0.04                   # where the crossbar's underside meets the right stem
+NOTCH_R = 0.07                   # where the crossbar's underside meets the right stem: a broad shoulder
 
 
 # --- Outlines: closed paths of lines and arcs, filled by the PNG renderer and written to SVG. --
