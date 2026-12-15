@@ -180,6 +180,45 @@ public class MpvLoopbackProxyTests
             $"the server went on sending: {origin.UnendingSent / 1024} KB and counting");
     }
 
+    /// <summary>FFmpeg letting go while the server has not answered yet (a transcode answers a
+    /// request for a segment once it has made it) ends the request to the server too. Nothing the
+    /// proxy writes would tell it FFmpeg is gone: it writes only once the server answers.</summary>
+    [Fact]
+    public async Task FfmpegLettingGoBeforeTheServerAnswers_EndsTheRequestToTheServer()
+    {
+        var (origin, proxy) = Start();
+        using var _ = origin;
+        using var __ = proxy;
+        origin.Unanswered.Add("/videos/x/hls1/main/7.ts");
+
+        using var letGo = new CancellationTokenSource();
+        var get = Ffmpeg.GetAsync(proxy.Wrap(origin.Url("/videos/x/hls1/main/7.ts")),
+            HttpCompletionOption.ResponseHeadersRead, letGo.Token);
+        Assert.True(origin.Asked.Wait(TimeSpan.FromSeconds(30)), "the request did not reach the server");
+        letGo.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => get);
+        Assert.True(origin.Aborted.Wait(TimeSpan.FromSeconds(30)), "the server was left with the request");
+    }
+
+    /// <summary>FFmpeg letting go while the server pauses midway (a slow connection, a transcode
+    /// that is behind) ends the request to the server at once, not when the server sends again.</summary>
+    [Fact]
+    public async Task FfmpegLettingGoWhileTheServerPauses_EndsTheRequestToTheServer()
+    {
+        var (origin, proxy) = Start();
+        using var _ = origin;
+        using var __ = proxy;
+        origin.Stalling.Add("/videos/x/hls1/main/8.ts");
+
+        using (var response = await Ffmpeg.GetAsync(proxy.Wrap(origin.Url("/videos/x/hls1/main/8.ts")),
+                   HttpCompletionOption.ResponseHeadersRead))
+        {
+            await using var body = await response.Content.ReadAsStreamAsync();
+            await body.ReadExactlyAsync(new byte[OriginServer.StallAfter]);
+        }
+        Assert.True(origin.Aborted.Wait(TimeSpan.FromSeconds(30)), "the server was left with the request");
+    }
+
     [Theory]
     [InlineData("https://jellyfin.example/videos/x/master.m3u8?api_key=k", true)]
     [InlineData("https://jellyfin.example/videos/x/stream?static=true", false)]
@@ -197,8 +236,8 @@ public class MpvLoopbackProxyTests
         Assert.True(!MpvHttpStream.Carries(playlist) && MpvLoopbackProxy.Carries(playlist));
     }
 
-    /// <summary>One request per connection, answered from <see cref="Files"/> or
-    /// <see cref="Unending"/> on a raw socket, and every request line recorded.</summary>
+    /// <summary>One request per connection on a raw socket, answered from <see cref="Files"/> or
+    /// as one of the path sets says, and every request line recorded.</summary>
     private sealed class OriginServer : IDisposable
     {
         /// <summary>The length an unending body claims, which it never reaches.</summary>
@@ -220,7 +259,21 @@ public class MpvLoopbackProxyTests
         /// <summary>The bytes of unending bodies sent so far.</summary>
         public long UnendingSent => Interlocked.Read(ref _unendingSent);
 
-        /// <summary>Set when the far end closed a connection before its body was all sent.</summary>
+        /// <summary>Paths whose request is held unanswered, as a transcode holds a request for a
+        /// segment it has not made yet, until the far end goes or the server is disposed.</summary>
+        public HashSet<string> Unanswered { get; } = [];
+
+        /// <summary>Paths answered with the head of an unending body and its first
+        /// <see cref="StallAfter"/> bytes, and then nothing more until the far end goes or the server
+        /// is disposed.</summary>
+        public HashSet<string> Stalling { get; } = [];
+
+        public const int StallAfter = 64 * 1024;
+
+        /// <summary>Set when a request has reached the server.</summary>
+        public ManualResetEventSlim Asked { get; } = new();
+
+        /// <summary>Set when the far end closed a connection before its answer was all sent.</summary>
         public ManualResetEventSlim Aborted { get; } = new();
 
         public OriginServer()
@@ -259,8 +312,23 @@ public class MpvLoopbackProxyTests
                         if (header.StartsWith("Range:", StringComparison.OrdinalIgnoreCase))
                             range = header["Range:".Length..].Trim();
                     lock (_requests) _requests.Add((method, target, range));
+                    Asked.Set();
 
                     string path = target.Split('?')[0];
+                    if (Unanswered.Contains(path))
+                    {
+                        HoldUntilTheFarEndGoes(client);
+                        return;
+                    }
+                    if (Stalling.Contains(path))
+                    {
+                        Write(net, $"HTTP/1.1 200 OK\r\nContent-Type: video/mp2t\r\nContent-Length: {UnendingLength}\r\n" +
+                                   "Connection: close\r\n\r\n");
+                        for (int sent = 0; sent < StallAfter; sent += Chunk.Length)
+                            net.Write(Chunk);
+                        HoldUntilTheFarEndGoes(client);
+                        return;
+                    }
                     if (Unending.Contains(path))
                     {
                         Write(net, $"HTTP/1.1 200 OK\r\nContent-Type: video/mp2t\r\nContent-Length: {UnendingLength}\r\n" +
@@ -294,6 +362,19 @@ public class MpvLoopbackProxyTests
                 }
                 catch (IOException) { Aborted.Set(); }
             }
+        }
+
+        /// <summary>Sends nothing until the far end closes the connection, which sets
+        /// <see cref="Aborted"/>, or the server is disposed. The far end sends nothing after its
+        /// request, so the connection turns readable only when it ends.</summary>
+        private void HoldUntilTheFarEndGoes(TcpClient client)
+        {
+            while (!_stopped)
+                if (client.Client.Poll(TimeSpan.FromMilliseconds(20), SelectMode.SelectRead))
+                {
+                    Aborted.Set();
+                    return;
+                }
         }
 
         private static void Write(Stream net, string text)
