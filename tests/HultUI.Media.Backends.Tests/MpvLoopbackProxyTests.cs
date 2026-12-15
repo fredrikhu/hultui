@@ -153,23 +153,31 @@ public class MpvLoopbackProxyTests
     }
 
     /// <summary>FFmpeg closing its connection midway (a seek, a stop) ends the request to the server,
-    /// rather than leaving it to run to the end of a segment nobody reads.</summary>
+    /// rather than leaving it to run to the end of a segment nobody reads.
+    ///
+    /// <para>The segment never ends on its own: the server makes it as it sends it, so however much
+    /// the two loopback connections hold, the server is still sending when FFmpeg lets go, and only
+    /// the proxy ending the request stops it. A finite segment could fit whole in socket buffers on
+    /// some machine, and a server that had sent its last byte would never see the abort. The wait
+    /// is long because only a broken proxy waits it out. With a working proxy it ends at the
+    /// server's next write: within a second, even on two busy cores.</para></summary>
     [Fact]
     public async Task FfmpegLettingGoMidway_EndsTheRequestToTheServer()
     {
         var (origin, proxy) = Start();
         using var _ = origin;
         using var __ = proxy;
-        origin.Files["/videos/x/hls1/main/big.ts"] = ("video/mp2t", MakeData(64 * 1024 * 1024));
+        origin.Unending.Add("/videos/x/hls1/main/long.ts");
 
-        using (var response = await Ffmpeg.GetAsync(proxy.Wrap(origin.Url("/videos/x/hls1/main/big.ts")),
+        using (var response = await Ffmpeg.GetAsync(proxy.Wrap(origin.Url("/videos/x/hls1/main/long.ts")),
                    HttpCompletionOption.ResponseHeadersRead))
         {
             await using var body = await response.Content.ReadAsStreamAsync();
             var buffer = new byte[64 * 1024];
             await body.ReadExactlyAsync(buffer);
         }
-        Assert.True(origin.Aborted.Wait(TimeSpan.FromSeconds(10)), "the server went on sending");
+        Assert.True(origin.Aborted.Wait(TimeSpan.FromSeconds(30)),
+            $"the server went on sending: {origin.UnendingSent / 1024} KB and counting");
     }
 
     [Theory]
@@ -189,14 +197,28 @@ public class MpvLoopbackProxyTests
         Assert.True(!MpvHttpStream.Carries(playlist) && MpvLoopbackProxy.Carries(playlist));
     }
 
-    /// <summary>One request per connection, answered from <see cref="Files"/> on a raw socket, and
-    /// every request line recorded.</summary>
+    /// <summary>One request per connection, answered from <see cref="Files"/> or
+    /// <see cref="Unending"/> on a raw socket, and every request line recorded.</summary>
     private sealed class OriginServer : IDisposable
     {
+        /// <summary>The length an unending body claims, which it never reaches.</summary>
+        private const long UnendingLength = 1L << 40;
+
+        private static readonly byte[] Chunk = MakeData(16 * 1024);
+
         private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
         private readonly List<(string Method, string Target, string? Range)> _requests = [];
+        private volatile bool _stopped;
+        private long _unendingSent;
 
         public Dictionary<string, (string Type, byte[] Body)> Files { get; } = [];
+
+        /// <summary>Paths whose GET is answered with a body made as it is sent, <see cref="Chunk"/>
+        /// over and over: it ends only when a write fails or the server is disposed.</summary>
+        public HashSet<string> Unending { get; } = [];
+
+        /// <summary>The bytes of unending bodies sent so far.</summary>
+        public long UnendingSent => Interlocked.Read(ref _unendingSent);
 
         /// <summary>Set when the far end closed a connection before its body was all sent.</summary>
         public ManualResetEventSlim Aborted { get; } = new();
@@ -239,6 +261,17 @@ public class MpvLoopbackProxyTests
                     lock (_requests) _requests.Add((method, target, range));
 
                     string path = target.Split('?')[0];
+                    if (Unending.Contains(path))
+                    {
+                        Write(net, $"HTTP/1.1 200 OK\r\nContent-Type: video/mp2t\r\nContent-Length: {UnendingLength}\r\n" +
+                                   "Connection: close\r\n\r\n");
+                        while (!_stopped)
+                        {
+                            net.Write(Chunk);
+                            Interlocked.Add(ref _unendingSent, Chunk.Length);
+                        }
+                        return;
+                    }
                     if (!Files.TryGetValue(path, out var file))
                     {
                         Write(net, "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
@@ -269,6 +302,10 @@ public class MpvLoopbackProxyTests
             net.Flush();
         }
 
-        public void Dispose() => _listener.Stop();
+        public void Dispose()
+        {
+            _stopped = true;
+            _listener.Stop();
+        }
     }
 }
