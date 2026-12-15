@@ -1217,6 +1217,99 @@ public sealed class TouchTextEditingTests
         Assert.Equal(["delete"], chosen);
     }
 
+    // The mouse acts at the press, as before: only a finger's press may be a scroll starting.
+
+    /// <summary>The mouse pressed at <paramref name="at"/>, a frame, and <paramref name="atThePress"/>
+    /// checked before the release; then the release, a frame, and <paramref name="atTheRelease"/>.</summary>
+    private static void MousePressAndRelease(HeadlessSession session, Point at, Action atThePress, Action atTheRelease)
+    {
+        session.Window.MouseDown(at.X, at.Y);
+        session.PumpFrame();
+        atThePress();
+        session.Window.MouseUp(at.X, at.Y);
+        session.PumpFrame();
+        atTheRelease();
+    }
+
+    [Fact]
+    public void TheMouse_TurnsACalendarsMonth_AndPicksItsDay_AtThePress()
+    {
+        var calendar = MonthCalendar.New(new DateOnly(2026, 12, 14));
+        var (session, _, _) = PageWith(calendar);
+        using var _s = session;
+        var january = new DateOnly(2027, 1, 1);
+
+        MousePressAndRelease(session, CalendarSpots(calendar).NextMonth,
+            () => Assert.Equal(january, calendar.DisplayMonth),
+            () => Assert.Equal(january, calendar.DisplayMonth));   // the release turns no more
+
+        DateOnly? picked = null;
+        MousePressAndRelease(session, CalendarSpots(calendar).Day,
+            () =>
+            {
+                picked = calendar.SelectedDate;
+                Assert.NotNull(picked);
+                Assert.NotEqual(new DateOnly(2026, 12, 14), picked);
+            },
+            () => Assert.Equal(picked, calendar.SelectedDate));
+    }
+
+    [Fact]
+    public void TheMouse_OpensTheComboBoxsList_AtTheChevronsPress()
+    {
+        var combo = ComboBox.New("").Width(200);
+        combo.History = ["alpha", "bravo"];
+        var (session, _, _) = PageWith(combo);
+        using var _s = session;
+        var b = combo.WindowBorderBox;
+
+        MousePressAndRelease(session, new Point(b.Right - 10, b.Y + b.Height / 2),
+            () => Assert.True(combo.IsOpen),
+            () => Assert.True(combo.IsOpen));   // the release shuts it no more
+    }
+
+    [Fact]
+    public void TheMouse_OpensTheDropdown_AndPicksItsItem_AtThePress()
+    {
+        var dropdown = Dropdown.New(["One", "Two", "Three"], 0).Width(200);
+        var (session, _, _) = PageWith(dropdown);
+        using var _s = session;
+
+        MousePressAndRelease(session, Centre(dropdown.WindowBorderBox),
+            () => Assert.True(dropdown.IsOpen),
+            () => Assert.True(dropdown.IsOpen));   // the release shuts it no more
+
+        var list = dropdown.OpenList!.WindowBorderBox;
+        MousePressAndRelease(session, new Point(list.X + 20, list.Y + list.Height * 0.85f),
+            () =>
+            {
+                Assert.Equal(2, dropdown.SelectedIndex);
+                Assert.False(dropdown.IsOpen);
+            },
+            () => Assert.Equal(2, dropdown.SelectedIndex));
+    }
+
+    [Fact]
+    public void TheMouse_RunsAMenuItem_AtThePress()
+    {
+        var chosen = new List<string>();
+        var button = Button.New("Options").ContextMenu(
+        [
+            new ContextMenuItem { Label = "Rename", Action = () => chosen.Add("rename") },
+            new ContextMenuItem { Label = "Delete", Action = () => chosen.Add("delete") },
+        ]);
+        var (session, _, _) = PageWith(button);
+        using var _s = session;
+        session.Window.Click(button, MouseButton.Right);
+        session.PumpFrame();
+        var menu = session.Window.OverlayContents.OfType<ContextMenuElement>().Single();
+        var m = menu.WindowBorderBox;
+
+        MousePressAndRelease(session, new Point(m.X + 20, m.Y + m.Height * 0.75f),
+            () => Assert.Equal(["delete"], chosen),
+            () => Assert.Equal(["delete"], chosen));   // it ran once
+    }
+
     public static TheoryData<string> TextControls => ["input", "area", "rich"];
 
     private static Element MakeTextControl(string kind) => kind switch
