@@ -9,8 +9,9 @@ steps 3 and 4): checked on the API 35 and API 29 emulators and the S25 through t
 `ChecklistWidget`; WIDGETS.md §13 says what the build found (merged in PR #65). **The checklist app built**
 (§4.2, §3.4 step 5; `samples/HultUI.Samples.Checklist/README.md`): its 40 device checks pass on the
 API 35 and API 29 emulators and the S25 (merged in PR #66). **The app guide written**
-(`docs/WIDGETS.md`, step 6). Left: the Tab S4 and Organizer's hand-over (step 7). Two Android
-features:
+(`docs/WIDGETS.md`, step 6). Left: the Tab S4 and Organizer's hand-over (step 7). The Tab S4 and
+the other checks that need real devices are in plan 22
+(`docs/plans/22-device-checks-notifications-widgets.md`). Two Android features:
 - **Buttons on system notifications**, the ones in the shade you pull down from the top
   ("Snooze", "Mark done", "Pause"). Not Android's `Toast` pop-ups, which have no buttons, and not
   HultUI's in-app `ToastHost`.

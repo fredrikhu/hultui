@@ -1,7 +1,7 @@
 # Buttons on system notifications — design note
 
-**Status (2026-12-13): approved by the user, and built (§14), uncommitted on branch
-`claude/android-toasts-widgets-plan-dc5bc8`.** Plan 21 §2. This note extends
+**Status (2026-12-13): approved by the user, built (§14), and merged in PR #64.** Also checked on
+the S25 through the checklist app (§14, "Checked"). Plan 21 §2. This note extends
 `docs/design/NOTIFICATIONS.md`, which left buttons out (its §9).
 
 **The user's decisions (2026-12-13):**
@@ -418,7 +418,7 @@ Built as written, with these changes, each for a reason found while building it:
 3. **Windows drops arguments that start with `hultui-button:` but don't parse**, with a line on
    stderr, so they never reach `Activated` as a tag.
 4. **The hook was checked through `spikes/AndroidHello`**, not the checklist app (plan 21 §4.2),
-   which isn't built yet. The spike got an `[Application]` class, `HelloApplication`, that
+   which wasn't built yet. The spike got an `[Application]` class, `HelloApplication`, that
    configures the sample and sets `ButtonPressedWhileClosed`: after an `await`, it runs the
    sample's shared press code, `NotificationsDemo.HandlePress`. A file `files/no-button-hook`
    leaves the hook unset.
@@ -442,12 +442,17 @@ Built as written, with these changes, each for a reason found while building it:
   buttons read back from disk; `NeedsUnlock` behind the PIN on API 35. By hand on API 35, after
   item 1: Open with the app swiped out of the recent apps, a fresh task, reached `ButtonPressed`
   through `OnCreate`.
+- **The checklist app** (plan 21 §4.2, `samples/HultUI.Samples.Checklist`), later the same day: its
+  reminders have Done, Snooze and Open (`OpensApp`), and its `[Application]` class sets
+  `ButtonPressedWhileClosed`. Its `scripts/android-check.ps1` presses them in the real shade, with
+  the app closed and with it open, and all 40 of its checks passed on the API 35 and API 29
+  emulators and the Galaxy S25 (One UI, API 37).
 
 **Not checked yet:**
-- A press on the S25, by hand, the lock screen too.
+- The S25's lock screen: `NeedsUnlock` was checked behind a PIN only on the API 35 emulator, and
+  the checklist's buttons don't use it.
 - A real toast's buttons pressed with the mouse (the checks call `Activate` as the shell does).
 - A real Linux desktop's server (GNOME, Plasma).
-- The checklist app (plan 21 §4.2), which comes with the widgets.
 
 **What is in:**
 - **`HultUI.Core`:** `NotificationButton`, `NotificationButtonPress`, `SystemNotification.Buttons`
