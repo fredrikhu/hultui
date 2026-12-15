@@ -16,8 +16,9 @@ setup guide is in the history: `git show 65ff6ae6:docs/SELF-HOSTED-RUNNERS.md`.
 | `ci.yml` | push to `main`, a pull request into `main`, by hand | `test` (Windows), `test-linux`, `meridian-keyring` (Linux, macOS), `android`, `docs` | the whole solution's tests on both OSes; Meridian's secrets in the real Linux and macOS keyrings; the Android spike's and Aperture's APKs, smoke-tested on an emulator (`scripts/android-smoke.ps1`); the DocFX site with warnings as errors |
 | `<app>-installer.yml` (Junction, Vesper, Meridian, Aperture, Reel) | an `<app>-vX.Y.Z` tag, by hand | `test`, `test-linux` (Junction, Meridian), `installer`, `rpm` | the app's tests, a NativeAOT build, an Inno Setup installer, and a Fedora RPM (`linux-rpm.yml`, built in a Fedora container, signed when `RPM_SIGNING_KEY` is set; `packaging/linux/README.md`); a GitHub release on a tag with both |
 | `aperture-android.yml` | an `aperture-android-vX.Y.Z` tag, by hand from `main` | `build`, `sign` | Aperture's Release APK, smoke-tested on an emulator (`scripts/android-release-smoke.ps1`), then signed with the release key in the `android-release` environment; a GitHub release on a tag (`docs/ANDROID.md`, Releases) |
-| `mpv-natives.yml` | an `mpv-natives-v*` tag, by hand | `windows`, `linux`, `android`, `package` | the trimmed LGPL libmpv for both OSes, proved by the backend tests, and for Android (arm64, x86_64, checked by its build), and `HultUI.Media.Mpv.Natives` |
-| `cef-natives.yml` | a `cef-natives-v*` tag, by hand | `pack` | `HultUI.WebView.Cef.Natives.<rid>` for linux-x64 and linux-arm64, proved by the engine tests |
+| `nuget.yml` | a `hultui-vX.Y.Z` tag, a pull request into `main` that touches what goes into a package, by hand | `pack`, `publish` (tag only, in the `nuget` environment) | the 26 framework packages, checked by `scripts/check_packages.py`; on a tag, published to nuget.org through Trusted Publishing with build provenance (`docs/PACKAGING.md`, Publishing) |
+| `mpv-natives.yml` | an `mpv-natives-v*` tag, by hand | `windows`, `linux`, `android`, `package`, `nuget` (tag only) | the trimmed LGPL libmpv for both OSes, proved by the backend tests, and for Android (arm64, x86_64, checked by its build), and `HultUI.Media.Mpv.Natives`; on a tag, that package on nuget.org |
+| `cef-natives.yml` | a `cef-natives-v*` tag, by hand | `pack`, `nuget` (tag only) | `HultUI.WebView.Cef.Natives.<rid>` for linux-x64 and linux-arm64, proved by the engine tests; on a tag, those packages on nuget.org |
 | `cef-helper.yml` | a change to `native/cef-helper/**`, a `cef-helper-v*` tag, by hand | `build` | `hultui-cef-helper` for both Linux RIDs, and `HultUI.WebView.Cef` |
 
 "By hand" is `workflow_dispatch`:
@@ -87,15 +88,18 @@ The UI-automation tests in `HultUI.UiTests` open real windows and need a GPU. Th
 ## Rules for a public repository
 
 - **Triggers.** Pushes (which need write access), tags, `workflow_dispatch`, and `pull_request`
-  for `ci.yml` alone, so Dependabot's weekly pull requests (`.github/dependabot.yml`) are tested
-  before they merge. `pull_request` gives a run for a fork or for Dependabot a read-only token
+  for `ci.yml` and `nuget.yml`'s `pack` job alone, so Dependabot's weekly pull requests
+  (`.github/dependabot.yml`) are tested, and packed, before they merge. `nuget.yml`'s `publish`
+  job runs for a `hultui-v*` tag only. `pull_request` gives a run for a fork or for Dependabot a read-only token
   and no secrets. Keep the repository setting that asks for approval before a first-time
   contributor's workflows run. No `pull_request_target` and no `workflow_run`: both run with
   this repository's token on code someone else chose.
 - **Token.** The repository default is read-only (Settings → Actions → General → Workflow
   permissions). Every workflow declares `contents: read` at the top. Only a job that publishes a
   release declares `contents: write`, and only the steps that publish get `GH_TOKEN`. The
-  natives builds compile a dozen upstream projects with no token in their environment.
+  natives builds compile a dozen upstream projects with no token in their environment. Only the
+  jobs that publish to nuget.org declare `id-token: write` (for nuget.org's Trusted Publishing,
+  and the build provenance), and they check out nothing.
 - **Checkout.** Every `actions/checkout` sets `persist-credentials: false`, so the token is not
   left in `.git/config` for later steps. Nothing after checkout needs git credentials.
 - **Tag names.** A tag's version is checked against `X.Y.Z[-suffix]` before it reaches a
@@ -110,6 +114,12 @@ The UI-automation tests in `HultUI.UiTests` open real windows and need a GPU. Th
   and `aperture-android-v*` refs, so a pull request's branch cannot reach it, and it waits for the
   owner's approval. Adding a secret anywhere else, above all to a workflow that builds fetched
   upstream code, is a decision to make carefully, not a convenience.
+- **Publishing to nuget.org.** No secret at all: the `nuget` environment holds none. Its jobs
+  (`nuget.yml` `publish`, and the `nuget` jobs of the natives workflows) get a one-hour nuget.org
+  key by Trusted Publishing, which nuget.org grants only to this repository, the policy's
+  workflow file and this environment. Like `android-release`, the environment admits only its
+  release tags (`hultui-v*`, `mpv-natives-v*`, `cef-natives-v*`) and waits for the owner's
+  approval, and the jobs run nothing but `dotnet nuget push` on packages an earlier job made.
 - **Artifacts.** In a public repository, anyone can download them. Nothing secret goes in.
 - **Timeouts.** Every job has `timeout-minutes`, well above its normal time, so a hang ends
   instead of running for GitHub's default of six hours.
@@ -118,6 +128,10 @@ The UI-automation tests in `HultUI.UiTests` open real windows and need a GPU. Th
 
 Pushing `<app>-vX.Y.Z` (for example `junction-v1.22.0`) runs that app's installer workflow, which
 creates the GitHub release with `GITHUB_TOKEN` and attaches the installer, then the RPM.
+Pushing `hultui-vX.Y.Z` (for example `hultui-v0.1.0-preview.1`) runs `nuget.yml`, which publishes
+the framework packages to nuget.org once the `nuget` environment's deployment is approved, and
+`mpv-natives-v*` and `cef-natives-v*` publish the natives the same way (`docs/PACKAGING.md`,
+Publishing).
 
 - **Push at most three tags in one `git push`.** For a larger push GitHub fires no push events
   at all, so no release workflow starts. If that happens, start each one from its tag:

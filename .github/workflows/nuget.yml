@@ -1,0 +1,181 @@
+# Packs the framework's NuGet packages and, for a hultui-vX.Y.Z tag, publishes them to nuget.org.
+#
+# The framework packages are every project under src/ but the natives, one version for all of
+# them, taken from the tag: hultui-v0.1.0-preview.1 publishes 0.1.0-preview.1. The natives
+# (HultUI.Media.Mpv.Natives, HultUI.WebView.Cef.Natives.<rid>) publish from their own workflows
+# and tags, mpv-natives.yml and cef-natives.yml, because they change rarely and the CEF ones are
+# 300 MB a release (docs/PACKAGING.md).
+#
+# A pull request that touches what goes into a package, or a run by hand, packs and checks the
+# packages without publishing them, so a change that breaks packing shows before a release
+# does. Only a tag reaches the publish job.
+#
+# Publishing uses nuget.org's Trusted Publishing: no API key is stored anywhere. The publish job
+# asks GitHub for a token naming this repository, this workflow file and the nuget
+# environment, and nuget.org exchanges it for a key that lasts an hour. nuget.org needs a
+# Trusted Publishing policy for exactly that, and the repository needs the nuget environment
+# (with the reviewers and tag rules that guard it) and the NUGET_USER variable: the nuget.org
+# account the packages publish under. docs/PACKAGING.md lists the setup.
+#
+# GitHub-hosted runners only (docs/CI.md).
+
+name: NuGet packages
+
+on:
+  push:
+    tags: ['hultui-v*']
+  pull_request:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'native/cef-helper/**'
+      - 'external/**'
+      - 'Directory.Build.*'
+      - 'global.json'
+      - 'scripts/check_packages.py'
+      - '.github/workflows/nuget.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nuget-${{ github.ref }}
+  # A release run is never cancelled halfway through publishing.
+  cancel-in-progress: false
+
+env:
+  DOTNET_NOLOGO: '1'
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+
+jobs:
+  pack:
+    # Linux, because HultUI.WebView.Cef carries hultui-cef-helper, built here for both Linux
+    # RIDs; the Android workload and the Windows Forms reference pack both work here too.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          # All of history, so the version step can ask whether a tagged commit is on main.
+          fetch-depth: 0
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      # Tag hultui-v0.1.0-preview.1 -> 0.1.0-preview.1, and only for a commit on main: a tag
+      # left on a branch would publish what main never had. Anything else gets a prerelease
+      # stamp. The version reaches command lines below, so one that is not a version stops here.
+      - name: Version
+        id: version
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/hultui-v* ]]; then
+            version=${GITHUB_REF#refs/tags/hultui-v}
+            git merge-base --is-ancestor "$GITHUB_SHA" origin/main \
+              || { echo "::error::$GITHUB_REF_NAME is on a commit that is not on main"; exit 1; }
+          else
+            version=0.0.0-ci.$GITHUB_RUN_NUMBER
+          fi
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || { echo "::error::Not a version: '$version'"; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      # As ci.yml's android job: MSBuild reads environment variables as properties, so the
+      # builds below find the image's Android SDK and its JDK 21.
+      - name: Point the builds at the Android SDK and JDK
+        run: |
+          echo "AndroidSdkDirectory=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "JavaSdkDirectory=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+
+      # HultUI.Platform.Android, and HultUI.Platform.Accessibility.Android's Android layer, build
+      # only with the workload; without it the first fails and the second packs without its layer.
+      - name: Install the Android workload
+        run: dotnet workload install android
+
+      - name: Install the SDK packages the workload needs
+        run: dotnet build spikes/AndroidHello -t:InstallAndroidDependencies -f net11.0-android -p:HultUIAndroid=true -p:AcceptAndroidSdkLicenses=True
+
+      # As cef-helper.yml: both helpers, so HultUI.WebView.Cef carries them for both RIDs.
+      - name: Build hultui-cef-helper for both Linux RIDs
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq gcc-aarch64-linux-gnu
+          native/cef-helper/build.sh linux-x64
+          native/cef-helper/build.sh linux-arm64 aarch64-linux-gnu-gcc
+
+      # One project at a time: HultUI.Platform.Android is not in HultUI.slnx, and packing the
+      # solution would build every app, sample and test with it. ContinuousIntegrationBuild
+      # makes the symbol files name sources by repository path (/_/src/...), not this runner's.
+      - name: Pack
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          for project in $(git ls-files 'src/*.csproj' | grep -v Natives); do
+            dotnet pack "$project" -c Release -o artifacts/packages --nologo \
+              "-p:Version=$VERSION" -p:HultUIAndroid=true -p:ContinuousIntegrationBuild=true -p:EnableWindowsTargeting=true
+          done
+
+      - name: Check the packages
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: python3 scripts/check_packages.py artifacts/packages "$VERSION"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: nuget-packages
+          path: |
+            artifacts/packages/*.nupkg
+            artifacts/packages/*.snupkg
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    needs: pack
+    if: startsWith(github.ref, 'refs/tags/hultui-v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    # Guarded on GitHub's side: the environment's reviewers approve each release, and its tag
+    # rule keeps it to release tags. nuget.org's policy names this environment too.
+    environment: nuget
+    # No checkout: this job runs no code of the repository, only the packages the pack job
+    # made and checked.
+    permissions:
+      id-token: write      # the token nuget.org exchanges for a key, and the attestation's identity
+      attestations: write  # the build provenance below
+    steps:
+      - name: Check the nuget.org account is set
+        env:
+          NUGET_USER: ${{ vars.NUGET_USER }}
+        run: '[ -n "$NUGET_USER" ] || { echo "::error::Set the repository variable NUGET_USER to the nuget.org account (docs/PACKAGING.md)."; exit 1; }'
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: nuget-packages
+          path: packages
+
+      # A record, signed by GitHub, that these exact files came from this workflow at this
+      # commit: gh attestation verify <file> --repo fredrikhu/hultui checks one.
+      - uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: packages/*.nupkg
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '11.0.x'
+
+      # A third-party action, so pinned to a commit rather than a movable tag.
+      - name: Log in to nuget.org
+        id: login
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
+        with:
+          user: ${{ vars.NUGET_USER }}
+
+      # Every package in one run, because they depend on each other at exact versions. A version
+      # already on nuget.org is skipped, so a run that failed partway can be run again. The
+      # symbol packages beside them go to nuget.org's symbol server with them.
+      - name: Push to nuget.org
+        env:
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+        run: dotnet nuget push "packages/*.nupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
