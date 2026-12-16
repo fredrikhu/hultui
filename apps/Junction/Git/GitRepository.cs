@@ -257,9 +257,15 @@ public class GitRepository
         if (followPath && !string.IsNullOrWhiteSpace(path))
             args.Add("--follow");
         else if (includeRefs is { Count: > 0 })
+        {
             // "Include in history" — scope the graph to the reachable set of the
-            // selected branches instead of every ref.
+            // selected branches instead of every ref. One that has gone since it was
+            // picked (deleted on the server, then pruned by the background fetch) is
+            // skipped: git refused the whole log for it, and the refusal's retry
+            // reloaded every view of the repository, round again at each fetch.
+            args.Add("--ignore-missing");
             args.AddRange(includeRefs);
+        }
         else
             args.Add("--all");
 

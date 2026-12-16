@@ -33,10 +33,24 @@ public class GitRepositoryTests
         Assert.Throws<GitCommandException>(() => t.Repo.GetTreeFiles("no-such-ref"));
         Assert.Throws<GitCommandException>(() => t.Repo.GetCommitFiles("no-such-ref"));
         Assert.Throws<GitCommandException>(() => t.Repo.GetCommitDiff("no-such-ref"));
-        Assert.Throws<GitCommandException>(() => t.Repo.GetLog(includeRefs: ["no-such-ref"]));
+        Assert.Throws<GitCommandException>(() => t.Repo.GetLog(pickaxe: "[", pickaxeRegex: true));
         // And a repository that is merely empty is not a refusal.
         Assert.Empty(t.Repo.GetUnstagedChanges());
         Assert.Empty(t.Repo.GetWorkingDiff(staged: false));
+    }
+
+    /// <summary>A branch History was scoped to that has gone since (deleted on the server and
+    /// pruned by a fetch) is left out rather than refusing the log: the refusal was retried,
+    /// every retry reloaded each view of the repository, and each fetch that moved a ref started
+    /// the retries over — on a busy repository, for as long as Junction ran.</summary>
+    [Fact]
+    public void ALogScopedToABranchThatHasGone_LeavesItOut()
+    {
+        using var t = TempRepo.CreateWithInitialCommit();
+
+        var main = t.Repo.GetLog(includeRefs: ["main"]);
+        Assert.Equal(main.Select(c => c.Hash), t.Repo.GetLog(includeRefs: ["main", "origin/gone"]).Select(c => c.Hash));
+        Assert.Empty(t.Repo.GetLog(includeRefs: ["origin/gone"]));
     }
 
     [Fact]
