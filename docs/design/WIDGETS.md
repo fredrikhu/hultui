@@ -3,7 +3,8 @@
 **Status (2026-12-13): approved by the user, and built.** §13 says what the build found and where
 it differs from the note. Checked through the spike's `ChecklistWidget` on the API 35 and API 29
 emulators (Debug and Release) and the S25 (One UI, Release), then through the checklist app (plan
-21 §4.2, `samples/HultUI.Samples.Checklist`) on the same three. Not yet checked: the Tab S4. The
+21 §4.2, `samples/HultUI.Samples.Checklist`) on the same three, and on the Tab S4 (One UI 2,
+Android 10) on 2026-12-15: plan 22 §4 has its results. The
 app guide is [`docs/WIDGETS.md`](../WIDGETS.md). Plan 21 §3. It builds on the
 widgets spike: `spikes/AndroidHello/README.md`, "Home-screen widgets", run on the API 35 and API 29
 emulators (Pixel launcher) and the S25 (One UI). Each Android rule below that says "the spike"

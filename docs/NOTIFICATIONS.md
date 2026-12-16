@@ -151,9 +151,15 @@ apps.
 - **A force-stop** removes the alarms until the app is next opened. So does swiping the app away
   on some manufacturers' builds.
 - **Doze** lets an app's alarms fire only every few minutes.
-- **App standby, on Android 10 and 11,** holds back even an exact alarm for an app the person
+- **App standby, on Android 10 and 11,** can hold back even an exact alarm for an app the person
   hasn't used lately: by minutes, by hours, or by a day for an app Android thinks was never used.
-  From Android 12, an exact alarm the app is allowed is exempt.
+  How much varies by device: a Galaxy Tab S4 (One UI 2) held back neither of two exact alarms in
+  its "rare" bucket. From Android 12, an exact alarm the app is allowed is exempt.
+- **After a reboot,** HultUI sets the alarms again when Android sends `BOOT_COMPLETED`. With
+  full-disk encryption, as on older devices, that comes at boot, before the person unlocks: the
+  Galaxy Tab S4 showed the notifications missed during a reboot on its lock screen. With
+  file-based encryption, which phones launched with Android 10 or later have, it waits for the
+  first unlock.
 
 **Still wanted?** An app can check a scheduled notification just before it shows, for a change
 made elsewhere while the app was closed. Set the hook in the app's `[Application]` class, which
