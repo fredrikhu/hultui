@@ -447,6 +447,9 @@ Built as written, with these changes, each for a reason found while building it:
   `ButtonPressedWhileClosed`. Its `scripts/android-check.ps1` presses them in the real shade, with
   the app closed and with it open, and all 40 of its checks passed on the API 35 and API 29
   emulators and the Galaxy S25 (One UI, API 37).
+- **The Galaxy Tab S4** (One UI 2, API 29), 2026-12-15: all 37 of `android-buttons-check.ps1`'s
+  checks without `-Lock`, and the checklist's 40. On its lock screen (a pattern), Done ran without
+  the unlock, with `NeedsUnlock` too, as Android 10 has no unlock-first button. Plan 22 §4.
 
 **Not checked yet:**
 - The S25's lock screen: `NeedsUnlock` was checked behind a PIN only on the API 35 emulator, and

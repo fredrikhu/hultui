@@ -169,6 +169,13 @@ if (-not (Widget-Ids)) {
     Start-Sleep -Seconds 5
 }
 Check ([bool](Widget-Ids)) "the widget is on the home screen ($((Widget-Ids) -join ', '))"
+# The checks tick items on the widget, which only its large tree shows (190 dp tall). Android 10 pins a
+# widget at its minimum, 2 × 1, which One UI 2 reports as 198 × 148 dp: then it shows only the next item.
+Go-Widget | Out-Null
+if (-not (Widget-Nodes | Where-Object { $_.class -eq 'android.widget.CheckBox' -or $_.'content-desc' -match ', (not )?ticked$' })) {
+    "STOP  the widget shows no items, so it is too short for its large tree. Resize it to 2 × 2 and run the check again."
+    exit 1
+}
 
 # --- 1. Done in the shade with the app closed ---------------------------------------------------------
 Start-App 'reset quiet remind 2 8'
