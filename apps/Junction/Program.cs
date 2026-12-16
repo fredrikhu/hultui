@@ -19,6 +19,8 @@ internal static class JunctionProgram
     [STAThread]
     private static void Main(string[] args)
     {
+        JunctionLog.Start();
+
         // Settings load + git-root resolution touch no graphics state, so run them on a
         // worker while the main thread creates the window/GPU context (the bulk of
         // startup). SDL requires the window + event pump on the main thread, so the
@@ -143,6 +145,7 @@ internal static class JunctionProgram
         }
 
         app.Run();
-
+        // A "started" with no "closed" before the next one is a crash, native ones included.
+        JunctionLog.Write("closed");
     }
 }

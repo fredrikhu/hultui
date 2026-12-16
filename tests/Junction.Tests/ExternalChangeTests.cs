@@ -388,8 +388,9 @@ public class ExternalChangeTests
                 return result;
             };
             Action<GitResult> apply = _ => typeof(JunctionApp).GetMethod("RefreshAll", Priv)!.Invoke(app, null);
+            // The third is the caller's name for the log, which the compiler fills in for a call.
             typeof(JunctionApp).GetMethod("RunGitCommand", Priv)!.MakeGenericMethod(typeof(GitResult))
-                .Invoke(app, [command, apply]);
+                .Invoke(app, [command, apply, "Checkout"]);
             PumpUntil(session, () => SummaryMember(app, path, "Branch") is "other" && HasBranch(app, path, "made-meanwhile"),
                 "the checkout's reload never showed the checkout and the branch made meanwhile");
             // Past the watcher's debounce: what it heard would have been told by now.
