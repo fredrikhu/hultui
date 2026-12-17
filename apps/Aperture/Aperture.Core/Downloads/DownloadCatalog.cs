@@ -100,6 +100,29 @@ public sealed class DownloadCatalog
     /// </summary>
     internal int StateVersion => Volatile.Read(ref _stateVersion);
 
+    private int _doneVersion;
+
+    /// <summary>
+    /// Moves when a finished download is added, removed or changed (its details, its watch state), or a download
+    /// finishes or stops being finished; not with the bytes or the state of one still on its way. The Downloads
+    /// page compares it before it reads the finished ones again: its build comes once a second while anything
+    /// downloads, and made every finished item again from a copy of every record (plan 17 round 22).
+    /// </summary>
+    internal int DoneVersion => Volatile.Read(ref _doneVersion);
+
+    /// <summary>The downloads not finished, in queue order, as copies: what the Downloads page lists as on its
+    /// way, with no copy of every finished one (<see cref="Snapshot"/>).</summary>
+    internal List<DownloadRecord> Unfinished()
+    {
+        lock (_gate)
+        {
+            var going = new List<DownloadRecord>();
+            foreach (var record in _records)
+                if (record.State != DownloadState.Done) going.Add(record.Clone());
+            return going;
+        }
+    }
+
     /// <summary>One download, as a copy, or null.</summary>
     public DownloadRecord? Find(string itemId)
     {
@@ -114,6 +137,7 @@ public sealed class DownloadCatalog
             if (_records.Any(r => r.ItemId == record.ItemId)) return false;
             _records.Add(record.Clone());
             _stateVersion++;
+            if (record.State == DownloadState.Done) _doneVersion++;
         }
         SaveAndTell();
         return true;
@@ -129,6 +153,7 @@ public sealed class DownloadCatalog
             var state = record.State;
             change(record);
             if (record.State != state) _stateVersion++;
+            if (state == DownloadState.Done || record.State == DownloadState.Done) _doneVersion++;
         }
         if (save) SaveAndTell();
         else Changed?.Invoke();
@@ -144,6 +169,7 @@ public sealed class DownloadCatalog
         bool removed;
         lock (_gate)
         {
+            if (_records.Exists(r => r.ItemId == itemId && r.State == DownloadState.Done)) _doneVersion++;
             removed = _records.RemoveAll(r => r.ItemId == itemId) > 0;
             if (removed) _stateVersion++;
         }
