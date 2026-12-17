@@ -94,6 +94,16 @@ failures like 3c2395e's, fixed in tests, not by adding runners.
 3c2395e: junction-v1.21.0, vesper-v1.21.0, meridian-v1.4.0, aperture-v1.20.0, reel-v1.5.0). Follow
 memory `release-tagging` (≤3 tags per push).
 
+**When every expert is satisfied (user, 2026-12-17):** a survey in which every expert answers `SATISFIED: yes`
+and none raises a review objection no longer ends the plan. The next survey is a **re-evaluation round**: each
+expert re-measures, on that day's code and against that day's totals, the items in its area that this ledger lists
+as declined or as examined and too small ("Examined, not worth it", and steps marked declined in the build orders
+here and in the archive). Items declined for complexity, a public API or a pixel change stay declined unless the
+user says otherwise; one the user declined for another reason goes back to the user as a question before it is
+built. Items that now clear a bar go into the build order as usual. If none does, plan 17 is done: Phase
+`guidelines`, then `done`. This replaces the plan's "sets Phase `guidelines` instead" (Phase `survey`) and its
+"When it ends".
+
 ## Verdicts
 
 | Expert | Round | Satisfied | Review objections |
@@ -1719,3 +1729,5 @@ From 2026-12-06 (round 21's survey); earlier entries are in the archive ([to 202
   that never answers fails and is retried, and a film's Download button builds alone. Phase → step 19 (question 101),
   then step 6.
 - 2026-12-17: the user answered question 101 (a): a public still width, step 19, built right after step 5.
+- 2026-12-17: the user set a rule: a survey where every expert is satisfied is followed by a re-evaluation round
+  of declined and too-small items; plan 17 ends only when that round finds nothing that clears a bar.
