@@ -5,6 +5,7 @@ using HultUI.Core.Platform;
 using HultUI.Headless;
 using HultUI.Media;
 using HultUI.Media.Testing;
+using HultUI.Testing;
 using Reel;
 using Xunit;
 
@@ -901,5 +902,66 @@ public class ReelTests : IDisposable
         Assert.Equal(120, stills.Made);
         Assert.Equal(builds, app.Builds);
         Assert.Equal("12:00", CardTime(session));
+    }
+
+    /// <summary>
+    /// The card over the scrubber draws a still mpv made from the file, the clip's colour at the
+    /// still's time. mpv used to write each still as a PNG, which the trimmed libmpv cannot do (it
+    /// has no image encoders), so in the real app the card never came at all.
+    /// </summary>
+    [MpvFact]
+    public void TheCardDrawsAStillMpvMadeFromTheFile()
+    {
+        var path = ColourClip.Write(Path.Combine(_folder, "film.y4m"), seconds: 8);
+        var (session, app, backend) = Host();
+        using var _s = session;
+        backend.Duration = TimeSpan.FromSeconds(7);     // stills at 0, 2, 4 and 6 s
+        try
+        {
+            app.Open(path);
+            session.PumpFrames(4);
+            app.Player!.Pause();                  // the bar stays up while paused
+            session.PumpFrames(2);
+            session.PumpUntil(() => app.VideoPlayer!.PreviewFrame?.Invoke(TimeSpan.FromSeconds(6))?.Time
+                == TimeSpan.FromSeconds(6), TimeSpan.FromSeconds(20));
+            RestOnTheScrubber(session);           // 3.5 s, whose nearest still is the one for 4 s
+
+            Assert.Equal("0:04", CardTime(session));
+            var picture = session.Window.FindByAutomationId("video-preview-card")!.Element.Children
+                .OfType<HultUI.Core.Elements.ImageElement>().Single();
+            var box = picture.Layout.AbsoluteContentBox;
+            using var frame = session.Window.CapturePixels();
+            float scale = frame.Width / 900f;
+            var colour = frame.PeekPixels().GetPixelColor((int)((box.X + box.Width / 2) * scale), (int)((box.Y + box.Height / 2) * scale));
+            var got = (colour.Red, colour.Green, colour.Blue);
+            var want = ColourClip.At(TimeSpan.FromSeconds(4));
+            Assert.True(ColourClip.Near(want, got), $"the card drew {got}, not the clip's {want} at 0:04");
+        }
+        finally
+        {
+            app.Dispose();                        // the stills' mpv lets go of the file
+            for (var deadline = DateTime.UtcNow.AddSeconds(10); IsOpen(path) && DateTime.UtcNow < deadline;)
+                Thread.Sleep(10);
+        }
+    }
+
+    private static bool IsOpen(string path)
+    {
+        try
+        {
+            using var exclusive = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.None);
+            return false;
+        }
+        catch (IOException) { return true; }
+    }
+}
+
+/// <summary>A fact that skips, visibly, when libmpv cannot be loaded on this machine.</summary>
+public sealed class MpvFactAttribute : FactAttribute
+{
+    public MpvFactAttribute()
+    {
+        if (!HultUI.Media.Mpv.MpvFrameSource.IsAvailable)
+            Skip = "libmpv not found: point HULTUI_MPV_PATH at it.";
     }
 }

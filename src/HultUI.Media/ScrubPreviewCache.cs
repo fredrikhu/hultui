@@ -21,6 +21,21 @@ public interface IScrubFrameSource : IDisposable
 }
 
 /// <summary>
+/// A source that hands a still over as pixels, ready to draw, instead of as an encoded image for
+/// the app to decode. The mpv one does: a decoded frame is pixels already, and encoding it only for
+/// the app to decode it again cost an encoder that the trimmed libmpv builds do not have (FFmpeg is
+/// configured with <c>--disable-encoders</c>), so every still failed and the card never showed.
+/// <see cref="ScrubPreviewCache"/> takes this path when its source offers it and never calls the
+/// app's decode. Internal: an app writing its own source still hands over encoded bytes.
+/// </summary>
+internal interface IScrubStillSource
+{
+    /// <summary>The frame at that position, at about the size the card draws it, or null when it
+    /// could not be had. The image is the cache's to keep.</summary>
+    Task<IImageSource?> GrabStillAsync(TimeSpan position, CancellationToken cancellationToken);
+}
+
+/// <summary>
 /// Scrubber stills for a local file, generated in the background and handed to
 /// <see cref="VideoPlayer.PreviewFrame"/>.
 ///
@@ -59,7 +74,8 @@ public sealed class ScrubPreviewCache : IDisposable
 
     /// <param name="source">Where stills come from.</param>
     /// <param name="decode">Encoded bytes to something drawable. The app's, because
-    /// decoding is the renderer's business and this assembly has no opinion on it.</param>
+    /// decoding is the renderer's business and this assembly has no opinion on it. Not called
+    /// for the mpv source, whose stills arrive as pixels ready to draw.</param>
     /// <param name="onFrame">Called on the worker when a still lands, so the window can
     /// repaint. Marshal it yourself.</param>
     public ScrubPreviewCache(IScrubFrameSource source, Func<byte[], IImageSource?> decode,
@@ -150,10 +166,13 @@ public sealed class ScrubPreviewCache : IDisposable
             for (int i = 0; i < count && !token.IsCancellationRequested; i++)
             {
                 var at = interval * i;
-                var bytes = await _source.GrabAsync(at, token).ConfigureAwait(false);
-                if (bytes is null) continue;
-
-                var image = _decode(bytes);
+                IImageSource? image;
+                if (_source is IScrubStillSource pixels)
+                    image = await pixels.GrabStillAsync(at, token).ConfigureAwait(false);
+                else if (await _source.GrabAsync(at, token).ConfigureAwait(false) is { } bytes)
+                    image = _decode(bytes);
+                else
+                    continue;
                 if (image is null) continue;
 
                 lock (_gate) _frames[i] = image;

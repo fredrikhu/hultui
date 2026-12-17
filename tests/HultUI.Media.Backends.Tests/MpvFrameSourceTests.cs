@@ -1,5 +1,9 @@
+using System.Runtime.InteropServices;
+using HultUI.Core.Rendering;
 using HultUI.Media.Mpv;
 using HultUI.Media.Testing;
+using HultUI.Testing;
+using SkiaSharp;
 using Xunit;
 
 namespace HultUI.Media.Backends.Tests;
@@ -62,6 +66,93 @@ public class MpvFrameSourceTests : IDisposable
 
         WaitUntilClosed(_clips[0]);
         Assert.False(IsOpen(_clips[1]));
+    }
+
+    // ── Stills ───────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// Reel's stills: the cache over this source makes every still the clip has room for, each the
+    /// frame at its own time, shrunk by mpv to the card's width (352 × 198 for 640 × 360), as pixels
+    /// that never pass through the app's decode. They used to be PNGs, which the trimmed libmpv
+    /// cannot write (no image encoders), so every still failed and the card never showed. And each
+    /// grab used to take the playback-restart of the seek before it, the file's load for the first,
+    /// so a still for one time held the frame of the time before.
+    /// </summary>
+    [MpvFact]
+    public void TheCacheGetsEachStillAtItsTime_AsPixelsAtTheCardsWidth()
+    {
+        var clip = ColourClip.Write(Path.Combine(Path.GetTempPath(), $"hultui-colours-{Guid.NewGuid():N}.y4m"), seconds: 8);
+        int decodes = 0;
+        var cache = new ScrubPreviewCache(new MpvFrameSource(), _ => { Interlocked.Increment(ref decodes); return null; });
+        try
+        {
+            cache.Start(clip, TimeSpan.FromSeconds(7));     // stills at 0, 2, 4 and 6 s
+            Assert.Equal(4, cache.Count);
+            var deadline = DateTime.UtcNow + Wait;
+            while (cache.Ready < cache.Count && DateTime.UtcNow < deadline) Thread.Sleep(10);
+            Assert.Equal(cache.Count, cache.Ready);
+
+            for (int i = 0; i < cache.Count; i++)
+            {
+                var at = TimeSpan.FromSeconds(2 * i);
+                var frame = cache.Frame(at);
+                Assert.NotNull(frame);
+                Assert.Equal(at, frame.Value.Time);
+                var still = Assert.IsAssignableFrom<IPixelImageSource>(frame.Value.Image);
+                Assert.True(still.TryAcquire(out var pixels), $"the still for {at} has no pixels");
+                try
+                {
+                    Assert.Equal((352, 198, PixelFormat.Bgrx8888), (pixels.Width, pixels.Height, pixels.Format));
+                    int middle = pixels.Height / 2 * pixels.Stride + pixels.Width / 2 * 4;
+                    var got = (Marshal.ReadByte(pixels.Pixels, middle + 2), Marshal.ReadByte(pixels.Pixels, middle + 1),
+                        Marshal.ReadByte(pixels.Pixels, middle));
+                    Assert.True(ColourClip.Near(ColourClip.At(at), got),
+                        $"the still for {at} is {got}, not the clip's {ColourClip.At(at)} there");
+                }
+                finally { still.Release(pixels); }
+            }
+            Assert.Equal(0, decodes);
+        }
+        finally
+        {
+            cache.Dispose();
+            WaitUntilClosed(clip);
+            File.Delete(clip);
+        }
+    }
+
+    /// <summary>The source's own grab, for an app that decodes stills itself: an uncompressed BMP,
+    /// which any decoder reads (Skia's here) and which needs no encoder to write, of the frame at that
+    /// time at the card's width. Back and forth, so a grab that took the frame of the one before it
+    /// shows.</summary>
+    [MpvFact]
+    public async Task AGrabIsABmpOfTheFrameAtThatTime()
+    {
+        var clip = ColourClip.Write(Path.Combine(Path.GetTempPath(), $"hultui-colours-{Guid.NewGuid():N}.y4m"), seconds: 6);
+        var source = new MpvFrameSource();
+        try
+        {
+            Assert.True(await source.OpenAsync(clip, CancellationToken.None));
+            foreach (int second in new[] { 3, 1, 5, 0 })
+            {
+                var at = TimeSpan.FromSeconds(second);
+                var bytes = await source.GrabAsync(at, CancellationToken.None);
+                Assert.NotNull(bytes);
+                using var bitmap = SKBitmap.Decode(bytes);
+                Assert.NotNull(bitmap);
+                Assert.Equal((352, 198), (bitmap.Width, bitmap.Height));
+                var colour = bitmap.GetPixel(bitmap.Width / 2, bitmap.Height / 2);
+                var got = (colour.Red, colour.Green, colour.Blue);
+                Assert.True(ColourClip.Near(ColourClip.At(at), got), $"the grab at {at} is {got}, not the clip's {ColourClip.At(at)}");
+                Assert.Equal(255, colour.Alpha);
+            }
+        }
+        finally
+        {
+            source.Dispose();
+            WaitUntilClosed(clip);
+            File.Delete(clip);
+        }
     }
 
     /// <summary>Dispose hands the close to a thread of its own, so it is waited for.</summary>

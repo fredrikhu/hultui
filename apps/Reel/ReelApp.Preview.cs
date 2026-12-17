@@ -18,8 +18,9 @@ namespace Reel;
 ///
 /// <para>The policy — how many, how far apart, which one to show for a position — is
 /// <see cref="ScrubPreviewCache"/>'s in the media layer, and could serve any player. What
-/// is here is the two things it cannot know: where frames come from, and how to turn a PNG
-/// into something this renderer can draw.</para>
+/// is here is the two things it cannot know: where frames come from, and how to turn an
+/// encoded still into something this renderer can draw. mpv's stills skip the second: they
+/// arrive as pixels, already the card's size.</para>
 /// </summary>
 public sealed partial class ReelApp
 {
@@ -63,9 +64,10 @@ public sealed partial class ReelApp
     }
 
     /// <summary>
-    /// A PNG from mpv to something drawable, scaled on the way in. mpv hands back the video
-    /// at its own size, and keeping 120 frames of 4K would be gigabytes for a picture drawn
-    /// 176 points wide — so the resize happens once, here, rather than on every paint.
+    /// An encoded still to something drawable, scaled on the way in: for a source that hands over
+    /// encoded images (a test's), since mpv's arrive as pixels and never come here. Keeping 120
+    /// frames at a video's own size would be gigabytes for a picture drawn 176 points wide — so
+    /// the resize happens once, here, rather than on every paint.
     /// </summary>
     private static IImageSource? DecodeStill(byte[] bytes)
     {

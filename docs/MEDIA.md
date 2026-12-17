@@ -87,6 +87,15 @@ app's build does not rebuild. Reel did that for each of a file's 120 stills (2 K
 with a screen reader, headless), and a pointer resting on the scrubber still saw a new still
 only when it next moved; Aperture's sprite sheets had the same gap.
 
+**Stills for a file on disk.** Nothing has made a sheet for a local file, so `ScrubPreviewCache`
+makes up to 120 stills in the background and answers `PreviewFrame` from them; Reel's
+(ReelApp.Preview.cs) is the example. With `MpvFrameSource` a second, silent mpv seeks the file
+and hands each frame over as pixels, shrunk by mpv to 352 pixels wide (twice the card's 176
+points): about 280 KB a 16:9 still, 33 MB for a full set, where a 4K frame at its own size is
+33 MB alone. The decode the cache takes is then never called; it is for a source of your own that
+returns encoded images. Until plan 17's round 22 mpv wrote each still to a PNG, which the
+trimmed libmpv builds cannot do (they have no image encoders), so Reel never showed one.
+
 **Chapters on the scrubber.** `VideoPlayer.ChapterMarks` is the list of positions where
 chapters start; the player cuts the scrubber into one piece per chapter and leaves it alone
 when the list is empty. It knows nothing else about chapters — the app hands over the marks

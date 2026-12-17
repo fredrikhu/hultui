@@ -224,7 +224,38 @@ internal static unsafe partial class Mpv
 
     // ──── Client API ────
 
-    public const int MPV_FORMAT_NONE = 0, MPV_FORMAT_STRING = 1, MPV_FORMAT_FLAG = 3, MPV_FORMAT_INT64 = 4, MPV_FORMAT_DOUBLE = 5;
+    public const int MPV_FORMAT_NONE = 0, MPV_FORMAT_STRING = 1, MPV_FORMAT_FLAG = 3, MPV_FORMAT_INT64 = 4, MPV_FORMAT_DOUBLE = 5,
+        MPV_FORMAT_NODE = 6, MPV_FORMAT_NODE_ARRAY = 7, MPV_FORMAT_NODE_MAP = 8, MPV_FORMAT_BYTE_ARRAY = 9;
+
+    /// <summary>A value of any type (client.h's <c>mpv_node</c>): a union eight bytes wide, then the format
+    /// that says which member is set. A map's keys and values are in <see cref="list"/>.</summary>
+    [StructLayout(LayoutKind.Explicit)]
+    public struct mpv_node
+    {
+        [FieldOffset(0)] public byte* str;
+        [FieldOffset(0)] public int flag;
+        [FieldOffset(0)] public long int64;
+        [FieldOffset(0)] public double double_;
+        [FieldOffset(0)] public mpv_node_list* list;
+        [FieldOffset(0)] public mpv_byte_array* ba;
+        [FieldOffset(8)] public int format;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct mpv_node_list
+    {
+        public int num;
+        public mpv_node* values;
+        /// <summary>Only for <see cref="MPV_FORMAT_NODE_MAP"/>: one key a value.</summary>
+        public byte** keys;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct mpv_byte_array
+    {
+        public void* data;
+        public nuint size;
+    }
 
     public const int MPV_EVENT_NONE = 0, MPV_EVENT_SHUTDOWN = 1, MPV_EVENT_LOG_MESSAGE = 2, MPV_EVENT_SET_PROPERTY_REPLY = 4, MPV_EVENT_COMMAND_REPLY = 5, MPV_EVENT_START_FILE = 6,
         MPV_EVENT_END_FILE = 7, MPV_EVENT_FILE_LOADED = 8, MPV_EVENT_VIDEO_RECONFIG = 17, MPV_EVENT_SEEK = 20,
@@ -285,6 +316,10 @@ internal static unsafe partial class Mpv
     [LibraryImport(Library, StringMarshalling = StringMarshalling.Utf8)] public static partial int mpv_request_log_messages(nint handle, string minLevel);
     [LibraryImport(Library)] public static partial int mpv_command(nint handle, byte** args);
     [LibraryImport(Library)] public static partial int mpv_command_async(nint handle, ulong reply_userdata, byte** args);
+    /// <summary>A command whose result is wanted: it fills <paramref name="result"/>, which the caller frees
+    /// with <see cref="mpv_free_node_contents"/>.</summary>
+    [LibraryImport(Library)] public static partial int mpv_command_ret(nint handle, byte** args, mpv_node* result);
+    [LibraryImport(Library)] public static partial void mpv_free_node_contents(mpv_node* node);
     [LibraryImport(Library)] public static partial mpv_event* mpv_wait_event(nint handle, double timeout);
 
     // ──── Render API ────
@@ -424,7 +459,16 @@ internal static unsafe partial class Mpv
     public static int CommandAsync(nint handle, ulong replyUserdata, params string[] args)
         => RunCommand(handle, replyUserdata, args);
 
-    private static int RunCommand(nint handle, ulong? replyUserdata, string[] args)
+    /// <summary>
+    /// Runs a command and hands back its result, which the caller frees with
+    /// <see cref="mpv_free_node_contents"/>. An error leaves <paramref name="result"/> as it was, so
+    /// pass a zeroed node and freeing it is harmless either way. Waits for mpv's core: never on the
+    /// UI thread.
+    /// </summary>
+    public static int CommandRet(nint handle, mpv_node* result, params string[] args)
+        => RunCommand(handle, null, args, result);
+
+    private static int RunCommand(nint handle, ulong? replyUserdata, string[] args, mpv_node* result = null)
     {
         var pinned = new byte[args.Length][];
         var handles = new GCHandle[args.Length];
@@ -438,8 +482,8 @@ internal static unsafe partial class Mpv
                 pointers[i] = (byte*)handles[i].AddrOfPinnedObject();
             }
             pointers[args.Length] = null;
-            return replyUserdata is { } tag
-                ? mpv_command_async(handle, tag, pointers)
+            return replyUserdata is { } tag ? mpv_command_async(handle, tag, pointers)
+                : result is not null ? mpv_command_ret(handle, pointers, result)
                 : mpv_command(handle, pointers);
         }
         finally
