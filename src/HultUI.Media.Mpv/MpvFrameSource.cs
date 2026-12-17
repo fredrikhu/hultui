@@ -64,6 +64,10 @@ public sealed class MpvFrameSource : IScrubFrameSource
                 Mpv.mpv_set_option_string(_handle, "audio", "no");
                 Mpv.mpv_set_option_string(_handle, "sub", "no");
                 Mpv.mpv_set_option_string(_handle, "hwdec", "no");
+                // One decoder thread. FFmpeg's default is one a core (16 at most), and frame
+                // threads only help a stream of frames: a still is one frame decoded alone after
+                // a seek, and each extra thread is one more frame to feed in before it comes out.
+                Mpv.mpv_set_option_string(_handle, "vd-lavc-threads", "1");
                 Mpv.mpv_set_option_string(_handle, "pause", "yes");
                 Mpv.mpv_set_option_string(_handle, "input-default-bindings", "no");
                 Mpv.mpv_set_option_string(_handle, "osc", "no");
