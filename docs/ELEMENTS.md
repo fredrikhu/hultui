@@ -1123,7 +1123,8 @@ which operations snap tells you what a custom drawing can rely on:
 | `DrawLine` | **only when axis-aligned**; diagonals keep raw coordinates, because nearly every diagonal in the framework is a hand-drawn glyph (a checkbox tick, a chevron) that snapping would kink |
 | Arcs and rounded corners | no — snapping a curve steps it |
 | `FillPolygon`, `DrawPolyline` | no — antialiased along their slopes; a caller that wants a crisp edge places its points on the grid itself |
-| Text, shadows, images | no — text keeps subpixel positioning, shadows are blurred, images would change resampling |
+| Pixel frames (`IPixelImageSource`: a video frame drawn from its pixels rather than a GL texture, Reel's seek-bar stills, a WebView's CPU frames) drawn at their own size, one frame pixel to one device pixel | yes, while the canvas only moves and scales evenly: the frame's first pixel goes to the nearest whole device pixel, so it is copied, not blended. Drawn at any other size, or under a rotation, a skew or an uneven scale, it stays where layout put it |
+| Text, shadows, still images | no — text keeps subpixel positioning, shadows are blurred, still images would change resampling |
 
 Two consequences worth knowing. A snapped fill's size is *position-dependent*: a 1-DIP
 rule at 1.5× is one device pixel at one `y` and two at another, which is correct — a
