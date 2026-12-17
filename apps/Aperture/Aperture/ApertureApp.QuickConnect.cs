@@ -185,7 +185,7 @@ public sealed partial class ApertureApp
     {
         StopQuickConnectTimer();
         _quickConnectTimer = new System.Threading.Timer(
-            _ => Application.InvokeOnMainThread(QuickConnectTick), null,
+            _ => _app.Post(QuickConnectTick), null,
             (int)JellyfinConnection.QuickConnectPollInterval.TotalMilliseconds,
             (int)JellyfinConnection.QuickConnectPollInterval.TotalMilliseconds);
     }

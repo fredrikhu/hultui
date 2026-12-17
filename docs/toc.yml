@@ -28,6 +28,10 @@
       href: CUSTOM-CHROME.md
     - name: Android
       href: ANDROID.md
+    - name: System notifications
+      href: NOTIFICATIONS.md
+    - name: Home-screen widgets
+      href: WIDGETS.md
     - name: Icons
       href: ICONS.md
     - name: Themes
@@ -50,6 +54,8 @@
       href: DECISIONS.md
     - name: Packaging
       href: PACKAGING.md
+    - name: Brand
+      href: BRAND.md
     - name: Accessibility plan
       href: ACCESSIBILITY-PLAN.md
     - name: Continuous integration
@@ -58,5 +64,7 @@
       href: design/WINFORMS-INTEROP.md
     - name: Media (video player)
       href: design/MEDIA.md
+    - name: Runtime permissions
+      href: design/PERMISSIONS.md
 - name: API
   href: api/toc.yml

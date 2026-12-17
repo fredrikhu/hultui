@@ -159,6 +159,30 @@ public partial class CommanderApp
         page.AddChild(scroll);
     }
 
+    /// <summary>The bin option, named for this platform's bin. Where Vesper has none it says so,
+    /// rather than offer a safety net a delete will not use.</summary>
+    private static string RecycleOptionTitle => FileOps.TrashName is { } bin ? $"Delete to {bin}" : "Delete to Trash";
+    private static string RecycleOptionLabel => FileOps.TrashName is { } bin
+        ? $"Delete to {bin} instead of permanently"
+        : "Delete to Trash (not available on this system: deletes are permanent)";
+
+    /// <summary>The Terminal setting as shown: the template, or — left empty — which terminal
+    /// "automatic" opens here. Looked up once: it walks PATH, and the page builds often.</summary>
+    private static string TerminalLabel(string template) =>
+        template.Length > 0 ? template : s_automaticTerminal ??=
+            OperatingSystem.IsWindows() ? "Command Prompt"
+            : OperatingSystem.IsMacOS() ? "Automatic (Terminal)"
+            : HultUI.Core.Platform.TerminalEmulator.Find() is { } t ? $"Automatic ({t.Name})" : "Automatic (none found)";
+    private static string? s_automaticTerminal;
+
+    /// <summary>The Image editor setting as shown, the same way: left empty, which paint program
+    /// "automatic" opens here. Also looked up once.</summary>
+    private static string ImageEditorLabel(string template) =>
+        template.Trim().Length > 0 ? template : s_automaticImageEditor ??=
+            OperatingSystem.IsWindows() ? "The default app"
+            : FileOps.AutomaticImageEditor() is { } editor ? $"Automatic ({editor})" : "Automatic (the default app)";
+    private static string? s_automaticImageEditor;
+
     private List<OptRow> OptionCatalog()
     {
         var c = new List<OptRow>
@@ -170,8 +194,8 @@ public partial class CommanderApp
                 () => ToggleRow(_draft.SingleInstance, "Single instance — a second launch is prevented", () => Flip(ref _draft.SingleInstance))),
             new(0, "Confirm before delete", "safety trash",
                 () => ToggleRow(_draft.ConfirmDelete, "Confirm before delete", () => Flip(ref _draft.ConfirmDelete), KeyText(Cmd.Delete))),
-            new(0, "Delete to Recycle Bin", "trash permanent safety",
-                () => ToggleRow(_draft.Recycle, "Delete to Recycle Bin instead of permanently", () => Flip(ref _draft.Recycle))),
+            new(0, RecycleOptionTitle, "trash recycle bin permanent safety",
+                () => ToggleRow(_draft.Recycle, RecycleOptionLabel, () => Flip(ref _draft.Recycle))),
             new(0, "On copy conflict", "overwrite keep newer auto rename move",
                 () => FieldRow("On copy conflict", Seg(
                     ("Ask", _draft.Conflict == ConflictMode.Ask, () => SetDraft(() => _draft.Conflict = ConflictMode.Ask)),
@@ -219,9 +243,9 @@ public partial class CommanderApp
             new(3, "Editor", "external text",
                 () => FieldRow("Editor", ReadonlyField(_draft.Editor))),
             new(3, "Image editor", "external",
-                () => FieldRow("Image editor", ReadonlyField(_draft.ImageEditor))),
+                () => FieldRow("Image editor", ReadonlyField(ImageEditorLabel(_draft.ImageEditor)))),
             new(3, "Terminal", "external shell console",
-                () => FieldRow("Terminal", ReadonlyField(_draft.Terminal))),
+                () => FieldRow("Terminal", ReadonlyField(TerminalLabel(_draft.Terminal)))),
             new(3, "Git client", "external version control",
                 () => FieldRow("Git client", ReadonlyField(_draft.GitClient.Length > 0 ? _draft.GitClient : "— not set —"))),
             new(3, "Archiver", "zip 7-zip compression",
@@ -266,7 +290,7 @@ public partial class CommanderApp
         toggles.AddChild(ToggleRow(_draft.RestoreTabs, "Restore tabs and pane paths on start", () => Flip(ref _draft.RestoreTabs)));
         toggles.AddChild(ToggleRow(_draft.SingleInstance, "Single instance — a second launch is prevented", () => Flip(ref _draft.SingleInstance)));
         toggles.AddChild(ToggleRow(_draft.ConfirmDelete, "Confirm before delete", () => Flip(ref _draft.ConfirmDelete), KeyText(Cmd.Delete)));
-        toggles.AddChild(ToggleRow(_draft.Recycle, "Delete to Recycle Bin instead of permanently", () => Flip(ref _draft.Recycle)));
+        toggles.AddChild(ToggleRow(_draft.Recycle, RecycleOptionLabel, () => Flip(ref _draft.Recycle)));
         page.AddChild(toggles);
         page.AddChild(Divider());
         page.AddChild(FieldRow("On copy conflict", Seg(
@@ -361,8 +385,8 @@ public partial class CommanderApp
             ("VS Code", _draft.DiffTool == DiffToolKind.VSCode, () => SetDraft(() => _draft.DiffTool = DiffToolKind.VSCode)),
             ("Junction", _draft.DiffTool == DiffToolKind.Junction, () => SetDraft(() => _draft.DiffTool = DiffToolKind.Junction)))));
         page.AddChild(FieldRow("Editor", ReadonlyField(_draft.Editor)));
-        page.AddChild(FieldRow("Image editor", ReadonlyField(_draft.ImageEditor)));
-        page.AddChild(FieldRow("Terminal", ReadonlyField(_draft.Terminal)));
+        page.AddChild(FieldRow("Image editor", ReadonlyField(ImageEditorLabel(_draft.ImageEditor))));
+        page.AddChild(FieldRow("Terminal", ReadonlyField(TerminalLabel(_draft.Terminal))));
         page.AddChild(FieldRow("Git client", ReadonlyField(_draft.GitClient.Length > 0 ? _draft.GitClient : "— not set —")));
         page.AddChild(FieldRow("Archiver", Seg(
             ("Built-in zip", _draft.Archiver == ArchiverKind.Builtin, () => SetDraft(() => _draft.Archiver = ArchiverKind.Builtin)),

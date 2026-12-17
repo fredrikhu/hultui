@@ -1,4 +1,5 @@
 using HultUI.Core.Builders;
+using HultUI.Core.Elements;
 using HultUI.Core.Events;
 using HultUI.Core.Layout;
 using HultUI.Core.Primitives;
@@ -66,5 +67,53 @@ public class TransformedLocalPositionTests
         var p = HitTester.ToElementSpace(pad, new Point(120, 50));
         Assert.Equal(200f, p.X, 3);
         Assert.Equal(100f, p.Y, 3);
+    }
+
+    /// <summary>A page of 400×300 that scrolls, with <paramref name="control"/> under three rows and
+    /// scrolled up by 60.</summary>
+    private static HeadlessSession ScrolledPageWith(Element control)
+    {
+        var session = HeadlessSession.Create(400, 300);
+        var rows = new List<Element>();
+        for (int i = 0; i < 3; i++) rows.Add(HultUI.Core.Builders.Text.New($"Top {i}").Height(30f).FlexShrink(0));
+        rows.Add(control);
+        for (int i = 0; i < 20; i++) rows.Add(HultUI.Core.Builders.Text.New($"Row {i}").Height(30f).FlexShrink(0));
+        var scroll = ScrollView.Vertical().FlexGrow(1);
+        scroll.Children(Flex.Column(gap: 4).Padding(10).Children(rows.ToArray()));
+        session.Application.SetRoot(Flex.Column().Height(Dimension.Percent(100)).Children(scroll));
+        session.PumpFrame();
+        scroll.ScrollOffsetY = 60;
+        session.PumpFrame();
+        Assert.Equal(60f, scroll.ScrollOffsetY);
+        return session;
+    }
+
+    [Fact]
+    public void InAScrolledPage_TheLocalPositionTakesTheScrollBack()
+    {
+        var points = new List<Point>();
+        var pad = Box.New().Width(200f).Height(100f).FlexShrink(0);
+        pad.On<PointerDownEvent>(e => points.Add(e.LocalPosition));
+        using var session = ScrolledPageWith(pad);
+        var box = pad.WindowBorderBox;
+
+        session.Window.MouseDown(box.X + 30, box.Y + 40);
+        session.Window.MouseUp(box.X + 30, box.Y + 40);
+
+        Assert.Equal(new Point(30, 40), Assert.Single(points));
+    }
+
+    [Fact]
+    public void InAScrolledPage_ANumberBoxsDownButton_StepsDown()
+    {
+        // Read the scroll's height away, a press on the down button landed on the up button.
+        var box = NumericUpDown.New(5, 0, 10).Width(Dimension.Px(160));
+        using var session = ScrolledPageWith(box);
+        var b = box.WindowBorderBox;
+
+        session.Window.Click(b.Right - 8, b.Y + b.Height * 0.75f);
+        session.PumpFrame();
+
+        Assert.Equal(4, box.Value);
     }
 }

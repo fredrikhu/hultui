@@ -397,6 +397,9 @@ public sealed partial class Window
             target = now;
             g.Offset = overlay is null ? default : offset;
         }
+        // A press held still is no scroll: the focus moves to what it found, as a mouse's press moves
+        // it, before the cancel that ends the press drops the move (Window.TouchText.cs).
+        TakeTouchPressFocusToElement(target);
         CancelPressForGesture(g);
 
         // 1. A handler on the path is the long press's meaning.

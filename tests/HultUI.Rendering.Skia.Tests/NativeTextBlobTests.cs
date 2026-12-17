@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using HultUI.Core.Layout;
 using HultUI.Core.Primitives;
@@ -44,7 +45,7 @@ public class NativeTextBlobTests
             NativeTextBlob.Absent(library.Value, [NativeTextBlob.MakeExport, "sk_no_such_function"]));
         var error = NativeTextBlob.Unavailable("libSkiaSharp does not export sk_textblob_unref");
         Assert.Contains("sk_textblob_unref", error.Message);
-        Assert.Contains("4.156.1", error.Message);
+        Assert.Contains("SkiaSharp " + NativeTextBlob.PinnedSkiaSharp + ",", error.Message);
     }
 
     public static TheoryData<string, Type, Type[]> Signatures() => new()
@@ -74,17 +75,19 @@ public class NativeTextBlobTests
         var import = method.GetCustomAttribute<DllImportAttribute>();
         Assert.NotNull(import);
         Assert.Equal(NativeTextBlob.Library, import.Value);
-        // The platform's default convention, which `delegate* unmanaged<...>` uses.
+        // Cdecl, which `delegate* unmanaged[Cdecl]<...>` uses. Since 4.158 SkiaSharp names it with
+        // [UnmanagedCallConv]; the import's own Winapi defers to that.
         Assert.Equal(CallingConvention.Winapi, import.CallingConvention);
+        Assert.Equal([typeof(CallConvCdecl)], method.GetCustomAttribute<UnmanagedCallConvAttribute>()?.CallConvs);
     }
 
     [Fact]
     public void SkiaSharp_IsThePinnedVersion()
     {
         string version = typeof(SKCanvas).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion;
-        Assert.True(version.StartsWith("4.156.1", StringComparison.Ordinal),
+        Assert.True(version.StartsWith(NativeTextBlob.PinnedSkiaSharp + "+", StringComparison.Ordinal),
             $"SkiaSharp {version}: NativeTextBlob calls its C API directly; check the four functions' signatures " +
-            "against this version's headers, then pin it here and in docs/DECISIONS.md");
+            "against this version's headers, then pin it in NativeTextBlob.PinnedSkiaSharp and docs/DECISIONS.md");
     }
 
     // Several runs in several faces: Latin, Hebrew, an emoji, CJK.

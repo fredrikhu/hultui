@@ -129,6 +129,7 @@ public sealed unsafe class EventTranslator
             }
 
             case (uint)SDL_EventType.SDL_EVENT_DROP_BEGIN:
+                WaylandFileDrag.Trace("SDL drop begin");
                 OnInputEvent?.Invoke(new InputEvent.DropBeginInput());
                 break;
 
@@ -140,6 +141,7 @@ public sealed unsafe class EventTranslator
             case (uint)SDL_EventType.SDL_EVENT_DROP_FILE:
             {
                 var path = Marshal.PtrToStringUTF8((IntPtr)evt->drop.data);
+                WaylandFileDrag.Trace("SDL drop file " + path);
                 if (path is not null)
                     OnInputEvent?.Invoke(new InputEvent.DropFileInput(path));
                 break;
@@ -154,6 +156,7 @@ public sealed unsafe class EventTranslator
             }
 
             case (uint)SDL_EventType.SDL_EVENT_DROP_COMPLETE:
+                WaylandFileDrag.Trace("SDL drop complete");
                 OnInputEvent?.Invoke(new InputEvent.DropCompleteInput(TranslateKeyMod(SDL_GetModState())));
                 break;
         }

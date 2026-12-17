@@ -131,3 +131,57 @@ jobs:
               bash scripts/release-transport.sh prune "$RELEASE_TAG" "HultUI.WebView.Cef.Natives.$rid." "$(basename "$f")"
             done
           done
+
+      # For a release tag only, the packages go on to the nuget job; a dispatch run's stay in
+      # the rolling release alone, since each is 150 MB.
+      - uses: actions/upload-artifact@v7
+        if: startsWith(github.ref, 'refs/tags/cef-natives-v')
+        with:
+          name: HultUI.WebView.Cef.Natives
+          path: artifacts/packages/HultUI.WebView.Cef.Natives.*.nupkg
+          if-no-files-found: error
+          retention-days: 7
+
+  # nuget.org, for a cef-natives-v* tag only, through Trusted Publishing as nuget.yml publishes
+  # the framework (read its header): the nuget environment, the NUGET_USER variable, and a
+  # nuget.org policy naming this workflow file. The steps repeat nuget.yml's publish job
+  # rather than share a reusable workflow, because the policy names the workflow file that
+  # runs, and one file per publisher keeps that exact.
+  nuget:
+    needs: pack
+    if: startsWith(github.ref, 'refs/tags/cef-natives-v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: nuget
+    permissions:
+      id-token: write
+      attestations: write
+    steps:
+      - name: Check the nuget.org account is set
+        env:
+          NUGET_USER: ${{ vars.NUGET_USER }}
+        run: '[ -n "$NUGET_USER" ] || { echo "::error::Set the repository variable NUGET_USER to the nuget.org account (docs/PACKAGING.md)."; exit 1; }'
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: HultUI.WebView.Cef.Natives
+          path: packages
+
+      - uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: packages/*.nupkg
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '11.0.x'
+
+      - name: Log in to nuget.org
+        id: login
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
+        with:
+          user: ${{ vars.NUGET_USER }}
+
+      - name: Push to nuget.org
+        env:
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+        run: dotnet nuget push "packages/*.nupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate

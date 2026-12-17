@@ -1,0 +1,49 @@
+config,rep,frames,seconds,fps,cpu_ms_per_frame,gpu_ms_per_frame,client,status
+HultUI-table-800x500-step1,1,3000,15.000,200.0,1.497,0.044,800x500@80/80,exit 0 engines ->14
+HultUI-table-800x500-step24,1,3000,15.112,198.5,0.632,0.049,800x500@80/80,exit 0
+HultUI-table-2560x1440-step1,1,3000,15.098,198.7,1.717,0.166,2560x1421@0/0,exit 0
+HultUI-table-2560x1440-step24,1,3000,14.998,200.0,1.998,0.189,2560x1421@0/0,exit 0
+HultUI-list-800x500-step1,1,3000,14.999,200.0,0.391,0.043,800x500@80/80,exit 0
+HultUI-list-800x500-step24,1,3000,15.111,198.5,0.698,0.047,800x500@80/80,exit 0
+HultUI-list-2560x1440-step1,1,3000,15.067,199.1,1.392,0.173,2560x1421@0/0,exit 0
+HultUI-list-2560x1440-step24,1,3000,15.017,199.8,1.524,0.184,2560x1421@0/0,exit 0
+Web-table-800x500-step1,1,3000,14.999,200.0,1.464,0.208,800x500@80/80,exit 0 processes 10->9 (10 processes, 2 started during the run)
+Web-table-800x500-step24,1,3000,14.999,200.0,1.736,0.219,800x500@80/80,exit 0 processes 10->9 (10 processes, 2 started during the run)
+Web-table-2560x1440-step1,1,3000,14.999,200.0,3.955,1.087,2560x1421@0/0,exit 0 processes 10->9 (10 processes)
+Web-table-2560x1440-step24,1,3000,14.999,200.0,5.164,1.153,2560x1421@0/0,exit 0 (9 processes)
+Web-list-800x500-step1,1,3000,14.999,200.0,1.347,0.208,800x500@80/80,exit 0 processes 10->9 (10 processes, 2 started during the run)
+Web-list-800x500-step24,1,3000,14.999,200.0,1.584,0.231,800x500@80/80,exit 0 processes 10->9 (10 processes, 2 started during the run)
+Web-list-2560x1440-step1,1,3000,14.998,200.0,4.049,1.185,2560x1421@0/0,exit 0 processes 10->9 (10 processes)
+Web-list-2560x1440-step24,1,3000,14.998,200.0,5.157,1.062,2560x1421@0/0,exit 0 (8 processes)
+HultUI-table-800x500-step1,2,3000,14.999,200.0,0.512,0.043,800x500@80/80,exit 0
+HultUI-table-800x500-step24,2,3000,15.106,198.6,0.703,0.047,800x500@80/80,exit 0
+HultUI-table-2560x1440-step1,2,3000,15.071,199.1,1.830,0.132,2560x1421@0/0,exit 0
+HultUI-table-2560x1440-step24,2,3000,15.010,199.9,2.022,0.191,2560x1421@0/0,exit 0
+HultUI-list-800x500-step1,2,3000,15.001,200.0,0.468,0.041,800x500@80/80,exit 0
+HultUI-list-800x500-step24,2,3000,15.110,198.5,0.534,0.045,800x500@80/80,exit 0
+HultUI-list-2560x1440-step1,2,3000,15.115,198.5,1.366,0.168,2560x1421@0/0,exit 0
+HultUI-list-2560x1440-step24,2,3000,15.005,199.9,1.432,0.175,2560x1421@0/0,exit 0
+Web-table-800x500-step1,2,3000,14.999,200.0,1.432,0.208,800x500@80/80,exit 0 processes 26->25 (26 processes, 2 started during the run)
+Web-table-800x500-step24,2,3000,14.998,200.0,1.814,0.208,800x500@80/80,exit 0 processes 10->9 (10 processes, 2 started during the run)
+Web-table-2560x1440-step1,2,3000,14.998,200.0,3.999,1.093,2560x1421@0/0,exit 0 processes 10->9 (10 processes)
+Web-table-2560x1440-step24,2,3000,14.998,200.0,5.212,1.128,2560x1421@0/0,exit 0 (8 processes)
+Web-list-800x500-step1,2,3000,14.998,200.0,1.375,0.236,800x500@80/80,exit 0 processes 10->9 (10 processes, 2 started during the run)
+Web-list-800x500-step24,2,3000,14.999,200.0,1.700,0.207,800x500@80/80,exit 0 processes 10->9 (10 processes, 2 started during the run)
+Web-list-2560x1440-step1,2,3000,14.999,200.0,3.890,1.080,2560x1421@0/0,exit 0 processes 10->9 (10 processes)
+Web-list-2560x1440-step24,2,3000,14.999,200.0,5.257,1.284,2560x1421@0/0,exit 0 (8 processes)
+HultUI-table-800x500-step1,3,3000,14.999,200.0,0.469,0.043,800x500@80/80,exit 0
+HultUI-table-800x500-step24,3,3000,15.102,198.6,0.733,0.048,800x500@80/80,exit 0
+HultUI-table-2560x1440-step1,3,3000,15.094,198.8,1.813,0.185,2560x1421@0/0,exit 0
+HultUI-table-2560x1440-step24,3,3000,15.011,199.9,1.845,0.177,2560x1421@0/0,exit 0
+HultUI-list-800x500-step1,3,3000,15.002,200.0,0.359,0.041,800x500@80/80,exit 0
+HultUI-list-800x500-step24,3,3000,15.106,198.6,0.617,0.047,800x500@80/80,exit 0
+HultUI-list-2560x1440-step1,3,3000,15.097,198.7,1.437,0.168,2560x1421@0/0,exit 0
+HultUI-list-2560x1440-step24,3,3000,15.011,199.9,1.401,0.177,2560x1421@0/0,exit 0
+Web-table-800x500-step1,3,3000,14.999,200.0,1.376,0.221,800x500@80/80,exit 0 processes 10->9 (10 processes, 2 started during the run)
+Web-table-800x500-step24,3,3000,14.999,200.0,1.750,0.236,800x500@80/80,exit 0 processes 10->9 (10 processes, 2 started during the run)
+Web-table-2560x1440-step1,3,3000,14.999,200.0,4.207,1.194,2560x1421@0/0,exit 0 processes 10->9 (10 processes)
+Web-table-2560x1440-step24,3,3000,14.999,200.0,5.197,1.109,2560x1421@0/0,exit 0 (8 processes)
+Web-list-800x500-step1,3,3000,14.998,200.0,1.455,0.208,800x500@80/80,exit 0 processes 10->9 (10 processes, 2 started during the run)
+Web-list-800x500-step24,3,3000,14.998,200.0,1.758,0.207,800x500@80/80,exit 0 processes 10->9 (10 processes, 2 started during the run)
+Web-list-2560x1440-step1,3,3000,14.999,200.0,3.956,1.085,2560x1421@0/0,exit 0 processes 10->9 (10 processes)
+Web-list-2560x1440-step24,3,3000,14.999,200.0,5.023,1.086,2560x1421@0/0,exit 0 (8 processes)

@@ -51,7 +51,7 @@ public class FilesLaunchTests
             var labels = MenuLabels(app, "kept.cs", isDir: false);
 
             Assert.Contains("Open", labels);
-            Assert.Contains(labels, l => l.Contains("Reveal") || l.Contains("containing folder"));
+            Assert.Contains(Junction.Platform.ShellLauncher.RevealLabel, labels);
             Assert.All(Menu(app, "kept.cs", isDir: false).Where(i => !i.IsSeparator),
                 i => Assert.False(i.IsDisabled));
         });
@@ -71,7 +71,7 @@ public class FilesLaunchTests
             Assert.Contains("working tree", open.Label);
             Assert.Null(open.Action);
             // Nothing that would launch or locate the absent path is offered at all.
-            Assert.DoesNotContain(items, i => i.Label.Contains("Reveal") || i.Label.Contains("full path"));
+            Assert.DoesNotContain(items, i => i.Label == Junction.Platform.ShellLauncher.RevealLabel || i.Label.Contains("full path"));
         });
     }
 

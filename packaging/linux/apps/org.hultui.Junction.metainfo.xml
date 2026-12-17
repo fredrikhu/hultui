@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- AppStream metadata: what software centres (Discover, GNOME Software) show for the app. -->
+<component type="desktop-application">
+  <id>org.hultui.Junction</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MPL-2.0</project_license>
+  <name>Junction</name>
+  <summary>Git client</summary>
+  <description>
+    <p>Junction is a desktop Git client with a history graph, staging by file, hunk and line, side-by-side diffs, conflict resolution and interactive rebase.</p>
+    <p>Several repositories can be open side by side in one workspace.</p>
+  </description>
+  <developer id="org.hultui">
+    <name>Fredrik Hult</name>
+  </developer>
+  <launchable type="desktop-id">org.hultui.Junction.desktop</launchable>
+  <url type="homepage">https://github.com/fredrikhu/hultui</url>
+  <url type="bugtracker">https://github.com/fredrikhu/hultui/issues</url>
+  <content_rating type="oars-1.1"/>
+</component>

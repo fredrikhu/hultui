@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Every widget's root (docs/design/WIDGETS.md §4): the launcher clips @android:id/background to its corner radius from Android 12. The app's top part is added into it from code. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/hultui_widget_background"
+    android:clipToOutline="true"
+    android:padding="12dp" />

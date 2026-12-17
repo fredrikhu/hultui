@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Meridian
+GenericName=API Client
+Comment=Keyboard-first HTTP and API client over folders of plain text files
+Exec=/usr/lib64/meridian/Meridian
+Icon=org.hultui.Meridian
+Terminal=false
+StartupNotify=true
+StartupWMClass=org.hultui.Meridian
+Categories=Development;WebDevelopment;
+Keywords=http;api;rest;request;openapi;

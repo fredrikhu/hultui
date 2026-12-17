@@ -104,34 +104,50 @@ public abstract class HultUIActivity : SDLActivity
     /// SwiftKey, a Galaxy S25). SDL makes its view only when it has none, and adds it to its
     /// layout; this one is that view, hidden until SDL's first show. The surface comes first in
     /// the layout, so a fill finds the surface by the id they share.
+    ///
+    /// The view also keeps the keyboard's copy of the focused field (docs/design/SOFT-KEYBOARD.md
+    /// §11): HultUI's window tells it the field's text and selection
+    /// (<see cref="global::HultUI.Platform.SDL3.SDL3Window.TextInputSynced"/>), and the keyboard's
+    /// edits come back to the window through SDL's queue (<see cref="KeyboardEdits"/>).
     /// </summary>
-    private void MakeKeyboardViewForAutofill()
+    private void MakeKeyboardView()
     {
         if (MLayout is not { } layout || _surface?.AutofillId is not { } id) return;
         try
         {
-            // SDL's static mTextEdit, which the binding leaves out, and the view's constructor,
-            // which is package-private: both through reflection, which Android allows an app's own
-            // classes.
+            // SDL's static mTextEdit, which the binding leaves out, through reflection, which Android
+            // allows an app's own classes. The view is SDL's, subclassed in SDL's package
+            // (Java/org/libsdl/app/HultUIKeyboardView.java) for its package-private constructor;
+            // its input connection's own text tells autofill nothing (docs/design/AUTOFILL.md §8).
             var textEdit = Java.Lang.Class.FromType(typeof(SDLActivity)).GetDeclaredField("mTextEdit");
             textEdit.Accessible = true;
             if (textEdit.Get(null) is not null) return;
-            var constructor = Java.Lang.Class.ForName("org.libsdl.app.SDLDummyEdit")
-                .GetDeclaredConstructor(Java.Lang.Class.FromType(typeof(global::Android.Content.Context)));
-            constructor.Accessible = true;
-            if (constructor.NewInstance(this)?.JavaCast<SDLDummyEdit>() is not { } view) return;
+            var view = new HultUIKeyboardView(this);
             // Before it is attached: Android refuses an attached view a new id.
             view.AutofillId = id;
             view.Visibility = ViewStates.Gone;
             layout.AddView(view, new global::Android.Widget.RelativeLayout.LayoutParams(0, 0));
             textEdit.Set(null, view);
-            Log.Info(Tag, "autofill: SDL's keyboard view shares the surface's autofill id");
+            view.SetEditListener(new KeyboardEdits());
+            global::HultUI.Platform.SDL3.SDL3Window.TextInputSynced = (text, start, end, seen) => view.Sync(text, start, end, seen);
+            Log.Info(Tag, "keyboard: SDL's keyboard view shares the surface's autofill id and keeps the field's text");
         }
         catch (Java.Lang.Exception e)
         {
-            // SDL's own view then, as before: a password manager may still show its list.
-            Log.Warn(Tag, "autofill: SDL's keyboard view could not be made: " + e.Message);
+            // SDL's own view then, as before: a password manager may still show its list, and the
+            // keyboard knows only what it typed.
+            Log.Warn(Tag, "keyboard: SDL's keyboard view could not be made: " + e.Message);
         }
+    }
+
+    /// <summary>The keyboard's edits of its copy of the field, from the keyboard view on Android's UI
+    /// thread, on to HultUI's window through SDL's queue (docs/design/SOFT-KEYBOARD.md §11).</summary>
+    private sealed class KeyboardEdits : Java.Lang.Object, HultUIKeyboardView.IEditListener
+    {
+        public void OnEdit(int seq, int baseLength, int baseHash, int start, int end, string? text,
+            int selectionStart, int selectionEnd) =>
+            global::HultUI.Platform.SDL3.SDL3Window.PostInputMethodEdit(seq, baseLength, baseHash, start, end,
+                text ?? "", selectionStart, selectionEnd);
     }
 
     protected override void OnCreate(Bundle? savedInstanceState)
@@ -147,13 +163,29 @@ public abstract class HultUIActivity : SDLActivity
         if (Resources?.Configuration is { } config)
             HultUI.Window.DefaultArrowKeysMoveFocus = config.Navigation == global::Android.Content.Res.Navigation.Dpad
                 && config.Touchscreen == global::Android.Content.Res.TouchScreenType.Notouch;
+        // The services that need only a Context (HultUIInitializer registers them first in every
+        // process; this covers an app whose manifest left the provider out).
+        HultUIInitializer.Register(this);
         base.OnCreate(savedInstanceState);
+        // Runtime permissions (docs/design/PERMISSIONS.md): made before the first resume, which lets
+        // questions be asked.
+        _permissions = new AndroidPermissions(this);
+        // Notifications (docs/design/NOTIFICATIONS.md §5): the scheduled ones' alarms set again, which
+        // a force-stop removed, and a tap or a button's press that started the app.
+        AndroidNotifier.Restore(this);
+        if (IsFirstDelivery(Intent, savedInstanceState))
+        {
+            AndroidNotifier.Tapped(Intent);
+            // A tap on a home-screen widget that opens the app (docs/design/WIDGETS.md §5.3).
+            AndroidWidgets.Opened(Intent);
+        }
         // Android 8+ draws a translucent highlight over a focused view that is not in touch
         // mode. SDLSurface keeps the focus, so after text typed as key events and Back the whole
         // app sat under a 12 % white wash (spikes/AndroidHello, finding 7).
         if (Window?.DecorView is { } decor) DisableFocusHighlight(decor);
-        // A password manager's logins in the keyboard's strip (docs/design/AUTOFILL.md §6).
-        MakeKeyboardViewForAutofill();
+        // A password manager's logins in the keyboard's strip (docs/design/AUTOFILL.md §6), and the
+        // keyboard's copy of the field (docs/design/SOFT-KEYBOARD.md §11).
+        MakeKeyboardView();
         // The safe area HultUI lays out in: the bars and the cutout, as they arrive and change.
         FindViewById(global::Android.Resource.Id.Content)?.SetOnApplyWindowInsetsListener(new ContentInsetsListener());
         // The keyboard's area is HultUI's to keep clear (Window.KeyboardInset). Under the default,
@@ -182,6 +214,49 @@ public abstract class HultUIActivity : SDLActivity
                     keyboard.RestartInput(editor);
             });
         };
+    }
+
+    /// <summary>
+    /// Whether <paramref name="intent"/> is new to the app: false when the activity is rebuilt from its
+    /// saved state (its process ended in the background) or reopened from the recent apps. Android then
+    /// hands <c>OnCreate</c> the intent that first started it, with the extras it had then, so a tap or
+    /// press that started the app would be delivered again; one that brings it back comes through
+    /// <c>OnNewIntent</c> (docs/design/NOTIFICATION-BUTTONS.md §14).
+    /// </summary>
+    internal static bool IsFirstDelivery(global::Android.Content.Intent? intent, Bundle? savedInstanceState) =>
+        intent is not null && savedInstanceState is null
+        && (intent.Flags & global::Android.Content.ActivityFlags.LaunchedFromHistory) == 0;
+
+    /// <summary>The app brought back by an intent (one activity per task, <see cref="LaunchMode"/>): a
+    /// tap on a notification while it runs.</summary>
+    protected override void OnNewIntent(global::Android.Content.Intent? intent)
+    {
+        base.OnNewIntent(intent);
+        AndroidNotifier.Tapped(intent);
+        AndroidWidgets.Opened(intent);
+    }
+
+    // Runtime permissions behind HultUI.Permissions; told of the activity's life below.
+    private AndroidPermissions? _permissions;
+
+    protected override void OnResume()
+    {
+        base.OnResume();
+        _permissions?.Resumed();
+    }
+
+    protected override void OnPause()
+    {
+        _permissions?.Paused();
+        base.OnPause();
+    }
+
+    protected override void OnDestroy()
+    {
+        // Before SDL ends the app's loop: an open request says where its permission stands while the
+        // app can still hear it.
+        _permissions?.Destroyed();
+        base.OnDestroy();
     }
 
     /// <summary>
@@ -428,7 +503,7 @@ public abstract class HultUIActivity : SDLActivity
 
     private void RegisterServices()
     {
-        CredentialStore.UsePlatformStore(new AndroidKeystoreCredentialStore(FilesDir!.AbsolutePath));
+        Permissions.UsePlatform(_permissions);
         // An unhandled Back (KeyCode.Back): Android's own back, on Android's UI thread. For a root
         // activity that moves the app to the background, as Android 12 and later do. Qualified:
         // inside an activity, Application is Android's (Activity.Application).

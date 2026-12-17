@@ -200,6 +200,12 @@ public interface IPlatformWindow : IDisposable
     /// <summary>Bring the window to the front / request the OS's attention.</summary>
     void Raise();
 
+    /// <summary>Bring the window to the front on the strength of <paramref name="activationToken"/>,
+    /// a token another program's launcher made (Wayland's <c>XDG_ACTIVATION_TOKEN</c>): what lets a
+    /// window the person is not using come forward where the compositor refuses it otherwise. A
+    /// platform with no use for one raises as <see cref="Raise()"/> does.</summary>
+    void Raise(string? activationToken) => Raise();
+
     /// <summary>A token for a program this window starts; see <c>Window.RequestActivationToken</c>.
     /// Null where the platform has none.</summary>
     string? RequestActivationToken(string? appId) => null;

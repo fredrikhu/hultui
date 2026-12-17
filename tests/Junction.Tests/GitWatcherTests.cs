@@ -13,6 +13,35 @@ namespace Junction.Tests;
 /// </summary>
 public class GitWatcherTests
 {
+    /// <summary>
+    /// The watcher tells a change through the post its owner gives it, the owner's
+    /// <c>Application.Post</c>: a change heard after that application is gone is told nowhere. It
+    /// posted with the static <c>Application.InvokeOnMainThread</c>, which gives a disposed
+    /// application's work to whichever is current, in a test run the next test's session (as
+    /// Vesper's connecting nudge did, PR #42; a measure of Junction.Tests saw a watcher's change
+    /// land in a later test).
+    /// </summary>
+    [Fact]
+    public void AChangeHeardAfterItsOwnersApplicationEnds_IsToldNowhere()
+    {
+        using var repo = TempRepo.CreateWithInitialCommit();
+        var owner = HeadlessSession.Create(400, 300);
+        var app = owner.Application;
+        int posted = 0;
+        var seen = new List<bool>();
+        using var watcher = new GitWatcher(repo.Path, refs => seen.Add(refs), debounceMs: 50,
+            post: action => { Interlocked.Increment(ref posted); app.Post(action); });
+        owner.Dispose();
+
+        using var next = HeadlessSession.Create(400, 300);
+        repo.Write("saved.txt", "x\n");
+        var until = DateTime.UtcNow + TimeSpan.FromSeconds(5);
+        while (DateTime.UtcNow < until && Volatile.Read(ref posted) == 0) { next.PumpFrame(); Thread.Sleep(10); }
+        Assert.True(Volatile.Read(ref posted) > 0, "the change was never heard");
+        Pump(next, TimeSpan.FromMilliseconds(300));
+        Assert.Empty(seen);
+    }
+
     [Fact]
     public void AWorkingTreeChange_IsToldFromARefMoving()
     {

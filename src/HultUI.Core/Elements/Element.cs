@@ -865,6 +865,10 @@ public abstract class Element
     /// <summary>
     /// Programmatically focuses this element. The element must be focusable
     /// and attached to a tree that has a <see cref="Events.FocusManager"/>.
+    /// <para>It scrolls nothing into view on a desktop window, as a browser's
+    /// <c>focus({ preventScroll: true })</c>: Tab does, a press and this do not. On a D-pad window
+    /// (<c>Window.ArrowKeysMoveFocus</c>), or to a field while a soft keyboard is up, the window
+    /// scrolls it in. docs/FOCUS.md, "Scrolled into view".</para>
     /// </summary>
     public void Focus()
     {
@@ -883,6 +887,15 @@ public abstract class Element
         }
 
         fm?.SetFocus(this);
+    }
+
+    /// <summary>A control's own focus on a press: the mouse's at once. A finger's press may be a scroll
+    /// starting, which must leave the focus where it is, and a phone's keyboard with it: the window
+    /// moves the focus at the finger's tap, or as a long press or a capture takes the finger
+    /// (docs/design/SOFT-KEYBOARD.md §14).</summary>
+    private protected void FocusOnPress(PointerEvent evt)
+    {
+        if (evt.PointerType != PointerType.Touch) Focus();
     }
 
     // ──── Accessibility ────

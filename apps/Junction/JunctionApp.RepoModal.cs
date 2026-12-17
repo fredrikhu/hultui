@@ -199,7 +199,7 @@ public partial class JunctionApp
                 !System.IO.Directory.Exists(target) ? RepoPathStatus.NotFound
                 : !IsGitRepo(target) ? RepoPathStatus.NotRepo
                 : RepoPathStatus.Ok;
-            Application.InvokeOnMainThread(() =>
+            _app.Post(() =>
             {
                 if (_modal != f || f.CheckedPath != target) return;   // superseded
                 f.PathStatus = status;
@@ -453,9 +453,10 @@ public partial class JunctionApp
     /// lookup goes through COM and can stall for most of a second.</summary>
     private async void OpenRepoFolder(string path)
     {
+        var token = _window.RequestActivationToken();
         var (ok, error) = await Task.Run(() =>
         {
-            var started = ShellLauncher.Open(path, out var err);
+            var started = ShellLauncher.Open(path, out var err, token);
             return (started, err);
         });
         if (!ok)

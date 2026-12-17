@@ -83,6 +83,12 @@ reads each entry once per run and remembers the answer, so a change made in one
 of the tools above shows after a restart. A value set, changed or forgotten in
 the app shows at once.
 
+The window never waits on the keyring. When the keyring stops to ask you
+something — the Secret Service to unlock the login keyring, or the macOS
+keychain to let Meridian read an item — the window keeps running, the secret's
+cell shows **… waiting for the keyring**, and a send or a run waits for your
+answer (Esc cancels it) rather than calling the secret missing.
+
 The variables are what a machine without a keyring has: CI, or a Linux machine
 without libsecret or a running Secret Service (a server, a container, an SSH
 session with no desktop). Setting a value there says why, and names the
@@ -104,6 +110,19 @@ file to write by hand:
   `GET {{base_url}}/`, and opens with its URL box taking the keyboard. A folder
   gets a `_folder.req` for its defaults, which keeps it in the tree before its
   first request.
+- **Headers and auth…** on a folder's **⋯** menu (or right-click its row)
+  opens the folder's defaults as a tab, and the **⋯** beside **Collections**
+  (or the palette) opens the collection's own. The tab has the Headers and Auth
+  sub-tabs of a request and no request line, and **Ctrl+S** writes its
+  `_folder.req` — made then, if the folder has none. Every request at or below
+  the folder sends those headers and, unless it sets its own, uses that auth.
+  For a header name set at several levels the nearest folder wins, and a
+  request's own header of that name wins over all. A request's Headers tab lists
+  what it inherits and from which folder; its Auth tab says where inherited auth
+  comes from (**open** goes there), or, with no auth at all, offers **set auth
+  for every request in** its folder. A folder inherits from the folders above
+  it, and **override for this folder** gives it auth of its own. Unsaved edits
+  in a defaults tab already apply to sends from the open requests.
 - Every name prompt refuses, before anything is written: an empty name, `/`,
   `\`, `..`, a leading or trailing dot, a character Windows refuses
   (`< > : " | ? *`), a Windows device name (`con`, `nul`, `com1` …), and a name

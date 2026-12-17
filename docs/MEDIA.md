@@ -102,6 +102,16 @@ displayName)`. The string form keeps its `Url` verbatim even when .NET cannot pa
 (mpv's `av://lavfi:testsrc` is one), so a backend gets what you typed. The mpv backend
 plays files and URLs, not streams.
 
+**Subtitle files beside the video.** `source.WithSubtitles([new ExternalSubtitle(location,
+title, language)])` opens the video with subtitle files it does not carry: a `.srt` or `.ass`
+on disk or at a URL. They become subtitle tracks, named as embedded ones are
+(`English · Forced`); the title is the menu's word beside the language, else the file's name
+(a URL's last segment, never its query, which can carry a key). The mpv backend adds them with
+`sub-add` on its event thread at `MPV_EVENT_FILE_LOADED`, before it reports the tracks, so a
+language preference applied at the first tracks report can pick one. An https location goes
+through the same .NET client as the video. A file that will not load is left out with a line
+on stderr; the video plays. `FakeMediaBackend` lists them after its own `SubtitleTracks`.
+
 ## Traps
 
 **`Play()` straight after `Open()` is a no-op with mpv.** A backend loads
@@ -166,8 +176,10 @@ loaded. A backend of your own that waits for its frames to be taken should say s
 **A `VideoElement` listens only while a window shows it.** It subscribes to
 `FrameArrived` at its first paint (or on mounting into a shown tree), never from a
 rebuild's throwaway twin, and unsubscribes on unmount or on the first frame that finds
-it no longer hosted. That last case covers `Window.SetRoot`, which unmounts nothing;
-removing a panel unmounts the video inside it like any other descendant. Before this,
+it no longer hosted. `Window.SetRoot` and an overlay's close unmount nothing, so after
+either the window tells the video it left (`IWindowClaimant`). The video stops listening
+then, and takes back the frame rate and the display it asked for (docs/design/TV-VIDEO.md
+§5, §7). Removing a panel unmounts the video inside it like any other descendant. Before this,
 `VideoPlayer` collected one dead listener per rebuild:
 47 after four seconds of 10 fps playback in `VideoElementTests`.
 

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Button xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/hultui_widget_button"
+    android:layout_width="wrap_content"
+    android:layout_height="40dp"
+    android:layout_marginEnd="8dp"
+    android:background="@drawable/hultui_widget_button_background"
+    android:minWidth="56dp"
+    android:paddingStart="16dp"
+    android:paddingEnd="16dp"
+    android:textAllCaps="false"
+    android:textColor="@color/hultui_widget_on_accent"
+    android:textSize="14sp" />

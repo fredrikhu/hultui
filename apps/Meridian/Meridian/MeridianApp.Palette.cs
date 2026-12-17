@@ -56,6 +56,10 @@ public partial class MeridianApp
             // In the collection's root, as the tree header's ＋ does; a folder's own ＋ is on its row.
             list.Add(Command("New request…", "Collection", "", () => { SetView(MeridianView.Requests); OpenNewRequestDialog(ws.Root); }));
             list.Add(Command("New folder…", "Collection", "", () => { SetView(MeridianView.Requests); OpenNewFolderDialog(ws.Root); }));
+            list.Add(Command("Headers and auth for every request…", "Collection", "", () => OpenFolderDefaults(ws.Root)));
+            // The open request's own folder, when it is not the root.
+            if (ActiveTab is { IsFolder: false } open && Path.GetDirectoryName(open.Path) is { } folder && !IsCollectionRoot(folder))
+                list.Add(Command($"Headers and auth for {FolderLabel(folder)}…", "Collection", "", () => OpenFolderDefaults(folder)));
             list.Add(new PaletteCommand("Switch environment…", OpenEnvSwitcher) { Group = "Environment", Keys = Shortcuts.Keys("env") });
             list.Add(Command("Run the collection", "Run", Shortcuts.Keys("run"), () =>
             {
@@ -96,7 +100,13 @@ public partial class MeridianApp
             if (_tree is { } tree) Walk(tree.Root);
         }
 
-        if (ActiveTab != null)
+        if (ActiveTab is { IsFolder: true })
+        {
+            list.Add(Command("Save folder defaults", "Request",
+                View != MeridianView.Environments ? Shortcuts.Keys("save") : "", SaveActiveTab));
+            list.Add(new PaletteCommand("Close tab", CloseActiveTab) { Group = "Request", Keys = Shortcuts.Keys("close") });
+        }
+        else if (ActiveTab != null)
         {
             list.Add(Command("Send", "Request", View == MeridianView.Requests ? Shortcuts.Keys("send") : "", SendActive));
             list.Add(Command("Save request", "Request",

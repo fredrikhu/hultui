@@ -53,4 +53,26 @@ public sealed class HeadlessTextInputHost : ITextInputHost
     public void SetInputArea(Rect caretRect, int cursorOffset) => LastInputArea = caretRect;
 
     public void ClearComposition() => CompositionClearCount++;
+
+    /// <summary>What the window told the input method's copy of the field, oldest first
+    /// (<see cref="ITextInputHost.SyncTextInput"/>): a phone keyboard's view of the text and the caret.</summary>
+    public IReadOnlyList<TextInputSync> Syncs => _syncs;
+    private readonly List<TextInputSync> _syncs = [];
+
+    /// <summary>The newest of <see cref="Syncs"/>; null before the first.</summary>
+    public TextInputSync? LastSync => _syncs.Count > 0 ? _syncs[^1] : null;
+
+    /// <summary>The text the input method's copy holds: the last text it was told, with the edits
+    /// <see cref="HeadlessWindow.InputMethodEdit"/> made in it since. Null while it was told none.</summary>
+    public string? CopyText { get; internal set; }
+
+    public void SyncTextInput(string? text, int selectionStart, int selectionEnd)
+    {
+        _syncs.Add(new TextInputSync(text, selectionStart, selectionEnd));
+        CopyText = text;
+    }
 }
+
+/// <summary>One <see cref="ITextInputHost.SyncTextInput"/> call: the field's text (null for none handed
+/// over), where its selection was started, and the caret, as UTF-16 offsets.</summary>
+public readonly record struct TextInputSync(string? Text, int SelectionStart, int SelectionEnd);

@@ -100,6 +100,22 @@ installer. The keys, if you want to look:
 | `Software\Reel\Capabilities\FileAssociations` | what Settings reads to list the types |
 | `Software\RegisteredApplications\Reel` | what puts Reel on that page at all |
 
+## Being the default player (Linux)
+
+An installed Reel (the RPM, or anything that puts `org.hultui.Reel.desktop` where the desktop
+looks) can be made the default outright. A freedesktop.org desktop keeps the choice in the
+person's own `~/.config/mimeapps.list`, and any program may write it. **Make Reel the default** in
+the empty window does that, or from a terminal or script:
+
+```bash
+reel --register      # Reel first for every type its desktop file names
+reel --unregister    # and out again: what was chosen before is the choice again
+```
+
+Both say what happened (`--quiet` keeps a success silent) and exit 1 when it didn't work. Each
+type keeps whatever was chosen before, after Reel, so taking Reel out brings it back. Plasma's
+and GNOME's settings show the choice and can change it.
+
 ## Not yet
 - **Subtitles beyond what mpv loads by itself**, and a playlist you can see.
 - **Stills beside the chapter rows.** The scrubber has them now; the chapter list does not.

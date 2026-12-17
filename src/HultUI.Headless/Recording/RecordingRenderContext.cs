@@ -191,8 +191,7 @@ public sealed class RecordingRenderContext : IRenderContext, IFadingImageContext
             DrawText(text, bounds, style, overflow, maxLines);
             return;
         }
-        var spanText = string.Join(", ", spans.Select(s =>
-            $"{s.Start}+{s.Length}:{Fmt(s.Color)}" + (s.Background.A > 0 ? $"/bg:{Fmt(s.Background)}" : "")));
+        var spanText = string.Join(", ", spans.Select(SpanText));
         Record("DrawText",
             $"{Quoted(text)} {Fmt(bounds)} {Style(style)}{OverflowSuffix(overflow, maxLines)} spans=[{spanText}]");
         _inner.DrawText(text, bounds, style, overflow, maxLines, spans);
@@ -208,8 +207,8 @@ public sealed class RecordingRenderContext : IRenderContext, IFadingImageContext
         _inner.DrawParagraph(paragraph, origin);
     }
 
-    // A paragraph's span as the log reads it: DrawText's colour and background, then whatever
-    // else the span changes, so a baseline shows a word turning bold or becoming a link.
+    // A span as the log reads it: its colour and background, then whatever else the span changes,
+    // so a baseline shows a word turning bold, becoming a link or an escape's dotted underline.
     private static string SpanText(TextSpan s)
     {
         var text = $"{s.Start}+{s.Length}:{Fmt(s.Color)}";

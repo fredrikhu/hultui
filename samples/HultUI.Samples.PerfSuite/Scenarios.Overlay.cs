@@ -129,6 +129,23 @@ static partial class Scenarios
                 };
             });
 
+        yield return new Scenario("overlay/open a ComboBox history of 500 entries",
+            "Press Alt+Down in a focused combo box whose history holds 500 entries: the list opens with the first highlighted",
+            ctx =>
+            {
+                var history = new string[500];
+                for (int i = 0; i < history.Length; i++) history[i] = "/" + Ui.Label(ctx.Rng);
+                var combo = ComboBox.New().History(history).Width(Dimension.Px(240));
+                ctx.Mount(Busy(ctx, combo));
+                combo.Focus();
+                return new Op
+                {
+                    Reset = _ => { if (combo.IsOpen) ctx.Window.PressKey(KeyCode.Escape); },
+                    Run = _ => ctx.Window.PressKey(KeyCode.Down, KeyModifiers.Alt),
+                    Check = _ => combo.IsOpen ? null : "the history list did not open",
+                };
+            });
+
         yield return new Scenario("overlay/context menu keys, 20 items",
             "Type a letter in a context menu of 20 items opened from the keyboard: type-ahead moves the highlight to the next item starting with it (c, p and c of \"copy\", \"paste\", \"close\" in turn, 1.1 s apart)",
             ctx =>

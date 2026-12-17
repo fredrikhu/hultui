@@ -34,6 +34,8 @@ public class TimePickerElement : Element
     private TimeOnly? _value;
     private bool _focused;
     private int _segment;
+    // The segment a finger's press found, which its tap picks (OnTap); -1 for none.
+    private int _tapSegment = -1;
     // Digits typed into the current segment since it was entered. Cleared by moving
     // segments, by any non-typing edit, and once the segment is full.
     private int _typed;
@@ -53,6 +55,7 @@ public class TimePickerElement : Element
         Inherited.Cursor = CursorType.Pointer;
 
         OnOwn<PointerDownEvent>(OnPointerDown);
+        OnOwn<ClickEvent>(OnTap);
         OnOwn<FocusEvent>(_ => { _focused = true; MarkPaintDirty(); });
         OnOwn<BlurEvent>(_ => { _focused = false; ResetTyping(); MarkPaintDirty(); });
         OnOwn<KeyDownEvent>(OnKeyDown);
@@ -309,17 +312,56 @@ public class TimePickerElement : Element
 
     // ── Input ────────────────────────────────────────────────────────────
 
+    // Typed digits reach an element only while the platform's text input is armed, and a phone
+    // shows its keyboard only then: without it a time field on Android took a tap and nothing else
+    // (2026-12-13). The digits still arrive as keys (SDL sends a key for each typed digit).
+    protected internal override bool WantsTextInput => true;
+
+    /// <summary>The digits keyboard: hours and minutes are typed as digits, and AM/PM is a tap
+    /// (<see cref="OnPointerDown"/>).</summary>
+    internal override Platform.TextInputKind WantedInputKind => Platform.TextInputKind.Number;
+
     private void OnPointerDown(PointerDownEvent evt)
     {
         if (evt.Button != 0) return;
-        Focus();
-        if (SegmentIndexAt(evt.LocalPosition.X) is { } index && index != _segment)
+        FocusOnPress(evt);
+        var index = SegmentIndexAt(evt.LocalPosition.X);
+        // A finger's press may be a scroll starting, which must leave the field alone, as Android's
+        // does: the segment it found is picked, or AM/PM swung, at its tap (OnTap). A scroll that
+        // takes the finger cancels the press. A swipe from the AM/PM segment swung it.
+        if (evt.PointerType == PointerType.Touch)
+        {
+            _tapSegment = index ?? -1;
+            evt.StopPropagation = true;
+            return;
+        }
+        if (index is { } i) PressSegment(i, swings: evt.PointerType != PointerType.Mouse);
+        MarkPaintDirty();
+        evt.StopPropagation = true;
+    }
+
+    private void OnTap(ClickEvent evt)
+    {
+        if (evt.PointerType != PointerType.Touch || _tapSegment < 0) return;
+        int index = _tapSegment;
+        _tapSegment = -1;
+        if (index >= SegmentCount) return;   // the format lost a segment meanwhile
+        PressSegment(index, swings: true);
+        MarkPaintDirty();
+    }
+
+    /// <summary>A press of segment <paramref name="index"/>: it is picked, and a press of the AM/PM
+    /// segment it is on already swings it where <paramref name="swings"/>. A finger has no Up, Down,
+    /// A or P (a phone's digits keyboard has no letters); a mouse keeps the keys.</summary>
+    private void PressSegment(int index, bool swings)
+    {
+        if (index != _segment)
         {
             _segment = index;
             ResetTyping();
         }
-        MarkPaintDirty();
-        evt.StopPropagation = true;
+        else if (swings && SegmentAt(index) == Segment.Meridiem)
+            SetMeridiem(pm: _value is not { Hour: >= 12 });
     }
 
     private void OnScroll(ScrollEvent evt)

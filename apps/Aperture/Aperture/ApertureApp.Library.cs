@@ -499,7 +499,8 @@ public sealed partial class ApertureApp
     /// sort or filter empties the list first, which takes the grid off screen; the layout and the
     /// titles setting are another row height: both make every row again by themselves.
     /// </summary>
-    private readonly record struct GridRowShape(int Loaded, int Patched, int PerRow, int ArtworkRemade, float Scale);
+    private readonly record struct GridRowShape(int Loaded, int Patched, int PerRow, int ArtworkRemade, float Scale,
+        int Downloaded);
 
     private GridRowShape _gridRowShape;
 
@@ -510,7 +511,8 @@ public sealed partial class ApertureApp
     /// build asked; takes the new state either way.</summary>
     private bool GridRowShapeChanged(int perRow)
     {
-        var shape = new GridRowShape(_gridItems.Count, _gridPatches, perRow, _artworkRemade, Ui.DisplayScale);
+        var shape = new GridRowShape(_gridItems.Count, _gridPatches, perRow, _artworkRemade, Ui.DisplayScale,
+            _downloadedChanges);
         bool changed = shape != _gridRowShape;
         _gridRowShape = shape;
         return changed;
@@ -542,7 +544,7 @@ public sealed partial class ApertureApp
         if (GridHasMore && _gridAheadAsked != loaded && Math.Max(_gridReached + GridPageSize, screens) > loaded)
         {
             _gridAheadAsked = loaded;
-            HultUI.Application.InvokeOnMainThread(Rerender);
+            _app.Post(Rerender);
         }
         return r.Row < 0 ? GridTailRow(perRow)
             : asList ? ListRow(items[r.Row], r.Row)
@@ -573,7 +575,7 @@ public sealed partial class ApertureApp
             // Asked for a card handed back as well: a make of the row is what keeps a picture on
             // screen recent in the cache, and how a card whose picture the cache let go of is found.
             var picture = ShownPicture(item, ImageKind.Primary, Halide.PosterWidth, Halide.PosterHeight);
-            var state = new GridCardState(item, i, MarkOf(i), picture);
+            var state = new GridCardState(item, i, MarkOf(i), picture, IsDownloaded(item.Id));
             if (_gridCards.TryKeep(item.Id, state, out var kept) && CanTakeCard(kept, key))
             {
                 row.AddChild(kept);
@@ -626,7 +628,7 @@ public sealed partial class ApertureApp
     /// <summary>What a card shows besides what every card shows: its item (a watched or favourite
     /// toggle changes the copy), its place, the cursor on it or the Tab stop (<see cref="MarkOf"/>),
     /// and the picture it shows (<see cref="CardArt"/>: the placeholder until its picture lands in place).</summary>
-    private readonly record struct GridCardState(MediaItem Item, int Index, CardMark Mark, CardArt Picture);
+    private readonly record struct GridCardState(MediaItem Item, int Index, CardMark Mark, CardArt Picture, bool Downloaded);
 
     /// <summary>What every card shows: whether it has a caption, and the scale its glyphs are cut
     /// at, which retires them. (Artwork's scale goes with that one; the pictures are compared.)</summary>

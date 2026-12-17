@@ -125,6 +125,13 @@ public sealed partial class HeadlessSession : IDisposable
         return Wrap(window);
     }
 
+    /// <summary>
+    /// The permissions <c>HultUI.Permissions</c> answers from while this session's app runs: a status
+    /// for each, and the person's answers to the system's questions. Unset, everything is granted
+    /// (docs/design/PERMISSIONS.md §6).
+    /// </summary>
+    public HeadlessPermissions Permissions => _platform.Permissions;
+
     /// <summary>The simulated monitors (<see cref="HeadlessOptions.Monitors"/>); empty when the
     /// session has no desktop.</summary>
     public IReadOnlyList<Core.Platform.MonitorInfo> Monitors => _platform.Monitors;

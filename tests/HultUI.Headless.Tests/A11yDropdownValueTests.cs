@@ -157,4 +157,26 @@ public class A11yDropdownValueTests
         }
         finally { AccessibilityClients.Force = null; }
     }
+
+    /// <summary>An editable combo box takes what is typed, as a text input does: a writable Value
+    /// pattern whether its value is empty or the same as its name.</summary>
+    [WindowsFact]
+    public void UIA_AnEditableComboBox_OffersAWritableValue_EmptyOrEqualToItsName()
+    {
+        AccessibilityClients.Force = true;
+        try
+        {
+            using var rig = new UiaRig();
+            var combo = ComboBox.New().History(["/tmp"]).AccessibleName("Folder");
+            rig.Session.Window.SetRoot(Box.New().Padding(new Thickness(40)).Children(combo));
+            rig.Session.PumpFrames(2);
+
+            Assert.Equal(("", false), rig.ValuePattern(combo));
+
+            combo.Text = "Folder";
+            rig.Session.PumpFrame();
+            Assert.Equal(("Folder", false), rig.ValuePattern(combo));
+        }
+        finally { AccessibilityClients.Force = null; }
+    }
 }

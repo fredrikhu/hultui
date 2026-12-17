@@ -35,7 +35,7 @@ public sealed partial class ApertureApp
         {
             var full = await lib.GetItemAsync(item.Id).ConfigureAwait(false);
             if (!full.Ok) return;
-            Application.InvokeOnMainThread(() =>
+            _app.Post(() =>
             {
                 // It may have been stopped, or something else started, while we asked.
                 if (_playingItem?.Id != item.Id) return;

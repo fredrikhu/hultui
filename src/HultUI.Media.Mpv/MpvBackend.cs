@@ -213,6 +213,8 @@ public sealed unsafe class MpvBackend : IMediaBackend, IGpuFrameRenderer, IPictu
             Raise(new BackendEvent.Failed("The mpv backend plays files and URLs, not streams."));
             return;
         }
+        // Read on the event thread when the file has loaded (AddSubtitles).
+        Volatile.Write(ref _subtitles, source.Subtitles);
 
         lock (_loadGate)
         {
@@ -387,6 +389,7 @@ public sealed unsafe class MpvBackend : IMediaBackend, IGpuFrameRenderer, IPictu
                 break;
 
             case MPV_EVENT_FILE_LOADED:
+                AddSubtitles();
                 ReadGeometry();
                 // Usually not known yet: the video's parameters come with its first decoded frame.
                 ReadPictureRange(unknownWithoutVideo: true);
@@ -617,6 +620,29 @@ public sealed unsafe class MpvBackend : IMediaBackend, IGpuFrameRenderer, IPictu
             chapters.Add(new MediaChapterMark(TimeSpan.FromSeconds(start), GetString(_mpv, prefix + "title")));
         }
         Raise(new BackendEvent.ChaptersChanged(chapters));
+    }
+
+    /// <summary>The open source's subtitle files (<see cref="MediaSource.Subtitles"/>).</summary>
+    private IReadOnlyList<ExternalSubtitle> _subtitles = [];
+
+    /// <summary>
+    /// Adds the source's subtitle files as tracks, on the event thread as the file loads and before
+    /// its tracks are told: the player hears of them with the file's own, once, so a remembered
+    /// language can pick one ("auto" selects none). Synchronous, so they are in the track list by
+    /// then; this thread is not mpv's render thread, which is the one that must never wait on the
+    /// core. A file that cannot be read is left out, and the video plays without it.
+    /// </summary>
+    private void AddSubtitles()
+    {
+        foreach (var subtitle in Volatile.Read(ref _subtitles))
+        {
+            string location = subtitle.Location;
+            if (_httpsThroughClient && MpvHttpStream.Carries(location)) location = MpvHttpStream.Wrap(location);
+            int error = subtitle.Language is { Length: > 0 } language
+                ? Command(_mpv, "sub-add", location, "auto", subtitle.Name, language)
+                : Command(_mpv, "sub-add", location, "auto", subtitle.Name);
+            if (error < 0) Console.Error.WriteLine($"[mpv] a subtitle file was left out: {ErrorString(error)}");
+        }
     }
 
     private void RaiseTracks()

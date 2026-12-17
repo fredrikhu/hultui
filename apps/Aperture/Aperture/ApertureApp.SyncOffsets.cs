@@ -63,7 +63,7 @@ public sealed partial class ApertureApp
             _offsetKept = kept;
             // Posted: this runs inside an effect that reads the offset.
             if (delay != kept)
-                Application.InvokeOnMainThread(() => { if (ReferenceEquals(_player, player)) player.SubtitleDelay = kept; });
+                _app.Post(() => { if (ReferenceEquals(_player, player)) player.SubtitleDelay = kept; });
             return;
         }
         if (track is null || delay == _offsetKept) return;

@@ -74,6 +74,8 @@ internal sealed class HeadlessPlatformWindow : IPlatformWindow, ISafeAreaSource,
         Text = text;
         _frame = options?.WindowsFrame;
         _raster = PinnedText ? PinnedFonts.CreateSurface(text) : new SkiaRasterRenderSurface(text);
+        // Before the first Resize, which then makes no pixels.
+        _raster.RecordOnly = options?.RecordOnly == true;
 
         // Recording wraps the raster surface rather than replacing it, so the
         // frame still renders and pixel capture keeps working.
@@ -513,7 +515,20 @@ internal sealed class HeadlessPlatformWindow : IPlatformWindow, ISafeAreaSource,
         }
     }
 
-    public void Raise() { }
+    public void Raise() => Raise(null);
+
+    public void Raise(string? activationToken)
+    {
+        RaiseCount++;
+        LastRaiseToken = activationToken;
+    }
+
+    /// <summary>How many times the window was raised, and with what token the last time. For tests
+    /// of code that folds a second launch in.</summary>
+    public int RaiseCount { get; private set; }
+
+    /// <inheritdoc cref="RaiseCount"/>
+    public string? LastRaiseToken { get; private set; }
 
     private readonly List<string?> _activationTokenRequests = [];
 

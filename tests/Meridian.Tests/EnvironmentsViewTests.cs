@@ -63,8 +63,13 @@ public class EnvironmentsViewTests : IClassFixture<TestHttpServer>, IDisposable
 
     private void Hosted(Action<HeadlessSession, MeridianApp, FakeKeyring> body)
     {
-        using var session = HeadlessSession.Create(1440, 900);
         var keyring = new FakeKeyring();
+        Hosted(keyring, (session, app) => body(session, app, keyring));
+    }
+
+    private void Hosted(IKeyring keyring, Action<HeadlessSession, MeridianApp> body)
+    {
+        using var session = HeadlessSession.Create(1440, 900);
         MeridianApp? app = null;
         try
         {
@@ -73,12 +78,80 @@ public class EnvironmentsViewTests : IClassFixture<TestHttpServer>, IDisposable
             session.Application.SetRoot(app.Mount());
             app.OpenWorkspace(_root);
             session.PumpFrame();
-            body(session, app, keyring);
+            body(session, app);
         }
         finally
         {
             app?.Dispose();
         }
+    }
+
+    /// <summary>A keyring that stops to ask the person, as the Secret Service does to unlock the
+    /// login keyring and the macOS keychain to let an app read an item: every call waits until
+    /// <see cref="Answer"/>, or long enough that a broken test fails rather than hangs.</summary>
+    private sealed class PromptingKeyring(FakeKeyring inner) : IKeyring
+    {
+        private readonly ManualResetEventSlim _answered = new();
+        public void Answer() => _answered.Set();
+        private void Wait() => _answered.Wait(TimeSpan.FromSeconds(15));
+        public string? Get(string workspaceRoot, string? environment, string key) { Wait(); return inner.Get(workspaceRoot, environment, key); }
+        public bool Set(string workspaceRoot, string? environment, string key, string value) { Wait(); return inner.Set(workspaceRoot, environment, key, value); }
+        public bool Delete(string workspaceRoot, string? environment, string key) { Wait(); return inner.Delete(workspaceRoot, environment, key); }
+    }
+
+    [Fact]
+    public void AKeyringPromptLeavesTheWindowRunningAndASendWaitsForIt()
+    {
+        var inner = new FakeKeyring();
+        var keyring = new PromptingKeyring(inner);
+        Hosted(keyring, (session, app) =>
+        {
+            inner.Set(_rootFull(app), "local", "api_token", "tok-local");
+
+            // The table builds while the keyring waits on its prompt, and says what it waits for.
+            var shown = System.Diagnostics.Stopwatch.StartNew();
+            GoToEnvironments(session);
+            Assert.True(shown.Elapsed < TimeSpan.FromSeconds(5), $"the table took {shown.Elapsed.TotalSeconds:0.0} s to show");
+            Assert.NotNull(session.Window.FindByAutomationId("secret-waiting-api_token-local"));
+            Assert.Null(session.Window.FindByAutomationId("set-secret-api_token-local"));   // not "missing"
+
+            // A send waits for the answer rather than calling the secret missing, and shows as sending.
+            session.Window.PressKey(KeyCode.Digit1);
+            session.PumpFrames(2);
+            Click(session, "req-echo");
+            Click(session, "send");
+            Assert.NotNull(app.ActiveTab!.Sending);
+            Assert.True(Contains(session, "Waiting for the keyring"));
+            Assert.False(Contains(session, "not set on this machine"));
+
+            keyring.Answer();
+            session.PumpUntil(() => app.ActiveTab!.Result != null, TimeSpan.FromSeconds(10));
+            Assert.Contains("token=tok-local", app.ActiveTab!.Result!.Response!.Body.Text);
+
+            GoToEnvironments(session);
+            Assert.NotNull(session.Window.FindByAutomationId("secret-value-api_token-local"));
+            Assert.Null(session.Window.FindByAutomationId("secret-waiting-api_token-local"));
+        });
+    }
+
+    [Fact]
+    public void ASendWaitingForTheKeyringIsCancelledWithEsc()
+    {
+        var inner = new FakeKeyring();
+        var keyring = new PromptingKeyring(inner);
+        Hosted(keyring, (session, app) =>
+        {
+            inner.Set(_rootFull(app), "local", "api_token", "tok-local");
+            Click(session, "req-echo");
+            Click(session, "send");
+            Assert.NotNull(app.ActiveTab!.Sending);
+
+            session.Window.PressKey(KeyCode.Escape);
+            session.PumpUntil(() => app.ActiveTab!.Sending == null, TimeSpan.FromSeconds(5));
+            keyring.Answer();
+            session.PumpFrames(5);
+            Assert.Null(app.ActiveTab!.Result);   // cancelled: nothing went out once the keyring answered
+        });
     }
 
     private static bool Contains(HeadlessSession session, string text) =>
@@ -1051,14 +1124,22 @@ public class EnvironmentsViewTests : IClassFixture<TestHttpServer>, IDisposable
         // A secret key with a placeholder file value: the file value must NOT
         // resolve — only the keyring (else the "never on disk" rule is a lie).
         Write("envs/local.env", $"base_url={_server.Origin}\napi_token=LEAKED-FROM-FILE\nsecret api_token\n");
-        Hosted((session, app, keyring) =>
+        var keyring = new FakeKeyring();
+        string? root = null;
+        Hosted(keyring, (session, app) =>
         {
+            root = app.Workspace!.Root;
             Click(session, "req-echo");
             Click(session, "send");
             session.PumpFrames(3);
-
             Assert.Null(app.ActiveTab!.Result);   // blocked: keyring empty
-            keyring.Set(_rootFull(app), "local", "api_token", "from-keyring");
+        });
+
+        // The app remembers the keyring's answers, as the stores do: the next start reads it again.
+        keyring.Set(root!, "local", "api_token", "from-keyring");
+        Hosted(keyring, (session, app) =>
+        {
+            Click(session, "req-echo");
             Click(session, "send");
             session.PumpUntil(() => app.ActiveTab!.Result != null, TimeSpan.FromSeconds(10));
 

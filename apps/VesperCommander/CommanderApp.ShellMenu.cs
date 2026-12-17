@@ -7,7 +7,8 @@ namespace VesperCommander;
 /// <summary>
 /// The two ways into the Windows shell for the current selection: Alt+Enter for the
 /// Properties sheet, and the context menu — reached with the context-menu key or by holding
-/// the right button down on a row, the way Total Commander does it.
+/// the right button down on a row, the way Total Commander does it. Elsewhere both are
+/// Vesper's own: its Properties dialog on Linux, and its own menu (CommanderApp.FileMenu.cs).
 /// </summary>
 public partial class CommanderApp
 {
@@ -59,7 +60,7 @@ public partial class CommanderApp
         return [anchor];
     }
 
-    private void Notice(string message)
+    private void Notice(string? message)
     {
         _notice = message;
         MarkDirty();
@@ -68,6 +69,13 @@ public partial class CommanderApp
     // ── Properties (Alt+Enter) ───────────────────────────────────────────
     private void ShowProperties(char side)
     {
+        // Linux has no shell sheet to hand off to: Vesper's own dialog, for permissions and
+        // ownership, is what Properties means there.
+        if (!ShellProperties.IsSupported && UnixPermissions.IsSupported)
+        {
+            OpenUnixProperties(side);
+            return;
+        }
         if (ShellScope(side, "Properties") is not { } paths) return;
 
         // One file goes through ShellExecuteEx: no COM, and it is far and away the common
@@ -90,7 +98,7 @@ public partial class CommanderApp
             x = box.X + 24f;
             y = box.Y + box.Height;
         }
-        ShowContextMenuAt(side, x, y);
+        ShowContextMenuAt(side, x, y, fromKeyboard: true);
     }
 
     /// <summary>Where the cursor's row is on screen, or null when no row has it. In Detail the
@@ -113,8 +121,13 @@ public partial class CommanderApp
 
     /// <summary>Open the shell menu at a point in window (layout) coordinates.
     /// <paramref name="anchor"/> is the row the pointer named, when a pointer opened it.</summary>
-    private void ShowContextMenuAt(char side, float winX, float winY, FileEntry? anchor = null)
+    private void ShowContextMenuAt(char side, float winX, float winY, FileEntry? anchor = null, bool fromKeyboard = false)
     {
+        if (OwnContextMenu)
+        {
+            ShowOwnContextMenu(side, winX, winY, anchor, fromKeyboard);
+            return;
+        }
         if (ShellScope(side, "Context menu", anchor) is not { } paths) return;
 
         // Layout space is logical; the window's client area is in physical pixels.
@@ -143,10 +156,9 @@ public partial class CommanderApp
 
     private void ArmContextHold(char side, FileEntry entry, float x, float y)
     {
-        if (!ShellContextMenu.IsSupported) return;
         _holdArmed = true; _holdSide = side; _holdEntry = entry; _holdX = x; _holdY = y;
         _holdTimer ??= new System.Threading.Timer(
-            _ => HultUI.Application.InvokeOnMainThread(FireContextHold));
+            _ => _app.Post(FireContextHold));
         _holdTimer.Change(HoldMs, System.Threading.Timeout.Infinite);
     }
 

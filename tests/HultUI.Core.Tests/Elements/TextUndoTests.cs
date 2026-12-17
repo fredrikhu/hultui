@@ -60,6 +60,21 @@ public class TextUndoTests
         Assert.False(input.CanUndo);
     }
 
+    /// <summary>Ctrl+Z or Ctrl+Y with nothing to take back leaves the caret where it is; it put the
+    /// caret and the anchor at 0.</summary>
+    [Fact]
+    public void UndoAndRedoWithNothingToDo_LeaveTheCaret()
+    {
+        var input = Input("hello");
+        input.CursorPosition = 3;
+
+        CtrlZ(input);
+        Assert.Equal(3, input.CursorPosition);
+        Key(input, KeyCode.Y, KeyModifiers.Ctrl);
+        Assert.Equal(3, input.CursorPosition);
+        Assert.False(input.HasSelection);
+    }
+
     [Fact]
     public void CtrlYAndCtrlShiftZBothRedo()
     {

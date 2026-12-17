@@ -155,7 +155,7 @@ public class CommitPatchTests
         {
             OpenCommit(session, app);
             session.PumpFrames(5);
-            var shown = Weakly(Diffs(app));
+            var shown = WeaklyDiffs(app);
 
             session.Window.PressKey(KeyCode.Digit2);   // History
             session.PumpFrame();
@@ -170,9 +170,12 @@ public class CommitPatchTests
         });
     }
 
-    /// <summary>A weak reference made in a frame of its own, so no local keeps the object alive.</summary>
+    /// <summary>A weak reference to the shown detail's diffs, the diffs fetched in this frame too. Fetched
+    /// in the test's own frame and passed in, they stayed reachable from it in a Debug build — unoptimized
+    /// code keeps a call's temporaries alive to the end of the method — and the test failed there while it
+    /// passed in Release.</summary>
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-    private static WeakReference Weakly(object o) => new(o);
+    private static WeakReference WeaklyDiffs(JunctionApp app) => new(Diffs(app));
 
     /// <summary>
     /// A walk through the files with the arrow keys: the file beside the open one is read ahead, so each key

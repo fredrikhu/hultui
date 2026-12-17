@@ -237,7 +237,7 @@ public partial class CommanderApp
             : err != null ? $"Pack failed: {err}"
             : jobs.Count == 1 ? $"Packed {System.IO.Path.GetFileName(jobs[0].archivePath)}"
             : $"Packed {jobs.Count} archives";
-        Application.InvokeOnMainThread(() => FinishPack(notice));
+        _app.Post(() => FinishPack(notice));
     }
 
     /// <summary>Wire one job's <see cref="PackProgress"/> to the overlay's op.

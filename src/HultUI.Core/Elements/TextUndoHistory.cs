@@ -118,6 +118,20 @@ internal sealed class TextUndoHistory
         }
     }
 
+    /// <summary>What an input method's edit of [<paramref name="start"/>, <paramref name="end"/>)
+    /// into <paramref name="insertedLength"/> units is, with the selection before it from
+    /// <paramref name="selectionStart"/> to <paramref name="selectionEnd"/> (docs/design/SOFT-KEYBOARD.md
+    /// §11): text put in over the selection or at the caret is typing, a deletion that ends or starts at
+    /// a caret a Backspace or a Delete, and anything else (a word the keyboard corrected) a step of its own.</summary>
+    public static EditKind KindOfInputMethodEdit(int start, int end, int insertedLength, int selectionStart, int selectionEnd)
+    {
+        if (insertedLength > 0)
+            return start == selectionStart && end == selectionEnd ? EditKind.Typing : EditKind.Other;
+        if (selectionStart != selectionEnd) return EditKind.Other;
+        if (end == selectionStart) return EditKind.DeleteBackward;
+        return start == selectionStart ? EditKind.DeleteForward : EditKind.Other;
+    }
+
     /// <summary>One keystroke can type a surrogate pair; more than one code point is an input
     /// method committing a phrase, or a test typing a string at once.</summary>
     private static bool IsMoreThanOneCodePoint(string s) =>
@@ -156,6 +170,27 @@ internal sealed class TextUndoHistory
         _open = false;
         caret = step.CaretBefore;
         anchor = step.AnchorBefore;
+        return true;
+    }
+
+    /// <summary>The text <see cref="Undo"/> would leave, without moving any step: false where Undo
+    /// would return false. For a field that must check the result before committing it.</summary>
+    public bool TryPeekUndo(string text, out string result)
+    {
+        result = text;
+        if (_undo.Count == 0 || !Holds(text, _undo[^1].Start, _undo[^1].Inserted)) return false;
+        var step = _undo[^1];
+        result = string.Concat(text.AsSpan(0, step.Start), step.Removed, text.AsSpan(step.Start + step.Inserted.Length));
+        return true;
+    }
+
+    /// <summary>The text <see cref="Redo"/> would leave, without moving any step.</summary>
+    public bool TryPeekRedo(string text, out string result)
+    {
+        result = text;
+        if (_redo.Count == 0 || !Holds(text, _redo[^1].Start, _redo[^1].Removed)) return false;
+        var step = _redo[^1];
+        result = string.Concat(text.AsSpan(0, step.Start), step.Inserted, text.AsSpan(step.Start + step.Removed.Length));
         return true;
     }
 

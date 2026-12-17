@@ -1,4 +1,5 @@
 using Android.App;
+using Android.OS;
 using Android.Runtime;
 using Android.Util;
 using Android.Views;
@@ -61,6 +62,7 @@ internal sealed class AndroidAutofill : IAutofillPlatform
         var next = new Form(window, [.. form], focused);
         _activity.RunOnUiThread(() =>
         {
+            TellHeldValue();
             _form = next;
             if (_host is not { } host || Manager is not { IsEnabled: true } manager || next.Find(focused) is not { } field) return;
             var bounds = ScreenBounds(host, field);
@@ -72,15 +74,69 @@ internal sealed class AndroidAutofill : IAutofillPlatform
 
     public void Exited(HultUI.Window window, int id) => _activity.RunOnUiThread(() =>
     {
+        TellHeldValue();
         if (_host is { } host && Manager is { IsEnabled: true } manager) manager.NotifyViewExited(host, id);
     });
 
+    /// <summary>
+    /// A field's value, told Android once it has stayed the same for <see cref="QuietMillis"/>
+    /// (docs/design/AUTOFILL.md §8). Android's list of logins under a field takes the window's key
+    /// focus and hands the keys it does not use back to the app; once a value matches none of its
+    /// logins, it hides itself, and the keys still on their way are lost: the app drops those
+    /// that come back after the list's popup closed, as its window has no focus, and Android's
+    /// input dispatcher drops those sent to the list's window after it went, until the focus is the
+    /// app's again (65 ms on the emulator). A burst of keys (a hardware keyboard's macro, a
+    /// security key typing a static password, <c>adb shell input text</c>) lost a third of a
+    /// 64-character token in a password field, and an <c>EditText</c> lost as much. Told only
+    /// when typing pauses, the list hides with no key on its way. The form's copy, which a fill
+    /// request reads, takes the value at once.
+    /// </summary>
     public void ValueChanged(HultUI.Window window, int id, string value) => _activity.RunOnUiThread(() =>
     {
         _form?.SetValue(id, value);
-        if (_host is { } host && Manager is { IsEnabled: true } manager)
-            manager.NotifyValueChanged(host, id, AutofillValue.ForText(value));
+        if (_held is { } held && held.Id != id) TellHeldValue();
+        _held = (id, value);
+        _heldAt = SystemClock.UptimeMillis();
+        if (_tellScheduled) return;
+        _tellScheduled = true;
+        Handler.PostDelayed(TellWhenQuiet, QuietMillis);
     });
+
+    /// <summary>How long a value stays the same before Android is told it: longer than the time
+    /// between a typist's keys, so the list hides in a pause.</summary>
+    private const long QuietMillis = 500;
+
+    // The last value not yet told, and when it changed (SystemClock.UptimeMillis).
+    private (int Id, string Value)? _held;
+    private long _heldAt;
+    private bool _tellScheduled;
+    private Handler? _handler;
+
+    private Handler Handler => _handler ??= new Handler(Looper.MainLooper!);
+
+    private void TellWhenQuiet()
+    {
+        _tellScheduled = false;
+        if (_held is null) return;
+        long quiet = SystemClock.UptimeMillis() - _heldAt;
+        if (quiet < QuietMillis)
+        {
+            _tellScheduled = true;
+            Handler.PostDelayed(TellWhenQuiet, QuietMillis - quiet);
+            return;
+        }
+        TellHeldValue();
+    }
+
+    /// <summary>The value held back, told now: before the focus moves and before the form is
+    /// committed, so Android has each field's last value.</summary>
+    private void TellHeldValue()
+    {
+        if (_held is not { } held) return;
+        _held = null;
+        if (_host is { } host && Manager is { IsEnabled: true } manager)
+            manager.NotifyValueChanged(host, held.Id, AutofillValue.ForText(held.Value));
+    }
 
     /// <summary>
     /// The focused field moved (the page moved up for the keyboard). A list of logins under it is
@@ -110,6 +166,7 @@ internal sealed class AndroidAutofill : IAutofillPlatform
         if (_placed is { } placed && (placed.Left, placed.Top, placed.Right, placed.Bottom) == (bounds.Left, bounds.Top, bounds.Right, bounds.Bottom)) return;
         Log.Debug(Tag, $"autofill: list of field {id} moved to {bounds.ToShortString()}");
         _placed = bounds;
+        TellHeldValue();
         manager.NotifyViewExited(host, id);
         manager.NotifyViewEntered(host, id, bounds);
     }
@@ -138,6 +195,7 @@ internal sealed class AndroidAutofill : IAutofillPlatform
     /// ends.</summary>
     public void Gone(HultUI.Window window) => _activity.RunOnUiThread(() =>
     {
+        TellHeldValue();
         _form = null;
         _listShown = null;
         _placed = null;
@@ -212,6 +270,9 @@ internal sealed class AndroidAutofill : IAutofillPlatform
             JNIEnv.DeleteLocalRef(type);
         }
         if (filled.Count == 0) return;
+        // A value typed before the pick and not yet told is older than the fill: told after it,
+        // Android would take the filled field for one the user changed.
+        if (_held is { } held && filled.Exists(f => f.Id == held.Id)) _held = null;
         Log.Info(Tag, $"autofill: {filled.Count} field(s) filled");
         var window = form.Window;
         window.Application.Post(() => window.ApplyAutofill(filled));

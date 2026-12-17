@@ -80,8 +80,10 @@ public partial class MeridianApp
         _previewHiddenAt = Clock.GetTimestamp();
         // On the UI thread, where the page belongs: the timer fires on the pool.
         _previewLetGo ??= Clock.CreateTimer(static state =>
-            HultUI.Application.InvokeOnMainThread(((MeridianApp)state!).LetPreviewGo),
-            this, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+        {
+            var app = (MeridianApp)state!;
+            app._app.Post(app.LetPreviewGo);
+        }, this, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
         _previewLetGo.Change(PreviewKeptHidden, Timeout.InfiniteTimeSpan);
     }
 

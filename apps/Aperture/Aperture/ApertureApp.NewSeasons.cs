@@ -85,7 +85,7 @@ public sealed partial class ApertureApp
     private void StartSeasonWatch()
     {
         StopSeasonWatch();
-        _seasonTimer = new System.Threading.Timer(_ => Application.InvokeOnMainThread(LookForNewSeasons),
+        _seasonTimer = new System.Threading.Timer(_ => _app.Post(LookForNewSeasons),
             null, FirstSeasonLook, SeasonLookInterval);
     }
 
@@ -245,7 +245,7 @@ public sealed partial class ApertureApp
         _ = Task.Run(async () =>
         {
             var page = await lib.GetItemsAsync(FirstEpisodeOf(notice.FirstSeasonId)).ConfigureAwait(false);
-            Application.InvokeOnMainThread(() =>
+            _app.Post(() =>
             {
                 if (_library != lib) return;
                 if (page.Ok && page.Value.Items.Count > 0) Play(page.Value.Items[0], TimeSpan.Zero);

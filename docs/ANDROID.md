@@ -154,7 +154,8 @@ Gestures (`docs/design/GESTURES.md`):
 - **A slider** follows a sideways swipe and lets a vertical one scroll the page.
 - **An element that captures the pointer on its press** keeps the finger from every scroller.
 - **A finger on empty space** clears the focus when it lifts as a tap, not when it lands, so a
-  scroll of the page keeps the field's focus and its keyboard.
+  scroll of the page keeps the field's focus and its keyboard. Only the focus it pressed on: the
+  tap's click comes first, and a click that moved the focus (a box that focuses a field) keeps it.
 
 Text by touch (`TextInput`, `TextArea`, the rich text editor), as on Android:
 - **A tap** places the caret and shows a handle under it for a few seconds; drag it to move the
@@ -173,6 +174,28 @@ Text by touch (`TextInput`, `TextArea`, the rich text editor), as on Android:
 `CredentialStore.Default` is the Android Keystore: an AES key that never leaves the device's
 Keystore encrypts each secret into a file in the app's private folder. Code written against
 `CredentialStore.Default` on the desktop needs no change.
+
+## Permissions
+
+`HultUI.Permissions` asks for the microphone, notifications, the camera, or any Android permission
+by name (`docs/design/PERMISSIONS.md`). Do not override `OnRequestPermissionsResult` for it.
+
+```csharp
+var status = await Permissions.RequestAsync(AppPermission.Microphone);
+if (status == PermissionStatus.Blocked)
+    // Android will not ask again: say so, and offer the app's settings page.
+    Permissions.OpenAppSettings(AppPermission.Microphone);
+```
+
+- **Declare it in the manifest:** `[assembly: UsesPermission(Android.Manifest.Permission.RecordAudio)]`.
+  A permission left out comes back `NotDeclared`, with an error line in logcat.
+- **One question at a time:** requests made together wait their turn, and a request made in the
+  background waits until the app is back in front.
+- **The answer comes back on HultUI's UI thread.** Await it there, without `ConfigureAwait(false)`.
+- **`Notifications` below Android 13** is `Granted` with no question, unless the person turned the
+  app's notifications off. No `SdkInt` check is needed.
+- **SDL's audio recording asks for the microphone itself.** Ask through `Permissions` before opening
+  an SDL recording device: Android refuses SDL's request while another question is open.
 
 ## Building and running
 

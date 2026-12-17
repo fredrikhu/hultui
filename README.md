@@ -1,5 +1,7 @@
 # HultUI
 
+[![NuGet](https://img.shields.io/nuget/vpre/HultUI?label=NuGet)](https://www.nuget.org/packages/HultUI)
+
 A cross-platform UI framework for C#/.NET. Build desktop applications with a fluent C# API, flexbox layout, and fine-grained reactivity. No XAML. No markup. Just code.
 
 ## Features

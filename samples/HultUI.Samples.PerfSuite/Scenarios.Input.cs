@@ -67,6 +67,34 @@ static partial class Scenarios
                 };
             });
 
+        yield return new Scenario("input/type in TextInput with atomic runs",
+            "Type one character at the end of a 120-character TextInput holding 20 undecodable bytes drawn as \\xHH escapes (AtomicRuns): the per-keystroke cost of the run map",
+            ctx =>
+            {
+                // 20 times "name" and a byte, then plain text to 120 characters.
+                var value = string.Concat(Enumerable.Range(0, 20).Select(i => "name" + (char)(0xDC80 + i))) + new string('x', 20);
+                var input = TextInput.New(value).Width(Dimension.Px(400)).FindAtomicRuns(Escapes);
+                ctx.Mount(Flex.Column(gap: 8).Padding(16).Children(
+                    Text.New("Name").FontSize(13f), input, Ui.Rows(ctx.Rng, 200)));
+                ctx.Window.Click(input);
+                input.CursorPosition = value.Length;
+                ctx.Pump();
+                return new Op
+                {
+                    Run = step => ctx.Window.TypeText(((char)('a' + step % 26)).ToString()),
+                    Check = step => input.Text.Length == value.Length + step + 1 ? null : $"input holds {input.Text.Length} characters after {step + 1} typed",
+                };
+
+                static IReadOnlyList<AtomicRun>? Escapes(string v)
+                {
+                    List<AtomicRun>? runs = null;
+                    for (int i = 0; i < v.Length; i++)
+                        if (v[i] is >= '\uDC80' and <= '\uDCFF')
+                            (runs ??= []).Add(new AtomicRun(i, 1, $"\\x{v[i] - 0xDC00:X2}", default, TextDecoration.DottedUnderline));
+                    return runs;
+                }
+            });
+
         yield return new Scenario("input/type to search a 10,000-row list",
             "Type a letter on a focused list that accepts text input (AcceptsTextInput): the key and its text reach the list, which selects the first row that starts with it",
             ctx =>

@@ -132,8 +132,8 @@ public class SliderElement : Element, IRangeValueElement
         // drags the thumb (the Pan handlers below), and a tap sets the value (the release).
         if (e.PointerType == PointerType.Touch)
         {
+            // The focus waits too: the window moves it at the tap, and the drag takes it (PanStart).
             _touchPressX = e.LocalPosition.X;
-            Focus();
             return;
         }
         e.CapturePointer();
@@ -181,6 +181,8 @@ public class SliderElement : Element, IRangeValueElement
 
     private void HandlePanStart(PanStartEvent e)
     {
+        // A sideways drag is the slider's, not a scroll: it takes the focus, as a mouse's press does.
+        Focus();
         _dragging = true;
         ApplyUserValue(ValueFromLocalX(e.LocalPosition.X));
     }

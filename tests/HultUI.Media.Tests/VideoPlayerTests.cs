@@ -432,6 +432,80 @@ public class VideoPlayerTests
         player.Dispose();
     }
 
+    /// <summary>
+    /// A film whose tree <c>SetRoot</c> replaces hears of no unmount, and a paused one gets no frame
+    /// that would find it gone: the window tells it. Before, the window kept the film's rate, the
+    /// display awake, and through the video its whole tree, its player and the player's renderer,
+    /// for the window's life. Shown again, it hands both back.
+    /// </summary>
+    [Fact]
+    public void AFilmWhoseRootIsReplaced_TakesBackItsFrameRateAndTheDisplay()
+    {
+        var backend = new FakeMediaBackend { FrameRate = 24000.0 / 1001 };
+        using var session = HeadlessSession.Create(640, 400);
+        var player = new MediaPlayer(backend);
+        var host = Box.New().Width(640f).Height(400f);
+        host.Children(Video.New(player).Width(Dimension.Percent(100)).Height(Dimension.Percent(100)));
+        session.Application.SetRoot(host);
+        player.Open(Clip, autoPlay: true);
+        session.PumpFrames(3);
+        Assert.True(session.Window.DisplayKeptAwake);
+        Assert.Equal(24000.0 / 1001, session.Window.FilmFrameRate);
+
+        // Playing: told at the swap, not by the next frame.
+        session.Application.SetRoot(Box.New().Width(640f).Height(400f));
+        Assert.False(session.Window.Window.KeepsDisplayAwake);
+        Assert.False(session.Window.DisplayKeptAwake);
+        Assert.Null(session.Window.Window.ContentFrameRate);
+        Assert.Null(session.Window.FilmFrameRate);
+
+        // Shown again, its next paint listens again. A tree drawn before is not dirty, and SetRoot
+        // marks nothing, so the test asks for the paint.
+        session.Application.SetRoot(host);
+        host.MarkPaintDirty();
+        session.PumpFrames(2);
+        Assert.True(session.Window.DisplayKeptAwake);
+        Assert.Equal(24000.0 / 1001, session.Window.FilmFrameRate);
+
+        // Paused: no frame comes that would find it gone.
+        player.Pause();
+        session.PumpFrames(2);
+        Assert.False(session.Window.DisplayKeptAwake);
+        Assert.Equal(24000.0 / 1001, session.Window.FilmFrameRate);
+        session.Application.SetRoot(Box.New().Width(640f).Height(400f));
+        session.PumpFrames(2);
+        Assert.Null(session.Window.Window.ContentFrameRate);
+        Assert.Null(session.Window.FilmFrameRate);
+        player.Dispose();
+    }
+
+    /// <summary>An overlay's content is never added to a parent, so closing it unmounts nothing: a film
+    /// in it is told by the window, as one whose root is replaced is.</summary>
+    [Fact]
+    public void AFilmInAClosedOverlay_TakesBackItsFrameRateAndTheDisplay()
+    {
+        var backend = new FakeMediaBackend { FrameRate = 24000.0 / 1001 };
+        using var session = HeadlessSession.Create(640, 400);
+        var player = new MediaPlayer(backend);
+        session.Application.SetRoot(Box.New().Width(640f).Height(400f));
+        var overlay = session.Window.Window.ShowOverlay(
+            Box.New().Width(640f).Height(400f).Children(
+                Video.New(player).Width(Dimension.Percent(100)).Height(Dimension.Percent(100))),
+            0, 0, dismissOnOutsideClick: false);
+        player.Open(Clip, autoPlay: true);
+        session.PumpFrames(3);
+        Assert.True(session.Window.DisplayKeptAwake);
+        Assert.Equal(24000.0 / 1001, session.Window.FilmFrameRate);
+
+        session.Window.Window.CloseOverlay(overlay);
+        Assert.False(session.Window.DisplayKeptAwake);
+        Assert.Null(session.Window.FilmFrameRate);
+        session.PumpFrames(3);   // still playing: its frames must not hand either back
+        Assert.False(session.Window.DisplayKeptAwake);
+        Assert.Null(session.Window.FilmFrameRate);
+        player.Dispose();
+    }
+
     [Fact]
     public void ASmallVideo_HandsNoFrameRate()
     {

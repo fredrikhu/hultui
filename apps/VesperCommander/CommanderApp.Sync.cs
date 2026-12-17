@@ -76,12 +76,12 @@ public partial class CommanderApp
         _syncCts = cts;
 
         var task = SyncEngine.Compare(_syncLeft, _syncRight, _syncMode, _syncRecurse,
-            onProgress: (n, p) => Application.InvokeOnMainThread(() =>
+            onProgress: (n, p) => _app.Post(() =>
             {
                 if (_syncCts == cts) { _syncScanned = n; _syncCurrent = p; MarkDirty(); }
             }),
             cts.Token);
-        task.ContinueWith(t => Application.InvokeOnMainThread(() =>
+        task.ContinueWith(t => _app.Post(() =>
         {
             if (_syncCts != cts) return;
             _syncComparing = false;

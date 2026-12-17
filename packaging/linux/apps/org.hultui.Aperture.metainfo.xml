@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- AppStream metadata: what software centres (Discover, GNOME Software) show for the app. -->
+<component type="desktop-application">
+  <id>org.hultui.Aperture</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MPL-2.0</project_license>
+  <name>Aperture</name>
+  <summary>Jellyfin client</summary>
+  <description>
+    <p>Aperture is a native client for Jellyfin media servers: your libraries as shelves of artwork, with a built-in video player behind Play.</p>
+    <p>No browser and no Electron: decoding is done by libmpv.</p>
+  </description>
+  <developer id="org.hultui">
+    <name>Fredrik Hult</name>
+  </developer>
+  <launchable type="desktop-id">org.hultui.Aperture.desktop</launchable>
+  <url type="homepage">https://github.com/fredrikhu/hultui</url>
+  <url type="bugtracker">https://github.com/fredrikhu/hultui/issues</url>
+  <content_rating type="oars-1.1"/>
+</component>

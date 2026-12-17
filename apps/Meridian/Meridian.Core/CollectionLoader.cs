@@ -89,8 +89,9 @@ public static class CollectionLoader
             try
             {
                 var doc = ReqDocument.Parse(File.ReadAllText(request.Path));
-                var (auth, _) = Auth.Effective(request.Path, doc, collectionRoot, ReadFolderFile);
-                into.Add(new CollectionRunner.Request(request.Path, request.DisplayName, doc, auth));
+                var (auth, _) = Auth.Effective(request.Path, doc, collectionRoot, FolderDefaults.ReadFromDisk);
+                into.Add(new CollectionRunner.Request(request.Path, request.DisplayName, doc, auth,
+                    FolderDefaults.Headers(request.Path, doc, collectionRoot, FolderDefaults.ReadFromDisk)));
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
@@ -98,12 +99,6 @@ public static class CollectionLoader
                 // on what it could load.
             }
         }
-    }
-
-    private static ReqDocument? ReadFolderFile(string path)
-    {
-        try { return File.Exists(path) ? ReqDocument.Parse(File.ReadAllText(path)) : null; }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
     }
 
     private static bool IsUnder(string path, string root)

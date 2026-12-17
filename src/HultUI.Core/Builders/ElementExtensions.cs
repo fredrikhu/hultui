@@ -211,6 +211,13 @@ public static class ElementExtensions
     /// <summary>Makes the area as tall as its wrapped text; see <see cref="TextAreaElement.GrowsWithContent"/>.</summary>
     public static TextAreaElement GrowsWithContent(this TextAreaElement el, bool value = true) { el.GrowsWithContent = value; return el; }
     public static TextInputElement Spans(this TextInputElement el, IReadOnlyList<TextSpan>? spans) { el.Spans = spans; return el; }
+    // Not named AtomicRuns: the property is a delegate, and el.AtomicRuns(fn) would invoke it.
+    public static T FindAtomicRuns<T>(this T el, Func<string, IReadOnlyList<AtomicRun>?>? runs) where T : TextInputElement { el.AtomicRuns = runs; return el; }
+
+    // ──── ComboBox ────
+    public static ComboBoxElement History(this ComboBoxElement el, IReadOnlyList<string> history) { el.History = history; return el; }
+    // Not named CompletionSource: the property is a delegate, and el.CompletionSource(fn) would invoke it.
+    public static ComboBoxElement CompleteWith(this ComboBoxElement el, Func<CompletionRequest, CancellationToken, Task<CompletionResult>>? source) { el.CompletionSource = source; return el; }
 
     // ──── Checkbox properties ────
     public static T OnCheckedChanged<T>(this T el, Action<bool> handler) where T : CheckboxElement { el.OnChanged = handler; return el; }

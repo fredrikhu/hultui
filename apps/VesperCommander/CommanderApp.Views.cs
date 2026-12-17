@@ -68,7 +68,7 @@ public partial class CommanderApp
     private void PostThumbnailLanded()
     {
         if (Interlocked.Exchange(ref _thumbnailPosted, 1) == 0)
-            HultUI.Application.InvokeOnMainThread(OnThumbnailLanded);
+            _app.Post(OnThumbnailLanded);
     }
 
     private void OnThumbnailLanded()

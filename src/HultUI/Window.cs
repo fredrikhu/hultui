@@ -58,13 +58,21 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     private bool _arrowKeysMoveFocus;
     private Rect _lastFocusBox;
     private bool _hasLastFocusBox;
+    // The focus is to be scrolled into view after the next layout (RevealMovedFocus): on a D-pad
+    // whatever took it (_revealFocus), on any window what a keyboard move gave it to (MoveFocus).
     private bool _revealFocus;
+    private Element? _revealFocusOf;
     // Middle-button autoscroll, the way Windows does it: the press anchors an origin and
     // the pointer's distance from it becomes a speed, so the view keeps moving while the
     // button is held and nothing else has to happen. The view is captured on press rather
     // than re-hit-tested per frame, so a pointer dragged out over another list (or off the
     // window entirely) keeps scrolling the one the gesture started in.
     private IAutoScrollable? _autoScrollTarget;
+    // The tree the press was in (the root, or an open overlay's content), and whether it was an
+    // overlay's: a view a rebuild replaced is found again in it, and one whose overlay closed
+    // ends the gesture rather than handing it to the page underneath.
+    private Element? _autoScrollTree;
+    private bool _autoScrollInOverlay;
     private Point _autoScrollOrigin;
     private Point _autoScrollPointer;
     private long _autoScrollLastMs;
@@ -84,6 +92,11 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     private TextInputElement? _textInputDragTarget;
     private TextAreaElement? _textAreaDragTarget;
     private TextElement? _textElementDragTarget;
+    // The tree a scrollbar or text drag started in: the root, or an open overlay's content. The
+    // window's point goes into its space on every move (ToDragTree), as a capture's does: an
+    // overlay's elements are laid out from its own corner, so a popover's would otherwise take
+    // the pointer as far off as the popover is from the window's corner.
+    private Element? _dragTree;
     // Cross-label (group) text selection: a drag that spans several selectable labels
     // sharing a SelectionGroup token (e.g. a diff's per-line code labels).
     // The anchor lives in the group, in model coordinates, not as a reference to the label
@@ -100,7 +113,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     // and carries the selection on to what comes into sight, as a text editor does
     // (TickSelectionEdgeScroll).
     private ScrollViewElement? _selectionScroll;   // the view around the label the drag started in
-    private Point _selectionPointer;               // where the pointer last was
+    private Point _selectionPointer;               // where the pointer last was, in the drag's tree (ToDragTree)
     private long _selectionScrollLastMs;
     private bool _selectionScrollStalled;          // the view is at its end: idle until the pointer moves
 
@@ -481,6 +494,11 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     public void Restore() => PlatformWindow.Restore();
     /// <summary>Bring the window to the front (e.g. when a second launch is folded in).</summary>
     public void Raise() => PlatformWindow.Raise();
+
+    /// <summary>Bring the window to the front with a token from another program's launch — a second
+    /// launch's <see cref="SecondLaunch.ActivationToken"/>. On Wayland it is the only way a window the
+    /// person is not using may come forward; null, or elsewhere, it is <see cref="Raise()"/>.</summary>
+    public void Raise(string? activationToken) => PlatformWindow.Raise(activationToken);
 
     /// <summary>
     /// A token that lets a program this window starts come to the front. Desktops that refuse focus
@@ -1107,7 +1125,8 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         TextInputHost = platformWindow.TextInputHost;
         _devTools = new DevToolsOverlay(_perf);
         _a11yObserver = new AccessibilityObserverAdapter(this);
-        PlatformWindow.InputReceived += FrameLog.On ? HandleInputEventLogged : HandleInputEvent;
+        _inputHandler = InputHandler();
+        PlatformWindow.InputReceived += _inputHandler;
         if (platformWindow is ISafeAreaSource safeArea)
         {
             _safeArea = safeArea.SafeArea;
@@ -1221,8 +1240,9 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
 
     /// <summary>
     /// Moves keyboard focus one step through the tree, exactly as Tab and Shift+Tab do
-    /// — the focus ring is shown, and a newly focused text element is given the
-    /// clipboard. Returns false when focus did not move.
+    /// — the focus ring is shown, a newly focused text element is given the clipboard, and
+    /// after the next layout the element is scrolled into view in each scroll view it is in,
+    /// by the least scroll. Returns false when focus did not move.
     /// </summary>
     /// <param name="forward">Tab order direction; false is Shift+Tab.</param>
     /// <param name="wrap">
@@ -1247,6 +1267,11 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         // The element that took the focus has the clipboard: the move went through
         // OnFocusChanged, which hands it to text elements as they gain focus.
         _focusFromKeyboard = true;
+        // Scrolled into view after the next layout, on every window, as a browser scrolls what Tab
+        // focuses: Tab walked into a scroll view's hidden part and the typing went where nothing
+        // showed it (Organizer's own-food editor). Read after the move, so a focus handler that
+        // handed the focus on is followed to where it went.
+        _revealFocusOf = _focusManager.FocusedElement;
         return true;
     }
 
@@ -1288,7 +1313,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     /// </summary>
     internal static Action<double?>? ContentFrameRateChanged { get; set; }
 
-    private object? _contentRateOwner;
+    private Element? _contentRateOwner;
     private double? _contentRate;
 
     /// <summary>The frame rate this window last asked the platform to match, for the tests.</summary>
@@ -1297,9 +1322,10 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     /// <summary>
     /// A video this window shows over most of itself plays at <paramref name="framesPerSecond"/>, or no
     /// longer (null). The last video to say a rate is the one matched; a null from any other is
-    /// ignored, so a second, small player going away leaves the film's rate alone.
+    /// ignored, so a second, small player going away leaves the film's rate alone. A video that leaves
+    /// by an exit that unmounts nothing is told (<see cref="ReleaseClaimsOfElementsNotShown"/>).
     /// </summary>
-    internal void SetContentFrameRate(object owner, double? framesPerSecond)
+    internal void SetContentFrameRate(Element owner, double? framesPerSecond)
     {
         if (framesPerSecond is null)
         {
@@ -1313,7 +1339,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         (PlatformWindow as IFilmWindow)?.FilmFrameRateChanged(framesPerSecond);
     }
 
-    private readonly HashSet<object> _awakeOwners = new(ReferenceEqualityComparer.Instance);
+    private readonly HashSet<Element> _awakeOwners = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>Whether a video asked this window to keep the display awake, for the tests.</summary>
     internal bool KeepsDisplayAwake => _awakeOwners.Count > 0;
@@ -1324,13 +1350,39 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     /// system's idle rules apply again, so a TV sleeps over a paused film and an editor lets the monitor
     /// sleep. docs/design/TV-VIDEO.md §7.
     /// </summary>
-    internal void SetKeepsDisplayAwake(object owner, bool awake)
+    internal void SetKeepsDisplayAwake(Element owner, bool awake)
     {
         bool before = _awakeOwners.Count > 0;
         if (awake) _awakeOwners.Add(owner);
         else _awakeOwners.Remove(owner);
         bool after = _awakeOwners.Count > 0;
         if (after != before) (PlatformWindow as IFilmWindow)?.KeepDisplayAwake(after);
+    }
+
+    /// <summary>
+    /// The elements that asked for a film's frame rate or the display kept awake and are no longer
+    /// shown, after an exit that unmounts nothing (<see cref="SetRoot"/>, an overlay's close): each is
+    /// told (<see cref="IWindowClaimant.LeftWindow"/>), and what it did not take back goes. Held, such
+    /// a video kept its whole tree, its player and the player's GPU renderer for the window's life, a
+    /// TV at the film's rate and its display awake. Nothing when nothing asked.
+    /// </summary>
+    private void ReleaseClaimsOfElementsNotShown()
+    {
+        if (_contentRateOwner is { } rateOwner && !IsShownInWindow(rateOwner))
+        {
+            (rateOwner as IWindowClaimant)?.LeftWindow();
+            SetContentFrameRate(rateOwner, null);
+        }
+        if (_awakeOwners.Count == 0) return;
+        List<Element>? gone = null;
+        foreach (var owner in _awakeOwners)
+            if (!IsShownInWindow(owner)) (gone ??= new()).Add(owner);
+        if (gone is null) return;
+        foreach (var owner in gone)
+        {
+            (owner as IWindowClaimant)?.LeftWindow();
+            SetKeepsDisplayAwake(owner, false);
+        }
     }
 
     /// <summary>A bare arrow nothing used, with <see cref="ArrowKeysMoveFocus"/> on: the focus to the
@@ -1375,24 +1427,61 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     /// Scrolls <paramref name="element"/> into view in each scroll view it is in, innermost first, by
     /// the least scroll: down and, where the content is wider than the view, across. Layout is
     /// unscrolled, so the inner views' offsets, as the walk passes them, are taken off its place in
-    /// each outer view's content (as <see cref="RevealFocusAboveKeyboard"/> does).
+    /// each outer view's content (as <see cref="RevealFocusAboveKeyboard"/> does), and the sticky
+    /// shifts of it and its ancestors are put on, as the renderer does. An element in a sticky one
+    /// that is stuck is held in that view on that axis, and the view does not scroll for it: Tab to
+    /// a button in a toolbar stuck at the top would otherwise take a long form back to its start.
     /// </summary>
     private static void RevealInScrollViews(Element element)
     {
         var box = element.Layout.AbsoluteBorderBox;
-        float innerX = 0, innerY = 0;
-        for (var parent = element.Parent; parent is not null; parent = parent.Parent)
+        float moveX = 0, moveY = 0;
+        bool heldX = false, heldY = false;
+        for (Element? e = element; e is not null; e = e.Parent)
         {
-            if (parent is not ScrollViewElement view) continue;
-            var content = view.Layout.AbsoluteContentBox;
-            // A list's header is at the top of its viewport already: across only.
-            if (!view.InHeader(element))
-                view.ScrollRangeIntoView(box.Y - innerY - content.Y, Math.Min(box.Height, content.Height));
-            if (view.ContentWidth > content.Width)
-                view.ScrollRangeIntoViewHorizontal(box.X - innerX - content.X, Math.Min(box.Width, content.Width));
-            innerX += view.ScrollOffsetX;
-            innerY += view.ScrollOffsetY;
+            if (e is ScrollViewElement view && !ReferenceEquals(e, element))
+            {
+                var content = view.Layout.AbsoluteContentBox;
+                // A list's header is at the top of its viewport already: across only.
+                if (!heldY && !view.InHeader(element))
+                    view.ScrollRangeIntoView(box.Y + moveY - content.Y, Math.Min(box.Height, content.Height));
+                if (!heldX && view.ContentWidth > content.Width)
+                    view.ScrollRangeIntoViewHorizontal(box.X + moveX - content.X, Math.Min(box.Width, content.Width));
+                moveX -= view.ScrollOffsetX;
+                moveY -= view.ScrollOffsetY;
+                heldX = heldY = false;
+            }
+            // After its own view: a sticky element moves against the view outside it.
+            if (e.PositionRead.Type == PositionType.Sticky)
+            {
+                var shift = e.StickyShift;
+                moveX += shift.X;
+                moveY += shift.Y;
+                heldX |= shift.X != 0;
+                heldY |= shift.Y != 0;
+            }
         }
+    }
+
+    /// <summary>
+    /// After the layout, the focus scrolled into view (<see cref="RevealInScrollViews"/>): on a
+    /// D-pad whatever took it, however it did; on any window what a keyboard move gave it to
+    /// (<see cref="MoveFocus"/>: Tab, Shift+Tab, <see cref="FocusEdge"/>), while it still has it. A
+    /// press, <see cref="Element.Focus"/> and an overlay giving the focus back scroll nothing on
+    /// their own: what was pressed is in view, and an app's choice or a return to where the user
+    /// was keeps the scroll they left. docs/FOCUS.md, "Scrolled into view".
+    /// </summary>
+    private void RevealMovedFocus()
+    {
+        bool any = _revealFocus;
+        var movedTo = _revealFocusOf;
+        _revealFocus = false;
+        _revealFocusOf = null;
+        if (!any && movedTo is null) return;
+        if (FocusedElement is not { } focused || OverlayIndexOf(focused) == -2) return;
+        // A key's move is followed only while the focus is where it went: a press since then put it
+        // on what the user pressed, which they can see.
+        if (any || ReferenceEquals(focused, movedTo)) RevealInScrollViews(focused);
     }
 
     /// <summary>
@@ -1568,13 +1657,18 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
             TextInputHost.StopTextInput();
             again = true;
         }
+        bool started = false;
         if (again || _armedTextInput != request)
         {
             // A switch restarts the input method, which drops a composition.
             if (_armedTextInput != request) _composing = false;
             TextInputHost.StartTextInput(request.Kind, request.Multiline);
             _armedTextInput = request;
+            started = true;
         }
+        // The keyboard's copy of the field (Window.TextInputSync.cs), after the start: a start for another
+        // kind of field may make a new input connection, which reads what it was told.
+        SyncTextInputOnStart(target, started);
         PushTextInputArea();
     }
 
@@ -1592,6 +1686,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         TextInputHost.StopTextInput();
         _armedTextInput = null;
         _textInputOwner = null;
+        ForgetTextInputSync();
     }
 
     /// <summary>Places the input method's candidate window at the <see cref="Element.TextInputArea"/>
@@ -2539,13 +2634,21 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         // The old tree is gone; anything held from it is a reference to a discarded element.
         // Releasing its host is what lets an element still animating in it (a looping
         // progress sweep) notice on its next tick — see Element.IsHosted.
-        if (_root is not null && !ReferenceEquals(_root, root))
+        bool replaced = !ReferenceEquals(_root, root);
+        if (_root is not null && replaced)
+        {
             _root.OverlayHost = null;
+            _rootsLeft.AddOrUpdate(_root, new RootLeft(_displayScale, _fontsChanges));
+        }
         _root = root;
+        if (replaced) MarkRootTaken(root);
         _maxButtonCache = null;
         _hoverMayBeStale = true;   // hover may be on the old tree: settled after the next frame
         // A wheel gesture latched to a scroller of the old tree lets go of it, and so of the tree.
         if (_wheelGesture.Latched is { } latched && !IsShownInWindow(latched)) _wheelGesture.Release();
+        // A film of the old tree hears of no unmount: told here, it takes back its frame rate and the
+        // display it kept awake, and the window lets go of it.
+        ReleaseClaimsOfElementsNotShown();
         SetScrollbarHover(null, default);
         root.OverlayHost = this;
         root.FocusManager = _focusManager;
@@ -2557,6 +2660,39 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     }
 
     internal Element? Root => _root;
+
+    /// <summary>
+    /// The roots <see cref="SetRoot"/> replaced, each with the display scale and the count of font
+    /// registrations (<see cref="FontsChanged()"/>) at the time: a root set again is told what it
+    /// missed. Weak, so a root the app drops goes as it would without this.
+    /// </summary>
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<Element, RootLeft> _rootsLeft = new();
+    private sealed record RootLeft(float DisplayScale, int FontsChanges);
+    private int _fontsChanges;
+
+    /// <summary>
+    /// <paramref name="root"/> is the root from now on. A tree drawn before comes back with its flags
+    /// clear, so it is marked as a new tree comes from its builder: for style (the theme may have
+    /// changed while it was out), layout (the window's size may have) and paint. Unmarked, nothing
+    /// asked for a frame, and the window went on showing the tree it replaced until an input or a
+    /// reader's frame happened to draw one. In a real GL window with accessibility off, the old tree
+    /// was still on screen ten passes after the swap. A root this window let go of is also told of a
+    /// display scale change it missed, as a resize tells the tree (a list's kept rows hold rasters cut
+    /// for the old scale), and of a font registration, as <see cref="FontsChanged()"/> tells it. A new
+    /// tree is dirty throughout already, and these marks stop at its root.
+    /// </summary>
+    private void MarkRootTaken(Element root)
+    {
+        if (_rootsLeft.TryGetValue(root, out var left))
+        {
+            _rootsLeft.Remove(root);
+            if (left.DisplayScale != _displayScale) TellDisplayScaleChanged(root);
+            if (left.FontsChanges != _fontsChanges) FontsChanged(root);
+        }
+        root.MarkStyleDirty();
+        root.MarkLayoutDirty();
+        root.MarkPaintDirty();
+    }
 
     /// <summary>
     /// True when the element is currently part of this window's live tree — reachable
@@ -2575,6 +2711,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     /// </summary>
     internal void FontsChanged()
     {
+        _fontsChanges++;   // a root SetRoot took away is told when it comes back (MarkRootTaken)
         if (_root is not null) FontsChanged(_root);
         foreach (var overlay in _overlays)
             FontsChanged(overlay.Content);
@@ -3008,24 +3145,19 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         // Outside the style and layout timers, as when the overlays were done with their drawing.
         var overlayChanges = _overlays.Count > 0 ? PrepareOverlays(theme) : OverlayChanges.None;
 
-        // The focused field above a keyboard that just came up, or after a focus move under it: now
-        // that the root and the overlays have their boxes. A scroll, which the hover step follows.
+        // A D-pad window keeps the focus somewhere (docs/design/DPAD-FOCUS.md §3), now that the boxes
+        // are this frame's and the builds' own focus choices have been made.
+        if (_arrowKeysMoveFocus) KeepFocus();
+
+        // The focus a key moved, or on a D-pad any focus that moved, scrolled into view, now that the
+        // root and the overlays have their boxes: no frame shows it hidden. Then the focused field
+        // above a keyboard that just came up, or after a focus move under it, last, so its viewport
+        // less the keyboard's cover is the one that holds. Scrolls, which the hover step follows.
+        RevealMovedFocus();
         if (_revealAboveKeyboard)
         {
             _revealAboveKeyboard = false;
             RevealFocusAboveKeyboard();
-        }
-
-        // A D-pad window keeps the focus somewhere (docs/design/DPAD-FOCUS.md §3), now that the boxes
-        // are this frame's and the builds' own focus choices have been made.
-        if (_arrowKeysMoveFocus)
-        {
-            KeepFocus();
-            if (_revealFocus)
-            {
-                _revealFocus = false;
-                if (FocusedElement is { } focused && OverlayIndexOf(focused) != -2) RevealInScrollViews(focused);
-            }
         }
 
         // Content that scrolled under a resting pointer takes the hover in this frame, before the
@@ -3480,12 +3612,40 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         IsComposing = _composing,
     };
 
-    /// <summary><see cref="HandleInputEvent"/>, counted with its bytes for <see cref="FrameLog"/>.</summary>
+    /// <summary>The handler the platform's input goes to: <see cref="HandleInputEvent"/>, or with
+    /// <see cref="FrameLog"/> or the frame-times log on, the one that counts it.</summary>
+    private Action<InputEvent> _inputHandler;
+
+    private Action<InputEvent> InputHandler() =>
+        FrameLog.On || Application.FrameTimes is not null ? HandleInputEventLogged : HandleInputEvent;
+
+    /// <summary>Takes the input handler again, for a log started after the window was made
+    /// (<see cref="Application.StartFrameTimes"/>).</summary>
+    internal void ChooseInputHandler()
+    {
+        PlatformWindow.InputReceived -= _inputHandler;
+        _inputHandler = InputHandler();
+        PlatformWindow.InputReceived += _inputHandler;
+    }
+
+    /// <summary>Handles <paramref name="evt"/> as if the platform had delivered it, counted as the
+    /// platform's is: an input script's step (<see cref="InputScript"/>). UI thread.</summary>
+    internal void InjectInput(InputEvent evt) => _inputHandler(evt);
+
+    /// <summary>Which of the application's windows this is: 1 for the first it made. Rows of the
+    /// frame-times log name their window by it.</summary>
+    internal int Number { get; init; }
+
+    /// <summary><see cref="HandleInputEvent"/>, counted with its bytes for <see cref="FrameLog"/>
+    /// and timed for the frame-times log.</summary>
     private void HandleInputEventLogged(InputEvent evt)
     {
         long before = GC.GetAllocatedBytesForCurrentThread();
+        long start = System.Diagnostics.Stopwatch.GetTimestamp();
         HandleInputEvent(evt);
-        FrameLog.Input(GC.GetAllocatedBytesForCurrentThread() - before);
+        long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+        if (FrameLog.On) FrameLog.Input(bytes);
+        Application.FrameTimes?.Input(this, evt, System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds, bytes);
     }
 
     private void HandleInputEvent(InputEvent evt)
@@ -3545,37 +3705,27 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
                     }
                 }
 
-                // If dragging a scrollbar, route directly to the drag target
-                if (_scrollbarDragTarget is not null)
+                // A scrollbar or text drag gets every move, wherever the pointer is, in the
+                // space of the tree it started in.
+                if (HoldsElementDrag())
                 {
-                    _scrollbarDragTarget.UpdateScrollbarDrag(pos);
-                    break;
-                }
-
-                // If dragging in a text input, route move to the capture target
-                if (_textInputDragTarget is not null)
-                {
-                    _textInputDragTarget.UpdateDragPosition(pos);
-                    break;
-                }
-
-                if (_textAreaDragTarget is not null)
-                {
-                    _textAreaDragTarget.UpdateDragPosition(pos);
-                    break;
-                }
-
-                if (_groupDragToken is not null)
-                {
-                    TrackSelectionPointer(pos);
-                    UpdateGroupDrag(WithinSelectionView(pos));
-                    break;
-                }
-
-                if (_textElementDragTarget is not null)
-                {
-                    TrackSelectionPointer(pos);
-                    _textElementDragTarget.UpdateDragPosition(WithinSelectionView(pos));
+                    var inTree = ToDragTree(pos);
+                    if (_scrollbarDragTarget is not null)
+                        _scrollbarDragTarget.UpdateScrollbarDrag(inTree);
+                    else if (_textInputDragTarget is not null)
+                        _textInputDragTarget.UpdateDragPosition(inTree);
+                    else if (_textAreaDragTarget is not null)
+                        _textAreaDragTarget.UpdateDragPosition(inTree);
+                    else if (_groupDragToken is not null)
+                    {
+                        TrackSelectionPointer(inTree);
+                        UpdateGroupDrag(WithinSelectionView(inTree));
+                    }
+                    else
+                    {
+                        TrackSelectionPointer(inTree);
+                        _textElementDragTarget!.UpdateDragPosition(WithinSelectionView(inTree));
+                    }
                     break;
                 }
 
@@ -3632,11 +3782,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
                 // release below, which ends in a break: an element that captured the middle
                 // press (a web view) left the gesture running after the button came up.
                 if (!button.IsDown && button.Button == 1 && _autoScrollTarget is not null)
-                {
-                    _autoScrollTarget = null;
-                    _root!.MarkPaintDirty();   // take the anchor marker off the screen
-                    SetCursorOf(_lastHoveredElement);
-                }
+                    EndAutoScroll();
 
                 // The release ends a pointer capture: it goes to the captured element
                 // (with the click, if that element was also pressed), then hover catches
@@ -3679,6 +3825,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
                 {
                     _scrollbarDragTarget.EndScrollbarDrag();
                     _scrollbarDragTarget = null;
+                    _dragTree = null;
                     break;
                 }
 
@@ -3708,11 +3855,15 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
                 // extending the selection on a plain hover after the button is released.
                 if (!button.IsDown && _groupDragToken is not null)
                 {
-                    ForEachGroupLabel(_root, _groupDragToken, static label => label.EndDrag());
+                    ForEachShownGroupLabel(_groupDragToken, static label => label.EndDrag());
                     _groupDragToken = null;
                 }
 
-                if (!button.IsDown) _selectionScroll = null;
+                if (!button.IsDown)
+                {
+                    _selectionScroll = null;
+                    _dragTree = null;   // held past the release, a closed dialog's tree could not be collected
+                }
 
                 // Check overlays first, then main tree
                 var (overlayTarget, overlayOffset) = HitTestOverlays(pos);
@@ -3756,9 +3907,14 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
 
                     // Check if click is on a scrollbar — walk up from target to find a ScrollViewElement
                     // Not for a finger: a finger anywhere in the view scrolls it, and the thin desktop
-                    // bar is no target for one (touch scrollbars are later, GESTURES.md §7).
-                    if (!isOverlayHit && button.Button == 0 && !PointerContext.IsTouch && TryStartScrollbarDrag(target, pos))
+                    // bar is no target for one (touch scrollbars are later, GESTURES.md §7). In an
+                    // overlay too, in its space: a dialog's bars took no press at all, and a text
+                    // area's put the caret under the bar instead.
+                    if (button.Button == 0 && !PointerContext.IsTouch && TryStartScrollbarDrag(target, effectiveBtnPos))
+                    {
+                        if (_scrollbarDragTarget is not null) _dragTree = TopOf(target);
                         break;
+                    }
 
                     // Middle button in anything that can scroll: anchor an autoscroll here.
                     // Claimed before the press is dispatched, but the press still goes out —
@@ -3767,6 +3923,8 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
                     if (button.Button == 1 && FindAutoScrollAncestor(target) is { } scroller)
                     {
                         _autoScrollTarget = scroller;
+                        _autoScrollTree = TopOf(target);
+                        _autoScrollInOverlay = isOverlayHit;
                         _autoScrollOrigin = pos;
                         _autoScrollPointer = pos;
                         _autoScrollLastMs = Application.Platform.TimeProvider.GetUtcNow().ToUnixTimeMilliseconds();
@@ -3780,28 +3938,13 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
                     // a context menu opened on a TextInput must keep the underlying
                     // element's focus and selection.
                     var focusTarget = FindFocusableAncestor(target);
-                    // A finger on nothing focusable may be a scroll starting, which keeps the
-                    // focus: its tap clears it, at the release (Window.TouchText.cs).
-                    _touchTapClearsFocus = PointerContext.IsTouch && focusTarget is null && !isOverlayHit
-                        && _focusManager.FocusedElement is not null;
-                    if (!_touchTapClearsFocus && (!isOverlayHit || focusTarget is not null))
+                    // A finger's press may be a scroll starting, which keeps the focus and a phone's
+                    // keyboard: its move waits for the release (Window.TouchText.cs).
+                    _touchPressFocus = null;
+                    if (!isOverlayHit || focusTarget is not null)
                     {
-                        // What a reader hears of the move waits for the click (BeginA11yPressHold).
-                        bool focusedAlready = focusTarget is not null && ReferenceEquals(focusTarget, _focusManager.FocusedElement);
-                        if (!focusedAlready && _accessibilityBridge.IsActive)
-                            BeginA11yPressHold(button.Button);
-                        _focusManager.SetFocus(focusTarget, FocusReason.Pointer);
-                        if (focusedAlready) TextInputAgain(focusTarget!);
-
-                        // Provide clipboard to text inputs when focused
-                        if (focusTarget is TextInputElement textInput)
-                            textInput.Clipboard = Clipboard;
-                        else if (focusTarget is TextAreaElement textArea)
-                            textArea.Clipboard = Clipboard;
-                        else if (focusTarget is ITextServicesClient client)
-                            client.Clipboard = Clipboard;
-                        else if (focusTarget is TextElement selectableLabel && selectableLabel.Selectable)
-                            selectableLabel.Clipboard = Clipboard;
+                        if (PointerContext.IsTouch) HoldTouchPressFocus(focusTarget);
+                        else FocusForPress(focusTarget, button.Button);
                     }
 
                     var downEvt = _pointerState.HandlePointerDown(target, effectiveBtnPos, button.Button, button.Modifiers);
@@ -3811,6 +3954,8 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
                     // text drag, no drag source, no context menu comes of this press.
                     if (downEvt.CaptureTarget is { } capture)
                     {
+                        // Nor a scroll: a finger's press moves the focus now, as the mouse's did.
+                        TakeTouchPressFocusToElement(target);
                         _pointerCaptureTarget = capture;
                         _pointerCaptureOffset = isOverlayHit ? overlayOffset : default;
                         break;
@@ -3828,13 +3973,17 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
 
                     // Start pointer capture for text input drag selection. Not for a finger, which
                     // would then never scroll the page it landed on: touch selection starts from a
-                    // long press (phase 4, GESTURES.md §2).
-                    bool selects = !isOverlayHit && button.Button == 0 && !PointerContext.IsTouch;
-                    if (selects && target is TextInputElement dragInput && dragInput.IsDragging)
+                    // long press (phase 4, GESTURES.md §2). In an overlay too: a field in a dialog
+                    // left alone heard neither the moves outside it nor the release, and took the
+                    // button for still down when the pointer came back, moving the caret to it.
+                    bool textDrag = button.Button == 0 && !PointerContext.IsTouch
+                        && target is TextInputElement { IsDragging: true } or TextAreaElement { IsDragging: true }
+                            or TextElement { IsDragging: true };
+                    if (textDrag && target is TextInputElement dragInput)
                         _textInputDragTarget = dragInput;
-                    else if (selects && target is TextAreaElement dragArea && dragArea.IsDragging)
+                    else if (textDrag && target is TextAreaElement dragArea)
                         _textAreaDragTarget = dragArea;
-                    else if (selects && target is TextElement dragLabel && dragLabel.IsDragging)
+                    else if (textDrag && target is TextElement dragLabel)
                     {
                         if (dragLabel.SelectionGroup is { } grp && dragLabel.SelectionIndex >= 0)
                         {
@@ -3869,8 +4018,9 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
                             _textElementDragTarget = dragLabel;
                         }
                         _selectionScroll = NearestScrollView(dragLabel);
-                        TrackSelectionPointer(pos);
+                        TrackSelectionPointer(effectiveBtnPos);
                     }
+                    if (textDrag) _dragTree = TopOf(target);
 
                     // Record potential drag source if the element (or ancestor) is draggable
                     // In an overlay too (a dialog's own drag and drop: its rows, chips, tiles).
@@ -3895,6 +4045,10 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
                 }
                 else
                 {
+                    // A finger's tap moves the focus its press would have moved, before the click, as a
+                    // mouse's press does; a cancel, a slide or a gesture's claim drops the move.
+                    if (_releaseOnPressed && !PointerContext.Cancelling) TakeTouchPressFocus(target);
+                    else _touchPressFocus = null;
                     var (upEvt, clickEvt, dblClickEvt) = _pointerState.HandlePointerUp(target, effectiveBtnPos, button.Button, button.Modifiers);
                     DispatchRelease(upEvt, target);
                     if (clickEvt is not null)
@@ -4154,8 +4308,13 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
                 }
                 var target = KeyTarget();
                 EventDispatcher.Dispatch(new TextInputEvent { Text = textInput.Text }, target);
+                NoteTypedIntoSyncTarget(target);
                 break;
             }
+
+            case InputEvent.InputMethodEditInput edit:
+                HandleInputMethodEdit(edit);
+                break;
 
             case InputEvent.TextEditingInput editInput:
             {
@@ -4356,6 +4515,66 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     }
 
     /// <summary>
+    /// Whether a scrollbar or text drag holds the pointer, after letting go of any whose element
+    /// has left the window — its dialog closed, or a rebuild replaced it — as a capture ends with
+    /// its element. Held on, every move went to an element nobody could see, and nothing on
+    /// screen heard the pointer until the release.
+    /// </summary>
+    private bool HoldsElementDrag()
+    {
+        if (_scrollbarDragTarget is null && _textInputDragTarget is null && _textAreaDragTarget is null
+            && _textElementDragTarget is null && _groupDragToken is null)
+            return false;
+
+        if (_scrollbarDragTarget is Element bar && !IsShownInWindow(bar))
+        {
+            _scrollbarDragTarget.EndScrollbarDrag();
+            _scrollbarDragTarget = null;
+        }
+        if (_textInputDragTarget is { } input && !IsShownInWindow(input))
+        {
+            input.EndDrag();
+            _textInputDragTarget = null;
+        }
+        if (_textAreaDragTarget is { } area && !IsShownInWindow(area))
+        {
+            area.EndDrag();
+            _textAreaDragTarget = null;
+        }
+        if (_textElementDragTarget is { } label && !IsShownInWindow(label))
+        {
+            label.EndDrag();
+            _textElementDragTarget = null;
+        }
+        // A group's labels come and go as a list recycles them; only its whole tree going ends it.
+        if (_groupDragToken is not null && (_dragTree is null || !IsShownInWindow(_dragTree)))
+            _groupDragToken = null;
+
+        if (_scrollbarDragTarget is null && _textInputDragTarget is null && _textAreaDragTarget is null
+            && _textElementDragTarget is null && _groupDragToken is null)
+        {
+            _dragTree = null;
+            _selectionScroll = null;
+            return false;
+        }
+        return true;
+    }
+
+    /// <summary>A window point in the space of the tree the drag started in (<see cref="_dragTree"/>):
+    /// less the overlay's place, read live, so a popover placed again mid-drag stays right.</summary>
+    private Point ToDragTree(Point pos)
+    {
+        var origin = _dragTree?.OverlayOrigin ?? default;
+        return new Point(pos.X - origin.X, pos.Y - origin.Y);
+    }
+
+    private static Element TopOf(Element element)
+    {
+        while (element.Parent is { } parent) element = parent;
+        return element;
+    }
+
+    /// <summary>
     /// <paramref name="pos"/> held inside the selection's view. Past its edge the selection
     /// stops at the text on the edge, and the scroll brings the rest to it: extending to text the
     /// reader cannot see would select lines they never saw go by, and a group finds no label out
@@ -4400,7 +4619,8 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
 
         var view = _selectionScroll!;
         // Replaced by a rebuild rather than patched: scrolling it would move nothing on screen.
-        if (!IsAttachedToRoot(view)) { _selectionScroll = null; return; }
+        // Shown rather than in the root: the view can be a dialog's.
+        if (!IsShownInWindow(view)) { _selectionScroll = null; return; }
 
         if (!view.ScrollByUser(0f, SelectionEdgeDistance(view) * SelectionEdgeScrollGain * dt))
         {
@@ -4418,7 +4638,16 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     /// labels that are not realized need nothing, which is the point.
     /// </summary>
     private void RepaintGroup(TextSelectionGroup group) =>
-        ForEachGroupLabel(_root, group, static label => label.MarkPaintDirty());
+        ForEachShownGroupLabel(group, static label => label.MarkPaintDirty());
+
+    /// <summary><see cref="ForEachGroupLabel"/> over the root and every open overlay: a group can
+    /// be in a dialog, whose labels the root's walk never reaches. No overlays, no extra walk.</summary>
+    private void ForEachShownGroupLabel(TextSelectionGroup token, Action<TextElement> visit)
+    {
+        ForEachGroupLabel(_root, token, visit);
+        for (int i = 0; i < _overlays.Count; i++)
+            ForEachGroupLabel(_overlays[i].Content, token, visit);
+    }
 
     /// <summary>
     /// Calls <paramref name="visit"/> on every realized label of <paramref name="token"/> under
@@ -4444,14 +4673,16 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     /// X) at the pointer's Y so the drag still lands on the right line.</summary>
     private TextElement? FindGroupLabelAt(Point pos, TextSelectionGroup token)
     {
-        if (_root is null) return null;
-        if (GroupLabelFromHit(HitTester.HitTest(_root, pos), token) is { } direct)
+        // The tree the drag started in, whose space pos is in: a group in a dialog is not in the root.
+        var tree = _dragTree ?? _root;
+        if (tree is null) return null;
+        if (GroupLabelFromHit(HitTester.HitTest(tree, pos), token) is { } direct)
             return direct;
         // Re-probe at the X the drag started from — remembered as a coordinate rather than as
         // the anchor label, which a virtualized list may already have recycled. The column
         // does not move, so the coordinate stays good for the life of the drag.
         return _groupDragX > 0
-            ? GroupLabelFromHit(HitTester.HitTest(_root, new Point(_groupDragX, pos.Y)), token)
+            ? GroupLabelFromHit(HitTester.HitTest(tree, new Point(_groupDragX, pos.Y)), token)
             : null;
     }
 
@@ -4461,6 +4692,29 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
             if (e is TextElement te && te.Selectable && ReferenceEquals(te.SelectionGroup, token))
                 return te;
         return null;
+    }
+
+    /// <summary>A press's focus move: to <paramref name="focusTarget"/>, or off everything when it is
+    /// null (a press on nothing focusable). The mouse's at its press; a finger's at its tap, or as a
+    /// long press or a capture takes it (<see cref="TakeTouchPressFocus"/>).</summary>
+    private void FocusForPress(Element? focusTarget, int button)
+    {
+        // What a reader hears of the move waits for the click (BeginA11yPressHold).
+        bool focusedAlready = focusTarget is not null && ReferenceEquals(focusTarget, _focusManager.FocusedElement);
+        if (!focusedAlready && _accessibilityBridge.IsActive)
+            BeginA11yPressHold(button);
+        _focusManager.SetFocus(focusTarget, FocusReason.Pointer);
+        if (focusedAlready) TextInputAgain(focusTarget!);
+
+        // Provide clipboard to text inputs when focused
+        if (focusTarget is TextInputElement textInput)
+            textInput.Clipboard = Clipboard;
+        else if (focusTarget is TextAreaElement textArea)
+            textArea.Clipboard = Clipboard;
+        else if (focusTarget is ITextServicesClient client)
+            client.Clipboard = Clipboard;
+        else if (focusTarget is TextElement selectableLabel && selectableLabel.Selectable)
+            selectableLabel.Clipboard = Clipboard;
     }
 
     /// <summary>
@@ -4503,7 +4757,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     /// <remarks>The target was captured on press and a rebuild in between can reconcile it
     /// away; writing a scroll offset on that corpse lands on state nothing consumes (and
     /// throws under strict lifetime checks), so a detached one is re-resolved from the
-    /// pointer and the gesture carries on.</remarks>
+    /// anchor and the gesture carries on.</remarks>
     private void TickAutoScroll()
     {
         if (_autoScrollTarget is null || _root is null) return;
@@ -4514,15 +4768,27 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         // element instead drops the old one from the tree without marking anything — it looks
         // perfectly alive, and scrolling it moves something nobody can see. Junction's diff
         // does exactly that, once, part way through a gesture: the scroll stopped dead and the
-        // view sat at the top.
+        // view sat at the top. Shown in the window, not in the root: a dialog's view is never
+        // in the root, and taken for replaced on every frame it was found again under the
+        // pointer — the scrim once the pointer left it, a second view, the page under a popover.
         var captured = (Element)_autoScrollTarget;
-        if (captured.IsDetached || !IsAttachedToRoot(captured))
+        if (captured.IsDetached || !IsShownInWindow(captured))
         {
-            // Overlays first, the same order the press used to find the target. A dropdown's
-            // popup list is a real overlay: hit-testing only the main tree would re-resolve to
-            // whatever sits *underneath* it and scroll that instead.
-            var (overlay, _) = HitTestOverlays(_autoScrollPointer);
-            var live = FindAutoScrollAncestor(overlay ?? HitTester.HitTest(_root, _autoScrollPointer));
+            // Found again in the tree the press was in, under the anchor the press made rather
+            // than the pointer, which is off the view by then: moving it away is the gesture. A
+            // replaced root is the new root; an overlay that closed took its view with it, and
+            // the gesture ends rather than going on in whatever is under the anchor now.
+            Element tree;
+            if (!_autoScrollInOverlay) tree = _root;
+            else if (_autoScrollTree is { } overlayTree && IsShownInWindow(overlayTree)) tree = overlayTree;
+            else
+            {
+                EndAutoScroll();
+                return;
+            }
+            var origin = tree.OverlayOrigin;
+            var anchor = new Point(_autoScrollOrigin.X - origin.X, _autoScrollOrigin.Y - origin.Y);
+            var live = FindAutoScrollAncestor(HitTester.HitTest(tree, anchor));
             // Nothing yet: the replacement is built but this tick runs before layout, so on
             // its first frame it has no content size and cannot say whether it scrolls. Keep
             // the old reference and ask again next frame rather than giving up — dropping it
@@ -4555,6 +4821,15 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
             float magnitude = Math.Abs(displacement) - AutoScrollDeadZone;
             return magnitude <= 0f ? 0f : Math.Sign(displacement) * magnitude * AutoScrollGain;
         }
+    }
+
+    /// <summary>Ends a middle-button autoscroll: on the release, or when its overlay closes.</summary>
+    private void EndAutoScroll()
+    {
+        _autoScrollTarget = null;
+        _autoScrollTree = null;    // held past the gesture, a closed dialog's tree could not be collected
+        _root?.MarkPaintDirty();   // take the anchor marker off the screen
+        SetCursorOf(_lastHoveredElement);
     }
 
     /// <summary>The anchor an autoscroll is measured from: a ring at the dead zone's radius,
@@ -4595,12 +4870,13 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         // Update cursor based on hovered element's resolved style. A scrollbar
         // track overrides to the default arrow, so a scrollable element's own
         // cursor (e.g. a TextArea's text caret) doesn't bleed onto its bar.
+        // The bars are asked in their tree's space (at), as the press asks them.
         var cursor = target?.ResolvedInherited.Cursor ?? CursorType.Default;
         var cursorImage = CursorImageOf(target, cursor);
         IScrollbarDraggable? overScrollbar = null;
         for (var el = target; el is not null; el = el.Parent)
         {
-            if (el is IScrollbarDraggable sb && sb.IsPointOverScrollbar(pos))
+            if (el is IScrollbarDraggable sb && sb.IsPointOverScrollbar(at))
             {
                 cursor = CursorType.Default;
                 cursorImage = null;
@@ -4615,7 +4891,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         _hoverCursor = cursor;
         _hoverCursorImage = cursorImage;
         _cursorFollowsHover = overScrollbar is null;
-        SetScrollbarHover(overScrollbar, pos);
+        SetScrollbarHover(overScrollbar, at);
         return FinishHover(target, at);
     }
 
@@ -5101,7 +5377,9 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     }
 
     /// <summary>True when this platform can start a drag other applications can accept
-    /// (Windows today). An app can hide the affordance where it reports false.</summary>
+    /// (Windows, and Wayland on Linux — not X11). An app can hide the affordance where it reports false.
+    /// On Wayland the first answer also starts recording press serials, which a drag needs, so ask
+    /// before the press that may start one: while building the first frame, say.</summary>
     public bool CanDragFilesOut => PlatformWindow is INativeDragSource { CanDragFiles: true };
 
     /// <summary>
@@ -5543,6 +5821,8 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         // A wheel gesture latched to a scroller in it lets go: nothing can be over that now, and
         // the latch would keep the overlay's whole tree alive until the next wheel event.
         if (_wheelGesture.Latched is { } latched && TopOf(latched) == entry.Content) _wheelGesture.Release();
+        // A film in it, as one of a tree SetRoot replaced, hears of no unmount.
+        ReleaseClaimsOfElementsNotShown();
         // What changes in it from now on is nothing a reader sees.
         if (ReferenceEquals(entry.Content.AccessibilityObserver, _a11yObserver))
             entry.Content.AccessibilityObserver = null;
@@ -6606,7 +6886,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         if (_tracer.IsRecording && !string.IsNullOrEmpty(_envTracePath))
             _tracer.StopRecording(_envTracePath);
         // The handler the constructor subscribed: the logging one while a frame log is on.
-        PlatformWindow.InputReceived -= FrameLog.On ? HandleInputEventLogged : HandleInputEvent;
+        PlatformWindow.InputReceived -= _inputHandler;
         (_accessibilityBridge as IDisposable)?.Dispose();
         PlatformWindow.Dispose();
     }

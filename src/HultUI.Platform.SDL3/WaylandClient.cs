@@ -31,6 +31,14 @@ internal static unsafe partial class WaylandClient
     [LibraryImport(Library)] internal static partial int wl_display_dispatch_queue_pending(nint display, nint queue);
     [LibraryImport(Library)] internal static partial int wl_display_flush(nint display);
 
+    // A thread of HultUI's own reading the socket for one queue, beside SDL's reader
+    // (libwayland's prepare/read protocol: every thread that prepared reads or cancels).
+    [LibraryImport(Library)] internal static partial int wl_display_get_fd(nint display);
+    [LibraryImport(Library)] internal static partial int wl_display_get_error(nint display);
+    [LibraryImport(Library)] internal static partial int wl_display_prepare_read_queue(nint display, nint queue);
+    [LibraryImport(Library)] internal static partial int wl_display_read_events(nint display);
+    [LibraryImport(Library)] internal static partial void wl_display_cancel_read(nint display);
+
     private static bool? s_available;
     private static nint s_library;
 

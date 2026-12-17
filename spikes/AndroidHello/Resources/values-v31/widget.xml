@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="widget_surface">@android:color/system_neutral1_50</color>
+    <color name="widget_on_surface">@android:color/system_neutral1_900</color>
+    <color name="widget_muted">@android:color/system_neutral2_700</color>
+    <color name="widget_accent">@android:color/system_accent1_600</color>
+    <color name="widget_on_accent">@android:color/system_accent1_0</color>
+    <dimen name="widget_radius">@android:dimen/system_app_widget_background_radius</dimen>
+    <!-- The widgets build's check (WIDGETS.md §5.9): an app's accent winning over HultUI's own. -->
+    <color name="hultui_widget_accent">#FFE11D48</color>
+</resources>

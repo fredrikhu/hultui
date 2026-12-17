@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The widget's colour roles. Android 10 and 11 use these, light and -night; 12 and later map them to
+     the system's dynamic colours (values-v31), so the launcher follows the wallpaper and dark mode. -->
+<resources>
+    <color name="widget_surface">#FFF7F7FA</color>
+    <color name="widget_on_surface">#FF1C1B1F</color>
+    <color name="widget_muted">#FF5F5D66</color>
+    <color name="widget_accent">#FF4F46E5</color>
+    <color name="widget_on_accent">#FFFFFFFF</color>
+    <dimen name="widget_radius">16dp</dimen>
+    <string name="widget_description">A spike widget: a count, a button, a tick and a poster.</string>
+    <string name="widget_title">HultUI spike</string>
+    <string name="widget_preview_count">Count 0</string>
+    <string name="widget_loading">Loading…</string>
+    <string name="checklist_description">The widgets build\'s check: a count, ticks, a bar and a poster, made with HultUI\'s API.</string>
+</resources>

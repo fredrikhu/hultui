@@ -546,6 +546,10 @@ Text.New("content")
 
 `TextOverflow` values: `Clip`, `Ellipsis`.
 
+A `TextSpan`'s `Decoration` is `Underline`, `LineThrough` or `DottedUnderline`, a row of squares
+under the text where `Underline` draws a solid line (an escape such as `\xE9` that stands for
+something the text cannot show); with both set, `Underline` wins.
+
 **Selection (opt-in via `.Selectable()`):**
 
 - Click-drag to select, Shift-click to extend, Ctrl+A / Ctrl+C, right-click Copy
@@ -620,6 +624,7 @@ TextInput.New("initial text") // Pre-filled
 | `CursorWidth` | -- | `float` | `1.5f` |
 | `Masked` | `.Password()` | `bool` | `false` |
 | `Spans` | `.Spans(spans)` | `IReadOnlyList<TextSpan>?` | `null` |
+| `AtomicRuns` | `.FindAtomicRuns(fn)` | `Func<string, IReadOnlyList<AtomicRun>?>?` | `null` |
 | `TextChanged` | `.OnTextChanged(handler)` | `Action<string>?` | `null` |
 | `Clipboard` | -- | `IClipboard?` | Set by Application |
 | `CanUndo`, `CanRedo` | -- | `bool` (read-only) | |
@@ -649,8 +654,52 @@ goes away the live element that becomes the password field may be one that was b
 the same `TextSpan` that `TextElement` and `TextAreaElement` take. They are not drawn while
 the field is masked or an input method is composing.
 
+**`AtomicRuns`** draws stretches of the value as other text: an escape such as `\xE9` for a
+byte a file name holds that is not text (kept in the value as the lone surrogate U+DC80 + byte,
+which no shaper or clipboard takes), a chip for a token. The function is handed the value and
+returns `AtomicRun(Start, Length, Shown, Color, Decoration)`s, sorted and apart; each is drawn
+as `Shown` in its colour (transparent: the field's) and decoration (`DottedUnderline` marks an
+escape as not typed text), and the caret, the selection, Backspace, Delete and the word keys
+treat it as one character. The value stays the truth: deleting an escape and pressing Ctrl+Z
+brings the byte back with its escape, and typing `\xE9` types four characters no run covers.
+Copy and Cut carry the shown text, and pasting that same text back into the field puts the
+value's characters back; text copied anywhere else pastes as typed. A screen reader is given the
+shown text, with the caret in it, and its edits leave the runs it did not touch alone. The
+function is called once per change of the value, never per frame, and is ignored while the
+field is `Masked`. It is compared by reference, so hand the same function each build (a
+static). A run that is empty, shows nothing, overlaps the one before, leaves the value or
+splits a surrogate pair throws `InvalidOperationException`, and so does an unpaired surrogate
+in the value that no run covers, where the field first uses the answer; an edit that would
+throw is not made. The builder is `.FindAtomicRuns(fn)`, not `.AtomicRuns(fn)`, because the
+property is a delegate and `el.AtomicRuns(fn)` would call it.
+
+```csharp
+static IReadOnlyList<AtomicRun>? Escapes(string value)
+{
+    List<AtomicRun>? runs = null;
+    for (int i = 0; i < value.Length; i++)
+        if (value[i] is >= '\uDC80' and <= '\uDCFF')
+            (runs ??= []).Add(new AtomicRun(i, 1, $"\\x{value[i] - 0xDC00:X2}",
+                EscapeColor, TextDecoration.DottedUnderline));
+    return runs;
+}
+
+var name = TextInput.New(decoded).FindAtomicRuns(Escapes).OnTextChanged(v => edited = v);
+name.Select(0, decoded.LastIndexOf('.') is > 0 and var dot ? dot : decoded.Length);
+```
+
 `Undo()` and `Redo()` do what Ctrl+Z and Ctrl+Y do, for an Edit menu or a toolbar button;
 both return false when there was nothing to do.
+
+`Select(anchor, caret)` selects a range from code, the caret drawn at `caret`, as
+`TextAreaElement.Select` does: a rename field selects the name without its extension with
+`Select(0, dot > 0 ? dot : name.Length)`, where `dot` is `name.LastIndexOf('.')`. Both offsets are clamped to the value and the range is
+widened outward to whole surrogate pairs and atomic runs; it raises nothing, since the text did not change, and
+it ends the current undo step. `InsertText(text)` types text at the caret over the selection, as
+a paste does: one undo step of its own, never merged with typing, the caret after it, and
+`TextChanged` raised so a controlled field's value follows. It works on a field without focus
+(an Insert menu, text typed elsewhere and forwarded here). Both cancel an input method's
+composition first, and neither publishes the PRIMARY selection.
 
 **Built-in interaction features:**
 
@@ -2374,6 +2423,11 @@ Design calls that are settled:
   so the day under the pointer becomes a different day.
 - **The time picker is a segmented spinner, not a dropdown of times.** A list is either
   1,440 rows or cannot express 14:37.
+- **On a phone the time field asks for the digits keyboard** (`TextInputKind.Number`, as a
+  number field does): a tap brings it up, its digits type as a hardware keyboard's do, and its
+  Backspace clears. A finger has no Up, Down, A or P, so a tap on the AM/PM segment the field
+  is on already swings it; a mouse click only puts the keyboard there, as before.
+  docs/design/SOFT-KEYBOARD.md §12.
 - **A date can be typed the same way, if asked for.** With `AllowTyping` the date field's
   year, month and day are segments in the order its format puts them (the culture's short
   date by default): a press on one puts the keyboard there, digits type and move on, Up and
@@ -3249,3 +3303,107 @@ protected override Element Build()
 `Scrollbar` here is the builder in `HultUI.Core.Builders`. An assembly that sees HultUI.Core's
 internals and imports `HultUI.Core.Elements` too finds the internal painter of the same name
 there; it names the builder with an alias (`using ScrollbarBuilder = HultUI.Core.Builders.Scrollbar;`).
+
+## 30. ComboBox
+
+An editable combo box: a text field with a list under it. The list shows the field's `History`,
+filtered by what is typed, or the completions its `CompletionSource` found. It follows the W3C
+combobox pattern: focus stays in the field, Up and Down move through the open list, Enter takes
+the highlighted entry and Escape closes the list. `ComboBoxElement` is a `TextInputElement`, not a
+box around one, so `Select`, `InsertText`, `AtomicRuns`, the clipboard, the input method, readers'
+text and every TextInput builder work on it unchanged. A reader sees a `ComboBox` that is
+expanded while its list is open, and on Windows a writable Value, as a text input's.
+
+**Builders:**
+
+```csharp
+ComboBox.New(text)
+    .History(recentFolders)          // newest first
+    .CompleteWith(source)            // Func<CompletionRequest, CancellationToken, Task<CompletionResult>>
+```
+
+`CompleteWith` is not named `CompletionSource`: the property is a delegate, and
+`el.CompletionSource(fn)` would invoke it.
+
+**Properties and methods:**
+
+| Member | Type | Default | Description |
+|---|---|---|---|
+| `History` | `IReadOnlyList<string>` | empty | Earlier values, newest first. Compared by reference: a new list re-filters an open history list |
+| `HistoryFilter` | `ComboFilter` | `Contains` | `None`, `StartsWith` or `Contains`, ignoring case. An empty or wholly selected value shows every entry |
+| `OpenKeys` | `IReadOnlyList<KeyChord>` | Alt+Down, F4 | Open and close the history list |
+| `CompletionSource` | delegate | null | Finds completions for the text and caret (below) |
+| `TabCompletes` | `bool` | true | Whether Tab completes; false leaves Tab to focus traversal |
+| `BusyDelay` | `TimeSpan` | 350 ms | How long a request runs before the drop button shows a spinner |
+| `CompletionFailed` | `Action<Exception>?` | null | Told what a source threw (other than a cancellation) |
+| `ShowsDropButton` | `bool` | true | A chevron at the field's end that toggles the history, shown while `History` is not empty |
+| `MaxVisibleRows` | `int` | 10 | Rows shown before the list scrolls |
+| `OpenList`, `IsOpen` | `ComboListKind`, `bool` | | `None`, `History` or `Completions` |
+| `IsCompleting`, `IsBusy` | `bool` | | A request is pending; and for longer than `BusyDelay` |
+| `HighlightedIndex`, `HighlightedText` | `int`, `string?` | -1, null | The highlighted row, and what accepting it inserts |
+| `OpenHistory()` | `bool` | | Opens the filtered history; false, opening nothing, when no entry matches |
+| `CompleteAsync()` | `Task` | | What Tab does (below), without the key |
+| `AcceptHighlighted()` | `bool` | | Takes the highlighted row; false when none is |
+| `Close()`, `CancelCompletion()` | | | Close the list; cancel a pending request |
+
+**Keys** (none while an input method composes):
+
+| List | Key | What it does |
+|---|---|---|
+| closed | an `OpenKeys` chord | opens the history list |
+| closed | Tab | completes (below), or moves on |
+| closed | Escape | cancels a pending request, and goes on to the app |
+| closed | anything else, Up and Down included | goes on, as from a TextInput |
+| open | Up, Down | move the highlight, wrapping |
+| open | PageUp, PageDown | move it by `MaxVisibleRows − 1` |
+| open | Enter, Tab | take the highlighted row |
+| open | Escape, an `OpenKeys` chord | close the list |
+| open | anything else (Home, End, Shift+Enter…) | goes on to the field and the app |
+
+The keys the open list takes stop there; a second Escape reaches the app. Taking a history entry
+replaces the whole value with the caret at its end; taking a completion replaces the range its
+answer was made for. Neither submits: Enter with the list closed is the app's. Typing re-filters
+an open history list (closing it when nothing matches) and closes a completion list. A press on a
+row takes it; a press outside, the focus leaving the field or the window losing the foreground
+closes the list.
+
+**Tab completion.** Tab completes when `TabCompletes`, a source is set, nothing is selected, the
+caret is at the end and the value is not empty; otherwise it moves on. Then:
+
+- The previous Tab left this very text and caret with several items: the completion list opens.
+- The answer for this text and caret is known: no items, or one already there, and Tab moves
+  on; one item replaces [`ReplaceStart`, caret); several put their longest common (ordinal) prefix there when it is
+  longer than the range, and the next Tab lists them.
+- Nothing is known and nothing is pending: Tab stays in the field and the source is asked. The
+  answer is applied when it comes, if the text and caret have not changed. A late "no items"
+  changes nothing, and the next Tab moves on.
+- A request is pending: Tab moves on, and the focus leaving cancels the request. A source that
+  hangs (a dead mount) cannot keep Tab in the field.
+
+A completion is one undo step and raises `TextChanged`, as typing does.
+
+**Threading.** The source is awaited on the UI thread, and the combo never starts a thread or a pool
+task: the source decides where its work runs, and its answer comes back on the UI thread. Its token
+is cancelled when the text changes, on Escape, when the focus leaves, when the field goes away and
+when another request starts. An answer to a stale request is ignored. An exception other than
+cancellation counts as no items and goes to `CompletionFailed`.
+
+```csharp
+var folder = ComboBox.New(currentPath)
+    .History(recentFolders)
+    .CompleteWith(async (request, ct) =>
+    {
+        var names = await folders.ListAsync(DirectoryOf(request.Text), ct);   // the app's own I/O
+        int start = request.Text.LastIndexOf('/') + 1;
+        string typed = request.Text[start..request.Caret];
+        return new CompletionResult(start, names
+            .Where(n => n.StartsWith(typed, StringComparison.Ordinal))
+            .Select(n => new CompletionItem(n + "/")).ToList());
+    });
+folder.OnKeyDown(e => { if (e.Key == KeyCode.Enter) Navigate(folder.Text); });
+```
+
+A `CompletionItem` has the `Text` that goes into the field, and may have a `Label` (the row's text,
+`Text` by default) and a `Detail` drawn muted at the row's end. Rows are drawn through the field's
+`AtomicRuns`, so an entry holding an undecodable byte shows its escape, never a lone surrogate.
+Each highlight is announced to a reader, as the focus stays in the field.

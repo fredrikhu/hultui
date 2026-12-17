@@ -8,8 +8,8 @@
 /// <para><see cref="Calls"/> records every request in order
 /// (<c>GetItems(parent=movies)</c>, <c>ReportProgress(00:01:30)</c>…), which is how the
 /// playback-reporting tests assert on what the server would have been told.
-/// <see cref="FailWith"/> scripts a failure for the next call, so the failure copy can be
-/// tested without unplugging anything.</para>
+/// <see cref="FailWith"/> scripts a failure for the next call, and <see cref="FailEveryCallWith"/>
+/// one for every call, so the failure copy can be tested without unplugging anything.</para>
 /// </summary>
 public sealed class FakeMediaLibrary : IMediaLibrary
 {
@@ -31,6 +31,26 @@ public sealed class FakeMediaLibrary : IMediaLibrary
 
     /// <summary>When set, the next call fails with this and clears it.</summary>
     public ApertureFailure? FailWith { get; set; }
+
+    /// <summary>When set, every call that <see cref="FailWith"/> can fail fails with this, until it is
+    /// cleared: a token the server has revoked, which every request meets from then on. Which call is
+    /// "the next one" for <see cref="FailWith"/> is a race when the app makes several at once, from
+    /// loaders whose producers run side by side: F5 asks for Home's rows and a new-seasons look
+    /// together, and a look that fails is quiet.</summary>
+    public ApertureFailure? FailEveryCallWith { get; set; }
+
+    /// <summary>The failure this call meets, if any: <see cref="FailEveryCallWith"/>, or
+    /// <see cref="FailWith"/>, which it takes.</summary>
+    private ApertureFailure? Failure()
+    {
+        if (FailEveryCallWith is { } always) return always;
+        if (FailWith is { } once)
+        {
+            FailWith = null;
+            return once;
+        }
+        return null;
+    }
 
     /// <summary>Items the user is part-way through, in the order the home screen shows them.</summary>
     public List<string> ResumeIds { get; } = [];
@@ -306,7 +326,7 @@ public sealed class FakeMediaLibrary : IMediaLibrary
     public Task<ApertureResult<MediaItem>> GetItemAsync(string itemId, CancellationToken ct = default)
     {
         Calls.Add($"GetItem({itemId})");
-        if (FailWith is { } f) { FailWith = null; return Task.FromResult(ApertureResult<MediaItem>.Fail(f)); }
+        if (Failure() is { } f) return Task.FromResult(ApertureResult<MediaItem>.Fail(f));
         return Task.FromResult(_items.TryGetValue(itemId, out var item)
             ? ApertureResult<MediaItem>.Success(item)
             : ApertureResult<MediaItem>.Fail(ApertureFailureKind.NotFound, "No such item"));
@@ -334,19 +354,39 @@ public sealed class FakeMediaLibrary : IMediaLibrary
     {
         Calls.Add($"StartPlayback({itemId}, at={startPosition:g}"
             + (maxBitrateBps is { } bps ? $", max={bps}" : "") + ")");
-        if (FailWith is { } f) { FailWith = null; return Task.FromResult(ApertureResult<PlaybackTarget>.Fail(f)); }
+        if (Failure() is { } f) return Task.FromResult(ApertureResult<PlaybackTarget>.Fail(f));
         if (!_items.TryGetValue(itemId, out var item))
             return Task.FromResult(ApertureResult<PlaybackTarget>.Fail(ApertureFailureKind.NotFound, "No such item"));
         // A ceiling is what makes a server transcode, so a capped start reports one, at the HLS
         // playlist a Jellyfin server hands out for it.
         bool transcoding = maxBitrateBps is > 0;
+        // The server's subtitle files go with the file itself, keyed as its stream is.
+        List<PlaybackSubtitle> subtitles = transcoding ? [] : SubtitlesOf(itemId)
+            .Select(s => new PlaybackSubtitle($"{s.Url}?api_key={User.AccessToken}", s.Title, s.Language)).ToList();
         return Task.FromResult(ApertureResult<PlaybackTarget>.Success(new PlaybackTarget(
             new Uri(transcoding
                 ? $"{Server.Address}/videos/{itemId}/master.m3u8?playSessionId=play-session-{itemId}"
                 : $"{Server.Address}/Videos/{itemId}/stream?static=true"),
             itemId, "play-session-" + itemId, "source-" + itemId,
-            transcoding, startPosition, item.RunTime)));
+            transcoding, startPosition, item.RunTime, subtitles)));
     }
+
+    private readonly Dictionary<string, List<Downloads.SubtitleOffer>> _subtitles = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>A text subtitle the server keeps beside the item's file (an <c>.srt</c>), at the
+    /// address a Jellyfin server gives it; a test answers it with its own handler.</summary>
+    public FakeMediaLibrary AddSubtitle(string itemId, int index, string? language, string title = "External",
+        string format = "srt")
+    {
+        if (!_subtitles.TryGetValue(itemId, out var list)) _subtitles[itemId] = list = [];
+        list.Add(new Downloads.SubtitleOffer(
+            new Uri($"{Server.Address}/Videos/{itemId}/source-{itemId}/Subtitles/{index}/Stream.{format}"),
+            index, format, language, title));
+        return this;
+    }
+
+    private IReadOnlyList<Downloads.SubtitleOffer> SubtitlesOf(string itemId) =>
+        _subtitles.TryGetValue(itemId, out var list) ? list : [];
 
     public PlaybackTarget OriginalFileOf(PlaybackTarget transcode)
     {
@@ -404,15 +444,108 @@ public sealed class FakeMediaLibrary : IMediaLibrary
         return Result(true);
     }
 
+    /// <summary>Whether the user may download (the server's "Allow media downloading").</summary>
+    public bool AllowDownloads { get; set; } = true;
+
+    /// <summary>The size each download reports, by item id; unset reports none.</summary>
+    public Dictionary<string, long> DownloadSizes { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    // Neither is recorded in Calls: the download queue asks from its own thread, and Calls is the UI
+    // thread's list.
+    public Task<ApertureResult<bool>> CanDownloadAsync(CancellationToken ct = default) =>
+        Task.FromResult(ApertureResult<bool>.Success(AllowDownloads));
+
+    /// <summary>The original file at the address a Jellyfin server gives it; a test answers it with its
+    /// own handler.</summary>
+    public Task<ApertureResult<Downloads.DownloadOffer>> GetDownloadAsync(string itemId, CancellationToken ct = default)
+    {
+        if (!AllowDownloads)
+            return Task.FromResult(ApertureResult<Downloads.DownloadOffer>.Fail(ApertureFailureKind.Forbidden, "No downloads"));
+        if (!_items.ContainsKey(itemId))
+            return Task.FromResult(ApertureResult<Downloads.DownloadOffer>.Fail(ApertureFailureKind.NotFound, "No such item"));
+        return Task.FromResult(ApertureResult<Downloads.DownloadOffer>.Success(new Downloads.DownloadOffer(
+            new Uri($"{Server.Address}/Items/{itemId}/Download"),
+            DownloadSizes.TryGetValue(itemId, out var size) ? size : null, "mkv", "source-" + itemId,
+            $"MediaBrowser Token=\"{User.AccessToken}\"", SubtitlesOf(itemId))));
+    }
+
+    /// <summary>Whether the user may have the server make smaller copies (its transcoding permission).</summary>
+    public bool AllowSmallerCopies { get; set; } = true;
+
+    public Task<ApertureResult<Downloads.DownloadPermission>> GetDownloadPermissionAsync(CancellationToken ct = default) =>
+        Task.FromResult(ApertureResult<Downloads.DownloadPermission>.Success(
+            new Downloads.DownloadPermission(AllowDownloads, AllowSmallerCopies)));
+
+    /// <summary>What an item's download sheet offers, by item id; unset offers a 1080p file of the
+    /// item's runtime with one English audio track and no picture subtitles.</summary>
+    public Dictionary<string, Downloads.DownloadChoices> DownloadChoices { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    public Task<ApertureResult<Downloads.DownloadChoices>> GetDownloadChoicesAsync(string itemId, CancellationToken ct = default)
+    {
+        if (!_items.TryGetValue(itemId, out var item))
+            return Task.FromResult(ApertureResult<Downloads.DownloadChoices>.Fail(ApertureFailureKind.NotFound, "No such item"));
+        var choices = DownloadChoices.TryGetValue(itemId, out var set) ? set
+            : new Downloads.DownloadChoices(DownloadSizes.TryGetValue(itemId, out var size) ? size : null, item.RunTime, 1080,
+                [new Downloads.DownloadTrack(1, "English - AAC - Stereo - Default", "eng", true)], []);
+        return Task.FromResult(ApertureResult<Downloads.DownloadChoices>.Success(choices));
+    }
+
+    /// <summary>Every smaller copy asked for, in order. Not in <see cref="Calls"/>: the queue asks from
+    /// its own thread.</summary>
+    public System.Collections.Concurrent.ConcurrentQueue<(string ItemId, Downloads.DownloadRequest Request)> CopyRequests { get; } = new();
+
+    private int _copies;
+
+    /// <summary>A copy at the playlist address a Jellyfin server gives one, each ask a new transcode with
+    /// its own session; a test answers it with its own handler.</summary>
+    public Task<ApertureResult<Downloads.SmallerCopyOffer>> GetSmallerCopyAsync(string itemId, Downloads.DownloadRequest request,
+        CancellationToken ct = default)
+    {
+        if (!AllowSmallerCopies)
+            return Task.FromResult(ApertureResult<Downloads.SmallerCopyOffer>.Fail(ApertureFailureKind.Forbidden, "No copies"));
+        if (!_items.ContainsKey(itemId))
+            return Task.FromResult(ApertureResult<Downloads.SmallerCopyOffer>.Fail(ApertureFailureKind.NotFound, "No such item"));
+        CopyRequests.Enqueue((itemId, request));
+        int session = Interlocked.Increment(ref _copies);
+        return Task.FromResult(ApertureResult<Downloads.SmallerCopyOffer>.Success(new Downloads.SmallerCopyOffer(
+            new Uri($"{Server.Address}/videos/{itemId}/master.m3u8?playSessionId=copy-{session}"),
+            "source-" + itemId, $"MediaBrowser Token=\"{User.AccessToken}\"",
+            new Uri($"{Server.Address}/Videos/ActiveEncodings?deviceId=test-device&playSessionId=copy-{session}"),
+            SubtitlesOf(itemId))));
+    }
+
+    /// <summary>A write of an item's user data (<see cref="WriteUserDataAsync"/>).</summary>
+    public sealed record UserDataWrite(string ItemId, TimeSpan Position, bool Played, DateTimeOffset LastPlayed);
+
+    /// <summary>Every user data write, in order. Not in <see cref="Calls"/>: the sync writes from
+    /// its own thread.</summary>
+    public System.Collections.Concurrent.ConcurrentQueue<UserDataWrite> UserDataWrites { get; } = new();
+
+    /// <summary>Writes made while this is set fail with it, and are not kept (a server that cannot
+    /// be reached).</summary>
+    public ApertureFailure? FailWritesWith { get; set; }
+
+    public Task<ApertureResult<bool>> WriteUserDataAsync(string itemId, TimeSpan position, bool played,
+        DateTimeOffset lastPlayed, CancellationToken ct = default)
+    {
+        if (FailWritesWith is { } failure) return Task.FromResult(ApertureResult<bool>.Fail(failure));
+        if (!_items.TryGetValue(itemId, out var item))
+            return Task.FromResult(ApertureResult<bool>.Fail(ApertureFailureKind.NotFound, "No such item"));
+        UserDataWrites.Enqueue(new UserDataWrite(itemId, position, played, lastPlayed));
+        _items[itemId] = item with
+        {
+            Played = played,
+            ResumePosition = played || position <= TimeSpan.Zero ? null : position,
+            LastPlayed = lastPlayed,
+        };
+        return Task.FromResult(ApertureResult<bool>.Success(true));
+    }
+
     public void Dispose() => Disposed = true;
 
     private Task<ApertureResult<T>> Result<T>(T value)
     {
-        if (FailWith is { } f)
-        {
-            FailWith = null;
-            return Task.FromResult(ApertureResult<T>.Fail(f));
-        }
+        if (Failure() is { } f) return Task.FromResult(ApertureResult<T>.Fail(f));
         return Task.FromResult(ApertureResult<T>.Success(value));
     }
 }

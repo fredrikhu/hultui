@@ -1,7 +1,11 @@
+using System.Globalization;
 using HultUI.Core.Builders;
 using HultUI.Core.Elements;
 using HultUI.Core.Events;
+using HultUI.Core.Platform;
 using HultUI.Core.Primitives;
+using HultUI.Core.RichText;
+using HultUI.Core.Styling;
 using Xunit;
 using TextB = HultUI.Core.Builders.Text;
 
@@ -659,6 +663,34 @@ public sealed class TouchTextEditingTests
     }
 
     [Fact]
+    public void ATapOnABoxThatFocusesAField_LeavesTheFocusThere_AndTheKeyboardUp()
+    {
+        // The tap's click comes at the release, before the release clears the focus of a press on
+        // nothing focusable: a box that set a field's value and focused it (Organizer's examples) had
+        // the focus taken away again, and the keyboard with it (a Galaxy S25, 2026-12-13).
+        using var session = HeadlessSession.Create(width: 400, height: 300);
+        var field = TextInput.New(Words).Width(320);
+        var command = TextInput.New().Width(320);
+        var example = Box.New().Width(120).Height(40).Children(TextB.New("Example"));
+        example.OnClick(_ =>
+        {
+            command.Text = "buy milk";
+            command.Focus();
+        });
+        session.Window.SetRoot(Flex.Column(gap: 40).Padding(20).Children(field, command, example));
+        session.PumpFrame();
+        session.Window.Tap(field);
+        Assert.Same(field, W(session).FocusedElement);
+
+        session.Window.Tap(example);
+        session.PumpFrame();
+
+        Assert.Same(command, W(session).FocusedElement);
+        Assert.True(session.Window.TextInputHost.IsTextInputActive);
+        Assert.Equal("buy milk", session.Window.TextInputHost.LastSync?.Text);   // the keyboard's copy
+    }
+
+    [Fact]
     public void AScrollStartingOnEmptySpace_KeepsTheFocusAndTheKeyboard()
     {
         // A finger on the page under a field is a scroll as often as a tap: the focus, and a
@@ -679,6 +711,737 @@ public sealed class TouchTextEditingTests
         Assert.True(scroll.ScrollOffsetY > 20);
         Assert.Same(field, W(session).FocusedElement);
         Assert.True(session.Window.TextInputHost.IsTextInputActive);
+    }
+
+    // ──── The focus, under a finger on something focusable (SOFT-KEYBOARD.md §14) ────
+
+    /// <summary>A page that scrolls, with two fields and a button near its top: rows above them, so
+    /// a swipe's scroll leaves them in view.</summary>
+    private static (HeadlessSession Session, ScrollViewElement Scroll, TextInputElement First, TextInputElement Second, ButtonElement Send) ScrollingForm()
+    {
+        var session = HeadlessSession.Create(width: 400, height: 300);
+        var first = TextInput.New(Words).Width(320);
+        var second = TextInput.New("second").Width(320);
+        var send = Button.New("Send");
+        var rows = new List<Element>();
+        for (int i = 0; i < 3; i++) rows.Add(TextB.New($"Top {i}").Height(30f).FlexShrink(0));
+        rows.AddRange([first, second, send]);
+        for (int i = 0; i < 20; i++) rows.Add(TextB.New($"Row {i}").Height(30f).FlexShrink(0));
+        var scroll = ScrollView.Vertical().FlexGrow(1);
+        scroll.Children(Flex.Column(gap: 4).Padding(10).Children(rows.ToArray()));
+        session.Window.SetRoot(Flex.Column().Height(Dimension.Percent(100)).Children(scroll));
+        session.PumpFrame();
+        return (session, scroll, first, second, send);
+    }
+
+    /// <summary>An upward swipe from the middle of <paramref name="from"/>, the page following it, and
+    /// the time for its fling to stop: a finger that lands on a fling stops it and taps nothing.</summary>
+    private static void SwipeUpFrom(HeadlessSession session, Element from)
+    {
+        var at = Centre(from.WindowBorderBox);
+        session.Window.Swipe(at, new Point(at.X, at.Y - 60), TimeSpan.FromMilliseconds(800));
+        session.PumpFrame(TimeSpan.FromSeconds(2));
+        session.PumpFrame();
+    }
+
+    [Fact]
+    public void AScrollStartingOnAField_FocusesNothing_AndBringsNoKeyboard()
+    {
+        // Android focuses a field at the tap's release: a scroll that starts on one takes the press
+        // first. Focused at the press, the field brought its keyboard up under every such scroll.
+        var (session, scroll, _, second, _) = ScrollingForm();
+        using var _s = session;
+
+        SwipeUpFrom(session, second);
+
+        Assert.True(scroll.ScrollOffsetY > 20, $"the page scrolled {scroll.ScrollOffsetY}");
+        Assert.Null(W(session).FocusedElement);
+        Assert.False(session.Window.TextInputHost.IsTextInputActive);
+        Assert.Equal(0, session.Window.TextInputHost.StartCount);
+    }
+
+    [Fact]
+    public void AScrollStartingOnAnotherField_LeavesTheFocusAndTheKeyboardWhereTheyWere()
+    {
+        var (session, scroll, first, second, _) = ScrollingForm();
+        using var _s = session;
+        session.Window.Tap(first);
+        session.PumpFrame();
+
+        SwipeUpFrom(session, second);
+
+        Assert.True(scroll.ScrollOffsetY > 20);
+        Assert.Same(first, W(session).FocusedElement);
+        Assert.True(session.Window.TextInputHost.IsTextInputActive);
+    }
+
+    [Fact]
+    public void AScrollStartingOnAButton_LeavesTheFieldItsFocusAndItsKeyboard()
+    {
+        var (session, scroll, first, _, send) = ScrollingForm();
+        using var _s = session;
+        session.Window.Tap(first);
+        session.PumpFrame();
+
+        SwipeUpFrom(session, send);
+
+        Assert.True(scroll.ScrollOffsetY > 20);
+        Assert.Same(first, W(session).FocusedElement);
+        Assert.True(session.Window.TextInputHost.IsTextInputActive);
+    }
+
+    [Fact]
+    public void AScrollStartingOnTheFocusedField_AsksForNoKeyboardAgain()
+    {
+        // A press on the focused field asks for its keyboard again (Back put it away); a scroll
+        // from there does not, as Android's does not.
+        var (session, scroll, first, _, _) = ScrollingForm();
+        using var _s = session;
+        session.Window.Tap(first);
+        session.PumpFrame();
+        int starts = session.Window.TextInputHost.StartCount;
+
+        SwipeUpFrom(session, first);
+
+        Assert.True(scroll.ScrollOffsetY > 20);
+        Assert.Same(first, W(session).FocusedElement);
+        Assert.Equal(starts, session.Window.TextInputHost.StartCount);
+
+        session.Window.Tap(first);   // the tap still does
+        session.PumpFrame();
+        Assert.Equal(starts + 1, session.Window.TextInputHost.StartCount);
+    }
+
+    [Fact]
+    public void ATapOnAField_FocusesItAtTheRelease_NotThePress()
+    {
+        var (session, _, first, _, _) = ScrollingForm();
+        using var _s = session;
+        var at = Centre(first.WindowBorderBox);
+
+        session.Window.TouchDown(1, at.X, at.Y);
+        session.PumpFrame();
+        Assert.Null(W(session).FocusedElement);
+        Assert.False(session.Window.TextInputHost.IsTextInputActive);
+
+        session.Window.TouchUp(1);
+        session.PumpFrame();
+        Assert.Same(first, W(session).FocusedElement);
+        Assert.True(session.Window.TextInputHost.IsTextInputActive);
+        Assert.Equal(1, W(session).TouchHandleCount);   // and the insertion handle, as before
+    }
+
+    [Fact]
+    public void APressHandlerThatMovesTheFocus_KeepsItsMove_AtTheTap()
+    {
+        // The mouse's press focuses, then the press's handlers run: a handler's move wins. The tap's
+        // move, made later, must not undo it.
+        var (session, _, _, second, send) = ScrollingForm();
+        using var _s = session;
+        send.OnPointerDown(_ => second.Focus());
+
+        session.Window.Tap(send);
+        session.PumpFrame();
+
+        Assert.Same(second, W(session).FocusedElement);
+        Assert.True(session.Window.TextInputHost.IsTextInputActive);
+    }
+
+    [Fact]
+    public void ALongPress_StillFocusesWhatItHeld()
+    {
+        var (session, _, first, _, send) = ScrollingForm();
+        using var _s = session;
+        int held = 0;
+        send.OnLongPress(_ => held++);
+        session.Window.Tap(first);
+        session.PumpFrame();
+
+        LongPressAt(session, Centre(send.WindowBorderBox));
+
+        Assert.Equal(1, held);
+        Assert.Same(send, W(session).FocusedElement);
+    }
+
+    [Fact]
+    public void APressThatCapturesThePointer_FocusesAtThePress()
+    {
+        // No scroll comes of a press a handler captured: its focus moves at once, as the mouse's does.
+        var (session, _, first, _, send) = ScrollingForm();
+        using var _s = session;
+        send.OnPointerDown(e => e.CapturePointer());
+        session.Window.Tap(first);
+        session.PumpFrame();
+        var at = Centre(send.WindowBorderBox);
+
+        session.Window.TouchDown(1, at.X, at.Y);
+        session.PumpFrame();
+        Assert.Same(send, W(session).FocusedElement);
+
+        session.Window.TouchMove(1, at.X, at.Y - 60);
+        session.Window.TouchUp(1);
+        session.PumpFrame();
+        Assert.Same(send, W(session).FocusedElement);
+    }
+
+    // ──── Controls that focused themselves at a press ────
+
+    /// <summary>A page that scrolls with a focused field at its top and <paramref name="control"/>
+    /// under it.</summary>
+    private static (HeadlessSession Session, ScrollViewElement Scroll, TextInputElement Field) PageWith(Element control)
+    {
+        var session = HeadlessSession.Create(width: 400, height: 300);
+        var field = TextInput.New(Words).Width(320);
+        var rows = new List<Element>();
+        for (int i = 0; i < 3; i++) rows.Add(TextB.New($"Top {i}").Height(30f).FlexShrink(0));
+        rows.AddRange([field, control]);
+        for (int i = 0; i < 20; i++) rows.Add(TextB.New($"Row {i}").Height(30f).FlexShrink(0));
+        var scroll = ScrollView.Vertical().FlexGrow(1);
+        scroll.Children(Flex.Column(gap: 4).Padding(10).Children(rows.ToArray()));
+        session.Window.SetRoot(Flex.Column().Height(Dimension.Percent(100)).Children(scroll));
+        session.PumpFrame();
+        session.Window.Tap(field);
+        session.PumpFrame(TimeSpan.FromSeconds(5));   // the tap's insertion handle goes, out of a finger's way
+        session.PumpFrame();
+        return (session, scroll, field);
+    }
+
+    public static TheoryData<string> SelfFocusingControls => ["time", "number", "slider", "calendar"];
+
+    private static Element MakeControl(string kind) => kind switch
+    {
+        "time" => TimePicker.New(new TimeOnly(10, 30)).Width(200),
+        "number" => NumericUpDown.New(5, 0, 10).Width(Dimension.Px(160)),
+        "slider" => Slider.New(50).Width(300),
+        _ => MonthCalendar.New(new DateOnly(2026, 12, 14)),
+    };
+
+    [Theory]
+    [MemberData(nameof(SelfFocusingControls))]
+    public void AScrollStartingOnAControl_LeavesTheFieldItsFocusAndItsKeyboard(string kind)
+    {
+        // The time picker and the number box want the digits keyboard: a scroll that started on one
+        // focused it at the press and brought the keyboard up for it.
+        var control = MakeControl(kind);
+        var (session, scroll, field) = PageWith(control);
+        using var _s = session;
+        // On the control's left part: the number box's buttons are on its right.
+        var box = control.WindowBorderBox;
+        var at = new Point(box.X + 12, box.Y + Math.Min(box.Height / 2, 20));
+
+        session.Window.Swipe(at, new Point(at.X, at.Y - 60), TimeSpan.FromMilliseconds(800));
+        session.PumpFrame(TimeSpan.FromSeconds(2));
+        session.PumpFrame();
+
+        Assert.True(scroll.ScrollOffsetY > 20, $"the page scrolled {scroll.ScrollOffsetY}");
+        Assert.Same(field, W(session).FocusedElement);
+        Assert.Equal(TextInputKind.Text, session.Window.TextInputHost.Kind);
+    }
+
+    [Theory]
+    [MemberData(nameof(SelfFocusingControls))]
+    public void ATapOnAControl_StillFocusesIt(string kind)
+    {
+        var control = MakeControl(kind);
+        var (session, _, _) = PageWith(control);
+        using var _s = session;
+        var box = control.WindowBorderBox;
+
+        session.Window.Tap(box.X + 12, box.Y + Math.Min(box.Height / 2, 20));
+        session.PumpFrame();
+
+        Assert.Same(control, W(session).FocusedElement);
+    }
+
+    [Fact]
+    public void ASidewaysDragOfASlider_FocusesIt()
+    {
+        var slider = Slider.New(50).Width(300);
+        var (session, _, _) = PageWith(slider);
+        using var _s = session;
+        var at = Centre(slider.WindowBorderBox);
+
+        session.Window.Swipe(at, new Point(at.X + 80, at.Y), TimeSpan.FromMilliseconds(400));
+        session.PumpFrame();
+
+        Assert.True(slider.Value > 50, $"the thumb moved to {slider.Value}");
+        Assert.Same(slider, W(session).FocusedElement);
+    }
+
+    // ──── Controls that acted at a press (SOFT-KEYBOARD.md §15) ────
+
+    /// <summary>An upward swipe from <paramref name="at"/>, the page following it, and the time for its
+    /// fling to stop: a finger that lands on a fling stops it and taps nothing.</summary>
+    private static void SwipeUpFrom(HeadlessSession session, Point at)
+    {
+        session.Window.Swipe(at, new Point(at.X, at.Y - 60), TimeSpan.FromMilliseconds(800));
+        session.PumpFrame(TimeSpan.FromSeconds(2));
+        session.PumpFrame();
+    }
+
+    [Fact]
+    public void AScrollStartingOnTheAmPmItIsOn_LeavesIt_AndATapStillSwingsIt()
+    {
+        // A finger's tap on the AM/PM segment the time picker is on swings it; its press did, so a
+        // scroll that started there swung it too.
+        var picker = TimePicker.New(new TimeOnly(14, 30));
+        picker.Culture = CultureInfo.InvariantCulture;
+        picker.Use12Hour = true;
+        var (session, scroll, _) = PageWith(picker);
+        using var _s = session;
+        Point AmPm() { var b = picker.WindowBorderBox; return new Point(b.Right - 8, b.Y + b.Height / 2); }
+        var at = AmPm();
+        session.Window.Tap(at.X, at.Y);   // onto the AM/PM segment
+        session.PumpFrame();
+        Assert.Equal(TimePickerElement.Segment.Meridiem, picker.ActiveSegment);
+        Assert.Equal(new TimeOnly(14, 30), picker.Value);   // a tap that picks the segment swings nothing
+
+        SwipeUpFrom(session, AmPm());
+
+        Assert.True(scroll.ScrollOffsetY > 20, $"the page scrolled {scroll.ScrollOffsetY}");
+        Assert.Equal(new TimeOnly(14, 30), picker.Value);
+        at = AmPm();
+        session.Window.Tap(at.X, at.Y);
+        session.PumpFrame();
+        Assert.Equal(new TimeOnly(2, 30), picker.Value);
+    }
+
+    /// <summary>The number box's up button, in the window.</summary>
+    private static Point UpButtonOf(Element box)
+    {
+        var b = box.WindowBorderBox;
+        return new Point(b.Right - 8, b.Y + b.Height * 0.25f);
+    }
+
+    [Fact]
+    public void AScrollStartingOnTheNumberBoxsButton_StepsNothing_AndATapStepsOnce()
+    {
+        var box = NumericUpDown.New(5, 0, 100).Width(Dimension.Px(160));
+        int changes = 0;
+        box.Changed(_ => changes++);
+        var (session, scroll, _) = PageWith(box);
+        using var _s = session;
+
+        SwipeUpFrom(session, UpButtonOf(box));
+
+        Assert.True(scroll.ScrollOffsetY > 20, $"the page scrolled {scroll.ScrollOffsetY}");
+        Assert.Equal(5, box.Value);
+        Assert.Equal(0, changes);
+        var at = UpButtonOf(box);
+        session.Window.Tap(at.X, at.Y);
+        session.PumpFrame(TimeSpan.FromSeconds(1));   // a tap starts no repeat
+        Assert.Equal(6, box.Value);
+        Assert.Same(box, W(session).FocusedElement);
+    }
+
+    [Fact]
+    public void AFingerHeldOnTheNumberBoxsButton_StepsAndRepeats_AndItsLiftStepsNoMore()
+    {
+        // Held still past the repeat's delay, the press is no scroll: it steps, and repeats, as a
+        // mouse's held press does from the start.
+        var box = NumericUpDown.New(5, 0, 100).Width(Dimension.Px(160));
+        var (session, _, _) = PageWith(box);
+        using var _s = session;
+        var at = UpButtonOf(box);
+
+        session.Window.TouchDown(1, at.X, at.Y);
+        session.PumpFrame(TimeSpan.FromSeconds(0.2));
+        Assert.Equal(5, box.Value);   // not yet: it may be a scroll starting
+        session.PumpFrame(TimeSpan.FromSeconds(0.5));
+        double held = box.Value;
+        Assert.True(held > 6, $"held, it stepped to {held}");
+        session.Window.TouchUp(1);
+        session.PumpFrame(TimeSpan.FromSeconds(1));
+
+        Assert.Equal(held, box.Value);
+    }
+
+    [Fact]
+    public void AScrollStartingOnTheDatePicker_LeavesItsCalendarClosed_AndATapOpensIt()
+    {
+        var picker = DatePicker.New(new DateOnly(2026, 12, 14)).Width(200);
+        var (session, scroll, _) = PageWith(picker);
+        using var _s = session;
+
+        SwipeUpFrom(session, Centre(picker.WindowBorderBox));
+
+        // Opened at the press, the calendar took the page's scroll as well.
+        Assert.False(picker.IsOpen);
+        Assert.True(scroll.ScrollOffsetY > 20, $"the page scrolled {scroll.ScrollOffsetY}");
+        session.Window.Tap(picker);
+        session.PumpFrame();
+        Assert.True(picker.IsOpen);
+        Assert.Same(picker, W(session).FocusedElement);
+
+        session.Window.Tap(picker);   // the press closes it, and the tap opens nothing again
+        session.PumpFrame();
+        Assert.False(picker.IsOpen);
+    }
+
+    /// <summary>A day in the month calendar's first week, and the middle of its next-month arrow: the
+    /// grid is centred in the calendar, as its default theme lays it out.</summary>
+    private static (Point Day, Point NextMonth) CalendarSpots(Element calendar)
+    {
+        var theme = new CalendarTheme();
+        var b = calendar.WindowBorderBox;
+        float gridWidth = 7 * theme.CellWidth;
+        float left = theme.Padding.Left + Math.Max(0f, b.Width - theme.Padding.Left - theme.Padding.Right - gridWidth) / 2f;
+        float headerY = b.Y + theme.Padding.Top + theme.HeaderHeight / 2f;
+        var day = new Point(b.X + b.Width / 2f, headerY + theme.HeaderHeight / 2f + theme.WeekdayHeight + 12f);
+        return (day, new Point(b.X + left + gridWidth - theme.CellWidth / 2f, headerY));
+    }
+
+    [Fact]
+    public void AScrollStartingOnACalendarsDay_PicksNothing_AndATapPicksIt()
+    {
+        var calendar = MonthCalendar.New(new DateOnly(2026, 12, 14));
+        var (session, scroll, _) = PageWith(calendar);
+        using var _s = session;
+
+        SwipeUpFrom(session, CalendarSpots(calendar).Day);
+
+        Assert.True(scroll.ScrollOffsetY > 20, $"the page scrolled {scroll.ScrollOffsetY}");
+        Assert.Equal(new DateOnly(2026, 12, 14), calendar.SelectedDate);
+        var day = CalendarSpots(calendar).Day;
+        session.Window.Tap(day.X, day.Y);
+        session.PumpFrame();
+        Assert.NotNull(calendar.SelectedDate);   // a day of the first week: not the 14th
+        Assert.True(calendar.SelectedDate!.Value.Day < 8 || calendar.SelectedDate.Value.Month == 11,
+            $"the tap picked {calendar.SelectedDate}");
+    }
+
+    [Fact]
+    public void AScrollStartingOnACalendarsMonthArrow_TurnsNothing_AndATapTurnsIt()
+    {
+        var calendar = MonthCalendar.New(new DateOnly(2026, 12, 14));
+        var (session, scroll, _) = PageWith(calendar);
+        using var _s = session;
+        Assert.Equal(new DateOnly(2026, 12, 1), calendar.DisplayMonth);
+
+        SwipeUpFrom(session, CalendarSpots(calendar).NextMonth);
+
+        Assert.True(scroll.ScrollOffsetY > 20, $"the page scrolled {scroll.ScrollOffsetY}");
+        Assert.Equal(new DateOnly(2026, 12, 1), calendar.DisplayMonth);
+        var arrow = CalendarSpots(calendar).NextMonth;
+        session.Window.Tap(arrow.X, arrow.Y);
+        session.PumpFrame();
+        Assert.Equal(new DateOnly(2027, 1, 1), calendar.DisplayMonth);
+    }
+
+    [Fact]
+    public void AScrollStartingOnTheComboBoxsChevron_LeavesItsListShut_AndATapOpensIt()
+    {
+        var combo = ComboBox.New("").Width(200);
+        combo.History = ["alpha", "bravo"];
+        var (session, scroll, _) = PageWith(combo);
+        using var _s = session;
+        Point Chevron() { var b = combo.WindowBorderBox; return new Point(b.Right - 10, b.Y + b.Height / 2); }
+
+        SwipeUpFrom(session, Chevron());
+
+        Assert.False(combo.IsOpen);
+        Assert.True(scroll.ScrollOffsetY > 20, $"the page scrolled {scroll.ScrollOffsetY}");
+        var at = Chevron();
+        session.Window.Tap(at.X, at.Y);
+        session.PumpFrame();
+        Assert.True(combo.IsOpen);
+    }
+
+    /// <summary>A finger pressed at <paramref name="at"/>, slid <paramref name="dx"/> sideways and
+    /// lifted there.</summary>
+    private static void PressSlideAndLift(HeadlessSession session, Point at, float dx)
+    {
+        session.Window.TouchDown(1, at.X, at.Y);
+        session.PumpFrame(TimeSpan.FromMilliseconds(50));
+        for (int i = 1; i <= 5; i++)
+        {
+            session.Window.TouchMove(1, at.X + dx * i / 5f, at.Y);
+            session.PumpFrame(TimeSpan.FromMilliseconds(16));
+        }
+        session.Window.TouchUp(1);
+        session.PumpFrame();
+    }
+
+    [Fact]
+    public void AScrollStartingOnTheDropdown_LeavesItShut_AndItsItemRunsAtTheLiftOnIt()
+    {
+        var dropdown = Dropdown.New(["One", "Two", "Three"], 0).Width(200);
+        var (session, scroll, _) = PageWith(dropdown);
+        using var _s = session;
+
+        SwipeUpFrom(session, Centre(dropdown.WindowBorderBox));
+
+        Assert.False(dropdown.IsOpen);
+        Assert.True(scroll.ScrollOffsetY > 20, $"the page scrolled {scroll.ScrollOffsetY}");
+        session.Window.Tap(dropdown);
+        session.PumpFrame();
+        Assert.True(dropdown.IsOpen);
+
+        // A finger that lands on the wrong item slides off it, and nothing is picked.
+        Point Three() { var l = dropdown.OpenList!.WindowBorderBox; return new Point(l.X + 20, l.Y + l.Height * 0.85f); }
+        var list = dropdown.OpenList!.WindowBorderBox;
+        PressSlideAndLift(session, Three(), list.Width + 40);
+        Assert.Equal(0, dropdown.SelectedIndex);
+        Assert.True(dropdown.IsOpen);
+
+        var three = Three();
+        session.Window.Tap(three.X, three.Y);
+        session.PumpFrame();
+        Assert.Equal(2, dropdown.SelectedIndex);
+        Assert.False(dropdown.IsOpen);
+    }
+
+    [Fact]
+    public void AFingerThatSlidesOffAMenuItem_RunsNothing_AndATapRunsIt()
+    {
+        var chosen = new List<string>();
+        var button = Button.New("Options").ContextMenu(
+        [
+            new ContextMenuItem { Label = "Rename", Action = () => chosen.Add("rename") },
+            new ContextMenuItem { Label = "Delete", Action = () => chosen.Add("delete") },
+        ]);
+        var (session, _, _) = PageWith(button);
+        using var _s = session;
+        session.Window.LongPress(button);
+        session.PumpFrame(TimeSpan.FromSeconds(1));
+        var menu = session.Window.OverlayContents.OfType<ContextMenuElement>().Single();
+        Point Delete() { var m = menu.WindowBorderBox; return new Point(m.X + 20, m.Y + m.Height * 0.75f); }
+
+        PressSlideAndLift(session, Delete(), menu.WindowBorderBox.Width + 40);
+        Assert.Empty(chosen);
+        Assert.Contains(menu, session.Window.OverlayContents);
+
+        var at = Delete();
+        session.Window.Tap(at.X, at.Y);
+        session.PumpFrame();
+        Assert.Equal(["delete"], chosen);
+    }
+
+    // The mouse acts at the press, as before: only a finger's press may be a scroll starting.
+
+    /// <summary>The mouse pressed at <paramref name="at"/>, a frame, and <paramref name="atThePress"/>
+    /// checked before the release; then the release, a frame, and <paramref name="atTheRelease"/>.</summary>
+    private static void MousePressAndRelease(HeadlessSession session, Point at, Action atThePress, Action atTheRelease)
+    {
+        session.Window.MouseDown(at.X, at.Y);
+        session.PumpFrame();
+        atThePress();
+        session.Window.MouseUp(at.X, at.Y);
+        session.PumpFrame();
+        atTheRelease();
+    }
+
+    [Fact]
+    public void TheMouse_TurnsACalendarsMonth_AndPicksItsDay_AtThePress()
+    {
+        var calendar = MonthCalendar.New(new DateOnly(2026, 12, 14));
+        var (session, _, _) = PageWith(calendar);
+        using var _s = session;
+        var january = new DateOnly(2027, 1, 1);
+
+        MousePressAndRelease(session, CalendarSpots(calendar).NextMonth,
+            () => Assert.Equal(january, calendar.DisplayMonth),
+            () => Assert.Equal(january, calendar.DisplayMonth));   // the release turns no more
+
+        DateOnly? picked = null;
+        MousePressAndRelease(session, CalendarSpots(calendar).Day,
+            () =>
+            {
+                picked = calendar.SelectedDate;
+                Assert.NotNull(picked);
+                Assert.NotEqual(new DateOnly(2026, 12, 14), picked);
+            },
+            () => Assert.Equal(picked, calendar.SelectedDate));
+    }
+
+    [Fact]
+    public void TheMouse_OpensTheComboBoxsList_AtTheChevronsPress()
+    {
+        var combo = ComboBox.New("").Width(200);
+        combo.History = ["alpha", "bravo"];
+        var (session, _, _) = PageWith(combo);
+        using var _s = session;
+        var b = combo.WindowBorderBox;
+
+        MousePressAndRelease(session, new Point(b.Right - 10, b.Y + b.Height / 2),
+            () => Assert.True(combo.IsOpen),
+            () => Assert.True(combo.IsOpen));   // the release shuts it no more
+    }
+
+    [Fact]
+    public void TheMouse_OpensTheDropdown_AndPicksItsItem_AtThePress()
+    {
+        var dropdown = Dropdown.New(["One", "Two", "Three"], 0).Width(200);
+        var (session, _, _) = PageWith(dropdown);
+        using var _s = session;
+
+        MousePressAndRelease(session, Centre(dropdown.WindowBorderBox),
+            () => Assert.True(dropdown.IsOpen),
+            () => Assert.True(dropdown.IsOpen));   // the release shuts it no more
+
+        var list = dropdown.OpenList!.WindowBorderBox;
+        MousePressAndRelease(session, new Point(list.X + 20, list.Y + list.Height * 0.85f),
+            () =>
+            {
+                Assert.Equal(2, dropdown.SelectedIndex);
+                Assert.False(dropdown.IsOpen);
+            },
+            () => Assert.Equal(2, dropdown.SelectedIndex));
+    }
+
+    [Fact]
+    public void TheMouse_RunsAMenuItem_AtThePress()
+    {
+        var chosen = new List<string>();
+        var button = Button.New("Options").ContextMenu(
+        [
+            new ContextMenuItem { Label = "Rename", Action = () => chosen.Add("rename") },
+            new ContextMenuItem { Label = "Delete", Action = () => chosen.Add("delete") },
+        ]);
+        var (session, _, _) = PageWith(button);
+        using var _s = session;
+        session.Window.Click(button, MouseButton.Right);
+        session.PumpFrame();
+        var menu = session.Window.OverlayContents.OfType<ContextMenuElement>().Single();
+        var m = menu.WindowBorderBox;
+
+        MousePressAndRelease(session, new Point(m.X + 20, m.Y + m.Height * 0.75f),
+            () => Assert.Equal(["delete"], chosen),
+            () => Assert.Equal(["delete"], chosen));   // it ran once
+    }
+
+    public static TheoryData<string> TextControls => ["input", "area", "rich"];
+
+    private static Element MakeTextControl(string kind) => kind switch
+    {
+        "input" => TextInput.New(Words).Width(320),
+        "area" => TextArea.New(Words).Width(320).Height(60),
+        _ => RichTextEditor.New(new RichDocument([RichBlock.Paragraph(Words)])).Width(320).Height(60),
+    };
+
+    private static int CaretOf(Element control) => control switch
+    {
+        TextInputElement input => input.CursorPosition,
+        TextAreaElement area => area.CursorPosition,
+        RichTextEditorElement rich => rich.State.Selection.Focus.Offset,
+        _ => throw new ArgumentException(control.GetType().Name),
+    };
+
+    private static string SelectedTextOf(Element control) => control switch
+    {
+        TextInputElement input => input.SelectedText,
+        TextAreaElement area => area.SelectedText,
+        RichTextEditorElement rich => rich.State.SelectedText,
+        _ => throw new ArgumentException(control.GetType().Name),
+    };
+
+    /// <summary>Where character <paramref name="index"/> of the control's text is, from its border
+    /// box's corner: the caret is put there to read it.</summary>
+    private static Point OffsetOfIndex(HeadlessSession session, Element control, int index)
+    {
+        switch (control)
+        {
+            case RichTextEditorElement rich: rich.State.Select(RichSelection.Caret(0, index)); break;
+            default: AtIndex(session, control, index); break;
+        }
+        session.PumpFrame();
+        var at = AtIndexOfSelectionEnd(session, control);
+        var box = control.WindowBorderBox;
+        return new Point(at.X - box.X, at.Y - box.Y);
+    }
+
+    private static Point Plus(Rect box, Point offset) => new(box.X + offset.X, box.Y + offset.Y);
+
+    [Theory]
+    [MemberData(nameof(TextControls))]
+    public void AScrollStartingOnTheFocusedText_LeavesItsCaret_AndATapStillPlacesIt(string kind)
+    {
+        // A finger's press put the caret under it, so a scroll that started on the focused field
+        // moved its caret, and told the keyboard so. Android places it at the tap.
+        var control = MakeTextControl(kind);
+        var (session, scroll, _) = PageWith(control);
+        using var _s = session;
+        session.Window.Tap(control);
+        session.PumpFrame(TimeSpan.FromSeconds(5));   // the tap's insertion handle goes, out of a finger's way
+        session.PumpFrame();
+        Assert.Same(control, W(session).FocusedElement);
+        var bravo = OffsetOfIndex(session, control, 8);
+        session.Window.PressKey(KeyCode.End);
+        session.PumpFrame();
+        Assert.Equal(Words.Length, CaretOf(control));
+        var host = session.Window.TextInputHost;
+        int syncs = host.Syncs.Count;
+
+        SwipeUpFrom(session, Plus(control.WindowBorderBox, bravo));
+
+        Assert.True(scroll.ScrollOffsetY > 20, $"the page scrolled {scroll.ScrollOffsetY}");
+        Assert.Equal(Words.Length, CaretOf(control));
+        Assert.Equal(syncs, host.Syncs.Count);
+        Assert.Same(control, W(session).FocusedElement);
+
+        var at = Plus(control.WindowBorderBox, bravo);
+        session.Window.Tap(at.X, at.Y);
+        session.PumpFrame();
+        Assert.Equal(8, CaretOf(control));
+        if (control is IInputMethodText) Assert.Equal(8, host.LastSync?.SelectionEnd);
+        Assert.Equal(1, W(session).TouchHandleCount);
+
+        session.PumpFrame(TimeSpan.FromMilliseconds(100));   // a double tap still takes the word
+        session.Window.Tap(at.X, at.Y);
+        session.PumpFrame();
+        Assert.Equal("bravo", SelectedTextOf(control));
+    }
+
+    [Fact]
+    public void ASidewaysDragOnAFieldWithASelection_MovesTheCaretAlone()
+    {
+        // The press put the caret under the finger, which dropped the selection before the drag
+        // moved the caret on. The press leaves it now, as it may be a scroll starting: the drag drops
+        // it itself, or it moved the selection's end.
+        var (session, field, _) = Started();
+        using var _s = session;
+        var from = AtIndex(session, field, 2);
+        var to = AtIndex(session, field, 5);
+        LongPressAt(session, AtIndex(session, field, 15));
+        Assert.Equal("charlie", field.SelectedText);
+
+        session.Window.TouchDown(1, from.X, from.Y);
+        session.Window.TouchMove(1, from.X + PointerState.TouchSlop - 1, from.Y);
+        for (int i = 1; i <= 5; i++)
+        {
+            session.PumpFrame(TimeSpan.FromMilliseconds(16));
+            session.Window.TouchMove(1, from.X + (to.X - from.X) * i / 5f, from.Y);
+        }
+        session.Window.TouchUp(1);
+        session.PumpFrame();
+
+        Assert.Equal("", field.SelectedText);
+        Assert.Equal(5, field.CursorPosition);
+        Assert.Equal(1, W(session).TouchHandleCount);
+    }
+
+    [Fact]
+    public void AScrollStartingOnATasksBox_LeavesItUnticked_AndATapTicksIt()
+    {
+        var editor = RichTextEditor.New(new RichDocument([RichBlock.Of(BlockKind.TaskItem, "do it")])).Width(320).Height(60);
+        var (session, scroll, _) = PageWith(editor);
+        using var _s = session;
+        var indent = session.Application.Theme.RichText.IndentWidth;
+        // The box sits in the marker column, centred on the first line.
+        Point Box()
+        {
+            var content = editor.WindowContentBox;
+            return new Point(content.X + indent / 2 - 2, content.Y + editor.ResolvedInherited.FontSize * 0.6f);
+        }
+
+        SwipeUpFrom(session, Box());
+
+        Assert.True(scroll.ScrollOffsetY > 20, $"the page scrolled {scroll.ScrollOffsetY}");
+        Assert.False(editor.Document[0].Checked);
+        var at = Box();
+        session.Window.Tap(at.X, at.Y);
+        session.PumpFrame();
+        Assert.True(editor.Document[0].Checked);
     }
 
     // ──── The other controls ────

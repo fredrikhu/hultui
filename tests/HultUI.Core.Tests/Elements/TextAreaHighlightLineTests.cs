@@ -185,6 +185,16 @@ public class TextAreaHighlightLineTests
         Assert.Equal([new TextSpan(2, 4, Ink, default, TextDecoration.Underline)], line);
     }
 
+    /// <summary>A dotted underline is a decoration like the others: the line keeps it.</summary>
+    [Fact]
+    public void ASpansDottedUnderline_IsKeptInItsLine()
+    {
+        var area = TextAreaElement.New("");
+        area.Spans = [new TextSpan(2, 4, Ink, Decoration: TextDecoration.DottedUnderline)];
+
+        Assert.Equal([new TextSpan(2, 4, Ink, default, TextDecoration.DottedUnderline)], area.SpansForLine(0, 10));
+    }
+
     [Fact]
     public void HighlightsWithoutSpans_AreDrawn()
     {

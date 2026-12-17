@@ -1,4 +1,4 @@
-﻿using System.Runtime.InteropServices;
+using System.Runtime.InteropServices;
 using HultUI.Core.Events;
 using HultUI.Core.DevTools;
 using HultUI.Core.Platform;
@@ -725,8 +725,63 @@ public sealed unsafe class SDL3Window : IPlatformWindow, IWindowChrome, INativeD
     private static SDL_Window* CreateNativeWindow(byte[] titleBytes, int width, int height,
         SDL_WindowFlags flags)
     {
-        fixed (byte* titlePtr = titleBytes)
-            return SDL_CreateWindow(titlePtr, width, height, flags);
+        if (RequestedDisplay() is not { } display)
+        {
+            fixed (byte* titlePtr = titleBytes)
+                return SDL_CreateWindow(titlePtr, width, height, flags);
+        }
+
+        // Centred on the display HULTUI_WINDOW_DISPLAY names. Created there, the window has
+        // that display's scale from the start; moving it afterwards would hop DPI, which SDL
+        // gets wrong on the first move (see WindowsPlacement). An app that restores a saved
+        // placement still moves it there afterwards.
+        var props = SDL_CreateProperties();
+        try
+        {
+            long position = SDL_WINDOWPOS_CENTERED_DISPLAY(display);
+            fixed (byte* titlePtr = titleBytes)
+            fixed (byte* titleKey = SDL_PROP_WINDOW_CREATE_TITLE_STRING)
+            fixed (byte* xKey = SDL_PROP_WINDOW_CREATE_X_NUMBER)
+            fixed (byte* yKey = SDL_PROP_WINDOW_CREATE_Y_NUMBER)
+            fixed (byte* widthKey = SDL_PROP_WINDOW_CREATE_WIDTH_NUMBER)
+            fixed (byte* heightKey = SDL_PROP_WINDOW_CREATE_HEIGHT_NUMBER)
+            fixed (byte* flagsKey = SDL_PROP_WINDOW_CREATE_FLAGS_NUMBER)
+            {
+                SDL_SetStringProperty(props, titleKey, titlePtr);
+                SDL_SetNumberProperty(props, xKey, position);
+                SDL_SetNumberProperty(props, yKey, position);
+                SDL_SetNumberProperty(props, widthKey, width);
+                SDL_SetNumberProperty(props, heightKey, height);
+                SDL_SetNumberProperty(props, flagsKey, (long)flags);
+                return SDL_CreateWindowWithProperties(props);
+            }
+        }
+        finally { SDL_DestroyProperties(props); }
+    }
+
+    /// <summary>The display <c>HULTUI_WINDOW_DISPLAY</c> names (see
+    /// <see cref="WindowDisplayChoice"/>), or null when it is unset or names none.</summary>
+    private static SDL_DisplayID? RequestedDisplay()
+    {
+        var value = Environment.GetEnvironmentVariable("HULTUI_WINDOW_DISPLAY");
+        if (string.IsNullOrWhiteSpace(value)) return null;
+        int count;
+        var ids = SDL_GetDisplays(&count);
+        if (ids == null) return null;
+        try
+        {
+            var displays = new List<WindowDisplayChoice.Display>(count);
+            for (int i = 0; i < count; i++)
+            {
+                SDL_Rect r;
+                if (SDL_GetDisplayBounds(ids[i], &r))
+                    displays.Add(new((uint)ids[i], r.x));
+            }
+            return WindowDisplayChoice.Pick(value, displays, (uint)SDL_GetPrimaryDisplay()) is { } id
+                ? (SDL_DisplayID)id
+                : null;
+        }
+        finally { SDL_free(ids); }
     }
 
     /// <summary>
@@ -752,6 +807,14 @@ public sealed unsafe class SDL3Window : IPlatformWindow, IWindowChrome, INativeD
                 (int)MathF.Round(height / InputScale));
             SDL_SyncWindow(_window);
             UpdateSize();
+            // The resize kept the top-left corner, so a window HULTUI_WINDOW_DISPLAY centred is
+            // centred again. On the display it is already on: no DPI hop.
+            if (RequestedDisplay() is { } display)
+            {
+                int centred = SDL_WINDOWPOS_CENTERED_DISPLAY(display);
+                SDL_SetWindowPosition(_window, centred, centred);
+                SDL_SyncWindow(_window);
+            }
         }
     }
 
@@ -1199,6 +1262,12 @@ public sealed unsafe class SDL3Window : IPlatformWindow, IWindowChrome, INativeD
                 && _registry.TryGetValue(evt.window.windowID, out var placed))
                 placed.NoteNormalBounds();
 
+            if (evt.type == _inputMethodEditEventType && _inputMethodEditEventType != 0)
+            {
+                DispatchInputMethodEdit(evt.user.code);
+                continue;
+            }
+
             switch (evt.type)
             {
                 case (uint)SDL_EventType.SDL_EVENT_QUIT:
@@ -1337,6 +1406,7 @@ public sealed unsafe class SDL3Window : IPlatformWindow, IWindowChrome, INativeD
 
         if (OperatingSystem.IsWindows()) PollDisplayColor();
         WaylandActivation.Current?.DispatchPending();
+        WaylandFileDrag.Current?.DispatchPending();
         PurgeRestedSurfaces();
         return !quit;
     }
@@ -1455,6 +1525,20 @@ public sealed unsafe class SDL3Window : IPlatformWindow, IWindowChrome, INativeD
         // that said not to activate a window when it shows one means a raise too.
         using var quiet = WindowsActivation.RefuseIfUnwanted();
         SDL_RaiseWindow(_window);
+    }
+
+    /// <inheritdoc />
+    /// <remarks>Wayland: xdg-activation-v1's <c>activate</c> with the token, which is how a window the
+    /// person is not using may come forward there — SDL's own raise asks for a token from this
+    /// window's latest input, and a window in the background has none. Elsewhere, and without a
+    /// token, <see cref="Raise()"/>. (X11 does not use the token yet.)</remarks>
+    public void Raise(string? activationToken)
+    {
+        if (!string.IsNullOrEmpty(activationToken) && OperatingSystem.IsLinux() && _window != null && IsWayland
+            && WaylandActivation.Open(GlobalWaylandDisplay()) is { } activation
+            && activation.Activate(activationToken, WindowPointer(SDL_PROP_WINDOW_WAYLAND_SURFACE_POINTER)))
+            return;
+        Raise();
     }
 
     /// <inheritdoc />
@@ -2622,7 +2706,7 @@ public sealed unsafe class SDL3Window : IPlatformWindow, IWindowChrome, INativeD
         _textInputKind = kind;
         _textInputMultiline = multiline;
 
-        var (type, caps, correct, android) = TextInputProperties(kind);
+        var (type, caps, correct, _) = TextInputProperties(kind);
         // SDL copies the properties into the window, so they are ours to destroy.
         var props = SDL_CreateProperties();
         fixed (byte* name = SDL_PROP_TEXTINPUT_TYPE_NUMBER)
@@ -2633,9 +2717,11 @@ public sealed unsafe class SDL3Window : IPlatformWindow, IWindowChrome, INativeD
             SDL_SetBooleanProperty(props, name, correct);
         fixed (byte* name = SDL_PROP_TEXTINPUT_MULTILINE_BOOLEAN)
             SDL_SetBooleanProperty(props, name, multiline);
-        if (android != 0)
-            fixed (byte* name = SDL_PROP_TEXTINPUT_ANDROID_INPUTTYPE_NUMBER)
-                SDL_SetNumberProperty(props, name, android);
+        // Android's input type always HultUI's own (AndroidInputType): SDL's says auto-complete
+        // wherever it says correct, which tells a keyboard the app shows the suggestions. Only Android
+        // reads it.
+        fixed (byte* name = SDL_PROP_TEXTINPUT_ANDROID_INPUTTYPE_NUMBER)
+            SDL_SetNumberProperty(props, name, AndroidInputType(kind, multiline));
         SDL_StartTextInputWithProperties(_window, props);
         SDL_DestroyProperties(props);
         KeepInputMethodOut();
@@ -2651,14 +2737,85 @@ public sealed unsafe class SDL3Window : IPlatformWindow, IWindowChrome, INativeD
     /// </summary>
     internal static Action<int, SDL_Rect>? TextInputSwitched { get; set; }
 
+    /// <summary>
+    /// The focused field's text and selection, for an input method that keeps a copy of it
+    /// (<see cref="ITextInputHost.SyncTextInput"/>): on Android, through <see cref="TextInputSynced"/>,
+    /// with the last keyboard edit taken, so the keyboard lets go of a word older than an edit still
+    /// on its way (docs/design/SOFT-KEYBOARD.md §11). Nothing elsewhere: SDL's desktop input methods
+    /// ask the app for nothing.
+    /// </summary>
+    public void SyncTextInput(string? text, int selectionStart, int selectionEnd)
+    {
+        if (TextInputSynced is { } synced)
+            synced(text, selectionStart, selectionEnd, Volatile.Read(ref _inputMethodEditsTaken));
+    }
+
+    /// <summary>
+    /// Raised on the UI thread with a field's text (null for one the keyboard is not to know), its
+    /// anchor and caret, and the number of the last keyboard edit taken. HultUI.Platform.Android hands
+    /// them to its keyboard view.
+    /// </summary>
+    internal static Action<string?, int, int, int>? TextInputSynced { get; set; }
+
+    // The keyboard's edits on their way from Android's UI thread, by number, each with an event of
+    // this type in SDL's queue behind the keys SDL sent for it.
+    private static uint _inputMethodEditEventType;
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<int, InputEvent.InputMethodEditInput> _inputMethodEdits = new();
+    private static int _inputMethodEditsTaken;
+
+    /// <summary>
+    /// An edit the keyboard made in its copy of the field, <paramref name="seq"/> counting them from
+    /// 1, on the text it was told (<paramref name="baseLength"/> long, with Java's hash
+    /// <paramref name="baseHash"/>). Android's UI thread: it goes to the window with text input on
+    /// through SDL's queue, so it comes after the keys SDL sent before it.
+    /// </summary>
+    internal static void PostInputMethodEdit(int seq, int baseLength, int baseHash, int start, int end, string text,
+        int selectionStart, int selectionEnd)
+    {
+        _inputMethodEdits[seq] = new InputEvent.InputMethodEditInput(start, end, text, selectionStart, selectionEnd,
+            baseLength, baseHash);
+        SDL_Event evt = default;
+        evt.type = _inputMethodEditEventType;
+        evt.user.code = seq;
+        if (_inputMethodEditEventType != 0 && SDL_PushEvent(&evt)) return;
+        // Lost: taken all the same, or the keyboard would let go of every word after it.
+        if (_inputMethodEdits.TryRemove(seq, out _)) TakeInputMethodEdit(seq);
+    }
+
+    /// <summary>Counts edit <paramref name="seq"/> taken, from either thread.</summary>
+    private static void TakeInputMethodEdit(int seq)
+    {
+        int seen;
+        do seen = Volatile.Read(ref _inputMethodEditsTaken);
+        while (seq > seen && Interlocked.CompareExchange(ref _inputMethodEditsTaken, seq, seen) != seen);
+    }
+
+    /// <summary>Hands edit <paramref name="seq"/> to the window with text input on; dropped when none
+    /// has it. Taken first, so a word the window gives during it counts it.</summary>
+    private static void DispatchInputMethodEdit(int seq)
+    {
+        if (!_inputMethodEdits.TryRemove(seq, out var edit)) return;
+        TakeInputMethodEdit(seq);
+        foreach (var window in _registry.Values)
+        {
+            if (!window._textInputActive) continue;
+            window.InputReceived?.Invoke(edit);
+            return;
+        }
+    }
+
     /// <summary>The text-input area last given to SDL, in window coordinates.</summary>
     private SDL_Rect _textInputArea;
 
     /// <summary>
-    /// Android's <c>InputType</c> bits for a kind, as SDL's <c>Android_ShowScreenKeyboard</c> makes
-    /// them from the properties <see cref="StartTextInput(TextInputKind, bool)"/> passes: Android's
-    /// own bits where given, else the class and variation for SDL's type, the capitalization,
-    /// auto-correct and auto-complete with correction, and multi-line. A one-line text field is
+    /// Android's <c>InputType</c> bits for a kind, which <see cref="StartTextInput(TextInputKind, bool)"/>
+    /// gives SDL as Android's own: as SDL's <c>Android_ShowScreenKeyboard</c> makes them from the other
+    /// properties (Android's own bits where <see cref="TextInputProperties"/> has them, else the class
+    /// and variation for SDL's type, the capitalization, auto-correct with correction, and multi-line),
+    /// but never <c>TYPE_TEXT_FLAG_AUTO_COMPLETE</c>, which SDL adds with correction. That flag says the
+    /// app shows its own completions and the keyboard should not show candidates. Gboard shows them
+    /// anyway; SwiftKey offered none and took no swipe on a Galaxy S25, the likely reason
+    /// (docs/design/SOFT-KEYBOARD.md §12). A one-line text field is <c>0xc001</c>; SDL made it
     /// <c>0x1c001</c>, as the emulator's keyboard reported.
     /// </summary>
     internal static int AndroidInputType(TextInputKind kind, bool multiline)
@@ -2684,7 +2841,7 @@ public sealed unsafe class SDL3Window : IPlatformWindow, IWindowChrome, INativeD
             SDL_Capitalization.SDL_CAPITALIZE_SENTENCES => 0x4000,   // CAP_SENTENCES
             _ => 0,
         };
-        if (correct) bits |= 0x8000 | 0x10000;   // AUTO_CORRECT, AUTO_COMPLETE
+        if (correct) bits |= 0x8000;             // AUTO_CORRECT
         if (multiline) bits |= 0x20000;          // MULTI_LINE
         return bits;
     }
@@ -3022,6 +3179,10 @@ public sealed unsafe class SDL3Window : IPlatformWindow, IWindowChrome, INativeD
         if (OperatingSystem.IsAndroid())
             SDL_SetEventEnabled((uint)SDL_EventType.SDL_EVENT_POLL_SENTINEL, false);
 
+        // Android: the keyboard's edits of its copy of the field (PostInputMethodEdit).
+        if (OperatingSystem.IsAndroid())
+            _inputMethodEditEventType = SDL_RegisterEvents(1);
+
     }
 
     public static void ShutdownSDL()
@@ -3029,6 +3190,7 @@ public sealed unsafe class SDL3Window : IPlatformWindow, IWindowChrome, INativeD
         if (!_sdlInitialized) return;
         _sdlInitialized = false;
         WaylandActivation.Close();
+        WaylandFileDrag.Close();
         SDL_Quit();
     }
 
@@ -3077,19 +3239,29 @@ public sealed unsafe class SDL3Window : IPlatformWindow, IWindowChrome, INativeD
 
     // ──── Native drag source ────
 
-    /// <summary>Windows only, and only from an STA thread — an outbound drag is an OLE
-    /// operation, and OLE will not initialise on an MTA one (which is what a .NET process gets
-    /// unless its entry point is marked <c>[STAThread]</c>). Elsewhere there is no portable way
-    /// through SDL to start a drag other applications can see. The capability reports itself
-    /// absent in all those cases rather than offering a gesture that would quietly do nothing.</summary>
+    /// <summary>Windows, from an STA thread — an outbound drag is an OLE operation, and OLE will
+    /// not initialise on an MTA one (which is what a .NET process gets unless its entry point is
+    /// marked <c>[STAThread]</c>). Wayland, where the compositor offers a data device manager of
+    /// version 3 (<see cref="WaylandFileDrag"/>). Not X11, whose drag protocol (XDND) HultUI does
+    /// not speak, nor macOS. The capability reports itself absent in those cases rather than
+    /// offering a gesture that would quietly do nothing.
+    /// <para>On Wayland, asking is what arms it: the first answer binds the seat, and from then on
+    /// the serial of each press is recorded — a drag can only start from a press seen after that.
+    /// Ask before the first press can matter (while building the first frame, say).</para></summary>
     public bool CanDragFiles =>
-        OperatingSystem.IsWindows() && GetWin32Hwnd() != IntPtr.Zero && WindowsFileDrag.IsAvailable;
+        OperatingSystem.IsWindows() ? GetWin32Hwnd() != IntPtr.Zero && WindowsFileDrag.IsAvailable
+        : OperatingSystem.IsLinux() && _window != null && IsWayland && WaylandFileDrag.Open(GlobalWaylandDisplay()) is not null;
 
     public DragEffect DragFiles(IReadOnlyList<string> paths, DragEffect allowed)
     {
-        if (!OperatingSystem.IsWindows()) return DragEffect.None;
-        var hwnd = GetWin32Hwnd();
-        return hwnd == IntPtr.Zero ? DragEffect.None : WindowsFileDrag.Drag(hwnd, paths, allowed);
+        if (OperatingSystem.IsWindows())
+        {
+            var hwnd = GetWin32Hwnd();
+            return hwnd == IntPtr.Zero ? DragEffect.None : WindowsFileDrag.Drag(hwnd, paths, allowed);
+        }
+        if (OperatingSystem.IsLinux() && _window != null && IsWayland && WaylandFileDrag.Current is { } wayland)
+            return wayland.Drag(WindowPointer(SDL_PROP_WINDOW_WAYLAND_SURFACE_POINTER), paths, allowed);
+        return DragEffect.None;
     }
 
     internal static byte[] MarshalUtf8(string text)

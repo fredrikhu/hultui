@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="today_widget_title">Today</string>
+    <string name="today_widget_preview">Your list, with its ticks</string>
+    <string name="today_widget_description">Today\'s list: tick items without opening the app</string>
+</resources>

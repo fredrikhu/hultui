@@ -14,6 +14,15 @@ using HultUI.Platform.Android;
 // fails (the first release build, 2026-12-02); android-release-smoke.ps1 checks it.
 [assembly: UsesPermission(global::Android.Manifest.Permission.Internet)]
 
+// Downloads (docs/design/OFFLINE-DOWNLOADS.md §4): the network's kind (mobile data waits for Wi-Fi),
+// the download service and its type (Android 14 and later), its notification (Android 13 and later
+// ask the viewer), and the wake and Wi-Fi locks held while bytes move.
+[assembly: UsesPermission(global::Android.Manifest.Permission.AccessNetworkState)]
+[assembly: UsesPermission(global::Android.Manifest.Permission.ForegroundService)]
+[assembly: UsesPermission("android.permission.FOREGROUND_SERVICE_DATA_SYNC")]
+[assembly: UsesPermission("android.permission.POST_NOTIFICATIONS")]
+[assembly: UsesPermission(global::Android.Manifest.Permission.WakeLock)]
+
 // One APK for phones, tablets and TVs: a TV has no touch screen, and Google Play and the TV's own
 // installer take an app that asks for one as not for TVs; Leanback is there on a TV and nowhere else.
 [assembly: UsesFeature("android.hardware.touchscreen", Required = false)]
@@ -45,8 +54,35 @@ public class MainActivity : HultUIActivity
             if (pair.Split('=', 2) is [var key, var value]) Environment.SetEnvironmentVariable(key, value);
         // What those diagnostics write to stderr, which nothing reads on Android, into logcat.
         if (env.Length > 0) Console.SetError(new LogcatWriter());
+        // `-e demoserver http://10.0.2.2:8765`: the made-up library downloads from a file server on
+        // the emulator's host. `-e tv 1`: run as on a TV, with no download control.
+        ApertureAndroid.DemoServer = Intent?.GetStringExtra("demoserver");
+        ApertureAndroid.ForceTelevision = Intent?.GetStringExtra("tv") == "1";
 #endif
+        ApertureAndroid.Activity = this;
         base.OnCreate(savedInstanceState);
+    }
+
+    /// <summary>The download notification's tap, with Aperture open: one activity per task
+    /// (<see cref="HultUIActivity.LaunchMode"/>), so it comes here rather than to a new one.</summary>
+    protected override void OnNewIntent(Intent? intent)
+    {
+        base.OnNewIntent(intent);
+        if (intent?.GetStringExtra(ApertureAndroid.OpenExtra) == ApertureAndroid.OpenDownloads)
+            ApertureAndroid.ShowDownloads();
+    }
+
+    protected override void OnResume()
+    {
+        base.OnResume();
+        ApertureAndroid.Activity = this;
+        ApertureAndroid.Resumed();
+    }
+
+    protected override void OnDestroy()
+    {
+        if (ApertureAndroid.Activity == this) ApertureAndroid.Activity = null;
+        base.OnDestroy();
     }
 
     protected override void RunApp() => ApertureAndroid.Run();

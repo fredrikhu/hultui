@@ -119,6 +119,9 @@ public sealed record MediaItem
     public bool IsFavorite { get; init; }
     /// <summary>Unwatched episodes under a series or season.</summary>
     public int? UnplayedItemCount { get; init; }
+    /// <summary>When this user last watched it, on any device, as the server keeps it; what a
+    /// watch made offline is weighed against (docs/design/OFFLINE-DOWNLOADS.md §6).</summary>
+    public DateTimeOffset? LastPlayed { get; init; }
 
     /// <summary>Whether this item is something the player can open at all.</summary>
     public bool IsPlayable => Kind is MediaKind.Movie or MediaKind.Episode or MediaKind.Video;
@@ -232,6 +235,11 @@ public enum ImageKind { Primary, Backdrop, Thumb, Logo }
 /// (<c>/Videos/{id}/stream?static=true</c>) or the transcode the server prepared.</param>
 /// <param name="Transcoding">True when the server refused direct play. The UI says so —
 /// it's the difference between a film that plays instantly and one the server is re-encoding.</param>
+/// <param name="Subtitles">Subtitle files that go with it, beside the video rather than in it:
+/// the server's external ones, or those saved with a download.</param>
+/// <param name="Downloaded">It is the downloaded file, played even online
+/// (docs/design/OFFLINE-DOWNLOADS.md §5): the title strip says "Downloaded", and a server that
+/// hears of it hears of a direct play.</param>
 public sealed record PlaybackTarget(
     Uri StreamUrl,
     string ItemId,
@@ -239,4 +247,15 @@ public sealed record PlaybackTarget(
     string? MediaSourceId,
     bool Transcoding,
     TimeSpan StartPosition,
-    TimeSpan? Duration);
+    TimeSpan? Duration,
+    IReadOnlyList<PlaybackSubtitle>? Subtitles = null,
+    bool Downloaded = false);
+
+/// <summary>
+/// A subtitle file that goes with a playback (<see cref="PlaybackTarget.Subtitles"/>).
+/// </summary>
+/// <param name="Location">A file path, or a URL the player reads as it reads the stream.</param>
+/// <param name="Title">What the subtitle menu calls it beside its language ("External",
+/// "Forced"). Always given: a URL's own name can carry the session's key.</param>
+/// <param name="Language">Its language tag ("eng").</param>
+public sealed record PlaybackSubtitle(string Location, string Title, string? Language);

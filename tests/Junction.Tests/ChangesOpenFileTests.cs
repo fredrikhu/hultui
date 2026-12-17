@@ -84,6 +84,34 @@ public class ChangesOpenFileTests
         });
     }
 
+    /// <summary>On Wayland the program opens in front only with a token made from the key that
+    /// asked for it: one is asked for in Ctrl+O's own handler and goes with the file.</summary>
+    [Fact]
+    public void CtrlOHandsTheFileToTheDesktop_WithAnActivationToken()
+    {
+        if (!OperatingSystem.IsLinux()) return;   // Windows shell-executes, macOS runs open
+        Hosted((repo, session, app) =>
+        {
+            var opened = new List<(string Path, string? Token)>();
+            var before = Junction.Platform.ShellLauncher.OpenOnDesktop;
+            Junction.Platform.ShellLauncher.OpenOnDesktop = (path, token) => { lock (opened) opened.Add((path, token)); return null; };
+            try
+            {
+                typeof(JunctionApp).GetField("_changeSelPath", BindingFlags.NonPublic | BindingFlags.Instance)!
+                    .SetValue(app, "tracked.txt");
+
+                session.Window.PressKey(KeyCode.O, KeyModifiers.Ctrl);
+                session.PumpUntil(() => { lock (opened) return opened.Count > 0; }, TimeSpan.FromSeconds(20));
+
+                var (path, token) = Assert.Single(opened);
+                Assert.Equal(Path.Combine(repo.Path, "tracked.txt"), path);
+                Assert.Equal("headless-activation-1", token);
+                Assert.Null(Get<ToastHost>(app, "_toasts").Message);
+            }
+            finally { Junction.Platform.ShellLauncher.OpenOnDesktop = before; }
+        });
+    }
+
     // ── Which two things the external diff compares ──────────────────────
 
     [Fact]

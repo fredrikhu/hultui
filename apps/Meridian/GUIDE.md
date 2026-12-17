@@ -57,6 +57,19 @@ On the Requests view (**1**):
 - Each folder's row has the same pair, for a request or a folder inside it.
 - The palette's **New request…** and **New folder…** make them in the root.
 
+Headers and auth that every request in a folder needs go in the folder's defaults, not in
+each request:
+
+- **Headers and auth…** on a folder's **⋯** menu opens them as a tab. The **⋯** beside
+  **Collections** opens the collection's own, for every request.
+- Add headers on **Headers** and pick the auth on **Auth**, as for a request, then press
+  **Ctrl+S**.
+- A request lists the headers it inherits on its Headers tab, each with the folder it
+  comes from. A header of the same name in the request replaces it.
+- A request with no auth of its own uses the nearest folder's. Its Auth tab says which
+  folder, and **open** takes you there; with no auth anywhere it offers **set auth for
+  every request in** its folder.
+
 ![The New request prompt over the Requests tree, with list-refunds typed](guide/03-new-request.png)
 
 Type a name and press **Enter**. A new request starts as `GET {{base_url}}/` and opens

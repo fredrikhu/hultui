@@ -25,7 +25,8 @@ namespace HultUI.Media.Mpv;
 /// app on the device can connect to the loopback address, so a request is forwarded only with
 /// this process's random secret, and only to an origin (scheme and authority) that
 /// <see cref="Wrap"/> was given: it is not a relay to anywhere. Only GET and HEAD, and only the
-/// Range header, go through; each response ends its connection.</para>
+/// Range header, go through; each response ends its connection, and FFmpeg ending its connection
+/// first ends the request to the server.</para>
 /// </summary>
 internal sealed class MpvLoopbackProxy : IDisposable
 {
@@ -108,6 +109,7 @@ internal sealed class MpvLoopbackProxy : IDisposable
     {
         using var _ = tcp;
         using var cancel = new CancellationTokenSource();
+        Task? watch = null;
         try
         {
             tcp.NoDelay = true;
@@ -127,6 +129,10 @@ internal sealed class MpvLoopbackProxy : IDisposable
                 return;
             }
 
+            // FFmpeg closing the connection (a seek, a stop) cancels the request to the server, at
+            // once: also while the server has not answered yet, or pauses, when nothing written
+            // to FFmpeg would fail.
+            watch = CancelWhenGoneAsync(net, cancel);
             using var request = new HttpRequestMessage(method == "HEAD" ? HttpMethod.Head : HttpMethod.Get, url);
             if (range is not null) request.Headers.TryAddWithoutValidation("Range", range);
             long asked = Stopwatch.GetTimestamp();
@@ -136,6 +142,12 @@ internal sealed class MpvLoopbackProxy : IDisposable
             {
                 response = await _client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancel.Token)
                     .ConfigureAwait(false);
+            }
+            catch (Exception e) when (cancel.IsCancellationRequested)
+            {
+                if (Log) Console.Error.WriteLine($"[mpv] proxy: {url.AbsolutePath}: let go before the server answered " +
+                    $"({e.GetType().Name}), after {Stopwatch.GetElapsedTime(asked).TotalMilliseconds:F0} ms");
+                return;
             }
             catch (Exception e) when (e is HttpRequestException or IOException or TaskCanceledException)
             {
@@ -153,8 +165,8 @@ internal sealed class MpvLoopbackProxy : IDisposable
                 await WriteHeadAsync(net, $"{(int)response.StatusCode} {response.ReasonPhrase}", response,
                     cancel.Token).ConfigureAwait(false);
                 if (method == "HEAD") return;
-                // FFmpeg closing the connection (a seek, a stop) ends the copy with an IOException,
-                // and the request to the server with it.
+                // FFmpeg gone ends the copy, with a failed write or the watch's cancel, and the
+                // request to the server with it.
                 await using var body = await response.Content.ReadAsStreamAsync(cancel.Token).ConfigureAwait(false);
                 var buffer = new byte[64 * 1024];
                 long sent = 0;
@@ -165,10 +177,34 @@ internal sealed class MpvLoopbackProxy : IDisposable
                         $"{Stopwatch.GetElapsedTime(asked).TotalMilliseconds:F0} ms");
             }
         }
-        catch (Exception e) when (e is IOException or SocketException or ObjectDisposedException or OperationCanceledException)
+        catch (Exception e) when (e is IOException or SocketException or ObjectDisposedException or OperationCanceledException
+                                  || cancel.IsCancellationRequested)
         {
             cancel.Cancel();
         }
+        finally
+        {
+            if (watch is not null)
+            {
+                // Ends the watch's read, if FFmpeg has not, before cancel is disposed.
+                tcp.Dispose();
+                await watch.ConfigureAwait(false);
+            }
+        }
+    }
+
+    /// <summary>Cancels <paramref name="cancel"/> when FFmpeg's connection ends or fails, or is
+    /// closed here once the answer is done. FFmpeg sends nothing after its request; anything that
+    /// does come is read and dropped.</summary>
+    private static async Task CancelWhenGoneAsync(Stream net, CancellationTokenSource cancel)
+    {
+        var buffer = new byte[512];
+        try
+        {
+            while (await net.ReadAsync(buffer).ConfigureAwait(false) > 0) { }
+        }
+        catch (Exception e) when (e is IOException or SocketException or ObjectDisposedException or OperationCanceledException) { }
+        cancel.Cancel();
     }
 
     /// <summary>The request's method, target and Range header; null if it is not a request line

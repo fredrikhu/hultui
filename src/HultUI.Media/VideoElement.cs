@@ -18,11 +18,12 @@ namespace HultUI.Media;
 /// is not enough: the freshly built twin of every rebuild gets a parent, and so
 /// <c>OnMounted</c>, from its builder, then is patched into the live element and thrown
 /// away without an unmount. A player playing under a rebuilding overlay collected one
-/// dead listener per rebuild that way. Nor does every exit unmount: <c>SetRoot</c>
-/// unmounts nothing.</para>
+/// dead listener per rebuild that way. Nor does every exit unmount: <c>SetRoot</c> and an
+/// overlay's close unmount nothing, so the window tells the video it asked for a frame rate or
+/// the display (<see cref="IWindowClaimant"/>).</para>
 /// <para>The accessible name defaults to the source's display name.</para>
 /// </remarks>
-public class VideoElement : ImageElement
+public class VideoElement : ImageElement, IWindowClaimant
 {
     private MediaPlayer? _player;
     private bool _listening;
@@ -68,6 +69,14 @@ public class VideoElement : ImageElement
         base.OnUnmounted();
         StopListening();
     }
+
+    /// <summary>
+    /// <c>SetRoot</c> replaced the tree this video was in, or the overlay it was in closed: no unmount,
+    /// and a paused film gets no frame that would find it gone, nor does one in a closed overlay, which
+    /// stays hosted. It stops listening, which takes back the frame rate it handed the window and the
+    /// display it kept awake; shown again, its next paint listens again.
+    /// </summary>
+    void IWindowClaimant.LeftWindow() => StopListening();
 
     // A twin's root has no host, so a rebuild's throwaway never subscribes. The hosted
     // walk runs only while not yet listening; Render calls this every frame.

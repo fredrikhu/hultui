@@ -59,6 +59,13 @@ public static class Icons
     public const string Watchlist = "bookmark-simple";
     public const string WatchlistOn = "bookmark-simple-fill";
     public const string Report = "flag";
+
+    // Downloads.
+    public const string Download = "download-simple";
+    public const string Downloaded = "check-circle";
+    public const string DownloadsDoor = "cloud-arrow-down";
+    public const string Pause = "pause";
+    public const string Offline = "plugs";
     public const string Options = "sliders-horizontal";
     public const string Genre = "tag";
 

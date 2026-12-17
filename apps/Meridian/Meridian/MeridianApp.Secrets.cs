@@ -1,4 +1,9 @@
+using HultUI.Core.Builders;
+using HultUI.Core.Elements;
+using HultUI.Core.Layout;
+using HultUI.Core.Styling;
 using Meridian.Core;
+using Meridian.Theme;
 
 namespace Meridian;
 
@@ -46,6 +51,7 @@ public partial class MeridianApp
     /// <param name="envName">The environment whose own value goes, or null for the shared one.</param>
     private void ConfirmForgetSecret(string? envName, string key)
     {
+        if (StillReading(key, envName != null ? [envName] : MarkedEnvironments(key))) return;
         string after;
         if (envName != null)
             after = _keyring.Get(_workspace!.Root, null, key) is not null
@@ -87,6 +93,7 @@ public partial class MeridianApp
     /// its flag without asking.</summary>
     private void AskUnmarkSecret(string key)
     {
+        if (StillReading(key, MarkedEnvironments(key))) return;
         var stored = MarkedEnvironments(key).Where(env => StoredSecret(env, key) is not null).ToList();
         if (stored.Count == 0)
         {
@@ -145,6 +152,48 @@ public partial class MeridianApp
     private void EndReveal(string key)
     {
         if (_reveal is { } r && r.Key == key) _reveal = null;
+    }
+
+    // ── While the keyring has yet to answer ──────────────────────────────
+    // The keyring runs on its own thread (BackgroundKeyring), and a store waiting on the person
+    // (unlock the login keyring, let Meridian read an item) leaves values unknown for as long as
+    // they take. A cell says so; a choice that rests on a value waits for it.
+
+    /// <summary>The cell for a secret whose value in <paramref name="envName"/> is still being read
+    /// (its own, or the shared one it would fall back to), or null when both are known.</summary>
+    private Element? KeyringReading(string envName, string key)
+    {
+        var root = _workspace!.Root;
+        // Both asked, so both reads start.
+        if (_keyring.Knows(root, envName, key) & _keyring.Knows(root, null, key)) return null;
+        return Ui.Mono("… waiting for the keyring", 10.5f, Azimuth.TextMuted)
+            .MaxLines(1).TextOverflow(TextOverflow.Ellipsis)
+            .Tooltip("Meridian is reading this value from the OS keyring. If the keyring asks to be unlocked, answer its prompt.")
+            .AutomationId($"secret-waiting-{key}-{envName}");
+    }
+
+    /// <summary>True, with a toast, while a value the choice rests on is still being read: the key's
+    /// own value in any of <paramref name="envNames"/>, or its shared value.</summary>
+    private bool StillReading(string key, IEnumerable<string> envNames)
+    {
+        var root = _workspace!.Root;
+        bool known = _keyring.Knows(root, null, key);
+        foreach (var env in envNames) known = _keyring.Knows(root, env, key) && known;
+        if (!known) Flash("Waiting for the keyring — answer its prompt, then try again");
+        return !known;
+    }
+
+    /// <summary>Waits for the keyring calls under way before a send or a run resolves its variables:
+    /// a secret still being read would resolve as missing. Returns at once when there are none;
+    /// false when <paramref name="cancel"/> ended the wait.</summary>
+    private async Task<bool> KeyringAnswered(CancellationToken cancel, string what)
+    {
+        if (!_keyring.Busy) return true;
+        Flash($"Waiting for the keyring — answer its prompt to {what}");
+        var cancelled = new TaskCompletionSource();
+        using (cancel.Register(() => cancelled.TrySetResult()))
+            await Task.WhenAny(_keyring.WhenIdle(), cancelled.Task);
+        return !cancel.IsCancellationRequested;
     }
 
     // ── This file's keyring calls, in one place ──────────────────────────

@@ -34,20 +34,33 @@ internal static class VesperProgram
             : args.Length > 0 && Directory.Exists(args[0]) ? Path.GetFullPath(args[0])
             : Directory.GetCurrentDirectory();
 
-        // Single instance (Windows, when the option is on): a second launch hands its folder to the
-        // running window, which opens it as a tab, and exits. When the running copy does not take
-        // it — hung, or closing — this launch opens a window of its own rather than drop it.
-        using var instance = OperatingSystem.IsWindows() && SettingsStore.Load().SingleInstance
+        // Single instance (Windows and Linux, when the option is on): a second launch hands its folder
+        // to the running window, which opens it as a tab and comes forward, and exits. When the
+        // running copy does not take it — hung, or closing — this launch opens a window of its own
+        // rather than drop it.
+        using var instance = (OperatingSystem.IsWindows() || OperatingSystem.IsLinux()) && SettingsStore.Load().SingleInstance
             ? SingleInstance.Claim("VesperCommander")
             : null;
         if (instance is { IsFirst: false } && instance.Forward([startPath]))
             return 0;
+
+        // The window's Wayland app_id and X11 class: how the desktop finds this app's
+        // org.hultui.VesperCommander.desktop (packaging/linux), for its icon and for activation.
+        Application.SetAppMetadata("Vesper Commander", null, "org.hultui.VesperCommander");
 
         // The Application ctor creates the SDL window + GL context + Skia GRContext
         // synchronously on the main thread. Borderless: Vesper draws its own chrome
         // (the Nocturne shell is a rounded, bordered card).
         using var app = new Application("Vesper Commander", 1240, 820, WindowStyle.Borderless);
         app.Theme = Nocturne.ToHultTheme();
+        // Enter, F4 and "Open with" start programs: on Wayland a program's window comes to the front
+        // only on a token made from the key or click that started it, which takes listening for them.
+        if (OperatingSystem.IsLinux())
+        {
+            app.ActivationTokensEnabled = true;
+            // The first open or menu would read every installed program's file on the UI thread.
+            _ = Task.Run(() => HultUI.Core.Platform.DesktopApps.Current);
+        }
 
         #if !DEBUG
         // No developer surfaces in a shipped build: the element inspector (Ctrl+Shift+I),
@@ -71,7 +84,8 @@ internal static class VesperProgram
         if (instance is { IsFirst: true })
             instance.Listen(launch =>
             {
-                if (launch.Args.Count > 0) commander.OpenPathAsTab(launch.Args[0]);
+                // The launch's token is what lets the window come forward on Wayland.
+                if (launch.Args.Count > 0) commander.OpenPathAsTab(launch.Args[0], launch.ActivationToken);
             });
 
         app.Run();

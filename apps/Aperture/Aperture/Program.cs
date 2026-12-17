@@ -30,6 +30,10 @@ internal static class ApertureProgram
             return;
         }
 
+        // The window's Wayland app_id and X11 class: how the desktop finds this app's
+        // org.hultui.Aperture.desktop (packaging/linux), for its icon and for activation.
+        Application.SetAppMetadata("Aperture", null, "org.hultui.Aperture");
+
         // The Application ctor creates the SDL window + Vulkan device + Skia GRContext
         // synchronously, on this thread.
         //
@@ -71,7 +75,9 @@ internal static class ApertureProgram
             settings.Save();
         };
 
-        var aperture = new ApertureApp(app, window, settings, library: null, backends: backends);
+        // Downloads to a folder in the user's data (docs/design/OFFLINE-DOWNLOADS.md §3).
+        using var downloads = new DesktopDownloads();
+        var aperture = new ApertureApp(app, window, settings, library: null, backends: backends, downloads: downloads);
         window.Closed += aperture.Dispose;
         app.SetRoot(aperture.Mount());
 

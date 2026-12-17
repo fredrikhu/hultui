@@ -49,14 +49,22 @@ public partial class CommanderApp
                 MarkDirty();
             }
         }
-        else if (cmd.Length > 0) FileOps.RunInTerminal(cmd, dir);
-        else FileOps.OpenTerminal(_settings.Terminal, dir);
+        else if ((cmd.Length > 0 ? FileOps.RunInTerminal(cmd, dir, _settings.Terminal)
+                     : FileOps.OpenTerminal(_settings.Terminal, dir)) is { } failed)
+            _notice = failed;
         PaneRef(_active).Current?.Focus();
         MarkDirty();
     }
 
     /// <summary>Open the configured terminal at the active folder (palette / no-command).</summary>
-    private void OpenTerminalHere() => FileOps.OpenTerminal(_settings.Terminal, Dir(_active));
+    private void OpenTerminalHere()
+    {
+        if (FileOps.OpenTerminal(_settings.Terminal, Dir(_active)) is { } failed)
+        {
+            _notice = failed;
+            MarkDirty();
+        }
+    }
 
     /// <summary>Open the configured git client at the active folder (palette). No-op if unset.</summary>
     private void OpenGitClientHere() => FileOps.OpenGitClient(_settings.GitClient, Dir(_active));

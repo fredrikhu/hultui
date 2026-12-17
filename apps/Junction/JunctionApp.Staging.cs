@@ -108,7 +108,7 @@ public partial class JunctionApp
             GitResult res;
             try { res = repo.ApplyPatch(patch, reverse, cached, unidiffZero: false); }
             catch (Exception ex) { res = new GitResult(1, "", ex.Message); }
-            Application.InvokeOnMainThread(() =>
+            _app.Post(() =>
             {
                 if (!res.Success) Flash(FirstLine(res.Stderr, StageVerb(op) + " failed"));
                 if (PathComparer.Equals(repoPath, _activeRepoPath)) RefreshAll();

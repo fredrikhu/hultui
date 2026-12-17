@@ -96,11 +96,11 @@ aren't mistaken for quick wins.
 Small, understood gaps left behind while shipping the tiers, kept here so they
 aren't forgotten.
 
-- **Dialog: drag-select past the input edge** — text drag-selection inside an
-  overlay-hosted input stops if the pointer leaves the input, because the
-  drag-capture path is gated to non-overlay hits. Click-to-caret, typing,
-  double-click word-select and right-click Cut/Copy/Paste all work. Fix needs the
-  pointer-move handler to apply the overlay's offset when capturing.
+- ~~**Dialog: drag-select past the input edge**~~ — done 2026-12-13: the window takes over
+  text and scrollbar drags that start in an overlay as it does in the main tree, with the
+  pointer taken into the overlay's space (`Window.ToDragTree`). Before, a field in a dialog
+  never heard the release outside it and moved the caret to the pointer when it came back,
+  so typing over a dragged selection appended instead (`OverlayDragSelectionTests`).
 - ~~**Dialog: Esc-to-dismiss + focus trap**~~ — done 2026-10-04: modal overlays
   (`ShowOverlay(..., modal: true)`) hold the keyboard and scope Tab; a dialog takes focus
   on open and closes on Escape (`DialogOptions.DismissOnEscape`). See FOCUS.md "Overlays".

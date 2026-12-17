@@ -435,8 +435,12 @@ public sealed class JellyfinLibrary : IMediaLibrary
                     "The server's stream URL could not be read");
 
             var duration = source.RunTimeTicks is { } ticks ? new TimeSpan(ticks) : (TimeSpan?)null;
+            // The file's own times, so only beside the file itself: a transcode's clock can start at
+            // the resume point rather than at zero.
+            List<PlaybackSubtitle> subtitles = transcoding ? [] : MapExternalSubtitles(Server.Address, itemId, source, User.AccessToken)
+                .Select(s => new PlaybackSubtitle(s.Url.AbsoluteUri, s.Title, s.Language)).ToList();
             return ApertureResult<PlaybackTarget>.Success(new PlaybackTarget(
-                url, itemId, playSessionId, source.Id, transcoding, startPosition, duration));
+                url, itemId, playSessionId, source.Id, transcoding, startPosition, duration, subtitles));
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -495,8 +499,8 @@ public sealed class JellyfinLibrary : IMediaLibrary
             PositionTicks = position.Ticks,
             IsPaused = paused,
             CanSeek = true,
-            PlayMethod = target.Transcoding
-                ? PlaybackStartInfo_PlayMethod.Transcode
+            PlayMethod = target.Downloaded ? PlaybackStartInfo_PlayMethod.DirectPlay
+                : target.Transcoding ? PlaybackStartInfo_PlayMethod.Transcode
                 : PlaybackStartInfo_PlayMethod.DirectStream,
         }, cancellationToken: ct), ct);
 
@@ -510,8 +514,8 @@ public sealed class JellyfinLibrary : IMediaLibrary
             PositionTicks = position.Ticks,
             IsPaused = paused,
             CanSeek = true,
-            PlayMethod = target.Transcoding
-                ? PlaybackProgressInfo_PlayMethod.Transcode
+            PlayMethod = target.Downloaded ? PlaybackProgressInfo_PlayMethod.DirectPlay
+                : target.Transcoding ? PlaybackProgressInfo_PlayMethod.Transcode
                 : PlaybackProgressInfo_PlayMethod.DirectStream,
         }, cancellationToken: ct), ct);
 
@@ -560,6 +564,341 @@ public sealed class JellyfinLibrary : IMediaLibrary
         {
             return ApertureResult<bool>.Fail(JellyfinConnection.Classify(ex, Server.Host));
         }
+    }
+
+    /// <summary>The user's own policy: "Allow media downloading". An API-key session has no user to
+    /// ask about, and is told no.</summary>
+    public async Task<ApertureResult<bool>> CanDownloadAsync(CancellationToken ct = default)
+    {
+        try
+        {
+            var me = await _client.Users.Me.GetAsync(cancellationToken: ct).ConfigureAwait(false);
+            return ApertureResult<bool>.Success(me?.Policy?.EnableContentDownloading == true);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            return ApertureResult<bool>.Fail(JellyfinConnection.Classify(ex, Server.Host));
+        }
+    }
+
+    /// <summary>
+    /// The original file, from <c>/Items/{id}/Download</c>: the file as the server keeps it, served
+    /// with byte ranges. Its size and type come from the item's first media source. The session's
+    /// header goes with it rather than a token in the address, so the address can be logged.
+    /// </summary>
+    public async Task<ApertureResult<Downloads.DownloadOffer>> GetDownloadAsync(string itemId, CancellationToken ct = default)
+    {
+        if (ParseId(itemId) is not { } id)
+            return ApertureResult<Downloads.DownloadOffer>.Fail(ApertureFailureKind.NotFound, $"'{itemId}' is not an item id");
+        try
+        {
+            var dto = await _client.Items[id].GetAsync(q => q.QueryParameters.UserId = User.Id, ct).ConfigureAwait(false);
+            if (dto is null)
+                return ApertureResult<Downloads.DownloadOffer>.Fail(ApertureFailureKind.NotFound, "No such item");
+            var source = dto.MediaSources is { Count: > 0 } sources ? sources[0] : null;
+            if (!Uri.TryCreate($"{Server.Address}/Items/{Uri.EscapeDataString(itemId)}/Download", UriKind.Absolute, out var url))
+                return ApertureResult<Downloads.DownloadOffer>.Fail(ApertureFailureKind.NotJellyfin, "The download address could not be made");
+            List<Downloads.SubtitleOffer> subtitles = source is null ? [] : MapExternalSubtitles(Server.Address, itemId, source, key: null).ToList();
+            return ApertureResult<Downloads.DownloadOffer>.Success(new Downloads.DownloadOffer(
+                url, source?.Size is > 0 ? source.Size : null, source?.Container, source?.Id,
+                _device.AuthorizationHeader(User.AccessToken), subtitles));
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            return ApertureResult<Downloads.DownloadOffer>.Fail(JellyfinConnection.Classify(ex, Server.Host));
+        }
+    }
+
+    /// <summary>
+    /// The server's subtitle files beside an item's file: text subtitles kept as their own file (an
+    /// <c>.srt</c> or <c>.ass</c> beside the film), which the file does not carry, so a player or a
+    /// download fetches them on their own (docs/design/OFFLINE-DOWNLOADS.md §2). Picture subtitles
+    /// cannot be text and are left out. <paramref name="key"/>: the token the address carries, as
+    /// the stream's does, for a player that sends no header; a download sends the header instead.
+    /// </summary>
+    /// <param name="embeddedToo">The file's own text tracks as well, which the server extracts: for a
+    /// smaller copy, which carries none of the file's subtitles.</param>
+    internal static IEnumerable<Downloads.SubtitleOffer> MapExternalSubtitles(string address, string itemId,
+        MediaSourceInfo source, string? key, bool embeddedToo = false)
+    {
+        if (source.MediaStreams is not { Count: > 0 } streams || source.Id is not { Length: > 0 } sourceId) yield break;
+        foreach (var stream in streams)
+        {
+            if (stream.Type != MediaStream_Type.Subtitle || (stream.IsExternal != true && !embeddedToo)
+                || stream.IsTextSubtitleStream != true || stream.Index is not { } index) continue;
+            // ASS keeps its styling; anything else the server turns into SubRip.
+            string format = stream.Codec?.ToLowerInvariant() is "ass" or "ssa" ? "ass" : "srt";
+            var url = $"{address}/Videos/{Uri.EscapeDataString(itemId)}/{Uri.EscapeDataString(sourceId)}"
+                      + $"/Subtitles/{index}/Stream.{format}";
+            if (key is { Length: > 0 }) url += $"?api_key={Uri.EscapeDataString(key)}";
+            if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)) continue;
+            yield return new Downloads.SubtitleOffer(uri, index, format,
+                stream.Language is { Length: > 0 } language ? language : null,
+                SubtitleTitle(stream, stream.IsExternal == true ? "External" : "Subtitles"));
+        }
+    }
+
+    /// <summary>What the menu calls an external subtitle beside its language: its own title and
+    /// what it is for, else "External", which tells it from the file's own track in the same
+    /// language.</summary>
+    private static string SubtitleTitle(MediaStream stream, string otherwise)
+    {
+        var parts = new List<string>();
+        if (stream.Title is { Length: > 0 } title) parts.Add(title);
+        if (stream.IsForced == true) parts.Add("Forced");
+        if (stream.IsHearingImpaired == true) parts.Add("SDH");
+        return parts.Count > 0 ? string.Join(" · ", parts) : otherwise;
+    }
+
+    /// <summary>The user's own policy: "Allow media downloading" for originals, and the transcoding
+    /// permission for smaller copies (§2). An API-key session has no user to ask about, and is told no.</summary>
+    public async Task<ApertureResult<Downloads.DownloadPermission>> GetDownloadPermissionAsync(CancellationToken ct = default)
+    {
+        try
+        {
+            var me = await _client.Users.Me.GetAsync(cancellationToken: ct).ConfigureAwait(false);
+            return ApertureResult<Downloads.DownloadPermission>.Success(new Downloads.DownloadPermission(
+                me?.Policy?.EnableContentDownloading == true, me?.Policy?.EnableVideoPlaybackTranscoding == true));
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            return ApertureResult<Downloads.DownloadPermission>.Fail(JellyfinConnection.Classify(ex, Server.Host));
+        }
+    }
+
+    public async Task<ApertureResult<Downloads.DownloadChoices>> GetDownloadChoicesAsync(string itemId, CancellationToken ct = default)
+    {
+        if (ParseId(itemId) is not { } id)
+            return ApertureResult<Downloads.DownloadChoices>.Fail(ApertureFailureKind.NotFound, $"'{itemId}' is not an item id");
+        try
+        {
+            var dto = await _client.Items[id].GetAsync(q => q.QueryParameters.UserId = User.Id, ct).ConfigureAwait(false);
+            if (dto is null)
+                return ApertureResult<Downloads.DownloadChoices>.Fail(ApertureFailureKind.NotFound, "No such item");
+            var source = dto.MediaSources is { Count: > 0 } sources ? sources[0] : null;
+            var runtime = (source?.RunTimeTicks ?? dto.RunTimeTicks) is { } ticks ? new TimeSpan(ticks) : (TimeSpan?)null;
+            return ApertureResult<Downloads.DownloadChoices>.Success(MapDownloadChoices(source, runtime));
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            return ApertureResult<Downloads.DownloadChoices>.Fail(JellyfinConnection.Classify(ex, Server.Host));
+        }
+    }
+
+    /// <summary>A season's choices in one ask: the items with their media sources, in one query.</summary>
+    public async Task<ApertureResult<Downloads.DownloadChoices>> GetDownloadChoicesAsync(IReadOnlyList<string> itemIds,
+        CancellationToken ct = default)
+    {
+        var ids = itemIds.Select(ParseId).ToList();
+        if (ids.Count == 0 || ids.Any(i => i is null))
+            return ApertureResult<Downloads.DownloadChoices>.Fail(ApertureFailureKind.NotFound, "Not item ids");
+        try
+        {
+            var result = await _client.Items.GetAsync(q =>
+            {
+                var p = q.QueryParameters;
+                p.UserId = User.Id;
+                p.Ids = [.. ids.Select(i => (Guid?)i!.Value)];
+                p.Fields = [ItemFields.MediaSources];
+                p.EnableImages = false;
+                p.EnableUserData = false;
+            }, ct).ConfigureAwait(false);
+            var found = new Dictionary<Guid, Downloads.DownloadChoices>();
+            foreach (var dto in result?.Items ?? [])
+            {
+                if (dto.Id is not { } id) continue;
+                var source = dto.MediaSources is { Count: > 0 } sources ? sources[0] : null;
+                var runtime = (source?.RunTimeTicks ?? dto.RunTimeTicks) is { } ticks ? new TimeSpan(ticks) : (TimeSpan?)null;
+                found[id] = MapDownloadChoices(source, runtime);
+            }
+            // In the order asked, not the server's: the first item's tracks are the ones offered.
+            var each = new List<Downloads.DownloadChoices>(ids.Count);
+            foreach (var id in ids)
+            {
+                if (!found.TryGetValue(id!.Value, out var choices))
+                    return ApertureResult<Downloads.DownloadChoices>.Fail(ApertureFailureKind.NotFound, "Some are gone from the server");
+                each.Add(choices);
+            }
+            return ApertureResult<Downloads.DownloadChoices>.Success(Downloads.DownloadChoices.Combine(each));
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            return ApertureResult<Downloads.DownloadChoices>.Fail(JellyfinConnection.Classify(ex, Server.Host));
+        }
+    }
+
+    /// <summary>What a download's sheet offers from a media source: its size and height, its audio
+    /// tracks, and its picture subtitles, which only burning into a copy's picture can keep.</summary>
+    internal static Downloads.DownloadChoices MapDownloadChoices(MediaSourceInfo? source, TimeSpan? runtime)
+    {
+        var streams = source?.MediaStreams ?? [];
+        var audio = streams.Where(s => s.Type == MediaStream_Type.Audio && s.Index is not null)
+            .Select(s => new Downloads.DownloadTrack(s.Index!.Value, Describe(s, "Audio"),
+                s.Language is { Length: > 0 } l ? l : null, s.IsDefault == true))
+            .ToList();
+        var pictures = streams.Where(s => s.Type == MediaStream_Type.Subtitle && s.IsTextSubtitleStream != true && s.Index is not null)
+            .Select(s => new Downloads.DownloadTrack(s.Index!.Value, Describe(s, "Subtitles"),
+                s.Language is { Length: > 0 } l ? l : null, s.IsDefault == true))
+            .ToList();
+        // A wide film's lines undersell it: 1920×800 is a 1080p picture, cropped.
+        var video = streams.FirstOrDefault(s => s.Type == MediaStream_Type.Video);
+        int? height = video?.Width is > 0 and var width ? Math.Max(video.Height ?? 0, width * 9 / 16) : video?.Height;
+        return new Downloads.DownloadChoices(source?.Size is > 0 ? source.Size : null, runtime, height, audio, pictures);
+
+        static string Describe(MediaStream stream, string otherwise) =>
+            stream.DisplayTitle is { Length: > 0 } shown ? shown : stream.Title is { Length: > 0 } title ? title : otherwise;
+    }
+
+    /// <summary>
+    /// A smaller copy (§2): the playback the player asks for when Settings caps the quality, at the copy's
+    /// size, with its one audio track and a picture subtitle burned in if chosen. The server answers with
+    /// an HLS transcode, which the queue fetches segment by segment.
+    /// </summary>
+    public async Task<ApertureResult<Downloads.SmallerCopyOffer>> GetSmallerCopyAsync(string itemId,
+        Downloads.DownloadRequest request, CancellationToken ct = default)
+    {
+        if (ParseId(itemId) is not { } id)
+            return ApertureResult<Downloads.SmallerCopyOffer>.Fail(ApertureFailureKind.NotFound, $"'{itemId}' is not an item id");
+        if (request.Quality == Downloads.DownloadQuality.Original)
+            return ApertureResult<Downloads.SmallerCopyOffer>.Fail(ApertureFailureKind.Invalid, "The original is not a copy");
+        try
+        {
+            int bitrate = Downloads.DownloadQualities.VideoBitrate(request.Quality) + Downloads.DownloadQualities.AudioBitrate;
+            var info = await _client.Items[id].PlaybackInfo.PostAsync(new PlaybackInfoDto
+            {
+                UserId = User.Id,
+                StartTimeTicks = 0,
+                EnableDirectPlay = false,
+                EnableDirectStream = false,
+                EnableTranscoding = true,
+                AllowVideoStreamCopy = false,
+                AllowAudioStreamCopy = false,
+                MaxStreamingBitrate = bitrate,
+                MaxAudioChannels = 2,
+                AudioStreamIndex = request.AudioStreamIndex,
+                // -1: no subtitle in the picture. The text ones are saved as files beside the copy.
+                SubtitleStreamIndex = request.BurnSubtitleIndex ?? -1,
+                DeviceProfile = CopyProfile(request.Quality, bitrate),
+            }, cancellationToken: ct).ConfigureAwait(false);
+
+            if (info?.MediaSources is not { Count: > 0 } sources)
+                return ApertureResult<Downloads.SmallerCopyOffer>.Fail(ApertureFailureKind.NotFound,
+                    info?.ErrorCode?.ToString() ?? "The server offered no way to copy this");
+            var source = sources[0];
+            if (source.TranscodingUrl is not { Length: > 0 } transcoding
+                || !Uri.TryCreate(Server.Address + transcoding, UriKind.Absolute, out var playlist))
+                return ApertureResult<Downloads.SmallerCopyOffer>.Fail(ApertureFailureKind.Forbidden,
+                    "The server will not make a smaller copy of this");
+
+            var playSessionId = info.PlaySessionId ?? Guid.NewGuid().ToString("N");
+            Uri.TryCreate($"{Server.Address}/Videos/ActiveEncodings?deviceId={Uri.EscapeDataString(_device.DeviceId)}"
+                          + $"&playSessionId={Uri.EscapeDataString(playSessionId)}", UriKind.Absolute, out var stop);
+            var subtitles = MapExternalSubtitles(Server.Address, itemId, source, key: null, embeddedToo: true).ToList();
+            return ApertureResult<Downloads.SmallerCopyOffer>.Success(new Downloads.SmallerCopyOffer(
+                playlist, source.Id, _device.AuthorizationHeader(User.AccessToken), stop, subtitles));
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            return ApertureResult<Downloads.SmallerCopyOffer>.Fail(JellyfinConnection.Classify(ex, Server.Host));
+        }
+    }
+
+    /// <summary>
+    /// The profile a smaller copy is asked for: nothing played directly, H.264 and stereo AAC in
+    /// MPEG-TS segments, inside the copy's width and height, under its bitrate. A picture subtitle chosen
+    /// for the copy is drawn into the picture (<c>Encode</c>); text ones are left out of it.
+    /// </summary>
+    internal static DeviceProfile CopyProfile(Downloads.DownloadQuality quality, int bitrate) => new()
+    {
+        MaxStreamingBitrate = bitrate,
+        MaxStaticBitrate = bitrate,
+        DirectPlayProfiles = [],
+        TranscodingProfiles =
+        [
+            new TranscodingProfile
+            {
+                Container = "ts",
+                Type = TranscodingProfile_Type.Video,
+                VideoCodec = "h264",
+                AudioCodec = "aac",
+                MaxAudioChannels = "2",
+                Protocol = TranscodingProfile_Protocol.Hls,
+                Context = TranscodingProfile_Context.Streaming,
+            },
+        ],
+        CodecProfiles =
+        [
+            new CodecProfile
+            {
+                Type = CodecProfile_Type.Video,
+                Conditions =
+                [
+                    new ProfileCondition
+                    {
+                        Condition = ProfileCondition_Condition.LessThanEqual,
+                        Property = ProfileCondition_Property.Width,
+                        Value = Downloads.DownloadQualities.Width(quality).ToString(System.Globalization.CultureInfo.InvariantCulture),
+                        IsRequired = false,
+                    },
+                    new ProfileCondition
+                    {
+                        Condition = ProfileCondition_Condition.LessThanEqual,
+                        Property = ProfileCondition_Property.Height,
+                        Value = Downloads.DownloadQualities.Height(quality).ToString(System.Globalization.CultureInfo.InvariantCulture),
+                        IsRequired = false,
+                    },
+                ],
+            },
+        ],
+        SubtitleProfiles =
+        [
+            .. new[] { "pgssub", "pgs", "dvdsub", "dvbsub", "vobsub", "sub" }
+                .Select(f => new SubtitleProfile { Format = f, Method = SubtitleProfile_Method.Encode }),
+            .. new[] { "srt", "subrip", "ass", "ssa", "vtt", "webvtt", "mov_text", "ttml" }
+                .Select(f => new SubtitleProfile { Format = f, Method = SubtitleProfile_Method.Drop }),
+        ],
+    };
+
+    /// <summary>
+    /// Writes where the user is in an item, whether it is watched, and when it was watched: what
+    /// a watch made offline leaves for the server when it is back (§6). On the user's server this
+    /// moves a real resume point, so only the sync calls it.
+    /// </summary>
+    public Task<ApertureResult<bool>> WriteUserDataAsync(string itemId, TimeSpan position, bool played,
+        DateTimeOffset lastPlayed, CancellationToken ct = default)
+    {
+        if (ParseId(itemId) is not { } id)
+            return Task.FromResult(ApertureResult<bool>.Fail(ApertureFailureKind.NotFound, "Not an item id"));
+        return Post(() => _client.UserItems[id].UserData.PostAsync(new UpdateUserItemDataDto
+        {
+            PlaybackPositionTicks = played ? 0 : Math.Max(0, position.Ticks),
+            Played = played,
+            LastPlayedDate = lastPlayed,
+        }, q => q.QueryParameters.UserId = User.Id, ct), ct);
     }
 
     /// <summary>A call whose only interesting outcome is whether it worked. Progress
@@ -625,6 +964,7 @@ public sealed class JellyfinLibrary : IMediaLibrary
         PlayedPercentage = dto.UserData?.PlayedPercentage,
         IsFavorite = dto.UserData?.IsFavorite ?? false,
         UnplayedItemCount = dto.UserData?.UnplayedItemCount,
+        LastPlayed = dto.UserData?.LastPlayedDate,
     };
 
     private static IReadOnlyList<MediaPerson> MapPeople(List<BaseItemPerson>? people) =>

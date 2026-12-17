@@ -263,12 +263,16 @@ public sealed partial class ApertureApp
             session.Gap(Halide.S2);
             session.AddChild(Ui.Button(ButtonVariant.Secondary, "Refresh everything", Refresh,
                 "settings-refresh", Icons.Refresh));
-            session.AddChild(Ui.Button(ButtonVariant.Danger, "Sign out", () => SignOut(keepAccount: false),
+            session.AddChild(Ui.Button(ButtonVariant.Danger, "Sign out", AskSignOut,
                 "settings-signout", Icons.SignOut));
             page.AddChild(session);
 
-            page.AddChild(RequestServerCard());
-            page.AddChild(NewSeasonsSettingsCard());
+            if (!IsOffline)
+            {
+                page.AddChild(RequestServerCard());
+                page.AddChild(NewSeasonsSettingsCard());
+            }
+            if (DownloadsSettingsCard() is { } downloads) page.AddChild(downloads);
         }
 
         var storage = Card("Where things are kept");
@@ -394,7 +398,6 @@ public sealed partial class ApertureApp
 
     /// <summary>Where this platform keeps the access token: what CredentialStore.Default is.</summary>
     private static string TokenStore() =>
-        OperatingSystem.IsWindows() ? "Windows Credential Manager"
-        : OperatingSystem.IsAndroid() ? "the Android Keystore"
-        : "not stored on this platform — you sign in each launch";
+        OperatingSystem.IsAndroid() ? "the Android Keystore"
+        : HultUI.CredentialStore.DefaultName ?? "not stored on this platform — you sign in each launch";
 }

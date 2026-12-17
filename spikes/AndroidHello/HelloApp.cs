@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using HultUI;
 using HultUI.Core.Builders;
 using HultUI.Core.Layout;
@@ -40,6 +40,14 @@ internal static class HelloApp
 
     /// <summary>The video sample's file (<c>-e file</c>).</summary>
     public static string? VideoFile;
+
+    /// <summary>The notifications sample's calls to make before it shows (NotificationsDemo.Run's words,
+    /// "schedule later 60 show now"): <c>-e sample notifications -e run "..."</c>.</summary>
+    public static string? RunWords;
+
+    /// <summary>The notifications sample asks for the permission once its window is up
+    /// (<c>-e ask 1</c>), and logs the answer as "notifications: asked, …".</summary>
+    public static bool AskOnStart;
 
     /// <summary>
     /// The Keystore store behind CredentialStore.Default, on the device: a round trip, a delete,
@@ -172,6 +180,57 @@ internal static class HelloApp
         app.Run();
     }
 
+    /// <summary>
+    /// samples/HultUI.Samples.Notifications (docs/design/NOTIFICATIONS.md §7): its page, and its calls
+    /// as words for scripted checks. Each call, click and press goes to logcat as "notifications: …";
+    /// a press with the app closed goes through <see cref="HelloApplication"/>'s hook.
+    /// </summary>
+    private static void RunNotifications(Stopwatch clock)
+    {
+        Notifications.Configure(HultUI.Samples.Notifications.NotificationsDemo.Setup);
+        var notifier = Notifications.Default;
+        if (RunWords is { } words)
+            HultUI.Samples.Notifications.NotificationsDemo.Run(words.Split(' ', StringSplitOptions.RemoveEmptyEntries),
+                notifier, line => Info("notifications: " + line));
+        Info($"notifications: supported={notifier.IsSupported} scheduling={notifier.Scheduling} permission={notifier.Permission}");
+        using var app = new Application("Notifications");
+        app.SetRoot(HultUI.Samples.Notifications.NotificationsDemo.Mount(notifier, tag => Info($"notifications: activated {tag}"),
+            press => Info($"notifications: button {press.Tag} {press.ButtonId}, app running")));
+        if (AskOnStart)
+            app.Post(async () => Info($"notifications: asked, {await notifier.RequestPermissionAsync()}"));
+        Info($"notifications sample made at {clock.ElapsedMilliseconds} ms");
+        app.Run();
+    }
+
+    /// <summary>
+    /// The password-burst check (scripts/password-burst-check.ps1): a sign-in form's two fields, an
+    /// address of kind Url and a masked token. Each field's value goes to logcat as it changes (test
+    /// strings only), and so does every key and text event SDL queues (<see cref="SdlProbe.LogKeys"/>).
+    /// </summary>
+    private static void RunPassword(Stopwatch clock)
+    {
+        using var app = new Application("HultUI password", 400, 800);
+        var address = TextInput.New().Kind(HultUI.Core.Platform.TextInputKind.Url);
+        address.Placeholder = "Server address";
+        address.TextChanged = text => Info($"address {text.Length} \"{text}\"");
+        var token = TextInput.New().Password();
+        token.Placeholder = "Token";
+        token.TextChanged = text => Info($"token {text.Length} \"{text}\"");
+        app.SetRoot(Flex.Column(gap: 12).Padding(16).Children(
+            Text.New("Sign in").FontSize(24f).FontWeight(FontWeight.Bold).FlexShrink(0),
+            address.FlexShrink(0), token.FlexShrink(0)));
+        var window = app.PrimaryWindow;
+        using var report = new Timer(_ => Application.InvokeOnMainThread(() =>
+        {
+            Info($"after 2 s: layout {window.LayoutWidth}x{window.LayoutHeight} DIP, display scale {window.DisplayScale}");
+            Info($"fields address {Dims(address.WindowBorderBox)} token {Dims(token.WindowBorderBox)}");
+        }), null, 2000, Timeout.Infinite);
+        SdlProbe.LogKeys = true;
+        SdlProbe.Install();
+        Info($"password sample made at {clock.ElapsedMilliseconds} ms");
+        app.Run();
+    }
+
     private static void RunFluent(Stopwatch clock)
     {
         using var app = new Application("Fluent Sample", 1280, 860, HultUI.Core.Styling.WindowStyle.Borderless);
@@ -201,8 +260,16 @@ internal static class HelloApp
             if (Sample == "fluent") RunFluent(clock);
             else if (Sample == "a11y") RunA11y(clock);
             else if (Sample == "video") RunVideo(clock);
+            else if (Sample == "password") RunPassword(clock);
             else if (Sample == "credentials") TestCredentials();
-            else RunApp(clock);
+            else if (Sample == "notifications") RunNotifications(clock);
+            else if (Sample == "widgets") ChecklistState.RunApp();
+            else
+            {
+                // A tap on the checklist widget that started the app (ChecklistWidget).
+                Widgets.Opened += press => Info($"checklist: Opened {press.Widget.Name} {press.Name} {press.Argument}");
+                RunApp(clock);
+            }
         }
         catch (Exception e)
         {
@@ -239,6 +306,36 @@ internal static class HelloApp
         input.TextChanged = text => Info($"text: \"{text}\"");
         var number = TextInput.New().Kind(HultUI.Core.Platform.TextInputKind.Number);
         number.Placeholder = "A number";
+        // Like Organizer's command bar (SOFT-KEYBOARD.md §11): Example sets a value the keyboard did not
+        // type, Enter "runs" it and empties the field. No MinWidth(0): a long value must not push the
+        // button off the row (LAYOUT.md).
+        var command = TextInput.New();
+        command.Placeholder = "Command";
+        command.TextChanged = text => Info($"command: \"{text}\"");
+        command.OnKeyDown(e =>
+        {
+            if (e.Key is not (HultUI.Core.Events.KeyCode.Enter or HultUI.Core.Events.KeyCode.NumpadEnter)) return;
+            Info($"ran: \"{command.Text}\"");
+            command.Text = "";
+            e.StopPropagation = true;
+        });
+        var example = Box.New().Padding(new Thickness(8, 14, 8, 14)).Background(Color.FromHex("#4F46E5"))
+            .CornerRadius(8f).TextColor(Color.White).FlexShrink(0)
+            .Children(Text.New("Example").FontSize(15f));
+        example.OnClick(_ =>
+        {
+            command.Text = "Buy milk and bread at the corner shop on the way home tomorrow";
+            command.Focus();
+            Info("example set");
+        });
+        // Time fields (SOFT-KEYBOARD.md §12): digits from the keyboard, and AM/PM by a tap.
+        var invariant = System.Globalization.CultureInfo.InvariantCulture;
+        var time = HultUI.Core.Builders.TimePicker.New(new TimeOnly(9, 0));
+        time.Changed(t => Info($"time: {t?.ToString("HH:mm", invariant) ?? "none"}"));
+        var time12 = HultUI.Core.Builders.TimePicker.New(new TimeOnly(9, 0));
+        time12.Use12Hour = true;
+        time12.Culture = invariant;
+        time12.Changed(t => Info($"time12: {t?.ToString("HH:mm", invariant) ?? "none"}"));
 
         var rows = Enumerable.Range(1, 40).Select(i =>
             Box.New().Padding(new Thickness(12, 16, 12, 16))
@@ -267,8 +364,10 @@ internal static class HelloApp
             Flex.Row(gap: 16).AlignItems(AlignItems.Center).FlexShrink(0).Children(button, label),
             input.FlexShrink(0),
             number.FlexShrink(0),
+            Flex.Row(gap: 8).AlignItems(AlignItems.Center).FlexShrink(0).Children(command.FlexGrow(1), example),
             // An overlay for Back to close: tapped open, its list is an overlay of the window.
             Dropdown.New(["First choice", "Second choice", "Third choice"], 0).FlexShrink(0),
+            Flex.Row(gap: 16).FlexShrink(0).Children(time, time12),
             list);
 
         // Logs Back without taking it, so it goes on to Escape's work and then the system's back.
@@ -293,6 +392,7 @@ internal static class HelloApp
             Info($"after 2 s: layout {window.LayoutWidth}x{window.LayoutHeight} DIP, display scale {window.DisplayScale}");
             // Where the touch check aims, in layout units: the button and the list.
             Info($"geometry button {Dims(button.WindowBorderBox)} list {Dims(list.WindowBorderBox)}");
+            Info($"time fields at {Dims(time.WindowBorderBox)} time12 {Dims(time12.WindowBorderBox)}");
             Info($"fields text {Dims(input.WindowContentBox)} number {Dims(number.WindowContentBox)}");
             // The start-up trace, into logcat too: run-as cannot read it from a release build.
             string trace = Environment.GetEnvironmentVariable("HULTUI_STARTUP")!;

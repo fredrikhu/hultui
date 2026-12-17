@@ -186,7 +186,7 @@ public partial class CommanderApp
             if (_active != side || _previewFocused)
             {
                 _active = side; _previewFocused = false;
-                HultUI.Application.InvokeOnMainThread(MarkViewDirty);
+                _app.Post(MarkViewDirty);
             }
         });
         // Mouse back / forward buttons navigate this pane's history — the same as
@@ -587,22 +587,37 @@ public partial class CommanderApp
 
     private CrumbPlan PlanCrumbs(string dir)
     {
-        // Leading segment: monospace accent crumb. Trim the trailing separator so the first
-        // "/" divider isn't doubled ("C:\ /").
+        // Leading segment: monospace accent crumb.
         string root = CrumbRoot(dir);
         bool server = PathProbe.HostOf(dir) != null;
+        string[] segs;
+        string[] prefixes;                    // full navigation target for each segment
+        if (SmbShares.Under(dir) is { } mounted)
+        {
+            // A share mounted on Linux reads as itself — smb://server / share / folder — rather than
+            // as the desktop's mount folder, while each crumb still goes to the folder it names.
+            root = mounted.Share.ServerPath;
+            server = true;
+            var inside = System.IO.Path.GetRelativePath(mounted.Root, dir);
+            string[] parts = inside == "." ? [] : inside.Split(System.IO.Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries);
+            segs = [mounted.Share.Share!, .. parts];
+            prefixes = new string[segs.Length];
+            prefixes[0] = mounted.Root;
+            for (int i = 1; i < segs.Length; i++) prefixes[i] = System.IO.Path.Combine(prefixes[i - 1], segs[i]);
+        }
+        else
+        {
+            var rest = dir.Length > root.Length ? dir[root.Length..] : "";
+            segs = rest.Split(
+                new[] { System.IO.Path.DirectorySeparatorChar, System.IO.Path.AltDirectorySeparatorChar },
+                StringSplitOptions.RemoveEmptyEntries);
+            prefixes = new string[segs.Length];
+            var p = root;
+            for (int i = 0; i < segs.Length; i++) { p = System.IO.Path.Combine(p, segs[i]); prefixes[i] = p; }
+        }
+        // Trim the trailing separator so the first "/" divider isn't doubled ("C:\ /").
         string driveLabel = root.TrimEnd(System.IO.Path.DirectorySeparatorChar,
             System.IO.Path.AltDirectorySeparatorChar);
-
-        var rest = dir.Length > root.Length ? dir[root.Length..] : "";
-        var segs = rest.Split(
-            new[] { System.IO.Path.DirectorySeparatorChar, System.IO.Path.AltDirectorySeparatorChar },
-            StringSplitOptions.RemoveEmptyEntries);
-
-        // Full navigation target for each segment (its path prefix).
-        var prefixes = new string[segs.Length];
-        var p = root;
-        for (int i = 0; i < segs.Length; i++) { p = System.IO.Path.Combine(p, segs[i]); prefixes[i] = p; }
 
         // The segment that is the archive file, if we're browsing inside one — it renders
         // as an amber crumb and is pinned against truncation.
@@ -678,7 +693,8 @@ public partial class CommanderApp
     {
         if (PathProbe.HostOf(dir) is { } host)
         {
-            var serverRoot = @"\\" + host;
+            // smb://server is a server as Linux writes it (SmbShares): the whole of it is the root.
+            var serverRoot = PathProbe.IsSmbUrl(dir) ? SmbShares.Scheme + host : @"\\" + host;
             if (dir.StartsWith(serverRoot, StringComparison.OrdinalIgnoreCase)) return serverRoot;
         }
         return System.IO.Path.GetPathRoot(dir) ?? dir;
@@ -1308,8 +1324,8 @@ public partial class CommanderApp
                 // when reconciliation copies them onto the retained element. Blur can fire
                 // mid-reconcile (element removed while focused, e.g. Ctrl+Q away), so defer
                 // the repaint rather than re-enter the differ.
-                body.On<FocusEvent>(_ => { _previewFocused = true; HultUI.Application.InvokeOnMainThread(MarkViewDirty); });
-                body.On<BlurEvent>(_ => { _previewFocused = false; HultUI.Application.InvokeOnMainThread(MarkViewDirty); });
+                body.On<FocusEvent>(_ => { _previewFocused = true; _app.Post(MarkViewDirty); });
+                body.On<BlurEvent>(_ => { _previewFocused = false; _app.Post(MarkViewDirty); });
                 body.IsFocusable = true;
                 body.TabIndex = 0;
                 wrap.AddChild(body);
@@ -1330,9 +1346,27 @@ public partial class CommanderApp
         AddMeta(meta, mr++, "Modified", FileSystem.DateLabel(focused));
         if (image is { IsLoaded: true } isrc && isrc.IntrinsicSize.Width > 0)
             AddMeta(meta, mr++, "Dimensions", $"{(int)isrc.IntrinsicSize.Width} × {(int)isrc.IntrinsicSize.Height}");
-        AddMeta(meta, mr, "Attrs", FileSystem.AttrLabel(focused.Attributes));
+        if (!inArc && UnixPermissions.IsSupported)
+            AddUnixMeta(meta, ref mr, $"{key}#{_unixInfoGen}", focused.FullPath);
+        else
+            AddMeta(meta, mr, "Attrs", FileSystem.AttrLabel(focused.Attributes));
         col.AddChild(meta);
         return col;
+    }
+
+    /// <summary>Mode, owner and (for a link) target, in place of the Windows attribute letters.
+    /// Read off-thread; until it lands, and while the loader still holds the last file's
+    /// answer, the rows are there but blank, so the grid doesn't jump. A file that can't be
+    /// read (gone, or behind a mount that refused) gets no rows at all.</summary>
+    private void AddUnixMeta(BoxElement meta, ref int mr, string key, string path)
+    {
+        _unixInfoLoader.Load(key, () => UnixPermissions.Read(path), onLoaded: _ => MarkViewDirty());
+        var info = _unixInfoLoader.Value is { } v && v.Path == path ? v : null;
+        if (info == null && !_unixInfoLoader.IsLoading) return;
+        AddMeta(meta, mr++, "Mode", info?.ModeLabel ?? "");
+        AddMeta(meta, mr++, "Owner", info?.OwnerLabel ?? "");
+        if (info?.LinkTarget is { } target)
+            AddMeta(meta, mr++, "Target", target);
     }
 
     private static void AddMeta(BoxElement grid, int row, string label, string value)

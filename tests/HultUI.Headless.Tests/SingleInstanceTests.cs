@@ -159,9 +159,59 @@ public sealed class SingleInstanceTests
         Assert.Equal(args, launch.Args);
         Assert.Equal(@"C:\Users\någon", launch.WorkingDirectory);
 
+        Assert.Null(launch.ActivationToken);
+
         var future = (byte[])message[4..].Clone();
-        future[0] = 2;
+        future[0] = 3;
         Assert.Throws<InvalidDataException>(() => SingleInstance.Decode(future));
+    }
+
+    [Fact]
+    public void TheMessage_CarriesTheLaunchersToken_AndAnOlderCopysMessageStillReads()
+    {
+        var launch = SingleInstance.Decode(SingleInstance.Encode(["/home/me"], "/", "kwin-1234_TIME5")[4..]);
+        Assert.Equal("kwin-1234_TIME5", launch.ActivationToken);
+        Assert.Equal(["/home/me"], launch.Args);
+
+        // Version 1, as a copy built before the token wrote it: no token, everything else as sent.
+        using var body = new MemoryStream();
+        using (var w = new BinaryWriter(body, System.Text.Encoding.UTF8, leaveOpen: true))
+        {
+            w.Write((byte)1);
+            w.Write("/work");
+            w.Write(1);
+            w.Write("film.mkv");
+        }
+        var old = SingleInstance.Decode(body.ToArray());
+        Assert.Equal(["film.mkv"], old.Args);
+        Assert.Equal("/work", old.WorkingDirectory);
+        Assert.Null(old.ActivationToken);
+    }
+
+    /// <summary>On Wayland a background window may come forward only with a token from the
+    /// person's own action, and the launcher gave it to the launch, not to the running copy: the
+    /// launch has to hand it over.</summary>
+    [Fact]
+    public void AForwardedLaunch_BringsTheTokenItsLauncherGaveIt()
+    {
+        using var session = HeadlessSession.Create();
+        var id = NewAppId();
+        using var first = SingleInstance.Claim(id);
+        var got = new List<SecondLaunch>();
+        first.Listen(got.Add);
+
+        var saved = Environment.GetEnvironmentVariable("XDG_ACTIVATION_TOKEN");
+        Environment.SetEnvironmentVariable("XDG_ACTIVATION_TOKEN", "token-from-the-launcher");
+        try
+        {
+            using var later = SingleInstance.Claim(id);
+            Assert.True(later.Forward(["/home"]));
+        }
+        finally { Environment.SetEnvironmentVariable("XDG_ACTIVATION_TOKEN", saved); }
+        session.PumpUntil(() => got.Count == 1);
+
+        // Windows passes the foreground right instead, and forwards no token.
+        Assert.Equal(OperatingSystem.IsWindows() ? null : "token-from-the-launcher", got[0].ActivationToken);
     }
 
     [Fact]

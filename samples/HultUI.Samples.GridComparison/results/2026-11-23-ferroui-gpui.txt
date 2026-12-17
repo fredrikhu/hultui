@@ -1,0 +1,181 @@
+
+running 1 test
+test program::tests::run_comparison ... 127 of 127 benchmarks, 5 iterations after 1 of warm-up
+  comparison::FerroUiLayout.create_and_layout_grid[Rows=1000, Columns=12, Text=Synthetic]: 1.024 ms (204 invocations an iteration)
+  comparison::FerroUiRender.create_and_layout_grid[Rows=1000, Columns=12, Text=Synthetic]: 1.055 ms (209 invocations an iteration)
+  comparison::GpuiComponent.create_and_layout_grid[Rows=1000, Columns=12, Text=Synthetic]: 1.701 ms (117 invocations an iteration)
+  comparison::GpuiUniformList.create_and_layout_grid[Rows=1000, Columns=12, Text=Synthetic]: 713.393 us (308 invocations an iteration)
+  comparison::FerroUiLayout.create_and_layout_grid[Rows=1000, Columns=12, Text=Platform]: 1.056 ms (208 invocations an iteration)
+  comparison::FerroUiRender.create_and_layout_grid[Rows=1000, Columns=12, Text=Platform]: 1.136 ms (204 invocations an iteration)
+  comparison::FerroUiLayout.create_and_first_layout[Rows=1000, Columns=6, Layout=Fixed, Text=Synthetic]: 1.049 ms (214 invocations an iteration)
+  comparison::FerroUiRender.create_and_first_layout[Rows=1000, Columns=6, Layout=Fixed, Text=Synthetic]: 1.176 ms (194 invocations an iteration)
+  comparison::GpuiComponent.create_and_first_layout[Rows=1000, Columns=6, Layout=Fixed, Text=Synthetic]: 1.340 ms (143 invocations an iteration)
+  comparison::GpuiUniformList.create_and_first_layout[Rows=1000, Columns=6, Layout=Fixed, Text=Synthetic]: 600.269 us (367 invocations an iteration)
+  comparison::FerroUiLayout.create_and_first_layout[Rows=1000, Columns=6, Layout=Fixed, Text=Platform]: 890.211 us (239 invocations an iteration)
+  comparison::FerroUiRender.create_and_first_layout[Rows=1000, Columns=6, Layout=Fixed, Text=Platform]: 929.354 us (242 invocations an iteration)
+  comparison::FerroUiLayout.create_and_first_layout[Rows=1000, Columns=6, Layout=Auto, Text=Synthetic]: 947.749 us (229 invocations an iteration)
+  comparison::FerroUiRender.create_and_first_layout[Rows=1000, Columns=6, Layout=Auto, Text=Synthetic]: 982.857 us (225 invocations an iteration)
+  comparison::FerroUiLayout.create_and_first_layout[Rows=1000, Columns=6, Layout=Auto, Text=Platform]: 985.593 us (225 invocations an iteration)
+  comparison::FerroUiRender.create_and_first_layout[Rows=1000, Columns=6, Layout=Auto, Text=Platform]: 1.014 ms (211 invocations an iteration)
+  comparison::FerroUiLayout.create_and_first_layout[Rows=1000, Columns=6, Layout=Star, Text=Synthetic]: 975.885 us (227 invocations an iteration)
+  comparison::FerroUiRender.create_and_first_layout[Rows=1000, Columns=6, Layout=Star, Text=Synthetic]: 984.439 us (220 invocations an iteration)
+  comparison::GpuiUniformList.create_and_first_layout[Rows=1000, Columns=6, Layout=Star, Text=Synthetic]: 582.115 us (367 invocations an iteration)
+  comparison::FerroUiLayout.create_and_first_layout[Rows=1000, Columns=6, Layout=Star, Text=Platform]: 975.160 us (226 invocations an iteration)
+  comparison::FerroUiRender.create_and_first_layout[Rows=1000, Columns=6, Layout=Star, Text=Platform]: 994.205 us (220 invocations an iteration)
+  comparison::FerroUiLayout.vertical_small_scrolls[Rows=10000, Columns=12, Text=Synthetic]: 14.174 us (1 invocations an iteration)
+  comparison::FerroUiRender.vertical_small_scrolls[Rows=10000, Columns=12, Text=Synthetic]: 30.087 us (1 invocations an iteration)
+  comparison::GpuiComponent.vertical_small_scrolls[Rows=10000, Columns=12, Text=Synthetic]: 2.783 ms (1 invocations an iteration)
+  comparison::GpuiUniformList.vertical_small_scrolls[Rows=10000, Columns=12, Text=Synthetic]: 1.094 ms (1 invocations an iteration)
+  comparison::FerroUiLayout.vertical_small_scrolls[Rows=10000, Columns=12, Text=Platform]: 13.979 us (1 invocations an iteration)
+  comparison::FerroUiRender.vertical_small_scrolls[Rows=10000, Columns=12, Text=Platform]: 29.954 us (1 invocations an iteration)
+  comparison::FerroUiLayout.vertical_small_scrolls[Rows=100000, Columns=12, Text=Synthetic]: 14.015 us (1 invocations an iteration)
+  comparison::FerroUiRender.vertical_small_scrolls[Rows=100000, Columns=12, Text=Synthetic]: 29.912 us (1 invocations an iteration)
+  comparison::GpuiComponent.vertical_small_scrolls[Rows=100000, Columns=12, Text=Synthetic]: 2.768 ms (1 invocations an iteration)
+  comparison::GpuiUniformList.vertical_small_scrolls[Rows=100000, Columns=12, Text=Synthetic]: 1.085 ms (1 invocations an iteration)
+  comparison::FerroUiLayout.vertical_small_scrolls[Rows=100000, Columns=12, Text=Platform]: 14.252 us (1 invocations an iteration)
+  comparison::FerroUiRender.vertical_small_scrolls[Rows=100000, Columns=12, Text=Platform]: 30.233 us (1 invocations an iteration)
+  comparison::FerroUiLayout.vertical_row_scrolls[Rows=10000, Columns=12, Text=Synthetic]: 25.113 us (1 invocations an iteration)
+  comparison::FerroUiRender.vertical_row_scrolls[Rows=10000, Columns=12, Text=Synthetic]: 40.406 us (1 invocations an iteration)
+  comparison::GpuiComponent.vertical_row_scrolls[Rows=10000, Columns=12, Text=Synthetic]: 2.758 ms (1 invocations an iteration)
+  comparison::GpuiUniformList.vertical_row_scrolls[Rows=10000, Columns=12, Text=Synthetic]: 1.057 ms (1 invocations an iteration)
+  comparison::FerroUiLayout.vertical_row_scrolls[Rows=10000, Columns=12, Text=Platform]: 24.914 us (1 invocations an iteration)
+  comparison::FerroUiRender.vertical_row_scrolls[Rows=10000, Columns=12, Text=Platform]: 40.432 us (1 invocations an iteration)
+  comparison::FerroUiLayout.vertical_row_scrolls[Rows=100000, Columns=12, Text=Synthetic]: 24.639 us (1 invocations an iteration)
+  comparison::FerroUiRender.vertical_row_scrolls[Rows=100000, Columns=12, Text=Synthetic]: 40.227 us (1 invocations an iteration)
+  comparison::GpuiComponent.vertical_row_scrolls[Rows=100000, Columns=12, Text=Synthetic]: 2.709 ms (1 invocations an iteration)
+  comparison::GpuiUniformList.vertical_row_scrolls[Rows=100000, Columns=12, Text=Synthetic]: 1.063 ms (1 invocations an iteration)
+  comparison::FerroUiLayout.vertical_row_scrolls[Rows=100000, Columns=12, Text=Platform]: 25.065 us (1 invocations an iteration)
+  comparison::FerroUiRender.vertical_row_scrolls[Rows=100000, Columns=12, Text=Platform]: 41.401 us (1 invocations an iteration)
+  comparison::FerroUiLayout.vertical_jitter_scrolls[Rows=10000, Columns=12, Text=Synthetic]: 88.920 us (1 invocations an iteration)
+  comparison::FerroUiRender.vertical_jitter_scrolls[Rows=10000, Columns=12, Text=Synthetic]: 105.365 us (1 invocations an iteration)
+  comparison::GpuiComponent.vertical_jitter_scrolls[Rows=10000, Columns=12, Text=Synthetic]: 2.690 ms (1 invocations an iteration)
+  comparison::GpuiUniformList.vertical_jitter_scrolls[Rows=10000, Columns=12, Text=Synthetic]: 1.050 ms (1 invocations an iteration)
+  comparison::FerroUiLayout.vertical_jitter_scrolls[Rows=10000, Columns=12, Text=Platform]: 88.406 us (1 invocations an iteration)
+  comparison::FerroUiRender.vertical_jitter_scrolls[Rows=10000, Columns=12, Text=Platform]: 104.117 us (1 invocations an iteration)
+  comparison::FerroUiLayout.vertical_jitter_scrolls[Rows=100000, Columns=12, Text=Synthetic]: 87.375 us (1 invocations an iteration)
+  comparison::FerroUiRender.vertical_jitter_scrolls[Rows=100000, Columns=12, Text=Synthetic]: 103.328 us (1 invocations an iteration)
+  comparison::GpuiComponent.vertical_jitter_scrolls[Rows=100000, Columns=12, Text=Synthetic]: 2.748 ms (1 invocations an iteration)
+  comparison::GpuiUniformList.vertical_jitter_scrolls[Rows=100000, Columns=12, Text=Synthetic]: 1.060 ms (1 invocations an iteration)
+  comparison::FerroUiLayout.vertical_jitter_scrolls[Rows=100000, Columns=12, Text=Platform]: 87.781 us (1 invocations an iteration)
+  comparison::FerroUiRender.vertical_jitter_scrolls[Rows=100000, Columns=12, Text=Platform]: 103.915 us (1 invocations an iteration)
+  comparison::FerroUiLayout.forced_stationary_vertical_layouts[Rows=10000, Columns=12, Text=Synthetic]: 1.767 us (1 invocations an iteration)
+  comparison::FerroUiRender.forced_stationary_vertical_layouts[Rows=10000, Columns=12, Text=Synthetic]: 17.230 us (1 invocations an iteration)
+  comparison::GpuiComponent.forced_stationary_vertical_layouts[Rows=10000, Columns=12, Text=Synthetic]: 1.331 ms (1 invocations an iteration)
+  comparison::GpuiUniformList.forced_stationary_vertical_layouts[Rows=10000, Columns=12, Text=Synthetic]: 514.409 us (1 invocations an iteration)
+  comparison::FerroUiLayout.forced_stationary_vertical_layouts[Rows=10000, Columns=12, Text=Platform]: 1.769 us (1 invocations an iteration)
+  comparison::FerroUiRender.forced_stationary_vertical_layouts[Rows=10000, Columns=12, Text=Platform]: 17.101 us (1 invocations an iteration)
+  comparison::FerroUiLayout.horizontal_small_scrolls[Rows=1000, Columns=200, Text=Synthetic]: 14.544 us (1 invocations an iteration)
+  comparison::FerroUiRender.horizontal_small_scrolls[Rows=1000, Columns=200, Text=Synthetic]: 29.780 us (1 invocations an iteration)
+  comparison::GpuiComponent.horizontal_small_scrolls[Rows=1000, Columns=200, Text=Synthetic]: 2.700 ms (1 invocations an iteration)
+  comparison::GpuiUniformList.horizontal_small_scrolls[Rows=1000, Columns=200, Text=Synthetic]: 1.043 ms (1 invocations an iteration)
+  comparison::FerroUiLayout.horizontal_small_scrolls[Rows=1000, Columns=200, Text=Platform]: 14.762 us (1 invocations an iteration)
+  comparison::FerroUiRender.horizontal_small_scrolls[Rows=1000, Columns=200, Text=Platform]: 30.274 us (1 invocations an iteration)
+  comparison::FerroUiLayout.horizontal_column_scrolls[Rows=1000, Columns=200, Text=Synthetic]: 158.446 us (1 invocations an iteration)
+  comparison::FerroUiRender.horizontal_column_scrolls[Rows=1000, Columns=200, Text=Synthetic]: 171.943 us (1 invocations an iteration)
+  comparison::GpuiComponent.horizontal_column_scrolls[Rows=1000, Columns=200, Text=Synthetic]: 2.703 ms (1 invocations an iteration)
+  comparison::GpuiUniformList.horizontal_column_scrolls[Rows=1000, Columns=200, Text=Synthetic]: 1.066 ms (1 invocations an iteration)
+  comparison::FerroUiLayout.horizontal_column_scrolls[Rows=1000, Columns=200, Text=Platform]: 160.346 us (1 invocations an iteration)
+  comparison::FerroUiRender.horizontal_column_scrolls[Rows=1000, Columns=200, Text=Platform]: 173.055 us (1 invocations an iteration)
+  comparison::FerroUiLayout.horizontal_far_column_scrolls[Rows=1000, Columns=1000, Text=Synthetic]: 146.768 us (1 invocations an iteration)
+  comparison::FerroUiRender.horizontal_far_column_scrolls[Rows=1000, Columns=1000, Text=Synthetic]: 165.115 us (1 invocations an iteration)
+  comparison::GpuiComponent.horizontal_far_column_scrolls[Rows=1000, Columns=1000, Text=Synthetic]: 2.857 ms (1 invocations an iteration)
+  comparison::GpuiUniformList.horizontal_far_column_scrolls[Rows=1000, Columns=1000, Text=Synthetic]: 1.065 ms (1 invocations an iteration)
+  comparison::FerroUiLayout.horizontal_far_column_scrolls[Rows=1000, Columns=1000, Text=Platform]: 146.190 us (1 invocations an iteration)
+  comparison::FerroUiRender.horizontal_far_column_scrolls[Rows=1000, Columns=1000, Text=Platform]: 162.952 us (1 invocations an iteration)
+  comparison::FerroUiLayout.sort_thousand_rows_with_frame[Rows=1000, Columns=2, Text=Synthetic]: 231.519 us (950 invocations an iteration)
+  comparison::FerroUiRender.sort_thousand_rows_with_frame[Rows=1000, Columns=2, Text=Synthetic]: 236.359 us (911 invocations an iteration)
+  comparison::GpuiComponent.sort_thousand_rows_with_frame[Rows=1000, Columns=2, Text=Synthetic]: 954.812 us (227 invocations an iteration)
+  comparison::GpuiUniformList.sort_thousand_rows_with_frame[Rows=1000, Columns=2, Text=Synthetic]: 325.143 us (657 invocations an iteration)
+  comparison::FerroUiLayout.sort_thousand_rows_with_frame[Rows=1000, Columns=2, Text=Platform]: 242.946 us (937 invocations an iteration)
+  comparison::FerroUiRender.sort_thousand_rows_with_frame[Rows=1000, Columns=2, Text=Platform]: 249.373 us (864 invocations an iteration)
+  comparison::FerroUiLayout.sort_thousand_rows[Rows=1000, Columns=2, Text=Synthetic]: 41.064 us (5346 invocations an iteration)
+  comparison::GpuiComponent.sort_thousand_rows[Rows=1000, Columns=2, Text=Synthetic]: 490.454 us (440 invocations an iteration)
+  comparison::FerroUiLayout.collection_insert_remove_burst[Rows=10000, Columns=12, Text=Synthetic]: 42.668 us (1 invocations an iteration)
+  comparison::FerroUiRender.collection_insert_remove_burst[Rows=10000, Columns=12, Text=Synthetic]: 73.419 us (1 invocations an iteration)
+  comparison::GpuiComponent.collection_insert_remove_burst[Rows=10000, Columns=12, Text=Synthetic]: 5.327 ms (1 invocations an iteration)
+  comparison::GpuiUniformList.collection_insert_remove_burst[Rows=10000, Columns=12, Text=Synthetic]: 2.105 ms (1 invocations an iteration)
+  comparison::FerroUiLayout.collection_insert_remove_burst[Rows=10000, Columns=12, Text=Platform]: 43.976 us (1 invocations an iteration)
+  comparison::FerroUiRender.collection_insert_remove_burst[Rows=10000, Columns=12, Text=Platform]: 75.277 us (1 invocations an iteration)
+  comparison::FerroUiLayout.collection_insert_remove_burst[Rows=100000, Columns=12, Text=Synthetic]: 59.658 us (1 invocations an iteration)
+  comparison::FerroUiRender.collection_insert_remove_burst[Rows=100000, Columns=12, Text=Synthetic]: 92.190 us (1 invocations an iteration)
+  comparison::GpuiComponent.collection_insert_remove_burst[Rows=100000, Columns=12, Text=Synthetic]: 5.662 ms (1 invocations an iteration)
+  comparison::GpuiUniformList.collection_insert_remove_burst[Rows=100000, Columns=12, Text=Synthetic]: 2.366 ms (1 invocations an iteration)
+  comparison::FerroUiLayout.collection_insert_remove_burst[Rows=100000, Columns=12, Text=Platform]: 59.155 us (1 invocations an iteration)
+  comparison::FerroUiRender.collection_insert_remove_burst[Rows=100000, Columns=12, Text=Platform]: 90.909 us (1 invocations an iteration)
+  comparison::FerroUiLayout.collection_move_burst[Rows=10000, Columns=12, Text=Synthetic]: 16.068 us (1 invocations an iteration)
+  comparison::FerroUiRender.collection_move_burst[Rows=10000, Columns=12, Text=Synthetic]: 47.038 us (1 invocations an iteration)
+  comparison::GpuiComponent.collection_move_burst[Rows=10000, Columns=12, Text=Synthetic]: 5.333 ms (1 invocations an iteration)
+  comparison::GpuiUniformList.collection_move_burst[Rows=10000, Columns=12, Text=Synthetic]: 2.102 ms (1 invocations an iteration)
+  comparison::FerroUiLayout.collection_move_burst[Rows=10000, Columns=12, Text=Platform]: 16.412 us (1 invocations an iteration)
+  comparison::FerroUiRender.collection_move_burst[Rows=10000, Columns=12, Text=Platform]: 47.591 us (1 invocations an iteration)
+  comparison::FerroUiLayout.collection_move_burst[Rows=100000, Columns=12, Text=Synthetic]: 47.567 us (1 invocations an iteration)
+  comparison::FerroUiRender.collection_move_burst[Rows=100000, Columns=12, Text=Synthetic]: 78.353 us (1 invocations an iteration)
+  comparison::GpuiComponent.collection_move_burst[Rows=100000, Columns=12, Text=Synthetic]: 5.944 ms (1 invocations an iteration)
+  comparison::GpuiUniformList.collection_move_burst[Rows=100000, Columns=12, Text=Synthetic]: 2.651 ms (1 invocations an iteration)
+  comparison::FerroUiLayout.collection_move_burst[Rows=100000, Columns=12, Text=Platform]: 47.967 us (1 invocations an iteration)
+  comparison::FerroUiRender.collection_move_burst[Rows=100000, Columns=12, Text=Platform]: 79.112 us (1 invocations an iteration)
+  comparison::FerroUiLayout.detach_reattach[Rows=10000, Columns=50, Text=Synthetic]: 474.847 us (1 invocations an iteration)
+  comparison::FerroUiRender.detach_reattach[Rows=10000, Columns=50, Text=Synthetic]: 497.235 us (1 invocations an iteration)
+  comparison::GpuiComponent.detach_reattach[Rows=10000, Columns=50, Text=Synthetic]: 2.803 ms (1 invocations an iteration)
+  comparison::GpuiUniformList.detach_reattach[Rows=10000, Columns=50, Text=Synthetic]: 1.096 ms (1 invocations an iteration)
+  comparison::FerroUiLayout.detach_reattach[Rows=10000, Columns=50, Text=Platform]: 498.290 us (1 invocations an iteration)
+  comparison::FerroUiRender.detach_reattach[Rows=10000, Columns=50, Text=Platform]: 521.208 us (1 invocations an iteration)
+  comparison::FerroUiLayout.expand_collapse_thousand_rows[Rows=1000, Columns=2, Text=Synthetic]: 4.902 us (42951 invocations an iteration)
+  comparison::GpuiComponent.expand_collapse_thousand_rows[Rows=1000, Columns=2, Text=Synthetic]: 439.586 us (507 invocations an iteration)
+  comparison::FerroUiLayout.expand_collapse_thousand_rows_with_frames[Rows=1000, Columns=2, Text=Synthetic]: 188.425 us (1154 invocations an iteration)
+  comparison::FerroUiRender.expand_collapse_thousand_rows_with_frames[Rows=1000, Columns=2, Text=Synthetic]: 198.190 us (1081 invocations an iteration)
+  comparison::GpuiComponent.expand_collapse_thousand_rows_with_frames[Rows=1000, Columns=2, Text=Synthetic]: 835.249 us (260 invocations an iteration)
+  comparison::GpuiUniformList.expand_collapse_thousand_rows_with_frames[Rows=1000, Columns=2, Text=Synthetic]: 242.386 us (881 invocations an iteration)
+  comparison::FerroUiLayout.expand_collapse_thousand_rows_with_frames[Rows=1000, Columns=2, Text=Platform]: 191.237 us (1157 invocations an iteration)
+  comparison::FerroUiRender.expand_collapse_thousand_rows_with_frames[Rows=1000, Columns=2, Text=Platform]: 203.066 us (1054 invocations an iteration)
+
+| Scenario                                  | Parameters                                         | FerroUI TDG layout | FerroUI TDG layout+render | gpui-component | gpui uniform_list | gpui-component / FerroUI | uniform_list / FerroUI |
+| ----------------------------------------- | -------------------------------------------------- | -----------------: | ------------------------: | -------------: | ----------------: | -----------------------: | ---------------------: |
+| create_and_layout_grid                    | Rows=1000, Columns=12, Text=Synthetic              |           1.024 ms |                  1.055 ms |       1.701 ms |        713.393 us |                     1.61 |                   0.68 |
+| create_and_layout_grid                    | Rows=1000, Columns=12, Text=Platform               |           1.056 ms |                  1.136 ms |            n/a |               n/a |                      n/a |                    n/a |
+| create_and_first_layout                   | Rows=1000, Columns=6, Layout=Fixed, Text=Synthetic |           1.049 ms |                  1.176 ms |       1.340 ms |        600.269 us |                     1.14 |                   0.51 |
+| create_and_first_layout                   | Rows=1000, Columns=6, Layout=Fixed, Text=Platform  |         890.211 us |                929.354 us |            n/a |               n/a |                      n/a |                    n/a |
+| create_and_first_layout                   | Rows=1000, Columns=6, Layout=Auto, Text=Synthetic  |         947.749 us |                982.857 us |            n/a |               n/a |                      n/a |                    n/a |
+| create_and_first_layout                   | Rows=1000, Columns=6, Layout=Auto, Text=Platform   |         985.593 us |                  1.014 ms |            n/a |               n/a |                      n/a |                    n/a |
+| create_and_first_layout                   | Rows=1000, Columns=6, Layout=Star, Text=Synthetic  |         975.885 us |                984.439 us |            n/a |        582.115 us |                      n/a |                   0.59 |
+| create_and_first_layout                   | Rows=1000, Columns=6, Layout=Star, Text=Platform   |         975.160 us |                994.205 us |            n/a |               n/a |                      n/a |                    n/a |
+| vertical_small_scrolls                    | Rows=10000, Columns=12, Text=Synthetic             |          14.174 us |                 30.087 us |       2.783 ms |          1.094 ms |                    92.50 |                  36.37 |
+| vertical_small_scrolls                    | Rows=10000, Columns=12, Text=Platform              |          13.979 us |                 29.954 us |            n/a |               n/a |                      n/a |                    n/a |
+| vertical_small_scrolls                    | Rows=100000, Columns=12, Text=Synthetic            |          14.015 us |                 29.912 us |       2.768 ms |          1.085 ms |                    92.54 |                  36.26 |
+| vertical_small_scrolls                    | Rows=100000, Columns=12, Text=Platform             |          14.252 us |                 30.233 us |            n/a |               n/a |                      n/a |                    n/a |
+| vertical_row_scrolls                      | Rows=10000, Columns=12, Text=Synthetic             |          25.113 us |                 40.406 us |       2.758 ms |          1.057 ms |                    68.26 |                  26.15 |
+| vertical_row_scrolls                      | Rows=10000, Columns=12, Text=Platform              |          24.914 us |                 40.432 us |            n/a |               n/a |                      n/a |                    n/a |
+| vertical_row_scrolls                      | Rows=100000, Columns=12, Text=Synthetic            |          24.639 us |                 40.227 us |       2.709 ms |          1.063 ms |                    67.35 |                  26.44 |
+| vertical_row_scrolls                      | Rows=100000, Columns=12, Text=Platform             |          25.065 us |                 41.401 us |            n/a |               n/a |                      n/a |                    n/a |
+| vertical_jitter_scrolls                   | Rows=10000, Columns=12, Text=Synthetic             |          88.920 us |                105.365 us |       2.690 ms |          1.050 ms |                    25.53 |                   9.96 |
+| vertical_jitter_scrolls                   | Rows=10000, Columns=12, Text=Platform              |          88.406 us |                104.117 us |            n/a |               n/a |                      n/a |                    n/a |
+| vertical_jitter_scrolls                   | Rows=100000, Columns=12, Text=Synthetic            |          87.375 us |                103.328 us |       2.748 ms |          1.060 ms |                    26.59 |                  10.26 |
+| vertical_jitter_scrolls                   | Rows=100000, Columns=12, Text=Platform             |          87.781 us |                103.915 us |            n/a |               n/a |                      n/a |                    n/a |
+| forced_stationary_vertical_layouts        | Rows=10000, Columns=12, Text=Synthetic             |           1.767 us |                 17.230 us |       1.331 ms |        514.409 us |                    77.23 |                  29.86 |
+| forced_stationary_vertical_layouts        | Rows=10000, Columns=12, Text=Platform              |           1.769 us |                 17.101 us |            n/a |               n/a |                      n/a |                    n/a |
+| horizontal_small_scrolls                  | Rows=1000, Columns=200, Text=Synthetic             |          14.544 us |                 29.780 us |       2.700 ms |          1.043 ms |                    90.66 |                  35.01 |
+| horizontal_small_scrolls                  | Rows=1000, Columns=200, Text=Platform              |          14.762 us |                 30.274 us |            n/a |               n/a |                      n/a |                    n/a |
+| horizontal_column_scrolls                 | Rows=1000, Columns=200, Text=Synthetic             |         158.446 us |                171.943 us |       2.703 ms |          1.066 ms |                    15.72 |                   6.20 |
+| horizontal_column_scrolls                 | Rows=1000, Columns=200, Text=Platform              |         160.346 us |                173.055 us |            n/a |               n/a |                      n/a |                    n/a |
+| horizontal_far_column_scrolls             | Rows=1000, Columns=1000, Text=Synthetic            |         146.768 us |                165.115 us |       2.857 ms |          1.065 ms |                    17.30 |                   6.45 |
+| horizontal_far_column_scrolls             | Rows=1000, Columns=1000, Text=Platform             |         146.190 us |                162.952 us |            n/a |               n/a |                      n/a |                    n/a |
+| sort_thousand_rows_with_frame             | Rows=1000, Columns=2, Text=Synthetic               |         231.519 us |                236.359 us |     954.812 us |        325.143 us |                     4.04 |                   1.38 |
+| sort_thousand_rows_with_frame             | Rows=1000, Columns=2, Text=Platform                |         242.946 us |                249.373 us |            n/a |               n/a |                      n/a |                    n/a |
+| sort_thousand_rows                        | Rows=1000, Columns=2, Text=Synthetic               |          41.064 us |                       n/a |     490.454 us |               n/a |                    11.94 |                    n/a |
+| collection_insert_remove_burst            | Rows=10000, Columns=12, Text=Synthetic             |          42.668 us |                 73.419 us |       5.327 ms |          2.105 ms |                    72.55 |                  28.66 |
+| collection_insert_remove_burst            | Rows=10000, Columns=12, Text=Platform              |          43.976 us |                 75.277 us |            n/a |               n/a |                      n/a |                    n/a |
+| collection_insert_remove_burst            | Rows=100000, Columns=12, Text=Synthetic            |          59.658 us |                 92.190 us |       5.662 ms |          2.366 ms |                    61.41 |                  25.66 |
+| collection_insert_remove_burst            | Rows=100000, Columns=12, Text=Platform             |          59.155 us |                 90.909 us |            n/a |               n/a |                      n/a |                    n/a |
+| collection_move_burst                     | Rows=10000, Columns=12, Text=Synthetic             |          16.068 us |                 47.038 us |       5.333 ms |          2.102 ms |                   113.38 |                  44.68 |
+| collection_move_burst                     | Rows=10000, Columns=12, Text=Platform              |          16.412 us |                 47.591 us |            n/a |               n/a |                      n/a |                    n/a |
+| collection_move_burst                     | Rows=100000, Columns=12, Text=Synthetic            |          47.567 us |                 78.353 us |       5.944 ms |          2.651 ms |                    75.86 |                  33.83 |
+| collection_move_burst                     | Rows=100000, Columns=12, Text=Platform             |          47.967 us |                 79.112 us |            n/a |               n/a |                      n/a |                    n/a |
+| detach_reattach                           | Rows=10000, Columns=50, Text=Synthetic             |         474.847 us |                497.235 us |       2.803 ms |          1.096 ms |                     5.64 |                   2.20 |
+| detach_reattach                           | Rows=10000, Columns=50, Text=Platform              |         498.290 us |                521.208 us |            n/a |               n/a |                      n/a |                    n/a |
+| expand_collapse_thousand_rows             | Rows=1000, Columns=2, Text=Synthetic               |           4.902 us |                       n/a |     439.586 us |               n/a |                    89.67 |                    n/a |
+| expand_collapse_thousand_rows_with_frames | Rows=1000, Columns=2, Text=Synthetic               |         188.425 us |                198.190 us |     835.249 us |        242.386 us |                     4.21 |                   1.22 |
+| expand_collapse_thousand_rows_with_frames | Rows=1000, Columns=2, Text=Platform                |         191.237 us |                203.066 us |            n/a |               n/a |                      n/a |                    n/a |
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 9 filtered out; finished in 2726.25s
+

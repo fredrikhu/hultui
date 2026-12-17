@@ -136,6 +136,39 @@ public class MpvBackendTests : IDisposable
         f.Until(() => f.Player.IsPlaying && f.Player.Position < TimeSpan.FromSeconds(1));
     }
 
+    /// <summary>
+    /// A subtitle file beside the video is a subtitle track when the file's tracks are told, named
+    /// by its language and title, so a remembered language can pick it there and then; none is
+    /// selected for being there. One that cannot be read is left out, and the video still plays.
+    /// </summary>
+    [MpvFact]
+    public void SubtitleFiles_AreTracks_WhenTheFileLoads()
+    {
+        string srt = Path.Combine(Path.GetTempPath(), "hultui-sub-" + Guid.NewGuid().ToString("N") + ".srt");
+        File.WriteAllText(srt, "1\n00:00:00,000 --> 00:00:01,500\nHello\n\n");
+        try
+        {
+            using var f = new Fixture();
+            var missing = Path.Combine(Path.GetTempPath(), "does-not-exist-" + Guid.NewGuid() + ".srt");
+            f.Player.Open(Clip.WithSubtitles([new ExternalSubtitle(srt, "Signs", "eng"), new ExternalSubtitle(missing, "Gone", "swe")]));
+            f.Until(() => f.Player.State == PlaybackState.Paused);
+
+            var track = Assert.Single(f.Player.SubtitleTracks);
+            Assert.Equal("eng", track.Language);
+            Assert.Equal("English · Signs", track.Title);
+            Assert.Null(f.Player.SelectedSubtitleTrack);
+
+            // The next file has its own, or none.
+            f.Player.Open(Clip);
+            f.Until(() => f.Player.State == PlaybackState.Paused);
+            Assert.Empty(f.Player.SubtitleTracks);
+        }
+        finally
+        {
+            File.Delete(srt);
+        }
+    }
+
     [MpvFact]
     public void AMissingFile_Fails_WithMpvsReason()
     {

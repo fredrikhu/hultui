@@ -39,6 +39,9 @@ public class DropdownElement : Element
     // through Blur, so it cannot swallow a later, legitimate open. A dismissal with no press
     // (the window was deactivated, a frame press, DismissPopups) is cleared after the next frame.
     private bool _suppressOpenFromDismiss;
+    // A finger's press, kept for its tap: the list opens at the tap, so a scroll that starts on the
+    // dropdown leaves it shut (SOFT-KEYBOARD.md §15).
+    private bool _tapToggles;
 
     private Color _background = Color.White;
     private Color _borderColor = new(226, 232, 240);
@@ -114,6 +117,7 @@ public class DropdownElement : Element
         Inherited.Cursor = CursorType.Pointer;
 
         OnOwn<PointerDownEvent>(OnPointerDown);
+        OnOwn<ClickEvent>(OnTap);
         OnOwn<FocusEvent>(_ => { _focused = true; MarkPaintDirty(); });
         OnOwn<BlurEvent>(_ =>
         {
@@ -199,6 +203,7 @@ public class DropdownElement : Element
     private void OnPointerDown(PointerDownEvent evt)
     {
         if (evt.Button != 0) return;
+        _tapToggles = false;
         if (_suppressOpenFromDismiss)
         {
             // This press closed the popup via the host's outside-click dismissal,
@@ -206,6 +211,23 @@ public class DropdownElement : Element
             _suppressOpenFromDismiss = false;
             return;
         }
+        if (evt.PointerType == PointerType.Touch)
+        {
+            _tapToggles = true;
+            return;
+        }
+        Toggle();
+    }
+
+    private void OnTap(ClickEvent evt)
+    {
+        if (evt.PointerType != PointerType.Touch || !_tapToggles) return;
+        _tapToggles = false;
+        Toggle();
+    }
+
+    private void Toggle()
+    {
         if (_open) ClosePopup();
         else OpenPopup();
     }

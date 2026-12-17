@@ -204,6 +204,9 @@ public sealed partial class ApertureApp
             if (resumeAt is not null)
                 row.AddChild(Ui.Button(ButtonVariant.Secondary, "From the start",
                     () => Play(item, TimeSpan.Zero), "detail-play-start", Icons.Play));
+
+            // Download, or what the download is doing (ApertureApp.Downloads.cs).
+            if (DownloadButton(item) is { } download) row.AddChild(download);
         }
         else if (item.Kind is MediaKind.Series or MediaKind.Season)
         {
@@ -238,6 +241,10 @@ public sealed partial class ApertureApp
         // episodes load after the page does.
         int verbs = row.Children.Count;
         bool verbsKnown = !ChildrenAreLoading && !(item.Kind == MediaKind.Series && _seriesNext.IsLoading);
+
+        // A season's episodes, downloaded together (ApertureApp.DownloadSeasons.cs). Not a verb the page
+        // opens on: Enter there would open the sheet, and a season of one episode has no Play all.
+        if (SeasonDownloadButton(item) is { } seasonDownload) row.AddChild(seasonDownload);
 
         row.AddChild(ToggleButton(item.Played ? Icons.Watched : "check", item.Played ? "Watched" : "Mark watched",
             item.Played, () => ToggleWatched(item), "detail-watched"));
@@ -322,7 +329,7 @@ public sealed partial class ApertureApp
             .CornerRadius(Halide.Radius2)
             .Cursor(CursorType.Pointer)
             .AccessibleRole(AccessibilityRole.Button)
-            .AccessibleName(AccessibleNameFor(episode))
+            .AccessibleName(CardName(episode, AccessibleNameFor(episode)))
             .AutomationId("episode-" + episode.Id)
             .Pressable();
 
@@ -514,7 +521,7 @@ public sealed partial class ApertureApp
         bool reload = true, Action? patch = null)
     {
         var result = await call().ConfigureAwait(false);
-        HultUI.Application.InvokeOnMainThread(() =>
+        _app.Post(() =>
         {
             if (!result.Ok)
             {

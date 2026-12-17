@@ -930,7 +930,7 @@ public partial class JunctionApp
     private void OpenUrl(string? url)
     {
         if (string.IsNullOrEmpty(url)) return;
-        if (!Platform.ShellLauncher.Open(url, out var error)) Flash($"Could not open {url}: {error}");
+        if (!Platform.ShellLauncher.Open(url, out var error, _window.RequestActivationToken())) Flash($"Could not open {url}: {error}");
     }
 
     // ── Pieces other views borrow ────────────────────────────────────────────────────

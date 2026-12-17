@@ -131,4 +131,81 @@ public interface IMediaLibrary : IDisposable
     /// </summary>
     Task<ApertureResult<bool>> AuthorizeQuickConnectAsync(string code, CancellationToken ct = default) =>
         Task.FromResult(ApertureResult<bool>.Fail(ApertureFailureKind.Forbidden, "Quick Connect is not available"));
+
+    /// <summary>
+    /// Whether the signed-in user may download: the server's "Allow media downloading" permission
+    /// (docs/design/OFFLINE-DOWNLOADS.md §2). A library that cannot say answers no, and no download
+    /// control is shown.
+    /// </summary>
+    Task<ApertureResult<bool>> CanDownloadAsync(CancellationToken ct = default) =>
+        Task.FromResult(ApertureResult<bool>.Success(false));
+
+    /// <summary>
+    /// What a download of the item fetches: the original file, its size and type, and the header the
+    /// request needs. Asked by the download queue as each download starts or continues.
+    /// </summary>
+    Task<ApertureResult<Downloads.DownloadOffer>> GetDownloadAsync(string itemId, CancellationToken ct = default) =>
+        Task.FromResult(ApertureResult<Downloads.DownloadOffer>.Fail(ApertureFailureKind.Forbidden,
+            "Downloads are not available"));
+
+    /// <summary>
+    /// Which kinds the signed-in user may download (docs/design/OFFLINE-DOWNLOADS.md §2): the original
+    /// ("Allow media downloading") and a smaller copy (the transcoding permission). A library that
+    /// says only <see cref="CanDownloadAsync"/> offers originals.
+    /// </summary>
+    async Task<ApertureResult<Downloads.DownloadPermission>> GetDownloadPermissionAsync(CancellationToken ct = default)
+    {
+        var may = await CanDownloadAsync(ct).ConfigureAwait(false);
+        return may.Ok
+            ? ApertureResult<Downloads.DownloadPermission>.Success(new Downloads.DownloadPermission(may.Value, false))
+            : ApertureResult<Downloads.DownloadPermission>.Fail(may.Failure!);
+    }
+
+    /// <summary>
+    /// What the sheet before a download offers for an item (§7): the original's size, the file's
+    /// height, its audio tracks and its picture subtitles.
+    /// </summary>
+    Task<ApertureResult<Downloads.DownloadChoices>> GetDownloadChoicesAsync(string itemId, CancellationToken ct = default) =>
+        Task.FromResult(ApertureResult<Downloads.DownloadChoices>.Fail(ApertureFailureKind.Forbidden,
+            "Downloads are not available"));
+
+    /// <summary>
+    /// What the sheet offers for several items at once (a season, §7): their choices added up
+    /// (<see cref="Downloads.DownloadChoices.Combine"/>). One ask per item unless the library can do
+    /// better; any that fails fails the lot.
+    /// </summary>
+    async Task<ApertureResult<Downloads.DownloadChoices>> GetDownloadChoicesAsync(IReadOnlyList<string> itemIds,
+        CancellationToken ct = default)
+    {
+        var each = new List<Downloads.DownloadChoices>();
+        foreach (var id in itemIds)
+        {
+            var one = await GetDownloadChoicesAsync(id, ct).ConfigureAwait(false);
+            if (!one.Ok) return one;
+            each.Add(one.Value);
+        }
+        return each.Count == 0
+            ? ApertureResult<Downloads.DownloadChoices>.Fail(ApertureFailureKind.NotFound, "Nothing to download")
+            : ApertureResult<Downloads.DownloadChoices>.Success(Downloads.DownloadChoices.Combine(each));
+    }
+
+    /// <summary>
+    /// A smaller copy of the item, made by the server as an HLS transcode (§2): the playlist the queue
+    /// fetches its segments from, and where to say it is done. Asked by the queue as the copy starts or
+    /// continues; each ask is a new transcode, which makes the same segments.
+    /// </summary>
+    Task<ApertureResult<Downloads.SmallerCopyOffer>> GetSmallerCopyAsync(string itemId, Downloads.DownloadRequest request,
+        CancellationToken ct = default) =>
+        Task.FromResult(ApertureResult<Downloads.SmallerCopyOffer>.Fail(ApertureFailureKind.Forbidden,
+            "Smaller copies are not available"));
+
+    /// <summary>
+    /// Writes where the user is in an item, whether it is watched and when it was last watched:
+    /// what a watch made offline leaves for the server once it can be reached
+    /// (docs/design/OFFLINE-DOWNLOADS.md §6). A watched item's resume point goes, as the server's
+    /// own does. A library that cannot write refuses, and the record waits.
+    /// </summary>
+    Task<ApertureResult<bool>> WriteUserDataAsync(string itemId, TimeSpan position, bool played,
+        DateTimeOffset lastPlayed, CancellationToken ct = default) =>
+        Task.FromResult(ApertureResult<bool>.Fail(ApertureFailureKind.Forbidden, "This library keeps no watch state"));
 }

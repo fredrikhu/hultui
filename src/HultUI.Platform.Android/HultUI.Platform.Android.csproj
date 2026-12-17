@@ -4,7 +4,7 @@
     HultUI on Android: the activity an app's own activity derives from (HultUIActivity), and
     the platform services HultUI's net11.0 assemblies cannot reach themselves, registered
     through internal hooks: the Keystore secret store behind CredentialStore.Default, the
-    system's back, and the TalkBack bridge. docs/design/ANDROID-PLATFORM.md, TALKBACK.md.
+    runtime permissions behind Permissions, the system's back, and the TalkBack bridge. docs/design/ANDROID-PLATFORM.md, TALKBACK.md.
 
     Not in HultUI.slnx: building it needs the .NET Android workload, which the desktop CI
     images do not have. Built with the spike (spikes/AndroidHello) until an Android CI job exists.
@@ -16,8 +16,19 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>HultUI.Platform.Android</RootNamespace>
+    <!-- SDL's permission callback, a function pointer (AndroidPermissions). -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <Description>HultUI on Android: HultUIActivity, the activity an app derives from, and the platform's services (Android Keystore secrets, the Back key's system default).</Description>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!-- SDL's keyboard view and input connection, in SDL's package (Java/org/libsdl/app/;
+         docs/design/AUTOFILL.md §8, SOFT-KEYBOARD.md §11). Bound: a library compiles and packs only bound Java source
+         (unbound source is compiled by an app's build alone), and the binding lets HultUIActivity
+         make it in C#. Transforms/Metadata.xml keeps the binding internal. -->
+    <AndroidJavaSource Update="Java\**\*.java" Bind="true" />
+    <TransformFile Include="Transforms\Metadata.xml" />
+  </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\HultUI\HultUI.csproj" />

@@ -147,10 +147,13 @@ public sealed partial class ApertureApp
         _ = StartAsync(lib, item, from);
     }
 
-    private async Task StartAsync(IMediaLibrary lib, MediaItem item, TimeSpan from)
+    /// <param name="streamOnly">From the server even if it is downloaded: the file would not play.</param>
+    private async Task StartAsync(IMediaLibrary lib, MediaItem item, TimeSpan from, bool streamOnly = false)
     {
-        var target = await lib.StartPlaybackAsync(item.Id, from, MaxStreamingBitrateBps).ConfigureAwait(false);
-        Application.InvokeOnMainThread(() =>
+        var target = !streamOnly && DownloadedTarget(item.Id, from) is { } downloaded
+            ? ApertureResult<PlaybackTarget>.Success(downloaded)
+            : await lib.StartPlaybackAsync(item.Id, from, MaxStreamingBitrateBps).ConfigureAwait(false);
+        _app.Post(() =>
         {
             if (!target.Ok)
             {
@@ -200,7 +203,15 @@ public sealed partial class ApertureApp
 
         // Play() straight after Open() is a no-op with mpv — the backend ignores commands
         // until the file has loaded — so the autoPlay flag is what starts it.
-        _player.Open(MediaSource.FromUri(target.StreamUrl), autoPlay: true);
+        // Subtitle files beside the video go in with it, before its tracks are reported, so the
+        // language preference can pick one.
+        var source = MediaSource.FromUri(target.StreamUrl);
+        // Named for what is playing: a URL ends in "stream", and a download in "video.ts", which is
+        // all a screen reader would say for the picture.
+        if (_playingItem is { Name.Length: > 0 } playing) source = source.WithDisplayName(PlayingName(playing));
+        if (target.Subtitles is { Count: > 0 } subtitles)
+            source = source.WithSubtitles(subtitles.Select(s => new ExternalSubtitle(s.Location, s.Title, s.Language)));
+        _player.Open(source, autoPlay: true);
         // The picture takes the keyboard as it opens, so the transport keys — seek, jump,
         // chapters, Home/End — work without clicking the picture first. Escape, Space and
         // F still reach the app's own handler, because the overlay leaves them alone.
@@ -211,6 +222,12 @@ public sealed partial class ApertureApp
         WatchPlayback(_player);
         Rerender();
     }
+
+    /// <summary>What the picture is called: the film, or the episode with its series.</summary>
+    internal static string PlayingName(MediaItem item) =>
+        item.Kind == MediaKind.Episode && item.SeriesName is { Length: > 0 } series
+            ? $"{item.Name}, {series}"
+            : item.Name;
 
     /// <summary>
     /// Stops whatever is playing and tells the server where it got to. Called on Escape,
@@ -223,6 +240,7 @@ public sealed partial class ApertureApp
     {
         if (!keepSheet) DismissUpNext();
         var target = _playback;
+        bool wasPlayed = _playingItem?.Played ?? false;
         var position = _player?.Position ?? TimeSpan.Zero;
         // A stream that never reached its resume point (it would not load, or was left before it
         // had) is not stopped at 0:00, and telling the server so wipes the place it was left at:
@@ -258,7 +276,9 @@ public sealed partial class ApertureApp
         {
             // Kept, not abandoned: this report is what fixes the resume point, and the
             // common way to stop a film is to close the window — so Dispose waits on it.
-            _stopReport = lib.ReportStoppedAsync(target, position);
+            _stopReport = target.Downloaded && !IsOffline && _progressSync is { } sync
+                ? sync.ReportStoppedAsync(lib, target, position, wasPlayed)
+                : lib.ReportStoppedAsync(target, position);
             // What was watched changed, so the home rows are stale.
             _dataGeneration++;
         }
@@ -358,7 +378,21 @@ public sealed partial class ApertureApp
         {
             _originalTried = true;
             // Posted: this runs inside the player's own effect, which a new stream disposes.
-            Application.InvokeOnMainThread(() => PlayOriginalFile(target, lib));
+            _app.Post(() => PlayOriginalFile(target, lib));
+            return;
+        }
+
+        // A downloaded file that would not open (damaged, or a codec this device lacks) is streamed
+        // instead while the server is there, once: it failed before reporting anything.
+        if (state == PlaybackState.Failed && target.Downloaded && !IsOffline && !_originalTried && _lastReportAt is null
+            && _playingItem is { } playing)
+        {
+            _originalTried = true;
+            var from = _resumeTo;
+            _app.Post(() =>
+            {
+                if (_playingItem?.Id == playing.Id) _ = StartAsync(lib, playing, from, streamOnly: true);
+            });
             return;
         }
 
@@ -607,8 +641,10 @@ public sealed partial class ApertureApp
         // What the server is actually doing with the stream: a direct play and a transcode
         // feel identical until something stutters, and then it is the first question.
         if (_playback is { } target)
-            strip.AddChild(Ui.Chip(target.Transcoding ? "Transcoding" : "Direct play",
-                target.Transcoding ? Halide.StatusWarn : Halide.StatusOk));
+            strip.AddChild(target.Downloaded || target.StreamUrl.IsFile
+                ? Ui.Chip("Downloaded", Halide.StatusOk)
+                : Ui.Chip(target.Transcoding ? "Transcoding" : "Direct play",
+                    target.Transcoding ? Halide.StatusWarn : Halide.StatusOk));
 
         if (_player?.Error is { Length: > 0 } error)
             strip.AddChild(Ui.Chip(error, Halide.StatusFail));

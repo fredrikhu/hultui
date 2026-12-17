@@ -78,7 +78,7 @@ public partial class CommanderApp
         if (!_settings.ConfirmDelete) { DoArchiveDelete(side, archive, paths); return; }
         string label = items.Count == 1 ? $"\"{items[0].Name}\"" : $"{items.Count} items";
         _confirm = new ConfirmSpec("Delete from archive",
-            $"Delete {label} from {System.IO.Path.GetFileName(archive)}?\nThe archive is rewritten — items are not sent to the Recycle Bin.",
+            $"Delete {label} from {System.IO.Path.GetFileName(archive)}?\nThe archive is rewritten — items are not sent to the {FileOps.TrashName ?? "Trash"}.",
             "Delete", Danger: true,
             () => { _confirm = null; DoArchiveDelete(side, archive, paths); });
         MarkDirty();
@@ -93,7 +93,7 @@ public partial class CommanderApp
         System.Threading.Tasks.Task.Run(() =>
         {
             var err = ArchiveVfs.DeleteMembers(archive, paths, password, sevenZip);
-            Application.InvokeOnMainThread(() =>
+            _app.Post(() =>
             {
                 _notice = err == null
                     ? $"Removed {paths.Count} item{(paths.Count == 1 ? "" : "s")} from {System.IO.Path.GetFileName(archive)}"
@@ -152,7 +152,7 @@ public partial class CommanderApp
         System.Threading.Tasks.Task.Run(() =>
         {
             var writeErr = ArchiveVfs.RenameMember(archive, plan, password, sevenZip);
-            Application.InvokeOnMainThread(() =>
+            _app.Post(() =>
             {
                 if (writeErr == null)
                 {

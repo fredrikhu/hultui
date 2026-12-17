@@ -3,14 +3,25 @@
 Every `src/` project packs; nothing else does (the root `Directory.Build.props`
 turns packing off repo-wide, `src/Directory.Build.props` turns it back on with the
 shared metadata). One version for the whole family, set once as `VersionPrefix` /
-`VersionSuffix` in the root props — currently `0.1.0-preview`. Project-to-project
+`VersionSuffix` in the root props — currently `0.1.0-preview` — for a local pack; a release
+takes its version from its tag ([Publishing](#publishing)). Project-to-project
 references become exact-version package dependencies automatically.
 
 ```bash
 dotnet pack HultUI.slnx -c Release -o artifacts/packages
 ```
 
-produces nineteen packages plus symbol packages (snupkg):
+packs the 25 framework packages in the solution, plus symbol packages (snupkg). The framework
+is 26: `HultUI.Platform.Android` is not in the solution, because it needs the .NET Android
+workload, and the solution packs `HultUI.Platform.Accessibility.Android` without its Android
+layer for the same reason. A release packs all 26 from `nuget.yml`, with the workload and
+`-p:HultUIAndroid=true`. The two natives packages are not framework packages: each has its own
+workflow and version.
+
+Each package carries `src/PACKAGE-README.md` as its README, not the repository's: nuget.org
+shows it with no repository around it, so its links are absolute. `HultUI.Media.Mpv` and the
+natives packages carry their own. Every package carries `src/icon.png`, the HultUI icon at
+128 px, which `scripts/generate-hultui-icons.py` draws ([Brand](BRAND.md)).
 
 | Package | What it is |
 |---|---|
@@ -19,7 +30,8 @@ produces nineteen packages plus symbol packages (snupkg):
 | `HultUI.Text` | Text layout, UAX #14/#9 via platform ICU. |
 | `HultUI.Rendering.Skia` | SkiaSharp renderer. |
 | `HultUI.Platform.SDL3` | Windowing/input/clipboard/dialogs. |
-| `HultUI.Platform.Accessibility.Windows` / `.Linux` | UIA and AT-SPI bridges. |
+| `HultUI.Platform.Accessibility.Windows` / `.Linux` / `.Android` | UIA, AT-SPI and TalkBack bridges. The Android one is platform-neutral (net11.0) plus a net11.0-android layer, which a pack includes only with `-p:HultUIAndroid=true`. |
+| `HultUI.Platform.Android` | HultUI on Android 10 and later: `HultUIActivity`, the activity an app derives from, and the platform's services (Keystore secrets, runtime permissions, Back, TalkBack). `net11.0-android` only; needs the Android workload to build (`docs/ANDROID.md`). |
 | `HultUI.WinForms` | The WinForms host: mount a HultUI tree as a `System.Windows.Forms.Control`. The only `net11.0-windows` package, and the only one not in the cross-platform solution filter. |
 | `HultUI.Headless` | Headless testing host — consumers test their apps with it. |
 | `HultUI.Media` | Video playback without a decoder: the backend contract, the reactive `MediaPlayer`, `VideoElement`, `VideoPlayer`, and a fake backend for tests. A decoder is a separate package. |
@@ -30,6 +42,8 @@ produces nineteen packages plus symbol packages (snupkg):
 | `HultUI.WebView.Cef` | The Linux engine: CEF rendered off-screen through its C API, with hand-written P/Invoke. CEF itself is the system's or `HultUI.WebView.Cef.Natives` (one package per RID, not in the solution, like the mpv natives). |
 | `HultUI.Terminal` | A terminal emulator as an element, with no natives: `TerminalController` (the emulator, the connection and the reader and writer threads between them, signals for the title, state and scrollback), `TerminalElement`, `StreamConnection` over any two streams, and a fake connection for tests. Brings `HultUI.Terminal.XTermNet`. A local shell needs a pseudoconsole: `HultUI.Terminal.Pty` (`docs/design/TERMINAL.md`). |
 | `HultUI.Terminal.Pty` | A local program under a pseudoterminal as a terminal connection: `PtyConnection` and `PtyLaunch` (the program found on `PATH`, the default shell). ConPTY on Windows, forkpty on Linux and macOS, through Porta.Pty (MIT), which brings Microsoft's out-of-band ConPTY (`conpty.dll` and both `OpenConsole.exe` hosts, which an x64 app on ARM64 needs) and its fork/exec shims. NativeAOT-compatible. |
+| `HultUI.Terminal.Ssh` | A shell on another machine over SSH, as a terminal connection, through SSH.NET (MIT) and SshNet.Agent: host keys checked against OpenSSH's `known_hosts`, password, key file, agent and keyboard-interactive sign-in. SSH.NET is pinned to an exact version, because the remote exit code is read from one of its internals. |
+| `HultUI.RichText.Markdown` | Markdown (CommonMark plus GitLab's strikethrough and task lists) to and from HultUI's `RichDocument`, through Markdig. |
 | `HultUI.Terminal.XTermNet` | The terminal emulator engine behind `HultUI.Terminal`: XTerm.NET (MIT) built from `external/XTerm.NET`, upstream at a pinned commit plus HultUI's patches (`docs/design/TERMINAL.md`). Its own assembly name, so it never collides with the stock `XTerm.NET.dll`; carries upstream's licence under `licenses/XTerm.NET/`. |
 | `HultUI.Icons`, `HultUI.Icons.Files`, `HultUI.Syntax`, `HultUI.Themes` | Satellite libraries. `HultUI.Icons` (the Phosphor set) brings no `HultUI.Syntax`; `HultUI.Icons.Files` (file-type glyphs) does, with TextMateSharp and Onigwrap (`docs/ICONS.md`). |
 | `HultUI.SourceGenerators` | The generator/analyzers standalone, for Core-only projects. Development dependency; no lib output, no symbols package. |
@@ -41,6 +55,12 @@ pointing at `artifacts/packages`, referencing `HultUI` + `HultUI.Headless`, usin
 `[Reactive] partial` property, pumping a `HeadlessSession` and querying the
 rendered text. That exercises restore, the embedded analyzer, and the runtime in
 one page of code. (First verified 2026-08-16.)
+
+What a pack must contain is checked by `scripts/check_packages.py <folder> <version>`, which
+`nuget.yml` runs on every pack: each framework package there exactly once, at that version, with
+its licence, its README and the commit it was built from, and the two things a pack can quietly
+lack, the Android builds and `hultui-cef-helper` for both Linux RIDs. On Windows the helpers
+fail the check, since they are built on Linux.
 
 ## Before a release
 
@@ -114,17 +134,77 @@ is a build-time analyzer with no runtime surface for a consumer to call;
 runner this job uses; `HultUI.Themes` is an omission rather than a decision, and
 worth adding.
 
-## Before anything is published
+## Publishing
 
-- **License.** Settled: MPL-2.0 (`LICENSE`), set as `PackageLicenseExpression`
-  in `src/Directory.Build.props`. The packages built from third-party code set
-  their own: `HultUI.Media.Mpv.Natives` (LGPL-2.1-or-later),
-  `HultUI.WebView.Cef.Natives` (BSD-3-Clause), `HultUI.Terminal.XTermNet` (MIT).
-- **Publishing** to nuget.org (or a private feed) is not wired anywhere and should
-  be an explicit, tag-gated CI step when wanted — the release-tag convention
-  (`vesper-v*`, `junction-v*`) has room for a `hultui-v*`.
-- **Hosting the docs site** is the same decision. CI builds it and keeps it as an
-  artifact; deploying it (GitHub Pages is the obvious target, and the workflow
-  needs `pages: write`) is a separate, deliberate step.
-- **Stability statement.** Everything is `0.1.0-preview`; nothing is API-stable
-  yet, and the version says so.
+Packages reach nuget.org from CI only, by tag, never from a desk: a desk's pack names its
+sources by local path in the symbol files, and only CI's packs are checked and attested.
+
+| Tag | Workflow | Publishes |
+|---|---|---|
+| `hultui-vX.Y.Z[-pre]` | `nuget.yml` | the 26 framework packages at `X.Y.Z[-pre]` |
+| `mpv-natives-vX.Y.Z[-pre]` | `mpv-natives.yml`, its `nuget` job | `HultUI.Media.Mpv.Natives` |
+| `cef-natives-vX.Y.Z[-pre]` | `cef-natives.yml`, its `nuget` job | `HultUI.WebView.Cef.Natives.linux-x64` and `.linux-arm64` |
+
+**Licences.** MPL-2.0 (`LICENSE`), set as `PackageLicenseExpression` in
+`src/Directory.Build.props`. The packages built from third-party code set their own:
+`HultUI.Media.Mpv.Natives` (LGPL-2.1-or-later), `HultUI.WebView.Cef.Natives` (BSD-3-Clause,
+carrying CEF's licence and Chromium's credits as `CEF-LICENSE.txt` and `CEF-CREDITS.html`),
+`HultUI.Terminal.XTermNet` (MIT).
+
+The natives have versions of their own because they change rarely, nothing depends on them at
+an exact version (an app adds them beside `HultUI.Media.Mpv` or `HultUI.WebView.Cef`), and the
+CEF ones are 300 MB a release.
+
+**How a publish works.** nuget.org's Trusted Publishing: no API key is stored anywhere. The
+publishing job asks GitHub for a token naming the repository, the workflow file and the `nuget`
+environment, and nuget.org exchanges it, once, for a key that lasts an hour. The job runs no
+repository code: it downloads the packages the pack job made and checked, records their build
+provenance (`gh attestation verify <file>.nupkg --repo fredrikhu/hultui` checks one), and pushes
+them all in one run, because they depend on each other at exact versions. A version already on
+nuget.org is skipped, so a run that failed partway can be run again. The symbol packages go to
+nuget.org's symbol server with them, and the Source Link inside points at the tagged commit.
+
+A pull request that touches what goes into a package, and a run by hand, pack and check
+everything without publishing (version `0.0.0-ci.<run>`), so a change that breaks packing shows
+before a release does.
+
+### One-time setup
+
+On nuget.org:
+
+1. **An account**, with two-factor sign-in, under the name the packages should list as owner.
+2. **Three Trusted Publishing policies** (account menu → Trusted Publishing), one per workflow
+   file, each with repository owner `fredrikhu`, repository `hultui`, environment `nuget`, and
+   the workflow file `nuget.yml`, `mpv-natives.yml` or `cef-natives.yml`.
+3. **The `HultUI.` prefix reserved**
+   ([ID prefix reservation](https://learn.microsoft.com/nuget/nuget-org/id-prefix-reservation)),
+   so nobody else can publish a package whose name starts with it.
+
+On GitHub (Settings of `fredrikhu/hultui`):
+
+4. **The `nuget` environment**, as `android-release` is set up: a required reviewer, and
+   deployment tags `hultui-v*`, `mpv-natives-v*` and `cef-natives-v*` only.
+5. **The repository variable `NUGET_USER`**: the nuget.org account name. A variable, not a
+   secret: it is public on every package page anyway.
+
+### A release
+
+1. Check that the commit to release is on `main` and green. The pack job refuses a tag on a
+   commit that is not on `main`.
+2. Push one tag (never more than three at once: GitHub raises no event for a push of more):
+   `git tag hultui-v0.1.0-preview.1 <sha> && git push origin hultui-v0.1.0-preview.1`.
+3. Approve the `nuget` environment's deployment when the pack job is done.
+
+A version on nuget.org is permanent: it can be unlisted, not deleted, and its number never
+reused. So previews count up (`0.1.0-preview.1`, `.2`, …) rather than repeat
+`0.1.0-preview`, and a broken one is unlisted and replaced by the next. The first release of
+the natives is a tag of each natives workflow too, since the framework release does not
+publish them.
+
+## Still open
+
+- **Hosting the docs site.** CI builds it and keeps it as an artifact; deploying it (GitHub
+  Pages is the obvious target, and the workflow needs `pages: write`) is a separate, deliberate
+  step.
+- **Stability statement.** Everything is `0.x` previews; nothing is API-stable yet, and the
+  version says so.

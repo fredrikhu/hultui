@@ -1,0 +1,11 @@
+Microsoft Windows 10.0.26200, Edg/158.0.4370.33, headless
+pinned to the 16 fastest of 28 logical processors (hybrid CPU; --no-pin to disable)
+6 benchmarks, 5 iterations after 1 of warm-up, at least 200 ms an iteration, invalidate_rows = none
+comparison::WebTable.vertical_row_scrolls[Rows=10000, Columns=12, Text=Platform]: mean 396.311 us, median 397.408 us, min 391.079 us, sd 3.648 us (1 invocations an iteration), wall 761.795 us, frames 50000
+comparison::WebList.vertical_row_scrolls[Rows=10000, Columns=12, Text=Platform]: mean 311.346 us, median 311.776 us, min 308.572 us, sd 1.581 us (1 invocations an iteration), wall 678.325 us, frames 50000
+comparison::WebTable.vertical_row_scrolls[Rows=100000, Columns=12, Text=Platform]: mean 396.982 us, median 400.068 us, min 380.016 us, sd 9.588 us (1 invocations an iteration), wall 671.409 us, frames 50000
+comparison::WebList.vertical_row_scrolls[Rows=100000, Columns=12, Text=Platform]: mean 306.703 us, median 308.785 us, min 297.927 us, sd 5.123 us (1 invocations an iteration), wall 579.866 us, frames 50000
+comparison::WebTable.forced_stationary_vertical_layouts[Rows=10000, Columns=12, Text=Platform]: mean 44.682 us, median 44.485 us, min 44.369 us, sd 348.368 ns (1 invocations an iteration), wall 17.411 ms, frames 125000
+comparison::WebList.forced_stationary_vertical_layouts[Rows=10000, Columns=12, Text=Platform]: mean 50.780 us, median 45.298 us, min 45.052 us, sd 7.730 us (1 invocations an iteration), wall 17.428 ms, frames 125000
+measured in 90.0 min
+saved samples\HultUI.Samples.GridComparison\results\2026-11-25-web-invalidate-none.json

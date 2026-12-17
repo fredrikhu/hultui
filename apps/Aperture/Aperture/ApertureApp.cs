@@ -50,6 +50,8 @@ public enum ApertureView
     NextUp,
     /// <summary>Problem reports, for someone who may read everyone's.</summary>
     Issues,
+    /// <summary>What is downloaded to this device and what is on its way (ApertureApp.Downloads.cs).</summary>
+    Downloads,
     /// <summary>One report and its conversation; the Id is the server's issue id.</summary>
     Issue,
 }
@@ -68,6 +70,10 @@ public enum ApertureView
 /// </summary>
 public sealed partial class ApertureApp : Component, IDisposable
 {
+    // Work this app hands back to the UI thread (a worker landing, a timer, a watcher) goes to
+    // _app.Post: it runs in this app's frames or nowhere. The static Application.InvokeOnMainThread
+    // gives a disposed application's work to whichever is current: in a test run, to the next
+    // test's session (Vesper's connecting nudge built disposed apps there, PR #42).
     private readonly Application _app;
     private readonly Window _window;
     private readonly ApertureSettings _settings;
@@ -87,11 +93,15 @@ public sealed partial class ApertureApp : Component, IDisposable
 
     public ApertureApp(Application app, Window window, ApertureSettings? settings = null,
         IMediaLibrary? library = null, Func<IMediaBackend>? backends = null, HttpClient? posterHttp = null,
-        Aperture.Core.Requests.IRequestServer? requests = null)
+        Aperture.Core.Requests.IRequestServer? requests = null,
+        Aperture.Core.Downloads.IDownloadPlatform? downloads = null, HttpMessageHandler? downloadHttp = null)
     {
         _app = app;
         _window = window;
         _backends = backends;
+        // No platform, no download controls: a TV (docs/design/OFFLINE-DOWNLOADS.md §1).
+        _downloadPlatform = downloads;
+        _downloadHttp = downloadHttp;
         // The built-in widgets read the Application theme rather than the colours this app
         // paints with, so an unthemed Application leaves every text box flat white in an
         // otherwise Halide window. Program.cs sets it too, before the first frame; doing it
@@ -118,6 +128,7 @@ public sealed partial class ApertureApp : Component, IDisposable
             _requestServer = requests;
             if (requests is not null) StartArrivalWatch();
             StartSeasonWatch();
+            AttachDownloads(library);
         }
         else
         {
@@ -137,6 +148,10 @@ public sealed partial class ApertureApp : Component, IDisposable
         Mount().OnPassive<KeyDownEvent>(OnRootKeyDown);
         // The mouse's back and forward buttons, anywhere in the window (ApertureApp.History.cs).
         Mount().OnPassive<PointerDownEvent>(OnRootPointerDown);
+        // A download running asks before the window closes (ApertureApp.Downloads.cs).
+        // The desktop asks before quitting with a download running; Android's window ends with its
+        // activity, which nothing may stop, and its downloads go on without it.
+        if (_downloadPlatform is not null && !OperatingSystem.IsAndroid()) _window.CloseRequested += OnCloseRequested;
     }
 
     /// <summary>The root hears every key passively and asks for the frame an ordinary handler's key
@@ -264,14 +279,18 @@ public sealed partial class ApertureApp : Component, IDisposable
     private Element BuildBrowsing()
     {
         // The request server rides along with the library: reopened from its stored
-        // session once the library is up, and asked for its waiting count for the rail.
-        EnsureRequestServer();
-        EnsurePendingCount();
-        EnsureIssueCounts();
-        EnsureMyIssues();
-        // New seasons of series watched through: on whatever page is open, so the row is ready
-        // when Home is next drawn (ApertureApp.NewSeasons.cs).
-        EnsureSeasonWatch();
+        // session once the library is up, and asked for its waiting count for the rail. Not
+        // offline, where there is no server to pair it with.
+        if (!IsOffline)
+        {
+            EnsureRequestServer();
+            EnsurePendingCount();
+            EnsureIssueCounts();
+            EnsureMyIssues();
+            // New seasons of series watched through: on whatever page is open, so the row is ready
+            // when Home is next drawn (ApertureApp.NewSeasons.cs).
+            EnsureSeasonWatch();
+        }
 
         var row = Flex.Row(gap: 0).FlexGrow(1).AlignItems(AlignItems.Stretch);
         row.AddChild(PlaceRail().FlexShrink(0));
@@ -298,6 +317,9 @@ public sealed partial class ApertureApp : Component, IDisposable
             ApertureView.Requests => BuildRequestsView(),
             ApertureView.Issues => BuildIssuesView(),
             ApertureView.Issue => BuildIssueView(Current),
+            ApertureView.Downloads => BuildDownloadsView(),
+            // Offline there is no Home: the downloads are what there is.
+            _ when IsOffline => BuildDownloadsView(),
             _ => BuildHomeView(),
         };
         // A view with no cards (an item's page, Settings) walks nothing: left as it was, the arrows
@@ -367,7 +389,8 @@ public sealed partial class ApertureApp : Component, IDisposable
             // Snap Layouts flyout on hover.
             controls.AddChild(WinButton(Icons.WinMaximize, "Maximize", () => _window.ToggleMaximize(), Halide.Raised)
                 .WindowMaximizeButton());
-            controls.AddChild(WinButton(Icons.WinClose, "Close", () => _window.Close(), new Color(232, 17, 35)));
+            // Asked, not done: a download running asks first (ApertureApp.Downloads.cs).
+            controls.AddChild(WinButton(Icons.WinClose, "Close", () => _window.RequestClose(), new Color(232, 17, 35)));
             right.AddChild(controls);
         }
 
@@ -408,8 +431,10 @@ public sealed partial class ApertureApp : Component, IDisposable
             .BorderColor(Halide.Border).BorderWidth(new Thickness(0, 1, 0, 0));
 
         StartDoors();
-        rail.AddChild(PlaceDoor(ref _homeDoor, RailDoor.Home,
-            door => RailButton(Icons.Home, "Home", "1", active: IsLit(door), onClick: () => GoHome())).FlexShrink(0));
+        // Offline there is no Home, no library and nothing to search: the downloads and Settings.
+        if (!shows.Offline)
+            rail.AddChild(PlaceDoor(ref _homeDoor, RailDoor.Home,
+                door => RailButton(Icons.Home, "Home", "1", active: IsLit(door), onClick: () => GoHome())).FlexShrink(0));
 
         for (int i = 0; i < shows.Libraries.Count; i++)
             rail.AddChild(PlaceDoor(LibraryDoor(i), new RailLight(RailDoor.Library, shows.Libraries[i].Id)).FlexShrink(0));
@@ -428,12 +453,20 @@ public sealed partial class ApertureApp : Component, IDisposable
         }
 
         rail.AddChild(Box.New().FlexGrow(1));
-        rail.AddChild(PlaceDoor(ref _favouritesDoor, RailDoor.Favourites, door => RailButton(Icons.FavoriteOn, "Favourites", "0",
-            active: IsLit(door),
-            onClick: () => Navigate(new Route(ApertureView.Favourites)))).FlexShrink(0));
-        rail.AddChild(PlaceDoor(ref _searchDoor, RailDoor.Search, door => RailButton(Icons.Search, "Search", "/",
-            active: IsLit(door),
-            onClick: () => Navigate(new Route(ApertureView.Search)))).FlexShrink(0));
+        // Once anything is downloaded or on its way (ApertureApp.Downloads.cs).
+        if (shows.Downloads)
+            rail.AddChild(PlaceDoor(ref _downloadsDoor, RailDoor.Downloads, door => RailButton(Icons.DownloadsDoor, "Downloads", "",
+                active: IsLit(door),
+                onClick: () => Navigate(new Route(ApertureView.Downloads)))).FlexShrink(0));
+        if (!shows.Offline)
+        {
+            rail.AddChild(PlaceDoor(ref _favouritesDoor, RailDoor.Favourites, door => RailButton(Icons.FavoriteOn, "Favourites", "0",
+                active: IsLit(door),
+                onClick: () => Navigate(new Route(ApertureView.Favourites)))).FlexShrink(0));
+            rail.AddChild(PlaceDoor(ref _searchDoor, RailDoor.Search, door => RailButton(Icons.Search, "Search", "/",
+                active: IsLit(door),
+                onClick: () => Navigate(new Route(ApertureView.Search)))).FlexShrink(0));
+        }
         rail.AddChild(PlaceDoor(ref _settingsDoor, RailDoor.Settings, door => RailButton(Icons.Settings, "Settings", "",
             active: IsLit(door),
             onClick: () => Navigate(new Route(ApertureView.Settings)))).FlexShrink(0));
@@ -682,11 +715,11 @@ public sealed partial class ApertureApp : Component, IDisposable
             case "browse.forward":
                 if (GoForward()) e.Handled = true;
                 return;
-            case "browse.search":
+            case "browse.search" when !IsOffline:
                 Navigate(new Route(ApertureView.Search));
                 e.Handled = true;
                 return;
-            case "browse.favourites":
+            case "browse.favourites" when !IsOffline:
                 Navigate(new Route(ApertureView.Favourites));
                 e.Handled = true;
                 return;
@@ -743,8 +776,14 @@ public sealed partial class ApertureApp : Component, IDisposable
         if (failure.Kind == ApertureFailureKind.Unauthorized) SignOut(keepAccount: true);
     }
 
+    private bool _disposed;
+
     public void Dispose()
     {
+        // Twice is once: Android's host ends the app through DisposeKeepingDownloads, its caller's
+        // using block too.
+        if (_disposed) return;
+        _disposed = true;
         StopPlayback(report: true);
         // Closing the window is the ordinary way to stop watching, so the resume point has
         // to survive it: give the report its moment before the connection goes.
@@ -760,6 +799,9 @@ public sealed partial class ApertureApp : Component, IDisposable
         _posters.Dispose();
         _requestServer?.Dispose();
         _requestServer = null;
+        // Android hands a queue with work in it on, with the session it downloads with.
+        if (!_keepDownloads || (_handoff = HandOffDownloads()) is null) CloseDownloads();
+        if (_downloadPlatform is not null) _window.CloseRequested -= OnCloseRequested;
         _library?.Dispose();
         _library = null;
     }

@@ -17,7 +17,10 @@ public static class Chain
     /// headers and body that isn't a $-builtin) and produces (its extractions'
     /// variables). Environment definitions are the caller's business — the
     /// chain doesn't know which uses an env satisfies.</summary>
-    public static Node Analyze(string path, ReqDocument doc)
+    /// <param name="alsoUses">Templates the request sends beyond its own lines: the headers its
+    /// folders give it and its auth (<see cref="FolderDefaults.Templates"/>), which only the caller,
+    /// knowing the collection root, can find.</param>
+    public static Node Analyze(string path, ReqDocument doc, IEnumerable<string>? alsoUses = null)
     {
         var uses = new List<string>();
         // The names only: the sub-tabs ask on every build of the editor, and a request body's
@@ -32,6 +35,8 @@ public static class Chain
         Collect(doc.Url);
         foreach (var header in doc.Headers) Collect(header.Value);
         Collect(doc.Body?.Content);
+        if (alsoUses != null)
+            foreach (var template in alsoUses) Collect(template);
 
         var produces = new List<string>();
         foreach (var extract in doc.Extracts)

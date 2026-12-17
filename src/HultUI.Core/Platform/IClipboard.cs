@@ -10,6 +10,18 @@ public static class ClipboardFormats
     public const string Jpeg = "image/jpeg";
     public const string Svg = "image/svg+xml";
     public const string Uris = "text/uri-list";
+
+    /// <summary>Copied or cut files as GNOME Files, Nemo, Caja and Thunar put them on the clipboard:
+    /// <c>copy</c> or <c>cut</c>, then one <c>file:</c> URI per line. See <see cref="ClipboardFiles"/>.</summary>
+    public const string GnomeCopiedFiles = "x-special/gnome-copied-files";
+
+    /// <summary>KDE's mark that the <see cref="Uris"/> beside it were cut, not copied: <c>1</c>.</summary>
+    public const string KdeCutSelection = "application/x-kde-cutselection";
+
+    /// <summary>The Windows shell's mark of whether the files on the clipboard were cut or copied: a
+    /// little-endian DWORD, 2 (move) for a cut, 1 or 5 for a copy. Not a MIME type but the name
+    /// Explorer registers the format under, which the Windows clipboard passes through verbatim.</summary>
+    public const string PreferredDropEffect = "Preferred DropEffect";
 }
 
 /// <summary>

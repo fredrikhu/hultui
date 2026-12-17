@@ -46,6 +46,14 @@
         ]
       }
     ],
+    "resource": [
+      {
+        "files": [
+          "brand/*.svg"
+        ],
+        "src": "docs"
+      }
+    ],
     "output": "artifacts/docs",
     "template": [
       "default",
@@ -54,6 +62,8 @@
     "globalMetadata": {
       "_appName": "HultUI",
       "_appTitle": "HultUI",
+      "_appLogoPath": "brand/docs-logo.svg",
+      "_appFaviconPath": "brand/hultui-icon.svg",
       "_enableSearch": true,
       "_disableContribution": true,
       "pdf": false

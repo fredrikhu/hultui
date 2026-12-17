@@ -139,6 +139,21 @@ public class VideoElementTests
     }
 
     [Fact]
+    public void ANameGivenWithTheSource_IsTheAccessibleName_AndKeepsItsSubtitles()
+    {
+        var backend = new FakeMediaBackend();
+        using var player = new MediaPlayer(backend);
+        var source = MediaSource.FromUri("https://media.example/Videos/abc/stream?static=true")
+            .WithSubtitles([new ExternalSubtitle("https://media.example/abc.srt", "English", "eng")])
+            .WithDisplayName("The Film");
+        Assert.Equal("https://media.example/Videos/abc/stream?static=true", source.Url);
+        Assert.Single(source.Subtitles);
+        player.Open(source);
+
+        Assert.Equal("The Film", Video.New(player).AccessibleName);
+    }
+
+    [Fact]
     public void Listening_FollowsBeingOnScreen()
     {
         using var session = Recording();

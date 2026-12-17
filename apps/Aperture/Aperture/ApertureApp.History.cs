@@ -100,7 +100,7 @@ public sealed partial class ApertureApp
     }
 
     /// <summary>Home, as a page like any other: Back returns to where you were.</summary>
-    internal void GoHome() => Navigate(new Route(ApertureView.Home));
+    internal void GoHome() => Navigate(new Route(IsOffline ? ApertureView.Downloads : ApertureView.Home));
 
     /// <summary>Back one page. False at the first page, where there is nowhere further back —
     /// quitting on Escape is a surprise, not a shortcut.</summary>
@@ -131,11 +131,11 @@ public sealed partial class ApertureApp
 
     /// <summary>A new session starts a new history, at Home: the pages of the last one belong
     /// to another server or another user.</summary>
-    private void ResetHistory()
+    private void ResetHistory(Route? start = null)
     {
         DropKeptPage();
         _history.Clear();
-        _history.Add(new Visit(new Route(ApertureView.Home)));
+        _history.Add(new Visit(start ?? new Route(ApertureView.Home)));
         _at = 0;
         Arrive(_history[0]);
         Rerender();
