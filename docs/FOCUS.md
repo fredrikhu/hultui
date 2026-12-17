@@ -113,6 +113,37 @@ newline, where it typed one before the app's handler sent the text with it.
 
 ---
 
+## Scrolled into view
+
+**What Tab focuses is scrolled into view, on every window**, as a browser does. After the next
+layout, in the same frame (so no frame shows it hidden), each scroll view the element is in
+scrolls it in, innermost first, by the least scroll: down or up, and across where the content
+is wider than the view. A field already in view moves nothing; one taller than the view shows
+its top. A list's own header, and an element in a sticky one that is stuck (a toolbar held at
+the top of a form), shows where it is held: the view does not scroll for it on that axis.
+Until 2026-12-17 only a D-pad window did this, and Tab walked the focus and the caret below
+the bottom edge of Organizer's own-food editor, a dialog whose body is a scroll view of fields.
+
+| How the focus arrived | Scrolled into view? |
+|---|---|
+| Tab, Shift+Tab, `Window.MoveFocus`, `Window.FocusEdge` | Yes, on every window |
+| A D-pad's arrow, or anything else on a D-pad window (`ArrowKeysMoveFocus`) | Yes: on a TV the focus is the only cursor |
+| A press, mouse or finger | No: the user pressed what they can see, and a jump under the pointer surprises them. A browser's click does not scroll either |
+| `Element.Focus()` from app code | No (a browser's `focus({ preventScroll: true })`): the app chose the element, and may have chosen the scroll too |
+| An overlay closing and giving the focus back | No: the user is back at the scroll they left, as with a browser's dialog |
+| A screen reader's focus request | No: it arrives as `Focus()`. A reader asks for the scroll itself (UIA's ScrollItem, TalkBack's show on screen), which `ScrollElementIntoView` makes |
+| Any focus move to a field while a soft keyboard is up | Yes, above the keyboard (docs/design/SOFT-KEYBOARD.md §3) |
+
+A key's reveal follows the focus to where the move left it, so a focus handler that hands the
+focus on is followed. A press before the frame lays out puts the focus on what was pressed, and
+the Tab's reveal is dropped. With a soft keyboard up, the keyboard's reveal runs after the
+key's, and its viewport, less what the keyboard covers, is the one that holds.
+
+To show an element the app focused, scroll it in yourself after the frame that laid it out:
+`ScrollViewElement.ScrollIntoView(child)` for the view it is in.
+
+---
+
 ## The D-pad: `Window.ArrowKeysMoveFocus`
 
 On a TV remote there is no Tab. With `Window.ArrowKeysMoveFocus` on, a bare arrow that nothing
@@ -122,6 +153,7 @@ scrolls it into view. It is on by default where a D-pad navigates (an Android TV
 D-pad navigation) and off elsewhere. A window with it on also:
 - focuses its scope's first stop when nothing has the focus, and keeps it near where it was when a
   rebuild takes the focused element away
+- scrolls whatever takes the focus into view, however it took it (see "Scrolled into view")
 - shows the focus ring without a key first
 - opens a field's keyboard on OK (Enter), not as the focus reaches it, and does not pass that OK
   to the field as its Enter
