@@ -10,6 +10,7 @@ using HultUI.Core.Elements;
 using HultUI.Core.Events;
 using HultUI.Core.Layout;
 using HultUI.Core.Primitives;
+using HultUI.Core.Reactivity;
 using HultUI.Core.Styling;
 
 namespace Aperture;
@@ -40,8 +41,8 @@ public sealed partial class ApertureApp
     /// <summary>A change from the queue is posted to the UI thread once until it has run.</summary>
     private int _downloadsPosted;
 
-    /// <summary>The states the last build showed, so a change of progress alone builds the page at
-    /// most once a second and a change of state at once.</summary>
+    /// <summary>The states the last build showed, so a change of state builds at once and a change of
+    /// progress alone builds what shows it at most once a second.</summary>
     private string _downloadsShown = "";
     private long _downloadsBuiltAt;
 
@@ -208,14 +209,22 @@ public sealed partial class ApertureApp
             return;
         }
 
-        // Only the pages that show a download's progress build for it (an item's, its season's).
-        bool showsDownloads = Current.View == ApertureView.Downloads
-                              || (Current.View == ApertureView.Detail && Current.Id is { } id
-                                  && queue.Catalog.Snapshot().Any(r => r.ItemId == id || r.Item.SeasonId == id));
-        if (!showsDownloads) return;
+        // Progress alone builds what shows it, at most once a second: the Downloads page (bars, bytes,
+        // speeds), and an item's Download button, alone. A season's page shows its episodes' states,
+        // counted on its button and marked on their rows, which progress does not move: it builds for a
+        // state, once or twice an episode, not each second (plan 17 round 22: 81 KB a build, about one
+        // a second, while its button said "Downloading · 0 of 4").
+        if (Current.View != ApertureView.Downloads && !DownloadButtonMoved()) return;
         if (now - _downloadsBuiltAt < 1000) { ScheduleDownloadsBuild(); return; }
         _downloadsBuiltAt = now;
-        RerenderView();
+        BuildProgress();
+    }
+
+    /// <summary>What a tick of progress builds: the Downloads page, or an item's Download button alone.</summary>
+    private void BuildProgress()
+    {
+        if (Current.View == ApertureView.Downloads) RerenderView();
+        else if (DownloadButtonMoved()) _downloadButtonMoved.Value++;
     }
 
     private bool _downloadsBuildScheduled;
@@ -229,7 +238,7 @@ public sealed partial class ApertureApp
         {
             _downloadsBuildScheduled = false;
             _downloadsBuiltAt = Environment.TickCount64;
-            RerenderView();
+            BuildProgress();
         }), TaskScheduler.Default);
     }
 
@@ -332,6 +341,69 @@ public sealed partial class ApertureApp
     }
 
     // ── The button on an item's page ─────────────────────────────────────
+    //
+    // The Download button is a part of its page (HultUI.Core.Components.Part, as the title bar and the
+    // rail are): the one thing on a film's or an episode's page that a download's progress moves. A tick
+    // that moves what it says ("Downloading · 41 %") builds the button alone, at most once a second, not
+    // the page around it (plan 17 round 22: 54 KB a build of a film's page, about 1.7 builds a second
+    // while it downloaded). Every build of the page builds the button as well: a state that moves can
+    // move its place in the line.
+
+    private readonly PartGroup _downloadButtonGroup = new();
+    private readonly Signal<int> _downloadButtonMoved = new(0);
+    private Part? _downloadButtonPart;
+
+    /// <summary>The item the page's latest build placed the button for.</summary>
+    private MediaItem? _downloadButtonItem;
+
+    /// <summary>What the button's latest build showed of its download.</summary>
+    private DownloadButtonShows _downloadButtonShown;
+
+    /// <summary>The app's build the button last built in, and the one that last placed it.</summary>
+    private int _downloadButtonBuiltIn = -1, _downloadButtonPlacedIn = -1;
+
+    /// <summary>Builds of the Download button's part, for tests.</summary>
+    internal int DownloadButtonBuilds => _downloadButtonPart?.Builds ?? 0;
+
+    /// <summary>What progress can move on the button: how far its download is, while it runs or is
+    /// paused (its state and whether it may use mobile data, too, with no build of the page between).</summary>
+    private readonly record struct DownloadButtonShows(DownloadState? State, string? Progress, bool AllowMetered);
+
+    private static DownloadButtonShows ShowsOf(DownloadRecord? record) => new(record?.State,
+        record is { State: DownloadState.Running or DownloadState.Paused } ? Percent(record) : null,
+        record?.AllowMetered == true);
+
+    /// <summary>The Download button's host, for the verb row of the page's build; null where there is
+    /// no button (<see cref="DownloadButton"/>).</summary>
+    private Element? PlaceDownloadButton(MediaItem item)
+    {
+        if (_downloads is not { } queue || !item.IsPlayable) return null;
+        if (!CanOfferDownloads && queue.Catalog.Find(item.Id) is null) return null;
+        _downloadButtonItem = item;
+        _downloadButtonPlacedIn = Builds;
+        var part = _downloadButtonPart ??= new Part(_downloadButtonGroup, BuildDownloadButtonPart, own: _downloadButtonMoved);
+        var host = part.Mount();
+        // Built just now, when its host was made; else again, with the page.
+        part.Place(stale: _downloadButtonBuiltIn != Builds);
+        return host;
+    }
+
+    private Element BuildDownloadButtonPart()
+    {
+        _downloadButtonBuiltIn = Builds;
+        var item = _downloadButtonItem!;
+        var record = _downloads?.Catalog.Find(item.Id);
+        _downloadButtonShown = ShowsOf(record);
+        // Gone since the page placed it (cancelled, signed out): nothing, till the page's next build.
+        return DownloadButton(item, record) ?? Box.New();
+    }
+
+    /// <summary>From a tick of progress: whether the Download button on the page on screen no longer
+    /// says what its download is doing. One record copied, whatever the catalogue holds.</summary>
+    private bool DownloadButtonMoved() =>
+        _downloadButtonPart is not null && _downloadButtonPlacedIn == Builds
+        && _downloadButtonItem is { } item && Current.View == ApertureView.Detail && Current.Id == item.Id
+        && _downloads is { } queue && ShowsOf(queue.Catalog.Find(item.Id)) != _downloadButtonShown;
 
     /// <summary>
     /// The Download button in a film's or an episode's verb row (§7): Download; then what the download
@@ -339,10 +411,9 @@ public sealed partial class ApertureApp
     /// Null where there is nothing to offer: no platform, a user the server does not let, or an item
     /// that is not downloaded on a page shown offline.
     /// </summary>
-    private Element? DownloadButton(MediaItem item)
+    private Element? DownloadButton(MediaItem item, DownloadRecord? record)
     {
         if (_downloads is not { } queue || !item.IsPlayable) return null;
-        var record = queue.Catalog.Find(item.Id);
         if (record is null && !CanOfferDownloads) return null;
 
         if (record is null)

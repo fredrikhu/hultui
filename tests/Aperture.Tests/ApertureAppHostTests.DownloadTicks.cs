@@ -88,4 +88,81 @@ public partial class ApertureAppHostTests
             Assert.True(app.Builds > builds);
         });
     }
+
+    [Fact]
+    public void ASeasonDownloading_BuildsItsPageForEachStateThatMoves_NotForProgress_AndShowsNoNotification()
+    {
+        var library = Library().AddSeason("s1", 2, 3);
+        for (int e = 1; e <= 3; e++) library.DownloadSizes[$"s1-s2e{e}"] = 400_000;
+        var files = HeldFiles();
+        DownloadQueueTests.FakePlatform? platform = null;
+        HostDownloads(library, files, (session, app, _) =>
+        {
+            OpenSeasonPage(session, app);
+            HoldADownload(session, app, library, "s1-s2e1", "s1-s2e2", "s1-s2e3");
+            PumpUntil(session, () => Shows(session, "Downloading · 0 of 3"), "the season's progress");
+            var queue = app.Downloads!;
+
+            // The season's button counts its episodes' states and their rows say which are downloaded:
+            // progress moves neither, so the page does not build for it.
+            int builds = app.Builds;
+            int told = Ticks(session, queue, "s1-s2e1", 6, i => 150_000 + (i + 1) * 20_000);
+            Assert.True(told >= 3, $"{told} ticks told");
+            Assert.Equal(builds, app.Builds);
+            Assert.True(Shows(session, "Downloading · 0 of 3"));
+
+            // Each episode that finishes moves a state, and the page builds for it.
+            files.Release();
+            PumpUntil(session, () => Shows(session, "Downloading · 1 of 3") || Shows(session, "Downloading · 2 of 3")
+                                     || Shows(session, "3 of 3 downloaded"), "the first episode counted");
+            Assert.True(app.Builds > builds);
+            PumpUntil(session, () => Shows(session, "3 of 3 downloaded"), "the season", seconds: 30);
+            Assert.EndsWith(", downloaded", session.Window.FindByAutomationId("episode-s1-s2e1")!.Name);
+            // The desktop's platform shows no progress outside the app: it was asked to show none.
+            Assert.Equal(0, platform!.Shown);
+        }, platform: root => platform = new DownloadQueueTests.FakePlatform(root) { ShowsProgress = false });
+    }
+
+    [Fact]
+    public void AFilmDownloading_BuildsItsDownloadButtonAlone_WhenWhatItSaysMoves_AtMostOnceASecond()
+    {
+        var library = Library();
+        library.DownloadSizes["m1"] = 400_000;
+        var files = HeldFiles();
+        HostDownloads(library, files, (session, app, _) =>
+        {
+            app.Navigate(new Route(ApertureView.Detail, "m1", "Stonereach"));
+            PumpUntil(session, () => session.Window.FindByAutomationId("detail-download") is not null, "the Download button");
+            var before = session.Window.FindByAutomationId("detail-download")!.Element.WindowBorderBox;
+            HoldADownload(session, app, library, "m1");
+            PumpUntil(session, () => Shows(session, "Downloading · 37 %"), "the percent");
+            var queue = app.Downloads!;
+            int builds = app.Builds, buttons = app.DownloadButtonBuilds;
+
+            // Ticks that move nothing the button says build nothing at all.
+            int told = Ticks(session, queue, "m1", 4);
+            Assert.True(told >= 2, $"{told} ticks told");
+            Assert.Equal(builds, app.Builds);
+            Assert.Equal(buttons, app.DownloadButtonBuilds);
+
+            // A percent that moves builds the button, not the page, and no more than once a second: four
+            // ticks in a little under two seconds.
+            Ticks(session, queue, "m1", 4, i => 200_000 + i * 4_000);
+            PumpUntil(session, () => Shows(session, "Downloading · 53 %"), "the last percent");
+            Assert.Equal(builds, app.Builds);
+            Assert.InRange(app.DownloadButtonBuilds - buttons, 1, 3);
+            // In the verb row where it was, the same size as the label it had (the same digits' width).
+            var button = session.Window.FindByAutomationId("detail-download")!;
+            Assert.Equal("Downloading · 53 %, Stonereach", button.Name);
+            Assert.Equal(before.Y, button.Element.WindowBorderBox.Y);
+            Assert.Equal(before.X, button.Element.WindowBorderBox.X);
+
+            // A state that moves builds the page, as before.
+            files.Release();
+            PumpUntil(session, () => queue.Catalog.Find("m1")?.State == DownloadState.Done, "the download");
+            PumpUntil(session, () => session.Window.FindByAutomationId("detail-download")!.Name?.StartsWith("Downloaded", StringComparison.Ordinal) == true,
+                "the button to say so");
+            Assert.True(app.Builds > builds);
+        });
+    }
 }
