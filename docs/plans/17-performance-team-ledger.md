@@ -142,7 +142,8 @@ real file, never start a real download from the server. Questions 94–99 were a
 recommendations): their candidates are steps 10 (e), 11 (e) and (f), 13, 14 and 15. Question 100 (step 1's find)
 was answered (a) the same day: step 18, built right after step 4. Question 101 (step 18's find) was answered (a)
 the same day: step 19, built right after step 5. Question 102 (step 19's find) was answered (a) the same day:
-step 20, built right after step 6.
+step 20, built right after step 6. Questions 103 and 104 (step 20's finds) were answered (a) 2026-12-18: steps 21
+and 22, built right after step 7.
 
 1. **media-scrub-source-leaks-mpv** (3, with 8; r22-3 Candidate, r22-8 Candidate 3 and its Reel lead) — Reel's
    scrubber-still source `MpvFrameSource.OpenAsync` (MpvFrameSource.cs:42) makes a new mpv core for every file and
@@ -347,6 +348,19 @@ step 20, built right after step 6.
     **Landed** 06879dc4 (captures 3c0e78e0): `SkiaRenderContext.FrameOnWholePixels` puts a pixel frame drawn at its
     own size (within 1/64 px, translate plus uniform scale) on whole device pixels; Reel's card matches its still 100 %
     at every scale, and a 1:1 draw is 2.4× faster; no golden moved (row in Landed). Questions 103 and 104 asked.
+21. **layout-image-ratio-floor** (1, with 8; question 103: (a); found in steps 19 and 20) — an `Image` with `Width`
+    and `AspectRatio` in a `Flex.Column` gets a height floor of the larger of `width / ratio` and its picture's pixel
+    height (src/HultUI.Core/Layout/LayoutEngine.cs:1425–1430), so Reel's card at 150 % and 200 % is 176×148 and
+    176×198 units for a 176×99 picture. Follow CSS (flexbox §4.5): for a replaced box (an image) with a definite
+    cross size the content-based minimum is the smaller of the transferred size and the content size; a
+    non-replaced ratio box keeps today's rule. Every app: list each app's ratio images and what moves (Reel's card
+    shrinks to its picture, its time label moves up), frames before and after; update the goldens that move and name
+    them. Small; framework (layout).
+22. **whole-pixels-gpu-frames-and-bitmaps** (2, with 3; question 104: (a); found in step 20) — step 20's rule
+    (06879dc4, `FrameOnWholePixels`) for `DrawGpuFrame` (a 1:1 video frame through GL or Vulkan interop at a
+    fractional origin) and for `DrawImage` of a still bitmap drawn 1:1 (linear sampling with mipmaps at a fractional
+    origin). Every app; such pictures move by under half a pixel and turn sharp; name the goldens that move. Show a
+    1:1 video frame (Vulkan and GL) and a 1:1 bitmap before and after. Small; framework (painting).
 
 Closed from Waiting by the round 22 survey (→ Examined unless named): layout-list-realize-resets-ancestor-caches;
 meridian-rest-wake-burst; reactivity-meridian-breakpoint-focus → step 9; a11y-composite-row-posinset → step 10 (d);
@@ -354,7 +368,8 @@ junction-wrap-off-line-numbers → step 12. Closed from Waiting by the answers t
 a11y-password-native → step 10 (e); junction-diff-labels-tab-trap → step 11 (e); junction-reader-names-unasked → step
 11 (f); layout-pan-fixed-content-width → step 13; vesper-wrapped-reader-resize-all-lines → step 14;
 controls-anchored-popups with dropdown-follow-control-on-resize and controls-menu-max-height-scroll → step 15;
-by question 100's: reel-scrubber-stills-never-show → step 18; by question 101's: reel-stills-width → step 19.
+by question 100's: reel-scrubber-stills-never-show → step 18; by question 101's: reel-stills-width → step 19; by questions 103 and 104: layout-image-ratio-flex-basis → step 21,
+whole-pixels-gpu-frames-and-bitmaps → step 22.
 
 ### Waiting
 
@@ -749,17 +764,7 @@ Re-ranked by the next survey.
   working-tree watcher event does, could save more of a stage's 284 KB (real window) and its all-thread 2.8 MB.
   Unmeasured. Small; app.
 
-- **layout-image-ratio-flex-basis** (1; r22b19) — an `Image` with `Width` and `AspectRatio` in a `Flex.Column` takes
-  its pixel height as its flex basis: at 200 % Reel's card box is 352×396 for a 352×198 picture (base too). CSS takes
-  the basis from the ratio when the cross size is definite. A correctness bug, not a cost; fixing it moves what sits
-  below such an image (the card's time label): question 103. Step 20 (r22b20): at 150 % and 200 % the card's
-  picture box is 176×148 and 176×198 units for a 176×99 picture; the floor at LayoutEngine.cs:1425–1430 takes the
-  larger of `width / ratio` and an image's pixel height, where CSS (flexbox §4.5) takes the smaller for a replaced
-  box. Small; framework.
 
-- **whole-pixels-gpu-frames-and-bitmaps** (2, with 3; r22b20; question 104) — `DrawGpuFrame` (a 1:1 video frame
-  through GL or Vulkan interop) and `DrawImage` of a still bitmap drawn 1:1 soften at a fractional origin as
-  `DrawPixelFrame` did before step 20 (06879dc4). Small; framework; a pixel change.
 
 ## Landed
 
@@ -1525,8 +1530,8 @@ From the round 1 surveys (details in `17-reports/`):
 
 ## Needs the user
 
-Questions 103 and 104 are open (round 22's steps 19 and 20). 94–99 (round 22's survey), 100 (its step 1), 101
-(its step 18) and 102 (its step 19), below, were answered 2026-12-17, all (a). The answered questions are in the archive
+No question is open: 94–99 (round 22's survey), 100 (its step 1), 101 (its step 18), 102 (its step 19), 103 and
+104 (its step 20), below, were answered 2026-12-17 and 2026-12-18, all (a). The answered questions are in the archive
 ([round 19's 79–83](17-performance-team-ledger-archive.md#needs-the-user-round-19),
 [round 18's 73–77](17-performance-team-ledger-archive.md#needs-the-user-round-18),
 [round 17's 69–72 and 72b](17-performance-team-ledger-archive.md#needs-the-user-round-17),
@@ -1546,7 +1551,7 @@ was answered "not yet", then **build** (2026-11-16; built in round 16); 51 (afte
 with a CHANGELOG.md note, 85 → (a), 86 → (a), 87 → (c), 89 → (b) (done), 90 → (a) and 91 → (a) (round 21's steps 8–12);
 on 2026-12-07 88 done by the user with Narrator and NVDA (Waiting a11y-reader-check-r21-findings), 92 → (a) and
 93 → (a) (Waiting junction-wrap-off-line-numbers); on 2026-12-17 94–99 → (a) (round 22's steps 11 (e), 13, 14,
-15, 11 (f) and 10 (e); 99 (a) reopens 92 (a) on Windows), 100 → (a) (step 18), 101 → (a) (step 19), 102 → (a) (step 20); the texts are in
+15, 11 (f) and 10 (e); 99 (a) reopens 92 (a) on Windows), 100 → (a) (step 18), 101 → (a) (step 19), 102 → (a) (step 20), 103 → (a) (step 21), 104 → (a) (step 22); the texts are in
 [the archive](17-performance-team-ledger-archive.md#needs-the-user-rounds-1821)).
 
 94. **Junction's diff: should Tab skip the code lines?** (1 with 7; a regression from main's 8869e7a7, "Tab reveals
@@ -1617,12 +1622,14 @@ on 2026-12-07 88 done by the user with Narrator and NVDA (Waiting a11y-reader-ch
      smaller of the two for a replaced box (flexbox §4.5). (a) Follow CSS for images (every app; such boxes shrink to
      their ratio and what sits below moves up; check each app's ratio images); (b) fix only Reel's card (a set
      height); (c) keep it. [(a): the bug fixed where it is; a pixel change.]
+     User, 2026-12-18: (a).
 104. **Whole pixels for GPU video frames and still bitmaps too?** (2, with 3; round 22's step 20): step 20 puts a
      pixel frame drawn at its own size on whole device pixels (sharp, and 2.4× faster to draw). The same softening
      remains in `DrawGpuFrame` (a 1:1 video frame through GL or Vulkan interop at a fractional origin, e.g. centred
      by Contain on a half pixel) and in `DrawImage` of a still bitmap drawn 1:1 (linear sampling with mipmaps).
      (a) The same rule for both (every app; such pictures move by under half a pixel and turn sharp; goldens may
      change); (b) GPU video frames only; (c) keep them. [(a): one rule for every 1:1 picture; a pixel change.]
+     User, 2026-12-18: (a).
 
 After steps 10 and 11 land (a request, not a decision): hear again in Narrator and NVDA the first character typed
 into an empty field (finding 2), a click-away menu close (1), the Fluent menu bar (3a), and Junction's lists, Changes
@@ -1800,3 +1807,5 @@ From 2026-12-06 (round 21's survey); earlier entries are in the archive ([to 202
 - 2026-12-17: round 22's step 20 landed (06879dc4, captures 3c0e78e0): a pixel frame drawn at its own size lands on
   whole pixels; Reel's card matches its still exactly at every scale and a 1:1 draw is 2.4× faster. Questions 103 (ratio
   images too tall in a column) and 104 (the same rule for GPU frames and still bitmaps) asked. Phase → step 7.
+- 2026-12-18: the user answered questions 103 and 104 (a): ratio images follow CSS's floor (step 21), and GPU
+  video frames and still bitmaps drawn 1:1 land on whole pixels (step 22); both built right after step 7.
