@@ -958,6 +958,47 @@ public class ReelTests : IDisposable
     }
 
     /// <summary>
+    /// The card is its still and its time inside its padding, and no taller, at 150 % and 200 %. The
+    /// still is made at the window's pixels, 264 × 148 or 352 × 198 for the card's 176, and the card
+    /// took the still's pixel height for the picture's (148 or 198 for about 99), drawing empty scrim
+    /// above and below it, with the time pushed down under that (plan 17 round 22).
+    /// </summary>
+    [Theory]
+    [InlineData(1.5f)]
+    [InlineData(2f)]
+    public void TheCardIsItsStillAndItsTime_AtAScaleAbove100(float scale)
+    {
+        var path = File_("film.mkv");
+        var (session, app, _) = Host();
+        using var _s = session;
+        app.ScrubFrameSource = () => new WideStills();
+        session.Window.SetScale(scale);
+        session.PumpFrames(2);
+        app.Open(path);
+        session.PumpFrames(4);
+        app.Player!.Pause();                  // the bar stays up while paused
+        session.PumpFrames(2);
+        session.PumpUntil(() => StillWidthAt(app, TimeSpan.FromMinutes(12)) == (int)(176 * scale), TimeSpan.FromSeconds(10));
+        RestOnTheScrubber(session);
+
+        var card = session.Window.FindByAutomationId("video-preview-card")!.Element;
+        var image = card.Children.OfType<HultUI.Core.Elements.ImageElement>().Single();
+        var picture = LayoutProbe.Painted(image);
+        var time = LayoutProbe.Painted(card.Children.OfType<HultUI.Core.Elements.TextElement>().Single());
+        var box = LayoutProbe.Painted(card);
+        // The still's own shape at the card's width: whole pixels make 264 × 148 a hair wider than 16:9.
+        var still = image.Source!.IntrinsicSize;
+        Assert.Equal(176 * scale, still.Width, 0.01f);
+        Assert.Equal(176f, picture.Width, 0.01f);
+        Assert.Equal(176f * still.Height / still.Width, picture.Height, 0.01f);
+        Assert.InRange(picture.Height, 98.5f, 99.01f);
+        // Padding 4, the picture, a gap of 2, the time, padding 4: nothing above, between or below.
+        Assert.Equal(box.Y + 4f, picture.Y, 0.01f);
+        Assert.Equal(picture.Bottom + 2f, time.Y, 0.01f);
+        Assert.Equal(time.Bottom + 4f, box.Bottom, 0.01f);
+    }
+
+    /// <summary>
     /// The card over the scrubber draws a still mpv made from the file, the clip's colour at the
     /// still's time. mpv used to write each still as a PNG, which the trimmed libmpv cannot do (it
     /// has no image encoders), so in the real app the card never came at all.

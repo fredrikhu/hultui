@@ -462,9 +462,12 @@ Flex.Row(gap: 8).Children(tile.FlexGrow(1).FlexBasis(0).AspectRatio(1), …)
   width and height takes the room the column has, as a block does — nested columns included.
   Given a height, the height decides.
 - **In a column that runs short** it keeps its shape and overflows rather than squash: the height
-  its width makes is its floor when the column shrinks (as CSS's transferred minimum). That floor
-  is for a ratio box that is itself the shrinking item; one inside a wrapper is not seen from the
-  wrapper's floor.
+  its width makes is its floor when the column shrinks (as CSS's transferred minimum). A box's
+  content can make that floor taller; a picture's (an `Image` or a video given a width, or
+  stretched across) cannot: its floor is the height its width makes, never its pixel height, so
+  a still made at the display's pixels (1.5 or 2 times its box) stays as tall as its box. That
+  floor is for a ratio box that is itself the shrinking item; one inside a wrapper is not seen
+  from the wrapper's floor.
 - **Pictures** have a shape of their own. An `Image` given only a width is as tall as the picture
   is at that width, and given only a height as wide — as an HTML image is. Given both, or
   neither (stretched across a column), it lays out as it always did and its `Fit` draws it.
