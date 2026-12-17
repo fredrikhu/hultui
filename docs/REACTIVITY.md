@@ -578,6 +578,12 @@ Three things decide whether it stays right and stays cheap:
   keeps the full build whatever its action marks. The view-only clicks there — opening and
   cancelling a dialog, closing a popover with Escape, the search keys, lines picked for staging,
   folders opened and closed — each saved the three chrome parts, 123–137 KB a click.
+  An action whose result a part shows only through a loader it reads can be view-only too, if the
+  action starts that loader's load itself, as the part's build would have: the part hears the
+  value land and builds only when it moved. Junction's stage and unstage reload the repository
+  that way (round 22: 20 → 0 part builds a stage and an unstage, the Changes badge built by its
+  summary when a count moves). Left to the part's next build, the load is never asked for and the
+  count stays stale.
 - **The host takes the root's place in the layout.** `Place()` returns the `ComponentHost`, an
   element between the parent and the part's root. Give it what the root had as a flex item
   (`FlexShrink(0)` for a fixed bar, so a crowded row cannot squeeze it), and give a root that

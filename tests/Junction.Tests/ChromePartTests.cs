@@ -538,6 +538,142 @@ public class ChromePartTests
         });
     }
 
+    /// <summary>Ctrl+Space in Changes, and a file staged or unstaged by its box, build the view and no
+    /// chrome part when nothing the chrome shows moves: the dirty count stays as it was. Each built
+    /// the title bar, the toolbar and the sidebar too, a stage twice: for the move, and for the
+    /// reload behind it (plan 17 round 22: Ctrl+Space 150 → 35 KB, 10 → 0 part builds; a stage and
+    /// an unstage 20 → 0). The reload still asks for the summary and the worktrees at the new
+    /// generation, and the window is what a full build draws.</summary>
+    [Fact]
+    public void ACtrlSpaceOrAStageInChanges_BuildsTheViewAndNoChrome()
+    {
+        Hosted(fx =>
+        {
+            var s = fx.Session;
+            fx.A.Write("three.txt", "three\nfour\n");
+            fx.A.Write("new.txt", "new\n");
+            Switch(fx, KeyCode.Digit4);
+            s.PumpUntil(() => TryRefRow(fx, "u:new.txt") is not null && ChangesBadge(fx) == "2", Wait);
+            Settle(fx);
+            int Picked() => Get<System.Collections.IEnumerable>(fx.App, "_changeSelection").Cast<object>().Count();
+
+            int picked = Picked();
+            SelectionViewOnly(fx, "Ctrl+Space", () => s.Window.PressKey(KeyCode.Space, KeyModifiers.Ctrl), once: true);
+            Assert.NotEqual(picked, Picked());
+            SelectionViewOnly(fx, "Ctrl+Space again", () => s.Window.PressKey(KeyCode.Space, KeyModifiers.Ctrl), once: true);
+            Assert.Equal(picked, Picked());
+
+            StageViewOnly(fx, "a file staged", "u:new.txt");
+            Assert.NotNull(TryRefRow(fx, "s:new.txt"));
+            StageViewOnly(fx, "a file unstaged", "s:new.txt");
+            Assert.NotNull(TryRefRow(fx, "u:new.txt"));
+            Assert.Equal("2", ChangesBadge(fx));
+        });
+    }
+
+    /// <summary>After a stage, an unstage, a discard and a commit every chrome part shows what a
+    /// full build makes, and so does the window. A stage or an unstage that moves the dirty count
+    /// (the halves of a rename staged into one entry, and apart again) builds the parts that read
+    /// the summary as it lands, the Changes tab among them, and not the six tabs that show no count,
+    /// which a full build makes again.</summary>
+    [Fact]
+    public void AfterAStageUnstageDiscardOrCommit_TheChromeIsAFullBuild()
+    {
+        Hosted(fx =>
+        {
+            var s = fx.Session;
+            // A rename on disk: three.txt deleted and renamed.txt untracked, two entries.
+            File.Move(System.IO.Path.Combine(fx.A.Path, "three.txt"), System.IO.Path.Combine(fx.A.Path, "renamed.txt"));
+            Switch(fx, KeyCode.Digit4);
+            s.PumpUntil(() => TryRefRow(fx, "u:renamed.txt") is not null && ChangesBadge(fx) == "2", Wait);
+            Settle(fx);
+
+            StageViewOnly(fx, "the new name staged", "u:renamed.txt");
+            Assert.Equal("2", ChangesBadge(fx));
+            StageMovesTheCount(fx, "the old name staged, a rename", "u:three.txt", "1");
+            StageMovesTheCount(fx, "the rename unstaged", "s:renamed.txt", "2");
+
+            // A discard and a commit reload everything, chrome too.
+            Invoke(fx.App, "PromptDiscardPaths", (IReadOnlyList<string>)["renamed.txt"]);
+            s.PumpFrames(3);
+            Assert.NotNull(Get<object?>(fx.App, "_dialog"));
+            s.Window.PressKey(KeyCode.Enter);
+            s.PumpUntil(() => ChangesBadge(fx) == "1" && TryRefRow(fx, "u:renamed.txt") is null, Wait);
+            Assert.False(File.Exists(System.IO.Path.Combine(fx.A.Path, "renamed.txt")));
+            Settle(fx);
+            AssertChromeIsAFullBuild(fx, "after a discard");
+            AssertFrameIsAFullBuild(fx, "after a discard");
+
+            var head = fx.A.Head;
+            Focus(fx, "composer-summary");
+            s.Window.TypeText("three gone");
+            Unfocus(fx);
+            Invoke(fx.App, "DoCommit");
+            s.PumpUntil(() => fx.A.Head != head && ChangesBadge(fx) is null, Wait);
+            Settle(fx);
+            AssertChromeIsAFullBuild(fx, "after a commit");
+            AssertFrameIsAFullBuild(fx, "after a commit");
+        });
+    }
+
+    /// <summary>A file staged or unstaged by its box builds the view and no chrome part (the count
+    /// it shows has not moved); the chrome and the window are what a full build makes.</summary>
+    private static void StageViewOnly(Fixture fx, string name, string row)
+    {
+        var s = fx.Session;
+        s.PumpFrame(TimeSpan.FromSeconds(1));   // past a double-click
+        Settle(fx);
+        int builds = fx.App.Builds, chrome = fx.App.ChromeBuilds;
+        ClickStageBox(fx, row);
+        Settle(fx);
+        Assert.True(fx.App.Builds > builds, $"{name} did not rebuild the window");
+        Assert.True(fx.App.ChromeBuilds == chrome, $"{name} built the chrome ({fx.App.ChromeBuilds - chrome} part builds)");
+        AssertChromeIsAFullBuild(fx, "after " + name);
+        Settle(fx);
+        AssertFrameIsAFullBuild(fx, "after " + name);
+    }
+
+    /// <summary>A file staged or unstaged by its box moves the dirty count to <paramref name="badge"/>:
+    /// the Changes tab builds for it, through the summary it reads, and the six tabs that show no
+    /// count do not. The chrome and the window are what a full build makes.</summary>
+    private static void StageMovesTheCount(Fixture fx, string name, string row, string badge)
+    {
+        var s = fx.Session;
+        s.PumpFrame(TimeSpan.FromSeconds(1));
+        Settle(fx);
+        int[] TabBuilds() => Get<HultUI.Core.Components.Part?[]>(fx.App, "_viewTabParts").Select(p => p?.Builds ?? 0).ToArray();
+        const int changes = 3;   // the tabs: Overview, History, Commit, Changes, Branches, Tags, Files
+        var before = TabBuilds();
+        Assert.NotEqual(badge, ChangesBadge(fx));
+        ClickStageBox(fx, row);
+        s.PumpUntil(() => ChangesBadge(fx) == badge, Wait);
+        Settle(fx);
+        var after = TabBuilds();
+        Assert.True(after[changes] > before[changes], $"{name}: the Changes tab did not build for its count");
+        for (int i = 0; i < after.Length; i++)
+            if (i != changes)
+                Assert.True(after[i] == before[i], $"{name} built tab {i}, which shows no count ({after[i] - before[i]} builds)");
+        AssertChromeIsAFullBuild(fx, "after " + name);
+        Settle(fx);
+        AssertFrameIsAFullBuild(fx, "after " + name);
+    }
+
+    /// <summary>Clicks the staging box of a Changes row and waits for what it set off to land: git's
+    /// answer, and the reload behind it (the working tree, the summary and the worktrees at the new
+    /// generation).</summary>
+    private static void ClickStageBox(Fixture fx, string row)
+    {
+        var a = fx.A.Path;
+        int gen = DataGen(fx.App, a);
+        var box = Descendants(RefRow(fx, row)).First(e => e.TooltipText is "Stage" or "Unstage");
+        fx.Session.Window.Click(box);
+        fx.Session.PumpUntil(() => DataGen(fx.App, a) > gen
+            && Get<System.Collections.ICollection>(fx.App, "_pendingStage").Count == 0
+            && LoadedKey(fx.App, "_changesLoaders", a) is { } k && k.StartsWith($"{a}|{DataGen(fx.App, a)}|", StringComparison.Ordinal)
+            && LoadedKey(fx.App, "_summaryLoaders", a) == $"{a}#{DataGen(fx.App, a)}"
+            && LoadedKey(fx.App, "_worktreeLoaders", a) == $"{a}|{DataGen(fx.App, a)}", Wait);
+    }
+
     /// <summary>A plain step in History with the caret on the one commit selected builds nothing: the
     /// list moves its selected index, whose tint and "Details" it draws itself, and the selection
     /// moves with it. Each step built the view (plan 17 round 21: 13.9 → 0.5 KB a key). With nothing

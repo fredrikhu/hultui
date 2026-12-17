@@ -700,7 +700,9 @@ public partial class JunctionApp
         if (!SameSectionAsSelection(row)) _changeSelection.Clear();
         if (!_changeSelection.Add(row)) _changeSelection.Remove(row);
         _changeAnchor = row;
-        MarkDirty();   // the caret didn't move, so no new loader can be activated
+        // The view alone, as the arrows: the chrome shows nothing of the selection (a MarkDirty
+        // built its 10 parts too, 150 KB a key against 35).
+        RerenderView();
     }
 
     /// <summary>The files a row action acts on, in list order. Mirrors the History list's
@@ -1949,7 +1951,10 @@ public partial class JunctionApp
             _settledStage.Remove(key);
         }
         _pendingStageGen++;
-        MarkDirty();
+        // The view alone: the chrome shows the working copy only through the summary, which the
+        // reload behind the command reads again (RefreshAfterStaging), and the composer
+        // builds when its counts move (PlaceComposer).
+        RerenderView();
         _stagingChain = RunStagingAsync(keys, move, command, ok, fail, repoPath);
     }
 
@@ -1985,7 +1990,7 @@ public partial class JunctionApp
                 _pendingStageGen++;
                 Flash(error is null ? fail : FirstLine(error, fail));
             }
-            if (PathComparer.Equals(repoPath, _activeRepoPath)) RefreshAll();
+            if (PathComparer.Equals(repoPath, _activeRepoPath)) RefreshAfterStaging();
             else MarkDirty();
         });
     }
