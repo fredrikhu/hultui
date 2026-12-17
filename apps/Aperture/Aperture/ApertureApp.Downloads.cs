@@ -45,6 +45,11 @@ public sealed partial class ApertureApp
     private string _downloadsShown = "";
     private long _downloadsBuiltAt;
 
+    /// <summary>The catalogue's state version and the queue's wait the states were last looked at for: a
+    /// tick that moved neither is progress alone.</summary>
+    private int _downloadsShownVersion = -1;
+    private DownloadWait _downloadsShownWait;
+
     private Timer? _reconnectTimer;
     private bool _reconnecting;
     private bool _quitAnyway;
@@ -78,6 +83,7 @@ public sealed partial class ApertureApp
         _downloads.Changed += OnDownloadsChanged;
         _downloadsAccount = account;
         _downloadsShown = "";
+        _downloadsShownVersion = -1;
         ApplyDownloadFolder();
         CountDownloaded(_downloads.Catalog.Snapshot());
         _downloads.Start();
@@ -164,32 +170,50 @@ public sealed partial class ApertureApp
         });
     }
 
+    /// <summary>The records copied for a look at the states, for tests: a progress tick copies none.</summary>
+    internal int DownloadStateLooks { get; private set; }
+
     private void DownloadsChangedOnUi()
     {
         if (_downloads is not { } queue) return;
-        var records = queue.Catalog.Snapshot();
-        // A state that moved to Done or Failed is said, wherever the viewer is.
-        var shown = ShownStates(records, queue.Wait);
-        bool stateMoved = shown != _downloadsShown;
-        if (stateMoved)
+        // Progress alone moves no state, and only the pages that show progress need it: a tick that
+        // moved none costs Home, a grid or Settings a comparison, not a copy of every record (plan 17
+        // round 22: 71 KB a tick at 212 records). Read before the copy, so a state that moves meanwhile
+        // is looked at again on the next tick.
+        int version = queue.Catalog.StateVersion;
+        var wait = queue.Wait;
+        bool stateMoved = false;
+        if (version != _downloadsShownVersion || wait != _downloadsShownWait)
         {
-            SayDownloadChanges(_downloadsShown, records);
-            CountDownloaded(records);
-        }
-        _downloadsShown = shown;
-
-        // Only the pages that show a download build for it (an item's, its season's); the rail when its
-        // door comes or goes.
-        bool showsDownloads = Current.View == ApertureView.Downloads
-                              || (Current.View == ApertureView.Detail && Current.Id is { } id
-                                  && records.Any(r => r.ItemId == id || r.Item.SeasonId == id));
-        if (!showsDownloads)
-        {
-            if (stateMoved) Rerender();
-            return;
+            _downloadsShownVersion = version;
+            _downloadsShownWait = wait;
+            DownloadStateLooks++;
+            var records = queue.Catalog.Snapshot();
+            // A state that moved to Done or Failed is said, wherever the viewer is.
+            var shown = ShownStates(records, wait);
+            stateMoved = shown != _downloadsShown;
+            if (stateMoved)
+            {
+                SayDownloadChanges(_downloadsShown, records);
+                CountDownloaded(records);
+            }
+            _downloadsShown = shown;
         }
         long now = Environment.TickCount64;
-        if (!stateMoved && now - _downloadsBuiltAt < 1000) { ScheduleDownloadsBuild(); return; }
+        if (stateMoved)
+        {
+            // Every page, and the rail when its door comes or goes.
+            _downloadsBuiltAt = now;
+            Rerender();
+            return;
+        }
+
+        // Only the pages that show a download's progress build for it (an item's, its season's).
+        bool showsDownloads = Current.View == ApertureView.Downloads
+                              || (Current.View == ApertureView.Detail && Current.Id is { } id
+                                  && queue.Catalog.Snapshot().Any(r => r.ItemId == id || r.Item.SeasonId == id));
+        if (!showsDownloads) return;
+        if (now - _downloadsBuiltAt < 1000) { ScheduleDownloadsBuild(); return; }
         _downloadsBuiltAt = now;
         RerenderView();
     }

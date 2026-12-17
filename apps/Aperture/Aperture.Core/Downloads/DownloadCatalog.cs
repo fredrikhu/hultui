@@ -90,6 +90,16 @@ public sealed class DownloadCatalog
         get { lock (_gate) return _records.Count; }
     }
 
+    private int _stateVersion;
+
+    /// <summary>
+    /// Moves when a download is added or removed or its state changes, and not with its bytes. A page
+    /// that shows states, not progress, compares it before it copies anything: a progress tick comes four
+    /// times a second, and <see cref="Snapshot"/> copies every record (plan 17 round 22: 71 KB a tick at
+    /// 212 records, on Home).
+    /// </summary>
+    internal int StateVersion => Volatile.Read(ref _stateVersion);
+
     /// <summary>One download, as a copy, or null.</summary>
     public DownloadRecord? Find(string itemId)
     {
@@ -103,6 +113,7 @@ public sealed class DownloadCatalog
         {
             if (_records.Any(r => r.ItemId == record.ItemId)) return false;
             _records.Add(record.Clone());
+            _stateVersion++;
         }
         SaveAndTell();
         return true;
@@ -115,7 +126,9 @@ public sealed class DownloadCatalog
         {
             var record = _records.FirstOrDefault(r => r.ItemId == itemId);
             if (record is null) return false;
+            var state = record.State;
             change(record);
+            if (record.State != state) _stateVersion++;
         }
         if (save) SaveAndTell();
         else Changed?.Invoke();
@@ -129,7 +142,11 @@ public sealed class DownloadCatalog
         // Where its files are, read before the record that says so goes.
         var folder = ItemFolder(itemId);
         bool removed;
-        lock (_gate) removed = _records.RemoveAll(r => r.ItemId == itemId) > 0;
+        lock (_gate)
+        {
+            removed = _records.RemoveAll(r => r.ItemId == itemId) > 0;
+            if (removed) _stateVersion++;
+        }
         DeleteFolder(folder);
         if (removed) SaveAndTell();
         return removed;
