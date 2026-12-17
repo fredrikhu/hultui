@@ -87,6 +87,8 @@ public partial class MeridianApp : Component, IDisposable
         /// <summary>The document as it read when the last response arrived —
         /// what the stale-preview banner compares against.</summary>
         public string? ResultSnapshot;
+        /// <summary>What it inherits from its folders, as last worked out (<see cref="InheritanceOf"/>).</summary>
+        public Inheritance? Inherited;
     }
 
     internal enum EditorTab { Params, Headers, Body, Auth, Assertions, Chain }
@@ -464,6 +466,7 @@ public partial class MeridianApp : Component, IDisposable
     {
         if (_workspace is not { } ws) return;
         _tree = CollectionScanner.Scan(ws);
+        _workspaceScans++;   // a _folder.req may have come, gone or changed: what tabs inherit is worked out again
 
         // Reload every environment document — except ones with unsaved edits,
         // which survive the rescan (the disk copy would clobber the table).
@@ -674,6 +677,8 @@ public partial class MeridianApp : Component, IDisposable
         var url = resolver.Resolve(urlTemplate);
         var headers = new List<(string, string)>();
         var unresolved = new List<string>(url.Unresolved);
+        // What the folders give, read afresh rather than as the editor keeps it (InheritanceOf): one walk
+        // a send, and what goes out is what the files say now, before the watcher has told the editor.
         foreach (var (name, template) in FolderDefaults.Sent(InheritedHeaders(tab.Path, tab.Doc), tab.Doc))
         {
             var value = resolver.Resolve(template);
@@ -707,7 +712,7 @@ public partial class MeridianApp : Component, IDisposable
         try
         {
             var (authedUrl, authError) = await Auth.ApplyAsync(
-                EffectiveAuth(tab).Spec, resolver, _oauth, headers, url.Text, cts.Token);
+                EffectiveAuth(tab.Path, tab.Doc).Spec, resolver, _oauth, headers, url.Text, cts.Token);
             if (authError != null)
             {
                 Flash(authError);

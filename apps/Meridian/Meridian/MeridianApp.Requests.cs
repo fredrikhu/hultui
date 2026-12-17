@@ -564,7 +564,7 @@ public partial class MeridianApp
 
         var counts = _urlCountsShown = UrlCountsOf(tab);
         // What the request sends: its own headers and the ones its folders give it.
-        string headers = $"Headers {CountLabel(tab.Doc.Headers.Count + InheritedHeaders(tab.Path, tab.Doc).Count)}";
+        string headers = $"Headers {CountLabel(tab.Doc.Headers.Count + InheritedHeaders(tab).Count)}";
         if (tab.IsFolder)
         {
             // A folder's defaults are headers and auth; the rest is a request's.
@@ -598,7 +598,7 @@ public partial class MeridianApp
 
     private UrlCounts UrlCountsOf(RequestTab tab)
     {
-        var chain = ChainOf(tab.Path, tab.Doc);
+        var chain = ChainOf(tab);
         return new(tab, QueryParams(tab).Count, chain.Uses.Count + chain.Produces.Count);
     }
 
