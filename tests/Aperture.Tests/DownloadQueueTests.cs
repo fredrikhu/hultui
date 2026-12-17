@@ -647,6 +647,35 @@ public sealed class DownloadQueueTests : IDisposable
     }
 
     [Fact]
+    public async Task AServerThatNeverAnswers_FailsAsADroppedConnection_WithinTheDeadline_AndIsTriedAgain()
+    {
+        // The queue's client has no timeout of its own: a request whose answer never came held the queue at
+        // 0 % until the app closed (plan 17 round 22: still Running at 0 bytes after 20 s).
+        var files = new FakeFileServer(Bytes(100_000)) { UnansweredRequests = 1 };
+        var library = Server(100_000);
+        var (queue, _) = NewQueue(files, library);
+        using (queue)
+        {
+            queue.StallTimeout = TimeSpan.FromMilliseconds(300);
+            var errors = new System.Collections.Concurrent.ConcurrentQueue<string>();
+            queue.Catalog.Changed += () =>
+            {
+                if (queue.Catalog.Find("m1") is { State: DownloadState.Queued, Error: { } error }) errors.Enqueue(error);
+            };
+            queue.Attach(library);
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            queue.Enqueue(library.Item("m1")!);
+            await Until(() => StateOf(queue) == DownloadState.Done, "the download, tried again", seconds: 10);
+
+            // A network failure, waited out and tried again, not one that fails the download.
+            Assert.Contains("The server did not answer", errors);
+            Assert.Equal(2, files.Requests.Count(r => r.Path.EndsWith("/Download")));
+            Assert.True(clock.Elapsed < TimeSpan.FromSeconds(5), $"took {clock.Elapsed}");
+            Assert.Equal(files.Content, await File.ReadAllBytesAsync(queue.Catalog.PathOf("m1", "video.mkv")));
+        }
+    }
+
+    [Fact]
     public async Task APlatformThatShowsNoProgress_IsAskedForNoStatus_WhileBytesMove_AndHearsTheQueueGoIdle()
     {
         // The desktop shows no progress outside the app (DesktopDownloads.ShowsProgress), and a status copies
@@ -757,6 +786,21 @@ public sealed class DownloadQueueTests : IDisposable
             set => Volatile.Write(ref _subtitleDrops, value);
         }
 
+        private int _unanswered;
+
+        /// <summary>This many requests for the file are never answered: no status, no headers, until the
+        /// client gives up.</summary>
+        public int UnansweredRequests
+        {
+            set => Volatile.Write(ref _unanswered, value);
+        }
+
+        private static async Task<HttpResponseMessage> Unanswered(CancellationToken ct)
+        {
+            await Task.Delay(Timeout.Infinite, ct).ConfigureAwait(false);
+            throw new OperationCanceledException(ct);
+        }
+
         public IReadOnlyList<Seen> Requests
         {
             get { lock (_gate) return _requests.ToList(); }
@@ -795,6 +839,8 @@ public sealed class DownloadQueueTests : IDisposable
                     Content = new StringContent($"1\n00:00:01,000 --> 00:00:02,000\n{path}\n"),
                 });
             }
+
+            if (Interlocked.Decrement(ref _unanswered) >= 0) return Unanswered(ct);
 
             if (Status is { } status)
             {
