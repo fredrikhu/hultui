@@ -28,22 +28,21 @@ namespace HultUI.Media.Mpv;
 public sealed class MpvFrameSource : IScrubFrameSource, IScrubStillSource
 {
     /// <summary>
-    /// How wide a still is, at most, in pixels: twice the 176 points the player's card draws it
-    /// (<see cref="VideoPlayer.PreviewWidth"/>), so it stays sharp on a display at twice the scale.
-    /// mpv shrinks each frame to this before it is taken: a 4K frame is 33 MB as pixels, and 120 of
-    /// them would be gigabytes for a picture this size. A smaller video is kept at its own size.
+    /// The shrink to at most <paramref name="width"/> pixels wide, as a filter on the decoder's frames.
+    /// mpv shrinks each frame before it is taken: a 4K frame is 33 MB as pixels, and 120 of them would
+    /// be gigabytes for a picture the card's size; a smaller video is kept at its own size. The width
+    /// follows the picture's display shape (<c>iw*sar</c>), and <c>setsar=1</c> leaves square pixels, so
+    /// an anamorphic frame comes out the shape it is seen and mpv has nothing left to stretch. One
+    /// filter thread: libavfilter's default is a pool of one a core, which here was 22 threads and twice
+    /// the time a still, for a scale of one small frame at a time.
     /// </summary>
-    internal const int StillWidth = 352;
+    private static string Shrink(int width) => string.Create(CultureInfo.InvariantCulture,
+        $"lavfi=[scale=w='min({width},iw*sar)':h='trunc(ow/dar/2)*2',setsar=1]:o=[threads=1]");
 
-    /// <summary>
-    /// The shrink, as a filter on the decoder's frames. The width follows the picture's display shape
-    /// (<c>iw*sar</c>), and <c>setsar=1</c> leaves square pixels, so an anamorphic frame comes out the
-    /// shape it is seen and mpv has nothing left to stretch. One filter thread: libavfilter's default is
-    /// a pool of one a core, which here was 22 threads and twice the time a still, for a scale of one
-    /// small frame at a time.
-    /// </summary>
-    private static readonly string Shrink = string.Create(CultureInfo.InvariantCulture,
-        $"lavfi=[scale=w='min({StillWidth},iw*sar)':h='trunc(ow/dar/2)*2',setsar=1]:o=[threads=1]");
+    /// <summary>The width the handle's filter shrinks to: the one the last still was asked at
+    /// (<see cref="ScrubPreviewCache.StillWidth"/>), kept for the next file's handle, and 352 before
+    /// any was. Only with <see cref="_use"/> held.</summary>
+    private int _width = ScrubPreviewCache.DefaultStillWidth;
 
     private static readonly TimeSpan LoadTimeout = TimeSpan.FromSeconds(20);
     private static readonly TimeSpan SeekTimeout = TimeSpan.FromSeconds(10);
@@ -94,7 +93,7 @@ public sealed class MpvFrameSource : IScrubFrameSource, IScrubStillSource
                 Mpv.mpv_set_option_string(_handle, "load-scripts", "no");
                 // Best effort: without it the stills are the video's own size, which is correct
                 // and costs more memory than the card is worth.
-                Mpv.mpv_set_option_string(_handle, "vf", Shrink);
+                Mpv.mpv_set_option_string(_handle, "vf", Shrink(_width));
 
                 if (Mpv.mpv_initialize(_handle) < 0) { Close(); return false; }
                 if (Mpv.Command(_handle, "loadfile", path) < 0) { Close(); return false; }
@@ -109,22 +108,25 @@ public sealed class MpvFrameSource : IScrubFrameSource, IScrubStillSource
     }
 
     /// <summary>
-    /// The frame at that position as an uncompressed 32-bit BMP, at most <see cref="StillWidth"/>
-    /// pixels wide: the plainest encoded image, which every decoder reads and which needs no encoder
-    /// to write. <see cref="ScrubPreviewCache"/> does not use this; it takes the pixels themselves.
+    /// The frame at that position as an uncompressed 32-bit BMP: the plainest encoded image, which
+    /// every decoder reads and which needs no encoder to write. At most as wide as the last still a
+    /// <see cref="ScrubPreviewCache"/> asked of this source (its <see cref="ScrubPreviewCache.StillWidth"/>),
+    /// 352 pixels before any did. The cache does not use this; it takes the pixels themselves.
     /// </summary>
     public Task<byte[]?> GrabAsync(TimeSpan position, CancellationToken cancellationToken)
-        => Grab<byte[]>(position, cancellationToken, Bmp);
+        => Grab<byte[]>(position, 0, cancellationToken, Bmp);
 
-    /// <summary>The frame at that position, as pixels ready to draw.</summary>
-    Task<IImageSource?> IScrubStillSource.GrabStillAsync(TimeSpan position, CancellationToken cancellationToken)
-        => Grab<IImageSource>(position, cancellationToken, Still);
+    /// <summary>The frame at that position, as pixels ready to draw, at most that wide.</summary>
+    Task<IImageSource?> IScrubStillSource.GrabStillAsync(TimeSpan position, int width, CancellationToken cancellationToken)
+        => Grab<IImageSource>(position, width, cancellationToken, Still);
 
     /// <summary>What becomes of a frame mpv took: its size, its row pitch and its pixels, B, G, R and
     /// a byte to ignore. The pixels are mpv's, and gone once this returns.</summary>
     private delegate T Take<out T>(int width, int height, int stride, ReadOnlySpan<byte> bgr0);
 
-    private Task<T?> Grab<T>(TimeSpan position, CancellationToken cancellationToken, Take<T> take) where T : class
+    /// <summary>Seeks to the position and takes the frame there, at most <paramref name="width"/>
+    /// pixels wide (0 for the width the filter has), as <paramref name="take"/> makes it.</summary>
+    private Task<T?> Grab<T>(TimeSpan position, int width, CancellationToken cancellationToken, Take<T> take) where T : class
     {
         if (_disposed || _handle == 0) return Task.FromResult<T?>(null);
 
@@ -136,9 +138,22 @@ public sealed class MpvFrameSource : IScrubFrameSource, IScrubStillSource
                 // the handle may already be the next file's.
                 cancellationToken.ThrowIfCancellationRequested();
                 if (_disposed || _handle == 0) return null;
+                if (width > 0 && width != _width) Resize(width);
                 return Seek(position, cancellationToken) ? Screenshot(take) : null;
             }
         }, cancellationToken);
+    }
+
+    /// <summary>
+    /// Points the filter at another width, for the frame the next seek decodes and every one after.
+    /// A filter change on a paused mpv also asks for the frame on show to be decoded again, which is a
+    /// seek of mpv's own; the grab's seek, made after it, replaces it, and a grab waits for its own
+    /// seek's reply and the restart after that, so it never takes that one's frame. If mpv refuses the
+    /// filter it keeps the one it had, and the stills come at the old width until a grab tries again.
+    /// </summary>
+    private void Resize(int width)
+    {
+        if (Mpv.mpv_set_property_string(_handle, "vf", Shrink(width)) >= 0) _width = width;
     }
 
     /// <summary>Seeks and waits until the frame there is the one on the (null) video output.</summary>

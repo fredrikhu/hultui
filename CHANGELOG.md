@@ -5,6 +5,23 @@ update the app. Newest first. Internal work that changes nothing an app sees is 
 
 ## Unreleased
 
+### Scrubber stills at the card's width: `ScrubPreviewCache.StillWidth`
+
+**New.** `ScrubPreviewCache.StillWidth` is how wide a still is made, at most, in pixels. It is 352
+when nothing sets it, the width every still had until now: twice the 176 points `VideoPlayer` draws
+the card, sharp up to a display at 200 %. On a display at 100 % that is four times the pixels the
+card draws: a 16:9 still is 279 KB and a film's 120 are 33 MB. At 176 they are 69 KB and 8 MB.
+`MpvFrameSource` makes each still at this width. A change while the stills are being made applies
+to the next one; a wider width also makes the narrower ones again, each shown until its
+replacement lands, and a narrower one keeps them.
+
+**What to do.** Nothing, to keep the stills as they were. To save the memory, set it to
+`VideoPlayer.PreviewWidth` times `Window.DisplayScale`, and again from `Window.Resized`, which is
+how a move to a display at another scale arrives; Reel's ReelApp.Preview.cs does both. A frame
+source of your own returns encoded images, which the cache cannot size: have the `decode` you give
+the constructor scale them to `StillWidth`. `MpvFrameSource.GrabAsync` returns its BMPs at the
+width the cache last asked of it, 352 before it asked any.
+
 ### A second launch brings its activation token: `Window.Raise(token)`
 
 **New.** `SecondLaunch.ActivationToken` is the token the forwarding launch's launcher gave it

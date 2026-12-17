@@ -904,6 +904,59 @@ public class ReelTests : IDisposable
         Assert.Equal("12:00", CardTime(session));
     }
 
+    /// <summary>Every still at once: the same 704 × 396 PNG, wider than any card, so what the stills
+    /// come out as is the width Reel asked for.</summary>
+    private sealed class WideStills : IScrubFrameSource
+    {
+        private static readonly byte[] Png = MakePng();
+        public Task<bool> OpenAsync(string path, CancellationToken cancellationToken) => Task.FromResult(true);
+        public Task<byte[]?> GrabAsync(TimeSpan position, CancellationToken cancellationToken) => Task.FromResult<byte[]?>(Png);
+        public void Dispose() { }
+
+        private static byte[] MakePng()
+        {
+            using var bitmap = new SkiaSharp.SKBitmap(704, 396);
+            bitmap.Erase(new SkiaSharp.SKColor(40, 80, 200));
+            using var image = SkiaSharp.SKImage.FromBitmap(bitmap);
+            using var data = image.Encode(SkiaSharp.SKEncodedImageFormat.Png, 90);
+            return data.ToArray();
+        }
+    }
+
+    /// <summary>The width of the still the card would draw for that time, or 0 with none.</summary>
+    private static int StillWidthAt(ReelApp app, TimeSpan time) =>
+        (int)(app.VideoPlayer!.PreviewFrame?.Invoke(time)?.Image.IntrinsicSize.Width ?? 0);
+
+    /// <summary>
+    /// Reel asks for stills at the card's width in the window's pixels, 176 points times the display
+    /// scale: 176 at 100 %, 352 at 200 %. It used to ask 352 everywhere, four times the pixels a
+    /// display at 100 % draws (33 MB for a film's 120 stills where 8 MB does). A move to a display at
+    /// a larger scale arrives as a resize; the stills are made again at the new width, so the card
+    /// stays sharp there.
+    /// </summary>
+    [Fact]
+    public void StillsAreMadeAtTheCardsWidthInTheWindowsPixels_AndAgainAtALargerScale()
+    {
+        var path = File_("film.mkv");
+        var (session, app, _) = Host();
+        using var _s = session;
+        app.ScrubFrameSource = () => new WideStills();
+        app.Open(path);
+        session.PumpFrames(4);
+        session.PumpUntil(() => app.Previews is { } p && p.Count > 0 && p.Ready == p.Count, TimeSpan.FromSeconds(10));
+
+        Assert.Equal(1f, session.Window.Window.DisplayScale);
+        Assert.Equal(176, app.Previews!.StillWidth);
+        Assert.Equal(176, StillWidthAt(app, TimeSpan.FromMinutes(12)));
+        Assert.Equal(176, StillWidthAt(app, TimeSpan.FromMinutes(24)));
+
+        session.Window.SetScale(2f);              // as a move to a display at 200 % arrives
+        session.PumpFrames(2);
+        Assert.Equal(352, app.Previews.StillWidth);
+        session.PumpUntil(() => StillWidthAt(app, TimeSpan.FromMinutes(24)) == 352, TimeSpan.FromSeconds(10));
+        Assert.Equal(352, StillWidthAt(app, TimeSpan.FromMinutes(12)));
+    }
+
     /// <summary>
     /// The card over the scrubber draws a still mpv made from the file, the clip's colour at the
     /// still's time. mpv used to write each still as a PNG, which the trimmed libmpv cannot do (it

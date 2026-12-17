@@ -90,10 +90,16 @@ only when it next moved; Aperture's sprite sheets had the same gap.
 **Stills for a file on disk.** Nothing has made a sheet for a local file, so `ScrubPreviewCache`
 makes up to 120 stills in the background and answers `PreviewFrame` from them; Reel's
 (ReelApp.Preview.cs) is the example. With `MpvFrameSource` a second, silent mpv seeks the file
-and hands each frame over as pixels, shrunk by mpv to 352 pixels wide (twice the card's 176
-points): about 280 KB a 16:9 still, 33 MB for a full set, where a 4K frame at its own size is
-33 MB alone. The decode the cache takes is then never called; it is for a source of your own that
-returns encoded images. Until plan 17's round 22 mpv wrote each still to a PNG, which the
+and hands each frame over as pixels, shrunk by mpv to `StillWidth` pixels wide. Set that to the
+card's width times the window's display scale (`PreviewWidth` × `Window.DisplayScale`), so a
+still is drawn pixel for pixel: 176 on a display at 100 %, where a 16:9 still is about 70 KB and
+a full set of 120 is 8 MB. Unset it is 352, twice the card's 176 points, sharp up to 200 %: about
+280 KB a still and 33 MB a set. A 4K frame at its own size is 33 MB alone. A move to a display at
+another scale arrives as `Window.Resized`; set the width again there, as Reel does. The stills
+made from then on use the new width; when it is wider, the ones made so far are made again, each
+shown until its replacement lands, and when it is narrower they stay. The decode the cache takes
+is then never called; it is for a source of your own that returns encoded images, and it should
+scale them to `StillWidth`. Until plan 17's round 22 mpv wrote each still to a PNG, which the
 trimmed libmpv builds cannot do (they have no image encoders), so Reel never showed one.
 
 **Chapters on the scrubber.** `VideoPlayer.ChapterMarks` is the list of positions where

@@ -30,9 +30,9 @@ public interface IScrubFrameSource : IDisposable
 /// </summary>
 internal interface IScrubStillSource
 {
-    /// <summary>The frame at that position, at about the size the card draws it, or null when it
-    /// could not be had. The image is the cache's to keep.</summary>
-    Task<IImageSource?> GrabStillAsync(TimeSpan position, CancellationToken cancellationToken);
+    /// <summary>The frame at that position, at most <paramref name="width"/> pixels wide (a smaller
+    /// video at its own size), or null when it could not be had. The image is the cache's to keep.</summary>
+    Task<IImageSource?> GrabStillAsync(TimeSpan position, int width, CancellationToken cancellationToken);
 }
 
 /// <summary>
@@ -54,8 +54,13 @@ public sealed class ScrubPreviewCache : IDisposable
 {
     /// <summary>At most this many stills for a file, however long it is. A three-hour film
     /// at 120 stills is one every 90 seconds, which is the resolution of "roughly where"
-    /// rather than of a frame-accurate edit — and the whole set is a few megabytes.</summary>
+    /// rather than of a frame-accurate edit — and the whole set of 16:9 stills is 8 MB at
+    /// 176 pixels wide (<see cref="StillWidth"/>), 33 MB at 352.</summary>
     public const int MaxFrames = 120;
+
+    /// <summary>The <see cref="StillWidth"/> nobody has set: twice the 176 points the player's card
+    /// draws a still (<see cref="VideoPlayer.PreviewWidth"/>), sharp up to a display at 200 %.</summary>
+    internal const int DefaultStillWidth = 352;
 
     /// <summary>No closer together than this. Below a couple of seconds the stills stop
     /// telling you anything a neighbouring one did not, and a two-minute clip does not need
@@ -65,17 +70,24 @@ public sealed class ScrubPreviewCache : IDisposable
     private readonly IScrubFrameSource _source;
     private readonly Func<byte[], IImageSource?> _decode;
     private readonly Action? _onFrame;
-    private readonly Dictionary<int, IImageSource> _frames = [];
+    private readonly Dictionary<int, Still> _frames = [];
     private readonly Lock _gate = new();
 
+    /// <summary>A still and the width it was asked at, which says whether a wider ask needs it made again.</summary>
+    private readonly record struct Still(IImageSource Image, int Width);
+
     private CancellationTokenSource? _work;
+    /// <summary>The open file, for a run started again by a wider <see cref="StillWidth"/>; null when none is.</summary>
+    private string? _path;
     private TimeSpan _interval;
     private int _count;
+    private int _stillWidth = DefaultStillWidth;
 
     /// <param name="source">Where stills come from.</param>
-    /// <param name="decode">Encoded bytes to something drawable. The app's, because
-    /// decoding is the renderer's business and this assembly has no opinion on it. Not called
-    /// for the mpv source, whose stills arrive as pixels ready to draw.</param>
+    /// <param name="decode">Encoded bytes to something drawable, at most <see cref="StillWidth"/>
+    /// wide. The app's, because decoding is the renderer's business and this assembly has no
+    /// opinion on it. Not called for the mpv source, whose stills arrive as pixels ready to
+    /// draw.</param>
     /// <param name="onFrame">Called on the worker when a still lands, so the window can
     /// repaint. Marshal it yourself.</param>
     public ScrubPreviewCache(IScrubFrameSource source, Func<byte[], IImageSource?> decode,
@@ -97,6 +109,52 @@ public sealed class ScrubPreviewCache : IDisposable
     /// <summary>How many have been made so far — for a test, and for anything that wants to
     /// say "still working".</summary>
     public int Ready { get { lock (_gate) return _frames.Count; } }
+
+    /// <summary>
+    /// How wide a still is made, at most, in pixels; a smaller video keeps its own size. 352 when
+    /// nothing sets it: twice the 176 points the player's card draws a still
+    /// (<see cref="VideoPlayer.PreviewWidth"/>), so it stays sharp up to a display at 200 %.
+    ///
+    /// <para>Set it to the width the card draws, times the window's display scale
+    /// (<c>Window.DisplayScale</c>), and every still is drawn pixel for pixel: on a display at
+    /// 100 % that is 176, a quarter of the pixels of 352. A 16:9 still is then about 70 KB rather
+    /// than 280 KB, and a film's 120 are 8 MB rather than 33 MB. Reel does this
+    /// (ReelApp.Preview.cs).</para>
+    ///
+    /// <para><b>Changing it.</b> Read for every still, so it can change while the stills are being
+    /// made, as when the window moves to a display at another scale: the stills made from then on
+    /// are made at the new width. Wider than before, the stills already made narrower than it are
+    /// made again, each shown until the one replacing it lands, since a still drawn larger than it
+    /// is goes soft. Narrower, the ones already made stay: they are sharp, only larger than they
+    /// need be. Set it on the thread that calls <see cref="Start"/>.</para>
+    ///
+    /// <para><b>Who honours it.</b> The mpv source (<c>MpvFrameSource</c>) makes each still at
+    /// this width. A source of your own hands over encoded images, which this cache cannot size:
+    /// the <c>decode</c> passed to the constructor does, and reads this width to know at what.</para>
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">Set to less than 1.</exception>
+    public int StillWidth
+    {
+        get => Volatile.Read(ref _stillWidth);
+        set
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(value, 1);
+            int was = Interlocked.Exchange(ref _stillWidth, value);
+            // A run still going makes the rest at the new width without being told; only stills
+            // already made narrower need a run of their own.
+            if (value > was && _path is { } path && AnyNarrowerThan(value)) Run(path);
+        }
+    }
+
+    private bool AnyNarrowerThan(int width)
+    {
+        lock (_gate)
+        {
+            foreach (var still in _frames.Values)
+                if (still.Width < width) return true;
+            return false;
+        }
+    }
 
     /// <summary>
     /// The spacing for a file of that length: the cap spread evenly across it, but never
@@ -135,13 +193,40 @@ public sealed class ScrubPreviewCache : IDisposable
         }
         if (count == 0) return;
 
+        _path = path;
+        Run(path);
+    }
+
+    /// <summary>Cancels the run and forgets the stills.</summary>
+    public void Stop()
+    {
+        CancelRun();
+        _path = null;
+        lock (_gate)
+        {
+            _frames.Clear();
+            _count = 0;
+        }
+    }
+
+    /// <summary>Starts a run through the open file in place of the one going, if any. It makes the
+    /// stills that are missing or narrower than <see cref="StillWidth"/> and keeps the rest.</summary>
+    private void Run(string path)
+    {
+        CancelRun();
+        TimeSpan interval;
+        int count;
+        lock (_gate)
+        {
+            interval = _interval;
+            count = _count;
+        }
         var work = new CancellationTokenSource();
         _work = work;
         _ = Task.Run(() => RunAsync(path, interval, count, work.Token), work.Token);
     }
 
-    /// <summary>Cancels the run and forgets the stills.</summary>
-    public void Stop()
+    private void CancelRun()
     {
         var work = _work;
         _work = null;
@@ -149,11 +234,6 @@ public sealed class ScrubPreviewCache : IDisposable
         {
             work.Cancel();
             work.Dispose();
-        }
-        lock (_gate)
-        {
-            _frames.Clear();
-            _count = 0;
         }
     }
 
@@ -165,21 +245,30 @@ public sealed class ScrubPreviewCache : IDisposable
 
             for (int i = 0; i < count && !token.IsCancellationRequested; i++)
             {
+                int width = StillWidth;
+                lock (_gate)
+                    if (_frames.TryGetValue(i, out var made) && made.Width >= width) continue;
+
                 var at = interval * i;
                 IImageSource? image;
                 if (_source is IScrubStillSource pixels)
-                    image = await pixels.GrabStillAsync(at, token).ConfigureAwait(false);
+                    image = await pixels.GrabStillAsync(at, width, token).ConfigureAwait(false);
                 else if (await _source.GrabAsync(at, token).ConfigureAwait(false) is { } bytes)
                     image = _decode(bytes);
                 else
                     continue;
                 if (image is null) continue;
 
-                lock (_gate) _frames[i] = image;
+                lock (_gate)
+                {
+                    // Cancelled while it was being made: the set is a new file's now, or a newer run's.
+                    if (token.IsCancellationRequested) return;
+                    _frames[i] = new Still(image, width);
+                }
                 _onFrame?.Invoke();
             }
         }
-        catch (OperationCanceledException) { /* a new file, or the window closing */ }
+        catch (OperationCanceledException) { /* a new file, a wider still, or the window closing */ }
     }
 
     /// <summary>
@@ -197,16 +286,16 @@ public sealed class ScrubPreviewCache : IDisposable
             wanted = Math.Clamp(wanted, 0, _count - 1);
 
             if (_frames.TryGetValue(wanted, out var exact))
-                return new VideoPreviewFrame(exact, null, _interval * wanted);
+                return new VideoPreviewFrame(exact.Image, null, _interval * wanted);
 
             // Outward from what was asked for, so an early scrub shows the nearest thing
             // that exists rather than nothing at all.
             for (int step = 1; step < _count; step++)
             {
                 if (wanted - step >= 0 && _frames.TryGetValue(wanted - step, out var before))
-                    return new VideoPreviewFrame(before, null, _interval * (wanted - step));
+                    return new VideoPreviewFrame(before.Image, null, _interval * (wanted - step));
                 if (wanted + step < _count && _frames.TryGetValue(wanted + step, out var after))
-                    return new VideoPreviewFrame(after, null, _interval * (wanted + step));
+                    return new VideoPreviewFrame(after.Image, null, _interval * (wanted + step));
             }
             return null;
         }

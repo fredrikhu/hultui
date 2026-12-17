@@ -155,6 +155,80 @@ public class MpvFrameSourceTests : IDisposable
         }
     }
 
+    /// <summary>
+    /// The cache's still width is the width mpv makes the stills at, each still the clip's colour at
+    /// its time: 176 (176 × 98 for 640 × 360) is the card on a display at 100 %, a quarter of the
+    /// pixels of the 352 that was the only width. Narrower partway through the run, the stills after
+    /// it come narrower from the same mpv, its filter changed between two seeks, and still each at its
+    /// own time (a filter change makes mpv decode the frame on show again, and a grab that took that
+    /// frame would hold the time before). Wider afterwards, the whole set is made again at the new
+    /// width, as when the window moves to a display at a larger scale.
+    /// </summary>
+    [MpvFact]
+    public void AStillWidthMakesTheStillsThatWide_EachTheClipsColourAtItsTime()
+    {
+        var clip = ColourClip.Write(Path.Combine(Path.GetTempPath(), $"hultui-colours-{Guid.NewGuid():N}.y4m"), seconds: 8);
+        ScrubPreviewCache? cache = null;
+        int landed = 0;
+        // On the run's own thread, between the still for 2 s landing and the one for 4 s being asked.
+        cache = new ScrubPreviewCache(new MpvFrameSource(), _ => null,
+            onFrame: () => { if (Interlocked.Increment(ref landed) == 2) cache!.StillWidth = 120; });
+        try
+        {
+            Assert.Equal(352, cache.StillWidth);   // nothing set: the width it always had
+            cache.StillWidth = 176;
+            cache.Start(clip, TimeSpan.FromSeconds(7));     // stills at 0, 2, 4 and 6 s
+            Assert.Equal(4, cache.Count);
+            var deadline = DateTime.UtcNow + Wait;
+            while (cache.Ready < cache.Count && DateTime.UtcNow < deadline) Thread.Sleep(10);
+            Assert.Equal(cache.Count, cache.Ready);
+
+            AssertStill(cache, 0, (176, 98));
+            AssertStill(cache, 1, (176, 98));
+            AssertStill(cache, 2, (120, 66));
+            AssertStill(cache, 3, (120, 66));
+
+            cache.StillWidth = 264;
+            deadline = DateTime.UtcNow + Wait;
+            while (Enumerable.Range(0, 4).Any(i => SizeOf(cache, i) != (264, 148)) && DateTime.UtcNow < deadline)
+                Thread.Sleep(10);
+            for (int i = 0; i < 4; i++) AssertStill(cache, i, (264, 148));
+        }
+        finally
+        {
+            cache.Dispose();
+            WaitUntilClosed(clip);
+            File.Delete(clip);
+        }
+    }
+
+    /// <summary>The still for the cache's i-th time is that size, as pixels, and the clip's colour there.</summary>
+    private static void AssertStill(ScrubPreviewCache cache, int i, (int Width, int Height) size)
+    {
+        var at = cache.Interval * i;
+        var frame = cache.Frame(at);
+        Assert.NotNull(frame);
+        Assert.Equal(at, frame.Value.Time);
+        var still = Assert.IsAssignableFrom<IPixelImageSource>(frame.Value.Image);
+        Assert.True(still.TryAcquire(out var pixels), $"the still for {at} has no pixels");
+        try
+        {
+            Assert.Equal((size.Width, size.Height, PixelFormat.Bgrx8888), (pixels.Width, pixels.Height, pixels.Format));
+            int middle = pixels.Height / 2 * pixels.Stride + pixels.Width / 2 * 4;
+            var got = (Marshal.ReadByte(pixels.Pixels, middle + 2), Marshal.ReadByte(pixels.Pixels, middle + 1),
+                Marshal.ReadByte(pixels.Pixels, middle));
+            Assert.True(ColourClip.Near(ColourClip.At(at), got),
+                $"the still for {at} is {got}, not the clip's {ColourClip.At(at)} there");
+        }
+        finally { still.Release(pixels); }
+    }
+
+    private static (int Width, int Height) SizeOf(ScrubPreviewCache cache, int i)
+    {
+        var size = cache.Frame(cache.Interval * i)?.Image.IntrinsicSize ?? default;
+        return ((int)size.Width, (int)size.Height);
+    }
+
     /// <summary>Dispose hands the close to a thread of its own, so it is waited for.</summary>
     private static void WaitUntilClosed(string path)
     {
