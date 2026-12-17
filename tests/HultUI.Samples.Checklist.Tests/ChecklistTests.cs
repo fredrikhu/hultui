@@ -161,6 +161,23 @@ public sealed class ChecklistTests : IDisposable
     }
 
     [Fact]
+    public void ATickOnTheWidget_WithTheAppClosed_LeavesTheWidgetsUpdateToHultUI()
+    {
+        using var session = HeadlessSession.Create();
+        var notifier = new HeadlessNotifier(session);
+        using var widgets = new HeadlessWidgets(session);
+
+        // What TodayWidget.OnAction does. HultUI updates the widget once OnAction ends, so an update
+        // here too would be a second one (plan 22 §4, found on the Tab S4).
+        TodayWidget.Handle(new WidgetPress(typeof(TodayWidget), "toggle", "3", true), notifier, () => Now);
+
+        Assert.True(Item("3").Done);
+        Assert.Contains("item-3", notifier.Cancelled);
+        Assert.Empty(widgets.Updates);
+        Assert.Contains("done: Read (from the widget, app closed)", _log);
+    }
+
+    [Fact]
     public void APressForAnItemThatIsGone_ChangesNothing_AndSaysSo()
     {
         using var session = HeadlessSession.Create();
