@@ -8,8 +8,8 @@
 /// <para><see cref="Calls"/> records every request in order
 /// (<c>GetItems(parent=movies)</c>, <c>ReportProgress(00:01:30)</c>…), which is how the
 /// playback-reporting tests assert on what the server would have been told.
-/// <see cref="FailWith"/> scripts a failure for the next call, so the failure copy can be
-/// tested without unplugging anything.</para>
+/// <see cref="FailWith"/> scripts a failure for the next call, and <see cref="FailEveryCallWith"/>
+/// one for every call, so the failure copy can be tested without unplugging anything.</para>
 /// </summary>
 public sealed class FakeMediaLibrary : IMediaLibrary
 {
@@ -31,6 +31,26 @@ public sealed class FakeMediaLibrary : IMediaLibrary
 
     /// <summary>When set, the next call fails with this and clears it.</summary>
     public ApertureFailure? FailWith { get; set; }
+
+    /// <summary>When set, every call that <see cref="FailWith"/> can fail fails with this, until it is
+    /// cleared: a token the server has revoked, which every request meets from then on. Which call is
+    /// "the next one" for <see cref="FailWith"/> is a race when the app makes several at once, from
+    /// loaders whose producers run side by side: F5 asks for Home's rows and a new-seasons look
+    /// together, and a look that fails is quiet.</summary>
+    public ApertureFailure? FailEveryCallWith { get; set; }
+
+    /// <summary>The failure this call meets, if any: <see cref="FailEveryCallWith"/>, or
+    /// <see cref="FailWith"/>, which it takes.</summary>
+    private ApertureFailure? Failure()
+    {
+        if (FailEveryCallWith is { } always) return always;
+        if (FailWith is { } once)
+        {
+            FailWith = null;
+            return once;
+        }
+        return null;
+    }
 
     /// <summary>Items the user is part-way through, in the order the home screen shows them.</summary>
     public List<string> ResumeIds { get; } = [];
@@ -306,7 +326,7 @@ public sealed class FakeMediaLibrary : IMediaLibrary
     public Task<ApertureResult<MediaItem>> GetItemAsync(string itemId, CancellationToken ct = default)
     {
         Calls.Add($"GetItem({itemId})");
-        if (FailWith is { } f) { FailWith = null; return Task.FromResult(ApertureResult<MediaItem>.Fail(f)); }
+        if (Failure() is { } f) return Task.FromResult(ApertureResult<MediaItem>.Fail(f));
         return Task.FromResult(_items.TryGetValue(itemId, out var item)
             ? ApertureResult<MediaItem>.Success(item)
             : ApertureResult<MediaItem>.Fail(ApertureFailureKind.NotFound, "No such item"));
@@ -334,7 +354,7 @@ public sealed class FakeMediaLibrary : IMediaLibrary
     {
         Calls.Add($"StartPlayback({itemId}, at={startPosition:g}"
             + (maxBitrateBps is { } bps ? $", max={bps}" : "") + ")");
-        if (FailWith is { } f) { FailWith = null; return Task.FromResult(ApertureResult<PlaybackTarget>.Fail(f)); }
+        if (Failure() is { } f) return Task.FromResult(ApertureResult<PlaybackTarget>.Fail(f));
         if (!_items.TryGetValue(itemId, out var item))
             return Task.FromResult(ApertureResult<PlaybackTarget>.Fail(ApertureFailureKind.NotFound, "No such item"));
         // A ceiling is what makes a server transcode, so a capped start reports one, at the HLS
@@ -525,11 +545,7 @@ public sealed class FakeMediaLibrary : IMediaLibrary
 
     private Task<ApertureResult<T>> Result<T>(T value)
     {
-        if (FailWith is { } f)
-        {
-            FailWith = null;
-            return Task.FromResult(ApertureResult<T>.Fail(f));
-        }
+        if (Failure() is { } f) return Task.FromResult(ApertureResult<T>.Fail(f));
         return Task.FromResult(ApertureResult<T>.Success(value));
     }
 }

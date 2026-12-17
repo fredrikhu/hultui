@@ -1920,7 +1920,10 @@ public partial class ApertureAppHostTests
         {
             PumpUntilShown(session, "Films");
 
-            library.FailWith = new ApertureFailure(ApertureFailureKind.Unauthorized, "token revoked", 401);
+            // A revoked token fails every call from now on. Failing only the next one raced: F5's
+            // new-seasons look runs beside Home's loads, and when it met the 401 first it dropped it,
+            // as a failed look does, while every load went through (run 49663899471, attempt 2).
+            library.FailEveryCallWith = new ApertureFailure(ApertureFailureKind.Unauthorized, "token revoked", 401);
             app.Refresh();
             for (int i = 0; i < 8; i++) session.PumpFrame();
 
