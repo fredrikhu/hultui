@@ -5,7 +5,7 @@ file after every step and commits it with the step's work. Full survey reports a
 [`17-reports/`](17-reports/).
 
 - **Round:** 22
-- **Phase:** build — round 22's survey (started 2026-12-17 in a fresh context) merged 2026-12-17: step 1 next. Its
+- **Phase:** build — round 22's survey (started 2026-12-17 in a fresh context) merged 2026-12-17; questions 94–99 answered the same day (all (a)): step 1 next. Its
   files are in this session's scratchpad `C:\Users\fredr\AppData\Local\Temp\claude\s\844325398871\scratchpad\` (`S22` below: the common brief
   `brief-r22-survey.md`, agent ids `r22-agents.txt`, probes `r22-<area>\`, `archive_r22.py`, `merge_r22.py`,
   `desk.ps1`; build briefs `brief-r22b<N>.md` and probes `r22b<N>\` to come); desk lock `Global\HultUI-r22-desktop`.
@@ -123,12 +123,12 @@ decision in Needs the user; the rest of their step goes ahead.
 
 Ranked by expected effect in the real apps over cost (the brief's "Real apps first"). Two review objections: 3c7fe85d
 (Meridian's folder defaults read on every key, experts 5 and 6) → step 2; 8869e7a7 (main's "Tab reveals the focus":
-Junction's diff code labels are Tab stops, experts 1 and 7) → question 94. Each step names the report lines its brief
+Junction's diff code labels are Tab stops, experts 1 and 7) → question 94 (a), step 11 (e). Each step names the report lines its brief
 quotes (`r22-k` = `17-reports/r22-k-<area>.md`) and measures its real-app case in a guarded real window (the lock
 `Global\HultUI-r22-desktop`, expert 8's hosts and `launch.ps1` in `S22\r22-apps\`; keep-awake inside the try that
 releases the lock) as well as by step-ab. Never show a system notification, never let a probe delete, trash or move a
-real file, never start a real download from the server. The user-gated candidates (questions 94–99) wait at the top of
-Waiting, marked (user); build any whose question is answered before the round's last step, question 94 first.
+real file, never start a real download from the server. Questions 94–99 were answered 2026-12-17, all (a) (the
+recommendations): their candidates are steps 10 (e), 11 (e) and (f), 13, 14 and 15.
 
 1. **media-scrub-source-leaks-mpv** (3, with 8; r22-3 Candidate, r22-8 Candidate 3 and its Reel lead) — Reel's
    scrubber-still source `MpvFrameSource.OpenAsync` (MpvFrameSource.cs:42) makes a new mpv core for every file and
@@ -205,7 +205,8 @@ Waiting, marked (user); build any whose question is answered before the round's 
    focused costs 1 build and 5 parts and moves the focus from `body-editor` to nothing; the next typed key gives 1
    input, 0 frames, 0 KB: it is lost. Keep the focus across the switch. Guard: Suite scenario (j). Small; app; no
    pixels.
-10. **a11y-reader-fixes** (7; the user's question 88 findings; r22-7 Candidates 1–3 and Waiting 1) — separate commits;
+10. **a11y-reader-fixes** (7; the user's question 88 findings and question 99; r22-7 Candidates 1–3 and Waiting 1) —
+    separate commits;
     the user hears them again after the round. (a) **a11y-text-end-character** (finding 2, the most often met: every
     first character typed into an empty field in four apps, r22-8): `UiaTextProvider.cs:349` expands Character at the
     text's end to an empty range, where a native EDIT returns the last character (Word has the end case at :350); one
@@ -215,16 +216,29 @@ Waiting, marked (user); build any whose question is answered before the round's 
     (finding 3a): `MenuBar.cs:296` names a MenuBar "Menu bar", so it is read twice; drop the name (no app uses MenuBar;
     the Fluent sample does). (d) **a11y-composite-row-posinset** (was Waiting; raised): a 64-row Files folder is told
     "32 of 32" (realized rows only) and Changes file rows 0 of 0; take each row's item index and the count from the
-    VirtualList. Check the AT-SPI bridge for the same cases. Small each; framework; no API.
-11. **junction-reader-roles-names** (7, with 8; findings 4, 6, 7 and 8; r22-7 Candidate 4) — separate commits; app.
+    VirtualList. Check the AT-SPI bridge for the same cases in (a)–(d). (e) **a11y-password-native** (finding 3b;
+    question 99: (a), which reopens 92 (a) on Windows): a masked TextInput offers a Text pattern and bullets as its
+    Value, changed each key (TextInputElement.Accessibility.cs:292, 326–343); on Windows match a native ES_PASSWORD
+    edit (measured: IsPassword true, no Text pattern, Value ''); the value never reaches a reader (question 92's rule);
+    say what Android's and AT-SPI's native password fields expose and leave those bridges unless they differ. Small
+    each; framework; no API.
+11. **junction-reader-roles-names** (7, with 8; findings 4, 6, 7 and 8, questions 94 and 98; r22-7 Candidate 4) —
+    separate commits; app.
     (a) Finding 4: each composite list's node is a ScrollView (read as a Pane, UiaFragment.cs:452) at
     JunctionApp.Files.cs:258–276, Changes.cs:889–895 and Commit.cs:779–780: give it the Tree or List role. (b) Finding
     6: `ChangeRow` (Changes.cs:1255–1316) has no name or role (read as a Button "M x.txt +1 −1" at 0 of 0): name it
     "x.txt, modified, 1 added, 1 removed" with a row role. (c) Finding 7: `SidebarKeys.cs:100–107` sets
     `AccessibleSelected = active` on every row: drop it and say "active" in the name or description. (d) Finding 8:
     the sidebar is one flat list (Sidebar.cs:51–74, "1 of 155"): a Group per workspace, its repositories counted within
-    it; keys unchanged. 0 bytes a key expected; measure a client's cost. Finding 5 ("level 1") waits for the user to
-    hear (a) (Waiting a11y-row-level). Small each.
+    it; keys unchanged. (e) **junction-diff-labels-tab-trap** (question 94: (a); a regression from 8869e7a7; r22-1
+    Candidate 2): TabIndex −1 on the diff's code labels (JunctionApp.Diff.cs:1688 unified, :1753 split, :58 the path
+    label), so Tab leaves the diff after its controls; a click still focuses them, so selection and copy work. Today
+    Tab walks the whole diff one row a Tab: 0.33 → 11.6 KB a Tab headless, 0.25 → 5.76 KB in a real window, 38.3 KB
+    with a client. Vesper's Viewer.cs:705 and Diff.cs:977 take Tab themselves (check). (f)
+    **junction-reader-names-unasked** (question 98: (a)): `Ui.IconButton` (Ui.cs:224–231) names a button from its
+    tooltip without the key hint (the rule at Diff.cs:266 changes), and the diff list is named "Diff". 0 bytes a key
+    expected; measure a client's cost. Finding 5 ("level 1") waits for the user to hear (a) (Waiting
+    a11y-row-level). Small each.
 12. **junction-wrap-off-line-numbers** (8, with 1; question 93: (a); r22-1 Waiting 1, r22-8 Waiting 3) — with wrapping
     off, right-align a diff row's numbers on the code's baseline (NumLabel JunctionApp.Diff.cs:1780–1786, its callers
     :1674–1675 and :1750, the sign :1679–1681), and put Changes' staging checkbox (:1660) on the first line of a tall
@@ -232,61 +246,52 @@ Waiting, marked (user); build any whose question is answered before the round's 
     on a wrap-off diff; KB a scroll step and a Commit open (1,238 KB, 3 builds today) within ±5 %; W draws 1 frame,
     builds nothing extra, moves no row; the reader order unchanged. Tests in DiffRowCellTests (unwrapped cases).
     Frames before and after for the user. Small; app.
-13. **combobox-setroot-pending-completion** (4; r22-4 Candidate 6) — `SetRoot` does not cancel a ComboBox's pending
+13. **layout-pan-fixed-content-width** (1; question 95: (a); r22-1 Candidate 1) — a panned cell's content keeps the
+    width cell + MaxOffset (margin Left −offset, Right offset − MaxOffset; moved again when MaxOffset changes), so a pan
+    step only repaints (HorizontalPan.cs `Shift` and `FollowWidth`, about 20 lines). KB a step: real window Junction
+    commit diff 4.17–4.85 → 0.11, Vesper reader 2.17–4.56 → 0.11–0.12; headless keys 5.0–10.3 → 0.19–0.30, a wheel
+    notch 4.9–24.0 → 0.11; layouts and measures unchanged; no Transform, so readers' rectangles and hit tests stay
+    right. Pixels equal at every checkpoint but far right in Junction's split diff (offset 124) and Vesper's compare,
+    where long lines now reach the cell's edge instead of stopping 10 px short (approved; images in
+    `S22\r22-layout\`). Expert 2: at a fixed width every row draws its whole line: check the draw cost a frame. Then
+    look at what still allocates in Vesper's 65 KB real-window pan step (Waiting vesper-reader-pan-frame-bytes). Note
+    the changed contract in CHANGELOG.md (round 21's HorizontalPan note) and LAYOUT.md. Small; framework.
+14. **vesper-wrapped-reader-resize-all-lines** (1, with 5; question 96: (a); r22-8 Candidate 1) —
+    `RebuildViewerHeights` measures every line's wrapped height on every width step: a 1 MB markdown of 6,021 lines
+    with wrap on costs 2.55–2.65 MB a step on the UI thread (51–53 MB a 20-step drag), unwrapped 29 KB; W 13.2–13.5 MB
+    once. Measure the rows on or near the screen and estimate the rest, the scroll anchored on the top line (about
+    −90 % a step on big files; the thumb may shift a little as estimates are replaced: approved). Junction's
+    `RebuildDiffHeights` has the same pattern: its own commit if it pays. Guard: Suite scenario (n). Medium; app.
+15. **controls-anchored-popups** (1; question 97: (a); r22-1 Waiting 2 and 3) — separate commits. (a)
+    **dropdown-follow-control-on-resize**: switch DropdownElement.cs:264 and DatePickerElement.cs:241 from
+    `ShowOverlay(x, y)` to `ShowAnchoredOverlay` (385ec461, 7e7c67cc) with a Place like ComboBox's
+    (ComboBoxElement.cs:613–628; one Place a frame while open). (b) **controls-menu-max-height-scroll**: a Dropdown's
+    list is a `ContextMenuElement` (DropdownElement.cs:252) with no maximum height; a list or menu taller than the
+    window gets one and scrolls, a keyboard move scrolling its item into view (ComboBox's `MaxVisibleRows` over a
+    VirtualList is a model); Junction's Create merge request "target" lists every branch. Small each; framework; a
+    behaviour change in every app (approved); ask before adding public API.
+16. **combobox-setroot-pending-completion** (4; r22-4 Candidate 6) — `SetRoot` does not cancel a ComboBox's pending
     completion: with a source that ignores the token, +4,454 B a cycle, 400 of 400 trees kept, and the busy ring's Loop
     tween runs forever (the loop wakes at frame rate, Application.cs:1265); with a slow source the tween runs until it
     answers. Cancel when the element leaves the window, check `IsInTree` in `OnBusyDelayElapsed`, and `WaitAsync(ct)`
     on the source's task. No app uses ComboBox; it ships in the NuGet packages. Small; framework; no API.
-14. **a11y-open-row-patch** (7; r22-7 Candidate 5; measure first) — every focus move into or out of a composite row
+17. **a11y-open-row-patch** (7; r22-7 Candidate 5; measure first) — every focus move into or out of a composite row
     refreshes the whole tree (Window.cs:1843–1845); patch only the rows left and entered, as `PatchA11yCurrentRows`
     does. Junction's diff Tab with a client 38.3 KB against 0.36 KB without (2 trees in the Tab walk); also diff clicks
-    and Vesper viewer clicks. Measure after question 94's fix; its own commit only if it clears a bar. Medium;
+    and Vesper viewer clicks. Measure after step 11 (e); its own commit only if it clears a bar. Medium;
     framework.
 
 Closed from Waiting by the round 22 survey (→ Examined unless named): layout-list-realize-resets-ancestor-caches;
 meridian-rest-wake-burst; reactivity-meridian-breakpoint-focus → step 9; a11y-composite-row-posinset → step 10 (d);
-junction-wrap-off-line-numbers → step 12.
+junction-wrap-off-line-numbers → step 12. Closed from Waiting by the answers to questions 94–99 (2026-12-17):
+a11y-password-native → step 10 (e); junction-diff-labels-tab-trap → step 11 (e); junction-reader-names-unasked → step
+11 (f); layout-pan-fixed-content-width → step 13; vesper-wrapped-reader-resize-all-lines → step 14;
+controls-anchored-popups with dropdown-follow-control-on-resize and controls-menu-max-height-scroll → step 15.
 
 ### Waiting
 
 Re-ranked by the next survey.
 
-- **junction-diff-labels-tab-trap** (user, question 94; 1 with 7; a regression from 8869e7a7; r22-1 Candidate 2,
-  r22-7) — Junction's diff code labels are `.Selectable()`, so each one is a Tab stop (JunctionApp.Diff.cs:1688
-  unified, :1753 split, :58 the path label). Since Tab reveals the focus, Tab scrolls one row a Tab through the whole
-  diff and leaves it only at the file's end (before: after the realized rows). Headless 0.33 → 11.6 KB a Tab (6 made,
-  1 scroll), real window 0.25 → 5.76 KB (2.7 made, 1 reveal), with a reader client 38.3 KB a Tab in the viewport and
-  47.3 past it (a tree each Tab). Fix (a): TabIndex −1 on those labels (a click still focuses them, so selection
-  works); (b): a selection group counts as one Tab stop (framework). Vesper's Viewer.cs:705 and Diff.cs:977 have such
-  labels but take Tab themselves. With (a), name the diff list "Diff" if question 98 says so. Tiny (a); app.
-- **layout-pan-fixed-content-width** (user, question 95; 1; r22-1 Candidate 1) — a panned cell's content keeps the
-  width cell + MaxOffset (margin Left −offset, Right offset − MaxOffset; moved again when MaxOffset changes), so a pan
-  step only repaints. KB a step: real window Junction commit diff 4.17–4.85 → 0.11, Vesper reader 2.17–4.56 →
-  0.11–0.12; headless keys 5.0–10.3 → 0.19–0.30, a wheel notch 4.9–24.0 → 0.11; layouts and measures unchanged; no
-  Transform, so readers' rectangles and hit tests stay right. Pixels equal at every checkpoint but Junction's split
-  view at offset 124 (989 and 1,540 px) and Vesper compare (72 px): long lines run to the cell's edge instead of
-  stopping 10 px short (images `S22\r22-layout\crop-live.png` and `crop-fixed.png`, `split-live-124.png` and
-  `split-fixed-124.png`). Expert 2: at a fixed width every row draws its whole line (today's far-right case): check
-  the draw cost. Small; framework (HorizontalPan.cs `Shift` and `FollowWidth`, about 20 lines).
-- **vesper-wrapped-reader-resize-all-lines** (user, question 96; 1 with 5; r22-8 Candidate 1) —
-  `RebuildViewerHeights` measures every line's wrapped height on every width step: a 1 MB markdown of 6,021 lines with
-  wrap on costs 2.55–2.65 MB a step on the UI thread (51–53 MB a 20-step drag), unwrapped 29 KB; W 13.2–13.5 MB once.
-  Junction's `RebuildDiffHeights` has the same pattern. Measure the rows on or near the screen and estimate the rest,
-  the scroll anchored on the top line (about −90 % a step on big files). Guard: Suite scenario (n). Medium; app.
-- **controls-anchored-popups** (user, question 97; 1; r22-1 Waiting 2 and 3) — dropdown-follow-control-on-resize and
-  controls-menu-max-height-scroll (below), raised: `ShowAnchoredOverlay` exists (385ec461, 7e7c67cc) and ComboBox
-  places its list each frame through it (ComboBoxElement.cs:613–628); switch DropdownElement.cs:264 and
-  DatePickerElement.cs:241 from `ShowOverlay(x, y)` to it (one Place a frame while open). A Dropdown's list is a
-  `ContextMenuElement` (DropdownElement.cs:252) with no MaxHeight: Junction's Create merge request "target" lists every
-  branch and runs off screen; ComboBox's `MaxVisibleRows` = 10 over a VirtualList is the model. Small each;
-  framework.
-- **junction-reader-names-unasked** (user, question 98; 7; r22-7 Candidate 4) — `Ui.IconButton` (Ui.cs:224–231) sets
-  no name (the app's rule at Diff.cs:266: a tooltip is no name), so icon buttons are read by their role only; name
-  them from the tooltip without the key hint, and name the diff list "Diff". Speech the user did not ask for. Cost 0;
-  app.
-- **a11y-password-native** (user, question 99; 7; finding 3b) — a masked TextInput offers a Text pattern and its Value
-  is bullets, changed each key (TextInputElement.Accessibility.cs:292, 326–343); a native ES_PASSWORD edit, measured:
-  IsPassword true, no Text pattern, Value ''. Matching it reopens question 92 (a). Small; framework.
 - **a11y-row-level** (7; finding 5; after the user hears step 11 (a)) — NVDA says "level 1" on every Files row.
   HultUI has no level property: the fix needs a public `AccessibleLevel` mapped to UIA's Level and AT-SPI's level
   attribute (folder rows already have ExpandCollapse). NVDA may skip the level only because the list is a Pane, so
@@ -317,14 +322,6 @@ Re-ranked by the next survey.
   Round 16 (r16-6): unchanged (nothing in e73f9d93..47185618 touches `OldPath`); an app bug outside plan 17 (surveys stop re-ranking it).
   Round 20 (r20-8): still reproduces (JunctionApp.Review.cs:1187 uses `d.OldPath ?? c.File`; `OldPath` is never set,
   `RenamedFrom` at GitRepository.cs:2477).
-- **dropdown-follow-control-on-resize** (1, correctness, low) — a Dropdown list or DatePicker calendar stays at its
-  opening point when a resize moves its control; anchoring changes how a press on the control behaves. Not perf.
-  Round 16 (r16-1): partly settled by abaf66d1 (a press on the custom frame's edge closes light-dismiss popups), but `FramePressedPending` is read only after the size loop, so the list still floats during an edge drag; keyboard snaps and app-made resizes keep it open.
-  Round 18 (r18-1): unchanged (no commit touches DropdownElement, DatePickerElement or `FramePressedPending`).
-  Round 19 (r19-1): unchanged (80212f73 only clears the swallow flag after the next frame; anchoring and the read of
-  `FramePressedPending` unchanged).
-  Round 20 (r20-1): unchanged; f9422cd0 (D-pad) and b1a9d153 (focus on open) touched the pickers, not anchoring.
-  Round 22 (r22-1): raised, now small (`ShowAnchoredOverlay`) → controls-anchored-popups (question 97).
 - **junction-leads (remaining)** (tests) — `SelectConflict` (JunctionApp.Changes.cs:1477) and a conflict row's
   right-click have no test of their own (not perf; still so in round 13).
   Round 16 (r16-6): unchanged; tests, outside plan 17 (surveys stop re-ranking it).
@@ -376,17 +373,6 @@ Re-ranked by the next survey.
   does not change it.
   Round 20 (r20-5): no new evidence (Vesper zh open 211,209 characters itemized, 3,059 tables; Meridian Arabic open 10.3
   MB, 9.2 of it in WrapLine).
-- **controls-menu-max-height-scroll** (1; not perf: no maximum height or scrolling). Round 17 (r17-1): unchanged.
-  (layout-virtuallist-spacer-stale closed by 5986d087: no parent's measure reads the spacer any more.)
-  Round 18 (r18-1): unchanged.
-  Round 19 (r19-1): 783be68f adds keyboard open, mnemonics and type-ahead, no maximum height: a long menu is walkable by
-  keyboard yet still runs off screen.
-  Round 20 (r20-1): ContextMenuElement gained only MoveToChoice (1ff0d3b6); still no maximum height.
-  Round 21 (r21-1): rank higher: main's Tabs "All tabs" list (`ShowTabList`, TabsElement.cs:220) is a second caller
-  with no maximum height: 160×359 for 12 tabs, 160×1,765 for 60, 160×7,038 for 240 in a 1000×300 window. No app shows a
-  Tabs strip yet.
-  Round 22 (r22-1): raised (Junction's merge-request target list runs off screen) → controls-anchored-popups
-  (question 97).
 - **aperture-poster-as-hero**, **aperture-tmdb-size-fallback**, **junction-narrow-gitlab-glyphs**,
   **meridian-pane-choice-not-persisted**, **meridian-min-width-wraps** (apps; not perf). Round 13 (r13-8):
   meridian-pane-choice-not-persisted reproduces (MeridianApp.cs:148, flipped at :340, never saved); the min-width wrap
@@ -441,7 +427,7 @@ Re-ranked by the next survey.
   Round 21's step 4 built (g) (2fb3d10d, CardKeyFrameTests: no-op keys at a grid's end draw 0 frames).
   Round 22 (r22-8): (j) stays open (step 9 builds it); (a) and (d) low. New: (m) Branches Downs over folder rows
   build 0 times (step 8); (n) a wrapped reader resize on a file of 1 MB or more stays bounded by the rows on
-  screen (question 96); (o) a fake season download builds its page at most once a second, Home not between
+  screen (step 14); (o) a fake season download builds its page at most once a second, Home not between
   episodes, and shows no system notification (step 5); (p) Reel's threads and handles stay flat over N × 8 files
   (step 1).
 - **findbar-count-not-announced** (7, reader behaviour, not perf) — a find bar's new "n of m" reaches the bridge as a
@@ -640,7 +626,7 @@ Re-ranked by the next survey.
   noise; (8) the sidebar is one flat set ("1 of 155" across workspaces and repositories): a tree (workspace, then
   its repositories with their own count) would say where a repository is — weigh it. Rank in round 22's survey.
   Round 22 (r22-7, r22-8): findings 1, 2 and 3 → step 10; 4, 6, 7 and 8 → step 11; 5 → a11y-row-level;
-  passwords → question 99. By how often a user meets them (r22-8): (2) highest; (4), (6), (5) high; (7), (8)
+  passwords → step 10 (e). By how often a user meets them (r22-8): (2) highest; (4), (6), (5) high; (7), (8)
   medium; (1) low; passwords low; (3) lowest (no app uses MenuBar).
 
 - **aperture-root-marks-unhandled-keys** (6, lead; r21b4) — after 2fb3d10d a key nothing acts on (a letter on a card)
@@ -657,7 +643,7 @@ Re-ranked by the next survey.
 
 - **vesper-reader-pan-frame-bytes** (1 with 2, measure first; r22-8 Candidate 4) — an unwrapped Vesper reader pan
   step allocates 65 KB in the frame in a real window (layout 24 %, render 41 %; 0 builds, 0.24 KB input) against round
-  21's 6.0 KB headless. Find which pass allocates (question 95's change may take part of it).
+  21's 6.0 KB headless. Find which pass allocates (step 13's change may take part of it).
 
 - **junction-files-down-preview-builds** (6, measure first; r22-8 Candidate 5) — 30 Files Downs gave 28 view builds,
   about 101 KB a Down (17.9 KB input + 83 KB frame), as each preview landed (23.3 MB on all threads). Expected: a
@@ -1439,7 +1425,7 @@ From the round 1 surveys (details in `17-reports/`):
 
 ## Needs the user
 
-Questions 94–99 are open (round 22's survey, below). The answered questions are in the archive
+No question is open: 94–99 (round 22's survey, below) were answered 2026-12-17, all (a). The answered questions are in the archive
 ([round 19's 79–83](17-performance-team-ledger-archive.md#needs-the-user-round-19),
 [round 18's 73–77](17-performance-team-ledger-archive.md#needs-the-user-round-18),
 [round 17's 69–72 and 72b](17-performance-team-ledger-archive.md#needs-the-user-round-17),
@@ -1458,7 +1444,8 @@ was answered "not yet", then **build** (2026-11-16; built in round 16); 51 (afte
 19's steps 12, 10 and 13); 82 → (b), 83 → (a) (round 20's steps 1 and 2); on 2026-12-06 78 → (a), 84 → (a)
 with a CHANGELOG.md note, 85 → (a), 86 → (a), 87 → (c), 89 → (b) (done), 90 → (a) and 91 → (a) (round 21's steps 8–12);
 on 2026-12-07 88 done by the user with Narrator and NVDA (Waiting a11y-reader-check-r21-findings), 92 → (a) and
-93 → (a) (Waiting junction-wrap-off-line-numbers); the texts are in
+93 → (a) (Waiting junction-wrap-off-line-numbers); on 2026-12-17 94–99 → (a) (round 22's steps 11 (e), 13, 14,
+15, 11 (f) and 10 (e); 99 (a) reopens 92 (a) on Windows); the texts are in
 [the archive](17-performance-team-ledger-archive.md#needs-the-user-rounds-1821)).
 
 94. **Junction's diff: should Tab skip the code lines?** (1 with 7; a regression from main's 8869e7a7, "Tab reveals
@@ -1468,6 +1455,7 @@ on 2026-12-07 88 done by the user with Narrator and NVDA (Waiting a11y-reader-ch
     order in Junction (a click still puts the cursor in them, so selecting and copying work); (b) make HultUI treat a
     group of selectable labels as one Tab stop (every app; a framework behaviour change). [(a): tiny, Junction only;
     Tab then moves between the diff's controls as before. (b) can follow if another app needs it.]
+    User, 2026-12-17: (a).
 95. **Fixed-width pan: may long lines reach the cell's edge?** (1; layout-pan-fixed-content-width): a pan step would
     only repaint (4–5 → 0.11 KB a step in a real window, Junction's diffs and Vesper's reader). Pixels change only
     when panned far right in Junction's split diff and Vesper's compare: long lines run to the cell's edge instead of
@@ -1475,24 +1463,29 @@ on 2026-12-07 88 done by the user with Narrator and NVDA (Waiting a11y-reader-ch
     `crop-fixed.png`, `split-live-124.png` against `split-fixed-124.png`. (a) Build it; (b) build it and keep the 10 px
     strip (more work, unmeasured); (c) leave it. [(a): today's strip is a side effect of the label's padding landing at
     the edge.]
+    User, 2026-12-17: (a).
 96. **Vesper's wrapped reader: estimate heights off screen?** (1 with 5; vesper-wrapped-reader-resize-all-lines):
     resizing with a 1 MB file wrapped costs 2.6 MB a step, because every line is measured each step. (a) Measure only
     the rows near the screen and estimate the rest, anchored on the top line: the text on screen does not move, but
     the scrollbar thumb's size and place may shift a little as estimates are replaced (as in browsers and editors);
     later the same for Junction's wrapped diffs; (b) leave it. [(a): about −90 % a step on big files.]
+    User, 2026-12-17: (a).
 97. **Dropdown, DatePicker and menu popups** (1; controls-anchored-popups): (a) an open Dropdown list or DatePicker
     calendar follows its control when a resize moves it (as ComboBox's list does), and a Dropdown list or menu taller
     than the window gets a maximum height and scrolls (Junction's merge-request target list runs off screen in a repo
     with many branches); (b) only the maximum height; (c) leave both. [(a): small each; a behaviour change in every
     app that uses them.]
+    User, 2026-12-17: (a).
 98. **Name Junction's icon buttons and its diff list?** (7; junction-reader-names-unasked): icon buttons have no name
     today, so a reader says only "button". (a) Name each from its tooltip without the key hint, and name the diff list
     "Diff"; (b) leave them. [(a): a reader then says what a button does; not among your findings, so asked.]
+    User, 2026-12-17: (a).
 99. **Password fields: match the native box?** (7; finding 3b; reopens question 92 (a)): today a masked field offers
     its bullets as text and as its value. A native Windows password box (measured) offers no text pattern, an empty
     value and IsPassword. (a) Match the native box on Windows: readers use their own password speech, and a masked
     field's caret boxes go; (b) keep question 92's bullets. [(a): readers know the native box's shape, and your
     Backspace finding may come from ours. Met about once per account.]
+    User, 2026-12-17: (a).
 
 After steps 10 and 11 land (a request, not a decision): hear again in Narrator and NVDA the first character typed
 into an empty field (finding 2), a click-away menu close (1), the Fluent menu bar (3a), and Junction's lists, Changes
@@ -1631,3 +1624,6 @@ From 2026-12-06 (round 21's survey); earlier entries are in the archive ([to 202
   6a59aa07, ee475ff1); every expert no (6 said yes with candidates that clear bars). Review objections: 3c7fe85d (step
   2) and 8869e7a7 (question 94). Merged by `merge_r22.py` into a 14-step build order; questions 94–99 asked. Phase →
   build, step 1.
+- 2026-12-17: the user answered 94–99, all (a) (the recommendations), and asked to start at once. The build order
+  grows to 17 steps: 10 (e), 11 (e) and (f), 13, 14 and 15 new; the ComboBox leak and the open-row patch are now 16
+  and 17. Step 1 spawned (5-hour window 86 %, reset 16:20 UTC).
