@@ -175,8 +175,9 @@ The rules:
 - **A tick shows at once on Android 12 and later,** because the launcher flips the check box before
   the app's update arrives. Before 12, HultUI draws the box, which changes when the update arrives
   (about 100 ms after the tap with the app closed). TalkBack hears "ticked" or "not ticked" when it
-  reaches the row. Before 12 it said nothing after a double tap (One UI 2's Voice Assistant, on
-  a Galaxy Tab S4), most likely because the update replaces the row it had focused.
+  reaches the row. Before 12 the update replaces the row TalkBack had focused, so HultUI has it say
+  the row's new text ("Walk, ticked") after the update that follows a press. The app needs nothing
+  for this, as long as it updates the widget within 10 seconds of the press.
 
 ## Pinning
 
