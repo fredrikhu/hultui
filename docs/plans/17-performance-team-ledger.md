@@ -5,7 +5,7 @@ file after every step and commits it with the step's work. Full survey reports a
 [`17-reports/`](17-reports/).
 
 - **Round:** 22
-- **Phase:** build — round 22's survey (started 2026-12-17 in a fresh context) merged 2026-12-17; questions 94–99 answered the same day (all (a)); steps 1–3 landed: step 4 next. The desk changed during step 1:
+- **Phase:** build — round 22's survey (started 2026-12-17 in a fresh context) merged 2026-12-17; questions 94–99 answered the same day (all (a)); steps 1–4 landed: step 18 next. The desk changed during step 1:
   one display now (2560x1440 at 100 %, 200 Hz, primary); read it before every hold. Its
   files are in this session's scratchpad `C:\Users\fredr\AppData\Local\Temp\claude\s\844325398871\scratchpad\` (`S22` below: the common brief
   `brief-r22-survey.md`, agent ids `r22-agents.txt`, probes `r22-<area>\`, `archive_r22.py`, `merge_r22.py`,
@@ -129,7 +129,8 @@ quotes (`r22-k` = `17-reports/r22-k-<area>.md`) and measures its real-app case i
 `Global\HultUI-r22-desktop`, expert 8's hosts and `launch.ps1` in `S22\r22-apps\`; keep-awake inside the try that
 releases the lock) as well as by step-ab. Never show a system notification, never let a probe delete, trash or move a
 real file, never start a real download from the server. Questions 94–99 were answered 2026-12-17, all (a) (the
-recommendations): their candidates are steps 10 (e), 11 (e) and (f), 13, 14 and 15.
+recommendations): their candidates are steps 10 (e), 11 (e) and (f), 13, 14 and 15. Question 100 (step 1's find)
+was answered (a) the same day: step 18, built right after step 4.
 
 1. **media-scrub-source-leaks-mpv** (3, with 8; r22-3 Candidate, r22-8 Candidate 3 and its Reel lead) — Reel's
    scrubber-still source `MpvFrameSource.OpenAsync` (MpvFrameSource.cs:42) makes a new mpv core for every file and
@@ -179,6 +180,9 @@ recommendations): their candidates are steps 10 (e), 11 (e) and (f), 13, 14 and 
    after each. Real window today: Ctrl+Space 176.4 KB, a stage click 546.8 KB, 4 builds, 6 frames. Check: the chrome's
    Changes badge reads the summary loader itself, so a stage that changes what it shows must build that part through
    the loader. Small; app.
+   **Landed** d1a39556 (captures 0df0a9a0): Ctrl+Space and a stage's move build the view; the reload after a stage
+   (`RefreshAfterStaging`) starts the summary and worktrees loads itself; real window Ctrl+Space 180.1 → 40.1 KB
+   (−78 %), a stage click 549.8–565.9 → 284.2 KB on the UI thread (−49 %), chrome parts 20 → 0 (row in Landed).
 5. **aperture-downloads-ticks** (4, with 6; r22-4 Candidates 2–4, r22-6 Candidates 5 and 6) — separate commits. (a)
    **aperture-downloads-tick-snapshot**: every progress tick (4.2–4.5 a second, on every page) runs
    `DownloadsChangedOnUi` (ApertureApp.Downloads.cs:157–210), which clones every record (`Catalog.Snapshot()`) and
@@ -291,24 +295,27 @@ recommendations): their candidates are steps 10 (e), 11 (e) and (f), 13, 14 and 
     does. Junction's diff Tab with a client 38.3 KB against 0.36 KB without (2 trees in the Tab walk); also diff clicks
     and Vesper viewer clicks. Measure after step 11 (e); its own commit only if it clears a bar. Medium;
     framework.
+18. **reel-scrubber-stills-via-screenshot-raw** (3; question 100: (a); found in step 1) — our libmpv builds configure
+    FFmpeg with `--disable-encoders` (native/mpv/build-libmpv.sh:130, the mpv-natives package), so
+    `MpvFrameSource.GrabAsync` (MpvFrameSource.cs:88–120) fails every `screenshot-to-file` PNG after it has seeked and
+    decoded: every grab returns null and Reel's seek-bar preview never shows a still. Take the still with
+    `screenshot-raw` through `mpv_command_node` (w, h, stride, "bgr0" data: no encoder, no PNG, no temp file), shrunk
+    to about the card's size (176 points × the display scale) before or while taking it (a raw 4K frame is about 33
+    MB). No new public API: HultUI.Media has `InternalsVisibleTo HultUI.Media.Mpv`, so an internal raw seam to
+    `ScrubPreviewCache` is allowed and `IScrubFrameSource` stays. Prove content (not a black frame); before/after
+    card frames for the user. Small–medium; media and Reel.
 
 Closed from Waiting by the round 22 survey (→ Examined unless named): layout-list-realize-resets-ancestor-caches;
 meridian-rest-wake-burst; reactivity-meridian-breakpoint-focus → step 9; a11y-composite-row-posinset → step 10 (d);
 junction-wrap-off-line-numbers → step 12. Closed from Waiting by the answers to questions 94–99 (2026-12-17):
 a11y-password-native → step 10 (e); junction-diff-labels-tab-trap → step 11 (e); junction-reader-names-unasked → step
 11 (f); layout-pan-fixed-content-width → step 13; vesper-wrapped-reader-resize-all-lines → step 14;
-controls-anchored-popups with dropdown-follow-control-on-resize and controls-menu-max-height-scroll → step 15.
+controls-anchored-popups with dropdown-follow-control-on-resize and controls-menu-max-height-scroll → step 15;
+by question 100's: reel-scrubber-stills-never-show → step 18.
 
 ### Waiting
 
 Re-ranked by the next survey.
-
-- **reel-scrubber-stills-never-show** (user, question 100; 3; found in round 22's step 1) — our libmpv builds
-  (native/mpv/build-libmpv.sh, the mpv-natives package) configure FFmpeg with `--disable-encoders`, so mpv's
-  `screenshot-to-file` PNG fails ("Could not open libavcodec encoder for saving images") and every grab returns null
-  after it has seeked and decoded: Reel's seek-bar preview never shows a still, yet decodes one each time. Lead:
-  mpv's `screenshot-raw` through `mpv_command_node` (raw pixels in memory: no encoder, no PNG encode and decode, no
-  temp file). Small–medium; media.
 
 - **a11y-row-level** (7; finding 5; after the user hears step 11 (a)) — NVDA says "level 1" on every Files row.
   HultUI has no level property: the fix needs a public `AccessibleLevel` mapped to UIA's Level and AT-SPI's level
@@ -694,6 +701,11 @@ Re-ranked by the next survey.
   the 30 s rest purge, and an app frame about every 30 s pushes that purge back, so a short run never sees it. Count
   those disposals for the cut too. The mpv GPU path probably does not use it. Small; framework.
 
+- **junction-stage-refs-generation** (6, lead; r22b4) — a stage still moves the refs generation, so the summary
+  reads branches, version and remotes again, which a stage cannot change. Bumping only the data generation, as the
+  working-tree watcher event does, could save more of a stage's 284 KB (real window) and its all-thread 2.8 MB.
+  Unmeasured. Small; app.
+
 ## Landed
 
 Rounds 21 and 22 (round 21's rows, which round 22's survey reviewed, move to the archive at round 23's survey). Rounds 1–20 are in
@@ -724,6 +736,7 @@ Rounds 21 and 22 (round 21's rows, which round 22's survey reviewed, move to the
 | 22 | fc94c732, 01499da3, 04b2e2ae, f28bb60b | media-scrub-source-leaks-mpv (a) + reel-stills-decoder-threads (b) (3, with 8) | (a) `MpvFrameSource.OpenAsync` closes the previous core before `mpv_create`, under one lock each grab's body holds (a grab re-checks cancellation and the handle inside it); `Dispose` closes on its own foreground thread, so `mpv_terminate_destroy` never runs on the UI thread; `IScrubFrameSource.OpenAsync`'s docs say a second open replaces the first. (b) `vd-lavc-threads=1`. Real window (NativeAOT ReelHost, Vulkan, the 1440p display at 100 %, at rest after a GC; 6 launches, 0 foreground takes), base → (a) → (a)+(b): 8 HEVC files threads 194 → 55 → 38, handles 771 → 622 → 602, working set 414.7 → 265.8 (−36 %) → 252.4 MB, private 663.9 → 529.8 (−20 %) → 513.0 MB, DXGI local 284.3 MB throughout, files held at rest 8 of 8 → only the playing one; y4m, 14 changes: threads 87 → 31, working set 399.9 → 264.5 MB (−34 %), private 622.9 → 492.4 MB (−21 %). Headless, the source alone: base +20 threads, +21 handles, +17 MB a file; (a) flat at one core; after `Dispose` base held 7 files, (a) none. (b) grab time (JIT, 3 alternated pairs): 8-bit HEVC median 3.96 → 3.45 ms, CPU a grab 8.6–9.5 → 5.7–6.4 ms; 10-bit 2.53 → 2.25 ms; threads a stills core 20 → 4 (2 threads: 6, no faster). step-ab (JIT, 2 pairs): noise (the RowHeights rebuild rows, as in A/A); the suite does not reach HultUI.Media.Mpv. `MpvFrameSourceTests` (Backends.Tests, libmpv-gated, so skipped on CI): three opens leave only the last file open, `Dispose` releases it once; fails with the close reversed. Backends 80, Reel 53 (5 skipped) pass in Release. Found on the way: Reel's stills never show (question 100). |
 | 22 | 28dcb7ef, 51163f7d | meridian-folder-defaults-per-key (5, with 6; the review objection to 3c7fe85d) | An open tab keeps what it inherits (`RequestTab.Inherited`: headers, auth, chain templates) and works it out again only when its path, its own header names or auth args, the open defaults tabs (one opened, closed, its document replaced or edited: new internal `ReqDocument.Revision`) or a workspace scan (`_workspaceScans`, run by every in-app write and watcher event) changes; the check allocates nothing, and `IsFolderFile` uses the span overload. A send and a run still read the folders fresh, so what goes on the wire is unchanged. Accepted: a `_folder.req` edited outside Meridian shows in the editor when the watcher fires. Headless (expert 6's fixture, UI-thread KB a key, depth 0 / 3): URL 8.08 → 5.04 / 11.97 → 5.13 (−57 %), 400 steady keys 7.06 → 4.02 / 10.95 → 4.11, body 12.85 → 9.81 / 16.74 → 9.90 (−41 %), folder-file stats a key 2 → 0 / 8 → 0; no folder files at depth 3 URL 10.70 → 4.90, body 15.47 → 9.67 (equal to before 3c7fe85d); cost no longer grows with depth; 0 builds, 1 frame a key both sides. Real window (expert 8's NativeAOT host, 1440p at 100 %, a11y off, gate passed, base and change alternated twice, depth 3, 0 foreground takes): URL 12.27 → 5.22 KB a key, key-event time median 0.30 → 0.047 ms; body 18.55 → 11.50 KB, median 0.28 → 0.022 ms; runs of a side identical. step-ab (JIT, 2 pairs): 0 slower, 0 faster, 0 allocKB moved (A/A: the RowHeights rows and two a11y alloc flips, as in step 1); the suite does not reach Meridian. `FolderDefaultsViewTests` (5): typing 3 folders down looks up no folder file (fails reversed: 54 → 252 lookups); one test per invalidation path (watcher write, new `_folder.req`, a defaults tab edited, closed unsaved and saved, own header names and auth, a renamed folder). Meridian.Tests 711 pass, 5 skipped, Release. |
 | 22 | bfcea4f6, d67fe23b | painting-aperture-sheets-drop-when-bar-hides (8, with 2) | `WatchPlayback` makes an effect (`_sheetsWatch`) that reads `VideoPlayer.ControlsVisible` and calls `DropSheets()` when the bar hides; disposed in `StopWatchingPlayback`. Real window (expert 2's NativeAOT host, Vulkan, a11y off, the 1440p display; a 149-minute film scrubbed over 9 sheets while paused, then played until the bar hid at 2.84 s; 2 launches a side in 2 alternated holds, gate passed, 0 foreground takes), base → change with the bar hidden: DXGI local 102.23 → 51.86 MB (−49 %), non-local 16.86–40.86 → 16.86 MB, Skia cache 63.42–87.45 → 16.10 MB, private +1 s 242.8–246.5 → 209.0–209.4 MB (−15 %), +5 s 222.5–242.5 → 158.5–158.9 MB (−32 %), working set +5 s 179.4–189.3 → 154.6–154.7 MB (−16 %); after Back at rest local 45.30 → 51.86 MB, private 126–130 → 134 MB: the fake picture's 1920×804 texture (6.5 MB) stays as a spare until the rest purge (a third launch: freed 30 s after the last frame, local back to 45.30), because the Vulkan after-submit cut runs only when a drawn `SkiaImageSource` is disposed, as for any film never scrubbed. Trade-off measured: a re-hover after the hide shows the card after 59 ms and 1 request (base 1 ms, 0). The bar hides with the pointer resting on the track (only a move restarts the timer, as `VideoPreviewTests` pins), so the sheets go then too; a key shows the bar and fetches nothing; paused, nothing drops (a D-pad Back dismissing the bar drops them). step-ab (JIT, 2 pairs): one a11y AT-SPI selection-walk row slower in one pair only (noise; app-only change), no allocKB moved; A/A the RowHeights rows; the suite does not reach Aperture. `TheBarHidingLetsGoOfTheSheets_AndHoveringAgainFetchesOne` (ApertureAppHostTests; fails reversed: 2 sheets held, 0 expected). Aperture.Tests 637 pass, 23 skipped, Release. docs/MEDIA.md: let go of the sheets when `ControlsVisible` goes false. |
+| 22 | d1a39556, 0df0a9a0 | reactivity-junction-changes-view-only (6) | `ToggleFocusedChangeSelection` and `RunStaging`'s move call `RerenderView()`; the reload after git answers a stage is a new `RefreshAfterStaging()`: it invalidates the repository as `RefreshAll` does, starts the summary and worktrees loads itself (as the watcher's `Reload` does) and builds only the view; other `RefreshAll` callers and line staging unchanged. The 10 chrome parts (title bar, toolbar, 7 view tabs, sidebar) read only the summary and worktrees loaders among what a stage changes. Headless (expert 6's probe, a clone of `fx\jrepo`, 11 changes, 1400×900, 2 identical runs a side): Ctrl+Space 150.3 → 35.0 KB a key (−77 %), made 123 → 26; a stage or unstage 670.8 → 454.7 KB on the UI thread (−32 %), all threads 3,172.6–3,204.3 → 2,950.3–2,973.6 (−7 %), made 401 → 215, chrome parts 20 → 0, 3 builds / 3 frames both sides; frames equal a forced full build at every checkpoint. Real window (NativeAOT hosts with a chrome-build count, a11y off, 1440×900 on the 1440p desk, one hold, base and change alternated twice, a fresh fixture each launch, gate passed, 0 foreground takes): Ctrl+Space 180.1–180.2 → 40.1 KB (−78 %); a stage click 549.8–565.9 → 284.2 KB on the UI thread (−49 %), all threads 3,146.2–3,243.0 → 2,827.3–2,867.5 (−10 %), 4 builds / 6 frames both sides. step-ab (JIT, 2 pairs): 0 slower, 0 faster; one a11y rich-text row's allocKB flip, undone in A/A (noise); the suite does not reach Junction. ChromePartTests: `ACtrlSpaceOrAStageInChanges_BuildsTheViewAndNoChrome` and `AfterAStageUnstageDiscardOrCommit_TheChromeIsAFullBuild` (a rename splits and joins so the badge goes 2 → 1 → 2; only the Changes tab builds); both fail with the calls or the reload reversed, and time out with the reload's loads removed. Junction.Tests 1,301 pass, 1 skipped, Release. docs/REACTIVITY.md: a view-only reload must start the loads the parts would have started. |
 
 ## Examined, not worth it
 
@@ -1452,7 +1465,7 @@ From the round 1 surveys (details in `17-reports/`):
 
 ## Needs the user
 
-Question 100 is open (round 22's step 1). 94–99 (round 22's survey, below) were answered 2026-12-17, all (a). The answered questions are in the archive
+No question is open: 94–99 (round 22's survey) and 100 (its step 1), below, were answered 2026-12-17, all (a). The answered questions are in the archive
 ([round 19's 79–83](17-performance-team-ledger-archive.md#needs-the-user-round-19),
 [round 18's 73–77](17-performance-team-ledger-archive.md#needs-the-user-round-18),
 [round 17's 69–72 and 72b](17-performance-team-ledger-archive.md#needs-the-user-round-17),
@@ -1472,7 +1485,7 @@ was answered "not yet", then **build** (2026-11-16; built in round 16); 51 (afte
 with a CHANGELOG.md note, 85 → (a), 86 → (a), 87 → (c), 89 → (b) (done), 90 → (a) and 91 → (a) (round 21's steps 8–12);
 on 2026-12-07 88 done by the user with Narrator and NVDA (Waiting a11y-reader-check-r21-findings), 92 → (a) and
 93 → (a) (Waiting junction-wrap-off-line-numbers); on 2026-12-17 94–99 → (a) (round 22's steps 11 (e), 13, 14,
-15, 11 (f) and 10 (e); 99 (a) reopens 92 (a) on Windows); the texts are in
+15, 11 (f) and 10 (e); 99 (a) reopens 92 (a) on Windows), 100 → (a) (step 18); the texts are in
 [the archive](17-performance-team-ledger-archive.md#needs-the-user-rounds-1821)).
 
 94. **Junction's diff: should Tab skip the code lines?** (1 with 7; a regression from main's 8869e7a7, "Tab reveals
@@ -1519,6 +1532,7 @@ on 2026-12-07 88 done by the user with Narrator and NVDA (Waiting a11y-reader-ch
      preview starts showing pictures as designed; (b) stop asking for stills in Reel until it is fixed (saves the
      decode work); (c) leave it. [(a): the feature then works, and each still costs less than today's failed PNG
      round trip.]
+     User, 2026-12-17: (a), "fix the Reel preview with screenshot-raw".
 
 After steps 10 and 11 land (a request, not a decision): hear again in Narrator and NVDA the first character typed
 into an empty field (finding 2), a click-away menu close (1), the Fluent menu bar (3a), and Junction's lists, Changes
@@ -1670,3 +1684,7 @@ From 2026-12-06 (round 21's survey); earlier entries are in the archive ([to 202
 - 2026-12-17: round 22's step 3 landed (bfcea4f6, captures d67fe23b): Aperture drops the kept trickplay sheets when
   the player's bar hides (DXGI local −49 %, private −32 % for the rest of a scrubbed film). New Waiting
   vk-disposed-texture-purge. Phase → step 4.
+- 2026-12-17: round 22's step 4 landed (d1a39556, captures 0df0a9a0): Junction's Changes selection and staging build
+  the view only (real window Ctrl+Space −78 %, a stage −49 % on the UI thread). Lead in Waiting:
+  junction-stage-refs-generation. Phase → step 18 (question 100), then step 5.
+- 2026-12-17: the user answered question 100 (a): Reel's stills as raw pixels, step 18, built right after step 4.
