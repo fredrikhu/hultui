@@ -7,7 +7,13 @@ namespace HultUI.Media;
 public interface IScrubFrameSource : IDisposable
 {
     /// <summary>Prepares for a file. False means no stills can be made for it, which is not
-    /// an error — a player without a decoder, or a stream that cannot be seeked twice.</summary>
+    /// an error — a player without a decoder, or a stream that cannot be seeked twice.
+    ///
+    /// <para>Called again on the same source for every file opened after the first. A second
+    /// open replaces the first: whatever was held for the previous file (a decoder, its
+    /// threads, the file itself) is let go, not kept until the source is disposed. The run
+    /// for the previous file may still be inside a grab, cancelled, when the next open
+    /// starts.</para></summary>
     Task<bool> OpenAsync(string path, CancellationToken cancellationToken);
 
     /// <summary>The frame at that position, encoded, or null when it could not be had.</summary>
