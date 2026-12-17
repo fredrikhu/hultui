@@ -865,6 +865,10 @@ public abstract class Element
     /// <summary>
     /// Programmatically focuses this element. The element must be focusable
     /// and attached to a tree that has a <see cref="Events.FocusManager"/>.
+    /// <para>It scrolls nothing into view on a desktop window, as a browser's
+    /// <c>focus({ preventScroll: true })</c>: Tab does, a press and this do not. On a D-pad window
+    /// (<c>Window.ArrowKeysMoveFocus</c>), or to a field while a soft keyboard is up, the window
+    /// scrolls it in. docs/FOCUS.md, "Scrolled into view".</para>
     /// </summary>
     public void Focus()
     {

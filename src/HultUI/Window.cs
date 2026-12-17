@@ -58,7 +58,10 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     private bool _arrowKeysMoveFocus;
     private Rect _lastFocusBox;
     private bool _hasLastFocusBox;
+    // The focus is to be scrolled into view after the next layout (RevealMovedFocus): on a D-pad
+    // whatever took it (_revealFocus), on any window what a keyboard move gave it to (MoveFocus).
     private bool _revealFocus;
+    private Element? _revealFocusOf;
     // Middle-button autoscroll, the way Windows does it: the press anchors an origin and
     // the pointer's distance from it becomes a speed, so the view keeps moving while the
     // button is held and nothing else has to happen. The view is captured on press rather
@@ -1237,8 +1240,9 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
 
     /// <summary>
     /// Moves keyboard focus one step through the tree, exactly as Tab and Shift+Tab do
-    /// — the focus ring is shown, and a newly focused text element is given the
-    /// clipboard. Returns false when focus did not move.
+    /// — the focus ring is shown, a newly focused text element is given the clipboard, and
+    /// after the next layout the element is scrolled into view in each scroll view it is in,
+    /// by the least scroll. Returns false when focus did not move.
     /// </summary>
     /// <param name="forward">Tab order direction; false is Shift+Tab.</param>
     /// <param name="wrap">
@@ -1263,6 +1267,11 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         // The element that took the focus has the clipboard: the move went through
         // OnFocusChanged, which hands it to text elements as they gain focus.
         _focusFromKeyboard = true;
+        // Scrolled into view after the next layout, on every window, as a browser scrolls what Tab
+        // focuses: Tab walked into a scroll view's hidden part and the typing went where nothing
+        // showed it (Organizer's own-food editor). Read after the move, so a focus handler that
+        // handed the focus on is followed to where it went.
+        _revealFocusOf = _focusManager.FocusedElement;
         return true;
     }
 
@@ -1418,24 +1427,61 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     /// Scrolls <paramref name="element"/> into view in each scroll view it is in, innermost first, by
     /// the least scroll: down and, where the content is wider than the view, across. Layout is
     /// unscrolled, so the inner views' offsets, as the walk passes them, are taken off its place in
-    /// each outer view's content (as <see cref="RevealFocusAboveKeyboard"/> does).
+    /// each outer view's content (as <see cref="RevealFocusAboveKeyboard"/> does), and the sticky
+    /// shifts of it and its ancestors are put on, as the renderer does. An element in a sticky one
+    /// that is stuck is held in that view on that axis, and the view does not scroll for it: Tab to
+    /// a button in a toolbar stuck at the top would otherwise take a long form back to its start.
     /// </summary>
     private static void RevealInScrollViews(Element element)
     {
         var box = element.Layout.AbsoluteBorderBox;
-        float innerX = 0, innerY = 0;
-        for (var parent = element.Parent; parent is not null; parent = parent.Parent)
+        float moveX = 0, moveY = 0;
+        bool heldX = false, heldY = false;
+        for (Element? e = element; e is not null; e = e.Parent)
         {
-            if (parent is not ScrollViewElement view) continue;
-            var content = view.Layout.AbsoluteContentBox;
-            // A list's header is at the top of its viewport already: across only.
-            if (!view.InHeader(element))
-                view.ScrollRangeIntoView(box.Y - innerY - content.Y, Math.Min(box.Height, content.Height));
-            if (view.ContentWidth > content.Width)
-                view.ScrollRangeIntoViewHorizontal(box.X - innerX - content.X, Math.Min(box.Width, content.Width));
-            innerX += view.ScrollOffsetX;
-            innerY += view.ScrollOffsetY;
+            if (e is ScrollViewElement view && !ReferenceEquals(e, element))
+            {
+                var content = view.Layout.AbsoluteContentBox;
+                // A list's header is at the top of its viewport already: across only.
+                if (!heldY && !view.InHeader(element))
+                    view.ScrollRangeIntoView(box.Y + moveY - content.Y, Math.Min(box.Height, content.Height));
+                if (!heldX && view.ContentWidth > content.Width)
+                    view.ScrollRangeIntoViewHorizontal(box.X + moveX - content.X, Math.Min(box.Width, content.Width));
+                moveX -= view.ScrollOffsetX;
+                moveY -= view.ScrollOffsetY;
+                heldX = heldY = false;
+            }
+            // After its own view: a sticky element moves against the view outside it.
+            if (e.PositionRead.Type == PositionType.Sticky)
+            {
+                var shift = e.StickyShift;
+                moveX += shift.X;
+                moveY += shift.Y;
+                heldX |= shift.X != 0;
+                heldY |= shift.Y != 0;
+            }
         }
+    }
+
+    /// <summary>
+    /// After the layout, the focus scrolled into view (<see cref="RevealInScrollViews"/>): on a
+    /// D-pad whatever took it, however it did; on any window what a keyboard move gave it to
+    /// (<see cref="MoveFocus"/>: Tab, Shift+Tab, <see cref="FocusEdge"/>), while it still has it. A
+    /// press, <see cref="Element.Focus"/> and an overlay giving the focus back scroll nothing on
+    /// their own: what was pressed is in view, and an app's choice or a return to where the user
+    /// was keeps the scroll they left. docs/FOCUS.md, "Scrolled into view".
+    /// </summary>
+    private void RevealMovedFocus()
+    {
+        bool any = _revealFocus;
+        var movedTo = _revealFocusOf;
+        _revealFocus = false;
+        _revealFocusOf = null;
+        if (!any && movedTo is null) return;
+        if (FocusedElement is not { } focused || OverlayIndexOf(focused) == -2) return;
+        // A key's move is followed only while the focus is where it went: a press since then put it
+        // on what the user pressed, which they can see.
+        if (any || ReferenceEquals(focused, movedTo)) RevealInScrollViews(focused);
     }
 
     /// <summary>
@@ -3099,24 +3145,19 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         // Outside the style and layout timers, as when the overlays were done with their drawing.
         var overlayChanges = _overlays.Count > 0 ? PrepareOverlays(theme) : OverlayChanges.None;
 
-        // The focused field above a keyboard that just came up, or after a focus move under it: now
-        // that the root and the overlays have their boxes. A scroll, which the hover step follows.
+        // A D-pad window keeps the focus somewhere (docs/design/DPAD-FOCUS.md §3), now that the boxes
+        // are this frame's and the builds' own focus choices have been made.
+        if (_arrowKeysMoveFocus) KeepFocus();
+
+        // The focus a key moved, or on a D-pad any focus that moved, scrolled into view, now that the
+        // root and the overlays have their boxes: no frame shows it hidden. Then the focused field
+        // above a keyboard that just came up, or after a focus move under it, last, so its viewport
+        // less the keyboard's cover is the one that holds. Scrolls, which the hover step follows.
+        RevealMovedFocus();
         if (_revealAboveKeyboard)
         {
             _revealAboveKeyboard = false;
             RevealFocusAboveKeyboard();
-        }
-
-        // A D-pad window keeps the focus somewhere (docs/design/DPAD-FOCUS.md §3), now that the boxes
-        // are this frame's and the builds' own focus choices have been made.
-        if (_arrowKeysMoveFocus)
-        {
-            KeepFocus();
-            if (_revealFocus)
-            {
-                _revealFocus = false;
-                if (FocusedElement is { } focused && OverlayIndexOf(focused) != -2) RevealInScrollViews(focused);
-            }
         }
 
         // Content that scrolled under a resting pointer takes the hover in this frame, before the
