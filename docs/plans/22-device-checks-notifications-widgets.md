@@ -176,6 +176,10 @@ steps ran over USB; the by-hand steps were the user's, with the logs read over `
   each turn and theme change (items 3 to 5).
 - **Nothing is said after a double tap** on a drawn check box (item 6). A fix is a design question:
   rows that stay across updates, or something that announces the new state.
+  **Fixed (2026-12-17) by announcing it:** rows can't stay before Android 12, whose `addView` always
+  inflates a new child. After a press, the next update says the box's new text as an accessibility
+  announcement (`docs/design/WIDGETS.md` §13.2). On the Tab S4, Voice Assistant then said
+  "21:00 Read, ticked" with the app closed and "12:30 Walk, ticked" with it running.
 
 ## 5. Galaxy S25
 
