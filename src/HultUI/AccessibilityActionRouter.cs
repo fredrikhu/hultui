@@ -241,13 +241,21 @@ internal sealed class AccessibilityActionRouter : IAccessibilityActionHost, IAcc
             id = listId;
         }
         if (FindElement(id) is not { } element) return;
-        // Layout boxes are unscrolled, so each view reads the element's box in its own content space.
+        // Layout boxes are unscrolled at every level, so in an outer view the element stands at its
+        // layout place less the offsets of the views inside it: taken off as the walk passes them, as
+        // the window's own reveal does. From the layout box alone, an outer view revealed a band the
+        // inner offsets away, and the inner view, the element in it, went off screen.
         var box = element.Layout.AbsoluteBorderBox;
+        float innerX = 0, innerY = 0;
         for (var parent = element.Parent; parent is not null; parent = parent.Parent)
         {
             if (parent is not ScrollViewElement view) continue;
-            view.ScrollIntoView(element);
-            view.ScrollRangeIntoViewHorizontal(box.X - view.Layout.AbsoluteContentBox.X, box.Width);
+            var content = view.Layout.AbsoluteContentBox;
+            // A list's header is at the top of its viewport already: across only.
+            if (!view.InHeader(element)) view.ScrollRangeIntoView(box.Y - innerY - content.Y, box.Height);
+            view.ScrollRangeIntoViewHorizontal(box.X - innerX - content.X, box.Width);
+            innerX += view.ScrollOffsetX;
+            innerY += view.ScrollOffsetY;
         }
     });
 
