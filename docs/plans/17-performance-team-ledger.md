@@ -5,7 +5,7 @@ file after every step and commits it with the step's work. Full survey reports a
 [`17-reports/`](17-reports/).
 
 - **Round:** 22
-- **Phase:** build — round 22's survey (started 2026-12-17 in a fresh context) merged 2026-12-17; questions 94–99 answered the same day (all (a)); steps 1–5, 18 and 19 landed: step 6 next. The desk changed during step 1:
+- **Phase:** build — round 22's survey (started 2026-12-17 in a fresh context) merged 2026-12-17; questions 94–99 answered the same day (all (a)); steps 1–5, 18 and 19 landed: step 6 next, then step 20 (question 102). The desk changed during step 1:
   one display now (2560x1440 at 100 %, 200 Hz, primary); read it before every hold. Its
   files are in this session's scratchpad `C:\Users\fredr\AppData\Local\Temp\claude\s\844325398871\scratchpad\` (`S22` below: the common brief
   `brief-r22-survey.md`, agent ids `r22-agents.txt`, probes `r22-<area>\`, `archive_r22.py`, `merge_r22.py`,
@@ -141,7 +141,8 @@ releases the lock) as well as by step-ab. Never show a system notification, neve
 real file, never start a real download from the server. Questions 94–99 were answered 2026-12-17, all (a) (the
 recommendations): their candidates are steps 10 (e), 11 (e) and (f), 13, 14 and 15. Question 100 (step 1's find)
 was answered (a) the same day: step 18, built right after step 4. Question 101 (step 18's find) was answered (a)
-the same day: step 19, built right after step 5.
+the same day: step 19, built right after step 5. Question 102 (step 19's find) was answered (a) the same day:
+step 20, built right after step 6.
 
 1. **media-scrub-source-leaks-mpv** (3, with 8; r22-3 Candidate, r22-8 Candidate 3 and its Reel lead) — Reel's
    scrubber-still source `MpvFrameSource.OpenAsync` (MpvFrameSource.cs:42) makes a new mpv core for every file and
@@ -331,6 +332,15 @@ the same day: step 19, built right after step 5.
     **Landed** eaf04353 (captures 9144d8c4): `ScrubPreviewCache.StillWidth` (the one approved public member, 352
     when unset); Reel asks ceil(176 × display scale), again on `Window.Resized`; a film's 120 stills 31.9 → 7.9 MiB at
     100 % (row in Landed). At 100 % the card is slightly softer on a fine pattern: question 102.
+20. **pixel-frame-whole-pixels** (2, with 3; question 102: (a); found in step 19) — `SkiaRenderContext.DrawPixelFrame`
+    (src/HultUI.Rendering.Skia/SkiaRenderContext.cs:1869) draws a pixel frame at its layout rect, which can land at
+    fractional device pixels (Reel's card at 100 %: x 221.555, y 418.709), so a frame drawn at its own size is
+    resampled and looks soft. When the drawn size in device pixels equals the frame's size (within a small
+    tolerance) and the canvas matrix is a translate and a uniform scale, put the origin on whole device pixels. Every
+    app; such pictures move by under half a pixel and turn sharp. Update the goldens that change and name them; say
+    whether video or Vulkan paths draw through it, and whether `DrawImage` of a still bitmap has the same softening
+    (note it, don't change it). Show Reel's card at 100 % before and after (frames in step 19's
+    `r22b19\frames\crops\`). Small; framework (painting).
 
 Closed from Waiting by the round 22 survey (→ Examined unless named): layout-list-realize-resets-ancestor-caches;
 meridian-rest-wake-burst; reactivity-meridian-breakpoint-focus → step 9; a11y-composite-row-posinset → step 10 (d);
@@ -1500,7 +1510,7 @@ From the round 1 surveys (details in `17-reports/`):
 
 ## Needs the user
 
-Question 102 is open (round 22's step 19). 94–99 (round 22's survey), 100 (its step 1) and 101 (its step 18),
+No question is open: 94–99 (round 22's survey), 100 (its step 1), 101 (its step 18) and 102 (its step 19),
 below, were answered 2026-12-17, all (a). The answered questions are in the archive
 ([round 19's 79–83](17-performance-team-ledger-archive.md#needs-the-user-round-19),
 [round 18's 73–77](17-performance-team-ledger-archive.md#needs-the-user-round-18),
@@ -1521,7 +1531,7 @@ was answered "not yet", then **build** (2026-11-16; built in round 16); 51 (afte
 with a CHANGELOG.md note, 85 → (a), 86 → (a), 87 → (c), 89 → (b) (done), 90 → (a) and 91 → (a) (round 21's steps 8–12);
 on 2026-12-07 88 done by the user with Narrator and NVDA (Waiting a11y-reader-check-r21-findings), 92 → (a) and
 93 → (a) (Waiting junction-wrap-off-line-numbers); on 2026-12-17 94–99 → (a) (round 22's steps 11 (e), 13, 14,
-15, 11 (f) and 10 (e); 99 (a) reopens 92 (a) on Windows), 100 → (a) (step 18), 101 → (a) (step 19); the texts are in
+15, 11 (f) and 10 (e); 99 (a) reopens 92 (a) on Windows), 100 → (a) (step 18), 101 → (a) (step 19), 102 → (a) (step 20); the texts are in
 [the archive](17-performance-team-ledger-archive.md#needs-the-user-rounds-1821)).
 
 94. **Junction's diff: should Tab skip the code lines?** (1 with 7; a regression from main's 8869e7a7, "Tab reveals
@@ -1583,6 +1593,7 @@ on 2026-12-07 88 done by the user with Narrator and NVDA (Waiting a11y-reader-ch
      drawn at its own size on whole device pixels (every app; such pictures move by under half a pixel and turn
      sharp; goldens may change); (b) round only Reel's card to whole pixels; (c) keep it. [(a): 1:1 pictures sharp
      everywhere, fixed where the cause is; a pixel change.]
+     User, 2026-12-17: (a).
 
 After steps 10 and 11 land (a request, not a decision): hear again in Narrator and NVDA the first character typed
 into an empty field (finding 2), a click-away menu close (1), the Fluent menu bar (3a), and Junction's lists, Changes
@@ -1752,3 +1763,5 @@ From 2026-12-06 (round 21's survey); earlier entries are in the archive ([to 202
   (one approved public setting); a film's stills 31.9 → 7.9 MiB at 100 %. The Linux check ran against the system
   libmpv: all mpv tests pass. Question 102 asked (a 1:1 picture at fractional pixels is resampled); lead in Waiting:
   layout-image-ratio-flex-basis. Phase → step 6.
+- 2026-12-17: the user answered question 102 (a): a pixel frame drawn at its own size goes on whole device
+  pixels, step 20, built right after step 6.
