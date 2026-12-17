@@ -5,7 +5,8 @@ file after every step and commits it with the step's work. Full survey reports a
 [`17-reports/`](17-reports/).
 
 - **Round:** 22
-- **Phase:** build — round 22's survey (started 2026-12-17 in a fresh context) merged 2026-12-17; questions 94–99 answered the same day (all (a)): step 1 next. Its
+- **Phase:** build — round 22's survey (started 2026-12-17 in a fresh context) merged 2026-12-17; questions 94–99 answered the same day (all (a)); step 1 landed: step 2 next. The desk changed during step 1:
+  one display now (2560x1440 at 100 %, 200 Hz, primary); read it before every hold. Its
   files are in this session's scratchpad `C:\Users\fredr\AppData\Local\Temp\claude\s\844325398871\scratchpad\` (`S22` below: the common brief
   `brief-r22-survey.md`, agent ids `r22-agents.txt`, probes `r22-<area>\`, `archive_r22.py`, `merge_r22.py`,
   `desk.ps1`; build briefs `brief-r22b<N>.md` and probes `r22b<N>\` to come); desk lock `Global\HultUI-r22-desktop`.
@@ -144,6 +145,9 @@ recommendations): their candidates are steps 10 (e), 11 (e) and (f), 13, 14 and 
    starts 16 FFmpeg frame threads; one option line (1–2 threads; each still is decoded alone). Guard: Suite scenario
    (p), threads and handles flat over N × 8 files (a test needs libmpv; MpvFrameSource has no tests today). Small;
    media and app; no API, no pixels.
+   **Landed** fc94c732 (a) and 01499da3 (b) (captures 04b2e2ae; a comment fix f28bb60b): one stills core at a time
+   and one decoder thread; 8 HEVC files threads 194 → 38, working set 414.7 → 252.4 MB, files held at rest 8 → the
+   playing one (row in Landed). Found: our libmpv has no encoders, so Reel's stills never show (question 100).
 2. **meridian-folder-defaults-per-key** (5, with 6; the review objection to 3c7fe85d; r22-5 Candidate 1, r22-6
    Candidate 1) — every URL key (Requests.cs:456), header-value key (:690) and body key (:800) runs `UrlCountsOf` →
    `ChainOf` → `InheritedHeaders` + `EffectiveAuth` (FolderDefaults.cs:78–84): two walks to the root, each folder a
@@ -291,6 +295,13 @@ controls-anchored-popups with dropdown-follow-control-on-resize and controls-men
 ### Waiting
 
 Re-ranked by the next survey.
+
+- **reel-scrubber-stills-never-show** (user, question 100; 3; found in round 22's step 1) — our libmpv builds
+  (native/mpv/build-libmpv.sh, the mpv-natives package) configure FFmpeg with `--disable-encoders`, so mpv's
+  `screenshot-to-file` PNG fails ("Could not open libavcodec encoder for saving images") and every grab returns null
+  after it has seeked and decoded: Reel's seek-bar preview never shows a still, yet decodes one each time. Lead:
+  mpv's `screenshot-raw` through `mpv_command_node` (raw pixels in memory: no encoder, no PNG encode and decode, no
+  temp file). Small–medium; media.
 
 - **a11y-row-level** (7; finding 5; after the user hears step 11 (a)) — NVDA says "level 1" on every Files row.
   HultUI has no level property: the fix needs a public `AccessibleLevel` mapped to UIA's Level and AT-SPI's level
@@ -672,7 +683,7 @@ Re-ranked by the next survey.
 
 ## Landed
 
-Round 21 (the round round 22's survey reviews; it moves to the archive at round 23's survey). Rounds 1–20 are in
+Rounds 21 and 22 (round 21's rows, which round 22's survey reviewed, move to the archive at round 23's survey). Rounds 1–20 are in
 [the archive](17-performance-team-ledger-archive.md#landed-rounds-14) ([round 5](17-performance-team-ledger-archive.md#landed-round-5),
 [round 6](17-performance-team-ledger-archive.md#landed-round-6), [round 7](17-performance-team-ledger-archive.md#landed-round-7),
 [round 8](17-performance-team-ledger-archive.md#landed-round-8), [round 9](17-performance-team-ledger-archive.md#landed-round-9),
@@ -697,6 +708,7 @@ Round 21 (the round round 22's survey reviews; it moves to the archive at round 
 | 21 | 7fd2735f, af44f027, 4928524a | a11y-composite-row-cursor (7; question 91: (a)) | When a `RowsAreComposite` list holds keyboard focus (or its pane with `TakesAncestorFocus`), the reader's focus is the realized row at `CurrentIndex` (else `SelectedIndex`), kept as the list node's internal `CurrentRow`; a key move patches it in place at the end of the a11y phase (`Window.PatchA11yCurrentRows`), no tree; a row scrolled in gets the event after the layout refresh adds it; a row with no node of its own (Aperture's and Vesper's tile rows) leaves focus on the list; a row with no name is read by its texts in order. Junction's Commit and Changes folder rows are named "src/a, 2 files" (cached per node). Headless, 23 working-tree changes: focus events 0 → 1 a moving key in Files, Commit and Changes; raises Files Down 2 → 4, Changes Down 4.3 → 7.3; trees 0; KB with no client equal on 17 of 18 rows (Changes PageDown +0.05: folder names made once); with UIA Files Down 10.88 → 11.20, Changes Down 119.1 → 120.1. Real window (AOT, guarded): one focus event a key, 1–8 ms after it, the row's name heard (file rows, folder rows with counts). step-ab: no allocKB moved, A/A 0; reruns clean except paint/400 faded icons slower in 2 of 5 pairs (Skia render time, untouched code: watch). `A11yCompositeRowCursorTests` (8, UIA and AT-SPI), `ReaderCursorRowTests`; ViewListFocusTests, RowMenuKeyTests, TreeCursorLiveTests now expect focus on the row; revert and fault checks fail as expected. Windows Core 5,376, Headless 2,291, Android a11y 94, Linux a11y 105, Junction 1,269, Vesper 979, Meridian 681, Aperture 544 (grids unchanged); Fedora cross-platform and Junction pass. Docs: ELEMENTS.md, ACCESSIBILITY-PLAN.md. |
 | 21 | 69d4606e, 94d660b8 | junction-wrapped-line-numbers-first-line (8 with 1; question 78: (a)) | Wrapped, a diff row's numbers are right-aligned in their column (`TextAlign.Right`; 38 px unified, 36 px split, less 8 px padding) with their baseline on the code's first line (`WrappedNumberTop`, measured once per code face and size: 13.04 px from the row's top, was 19.24); the unified sign sits on the first line (2 px top margin, was centred). Still labels of the row, no boxes. A one-line wrapped row moves too (right within its column and 6.2 px up), else it would be ragged against taller rows. Wrap off untouched (question 93). Headless, Commit view 1,400x700, generated 112-line file, wrapped: unified build 223.7 → 223.7 KB, 70 → 70 elements, 66 px scroll step 8.5 → 8.5 KB, 76 → 76; split 234.5 → 234.5 KB, 82 → 82, step 14.5 → 14.5 KB, 96 → 96; frame after a scroll equals a fresh build. Unwrapped frames (unified and split, 1.0 and 1.5, dark and light) byte-identical to the base; wrapped, only the number and sign columns change. Readers unchanged (`DiffRowLabel`). step-ab: noise, A/A 0; paint/400 faded icons flat this time. `DiffRowCellTests`: `TheNumbersAndSign_SitWhereTheirColumnsAre` updated, `AWrappedRowsNumbers_AreRightAlignedOnItsFirstLine` new (ink within 2.5 px of the column's right edge, across 9/10 and 99/100, on the first line); revert checks fail as expected. Junction 1,273 on Windows and Fedora. No goldens, no docs. Frames for the user in scratchpad `r21b11\frames\`. |
 | 21 | 5afb6092, 9dc3273b | junction-sidebar-row-menu-keyboard (7 with 8; question 90: (a)) | Junction's sidebar (workspace, repo and worktree rows, plus "New worktree" and suggestion rows) is a list named "Workspaces and repositories" with a roving Tab stop on its cursor row (starts on the active repo), after the collapse button and before fetch/pull/push. Up/Down/Home/End/PageUp/PageDown move focus and scroll it into view with 0 builds; Enter or Space clicks (focus kept on the row through the build that follows); Shift+F10 and the Menu key open the row's right-click menu under it (no menu, nothing); under a panel or dialog the keys do nothing. The view's list still takes the focus on start and on a repo switch; the sidebar takes it only from Tab or a click; view digits, Ctrl+K and Alt+Down still work from it. Rows are ListItems (active one selected), action rows Buttons; a cursor move is one focus event; a click is heard on the row (raises 14 → 18). Pixels identical to a72f3d76 but the keyboard-only ring. App only (`JunctionApp.SidebarKeys.cs`), no framework, no public API. Headless Release: sidebar build 97.58 KB / 82 elements before and after; repo switch by click 1 build, 1 frame, 402–404 KB, 423 elements before and after; by Enter 399.3–399.6 KB; a cursor key 0 builds, 1 frame, 0.27 KB with no client, 0.27–0.41 KB with a client (1 focus event, 3 raises); focus-only not measured. step-ab: no change (pair 1's 2 faster and 2 alloc moves also in A/A; pair 2 0/0); paint/400 faded icons min flat (2.28 → 2.28, 2.30 → 2.36), median 3.67 in one pair (render time, untouched code). `SidebarKeyboardTests` (17; full revert fails 16, the kept view-focus rule passes; refocus, Tab-sync and panel-guard reverts fail 2/1/2); JunctionAppHostTests and ChangesListTests now count within their own list. Junction 1,290 on Windows and Fedora. Docs: FOCUS.md, apps/Junction/DESIGN-HANDOVER.md. |
+| 22 | fc94c732, 01499da3, 04b2e2ae, f28bb60b | media-scrub-source-leaks-mpv (a) + reel-stills-decoder-threads (b) (3, with 8) | (a) `MpvFrameSource.OpenAsync` closes the previous core before `mpv_create`, under one lock each grab's body holds (a grab re-checks cancellation and the handle inside it); `Dispose` closes on its own foreground thread, so `mpv_terminate_destroy` never runs on the UI thread; `IScrubFrameSource.OpenAsync`'s docs say a second open replaces the first. (b) `vd-lavc-threads=1`. Real window (NativeAOT ReelHost, Vulkan, the 1440p display at 100 %, at rest after a GC; 6 launches, 0 foreground takes), base → (a) → (a)+(b): 8 HEVC files threads 194 → 55 → 38, handles 771 → 622 → 602, working set 414.7 → 265.8 (−36 %) → 252.4 MB, private 663.9 → 529.8 (−20 %) → 513.0 MB, DXGI local 284.3 MB throughout, files held at rest 8 of 8 → only the playing one; y4m, 14 changes: threads 87 → 31, working set 399.9 → 264.5 MB (−34 %), private 622.9 → 492.4 MB (−21 %). Headless, the source alone: base +20 threads, +21 handles, +17 MB a file; (a) flat at one core; after `Dispose` base held 7 files, (a) none. (b) grab time (JIT, 3 alternated pairs): 8-bit HEVC median 3.96 → 3.45 ms, CPU a grab 8.6–9.5 → 5.7–6.4 ms; 10-bit 2.53 → 2.25 ms; threads a stills core 20 → 4 (2 threads: 6, no faster). step-ab (JIT, 2 pairs): noise (the RowHeights rebuild rows, as in A/A); the suite does not reach HultUI.Media.Mpv. `MpvFrameSourceTests` (Backends.Tests, libmpv-gated, so skipped on CI): three opens leave only the last file open, `Dispose` releases it once; fails with the close reversed. Backends 80, Reel 53 (5 skipped) pass in Release. Found on the way: Reel's stills never show (question 100). |
 
 ## Examined, not worth it
 
@@ -1425,7 +1437,7 @@ From the round 1 surveys (details in `17-reports/`):
 
 ## Needs the user
 
-No question is open: 94–99 (round 22's survey, below) were answered 2026-12-17, all (a). The answered questions are in the archive
+Question 100 is open (round 22's step 1). 94–99 (round 22's survey, below) were answered 2026-12-17, all (a). The answered questions are in the archive
 ([round 19's 79–83](17-performance-team-ledger-archive.md#needs-the-user-round-19),
 [round 18's 73–77](17-performance-team-ledger-archive.md#needs-the-user-round-18),
 [round 17's 69–72 and 72b](17-performance-team-ledger-archive.md#needs-the-user-round-17),
@@ -1486,6 +1498,12 @@ on 2026-12-07 88 done by the user with Narrator and NVDA (Waiting a11y-reader-ch
     field's caret boxes go; (b) keep question 92's bullets. [(a): readers know the native box's shape, and your
     Backspace finding may come from ours. Met about once per account.]
     User, 2026-12-17: (a).
+100. **Reel's seek-bar preview shows no pictures: fix it?** (3; found in round 22's step 1): our libmpv builds have
+     no image encoders, so every still Reel asks for fails after it has been decoded, and the preview card stays
+     empty. (a) Take the still as raw pixels (mpv's `screenshot-raw`): no encoder, no PNG and no temp file, and the
+     preview starts showing pictures as designed; (b) stop asking for stills in Reel until it is fixed (saves the
+     decode work); (c) leave it. [(a): the feature then works, and each still costs less than today's failed PNG
+     round trip.]
 
 After steps 10 and 11 land (a request, not a decision): hear again in Narrator and NVDA the first character typed
 into an empty field (finding 2), a click-away menu close (1), the Fluent menu bar (3a), and Junction's lists, Changes
@@ -1627,3 +1645,7 @@ From 2026-12-06 (round 21's survey); earlier entries are in the archive ([to 202
 - 2026-12-17: the user answered 94–99, all (a) (the recommendations), and asked to start at once. The build order
   grows to 17 steps: 10 (e), 11 (e) and (f), 13, 14 and 15 new; the ComboBox leak and the open-row patch are now 16
   and 17. Step 1 spawned (5-hour window 86 %, reset 16:20 UTC).
+- 2026-12-17: round 22's step 1 landed (fc94c732, 01499da3, captures 04b2e2ae, comment f28bb60b): Reel keeps one
+  stills core with one decoder thread (8 HEVC files: threads 194 → 38, working set −39 %, no file held). Found:
+  Reel's stills never show (libmpv has no encoders): question 100 asked. The desk is one 1440p display now.
+  Phase → step 2.
