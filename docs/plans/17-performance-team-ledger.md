@@ -5,7 +5,7 @@ file after every step and commits it with the step's work. Full survey reports a
 [`17-reports/`](17-reports/).
 
 - **Round:** 22
-- **Phase:** build — round 22's survey (started 2026-12-17 in a fresh context) merged 2026-12-17; questions 94–99 answered the same day (all (a)); steps 1–4 and 18 landed: step 5 next. The desk changed during step 1:
+- **Phase:** build — round 22's survey (started 2026-12-17 in a fresh context) merged 2026-12-17; questions 94–99 answered the same day (all (a)); steps 1–5 and 18 landed: step 19 (question 101) next, then step 6. The desk changed during step 1:
   one display now (2560x1440 at 100 %, 200 Hz, primary); read it before every hold. Its
   files are in this session's scratchpad `C:\Users\fredr\AppData\Local\Temp\claude\s\844325398871\scratchpad\` (`S22` below: the common brief
   `brief-r22-survey.md`, agent ids `r22-agents.txt`, probes `r22-<area>\`, `archive_r22.py`, `merge_r22.py`,
@@ -130,7 +130,8 @@ quotes (`r22-k` = `17-reports/r22-k-<area>.md`) and measures its real-app case i
 releases the lock) as well as by step-ab. Never show a system notification, never let a probe delete, trash or move a
 real file, never start a real download from the server. Questions 94–99 were answered 2026-12-17, all (a) (the
 recommendations): their candidates are steps 10 (e), 11 (e) and (f), 13, 14 and 15. Question 100 (step 1's find)
-was answered (a) the same day: step 18, built right after step 4.
+was answered (a) the same day: step 18, built right after step 4. Question 101 (step 18's find) was answered (a)
+the same day: step 19, built right after step 5.
 
 1. **media-scrub-source-leaks-mpv** (3, with 8; r22-3 Candidate, r22-8 Candidate 3 and its Reel lead) — Reel's
    scrubber-still source `MpvFrameSource.OpenAsync` (MpvFrameSource.cs:42) makes a new mpv core for every file and
@@ -198,6 +199,9 @@ was answered (a) the same day: step 18, built right after step 4.
    sends headers holds a queue slot at 0 % until a restart; a linked CTS with `CancelAfter`, mapped to
    `DownloadFailure.Network` so it retries like a stall. Guard: Suite scenario (o). Fake library only. Small each; app
    (Aperture.Core and ApertureApp).
+   **Landed** 5ec3e712 (a), ddccb6be (b), f44925a0 (d), 4971c56a (c) (captures 6db1bd5f): a tick with no state move
+   copies no record (Home 72,560 → 0 B a tick at 217 records); the desktop queue skips `Status()`; a server that never
+   answers fails at the deadline and is retried; a film's Download button builds alone (row in Landed).
 6. **aperture-downloads-page-keeps-cards** (6, with 4; r22-6 Candidate 2, r22-4 Candidate 1) — `BuildDownloadsView`
    (ApertureApp.Downloads.cs:398–464) makes a `StillCard` again for every finished download on each build (once a
    second while one runs, and on each state move) in a wrap row with no virtualization, and runs `DownloadedItems()`
@@ -308,6 +312,12 @@ was answered (a) the same day: step 18, built right after step 4.
     scaled by a one-thread lavfi graph to at most 352 px; hover asks answered with a still 0/63 → 61/63 in a real window;
     a latent bug fixed (each still was the previous grab's frame). Card frames shown to the user (row in Landed).
     Question 101 asks for a public still width.
+19. **reel-stills-width** (3; question 101: (a); found in step 18) — stills are made at most 352 px wide (the card's
+    176 points at 200 %; the lavfi scale on the stills handle in MpvFrameSource.cs): 279 KB a 16:9 still, 33.5 MB for
+    a film's 120. Add one public setting, the still width in pixels (on `MpvFrameSource` or `ScrubPreviewCache`;
+    pick the one a non-mpv source would also use), and have Reel ask `PreviewWidth` (176) × the window's display
+    scale, again when the window moves to a display with another scale (the stills made so far may stay). At 100 %
+    about 70 KB a still and 8.4 MB a film. Note it in CHANGELOG.md and MEDIA.md. Small; media and Reel.
 
 Closed from Waiting by the round 22 survey (→ Examined unless named): layout-list-realize-resets-ancestor-caches;
 meridian-rest-wake-burst; reactivity-meridian-breakpoint-focus → step 9; a11y-composite-row-posinset → step 10 (d);
@@ -315,7 +325,7 @@ junction-wrap-off-line-numbers → step 12. Closed from Waiting by the answers t
 a11y-password-native → step 10 (e); junction-diff-labels-tab-trap → step 11 (e); junction-reader-names-unasked → step
 11 (f); layout-pan-fixed-content-width → step 13; vesper-wrapped-reader-resize-all-lines → step 14;
 controls-anchored-popups with dropdown-follow-control-on-resize and controls-menu-max-height-scroll → step 15;
-by question 100's: reel-scrubber-stills-never-show → step 18.
+by question 100's: reel-scrubber-stills-never-show → step 18; by question 101's: reel-stills-width → step 19.
 
 ### Waiting
 
@@ -710,10 +720,6 @@ Re-ranked by the next survey.
   working-tree watcher event does, could save more of a stage's 284 KB (real window) and its all-thread 2.8 MB.
   Unmeasured. Small; app.
 
-- **reel-stills-width** (user, question 101; 3; r22b18) — stills are made at most 352 px wide (176 points at 200 %):
-  279 KB a 16:9 still, 33.5 MB for 120. A public still width would let Reel ask `PreviewWidth` × the display scale
-  (at 100 %: about 70 KB a still, 8.4 MB for 120). Small; media and Reel; one public setting.
-
 ## Landed
 
 Rounds 21 and 22 (round 21's rows, which round 22's survey reviewed, move to the archive at round 23's survey). Rounds 1–20 are in
@@ -746,6 +752,7 @@ Rounds 21 and 22 (round 21's rows, which round 22's survey reviewed, move to the
 | 22 | bfcea4f6, d67fe23b | painting-aperture-sheets-drop-when-bar-hides (8, with 2) | `WatchPlayback` makes an effect (`_sheetsWatch`) that reads `VideoPlayer.ControlsVisible` and calls `DropSheets()` when the bar hides; disposed in `StopWatchingPlayback`. Real window (expert 2's NativeAOT host, Vulkan, a11y off, the 1440p display; a 149-minute film scrubbed over 9 sheets while paused, then played until the bar hid at 2.84 s; 2 launches a side in 2 alternated holds, gate passed, 0 foreground takes), base → change with the bar hidden: DXGI local 102.23 → 51.86 MB (−49 %), non-local 16.86–40.86 → 16.86 MB, Skia cache 63.42–87.45 → 16.10 MB, private +1 s 242.8–246.5 → 209.0–209.4 MB (−15 %), +5 s 222.5–242.5 → 158.5–158.9 MB (−32 %), working set +5 s 179.4–189.3 → 154.6–154.7 MB (−16 %); after Back at rest local 45.30 → 51.86 MB, private 126–130 → 134 MB: the fake picture's 1920×804 texture (6.5 MB) stays as a spare until the rest purge (a third launch: freed 30 s after the last frame, local back to 45.30), because the Vulkan after-submit cut runs only when a drawn `SkiaImageSource` is disposed, as for any film never scrubbed. Trade-off measured: a re-hover after the hide shows the card after 59 ms and 1 request (base 1 ms, 0). The bar hides with the pointer resting on the track (only a move restarts the timer, as `VideoPreviewTests` pins), so the sheets go then too; a key shows the bar and fetches nothing; paused, nothing drops (a D-pad Back dismissing the bar drops them). step-ab (JIT, 2 pairs): one a11y AT-SPI selection-walk row slower in one pair only (noise; app-only change), no allocKB moved; A/A the RowHeights rows; the suite does not reach Aperture. `TheBarHidingLetsGoOfTheSheets_AndHoveringAgainFetchesOne` (ApertureAppHostTests; fails reversed: 2 sheets held, 0 expected). Aperture.Tests 637 pass, 23 skipped, Release. docs/MEDIA.md: let go of the sheets when `ControlsVisible` goes false. |
 | 22 | d1a39556, 0df0a9a0 | reactivity-junction-changes-view-only (6) | `ToggleFocusedChangeSelection` and `RunStaging`'s move call `RerenderView()`; the reload after git answers a stage is a new `RefreshAfterStaging()`: it invalidates the repository as `RefreshAll` does, starts the summary and worktrees loads itself (as the watcher's `Reload` does) and builds only the view; other `RefreshAll` callers and line staging unchanged. The 10 chrome parts (title bar, toolbar, 7 view tabs, sidebar) read only the summary and worktrees loaders among what a stage changes. Headless (expert 6's probe, a clone of `fx\jrepo`, 11 changes, 1400×900, 2 identical runs a side): Ctrl+Space 150.3 → 35.0 KB a key (−77 %), made 123 → 26; a stage or unstage 670.8 → 454.7 KB on the UI thread (−32 %), all threads 3,172.6–3,204.3 → 2,950.3–2,973.6 (−7 %), made 401 → 215, chrome parts 20 → 0, 3 builds / 3 frames both sides; frames equal a forced full build at every checkpoint. Real window (NativeAOT hosts with a chrome-build count, a11y off, 1440×900 on the 1440p desk, one hold, base and change alternated twice, a fresh fixture each launch, gate passed, 0 foreground takes): Ctrl+Space 180.1–180.2 → 40.1 KB (−78 %); a stage click 549.8–565.9 → 284.2 KB on the UI thread (−49 %), all threads 3,146.2–3,243.0 → 2,827.3–2,867.5 (−10 %), 4 builds / 6 frames both sides. step-ab (JIT, 2 pairs): 0 slower, 0 faster; one a11y rich-text row's allocKB flip, undone in A/A (noise); the suite does not reach Junction. ChromePartTests: `ACtrlSpaceOrAStageInChanges_BuildsTheViewAndNoChrome` and `AfterAStageUnstageDiscardOrCommit_TheChromeIsAFullBuild` (a rename splits and joins so the badge goes 2 → 1 → 2; only the Changes tab builds); both fail with the calls or the reload reversed, and time out with the reload's loads removed. Junction.Tests 1,301 pass, 1 skipped, Release. docs/REACTIVITY.md: a view-only reload must start the loads the parts would have started. |
 | 22 | 5ff1bc6a, 29b86ce3 | reel-scrubber-stills-via-screenshot-raw (3; question 100: (a)) | `MpvFrameSource` takes the still with `screenshot-raw video` through `mpv_command_ret` (bgr0) and hands it over as a `PixelFrameSink` (Bgrx8888) through a new internal `IScrubStillSource.GrabStillAsync` → `IImageSource` in ScrubPreviewCache.cs; when a source offers it the cache never calls the app's decode; `IScrubFrameSource` unchanged; the public `GrabAsync` now returns a top-down 32-bit BMP of the same pixels instead of a PNG (it returned null with our libmpv). The temp folder, PNG writes and cleanup are gone. Scaled on the stills handle by `vf=lavfi=[scale=w='min(352,iw*sar)':h='trunc(ow/dar/2)*2',setsar=1]:o=[threads=1]` (anamorphic 704×480 → 352×202; without `threads=1` libavfilter added about 22 threads and doubled the grab). Latent bug fixed: the load's own PLAYBACK_RESTART satisfied the first grab's wait, so every still was the previous grab's frame; Open now absorbs the load's restart and each seek is `mpv_command_async` with a reply tag, a grab waiting for its own reply, then the next restart. Step 1's lock, close on a worker and one decoder thread kept; no mpv call on the UI thread. Probe on public API (gated, alternated, 2 pairs), base → change: stills 0/11 → 11/11 on 8-bit HEVC, 10-bit HEVC and a 1280×720 y4m; grab median 3.47 (null) → 4.72 ms, 2.25 (null) → 3.04, 5.92 (null) → 2.60; a still 123,904 B (352×88) / 278,784 B (352×198); threads +8 both sides; y4m with 11 stills held private 21.2 → 31.6–32.3 MB (a full set of 120 is 33.5 MB); 0 decodes. Real window (NativeAOT, guarded, the 1440p desk, one hold, gate passed, 0 foreground takes): stills ready before the sweep 0/11 → 11/11, card asks answered with a still in a 60-step hover sweep 0/63 → 61/63 (11 distinct times); at rest after a GC HEVC threads 39 → 39, private 514.6 → 516.0 MB, working set 257.6 → 274.1 MB; y4m working set 255.9 → 260.8 MB. Card frames from `Window.SaveFrame` in scratchpad `r22b18\frames\` (base: no card; change: the still), sent to the user. step-ab (JIT, 2 pairs): 0 slower, 3 and 2 faster (noise), no allocKB moved; the suite does not reach this code. Tests on a generated y4m whose colour changes each second (`tests/Shared/ColourClip.cs`): two MpvFrameSourceTests (the cache's stills 352×198, each the clip's colour at its time, no decode; the BMP grab), Reel.Tests `TheCardDrawsAStillMpvMadeFromTheFile`; all three fail with the base files and with the restart pairing undone. Backends 82, Reel 54 (5 Linux-only skipped), Media 125 pass, Release; Linux not checked against a libmpv (WSL Fedora has none; Backends there 64 pass, 18 libmpv-gated skipped). docs/MEDIA.md updated. |
+| 22 | 5ec3e712, ddccb6be, f44925a0, 4971c56a, 6db1bd5f | aperture-downloads-ticks (4, with 6's measures; four parts) | (a) the catalogue keeps a `StateVersion` that moves on add, remove or a state change, never on bytes; the UI compares it and the queue's wait before copying any record. (b) `IDownloadPlatform.ShowsProgress` (app-internal default member, true); the desktop returns false, so the queue skips `Status()` while bytes move (3.6 / 13.6 / 43.6 KB a call at 17 / 67 / 217 records, 150 calls a 12 s phase → 0); AndroidDownloads does not override it (code read, not run); every platform still hears Idle. (d) a linked token with `CancelAfter(StallTimeout)` covers `SendAsync` up to the headers only, mapped to `DownloadFailure.Network`: a server that never sends headers (StallTimeout 2 s) stayed Running at 0 bytes after 20 s; now fails at 2.0 s, retries at 3.1 s, done at 3.6 s. (c) the film or episode Download button is a `Part` with its own signal, rebuilt only when its state, percent or metered setting changes (at most once a second); a season page builds only for state moves; episode rows show nothing that changes a tick; the film button keeps its place and width (X 349.375, Y 376.709, height 35.29; 172.99 wide at 27 %). Headless JIT probe, fake library, paced fake server at 20 MB/s, records 17 / 67 / 217, base → (a)+(b) → (c): tick handler with no state move Home/grid 5,784 / 22,152 / 72,560 B → 24 → 0, Downloads 5,788 / 22,166 / 72,564 → 28 → 4, season 5,844 / 22,212 / 72,630 → 3,612 / 13,612 / 43,612 → 0, film → 216 (one record copied); UI KB a 12 s phase Home 561 / 1,420 / 4,293 → 535 / 632 / 1,227, grid 884 / 1,652 / 4,407 → 746 / 905 / 1,393, season 2,615 / 3,580 / 6,168 → 1,434 / 1,497 / 1,972, film 1,108 / 1,920 / 4,371 → 330 / 383 / 563; the Downloads page about 4.5 / 17 / 60 MB both sides (its own builds: step 6); worker and other threads at 217 records 311–318 → 208–224 KB/s; builds a second season 2.1–2.2 → 1.06–1.13, film 1.65 → 0.33 plus 17–18 button-only builds in 12 s, Home about 1.0 both sides. Real window not measured. step-ab (JIT, 2 pairs): no allocKB moved; pair 1 flagged text/open a long document +13 %, pair 2 virtual/rebuild beside a 20,000-row list +38 % (different rows: noise; A/A 2 slower, 2 allocKB); the suite does not reach Aperture. Six Aperture.Tests cases (suite scenario (o): Home tick copies nothing, season builds per state move with no notification, film button alone at most once a second and in place, a no-progress platform asked for no status and hears Idle, a never-answering server fails as Network within the deadline and is retried, the desktop shows no progress); each part's revert by reverse edit fails its test(s); Aperture.Tests 643 pass, 23 skipped, Release. |
 
 ## Examined, not worth it
 
@@ -1474,7 +1481,7 @@ From the round 1 surveys (details in `17-reports/`):
 
 ## Needs the user
 
-Question 101 is open (round 22's step 18). 94–99 (round 22's survey) and 100 (its step 1), below, were answered
+No question is open: 94–99 (round 22's survey), 100 (its step 1) and 101 (its step 18), below, were answered
 2026-12-17, all (a). The answered questions are in the archive
 ([round 19's 79–83](17-performance-team-ledger-archive.md#needs-the-user-round-19),
 [round 18's 73–77](17-performance-team-ledger-archive.md#needs-the-user-round-18),
@@ -1495,7 +1502,7 @@ was answered "not yet", then **build** (2026-11-16; built in round 16); 51 (afte
 with a CHANGELOG.md note, 85 → (a), 86 → (a), 87 → (c), 89 → (b) (done), 90 → (a) and 91 → (a) (round 21's steps 8–12);
 on 2026-12-07 88 done by the user with Narrator and NVDA (Waiting a11y-reader-check-r21-findings), 92 → (a) and
 93 → (a) (Waiting junction-wrap-off-line-numbers); on 2026-12-17 94–99 → (a) (round 22's steps 11 (e), 13, 14,
-15, 11 (f) and 10 (e); 99 (a) reopens 92 (a) on Windows), 100 → (a) (step 18); the texts are in
+15, 11 (f) and 10 (e); 99 (a) reopens 92 (a) on Windows), 100 → (a) (step 18), 101 → (a) (step 19); the texts are in
 [the archive](17-performance-team-ledger-archive.md#needs-the-user-rounds-1821)).
 
 94. **Junction's diff: should Tab skip the code lines?** (1 with 7; a regression from main's 8869e7a7, "Tab reveals
@@ -1548,6 +1555,7 @@ on 2026-12-07 88 done by the user with Narrator and NVDA (Waiting a11y-reader-ch
      optional value on `MpvFrameSource` or `ScrubPreviewCache`) would let Reel ask 176 points × the display scale: at
      100 % about 70 KB a still and 8.4 MB a film. (a) Add it; (b) keep 352 px. [(a): 4× less memory at 100 %, sharp
      at every scale; one small public setting.]
+     User, 2026-12-17: (a).
 
 After steps 10 and 11 land (a request, not a decision): hear again in Narrator and NVDA the first character typed
 into an empty field (finding 2), a click-away menu close (1), the Fluent menu bar (3a), and Junction's lists, Changes
@@ -1706,3 +1714,8 @@ From 2026-12-06 (round 21's survey); earlier entries are in the archive ([to 202
 - 2026-12-17: round 22's step 18 landed (5ff1bc6a, captures 29b86ce3): Reel's seek-bar preview shows stills (raw
   pixels, no encoder; 61 of 63 hover asks answered in a real window, against 0); a stale-frame bug fixed on the way.
   Card frames sent to the user; question 101 asked (a public still width). Phase → step 5.
+- 2026-12-17: round 22's step 5 landed (5ec3e712, ddccb6be, f44925a0, 4971c56a; captures 6db1bd5f): Aperture's
+  download ticks copy nothing without a state move (O(1) in records), the desktop worker skips its status, a server
+  that never answers fails and is retried, and a film's Download button builds alone. Phase → step 19 (question 101),
+  then step 6.
+- 2026-12-17: the user answered question 101 (a): a public still width, step 19, built right after step 5.
