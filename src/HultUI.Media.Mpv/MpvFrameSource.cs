@@ -44,7 +44,7 @@ public sealed class MpvFrameSource : IScrubFrameSource
         if (_disposed || !IsAvailable) return Task.FromResult(false);
 
         // On a worker, which is also where the previous file's handle is destroyed: that joins
-        // mpv's threads, and the caller is the UI thread.
+        // mpv's threads, and the caller may be the UI thread.
         return Task.Run(() =>
         {
             lock (_use)
