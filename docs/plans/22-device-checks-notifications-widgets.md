@@ -166,8 +166,11 @@ steps ran over USB; the by-hand steps were the user's, with the logs read over `
   resize the widget. Both were checked in portrait (all passed) and in landscape (the new messages
   came). Run them in portrait: their page search swipes one way only, and in landscape One UI
   put the spike's widget on a page the other way.
-- **The checklist sample updates its widget twice per press** with the app closed, about 10 ms
-  each. `ChecklistActions.Report` updates it, and HultUI updates it again after `OnAction`.
+- **The checklist sample updated its widget twice per press** with the app closed, about 10 ms
+  each. `ChecklistActions.Report` updated it, and HultUI updated it again after `OnAction`.
+  **Fixed (2026-12-17):** `TodayWidget.OnAction` makes its `ChecklistActions` with
+  `updateWidget: false`, so only HultUI's update runs; a test covers it. On the Tab S4 the
+  checklist's check then passed 39 of 39, and a tick with the app closed logged one update.
 - **The guide is wrong about Android 10's sizes.** `docs/WIDGETS.md` says Android 10 and 11 report
   a range and get a portrait and a landscape tree. One UI 2 reports one size and sends a new one on
   each turn and theme change (items 3 to 5).

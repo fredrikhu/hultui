@@ -13,20 +13,26 @@ namespace ChecklistSample;
 /// <item>the same presses with the app closed, on Android: the notification hook and
 /// <see cref="TodayWidget.OnAction"/></item>
 /// </list>
-/// Each change writes the file, brings the item's reminder up to date, and updates the widget.
+/// Each change writes the file, brings the item's reminder up to date, and updates the widget (except
+/// in <see cref="TodayWidget.OnAction"/>, which HultUI follows with an update of its own).
 /// </summary>
 public sealed class ChecklistActions
 {
     private readonly Func<DateTimeOffset> _now;
+    private readonly bool _updateWidget;
 
     /// <param name="store">The list.</param>
     /// <param name="notifier">The reminders' notifier: <c>Notifications.Default</c>, or a test's.</param>
     /// <param name="now">The clock. Null: the system's.</param>
-    public ChecklistActions(ChecklistStore store, INotifier notifier, Func<DateTimeOffset>? now = null)
+    /// <param name="updateWidget">Whether a change updates the widget. False in
+    /// <see cref="TodayWidget.OnAction"/>: HultUI updates the widget once it ends, so an update here
+    /// would be a second one.</param>
+    public ChecklistActions(ChecklistStore store, INotifier notifier, Func<DateTimeOffset>? now = null, bool updateWidget = true)
     {
         Store = store ?? throw new ArgumentNullException(nameof(store));
         Notifier = notifier ?? throw new ArgumentNullException(nameof(notifier));
         _now = now ?? (() => DateTimeOffset.Now);
+        _updateWidget = updateWidget;
     }
 
     /// <summary>The list.</summary>
@@ -185,7 +191,7 @@ public sealed class ChecklistActions
     private void Report(string line, bool updateWidget = true)
     {
         ChecklistLog.Write(line);
-        if (updateWidget) Widgets.Update<TodayWidget>();
+        if (updateWidget && _updateWidget) Widgets.Update<TodayWidget>();
         Changed?.Invoke(line);
     }
 }

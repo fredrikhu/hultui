@@ -167,7 +167,8 @@ The rules:
   network or anything longer. An exception is logged.
 - **Keep the two paths on one piece of code.** The handler and `OnAction` should call the same
   method on the app's saved data, as the sample's `ChecklistActions.Handle` does. That code is what
-  tests cover.
+  tests cover. If that code calls `Widgets.Update<T>()`, turn the call off in `OnAction`, which HultUI
+  follows with an update of its own: the sample passes `updateWidget: false` there.
 - **`Opened` is raised once the app is in front, and held until a handler subscribes,** so a tap that
   started the app still arrives. Subscribe at startup. The app needs nothing else: `HultUIActivity`
   reads the tap.
