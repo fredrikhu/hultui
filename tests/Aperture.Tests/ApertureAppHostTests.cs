@@ -2075,6 +2075,68 @@ public partial class ApertureAppHostTests
         }, () => backend, artwork);
     }
 
+    /// <summary>
+    /// The bar hiding lets go of the sheets a scrub kept: no card shows without the bar, and they
+    /// stayed for the rest of the film, as GPU textures too (plan 17 round 22). Paused, the bar
+    /// stays up and so do they. A key that brings the bar back with nothing hovered fetches
+    /// nothing; hovering once the bar is back fetches the sheet under the pointer again: one.
+    /// </summary>
+    [Fact]
+    public void TheBarHidingLetsGoOfTheSheets_AndHoveringAgainFetchesOne()
+    {
+        var library = WithStills();
+        var artwork = new PngArtworkHandler();
+        var backend = new FakeMediaBackend { Duration = TimeSpan.FromMinutes(162) };
+        Host(library, (session, app) =>
+        {
+            int before = OpenAndScrub(session, app, library, artwork);
+            var bar = session.Window.FindByAutomationId("video-controls")!.Element;
+            var track = session.Window.FindByAutomationId("video-seek")!.Element.Layout.AbsoluteContentBox;
+
+            // Paused, the bar stays past its delay, and the sheets with it.
+            PlayQuietly(session, backend, 4.0);
+            Assert.Equal(1f, bar.Opacity);
+            Assert.InRange(SheetsHeld(app, library), 1, ApertureApp.SheetsKept);
+
+            // Playing, the bar hides though the pointer still rests on the track, and the sheets go.
+            app.Player!.Play();
+            PlayQuietly(session, backend, 4.0);
+            Assert.Equal(0f, bar.Opacity);
+            Assert.Null(session.Window.FindByAutomationId("video-preview-card"));
+            Assert.Equal(0, SheetsHeld(app, library));
+            Assert.Equal(before, app.Posters.Count);
+
+            // The pointer onto the picture, where it rests until the bar has hidden again; then a key
+            // brings the bar back with nothing hovered, which fetches nothing.
+            int asked = SheetRequests(artwork);
+            session.Window.MoveMouse(track.X + track.Width / 2f, track.Y - 200f);
+            PlayQuietly(session, backend, 4.0);
+            Assert.Equal(0f, bar.Opacity);
+            session.Window.PressKey(HultUI.Core.Events.KeyCode.Right);
+            session.PumpFrames(4);
+            Assert.NotNull(session.Window.FindByAutomationId("player-back"));   // the title strip comes with the bar
+            Assert.Equal(asked, SheetRequests(artwork));
+            Assert.Equal(0, SheetsHeld(app, library));
+
+            // Paused (the bar stays, so it cannot hide while the sheet downloads), a move onto the
+            // track under the last sheet scrubbed: that one sheet is fetched again.
+            app.Player!.Pause();
+            session.PumpFrames(2);
+            session.Window.MoveMouse(track.X + track.Width * ((ScrubPoints - 0.5f) / ScrubPoints + 0.004f),
+                track.Y + track.Height / 2f);
+            session.PumpFrames(2);
+            session.PumpUntil(() => session.Window.FindByAutomationId("video-preview-card") is not null
+                && app.Posters.PendingCount == 0, SheetLands);
+            Assert.Equal(1, SheetsHeld(app, library));
+            Assert.Equal(asked + 1, SheetRequests(artwork));
+        }, () => backend, artwork);
+    }
+
+    private static int SheetRequests(PngArtworkHandler artwork)
+    {
+        lock (artwork.Requested) return artwork.Requested.Count(r => r.Contains("/Trickplay/", StringComparison.Ordinal));
+    }
+
     /// <summary>The points along the scrubber <see cref="OpenAndScrub"/> rests on: a sheet each.</summary>
     private const int ScrubPoints = 8;
 

@@ -66,12 +66,16 @@ that comes or goes builds the player. A hover built the player on every frame th
 moved (about 42 KB a frame, headless) until plan 17's round 4; it now costs about 2 KB a
 frame, most of it the pointer events themselves.
 
-Keep only the sheets the preview asked for last, and let go of them when playback stops or
+Keep only the sheets the preview asked for last, and let go of them when the bar hides
+(`ControlsVisible` goes false: no card shows without the bar), when playback stops and when
 the item changes. A sheet is large decoded (a 149-minute film on Jellyfin's defaults is nine
 sheets of 3,200 × 1,440, 17.6 MB each), so a cache bounded by count is no bound on memory:
 until plan 17's round 21 Aperture kept every sheet a scrub touched, 158 MB, for the rest of
-the session. Keep at least two: while the newest sheet downloads, the card still draws the
-one before. Aperture's `KeepSheet` and `DropSheets` (ApertureApp.Preview.cs) do this.
+the session, and until round 22 the last two for the rest of the film, 37 to 50 MB of video
+memory in a Vulkan window. Keep at least two: while the newest sheet downloads, the card
+still draws the one before. `ControlsVisible` reads signals, so an `Effect` that reads it
+runs as the bar shows and hides. Aperture's `KeepSheet`, `DropSheets` and
+`DropSheetsWithTheBar` (ApertureApp.Preview.cs) do this.
 
 **A still that arrives later.** A provider that answers from a cache has no answer at first
 for a point it has not made or fetched yet. When that still arrives, call
