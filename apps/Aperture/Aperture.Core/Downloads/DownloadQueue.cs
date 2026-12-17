@@ -777,7 +777,7 @@ public sealed partial class DownloadQueue : IDisposable
             }
         }
         if (tellPages) Changed?.Invoke();
-        if (show) _platform.ShowProgress(Status());
+        if (show && _platform.ShowsProgress) _platform.ShowProgress(Status());
         if (trail)
             _ = Task.Delay(500).ContinueWith(_ =>
             {

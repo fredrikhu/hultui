@@ -76,6 +76,9 @@ internal sealed class DesktopDownloads : IDownloadPlatform, IDisposable
 
     public void ShowProgress(DownloadQueueStatus status) { }
 
+    /// <summary>Nothing outside the app shows progress, so the queue need not work it out.</summary>
+    public bool ShowsProgress => false;
+
     public void Dispose()
     {
         NetworkChange.NetworkAvailabilityChanged -= OnAvailabilityChanged;

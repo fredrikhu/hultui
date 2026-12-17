@@ -646,6 +646,36 @@ public sealed class DownloadQueueTests : IDisposable
         Assert.False((await library.GetDownloadChoicesAsync(["m1", "gone"])).Ok);
     }
 
+    [Fact]
+    public async Task APlatformThatShowsNoProgress_IsAskedForNoStatus_WhileBytesMove_AndHearsTheQueueGoIdle()
+    {
+        // The desktop shows no progress outside the app (DesktopDownloads.ShowsProgress), and a status copies
+        // every record, twice a second while bytes move. Android's notification still gets each one.
+        foreach (bool shows in new[] { true, false })
+        {
+            var id = shows ? "m1" : "m2";
+            var files = new FakeFileServer(Bytes(400_000)) { HoldAfter = 150_000 };
+            var library = Server(400_000, id);
+            var platform = new FakePlatform(_root) { ShowsProgress = shows };
+            var (queue, _) = NewQueue(files, library, platform);
+            using (queue)
+            {
+                queue.Attach(library);
+                queue.Enqueue(library.Item(id)!);
+                await Until(() => queue.Catalog.Find(id) is { Bytes: >= 150_000 }, "the bytes to move");
+                // The last word on them comes up to half a second later.
+                await Task.Delay(700);
+                if (shows) Assert.True(platform.Shown > 0, "the notification heard nothing");
+                else Assert.Equal(0, platform.Shown);
+                Assert.Equal(DownloadState.Running, StateOf(queue, id));
+                files.Release();
+                await Until(() => StateOf(queue, id) == DownloadState.Done, "the download");
+            }
+            // Closed, the queue says it is idle either way: on Android the notification goes with it.
+            Assert.Equal(DownloadQueueStatus.Idle, platform.LastShown);
+        }
+    }
+
     internal sealed class FakePlatform(string root) : IDownloadPlatform
     {
         private int _held;
@@ -670,7 +700,20 @@ public sealed class DownloadQueueTests : IDisposable
             return new Release(() => Interlocked.Decrement(ref _held));
         }
 
-        public void ShowProgress(DownloadQueueStatus status) { }
+        private int _shown;
+        private DownloadQueueStatus? _lastShown;
+
+        public void ShowProgress(DownloadQueueStatus status)
+        {
+            Interlocked.Increment(ref _shown);
+            Volatile.Write(ref _lastShown, status);
+        }
+
+        /// <summary>True as Android's (a notification); false as the desktop's.</summary>
+        public bool ShowsProgress { get; set; } = true;
+
+        public int Shown => Volatile.Read(ref _shown);
+        public DownloadQueueStatus? LastShown => Volatile.Read(ref _lastShown);
 
         private sealed class Release(Action action) : IDisposable
         {
