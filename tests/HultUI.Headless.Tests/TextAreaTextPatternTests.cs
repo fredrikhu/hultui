@@ -322,18 +322,19 @@ public sealed class TextAreaTextPatternTests : IDisposable
 
     [WindowsFact]
     [SupportedOSPlatform("windows")]
-    public void UIA_APasswordField_OffersItsBulletsAsText()
+    public void UIA_APasswordField_OffersNoTextAndNoValue()
     {
-        // Since plan 17 round 21, so a reader learns where its caret is (TextInputCaretGeometryTests).
+        // As a Win32 password edit (question 99 (a), plan 17 round 22 step 10): no text pattern, and a value
+        // that is not given (no string; the pattern's empty). Round 21 gave the bullets as both.
         using var rig = new UiaRig();
         var input = MountInput(rig.Session, "");
         input.Masked = true;
         rig.Session.PumpFrame();
         rig.Session.Window.TypeText("ab");
         rig.Session.PumpFrame();
-        Assert.True(rig.HasTextPattern(input));
+        Assert.False(rig.HasTextPattern(input));
         Assert.Equal("●●", OtherThread.Run(() => rig.Bridge.GetText(input.Id)!.Text));
-        Assert.Equal(("●●", "●●"), rig.Value(input));
+        Assert.Equal((null, ""), rig.Value(input));
     }
 
     [Fact]

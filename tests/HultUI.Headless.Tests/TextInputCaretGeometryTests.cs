@@ -456,17 +456,24 @@ public sealed class TextInputCaretGeometryTests : IDisposable
         }
     }
 
+    /// <summary>On UIA a password field offers no text pattern, as a Win32 password edit offers none, and its
+    /// caret boxes go with it (question 99 (a), plan 17 round 22 step 10; round 21 gave its bullets as text
+    /// with their boxes). What the bridge holds of its text is still only the bullets.</summary>
     [WindowsFact]
     [SupportedOSPlatform("windows")]
-    public void UIA_APasswordField_OffersItsBulletsAsText_WithItsCaretsBox()
+    public void UIA_APasswordField_OffersNoTextPattern_AndHoldsOnlyItsBullets()
     {
         using var rig = new UiaRig(1f);
         var input = Mount(rig.Session, TextInput.New("hunter2").Password());
-        Assert.Empty(rig.CaretRectangles(input));
         rig.Session.PumpFrame();
-        var values = rig.CaretRectangles(input);
-        var drawn = rig.Bridge.ToScreen(Drawn(input).Start);
-        Assert.InRange(values[0], drawn.X - 1, drawn.X + 1);
+        var native = rig.Bridge.NativeFragment(input.Id);
+        try
+        {
+            var fragment = Assert.IsType<UiaFragment>(NativeProvider.LogicOf(native));
+            Assert.Equal(0, fragment.GetPatternProvider(UiaInterop.UIA_TextPattern2Id, out var pattern));
+            Assert.Equal(IntPtr.Zero, pattern);
+        }
+        finally { Marshal.Release(native); }
         Assert.Equal(new string(TextInputElement.MaskGlyph, 7), OtherThread.Run(() => rig.Bridge.GetText(input.Id)!.Text));
     }
 

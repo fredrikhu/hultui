@@ -1611,6 +1611,18 @@ public sealed unsafe class WindowsAccessibilityBridge : IAccessibilityBridge, IT
     private void RaisePropertyChanged(UiaFragment wrapper, string propertyName)
     {
         if (!RaiseEvents) return;
+        // A password field, as a Win32 password edit tells a keystroke: the text changed, and the value
+        // with no value; a caret or a selection in text it offers no pattern for, nothing. Its value was
+        // told as the bullets.
+        if (wrapper.IsPassword)
+        {
+            if (propertyName == AccessibilityProperties.TextSelection) return;
+            if (propertyName == AccessibilityProperties.Value)
+            {
+                RaiseProperty(wrapper, UiaInterop.UIA_ValueValuePropertyId, UiaVariant.Empty);
+                return;
+            }
+        }
         if (propertyName is AccessibilityProperties.Text or AccessibilityProperties.TextSelection)
         {
             // Events, not property changes: a reader re-reads the text, or reads at the caret.
@@ -1802,10 +1814,11 @@ public sealed unsafe class WindowsAccessibilityBridge : IAccessibilityBridge, IT
     /// <summary>
     /// A node's value for the Value pattern, from its node, as its ValueValue property answers
     /// (<see cref="UiaFragment.GetPropertyValue"/>): for a node that offers text, the version its
-    /// text events describe, on any thread; for a text input, the text (the bullets, masked) the
-    /// tree was built with and its last ValueValue event carried.
+    /// text events describe, on any thread; for a text input, the text the tree was built with and
+    /// its last ValueValue event carried. Empty for a password field, whose value is not given, as a
+    /// Win32 password edit's is not (<see cref="UiaFragment.IsPassword"/>).
     /// </summary>
-    internal string? GetValue(ElementId id) => NodeOf(id)?.Value;
+    internal string? GetValue(ElementId id) => NodeOf(id) is { } node ? node.IsPassword ? "" : node.Value : null;
 
     /// <summary>A node's toggle state for the Toggle pattern, as its ToggleState property answers:
     /// a check box's, a switch's (which the element read gave as indeterminate), a toolbar toggle's,

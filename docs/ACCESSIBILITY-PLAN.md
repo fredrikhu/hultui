@@ -1083,13 +1083,15 @@ Elements expose these to UIA today (property/pattern → how to opt in):
   since 2026-10-24 (below), and its keystroke is a text change: it raised a UIA ValueValue and
   an AT-SPI accessible-value carrying its whole text on every keystroke (121,744 characters at
   2,000 lines), the rule the user approved for it in plan 17's round 3.
-- **IsPassword** — a `TextInputElement` with `Masked` set (2026-10-05). Its Value, through
-  both the property and the value pattern, is the bullets on screen, never the text: any
-  process in the session can ask UIA for it, not only a screen reader. On Linux the node
-  takes AT-SPI's `password text` role (40) and the same bullets, and masking or revealing a
-  field sends a `property-change:accessible-role` signal. Since 2026-12-07 the bullets are its
-  text too (UIA's text pattern, AT-SPI's Text), so a reader learns where its caret is; nothing
-  the bridges read holds the value.
+- **IsPassword** — a `TextInputElement` with `Masked` set (2026-10-05). Never the text: any
+  process in the session can ask UIA for it, not only a screen reader. On UIA, since
+  2026-12-18, it answers as a Win32 password edit (ES_PASSWORD) does: no text pattern, a
+  ValueValue that is not supported (UIA's reserved value) and an empty string from the value
+  pattern, and a keystroke told as a text change and a ValueValue change with no value
+  (question 99 (a); from 2026-12-07 it gave the bullets as text and value, with caret boxes). On
+  Linux the node takes AT-SPI's `password text` role (40) and its bullets as text and value, as
+  GTK's password entry gives its invisible characters, and masking or revealing a field sends
+  a `property-change:accessible-role` signal; nothing the bridges read holds the value.
 - **SelectionItem** (`IsSelected` + `Select`) — list items (`VirtualListElement.SelectedIndex`).
   Each item node carries its selected state (2026-10-10), and setting `SelectedIndex` tells the
   window, so a move is an IsSelected change on the item that had the selection and the one

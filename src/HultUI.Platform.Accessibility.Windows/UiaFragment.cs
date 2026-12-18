@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using HultUI.Core.Accessibility;
 using HultUI.Core.Elements;
@@ -111,6 +112,10 @@ internal sealed class UiaFragment : INativeSimple, INativeFragment
     /// read on request (<see cref="GetPropertyValue"/>).</summary>
     public bool OffersText => _hasText;
 
+    /// <summary>Whether the node is a password field (a masked text input), as last snapshotted: it offers
+    /// no text and no value, as a Win32 password edit does not.</summary>
+    public bool IsPassword => _isPassword;
+
     /// <summary>The text now, for the text pattern: the node's source, read on this thread.</summary>
     public AccessibleText? Text => Node.CurrentText;
 
@@ -137,8 +142,9 @@ internal sealed class UiaFragment : INativeSimple, INativeFragment
         object? provider = Node.Role switch
         {
             // Text a reader moves through (seam A1), whatever the role: a terminal's document,
-            // and later edit fields.
-            _ when patternId is UiaInterop.UIA_TextPatternId or UiaInterop.UIA_TextPattern2Id && _hasText
+            // and later edit fields. Not a password field's, as a Win32 password edit offers none: a
+            // reader read its bullets one by one ("bullet bullet") where it says "password".
+            _ when patternId is UiaInterop.UIA_TextPatternId or UiaInterop.UIA_TextPattern2Id && _hasText && !_isPassword
                 => new UiaTextProvider(_bridge, ElementId),
             AccessibilityRole.Button or AccessibilityRole.ColumnHeader or AccessibilityRole.Link
                 when patternId == UiaInterop.UIA_InvokePatternId
@@ -234,6 +240,16 @@ internal sealed class UiaFragment : INativeSimple, INativeFragment
         // on the first ask, on any thread (AccessibilityNode.Value). It was read from the element
         // through the window: a walk of the live tree on this thread while the UI thread may be
         // changing it, then the document as it is now rather than as last told.
+        // A password field's value is not given, as a Win32 password edit answers (UIA's reserved "not
+        // supported" value): it was the bullets, one a character typed.
+        if (propertyId == UiaInterop.UIA_ValueValuePropertyId && _isPassword)
+        {
+            UiaInterop.UiaGetReservedNotSupportedValue(out var notSupported);
+            if (notSupported != IntPtr.Zero) Marshal.AddRef(notSupported);
+            pRetVal = UiaVariant.FromUnknown(notSupported);
+            return 0;
+        }
+
         if (propertyId == UiaInterop.UIA_ValueValuePropertyId && _value is null && _hasText)
         {
             pRetVal = node.Value is { } value ? UiaVariant.FromBStr(value) : UiaVariant.Empty;
