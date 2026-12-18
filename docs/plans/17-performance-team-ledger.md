@@ -94,6 +94,12 @@ failures like 3c2395e's, fixed in tests, not by adding runners.
 3c2395e: junction-v1.21.0, vesper-v1.21.0, meridian-v1.4.0, aperture-v1.20.0, reel-v1.5.0). Follow
 memory `release-tagging` (≤3 tags per push).
 
+**Timing lock (2026-12-18, for plan 24's reader VM):** every timed run (step-ab, idle-gated probes, real-window
+holds) runs inside the machine-wide mutex `Global\HultUI-timing` (in this session: `S22\with-timing-lock.ps1 -Who
+<step> -Command "..."`); plan 24's harness holds the same mutex whenever its VM runs (not suspended) or it does heavy
+work, so neither loads the machine while the other measures. Hyper-V (for the VM) adds little: the hypervisor
+already runs for WSL (VirtualMachinePlatform on before 2026-12-18).
+
 **When every expert is satisfied (user, 2026-12-17):** a survey in which every expert answers `SATISFIED: yes`
 and none raises a review objection no longer ends the plan. The next survey is a **re-evaluation round**: each
 expert re-measures, on that day's code and against that day's totals, the items in its area that this ledger lists
@@ -384,7 +390,7 @@ whole-pixels-gpu-frames-and-bitmaps → step 22.
 
 Re-ranked by the next survey.
 
-- **a11y-row-level** (7; finding 5; after the user hears step 11 (a)) — NVDA says "level 1" on every Files row.
+- **a11y-row-level** (7; finding 5; after the reader VM hears step 11 (a)) — NVDA says "level 1" on every Files row.
   HultUI has no level property: the fix needs a public `AccessibleLevel` mapped to UIA's Level and AT-SPI's level
   attribute (folder rows already have ExpandCollapse). NVDA may skip the level only because the list is a Pane, so
   hear it again after step 11 (a); ask only if it still says "level 1".
@@ -1649,9 +1655,15 @@ on 2026-12-07 88 done by the user with Narrator and NVDA (Waiting a11y-reader-ch
      change); (b) GPU video frames only; (c) keep them. [(a): one rule for every 1:1 picture; a pixel change.]
      User, 2026-12-18: (a).
 
-After steps 10 and 11 land (a request, not a decision): hear again in Narrator and NVDA the first character typed
-into an empty field (finding 2), a click-away menu close (1), the Fluent menu bar (3a), and Junction's lists, Changes
-rows, the sidebar and a Files row's level (4–8).
+**Re-hear list (user, 2026-12-18: run by the reader VM, never asked of the user):** after steps 10 and 11 land, the
+first character typed into an empty field (finding 2), a click-away menu close (1), the Fluent menu bar (3a), and
+Junction's lists, Changes rows, the sidebar and a Files row's level (4–8), plus a11y-row-level (finding 5) when it
+is ready, are heard in a Windows VM by [plan 24's harness](24-reader-vm.md) (NVDA's spoken text, Narrator's audio
+transcribed), built on its own branch in its own session. Plan 17 does not wait for it: the items wait here until
+the harness can run them, and the orchestrator records pass or fail for each below, from the harness session's
+report. Only what a transcript cannot decide (natural, wordy, too slow, cut off) goes to the user, as one batch of
+short VM videos a round.
+Results: none yet.
 
 Reminder (expert 8): Aperture signed in to jellyfin.home as device "aperture-survey" in earlier rounds, as "aperture-r13" in round 13 (and twice in round 15), and once in
 round 12 as "aperture-r12" (again in round 15); the user should remove those devices and revoke the API key when the work is done.
@@ -1835,3 +1847,5 @@ From 2026-12-06 (round 21's survey); earlier entries are in the archive ([to 202
 - 2026-12-18: round 22's step 22 landed (3145ad27, e7863bdf; captures 06a3366c): GPU video frames and still
   bitmaps drawn at their own size land on whole pixels (a 1:1 video exact on Vulkan and GL; icons and posters sharp
   and 10–39× cheaper to draw on a raster surface; two rich-text goldens moved). Phase → step 8.
+- 2026-12-18: the user moved the re-hear list to a Windows VM harness (plan 24, its own branch and session); plan
+  17 does not wait for it. Timed runs now hold the machine-wide timing lock `Global\HultUI-timing`.
