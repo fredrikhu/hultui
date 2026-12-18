@@ -86,6 +86,14 @@ internal static partial class UiaInterop
     [return: MarshalAs(UnmanagedType.Bool)]
     public static partial bool ClientToScreen(IntPtr hwnd, ref PointNative point);
 
+    [LibraryImport("user32.dll")]
+    public static partial IntPtr GetForegroundWindow();
+
+    [LibraryImport("user32.dll")]
+    public static partial IntPtr GetAncestor(IntPtr hwnd, uint flags);
+
+    public const uint GA_ROOT = 2;
+
     // ──── Runtime-id SAFEARRAY construction (oleaut32)
 
     [LibraryImport("oleaut32.dll")]

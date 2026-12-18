@@ -1449,6 +1449,33 @@ public sealed unsafe class WindowsAccessibilityBridge : IAccessibilityBridge, IT
             if (target != 0) RaiseFocusState(target, focused: true);
         }
         if (target != 0) RaiseFocusEvent(target);
+        else if (told != 0 && WindowInFront()) RaiseRootFocusEvent();
+    }
+
+    /// <summary>
+    /// The focus left everything in the window while the window has the keyboard (a press on empty space
+    /// with a menu open, a menu bar's Escape with nothing focused, the focused element gone): the focus
+    /// event goes to the window's root, which GetFocus answers then, as a Win32 window that took the focus
+    /// back is told. A reader was told nothing, and Narrator and NVDA kept the closed menu's entry as
+    /// the focus. One event, only while a client listens; none for a window in the back (a menu its
+    /// deactivation closed), whose reader is in another window.
+    /// </summary>
+    private void RaiseRootFocusEvent()
+    {
+        IntPtr prov = NativeRootSimple();
+        if (prov == IntPtr.Zero) return;
+        Raised?.Invoke(new UiaRaised(UiaRaisedKind.Event, UiaInterop.UIA_AutomationFocusChangedEventId, null));
+        Emit(new Handed { Id = null, Native = prov, Kind = UiaRaisedKind.Event, What = UiaInterop.UIA_AutomationFocusChangedEventId });
+    }
+
+    /// <summary>For tests: whether the window is the one in front, in place of asking Windows.</summary>
+    internal Func<bool>? InForeground;
+
+    private bool WindowInFront()
+    {
+        if (InForeground is { } inForeground) return inForeground();
+        var front = UiaInterop.GetForegroundWindow();
+        return front != IntPtr.Zero && front == UiaInterop.GetAncestor(_hwnd, UiaInterop.GA_ROOT);
     }
 
     // The reader's focus while it is a list's item, the name a reader was told it has (with the focus
