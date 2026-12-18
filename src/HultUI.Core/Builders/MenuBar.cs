@@ -292,8 +292,9 @@ public sealed class MenuBar : Component
         bar.Flex.AlignItems = AlignItems.Center;
         bar.IsFocusable = true;
         bar.TabIndex = -1;   // reached with F10 or Alt, not Tab
+        // No name: the role is what a reader says of it ("menu bar"), and a name that says the role
+        // again was read twice ("Menu bar menu bar"). A WPF or WinUI menu bar has none either.
         bar.Role = AccessibilityRole.MenuBar;
-        bar.AccessibleName = "Menu bar";
         bar.On<KeyDownEvent>(OnBarKey);
         // The keyboard went elsewhere — a click into the document — so the bar is done with it.
         bar.On<BlurEvent>(_ => { if (_keyboard && _open < 0) { _keyboard = false; _highlight = -1; _restoreFocus = null; MarkDirty(); } });

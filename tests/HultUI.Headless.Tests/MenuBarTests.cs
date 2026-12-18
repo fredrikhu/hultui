@@ -1,3 +1,4 @@
+#pragma warning disable CA1416
 using HultUI.Core.Accessibility;
 using HultUI.Core.Builders;
 using HultUI.Core.Elements;
@@ -71,6 +72,26 @@ public sealed class MenuBarTests
         Assert.Equal('f', f.Bar.Menus[0].Mnemonic);
         Assert.Equal("Save & quit", new MenuBarItem("Save && quit", []).Label);
         Assert.Equal('\0', new MenuBarItem("Save && quit", []).Mnemonic);
+    }
+
+    /// <summary>
+    /// The bar has no name: its role is what a reader says of it, and the name "Menu bar" was read
+    /// with the role ("Menu bar menu bar"), as a WPF or WinUI menu bar, which has none, is not. UI
+    /// Automation answers an empty Name, and the control type says menu bar.
+    /// </summary>
+    [WindowsFact]
+    public void TheBar_HasNoName_ItsRoleSaysWhatItIs()
+    {
+        using var f = new Fixture();
+        using var reader = HeadlessUiaReader.Install(f.Session.Window);
+        f.Pump();
+        var bar = f.Session.Window.FindByRole(AccessibilityRole.MenuBar)!;
+        Assert.Null(bar.Name);
+        var node = Walk(reader.Tree!).Single(n => n.Role == AccessibilityRole.MenuBar);
+        Assert.Null(node.Name);
+        Assert.True(string.IsNullOrEmpty(reader.Name(node.ElementId)));
+        // Its titles keep their names.
+        Assert.Equal("File", f.Title("File").Name);
     }
 
     [Fact]
