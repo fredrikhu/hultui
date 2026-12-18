@@ -1360,7 +1360,8 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     }
 
     /// <summary>The elements to tell when they leave the window by an exit that unmounts nothing
-    /// (<see cref="IWindowClaimHost.TellWhenGone"/>): a combo box with a completion pending.</summary>
+    /// (<see cref="IWindowClaimHost.TellWhenGone"/>): a combo box with a completion pending, a spinner
+    /// or an indeterminate progress bar while it turns.</summary>
     private readonly HashSet<Element> _goneWatchers = new(ReferenceEqualityComparer.Instance);
 
     void IWindowClaimHost.TellWhenGone(Element owner, bool tell)
@@ -6906,7 +6907,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         if (_disposed) return;
         _disposed = true;
         // A closed window shows nothing, though its tree keeps its host: what asked to hear of its
-        // going (a pending completion) hears it now.
+        // going (a pending completion, a spinner's loop) hears it now.
         if (_goneWatchers.Count > 0)
         {
             var left = _goneWatchers.ToArray();

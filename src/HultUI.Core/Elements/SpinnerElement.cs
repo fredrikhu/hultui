@@ -21,11 +21,13 @@ namespace HultUI.Core.Elements;
 /// Dots rather than a rotated arc because the render context draws rounded rectangles
 /// and nothing rotates them: eight circles need no transform and no arc primitive.
 /// </remarks>
-public class SpinnerElement : Element, IRangeValueElement
+public class SpinnerElement : Element, IRangeValueElement, IWindowClaimant
 {
     private bool _spinning;
     private float _phase;
     private TweenHandle _tween;
+    // The window asked to say when the spinner leaves it while it turns.
+    private IWindowClaimHost? _goneHost;
     private float? _requestedSize;
 
     /// <summary>Diameter of the ring; null takes the theme's size.</summary>
@@ -76,6 +78,12 @@ public class SpinnerElement : Element, IRangeValueElement
             .Ease(Easing.Linear)
             .Loop()
             .Start();
+        // A closed overlay and a closed window keep their host, so the tick never sees those go.
+        if (RootHost is IWindowClaimHost host)
+        {
+            _goneHost = host;
+            host.TellWhenGone(this, true);
+        }
     }
 
     private void Stop()
@@ -83,6 +91,19 @@ public class SpinnerElement : Element, IRangeValueElement
         _tween.Cancel();
         _spinning = false;
         _phase = 0f;
+        if (_goneHost is { } host)
+        {
+            _goneHost = null;
+            host.TellWhenGone(this, false);
+        }
+    }
+
+    /// <summary>Its overlay or its window closed, or <c>SetRoot</c> replaced its tree: it stops,
+    /// and turns again from its next paint if it is shown again.</summary>
+    void IWindowClaimant.LeftWindow()
+    {
+        _goneHost = null;   // the window has let go of it already
+        Stop();
     }
 
     protected override void OnUnmounted()
