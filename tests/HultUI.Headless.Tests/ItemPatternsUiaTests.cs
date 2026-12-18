@@ -47,6 +47,36 @@ public class ItemPatternsUiaTests
         });
     }
 
+    /// <summary>A list item that carries no selected state (one of a set the keys move the focus through,
+    /// Junction's sidebar) offers no SelectionItem, as anything else with no state does: offered, it
+    /// answered "not selected", and NVDA said so on every row. One with a state offers it, selected or not.</summary>
+    [WindowsFact]
+    public void AListItemWithNoSelectedState_OffersNoSelectionItem()
+    {
+        Apply((root, bridge) =>
+        {
+            var list = Node(AccessibilityRole.List, "Workspaces and repositories", new Rect(0, 0, 200, 100));
+            var none = Node(AccessibilityRole.ListItem, "Junction, active", new Rect(0, 0, 200, 20));
+            var off = Node(AccessibilityRole.ListItem, "Vesper", new Rect(0, 20, 200, 20), selected: false);
+            var on = Node(AccessibilityRole.ListItem, "Meridian", new Rect(0, 40, 200, 20), selected: true);
+            list.AddChild(none);
+            list.AddChild(off);
+            list.AddChild(on);
+            root.AddChild(list);
+            return () =>
+            {
+                var plain = Fragment(bridge, none);
+                Assert.False(Offers(plain, UiaInterop.UIA_SelectionItemPatternId));
+                Assert.Equal(0, plain.GetPropertyValue(UiaInterop.UIA_SelectionItemIsSelectedPropertyId, out var told));
+                Assert.Equal(0, told.Vt);   // VT_EMPTY: UI Automation asks the pattern, which it is not offered
+                Assert.True(Offers(plain, UiaInterop.UIA_InvokePatternId));
+
+                Assert.True(Offers(Fragment(bridge, off), UiaInterop.UIA_SelectionItemPatternId));
+                Assert.True(Offers(Fragment(bridge, on), UiaInterop.UIA_SelectionItemPatternId));
+            };
+        });
+    }
+
     private static AccessibilityNode Node(AccessibilityRole role, string name, Rect box, bool? selected = null) =>
         new(ElementId.New(), role, name, null, box, isSelected: selected);
 

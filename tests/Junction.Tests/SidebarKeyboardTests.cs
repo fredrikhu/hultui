@@ -64,7 +64,7 @@ public class SidebarKeyboardTests
             int builds = app.Builds;
 
             string[] order = ["One", "Two", f.NameA, "side", "New worktree", f.NameB, f.NameC];
-            Assert.Equal(order, Rows(app).Select(r => r.AccessibleName));
+            Assert.Equal(order, Rows(app).Select(r => Shown(r.AccessibleName)));
             Step(KeyCode.Down, "side");
             Step(KeyCode.Down, "New worktree");
             Step(KeyCode.Down, f.NameB);
@@ -86,7 +86,7 @@ public class SidebarKeyboardTests
             {
                 Press(session, key);
                 var focused = Focused(session)!;
-                Assert.Equal(row, focused.AccessibleName);
+                Assert.Equal(row, Shown(focused.AccessibleName));
                 Assert.Same(Row(app, row), focused);
                 Assert.All(Rows(app), r => Assert.Equal(ReferenceEquals(r, focused) ? 0 : -1, r.TabIndex));
             }
@@ -106,7 +106,7 @@ public class SidebarKeyboardTests
             DiffScrollTests.Quiet(session, app);
             Assert.Equal(f.B.Path, Field<string>(app, "_activeRepoPath"));
             Assert.Same(Row(app, f.NameB), Focused(session));
-            Assert.Equal(true, Row(app, f.NameB).AccessibleSelected);
+            Assert.Equal(f.NameB + ", active", Row(app, f.NameB).AccessibleName);
 
             Press(session, KeyCode.Home);
             Press(session, KeyCode.Down);
@@ -316,7 +316,7 @@ public class SidebarKeyboardTests
             Assert.Same(Row(app, f.NameC), Focused(session));
             typeof(JunctionApp).GetMethod("ToggleRepoInWorkspace", Priv)!.Invoke(app, [f.C.Path, "w1"]);
             DiffScrollTests.Quiet(session, app);
-            Assert.DoesNotContain(f.NameC, Rows(app).Select(r => r.AccessibleName));
+            Assert.DoesNotContain(f.NameC, Rows(app).Select(r => Shown(r.AccessibleName)));
             Assert.Same(Row(app, f.NameB), Focused(session));
             Assert.Equal(0, Row(app, f.NameB).TabIndex);
         });
@@ -355,11 +355,45 @@ public class SidebarKeyboardTests
                 Assert.Single(focus);
                 var row = Row(app, name);
                 Assert.Equal(row.Id, focus[0]);
-                Assert.Equal(name, reader.Name(row.Id));
+                Assert.Equal(row.AccessibleName, reader.Name(row.Id));
                 Assert.Equal(role, reader.Node(row.Id)!.Role);
             }
-            Assert.Equal(true, reader.IsSelected(Row(app, "One").Id));
+            Assert.Equal("One, active", reader.Name(Row(app, "One").Id));
         });
+    }
+
+    /// <summary>The active workspace's row and the active repository's say "active" after their names,
+    /// once, and no row is selected for being active (plan 17 round 22): every row was a selected list
+    /// item or an unselected one, so Narrator said "selected" on the active rows and NVDA "not selected"
+    /// on every other. A row with no selected state offers UI Automation none.</summary>
+    [Fact]
+    public void TheActiveRows_SayActiveInTheirNames_AndNoRowIsSelected()
+    {
+        Hosted((session, app, f) =>
+        {
+            var rows = Rows(app);
+            string[] names = ["One, active", "Two", f.NameA + ", active", "side", "New worktree", f.NameB, f.NameC];
+            Assert.Equal(names, rows.Select(r => r.AccessibleName));
+            Assert.All(rows, r => Assert.Null(r.AccessibleSelected));
+            // The tree every bridge reads, AT-SPI's too: no row says it is selected.
+            var tree = session.Window.AccessibilityTree;
+            Assert.All(rows, r => Assert.Null(Find(tree, r.Id)!.IsSelected));
+
+            if (!OperatingSystem.IsWindows()) return;   // the reader is Windows' only
+            using var reader = HeadlessUiaReader.Install(session.Window);
+            for (int i = 0; i < 3; i++) session.PumpFrame(TimeSpan.FromMilliseconds(100));
+            foreach (var row in rows)
+            {
+                string heard = reader.Name(row.Id) ?? "";
+                Assert.Equal(row.AccessibleName, heard);
+                Assert.Equal(heard.EndsWith(", active", StringComparison.Ordinal) ? 1 : 0,
+                    heard.Split("active").Length - 1);
+                Assert.Null(reader.IsSelected(row.Id));
+            }
+        });
+
+        static AccessibilityNode? Find(AccessibilityNode node, ElementId id) =>
+            node.ElementId == id ? node : node.Children.Select(c => Find(c, id)).FirstOrDefault(n => n is not null);
     }
 
     // ── Harness ──────────────────────────────────────────────────────────
@@ -479,8 +513,12 @@ public class SidebarKeyboardTests
         }
     }
 
+    /// <summary>A row's name as the row shows it: the active one's less the ", active" a reader hears.</summary>
+    private static string? Shown(string? name) =>
+        name is not null && name.EndsWith(", active", StringComparison.Ordinal) ? name[..^", active".Length] : name;
+
     private static Element Row(JunctionApp app, string name) =>
-        Rows(app).SingleOrDefault(r => r.AccessibleName == name) ?? throw new Xunit.Sdk.XunitException($"no sidebar row named {name}");
+        Rows(app).SingleOrDefault(r => Shown(r.AccessibleName) == name) ?? throw new Xunit.Sdk.XunitException($"no sidebar row named {name}");
 
     /// <summary>What a right-click on the row opens, closed again with Escape.</summary>
     private static string[] RightClickLabels(HeadlessSession session, Element row)

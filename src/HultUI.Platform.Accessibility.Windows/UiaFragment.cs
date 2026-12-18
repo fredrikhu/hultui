@@ -158,7 +158,11 @@ internal sealed class UiaFragment : INativeSimple, INativeFragment
             // title) expands instead.
             AccessibilityRole.MenuItem when patternId == UiaInterop.UIA_InvokePatternId && _expanded is null
                 => new UiaInvokeProvider(_bridge, ElementId),
-            AccessibilityRole.ListItem when patternId == UiaInterop.UIA_SelectionItemPatternId
+            // A list item that carries no selected state (one of a set the keys move the focus
+            // through, not a selection: Junction's sidebar) offers none, as anything else with no
+            // state does. Offered, it answered "not selected", and NVDA said so on every row. A
+            // list's item node always carries one.
+            AccessibilityRole.ListItem when patternId == UiaInterop.UIA_SelectionItemPatternId && _isSelected is not null
                 => new UiaSelectionItemProvider(_bridge, ElementId),
             // A menu's entry is no SelectionItem, as a Win32 or WinUI menu's is not: a reader said
             // "selected" on every entry it walked. The entry the keyboard is on has the focus instead.
