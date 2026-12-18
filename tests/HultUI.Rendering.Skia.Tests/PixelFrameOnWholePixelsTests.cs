@@ -17,10 +17,10 @@ namespace HultUI.Rendering.Skia.Tests;
 public class PixelFrameOnWholePixelsTests
 {
     private const int W = 20, H = 12;
-    private static readonly Color Clear = new(0, 128, 255, 255);
+    internal static readonly Color Clear = new(0, 128, 255, 255);
 
     /// <summary>A one-pixel checkerboard, white where x + y is even: any resampling shows as grey.</summary>
-    private static byte[] CheckerboardBytes(int w, int h)
+    internal static byte[] CheckerboardBytes(int w, int h)
     {
         var bytes = new byte[w * h * 4];
         for (int y = 0; y < h; y++)
@@ -36,14 +36,14 @@ public class PixelFrameOnWholePixelsTests
     private static TestPixelSource Checkerboard(int w = W, int h = H) =>
         TestPixelSource.FromBytes(w, h, PixelFormat.Bgra8888, CheckerboardBytes(w, h));
 
-    private static SkiaRasterRenderSurface Surface(float scale)
+    internal static SkiaRasterRenderSurface Surface(float scale)
     {
         var surface = new SkiaRasterRenderSurface();
         surface.Resize((int)(100 * scale), (int)(60 * scale), scale);
         return surface;
     }
 
-    private static int OnPixel(float device) => (int)MathF.Round(device, MidpointRounding.AwayFromZero);
+    internal static int OnPixel(float device) => (int)MathF.Round(device, MidpointRounding.AwayFromZero);
 
     [Theory]
     [InlineData(1f, 10.3f, 7.7f, 0f, 0f)]
@@ -208,7 +208,7 @@ public class PixelFrameOnWholePixelsTests
 
     /// <summary>The checkerboard's pixels one to one from (<paramref name="x0"/>, <paramref name="y0"/>),
     /// each pure black or white, and <paramref name="around"/> (the clear colour unless given) all round it.</summary>
-    private static void AssertCheckerboardAt(SkiaRasterRenderSurface surface, int x0, int y0, int w, int h,
+    internal static void AssertCheckerboardAt(SkiaRasterRenderSurface surface, int x0, int y0, int w, int h,
         int firstColumn = 0, Color? around = null)
     {
         var ring = around ?? Clear;
@@ -237,7 +237,7 @@ public class PixelFrameOnWholePixelsTests
         }
     }
 
-    private static void AssertPixel(byte[] pixels, int rowBytes, int x, int y, Color c, string where, int levels = 0)
+    internal static void AssertPixel(byte[] pixels, int rowBytes, int x, int y, Color c, string where, int levels = 0)
     {
         int i = y * rowBytes + x * 4;
         Assert.True(Math.Abs(pixels[i] - c.R) <= levels && Math.Abs(pixels[i + 1] - c.G) <= levels

@@ -1844,6 +1844,8 @@ public sealed class SkiaRenderContext : IRenderContext, IFadingImageContext, IDi
 
         var (drawRect, srcRect) = ComputeImageFit(fit, frame.Width, frame.Height,
             destRect.Width, destRect.Height, destRect);
+        // A video at its coded size, centred by Contain on half a pixel, was blended across every row.
+        FrameOnWholePixels(ref drawRect, ref srcRect);
 
         _pooledPaint.Reset();
         _pooledPaint.IsAntialias = true;
@@ -1892,6 +1894,8 @@ public sealed class SkiaRenderContext : IRenderContext, IFadingImageContext, IDi
     /// as fills are, so a picture keeps its place against the box around it) and its size to exactly
     /// the frame's. Left where layout put it, a still placed at x 221.555 was resampled bilinearly
     /// across every pixel and looked soft (plan 17, round 22, step 20: Reel's seek-bar card at 100 %).
+    /// A pixel frame (<see cref="DrawPixelFrame"/>) and a GPU frame (<see cref="DrawGpuFrame"/>: a video
+    /// through GL, or through Vulkan's GL interop) follow it (step 22).
     ///
     /// <para>Only where that holds and the canvas only moves and scales evenly: drawn larger or
     /// smaller, the frame is resampled wherever it lands, and under a rotation, a skew or an uneven
