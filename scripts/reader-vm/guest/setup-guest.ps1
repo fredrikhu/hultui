@@ -102,7 +102,9 @@ if (-not (Test-Path $nvdaExe)) {
 $nvdaCfg = Join-Path $env:APPDATA 'nvda'
 New-Item -ItemType Directory -Force -Path (Join-Path $nvdaCfg 'scratchpad\globalPlugins') | Out-Null
 Copy-Item (Join-Path $Payload 'speechSpy.py') (Join-Path $nvdaCfg 'scratchpad\globalPlugins\speechSpy.py') -Force
-# configobj format, tab-indented. IO logging puts every spoken sequence and every key in nvda.log too.
+# configobj format, tab-indented, checked against NVDA 2026.3's configSpec.py. IO logging puts every spoken
+# sequence and every key in nvda.log too. Typed-character echo: 1 = in edit controls (NVDA's default).
+# NVDA's key: NVDAModifierKeys default 6 = numpad Insert + extended Insert (the virtual keyboard's Insert).
 $ini = @"
 [general]
 	language = en
@@ -119,8 +121,8 @@ $ini = @"
 [speech]
 	synth = oneCore
 [keyboard]
-	speakTypedCharacters = True
-	speakTypedWords = False
+	speakTypedCharacters = 1
+	speakTypedWords = 0
 "@
 [IO.File]::WriteAllText((Join-Path $nvdaCfg 'nvda.ini'), $ini.Replace("`r`n", "`n"))
 

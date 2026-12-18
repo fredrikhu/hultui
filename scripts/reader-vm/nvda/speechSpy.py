@@ -3,8 +3,10 @@
 # Loaded from NVDA's developer scratchpad (%APPDATA%\nvda\scratchpad\globalPlugins\) in the reader VM only.
 # Writes one JSON line per speech event to C:\harness\out\nvda-speech.jsonl:
 #   speak  - what NVDA asked to say (speech.extensions.pre_speech, or a wrapper on speech.speech.speak)
-#   synth  - what reached the synthesizer (a wrapper on the current synth's speak)
+#   queued - the processed sequence queued for synthesis (speech.extensions.pre_speechQueued)
+#   synth  - what reached the synthesizer (synthDriverHandler.pre_synthSpeak, or a wrapper on its speak)
 #   cancel - speech cut off (speech.extensions.speechCanceled)
+# NVDA 2026.3 has every hook named first; the wrappers are for older NVDA.
 # Each line carries the guest's wall-clock time in milliseconds ("t"), the text parts, the command kinds in
 # order, and the priority. NVDA keeps speaking through its own voice: the spy only listens.
 #
@@ -97,11 +99,22 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 			canceled.register(self._onCanceled)
 			self._hooks.append(("speechCanceled", canceled, self._onCanceled))
 
-		changed = getattr(synthDriverHandler, "synthChanged", None) if synthDriverHandler else None
-		if changed is not None:
-			changed.register(self._onSynthChanged)
-			self._hooks.append(("synthChanged", changed, self._onSynthChanged))
-		self._wrapSynth()
+		queued = getattr(ext, "pre_speechQueued", None) if ext else None
+		if queued is not None:
+			queued.register(self._onQueued)
+			self._hooks.append(("pre_speechQueued", queued, self._onQueued))
+
+		# The synth level: NVDA's own pre_synthSpeak (2025+), else a wrapper on the synth's speak.
+		preSynth = getattr(synthDriverHandler, "pre_synthSpeak", None) if synthDriverHandler else None
+		if preSynth is not None:
+			preSynth.register(self._onPreSynth)
+			self._hooks.append(("pre_synthSpeak", preSynth, self._onPreSynth))
+		else:
+			changed = getattr(synthDriverHandler, "synthChanged", None) if synthDriverHandler else None
+			if changed is not None:
+				changed.register(self._onSynthChanged)
+				self._hooks.append(("synthChanged", changed, self._onSynthChanged))
+			self._wrapSynth()
 
 		_write({
 			"kind": "spy-start",
@@ -113,6 +126,12 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 
 	def _onPreSpeech(self, speechSequence=None, priority=None, **kwargs):
 		_record("speak", speechSequence, priority)
+
+	def _onQueued(self, speechSequence=None, priority=None, **kwargs):
+		_record("queued", speechSequence, priority)
+
+	def _onPreSynth(self, speechSequence=None, **kwargs):
+		_record("synth", speechSequence)
 
 	def _wrapSpeak(self):
 		inner = getattr(speech, "speech", None)

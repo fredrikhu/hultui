@@ -168,9 +168,9 @@ Delete the VM and its folder, then run §3.2 again. The downloads stay.
 ### 4.1 Input paths
 
 - **Keys** go through the Hyper-V virtual keyboard (`Msvm_Keyboard.PressKey`, `ReleaseKey`,
-  `TypeKey`), which the guest sees as a hardware keyboard. NVDA ignores injected keys for its own
-  gestures (`LLKHF_INJECTED`), so a key sent by `SendInput` in the guest could not press the NVDA key;
-  the virtual keyboard can.
+  `TypeKey`), which the guest sees as a hardware keyboard: no injected-key flag, real scan codes, the
+  same path as a person's keyboard. (NVDA 2026.3 handles injected keys too, `handleInjectedKeys`, but
+  Narrator's and Windows' own key handling are not promised to.)
 - **The mouse** goes through `Msvm_SyntheticMouse` (absolute position, then a button), which the guest
   also sees as hardware. A check gives the point in guest screen pixels; the runner finds it from the
   app's own layout dump where the app has one, else from a fixed point in the fixture's layout.
