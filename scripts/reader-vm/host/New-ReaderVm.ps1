@@ -102,9 +102,11 @@ try {
 
     $started = Get-Date
     Start-VM -Name $name
-    # "Press any key to boot from CD or DVD" lasts a few seconds: a space every 300 ms for 15 s. Later
-    # restarts get no key, so the firmware falls through to the disk.
-    $until = (Get-Date).AddSeconds(15)
+    # "Press any key to boot from CD or DVD" shows within a second or two and lasts about five: a space
+    # every 300 ms for 6 s. No longer: Setup's first screen has its Cancel button focused (seen on the
+    # first build), so a late space could cancel the install. Later restarts get no key, so the firmware
+    # falls through to the disk.
+    $until = (Get-Date).AddSeconds(6)
     while ((Get-Date) -lt $until) {
         try { Send-VmKey 'space' -HoldMs 30 } catch { }
         Start-Sleep -Milliseconds 300
