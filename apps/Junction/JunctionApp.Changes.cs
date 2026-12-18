@@ -884,12 +884,13 @@ public partial class JunctionApp
             .SelectedIndex(caretIndex);
         list.FlexGrow(1).Padding(new Thickness(8, 8, 4, 8));
         // The rows are what a reader walks — tree items for the folders, the buttons in them — in
-        // a container that says it is a scroll view, as it did. A row off screen is not an
-        // element, so a reader no longer finds it there (the Commit list's trade). A row the
-        // caret can reach says it is selected or not (AccessibleSelected), and the list tells it
-        // which: the caret's row is the selected one.
+        // a tree, as the Files tab's are: a reader is told it entered one (a scroll view, as it
+        // was, Narrator read as "Changes pane"). A row off screen is not an element, so a reader
+        // no longer finds it there (the Commit list's trade). A row the caret can reach says it is
+        // selected or not (AccessibleSelected), and the list tells it which: the caret's row is the
+        // selected one.
         list.RowsAreComposite = true;
-        list.Role = AccessibilityRole.ScrollView;
+        list.Role = AccessibilityRole.Tree;
         // It holds the focus while nothing else does (OnAfterBuild), a Tab stop with no ring, as
         // History's list does: the Menu key and Shift+F10 open the caret's row's menu. It takes no
         // key itself, and a focused field (the commit message) keeps the focus.

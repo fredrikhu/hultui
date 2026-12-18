@@ -773,11 +773,11 @@ public partial class JunctionApp
             .RowHeights(_commitRowHeight ??= (item, _) => CommitRowHeight(item));
         list.Padding(new Thickness(8, 6, 8, 6))
             .BorderColor(Nocturne.Divider).BorderWidth(new Thickness(0, 1, 0, 0));
-        // The rows are what a reader walks — tree items for the folders, as before — in a
-        // container that says it is a scroll view, as it did. A row off screen is not an
-        // element, so a reader no longer finds it there (the Files tab's trade).
+        // The rows are what a reader walks — tree items for the folders, as before — in a tree,
+        // as the Files tab's are (a scroll view, as it was, Narrator read as a pane). A row off
+        // screen is not an element, so a reader no longer finds it there (the Files tab's trade).
         list.RowsAreComposite = true;
-        list.Role = AccessibilityRole.ScrollView;
+        list.Role = AccessibilityRole.Tree;
         // A build hands the list the cursor's row, wherever the cursor path was set.
         list.CurrentIndex = CommitListIndex(_commitCursorPath);
         // It holds the focus while nothing else does (OnAfterBuild), a Tab stop with no ring, as

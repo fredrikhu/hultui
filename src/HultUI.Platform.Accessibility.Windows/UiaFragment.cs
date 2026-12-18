@@ -192,8 +192,11 @@ internal sealed class UiaFragment : INativeSimple, INativeFragment
             // A progress bar exposes the same pattern read-only; the bridge refuses SetValue.
             (AccessibilityRole.Slider or AccessibilityRole.ProgressBar or AccessibilityRole.SpinButton or AccessibilityRole.ScrollBar) when patternId == UiaInterop.UIA_RangeValuePatternId
                 => new UiaRangeValueProvider(_bridge, ElementId),
-            // Scroll views and (scrollable) lists expose the Scroll pattern.
+            // Scroll views and (scrollable) lists expose the Scroll pattern, and a tree that scrolls
+            // (a list of rows that says it is a tree), as a Win32 tree view does.
             (AccessibilityRole.ScrollView or AccessibilityRole.List) when patternId == UiaInterop.UIA_ScrollPatternId
+                => new UiaScrollProvider(_bridge, ElementId),
+            AccessibilityRole.Tree when patternId == UiaInterop.UIA_ScrollPatternId && Node.ScrollExtent is not null
                 => new UiaScrollProvider(_bridge, ElementId),
             // A list is a selection container and supports finding items by property
             // (both valuable for large virtualized lists — no per-item walk needed).
@@ -453,7 +456,8 @@ internal sealed class UiaFragment : INativeSimple, INativeFragment
     private static bool InScrollable(AccessibilityNode node)
     {
         for (var parent = node.Parent; parent is not null; parent = parent.Parent)
-            if (parent.Role is AccessibilityRole.ScrollView or AccessibilityRole.List) return true;
+            if (parent.Role is AccessibilityRole.ScrollView or AccessibilityRole.List
+                || parent is { Role: AccessibilityRole.Tree, ScrollExtent: not null }) return true;
         return false;
     }
 
