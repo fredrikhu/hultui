@@ -396,6 +396,48 @@ public class SidebarKeyboardTests
             node.ElementId == id ? node : node.Children.Select(c => Find(c, id)).FirstOrDefault(n => n is not null);
     }
 
+    /// <summary>The rows are grouped, each counted within its group (plan 17 round 22): the workspaces,
+    /// the active workspace's repositories, a repository's worktrees with its "New worktree" row. They
+    /// were one flat list, every row one of all of them ("1 of 155" in a big one). The groups show
+    /// nothing and the keys walk through them as they did (the other tests here).</summary>
+    [Fact]
+    public void TheRows_AreGroupedPerWorkspace_AndCountedWithinTheirGroup()
+    {
+        Hosted((session, app, f) =>
+        {
+            // The tree every bridge reads, AT-SPI's too: the list holds the groups, a group its rows.
+            var list = Find(session.Window.AccessibilityTree, Sidebar(app).Id)!;
+            var groups = list.Children.Where(n => n.Role == AccessibilityRole.Group).ToList();
+            Assert.Equal(["Workspaces", "Repositories in One"], groups.Select(g => g.Name));
+            Assert.Equal(["One, active", "Two"], Items(groups[0]));
+            Assert.Equal([f.NameA + ", active", f.NameB, f.NameC], Items(groups[1]));
+            var worktrees = Assert.Single(groups[1].Children, n => n.Role == AccessibilityRole.Group);
+            Assert.Equal("Worktrees of " + f.NameA, worktrees.Name);
+            Assert.Equal(["side"], Items(worktrees));
+            Assert.Contains(worktrees.Children, n => n.Role == AccessibilityRole.Button && n.Name == "New worktree");
+            Assert.DoesNotContain(list.Children, n => n.Role is AccessibilityRole.ListItem);
+
+            if (!OperatingSystem.IsWindows()) return;   // the reader is Windows' only
+            using var reader = HeadlessUiaReader.Install(session.Window);
+            for (int i = 0; i < 3; i++) session.PumpFrame(TimeSpan.FromMilliseconds(100));
+            Assert.Equal("Repositories in One", reader.Name(groups[1].ElementId));
+            Assert.Equal(AccessibilityRole.Group, reader.Node(groups[1].ElementId)!.Role);
+            foreach (var (name, at, of) in new[]
+            {
+                ("One", 1, 2), ("Two", 2, 2),
+                (f.NameA, 1, 3), (f.NameB, 2, 3), (f.NameC, 3, 3),
+                ("side", 1, 1),
+            })
+                Assert.Equal((at, of), reader.Place(Row(app, name).Id));
+        });
+
+        static List<string?> Items(AccessibilityNode group) =>
+            group.Children.Where(n => n.Role == AccessibilityRole.ListItem).Select(n => n.Name).ToList();
+
+        static AccessibilityNode? Find(AccessibilityNode node, ElementId id) =>
+            node.ElementId == id ? node : node.Children.Select(c => Find(c, id)).FirstOrDefault(n => n is not null);
+    }
+
     // ── Harness ──────────────────────────────────────────────────────────
 
     private sealed record Fixture(TempRepo A, TempRepo B, TempRepo C, string Linked)
