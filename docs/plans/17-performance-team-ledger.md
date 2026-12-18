@@ -5,7 +5,7 @@ file after every step and commits it with the step's work. Full survey reports a
 [`17-reports/`](17-reports/).
 
 - **Round:** 22
-- **Phase:** build — round 22's survey (started 2026-12-17 in a fresh context) merged 2026-12-17; questions 94–99 answered the same day (all (a)); steps 1–23 landed (the build order is done). Next (user, 2026-12-18): the user reboots (Hyper-V for plan 24); then plan 24's reader VM runs the Re-hear list on this branch and the results go in its Results line (a failure fixed first); then the whole suite (`dotnet test HultUI.slnx -c Release`), then Phase `release`. The desk changed during step 1:
+- **Phase:** build — round 22's survey (started 2026-12-17 in a fresh context) merged 2026-12-17; questions 94–99 answered the same day (all (a)); steps 1–23 landed; plan 24's reader VM ran the Re-hear list 2026-12-18 (Results there: 13 of 19 pass): step 24 (the fixes) next, question 107 open; then the VM hears the fixed items again, then the whole suite (`dotnet test HultUI.slnx -c Release`), then Phase `release`. The desk changed during step 1:
   one display on 2026-12-18 at 05:26 UTC (2560x1440 at 100 %, 200 Hz; two that morning before); read it before every hold. Its
   files are in this session's scratchpad `C:\Users\fredr\AppData\Local\Temp\claude\s\844325398871\scratchpad\` (`S22` below: the common brief
   `brief-r22-survey.md`, agent ids `r22-agents.txt`, probes `r22-<area>\`, `archive_r22.py`, `merge_r22.py`,
@@ -431,6 +431,19 @@ and 22, built right after step 7.
     hides overflow (up to the nearest scroll view), in the full build, the refresh and step 17's open-row patch; a panned
     line's rectangle no longer runs past its cell (Junction's Commit split 12,848 px → 0), a click at its centre finds the
     line (6/27 → 27/27); no other rectangle, role or order changed in 16 screens (row in Landed).
+24. **a11y-rehear-fixes** (7; the Re-hear list's results, 2026-12-18) — separate commits; plan 24's VM hears each
+    again. (a) **junction-changes-row-place** (fails in both readers): Changes' file rows are told their place among
+    all the list's rows, so the section headers (Staged · 0, Changes · 64) count: "3 of 66" … "66 of 66" for 64 files
+    (step 10 (d) takes the place and count from the VirtualList). Tell each file row its place within its section
+    ("1 of 64" … "64 of 64"), as step 11 (d) did for the sidebar's groups; check the other apps' lists with section
+    headers for the same. (b) **narrator-first-character** (finding 2, Narrator only): after the first letter typed
+    into an empty field, Narrator says "h, new line" (NVDA passes). (c) **narrator-menubar** (3a, Narrator only):
+    with no name since step 10 (c), Narrator says no "menu bar" at all ("File, menu item, collapsed, one of three";
+    before, twice). (d) **narrator-password** (3b, Narrator only): focus says the field's name and "edit", no
+    "password"; typing says "hidden" (NVDA passes: "protected"). For (b)–(d) the VM first hears native controls in
+    Narrator (Windows PowerShell 5.1 WinForms: a MainMenu, which is a Win32 menu bar; a single-line TextBox; a
+    UseSystemPasswordChar TextBox, an ES_PASSWORD edit), and HultUI matches what Narrator says there; an item where
+    native says the same as HultUI passes as it is. Small each; app (a), framework (b)–(d); no API.
 
 Closed from Waiting by the round 22 survey (→ Examined unless named): layout-list-realize-resets-ancestor-caches;
 meridian-rest-wake-burst; reactivity-meridian-breakpoint-focus → step 9; a11y-composite-row-posinset → step 10 (d);
@@ -1661,7 +1674,7 @@ From the round 1 surveys (details in `17-reports/`):
 
 ## Needs the user
 
-No question is open: 94–99 (round 22's survey), 100 (its step 1), 101 (its step 18), 102 (its step 19), 103 and
+Question 107 (below) is open. Answered: 94–99 (round 22's survey), 100 (its step 1), 101 (its step 18), 102 (its step 19), 103 and
 104 (its step 20), 105 and 106 (its step 13), below, were answered 2026-12-17 and 2026-12-18, all (a). The answered questions are in the archive
 ([round 19's 79–83](17-performance-team-ledger-archive.md#needs-the-user-round-19),
 [round 18's 73–77](17-performance-team-ledger-archive.md#needs-the-user-round-18),
@@ -1783,6 +1796,15 @@ on 2026-12-07 88 done by the user with Narrator and NVDA (Waiting a11y-reader-ch
      release (framework, no API; it also fixes the left-edge overflow, which predates the round); (b) take it to the
      next round's survey; (c) keep it. [(a): the round should not ship a reader regression of its own.]
      User, 2026-12-18: (a) → step 23.
+107. **A tree row's level: add a public API?** (7; finding 5, Waiting a11y-tree-row-level-api; heard 2026-12-18):
+     Junction's Files tree is a flat VirtualList, so every row says "level 1" and its place in the whole list ("core
+     collapsed 3 of 6 level 1"), where a native tree says "level 2" and the row's place among its siblings. No public
+     property sets either today. (a) Add one in round 23: a level and a place among siblings on any element (UIA
+     Level, PositionInSet and SizeOfSet; what AT-SPI and Android offer for it), used by Junction's Files tree and
+     any other app tree; this round's release does not wait for it; (b) the same, built now as step 25, before this
+     round's release; (c) no API: nest each row's a11y node under its parent row's (an off-screen parent needs a
+     stand-in; more nodes a move); (d) keep it ("level 1"). [(a): a small API is the native answer, and the round's
+     other fixes ship without waiting.]
 
 **Re-hear list (user, 2026-12-18: run by the reader VM, never asked of the user):** after steps 10 and 11 land, the
 first character typed into an empty field (finding 2), a click-away menu close (1), the Fluent menu bar (3a), and
@@ -1792,7 +1814,24 @@ transcribed), built on its own branch in its own session. Plan 17 does not wait 
 the harness can run them, and the orchestrator records pass or fail for each below, from the harness session's
 report. Only what a transcript cannot decide (natural, wordy, too slow, cut off) goes to the user, as one batch of
 short VM videos a round.
-Results: none yet.
+Results (plan 24's reader VM, 2026-12-18, apps at d5a1b4cc, NVDA 2026.3.2 and Narrator; evidence
+`D:\HultUI-ReaderVM\runs\round22-d5a1\` (result.json, report.md), the Changes rows' re-run
+`runs\r22-changes-rows-d5a1\`; the pre-fix build b950c0e0 fails every item on its finding's words, `runs\round22-b950`,
+`r22-junction-b950-nvda`, `r22-junction-b950-narrator`): 13 of 19 pass.
+- **Pass, both readers:** a click away closes the menu (1: "Fluent Sample window"); Junction's lists (4: "Files tree
+  view", "Changes tree view"); Changes rows (6, re-run: "x.txt, modified, 1 added, 1 removed", "notes.txt,
+  untracked"); the sidebar (7, 8: "Repositories in Work grouping, alpha, active 1 of 2", "Workspaces grouping, Play 2
+  of 2", no "selected"); the diff's Tab order (questions 94, 98: named buttons, "Diff list", then Collapse, the
+  repository, Fetch; no diff lines).
+- **Pass in NVDA, fail in Narrator** (step 24 (b)–(d)): the first character (2: Narrator still "h, new line"); the
+  menu bar (3a: Narrator now says no "menu bar" at all; before, twice); the password field (3b, not on the user's
+  list: no "password", the field's name and "edit"; typing says "hidden").
+- **Fail, both readers** (step 24 (a)): rows of 64 (step 10 (d)): Files says "1 of 64" … "64 of 64", but Changes
+  "3 of 66" … "66 of 66": the section headers count as rows.
+- **Fail as expected** (question 107): a Files row's level (5, NVDA only): every row "level 1".
+Narrator's fails were transcribed again without the vocabulary prompt: the same words. The judgment clips (16, one
+batch, with two Narrator fails to confirm by ear) went to the user from plan 24's session,
+`D:\HultUI-ReaderVM\judgment\round22\`.
 
 Reminder (expert 8): Aperture signed in to jellyfin.home as device "aperture-survey" in earlier rounds, as "aperture-r13" in round 13 (and twice in round 15), and once in
 round 12 as "aperture-r12" (again in round 15); the user should remove those devices and revoke the API key when the work is done.
@@ -2014,3 +2053,7 @@ From 2026-12-06 (round 21's survey); earlier entries are in the archive ([to 202
 - 2026-12-18: round 22's step 23 landed (b997a7ec, c6b479ed, captures c18138be): each a11y node's rectangle is cut to
   the boxes that hide its overflow, so a panned line's rectangle stays in its cell. The build order is done; the user
   reboots now (Hyper-V for plan 24), the reader VM runs the re-hear list, then the whole suite.
+- 2026-12-18: plan 24's reader VM ran the re-hear list on d5a1b4cc (Results under the Re-hear list): 13 of 19 pass;
+  Changes rows count the section headers in their place (both readers), three Narrator items fail (the first
+  character, the menu bar, the password field), and a Files row's level fails as expected. Step 24 (the fixes) added;
+  question 107 asked (a tree row's level). Phase → step 24.
