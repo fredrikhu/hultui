@@ -709,13 +709,14 @@ the list cannot do on its own is pan one cell of a row while fixed gutters besid
 
 The pattern for that, used by the wide lists in the apps that pan beside gutters (a
 side-by-side diff, a file viewer): keep **one vertical scroll view**, hold the horizontal offset as app state
-in a `HorizontalPan`, and apply it as a **negative left margin on the content inside a
-cell with `OverflowX(Overflow.Hidden)`** — which is what `HorizontalPan.Cell(content)`
-builds. The margin both shifts the content left and widens it by the same amount
-(cross-axis stretch computes the forced width as `crossSize - margin.Horizontal`), so
-text genuinely arrives from the right rather than leaving a hole. Fixed columns beside
-the cell (line-number gutters) stay frozen, and several cells sharing one pan stay
-aligned.
+in a `HorizontalPan`, and apply it as **margins on the content inside a cell with
+`OverflowX(Overflow.Hidden)`**, which is what `HorizontalPan.Cell(content)` builds: left
+`-Offset`, right `Offset - MaxOffset`. Cross-axis stretch computes the forced width as
+`crossSize - margin.Horizontal`, so the content is as wide as the cell plus `MaxOffset` at
+every offset, and the left margin shifts it: text genuinely arrives from the right rather
+than leaving a hole, and a long line runs to the cell's edge under any right padding of the
+content's own. Fixed columns beside the cell (line-number gutters) stay frozen, and several
+cells sharing one pan stay aligned.
 
 ```csharp
 _pan = new HorizontalPan(MarkDirty);                      // once; runs only when no cell is in a tree
@@ -729,16 +730,27 @@ list.ScrollSidewaysWith(_pan);                             // the wheel's and au
 list.On<KeyDownEvent>(e => _pan.HandleKey(e));
 ```
 
-**A step moves the cells; it does not build.** Whatever moves the offset (a key, the wheel, the
-scrollbar, the autoscroll, `PanTo`, `Reset`, or a `ViewportWidth` or `ContentWidth` that clamps
-it) gives the content of every cell `Cell` made that is still in a tree the new left margin and
-lays it out again, and the scrollbar's thumb follows. The `onChanged` callback runs only when no
-cell is in a tree, for an owner that places its content from `Offset` itself. So **keep the
-offset out of anything a row is made from**: a row-shape key or a cache that holds `Offset`
-makes every row again on each step, which is the cost the pan exists to avoid. Until plan 17
-round 21 a step called `onChanged`, the owner built, and the rows on screen were made again at
-the new offset: about 250 KB a step in Junction's diff and 300 KB in Vesper Commander's reader,
-against 5–14 KB to move the cells (headless).
+**A step moves the cells; it does not build.** Whatever moves the offset or `MaxOffset` (a key,
+the wheel, the scrollbar, the autoscroll, `PanTo`, `Reset`, or a `ViewportWidth` or
+`ContentWidth`) gives the content of every cell `Cell` made that is still in a tree its new
+margins and lays it out again, and the scrollbar's thumb follows. The `onChanged` callback runs
+only when no cell is in a tree, for an owner that places its content from `Offset` itself. So
+**keep the offset out of anything a row is made from**: a row-shape key or a cache that holds
+`Offset` makes every row again on each step, which is the cost the pan exists to avoid. Until
+plan 17 round 21 a step called `onChanged`, the owner built, and the rows on screen were made
+again at the new offset: about 250 KB a step in Junction's diff and 300 KB in Vesper
+Commander's reader, against 5–14 KB to move the cells (headless).
+
+**A step changes no width.** The content keeps the cell's width plus `MaxOffset`, so a step's
+layout finds its text measured and drawn at that width already: nothing is shaped or laid out
+again, and a step costs about 0.1 KB. Until plan 17 round 22 the content was the cell's width
+plus the offset, and every line on screen was laid out again at each step: 4–51 KB headless,
+24–66 KB in real windows on long lines. The price is that every row draws its whole line, which
+the cell clips: up to five times the glyphs a frame on lines of 800–1,700 characters. In a real
+window a pan frame on such lines cost about the same or less (median 0.85–1.33 ms a frame
+against 0.96–1.79 ms before); a CPU raster (headless) pays up to 0.9 ms more for 34,000
+glyphs. A panned label's box, and so its accessible rectangle, runs past the cell's right edge
+by `MaxOffset - Offset`, as it runs past the left edge by `Offset`.
 
 `ScrollSidewaysWith` is what makes the list's sideways axis the pan's: a trackpad's
 sideways swipe, Shift+wheel and middle-click autoscroll all go there. Keys are still the

@@ -80,6 +80,43 @@ are on `ClipboardFormats`.
 its own Win32 code and an in-process list; it now uses `SetFiles`/`GetFiles`, which is what makes
 its copy, cut and paste work with GNOME Files and Dolphin.
 
+### `HorizontalPan`: the panned content keeps its width, so a step only moves it
+
+**What it does now.** `Cell(content)` gives the content two margins: left `-Offset` and right
+`Offset - MaxOffset`. The cell's stretch subtracts both, so the content is as wide as the cell
+plus `MaxOffset` at every offset; it was the cell plus `Offset`. A pan step moves the content and
+changes no width, so no text in it is shaped or laid out again. A `ViewportWidth` or
+`ContentWidth` that moves `MaxOffset` moves the cells too, at the same offset: the right margin
+follows it.
+
+**What changes on screen.** A line longer than the cell now reaches the cell's right edge at
+every offset short of the end. A label with right padding of its own (Junction's code labels
+have 10 px) used to end its long lines that much short of the edge, and a label clipped to whole
+characters (Vesper Commander's) ended at the last whole one. At the far right nothing changes.
+In Junction's unified diff at offset 0, rows with very long lines no longer squeeze the sign
+column by up to 1.8 px, so every row's code starts at the same x.
+
+**What to do.** Nothing, unless an app sets the right margin of content it gives `Cell`: the pan
+owns both horizontal margins now, as it owned the left. A panned label's box, and so its
+accessible rectangle, runs past the cell's right edge by `MaxOffset - Offset`, as it already ran
+past the left edge by `Offset`; the cell clips it.
+
+**Why.** Each step widened the content, and every line on screen was laid out again at its new
+width. Per step, before → after (plan 17 round 22):
+
+- Headless, a key / a sideways wheel notch: Junction's diff 5.0–12.6 / 3.7–51.4 KB → 0.19 /
+  0.11 KB; Vesper Commander's reader and compare view 5.5–12.0 / 5.4–32.5 KB → 0.19–0.32 /
+  0.11–0.14 KB. Shaper calls a step → 0.
+- Real window (NativeAOT, 100 %, 20 keys or 20 notches): Junction's Commit diff 4.8 / 3.8 KB →
+  0.11 / 0.07 KB, its split diff on long lines 23.6 / 50.0 KB → 0.11 / 0.07 KB; Vesper
+  Commander's reader on a 1 MB markdown file 65.5 / 35.6 KB → 1.1 / 0.11 KB (the 1.1 KB is one
+  20 KB allocation of the layout in the first steps).
+
+Every row now draws its whole line, which the cell clips: up to five times the glyphs a frame
+on lines of 800–1,700 characters. In a real window a pan frame on such lines cost about the same
+or less (median 0.85–1.33 ms against 0.96–1.79 ms); a CPU raster (headless) pays up to 0.9 ms
+more for a frame of 34,000 glyphs.
+
 ### `HorizontalPan`: a pan step moves the cells on screen and no longer calls `onChanged`
 
 **What it does now.** Whatever moves the offset moves the content of the cells on screen, with

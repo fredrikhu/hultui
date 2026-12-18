@@ -332,12 +332,18 @@ public class DiffRowCellTests
             var lane = Rows(app).Select(r => Descendants(r).OfType<TextElement>().Where(t => t.Selectable && t.SelectionIndex >= 0).ToList())
                 .Where(c => c.Count > 0).Select(c => c[0]).ToList();
             var first = lane.First(t => t.Content == "alpha 1");
-            session.Window.Click(first);
+            // A code label is as wide as its cell plus what there is to pan, and runs on past the cell's
+            // right edge, which clips it (plan 17 round 22): click and drag where it is drawn.
+            var shown = first.WindowBorderBox;
+            float shownRight = MathF.Min(shown.Right, first.Parent!.WindowBorderBox.Right);
+            session.Window.Click((shown.X + shownRight) / 2, shown.Y + shown.Height / 2);
             session.PumpFrames(2);
             Assert.Same(first, session.Window.Window.FocusedElement);
             var from = first.Layout.AbsoluteContentBox;
-            var to = lane.First(t => t.Content == "alpha 2").Layout.AbsoluteContentBox;
-            session.Window.Drag(new Point(from.X + 0.5f, from.Y + from.Height / 2), new Point(to.X + to.Width - 2f, to.Y + to.Height / 2), steps: 8);
+            var second = lane.First(t => t.Content == "alpha 2");
+            var to = second.Layout.AbsoluteContentBox;
+            float toRight = MathF.Min(to.Right, second.Parent!.Layout.AbsoluteContentBox.Right);
+            session.Window.Drag(new Point(from.X + 0.5f, from.Y + from.Height / 2), new Point(toRight - 2f, to.Y + to.Height / 2), steps: 8);
             session.PumpFrames(2);
             session.Window.KeyDown(KeyCode.C, KeyModifiers.Ctrl);
             session.PumpFrames(1);
