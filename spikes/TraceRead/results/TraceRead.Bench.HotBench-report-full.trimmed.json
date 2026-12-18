@@ -1,0 +1,122 @@
+{
+  "Title": "TraceRead.Bench.HotBench",
+  "HostEnvironmentInfo": {
+    "BenchmarkDotNetCaption": "BenchmarkDotNet",
+    "BenchmarkDotNetVersion": "0.16.0-preview.2",
+    "OsVersion": "Windows 11 (10.0.26300.10251)",
+    "ProcessorName": "Intel Core i7-14700K",
+    "PhysicalProcessorCount": 1,
+    "PhysicalCoreCount": 20,
+    "LogicalCoreCount": 28,
+    "RuntimeVersion": ".NET 11.0.1 (11.0.1, 11.0.126.57004)",
+    "Architecture": "X64",
+    "HasAttachedDebugger": false,
+    "HasRyuJit": true,
+    "Configuration": "RELEASE",
+    "DotNetCliVersion": "11.0.101",
+    "ChronometerFrequency": {
+      "Hertz": 10000000
+    },
+    "HardwareTimerKind": "Unknown"
+  },
+  "Benchmarks": [
+    {
+      "DisplayInfo": "HotBench.Hot: ShortRun(IterationCount=3, LaunchCount=1, WarmupCount=3)",
+      "Namespace": "TraceRead.Bench",
+      "Type": "HotBench",
+      "Method": "Hot",
+      "MethodTitle": "Hot",
+      "Parameters": "",
+      "FullName": "TraceRead.Bench.HotBench.Hot",
+      "HardwareIntrinsics": "AVX2\u002BBMI1\u002BBMI2\u002BF16C\u002BFMA\u002BLZCNT\u002BMOVBE,AVX,SSE3\u002BSSSE3\u002BSSE4.1\u002BSSE4.2\u002BPOPCNT,X86Base\u002BSSE\u002BSSE2,AES\u002BPCLMUL,AvxVnni,SERIALIZE VectorSize=256",
+      "Statistics": {
+        "OriginalValues": [
+          64055.94482421875,
+          64056.1767578125,
+          63658.04443359375
+        ],
+        "N": 3,
+        "Min": 63658.04443359375,
+        "LowerFence": 63558.39538574219,
+        "Q1": 63856.99462890625,
+        "Median": 64055.94482421875,
+        "Mean": 63923.388671875,
+        "Q3": 64056.060791015625,
+        "UpperFence": 64354.66003417969,
+        "Max": 64056.1767578125,
+        "InterquartileRange": 199.066162109375,
+        "LowerOutliers": [],
+        "UpperOutliers": [],
+        "AllOutliers": [],
+        "StandardError": 132.67213603477632,
+        "Variance": 52805.68704009056,
+        "StandardDeviation": 229.79488036092224,
+        "Skewness": -0.384899738349442,
+        "Kurtosis": 0.6666666666666667,
+        "ConfidenceInterval": {
+          "N": 3,
+          "Mean": 63923.388671875,
+          "StandardError": 132.67213603477632,
+          "Level": 12,
+          "Margin": 4192.314050371209,
+          "Lower": 59731.074621503794,
+          "Upper": 68115.7027222462
+        },
+        "Percentiles": {
+          "P0": 63658.04443359375,
+          "P25": 63856.99462890625,
+          "P50": 64055.94482421875,
+          "P67": 64056.023681640625,
+          "P80": 64056.083984375,
+          "P85": 64056.107177734375,
+          "P90": 64056.13037109375,
+          "P95": 64056.153564453125,
+          "P100": 64056.1767578125
+        }
+      },
+      "__spike_note": "Measurements trimmed from 24 to the first of each IterationMode/IterationStage; other benchmarks dropped from 1",
+      "Measurements": [
+        {
+          "IterationMode": "Workload",
+          "IterationStage": "Jitting",
+          "LaunchIndex": 1,
+          "IterationIndex": 1,
+          "Operations": 1,
+          "Nanoseconds": 521000
+        },
+        {
+          "IterationMode": "Workload",
+          "IterationStage": "Pilot",
+          "LaunchIndex": 1,
+          "IterationIndex": 1,
+          "Operations": 1,
+          "Nanoseconds": 68100
+        },
+        {
+          "IterationMode": "Workload",
+          "IterationStage": "Warmup",
+          "LaunchIndex": 1,
+          "IterationIndex": 1,
+          "Operations": 8192,
+          "Nanoseconds": 519806500
+        },
+        {
+          "IterationMode": "Workload",
+          "IterationStage": "Actual",
+          "LaunchIndex": 1,
+          "IterationIndex": 1,
+          "Operations": 8192,
+          "Nanoseconds": 524746300
+        },
+        {
+          "IterationMode": "Workload",
+          "IterationStage": "Result",
+          "LaunchIndex": 1,
+          "IterationIndex": 1,
+          "Operations": 8192,
+          "Nanoseconds": 524746300
+        }
+      ]
+    }
+  ]
+}

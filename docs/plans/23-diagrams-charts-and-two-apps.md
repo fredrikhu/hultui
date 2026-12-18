@@ -1,7 +1,11 @@
 # Diagrams, charts, and two apps that use them
 
-**Status (2026-12-17): planned, nothing built.** Work waits for the plan 17 performance session to
-end (§9). Two new apps drive two new opt-in packages:
+**Status (2026-12-18): step 0 (spikes) done, step 1 (design notes) drafted for approval; nothing
+built.** The plan 17 session ended and its work is on main (dd4d65d7), so §9's wait is over. The
+spikes (`spikes/ArchGraph`, `spikes/TraceRead`) changed three things here: Core already has an
+element transform (§2, §5.2), MSAGL routes edges but does not place nodes (§3.3), and the trace
+reader route is settled (§4.2). The design notes: `docs/design/CANVAS-PATHS.md`,
+`ELEMENT-TRANSFORM.md`, `CHARTS.md`, `DIAGRAMS.md`. Two new apps drive two new opt-in packages:
 - **Lattice** (working name): architecture diagrams of .NET projects. You pick what to include,
   mark namespaces as containers, drill down with a zoom animation, and collapse or expand
   containers with animations.
@@ -57,11 +61,11 @@ decision 4).
 | Need | Exists today | Missing |
 |---|---|---|
 | Curves, arrowheads, dashed lines | Canvas has `DrawLine`, `DrawBezier(from, to)` (two end points only, fixed shape), `FillPolygon`, `DrawPolyline`, circles, rounded rectangles, text, `PushClip`, `PushTransform` (`ICanvasDrawingContext.cs`) | A general path (cubic, arc, close; fill and stroke), dash patterns, line caps and joins, gradient fills for canvas shapes |
-| Zoom and pan over an element tree | Nothing. `Sticky` already shifts an element at paint, hit-test and accessibility time, with layout left alone. This is the precedent to follow. | A paint-time transform (scale + translate) on an element, honoured by the renderer, hit tester, accessibility tree and screen boxes |
+| Zoom and pan over an element tree | **Corrected 2026-12-18:** `Element.Transform` (`Transform2D`: rotation, scale, translation, pivot at the centre) exists. Drawing, hit testing and pointer positions follow it, and `Lerp.Transform` animates it. | Screen boxes (popovers, focus moves, headless clicks), the accessibility tree, culling (off under any transform) and reveal don't follow it (ELEMENT-TRANSFORM.md §2) |
 | Pinch and Ctrl+wheel zoom | No pinch or magnify event in Core or the SDL3 layer | Ctrl+wheel and drag-to-pan first. Pinch where SDL3 reports it (check which SDL3 version has pinch events) and on Android touch |
 | Tweens | `Animate.Value` with a custom lerp. Layout and visual property tweens. | Nothing for the camera or for node movement. No layout-transition (FLIP) support in Core, and none is needed if the diagram owns its node positions (§6) |
 | Tree, table, popover | `TreeView`, `TableView<T>`, `Popover` | — |
-| Graph layout | Junction's `GitGraphLayout` (commit lanes only) | A layered layout with nested containers and edge routing (§3.3) |
+| Graph layout | Junction's `GitGraphLayout` (commit lanes only) | A stable placement with nested containers of our own, and edge routing (MSAGL; §3.3) |
 | Reduced motion | No OS reduced-motion setting is read anywhere in `src/` | An app option at first. A framework setting is a separate question |
 
 ## 3. Packages and where code lives
@@ -90,13 +94,15 @@ charts or diagrams goes in Core.
   **Containers** are nodes with children and a collapsed state.
 - **Edge layer:** one Canvas under the nodes that draws routed paths, arrowheads and count
   labels. Edges are hit-tested by distance to their path.
-- **Layout** behind an `IDiagramLayout` interface, with one implementation: layered, with nested
-  containers. Spike first (§7, step 0): **MSAGL** (Microsoft Automatic Graph Layout, MIT, NuGet
-  `AutomaticGraphLayout`) does layered layout with clusters and spline edge routing. Check it for
-  NativeAOT warnings, layout time on HultUI's own graph, and how well it handles nested
-  containers. Fallback: write a layered layout ourselves (longest-path ranks, barycentre crossing
-  reduction, Brandes–Köpf coordinates). That is weeks of work, not days.
-- **Animated relayout:** tween each node's box from the old layout to the new one (§6).
+- **Placement is the surface's own; MSAGL only routes edges** (decided by the ArchGraph spike,
+  `spikes/ArchGraph/README.md`). MSAGL (NuGet `Msagl` 1.2.1 from its author, MIT, NativeAOT-clean)
+  lays out nested clusters in 130–360 ms per screen, but puts a namespace's unconnected types in one
+  long layer (3,000 px for 60 nodes), and a full re-layout after one collapse moved every remaining
+  node a median 836–979 px. Keeping places and re-routing edges only (`SplineRouter`) took 14–176
+  ms and moved nothing. So: a first placement per view of our own (ranked leaves, unconnected ones
+  packed in a grid, containers bottom-up), collapse and expand as local changes that keep order,
+  MSAGL's spline router for edges. Details in DIAGRAMS.md §4.
+- **Animated relayout:** tween each node's box from the old placement to the new one (§6).
 - **Keyboard:** arrow keys move between nodes, Enter drills down, Backspace goes up a level.
 - **Screen reader:** a tree of containers and nodes. Each node announces its edges as relations,
   for example "references 4 types in HultUI.Text".
@@ -111,9 +117,15 @@ other apps.
 
 ### 4.1 Assemblies (Lattice)
 - **Project list:** parse `.slnx` (XML), `.sln` (text) and the `ProjectReference` items in each
-  `.csproj`. Get each project's built path with `dotnet msbuild <proj> -getProperty:TargetPath`,
-  run as a separate process (the app stays NativeAOT-safe). If that fails, scan `bin/`, or let the
-  user pick DLLs.
+  `.csproj`. Look for each project's DLL under the usual `bin/<Configuration>/<tfm>/` first. For
+  the ones not found, ask `dotnet msbuild <proj> -getProperty:TargetPath -p:Configuration=Release`
+  as separate processes, in parallel (the app stays NativeAOT-safe). The spike measured 271–275 ms
+  per project for that, so it is the fallback, not the first try. If both fail, let the user pick
+  DLLs.
+- **Measured (ArchGraph spike):** Junction and the 12 HultUI assemblies it ships with (4.3 MB, 922
+  types, 22,579 method bodies) read in 100–118 ms under JIT and 64–68 ms under NativeAOT, with
+  zero trim or AOT warnings. A trap for the IL walk: `il.Offset += 4 * il.ReadInt32()` skips a
+  `switch` table 4 bytes short (C# reads `Offset` before `ReadInt32` moves it).
 - **Contents,** read with `System.Reflection.Metadata` (in-box and NativeAOT-safe):
   - namespaces and types;
   - base types and interfaces;
@@ -134,25 +146,51 @@ other apps.
   alone (`Copy-Item` keeps the old time).
 
 ### 4.2 Benchmark files (Tempo)
-- **BenchmarkDotNet JSON** (`--exporters json`, the full report): per benchmark, its full name,
-  type, method and parameters; its statistics (mean, standard error, confidence interval,
-  percentiles); memory (bytes allocated per operation, GC counts); and its measurements and host
-  environment. Read with a source-generated `System.Text.Json` context (NativeAOT).
-- **Speedscope JSON:** `shared.frames`, plus profiles that are either sampled (samples and
-  weights) or evented (open and close events). It is simple and documented, so the first flame
-  graph is built on it.
-- **`.nettrace`:** `Microsoft.Diagnostics.Tracing.TraceEvent` (MIT). It builds call stacks from an
-  EventPipe file, with managed method names taken from rundown events. Spike first:
-  - Does a NativeAOT publish work? TraceEvent uses reflection for its parsers.
-  - How large is the package? It ships Windows native helpers.
-  - Does it behave the same on Linux?
+Decided by the TraceRead spike (`spikes/TraceRead/README.md`), with BenchmarkDotNet
+0.16.0-preview.2 (0.15.8, the newest stable, crashes on .NET 11 before running anything) and
+TraceEvent 4.0.2.
 
-  If it is not NativeAOT-safe, either Tempo ships as a JIT build, or it converts traces with
-  `dotnet-trace convert --format speedscope` as a separate process (which needs that tool
-  installed). The spike decides.
-- **Linking a benchmark to its trace:** BenchmarkDotNet's `EventPipeProfiler` writes a trace per
-  benchmark into the artifacts folder. Match the two by name, after the spike confirms the file
-  names.
+- **BenchmarkDotNet JSON** (`results/<Ns>.<Type>-report-full.json`, one per benchmark class): per
+  benchmark `FullName`, `Namespace`, `Type`, `Method`, `Parameters`, `DisplayInfo` (the only place
+  the job appears), `Statistics` (ns per operation, confidence interval, percentiles P0–P100),
+  `Memory` and `Metrics` (missing, not null, without `[MemoryDiagnoser]`), and `Measurements` (ns
+  per iteration: divide by `Operations`). Traps:
+  - `Parameters` is `N=100&Label=b c`, unescaped; parse parameters from `FullName`;
+  - there is no baseline flag or ratio (only the CSV has them), so Tempo computes ratios itself;
+  - some enums are numbers. 0.15 files have the same fields, so Tempo reads both.
+
+  Read with a source-generated `System.Text.Json` context (NativeAOT).
+- **Speedscope JSON: the first hot-path reader, and enough for BenchmarkDotNet.** BenchmarkDotNet's
+  `EventPipeProfiler` writes a `.speedscope.json` (90–360 KB) beside every `.nettrace` (2.3–31 MB).
+  It gives the same self times as TraceEvent to the tenth of a millisecond, parses in 3 ms under
+  NativeAOT, and needs no package. Each thread is an evented profile. Tempo:
+  - strips the grouping frames at the top of each stack (`Process64 …`, `Threads`, `Thread (tid)`);
+  - gives self time to the frame above the last pseudo-frame (`CPU_TIME`, `UNMANAGED_CODE_TIME`);
+  - shows `UNMANAGED_CODE_TIME` on the benchmark thread, or allocating benchmarks look empty (one
+    had 3,828 such samples and 17 managed ones);
+  - offers a view of `Activity WorkloadActual` only: BenchmarkDotNet's stages are frames, so the
+    measured part is marked for free.
+- **`.nettrace`: TraceEvent 4.0.2 in-process, under NativeAOT,** for traces with no speedscope file
+  beside them. No JIT build and no `dotnet-trace` process. Names come out whole
+  (`module!Ns.Type.Method(signature)`, the type's generic arguments, no PDBs needed); the method's
+  own generic arguments show as `!!0`. Reading took 27–42 ms for 2.3 MB and about 225 ms for 31 MB
+  under NativeAOT. Conditions:
+  - **A trim descriptor** keeping the public parameterless constructors of 9 TraceEvent classes.
+    Without it the AOT exe crashes opening the `.etlx` (FastSerialization makes objects by type
+    name). The failure only shows at run time, so a CI test publishes with NativeAOT and reads a
+    small checked-in trace.
+  - **Its own reader project,** taking TraceEvent's 18 trim and AOT warnings (all inside the
+    package), so the apps keep zero.
+  - **Publish with a runtime identifier,** or 10 MB of Windows-only native DLLs for three
+    architectures are copied; the reader never loads them. TraceEvent adds about 10 MB to the exe.
+  - **The `.etlx` is a file** 2–3× the trace (the stream constructor is internal): written to a
+    temp folder and kept as a cache keyed by the trace's path, size and time.
+  - **Linux:** nothing on the EventPipe path is Windows-only (read from the source); the AOT exe
+    and a Linux-recorded trace are still to be run, in step 5.
+- **Linking a benchmark to its trace:** the trace's name is `FullName` with `"<>|:*?\/` and control
+  characters replaced by `_`, then `-yyyyMMdd-HHmmss` (local time when the profiled run started).
+  Nothing in the JSON points at it. Match by the escaped name, newest first; escape with the
+  Windows set on both sides, since Linux keeps `"`.
 - **PerfSuite capture JSON:** rows plus metadata (commit, machine, CPU, pinning). Read the format
   from `samples/HultUI.Samples.PerfSuite`. Comparison follows whatever its `--compare` does.
 - **`HULTUI_FRAME_TIMES` CSV:** the columns `docs/ENVIRONMENT.md` lists (kind `F`/`I`/`S`, `ms`,
@@ -177,23 +215,18 @@ other apps.
 - **Allocations:** a path rebuilt every frame allocates. Allow a path to be built once per layout
   and kept. The allocation tests plan 17 relies on must stay at zero for scenes without paths.
 
-### 5.2 Element transform
-- **API:** `.Transform(Matrix3x2)`, or a narrower `.Scale(s)` / `.Translate(x, y)` with an origin.
-  The design note decides. Paint-time only: layout ignores it, as it ignores `Sticky`.
-- **Honoured by:**
-  - `ElementRenderer`: apply the transform before culling, and cull in transformed space;
-  - `HitTester`: map the point back through the inverse transform;
-  - `AccessibilityTreeBuilder`: report transformed bounds;
-  - `ScreenBorderBox` and `ScreenContentBox`, so the focus ring, popovers, headless clicks and
-    scroll-into-view all follow.
+### 5.2 Element transform (corrected 2026-12-18: finish the one that exists)
+`Element.Transform` exists, and drawing, hit testing and pointer positions follow it
+(`docs/design/ELEMENT-TRANSFORM.md` §1). The work is the rest of the framework:
+- `ScreenBorderBox`, `ScreenContentBox` and through them `WindowBorderBox`: popovers, dropdowns,
+  `FocusTraversal`'s arrow-key moves and the headless driver follow without changes of their own;
+- the accessibility walk: a thread-static transform beside plan 17's `t_cut`, so `Place` stays
+  four floats;
+- culling kept on under scale and translation (only rotation turns it off);
+- `IRevealHost`, so Tab and screen-reader moves can pan a diagram's camera.
 
-  These are the places `Sticky` reaches (memory: sticky).
-- **Text under scale:** Skia scales the glyphs. Check sharpness at fractional scales on raster
-  and GPU, the glyph cache, and caret rectangles for screen readers.
-- **Animation:** through `Animate.Value`, plus an `Animate.Transform` helper.
-- **Main risk:** this runs on every frame. Only elements that have a transform may pay for it, and
-  the perf suite must show no change on scenes without one. These are exactly the files plan 17
-  optimises.
+The perf gate is the same: scenes without a transform must not change, and plan 17's
+allocation tests stay at zero.
 
 ### 5.3 Zoom and pan input
 - **Mouse and keyboard:** Ctrl+wheel zooms at the pointer, the wheel pans, middle-button drag or
@@ -230,17 +263,15 @@ transform itself must be in Core.
 
 Each step is one or more PRs, merged when CI is green.
 
-0. **Spikes**, with no Core changes:
-   - MSAGL on HultUI's own assembly graph: layout time, how well it handles nested containers,
-     NativeAOT warnings;
-   - TraceEvent on a BenchmarkDotNet `EventPipeProfiler` trace: stacks, NativeAOT, size, Linux.
-
-   The results decide §3.3 and §4.2 and are written into this plan.
-1. **Design notes:** Core paths and strokes, the Core element transform, the Charts API, the
-   Diagrams API. The user approves each.
+0. **Spikes — DONE 2026-12-18:**
+   - `spikes/ArchGraph`: the assembly reader (922 types, 13,538 edges in 64–118 ms) and MSAGL on
+     HultUI's own graph; decided §3.3;
+   - `spikes/TraceRead`: BenchmarkDotNet output and TraceEvent on its traces; decided §4.2.
+1. **Design notes — DRAFTED 2026-12-18, waiting for the user:** `docs/design/CANVAS-PATHS.md`,
+   `ELEMENT-TRANSFORM.md`, `CHARTS.md`, `DIAGRAMS.md`. Each ends in its questions.
 2. **Core paths, strokes and gradients,** with golden images.
-3. **Core element transform:**
-   - headless tests for hit testing, accessibility and screen boxes under scale;
+3. **Finish the Core element transform** (ELEMENT-TRANSFORM.md):
+   - headless tests for screen boxes, popovers, focus moves, accessibility and culling under scale;
    - a perf-suite before/after with no transforms in the scene.
 4. **Charts I + Tempo shell:**
    - charts: axes, bar charts (error bars, grouped, diverging), sparkline, line, theming,
@@ -253,8 +284,8 @@ Each step is one or more PRs, merged when CI is green.
    - readers: Speedscope, then `.nettrace`;
    - Tempo: the hot-path view and the frame-time timeline.
 6. **Diagrams I + Lattice shell:**
-   - diagrams: the surface, camera and zoom/pan input; nodes as elements; the edge layer; the
-     layered layout with containers (static, no animation yet);
+   - diagrams: the surface, camera and zoom/pan input; nodes as elements; the edge layer with
+     MSAGL routing; our own placement with containers (static, no animation yet);
    - Lattice: the assembly reader, the selection tree, marking containers.
 
    This is the first usable Lattice, run on HultUI's own `src/`.
@@ -268,31 +299,29 @@ Each step is one or more PRs, merged when CI is green.
 
 **Tempo comes first.** Charts are the smaller package, they need only §5.1 (a subset of what
 diagrams need), and the perf team can use Tempo on its own captures right away. Lattice needs the
-element transform, the riskiest Core change, so it gets more time behind it.
+element transform finished and its own placement, so it gets more time behind it.
 
 ## 8. Size
 
 | Step | Size | Why |
 |---|---|---|
-| 0 Spikes | S | Two throwaway projects |
-| 1 Design notes | S | Four notes, mostly decided here |
+| 0 Spikes | S | DONE |
+| 1 Design notes | S | Drafted; the user's answers next |
 | 2 Paths and strokes | M | Small API. Goldens at two scales, allocation tests |
-| 3 Element transform | L | Renderer, hit tester, accessibility, screen boxes, scroll-into-view, perf gate |
+| 3 Element transform | M (was L) | The transform exists; six places to reach, the accessibility walk the delicate one, perf gate |
 | 4 Charts I + Tempo shell | L | Axes and ticks are fiddly. Two readers, a new app |
 | 5 Charts II + hot paths | L | Flame graph rendering and accessibility, `.nettrace` |
-| 6 Diagrams I + Lattice shell | XL | Layout engine wiring, edge routing, IL reader, new app |
-| 7 Diagrams II | L | Animated relayout, semantic zoom, accessibility |
+| 6 Diagrams I + Lattice shell | L (was XL) | Own placement and MSAGL routing; the IL reader is written (spike) |
+| 7 Diagrams II | L | Animated collapse and expand, semantic zoom, accessibility |
 | 8 Polish | M | Docs, packaging, release |
 
-## 9. Waiting for plan 17
+## 9. Waiting for plan 17 — over
 
-- **Nothing from §7 starts while the plan 17 performance session runs.** Builds, test suites and
-  golden runs load the machine during its timed runs (IDLE-GATE). Steps 2 and 3 also edit the
-  renderer, hit tester and accessibility tree builder that it is optimising.
-- **That session was not started from this one,** so this one is not told when it ends. The user
-  restarts this work.
-- **When it ends:** re-read what plan 17 changed in `ElementRenderer`, `HitTester` and
-  `AccessibilityTreeBuilder` before writing the §5.2 design note.
+The plan 17 session ended on 2026-12-18 with its round 22 merged (dd4d65d7). What it changed in
+the files step 3 touches was read before writing ELEMENT-TRANSFORM.md: the accessibility walk now
+clips nodes to the boxes that hide their overflow (`t_cut`, b997a7ec, c6b479ed), which is the
+pattern §3.2 of that note follows; bitmaps drawn at their own size land on whole pixels only while
+the canvas moves and scales evenly (e7863bdf), so a camera scale leaves them alone.
 
 ## 10. Open questions (each has a default)
 
@@ -303,7 +332,7 @@ element transform, the riskiest Core change, so it gets more time behind it.
    types, and list members in a side panel.
 5. **Tempo's compare rule.** Default: mark a change when it passes a threshold (configurable) and
    the confidence intervals do not overlap, and show both numbers.
-6. **TraceEvent if it is not NativeAOT-safe:** ship Tempo as a JIT build, or require
-   `dotnet-trace` for conversion? Decided by the spike.
+6. **TraceEvent and NativeAOT — decided by the spike:** in-process under NativeAOT, with a trim
+   descriptor and a CI test (§4.2). Neither a JIT build nor `dotnet-trace` is needed.
 7. **Manual node positions in Lattice** (drag and remember)? Default: no in the first version,
    automatic layout only. Pinning comes later.

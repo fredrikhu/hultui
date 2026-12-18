@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Plan 23 step 0 spike, deliberately not in HultUI.slnx: a tiny BenchmarkDotNet program whose
+       only job is to produce real inputs for Tempo's readers (the JSON report, an EventPipe
+       .nettrace per benchmark, and whatever else BenchmarkDotNet writes beside them). Timings do
+       not matter; file shapes and stacks do. BenchmarkDotNet itself is a JIT-only tool (it
+       generates and builds a project per run), so this one is not AOT-checked; ../Reader is. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>$(HultUITargetFramework)</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>TraceRead.Bench</RootNamespace>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <Optimize>true</Optimize>
+    <DebugType>portable</DebugType>
+  </PropertyGroup>
+
+  <!-- 0.16.0-preview.2, not the stable 0.15.8: 0.15.8 predates .NET 11 and crashes on a net11.0
+       host before running anything (results/q1-bdn-0.15.8-net11.txt). The stable one's JSON is
+       still checked, on .NET 10 and in-process (README, question 1):
+         dotnet build spikes/TraceRead/Bench -c Release -p:BdnVersion=0.15.8 -p:HultUITargetFramework=net10.0
+                      -p:BaseOutputPath=bin/bdn0158/ -p:BaseIntermediateOutputPath=obj/bdn0158/ -->
+  <PropertyGroup>
+    <BdnVersion Condition="'$(BdnVersion)' == ''">0.16.0-preview.2</BdnVersion>
+    <!-- Two builds side by side (bin/obj and bin/bdn0158, obj/bdn0158): neither compiles the other's
+         generated sources. -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);obj/**;bin/**</DefaultItemExcludes>
+    <DefineConstants Condition="$(BdnVersion.StartsWith('0.15'))">$(DefineConstants);BDN015</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="BenchmarkDotNet" Version="$(BdnVersion)" />
+  </ItemGroup>
+
+</Project>

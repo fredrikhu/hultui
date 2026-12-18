@@ -1,0 +1,20 @@
+<!-- Question 4, the narrow workaround (-p:RootTraceEvent=etlx), instead of rooting all of TraceEvent.
+     TraceLog reads its .etlx back with FastSerialization. Its Deserializer creates an object it has
+     no registered factory for with Type.GetType(name) + Activator.CreateInstance(type), which needs a
+     public parameterless constructor; trimming removes those because nothing calls them. TraceEvent
+     4.0.2 has 28 IFastSerializable classes (found by reflection); the 9 below are the ones with a
+     public parameterless constructor, so the only ones CreateDefault can make. The rest are made by
+     factories TraceLog registers, which the trimmer sees. Keep exactly those constructors. -->
+<linker>
+  <assembly fullname="Microsoft.Diagnostics.Tracing.TraceEvent">
+    <type fullname="Microsoft.Diagnostics.Tracing.Etlx.TraceCodeAddresses/ILToNativeMap"><method signature="System.Void .ctor()" /></type>
+    <type fullname="Microsoft.Diagnostics.Tracing.Parsers.Clr.ClrTraceEventParserState"><method signature="System.Void .ctor()" /></type>
+    <type fullname="Microsoft.Diagnostics.Tracing.Parsers.DynamicTraceEventParserState"><method signature="System.Void .ctor()" /></type>
+    <type fullname="Microsoft.Diagnostics.Tracing.Parsers.ExternalTraceEventParserState"><method signature="System.Void .ctor()" /></type>
+    <type fullname="Microsoft.Diagnostics.Tracing.Parsers.Kernel.CritSecTraceProviderState"><method signature="System.Void .ctor()" /></type>
+    <type fullname="Microsoft.Diagnostics.Tracing.Parsers.Kernel.HeapTraceProviderState"><method signature="System.Void .ctor()" /></type>
+    <type fullname="Microsoft.Diagnostics.Tracing.Parsers.Kernel.ThreadPoolTraceEventParserState"><method signature="System.Void .ctor()" /></type>
+    <type fullname="Microsoft.Diagnostics.Tracing.Parsers.KernelToUserDriveMapping"><method signature="System.Void .ctor()" /></type>
+    <type fullname="Microsoft.Diagnostics.Tracing.Parsers.KernelTraceEventParserState"><method signature="System.Void .ctor()" /></type>
+  </assembly>
+</linker>
