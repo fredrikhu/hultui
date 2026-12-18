@@ -102,7 +102,7 @@
     {
       "name": "junction-changes-rows",
       "finding": "6; step 11 (b)",
-      "proves": "name first, status as a word, not a button (failing before step 11: 'M x.txt +1 −1 button')",
+      "proves": "name first, status as a word, not a button (failing before step 11: 'M x.txt +1 −1 button'); x.txt is the last row, notes.txt (untracked) above it",
       "app": "junction",
       "readers": ["nvda", "narrator"],
       "settleMs": 8000,
@@ -110,7 +110,7 @@
         { "name": "view-4-changes", "keys": ["4"], "waitMs": 2500, "shot": true,
           "expect": { "says": ["txt", "modified"], "saysNot": ["m x", "button"], "nvda": { "says": ["x.txt", "modified", "1 added", "1 removed"] },
             "judgment": "A Changes row: name first, status as a word; natural, not wordy?" } },
-        { "name": "down-a-row", "keys": ["Down"], "expect": { "says": ["untracked"], "saysNot": ["u notes", "button"], "nvda": { "says": ["notes.txt", "untracked"] } } }
+        { "name": "up-to-the-untracked-row", "keys": ["Up"], "expect": { "says": ["untracked"], "saysNot": ["u notes", "button"], "nvda": { "says": ["notes.txt", "untracked"] } } }
       ]
     },
     {

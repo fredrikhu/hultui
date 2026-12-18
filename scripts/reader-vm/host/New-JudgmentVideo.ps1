@@ -13,7 +13,10 @@ param(
     [Parameter(Mandatory)][string[]]$ResultPath,
     [Parameter(Mandatory)][string]$Batch,
     [double]$LeadSeconds = 8,
-    [double]$TailSeconds = 3
+    [double]$TailSeconds = 3,
+    # Steps that are not judgment items but should be heard too, such as a failure decided only by Whisper's
+    # transcript: "check|reader|step|what to listen for".
+    [string[]]$Extra = @()
 )
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot 'ReaderVm.psm1') -Force
@@ -26,7 +29,7 @@ Copy-Item 'C:\Windows\Fonts\arial.ttf' (Join-Path $out 'font.ttf') -Force   # a 
 
 $index = [System.Collections.Generic.List[string]]::new()
 $index.Add("# Reader VM judgment clips: $Batch"); $index.Add('')
-$n = 0
+$script:n = 0
 Use-TimingLock -Who 'reader-vm:judgment-video' -Script {
     foreach ($rp in $ResultPath) {
         $result = Get-Content $rp -Raw | ConvertFrom-Json
@@ -37,14 +40,19 @@ Use-TimingLock -Who 'reader-vm:judgment-video' -Script {
             $vStart = [double]((& $ffprobe -v error -select_streams v:0 -show_entries stream=start_time -of json $vid | ConvertFrom-Json).streams[0].start_time)
             $aStart = [double]((& $ffprobe -v error -select_streams a:0 -show_entries stream=start_time -of json $aud | ConvertFrom-Json).streams[0].start_time)
             foreach ($st in $run.steps) {
-                if (-not $st.judgment -or -not $st.t0) { continue }
-                $n++
+                $listen = $st.judgment
+                foreach ($x in $Extra) {
+                    $e = $x -split '\|', 4
+                    if ($e[0] -eq $run.check -and $e[1] -eq $run.reader -and $e[2] -eq $st.name) { $listen = $e[3] }
+                }
+                if (-not $listen -or -not $st.t0) { continue }
+                $script:n++; $n = $script:n
                 $inv = [cultureinfo]::InvariantCulture
                 $fromV = [math]::Max(0, $st.t0 / 1000.0 - $vStart - $LeadSeconds).ToString($inv)
                 $fromA = [math]::Max(0, $st.t0 / 1000.0 - $aStart - $LeadSeconds).ToString($inv)
                 $dur = ($st.t1 - $st.t0) / 1000.0 + $LeadSeconds + $TailSeconds
                 $base = '{0:d2}-{1}-{2}-{3}' -f $n, $run.check, $run.reader, $st.name
-                $caption = "$($run.check) in $($run.reader), step '$($st.name)' (at $([math]::Round($LeadSeconds)) s). Listen for: $($st.judgment)"
+                $caption = "$($run.check) in $($run.reader), step '$($st.name)' (at $([math]::Round($LeadSeconds)) s). Listen for: $listen"
                 # Wrapped at word breaks: about 100 characters of 22-pixel Arial fit across 1280 pixels.
                 $lines = [System.Collections.Generic.List[string]]::new(); $line = ''
                 foreach ($w in $caption -split ' ') {
@@ -54,7 +62,7 @@ Use-TimingLock -Who 'reader-vm:judgment-video' -Script {
                 if ($line.Length) { $lines.Add($line) }
                 [IO.File]::WriteAllText((Join-Path $out "$base.txt"), ($lines -join "`n"))
                 $boxH = 20 + 28 * $lines.Count
-                $vf = "scale=1280:720,drawbox=x=0:y=0:w=iw:h=$($boxH):color=black@0.75:t=fill," +
+                $vf = "scale=1280:720,pad=1280:720+$($boxH):0:$($boxH):black," +   # the caption in its own strip, above the screen: it hides nothing
                       "drawtext=fontfile=font.ttf:textfile=$base.txt:fontcolor=white:fontsize=22:line_spacing=6:x=16:y=12"
                 Push-Location $out
                 try {
@@ -64,11 +72,11 @@ Use-TimingLock -Who 'reader-vm:judgment-video' -Script {
                 }
                 finally { Pop-Location }
                 $heard = if ($st.speech) { $st.speech } else { '(nothing)' }
-                $index.Add("$n. **$base.mp4** - listen for: $($st.judgment) Transcript of the step: ""$heard"".")
+                $index.Add("$n. **$base.mp4** - listen for: $listen Transcript of the step: ""$heard"".")
             }
         }
     }
 }
 $index | Set-Content (Join-Path $out 'index.md')
-Write-HarnessLog "$n clips in $out"
+Write-HarnessLog "$script:n clips in $out"
 Get-ChildItem $out -Filter '*.mp4' | ForEach-Object FullName

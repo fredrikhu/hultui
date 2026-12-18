@@ -205,8 +205,9 @@ Delete the VM and its folder, then run §3.2 again. The downloads stay.
   presses its keys until NVDA says the phrase, at most `max` times; Narrator, whose speech is only known
   after the run, presses them as many times as NVDA needed.
 - **The mouse** goes through `Msvm_SyntheticMouse` (absolute position, then a button), which the guest
-  also sees as hardware. A check gives the point in guest screen pixels; the runner finds it from the
-  app's own layout dump where the app has one, else from a fixed point in the fixture's layout.
+  also sees as hardware. A check gives the point in pixels from the app window's top-left corner
+  (`"of": "window"`); the runner reads the window's rectangle in the guest when it starts the app
+  (`app.json` in the check's folder).
 - **Apps start** from the agent with their own command lines: Junction with fixture repository paths
   and a fixture settings file, Meridian on an empty store, the Fluent sample as is. Each starts at
   1440 × 900 with the software renderer (the guest has no GPU; HultUI falls back to it on its own).
@@ -230,9 +231,10 @@ No fixture names a real person, film, series, actor or library.
 
 ### 5.1 Cutting speech into steps
 
-Before each step the runner writes a mark with the guest's clock (`marks.ps1` over PowerShell Direct),
-then sends the step's input, then waits until the reader has been quiet for the step's `quietMs`
-(NVDA: no new `speak` line; Narrator: the audio below a level), at most `maxWaitMs`. Speech between a
+Before each step the runner reads the guest's clock over PowerShell Direct (the step's mark), then
+sends the step's input, then waits until the reader has been quiet for the step's `quietMs` (NVDA: no
+new `speak` or `synth` line for 1.2 s; Narrator: the cable's live samples below −45 dB, or none coming,
+§2.6), at most `maxWaitMs` (NVDA 10 s, Narrator 20 s). Speech between a
 step's mark and the next mark belongs to that step. Both clocks are the guest's, so the host's clock
 and PowerShell Direct's latency do not matter.
 
@@ -267,10 +269,10 @@ step, so a failure shows what was said instead.
 
 Every assertion type is proven both ways on today's code:
 
-- **Known good** (`checks/known-good.json`): reads that the user heard right on 2026-12-07 — Junction's
-  History list named "History list" by NVDA; a menu opened from the Fluent menu bar reads its first
-  item; Escape closing a menu moves the reader back; typing a second character in a field says no "new
-  line".
+- **Known good** (`checks/known-good.json`): reads that the user heard right on 2026-12-07 — a menu
+  opened from the Fluent menu bar reads its first item, Down reads the next and not the last, Escape
+  moves the reader back; typing a second character in a field says no "new line". Both pass in both
+  readers on the build before the fixes (run `known-good-b950`).
 - **Known bad** (`checks/round22.json` on today's code): the round 22 checks are written as the *fixed*
   expectation, so on today's code each must fail, and fail on the finding's words: "new line" after the
   first character (2), Narrator's "Menu bar, menu bar" (3a), a click-away menu close that moves nothing
@@ -283,8 +285,9 @@ passing and failing, without a VM.
 ## 6. Judgment items
 
 Anything a transcript cannot decide: whether a phrase is natural, wordy, too slow, or cut off before it
-is heard. A step marked `judgment` is cut from the check's recording (screen and audio, one to two
-minutes an item) with a caption that names what to listen for. The clips of one round go to the user in
+is heard. A step marked `judgment` is cut from the check's recording (screen and audio: 8 s before the
+step's mark for context, the step, 3 s after; under a minute an item) with a caption that names the
+check, the reader and what to listen for. The clips of one round go to the user in
 one batch with SendUserFile, never one a fix.
 
 ## 7. The round 22 re-hear list
@@ -316,6 +319,24 @@ not checked here.
 
 Results go to plan 17's session (with the result file's path), which records pass or fail in the
 plan 17 ledger.
+
+### 7.1 Results on `d5a1b4cc` (2026-12-18, runs `round22-d5a1` and `r22-changes-rows-d5a1`)
+
+| Check | NVDA | Narrator | What was heard where it failed |
+|---|---|---|---|
+| `first-character-meridian` | pass | **fail** | Narrator "h, new line" after the first letter (NVDA now reads "h" as the current character) |
+| `menubar-name-fluent` | pass | **fail** | Narrator says no "menu bar" at all now: "File, menu item, collapsed, one of three" (before: twice) |
+| `click-away-menu-fluent` | pass | pass | |
+| `password-field-junction` | pass | **fail** | Narrator: the token field's name, then "edit"; no "password". Typing says "hidden"; NVDA "protected", "star", Backspace silent |
+| `junction-rows-of-64` | **fail** | **fail** | Files pass ("1 of 64", "64 of 64"); Changes say "3 of 66" and "66 of 66": the two section headers ("Staged · 0", "Changes · 64") count as rows |
+| `junction-lists` | pass | pass | |
+| `junction-changes-rows` | pass | pass | (the first run went Down from the last row; the rerun goes Up to `notes.txt`, "notes.txt, untracked") |
+| `junction-sidebar` | pass | pass | |
+| `junction-diff-tab` | pass | pass | |
+| `junction-files-level` | fail, as expected | not run | every row "level 1" |
+
+The three Narrator failures were transcribed again without Whisper's vocabulary prompt, with the same
+words; their clips went to the user with the judgment items.
 
 ## 8. Where the VM may differ from real hardware
 
@@ -351,5 +372,33 @@ plan 17 ledger.
   transcript path (`Test-Transcription.ps1`, 10 of 10: a Windows voice reads the round 22 phrases into
   WAV files, Whisper transcribes them, each passes or fails as it should).
 
-Still to fill in once the harness has run: VM creation time and size, the evaluation's expiry date, a
-run's time, and the checks it could not decide.
+**The VM (2026-12-18, after the reboot):**
+
+- **Building it:** `New-ReaderVm.ps1` 5.5 minutes from an empty folder to a signed-in desktop (the
+  answer file, no person); `Install-GuestTools.ps1` 2.6 minutes (NVDA, the cable, ffmpeg, Git, the
+  agent, a restart, the checkpoint). Publishing one build of the apps: about 2 minutes.
+- **Fitting it to the readers:** about 2.5 hours of runs and fixes on the build before the fixes: the
+  recorder (§2.6), Narrator's quiet wait, Narrator's first-run dialog, the Fluent console window, the
+  Windows folder picker in front of Meridian's prompt, and Junction's key paths (§7).
+- **A run:** the whole round 22 list in both readers takes about 37 minutes, about 30 of them with the
+  VM running and the timing lock held (in holds under 45 minutes), then 1–2 minutes of Whisper on the
+  host. The known-good file in both readers: about 8 minutes.
+- **Disk:** 46.5 GB in `D:\HultUI-ReaderVM`: the VM 26.4 (its disk 22.6, the checkpoint's saved state
+  3.8), downloads 8.3, published builds 10.4 (four builds, each a 0.7 GB pack and its detached worktree
+  with build output; old ones can be deleted), runs 0.6 (about 300 MB for a whole round in both
+  readers), tools 0.3, the guest payload 0.5.
+- **The evaluation:** not activated (no network), so Windows shows "Windows License is expired" on the
+  desktop and shuts down an hour after boot; runs restore the checkpoint past 45 minutes of guest time
+  (§2.1). The watermark is in the judgment videos' bottom right corner.
+
+**What the harness could not check:**
+
+- **Real hardware:** NVDA with Caps Lock as its key, a laptop keyboard layout, DPI scaling other than
+  100 %, hover, uneven typing speed, and real timing (the guest has no GPU). §8.
+- **Vesper's viewer and diff** (step 11 (e) changed their Tab too): Vesper is not among the VM's apps.
+- **Finding 5 (a11y-row-level):** checked, and fails as expected: Files rows are flat siblings in the
+  tree, so every row says "level 1". It passes only once that finding is fixed.
+- **Judgment items:** whether a phrase is natural, wordy, too slow or cut off. These went to the user
+  as captioned clips (§6).
+- **Narrator's exact words:** they come from Whisper's transcript, which can mishear (§5.3). A failure
+  in Narrator alone is checked against the clip before it is reported.
