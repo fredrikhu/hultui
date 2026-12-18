@@ -53,6 +53,10 @@ internal sealed class UiaFragment : INativeSimple, INativeFragment
     private bool? _isSelected;
     private bool _hasText;
 
+    /// <summary>What UI Automation names a menu bar the app gave no name: a Win32 menu bar's name, as its
+    /// MSAA proxy answers it (plan 24's reference runs).</summary>
+    internal const string MenuBarName = "Application";
+
     /// <summary>Snapshot expand state (null = not expandable), read by the ExpandCollapse provider.</summary>
     public bool? Expanded => _expanded;
 
@@ -266,6 +270,12 @@ internal sealed class UiaFragment : INativeSimple, INativeFragment
         pRetVal = propertyId switch
         {
             UiaInterop.UIA_NamePropertyId when _name is not null => UiaVariant.FromBStr(_name),
+            // A menu bar the app did not name is named as a Win32 menu bar is ("Application"), so a
+            // reader says "Application menu bar" once as the keyboard goes to it, as it does for a Win32
+            // or Windows Forms one. With no name it said nothing of the bar; with "Menu bar", "menu bar"
+            // twice. Windows only: a GTK menu bar has no name, and AT-SPI keeps none.
+            UiaInterop.UIA_NamePropertyId when node.Role == AccessibilityRole.MenuBar => UiaVariant.FromBStr(MenuBarName),
+            UiaInterop.UIA_AccessKeyPropertyId when node.AccessKey is { } accessKey => UiaVariant.FromBStr(accessKey),
             UiaInterop.UIA_AutomationIdPropertyId when node.AutomationId is { } automationId => UiaVariant.FromBStr(automationId),
             UiaInterop.UIA_HelpTextPropertyId when _description is not null => UiaVariant.FromBStr(_description),
             UiaInterop.UIA_ControlTypePropertyId => UiaVariant.FromInt(MapControlType(node.Role)),

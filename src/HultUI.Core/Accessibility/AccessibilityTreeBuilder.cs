@@ -308,6 +308,7 @@ public static partial class AccessibilityTreeBuilder
             isPassword: element is TextInputElement { Masked: true },
             isSelected: ResolveIsSelected(element));
         node.NativeContent = element.NativeAccessibleContent;
+        node.AccessKey = element.AccessibleAccessKey;
         if (MarksLongPress && OffersLongPress(element)) node.OffersLongPress = true;
         if (element is IRangeValueElement range)
             node.Range = AccessibleRange.Of(range);

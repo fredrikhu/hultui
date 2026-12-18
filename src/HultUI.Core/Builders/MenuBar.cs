@@ -292,8 +292,8 @@ public sealed class MenuBar : Component
         bar.Flex.AlignItems = AlignItems.Center;
         bar.IsFocusable = true;
         bar.TabIndex = -1;   // reached with F10 or Alt, not Tab
-        // No name: the role is what a reader says of it ("menu bar"), and a name that says the role
-        // again was read twice ("Menu bar menu bar"). A WPF or WinUI menu bar has none either.
+        // No name of its own: a name that says the role again was read twice ("Menu bar menu bar"). UI
+        // Automation names it as a Win32 menu bar is named ("Application"); AT-SPI, as GTK's, leaves it none.
         bar.Role = AccessibilityRole.MenuBar;
         bar.On<KeyDownEvent>(OnBarKey);
         // The keyboard went elsewhere — a click into the document — so the bar is done with it.
@@ -311,6 +311,8 @@ public sealed class MenuBar : Component
                 AccessibleName = menu.Label,
                 AccessibleExpanded = i == _open,
                 AutomationId = $"menubar-{i}",
+                // Its mnemonic, as a Win32 menu bar's title gives it: "menu key alt + f".
+                AccessKey = menu.Mnemonic != '\0' ? "Alt+" + menu.Mnemonic : null,
             };
             title.Key = $"menu|{i}|{menu.Title}";
             title.Cursor(CursorType.Default);
@@ -361,6 +363,9 @@ public sealed class MenuBarElement : BoxElement
     /// the bar's current item (<see cref="Accessibility.AccessibilityNode.CurrentItem"/>), which a
     /// reader is told has the focus while the bar holds it.</summary>
     internal int CurrentTitle { get; set; } = -1;
+
+    /// <summary>Alt (or F10) goes to the bar, as a Win32 menu bar's AccessKey says.</summary>
+    internal override string? AccessibleAccessKey => "Alt";
 
     internal override void PatchFrom(Element source)
     {
@@ -428,6 +433,11 @@ public sealed class MenuTitleElement : BoxElement
     internal bool IsHighlighted { get; set; }
     internal Color HoverColor { get; set; }
 
+    /// <summary>The key that opens its menu from anywhere ("Alt+f"), or null for a title with no mnemonic.</summary>
+    internal string? AccessKey { get; set; }
+
+    internal override string? AccessibleAccessKey => AccessKey;
+
     public MenuTitleElement()
     {
         Flex.Direction = FlexDirection.Row;
@@ -446,6 +456,8 @@ public sealed class MenuTitleElement : BoxElement
         {
             IsOpen = title.IsOpen;
             IsHighlighted = title.IsHighlighted;
+            // Its key holds its title, mnemonic and all, so a title patched from another has the same.
+            AccessKey = title.AccessKey;
         }
     }
 }

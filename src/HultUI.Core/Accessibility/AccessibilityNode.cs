@@ -459,6 +459,22 @@ public sealed class AccessibilityNode
     /// <summary>Stable automation identifier (UIA AutomationId), for test selectors.</summary>
     public string? AutomationId => _extras?.AutomationId;
 
+    /// <summary>
+    /// The key that moves to the element or opens it, as UI Automation's AccessKey gives it: a menu bar's
+    /// title has its mnemonic ("Alt+f"), the bar "Alt", as a Win32 menu bar's have. Only the framework's
+    /// own controls set one (<see cref="Element.AccessibleAccessKey"/>); null for anything else. Set as the
+    /// tree is built.
+    /// </summary>
+    internal string? AccessKey
+    {
+        get => _extras?.AccessKey;
+        set
+        {
+            if (_extras is null && value is null) return;
+            Extras.AccessKey = value;
+        }
+    }
+
     /// <summary>Expanded state for an expandable node, or null if not expandable.</summary>
     public bool? Expanded => GetTriState(ExpandedShift);
 
@@ -608,6 +624,7 @@ public sealed class AccessibilityNode
         public string? Description;
         public string? Value;
         public string? AutomationId;
+        public string? AccessKey;
         public ScrollFields? Scroll;
         public NativeAccessibleContent NativeContent;
         public AccessibleText? Text;

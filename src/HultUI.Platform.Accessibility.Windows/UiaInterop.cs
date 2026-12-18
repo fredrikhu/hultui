@@ -181,6 +181,9 @@ internal static partial class UiaInterop
     // ──── UIA property IDs (a small, curated subset — add as we wire more
     //      patterns). Reference: Microsoft Docs / UIAutomationCore.h.
     public const int UIA_NamePropertyId = 30005;
+    /// <summary>The key that moves to or opens the element, as a Win32 menu bar's title gives its mnemonic
+    /// ("Alt+f"): what a reader says as "menu key alt + f".</summary>
+    public const int UIA_AccessKeyPropertyId = 30007;
     public const int UIA_AutomationIdPropertyId = 30011;
     public const int UIA_HelpTextPropertyId = 30013;
     public const int UIA_BoundingRectanglePropertyId = 30001;

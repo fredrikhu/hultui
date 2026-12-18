@@ -677,6 +677,13 @@ public abstract class Element
     internal virtual Accessibility.NativeAccessibleContent NativeAccessibleContent => default;
 
     /// <summary>
+    /// The key that moves to this element or opens it, for a reader (UI Automation's AccessKey, "Alt+f"):
+    /// what the framework's own controls know of their keys, a menu bar's titles' mnemonics. The tree gives
+    /// it to the node (<see cref="Accessibility.AccessibilityNode.AccessKey"/>). Null by default.
+    /// </summary>
+    internal virtual string? AccessibleAccessKey => null;
+
+    /// <summary>
     /// The value a screen reader reads for an element the framework's own types do not cover:
     /// a terminal's visible screen. Read on the UI thread when the accessibility tree is
     /// rebuilt, which happens only while an assistive tool listens, and by the Windows bridge on
