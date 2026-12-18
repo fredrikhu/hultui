@@ -3779,6 +3779,7 @@ public partial class CommanderApp : Component, IDisposable
         if (laidOut <= 0) return;
         _bodyLaidOutWidth = laidOut;
         _bodyLaidOutWindowWidth = _window.LayoutWidth;
+        _bodyLaidOutWindowHeight = _window.LayoutHeight;
         // A lead no build took is spent: the laid-out width is the one to read from here on.
         _bodyLeadWidth = float.NaN;
         if (!_settings.DiffWrap)
@@ -3805,6 +3806,7 @@ public partial class CommanderApp : Component, IDisposable
     // before it ever did.
     private float _bodyLaidOutWidth;
     private float _bodyLaidOutWindowWidth;
+    private float _bodyLaidOutWindowHeight;
 
     // The body width a resize hands the build it starts (LeadBodyWidth); NaN otherwise.
     private float _bodyLeadWidth = float.NaN;
@@ -3918,11 +3920,8 @@ public partial class CommanderApp : Component, IDisposable
             return false;
         var shape = (ViewerWrap, ViewerCodeWidth());
         if (!WrappedWidthOnly(_viewerRowShape, shape, _viewerTops.Length == _viewerLines.Length + 1)) return false;
-        if (_viewerHeightsWidth != shape.Item2)
-        {
-            RebuildViewerHeights(shape.Item2);
-            list.InvalidateHeights();
-        }
+        // The rows on screen measured at the new width and handed to the list, the line at the top kept.
+        if (_viewerHeightsWidth != shape.Item2) FitViewerHeights(shape.Item2, list);
         _viewerRowShape = shape;
         return true;
     }
@@ -3947,11 +3946,15 @@ public partial class CommanderApp : Component, IDisposable
     private void FitViewerHeightsTo(ScrollViewElement body, float laidOut)
     {
         float width = ViewerCodeWidthFor(laidOut);
-        if (_viewerTops.Length == _viewerLines.Length + 1 && MathF.Abs(_viewerHeightsWidth - width) <= LedWidthError) return;
-        RebuildViewerHeights(width);
+        if (_viewerTops.Length == _viewerLines.Length + 1 && MathF.Abs(_viewerHeightsWidth - width) <= LedWidthError)
+        {
+            // The lead was right: a taller body may still show rows below the ones it measured.
+            SettleViewerScroll();
+            return;
+        }
+        FitViewerHeights(width, body as VirtualListElement<int>);
         // What a build at this width would note: a later one finds nothing moved.
         _viewerRowShape = (ViewerWrap, width);
-        (body as VirtualListElement<int>)?.InvalidateHeights();
     }
 
     /// <summary>The compare view's half of <see cref="BodyLaidOut"/>.</summary>

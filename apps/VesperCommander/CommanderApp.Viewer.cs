@@ -400,23 +400,45 @@ public partial class CommanderApp
     /// <summary>The code column of a body <paramref name="body"/> wide: what the gutter leaves.</summary>
     private float ViewerCodeWidthFor(float body) => Math.Max(0, body - ViewerGutterW());
 
-    /// <summary>Measures every row once, at the column width <paramref name="width"/>. Unwrapped
-    /// every row is one line tall and the whole thing is arithmetic; wrapped, each is as tall as
-    /// its line laid out into the column. Called when the file, the wrap mode or the width
-    /// changes — not per frame, and never per row per frame.</summary>
-    private void RebuildViewerHeights(float width)
+    /// <summary>
+    /// The rows at the column width <paramref name="width"/>: called when the file, the wrap mode or
+    /// the width changes, not per frame. Unwrapped every row is one line tall and the whole thing is
+    /// arithmetic. Wrapped, each row is as tall as its line laid out into the column, and only the rows
+    /// on or near the screen are measured: every other row's height is a guess from its line's length
+    /// (<see cref="WrappedRowIndex"/>), replaced by the measured one when the row comes near the screen
+    /// (<see cref="SettleViewerRows"/>). The line at the top of <paramref name="list"/> stays at the top.
+    /// </summary>
+    /// <remarks>Until plan 17 round 22 every line was measured at every width: a 1 MB markdown file of
+    /// 6,021 lines cost 2.6 MB a resize step on the UI thread and the W toggle 13.5 MB, and the view kept
+    /// its offset in pixels, so the line at the top moved as the lines above it wrapped again.</remarks>
+    private void FitViewerHeights(float width, VirtualListElement<int>? list)
     {
+        var rows = _viewerRowIndex ??= new WrappedRowIndex(ViewerMeasuredHeight, ViewerGuessedHeight);
+        bool drawn = list is { IsHosted: true } && _viewerTops.Length == _viewerLines.Length + 1
+            && ReferenceEquals(_viewerTops, rows.Tops);
+        var anchor = drawn ? ViewerAnchorAt(list!.ScrollOffsetY) : (Row: 0, Share: 0f);
         _viewerHeightsWidth = width;
-        var tops = new float[_viewerLines.Length + 1];
-        float y = 0f;
-        for (int i = 0; i < _viewerLines.Length; i++)
-        {
-            tops[i] = y;
-            y += ViewerRowHeight(i, width);
-        }
-        tops[_viewerLines.Length] = y;
-        _viewerTops = tops;
+        rows.Refit(_viewerLines.Length);
+        _viewerTops = rows.Tops;
+        if (list is { IsHosted: true }) SettleViewerRows(list, anchor, ViewerViewport(list), moved: true);
+        else rows.MeasureDown(0, _window.LayoutHeight, ViewerSlack + 2);   // the top of a body still to come
+        rows.FixTops();
     }
+
+    // How many rows past the ones the list makes are measured above and below them: a little room for a
+    // scroll that tells no one (a reveal assistive technology asks for), which the late row fixes.
+    private const int ViewerSlack = 4;
+
+    private WrappedRowIndex? _viewerRowIndex;
+
+    /// <summary>Rows of the reader measured through the text pipeline, for tests and probes.</summary>
+    internal int ViewerRowMeasures => _viewerRowIndex?.Measures ?? 0;
+
+    /// <summary>Rows the list made before they were measured (<see cref="ViewerRowLate"/>), for tests:
+    /// every path that moves the reader's offset measures the rows it brings on screen first.</summary>
+    internal int ViewerLateRows { get; private set; }
+
+    private float ViewerMeasuredHeight(int index) => ViewerRowHeight(index, _viewerHeightsWidth);
 
     private float ViewerRowHeight(int index, float width)
     {
@@ -431,10 +453,132 @@ public partial class CommanderApp
         return Math.Max(DiffLineH, text);   // a blank line still owns a row
     }
 
+    /// <summary>
+    /// A row's height from its line's length: certainly right (<paramref name="exact"/>) unwrapped, and
+    /// wrapped for a line of printable ASCII that fits the column with a character to spare, which is
+    /// what <see cref="WrappedHeight"/> answers with no measuring. Any other line is guessed as its
+    /// length in monospace advances, broken into column widths.
+    /// </summary>
+    private float ViewerGuessedHeight(int index, out bool exact)
+    {
+        exact = true;
+        if (!ViewerWrap) return DiffLineH;
+        float width = _viewerHeightsWidth;
+        int length = _viewerLines[index].Length;
+        EnsureMonoMetrics();
+        if (_monoAdvance > 0f && width > 0f && ViewerLinePlain(index) && (length + 1) * _monoAdvance <= width)
+            return Math.Max(DiffLineH, _monoLineHeight);
+        exact = false;
+        float advance = _monoAdvance > 0f ? _monoAdvance : ViewerFontSize * 0.6f;
+        float lineHeight = _monoLineHeight > 0f ? _monoLineHeight : DiffLineH;
+        int lines = width > 0f ? Math.Max(1, (int)MathF.Ceiling(length * advance / width)) : 1;
+        return Math.Max(DiffLineH, lines * lineHeight);
+    }
+
+    // Whether each line is all printable ASCII (FitsOnOneLine's test), worked out once per text: a
+    // width step reads it instead of reading every character of the file again.
+    private (string[]? Lines, bool[] Plain) _viewerPlain = (null, []);
+
+    private bool ViewerLinePlain(int index)
+    {
+        if (!ReferenceEquals(_viewerPlain.Lines, _viewerLines))
+        {
+            var plain = new bool[_viewerLines.Length];
+            for (int i = 0; i < plain.Length; i++)
+            {
+                bool all = true;
+                foreach (var c in _viewerLines[i])
+                    if (c < ' ' || c > '~') { all = false; break; }
+                plain[i] = all;
+            }
+            _viewerPlain = (_viewerLines, plain);
+        }
+        return _viewerPlain.Plain[index];
+    }
+
+    /// <summary>The line at <paramref name="offset"/> and how far into it, as a share of its height:
+    /// read from the tops the list was given, which are what it draws.</summary>
+    private (int Row, float Share) ViewerAnchorAt(float offset)
+    {
+        var tops = _viewerTops;
+        if (_viewerRowIndex is not { Count: > 0 } rows || tops.Length != rows.Count + 1) return (0, 0f);
+        int row = rows.RowAt(offset);
+        float height = tops[row + 1] - tops[row];
+        return (row, height > 0f ? Math.Clamp((offset - tops[row]) / height, 0f, 1f) : 0f);
+    }
+
+    /// <summary>
+    /// Measures the rows <paramref name="list"/> makes with <paramref name="anchor"/>'s line at the top
+    /// of a body <paramref name="viewport"/> high, the row above them, and a few more each way; near the
+    /// end, the body's last screenful as well, which a clamped offset shows whatever it asked for. When
+    /// a height moved (or <paramref name="moved"/>), the list takes the heights and its offset puts the
+    /// anchor's line back where it was.
+    /// </summary>
+    private void SettleViewerRows(VirtualListElement<int> list, (int Row, float Share) anchor, float viewport, bool moved = false)
+    {
+        if (_viewerRowIndex is not { Count: > 0 } rows || !ReferenceEquals(_viewerTops, rows.Tops)) return;
+        int count = rows.Count;
+        int row = Math.Clamp(anchor.Row, 0, count - 1);
+        moved |= rows.HasStaleTops;   // a row the list made before it was measured
+        moved |= rows.Measure(row);
+        float into = anchor.Share * rows.HeightOf(row);
+        moved |= rows.MeasureUp(row, 0f, ViewerSlack + 1);
+        moved |= rows.MeasureDown(row, into + viewport, ViewerSlack + 2);
+        rows.FixTops();
+        if (rows.Tops[count] - (rows.Tops[row] + into) < viewport + DiffLineH * ViewerSlack)
+        {
+            moved |= rows.MeasureUp(count, viewport, ViewerSlack + 1);
+            rows.FixTops();
+        }
+        if (!moved) return;
+        list.InvalidateHeights();
+        list.ScrollOffsetY = rows.Tops[row] + into;
+    }
+
+    /// <summary>The height the reader's body shows: as laid out, and taller by what the window gained
+    /// since, for a resize that has not been laid out yet.</summary>
+    private float ViewerViewport(ScrollViewElement body) =>
+        body.Layout.AbsoluteContentBox.Height + Math.Max(0f, _window.LayoutHeight - _bodyLaidOutWindowHeight);
+
+    /// <summary>After the reader's offset moved (the user's scroll, a key, a reveal): the rows now on
+    /// screen measured, the line at the top kept there.</summary>
+    private void SettleViewerScroll()
+    {
+        if (_viewerState != ViewerState.Ok || !ViewerWrap) return;
+        if (_viewerScrollRef.Current is not VirtualListElement<int> { IsHosted: true } list) return;
+        SettleViewerRows(list, ViewerAnchorAt(list.ScrollOffsetY), ViewerViewport(list));
+    }
+
+    private Action? _viewerScrolled;
+
+    /// <summary>
+    /// A row the list made before it was measured, by a scroll that told no one (a reveal assistive
+    /// technology asked for): it is measured now and drawn at its guessed height for this frame, and
+    /// the next settles the rows around it. Every other path measures first.
+    /// </summary>
+    private void ViewerRowLate(int index)
+    {
+        ViewerLateRows++;
+        if (!_viewerRowIndex!.Measure(index)) return;
+        _app.Post(SettleViewerScroll);
+    }
+
     private void ViewerScroll(float delta, float? to = null)
     {
         if (_viewerState != ViewerState.Ok || _viewerScrollRef.Current is not { } sv) return;
+        // End: the last screenful measured first, so the offset clamps to the body's real end.
+        if (to == float.MaxValue && ViewerWrap && sv is VirtualListElement<int> { IsHosted: true } list
+            && _viewerRowIndex is { Count: > 0 } rows && ReferenceEquals(_viewerTops, rows.Tops))
+        {
+            float viewport = ViewerViewport(list);
+            if (rows.MeasureUp(rows.Count, viewport, ViewerSlack + 1) | rows.HasStaleTops)
+            {
+                rows.FixTops();
+                list.InvalidateHeights();
+            }
+        }
         sv.ScrollOffsetY = to ?? sv.ScrollOffsetY + delta;
+        SettleViewerScroll();
     }
 
     /// <summary>A page is the viewport less one line, so the line you were reading stays on
@@ -590,7 +734,7 @@ public partial class CommanderApp
             if ((_viewerRowShape.Wrap != shape.Item1 || _viewerHeightsWidth != shape.Item2
                 || _viewerTops.Length != _viewerLines.Length + 1)
                 && !(ViewerWrap && WaitsForTheBody(_viewerScrollRef.Current)))
-                RebuildViewerHeights(shape.Item2);
+                FitViewerHeights(shape.Item2, _viewerScrollRef.Current as VirtualListElement<int>);
             if (!widthOnly) remake = true;
             _viewerRowShape = shape;
         }
@@ -620,6 +764,8 @@ public partial class CommanderApp
         // round 21 only a wrapped body listened, and an unwrapped one's pan kept the viewport its
         // last build read across a resize.
         list.OnLayoutChanged(_bodyLaidOut ??= BodyLaidOut);
+        // Wrapped, the rows a scroll of the user's brings on screen are measured before they are drawn.
+        list.UserScrolled = _viewerScrolled ??= SettleViewerScroll;
         list.WithRef(_viewerScrollRef);
         // Focusable so that closing the find bar has somewhere in the tree to put the
         // keyboard. Out of the Tab cycle: the view has one thing to focus, so traversal
@@ -666,6 +812,9 @@ public partial class CommanderApp
     private Element BuildViewerRow(int index)
     {
         string text = index >= 0 && index < _viewerLines.Length ? _viewerLines[index] : "";
+        if (ViewerWrap && _viewerRowIndex is { } rows && (uint)index < (uint)rows.Count
+            && ReferenceEquals(_viewerTops, rows.Tops) && !rows.IsMeasured(index))
+            ViewerRowLate(index);
 
         // The row track is auto, so wrapped it grows to whatever the line needs and the gutter
         // beside it shares that band. A minimum keeps a blank line a row tall.
