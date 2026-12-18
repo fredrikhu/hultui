@@ -5,7 +5,7 @@ file after every step and commits it with the step's work. Full survey reports a
 [`17-reports/`](17-reports/).
 
 - **Round:** 22
-- **Phase:** build — round 22's survey (started 2026-12-17 in a fresh context) merged 2026-12-17; questions 94–99 answered the same day (all (a)); steps 1–23 landed; plan 24's reader VM ran the Re-hear list 2026-12-18 (Results there: 13 of 19 pass): step 24 landed (question 107 answered (a)); plan 24's VM heard the round's list again at ff01dc57: 22 of 23 pass (the Files level fails as expected: round 23); next the whole suite (`dotnet test HultUI.slnx -c Release`), then Phase `release`. The desk changed during step 1:
+- **Phase:** release — round 22's survey (started 2026-12-17 in a fresh context) merged 2026-12-17; questions 94–99 answered the same day (all (a)); steps 1–23 landed; plan 24's reader VM ran the Re-hear list 2026-12-18 (Results there: 13 of 19 pass): step 24 landed (question 107 answered (a)); plan 24's VM heard the round's list again at ff01dc57: 22 of 23 pass (the Files level fails as expected: round 23); the whole suite passed 2026-12-18 on 2cfdf75f (Windows 16,571 in 32 assemblies, Fedora 13,339 in 23; 0 failed): merge into main, push, CI next. The desk changed during step 1:
   one display on 2026-12-18 at 05:26 UTC (2560x1440 at 100 %, 200 Hz), two again by 17:51 UTC (3840x2160 at 150 % primary, 2560x1440 at 100 %, both 120 Hz); read it before every hold. Its
   files are in this session's scratchpad `C:\Users\fredr\AppData\Local\Temp\claude\s\844325398871\scratchpad\` (`S22` below: the common brief
   `brief-r22-survey.md`, agent ids `r22-agents.txt`, probes `r22-<area>\`, `archive_r22.py`, `merge_r22.py`,
@@ -2110,3 +2110,5 @@ From 2026-12-06 (round 21's survey); earlier entries are in the archive ([to 202
   → plan 24's VM hears step 24 (and the round's list) again.
 - 2026-12-18: plan 24's VM heard round 22's list again at ff01dc57 (Results under the Re-hear list): 22 of 23 pass,
   step 24's items in both readers; the Files level fails as expected (round 23). Next: the whole suite.
+- 2026-12-18: round 22's whole suite passed on 2cfdf75f (Windows 16,571 in 32 assemblies, 325 skipped; Fedora 13,339 in
+  23, 277 skipped; 0 failed). Phase → release.
