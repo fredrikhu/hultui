@@ -1147,8 +1147,11 @@ Elements expose these to UIA today (property/pattern → how to opt in):
 - **Bounds cut to what is drawn** (2026-12-18, plan 17 round 22) — a node's box is cut to the
   content box of every ancestor that hides its overflow on either axis, as drawing and the
   pointer's hit test cut its element, up to the nearest scroll view above (whose content moves
-  under them): the builder threads the cut in its `Place`, and the build, the refresh in place
-  and the open row's patch all cut the same way. A node such a box hides entirely has a box of
+  under them): the builder's walks keep the cut beside their `Place`, changed only where an
+  element hides its overflow or a scroll view starts, and the build, the refresh in place and
+  the open row's patch all cut the same way. A box without a node that neither scrolls nor hides
+  its overflow still ends the refresh's `MatchChild` in a plain call to its children: work after
+  that call (putting the cut back) cost the refresh of a 1,000-row tree 3–6 %. A node such a box hides entirely has a box of
   no size at the box's edge and is offscreen. A scroll view's viewport cuts nothing, as before:
   a row scrolled out keeps its whole box and is offscreen. Every
   bridge reads the cut box (UIA's BoundingRectangle and ElementFromPoint, AT-SPI's extents,

@@ -67,26 +67,34 @@ public static partial class AccessibilityTreeBuilder
         var place = new Place(ox, oy, ox - scrollAbove.X, oy - scrollAbove.Y);
         var box = root.Layout.AbsoluteBorderBox;
         var node = CreateNode(root, focusManager, place.Unscrolled(box), place.ShiftX, place.ShiftY);
-        var childPlace = ChildPlace(root, place);
         // The root is the top-level visible region; descendants clipped out of it
         // (and out of any scroll view along the way) are marked offscreen.
-        var childClip = ClipForChildren(root, place.OnScreen(box), place);
-        if (!TryBuildContent(root, node, childPlace, childClip)
-            && !TryBuildVirtualItems(root, node, focusManager, childPlace, childClip, maxEager))
+        // No cut above the root (t_cut), and what was in force before is put back after.
+        var outerCut = t_cut;
+        t_cut = null;
+        var childClip = place.OnScreen(box);
+        var childPlace = Inside(root, place, ref childClip, out var cut);
+        cut.Enter();
+        try
         {
-            var pending = t_pending ??= [];
-            int start = pending.Count;
-            try
+            if (!TryBuildContent(root, node, childPlace, childClip)
+                && !TryBuildVirtualItems(root, node, focusManager, childPlace, childClip, maxEager))
             {
-                BuildElementChildren(root, node, pending, focusManager, childPlace, childClip, maxEager);
+                var pending = t_pending ??= [];
+                int start = pending.Count;
+                try
+                {
+                    BuildElementChildren(root, node, pending, focusManager, childPlace, childClip, maxEager);
+                }
+                finally
+                {
+                    // Something is left only when the walk threw: drop it rather than hold its nodes.
+                    if (pending.Count > start) pending.RemoveRange(start, pending.Count - start);
+                }
+                if (root is IAccessibleItemSource { PublishesItemNodes: false } rows) MarkRowSource(node, root, rows);
             }
-            finally
-            {
-                // Something is left only when the walk threw: drop it rather than hold its nodes.
-                if (pending.Count > start) pending.RemoveRange(start, pending.Count - start);
-            }
-            if (root is IAccessibleItemSource { PublishesItemNodes: false } rows) MarkRowSource(node, root, rows);
         }
+        finally { t_cut = outerCut; }
         return node;
     }
 
@@ -100,11 +108,10 @@ public static partial class AccessibilityTreeBuilder
     /// (<see cref="AccessibilityNode.UnscrolledRect"/>), its place in its scroll views' content.
     /// The scroll views' offsets are their nodes' (<see cref="AccessibilityNode.ScrollOffset"/>),
     /// and a node's box on screen subtracts them from there.
-    /// <para><see cref="Cut"/> is what the boxes above that hide their overflow leave of the subtree
-    /// (<see cref="HidesOverflow"/>), in the same content as a node's box: from those below the
-    /// nearest scroll view above, which move with what they hold. Null for none.</para>
+    /// <para>What the boxes above that hide their overflow leave of the subtree is the walk's cut
+    /// (<see cref="t_cut"/>), apart from this: four floats are what the walks copy at every element.</para>
     /// </summary>
-    private readonly record struct Place(float ScrollX, float ScrollY, float ShiftX, float ShiftY, Rect? Cut = null)
+    private readonly record struct Place(float ScrollX, float ScrollY, float ShiftX, float ShiftY)
     {
         /// <summary>A box on screen: what decides what is clipped out of view.</summary>
         public Rect OnScreen(Rect box) => new(box.X - ScrollX, box.Y - ScrollY, box.Width, box.Height);
@@ -113,37 +120,49 @@ public static partial class AccessibilityTreeBuilder
         public Rect Unscrolled(Rect box) => new(box.X - ShiftX, box.Y - ShiftY, box.Width, box.Height);
 
         /// <summary>A node's box: <see cref="Unscrolled"/>, cut to what the boxes above that hide their
-        /// overflow leave of it (<see cref="Cut"/>), which is what is drawn of it.</summary>
-        public Rect Kept(Rect box) => Cut is { } cut ? CutTo(Unscrolled(box), cut) : Unscrolled(box);
+        /// overflow leave of it (<see cref="t_cut"/>), which is what is drawn of it.</summary>
+        public Rect Kept(Rect box) => t_cut is { } cut ? CutTo(Unscrolled(box), cut) : Unscrolled(box);
 
-        /// <summary>Inside a scroll view scrolled this far. Its content moves under what hides overflow
-        /// above it, so nothing above cuts a node's box there (<see cref="Cut"/>).</summary>
-        public Place Scrolled(float x, float y) => this with { ScrollX = ScrollX + x, ScrollY = ScrollY + y, Cut = null };
-
-        /// <summary>Inside an element that hides its overflow, whose content box is
-        /// <paramref name="content"/>.</summary>
-        public Place CutBy(Rect content)
-        {
-            var box = Unscrolled(content);
-            return this with { Cut = Cut is { } cut ? IntersectRects(cut, box) : box };
-        }
+        /// <summary>Inside a scroll view scrolled this far.</summary>
+        public Place Scrolled(float x, float y) => this with { ScrollX = ScrollX + x, ScrollY = ScrollY + y };
 
         /// <summary>A sticky element, moved by its shift, subtree and all.</summary>
         public Place Shifted(Point shift) =>
-            this with { ScrollX = ScrollX - shift.X, ScrollY = ScrollY - shift.Y, ShiftX = ShiftX - shift.X, ShiftY = ShiftY - shift.Y };
+            new(ScrollX - shift.X, ScrollY - shift.Y, ShiftX - shift.X, ShiftY - shift.Y);
     }
 
     /// <summary>
-    /// Whether <paramref name="element"/> clips what it holds to its content box, as drawing and the
-    /// pointer's hit test do: it hides its overflow on either axis (a scroll view clips its own way).
-    /// What it hides is out of view to a reader too: a node's box is cut to it (<see cref="Place.Cut"/>),
-    /// and a node it hides entirely is offscreen (<see cref="ClipForChildren"/>). A panned line's box ran
-    /// on past its cell's edges, and with it a reader's highlight and the point a client clicks.
+    /// What the boxes above the walk's place that hide their overflow leave of what is under them, in
+    /// the same content as a node's box: from those below the nearest scroll view above, whose content
+    /// moves under them. Null for none, as for almost every element. Drawing and the pointer's hit test
+    /// clip an element's children to its content box when it hides its overflow on either axis; what
+    /// they hide is out of view to a reader too. A panned line's box ran on past its cell's edges, and
+    /// with it a reader's highlight and the point a client clicks. It changes only where an element
+    /// hides its overflow or a scroll view starts under a cut (<see cref="Inside"/>, <see cref="CutChange"/>);
+    /// the walks' entry points start it at none and put back what they found. Kept out of
+    /// <see cref="Place"/>, so that an element that changes nothing copies four floats as before and
+    /// the refresh's <c>MatchChild</c> still ends in a plain call for it: work after that call cost a
+    /// refresh of a tree of 1,000 rows 3–6 %.
     /// </summary>
-    internal static bool HidesOverflow(Element element)
+    [ThreadStatic] private static Rect? t_cut;
+
+    /// <summary>How <see cref="Inside"/> changes the cut for an element's children, if it does: put in
+    /// force for them (<see cref="Enter"/>) and back after them (<see cref="Leave"/>).</summary>
+    private readonly record struct CutChange(bool Changes, Rect? Cut)
     {
-        var box = element.BoxRead;
-        return box.OverflowX == Layout.Overflow.Hidden || box.OverflowY == Layout.Overflow.Hidden;
+        /// <summary>Puts the children's cut in force; the one it replaced, for <see cref="Leave"/>.</summary>
+        public Rect? Enter()
+        {
+            if (!Changes) return null;
+            var outer = t_cut;
+            t_cut = Cut;
+            return outer;
+        }
+
+        public void Leave(Rect? outer)
+        {
+            if (Changes) t_cut = outer;
+        }
     }
 
     /// <summary><paramref name="box"/> cut to <paramref name="cut"/>: each axis as it is, to the bit, where
@@ -171,13 +190,55 @@ public static partial class AccessibilityTreeBuilder
         return new Rect(x, y, Math.Max(0, right - x), Math.Max(0, bottom - y));
     }
 
-    /// <summary>The visible region for an element's children: its own clip, narrowed
-    /// to the scroll-view viewport if this element scrolls, or to its content box if it hides its
-    /// overflow (<see cref="HidesOverflow"/>).</summary>
-    private static Rect ClipForChildren(Element element, Rect clip, Place place)
+    /// <summary>
+    /// Where the children of <paramref name="element"/> at <paramref name="place"/> sit, what clips
+    /// them (<paramref name="clip"/>, the element's own on the way in) and what cuts their boxes
+    /// (<paramref name="cut"/>). A scroll view's content scrolls, its viewport clips
+    /// (<see cref="ScrollClip"/>), and nothing above cuts it. An element that hides its overflow cuts
+    /// its children's boxes to its content box and clips them to it, so a child it hides entirely is
+    /// offscreen. Any other passes all three on as they are: one type test and one read of its box
+    /// style, as every walk reaches every element.
+    /// </summary>
+    // Element AbsoluteBorderBox is laid out ignoring scroll — a ScrollView shifts
+    // its children only at render time. So the on-screen rect of a node is its
+    // box minus the accumulated scroll offset of its ancestor scroll views. We
+    // thread that accumulation down the element tree (which the a11y flattening
+    // walks anyway): what is clipped out of view is decided on screen, and a node
+    // keeps its box in its scroll views' content, which a scroll leaves as it is.
+    /// <summary>Whether <paramref name="element"/> changes what is under it for the walks: it scrolls, or
+    /// hides its overflow (<see cref="Inside"/>).</summary>
+    private static bool Encloses(Element element)
     {
-        if (element is not ScrollViewElement)
-            return HidesOverflow(element) ? IntersectRects(clip, place.OnScreen(element.Layout.AbsoluteContentBox)) : clip;
+        if (element is ScrollViewElement) return true;
+        var style = element.BoxRead;
+        return style.OverflowX == Layout.Overflow.Hidden || style.OverflowY == Layout.Overflow.Hidden;
+    }
+
+    private static Place Inside(Element element, Place place, ref Rect clip, out CutChange cut)
+    {
+        if (element is ScrollViewElement sv)
+        {
+            clip = ScrollClip(sv, clip, place);
+            cut = t_cut is null ? default : new CutChange(true, null);
+            return place.Scrolled(sv.ScrollOffsetX, sv.ScrollOffsetY);
+        }
+        var style = element.BoxRead;
+        if (style.OverflowX != Layout.Overflow.Hidden && style.OverflowY != Layout.Overflow.Hidden)
+        {
+            cut = default;
+            return place;
+        }
+        var content = element.Layout.AbsoluteContentBox;
+        clip = IntersectRects(clip, place.OnScreen(content));
+        var box = place.Unscrolled(content);
+        cut = new CutChange(true, t_cut is { } outer ? IntersectRects(outer, box) : box);
+        return place;
+    }
+
+    /// <summary>The visible region for a scroll view's children: its own clip, narrowed to its
+    /// viewport, less a list's header band.</summary>
+    private static Rect ScrollClip(Element element, Rect clip, Place place)
+    {
         var viewport = place.OnScreen(element.Layout.AbsoluteContentBox);
         // The rows scroll under a list's header, whose nodes are not among them (HeaderOf).
         if (HeaderOf(element) is { } header)
@@ -217,18 +278,6 @@ public static partial class AccessibilityTreeBuilder
         return new Rect(box.X, top, box.Width, Math.Max(0f, box.Bottom - top));
     }
 
-    // Element AbsoluteBorderBox is laid out ignoring scroll — a ScrollView shifts
-    // its children only at render time. So the on-screen rect of a node is its
-    // box minus the accumulated scroll offset of its ancestor scroll views. We
-    // thread that accumulation down the element tree (which the a11y flattening
-    // walks anyway): what is clipped out of view is decided on screen, and a node
-    // keeps its box in its scroll views' content, which a scroll leaves as it is. An
-    // element that hides its overflow cuts its children's boxes to its content box.
-    private static Place ChildPlace(Element element, Place place)
-    {
-        if (element is ScrollViewElement sv) return place.Scrolled(sv.ScrollOffsetX, sv.ScrollOffsetY);
-        return HidesOverflow(element) ? place.CutBy(element.Layout.AbsoluteContentBox) : place;
-    }
 
     /// <param name="unscrolled">The node's box: the element's in the content of the scroll views
     /// above it (<see cref="AccessibilityNode.UnscrolledRect"/>), cut to what hides overflow above
@@ -266,7 +315,7 @@ public static partial class AccessibilityTreeBuilder
         // given with its items (MarkItemSource).
         if (element is Builders.MenuBarElement bar)
             node.SetCurrentItem(CurrentTitleOf(bar));
-        // What ChildPlace subtracts from everything under it, and what UI Automation's Scroll
+        // What Inside subtracts from everything under it, and what UI Automation's Scroll
         // pattern answers from: it read the live scroll view through a walk of the element tree on
         // the client's thread.
         if (element is ScrollViewElement sv)
@@ -366,14 +415,15 @@ public static partial class AccessibilityTreeBuilder
                 HeaderClip(child, clip, place), maxEager);
         // The child's own box sits in the parent's scroll space; its own
         // scroll (if it's a ScrollView) applies to its descendants.
-        var childPlace = ChildPlace(child, place);
-        var childClip = ClipForChildren(child, clip, place);
+        var childClip = clip;
+        var childPlace = Inside(child, place, ref childClip, out var cut);
         if (IsSemantic(child))
         {
             var box = NodeBox(child);
             var childNode = CreateNode(child, focusManager, place.Kept(box), place.ShiftX, place.ShiftY);
             childNode.IsOffscreen = !RectsIntersect(clip, place.OnScreen(box));
             pending.Add(childNode);
+            var outer = cut.Enter();
             // A virtualized list only materializes on-screen rows as elements;
             // expose every item to assistive tech instead. Otherwise, unless a
             // text-only button folded its text into its own name (which would
@@ -384,11 +434,14 @@ public static partial class AccessibilityTreeBuilder
                 BuildElementChildren(child, childNode, pending, focusManager, childPlace, childClip, maxEager);
                 if (child is IAccessibleItemSource { PublishesItemNodes: false } rows) MarkRowSource(childNode, child, rows);
             }
+            cut.Leave(outer);
         }
         else
         {
             // Flatten: promote this element's children directly into the parent's
+            var outer = cut.Enter();
             BuildChildren(child, pending, focusManager, childPlace, childClip, maxEager);
+            cut.Leave(outer);
         }
     }
 
@@ -405,7 +458,7 @@ public static partial class AccessibilityTreeBuilder
         var roots = source.AccessibleContent;
         if (roots.Count > 0)
             node.SetChildren(BuildContent(AccessibleOwnerSlots.SlotOf(element.Id), roots,
-                place.Unscrolled(content), place.OnScreen(content), scale, clip, place.Cut));
+                place.Unscrolled(content), place.OnScreen(content), scale, clip, t_cut));
         return true;
     }
 
@@ -414,7 +467,7 @@ public static partial class AccessibilityTreeBuilder
     /// <param name="unscrolled">The source's content box in its scroll views' content: what the
     /// nodes' boxes are placed in.</param>
     /// <param name="onScreen">The same on screen: what decides what is clipped out of view.</param>
-    /// <param name="cut">What the boxes above that hide their overflow leave (<see cref="Place.Cut"/>).</param>
+    /// <param name="cut">What the boxes above that hide their overflow leave (<see cref="t_cut"/>).</param>
     private static AccessibilityNode[] BuildContent(uint ownerSlot, IReadOnlyList<AccessibleContentNode> data,
         Rect unscrolled, Rect onScreen, float scale, Rect clip, Rect? cut)
     {
@@ -696,11 +749,14 @@ public static partial class AccessibilityTreeBuilder
     {
         if (ReferenceEquals(list, root)) return null;
         if (OpenRow(list, source, focusManager).Element is not { } row) return [];
-        if (!RowsPlace(root, list, out var place, out var clip)) return null;
+        // The cut as a build has it at the list's rows: RowsPlace puts it in force on the way down.
+        var outerCut = t_cut;
+        t_cut = null;
         var pending = t_pending ??= [];
         int start = pending.Count;
         try
         {
+            if (!RowsPlace(root, list, out var place, out var clip)) return null;
             BuildChild(row, pending, focusManager, Placed(row, place), clip, maxEager);
             if (pending.Count == start) return [];
             var nodes = new AccessibilityNode[pending.Count - start];
@@ -710,13 +766,15 @@ public static partial class AccessibilityTreeBuilder
         finally
         {
             pending.RemoveRange(start, pending.Count - start);
+            t_cut = outerCut;
         }
     }
 
     /// <summary>Where the children of <paramref name="element"/> sit and what clips them, as a build that
     /// starts at <paramref name="root"/> (a tree with no origin) reaches them: the root's place and clip,
     /// then each element down to <paramref name="element"/> placed and clipping its children as
-    /// <see cref="BuildChild"/> does, in its order, so the boxes come out as a build's. False when
+    /// <see cref="BuildChild"/> does, in its order, so the boxes come out as a build's, with the cut
+    /// they make put in force (<see cref="t_cut"/>: the caller puts back what it was). False when
     /// <paramref name="element"/> is not under <paramref name="root"/>, or is in a list's header, which a
     /// build places otherwise (<see cref="HeaderPlace"/>).</summary>
     private static bool RowsPlace(Element root, Element element, out Place place, out Rect clip)
@@ -724,8 +782,9 @@ public static partial class AccessibilityTreeBuilder
         if (ReferenceEquals(element, root))
         {
             var start = new Place(-0f, -0f, -0f, -0f);
-            clip = ClipForChildren(root, start.OnScreen(root.Layout.AbsoluteBorderBox), start);
-            place = ChildPlace(root, start);
+            clip = start.OnScreen(root.Layout.AbsoluteBorderBox);
+            place = Inside(root, start, ref clip, out var rootCut);
+            rootCut.Enter();
             return true;
         }
         if (element is ListHeaderHost || element.Parent is not { } parent || !RowsPlace(root, parent, out place, out clip))
@@ -734,9 +793,8 @@ public static partial class AccessibilityTreeBuilder
             clip = default;
             return false;
         }
-        place = Placed(element, place);
-        clip = ClipForChildren(element, clip, place);
-        place = ChildPlace(element, place);
+        place = Inside(element, Placed(element, place), ref clip, out var cut);
+        cut.Enter();
         return true;
     }
 
