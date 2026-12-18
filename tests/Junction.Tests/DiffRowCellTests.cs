@@ -264,6 +264,52 @@ public class DiffRowCellTests
         });
     }
 
+    /// <summary>Tab from the diff's list, its last control, leaves the diff: no code label and no path label
+    /// is a Tab stop (plan 17 round 22). Each was, so Tab walked the code a line a Tab and, since Tab reveals
+    /// what it focuses, scrolled the diff to each. A click on a code label still focuses it, and a drag from
+    /// it and Ctrl+C copy the code.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TabFromTheDiffsList_LeavesTheDiff_AndAClickStillFocusesACodeLabel(bool split)
+    {
+        Hosted(commitView: true, split, wrap: false, 1400, (session, app) =>
+        {
+            var list = List(app);
+            var labels = Descendants(list).OfType<TextElement>().Where(t => t.Selectable).ToList();
+            var path = LayoutProbe.Descendants<Element>(app.Mount(), e => e.Key == "diff-path").Single();
+            Assert.True(labels.Count >= 10, $"{labels.Count} code labels");
+            Assert.All(labels.Append(path), e => Assert.Equal(-1, e.TabIndex));
+
+            list.Focus();
+            session.PumpFrames(1);
+            for (int i = 0; i < 60; i++)
+            {
+                session.Window.PressKey(KeyCode.Tab);
+                session.PumpFrames(1);
+                var stop = session.Window.Window.FocusedElement!;
+                if (ReferenceEquals(stop, list)) break;
+                Assert.False(Descendants(list).Contains(stop), $"Tab {i + 1} stopped in the diff, on {stop}");
+                Assert.NotSame(path, stop);
+            }
+            Assert.Same(list, session.Window.Window.FocusedElement);
+
+            var lane = Rows(app).Select(r => Descendants(r).OfType<TextElement>().Where(t => t.Selectable && t.SelectionIndex >= 0).ToList())
+                .Where(c => c.Count > 0).Select(c => c[0]).ToList();
+            var first = lane.First(t => t.Content == "alpha 1");
+            session.Window.Click(first);
+            session.PumpFrames(2);
+            Assert.Same(first, session.Window.Window.FocusedElement);
+            var from = first.Layout.AbsoluteContentBox;
+            var to = lane.First(t => t.Content == "alpha 2").Layout.AbsoluteContentBox;
+            session.Window.Drag(new Point(from.X + 0.5f, from.Y + from.Height / 2), new Point(to.X + to.Width - 2f, to.Y + to.Height / 2), steps: 8);
+            session.PumpFrames(2);
+            session.Window.KeyDown(KeyCode.C, KeyModifiers.Ctrl);
+            session.PumpFrames(1);
+            Assert.Equal("alpha 1\nalpha 2", session.Window.Clipboard.GetText());
+        });
+    }
+
     /// <summary>A press on a line number begins no selection, as it did when the number was in a
     /// box; in Changes a click on a changed line's number, or on the empty column of the number it
     /// lacks, picks the line for staging as a click anywhere else on the row does.</summary>

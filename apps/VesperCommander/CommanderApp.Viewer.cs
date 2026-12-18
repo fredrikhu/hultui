@@ -703,6 +703,9 @@ public partial class CommanderApp
         // One group for the whole file, so a drag runs down its lines. The window owns the
         // group drag and the Ctrl+C that copies it.
         mono.Selectable().SelectionGroup(_viewerGroup, index);
+        // Out of the Tab order, as the list is: a selectable label is a Tab stop, and Tab walked
+        // the file a line a Tab, scrolling to each (plan 17 round 22). A click still focuses it.
+        mono.TabIndex = -1;
 
         box.AddChild((ViewerWrap ? mono : _viewerPan.Cell(mono)).FlexGrow(1));
         return box;

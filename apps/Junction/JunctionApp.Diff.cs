@@ -57,6 +57,7 @@ public partial class JunctionApp
         var pathLabel = Ui.Mono(path.Length > 0 ? path : "—", 12f, Nocturne.Text)
             .Selectable().FlexGrow(1).FlexShrink(1).OverflowMode(TextOverflow.Ellipsis).MaxLines(1);
         pathLabel.Key = "diff-path";
+        pathLabel.TabIndex = -1;   // as the code's labels are (DiffCodeCell): a click focuses it
         header.AddChild(pathLabel);
         header.AddChild(DiffModeToggle());
         header.AddChild(IgnoreWhitespaceToggle());
@@ -384,6 +385,11 @@ public partial class JunctionApp
         // width again, 372 KB a step (plan 17 round 14). At the code width the measure is the
         // layout the build made for the row's height. A row kept over a width change is given the
         // new basis (RebaseCodeLabels).
+        // Out of the Tab order (plan 17 round 22): a selectable label is a Tab stop, so Tab from
+        // the diff's list walked the code a line a Tab, and since Tab reveals what it focuses
+        // (8869e7a7) scrolled the diff to each, 11.6 KB a Tab. A click still focuses a label, so
+        // a drag selects and Ctrl+C copies; the keys reach the code through the list.
+        label.TabIndex = -1;
         if (_diffWrap) return label.FlexGrow(1).FlexShrink(1).FlexBasis(CodeBasis(_diffCodeWidth, padX));
         return _diffPan.Cell(label.MaxLines(1).OverflowMode(TextOverflow.Clip).FlexGrow(1));
     }
@@ -1830,6 +1836,7 @@ public partial class JunctionApp
         var fullPathLabel = Ui.Mono(path.Length > 0 ? path : "—", 13f, Nocturne.Text)
             .Selectable().FlexGrow(1).FlexShrink(1).OverflowMode(TextOverflow.Ellipsis).MaxLines(1);
         fullPathLabel.Key = "diff-full-path";
+        fullPathLabel.TabIndex = -1;   // as the diff pane's path label is
         bar.AddChild(fullPathLabel);
         bar.AddChild(DiffModeToggle());
         bar.AddChild(Ui.SecondaryButton("Exit fullscreen (Esc)", Icons.ArrowsIn,
