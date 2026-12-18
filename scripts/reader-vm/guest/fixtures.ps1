@@ -1,0 +1,61 @@
+# HultUI reader VM: fixtures (Windows PowerShell 5.1, in the guest only). docs/plans/24-reader-vm.md, 4.2.
+#
+# Makes C:\fixtures fresh each time:
+#   repos\alpha, repos\beta, repos\gamma - small git repositories by "Fixture Author":
+#     nested folders (src\core\deep\leaf.txt, three levels), a modified x.txt (1 line added, 1 removed),
+#     an untracked notes.txt, and three commits;
+#   config\HultGit\settings.json - Junction's settings with two workspaces, "Work" (alpha, beta) and
+#     "Play" (gamma), alpha active. Junction reads it when XDG_CONFIG_HOME=C:\fixtures\config.
+# No name here is a real person, film, series, actor or library.
+
+$ErrorActionPreference = 'Stop'
+$git = 'C:\tools\git\cmd\git.exe'
+$root = 'C:\fixtures'
+if (Test-Path $root) { Remove-Item $root -Recurse -Force }
+New-Item -ItemType Directory -Force -Path "$root\repos", "$root\config\HultGit" | Out-Null
+
+function Write-Lf($path, [string[]]$lines) {
+    $dir = Split-Path $path
+    if (-not (Test-Path $dir)) { New-Item -ItemType Directory -Force -Path $dir | Out-Null }
+    [IO.File]::WriteAllText($path, (($lines -join "`n") + "`n"))   # LF, so a one-line edit is a one-line diff
+}
+function Invoke-Git([string]$repo) {
+    & $git -C $repo @args
+    if ($LASTEXITCODE -ne 0) { throw "git $args failed in $repo" }
+}
+
+foreach ($name in 'alpha', 'beta', 'gamma') {
+    $r = Join-Path "$root\repos" $name
+    New-Item -ItemType Directory -Force -Path $r | Out-Null
+    Invoke-Git $r init -q
+    Write-Lf "$r\README.md" @("# $name", '', 'A fixture repository for the reader VM.')
+    Write-Lf "$r\x.txt" @('first line', 'second line', 'third line')
+    Write-Lf "$r\src\core\deep\leaf.txt" @('three folders down')
+    Write-Lf "$r\src\core\middle.txt" @('two folders down')
+    Write-Lf "$r\src\top.txt" @('one folder down')
+    Invoke-Git $r add -A
+    Invoke-Git $r commit -q -m 'Add the fixture files'
+    Write-Lf "$r\docs\guide.md" @('# Guide', '', 'Fixture text.')
+    Invoke-Git $r add -A
+    Invoke-Git $r commit -q -m 'Add a guide'
+    Write-Lf "$r\src\top.txt" @('one folder down', 'and a second line')
+    Invoke-Git $r add -A
+    Invoke-Git $r commit -q -m 'Extend the top file'
+    # Working-tree changes: x.txt modified (one line removed, one added), notes.txt untracked.
+    Write-Lf "$r\x.txt" @('first line', 'changed second line', 'third line')
+    Write-Lf "$r\notes.txt" @('untracked notes')
+}
+
+$repo = { param($n) "$root\repos\$n" }
+$settings = [ordered]@{
+    RepositoryPaths       = @((& $repo 'alpha'), (& $repo 'beta'), (& $repo 'gamma'))
+    ActiveRepositoryIndex = 0
+    Workspaces            = @(
+        [ordered]@{ Id = 'work'; Name = 'Work'; Icon = 'stack'; Color = 'blurple'; RepoPaths = @((& $repo 'alpha'), (& $repo 'beta')) }
+        [ordered]@{ Id = 'play'; Name = 'Play'; Icon = 'stack'; Color = 'blurple'; RepoPaths = @((& $repo 'gamma')) }
+    )
+    ActiveWorkspaceId     = 'work'
+    ActiveRepoPath        = (& $repo 'alpha')
+}
+[IO.File]::WriteAllText("$root\config\HultGit\settings.json", ($settings | ConvertTo-Json -Depth 5))
+Write-Output 'fixtures ready'
