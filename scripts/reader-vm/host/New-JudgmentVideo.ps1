@@ -16,7 +16,9 @@ param(
     [double]$TailSeconds = 3,
     # Steps that are not judgment items but should be heard too, such as a failure decided only by Whisper's
     # transcript: "check|reader|step|what to listen for".
-    [string[]]$Extra = @()
+    [string[]]$Extra = @(),
+    # Cut only the -Extra steps, not the runs' judgment steps (items held for a later batch).
+    [switch]$OnlyExtra
 )
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot 'ReaderVm.psm1') -Force
@@ -40,7 +42,7 @@ Use-TimingLock -Who 'reader-vm:judgment-video' -Script {
             $vStart = [double]((& $ffprobe -v error -select_streams v:0 -show_entries stream=start_time -of json $vid | ConvertFrom-Json).streams[0].start_time)
             $aStart = [double]((& $ffprobe -v error -select_streams a:0 -show_entries stream=start_time -of json $aud | ConvertFrom-Json).streams[0].start_time)
             foreach ($st in $run.steps) {
-                $listen = $st.judgment
+                $listen = if ($OnlyExtra) { $null } else { $st.judgment }
                 foreach ($x in $Extra) {
                     $e = $x -split '\|', 4
                     if ($e[0] -eq $run.check -and $e[1] -eq $run.reader -and $e[2] -eq $st.name) { $listen = $e[3] }

@@ -3,8 +3,8 @@
   "checks": [
     {
       "name": "first-character-meridian",
-      "finding": "2; step 10 (a)",
-      "proves": "says and saysNot (failing before step 10: Narrator 'h, new line'; NVDA reads 'blank' as the current character)",
+      "finding": "2; step 10 (a), undone by step 24 (b)",
+      "proves": "the native answer (docs/plans/24-reader-vm.md 7.2): NVDA reads the character at the end of the text as 'blank', as every native edit; Narrator's 'h, new line' is what WPF's TextBox says too. Narrator's read-current-character and End are recorded, not asserted (natives differ)",
       "app": "meridian",
       "readers": ["nvda", "narrator"],
       "steps": [
@@ -12,22 +12,26 @@
         { "name": "type-the-folder", "type": "C:\\fixtures", "typeGapMs": 150 },
         { "name": "tab-to-select-folder", "keys": ["Tab"], "expect": { "nvda": { "says": ["select folder"] } } },
         { "name": "enter-picks-it", "keys": ["Enter"], "waitMs": 3000, "shot": true, "dump": true, "expect": { "says": ["new collection"] } },
-        { "name": "type-first-h", "type": "h", "dump": true, "expect": { "says": ["h"], "saysNot": ["new line", "blank"] } },
+        { "name": "type-first-h", "type": "h", "dump": true, "expect": { "says": ["h"], "nvda": { "saysNot": ["new line", "blank"] } } },
         { "name": "read-current-character", "nvdaKeys": ["numpad2"], "narratorKeys": ["Narrator+Comma"],
-          "expect": { "says": ["h"], "saysNot": ["blank", "new line"] } },
-        { "name": "end-key", "keys": ["End"], "expect": { "saysNot": ["new line"] } },
+          "expect": { "nvda": { "says": ["blank"], "saysNot": ["h"] } } },
+        { "name": "end-key", "keys": ["End"], "expect": { "nvda": { "says": ["blank"], "saysNot": ["h"] } } },
+        { "name": "read-current-character-after-end", "nvdaKeys": ["numpad2"], "narratorKeys": ["Narrator+Comma"],
+          "expect": { "nvda": { "says": ["blank"], "saysNot": ["h"] } } },
         { "name": "escape-closes-the-prompt", "keys": ["Escape"] }
       ]
     },
     {
       "name": "menubar-name-fluent",
-      "finding": "3a; step 10 (c)",
-      "proves": "once (failing before step 10 in Narrator: 'menu bar, menu bar'; NVDA does not read the bar's name)",
+      "finding": "3a; step 10 (c), step 24 (c)",
+      "proves": "the bar named 'Application' as a Win32 menu bar, said once, and the title's access key (failing before step 24 in Narrator: no 'menu bar' at all; NVDA no 'Alt+ f')",
       "app": "fluent",
       "readers": ["nvda", "narrator"],
       "steps": [
-        { "name": "f10-to-the-bar", "keys": ["F10"], "dump": true, "expect": { "says": ["file"], "narrator": { "once": ["menu bar"] },
-          "judgment": "The menu bar's name: said once, and natural?" } },
+        { "name": "f10-to-the-bar", "keys": ["F10"], "shot": true, "dump": true,
+          "expect": { "nvda": { "says": ["file", "collapsed", "alt f"], "atMostOnce": ["menu bar", "application"] },
+            "narrator": { "says": ["application menu bar", "file", "menu item", "collapsed", "menu key alt f|menu key alt plus f"], "once": ["menu bar"] },
+            "judgment": "The menu bar's name: 'Application menu bar' said once, then File, and natural?" } },
         { "name": "escape-leaves-the-bar", "keys": ["Escape"] }
       ]
     },
@@ -48,8 +52,8 @@
     },
     {
       "name": "password-field-junction",
-      "finding": "3b; step 10 (e) (not on the user's re-hear list: checked because step 10 changed it)",
-      "proves": "the password role, never a bullet (failing before step 10: Narrator says no 'password'; NVDA reads Backspace's bullet as 'circle')",
+      "finding": "3b; step 10 (e), step 24 (d) (not on the user's re-hear list: checked because steps 10 and 24 changed it)",
+      "proves": "the native answer (docs/plans/24-reader-vm.md 7.2): named by its label, 'protected' in NVDA, the reader's password speech for each key; Backspace reads the mask in NVDA ('circle'), silent in Narrator. No native says 'password'",
       "app": "junction",
       "readers": ["nvda", "narrator"],
       "settleMs": 8000,
@@ -61,19 +65,22 @@
           "expect": { "says": ["add self-managed host"] } },
         { "name": "enter-opens-card", "keys": ["Enter"], "waitMs": 1500 },
         { "name": "tab-to-token", "keys": ["Tab"], "repeatUntil": { "says": "protected|password", "max": 6 }, "shot": true, "dump": true,
-          "expect": { "nvda": { "says": ["protected"] }, "narrator": { "says": ["password"] }, "saysNot": ["bullet"] } },
-        { "name": "type-abc", "type": "abc", "expect": { "announced": true, "saysNot": ["bullet", "circle", "a b c"],
-          "judgment": "Typing into a password field: the reader's usual password speech for each key?" } },
-        { "name": "backspace", "keys": ["Backspace"], "dump": true, "expect": { "saysNot": ["bullet", "circle", "c"],
-          "judgment": "Backspace in a password field: as a native password box?" } },
+          "expect": { "saysNot": ["bullet", "glpat", "paste"],
+            "nvda": { "says": ["personal access token", "edit", "protected", "blank"] },
+            "narrator": { "says": ["personal access token", "edit"] } } },
+        { "name": "type-abc", "type": "abc", "expect": { "saysNot": ["bullet", "circle", "a b c"],
+            "nvda": { "says": ["star", "star", "star"] }, "narrator": { "says": ["hidden", "hidden", "hidden"] } } },
+        { "name": "backspace", "keys": ["Backspace"], "dump": true,
+          "expect": { "nvda": { "says": ["circle"], "saysNot": ["bullet", "c"] }, "narrator": { "announced": false },
+            "judgment": "Backspace in a password field: as a native password box?" } },
         { "name": "escape-closes-the-card", "keys": ["Escape"] },
         { "name": "escape-closes-options", "keys": ["Escape"] }
       ]
     },
     {
       "name": "junction-rows-of-64",
-      "finding": "4, 6 (0 of 0); step 10 (d)",
-      "proves": "says 'n of 64' (failing before step 10: 'f01.txt 1 of 35' in Files, no count in Changes)",
+      "finding": "4, 6 (0 of 0); step 10 (d), step 24 (a)",
+      "proves": "says 'n of 64', a Changes row counted within its section (failing before step 10: 'f01.txt 1 of 35' in Files, no count in Changes; before step 24: Changes '3 of 66', the section headers counted)",
       "app": "junction",
       "env": { "XDG_CONFIG_HOME": "C:\\fixtures\\config-many" },
       "readers": ["nvda", "narrator"],
@@ -83,8 +90,42 @@
           "expect": { "says": ["1 of 64"], "saysNot": ["of 35", "of 32"], "nvda": { "says": ["f01", "1 of 64"] } } },
         { "name": "files-end", "keys": ["End"], "expect": { "says": ["64 of 64"], "saysNot": ["of 35", "of 32"], "nvda": { "says": ["f64", "64 of 64"] } } },
         { "name": "view-4-changes", "keys": ["4"], "waitMs": 2500, "shot": true,
-          "expect": { "says": ["1 of 64"], "saysNot": ["0 of 0"], "nvda": { "says": ["f01", "1 of 64"] } } },
-        { "name": "changes-end", "keys": ["End"], "expect": { "says": ["64 of 64"], "saysNot": ["0 of 0"], "nvda": { "says": ["f64", "64 of 64"] } } }
+          "expect": { "says": ["1 of 64"], "saysNot": ["0 of 0", "of 66"], "nvda": { "says": ["f01.txt", "modified", "1 added", "1 removed", "1 of 64"] } } },
+        { "name": "changes-end", "keys": ["End"], "expect": { "says": ["64 of 64"], "saysNot": ["0 of 0", "of 66"], "nvda": { "says": ["f64.txt", "modified", "64 of 64"] } } },
+        { "name": "changes-home", "keys": ["Home"], "expect": { "says": ["modified", "1 of 64"], "saysNot": ["of 66"],
+          "nvda": { "says": ["f01.txt", "modified", "1 added", "1 removed", "1 of 64"] } } }
+      ]
+    },
+    {
+      "name": "junction-rows-staged",
+      "finding": "6; step 24 (a)",
+      "proves": "each section counts its own rows: 3 staged ('1 of 3' to '3 of 3'), then the 61 unstaged ('1 of 61' to '61 of 61')",
+      "app": "junction",
+      "env": { "XDG_CONFIG_HOME": "C:\\fixtures\\config-staged" },
+      "readers": ["nvda", "narrator"],
+      "settleMs": 8000,
+      "steps": [
+        { "name": "view-4-changes", "keys": ["4"], "waitMs": 2500, "shot": true,
+          "expect": { "says": ["1 of 3"], "saysNot": ["of 64", "of 66"], "nvda": { "says": ["f01.txt", "1 of 3"] } } },
+        { "name": "down-to-f02", "keys": ["Down"], "expect": { "says": ["2 of 3"], "nvda": { "says": ["f02.txt", "2 of 3"] } } },
+        { "name": "down-to-f03", "keys": ["Down"], "expect": { "says": ["3 of 3"], "nvda": { "says": ["f03.txt", "3 of 3"] } } },
+        { "name": "down-to-f04", "keys": ["Down"], "shot": true, "expect": { "says": ["1 of 61"], "saysNot": ["of 3", "of 64"], "nvda": { "says": ["f04.txt", "1 of 61"] } } },
+        { "name": "end-to-f64", "keys": ["End"], "expect": { "says": ["61 of 61"], "nvda": { "says": ["f64.txt", "61 of 61"] } } }
+      ]
+    },
+    {
+      "name": "junction-rows-untracked",
+      "finding": "6; step 24 (a)",
+      "proves": "an untracked file is a row of the Changes section: 64 modified and new.txt make '65 of 65'",
+      "app": "junction",
+      "env": { "XDG_CONFIG_HOME": "C:\\fixtures\\config-untracked" },
+      "readers": ["nvda", "narrator"],
+      "settleMs": 8000,
+      "steps": [
+        { "name": "view-4-changes", "keys": ["4"], "waitMs": 2500,
+          "expect": { "says": ["1 of 65"], "nvda": { "says": ["f01.txt", "1 of 65"] } } },
+        { "name": "end-to-new", "keys": ["End"], "shot": true,
+          "expect": { "says": ["untracked", "65 of 65"], "nvda": { "says": ["new.txt", "untracked", "65 of 65"] } } }
       ]
     },
     {

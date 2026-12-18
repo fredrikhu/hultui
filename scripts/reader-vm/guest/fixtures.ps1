@@ -8,6 +8,8 @@
 #     "Play" (gamma), alpha active. Junction reads it when XDG_CONFIG_HOME=C:\fixtures\config.
 #   repos\delta - 64 files (f01.txt to f64.txt) at its root, every one modified, so its Files list and its
 #     Changes list each hold 64 rows; config-many\HultGit\settings.json opens it (workspace "Many").
+#   repos\epsilon - as delta, with f01-f03 staged; config-staged opens it.
+#   repos\zeta - as delta, with an untracked new.txt; config-untracked opens it.
 # No name here is a real person, film, series, actor or library.
 
 $ErrorActionPreference = 'Stop'
@@ -62,20 +64,28 @@ $settings = [ordered]@{
 [IO.File]::WriteAllText("$root\config\HultGit\settings.json", ($settings | ConvertTo-Json -Depth 5))
 
 # delta: more rows than a list realizes at once, so a row's "n of 64" must come from the list, not the
-# rows on screen.
-$d = & $repo 'delta'
-New-Item -ItemType Directory -Force -Path $d | Out-Null
-Invoke-Git $d init -q
-foreach ($i in 1..64) { Write-Lf ("$d\f{0:d2}.txt" -f $i) @("file $i", 'unchanged line') }
-Invoke-Git $d add -A
-Invoke-Git $d commit -q -m 'Add sixty-four files'
-foreach ($i in 1..64) { Write-Lf ("$d\f{0:d2}.txt" -f $i) @("file $i", 'changed line') }
-$many = [ordered]@{
-    RepositoryPaths       = @($d)
-    ActiveRepositoryIndex = 0
-    Workspaces            = @([ordered]@{ Id = 'many'; Name = 'Many'; Icon = 'stack'; Color = 'blurple'; RepoPaths = @($d) })
-    ActiveWorkspaceId     = 'many'
-    ActiveRepoPath        = $d
+# rows on screen. epsilon: the same, with f01-f03 staged (Changes: "Staged · 3", then "Changes · 61").
+# zeta: the same, with an untracked new.txt too (Changes · 65, new.txt last).
+function New-ManyRepo([string]$name, [string]$config, [int]$staged = 0, [switch]$untracked) {
+    $d = & $repo $name
+    New-Item -ItemType Directory -Force -Path $d, "$root\$config\HultGit" | Out-Null
+    Invoke-Git $d init -q
+    foreach ($i in 1..64) { Write-Lf ("$d\f{0:d2}.txt" -f $i) @("file $i", 'unchanged line') }
+    Invoke-Git $d add -A
+    Invoke-Git $d commit -q -m 'Add sixty-four files'
+    foreach ($i in 1..64) { Write-Lf ("$d\f{0:d2}.txt" -f $i) @("file $i", 'changed line') }
+    if ($staged -gt 0) { Invoke-Git $d add -- @(1..$staged | ForEach-Object { 'f{0:d2}.txt' -f $_ }) }
+    if ($untracked) { Write-Lf "$d\new.txt" @('a new file') }
+    $s = [ordered]@{
+        RepositoryPaths       = @($d)
+        ActiveRepositoryIndex = 0
+        Workspaces            = @([ordered]@{ Id = 'many'; Name = 'Many'; Icon = 'stack'; Color = 'blurple'; RepoPaths = @($d) })
+        ActiveWorkspaceId     = 'many'
+        ActiveRepoPath        = $d
+    }
+    [IO.File]::WriteAllText("$root\$config\HultGit\settings.json", ($s | ConvertTo-Json -Depth 5))
 }
-[IO.File]::WriteAllText("$root\config-many\HultGit\settings.json", ($many | ConvertTo-Json -Depth 5))
+New-ManyRepo 'delta' 'config-many'
+New-ManyRepo 'epsilon' 'config-staged' -staged 3
+New-ManyRepo 'zeta' 'config-untracked' -untracked
 Write-Output 'fixtures ready'

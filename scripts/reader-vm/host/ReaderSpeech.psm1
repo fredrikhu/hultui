@@ -125,7 +125,7 @@ function Test-StepSpeech {
     .SYNOPSIS
     Asserts one step's speech against its expectation. Returns @{ Pass; Failures; Judgment; Tokens }.
     Fields (docs/plans/24-reader-vm.md 5.2): announced (bool), says (ordered phrases), saysNot,
-    once, judgment (a caption; never decides).
+    once, atMostOnce, judgment (a caption; never decides).
     #>
     param(
         [AllowEmptyString()][string]$Speech,
@@ -161,6 +161,12 @@ function Test-StepSpeech {
         foreach ($phrase in @($Expect['once'])) {
             $c = Get-PhraseCount -Tokens $tokens -Phrase $phrase -Fuzzy:$Fuzzy
             if ($c -ne 1) { $fail.Add("once: '$phrase' heard $c times") }
+        }
+    }
+    if ($Expect.Contains('atMostOnce')) {
+        foreach ($phrase in @($Expect['atMostOnce'])) {
+            $c = Get-PhraseCount -Tokens $tokens -Phrase $phrase -Fuzzy:$Fuzzy
+            if ($c -gt 1) { $fail.Add("atMostOnce: '$phrase' heard $c times") }
         }
     }
     return [pscustomobject]@{

@@ -224,6 +224,9 @@ Delete the VM and its folder, then run §3.2 again. The downloads stay.
 - `C:\fixtures\repos\delta`: 64 files at its root, every one modified, so the Files list and the Changes
   list each hold more rows than a list realizes at once; a second settings folder,
   `C:\fixtures\config-many`, opens it. A check picks it with its own `env`.
+- `epsilon` (opened by `config-staged`): as `delta`, with `f01.txt` to `f03.txt` staged, so the Changes
+  view has two sections of rows, 3 and 61. `zeta` (`config-untracked`): as `delta`, with an untracked
+  `new.txt`, the last of 65 rows.
 
 No fixture names a real person, film, series, actor or library.
 
@@ -249,6 +252,7 @@ Each step may have:
 | `says: ["…", "…"]` | each phrase is found, in this order | Exact words and their order: name before status (finding 6) |
 | `saysNot: ["…"]` | no phrase is found | A word that must be gone: "new line" after one typed character (finding 2), "not selected" on sidebar rows (finding 7) |
 | `once: ["…"]` | each phrase is found exactly once | No repeats: "Menu bar" said once, not "Menu bar, menu bar" (finding 3a) |
+| `atMostOnce: ["…"]` | no phrase is found twice | A phrase a reader may leave out but must not repeat: NVDA's "Application menu bar" |
 | `judgment: "…"` | never decides; the step is cut into a video with this caption | Natural, wordy, too slow, cut off (§6) |
 
 A check passes when every assertion of every step passes. The result file keeps the speech of every
@@ -297,13 +301,15 @@ at the commit plan 17's session names, and runs `checks/round22.json`:
 
 | Check | Finding | App | Steps | Expected after the fix |
 |---|---|---|---|---|
-| `first-character-meridian` | 2; step 10 (a) | Meridian (the new-collection card's name field) | Ctrl+N, type `h`, read the current character (NVDA numpad 2, Narrator + Comma), End | After `h` and when the character is read: says "h", says not "new line" / "blank"; End says not "new line" |
-| `menubar-name-fluent` | 3a; step 10 (c) | Fluent | F10 to the menu bar | Narrator: "menu bar" once (judgment: natural?). NVDA reads no name for the bar on either build, only "File" |
+| `first-character-meridian` | 2; step 10 (a), step 24 (b) | Meridian (the new-collection card's name field) | Ctrl+N, type `h`, read the current character (NVDA numpad 2, Narrator + Comma), End, read it again | After `h`: says "h" (NVDA not "new line" or "blank"). Since step 24, the native answer (§7.2): NVDA reads "blank" as the character at the end, and on End; Narrator's "h, new line" is WPF's answer too, and its reads at the end are recorded, not asserted |
+| `menubar-name-fluent` | 3a; step 10 (c), step 24 (c) | Fluent | F10 to the menu bar | Since step 24: Narrator "Application menu bar" once, then "File, menu item, collapsed", "menu key alt + f" (judgment: natural?); NVDA "File collapsed Alt+ f", "Application menu bar" at most once |
 | `click-away-menu-fluent` | 1; step 10 (b) | Fluent | Alt+F, click empty space; then F10 and Escape with nothing focused | The window's title, "Fluent Sample" (Narrator: "Fluent Sample, window"), not the closed item; Escape from the bar with nothing focused says the title too |
-| `password-field-junction` | 3b; step 10 (e) | Junction (Options, GitLab accounts, the token field of "Add self-managed host") | Ctrl+P, "gitlab accounts", Enter, Tab to the button, Enter, Tab to the token field, type `abc`, Backspace | NVDA "protected", Narrator "password"; never "bullet" or "circle" (NVDA's name for the mask dot, read on Backspace before the fix) (judgment: each key's password speech, Backspace as a native box). Not on the user's list: checked because step 10 changed it |
-| `junction-rows-of-64` | 4, 6; step 10 (d) | Junction on `delta` | 7 (the view's list takes the focus), End; 4, End | "1 of 64", then "64 of 64", in each; not "of 35" or "of 32" (Files) or "0 of 0" (Changes) |
+| `password-field-junction` | 3b; step 10 (e), step 24 (d) | Junction (Options, GitLab accounts, the token field of "Add self-managed host") | Ctrl+P, "gitlab accounts", Enter, Tab to the button, Enter, Tab to the token field, type `abc`, Backspace | Since step 24, the native answer (§7.2): named by its label, "Personal access token, edit" (NVDA "… edit protected blank"), not the placeholder; "star" (NVDA) or "hidden" (Narrator) per key; Backspace NVDA "circle", Narrator silent (judgment: Backspace as a native box). No "password": no native says it. Not on the user's list: checked because steps 10 and 24 changed it |
+| `junction-rows-of-64` | 4, 6; step 10 (d), step 24 (a) | Junction on `delta` | 7 (the view's list takes the focus), End; 4, End, Home | "1 of 64", then "64 of 64", in each; not "of 35" or "of 32" (Files), "0 of 0" or "of 66" (Changes: the section headers are no rows). NVDA's Changes row: "f01.txt, modified, 1 added, 1 removed, 1 of 64" |
+| `junction-rows-staged` | 6; step 24 (a) | Junction on `epsilon` | 4, Down ×3, End | Each section counts its own rows: "1 of 3" to "3 of 3", then "f04.txt … 1 of 61", End "61 of 61" |
+| `junction-rows-untracked` | 6; step 24 (a) | Junction on `zeta` | 4, End | "1 of 65"; End "new.txt, untracked, 65 of 65" |
 | `junction-lists` | 4; step 11 (a) | Junction | 7 (Files), then 4 (Changes): the view's list takes the focus | The list named ("Files", then "tree view" or "list"); says not "pane" |
-| `junction-changes-rows` | 6; step 11 (b) | Junction | 4 (the first row), Down | The file's name, then "modified" or "untracked" (step 11: "x.txt, modified, 1 added, 1 removed"); not the status letter first, not a button (judgment: natural, not wordy?) |
+| `junction-changes-rows` | 6; step 11 (b) | Junction | 4 (the view's row, `x.txt`), Up to `notes.txt` | The file's name, then "modified" or "untracked" (step 11: "x.txt, modified, 1 added, 1 removed"); not the status letter first, not a button (judgment: natural, not wordy?) |
 | `junction-sidebar` | 7, 8; step 11 (c), (d) | Junction | Shift+Tab until "Workspaces and repositories" (alpha, the active row), then Down, Up, Up into the workspaces (Play), Down | No "selected" state on any row; "alpha, active"; counted within a group ("2 of 2", never "of 4"); NVDA names the group entered ("Workspaces", "Repositories in Work") (judgment: the group names natural?) |
 | `junction-diff-tab` | questions 94, 98; step 11 (e), (f) | Junction (Changes, a row's diff) | Tab until "Diff list", then Tab three times | The header's icon buttons named without key hints ("Fullscreen diff", no "F11"); after the list, Tab says "Collapse", then the repository, then "Fetch", never a line of the diff (judgment: the names natural?) |
 | `junction-files-level` | 5; a11y-row-level | Junction | Into a nested folder | "level 2" and "level 3" two and three deep. Expected to fail at `b21466f2`: rows are flat siblings in the tree, so every row says "level 1"; run to confirm |
@@ -337,6 +343,25 @@ plan 17 ledger.
 
 The three Narrator failures were transcribed again without Whisper's vocabulary prompt, with the same
 words; their clips went to the user with the judgment items.
+
+### 7.1.1 Results on `ff01dc57`, with step 24 (2026-12-18, run `round22-ff01`)
+
+The whole list again, with step 24's expectations (§7 table) and two new Changes checks: 22 of 23 runs
+pass. The one fail is `junction-files-level`, as expected (every row "level 1"; round 23 adds the API).
+Every check that passed on `d5a1b4cc` still passes.
+
+| Check | NVDA heard | Narrator heard |
+|---|---|---|
+| `first-character-meridian` | "h"; read current character "blank"; End "blank"; again "blank" | "h, new line"; read "H"; End nothing; again "h" (not asserted) |
+| `menubar-name-fluent` | "File collapsed Alt+ f 1 of 3" (no bar name) | "Application menu bar, file, menu item, collapsed, one of three, menu key alt plus F" |
+| `password-field-junction` | "Personal access token edit protected blank"; "star" ×3; Backspace "circle" | "Personal access token, edit"; "Hidden" ×3; Backspace nothing |
+| `junction-rows-of-64` | Files "1 of 64", "64 of 64"; Changes "f01.txt, modified, 1 added, 1 removed 1 of 64", End "64 of 64", Home "1 of 64" | the same counts |
+| `junction-rows-staged` | "1 of 3", "2 of 3", "3 of 3", Down "f04.txt … 1 of 61", End "61 of 61" | the same |
+| `junction-rows-untracked` | "1 of 65"; End "new.txt, untracked 65 of 65" | the same |
+
+Crossing from the staged rows into the unstaged ones, neither reader says which section the row is in:
+f03 and f04 both read "modified", and only the count restarts. The clips held for round 23's batch are in
+`D:\HultUI-ReaderVM\judgment\round23-held\`.
 
 ### 7.2 Native references
 

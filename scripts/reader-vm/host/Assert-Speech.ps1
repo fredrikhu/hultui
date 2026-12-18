@@ -31,6 +31,11 @@ if ($SelfTest) {
         @{ n = 'once, once';                    s = 'Menu bar';                             e = @{ once = @('menu bar') }; f = $false; pass = $true }
         @{ n = 'once, twice (finding 3a)';      s = 'Menu bar, menu bar';                   e = @{ once = @('menu bar') }; f = $false; pass = $false }
         @{ n = 'once, never';                   s = 'File';                                 e = @{ once = @('menu bar') }; f = $false; pass = $false }
+        @{ n = 'atMostOnce, never';             s = 'File collapsed Alt+ f';                e = @{ atMostOnce = @('menu bar') }; f = $false; pass = $true }
+        @{ n = 'atMostOnce, once';              s = 'Application menu bar | File';          e = @{ atMostOnce = @('menu bar') }; f = $false; pass = $true }
+        @{ n = 'atMostOnce, twice';             s = 'Application menu bar | menu bar';      e = @{ atMostOnce = @('menu bar') }; f = $false; pass = $false }
+        @{ n = 'says the same word thrice';     s = 'star | star | star';                   e = @{ says = @('star', 'star', 'star') }; f = $false; pass = $true }
+        @{ n = 'says thrice, heard twice';      s = 'star | star';                          e = @{ says = @('star', 'star', 'star') }; f = $false; pass = $false }
         @{ n = 'numbers: words = digits';       s = 'alpha, one of two';                    e = @{ says = @('1 of 2') }; f = $true; pass = $true }
         @{ n = 'numbers: wrong count';          s = 'alpha, one of one hundred fifty five'; e = @{ says = @('1 of 2') }; f = $true; pass = $false }
         @{ n = 'dot spoken (Whisper)';          s = 'X dot TXT, modified.';                 e = @{ says = @('x.txt', 'modified') }; f = $true; pass = $true }
