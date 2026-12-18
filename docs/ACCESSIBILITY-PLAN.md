@@ -337,7 +337,9 @@ The rule now, as a WPF list box's item has the keyboard focus:
   - *Positions:* item nodes, served items, menu entries (separators excluded) and menu bar titles
     answer PositionInSet and SizeOfSet; any other list item, menu item, tree item, tab or radio button
     its place among its parent's children with its role (the Fluent sample's five navigation items,
-    which UI Automation counted as 6, 5 or 7).
+    which UI Automation counted as 6, 5 or 7). A row of a list of composite rows answers its item's
+    place among the list's items, or, in a list with sticky rows, among its section's, a sticky row
+    (a section's header) in no set (plan 17 round 22, steps 10 and 24).
   - *A new listing* relabels a list's items in place (an item's id is its place): a frame that takes the
     focus off an item tells no rename of it, so entering a folder in Vesper reads the new cursor only.
 - **After the second listening round (2026-11-16, on e6474ef9):**

@@ -418,16 +418,18 @@ internal sealed class UiaFragment : INativeSimple, INativeFragment
     /// container of its own (the Fluent sample's navigation, five list items among the window's other
     /// children), whose size UI Automation worked out otherwise, and not always the same (6, 5, then 7
     /// for those five). A row of a list whose rows are read as they are (composite rows), whatever its
-    /// role, is its item among all the list's, as the list's build found it
-    /// (<see cref="AccessibilityNode.RowPlace"/>): it was its place among the rows on screen ("32 of 32"
-    /// in a folder of 64), or none for a row that is a button. On the client's thread, from the node; a
-    /// scan of the parent's children for the second and third kinds.
+    /// role, is its item among all the list's, or among its section's in a list of sections (a virtual
+    /// list's sticky rows are its headers), as the list's build found it
+    /// (<see cref="AccessibilityNode.TryRowPlace"/>): it was its place among the rows on screen ("32 of 32"
+    /// in a folder of 64), or none for a row that is a button; a header is in no set, whatever its role.
+    /// On the client's thread, from the node; a scan of the parent's children for the second and third
+    /// kinds.
     /// </summary>
     internal static (int At, int Of) PlaceInSet(AccessibilityNode node)
     {
         if (node.Parent is not { } parent) return default;
         var siblings = parent.Children;
-        if (parent.TracksCurrentRow && parent.RowPlace(node.ElementId) is { At: > 0 } row) return row;
+        if (parent.TracksCurrentRow && parent.TryRowPlace(node.ElementId, out var row)) return row;
         if (parent.TracksCurrentItem)
         {
             int at = VirtualItemId.IsItem(node.ElementId) ? (int)(uint)(node.ElementId.Value & 0xFFFF_FFFFUL) : IndexOf(siblings, node);

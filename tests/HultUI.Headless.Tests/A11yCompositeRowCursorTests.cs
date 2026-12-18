@@ -101,11 +101,54 @@ public class A11yCompositeRowCursorTests
         Assert.Equal(trees, session.Window.AccessibilityTreesBuilt);
     }
 
+    /// <summary>A focused list of <paramref name="count"/> composite rows with <paramref name="role"/>, its cursor
+    /// on the first, the rows that <paramref name="sticky"/> says held at the top, under a button; a reader
+    /// listening.</summary>
+    private static (HeadlessSession Session, HeadlessUiaReader Reader, VirtualListElement<int> List) Listed(
+        AccessibilityRole role, int count, Func<int, int, bool>? sticky = null)
+    {
+        var session = HeadlessSession.Create(400, 300);
+        var list = VirtualListElement<int>.New().ItemHeight(20)
+            .Items(Enumerable.Range(0, count).ToArray())
+            .RenderWith((i, _) =>
+            {
+                var row = FileRow(i);
+                row.Role = role;
+                return row;
+            })
+            .StickyRows(sticky)
+            .FlexGrow(1);
+        list.RowsAreComposite = true;
+        list.IsFocusable = true;
+        list.AccessibleName = "Files";
+        list.CurrentIndex = 0;
+        session.Window.SetRoot(Flex.Column().FlexGrow(1).Children(Button.New("Before"), list));
+        var reader = HeadlessUiaReader.Install(session.Window);
+        Settle(session);
+        list.Focus();
+        Settle(session);
+        return (session, reader, list);
+    }
+
+    /// <summary>The place every child of the list's node in a fresh build would be told (UiaFragment.PlaceInSet),
+    /// against the reader's tree as the moves left it.</summary>
+    private static void AssertPlacesAsAFreshBuild(HeadlessSession session, HeadlessUiaReader reader, Element list)
+    {
+        static AccessibilityNode? Find(AccessibilityNode node, ElementId id) =>
+            node.ElementId == id ? node : node.Children.Select(c => Find(c, id)).FirstOrDefault(n => n is not null);
+        static List<(ElementId, (int, int))> Places(AccessibilityNode node) =>
+            node.Children.Select(c => (c.ElementId, HultUI.Platform.Accessibility.Windows.UiaFragment.PlaceInSet(c))).ToList();
+        var applied = Assert.IsType<AccessibilityNode>(Find(reader.Tree!, list.Id));
+        var fresh = Assert.IsType<AccessibilityNode>(Find(session.Window.Window.BuildAccessibilityTree()!, list.Id));
+        Assert.Equal(Places(fresh), Places(applied));
+        Assert.Equal(Places(applied).Select(p => p.Item2), applied.Children.Select(c => reader.Place(c.ElementId)));
+    }
+
     /// <summary>
     /// A row's place in the set is its item's among all the list's (plan 17 round 22 step 10): a folder of 64
     /// files was told "n of 17" (the rows on screen; "32 of 32" in a taller window) on every row, and a row
-    /// that is a button (Junction's Changes) "0 of 0". The rows a scroll brings, a row held above the others
-    /// (a section's header, as Changes holds its folders) and a new listing are told their items too.
+    /// that is a button (Junction's Changes) "0 of 0". The rows a scroll brings and a new listing are told
+    /// their items too. A list with no sticky rows (Junction's Files) is one set (step 24).
     /// </summary>
     [WindowsTheory]
     [InlineData(AccessibilityRole.ListItem)]
@@ -113,44 +156,76 @@ public class A11yCompositeRowCursorTests
     [InlineData(AccessibilityRole.Button)]
     public void ARowsPlaceInTheSet_IsItsItemAmongAllTheLists(AccessibilityRole role)
     {
-        using var session = HeadlessSession.Create(400, 300);
-        var list = VirtualListElement<int>.New().ItemHeight(20)
-            .Items(Enumerable.Range(0, 64).ToArray())
-            .RenderWith((i, _) =>
-            {
-                var row = FileRow(i);
-                row.Role = role;
-                return row;
-            })
-            .StickyRows((_, i) => i % 16 == 0)
-            .FlexGrow(1);
-        list.RowsAreComposite = true;
-        list.IsFocusable = true;
-        list.AccessibleName = "Files";
-        list.CurrentIndex = 0;
-        session.Window.SetRoot(Flex.Column().FlexGrow(1).Children(Button.New("Before"), list));
-        using var reader = HeadlessUiaReader.Install(session.Window);
-        Settle(session);
-        list.Focus();
-        Settle(session);
+        var (session, reader, list) = Listed(role, 64);
+        using var _ = session;
+        using var __ = reader;
 
         Assert.Equal((1, 64), reader.Place(RowId(list, 0)));
         Assert.Equal((6, 64), reader.Place(RowId(list, 5)));
 
-        // Down to 40, a key a move: the rows the scroll brought, and the section's header held above them.
+        // Down to 40, a key a move: the rows the scroll brought.
         for (int to = 1; to <= 40; to++) Move(session, list, to);
         Settle(session);
         Assert.Equal(RowId(list, 40), reader.GetFocus());
         Assert.Equal((41, 64), reader.Place(RowId(list, 40)));
         Assert.Equal((33, 64), reader.Place(RowId(list, 32)));
-        // Row 16 is held above the rows on screen, which start past it; row 17 is gone.
         Assert.Null(((IAccessibleItemSource)list).RowOfItem(17));
-        Assert.Equal((17, 64), reader.Place(RowId(list, 16)));
+        AssertPlacesAsAFreshBuild(session, reader, list);
 
         // A longer listing: the same rows, other numbers.
         list.Items = Enumerable.Range(0, 80).ToArray();
         Settle(session);
         Assert.Equal((41, 80), reader.Place(RowId(list, 40)));
+        Assert.Equal((33, 80), reader.Place(RowId(list, 32)));
+        AssertPlacesAsAFreshBuild(session, reader, list);
+    }
+
+    /// <summary>
+    /// A sticky row is a section's header (plan 17 round 22 step 24): a row is counted among its section's
+    /// rows, the ones between the header before it and the next, and a header is in no set, whatever its
+    /// role, as a native list with groups counts its items within their group. Junction's Changes rows were
+    /// counted among every row, the headers too: "f01.txt … 3 of 66" with 64 changed files and none staged.
+    /// The rows a scroll brings, the header held above them, a new listing and an empty section are told so
+    /// too, the same as a fresh build tells them.
+    /// </summary>
+    [WindowsTheory]
+    [InlineData(AccessibilityRole.ListItem)]
+    [InlineData(AccessibilityRole.TreeItem)]
+    [InlineData(AccessibilityRole.Button)]
+    public void ARowsPlaceInTheSet_IsItsItemAmongItsSections_AHeaderInNone(AccessibilityRole role)
+    {
+        // Headers at 0, 16, 32 and 48: four sections of 15 rows.
+        var (session, reader, list) = Listed(role, 64, (_, i) => i % 16 == 0);
+        using var _ = session;
+        using var __ = reader;
+
+        Assert.Equal((0, 0), reader.Place(RowId(list, 0)));
+        Assert.Equal((1, 15), reader.Place(RowId(list, 1)));
+        Assert.Equal((5, 15), reader.Place(RowId(list, 5)));
+        Assert.Equal((15, 15), reader.Place(RowId(list, 15)));
+        Assert.Equal((0, 0), reader.Place(RowId(list, 16)));
+        AssertPlacesAsAFreshBuild(session, reader, list);
+
+        // Down to 40, a key a move: the rows the scroll brought, and the section's header held above them.
+        for (int to = 1; to <= 40; to++) Move(session, list, to);
+        Settle(session);
+        Assert.Equal(RowId(list, 40), reader.GetFocus());
+        Assert.Equal((8, 15), reader.Place(RowId(list, 40)));
+        Assert.Equal((1, 15), reader.Place(RowId(list, 33)));
+        Assert.Equal((0, 0), reader.Place(RowId(list, 32)));
+        // Row 16 is held above the rows on screen, which start past it; row 17 is gone.
+        Assert.Null(((IAccessibleItemSource)list).RowOfItem(17));
+        Assert.Equal((0, 0), reader.Place(RowId(list, 16)));
+        AssertPlacesAsAFreshBuild(session, reader, list);
+
+        // Another listing: an empty section (headers at 32 and 33), then a last section of 46 rows.
+        list.StickyRowFor = (_, i) => i is 0 or 32 or 33;
+        list.Items = Enumerable.Range(0, 80).ToArray();
+        Settle(session);
+        Assert.Equal((0, 0), reader.Place(RowId(list, 32)));
+        Assert.Equal((0, 0), reader.Place(RowId(list, 33)));
+        Assert.Equal((7, 46), reader.Place(RowId(list, 40)));
+        AssertPlacesAsAFreshBuild(session, reader, list);
     }
 
     [WindowsFact]

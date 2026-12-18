@@ -1909,7 +1909,12 @@ drawn; a selected row going by under it stays under it, and `.SelectionOverlay` 
 held row, over it. `ScrollRangeIntoView` leaves a row clear of the row held at the top, by the row
 heights, so the header of a section nothing has realized yet counts, and it does not scroll a sticky
 row back off itself. A reader finds the held row where it is drawn: with `RowsAreComposite` it stands
-in the tree before the rows on screen, and otherwise its item's node is moved there.
+in the tree before the rows on screen, and otherwise its item's node is moved there. With
+`RowsAreComposite` a reader also counts a row among its section's rows, the ones between its header
+and the next, and a header in no set, as a native list with groups counts its items: Junction's
+Changes rows read "f01.txt, modified, 1 added, 1 removed 1 of 64" under an empty Staged section,
+where they were counted among every row, the two headers too ("3 of 66"). Give a section's header a
+sticky row for that, not a row like the others.
 
 The rows below the held one are what they always were: a list without it reads the same on the perf
 suite, and with it a wheel through 1,000 rows in sections costs 0.198 ms against its twin's 0.189 and
@@ -2270,8 +2275,9 @@ own name, or, when it has none, by its texts one after the other (`file1.txt 1 K
 texts read badly, give the row an `AccessibleName`: Junction names its folder rows `src, 3 files`,
 not `src 3 +12 −3`. If the rows are built on every move, make the name once per item, not once
 per build. A row with no node of its own (a box with no role) leaves the reader's focus on the
-list. The place in the set a bridge reports counts the realized rows of the same role, so it is
-right only for a list short enough to be fully realized. Aperture's cards are still read as cards:
+list. The place in the set a bridge reports is the row's item among all the list's items, on screen
+or not ("41 of 64"), or among its section's when the list has sticky rows ("Rows held at the top"
+below). Aperture's cards are still read as cards:
 its rows are plain boxes, so the reader's focus stays where its own roving focus puts it.
 
 **A row that holds the focus.** A list of items can still have a control in a row: a comment being

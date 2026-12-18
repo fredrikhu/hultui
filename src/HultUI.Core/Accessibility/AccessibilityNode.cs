@@ -228,21 +228,29 @@ public sealed class AccessibilityNode
 
     /// <summary>
     /// For a list of composite rows (<see cref="TracksCurrentRow"/>): which item each of its children is
-    /// the row of, and how many items the list has, as the build or the layout refresh that made its
-    /// children found them; null for anything else. A reader's place in the set of a row is its item's
-    /// among all the list's (<see cref="RowPlace"/>), not its place among the rows on screen.
+    /// the row of, and its place in its set, as the build or the layout refresh that made its children
+    /// found them; null for anything else. A reader's place in the set of a row is its item's among all
+    /// the list's, or among its section's in a list of sections (<see cref="IAccessibleItemSections"/>),
+    /// not its place among the rows on screen (<see cref="TryRowPlace"/>).
     /// </summary>
     internal AccessibleRowPlaces? RowPlaces => _extras?.Scroll?.RowPlaces;
 
-    /// <summary>The place of the row whose node is <paramref name="row"/> among all the items of this
-    /// list of composite rows, 1-based, and how many there are; default for a node that is no row's,
-    /// or a list with none. A scan of the rows on screen. Any thread.</summary>
-    internal (int At, int Of) RowPlace(ElementId row)
+    /// <summary>Whether the node <paramref name="row"/> is the row of one of this list of composite rows'
+    /// items, and if so its place in its set, 1-based, and how many the set has: (0, 0) for a section's
+    /// header, which is in no set. False for a node that is no row's (a part of a row with no node of its
+    /// own), or a list with none. A scan of the rows on screen. Any thread.</summary>
+    internal bool TryRowPlace(ElementId row, out (int At, int Of) place)
     {
-        if (_extras?.Scroll is not { } scroll || Volatile.Read(ref scroll.RowPlaces) is not { } places) return default;
-        foreach (var (id, item) in places.Rows)
-            if (id == row) return (uint)item < (uint)places.Count ? (item + 1, places.Count) : default;
-        return default;
+        place = default;
+        if (_extras?.Scroll is not { } scroll || Volatile.Read(ref scroll.RowPlaces) is not { } places) return false;
+        foreach (var r in places.Rows)
+        {
+            if (r.Row != row) continue;
+            if (r.At < 0) return false;
+            place = (r.At, r.Of);
+            return true;
+        }
+        return false;
     }
 
     /// <summary>Gives a list of composite rows its rows' places, while the tree is built.</summary>
@@ -881,11 +889,20 @@ public readonly record struct AccessibleScrollExtent(Rect Viewport, Size Content
 
 /// <summary>
 /// The rows of a list of composite rows as a reader counts them (<see cref="AccessibilityNode.RowPlaces"/>):
-/// each child node's element and the item it is the row of (-1 for a node that is no row's: a header's, a
-/// part of a row with no node of its own), and how many items the list has. Never written once made.
+/// one for each child node. Never written once made.
 /// </summary>
-internal sealed class AccessibleRowPlaces((ElementId Row, int Item)[] rows, int count)
+internal sealed class AccessibleRowPlaces(AccessibleRowPlace[] rows)
 {
-    public (ElementId Row, int Item)[] Rows { get; } = rows;
-    public int Count { get; } = count;
+    public AccessibleRowPlace[] Rows { get; } = rows;
+}
+
+/// <summary>A child node of a list of composite rows as a reader counts it: its element, and the place in its
+/// set of the item it is the row of, from 1, with the set's size; <paramref name="At"/> 0 (and
+/// <paramref name="Of"/> 0) for a section's header, which is in no set (<see cref="IAccessibleItemSections"/>),
+/// and -1 for a node that is no row's (a part of a row with no node of its own, such as a header's label).
+/// 16 bytes, one for each child node.</summary>
+internal readonly record struct AccessibleRowPlace(ElementId Row, int At, int Of)
+{
+    /// <summary>A node that is no row's.</summary>
+    public static AccessibleRowPlace NoRow(ElementId row) => new(row, -1, 0);
 }

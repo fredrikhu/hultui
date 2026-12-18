@@ -576,9 +576,12 @@ public static partial class AccessibilityTreeBuilder
 
     /// <summary>
     /// Which item each of <paramref name="rows"/> (the children of the node of a list whose rows are read
-    /// as they are) is the row of, and how many items the list has: a reader's place in the set of a row.
-    /// It was the row's place among the rows on screen, or nothing for a row that is no list item: a
-    /// folder of 64 files read "32 of 32" on every row, Junction's Changes rows (buttons) "0 of 0".
+    /// as they are) is the row of, and its place in its set: a reader's place in the set of a row. It was
+    /// the row's place among the rows on screen, or nothing for a row that is no list item: a folder of 64
+    /// files read "32 of 32" on every row, Junction's Changes rows (buttons) "0 of 0". The set is the list's
+    /// items, or in a list of sections (<see cref="IAccessibleItemSections"/>: a virtual list's sticky rows)
+    /// the section's, a header in none: Junction's Changes rows were counted among all the items, its two
+    /// headers too ("f01.txt … 3 of 66" with 64 changed files and none staged; "1 of 64" now).
     /// <paramref name="had"/> when nothing changed, so a walk that finds the rows as they were makes
     /// nothing; null for no rows. One lookup a row in the order the list keeps them, and a scan of the
     /// realized rows for a node out of that order (the first, a header's, a row held above the others).
@@ -589,8 +592,9 @@ public static partial class AccessibilityTreeBuilder
         int n = rows.Count;
         if (n == 0) return null;
         int count = source.ItemCount;
+        var sections = source as IAccessibleItemSections;
         var kept = had is not null && had.Rows.Length == n ? had.Rows : null;
-        (ElementId Row, int Item)[]? made = null;
+        AccessibleRowPlace[]? made = null;
         int next = -1;
         for (int i = 0; i < n; i++)
         {
@@ -598,16 +602,20 @@ public static partial class AccessibilityTreeBuilder
             int item;
             if (next >= 0 && source.RowOfItem(next) is { } guess && guess.Id == id) item = next++;
             else if ((item = source.ItemOfRowId(id)) >= 0) next = item + 1;
+            // A row past the items (changed in place, the list hears of it with the frame) is no row's.
+            var row = (uint)item < (uint)count
+                ? sections?.PlaceOfItem(item) is { } p ? new AccessibleRowPlace(id, p.At, p.Of)
+                    : new AccessibleRowPlace(id, item + 1, count)
+                : AccessibleRowPlace.NoRow(id);
             if (made is null)
             {
-                if (kept is not null && kept[i].Row == id && kept[i].Item == item) continue;
-                made = new (ElementId, int)[n];
+                if (kept is not null && kept[i] == row) continue;
+                made = new AccessibleRowPlace[n];
                 if (kept is not null) Array.Copy(kept, made, i);
             }
-            made[i] = (id, item);
+            made[i] = row;
         }
-        if (made is not null) return new AccessibleRowPlaces(made, count);
-        return had!.Count == count ? had : new AccessibleRowPlaces(kept!, count);
+        return made is not null ? new AccessibleRowPlaces(made) : had;
     }
 
     /// <summary>

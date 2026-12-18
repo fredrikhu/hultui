@@ -50,7 +50,7 @@ public class ReaderRolesNamesTests
 
     /// <summary>A changed file's row is a tree item named for its file, its change and its counts, where it
     /// was a button named by its texts ("M x.txt +1 −1") at no place; its place is its item's among the
-    /// list's.</summary>
+    /// Changes section's rows, the two headers (Staged, Changes) in no set (ChangesRowPlaceTests).</summary>
     [Fact]
     public void AChangedFile_IsATreeItem_NamedForItsChange_AtItsPlace() =>
         Hosted(KeyCode.Digit4, "ChangeListItem", "SelectedIndex", (session, list) =>
@@ -73,7 +73,7 @@ public class ReaderRolesNamesTests
             if (!OperatingSystem.IsWindows()) return;   // the reader is Windows' only
             using var reader = HeadlessUiaReader.Install(session.Window);
             session.PumpFrames(2);
-            int items = ((IAccessibleItemSource)list).ItemCount;
+            int items = ((IAccessibleItemSource)list).ItemCount - 2;
             var places = new HashSet<int>();
             foreach (var (row, name) in expected)
             {
