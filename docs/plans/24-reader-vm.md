@@ -1,8 +1,9 @@
 # Reader VM: hearing screen-reader checks in a Windows virtual machine
 
-**Status (2026-12-18): being built.** The design, the scripts and the expected phrases are on branch
-`claude/reader-vm-d0133c`. Setup waits for the user's yes on the downloads and for Hyper-V (a reboot).
-Results go to plan 17's ledger through plan 17's session, which owns it.
+**Status (2026-12-18): built and in use.** The VM, the tools and the checks are set up (§3). The harness
+has run round 22's re-hear list twice: on `d5a1b4cc` (§7.1) and, with step 24, on `ff01dc57` (§7.1.1,
+22 of 23 pass; the one fail, a Files row's level, waits for round 23). It also ran three native
+references (§7.2). Results go to plan 17's ledger through plan 17's session, which owns it.
 
 Plan 17 fixes what Narrator and NVDA say about HultUI apps. Until now the user heard each fix by hand.
 This plan replaces that with a Windows 11 virtual machine (VM) on the desk PC that runs both readers,
