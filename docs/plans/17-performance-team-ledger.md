@@ -407,6 +407,16 @@ and 22, built right after step 7.
     **Landed** 3145ad27 (GPU frames), e7863bdf (still bitmaps) (captures 06a3366c): step 20's whole-pixel rule for
     `DrawGpuFrame` and for a still bitmap drawn 1:1; a 1:1 video on Vulkan and GL and 1:1 stills come out exact; icons
     and posters draw 10–39× faster on a raster surface; two rich-text goldens moved (row in Landed).
+23. **a11y-clip-bounds-to-cells** (7, with 1; question 106: (a); found in step 13) — since step 13 (0dfd28c0) a
+    panned label's box, and so its UIA BoundingRectangle, runs past its cell's right edge by MaxOffset − offset (and,
+    from before the round, past the left edge by the offset); the a11y tree clips rectangles to scroll views only.
+    Clip each node's rectangle to its ancestors that hide overflow (a cell with ClipContent / overflow hidden), on
+    every bridge that reports rectangles (UIA; AT-SPI and Android: check), so Narrator's highlight stays in the cell
+    and a client clicking the centre lands on the line; an element fully clipped reports an empty rectangle and
+    IsOffscreen, as a native list does. Junction's diff and Vesper's reader and compare (the HorizontalPan users);
+    say what else hides overflow and changes. Restore Junction's
+    `TabFromTheDiffsList_…AClickStillFocusesACodeLabel` to click the rectangle's centre. Cost: KB a key and a pan
+    step with a client within the bars. Runs after step 17, before the whole suite. Small; framework; no API.
 
 Closed from Waiting by the round 22 survey (→ Examined unless named): layout-list-realize-resets-ancestor-caches;
 meridian-rest-wake-burst; reactivity-meridian-breakpoint-focus → step 9; a11y-composite-row-posinset → step 10 (d);
@@ -1622,9 +1632,8 @@ From the round 1 surveys (details in `17-reports/`):
 
 ## Needs the user
 
-Question 106 is open (round 22's step 13, landed). 94–99 (round 22's survey), 100 (its step 1), 101 (its step 18),
-102 (its step 19), 103 and 104 (its step 20) and 105 (its step 13), below, were answered 2026-12-17 and 2026-12-18,
-all (a). The answered questions are in the archive
+No question is open: 94–99 (round 22's survey), 100 (its step 1), 101 (its step 18), 102 (its step 19), 103 and
+104 (its step 20), 105 and 106 (its step 13), below, were answered 2026-12-17 and 2026-12-18, all (a). The answered questions are in the archive
 ([round 19's 79–83](17-performance-team-ledger-archive.md#needs-the-user-round-19),
 [round 18's 73–77](17-performance-team-ledger-archive.md#needs-the-user-round-18),
 [round 17's 69–72 and 72b](17-performance-team-ledger-archive.md#needs-the-user-round-17),
@@ -1744,6 +1753,7 @@ on 2026-12-07 88 done by the user with Narrator and NVDA (Waiting a11y-reader-ch
      HorizontalPan users). (a) Clip a11y rectangles to cells that hide overflow, as a step in this round before the
      release (framework, no API; it also fixes the left-edge overflow, which predates the round); (b) take it to the
      next round's survey; (c) keep it. [(a): the round should not ship a reader regression of its own.]
+     User, 2026-12-18: (a) → step 23.
 
 **Re-hear list (user, 2026-12-18: run by the reader VM, never asked of the user):** after steps 10 and 11 land, the
 first character typed into an empty field (finding 2), a click-away menu close (1), the Fluent menu bar (3a), and
@@ -1963,3 +1973,5 @@ From 2026-12-06 (round 21's survey); earlier entries are in the archive ([to 202
 - 2026-12-18: round 22's step 13 landed (0dfd28c0, captures 1cdf6f5c): a pan step only repaints (Junction's diff and
   Vesper's reader and compare, a real-window step about 0.1 KB); question 106 asked (a panned label's reader rectangle).
   Phase → step 15.
+- 2026-12-18: question 106 answered (a): step 23 (clip a11y rectangles to cells that hide overflow) added, after
+  step 17 and before the whole suite.
