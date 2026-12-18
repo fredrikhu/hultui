@@ -606,11 +606,78 @@ public static partial class AccessibilityTreeBuilder
 
     /// <summary>Whether <paramref name="element"/> is in a row of a list whose items stand for its
     /// rows, open or not. A list's header is no row (<see cref="HeaderOf"/>).</summary>
-    internal static bool InItemRow(Element element)
+    internal static bool InItemRow(Element element) => ItemRowListOf(element) is not null;
+
+    /// <summary>The nearest list above <paramref name="element"/> whose items stand for its rows and that
+    /// has it in a row, open or not; null for none (<see cref="InItemRow"/>).</summary>
+    internal static Element? ItemRowListOf(Element element)
     {
         for (var below = element; below.Parent is { } above; below = above)
-            if (above is IAccessibleItemSource { PublishesItemNodes: true } && below is not ListHeaderHost) return true;
-        return false;
+            if (above is IAccessibleItemSource { PublishesItemNodes: true } && below is not ListHeaderHost) return above;
+        return null;
+    }
+
+    /// <summary>The item of <paramref name="list"/> whose row holds the focus (<see cref="OpenRow"/>), or -1.</summary>
+    internal static int OpenItemOf(Element list, IAccessibleItemSource source, FocusManager? focusManager) =>
+        OpenRow(list, source, focusManager).Item;
+
+    /// <summary>
+    /// The nodes of the row of <paramref name="list"/> (whose items stand for its rows) that holds the focus,
+    /// as a build makes them under the row's item's node (<see cref="BuildVirtualItems"/>), without a tree:
+    /// placed and clipped as a build's walk down from <paramref name="root"/>, the window's root, places and
+    /// clips them, through the list's ancestors only. So a focus move into such a row patches the row in
+    /// (the window's, after a focus move), where it built the whole window's tree for the row's few nodes: a
+    /// click on a line of Vesper's reader 22.5 KB with UIA against 8.7 without, on a code line of Junction's
+    /// Commit diff 452 against 407. None when no row of the list holds the focus; null when the list is not
+    /// under <paramref name="root"/> or is it.
+    /// </summary>
+    internal static AccessibilityNode[]? BuildOpenRow(Element root, Element list, IAccessibleItemSource source,
+        FocusManager? focusManager, int maxEager)
+    {
+        if (ReferenceEquals(list, root)) return null;
+        if (OpenRow(list, source, focusManager).Element is not { } row) return [];
+        if (!RowsPlace(root, list, out var place, out var clip)) return null;
+        var pending = t_pending ??= [];
+        int start = pending.Count;
+        try
+        {
+            BuildChild(row, pending, focusManager, Placed(row, place), clip, maxEager);
+            if (pending.Count == start) return [];
+            var nodes = new AccessibilityNode[pending.Count - start];
+            pending.CopyTo(start, nodes, 0, nodes.Length);
+            return nodes;
+        }
+        finally
+        {
+            pending.RemoveRange(start, pending.Count - start);
+        }
+    }
+
+    /// <summary>Where the children of <paramref name="element"/> sit and what clips them, as a build that
+    /// starts at <paramref name="root"/> (a tree with no origin) reaches them: the root's place and clip,
+    /// then each element down to <paramref name="element"/> placed and clipping its children as
+    /// <see cref="BuildChild"/> does, in its order, so the boxes come out as a build's. False when
+    /// <paramref name="element"/> is not under <paramref name="root"/>, or is in a list's header, which a
+    /// build places otherwise (<see cref="HeaderPlace"/>).</summary>
+    private static bool RowsPlace(Element root, Element element, out Place place, out Rect clip)
+    {
+        if (ReferenceEquals(element, root))
+        {
+            var start = new Place(-0f, -0f, -0f, -0f);
+            clip = ClipForChildren(root, start.OnScreen(root.Layout.AbsoluteBorderBox), start);
+            place = ChildPlace(root, start);
+            return true;
+        }
+        if (element is ListHeaderHost || element.Parent is not { } parent || !RowsPlace(root, parent, out place, out clip))
+        {
+            place = default;
+            clip = default;
+            return false;
+        }
+        place = Placed(element, place);
+        clip = ClipForChildren(element, clip, place);
+        place = ChildPlace(element, place);
+        return true;
     }
 
     private static bool Holds(Element row, Element? descendant)

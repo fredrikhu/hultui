@@ -1464,9 +1464,12 @@ its own; headless runs never show it. Junction's palette closed with 13–14 in 
   and what was typed there could not be reached. That row is now read through its elements, under
   its item's node, for as long as it holds the focus, and the items stay as they were. There is one
   such row at most, and it needs nothing from the app: every control in an item row is reached this
-  way, with Tab or a click, whichever list it is in. A focus move into a row builds the tree that has
-  its nodes and tells the focus then, as for an element that just appeared; a move out builds the
-  tree without them; a move inside it builds none. A change in the row is patched under the item
+  way, with Tab or a click, whichever list it is in. A focus move into a row patches its nodes in
+  under its item and tells the focus then, as for an element that just appeared; a move out takes
+  them away again; a move inside it changes neither (2026-12-18, plan 17 round 22 step 17: each built
+  the whole tree, a click on a line of Vesper's reader 22.5 KB against 9.8, on a code line of
+  Junction's Commit diff 460 against 444; a frame that walks or builds the tree anyway, an overlay
+  come or gone, and a list served on demand still build it). A change in the row is patched under the item
   (the window's way down the ancestors goes through the item's node, a child of the list's at the
   item's index), and the layout refresh walks the row in place. Every other row still builds nothing
   for what changes in it. A list over the limit its items are served on demand from has item nodes

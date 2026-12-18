@@ -260,6 +260,15 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     // list holds the keyboard focus (AccessibilityNode.CurrentRow). The frame marks the row on the list's
     // node in place once its changes are in the tree (PatchA11yCurrentRows); no tree is built for it.
     private readonly List<Element> _a11yCurrentRows = [];
+    // Lists whose items stand for their rows that a focus move went into a row of, or out of one
+    // (MoveA11yFocus): the row that holds the focus is read through its elements under its item's node,
+    // and the others are their items. The frame patches the rows the move opened and closed in the applied
+    // tree (TryPatchA11yOpenRows), unless it walks or builds the tree anyway; every such move built the whole
+    // tree. With the rows' nodes the patch adds and removes, as a diff lists them, and each item's new children.
+    private readonly List<Element> _a11yRowLists = [];
+    private readonly List<AddedNode> _a11yRowsAdded = [];
+    private readonly List<RemovedNode> _a11yRowsRemoved = [];
+    private readonly List<(AccessibilityNode Item, AccessibilityNode[] Children)> _a11yRowsMade = [];
     // Elements whose range moved since the range refresh last told them (A11yRangeCoalesceMs): when
     // it comes due, or a leaf's patch comes first, they are patched the same way. A playing video's
     // scrubber built the whole tree two or three times a second.
@@ -1858,17 +1867,29 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         if (findHad || findFocused)
             FindNodes(tree, findHad ? had!.Id : null, findFocused ? element!.Id : null, ref previous, ref focused);
         // A row of a list whose items stand for its rows is read through its elements while it holds
-        // the focus (AccessibilityTreeBuilder.OpenRow), so a move into one needs the tree that has
-        // the element's node, and a move out of one the tree that does not.
-        bool opens = focused is null && element is not null && AccessibilityTreeBuilder.InItemRow(element);
-        if (opens || (ItemHolding(previous) is { } left && !ReferenceEquals(left, ItemHolding(focused))))
-            _a11yPropertyDirty = true;
+        // the focus (AccessibilityTreeBuilder.OpenRow), so a move into one needs the element's node
+        // under its item's, and a move out of one the item's without the row's: the frame patches the
+        // rows of the lists it notes here (TryPatchA11yOpenRows), and builds the tree when it cannot.
+        if (focused is null && element is not null && AccessibilityTreeBuilder.ItemRowListOf(element) is { } entered)
+            NoteA11yRowList(entered);
+        if (ItemHolding(previous) is { } left && !ReferenceEquals(left, ItemHolding(focused)))
+        {
+            if (left.Parent?.ItemSource is Element list) NoteA11yRowList(list);
+            else _a11yPropertyDirty = true;
+        }
         if (previous is not null && (ReferenceEquals(previous, focused) || !previous.IsFocused))
             previous = null;
         if (previous is not null) previous.IsFocused = false;
         if (focused is not null) focused.IsFocused = true;
         else if (element is not null) _a11yPendingFocusId = element.Id;
         return (previous, focused);
+    }
+
+    /// <summary>Notes <paramref name="list"/>, a list whose items stand for its rows, as one whose open row
+    /// a focus move changed (<see cref="_a11yRowLists"/>): the move went into one of its rows, or out.</summary>
+    private void NoteA11yRowList(Element list)
+    {
+        if (!_a11yRowLists.Contains(list)) _a11yRowLists.Add(list);
     }
 
     /// <summary>The item's node above <paramref name="node"/> in a list's node, or null.</summary>
@@ -2132,6 +2153,80 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         finally
         {
             _a11yPaths.Clear();
+        }
+    }
+
+    /// <summary>
+    /// The rows a focus move opened and closed (<see cref="_a11yRowLists"/>), patched in the applied tree: in
+    /// each list's node, found down its ancestors, the item whose row holds the focus now gets the row's nodes,
+    /// built as a build builds them (<see cref="AccessibilityTreeBuilder.BuildOpenRow"/>), and every other item
+    /// that had a row's nodes has none; the bridge is handed the nodes added and removed, as a build's diff
+    /// lists them, and is told the focus on the node it waited for (<see cref="NotifyPendingA11yFocus"/>). A
+    /// lookup down the list's ancestors, a scan of its items' nodes and the row's own nodes; no tree is built.
+    /// Every such move built and diffed the whole window's tree with a reader: a click on a line of Vesper's
+    /// reader, on a code line of Junction's Commit diff, a focus move from such a line back to the list.
+    /// <para>False, writing nothing, when the tree must be built: a list that is the window's root or in an
+    /// overlay (whose part is built on its own), has no node in the tree, or whose node's items are not its
+    /// items now (in number, or served on demand: a row opening or closing crosses that, items made or
+    /// taken away).</para>
+    /// </summary>
+    private bool TryPatchA11yOpenRows(AccessibilityNode tree)
+    {
+        var (added, removed, made) = (_a11yRowsAdded, _a11yRowsRemoved, _a11yRowsMade);
+        try
+        {
+            foreach (var list in _a11yRowLists)
+            {
+                if (list is not IAccessibleItemSource { PublishesItemNodes: true } source || !IsUnderRoot(list)
+                    || FindNodeDown(tree, list) is not { } node || !ReferenceEquals(node.ItemSource, source)
+                    || node.IsVirtualItemContainer)
+                    return false;
+                var items = node.Children;
+                int count = source.ItemCount;
+                if (items.Count != count || count > _a11yMaxEager) return false;
+                int open = AccessibilityTreeBuilder.OpenItemOf(list, source, _focusManager);
+                for (int i = 0; i < count; i++)
+                {
+                    var item = items[i];
+                    if (i == open || item.Children.Count == 0) continue;
+                    // As a diff lists them: each subtree deepest first, its parent the item as it was.
+                    var was = item.ChildrenStandIn();
+                    var rows = item.Children;
+                    for (int c = 0; c < rows.Count; c++) AccessibilityTreeBuilder.RemoveRecursive(removed, rows[c], was);
+                    made.Add((item, []));
+                }
+                if (open < 0 || items[open].Children.Count != 0) continue;
+                if (AccessibilityTreeBuilder.BuildOpenRow(_root!, list, source, _focusManager, _a11yMaxEager) is not { } nodes)
+                    return false;
+                if (nodes.Length == 0) continue;
+                foreach (var row in nodes) AccessibilityTreeBuilder.AddRecursive(added, row, items[open]);
+                made.Add((items[open], nodes));
+            }
+            foreach (var (item, children) in made) item.ReplaceChildren(children);
+            if (added.Count > 0 || removed.Count > 0)
+            {
+                var diff = A11yPatchDiff();
+                diff.Added.AddRange(added);
+                diff.Removed.AddRange(removed);
+                _accessibilityBridge.ApplyChanges(diff, tree);
+            }
+            NotifyPendingA11yFocus(tree);
+            return true;
+        }
+        finally
+        {
+            added.Clear();
+            removed.Clear();
+            made.Clear();
+            _a11yPaths.Clear();
+            _a11yLentDiff?.Clear();
+        }
+
+        bool IsUnderRoot(Element element)
+        {
+            var top = element;
+            while (top.Parent is { } parent) top = parent;
+            return !ReferenceEquals(element, _root) && ReferenceEquals(top, _root);
         }
     }
 
@@ -2862,6 +2957,8 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         || _a11yLeafChanged.Count > 0
         || _a11yOwnSelection.Count > 0
         || _a11yCurrentRows.Count > 0
+        // A focus move opened or closed a row of a list whose items stand for its rows: the frame patches it.
+        || _a11yRowLists.Count > 0
         // A focus move told the bridge: the phase that tells assistive technology of it.
         || _a11yFocusTold
         // A press held a move longer than a click (A11yPressHoldMaxMs): the phase that tells it.
@@ -3274,6 +3371,21 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         // build to find already marked: whatever would have the parts built whole is asked first.
         if (a11yOverlays && a11yCameOrWent && (_previousA11yTree is not { } applied || !CanRebuildOverlays(applied)))
             a11yRebuild = true;
+        // A focus move went into a row of a list whose items stand for its rows, or out of one, and the
+        // frame neither walks nor builds the tree: the rows it opened and closed are patched in, first, so
+        // the patches below find the nodes of the row that holds the focus. With an overlay come or gone,
+        // whose part's diff tells the frame's changes first, the tree is built, as it always was.
+        bool a11yRowsPatched = false;
+        if (a11yActive && !a11yRebuild && !a11yRefreshed && _a11yRowLists.Count > 0)
+        {
+            if ((a11yOverlays && a11yCameOrWent) || _previousA11yTree is not { } rowsTree) a11yRebuild = true;
+            else
+            {
+                using (_tracer.Begin("Phase", "A11y"))
+                    a11yRebuild = !TryPatchA11yOpenRows(rowsTree);
+                a11yRowsPatched = !a11yRebuild;
+            }
+        }
         // A list's selection moved, a text's caret, a leaf's own property, or a range's refresh came
         // due, and nothing else asks for a rebuild: the changes are marked on the applied tree and told
         // from it. A leaf's patch tells the ranges waiting for their refresh too, as the rebuild it
@@ -3346,7 +3458,8 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
             // focused element's again when it closed (a reference compare a frame otherwise); then the
             // bridge reads the current items again, which no diff carries, once, after all of it.
             UpdateA11yMenuFocus(told);
-            if (_a11yCurrentMoved || _a11yFocusTold || a11yRebuild || a11yRefreshed || a11yOverlays || a11yPatched)
+            if (_a11yCurrentMoved || _a11yFocusTold || a11yRebuild || a11yRefreshed || a11yOverlays || a11yPatched
+                || a11yRowsPatched)
                 _accessibilityBridge.NotifyChangesApplied(told);
         }
         _a11yCurrentMoved = false;
@@ -3369,6 +3482,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         _a11yLeafChanged.Clear();
         _a11yOwnSelection.Clear();
         _a11yCurrentRows.Clear();
+        _a11yRowLists.Clear();
         _a11yWasActive = a11yActive;
         // Note: the Children flag is cleared with everything else by ClearAllFlags at the end
         // of the frame, below, or where a minimized window stops.
