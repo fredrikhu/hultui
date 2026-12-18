@@ -178,6 +178,42 @@ public class UiaTextPatternTests
         finally { Marshal.Release(native); }
     }
 
+    /// <summary>
+    /// A caret at the end of the text expands to the unit before it, as a Win32 edit's does (measured with
+    /// UI Automation on hidden EDIT controls, plan 17 round 22 step 10): after the first character typed
+    /// into an empty field the caret's character was nothing, and a reader read a blank or a new line for
+    /// it. On an empty last line, and in an empty text, the end still encloses nothing, as there.
+    /// </summary>
+    [WindowsTheory]
+    [InlineData("a", Character, "a", 0)]
+    [InlineData("ab", Character, "b", 1)]
+    [InlineData("ab cd", Character, "d", 4)]
+    [InlineData("ab cd", Word, "cd", 3)]
+    [InlineData("ab cd", Line, "ab cd", 0)]
+    [InlineData("ab cd", Paragraph, "ab cd", 0)]
+    [InlineData("ab cd", Document, "ab cd", 0)]
+    [InlineData("ab\ncd", Character, "d", 4)]
+    [InlineData("ab\ncd", Word, "cd", 3)]
+    [InlineData("ab\ncd", Line, "cd", 3)]
+    [InlineData("ab\n", Character, "", 3)]
+    [InlineData("ab\n", Word, "", 3)]
+    [InlineData("ab\n", Line, "", 3)]
+    [InlineData("", Character, "", 0)]
+    [InlineData("", Word, "", 0)]
+    public void ACaretAtTheEnd_ExpandsToTheUnitBeforeIt_OnItsLine(string text, int unit, string expected, int start)
+    {
+        using var rig = new Rig(new AccessibleText(text, caret: text.Length, isReadOnly: false));
+        Assert.Equal(0, rig.Provider().GetCaretRange(out _, out var caret));
+        try
+        {
+            var r = Range(caret);
+            Assert.Equal((text.Length, text.Length), (r.Start, r.End));
+            Assert.Equal(0, r.ExpandToEnclosingUnit(unit));
+            Assert.Equal((expected, start), (TextOf(r), r.Start));
+        }
+        finally { Marshal.Release(caret); }
+    }
+
     [WindowsFact]
     public void Endpoints_MoveAndCompare()
     {

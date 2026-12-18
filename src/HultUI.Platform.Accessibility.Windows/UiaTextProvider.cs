@@ -344,13 +344,24 @@ internal sealed class UiaTextRange : INativeTextRange, IElementBound
         }
     }
 
+    /// <remarks>
+    /// At the end of the text there is no character to enclose: the unit is the one before the end, as
+    /// a Win32 edit answers (a caret after the "b" of "ab" expands to "b", to the word "ab"), when it is
+    /// on the caret's line. Typing into an empty field puts the caret there with every character, and a
+    /// reader that read the character at the caret was given nothing. On a line of its own (a text that
+    /// ends with a line break, or none) the end encloses nothing, as there.
+    /// </remarks>
     internal static (int Start, int End) Enclosing(AccessibleText text, int unit, int p) => unit switch
     {
+        UiaInterop.TextUnit_Character when p >= text.Length && AfterTextOnItsLine(text, p) => (text.PreviousCharacter(p), text.Length),
         UiaInterop.TextUnit_Character => (p, text.NextCharacter(p)),
-        UiaInterop.TextUnit_Word when p >= text.Length => (text.PreviousWordStart(p), text.Length),
+        UiaInterop.TextUnit_Word when p >= text.Length => AfterTextOnItsLine(text, p) ? (text.PreviousWordStart(p), text.Length) : (p, p),
         UiaInterop.TextUnit_Word => text.WordRange(p),
         UiaInterop.TextUnit_Line => text.LineRange(text.LineAt(p)),
         UiaInterop.TextUnit_Paragraph => text.ParagraphRange(p),
         _ => (0, text.Length),
     };
+
+    /// <summary>Whether the line <paramref name="p"/> is on has text before it.</summary>
+    private static bool AfterTextOnItsLine(AccessibleText text, int p) => p > text.LineStart(text.LineAt(p));
 }
