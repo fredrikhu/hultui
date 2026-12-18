@@ -65,7 +65,8 @@ public class ChangesListTests
             Assert.InRange(CountElements(list), 40, 260);
         });
 
-        static string File(string? name) => name is null ? "" : name.Split(' ').First(w => w.StartsWith("file", StringComparison.Ordinal));
+        // "file005.cs, modified, 1 added, 1 removed".
+        static string File(string? name) => name is null ? "" : name.Split(' ', ',').First(w => w.StartsWith("file", StringComparison.Ordinal));
         // The sidebar's active repository is a selected list item too: its list is left out.
         static List<string> SelectedNames(AccessibilityNode root) =>
             OutsideSidebar(root).Where(n => n.IsSelected == true).Select(n => File(n.Name)).ToList();

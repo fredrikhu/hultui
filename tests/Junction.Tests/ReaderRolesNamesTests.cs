@@ -48,6 +48,43 @@ public class ReaderRolesNamesTests
             Assert.Equal(name, reader.Name(list.Id));
         });
 
+    /// <summary>A changed file's row is a tree item named for its file, its change and its counts, where it
+    /// was a button named by its texts ("M x.txt +1 −1") at no place; its place is its item's among the
+    /// list's.</summary>
+    [Fact]
+    public void AChangedFile_IsATreeItem_NamedForItsChange_AtItsPlace() =>
+        Hosted(KeyCode.Digit4, "ChangeListItem", "SelectedIndex", (session, list) =>
+        {
+            Element Row(string path) => list.Children.Single(c => c.Key is string k && k.StartsWith("u:" + path, StringComparison.Ordinal)
+                && (k.Length == path.Length + 2 || k[path.Length + 2] == '#'));
+            var expected = new (Element Row, string Name)[]
+            {
+                (Row("x.txt"), "x.txt, modified, 1 added, 1 removed"),
+                (Row("src/y.cs"), "y.cs, modified, 1 added, 0 removed"),
+                (Row("new.txt"), "new.txt, untracked"),
+            };
+            var tree = session.Window.AccessibilityTree;
+            foreach (var (row, name) in expected)
+            {
+                var node = Walk(tree).Single(n => n.ElementId == row.Id);
+                Assert.Equal(AccessibilityRole.TreeItem, node.Role);
+                Assert.Equal(name, node.Name);
+            }
+            if (!OperatingSystem.IsWindows()) return;   // the reader is Windows' only
+            using var reader = HeadlessUiaReader.Install(session.Window);
+            session.PumpFrames(2);
+            int items = ((IAccessibleItemSource)list).ItemCount;
+            var places = new HashSet<int>();
+            foreach (var (row, name) in expected)
+            {
+                Assert.Equal(name, reader.Name(row.Id));
+                var (at, of) = reader.Place(row.Id);
+                Assert.Equal(items, of);
+                Assert.InRange(at, 1, items);
+                Assert.True(places.Add(at), $"{name} shares place {at}");
+            }
+        });
+
     private static IEnumerable<AccessibilityNode> Walk(AccessibilityNode node) =>
         node.Children.SelectMany(Walk).Prepend(node);
 }

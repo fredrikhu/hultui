@@ -1276,6 +1276,11 @@ public partial class JunctionApp
         row.Key = (isStaged ? "s:" : "u:") + f.Path + (selected ? "#s" : "");
         if (selected) row.Background(Nocturne.Accent900);
         row.AccessibleSelected = false;
+        // A leaf of the tree its folders are (the list is one), read by what it says: "x.txt,
+        // modified, 1 added, 1 removed". Without them it was a button named by its texts one after
+        // the other, "M x.txt +1 −1", with no place in the list.
+        row.Role = AccessibilityRole.TreeItem;
+        row.AccessibleName = ChangeRowName(node);
 
         // Checkbox toggles staging without moving the selection — and acts on the whole
         // selection when this row is part of one, the same set the context menu takes.
