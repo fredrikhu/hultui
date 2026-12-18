@@ -284,13 +284,10 @@ public partial class JunctionApp
         // and makes no row (BranchRowItems leaves the pick out of the caret's row's item).
         if (BranchRowShapeChanged()) _branchScrollRef.Current?.InvalidateRows();
 
-        bool caretOnPick = _branchSel >= 0 && _branchSel < rows.Count
-            && rows[_branchSel] is { IsFolder: false } atCaret && _selectedBranches.Contains(atCaret.Item.FullName);
-
         var list = VirtualListElement<BranchRowItem>.New()
             .ItemHeight(BranchRowHeight)
             .Items(new BranchRowItems(this, rows))
-            .SelectionHighlight(caretOnPick ? Nocturne.Accent900 : Nocturne.Neutral900, Nocturne.RadiusRow)
+            .SelectionHighlight(BranchCaretTint(rows), Nocturne.RadiusRow)
             .RenderWith((r, _) => BranchRow(r))
             // The virtual list surfaces items to assistive tech by this label alone
             // (rows off-screen are never realized as elements), so it says what the
@@ -323,6 +320,14 @@ public partial class JunctionApp
         list.AccessibleName = "Branches";
         return list;
     }
+
+    /// <summary>The tint the list draws under the caret's row: the pick's colour on a picked branch,
+    /// the caret's own on anything else (a folder, a branch not picked).</summary>
+    private Color BranchCaretTint(List<TreeNode<GitBranch>> rows) =>
+        _branchSel >= 0 && _branchSel < rows.Count && rows[_branchSel] is { IsFolder: false } atCaret
+        && _selectedBranches.Contains(atCaret.Item.FullName)
+            ? Nocturne.Accent900
+            : Nocturne.Neutral900;
 
     private static string BranchLabel(GitBranch b) => b.IsRemote
         ? $"{b.Name}, remote, {b.Subject}"
@@ -809,27 +814,62 @@ public partial class JunctionApp
         MarkDirty();
     }
 
+    /// <summary>
+    /// A key's step of the caret. A plain step with no compare, and at most one branch picked,
+    /// builds nothing on the list on screen: the list draws the caret's tint, in the pick's colour
+    /// on a picked branch, and a row draws the pick's tint only while the caret is off it
+    /// (BranchRowItems). So the step sets the list's selected index and its tint, and makes again
+    /// the one row whose own tint changes, if any: the pick's row when the caret leaves it for a
+    /// folder, or the old pick's when a step from a folder onto a branch takes the pick from it. A
+    /// build for it made the whole view: in a clone whose 243 remote branches sit in folders, 40.8 KB
+    /// a Down from the top (plan 17 round 22). A Ctrl step, or one in a compare, still builds.
+    /// </summary>
     private void MoveBranchSel(int delta, bool focusOnly = false)
     {
         var rows = BranchRows();
         if (rows.Count == 0) return;
-        // The caret on the one branch picked, and no compare: a plain step onto another branch
-        // moves the pick with it, and the list draws both, so the view would build what it shows
-        // (BranchRowItems: no row draws a pick under the caret).
-        bool soleUnderCaret = _branchCompare is null && _selectedBranches.Count == 1
-            && SelectedBranch() is { } at && _selectedBranches.Contains(at.FullName);
+        bool liveStep = !focusOnly && _branchCompare is null && _selectedBranches.Count <= 1;
+        int from = _branchSel;
+        string? pickBefore = liveStep ? SolePick() : null;
         _branchSel = Math.Clamp(_branchSel + delta, 0, rows.Count - 1);
         // Plain nav single-selects — folder rows have nothing to select, so walking
         // through one leaves the previous branch selection standing.
         bool onLeaf = !focusOnly && rows[_branchSel] is { IsFolder: false };
         if (onLeaf) BranchSelectSingle(rows[_branchSel].Item);
         EnsureBranchVisible();
-        if (onLeaf && soleUnderCaret && LiveListForMove(_branchScrollRef.Current) is { } live)
+        if (liveStep && LiveListForMove(_branchScrollRef.Current) is { } live)
         {
             live.SelectedIndex = _branchSel;
+            live.SelectionHighlight(BranchCaretTint(rows), Nocturne.RadiusRow);
+            if (pickBefore is not null)
+            {
+                // The old pick's row: under the caret it left, or anywhere when a step onto a
+                // branch moves the pick (from a folder). A step onto a folder from off the pick
+                // leaves that row's tint as it was.
+                int at = (uint)from < (uint)rows.Count && rows[from] is { IsFolder: false } left && left.Item.FullName == pickBefore
+                    ? from
+                    : onLeaf ? IndexOfBranchRow(rows, pickBefore) : -1;
+                bool tintedBefore = at != from;
+                bool tintedNow = at != _branchSel && _selectedBranches.Contains(pickBefore);
+                if (at >= 0 && tintedBefore != tintedNow) live.InvalidateRow(at);
+            }
             return;
         }
         MarkViewDirty();
+    }
+
+    /// <summary>The branch picked, when one is (the caller knows there is at most one).</summary>
+    private string? SolePick()
+    {
+        foreach (var full in _selectedBranches) return full;
+        return null;
+    }
+
+    private static int IndexOfBranchRow(List<TreeNode<GitBranch>> rows, string fullName)
+    {
+        for (int i = 0; i < rows.Count; i++)
+            if (rows[i] is { IsFolder: false } leaf && leaf.Item.FullName == fullName) return i;
+        return -1;
     }
 
     private void EnsureBranchVisible()

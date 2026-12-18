@@ -75,10 +75,10 @@ public class ChromePartTests
             ViewOnly("History search typing", () => s.Window.TypeText("ch"));
             Unfocus(fx);
 
-            // Branches. The first step picks a branch where none was, which the list's tint shows
-            // only after a build; from there a step moves the pick and the caret together.
+            // Branches. A plain step moves the caret and the pick together, also the first step,
+            // which picks a branch where none was: the list's tint takes the pick's colour.
             Switch(fx, KeyCode.Digit5);
-            ViewOnly("Branches Down", () => Key(KeyCode.Down));
+            NoBuild("Branches Down", () => Key(KeyCode.Down));
             NoBuild("Branches Up", () => Key(KeyCode.Up));
             NoBuild("Branches End", () => Key(KeyCode.End));
 
@@ -706,27 +706,111 @@ public class ChromePartTests
     /// <summary>A step in Branches from the branch picked under the caret onto another builds nothing:
     /// the pick moves with the caret, and the list draws its tint (plan 17 round 21: four Downs over
     /// a fixture's folders and branches, one of them between two branches, 45.9 → 36.3 KB a key).
-    /// The first step, which picks where nothing was, builds.</summary>
+    /// The first step, which picks where nothing was, builds nothing either (round 22): the list's
+    /// tint takes the pick's colour.</summary>
     [Fact]
     public void ABranchesStepBetweenBranches_BuildsNothing_AndShowsAndTellsWhatABuildDid()
     {
         Hosted(fx =>
         {
             Switch(fx, KeyCode.Digit5);
-            int builds = fx.App.Builds;
-            fx.Session.Window.PressKey(KeyCode.Down);
-            fx.Session.PumpFrames(3);
-            Assert.Equal(builds + 1, fx.App.Builds);
             var list = Get<VirtualListElement<JunctionApp.BranchRowItem>>(Get<object>(fx.App, "_branchScrollRef"), "Current");
             var picked = Get<HashSet<string>>(fx.App, "_selectedBranches");
+            Assert.Empty(picked);
             int last = list.Items.Count - 1;
-            StepsBuildNothing(fx, list, [(KeyCode.Down, 2), (KeyCode.Up, 1), (KeyCode.End, last), (KeyCode.Home, 0)], at =>
+            StepsBuildNothing(fx, list, [(KeyCode.Down, 1), (KeyCode.Down, 2), (KeyCode.Up, 1), (KeyCode.End, last), (KeyCode.Home, 0)], at =>
             {
                 Assert.Equal(at, Get<int>(fx.App, "_branchSel"));
                 Assert.Equal([list.Items[at].Node.Item.FullName], picked);
                 Assert.Null(Get<object?>(fx.App, "_branchCompare"));
                 Assert.Equal(list.Items[at].Node.Item.Hash, Get<string>(fx.App, "_selectedCommitHash"));
             });
+        });
+    }
+
+    /// <summary>
+    /// Plain steps over folder rows build nothing (plan 17 round 22: a clone whose 243 remote branches
+    /// sit in folders, 20 Downs from the top of its table 40.8 → 1.9 KB a key, 20 builds → 0): onto a
+    /// folder, off one onto a branch, past the end on a folder, and Up back across them. A folder holds
+    /// no pick, so the branch the caret left for it keeps the pick and draws its tint, and a step from
+    /// the folder onto a branch moves the pick there and clears the old pick's tint. Each step shows and
+    /// tells what a build did: the window, the reader's tree and focus, the keyboard focus, the pick
+    /// and the commit the Commit tab opens on (the pick's tip).
+    /// </summary>
+    [Fact]
+    public void ABranchesStepOverFolders_BuildsNothing_AndShowsAndTellsWhatABuildDid()
+    {
+        Hosted(fx =>
+        {
+            var s = fx.Session;
+            fx.A.Git("branch", "feature/one");
+            fx.A.Git("branch", "feature/two");
+            // Remote-tracking branches in folders, as a clone has them, each at a commit of its own.
+            fx.A.Git("update-ref", "refs/remotes/origin/main", "HEAD");
+            fx.A.Git("update-ref", "refs/remotes/origin/topic/a", "HEAD~1");
+            fx.A.Git("update-ref", "refs/remotes/origin/topic/b", "HEAD~2");
+            Switch(fx, KeyCode.Digit5);
+            s.PumpUntil(() => TryRefRow(fx, "branchdir:feature") is not null && TryRefRow(fx, "branchdir:origin/topic") is not null, Wait);
+            Settle(fx);
+            var list = Get<VirtualListElement<JunctionApp.BranchRowItem>>(Get<object>(fx.App, "_branchScrollRef"), "Current");
+            var picked = Get<HashSet<string>>(fx.App, "_selectedBranches");
+            int last = list.Items.Count - 1;
+            Assert.True(list.Items.Count(r => r.Node.IsFolder) >= 3, "the fixture has its folders");
+            Assert.True(list.Layout.AbsoluteContentBox.Height > list.Items.Count * 44f, "every row is on screen");
+
+            string? pick = null;   // the pick as the walk has left it
+            void Moved(int at)
+            {
+                var node = list.Items[at].Node;
+                if (!node.IsFolder) pick = node.Item.FullName;
+                Assert.Equal(at, Get<int>(fx.App, "_branchSel"));
+                Assert.Equal(pick is null ? [] : [pick], picked);
+                Assert.Null(Get<object?>(fx.App, "_branchCompare"));
+                Assert.Same(list, s.Window.Window.FocusedElement);
+                // The tint under the caret is the list's, in the pick's colour on the pick; a row draws
+                // the pick's tint itself only away from the caret, and no other row draws one.
+                Assert.Equal(new RowHighlight(node.IsFolder ? Nocturne.Neutral900 : Nocturne.Accent900,
+                    new HultUI.Core.Primitives.CornerRadius(Nocturne.RadiusRow)), list.SelectionHighlight);
+                for (int i = 0; i < list.Items.Count; i++)
+                {
+                    var n = list.Items[i].Node;
+                    if (n.IsFolder) continue;
+                    var row = list.Children.Skip(1).OfType<BoxElement>().Single(r => r.Key is { } k
+                        && (k == n.Item.Name || k.StartsWith(n.Item.Name + "#", StringComparison.Ordinal)));
+                    bool tinted = n.Item.FullName == pick && i != at;
+                    Assert.True(row.BackgroundColor == (tinted ? Nocturne.Accent900 : HultUI.Core.Primitives.Color.Transparent),
+                        $"{n.Item.Name}'s row {(tinted ? "lost" : "kept")} the pick's tint with the caret on {at}");
+                }
+                if (pick is { } p)
+                    Assert.Equal(list.Items.First(r => !r.Node.IsFolder && r.Node.Item.FullName == p).Node.Item.Hash,
+                        Get<string>(fx.App, "_selectedCommitHash"));
+            }
+            void PastTheEnd(KeyCode key)
+            {
+                Settle(fx);
+                int at = list.SelectedIndex, builds = fx.App.Builds, made = fx.App.BranchRowsMade;
+                s.Window.PressKey(key);
+                s.PumpFrames(3);
+                Assert.True(fx.App.Builds == builds, $"{key} past the end built the window");
+                Assert.Equal(at, list.SelectedIndex);
+                Assert.Equal(made, fx.App.BranchRowsMade);
+                Moved(at);
+                AssertFrameIsAFullBuild(fx, $"after {key} past the end", list);
+            }
+
+            StepsBuildNothing(fx, list, [.. Enumerable.Range(1, last).Select(i => (KeyCode.Down, i))], Moved);
+            PastTheEnd(KeyCode.Down);
+            StepsBuildNothing(fx, list, [.. Enumerable.Range(0, last).Reverse().Select(i => (KeyCode.Up, i))], Moved);
+            PastTheEnd(KeyCode.Up);
+
+            // Past the end on a folder, as on a clone's table as it opens: origin closed is the last row.
+            int origin = Enumerable.Range(0, list.Items.Count).Single(i => list.Items[i].Node is { IsFolder: true, Path: "origin" });
+            StepsBuildNothing(fx, list, [.. Enumerable.Range(1, origin).Select(i => (KeyCode.Down, i))], Moved);
+            s.Window.PressKey(KeyCode.Left);   // closes it: a build
+            s.PumpFrames(3);
+            Assert.Equal(origin, list.Items.Count - 1);
+            PastTheEnd(KeyCode.Down);
+            PastTheEnd(KeyCode.Down);
         });
     }
 
@@ -789,8 +873,25 @@ public class ChromePartTests
                 Assert.Equal(new[] { old, now }.Order(), Told(HeadlessUiaReader.HasKeyboardFocusProperty));
                 Assert.Equal([now], reader.FocusEvents().Select(e => e?.Value ?? 0));
             }
+            // What the reader has and where the keyboard is are what a full build leaves too.
+            string? told = OperatingSystem.IsWindows() ? ReaderSig(reader!, list) : null;
+            var focused = s.Window.Window.FocusedElement;
             AssertFrameIsAFullBuild(fx, "after " + name, list);
+            Assert.Same(focused, s.Window.Window.FocusedElement);
+            if (OperatingSystem.IsWindows()) Assert.Equal(told, ReaderSig(reader!, list));
         }
+    }
+
+    /// <summary>What a reader has of a list: each item's name, selected state and keyboard focus, and
+    /// the element UI Automation's focus is on.</summary>
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    private static string ReaderSig(HeadlessUiaReader reader, Element list)
+    {
+        var sb = new StringBuilder();
+        foreach (var item in reader.Node(list.Id)!.Children)
+            sb.Append(item.Name).Append(" selected=").Append(item.IsSelected).Append(" expanded=").Append(item.Expanded)
+                .Append(" focused=").Append(item.IsFocused).Append('\n');
+        return sb.Append("focus=").Append(reader.GetFocus()?.Value).ToString();
     }
 
     /// <summary>The act rebuilds the window (exactly once with <paramref name="once"/>) and builds no
