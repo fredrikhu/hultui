@@ -560,16 +560,16 @@ public partial class JunctionApp
         _diffMonoAdvance = advance;
     }
 
-    // Where a wrapped row's numbers start below its top; -1 until measured in the code face.
+    // Where a row's numbers start below its top; -1 until measured in the code face.
     private float _diffNumberTop = -1f;
 
     /// <summary>
-    /// How far below a wrapped row's top its line numbers start: their baseline on the code's first
-    /// line, whose label starts <see cref="CodePadY"/> down. The numbers have their own face and
+    /// How far below a row's top its line numbers start, wrapped or not: their baseline on the code's
+    /// first line, whose label starts <see cref="CodePadY"/> down. The numbers have their own face and
     /// size, so the two baselines are measured rather than their tops matched. Once per code face
     /// and size (<see cref="InvalidateCodeMetrics"/>).
     /// </summary>
-    private float WrappedNumberTop()
+    private float NumberTop()
     {
         if (_diffNumberTop >= 0f) return _diffNumberTop;
         if (TextMeasure.Context is not { } ctx) return CodePadY;
@@ -1669,10 +1669,13 @@ public partial class JunctionApp
         }
 
         // Interactive mode gets a leading checkbox column (transparent on context
-        // rows) so the sign/number columns stay aligned across every row.
+        // rows) so the sign/number columns stay aligned across every row. The box is as tall
+        // as a row of one line and at the row's top, so a tall wrapped row has its checkbox on
+        // its first line, where a row of one line has it; stretched, it sat at the row's middle.
         if (interact != null)
         {
-            var mark = Box.New().Width(20).FlexShrink(0).JustifyContent(JustifyContent.Center);
+            var mark = Box.New().Width(20).Height(DiffRowHeight).FlexShrink(0).AlignSelf(AlignSelf.FlexStart)
+                .JustifyContent(JustifyContent.Center);
             if (selectable)
                 mark.AddChild(Ui.Icon(selected ? Icons.CheckSquare : Icons.Square, 12f,
                     selected ? Nocturne.Accent : Nocturne.On(0.34)));
@@ -1684,16 +1687,17 @@ public partial class JunctionApp
         // (DiffCodeCell), so a context line's blank sign draws nothing and needs no label.
         // Unwrapped it shrinks with the panned cell as it always has (the cell's basis is the
         // line, so the two share what the row lacks: 2-3 px of the 16), so it stays a label.
-        // Wrapped, the numbers and the sign sit on the code's first line (NumLabel).
+        // The numbers and the sign sit on the code's first line, wrapped or not (NumLabel).
         bool blankSign = _diffWrap && line.Kind is not (DiffLineKind.Addition or DiffLineKind.Deletion);
-        AddNumbers(row, line.OldLineNumber, line.NewLineNumber, 46f, blankSign ? 16f : 0f,
-            _diffWrap ? WrappedNumberTop() : null);
+        AddNumbers(row, line.OldLineNumber, line.NewLineNumber, 46f, blankSign ? 16f : 0f, NumberTop());
         if (!blankSign)
         {
-            var signLabel = CodeText(sign, signColor).Width(16);
-            // The sign is in the code's face and size: on the line the code label starts.
-            if (_diffWrap) signLabel.FlexShrink(0).AlignSelf(AlignSelf.FlexStart).Margin(new Thickness(CodePadY, 0, 0, 0));
-            else signLabel.AlignSelf(AlignSelf.Center);
+            // The sign is in the code's face and size: on the line the code label starts, padded
+            // down as the code label is. Padded rather than given a margin: the layout measures a
+            // leaf with a margin again where it places it, one text measure a row more.
+            var signLabel = CodeText(sign, signColor).Width(16)
+                .AlignSelf(AlignSelf.FlexStart).Padding(new Thickness(CodePadY, 0, 0, 0));
+            if (_diffWrap) signLabel.FlexShrink(0);
             row.AddChild(signLabel);
         }
         // Clip rather than ellipsise: the line is scrollable now, so cutting it at the edge
@@ -1762,7 +1766,7 @@ public partial class JunctionApp
         var half = Flex.Row(gap: 0).AlignItems(AlignItems.Stretch).FlexGrow(1).FlexBasis(Dimension.Px(0))
             .Background(bg);
         if (isLeft) half.BorderColor(Nocturne.Divider).BorderWidth(new Thickness(0, 1, 0, 0));
-        if (num is { } n) half.AddChild(NumLabel(n, 44f, _diffWrap ? WrappedNumberTop() : null));
+        if (num is { } n) half.AddChild(NumLabel(n, 44f, NumberTop()));
         // Both halves share one offset, so the two files stay aligned as they move.
         var cell = DiffCodeCell(
             CodeText(ExpandTabs(text), code).Selectable()
@@ -1777,10 +1781,9 @@ public partial class JunctionApp
     }
 
     /// <summary>
-    /// A line number as a label of its row: the column's width less the padding on its right.
-    /// Unwrapped, its text at the column's left edge and the row's foot. Wrapped, right-aligned and
-    /// <paramref name="wrappedTop"/> below the row's top, its baseline on the code's first line, as
-    /// most diff viewers place it (<see cref="WrappedNumberTop"/>).
+    /// A line number as a label of its row: the column's width less the padding on its right,
+    /// right-aligned and <paramref name="top"/> below the row's top, its baseline on the code's first
+    /// line, as most diff viewers place it (<see cref="NumberTop"/>). Wrapped or not.
     /// </summary>
     /// <remarks>
     /// Until plan 17 round 18 each number and the sign were a label in a box that placed it: a diff
@@ -1789,16 +1792,14 @@ public partial class JunctionApp
     /// margin (<see cref="AddNumbers"/>), so a unified row is 5 or 6 elements (4 wrapped) and a split
     /// row 8 or 9 (6 or 7): 984 B to make a number or sign instead of 1,656, nothing for an empty one,
     /// and a row made and drawn 5.0–5.2 KB instead of 7.3–8.2 (unified). The frames are the same,
-    /// byte for byte. Until round 21 a wrapped row's numbers sat at its foot too, on its last line,
-    /// at the column's left edge: the boxes' <c>JustifyContent.FlexEnd</c> was their column's foot.
+    /// byte for byte. Until round 21 a wrapped row's numbers sat at its foot, on its last line, at the
+    /// column's left edge: the boxes' <c>JustifyContent.FlexEnd</c> was their column's foot. Until
+    /// round 22 an unwrapped row's did too: 6.2 px below the code's baseline, a 9 ending 6 px before
+    /// a 10.
     /// </remarks>
-    private static TextElement NumLabel(int n, float width, float? wrappedTop)
-    {
-        var label = Ui.Mono(n.ToString(), DiffNumberSize, Nocturne.On(0.30)).Width(width).FlexShrink(0);
-        if (wrappedTop is not { } top)
-            return label.Padding(new Thickness(0, 8, 0, 0)).AlignSelf(AlignSelf.FlexEnd);
-        return label.Padding(new Thickness(top, 8, 0, 0)).AlignSelf(AlignSelf.FlexStart).TextAlign(TextAlign.Right);
-    }
+    private static TextElement NumLabel(int n, float width, float top) =>
+        Ui.Mono(n.ToString(), DiffNumberSize, Nocturne.On(0.30)).Width(width).FlexShrink(0)
+            .Padding(new Thickness(top, 8, 0, 0)).AlignSelf(AlignSelf.FlexStart).TextAlign(TextAlign.Right);
 
     /// <summary>
     /// Adds a unified row's two number columns: a label for each number there is. A missing one (an
@@ -1810,10 +1811,10 @@ public partial class JunctionApp
     /// room shares the shortfall among the items that do by their sizes with their margins, so a
     /// margin on the sign would have it give up more of its 16 px than the boxes' sign did.
     /// </remarks>
-    private static void AddNumbers(Element row, int? oldNumber, int? newNumber, float width, float after, float? wrappedTop)
+    private static void AddNumbers(Element row, int? oldNumber, int? newNumber, float width, float after, float top)
     {
-        var first = oldNumber is { } o ? NumLabel(o, width, wrappedTop) : null;
-        var second = newNumber is { } n ? NumLabel(n, width, wrappedTop) : null;
+        var first = oldNumber is { } o ? NumLabel(o, width, top) : null;
+        var second = newNumber is { } n ? NumLabel(n, width, top) : null;
         if (first is null) second?.Margin(new Thickness(0, after, 0, width));
         else if (second is null) first.Margin(new Thickness(0, width + after, 0, 0));
         else if (after > 0f) second.Margin(new Thickness(0, after, 0, 0));
