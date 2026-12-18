@@ -85,6 +85,34 @@ public class ReaderRolesNamesTests
             }
         });
 
+    /// <summary>An icon button is named by its tooltip less the key hint, where it was a button with no
+    /// name (a tooltip is no name); the diff's list is named "Diff", where it was a list with none.</summary>
+    [Fact]
+    public void IconButtons_AreNamedWithoutTheirKeyHint_AndTheDiffsListIsNamedDiff() =>
+        Hosted(KeyCode.Digit4, "ChangeListItem", "SelectedIndex", (session, _) =>
+        {
+            var diff = List(session, "DiffRow") ?? throw new Xunit.Sdk.XunitException("no diff list");
+            var all = LayoutProbe.Descendants<ButtonElement>(Root(session), _ => true).ToList();
+            var fullscreen = all.Single(b => b.TooltipText == "Fullscreen diff (F11)");
+            var editor = all.Single(b => b.TooltipText?.StartsWith("Open in ", StringComparison.Ordinal) == true);
+            var collapse = all.Single(b => b.TooltipText == "Collapse");
+            string editorName = editor.TooltipText![..editor.TooltipText!.LastIndexOf(" (", StringComparison.Ordinal)];
+            var expected = new (Element Element, string Name)[]
+            {
+                (fullscreen, "Fullscreen diff"), (editor, editorName), (collapse, "Collapse"), (diff, "Diff"),
+            };
+            var tree = session.Window.AccessibilityTree;
+            foreach (var (element, name) in expected)
+                Assert.Equal(name, Walk(tree).Single(n => n.ElementId == element.Id).Name);
+            Assert.DoesNotContain("(", editorName);
+
+            if (!OperatingSystem.IsWindows()) return;   // the reader is Windows' only
+            using var reader = HeadlessUiaReader.Install(session.Window);
+            session.PumpFrames(2);
+            foreach (var (element, name) in expected)
+                Assert.Equal(name, reader.Name(element.Id));
+        });
+
     private static IEnumerable<AccessibilityNode> Walk(AccessibilityNode node) =>
         node.Children.SelectMany(Walk).Prepend(node);
 }

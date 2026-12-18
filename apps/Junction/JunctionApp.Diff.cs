@@ -70,6 +70,13 @@ public partial class JunctionApp
                 "Binary file — there are no two texts for VS Code to compare")
             : Ui.IconButton(Icons.FileCode, OpenSelectedDiffExternally, $"Open in {EditorName(_settings.ExternalTools)} ({Shortcuts.Keys("diff.editor")})");
         external.Key = diff is { IsBinary: true } ? "diff-external#off" : "diff-external";
+        // Named as the live one is, the reason it is off its description: its tooltip, the reason
+        // alone, is no name for what the button does.
+        if (diff is { IsBinary: true })
+        {
+            external.AccessibleDescription = external.AccessibleName;
+            external.AccessibleName = $"Open in {EditorName(_settings.ExternalTools)}";
+        }
         header.AddChild(external.FlexShrink(0));
         header.AddChild(Ui.IconButton(Icons.ArrowsOut, ToggleDiffFullscreen, "Fullscreen diff (F11)").FlexShrink(0));
         col.AddChild(header);
@@ -264,7 +271,7 @@ public partial class JunctionApp
         if (!_compactChrome)
             b.AddChild(Text.New(label).FontSize(11.5f).FontWeight(FontWeight.Medium).TextColor(fg));
         else
-            b.AccessibleName(label);   // icon-only: named as the labelled one reads (a tooltip is no name)
+            b.AccessibleName(label);   // icon-only: named as the labelled one reads (a tooltip is no name), as Ui.IconButton names its buttons
         b.OnClick(e => { e.StopPropagation = true; onClick(); });
         return b;
     }
@@ -761,6 +768,8 @@ public partial class JunctionApp
         if (perRow)
             list.RowHeights((_, i) => i < _diffHeights.Length ? _diffHeights[i] : DiffRowHeight);
         list.Key = listKey;
+        // Named for what it holds: a reader entering it heard "list" and nothing more.
+        list.AccessibleName = "Diff";
         // Focusable so clicking the diff lets arrow / page / home / end scroll it.
         // KeyboardScroll handles those (and leaves chorded keys to the app, so
         // Ctrl+↑/↓ commit stepping still works while the diff has focus). Not while
