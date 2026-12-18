@@ -33,17 +33,22 @@ repo); only the scripts and the expected phrases are committed.
   telemetry, and no way to reach `jellyfin.home` or any other host. Files go in and out over
   PowerShell Direct, which runs over the VM bus, not the network.
 - **Windows 11 Enterprise Evaluation**, 26H2 (build 26300), from Microsoft's Evaluation Center ISO.
-  Microsoft no longer offers ready-made "development environment" VMs. The evaluation runs 90 days from
-  the install; then the guest shuts down every hour. The fix is to rebuild the VM from the same ISO
-  (§3.4). The expiry date is in §9 once the VM exists.
+  Microsoft no longer offers ready-made "development environment" VMs. The evaluation's 90 days start
+  only when it activates online, and this guest has no network, so it is never activated: from the
+  first boot it shows "Windows License is expired" and its license monitor (WLMS) shuts it down an
+  hour after each boot (measured: license status 5, "grace time expired"; `slmgr /rearm` does not
+  change it). The harness lives with that: the checkpoint `ready` was made a minute after boot, the
+  guest's clock stops while the VM is paused or saved, and a run restores `ready` again past 45 minutes
+  of guest time (`Reset-ReaderGuest`). Activating would need a network adapter for a while, which this
+  plan does not add.
 - **Installed from the ISO without a person.** The host makes a second small ISO that holds
   `autounattend.xml` (with Windows' own IMAPI2 COM objects, so no extra tool), attaches both, and
   presses a key through the Hyper-V virtual keyboard for "Press any key to boot from CD". The answer
   file makes a local account, signs it in automatically at every start, and skips the out-of-box
   screens.
 - **vTPM.** Windows 11 Setup wants a TPM 2.0. The host adds a virtual TPM when Hyper-V lets a
-  non-elevated user make its key protector; otherwise the answer file skips Setup's TPM check
-  (`LabConfig`). The readers do not use the TPM either way.
+  non-elevated user make its key protector (it did, as a member of "Hyper-V Administrators");
+  otherwise the answer file skips Setup's TPM check (`LabConfig`). The readers do not use the TPM.
 
 ### 2.2 The rules the harness keeps
 
@@ -86,9 +91,16 @@ repo); only the scripts and the expected phrases are committed.
   the person at the guest's screen would see. The agent can: it watches `C:\harness\inbox` for job
   files, runs each in the desktop session, and writes the result to `C:\harness\outbox`.
 - **`setup-guest.ps1`** installs and sets up NVDA, the audio driver, ffmpeg and Git; turns off the
-  lock screen, sleep, the screen saver and notifications; and sets Narrator's first-run screens off.
-- **`marks.ps1`** writes a step mark with the guest's clock, so speech and audio are cut by the
-  guest's own time (§5.1).
+  lock screen, sleep, the screen saver and notifications; and marks Narrator's first-run dialog
+  ("Narrator updates", five pages that take the focus and are read aloud) as seen.
+- **`desktop.ps1`** (dot-sourced by agent jobs): starts an app and brings it to the front, starts and
+  stops the recorder, sets the resolution. Apps start with `CreateNoWindow`, so a console-subsystem
+  app (the Fluent sample) opens no console window, which a reader would read and which would take the
+  focus.
+- **`fixtures.ps1`** makes the fixtures (§4.2). The run copies `desktop.ps1` and `fixtures.ps1` in at
+  its start, so a change to them needs no new checkpoint.
+- Step marks are written with the guest's clock over PowerShell Direct, so speech and audio are cut by
+  the guest's own time (§5.1).
 
 ### 2.5 NVDA's speech spy (`scripts/reader-vm/nvda/speechSpy.py`)
 
@@ -109,10 +121,22 @@ normal voice (OneCore), so the judgment videos have NVDA's sound too.
 
 A Hyper-V Generation 2 guest has no sound card. **VB-Audio Virtual Cable** gives it one playback
 device ("CABLE Input") and one recording device ("CABLE Output") joined inside the driver. Both readers
-speak to the default playback device, which is the cable; ffmpeg records the cable's other end, and the
-screen with `gdigrab`, with wall-clock timestamps. Whisper runs on the host (holding the timing lock)
-over each step's slice of audio. Narrator's speech recap (Narrator key + Alt + X) is read as a text
-cross-check where it has the step's speech.
+speak to the default playback device, which is the cable. Two ffmpeg processes record, each with
+wall-clock timestamps (`-use_wallclock_as_timestamps 1 -copyts`, `-t` on the input):
+
+- **audio**: the cable's other end to `audio.mkv`, and the same audio as raw 16 kHz samples to
+  `live.raw` as they come;
+- **video**: the screen (`gdigrab`, 10 frames a second, scaled to 1280 × 720) to `video.mkv`.
+
+One process for both lost a third of the speech: encoding the screen starved the audio input
+("real-time buffer too full, frame dropped"). Both stop with Ctrl+C, so each file is whole.
+
+A Narrator step waits until the cable has been quiet for `quietMs` (the tail of `live.raw` below
+−45 dB, or no new samples: the cable sends nothing while nothing plays), at most `maxWaitMs`, as an NVDA
+step waits for its spy to go quiet. After the run, `ConvertTo-Transcript.ps1` decodes `audio.mkv` once
+to a 16 kHz WAV whose first sample is the audio's start time, cuts each step from it (exact to the
+sample; a seek in the Matroska file landed seconds off), and runs Whisper on the host (holding the
+timing lock) on each step that is louder than −45 dB.
 
 ## 3. Setup
 
@@ -144,14 +168,15 @@ cross-check where it has the step's speech.
 ### 3.2 What the harness does after the reboot
 
 ```powershell
-pwsh -File scripts/reader-vm/host/New-ReaderVm.ps1          # about 30–40 min, holds the timing lock
-pwsh -File scripts/reader-vm/host/Install-GuestTools.ps1    # NVDA, cable, ffmpeg, Git, agent
-pwsh -File scripts/reader-vm/host/Publish-GuestApps.ps1 -Commit <sha>
-pwsh -File scripts/reader-vm/host/Invoke-ReaderCheck.ps1 -Checks known-good,known-bad -Reader Both
+pwsh -File scripts/reader-vm/host/New-ReaderVm.ps1          # 5.5 min measured, holds the timing lock
+pwsh -File scripts/reader-vm/host/Install-GuestTools.ps1    # NVDA, cable, ffmpeg, Git, agent: 2.6 min
+pwsh -File scripts/reader-vm/host/Publish-GuestApps.ps1 -Commit <sha>   # about 2 min
+pwsh -File scripts/reader-vm/host/Invoke-ReaderCheck.ps1 -Checks known-good -Reader both -Build <sha10>
+pwsh -File scripts/reader-vm/host/Invoke-ReaderCheck.ps1 -Checks round22 -Reader both -Build <sha10>
 ```
 
-`New-ReaderVm.ps1` ends with a checkpoint named `ready`; each run starts from the newest checkpoint
-the harness made, so one run cannot leave state for the next.
+`Install-GuestTools.ps1` ends with a checkpoint named `ready`; each run restores it, so one run cannot
+leave state for the next.
 
 ### 3.3 The guest's account
 
@@ -270,21 +295,23 @@ at the commit plan 17's session names, and runs `checks/round22.json`:
 | Check | Finding | App | Steps | Expected after the fix |
 |---|---|---|---|---|
 | `first-character-meridian` | 2; step 10 (a) | Meridian (the new-collection card's name field) | Ctrl+N, type `h`, read the current character (NVDA numpad 2, Narrator + Comma), End | After `h` and when the character is read: says "h", says not "new line" / "blank"; End says not "new line" |
-| `menubar-name-fluent` | 3a; step 10 (c) | Fluent | F10 to the menu bar | "menu bar" once (judgment: natural?) |
+| `menubar-name-fluent` | 3a; step 10 (c) | Fluent | F10 to the menu bar | Narrator: "menu bar" once (judgment: natural?). NVDA reads no name for the bar on either build, only "File" |
 | `click-away-menu-fluent` | 1; step 10 (b) | Fluent | Alt+F, click empty space; then F10 and Escape with nothing focused | The window's title, "Fluent Sample" (Narrator: "Fluent Sample, window"), not the closed item; Escape from the bar with nothing focused says the title too |
-| `password-field-junction` | 3b; step 10 (e) | Junction (Options, GitLab accounts, the token field of "Add self-managed host") | Ctrl+P, "gitlab accounts", Enter, Tab to the button, Enter, Tab to the token field, type `abc`, Backspace | NVDA "protected", Narrator "password"; never "bullet" (judgment: each key's password speech, Backspace as a native box). Not on the user's list: checked because step 10 changed it |
-| `junction-rows-of-64` | 4, 6; step 10 (d) | Junction on `delta` | Files: End, Home; Changes: End | "64 of 64" and "1 of 64"; not "of 32" or "0 of 0" |
-| `junction-lists` | 4; step 11 (a) | Junction | 7 then Tab into Files; 4 then Tab into Changes | The list named ("Files", then "tree view" or "list"); says not "pane" |
-| `junction-changes-rows` | 6; step 11 (b) | Junction | Down through Changes | The file's name, then "modified" or "untracked" (step 11: "x.txt, modified, 1 added, 1 removed"); not the status letter first, not a button (judgment: natural, not wordy?) |
-| `junction-sidebar` | 7, 8; step 11 (c), (d) | Junction | Down and Up through the sidebar: beta, alpha, up into the workspaces (Play), back down | No "selected" state on any row; "alpha, active"; counted within a group ("2 of 2", never "of 4"); NVDA names the group entered ("Workspaces", "Repositories in Work") (judgment: the group names natural?) |
+| `password-field-junction` | 3b; step 10 (e) | Junction (Options, GitLab accounts, the token field of "Add self-managed host") | Ctrl+P, "gitlab accounts", Enter, Tab to the button, Enter, Tab to the token field, type `abc`, Backspace | NVDA "protected", Narrator "password"; never "bullet" or "circle" (NVDA's name for the mask dot, read on Backspace before the fix) (judgment: each key's password speech, Backspace as a native box). Not on the user's list: checked because step 10 changed it |
+| `junction-rows-of-64` | 4, 6; step 10 (d) | Junction on `delta` | 7 (the view's list takes the focus), End; 4, End | "1 of 64", then "64 of 64", in each; not "of 35" or "of 32" (Files) or "0 of 0" (Changes) |
+| `junction-lists` | 4; step 11 (a) | Junction | 7 (Files), then 4 (Changes): the view's list takes the focus | The list named ("Files", then "tree view" or "list"); says not "pane" |
+| `junction-changes-rows` | 6; step 11 (b) | Junction | 4 (the first row), Down | The file's name, then "modified" or "untracked" (step 11: "x.txt, modified, 1 added, 1 removed"); not the status letter first, not a button (judgment: natural, not wordy?) |
+| `junction-sidebar` | 7, 8; step 11 (c), (d) | Junction | Shift+Tab until "Workspaces and repositories" (alpha, the active row), then Down, Up, Up into the workspaces (Play), Down | No "selected" state on any row; "alpha, active"; counted within a group ("2 of 2", never "of 4"); NVDA names the group entered ("Workspaces", "Repositories in Work") (judgment: the group names natural?) |
 | `junction-diff-tab` | questions 94, 98; step 11 (e), (f) | Junction (Changes, a row's diff) | Tab until "Diff list", then Tab three times | The header's icon buttons named without key hints ("Fullscreen diff", no "F11"); after the list, Tab says "Collapse", then the repository, then "Fetch", never a line of the diff (judgment: the names natural?) |
 | `junction-files-level` | 5; a11y-row-level | Junction | Into a nested folder | "level 2" and "level 3" two and three deep. Expected to fail at `b21466f2`: rows are flat siblings in the tree, so every row says "level 1"; run to confirm |
 
 The words each check expects come from the step agents' reports of what each reader should now say,
-relayed by plan 17's session. The key paths (which key reaches which list) are confirmed on the first
-run against the build before step 10 (`b950c0e0`), and the check file is corrected there before it is
-used as a baseline. The whole list runs on a build at `b21466f2`, plan 17's ledger commit with steps 10
-and 11. Vesper's viewer and diff (step 11 (e) changed their Tab too) are not in the VM's apps and are
+relayed by plan 17's session. The key paths (which key reaches which list) were confirmed on the
+build before step 10 (`b950c0e0`, runs `round22-b950`, `r22-junction-b950-nvda` and
+`r22-junction-b950-narrator`), where every check fails on its finding's words: the baseline. The first
+run there showed Tab from a view's first row goes to the next button, not into the list, so the Junction
+checks start from the row the view gives the focus to. The whole list runs on `d5a1b4cc` (plan 17's
+branch with steps 10 and 11, and steps 15, 17 and 23, which should not change what readers hear). Vesper's viewer and diff (step 11 (e) changed their Tab too) are not in the VM's apps and are
 not checked here.
 
 Results go to plan 17's session (with the result file's path), which records pass or fail in the

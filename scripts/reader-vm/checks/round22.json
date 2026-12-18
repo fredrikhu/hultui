@@ -1,10 +1,10 @@
 {
-  "about": "Plan 17 round 22's re-hear list (ledger 'Re-hear list'), written as the FIXED expectation: on code before step 10 each is a known-bad case and must FAIL; after steps 10 and 11 land each must PASS. Findings numbered as in the ledger's a11y-reader-check-r21-findings; 'step 10 (x)' is the fix's part. The words come from the step agents' reports (what each reader should now say). Key paths are confirmed on the first VM run. docs/plans/24-reader-vm.md 7.",
+  "about": "Plan 17 round 22's re-hear list (ledger 'Re-hear list'), written as the FIXED expectation: on code before step 10 (b950c0e0) each is a known-bad case and must FAIL on its finding's words; after steps 10 and 11 land each must PASS. Findings numbered as in the ledger's a11y-reader-check-r21-findings; 'step 10 (x)' is the fix's part. The words come from the step agents' reports (what each reader should now say). Key paths confirmed on the baseline run round22-b950 (2026-12-18). docs/plans/24-reader-vm.md 7.",
   "checks": [
     {
       "name": "first-character-meridian",
       "finding": "2; step 10 (a)",
-      "proves": "says and saysNot (failing before step 10: 'new line' after the first letter, 'blank' at its end)",
+      "proves": "says and saysNot (failing before step 10: Narrator 'h, new line'; NVDA reads 'blank' as the current character)",
       "app": "meridian",
       "readers": ["nvda", "narrator"],
       "steps": [
@@ -22,18 +22,19 @@
     {
       "name": "menubar-name-fluent",
       "finding": "3a; step 10 (c)",
-      "proves": "once (failing before step 10 in Narrator: 'menu bar, menu bar')",
+      "proves": "once (failing before step 10 in Narrator: 'menu bar, menu bar'; NVDA does not read the bar's name)",
       "app": "fluent",
       "readers": ["nvda", "narrator"],
       "steps": [
-        { "name": "f10-to-the-bar", "keys": ["F10"], "expect": { "once": ["menu bar"], "judgment": "The menu bar's name: said once, and natural?" } },
+        { "name": "f10-to-the-bar", "keys": ["F10"], "expect": { "says": ["file"], "narrator": { "once": ["menu bar"] },
+          "judgment": "The menu bar's name: said once, and natural?" } },
         { "name": "escape-leaves-the-bar", "keys": ["Escape"] }
       ]
     },
     {
       "name": "click-away-menu-fluent",
       "finding": "1; step 10 (b)",
-      "proves": "says the window's title (failing before step 10: nothing, or the closed menu's entry)",
+      "proves": "says the window's title (failing before step 10: nothing at all after the click, and after Escape from the bar)",
       "app": "fluent",
       "readers": ["nvda", "narrator"],
       "steps": [
@@ -48,7 +49,7 @@
     {
       "name": "password-field-junction",
       "finding": "3b; step 10 (e) (not on the user's re-hear list: checked because step 10 changed it)",
-      "proves": "says the password role, never the bullets (failing before step 10: no protected state, 'bullet' read)",
+      "proves": "the password role, never a bullet (failing before step 10: Narrator says no 'password'; NVDA reads Backspace's bullet as 'circle')",
       "app": "junction",
       "readers": ["nvda", "narrator"],
       "settleMs": 8000,
@@ -61,59 +62,55 @@
         { "name": "enter-opens-card", "keys": ["Enter"], "waitMs": 1500 },
         { "name": "tab-to-token", "keys": ["Tab"], "repeatUntil": { "says": "protected|password", "max": 6 }, "shot": true,
           "expect": { "nvda": { "says": ["protected"] }, "narrator": { "says": ["password"] }, "saysNot": ["bullet"] } },
-        { "name": "type-abc", "type": "abc", "expect": { "announced": true, "saysNot": ["bullet", "a b c"],
+        { "name": "type-abc", "type": "abc", "expect": { "announced": true, "saysNot": ["bullet", "circle", "a b c"],
           "judgment": "Typing into a password field: the reader's usual password speech for each key?" } },
-        { "name": "backspace", "keys": ["Backspace"], "expect": { "saysNot": ["bullet", "c"],
+        { "name": "backspace", "keys": ["Backspace"], "expect": { "saysNot": ["bullet", "circle", "c"],
           "judgment": "Backspace in a password field: as a native password box?" } },
-        { "name": "escape-closes-the-prompt", "keys": ["Escape"] },
+        { "name": "escape-closes-the-card", "keys": ["Escape"] },
         { "name": "escape-closes-options", "keys": ["Escape"] }
       ]
     },
     {
       "name": "junction-rows-of-64",
       "finding": "4, 6 (0 of 0); step 10 (d)",
-      "proves": "says 'n of 64' (failing before step 10: '32 of 32' in Files, '0 of 0' in Changes)",
+      "proves": "says 'n of 64' (failing before step 10: 'f01.txt 1 of 35' in Files, no count in Changes)",
       "app": "junction",
       "env": { "XDG_CONFIG_HOME": "C:\\fixtures\\config-many" },
       "readers": ["nvda", "narrator"],
       "settleMs": 8000,
       "steps": [
-        { "name": "view-7-files", "keys": ["7"], "waitMs": 2500 },
-        { "name": "tab-into-files", "keys": ["Tab"], "shot": true },
-        { "name": "files-end", "keys": ["End"], "expect": { "says": ["64 of 64"], "saysNot": ["of 32", "0 of 0"], "nvda": { "says": ["f64", "64 of 64"] } } },
-        { "name": "files-home", "keys": ["Home"], "expect": { "says": ["1 of 64"], "nvda": { "says": ["f01", "1 of 64"] } } },
-        { "name": "view-4-changes", "keys": ["4"], "waitMs": 2500 },
-        { "name": "tab-into-changes", "keys": ["Tab"], "shot": true },
-        { "name": "changes-end", "keys": ["End"], "expect": { "says": ["64 of 64"], "saysNot": ["0 of 0", "of 32"], "nvda": { "says": ["f64", "64 of 64"] } } }
+        { "name": "view-7-files", "keys": ["7"], "waitMs": 2500, "shot": true,
+          "expect": { "says": ["1 of 64"], "saysNot": ["of 35", "of 32"], "nvda": { "says": ["f01", "1 of 64"] } } },
+        { "name": "files-end", "keys": ["End"], "expect": { "says": ["64 of 64"], "saysNot": ["of 35", "of 32"], "nvda": { "says": ["f64", "64 of 64"] } } },
+        { "name": "view-4-changes", "keys": ["4"], "waitMs": 2500, "shot": true,
+          "expect": { "says": ["1 of 64"], "saysNot": ["0 of 0"], "nvda": { "says": ["f01", "1 of 64"] } } },
+        { "name": "changes-end", "keys": ["End"], "expect": { "says": ["64 of 64"], "saysNot": ["0 of 0"], "nvda": { "says": ["f64", "64 of 64"] } } }
       ]
     },
     {
       "name": "junction-lists",
       "finding": "4; step 11 (a)",
-      "proves": "says (failing before step 11: 'Files pane', no list name in NVDA)",
+      "proves": "says the list's name and type (failing before step 11: NVDA no name, Narrator 'Files pane', 'Changes pane')",
       "app": "junction",
       "readers": ["nvda", "narrator"],
       "settleMs": 8000,
       "steps": [
-        { "name": "view-7-files", "keys": ["7"], "waitMs": 2500 },
-        { "name": "tab-into-files", "keys": ["Tab"], "shot": true, "expect": { "says": ["files", "tree view|tree|list"], "saysNot": ["pane"] } },
-        { "name": "view-4-changes", "keys": ["4"], "waitMs": 2500 },
-        { "name": "tab-into-changes", "keys": ["Tab"], "shot": true, "expect": { "says": ["changes", "tree view|tree|list"], "saysNot": ["pane"] } }
+        { "name": "view-7-files", "keys": ["7"], "waitMs": 2500, "shot": true, "expect": { "says": ["files", "tree view|tree|list"], "saysNot": ["pane"] } },
+        { "name": "view-4-changes", "keys": ["4"], "waitMs": 2500, "shot": true, "expect": { "says": ["changes", "tree view|tree|list"], "saysNot": ["pane"] } }
       ]
     },
     {
       "name": "junction-changes-rows",
       "finding": "6; step 11 (b)",
-      "proves": "says in order (failing before step 11: status letter first)",
+      "proves": "name first, status as a word, not a button (failing before step 11: 'M x.txt +1 −1 button')",
       "app": "junction",
       "readers": ["nvda", "narrator"],
       "settleMs": 8000,
       "steps": [
-        { "name": "view-4-changes", "keys": ["4"], "waitMs": 2500 },
-        { "name": "tab-into-changes", "keys": ["Tab"] },
-        { "name": "down-a-row", "keys": ["Down"], "shot": true,
-          "expect": { "says": ["txt", "modified|untracked"], "saysNot": ["u notes|m x", "button"], "nvda": { "says": ["x.txt|notes.txt", "modified|untracked"] }, "judgment": "A Changes row: name first, status as a word; natural, not wordy?" } },
-        { "name": "down-another-row", "keys": ["Down"], "expect": { "says": ["modified|untracked"], "saysNot": ["u notes|m x", "button"] } }
+        { "name": "view-4-changes", "keys": ["4"], "waitMs": 2500, "shot": true,
+          "expect": { "says": ["txt", "modified"], "saysNot": ["m x", "button"], "nvda": { "says": ["x.txt", "modified", "1 added", "1 removed"] },
+            "judgment": "A Changes row: name first, status as a word; natural, not wordy?" } },
+        { "name": "down-a-row", "keys": ["Down"], "expect": { "says": ["untracked"], "saysNot": ["u notes", "button"], "nvda": { "says": ["notes.txt", "untracked"] } } }
       ]
     },
     {
@@ -124,7 +121,8 @@
       "readers": ["nvda", "narrator"],
       "settleMs": 8000,
       "steps": [
-        { "name": "shift-tab-to-sidebar", "keys": ["Shift+Tab"], "shot": true, "expect": { "announced": true, "saysNot": ["not selected", "unselected"] } },
+        { "name": "shift-tab-to-sidebar", "keys": ["Shift+Tab"], "repeatUntil": { "says": "workspaces and repositories", "max": 10 }, "shot": true,
+          "expect": { "says": ["alpha"], "saysNot": ["not selected", "unselected"] } },
         { "name": "down-to-beta", "keys": ["Down"], "expect": { "says": ["beta"], "saysNot": ["selected", "of 4"], "nvda": { "says": ["beta", "2 of 2"] } } },
         { "name": "up-to-alpha", "keys": ["Up"], "expect": { "says": ["alpha", "active"], "saysNot": ["selected", "of 4"], "nvda": { "says": ["alpha", "active", "1 of 2"] } } },
         { "name": "up-to-play", "keys": ["Up"], "expect": { "says": ["play"], "saysNot": ["selected", "of 4"], "nvda": { "says": ["workspaces", "play", "2 of 2"] },
@@ -135,15 +133,13 @@
     {
       "name": "junction-diff-tab",
       "finding": "question 94, question 98; step 11 (e), (f)",
-      "proves": "saysNot the diff's lines on Tab (failing before step 11: Tab walked the code a line a Tab), named icon buttons",
+      "proves": "saysNot the diff's lines on Tab (failing before step 11: Tab reads 'first line', 'second line'), named icon buttons (before: 'button')",
       "app": "junction",
       "readers": ["nvda", "narrator"],
       "settleMs": 8000,
       "steps": [
         { "name": "view-4-changes", "keys": ["4"], "waitMs": 2500 },
-        { "name": "tab-into-changes", "keys": ["Tab"] },
-        { "name": "down-a-row", "keys": ["Down"], "waitMs": 2000, "shot": true },
-        { "name": "tab-to-the-diff", "keys": ["Tab"], "repeatUntil": { "says": "diff list", "max": 10 },
+        { "name": "tab-to-the-diff", "keys": ["Tab"], "repeatUntil": { "says": "diff list", "max": 12 },
           "expect": { "says": ["diff"], "saysNot": ["f11"], "nvda": { "says": ["fullscreen diff", "diff list"] },
             "judgment": "Tab through the diff's header: each button named for what it does, with no key hint, and the list named Diff?" } },
         { "name": "tab-after-the-diff", "keys": ["Tab"], "shot": true, "expect": { "says": ["collapse"], "saysNot": ["first line", "second line", "third line", "untracked notes"] } },
@@ -154,16 +150,16 @@
     {
       "name": "junction-files-level",
       "finding": "5; a11y-row-level",
-      "proves": "says (EXPECTED TO FAIL at b21466f2: rows are flat siblings in a tree, so every row says 'level 1'; plan 17 says hear it only to confirm)",
+      "proves": "says the row's depth (EXPECTED TO FAIL at b21466f2 and after: rows are flat siblings in a tree, so every row says 'level 1'; plan 17 says hear it only to confirm)",
       "app": "junction",
       "readers": ["nvda"],
       "settleMs": 8000,
       "steps": [
         { "name": "view-7-files", "keys": ["7"], "waitMs": 2500 },
-        { "name": "tab-into-files", "keys": ["Tab"] },
-        { "name": "to-src", "keys": ["End"], "expect": { "says": ["src"] } },
+        { "name": "home-to-docs", "keys": ["Home"], "expect": { "says": ["docs"] } },
+        { "name": "down-to-src", "keys": ["Down"], "expect": { "says": ["src"] } },
         { "name": "open-src", "keys": ["Right"] },
-        { "name": "into-core", "keys": ["Down"], "expect": { "says": ["core", "level 2"] } },
+        { "name": "into-core", "keys": ["Down"], "shot": true, "expect": { "says": ["core", "level 2"] } },
         { "name": "open-core", "keys": ["Right"] },
         { "name": "into-deep", "keys": ["Down"], "expect": { "says": ["deep", "level 3"] } }
       ]

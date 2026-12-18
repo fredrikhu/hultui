@@ -45,9 +45,17 @@ Use-TimingLock -Who 'reader-vm:judgment-video' -Script {
                 $dur = ($st.t1 - $st.t0) / 1000.0 + $LeadSeconds + $TailSeconds
                 $base = '{0:d2}-{1}-{2}-{3}' -f $n, $run.check, $run.reader, $st.name
                 $caption = "$($run.check) in $($run.reader), step '$($st.name)' (at $([math]::Round($LeadSeconds)) s). Listen for: $($st.judgment)"
-                [IO.File]::WriteAllText((Join-Path $out "$base.txt"), $caption)
-                $vf = "scale=1280:720,drawbox=x=0:y=0:w=iw:h=64:color=black@0.75:t=fill," +
-                      "drawtext=fontfile=font.ttf:textfile=$base.txt:fontcolor=white:fontsize=22:x=16:y=20"
+                # Wrapped at word breaks: about 100 characters of 22-pixel Arial fit across 1280 pixels.
+                $lines = [System.Collections.Generic.List[string]]::new(); $line = ''
+                foreach ($w in $caption -split ' ') {
+                    if ($line.Length -and ($line.Length + 1 + $w.Length) -gt 100) { $lines.Add($line); $line = $w }
+                    else { $line = if ($line.Length) { "$line $w" } else { $w } }
+                }
+                if ($line.Length) { $lines.Add($line) }
+                [IO.File]::WriteAllText((Join-Path $out "$base.txt"), ($lines -join "`n"))
+                $boxH = 20 + 28 * $lines.Count
+                $vf = "scale=1280:720,drawbox=x=0:y=0:w=iw:h=$($boxH):color=black@0.75:t=fill," +
+                      "drawtext=fontfile=font.ttf:textfile=$base.txt:fontcolor=white:fontsize=22:line_spacing=6:x=16:y=12"
                 Push-Location $out
                 try {
                     & $ffmpeg -hide_banner -loglevel error -y -ss $fromV -t $dur.ToString($inv) -i $vid -ss $fromA -t $dur.ToString($inv) -i $aud `

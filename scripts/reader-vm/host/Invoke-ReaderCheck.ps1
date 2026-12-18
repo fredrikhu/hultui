@@ -17,6 +17,8 @@ pwsh -File scripts/reader-vm/host/Invoke-ReaderCheck.ps1 -Checks known-good, rou
 #>
 param(
     [Parameter(Mandatory)][string[]]$Checks,
+    [string[]]$Only,          # check names within the files (comma-separated), to run part of a file
+    [string]$RepeatsFrom,     # a run whose repeats.json gives Narrator NVDA's press counts (a Narrator-only run)
     [ValidateSet('nvda', 'narrator', 'both')][string]$Reader = 'both',
     [string]$Build,
     [string]$RunName = ('{0:yyyyMMdd-HHmmss}' -f (Get-Date)),
@@ -38,6 +40,11 @@ $checkList = foreach ($name in $Checks) {
     $path = if (Test-Path $name) { $name } else { Join-Path $checksDir "$name.json" }
     $doc = Get-Content $path -Raw | ConvertFrom-Json
     foreach ($ch in @($doc.checks)) { $ch }    # a file holds one or more checks
+}
+$Only = @($Only | ForEach-Object { $_ -split ',' } | ForEach-Object Trim | Where-Object { $_ })
+if ($Only.Count) {
+    $checkList = @($checkList | Where-Object { $_.name -in $Only })
+    if (-not $checkList.Count) { throw "no check named $($Only -join ', ')" }
 }
 if (-not $Build) {
     $Build = (Get-ChildItem $c.Build -Filter 'apps-*.tar' | Sort-Object LastWriteTime -Descending | Select-Object -First 1).BaseName -replace '^apps-', ''
@@ -139,6 +146,10 @@ function Get-GuestSpeechSince {
 # How many times a "repeatUntil" step pressed its keys in NVDA, by check and step: Narrator, which has
 # no live text, presses them as many times. NVDA runs a check before Narrator does.
 $script:Repeats = @{}
+if ($RepeatsFrom) {
+    $rf = Join-Path (Join-Path $c.Runs $RepeatsFrom) 'repeats.json'
+    (Get-Content $rf -Raw | ConvertFrom-Json).PSObject.Properties | ForEach-Object { $script:Repeats[$_.Name] = [int]$_.Value }
+}
 
 function Invoke-RepeatedStep {
     <#
@@ -380,6 +391,7 @@ $runs = foreach ($d in $done) {
 }
 $result = [pscustomobject]@{ run = $RunName; build = $Build; commit = $manifest.commit; finished = (Get-Date).ToString('o'); runs = @($runs) }
 $result | ConvertTo-Json -Depth 8 | Set-Content (Join-Path $runDir 'result.json')
+$script:Repeats | ConvertTo-Json | Set-Content (Join-Path $runDir 'repeats.json')
 
 $md = [System.Text.StringBuilder]::new()
 [void]$md.AppendLine("# Reader VM run $RunName").AppendLine().AppendLine("Apps at $($manifest.commit). Result: ``$runDir\result.json``.").AppendLine()
