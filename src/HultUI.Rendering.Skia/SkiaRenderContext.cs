@@ -1735,6 +1735,9 @@ public sealed class SkiaRenderContext : IRenderContext, IFadingImageContext, IDi
         var destH = destRect.Height;
 
         var (drawRect, srcRect) = ComputeImageFit(fit, srcW, srcH, destW, destH, destRect);
+        // An icon rasterized at its drawn size times the scale, or a poster fetched at its card's,
+        // was blended with its neighbours wherever layout left it between two device pixels.
+        FrameOnWholePixels(ref drawRect, ref srcRect);
 
         _pooledPaint.Reset();
         _pooledPaint.IsAntialias = true;
@@ -1759,6 +1762,8 @@ public sealed class SkiaRenderContext : IRenderContext, IFadingImageContext, IDi
             return true;   // nothing to draw, as DrawImage draws nothing
 
         var (drawRect, srcRect) = ComputeImageFit(fit, bitmap.Width, bitmap.Height, destRect.Width, destRect.Height, destRect);
+        // Where DrawImage would put it, so a fade neither starts nor ends with a jump.
+        FrameOnWholePixels(ref drawRect, ref srcRect);
         _pooledPaint.Reset();
         _pooledPaint.IsAntialias = true;
         _pooledPaint.Color = new SKColor(255, 255, 255, (byte)(opacity * 255));
@@ -1769,7 +1774,8 @@ public sealed class SkiaRenderContext : IRenderContext, IFadingImageContext, IDi
     /// <summary>
     /// One rectangle of the image, in its own pixels, stretched over the destination —
     /// how a frame is taken out of a sprite sheet. A GPU or pixel-stream source has no
-    /// sheet to cut from, so it draws whole.
+    /// sheet to cut from, so it draws whole. A crop drawn at its own size lands on whole
+    /// device pixels as a whole image does (<see cref="FrameOnWholePixels"/>).
     /// </summary>
     public void DrawImage(IImageSource source, Rect destRect, Rect sourceRect)
     {
@@ -1779,9 +1785,11 @@ public sealed class SkiaRenderContext : IRenderContext, IFadingImageContext, IDi
             return;
         }
 
+        var srcRect = ToSkRect(sourceRect);
+        FrameOnWholePixels(ref destRect, ref srcRect);
         _pooledPaint.Reset();
         _pooledPaint.IsAntialias = true;
-        Canvas.DrawImage(image, ToSkRect(sourceRect), ToSkRect(destRect), DownscaleSampling, _pooledPaint);
+        Canvas.DrawImage(image, srcRect, ToSkRect(destRect), DownscaleSampling, _pooledPaint);
     }
 
     /// <summary>
@@ -1844,6 +1852,8 @@ public sealed class SkiaRenderContext : IRenderContext, IFadingImageContext, IDi
 
         var (drawRect, srcRect) = ComputeImageFit(fit, frame.Width, frame.Height,
             destRect.Width, destRect.Height, destRect);
+        // A video at its coded size, centred by Contain on half a pixel, was blended across every row.
+        FrameOnWholePixels(ref drawRect, ref srcRect);
 
         _pooledPaint.Reset();
         _pooledPaint.IsAntialias = true;
@@ -1873,12 +1883,53 @@ public sealed class SkiaRenderContext : IRenderContext, IFadingImageContext, IDi
 
         var (drawRect, srcRect) = ComputeImageFit(fit, image.Width, image.Height,
             destRect.Width, destRect.Height, destRect);
+        FrameOnWholePixels(ref drawRect, ref srcRect);
 
         _pooledPaint.Reset();
         _pooledPaint.IsAntialias = true;
         if (NeedsForcedOpacity(format)) _pooledPaint.ColorFilter = ForceOpaque;
         Canvas.DrawImage(image, srcRect, ToSkRect(drawRect), FrameSampling, _pooledPaint);
         _pooledPaint.ColorFilter = null;
+    }
+
+    /// <summary>How far, in device pixels, a frame's drawn size may be from its own and still count as
+    /// drawn at its own size: float error from layout's divisions (176 × 1.5 / 264), not a resample.</summary>
+    private const float OneToOneSlack = 1f / 64f;
+
+    /// <summary>
+    /// A frame drawn at its own size, one of its pixels to one device pixel, moved so its pixels
+    /// land on the device's: the drawn rect's origin goes to the nearest whole device pixel (rounded
+    /// as fills are, so a picture keeps its place against the box around it) and its size to exactly
+    /// the frame's. Left where layout put it, a still placed at x 221.555 was resampled bilinearly
+    /// across every pixel and looked soft (plan 17, round 22, step 20: Reel's seek-bar card at 100 %).
+    /// A pixel frame (<see cref="DrawPixelFrame"/>) and a GPU frame (<see cref="DrawGpuFrame"/>: a video
+    /// through GL, or through Vulkan's GL interop) follow it, and since step 22 so does a still bitmap
+    /// (<see cref="SkiaImageSource"/>, whole or a crop, and faded): an icon rasterized at its drawn size
+    /// times the scale, or a poster fetched at its card's.
+    ///
+    /// <para>Only where that holds and the canvas only moves and scales evenly: drawn larger or
+    /// smaller, the frame is resampled wherever it lands, and under a rotation, a skew or an uneven
+    /// scale there is no grid to land on. Those draw as layout placed them. A crop that starts between
+    /// two of the frame's pixels (<see cref="ImageFit.Cover"/> centring an odd difference) starts at
+    /// the nearest one instead, or its pixels would still fall between the device's.</para>
+    /// </summary>
+    private void FrameOnWholePixels(ref Rect drawRect, ref SKRect srcRect)
+    {
+        if (!_deviceMatrixKnown) ReadDeviceMatrix();
+        if (!_framesSnap) return;
+        float s = _deviceScaleX, w = srcRect.Width, h = srcRect.Height;
+        if (w <= 0f || h <= 0f
+            || MathF.Abs(drawRect.Width * s - w) > OneToOneSlack
+            || MathF.Abs(drawRect.Height * s - h) > OneToOneSlack)
+            return;
+        float tx = _deviceTransX, ty = _deviceTransY;
+        float x = MathF.Round(s * drawRect.X + tx, MidpointRounding.AwayFromZero);
+        float y = MathF.Round(s * drawRect.Y + ty, MidpointRounding.AwayFromZero);
+        drawRect = new Rect((x - tx) / s, (y - ty) / s, w / s, h / s);
+        float left = MathF.Round(srcRect.Left, MidpointRounding.AwayFromZero);
+        float top = MathF.Round(srcRect.Top, MidpointRounding.AwayFromZero);
+        if (left != srcRect.Left || top != srcRect.Top)
+            srcRect = new SKRect(left, top, left + w, top + h);
     }
 
     /// <summary>
@@ -2386,15 +2437,15 @@ public sealed class SkiaRenderContext : IRenderContext, IFadingImageContext, IDi
     /// it (<see cref="BaselineOnPixel"/>): Skia draws it as a distance field from 162 up.</summary>
     internal const float MaxSnappedDeviceTextSize = 128f;
 
-    // The canvas matrix as text draws read it: known until something moves the matrix (a frame,
-    // a pushed translate or transform, or popping one; the pushes that move it carry
-    // MovedMatrix on the save stack). Read once for all the text drawn under it, rather than a
-    // native call per blob.
-    private bool _deviceMatrixKnown, _baselinesSnap;
-    private float _deviceScaleY, _deviceTransY, _deviceMaxScale;
+    // The canvas matrix as text and pixel-frame draws read it: known until something moves the
+    // matrix (a frame, a pushed translate or transform, or popping one; the pushes that move it
+    // carry MovedMatrix on the save stack). Read once for all the text and frames drawn under it,
+    // rather than a native call per blob.
+    private bool _deviceMatrixKnown, _baselinesSnap, _framesSnap;
+    private float _deviceScaleY, _deviceTransY, _deviceMaxScale, _deviceScaleX, _deviceTransX;
     private const int MovedMatrix = 1 << 30;
 
-    /// <summary>Canvas matrices read for snapping baselines, for the tests that hold them to one
+    /// <summary>Canvas matrices read for snapping baselines and pixel frames, for the tests that hold them to one
     /// per move of the matrix.</summary>
     internal long DeviceMatrixReads { get; private set; }
 
@@ -2415,6 +2466,10 @@ public sealed class SkiaRenderContext : IRenderContext, IFadingImageContext, IDi
         _deviceScaleY = m.ScaleY;
         _deviceTransY = m.TransY;
         _deviceMaxScale = MathF.Max(MathF.Abs(m.ScaleX), MathF.Abs(m.ScaleY));
+        // A pixel frame lands on whole pixels only under a move and an even, unflipped scale.
+        _framesSnap = _baselinesSnap && m.ScaleX == m.ScaleY && m.ScaleX > 0f && float.IsFinite(m.TransX);
+        _deviceScaleX = m.ScaleX;
+        _deviceTransX = m.TransX;
     }
 
     // ── Text blob building (positioned from HarfBuzz-shaped glyphs) ──

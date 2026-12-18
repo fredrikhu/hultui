@@ -311,7 +311,7 @@ public sealed partial class LayoutEngine
 
                 // ── Phase 3: Resolve flex grow/shrink per line ──
                 foreach (var line in lines)
-                    ResolveFlexGrowShrink(line, mainDistribute, mainGap, isRow, crossAvailable);
+                    ResolveFlexGrowShrink(line, mainDistribute, mainGap, isRow, crossAvailable, flex.AlignItems);
 
                 // ── Phase 3.5: Re-measure items whose main size flexing changed ──
                 foreach (var line in lines)
@@ -781,7 +781,7 @@ public sealed partial class LayoutEngine
             lines = CollectLines(itemsArray, itemCount, mainDistribute, mainGap, isWrap);
 
             foreach (var line in lines)
-                ResolveFlexGrowShrink(line, mainDistribute, mainGap, isRow, crossAvailable);
+                ResolveFlexGrowShrink(line, mainDistribute, mainGap, isRow, crossAvailable, flex.AlignItems);
 
             // The measured height of a row is the height its parent will force on it, so
             // this pass needs the same post-flex cross sizes the layout pass takes.
@@ -1307,7 +1307,8 @@ public sealed partial class LayoutEngine
         return lines;
     }
 
-    private void ResolveFlexGrowShrink(FlexLine line, float mainAvailable, float gap, bool isRow, float crossAvailable)
+    private void ResolveFlexGrowShrink(FlexLine line, float mainAvailable, float gap, bool isRow, float crossAvailable,
+        AlignItems containerAlign)
     {
         var items = line.Items;
         float totalMainSize = 0;
@@ -1355,7 +1356,7 @@ public sealed partial class LayoutEngine
             {
                 var el = items[i].Element;
                 if (el.FlexRead.FlexShrink <= 0) continue;
-                float floor = AutomaticMinMain(el, isRow, mainAvailable, crossAvailable);
+                float floor = AutomaticMinMain(el, isRow, mainAvailable, crossAvailable, containerAlign);
                 if (floor > 0) floors[i] = floor;
             }
 
@@ -1408,7 +1409,8 @@ public sealed partial class LayoutEngine
     /// rule whose absence sank the Phase-1-approximation attempt — see
     /// docs/plans/13-min-content.md and the note in MeasureFlexItems).
     /// </summary>
-    private float AutomaticMinMain(Element child, bool isRow, float mainAvailable, float crossAvailable)
+    private float AutomaticMinMain(Element child, bool isRow, float mainAvailable, float crossAvailable,
+        AlignItems containerAlign)
     {
         var box = child.BoxRead;
         var margin = box.Margin;
@@ -1419,16 +1421,32 @@ public sealed partial class LayoutEngine
             return (explicitMin.Resolve(mainAvailable) ?? 0f) + marginMain;
 
         float crossAvail = Math.Max(0f, crossAvailable - (isRow ? margin.Vertical : margin.Horizontal));
-        float content = isRow ? MinContentWidth(child) : MinContentHeight(child, crossAvail);
 
         // A ratio box in a column keeps its shape: its width is set (given, or the column's),
         // and the height that width makes is its floor — CSS's transferred minimum.
         if (!isRow && RatioOf(child) is > 0f and var ratio && !LayoutSpace.IsUnbounded(crossAvail))
         {
-            float width = box.Width.Resolve(crossAvail) ?? crossAvail;
-            content = Math.Max(content, ApplyMinMax(width / ratio, box.MinHeight, box.MaxHeight, mainAvailable));
+            float? given = box.Width.Resolve(crossAvail);
+
+            // A picture (an image or a video, a replaced box in css-flexbox-1 §4.5) whose width is
+            // definite, given or stretched across, and whose height is auto: its floor is the smaller
+            // of that height and its content's, and its content at that width is the picture drawn
+            // to fit it, the same height. Its pixel height plays no part: a still made at the
+            // display's pixels is 1.5 or 2 times as tall as its box, and was its floor (plan 17
+            // round 22).
+            if (child.HasNaturalShape && box.Height.IsAuto
+                && (given is not null || StretchesAcross(child, containerAlign, crossAvail)))
+            {
+                float definite = ApplyMinMax(given ?? crossAvail, box.MinWidth, box.MaxWidth, crossAvail);
+                return ApplyMinMax(definite / ratio, box.MinHeight, box.MaxHeight, mainAvailable) + marginMain;
+            }
+
+            // Any other box: its content may make it taller than its ratio does.
+            float width = given ?? crossAvail;
+            return Math.Max(MinContentHeight(child, crossAvail),
+                ApplyMinMax(width / ratio, box.MinHeight, box.MaxHeight, mainAvailable)) + marginMain;
         }
-        return content + marginMain;
+        return (isRow ? MinContentWidth(child) : MinContentHeight(child, crossAvail)) + marginMain;
     }
 
     /// <summary>

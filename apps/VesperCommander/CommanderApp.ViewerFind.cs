@@ -26,14 +26,26 @@ public partial class CommanderApp
 
     /// <summary>Brings the current match on screen. Read from the row index, which knows every
     /// line's position whether or not it has been realized, so this answers for a match ten
-    /// thousand lines below the viewport.</summary>
+    /// thousand lines below the viewport. Wrapped, the rows a screen above and below the match are
+    /// measured first, the line at the top of the view kept where it is, so the reveal lands on the
+    /// match's measured place and every row it brings on screen is measured.</summary>
     private void RevealViewerHit()
     {
         if (_viewerScrollRef.Current is not { } sv) return;
         if (_viewerFind.Search.Current is not { } hit) return;
         int line = hit.Line;
         if (line < 0 || line + 1 >= _viewerTops.Length) return;
+        if (ViewerWrap && sv is VirtualListElement<int> { IsHosted: true } list
+            && _viewerRowIndex is { } rows && ReferenceEquals(_viewerTops, rows.Tops) && line < rows.Count)
+        {
+            var anchor = ViewerAnchorAt(list.ScrollOffsetY);
+            float viewport = ViewerViewport(list);
+            bool moved = rows.MeasureUp(line, viewport, ViewerSlack + 1);
+            moved |= rows.MeasureDown(line, viewport, ViewerSlack + 2);
+            SettleViewerRows(list, anchor, viewport, moved);
+        }
         sv.ScrollRangeIntoView(_viewerTops[line], _viewerTops[line + 1] - _viewerTops[line]);
+        SettleViewerScroll();
     }
 
     /// <summary>The spans a line is drawn with: its syntax colouring, with any matches tinted

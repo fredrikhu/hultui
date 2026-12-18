@@ -133,6 +133,65 @@ public class RefRowKeepTests
         });
     }
 
+    /// <summary>A plain step from the pick onto a folder builds nothing and makes one row, the pick's,
+    /// now in its own tint; the step from the folder onto the branch after it moves the pick there and
+    /// makes one row again, the old pick's, its tint cleared. Up back across the folder the same.</summary>
+    [Fact]
+    public void AStepOntoAFolderAndOffIt_MakesOnlyThePicksRow_AndBuildsNothing()
+    {
+        Hosted((session, app) =>
+        {
+            var list = BranchList(session);
+            int folder = Enumerable.Range(1, list.Items.Count - 2).First(i => list.Items[i].Node.IsFolder
+                && !list.Items[i - 1].Node.IsFolder && !list.Items[i + 1].Node.IsFolder);
+            int above = folder - 1, below = folder + 1;
+            string Name(int i) => list.Items[i].Node.Item.Name;
+            while (BranchList(session).SelectedIndex < above) Keys(session, KeyCode.Down);
+            var picked = (HashSet<string>)Field(app, "_selectedBranches")!;
+            Assert.Equal([list.Items[above].Node.Item.FullName], picked);
+
+            // One plain key: no build, one row made, the caret where it should be.
+            void Step(KeyCode key, int to)
+            {
+                int builds = app.Builds, made = app.BranchRowsMade;
+                Keys(session, key);
+                Assert.Equal(to, BranchList(session).SelectedIndex);
+                Assert.Equal(builds, app.Builds);
+                Assert.Equal(1, app.BranchRowsMade - made);
+            }
+
+            Step(KeyCode.Down, folder);   // the pick stays on the branch above, which draws its tint
+            Assert.Equal([list.Items[above].Node.Item.FullName], picked);
+            Assert.Equal(Nocturne.Accent900, RowOf(session, Name(above)).BackgroundColor);
+            AssertTint(session, RowOf(session, Name(above)), Nocturne.Accent900);
+            AssertTint(session, FolderRowOf(session, folder, list), Nocturne.Neutral900);
+
+            Step(KeyCode.Down, below);    // the pick moves below, and the mark above clears
+            Assert.Equal([list.Items[below].Node.Item.FullName], picked);
+            Assert.Equal(0, RowOf(session, Name(above)).BackgroundColor.A);
+            AssertNoTint(session, RowOf(session, Name(above)), Nocturne.Accent900);
+            AssertTint(session, RowOf(session, Name(below)), Nocturne.Accent900);
+
+            Step(KeyCode.Up, folder);     // and Up back across it, the same
+            Assert.Equal(Nocturne.Accent900, RowOf(session, Name(below)).BackgroundColor);
+            AssertTint(session, FolderRowOf(session, folder, list), Nocturne.Neutral900);
+
+            Step(KeyCode.Up, above);
+            Assert.Equal([list.Items[above].Node.Item.FullName], picked);
+            Assert.Equal(0, RowOf(session, Name(below)).BackgroundColor.A);
+            AssertNoTint(session, RowOf(session, Name(below)), Nocturne.Accent900);
+            AssertTint(session, RowOf(session, Name(above)), Nocturne.Accent900);
+        });
+    }
+
+    /// <summary>The realized row of a branch, by its key (the name, then any state).</summary>
+    private static BoxElement RowOf(HeadlessSession session, string name) =>
+        BranchRows(session).Single(r => r.Key is { } k && (k == name || k.StartsWith(name + "#", StringComparison.Ordinal)));
+
+    /// <summary>The realized row of the folder at <paramref name="index"/>.</summary>
+    private static BoxElement FolderRowOf(HeadlessSession session, int index, VirtualListElement<JunctionApp.BranchRowItem> list) =>
+        BranchRows(session).Single(r => r.Key is { } k && k.Split('#')[0] == "branchdir:" + list.Items[index].Node.Path);
+
     /// <summary>A second pick starts a comparison: the first pick, which neither moves nor
     /// changes its pick, is tagged base or head by its item.</summary>
     [Fact]

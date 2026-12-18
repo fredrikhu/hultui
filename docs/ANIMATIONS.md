@@ -233,6 +233,11 @@ into a corpse. Two rules for an element that drives its own animation:
    and a swapped-out root or removed subtree has had its host cleared. Removal runs
    `OnUnmounted` on every element in the removed subtree, but neither the twin nor a root
    dropped by `SetRoot` is ever unmounted, so the tick is the only notice those get.
+   Two exits the tick cannot see: an overlay's close and a window's close unmount nothing
+   and keep the tree's host, so `IsHosted` still says yes. The framework's own looping
+   elements (the spinner, the indeterminate progress bar, a combo box's busy ring) are told
+   by the window; an app's own looping element in an overlay or a second window is stopped
+   by the code that closes it.
 
 This is what the framework's own `SpinnerElement` and indeterminate `ProgressBarElement`
 do:

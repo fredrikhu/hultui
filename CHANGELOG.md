@@ -5,6 +5,43 @@ update the app. Newest first. Internal work that changes nothing an app sees is 
 
 ## Unreleased
 
+### Accessible rectangles are cut to the boxes that hide their overflow
+
+**Changed.** A node's rectangle (UIA's BoundingRectangle, AT-SPI's extents, Android's bounds) is
+what is drawn of its element: its box cut to every box above it, up to the nearest scroll view,
+that hides its overflow (`Overflow.Hidden` on either axis), as drawing and the pointer's hit test
+cut it. A node such a box hides entirely has a rectangle of no size at the box's edge and is
+offscreen. A point given to UIA's ElementFromPoint finds what is drawn there. A scroll view's
+viewport cuts nothing, as before: a row scrolled out keeps its rectangle and is offscreen.
+
+**What to do.** Nothing. A headless test that reads `HeadlessElement.Bounds` of a node inside a
+box that hides its overflow gets the visible part; `HeadlessElement.Click` still clicks the centre
+of the element's own box.
+
+**Why.** A panned line's box (`HorizontalPan.Cell`) is the cell's width plus what there is to
+pan, so its rectangle ran past the cell by the offset on the left and by what was left on the
+right: in Junction's diff and Vesper Commander's reader and compare view a reader's highlight
+covered the line numbers, the other pane and the window's edge, a click at its centre missed
+the line, and a point on a line number found the line. Its rectangle is now its cell at every
+offset, and a pan step raises no BoundingRectangle change for it (plan 17 round 22).
+
+### Scrubber stills at the card's width: `ScrubPreviewCache.StillWidth`
+
+**New.** `ScrubPreviewCache.StillWidth` is how wide a still is made, at most, in pixels. It is 352
+when nothing sets it, the width every still had until now: twice the 176 points `VideoPlayer` draws
+the card, sharp up to a display at 200 %. On a display at 100 % that is four times the pixels the
+card draws: a 16:9 still is 279 KB and a film's 120 are 33 MB. At 176 they are 69 KB and 8 MB.
+`MpvFrameSource` makes each still at this width. A change while the stills are being made applies
+to the next one; a wider width also makes the narrower ones again, each shown until its
+replacement lands, and a narrower one keeps them.
+
+**What to do.** Nothing, to keep the stills as they were. To save the memory, set it to
+`VideoPlayer.PreviewWidth` times `Window.DisplayScale`, and again from `Window.Resized`, which is
+how a move to a display at another scale arrives; Reel's ReelApp.Preview.cs does both. A frame
+source of your own returns encoded images, which the cache cannot size: have the `decode` you give
+the constructor scale them to `StillWidth`. `MpvFrameSource.GrabAsync` returns its BMPs at the
+width the cache last asked of it, 352 before it asked any.
+
 ### A second launch brings its activation token: `Window.Raise(token)`
 
 **New.** `SecondLaunch.ActivationToken` is the token the forwarding launch's launcher gave it
@@ -62,6 +99,43 @@ are on `ClipboardFormats`.
 `SetFiles` instead, which adds the cut mark each desktop needs. Vesper Commander did this with
 its own Win32 code and an in-process list; it now uses `SetFiles`/`GetFiles`, which is what makes
 its copy, cut and paste work with GNOME Files and Dolphin.
+
+### `HorizontalPan`: the panned content keeps its width, so a step only moves it
+
+**What it does now.** `Cell(content)` gives the content two margins: left `-Offset` and right
+`Offset - MaxOffset`. The cell's stretch subtracts both, so the content is as wide as the cell
+plus `MaxOffset` at every offset; it was the cell plus `Offset`. A pan step moves the content and
+changes no width, so no text in it is shaped or laid out again. A `ViewportWidth` or
+`ContentWidth` that moves `MaxOffset` moves the cells too, at the same offset: the right margin
+follows it.
+
+**What changes on screen.** A line longer than the cell now reaches the cell's right edge at
+every offset short of the end. A label with right padding of its own (Junction's code labels
+have 10 px) used to end its long lines that much short of the edge, and a label clipped to whole
+characters (Vesper Commander's) ended at the last whole one. At the far right nothing changes.
+In Junction's unified diff at offset 0, rows with very long lines no longer squeeze the sign
+column by up to 1.8 px, so every row's code starts at the same x.
+
+**What to do.** Nothing, unless an app sets the right margin of content it gives `Cell`: the pan
+owns both horizontal margins now, as it owned the left. A panned label's box runs past the
+cell's right edge by `MaxOffset - Offset`, as it already ran past the left edge by `Offset`; the
+cell clips it, and its accessible rectangle is cut to the cell (see above).
+
+**Why.** Each step widened the content, and every line on screen was laid out again at its new
+width. Per step, before → after (plan 17 round 22):
+
+- Headless, a key / a sideways wheel notch: Junction's diff 5.0–12.6 / 3.7–51.4 KB → 0.19 /
+  0.11 KB; Vesper Commander's reader and compare view 5.5–12.0 / 5.4–32.5 KB → 0.19–0.32 /
+  0.11–0.14 KB. Shaper calls a step → 0.
+- Real window (NativeAOT, 100 %, 20 keys or 20 notches): Junction's Commit diff 4.8 / 3.8 KB →
+  0.11 / 0.07 KB, its split diff on long lines 23.6 / 50.0 KB → 0.11 / 0.07 KB; Vesper
+  Commander's reader on a 1 MB markdown file 65.5 / 35.6 KB → 1.1 / 0.11 KB (the 1.1 KB is one
+  20 KB allocation of the layout in the first steps).
+
+Every row now draws its whole line, which the cell clips: up to five times the glyphs a frame
+on lines of 800–1,700 characters. In a real window a pan frame on such lines cost about the same
+or less (median 0.85–1.33 ms against 0.96–1.79 ms); a CPU raster (headless) pays up to 0.9 ms
+more for a frame of 34,000 glyphs.
 
 ### `HorizontalPan`: a pan step moves the cells on screen and no longer calls `onChanged`
 

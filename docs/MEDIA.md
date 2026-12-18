@@ -66,12 +66,16 @@ that comes or goes builds the player. A hover built the player on every frame th
 moved (about 42 KB a frame, headless) until plan 17's round 4; it now costs about 2 KB a
 frame, most of it the pointer events themselves.
 
-Keep only the sheets the preview asked for last, and let go of them when playback stops or
+Keep only the sheets the preview asked for last, and let go of them when the bar hides
+(`ControlsVisible` goes false: no card shows without the bar), when playback stops and when
 the item changes. A sheet is large decoded (a 149-minute film on Jellyfin's defaults is nine
 sheets of 3,200 × 1,440, 17.6 MB each), so a cache bounded by count is no bound on memory:
 until plan 17's round 21 Aperture kept every sheet a scrub touched, 158 MB, for the rest of
-the session. Keep at least two: while the newest sheet downloads, the card still draws the
-one before. Aperture's `KeepSheet` and `DropSheets` (ApertureApp.Preview.cs) do this.
+the session, and until round 22 the last two for the rest of the film, 37 to 50 MB of video
+memory in a Vulkan window. Keep at least two: while the newest sheet downloads, the card
+still draws the one before. `ControlsVisible` reads signals, so an `Effect` that reads it
+runs as the bar shows and hides. Aperture's `KeepSheet`, `DropSheets` and
+`DropSheetsWithTheBar` (ApertureApp.Preview.cs) do this.
 
 **A still that arrives later.** A provider that answers from a cache has no answer at first
 for a point it has not made or fetched yet. When that still arrives, call
@@ -82,6 +86,21 @@ it for every still. Do not rebuild your app for it: the card belongs to the play
 app's build does not rebuild. Reel did that for each of a file's 120 stills (2 KB a still, 6 KB
 with a screen reader, headless), and a pointer resting on the scrubber still saw a new still
 only when it next moved; Aperture's sprite sheets had the same gap.
+
+**Stills for a file on disk.** Nothing has made a sheet for a local file, so `ScrubPreviewCache`
+makes up to 120 stills in the background and answers `PreviewFrame` from them; Reel's
+(ReelApp.Preview.cs) is the example. With `MpvFrameSource` a second, silent mpv seeks the file
+and hands each frame over as pixels, shrunk by mpv to `StillWidth` pixels wide. Set that to the
+card's width times the window's display scale (`PreviewWidth` × `Window.DisplayScale`), so a
+still is drawn pixel for pixel: 176 on a display at 100 %, where a 16:9 still is about 70 KB and
+a full set of 120 is 8 MB. Unset it is 352, twice the card's 176 points, sharp up to 200 %: about
+280 KB a still and 33 MB a set. A 4K frame at its own size is 33 MB alone. A move to a display at
+another scale arrives as `Window.Resized`; set the width again there, as Reel does. The stills
+made from then on use the new width; when it is wider, the ones made so far are made again, each
+shown until its replacement lands, and when it is narrower they stay. The decode the cache takes
+is then never called; it is for a source of your own that returns encoded images, and it should
+scale them to `StillWidth`. Until plan 17's round 22 mpv wrote each still to a PNG, which the
+trimmed libmpv builds cannot do (they have no image encoders), so Reel never showed one.
 
 **Chapters on the scrubber.** `VideoPlayer.ChapterMarks` is the list of positions where
 chapters start; the player cuts the scrubber into one piece per chapter and leaves it alone

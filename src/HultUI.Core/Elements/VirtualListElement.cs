@@ -14,7 +14,7 @@ namespace HultUI.Core.Elements;
 /// or in columns (<see cref="Flow"/>).
 /// Extends ScrollViewElement to reuse scroll rendering, hit testing, and scrollbar UI.
 /// </summary>
-public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSource
+public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSource, IAccessibleItemSections
 {
     private IReadOnlyList<T> _items = [];
     private float _itemHeight = 40f;
@@ -544,8 +544,30 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
         return -1;
     }
 
+    int IAccessibleItemSource.ItemOfRowId(ElementId row)
+    {
+        foreach (var (index, realized) in _activeElements)
+            if (realized.Element.Id == row) return index;
+        return -1;
+    }
+
     Element? IAccessibleItemSource.RowOfItem(int index) =>
         _activeElements.TryGetValue(index, out var row) ? row.Element : null;
+
+    // A sticky row is a section's header (StickyRowFor): a reader counts a row among its section's items,
+    // the header in no set. Without sticky rows the list is one set. A binary search of the sticky rows.
+    (int At, int Of) IAccessibleItemSections.PlaceOfItem(int index)
+    {
+        int count = _items.Count;
+        if ((uint)index >= (uint)count) return default;
+        if (_stickyRowFor is null) return (index + 1, count);
+        EnsureStickyRows();
+        int place = StickyPlaceOf(index);
+        if (place >= 0 && _stickyRows[place] == index) return default;
+        int first = place < 0 ? 0 : _stickyRows[place] + 1;
+        int end = place + 1 < _stickyCount ? _stickyRows[place + 1] : count;
+        return (index - first + 1, end - first);
+    }
 
     void IAccessibleItemSource.ActivateItem(int index)
     {
@@ -1250,6 +1272,11 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
     /// <see cref="ScrollViewElement.ScrollRangeIntoView(float, float)"/> leaves a row clear of the row held at the top.
     /// With <see cref="RowsAreComposite"/> the held row is in the accessibility tree where it is
     /// drawn, before the rows on screen; otherwise its item's node is told where it is drawn.
+    /// </para>
+    /// <para>
+    /// With <see cref="RowsAreComposite"/> a reader counts a row among its section's rows, the ones
+    /// between the sticky row before it and the next, and a sticky row in no set, as a native list with
+    /// groups counts its items within their group (UIA's PositionInSet and SizeOfSet).
     /// </para>
     /// </summary>
     public Func<T, int, bool>? StickyRowFor

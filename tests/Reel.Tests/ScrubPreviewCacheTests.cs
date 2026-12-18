@@ -228,6 +228,49 @@ public class ScrubPreviewCacheTests
         Assert.Null(cache.Frame(TimeSpan.FromMinutes(20)));
     }
 
+    /// <summary>
+    /// The still width, as a window moving between displays changes it. 352 when nothing sets it.
+    /// Narrower, the stills made stay (sharp, only larger than they need be) and nothing is made
+    /// again. Wider, every still made narrower is made again at the new width, and the old one
+    /// answers for its time until then, so the card is never empty. The decode is what sizes an
+    /// encoded still, so it is what reads the width.
+    /// </summary>
+    [Fact]
+    public void AWiderStillWidthMakesTheStillsAgain_ANarrowerOneKeepsThem()
+    {
+        var source = new FakeSource();
+        var decodedAt = new List<int>();
+        ScrubPreviewCache? cache = null;
+        cache = new ScrubPreviewCache(source, _ =>
+        {
+            lock (decodedAt) decodedAt.Add(cache!.StillWidth);
+            return new FakeImage();
+        });
+        using var _c = cache;
+        Assert.Equal(352, cache.StillWidth);
+        Assert.Throws<ArgumentOutOfRangeException>(() => cache.StillWidth = 0);
+
+        cache.StillWidth = 176;
+        cache.Start("film.mkv", TimeSpan.FromHours(2));
+        WaitFor(() => cache.Ready == cache.Count && GrabbedCount(source) == cache.Count);
+
+        cache.StillWidth = 100;
+        Thread.Sleep(100);
+        Assert.Equal(cache.Count, GrabbedCount(source));
+
+        cache.StillWidth = 264;
+        Assert.NotNull(cache.Frame(TimeSpan.FromMinutes(90)));
+        WaitFor(() => GrabbedCount(source) == 2 * cache.Count);
+        Thread.Sleep(100);
+        Assert.Equal(2 * cache.Count, GrabbedCount(source));
+        lock (decodedAt)
+        {
+            Assert.All(decodedAt.Take(cache.Count), w => Assert.Equal(176, w));
+            Assert.All(decodedAt.Skip(cache.Count), w => Assert.Equal(264, w));
+        }
+        Assert.Equal(cache.Count, cache.Ready);
+    }
+
     /// <summary>Disposing takes the source with it — it owns an mpv handle and a temporary
     /// folder, and both would outlive the window otherwise.</summary>
     [Fact]

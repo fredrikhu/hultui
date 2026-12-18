@@ -801,6 +801,84 @@ public class A11yCurrentItemFocusTests
         Assert.True(rig.HasFocus(opener));
     }
 
+    /// <summary>
+    /// A press on empty space while a menu is open closes the menu and clears the focus: nothing in the
+    /// window has it. A reader was told nothing (the entry it was on only lost HasKeyboardFocus, with its
+    /// menu gone), and Narrator and NVDA kept the closed menu's entry as the focus. The window's root is
+    /// told focused now, once, as a Win32 window that took the focus back is (plan 17 round 22 step 10),
+    /// and GetFocus answers it (null here). A window in the back is told nothing: a menu its deactivation
+    /// closed is not where its reader is.
+    /// </summary>
+    [WindowsTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void APressOnNothing_WithAMenuOpen_TellsTheWindowsRoot_OnceIfTheWindowIsInFront(bool inFront)
+    {
+        using var rig = new UiaRig();
+        rig.Bridge.InForeground = () => inFront;
+        var (opener, root) = Opener();
+        rig.Session.Window.SetRoot(root);
+        Settle(rig.Session);
+        opener.Focus();
+        rig.Session.PumpFrame();
+        rig.Session.Window.Window.OpenMenu([Entry("Copy hash"), Entry("Revert")], new Point(20, 40),
+            new MenuRequest { HighlightFirst = true });
+        rig.Session.PumpFrame();
+        var menu = rig.Menu();
+        Assert.Equal(Item(menu, 0), rig.GetFocus());
+        rig.Raised.Clear();
+
+        rig.Session.Window.MouseDown(500, 450);
+        rig.Session.Window.MouseUp(500, 450);
+        rig.Session.PumpFrames(2);
+        Assert.Null(rig.Session.Window.Window.FocusedElement);
+        List<ElementId?> rootTold = inFront ? [null] : [];
+        Assert.Equal(rootTold, rig.FocusEvents());
+        Assert.Null(rig.GetFocus());
+        Assert.False(rig.HasFocus(opener));
+
+        // Nothing more while nothing has it; a Tab from there is a move as before.
+        rig.Raised.Clear();
+        rig.Session.PumpFrames(2);
+        Assert.Empty(rig.FocusEvents());
+        rig.Session.Window.PressKey(KeyCode.Tab);
+        rig.Session.PumpFrame();
+        Assert.Equal([opener.Id], rig.FocusEvents());
+    }
+
+    /// <summary>The same press with no client listening: the window tells the bridge nothing, and the
+    /// bridge raises nothing.</summary>
+    [WindowsFact]
+    public void APressOnNothing_WithAMenuOpen_RaisesNothingWhileNoClientListens()
+    {
+        using var hwnd = TestHwnd.Create();
+        using var session = HeadlessSession.Create(600, 500);
+        var window = session.Window.Window;
+        var router = new AccessibilityActionRouter(window);
+        var host = new UiaHostBridge(window, router);
+        window.SetUiaHostBridge(host);
+        window.SetActionRouter(router);
+        using var bridge = new WindowsAccessibilityBridge(hwnd.Handle, host);
+        var raised = new List<UiaRaised>();
+        bridge.Raised = raised.Add;
+        bridge.InForeground = () => true;
+        session.Window.InstallAccessibilityBridge(bridge);
+        var (opener, root) = Opener();
+        session.Window.SetRoot(root);
+        Settle(session);
+        opener.Focus();
+        session.PumpFrame();
+        window.OpenMenu([Entry("Copy hash"), Entry("Revert")], new Point(20, 40), new MenuRequest { HighlightFirst = true });
+        session.PumpFrame();
+
+        session.Window.MouseDown(500, 450);
+        session.Window.MouseUp(500, 450);
+        session.PumpFrames(2);
+        Assert.Null(window.FocusedElement);
+        Assert.False(bridge.IsActive);
+        Assert.Empty(raised);
+    }
+
     [WindowsFact]
     public void AContextMenuOpenedWithNothingHighlighted_IsTheReadersFocusItself_UntilAKeyHighlightsAnEntry()
     {
@@ -1009,14 +1087,16 @@ public class A11yCurrentItemFocusTests
     /// bar": with nothing focused before F10 (a click on the page clears the focus) the bar had nothing to
     /// give the keyboard back to and kept it, with no title current, so its own node was the reader's
     /// focus and Escape told it. The keyboard goes back to nothing now, as it was, and a reader is told no
-    /// bar: the title lets go of the focus, and nothing has it (GetFocus answers the window). F10 works
-    /// again from there.
+    /// bar: the title lets go of the focus, and nothing has it (GetFocus answers the window), and the
+    /// window's root is told focused, as a Win32 window whose menu bar lets go is (plan 17 round 22 step
+    /// 10). F10 works again from there.
     /// </summary>
     [WindowsFact]
     public void AMenuBar_F10_RightRight_Escape_WithNothingFocused_GivesTheKeysBackToNothing_AndTellsNoBar()
     {
         using var f = new MenuBarFixture(focusDocument: false);
         var rig = f.Rig;
+        rig.Bridge.InForeground = () => true;
         Assert.Null(rig.Session.Window.Window.FocusedElement);
 
         f.Press(KeyCode.F10);
@@ -1027,7 +1107,7 @@ public class A11yCurrentItemFocusTests
 
         f.Press(KeyCode.Escape);
         Assert.Null(rig.Session.Window.Window.FocusedElement);
-        Assert.Empty(rig.FocusEvents());
+        Assert.Equal([null], rig.FocusEvents());
         Assert.Contains(Prop(HasKeyboardFocus, f.Title(2)), rig.Raised);
         Assert.False(rig.HasFocus(f.Title(2)));
         Assert.False(rig.HasFocus(f.BarNode().ElementId));
@@ -1038,7 +1118,7 @@ public class A11yCurrentItemFocusTests
         Assert.Equal([f.Title(0)], rig.FocusEvents());
         f.Press(KeyCode.F10);
         Assert.Null(rig.Session.Window.Window.FocusedElement);
-        Assert.Empty(rig.FocusEvents());
+        Assert.Equal([null], rig.FocusEvents());
     }
 
     // ── A press that moves the focus ──

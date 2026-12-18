@@ -1531,6 +1531,34 @@ public partial class JunctionApp : Component, IDisposable
 
     private void RefreshAll()
     {
+        InvalidateActiveRepo();
+        // Rerender (reactive) rather than MarkDirty: some callers (repo/workspace
+        // mutations) have just changed the active repo, so the rebuild must
+        // re-subscribe the Effect to the newly-active repo's loaders.
+        Rerender();
+    }
+
+    /// <summary><see cref="RefreshAll"/> after a file staged or unstaged, whose result the chrome
+    /// shows only through the two loaders it reads of this repository, the summary and the
+    /// worktrees: the dirty count or the conflicts move at most. Their loads start here, as a build
+    /// of the chrome would start them, and a part builds when what it reads lands changed (as on a
+    /// watcher event, see Reload); the view builds alone. A stage built the 10 parts twice for
+    /// nothing, once for the move and once for this reload.</summary>
+    private void RefreshAfterStaging()
+    {
+        InvalidateActiveRepo();
+        if (HasActiveRepo)
+        {
+            _ = SummaryFor(_activeRepoPath);
+            _ = WorktreesFor(_activeRepoPath);
+        }
+        RerenderView();
+    }
+
+    /// <summary>The repository on screen reloads at its next build: what an action of the app's
+    /// own changed in it.</summary>
+    private void InvalidateActiveRepo()
+    {
         BumpDataGen(_activeRepoPath);
         // Everything the watcher heard of this repository so far (the action's own writes, and
         // anyone else's made while it ran) was made before the loads this reload starts read it,
@@ -1538,10 +1566,6 @@ public partial class JunctionApp : Component, IDisposable
         // on is told as before. The preload is the one that event's reload asked for.
         if (HasActiveRepo && _watchers.TryGetValue(_activeRepoPath, out var watcher) && watcher.Forget())
             RequestPreload(_activeRepoPath, full: false);
-        // Rerender (reactive) rather than MarkDirty: some callers (repo/workspace
-        // mutations) have just changed the active repo, so the rebuild must
-        // re-subscribe the Effect to the newly-active repo's loaders.
-        Rerender();
     }
 
     private void Persist()

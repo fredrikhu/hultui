@@ -1449,6 +1449,33 @@ public sealed unsafe class WindowsAccessibilityBridge : IAccessibilityBridge, IT
             if (target != 0) RaiseFocusState(target, focused: true);
         }
         if (target != 0) RaiseFocusEvent(target);
+        else if (told != 0 && WindowInFront()) RaiseRootFocusEvent();
+    }
+
+    /// <summary>
+    /// The focus left everything in the window while the window has the keyboard (a press on empty space
+    /// with a menu open, a menu bar's Escape with nothing focused, the focused element gone): the focus
+    /// event goes to the window's root, which GetFocus answers then, as a Win32 window that took the focus
+    /// back is told. A reader was told nothing, and Narrator and NVDA kept the closed menu's entry as
+    /// the focus. One event, only while a client listens; none for a window in the back (a menu its
+    /// deactivation closed), whose reader is in another window.
+    /// </summary>
+    private void RaiseRootFocusEvent()
+    {
+        IntPtr prov = NativeRootSimple();
+        if (prov == IntPtr.Zero) return;
+        Raised?.Invoke(new UiaRaised(UiaRaisedKind.Event, UiaInterop.UIA_AutomationFocusChangedEventId, null));
+        Emit(new Handed { Id = null, Native = prov, Kind = UiaRaisedKind.Event, What = UiaInterop.UIA_AutomationFocusChangedEventId });
+    }
+
+    /// <summary>For tests: whether the window is the one in front, in place of asking Windows.</summary>
+    internal Func<bool>? InForeground;
+
+    private bool WindowInFront()
+    {
+        if (InForeground is { } inForeground) return inForeground();
+        var front = UiaInterop.GetForegroundWindow();
+        return front != IntPtr.Zero && front == UiaInterop.GetAncestor(_hwnd, UiaInterop.GA_ROOT);
     }
 
     // The reader's focus while it is a list's item, the name a reader was told it has (with the focus
@@ -1584,6 +1611,18 @@ public sealed unsafe class WindowsAccessibilityBridge : IAccessibilityBridge, IT
     private void RaisePropertyChanged(UiaFragment wrapper, string propertyName)
     {
         if (!RaiseEvents) return;
+        // A password field, as a Win32 password edit tells a keystroke: the text changed, and the value
+        // with no value; a caret or a selection, nothing. Its value was told as the bullets. (Its text
+        // pattern, the mask characters, a reader reads on request.)
+        if (wrapper.IsPassword)
+        {
+            if (propertyName == AccessibilityProperties.TextSelection) return;
+            if (propertyName == AccessibilityProperties.Value)
+            {
+                RaiseProperty(wrapper, UiaInterop.UIA_ValueValuePropertyId, UiaVariant.Empty);
+                return;
+            }
+        }
         if (propertyName is AccessibilityProperties.Text or AccessibilityProperties.TextSelection)
         {
             // Events, not property changes: a reader re-reads the text, or reads at the caret.
@@ -1775,10 +1814,11 @@ public sealed unsafe class WindowsAccessibilityBridge : IAccessibilityBridge, IT
     /// <summary>
     /// A node's value for the Value pattern, from its node, as its ValueValue property answers
     /// (<see cref="UiaFragment.GetPropertyValue"/>): for a node that offers text, the version its
-    /// text events describe, on any thread; for a text input, the text (the bullets, masked) the
-    /// tree was built with and its last ValueValue event carried.
+    /// text events describe, on any thread; for a text input, the text the tree was built with and
+    /// its last ValueValue event carried. Empty for a password field, whose value is not given, as a
+    /// Win32 password edit's is not (<see cref="UiaFragment.IsPassword"/>).
     /// </summary>
-    internal string? GetValue(ElementId id) => NodeOf(id)?.Value;
+    internal string? GetValue(ElementId id) => NodeOf(id) is { } node ? node.IsPassword ? "" : node.Value : null;
 
     /// <summary>A node's toggle state for the Toggle pattern, as its ToggleState property answers:
     /// a check box's, a switch's (which the element read gave as indeterminate), a toolbar toggle's,

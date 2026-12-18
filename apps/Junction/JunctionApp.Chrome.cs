@@ -31,13 +31,15 @@ public partial class JunctionApp
     //
     // Safe by default, then: a rebuild builds the chrome too. Only paths that change nothing
     // the chrome shows say so, with MarkViewDirty and RerenderView — the selection moves and
-    // cursors of History, Branches, Tags, Files and the Commit file list (by key, click or
-    // Ctrl+Space), the folders of the Branches and Tags trees, the search boxes and
+    // cursors of History, Branches, Tags, Files, Changes and the Commit file list (by key, click
+    // or Ctrl+Space), the folders of the Branches and Tags trees, the search boxes and
     // the keys that focus them, lines and hunks picked for staging, a dialog opened or closed
     // without confirming (a confirm builds everything), a popover closed with Escape, a
-    // folder opened or closed in Files or a commit's file list, and a repository changing on
+    // folder opened or closed in Files or a commit's file list, a repository changing on
     // disk (OnExternalChange: of what the watcher changes, the chrome shows the summary and
-    // the worktrees, whose loaders it reads).
+    // the worktrees, whose loaders it reads), and a file staged or unstaged in Changes (the
+    // move, and the reload behind it, which starts those two loads as the watcher's does:
+    // RefreshAfterStaging).
     // (A character in the composer's fields builds the composer at most: see ComposerPart.)
     // ChromePartTests holds every chrome input to what a full build of the chrome makes.
 

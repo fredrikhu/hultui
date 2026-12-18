@@ -96,7 +96,7 @@ public class AccessibilityTreeDifferModelTests(ITestOutputHelper output)
     {
         public ulong Id;
         public AccessibilityRole Role;
-        public string? Name, Description, Value, AutomationId;
+        public string? Name, Description, Value, AutomationId, AccessKey;
         public Rect Bounds;
         public bool IsFocusable, IsFocused, IsEnabled, IsPassword, IsOffscreen;
         public bool? IsToggled, Expanded, IsSelected;
@@ -121,6 +121,7 @@ public class AccessibilityTreeDifferModelTests(ITestOutputHelper output)
                 IsOffscreen = IsOffscreen,
                 Text = Text,
                 NativeContent = Native,
+                AccessKey = AccessKey,
             };
             foreach (var child in Children)
                 node.AddChild(child.Build());
@@ -181,6 +182,7 @@ public class AccessibilityTreeDifferModelTests(ITestOutputHelper output)
             spec.Description = _rng.Next(5) == 0 ? "described" : null;
             spec.Value = Pick(Values);
             spec.AutomationId = _rng.Next(4) == 0 ? "auto" : null;
+            spec.AccessKey = _rng.Next(6) == 0 ? "Alt+f" : null;
             spec.Bounds = Pick(Rects);
             spec.IsFocusable = _rng.Next(2) == 0;
             spec.IsFocused = _rng.Next(8) == 0;
@@ -405,6 +407,9 @@ public class AccessibilityTreeDifferModelTests(ITestOutputHelper output)
             // Since plan 17 round 3 step 15: an id change alone has the tree applied.
             if (prev.AutomationId != curr.AutomationId)
                 diff.PropertyChanged.Add(new PropertyChange(curr, AccessibilityProperties.AutomationId));
+            // Since plan 17 round 22 step 24: a menu bar title's key, as the id, has the tree applied.
+            if (prev.AccessKey != curr.AccessKey)
+                diff.PropertyChanged.Add(new PropertyChange(curr, AccessibilityProperties.AccessKey));
             // A node with text on both sides tells a change of it as its text, not its value.
             // Since plan 20 phase 6: with the previous node, which TalkBack's text-changed event needs.
             if (!(prev.Text is not null && curr.Text is not null) && prev.Value != curr.Value)

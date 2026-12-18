@@ -1,4 +1,5 @@
 using System.Reflection;
+using HultUI.Core.Builders;
 using HultUI.Core.Elements;
 using HultUI.Core.Events;
 using HultUI.Core.Layout;
@@ -15,12 +16,13 @@ namespace Junction.Tests;
 
 /// <summary>
 /// A diff row's line numbers and sign are labels of the row itself, and a missing number (an added
-/// line's old one, a removed line's new one) only a margin. Unwrapped, they sit where the boxes that
-/// held them placed them: each number at its column's left edge and the row's foot, the sign centred
-/// in its column. Wrapped, the numbers are right-aligned in their columns and they and the sign sit
-/// on the code's first line, as most diff viewers place them (plan 17 round 21; until then a wrapped
-/// row's numbers sat at its foot, on its last line, at the column's left edge). Until plan 17 round 18
-/// each was a label in a box: a row was 9 elements unified and 11 split (8 and 9 wrapped).
+/// line's old one, a removed line's new one) only a margin. The numbers are right-aligned in their
+/// columns and they and the sign sit on the code's first line, as most diff viewers place them,
+/// wrapped or not (wrapped since plan 17 round 21, unwrapped since round 22; until then each number
+/// sat at its column's left edge and the row's foot, and an unwrapped row's sign was centred in it).
+/// A tall wrapped row in Changes has its staging box on its first line, where a row of one line has
+/// it (round 22; it sat at the row's middle). Until plan 17 round 18 each number and the sign was a
+/// label in a box: a row was 9 elements unified and 11 split (8 and 9 wrapped).
 /// </summary>
 [Collection("JunctionDiff")]
 public class DiffRowCellTests
@@ -80,10 +82,12 @@ public class DiffRowCellTests
     }
 
     /// <summary>The numbers' columns are 46 px apart unified and 44 split, each the column less 8 px of
-    /// padding, and a missing number leaves its column empty. Unwrapped, the numbers start at their
-    /// columns' left edges and sit at the row's foot, and the sign is centred in its 16 px column: the
-    /// places the boxes gave them. Wrapped, the numbers are right-aligned in their columns and they and
-    /// the sign have their baselines on the code's first line, in a row of one line or of several.</summary>
+    /// padding, and a missing number leaves its column empty. Wrapped or not, the numbers are
+    /// right-aligned in their columns and they and the sign have their baselines on the code's first
+    /// line, in a row of one line or of several; the sign is its 16 px column, the row's height is a
+    /// line's when unwrapped. Until plan 17 round 22 an unwrapped row's numbers started at their
+    /// columns' left edges and sat at the row's foot, 6.2 px below the code's baseline, and its sign
+    /// was centred in the row, 2 px below it.</summary>
     [Theory]
     [InlineData(false, false)]
     [InlineData(false, true)]
@@ -138,9 +142,9 @@ public class DiffRowCellTests
                 var s = sign.Layout.AbsoluteBorderBox;
                 var r = row.Layout.AbsoluteBorderBox;
                 Assert.Equal(rx + 92f, s.X, 3);
-                if (wrap) Assert.Equal(Baseline(code), Baseline(sign), 3);           // on the code's first line
-                else Assert.Equal(s.Y - r.Y, r.Y + r.Height - (s.Y + s.Height), 3);   // centred
+                Assert.Equal(Baseline(code), Baseline(sign), 3);   // on the code's first line
                 Assert.True(s.Height < r.Height, $"the sign fills its row ({s.Height} of {r.Height})");
+                if (!wrap) Assert.Equal(DiffRowHeight(app), r.Height, 3);
                 Assert.Equal(s.X + s.Width, codeCell.Layout.AbsoluteBorderBox.X, 3);
                 if (wrap) Assert.Equal(16f, s.Width, 3);
                 signs++;
@@ -162,19 +166,10 @@ public class DiffRowCellTests
                 Assert.Equal(n.ToString(), label.Content);
                 Assert.Equal(x, c.X, 3);                     // the column, less its padding on the right
                 Assert.Equal(width, c.Width, 3);
-                if (wrap)
-                {
-                    Assert.Equal(TextAlign.Right, label.ResolvedInherited.TextAlign);
-                    Assert.Equal(Baseline(code), Baseline(label), 3);   // on the code's first line
-                    float lineBottom = code.Layout.AbsoluteContentBox.Y + LayoutProbe.DrawnLines(code)[0].Height;
-                    Assert.True(b.Y + b.Height <= lineBottom + 0.01f, $"number {n} reaches below the code's first line");
-                }
-                else
-                {
-                    Assert.Equal(TextAlign.Start, label.ResolvedInherited.TextAlign);   // at the column's left edge
-                    Assert.Equal(r.Y + r.Height, b.Y + b.Height, 3);   // at the row's foot
-                    Assert.True(b.Height < 16f, $"number {n} is {b.Height} tall: it fills its row rather than sitting at its foot");
-                }
+                Assert.Equal(TextAlign.Right, label.ResolvedInherited.TextAlign);
+                Assert.Equal(Baseline(code), Baseline(label), 3);   // on the code's first line
+                float lineBottom = code.Layout.AbsoluteContentBox.Y + LayoutProbe.DrawnLines(code)[0].Height;
+                Assert.True(b.Y + b.Height <= lineBottom + 0.01f, $"number {n} reaches below the code's first line");
                 if (r.Height > 30f && LayoutProbe.DrawnText(code).LineCount >= 2)
                     tall++;
                 numbers++;
@@ -182,18 +177,23 @@ public class DiffRowCellTests
         });
     }
 
-    /// <summary>Wrapped, each number's ink ends at its column's right edge and lies on the code's first
-    /// line: across 9 and 10 and across 99 and 100, old numbers and new, on added, removed and context
-    /// rows of one line and of several, unified and split, at 1.0 and 1.5. Left-aligned, a 9 ends
-    /// twelve pixels before a 100.</summary>
+    /// <summary>Wrapped or not, each number's ink ends at its column's right edge and lies on the code's
+    /// first line: across 9 and 10 and across 99 and 100, old numbers and new, on added, removed and
+    /// context rows (wrapped, of one line and of several), unified and split, at 1.0 and 1.5.
+    /// Left-aligned, a 9 ends twelve pixels before a 100; at an unwrapped row's foot, a number's ink
+    /// reached below the code's line.</summary>
     [Theory]
-    [InlineData(false, 1f)]
-    [InlineData(false, 1.5f)]
-    [InlineData(true, 1f)]
-    [InlineData(true, 1.5f)]
-    public void AWrappedRowsNumbers_AreRightAlignedOnItsFirstLine(bool split, float scale)
+    [InlineData(false, false, 1f)]
+    [InlineData(false, false, 1.5f)]
+    [InlineData(true, false, 1f)]
+    [InlineData(true, false, 1.5f)]
+    [InlineData(false, true, 1f)]
+    [InlineData(false, true, 1.5f)]
+    [InlineData(true, true, 1f)]
+    [InlineData(true, true, 1.5f)]
+    public void ARowsNumbers_AreRightAlignedOnItsFirstLine(bool split, bool wrap, float scale)
     {
-        Hosted(commitView: true, split, wrap: true, 1400, (session, app) =>
+        Hosted(commitView: true, split, wrap, 1400, (session, app) =>
         {
             Assert.Equal(0f, List(app).ScrollOffsetY);
             using var image = session.Window.CapturePixels();
@@ -237,9 +237,45 @@ public class DiffRowCellTests
                 Assert.True(spread <= 1.5f, $"the column ending at {right:F1}: its numbers' ink ends {spread:F1} px apart: "
                     + string.Join(", ", list.Select(n => $"{n.Text} {n.InkRight:F1}")));
             }
-            Assert.True(multiLine >= 20, $"{multiLine} numbers on rows of several lines");
+            if (wrap) Assert.True(multiLine >= 20, $"{multiLine} numbers on rows of several lines");
             Assert.True(added >= 1 && removed >= 1, $"{added} added and {removed} removed rows");
         }, height: 1500, scale: scale, files: (LongBase(), LongChanged()));
+    }
+
+    /// <summary>In Changes, a tall wrapped row has its staging box on its first line, where a row of one
+    /// line has it, and so does every row unwrapped: the box's icon is the same distance below each
+    /// row's top, and its middle is within the code's first line. Stretched to the row and centred in
+    /// it, a tall row's box sat at its middle, 49 px below its first line's.</summary>
+    [Theory]
+    [InlineData(true, 1f)]
+    [InlineData(true, 1.5f)]
+    [InlineData(false, 1f)]
+    public void AChangesRowsStagingBox_IsOnItsFirstLine(bool wrap, float scale)
+    {
+        Hosted(commitView: false, split: false, wrap, 1000, (session, app) =>
+        {
+            float? place = null;
+            int boxes = 0, tall = 0;
+            foreach (var row in Rows(app))
+            {
+                var code = Descendants(row).OfType<TextElement>().FirstOrDefault(t => t.Selectable && t.SelectionIndex >= 0);
+                if (code is null || row.Children[0] is not BoxElement { Children.Count: 1 } mark) continue;   // a hunk header, or a context line's empty column
+                var r = row.Layout.AbsoluteBorderBox;
+                var icon = mark.Children[0].Layout.AbsoluteBorderBox;
+                var lines = LayoutProbe.DrawnLines(code);
+                float lineTop = code.Layout.AbsoluteContentBox.Y + lines[0].OffsetY;
+                float middle = icon.Y + icon.Height / 2;
+                Assert.True(middle >= lineTop && middle <= lineTop + lines[0].Height,
+                    $"'{code.Content[..Math.Min(20, code.Content.Length)]}': the box's middle is at {middle - r.Y:0.##} below the row's top, its first line {lineTop - r.Y:0.##}-{lineTop + lines[0].Height - r.Y:0.##}");
+                place ??= icon.Y - r.Y;
+                Assert.Equal(place.Value, icon.Y - r.Y, 3);
+                Assert.Equal(20f, mark.Layout.AbsoluteBorderBox.Width, 3);
+                boxes++;
+                if (lines.Count >= 2) tall++;
+            }
+            Assert.True(boxes >= 4, $"{boxes} staging boxes checked");
+            if (wrap) Assert.True(tall >= 1, "no changed row wrapped onto a second line");
+        }, scale: scale);
     }
 
     /// <summary>A code selection dragged over four lines copies the four lines and nothing of the
@@ -261,6 +297,98 @@ public class DiffRowCellTests
             session.Window.KeyDown(KeyCode.C, KeyModifiers.Ctrl);
             session.PumpFrames(1);
             Assert.Equal(expected, session.Window.Clipboard.GetText());
+        });
+    }
+
+    /// <summary>Tab from the diff's list, its last control, leaves the diff: no code label and no path label
+    /// is a Tab stop (plan 17 round 22). Each was, so Tab walked the code a line a Tab and, since Tab reveals
+    /// what it focuses, scrolled the diff to each. A click on a code label still focuses it, and a drag from
+    /// it and Ctrl+C copy the code.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TabFromTheDiffsList_LeavesTheDiff_AndAClickStillFocusesACodeLabel(bool split)
+    {
+        Hosted(commitView: true, split, wrap: false, 1400, (session, app) =>
+        {
+            var list = List(app);
+            var labels = Descendants(list).OfType<TextElement>().Where(t => t.Selectable).ToList();
+            var path = LayoutProbe.Descendants<Element>(app.Mount(), e => e.Key == "diff-path").Single();
+            Assert.True(labels.Count >= 10, $"{labels.Count} code labels");
+            Assert.All(labels.Append(path), e => Assert.Equal(-1, e.TabIndex));
+
+            list.Focus();
+            session.PumpFrames(1);
+            for (int i = 0; i < 60; i++)
+            {
+                session.Window.PressKey(KeyCode.Tab);
+                session.PumpFrames(1);
+                var stop = session.Window.Window.FocusedElement!;
+                if (ReferenceEquals(stop, list)) break;
+                Assert.False(Descendants(list).Contains(stop), $"Tab {i + 1} stopped in the diff, on {stop}");
+                Assert.NotSame(path, stop);
+            }
+            Assert.Same(list, session.Window.Window.FocusedElement);
+
+            var lane = Rows(app).Select(r => Descendants(r).OfType<TextElement>().Where(t => t.Selectable && t.SelectionIndex >= 0).ToList())
+                .Where(c => c.Count > 0).Select(c => c[0]).ToList();
+            var first = lane.First(t => t.Content == "alpha 1");
+            // A click at the centre of the label's accessible rectangle, as a reader's is: what is drawn
+            // of it, its box cut to its cell (plan 17 round 22). Its row has nodes while it holds the
+            // focus, so the rectangle is read with the focus there, then the focus goes back to the list.
+            first.Focus();
+            session.PumpFrames(1);
+            var rect = (session.Window.Find(n => n.ElementId == first.Id)
+                ?? throw new Xunit.Sdk.XunitException("the code label has no node in its open row")).Bounds;
+            list.Focus();
+            session.PumpFrames(1);
+            session.Window.Click(rect.X + rect.Width / 2, rect.Y + rect.Height / 2);
+            session.PumpFrames(2);
+            Assert.Same(first, session.Window.Window.FocusedElement);
+            var from = first.Layout.AbsoluteContentBox;
+            var second = lane.First(t => t.Content == "alpha 2");
+            var to = second.Layout.AbsoluteContentBox;
+            float toRight = MathF.Min(to.Right, second.Parent!.Layout.AbsoluteContentBox.Right);
+            session.Window.Drag(new Point(from.X + 0.5f, from.Y + from.Height / 2), new Point(toRight - 2f, to.Y + to.Height / 2), steps: 8);
+            session.PumpFrames(2);
+            session.Window.KeyDown(KeyCode.C, KeyModifiers.Ctrl);
+            session.PumpFrames(1);
+            Assert.Equal("alpha 1\nalpha 2", session.Window.Clipboard.GetText());
+        });
+    }
+
+    /// <summary>A code label's accessible rectangle is what is drawn of it, its box cut to its cell, at every
+    /// pan offset (plan 17 round 22). The box is the cell's width plus what there is to pan, and runs on past
+    /// the cell's left edge by the offset and past its right edge by what is left: so did the rectangle, and
+    /// with it a reader's highlight and the point a client clicks.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ACodeLabelsAccessibleRectangle_IsItsCell_AtEveryPanOffset(bool split)
+    {
+        Hosted(commitView: true, split, wrap: false, 1000, (session, app) =>
+        {
+            var pan = Field<HorizontalPan>(app, "_diffPan");
+            Assert.True(pan.MaxOffset > 100f, $"MaxOffset {pan.MaxOffset}");
+            var label = Rows(app).SelectMany(r => Descendants(r).OfType<TextElement>())
+                .First(t => t.Selectable && t.Content.StartsWith("alpha 12 word", StringComparison.Ordinal));
+            // Its row has nodes while it holds the focus.
+            label.Focus();
+            session.PumpFrames(2);
+            foreach (float offset in new[] { 0f, MathF.Round(pan.MaxOffset / 2), pan.MaxOffset })
+            {
+                pan.PanTo(offset);
+                session.PumpFrames(2);
+                var cell = label.Parent!.WindowBorderBox;
+                Assert.True(label.WindowBorderBox.Width > cell.Width + 100f, "the label runs on past its cell");
+                var node = session.Window.Find(n => n.ElementId == label.Id)
+                    ?? throw new Xunit.Sdk.XunitException("the code label has no node in its open row");
+                var rect = node.Bounds;
+                Assert.True(MathF.Abs(rect.X - cell.X) < 0.01f && MathF.Abs(rect.Right - cell.Right) < 0.01f
+                    && MathF.Abs(rect.Y - cell.Y) < 0.01f && MathF.Abs(rect.Bottom - cell.Bottom) < 0.01f,
+                    $"at {offset}: the rectangle {rect}, the cell {cell}");
+                Assert.False(node.Node.IsOffscreen);
+            }
         });
     }
 
@@ -420,6 +548,10 @@ public class DiffRowCellTests
         var c = label.Layout.AbsoluteContentBox;
         return c.Y + TextMeasure.Context!.MeasureFirstBaseline(label.Content, label.ResolvedInherited, c.Width, null);
     }
+
+    /// <summary>The height of an unwrapped row, as the app works it out from the code size.</summary>
+    private static float DiffRowHeight(JunctionApp app) =>
+        (float)typeof(JunctionApp).GetProperty("DiffRowHeight", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(app)!;
 
     private static T Field<T>(JunctionApp app, string name) =>
         (T)typeof(JunctionApp).GetField(name, BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(app)!;

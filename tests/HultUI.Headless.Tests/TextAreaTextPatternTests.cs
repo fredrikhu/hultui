@@ -322,9 +322,11 @@ public sealed class TextAreaTextPatternTests : IDisposable
 
     [WindowsFact]
     [SupportedOSPlatform("windows")]
-    public void UIA_APasswordField_OffersItsBulletsAsText()
+    public void UIA_APasswordField_OffersItsBulletsAsText_AndNoValue()
     {
-        // Since plan 17 round 21, so a reader learns where its caret is (TextInputCaretGeometryTests).
+        // Its text pattern is the bullets, as a WPF PasswordBox's is its mask characters, so NVDA's Backspace
+        // reads one (plan 17 round 22 step 24; step 10 offered none, as a Win32 password edit). Its value is
+        // not given, as a Win32 password edit's (no string; the pattern's empty); round 21 gave the bullets.
         using var rig = new UiaRig();
         var input = MountInput(rig.Session, "");
         input.Masked = true;
@@ -333,7 +335,7 @@ public sealed class TextAreaTextPatternTests : IDisposable
         rig.Session.PumpFrame();
         Assert.True(rig.HasTextPattern(input));
         Assert.Equal("●●", OtherThread.Run(() => rig.Bridge.GetText(input.Id)!.Text));
-        Assert.Equal(("●●", "●●"), rig.Value(input));
+        Assert.Equal((null, ""), rig.Value(input));
     }
 
     [Fact]

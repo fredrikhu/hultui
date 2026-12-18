@@ -290,6 +290,36 @@ public class ViewerTests
             $"a press {at.Y - box.Y:0.0}px into a {box.Height:0}px row went somewhere other than its own line");
     }
 
+    /// <summary>No line of the viewer or of the diff is a Tab stop (plan 17 round 22): each was, a
+    /// selectable label, so Tab walked the file a line a Tab (the diff a half-line a Tab), scrolling to
+    /// each. A click on a line still focuses it, for the drag and Ctrl+C that copy.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void NoLineIsATabStop_AndAClickStillFocusesOne(bool diff)
+    {
+        using var t = new Fixture();
+        t.Write("a.txt", "alpha\nbeta\ngamma\ndelta\n");
+        t.WriteOther("a.txt", "alpha\nbeta 2\ngamma\ndelta\n");
+        t.Open();
+        if (diff) t.DiffFile("a.txt");
+        else t.ViewFile("a.txt");
+        var body = t.Field<Ref<ScrollViewElement>>(diff ? "_diffScrollRef" : "_viewerScrollRef").Current!;
+        var lines = LayoutProbe.Descendants<TextElement>(body).Where(l => l.Selectable).ToList();
+        Assert.True(lines.Count >= 4, $"{lines.Count} lines");
+        Assert.All(lines, l => Assert.Equal(-1, l.TabIndex));
+
+        for (int i = 0; i < 8; i++)
+        {
+            t.Press(KeyCode.Tab);
+            Assert.DoesNotContain<Element?>(t.Focused, lines);
+        }
+        var line = lines[1];
+        t.Session.Window.Click(line);
+        t.Session.PumpFrames(2);
+        Assert.Same(line, t.Focused);
+    }
+
     /// <summary>
     /// Wrapped, a row is as tall as the text laid out in it.
     ///

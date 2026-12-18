@@ -19,7 +19,7 @@ namespace HultUI.Core.Elements;
 /// are the app's to compose around it — every hand-rolled version put them in a
 /// different place, and none of them belonged inside the bar.
 /// </remarks>
-public class ProgressBarElement : Element, IRangeValueElement
+public class ProgressBarElement : Element, IRangeValueElement, IWindowClaimant
 {
     private double _value;
     private double _min;
@@ -28,6 +28,8 @@ public class ProgressBarElement : Element, IRangeValueElement
     private bool _sweeping;
     private float _sweep;
     private TweenHandle _sweepTween;
+    // The window asked to say when the bar leaves it while it sweeps.
+    private IWindowClaimHost? _goneHost;
 
     public double Value
     {
@@ -131,6 +133,12 @@ public class ProgressBarElement : Element, IRangeValueElement
             .Ease(Easing.Linear)
             .Loop()
             .Start();
+        // A closed overlay and a closed window keep their host, so the tick never sees those go.
+        if (RootHost is IWindowClaimHost host)
+        {
+            _goneHost = host;
+            host.TellWhenGone(this, true);
+        }
     }
 
     private void StopSweep()
@@ -138,6 +146,19 @@ public class ProgressBarElement : Element, IRangeValueElement
         _sweepTween.Cancel();
         _sweeping = false;
         _sweep = 0f;
+        if (_goneHost is { } host)
+        {
+            _goneHost = null;
+            host.TellWhenGone(this, false);
+        }
+    }
+
+    /// <summary>Its overlay or its window closed, or <c>SetRoot</c> replaced its tree: the sweep
+    /// stops, and starts again from its next paint if the bar is shown again.</summary>
+    void IWindowClaimant.LeftWindow()
+    {
+        _goneHost = null;   // the window has let go of it already
+        StopSweep();
     }
 
     protected override void OnUnmounted()

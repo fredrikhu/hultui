@@ -3,6 +3,7 @@ using HultUI.Core.Elements;
 using HultUI.Core.Events;
 using HultUI.Core.Layout;
 using HultUI.Core.Primitives;
+using HultUI.Core.Rendering;
 using HultUI.Core.Styling;
 using Xunit;
 
@@ -11,7 +12,7 @@ namespace HultUI.Core.Tests.Builders;
 /// <summary>
 /// The offset, the clipped cell and the scrollbar that let content move sideways inside a
 /// box too narrow for it. Two diff viewers depend on this; the layout behaviour it relies
-/// on — a negative margin both shifting and widening a stretched child — is subtle enough
+/// on — negative margins shifting a stretched child and setting its width — is subtle enough
 /// to be worth pinning at this level rather than only through them.
 /// </summary>
 public class HorizontalPanTests
@@ -120,15 +121,20 @@ public class HorizontalPanTests
     }
 
     // ── The cell ──
-    [Fact]
-    public void TheCellShiftsItsContentLeftAndWidensItToMatch()
+    [Theory]
+    [InlineData(0f)]
+    [InlineData(120f)]
+    [InlineData(600f)]
+    public void TheCellShiftsItsContentLeft_AndKeepsItAsWideAsTheCellPlusMaxOffset(float offset)
     {
-        // The whole mechanism in one assertion. Shifting alone would leave a hole at the
-        // right edge; the stretch subtracts the negative margin, so the content gains
-        // exactly the width it was moved by and text arrives from the right.
+        // The whole mechanism in one place. Shifting alone would leave a hole at the right
+        // edge; the stretch subtracts both margins, left −offset and right offset − MaxOffset,
+        // so the content is the cell's 400 plus the 600 there is to pan at every offset: text
+        // arrives from the right, and a step changes no width (plan 17 round 22; the content
+        // was 400 + offset, so every step laid its text out again).
         var engine = new LayoutEngine(new StubMeasureContext(charWidth: 10, lineHeight: 14));
         var pan = Pan(content: 1000, viewport: 400);
-        pan.PanBy(120);
+        pan.PanTo(offset);
 
         var text = Text.New("some content");
         var root = Flex.Row(gap: 0).Width(400).Children(pan.Cell(text));
@@ -136,9 +142,103 @@ public class HorizontalPanTests
         engine.PerformLayout(root, 400, 100);
 
         var cell = root.Children[0];
+        Assert.Equal((-offset, offset - 600), (text.Box.Margin.Left, text.Box.Margin.Right));
         Assert.Equal(400, cell.Layout.AbsoluteContentBox.Width, 1);
-        Assert.Equal(cell.Layout.AbsoluteContentBox.X - 120, text.Layout.AbsoluteBorderBox.X, 1);
-        Assert.Equal(520, text.Layout.AbsoluteBorderBox.Width, 1);
+        Assert.Equal(cell.Layout.AbsoluteContentBox.X - offset, text.Layout.AbsoluteBorderBox.X, 1);
+        Assert.Equal(1000, text.Layout.AbsoluteBorderBox.Width, 1);
+    }
+
+    /// <summary>A width that moves <see cref="HorizontalPan.MaxOffset"/> moves the content again
+    /// though the offset stays: its right margin follows, so it keeps the cell's width plus the
+    /// new MaxOffset.</summary>
+    [Fact]
+    public void AMaxOffsetChange_MovesTheContentAgain()
+    {
+        var engine = new LayoutEngine(new StubMeasureContext(charWidth: 10, lineHeight: 14));
+        var pan = Pan(content: 1000, viewport: 400);
+        pan.PanTo(120);
+        var text = Text.New("some content");
+        var root = Flex.Row(gap: 0).Width(400).Children(pan.Cell(text));
+        StyleResolver.Resolve(root, new Theme());
+        engine.PerformLayout(root, 400, 100);
+
+        pan.ContentWidth = 800;                  // MaxOffset 600 → 400; the offset stays 120
+        Assert.Equal(120, pan.Offset);
+        Assert.Equal((-120f, -280f), (text.Box.Margin.Left, text.Box.Margin.Right));
+        engine.PerformLayout(root, 400, 100);
+        Assert.Equal(800, text.Layout.AbsoluteBorderBox.Width, 1);
+
+        pan.ViewportWidth = 500;                 // MaxOffset 300, the cell 500 wide
+        root.Box.Width = Dimension.Px(500);
+        root.MarkLayoutDirty();
+        Assert.Equal((-120f, -180f), (text.Box.Margin.Left, text.Box.Margin.Right));
+        engine.PerformLayout(root, 500, 100);
+        Assert.Equal(800, text.Layout.AbsoluteBorderBox.Width, 1);
+        Assert.Equal(root.Children[0].Layout.AbsoluteContentBox.X - 120, text.Layout.AbsoluteBorderBox.X, 1);
+    }
+
+    /// <summary>A step measures no text at a width it was not measured at: the content keeps its
+    /// width, so the text pipeline answers a step from the layout it made already. The cells are
+    /// still laid out again (the margins moved, and a measurement holds them), so the measure
+    /// context is asked again, at the same widths. Before plan 17 round 22 each step widened the
+    /// content by the step, and every line was measured and laid out again at its new width.</summary>
+    [Fact]
+    public void AStep_MeasuresNoTextAtANewWidth()
+    {
+        var measure = new RecordingMeasureContext(new StubMeasureContext(charWidth: 10, lineHeight: 14));
+        var engine = new LayoutEngine(measure);
+        var pan = Pan(content: 1000, viewport: 400);
+        var root = Flex.Column(gap: 0).Width(400);
+        var lines = new List<Element>();
+        for (int i = 0; i < 4; i++)
+        {
+            var line = Text.New(new string((char)('a' + i), 90) + " end").MaxLines(1);
+            lines.Add(line);
+            root.AddChild(pan.Cell(line));
+        }
+        StyleResolver.Resolve(root, new Theme());
+        engine.PerformLayout(root, 400, 100);
+        var measured = measure.Widths.ToHashSet();
+        Assert.NotEmpty(measured);
+
+        foreach (float step in new[] { HorizontalPan.KeyStep, HorizontalPan.KeyStep, -HorizontalPan.KeyStep, 300f })
+        {
+            measure.Widths.Clear();
+            Assert.True(pan.PanBy(step));
+            engine.PerformLayout(root, 400, 100);
+            Assert.All(measure.Widths, asked => Assert.Contains(asked, measured));
+            Assert.All(lines, line =>
+            {
+                Assert.Equal(1000, line.Layout.AbsoluteBorderBox.Width, 1);
+                Assert.Equal(line.Parent!.Layout.AbsoluteContentBox.X - pan.Offset, line.Layout.AbsoluteBorderBox.X, 1);
+            });
+        }
+    }
+
+    /// <summary>Records the text and the width of every measurement asked of the context it wraps.</summary>
+    private sealed class RecordingMeasureContext(IMeasureContext inner) : IMeasureContext
+    {
+        public readonly List<(string Text, float Width)> Widths = [];
+
+        public Size MeasureText(string text, ResolvedInheritedStyle style, float maxWidth, int? maxLines,
+            TextOverflow overflow = TextOverflow.Clip)
+        {
+            Widths.Add((text, maxWidth));
+            return inner.MeasureText(text, style, maxWidth, maxLines, overflow);
+        }
+
+        public Size MeasureText(string text, ResolvedInheritedStyle style, float maxWidth, int? maxLines,
+            TextOverflow overflow, IReadOnlyList<TextSpan>? spans, out float sameFromWidth)
+        {
+            Widths.Add((text, maxWidth));
+            return inner.MeasureText(text, style, maxWidth, maxLines, overflow, spans, out sameFromWidth);
+        }
+
+        public float MinContentTextWidth(string text, ResolvedInheritedStyle style, IReadOnlyList<TextSpan>? spans = null)
+        {
+            Widths.Add((text, -1));
+            return inner.MinContentTextWidth(text, style, spans);
+        }
     }
 
     [Fact]

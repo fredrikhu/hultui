@@ -1,6 +1,7 @@
 ﻿using Aperture.Core;
 using HultUI;
 using HultUI.Core.Primitives;
+using HultUI.Core.Reactivity;
 using HultUI.Media;
 
 namespace Aperture;
@@ -17,7 +18,8 @@ namespace Aperture;
 /// <para>Sheets go through the same cache as the posters, keyed by URL: a sheet is fetched
 /// once and then answers for every position it covers. That cache is bounded by count, not
 /// by size, and a sheet is large decoded, so the preview keeps only the sheets it asked for
-/// last (<see cref="KeepSheet"/>) and lets go of them all when playback stops.</para>
+/// last (<see cref="KeepSheet"/>) and lets go of them all when the player's bar hides or
+/// playback stops.</para>
 /// </summary>
 public sealed partial class ApertureApp
 {
@@ -124,11 +126,29 @@ public sealed partial class ApertureApp
         }
     }
 
-    /// <summary>Playback stopped, or another item is about to play: the sheets kept are drawn
-    /// nowhere now, and go from the cache, as a hero let go of does.</summary>
+    /// <summary>Playback stopped, another item is about to play, or the player's bar hid
+    /// (<see cref="DropSheetsWithTheBar"/>): the sheets kept are drawn nowhere now, and go from the
+    /// cache, as a hero let go of does.</summary>
     private void DropSheets()
     {
         foreach (var url in _sheetsKept) _posters.Drop(url);
         _sheetsKept.Clear();
+    }
+
+    /// <summary>Made with the stream's player (<see cref="WatchPlayback"/>): runs when the bar
+    /// shows or hides. See <see cref="DropSheetsWithTheBar"/>.</summary>
+    private Effect? _sheetsWatch;
+
+    /// <summary>
+    /// The bar hid (<see cref="VideoPlayer.ControlsVisible"/>): no card can show until it is back,
+    /// so the sheets kept go now, not when playback stops. After a scrub they stayed for the rest
+    /// of the film, 2 sheets of 17.6 MB decoded and as GPU textures: a 149-minute film in a Vulkan
+    /// window held 50 MB more video memory, and at times 24 MB of upload staging (plan 17 round 22).
+    /// The cost: the first hover after the bar comes back fetches and decodes its sheet again (34 ms
+    /// on a LAN), so the card shows a few frames later. Paused, the bar stays up, and so do they.
+    /// </summary>
+    private void DropSheetsWithTheBar(VideoPlayer player)
+    {
+        if (!player.ControlsVisible) DropSheets();
     }
 }

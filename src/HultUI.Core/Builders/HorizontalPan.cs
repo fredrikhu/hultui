@@ -18,23 +18,24 @@ namespace HultUI.Core.Builders;
 /// ScrollView costs that outer view its wheel, because <c>OnScroll</c> stops propagation
 /// whether or not it could act on the event.</para>
 ///
-/// <para>So the offset lives here instead, and is applied as a negative left margin on
-/// content inside a cell that clips. The margin moves the content left and — because the
-/// cross-axis stretch that sizes it subtracts the horizontal margin — widens it by the same
-/// amount, so what arrives from the right is genuinely laid out rather than leaving a hole.
-/// Two things fall out of that which a real scroll view would not give you: columns beside
-/// the panned cell (line numbers, gutters, checkboxes) stay put, and several cells can share
-/// one offset so they move in step.</para>
+/// <para>So the offset lives here instead, and is applied as margins on content inside a cell
+/// that clips: left −offset, right offset − <see cref="MaxOffset"/>. The cross-axis stretch that
+/// sizes the content subtracts the horizontal margin, so the content is as wide as the cell plus
+/// <see cref="MaxOffset"/> at every offset (the widest line, when the owner's widths are the
+/// cell's and the line's), and the left margin moves it: what arrives from the right is laid
+/// out already rather than leaving a hole, and a step changes no width, so no text is laid out
+/// again. Two things fall out of that which a real scroll view would not give you: columns
+/// beside the panned cell (line numbers, gutters, checkboxes) stay put, and several cells can
+/// share one offset so they move in step.</para>
 ///
-/// <para>Whatever moves <see cref="Offset"/> moves the cells too, with no build: a pan step
-/// (<see cref="PanBy"/>, <see cref="PanTo"/>, the keys, the wheel, the scrollbar, the
-/// autoscroll), <see cref="Reset"/>, and a <see cref="ViewportWidth"/> or
-/// <see cref="ContentWidth"/> that clamps the offset. The pan gives the content of each cell
-/// <see cref="Cell"/> made, while it is in the tree, the new left margin and lays it out again,
-/// and the scrollbar on screen takes its new thumb. So nothing an owner keeps from build to
-/// build may hold the offset: a list's rows made again whenever it moves would undo the point
-/// (made again they are right, but a step costs a build of every row on screen instead of a
-/// layout).</para>
+/// <para>Whatever moves <see cref="Offset"/> or <see cref="MaxOffset"/> moves the cells too,
+/// with no build: a pan step (<see cref="PanBy"/>, <see cref="PanTo"/>, the keys, the wheel, the
+/// scrollbar, the autoscroll), <see cref="Reset"/>, and a <see cref="ViewportWidth"/> or
+/// <see cref="ContentWidth"/>. The pan gives the content of each cell <see cref="Cell"/> made,
+/// while it is in the tree, the new margins and lays it out again, and the scrollbar on screen
+/// takes its new thumb. So nothing an owner keeps from build to build may hold the offset: a
+/// list's rows made again whenever it moves would undo the point (made again they are right,
+/// but a step costs a build of every row on screen instead of a layout).</para>
 ///
 /// <para>The <c>onChanged</c> callback runs only for a pan with no cell to move: an owner that
 /// places its content from <see cref="Offset"/> itself, in its build, hears of each step there.
@@ -57,12 +58,12 @@ public sealed class HorizontalPan : ISidewaysScroller
     // Where the pointer is during a scrollbar drag, applied once per frame.
     private float _pointerX;
     private PointerFollow? _follow;
-    // The content of each cell Cell made that may still be in a tree, and the offset they all
-    // show. Let go of when replaced by a patch or removed from the tree (Prune), so a list
-    // scrolled through a thousand rows holds about what is on screen.
+    // The content of each cell Cell made that may still be in a tree, and the offset and
+    // MaxOffset they all show. Let go of when replaced by a patch or removed from the tree
+    // (Prune), so a list scrolled through a thousand rows holds about what is on screen.
     private readonly List<Element> _cells = [];
     private int _pruneAt = 64;
-    private float _shown;
+    private float _shown, _shownMax;
 
     /// <param name="onChanged">Runs when the offset moves and the pan has no cell to move: no
     /// content made by <see cref="Cell"/> is in a tree. Then the owner places the content
@@ -74,8 +75,9 @@ public sealed class HorizontalPan : ISidewaysScroller
 
     /// <summary>Width of the widest content to be panned. The owner measures and assigns
     /// this; <see cref="MeasureWidest"/> covers the monospace case. Assigned after the
-    /// scrollbar is on screen, it moves the thumb there, and when it clamps the offset it moves
-    /// the cells to it, as <see cref="ViewportWidth"/> does.</summary>
+    /// scrollbar is on screen, it moves the thumb there, and when it moves
+    /// <see cref="MaxOffset"/> it moves the cells: their content takes the new width, and an
+    /// offset it clamps, as <see cref="ViewportWidth"/> does.</summary>
     public float ContentWidth
     {
         get => _contentWidth;
@@ -90,10 +92,11 @@ public sealed class HorizontalPan : ISidewaysScroller
     /// owner that reads it from the laid-out box after the frame (a window resize, or a pane
     /// beside it dragged, lays out again without building) assigns it then: the thumb of the
     /// scrollbar on screen takes its new size and place at once, with no build. The offset is
-    /// read clamped to the new <see cref="MaxOffset"/>; when that moves it (a wider viewport at
-    /// the far right, or a narrower one giving back what a wider one clamped), the cells move to
-    /// it, with no build and no <c>onChanged</c>. Only the scrollbar coming or going
-    /// (<see cref="CanPan"/>) is the owner's to build.</para></summary>
+    /// read clamped to the new <see cref="MaxOffset"/>. When <see cref="MaxOffset"/> moves, the
+    /// cells move with it, with no build and no <c>onChanged</c>: their content takes the cell's
+    /// width plus the new <see cref="MaxOffset"/>, and the offset it clamps (a wider viewport at
+    /// the far right, or a narrower one giving back what a wider one clamped). Only the scrollbar
+    /// coming or going (<see cref="CanPan"/>) is the owner's to build.</para></summary>
     public float ViewportWidth
     {
         get => _viewportWidth;
@@ -127,9 +130,9 @@ public sealed class HorizontalPan : ISidewaysScroller
     /// <summary>Moves to <paramref name="offset"/>, clamped. Pass <see cref="float.MaxValue"/>
     /// for "as far right as it goes". True when the offset changed.
     ///
-    /// <para>The cells <see cref="Cell"/> made move to it and are laid out again, and the thumb
-    /// of the scrollbar on screen follows, with no build. Only a pan with no cell in a tree runs
-    /// <c>onChanged</c> (see the constructor).</para></summary>
+    /// <para>The cells <see cref="Cell"/> made move to it and are laid out again at the width they
+    /// had, and the thumb of the scrollbar on screen follows, with no build. Only a pan with no
+    /// cell in a tree runs <c>onChanged</c> (see the constructor).</para></summary>
     public bool PanTo(float offset)
     {
         // A drag's position the next frame was to apply comes first: this acts after it.
@@ -151,39 +154,47 @@ public sealed class HorizontalPan : ISidewaysScroller
     }
 
     /// <summary>What a width or a reset changed: the thumb on screen, and the cells when the
-    /// offset they show is no longer <see cref="Offset"/>.</summary>
+    /// offset they show is no longer <see cref="Offset"/>, or the width they keep is no longer
+    /// the cell's plus <see cref="MaxOffset"/>.</summary>
     private void FollowWidth()
     {
         FollowOnScrollbar();
-        if (Offset != _shown) MoveCells();
+        if (Offset != _shown || MaxOffset != _shownMax) MoveCells();
     }
 
     /// <summary>
-    /// Gives the content of every cell in a tree the left margin of <see cref="Offset"/> and lays
-    /// it out again. False when there is none, so a step tells the owner instead.
+    /// Gives the content of every cell in a tree the margins of <see cref="Offset"/> and
+    /// <see cref="MaxOffset"/> (see <see cref="Shift"/>) and lays it out again. False when there is
+    /// none, so a step tells the owner instead.
     /// </summary>
     /// <remarks>A cell kept from build to build is moved in place, and the reconciler gives one
-    /// made again the margin <see cref="Cell"/> built it with: either way what is drawn is what a
+    /// made again the margins <see cref="Cell"/> built it with: either way what is drawn is what a
     /// build of every cell at this offset draws. Plan 17 round 21: a step that built every row on
     /// screen again (Junction's diff about 250 KB and 240 elements, Vesper Commander's reader about
-    /// 300 KB) lays the cells out and makes nothing (6–8 KB in real windows).</remarks>
+    /// 300 KB) lays the cells out and makes nothing (6–8 KB in real windows). Round 22: the content
+    /// keeps its width, so that layout finds every text measured and drawn already (0.11 KB).</remarks>
     private bool MoveCells()
     {
         Prune();
-        float offset = Offset;
+        float offset = Offset, max = MaxOffset;
         _shown = offset;
+        _shownMax = max;
         foreach (var content in _cells)
-            if (Shift(content, offset)) content.MarkLayoutDirty();
+            if (Shift(content, offset, max)) content.MarkLayoutDirty();
         return _cells.Count > 0;
     }
 
-    /// <summary>Sets the left margin that shows <paramref name="offset"/>; the other sides are the
-    /// content's. True when it moved.</summary>
-    private static bool Shift(Element content, float offset)
+    /// <summary>Sets the margins that show <paramref name="offset"/>: left −offset, right
+    /// offset − <paramref name="maxOffset"/>. The stretch subtracts both, so the content is as wide as
+    /// the cell plus <paramref name="maxOffset"/> at every offset, and a step moves it without
+    /// changing its width: its text is not laid out again. The top and bottom are the content's.
+    /// True when it moved.</summary>
+    private static bool Shift(Element content, float offset, float maxOffset)
     {
         var margin = content.BoxRead.Margin;
-        if (margin.Left == -offset) return false;
-        content.Box.Margin = margin with { Left = -offset };
+        float left = -offset, right = offset - maxOffset;
+        if (margin.Left == left && margin.Right == right) return false;
+        content.Box.Margin = margin with { Left = left, Right = right };
         return true;
     }
 
@@ -202,14 +213,16 @@ public sealed class HorizontalPan : ISidewaysScroller
     /// Wraps <paramref name="content"/> in a cell that clips, shifted by the current offset.
     /// The cell grows to fill the space its parent gives it.
     ///
-    /// <para>The pan remembers the content and moves it on every later change of the offset,
-    /// for as long as it is in a tree, so a cell made once can be kept from build to build:
-    /// don't make it again for the offset. The content's left margin is the pan's (minus the
-    /// offset, zero at the left margin); its other sides are the content's own.</para>
+    /// <para>The pan remembers the content and moves it on every later change of the offset or
+    /// of <see cref="MaxOffset"/>, for as long as it is in a tree, so a cell made once can be kept
+    /// from build to build: don't make it again for the offset. The content's left and right
+    /// margins are the pan's (−offset and offset − <see cref="MaxOffset"/>, both zero with nothing
+    /// to pan), so it is as wide as the cell plus <see cref="MaxOffset"/> whatever the offset; its
+    /// top and bottom are the content's own.</para>
     /// </summary>
     public Element Cell(Element content)
     {
-        Shift(content, Offset);
+        Shift(content, Offset, MaxOffset);
         if (_cells.Count >= _pruneAt)
         {
             Prune();

@@ -10,6 +10,7 @@ using HultUI.Core.Elements;
 using HultUI.Core.Events;
 using HultUI.Core.Layout;
 using HultUI.Core.Primitives;
+using HultUI.Core.Reactivity;
 using HultUI.Core.Styling;
 
 namespace Aperture;
@@ -40,10 +41,15 @@ public sealed partial class ApertureApp
     /// <summary>A change from the queue is posted to the UI thread once until it has run.</summary>
     private int _downloadsPosted;
 
-    /// <summary>The states the last build showed, so a change of progress alone builds the page at
-    /// most once a second and a change of state at once.</summary>
+    /// <summary>The states the last build showed, so a change of state builds at once and a change of
+    /// progress alone builds what shows it at most once a second.</summary>
     private string _downloadsShown = "";
     private long _downloadsBuiltAt;
+
+    /// <summary>The catalogue's state version and the queue's wait the states were last looked at for: a
+    /// tick that moved neither is progress alone.</summary>
+    private int _downloadsShownVersion = -1;
+    private DownloadWait _downloadsShownWait;
 
     private Timer? _reconnectTimer;
     private bool _reconnecting;
@@ -78,6 +84,7 @@ public sealed partial class ApertureApp
         _downloads.Changed += OnDownloadsChanged;
         _downloadsAccount = account;
         _downloadsShown = "";
+        _downloadsShownVersion = -1;
         ApplyDownloadFolder();
         CountDownloaded(_downloads.Catalog.Snapshot());
         _downloads.Start();
@@ -99,6 +106,7 @@ public sealed partial class ApertureApp
         _downloadsAccount = null;
         _mayDownload = null;
         CountDownloaded(null);
+        ForgetDownloadedItems();
     }
 
     /// <summary>The signed-in server is where the queue downloads from; asks whether this user may.</summary>
@@ -164,34 +172,60 @@ public sealed partial class ApertureApp
         });
     }
 
+    /// <summary>The records copied for a look at the states, for tests: a progress tick copies none.</summary>
+    internal int DownloadStateLooks { get; private set; }
+
     private void DownloadsChangedOnUi()
     {
         if (_downloads is not { } queue) return;
-        var records = queue.Catalog.Snapshot();
-        // A state that moved to Done or Failed is said, wherever the viewer is.
-        var shown = ShownStates(records, queue.Wait);
-        bool stateMoved = shown != _downloadsShown;
-        if (stateMoved)
+        // Progress alone moves no state, and only the pages that show progress need it: a tick that
+        // moved none costs Home, a grid or Settings a comparison, not a copy of every record (plan 17
+        // round 22: 71 KB a tick at 212 records). Read before the copy, so a state that moves meanwhile
+        // is looked at again on the next tick.
+        int version = queue.Catalog.StateVersion;
+        var wait = queue.Wait;
+        bool stateMoved = false;
+        if (version != _downloadsShownVersion || wait != _downloadsShownWait)
         {
-            SayDownloadChanges(_downloadsShown, records);
-            CountDownloaded(records);
-        }
-        _downloadsShown = shown;
-
-        // Only the pages that show a download build for it (an item's, its season's); the rail when its
-        // door comes or goes.
-        bool showsDownloads = Current.View == ApertureView.Downloads
-                              || (Current.View == ApertureView.Detail && Current.Id is { } id
-                                  && records.Any(r => r.ItemId == id || r.Item.SeasonId == id));
-        if (!showsDownloads)
-        {
-            if (stateMoved) Rerender();
-            return;
+            _downloadsShownVersion = version;
+            _downloadsShownWait = wait;
+            DownloadStateLooks++;
+            var records = queue.Catalog.Snapshot();
+            // A state that moved to Done or Failed is said, wherever the viewer is.
+            var shown = ShownStates(records, wait);
+            stateMoved = shown != _downloadsShown;
+            if (stateMoved)
+            {
+                SayDownloadChanges(_downloadsShown, records);
+                CountDownloaded(records);
+            }
+            _downloadsShown = shown;
         }
         long now = Environment.TickCount64;
-        if (!stateMoved && now - _downloadsBuiltAt < 1000) { ScheduleDownloadsBuild(); return; }
+        if (stateMoved)
+        {
+            // Every page, and the rail when its door comes or goes.
+            _downloadsBuiltAt = now;
+            Rerender();
+            return;
+        }
+
+        // Progress alone builds what shows it, at most once a second: the Downloads page (bars, bytes,
+        // speeds), and an item's Download button, alone. A season's page shows its episodes' states,
+        // counted on its button and marked on their rows, which progress does not move: it builds for a
+        // state, once or twice an episode, not each second (plan 17 round 22: 81 KB a build, about one
+        // a second, while its button said "Downloading · 0 of 4").
+        if (Current.View != ApertureView.Downloads && !DownloadButtonMoved()) return;
+        if (now - _downloadsBuiltAt < 1000) { ScheduleDownloadsBuild(); return; }
         _downloadsBuiltAt = now;
-        RerenderView();
+        BuildProgress();
+    }
+
+    /// <summary>What a tick of progress builds: the Downloads page, or an item's Download button alone.</summary>
+    private void BuildProgress()
+    {
+        if (Current.View == ApertureView.Downloads) RerenderView();
+        else if (DownloadButtonMoved()) _downloadButtonMoved.Value++;
     }
 
     private bool _downloadsBuildScheduled;
@@ -205,7 +239,7 @@ public sealed partial class ApertureApp
         {
             _downloadsBuildScheduled = false;
             _downloadsBuiltAt = Environment.TickCount64;
-            RerenderView();
+            BuildProgress();
         }), TaskScheduler.Default);
     }
 
@@ -227,11 +261,64 @@ public sealed partial class ApertureApp
         }
     }
 
-    /// <summary>Every finished download, as the pages show them: with what was watched offline.</summary>
+    /// <summary>
+    /// Every finished download, as the pages show them: with what was watched offline. Read again only when the
+    /// catalogue's finished downloads or the offline watches moved (<see cref="DownloadCatalog.DoneVersion"/>,
+    /// <see cref="ProgressStore.Version"/>); a progress build of the Downloads page copied every record and made
+    /// every item again (plan 17 round 22). An item whose download and offline watch are the ones it was made
+    /// from is the item made then, so the card made with it is handed back (<see cref="DownloadCard"/>): a
+    /// download that finishes makes its own card, not every card. The catalogue replaces a download's details
+    /// rather than change them in place, so the same details are the same object.
+    /// </summary>
     private IReadOnlyList<MediaItem> DownloadedItems()
     {
-        if (_downloads is not { } queue || _offlineProgress is null || _library is null) return [];
-        return new DownloadedLibrary(_library.Server, _library.User, queue.Catalog, _offlineProgress).Items();
+        if (_downloads is not { } queue || _offlineProgress is not { } progress || _library is null) return [];
+        var catalog = queue.Catalog;
+        // Read before the records, so a change made meanwhile is read again next time.
+        var from = new DoneItemsSource(catalog, catalog.DoneVersion, progress, progress.Version);
+        if (from == _doneItemsFrom) return _doneItems;
+        DownloadedItemsRead++;
+        var items = new List<MediaItem>();
+        var byId = new Dictionary<string, DoneItem>(StringComparer.Ordinal);
+        foreach (var record in catalog.Snapshot())
+        {
+            if (record is not { State: DownloadState.Done, FileName: not null }) continue;
+            var offline = progress.Get(record.ItemId);
+            var watch = new OfflineWatch(offline is not null, offline?.Played == true, offline?.PositionTicks ?? 0);
+            var item = _doneItemsById.TryGetValue(record.ItemId, out var was) && ReferenceEquals(was.Details, record.Item)
+                       && was.Watch == watch
+                ? was.Item
+                : DownloadedLibrary.ItemOf(record.Item, offline);
+            byId[record.ItemId] = new DoneItem(record.Item, watch, item);
+            items.Add(item);
+        }
+        _doneItems = items;
+        _doneItemsById = byId;
+        _doneItemsFrom = from;
+        return items;
+    }
+
+    /// <summary>What <see cref="DownloadedItems"/> last read, from which catalogue and progress store at which versions.</summary>
+    private IReadOnlyList<MediaItem> _doneItems = [];
+    private DoneItemsSource _doneItemsFrom;
+    private Dictionary<string, DoneItem> _doneItemsById = new(StringComparer.Ordinal);
+
+    private readonly record struct DoneItemsSource(DownloadCatalog? Catalog, int Version, ProgressStore? Progress, int ProgressVersion);
+
+    /// <summary>What an item's offline watch says, as <see cref="DownloadedLibrary.ItemOf"/> reads it.</summary>
+    private readonly record struct OfflineWatch(bool Known, bool Played, long PositionTicks);
+
+    private readonly record struct DoneItem(DownloadedItem Details, OfflineWatch Watch, MediaItem Item);
+
+    /// <summary>Reads of the finished downloads (<see cref="DownloadedItems"/>), for tests.</summary>
+    internal int DownloadedItemsRead { get; private set; }
+
+    private void ForgetDownloadedItems()
+    {
+        _doneItems = [];
+        _doneItemsFrom = default;
+        _doneItemsById.Clear();
+        _downloadCards.Clear();
     }
 
     // ── Verbs ────────────────────────────────────────────────────────────
@@ -308,6 +395,69 @@ public sealed partial class ApertureApp
     }
 
     // ── The button on an item's page ─────────────────────────────────────
+    //
+    // The Download button is a part of its page (HultUI.Core.Components.Part, as the title bar and the
+    // rail are): the one thing on a film's or an episode's page that a download's progress moves. A tick
+    // that moves what it says ("Downloading · 41 %") builds the button alone, at most once a second, not
+    // the page around it (plan 17 round 22: 54 KB a build of a film's page, about 1.7 builds a second
+    // while it downloaded). Every build of the page builds the button as well: a state that moves can
+    // move its place in the line.
+
+    private readonly PartGroup _downloadButtonGroup = new();
+    private readonly Signal<int> _downloadButtonMoved = new(0);
+    private Part? _downloadButtonPart;
+
+    /// <summary>The item the page's latest build placed the button for.</summary>
+    private MediaItem? _downloadButtonItem;
+
+    /// <summary>What the button's latest build showed of its download.</summary>
+    private DownloadButtonShows _downloadButtonShown;
+
+    /// <summary>The app's build the button last built in, and the one that last placed it.</summary>
+    private int _downloadButtonBuiltIn = -1, _downloadButtonPlacedIn = -1;
+
+    /// <summary>Builds of the Download button's part, for tests.</summary>
+    internal int DownloadButtonBuilds => _downloadButtonPart?.Builds ?? 0;
+
+    /// <summary>What progress can move on the button: how far its download is, while it runs or is
+    /// paused (its state and whether it may use mobile data, too, with no build of the page between).</summary>
+    private readonly record struct DownloadButtonShows(DownloadState? State, string? Progress, bool AllowMetered);
+
+    private static DownloadButtonShows ShowsOf(DownloadRecord? record) => new(record?.State,
+        record is { State: DownloadState.Running or DownloadState.Paused } ? Percent(record) : null,
+        record?.AllowMetered == true);
+
+    /// <summary>The Download button's host, for the verb row of the page's build; null where there is
+    /// no button (<see cref="DownloadButton"/>).</summary>
+    private Element? PlaceDownloadButton(MediaItem item)
+    {
+        if (_downloads is not { } queue || !item.IsPlayable) return null;
+        if (!CanOfferDownloads && queue.Catalog.Find(item.Id) is null) return null;
+        _downloadButtonItem = item;
+        _downloadButtonPlacedIn = Builds;
+        var part = _downloadButtonPart ??= new Part(_downloadButtonGroup, BuildDownloadButtonPart, own: _downloadButtonMoved);
+        var host = part.Mount();
+        // Built just now, when its host was made; else again, with the page.
+        part.Place(stale: _downloadButtonBuiltIn != Builds);
+        return host;
+    }
+
+    private Element BuildDownloadButtonPart()
+    {
+        _downloadButtonBuiltIn = Builds;
+        var item = _downloadButtonItem!;
+        var record = _downloads?.Catalog.Find(item.Id);
+        _downloadButtonShown = ShowsOf(record);
+        // Gone since the page placed it (cancelled, signed out): nothing, till the page's next build.
+        return DownloadButton(item, record) ?? Box.New();
+    }
+
+    /// <summary>From a tick of progress: whether the Download button on the page on screen no longer
+    /// says what its download is doing. One record copied, whatever the catalogue holds.</summary>
+    private bool DownloadButtonMoved() =>
+        _downloadButtonPart is not null && _downloadButtonPlacedIn == Builds
+        && _downloadButtonItem is { } item && Current.View == ApertureView.Detail && Current.Id == item.Id
+        && _downloads is { } queue && ShowsOf(queue.Catalog.Find(item.Id)) != _downloadButtonShown;
 
     /// <summary>
     /// The Download button in a film's or an episode's verb row (§7): Download; then what the download
@@ -315,10 +465,9 @@ public sealed partial class ApertureApp
     /// Null where there is nothing to offer: no platform, a user the server does not let, or an item
     /// that is not downloaded on a page shown offline.
     /// </summary>
-    private Element? DownloadButton(MediaItem item)
+    private Element? DownloadButton(MediaItem item, DownloadRecord? record)
     {
         if (_downloads is not { } queue || !item.IsPlayable) return null;
-        var record = queue.Catalog.Find(item.Id);
         if (record is null && !CanOfferDownloads) return null;
 
         if (record is null)
@@ -351,7 +500,11 @@ public sealed partial class ApertureApp
         };
     }
 
-    private string WaitingLabel(DownloadRecord record, DownloadQueue queue)
+    /// <summary>What a waiting download says: why the queue waits, or its place in line among those waiting,
+    /// read from <paramref name="going"/> (the Downloads page's one copy of what is on its way) when given. Each
+    /// waiting row used to copy every record for it, finished ones too: 14 KB a row at 70 records (plan 17
+    /// round 22).</summary>
+    private string WaitingLabel(DownloadRecord record, DownloadQueue queue, IReadOnlyList<DownloadRecord>? going = null)
     {
         switch (queue.Wait)
         {
@@ -361,8 +514,18 @@ public sealed partial class ApertureApp
             case DownloadWait.SignIn: return "Sign in to continue";
             case DownloadWait.Suspended: return "Waiting · paused by Android";
         }
-        var queued = queue.Catalog.Snapshot().Where(r => r.State == DownloadState.Queued).ToList();
-        int place = queued.FindIndex(r => r.ItemId == record.ItemId) + 1;
+        // Its place among those waiting, in queue order; 0 when it is not among them.
+        int place = 0, at = 0;
+        var records = going ?? queue.Catalog.Unfinished();
+        for (int i = 0; i < records.Count; i++)
+        {
+            var r = records[i];
+            if (r.State != DownloadState.Queued) continue;
+            at++;
+            if (r.ItemId != record.ItemId) continue;
+            place = at;
+            break;
+        }
         return place <= 1 && queue.RunningId is null ? "Waiting" : $"Waiting · {Ordinal(place)} in line";
     }
 
@@ -414,8 +577,9 @@ public sealed partial class ApertureApp
 
         if (IsOffline) column.AddChild(OfflineStrip());
 
-        var records = _downloads?.Catalog.Snapshot() ?? [];
-        var going = records.Where(r => r.State != DownloadState.Done).ToList();
+        // What is on its way, copied once for its rows and their places in line; the finished ones only when
+        // they moved (DownloadedItems).
+        IReadOnlyList<DownloadRecord> going = _downloads?.Catalog.Unfinished() ?? [];
         var done = DownloadedItems();
 
         if (going.Count == 0 && done.Count == 0)
@@ -427,41 +591,81 @@ public sealed partial class ApertureApp
             empty.AddChild(Text.New("A film's or an episode's page has a Download button.").FontSize(12f).TextColor(Halide.TextMuted));
             column.AddChild(empty);
             SetCursorList("downloads", [], 1);
+            _downloadCards.Clear();
             return column;
         }
 
         var scroll = ScrollView.Vertical().FlexGrow(1);
         var page = Flex.Column(gap: Halide.S4).Padding(new Thickness(Halide.S4, Halide.S5, Halide.S5, Halide.S5));
 
+        // The page's parts are keyed, so the cards' row is matched with the one it replaces when the In progress
+        // part comes or goes (by place it was patched from the list of rows, and every card moved).
         if (going.Count > 0)
         {
-            page.AddChild(Ui.SectionHeading("In progress", WaitLine()));
+            page.AddChild(Keyed(Ui.SectionHeading("In progress", WaitLine()), "downloads-going-heading"));
             var list = Flex.Column(gap: Halide.S2);
-            foreach (var record in going) list.AddChild(DownloadRow(record));
-            page.AddChild(list);
+            foreach (var record in going) list.AddChild(DownloadRow(record, going));
+            page.AddChild(Keyed(list, "downloads-going"));
         }
 
         if (done.Count > 0)
         {
-            page.AddChild(Ui.SectionHeading("Downloaded", done.Count.ToString()));
+            page.AddChild(Keyed(Ui.SectionHeading("Downloaded", done.Count.ToString()), "downloads-done-heading"));
             if (DeleteWatchedButton(done) is { } deleteWatched)
-                page.AddChild(Flex.Row(gap: Halide.S2).Children(deleteWatched));
+                page.AddChild(Keyed(Flex.Row(gap: Halide.S2).Children(deleteWatched), "downloads-done-watched"));
             var wrap = Flex.Row(gap: Halide.PosterGap).AlignItems(AlignItems.FlexStart);
             wrap.Flex.Wrap = FlexWrap.Wrap;
             wrap.Gap(Halide.PosterGap);
             SetCursorList("downloads", done, VisibleCards(Halide.StillWidth));
-            for (int i = 0; i < done.Count; i++) wrap.AddChild(StillCard(done[i], cursorIndex: i));
-            page.AddChild(wrap);
+            _downloadCards.Begin(Builds);
+            for (int i = 0; i < done.Count; i++) wrap.AddChild(DownloadCard(done[i], i));
+            page.AddChild(Keyed(wrap, "downloads-done"));
         }
         else
         {
             SetCursorList("downloads", [], 1);
+            _downloadCards.Clear();
         }
 
         scroll.AddChild(page);
         column.AddChild(scroll);
         return column;
     }
+
+    private static T Keyed<T>(T element, string key) where T : Element
+    {
+        element.Key = key;
+        return element;
+    }
+
+    /// <summary>
+    /// A finished download's card, handed back as it is when what it shows is what it was made with in the
+    /// build before (REACTIVITY.md, "Hand back the elements a key does not change"): its item (the same item
+    /// while its download and its offline watch are, <see cref="DownloadedItems"/>), its place in the walk, the
+    /// cursor on it, the picture it draws, its downloaded mark and the scale its glyphs are cut at. The page
+    /// builds once a second while anything downloads, and on each state that moves; it made every card again
+    /// each time, about 9 KB a card (plan 17 round 22: 840 KB a build at 60 finished and 10 on their way). The
+    /// picture is asked for either way, which keeps one on screen recent in the cache and finds a card whose
+    /// picture the cache let go of.
+    /// </summary>
+    private Element DownloadCard(MediaItem item, int index)
+    {
+        var picture = ShownPicture(item, ImageKind.Backdrop, Halide.StillWidth, Halide.StillHeight);
+        var state = new DownloadCardState(item, index, MarkOf(index), picture, IsDownloaded(item.Id), Ui.DisplayScale);
+        if (_downloadCards.TryKeep(item.Id, state, out var kept)) return kept;
+        DownloadCardsMade++;
+        return _downloadCards.Made(item.Id, state, StillCard(item, index, picture));
+    }
+
+    /// <summary>What a finished download's card shows; see <see cref="DownloadCard"/>.</summary>
+    private readonly record struct DownloadCardState(MediaItem Item, int Index, CardMark Mark, CardArt Picture,
+        bool Downloaded, float Scale);
+
+    /// <summary>The Downloads page's cards, by item, numbered by the app's builds.</summary>
+    private readonly KeptElements<DownloadCardState> _downloadCards = new();
+
+    /// <summary>Finished downloads' cards made (not handed back), for tests.</summary>
+    internal int DownloadCardsMade { get; private set; }
 
     /// <summary>Why the queue is not moving, for the In progress heading; null when it is.</summary>
     private string? WaitLine() => _downloads?.Wait switch
@@ -474,8 +678,9 @@ public sealed partial class ApertureApp
         _ => null,
     };
 
-    /// <summary>One download on its way: its title, what it is doing, a bar, and its verbs as buttons.</summary>
-    private Element DownloadRow(DownloadRecord record)
+    /// <summary>One download on its way: its title, what it is doing, a bar, and its verbs as buttons.
+    /// <paramref name="going"/> is every download on its way, for its place in line.</summary>
+    private Element DownloadRow(DownloadRecord record, IReadOnlyList<DownloadRecord> going)
     {
         var queue = _downloads!;
         var item = record.Item.ToMediaItem(record.Item.Played, null);
@@ -492,7 +697,7 @@ public sealed partial class ApertureApp
             ? $"{series} · {item.SubLine} · {item.Name}"
             : item.Name;
         text.AddChild(Ui.Line(title, 13f, Halide.Text));
-        var status = RowStatus(record, queue);
+        var status = RowStatus(record, queue, going);
         text.AddChild(Ui.Line(status, 11.5f, record.State == DownloadState.Failed ? Halide.StatusFail : Halide.TextMuted));
         if (record.Progress is { } progress && record.State != DownloadState.Failed)
             text.AddChild(Bar(progress));
@@ -528,7 +733,7 @@ public sealed partial class ApertureApp
         return row;
     }
 
-    private string RowStatus(DownloadRecord record, DownloadQueue queue)
+    private string RowStatus(DownloadRecord record, DownloadQueue queue, IReadOnlyList<DownloadRecord> going)
     {
         switch (record.State)
         {
@@ -556,7 +761,7 @@ public sealed partial class ApertureApp
             case DownloadState.Failed:
                 return "Failed: " + (record.Error ?? "unknown");
             default:
-                return WaitingLabel(record, queue) + (record.Error is { Length: > 0 } last ? $" · {last}" : "");
+                return WaitingLabel(record, queue, going) + (record.Error is { Length: > 0 } last ? $" · {last}" : "");
         }
     }
 
