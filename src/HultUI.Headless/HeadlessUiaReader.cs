@@ -113,6 +113,9 @@ public sealed class HeadlessUiaReader : IDisposable
     /// <summary>The tree the bridge has applied.</summary>
     public AccessibilityNode? Tree => _bridge.RootNode;
 
+    /// <summary>The bridge itself, for tests that call a provider's every property and pattern.</summary>
+    internal WindowsAccessibilityBridge Bridge => _bridge;
+
     /// <summary>The node of <paramref name="id"/> in the applied tree, or null (an item served on demand has none).</summary>
     public AccessibilityNode? Node(ElementId id) => _bridge.RootNode is { } root ? Find(root, id) : null;
 

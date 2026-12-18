@@ -1087,10 +1087,13 @@ Elements expose these to UIA today (property/pattern → how to opt in):
   2,000 lines), the rule the user approved for it in plan 17's round 3.
 - **IsPassword** — a `TextInputElement` with `Masked` set (2026-10-05). Never the text: any
   process in the session can ask UIA for it, not only a screen reader. On UIA, since
-  2026-12-18, it answers as a Win32 password edit (ES_PASSWORD) does: no text pattern, a
-  ValueValue that is not supported (UIA's reserved value) and an empty string from the value
-  pattern, and a keystroke told as a text change and a ValueValue change with no value
-  (question 99 (a); from 2026-12-07 it gave the bullets as text and value, with caret boxes). On
+  2026-12-18, its value answers as a Win32 password edit's (ES_PASSWORD) does: a ValueValue that
+  is not supported (UIA's reserved value) and an empty string from the value pattern, and a
+  keystroke told as a text change and a ValueValue change with no value, no caret move
+  (question 99 (a); from 2026-12-07 it gave the bullets as value). Its text pattern is a WPF
+  PasswordBox's: the bullets only, one a character, with their caret boxes, so NVDA's Backspace
+  reads the one it deletes and says it ("circle"), as for a PasswordBox; with no text pattern, as
+  a Win32 edit has none (round 22 step 10), it said nothing (round 22 step 24). On
   Linux the node takes AT-SPI's `password text` role (40) and its bullets as text and value, as
   GTK's password entry gives its invisible characters, and masking or revealing a field sends
   a `property-change:accessible-role` signal; nothing the bridges read holds the value.

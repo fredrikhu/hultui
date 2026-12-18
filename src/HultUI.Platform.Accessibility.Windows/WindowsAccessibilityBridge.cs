@@ -1612,8 +1612,8 @@ public sealed unsafe class WindowsAccessibilityBridge : IAccessibilityBridge, IT
     {
         if (!RaiseEvents) return;
         // A password field, as a Win32 password edit tells a keystroke: the text changed, and the value
-        // with no value; a caret or a selection in text it offers no pattern for, nothing. Its value was
-        // told as the bullets.
+        // with no value; a caret or a selection, nothing. Its value was told as the bullets. (Its text
+        // pattern, the mask characters, a reader reads on request.)
         if (wrapper.IsPassword)
         {
             if (propertyName == AccessibilityProperties.TextSelection) return;

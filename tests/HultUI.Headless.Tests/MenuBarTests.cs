@@ -113,9 +113,7 @@ public sealed class MenuBarTests
     /// <summary>A string property as the provider of <paramref name="id"/> answers it to UI Automation; null for none.</summary>
     private static string? UiaString(HeadlessUiaReader reader, ElementId id, int property)
     {
-        var bridge = (WindowsAccessibilityBridge)typeof(HeadlessUiaReader)
-            .GetField("_bridge", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(reader)!;
-        var native = bridge.NativeFragment(id);
+        var native = reader.Bridge.NativeFragment(id);
         Assert.NotEqual(IntPtr.Zero, native);
         try
         {

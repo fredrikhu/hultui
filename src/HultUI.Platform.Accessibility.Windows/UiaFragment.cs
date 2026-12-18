@@ -116,8 +116,9 @@ internal sealed class UiaFragment : INativeSimple, INativeFragment
     /// read on request (<see cref="GetPropertyValue"/>).</summary>
     public bool OffersText => _hasText;
 
-    /// <summary>Whether the node is a password field (a masked text input), as last snapshotted: it offers
-    /// no text and no value, as a Win32 password edit does not.</summary>
+    /// <summary>Whether the node is a password field (a masked text input), as last snapshotted: it gives no
+    /// value, as a Win32 password edit gives none, and its text is its mask characters only, as a WPF
+    /// PasswordBox's is.</summary>
     public bool IsPassword => _isPassword;
 
     /// <summary>The text now, for the text pattern: the node's source, read on this thread.</summary>
@@ -146,9 +147,11 @@ internal sealed class UiaFragment : INativeSimple, INativeFragment
         object? provider = Node.Role switch
         {
             // Text a reader moves through (seam A1), whatever the role: a terminal's document,
-            // and later edit fields. Not a password field's, as a Win32 password edit offers none: a
-            // reader read its bullets one by one ("bullet bullet") where it says "password".
-            _ when patternId is UiaInterop.UIA_TextPatternId or UiaInterop.UIA_TextPattern2Id && _hasText && !_isPassword
+            // and edit fields. A password field's too, as a WPF PasswordBox offers one: its text is the
+            // mask characters, one a character typed, never the value. NVDA's Backspace reads the
+            // character before the caret from it and says it ("circle"), as for a PasswordBox; with no
+            // text pattern (round 22 step 10, as a Win32 password edit) it said nothing.
+            _ when patternId is UiaInterop.UIA_TextPatternId or UiaInterop.UIA_TextPattern2Id && _hasText
                 => new UiaTextProvider(_bridge, ElementId),
             AccessibilityRole.Button or AccessibilityRole.ColumnHeader or AccessibilityRole.Link
                 when patternId == UiaInterop.UIA_InvokePatternId
