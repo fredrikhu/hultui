@@ -20,7 +20,7 @@ namespace HultUI.Core.Elements;
 /// <remarks>It is the field itself, not a box holding one: <see cref="TextInputElement.Select"/>,
 /// <see cref="TextInputElement.InsertText"/>, <see cref="TextInputElement.AtomicRuns"/>, the
 /// clipboard, the input method and readers' text all work on it as on any TextInput.</remarks>
-public class ComboBoxElement : TextInputElement
+public class ComboBoxElement : TextInputElement, IWindowClaimant
 {
     public ComboBoxElement()
     {
@@ -75,7 +75,9 @@ public class ComboBoxElement : TextInputElement
     /// <summary>
     /// Finds completions for the text and caret. Awaited on the UI thread; the combo never starts
     /// a thread or a pool task, so the source decides where its work runs. The token is
-    /// cancelled when the text changes, on Escape, on blur and when another request starts. An
+    /// cancelled when the text changes, on Escape, on blur, when another request starts and when
+    /// the field leaves the window (a rebuild that drops it, <c>SetRoot</c>, its overlay's or its
+    /// window's close); a source that does not watch the token is then no longer waited for. An
     /// exception other than cancellation counts as no completions and is passed to
     /// <see cref="CompletionFailed"/>.
     /// </summary>
@@ -285,6 +287,8 @@ public class ComboBoxElement : TextInputElement
     private CancellationTokenSource? _cts;
     private int _version;
     private bool _requesting;
+    // The window asked to say when the field leaves it while a request is pending.
+    private IWindowClaimHost? _goneHost;
     private Task? _pendingTask;
     private string? _pendingText;
     private int _pendingCaret;
@@ -367,12 +371,19 @@ public class ComboBoxElement : TextInputElement
         StartBusyDelay();
 
         CompletionResult result;
+        Task<CompletionResult>? asked = null;
         try
         {
-            result = await _source!(new CompletionRequest(text, caret), cts.Token) ?? CompletionResult.Empty;
+            asked = _source!(new CompletionRequest(text, caret), cts.Token);
+            if (!asked.IsCompleted && version == _version) TellWhenGone();
+            // Waited for with the token: once the request is cancelled, a source that ignores the
+            // token no longer holds the field, and with it its tree, for as long as it takes.
+            result = await asked.WaitAsync(cts.Token) ?? CompletionResult.Empty;
         }
         catch (OperationCanceledException)
         {
+            // What the source still ends in is nobody's now; a fault is seen, as the await saw it.
+            if (asked is { IsCompleted: false }) ObserveFault(asked);
             if (version == _version) EndRequest();
             return;
         }
@@ -444,7 +455,7 @@ public class ComboBoxElement : TextInputElement
     }
 
     /// <summary>Cancels a pending completion request: its token is cancelled and its answer, if
-    /// one still comes, is ignored.</summary>
+    /// one still comes, is ignored and not waited for.</summary>
     public void CancelCompletion()
     {
         if (!_requesting) return;
@@ -460,12 +471,44 @@ public class ComboBoxElement : TextInputElement
         _cts = null;   // not disposed: a source may still hold its token
         _busyDelay.Cancel();
         _ring.Cancel();
+        if (_goneHost is { } host)
+        {
+            _goneHost = null;
+            host.TellWhenGone(this, false);
+        }
         if (_busy)
         {
             _busy = false;
             MarkPaintDirty();
         }
     }
+
+    /// <summary>
+    /// Asks the window showing the field to say when it leaves by an exit that unmounts nothing and,
+    /// with the focus elsewhere, blurs nothing: <c>SetRoot</c>, an overlay's close, the window's close.
+    /// The field's tree stays alive after each (a replaced root can be set again), so nothing else
+    /// would end the request: its busy ring went on waking the loop every frame until the source
+    /// answered, and for one that never does, it and the tree were kept for good.
+    /// </summary>
+    private void TellWhenGone()
+    {
+        if (_goneHost is not null || RootHost is not IWindowClaimHost host) return;
+        _goneHost = host;
+        host.TellWhenGone(this, true);
+    }
+
+    /// <summary>The window no longer shows the field: a pending request ends, as on a blur.</summary>
+    void IWindowClaimant.LeftWindow()
+    {
+        _goneHost = null;   // the window has let go of it already
+        CancelCompletion();
+    }
+
+    /// <summary>Sees a fault of a source's task that is no longer awaited, so that it does not
+    /// surface as an unobserved task exception.</summary>
+    private static void ObserveFault(Task task) =>
+        task.ContinueWith(static t => _ = t.Exception, CancellationToken.None,
+            TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
 
     private void StartBusyDelay()
     {
@@ -476,10 +519,18 @@ public class ComboBoxElement : TextInputElement
     private void OnBusyDelayElapsed()
     {
         if (!_requesting || _busy) return;
+        // No window shows the field and none said so (a host that does not tell): no ring for nobody,
+        // whose loop wakes the app every frame, and the request ends.
+        if (!IsHosted)
+        {
+            CancelCompletion();
+            return;
+        }
         _busy = true;
         _ringPhase = 0f;
         _ring = Animate.Value(0f, 1f, v =>
             {
+                if (!IsHosted) { CancelCompletion(); return; }   // docs/ANIMATIONS.md: check every tick
                 _ringPhase = v;
                 MarkPaintDirty();
             })

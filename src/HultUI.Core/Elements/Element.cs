@@ -410,14 +410,19 @@ public abstract class Element
     /// that exit. This check is for the two that never unmount: the twin, and a root
     /// dropped by <c>Window.SetRoot</c>.</para>
     /// </summary>
-    public bool IsHosted
+    public bool IsHosted => RootHost is not null;
+
+    /// <summary>The host of the root this element hangs off, the window showing it, or null where
+    /// <see cref="IsHosted"/> says no. The element's own <see cref="OverlayHost"/> is a copy the style
+    /// pass made, which a <c>Window.SetRoot</c> does not clear.</summary>
+    internal IOverlayHost? RootHost
     {
         get
         {
-            if (_detached) return false;
+            if (_detached) return null;
             var e = this;
             while (e.Parent is not null) e = e.Parent;
-            return e.OverlayHost is not null;
+            return e.OverlayHost;
         }
     }
 

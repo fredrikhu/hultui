@@ -15,7 +15,7 @@ using HultUI.Core.Threading;
 
 namespace HultUI;
 
-public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAnnouncer, IPreFrameHost, IDisplayScaleHost
+public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAnnouncer, IPreFrameHost, IDisplayScaleHost, IWindowClaimHost
 {
     private readonly LayoutEngine _layoutEngine;
     private readonly FocusManager _focusManager = new();
@@ -1359,15 +1359,34 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         if (after != before) (PlatformWindow as IFilmWindow)?.KeepDisplayAwake(after);
     }
 
+    /// <summary>The elements to tell when they leave the window by an exit that unmounts nothing
+    /// (<see cref="IWindowClaimHost.TellWhenGone"/>): a combo box with a completion pending.</summary>
+    private readonly HashSet<Element> _goneWatchers = new(ReferenceEqualityComparer.Instance);
+
+    void IWindowClaimHost.TellWhenGone(Element owner, bool tell)
+    {
+        if (tell) _goneWatchers.Add(owner);
+        else _goneWatchers.Remove(owner);
+    }
+
     /// <summary>
-    /// The elements that asked for a film's frame rate or the display kept awake and are no longer
-    /// shown, after an exit that unmounts nothing (<see cref="SetRoot"/>, an overlay's close): each is
-    /// told (<see cref="IWindowClaimant.LeftWindow"/>), and what it did not take back goes. Held, such
-    /// a video kept its whole tree, its player and the player's GPU renderer for the window's life, a
-    /// TV at the film's rate and its display awake. Nothing when nothing asked.
+    /// The elements that asked for a film's frame rate or the display kept awake, or to hear of their
+    /// going, and are no longer shown, after an exit that unmounts nothing (<see cref="SetRoot"/>, an
+    /// overlay's close): each is told (<see cref="IWindowClaimant.LeftWindow"/>), and what it did not
+    /// take back goes. Held, such a video kept its whole tree, its player and the player's GPU renderer
+    /// for the window's life, a TV at the film's rate and its display awake. Nothing when nothing asked.
     /// </summary>
     private void ReleaseClaimsOfElementsNotShown()
     {
+        if (_goneWatchers.Count > 0)
+        {
+            List<Element>? left = null;
+            foreach (var owner in _goneWatchers)
+                if (!IsShownInWindow(owner)) (left ??= new()).Add(owner);
+            if (left is not null)
+                foreach (var owner in left)
+                    if (_goneWatchers.Remove(owner)) (owner as IWindowClaimant)?.LeftWindow();
+        }
         if (_contentRateOwner is { } rateOwner && !IsShownInWindow(rateOwner))
         {
             (rateOwner as IWindowClaimant)?.LeftWindow();
@@ -2647,7 +2666,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         // A wheel gesture latched to a scroller of the old tree lets go of it, and so of the tree.
         if (_wheelGesture.Latched is { } latched && !IsShownInWindow(latched)) _wheelGesture.Release();
         // A film of the old tree hears of no unmount: told here, it takes back its frame rate and the
-        // display it kept awake, and the window lets go of it.
+        // display it kept awake, and the window lets go of it. So does a pending completion.
         ReleaseClaimsOfElementsNotShown();
         SetScrollbarHover(null, default);
         root.OverlayHost = this;
@@ -5821,7 +5840,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         // A wheel gesture latched to a scroller in it lets go: nothing can be over that now, and
         // the latch would keep the overlay's whole tree alive until the next wheel event.
         if (_wheelGesture.Latched is { } latched && TopOf(latched) == entry.Content) _wheelGesture.Release();
-        // A film in it, as one of a tree SetRoot replaced, hears of no unmount.
+        // A film or a pending completion in it, as one of a tree SetRoot replaced, hears of no unmount.
         ReleaseClaimsOfElementsNotShown();
         // What changes in it from now on is nothing a reader sees.
         if (ReferenceEquals(entry.Content.AccessibilityObserver, _a11yObserver))
@@ -6886,6 +6905,14 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     {
         if (_disposed) return;
         _disposed = true;
+        // A closed window shows nothing, though its tree keeps its host: what asked to hear of its
+        // going (a pending completion) hears it now.
+        if (_goneWatchers.Count > 0)
+        {
+            var left = _goneWatchers.ToArray();
+            _goneWatchers.Clear();
+            foreach (var owner in left) (owner as IWindowClaimant)?.LeftWindow();
+        }
         // Out of its owner's list, and its own owned windows on their own.
         _owner?._owned.Remove(this);
         _owner = null;
