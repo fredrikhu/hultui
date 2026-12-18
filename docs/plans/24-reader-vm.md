@@ -275,15 +275,17 @@ at the commit plan 17's session names, and runs `checks/round22.json`:
 | `password-field-junction` | 3b; step 10 (e) | Junction (Options, GitLab accounts, the token field of "Add self-managed host") | Ctrl+P, "gitlab accounts", Enter, Tab to the button, Enter, Tab to the token field, type `abc`, Backspace | NVDA "protected", Narrator "password"; never "bullet" (judgment: each key's password speech, Backspace as a native box). Not on the user's list: checked because step 10 changed it |
 | `junction-rows-of-64` | 4, 6; step 10 (d) | Junction on `delta` | Files: End, Home; Changes: End | "64 of 64" and "1 of 64"; not "of 32" or "0 of 0" |
 | `junction-lists` | 4; step 11 (a) | Junction | 7 then Tab into Files; 4 then Tab into Changes | The list named ("Files", then "tree view" or "list"); says not "pane" |
-| `junction-changes-rows` | 6; step 11 (b) | Junction | Down through Changes | The file's name, then "modified" or "untracked"; not the status letter first (judgment: natural, not wordy?) |
-| `junction-sidebar` | 7, 8; step 11 (c), (d) | Junction | Down and Up through the sidebar | says not "not selected" / "unselected"; "active" on the active repository; counts within a workspace ("2 of 2") |
-| `junction-files-level` | 5 | Junction | Into a nested folder | "level 2" and "level 3" two and three deep (only after a11y-row-level lands) |
+| `junction-changes-rows` | 6; step 11 (b) | Junction | Down through Changes | The file's name, then "modified" or "untracked" (step 11: "x.txt, modified, 1 added, 1 removed"); not the status letter first, not a button (judgment: natural, not wordy?) |
+| `junction-sidebar` | 7, 8; step 11 (c), (d) | Junction | Down and Up through the sidebar: beta, alpha, up into the workspaces (Play), back down | No "selected" state on any row; "alpha, active"; counted within a group ("2 of 2", never "of 4"); NVDA names the group entered ("Workspaces", "Repositories in Work") (judgment: the group names natural?) |
+| `junction-diff-tab` | questions 94, 98; step 11 (e), (f) | Junction (Changes, a row's diff) | Tab until "Diff list", then Tab three times | The header's icon buttons named without key hints ("Fullscreen diff", no "F11"); after the list, Tab says "Collapse", then the repository, then "Fetch", never a line of the diff (judgment: the names natural?) |
+| `junction-files-level` | 5; a11y-row-level | Junction | Into a nested folder | "level 2" and "level 3" two and three deep. Expected to fail at `b21466f2`: rows are flat siblings in the tree, so every row says "level 1"; run to confirm |
 
 The words each check expects come from the step agents' reports of what each reader should now say,
 relayed by plan 17's session. The key paths (which key reaches which list) are confirmed on the first
 run against the build before step 10 (`b950c0e0`), and the check file is corrected there before it is
-used as a baseline. Step 10's checks run on a build at its ledger commit (`d437decc`); step 11's on the
-commit plan 17's session names when it lands.
+used as a baseline. The whole list runs on a build at `b21466f2`, plan 17's ledger commit with steps 10
+and 11. Vesper's viewer and diff (step 11 (e) changed their Tab too) are not in the VM's apps and are
+not checked here.
 
 Results go to plan 17's session (with the result file's path), which records pass or fail in the
 plan 17 ledger.

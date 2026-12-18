@@ -109,29 +109,49 @@
         { "name": "view-4-changes", "keys": ["4"], "waitMs": 2500 },
         { "name": "tab-into-changes", "keys": ["Tab"] },
         { "name": "down-a-row", "keys": ["Down"], "shot": true,
-          "expect": { "says": ["txt"], "saysNot": ["u notes|m x"], "nvda": { "says": ["x.txt|notes.txt", "modified|untracked"] }, "judgment": "A Changes row: name first, status as a word; natural, not wordy?" } },
-        { "name": "down-another-row", "keys": ["Down"], "expect": { "says": ["modified|untracked"] } }
+          "expect": { "says": ["txt", "modified|untracked"], "saysNot": ["u notes|m x", "button"], "nvda": { "says": ["x.txt|notes.txt", "modified|untracked"] }, "judgment": "A Changes row: name first, status as a word; natural, not wordy?" } },
+        { "name": "down-another-row", "keys": ["Down"], "expect": { "says": ["modified|untracked"], "saysNot": ["u notes|m x", "button"] } }
       ]
     },
     {
       "name": "junction-sidebar",
       "finding": "7, 8; step 11 (c), (d)",
-      "proves": "saysNot (failing before step 11: 'not selected'), says counts within a workspace",
+      "proves": "saysNot 'selected' (failing before step 11: 'not selected'), counts within a group (failing before step 11: one flat list)",
       "app": "junction",
       "readers": ["nvda", "narrator"],
       "settleMs": 8000,
       "steps": [
-        { "name": "shift-tab-to-sidebar", "keys": ["Shift+Tab"], "shot": true },
-        { "name": "down-to-beta", "keys": ["Down"], "expect": { "says": ["beta"], "saysNot": ["not selected", "unselected"], "nvda": { "says": ["beta", "2 of 2"] } } },
-        { "name": "down-to-play", "keys": ["Down"], "expect": { "saysNot": ["not selected", "unselected"] } },
-        { "name": "up-to-beta", "keys": ["Up"], "expect": { "saysNot": ["not selected", "unselected"] } },
-        { "name": "up-to-alpha", "keys": ["Up"], "expect": { "says": ["alpha"], "nvda": { "says": ["alpha", "active"] } } }
+        { "name": "shift-tab-to-sidebar", "keys": ["Shift+Tab"], "shot": true, "expect": { "announced": true, "saysNot": ["not selected", "unselected"] } },
+        { "name": "down-to-beta", "keys": ["Down"], "expect": { "says": ["beta"], "saysNot": ["selected", "of 4"], "nvda": { "says": ["beta", "2 of 2"] } } },
+        { "name": "up-to-alpha", "keys": ["Up"], "expect": { "says": ["alpha", "active"], "saysNot": ["selected", "of 4"], "nvda": { "says": ["alpha", "active", "1 of 2"] } } },
+        { "name": "up-to-play", "keys": ["Up"], "expect": { "says": ["play"], "saysNot": ["selected", "of 4"], "nvda": { "says": ["workspaces", "play", "2 of 2"] },
+          "judgment": "Moving from the repositories into the workspaces: is the group's name heard, and natural?" } },
+        { "name": "down-to-alpha-again", "keys": ["Down"], "expect": { "says": ["alpha"], "saysNot": ["selected"], "nvda": { "says": ["repositories in work", "alpha", "active"] } } }
+      ]
+    },
+    {
+      "name": "junction-diff-tab",
+      "finding": "question 94, question 98; step 11 (e), (f)",
+      "proves": "saysNot the diff's lines on Tab (failing before step 11: Tab walked the code a line a Tab), named icon buttons",
+      "app": "junction",
+      "readers": ["nvda", "narrator"],
+      "settleMs": 8000,
+      "steps": [
+        { "name": "view-4-changes", "keys": ["4"], "waitMs": 2500 },
+        { "name": "tab-into-changes", "keys": ["Tab"] },
+        { "name": "down-a-row", "keys": ["Down"], "waitMs": 2000, "shot": true },
+        { "name": "tab-to-the-diff", "keys": ["Tab"], "repeatUntil": { "says": "diff list", "max": 10 },
+          "expect": { "says": ["diff"], "saysNot": ["f11"], "nvda": { "says": ["fullscreen diff", "diff list"] },
+            "judgment": "Tab through the diff's header: each button named for what it does, with no key hint, and the list named Diff?" } },
+        { "name": "tab-after-the-diff", "keys": ["Tab"], "shot": true, "expect": { "says": ["collapse"], "saysNot": ["first line", "second line", "third line", "untracked notes"] } },
+        { "name": "tab-to-the-repository", "keys": ["Tab"], "expect": { "says": ["alpha"], "saysNot": ["first line", "second line", "third line", "untracked notes"] } },
+        { "name": "tab-to-fetch", "keys": ["Tab"], "expect": { "says": ["fetch"], "saysNot": ["first line", "second line", "third line", "untracked notes"] } }
       ]
     },
     {
       "name": "junction-files-level",
       "finding": "5; a11y-row-level",
-      "proves": "says (failing today: 'level 1' at every depth); run after a11y-row-level lands",
+      "proves": "says (EXPECTED TO FAIL at b21466f2: rows are flat siblings in a tree, so every row says 'level 1'; plan 17 says hear it only to confirm)",
       "app": "junction",
       "readers": ["nvda"],
       "settleMs": 8000,
