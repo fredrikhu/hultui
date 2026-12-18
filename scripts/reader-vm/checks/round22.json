@@ -11,8 +11,8 @@
         { "name": "ctrl-n-folder-picker", "keys": ["Ctrl+N"], "waitMs": 2500, "expect": { "says": ["select folder"] } },
         { "name": "type-the-folder", "type": "C:\\fixtures", "typeGapMs": 150 },
         { "name": "tab-to-select-folder", "keys": ["Tab"], "expect": { "nvda": { "says": ["select folder"] } } },
-        { "name": "enter-picks-it", "keys": ["Enter"], "waitMs": 3000, "shot": true, "expect": { "says": ["new collection"] } },
-        { "name": "type-first-h", "type": "h", "expect": { "says": ["h"], "saysNot": ["new line", "blank"] } },
+        { "name": "enter-picks-it", "keys": ["Enter"], "waitMs": 3000, "shot": true, "dump": true, "expect": { "says": ["new collection"] } },
+        { "name": "type-first-h", "type": "h", "dump": true, "expect": { "says": ["h"], "saysNot": ["new line", "blank"] } },
         { "name": "read-current-character", "nvdaKeys": ["numpad2"], "narratorKeys": ["Narrator+Comma"],
           "expect": { "says": ["h"], "saysNot": ["blank", "new line"] } },
         { "name": "end-key", "keys": ["End"], "expect": { "saysNot": ["new line"] } },
@@ -26,7 +26,7 @@
       "app": "fluent",
       "readers": ["nvda", "narrator"],
       "steps": [
-        { "name": "f10-to-the-bar", "keys": ["F10"], "expect": { "says": ["file"], "narrator": { "once": ["menu bar"] },
+        { "name": "f10-to-the-bar", "keys": ["F10"], "dump": true, "expect": { "says": ["file"], "narrator": { "once": ["menu bar"] },
           "judgment": "The menu bar's name: said once, and natural?" } },
         { "name": "escape-leaves-the-bar", "keys": ["Escape"] }
       ]
@@ -60,11 +60,11 @@
         { "name": "tab-to-add-host", "keys": ["Tab"], "repeatUntil": { "says": "add self-managed host", "max": 12 },
           "expect": { "says": ["add self-managed host"] } },
         { "name": "enter-opens-card", "keys": ["Enter"], "waitMs": 1500 },
-        { "name": "tab-to-token", "keys": ["Tab"], "repeatUntil": { "says": "protected|password", "max": 6 }, "shot": true,
+        { "name": "tab-to-token", "keys": ["Tab"], "repeatUntil": { "says": "protected|password", "max": 6 }, "shot": true, "dump": true,
           "expect": { "nvda": { "says": ["protected"] }, "narrator": { "says": ["password"] }, "saysNot": ["bullet"] } },
         { "name": "type-abc", "type": "abc", "expect": { "announced": true, "saysNot": ["bullet", "circle", "a b c"],
           "judgment": "Typing into a password field: the reader's usual password speech for each key?" } },
-        { "name": "backspace", "keys": ["Backspace"], "expect": { "saysNot": ["bullet", "circle", "c"],
+        { "name": "backspace", "keys": ["Backspace"], "dump": true, "expect": { "saysNot": ["bullet", "circle", "c"],
           "judgment": "Backspace in a password field: as a native password box?" } },
         { "name": "escape-closes-the-card", "keys": ["Escape"] },
         { "name": "escape-closes-options", "keys": ["Escape"] }

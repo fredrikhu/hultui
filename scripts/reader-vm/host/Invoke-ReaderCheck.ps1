@@ -57,6 +57,15 @@ $appDefs = @{
     junction = @{ Exe = $manifest.exe.junction; Env = @{ XDG_CONFIG_HOME = 'C:\fixtures\config' }; Args = @() }
     meridian = @{ Exe = $manifest.exe.meridian; Env = @{ XDG_CONFIG_HOME = 'C:\fixtures\config' }; Args = @() }
     fluent   = @{ Exe = $manifest.exe.fluent; Env = @{}; Args = @() }
+    # The native reference (guest\native-reference.ps1): Windows Forms in Windows PowerShell 5.1, no HultUI.
+    native   = @{ Exe = 'C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe'; Env = @{}
+                  Args = @('-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', 'C:\harness\native-reference.ps1') }
+    # The plain Win32 reference (guest\win32-reference.ps1): the system's own EDIT and menu bar, no framework.
+    win32    = @{ Exe = 'C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe'; Env = @{}
+                  Args = @('-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', 'C:\harness\win32-reference.ps1') }
+    # The WPF reference (guest\wpf-reference.ps1): WPF's own UIA providers, a TextBox with the Text pattern.
+    wpf      = @{ Exe = 'C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe'; Env = @{}
+                  Args = @('-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', 'C:\harness\wpf-reference.ps1') }
 }
 
 $script:QuietDb = -45    # quieter than this is silence (the transcript's gate too)
@@ -223,7 +232,7 @@ function Invoke-OneCheck {
         if ($own) { foreach ($p in $own.PSObject.Properties) { $envAll[$p.Name] = [string]$p.Value } }
         $envText = ($envAll.GetEnumerator() | ForEach-Object { "$($_.Key) = $(Q $_.Value)" }) -join '; '
         $argText = ($app.Args | ForEach-Object { Q $_ }) -join ', '
-        $exe = "C:\apps\$Build\$($app.Exe)"
+        $exe = if ([IO.Path]::IsPathRooted($app.Exe)) { $app.Exe } else { "C:\apps\$Build\$($app.Exe)" }
         $r = Invoke-GuestDesktop -TimeoutSec 120 -ScriptText ". C:\harness\desktop.ps1; Start-GuestApp -Exe $(Q $exe) -ArgumentList @($argText) -Environment @{ $envText }"
         if ($r.ExitCode -ne 0) { throw "app start failed: $($r.Err)" }
         $appInfo = $r.Out.Trim() | ConvertFrom-Json
@@ -248,6 +257,13 @@ function Invoke-OneCheck {
                 Wait-ReaderQuiet -ReaderName $ReaderName -MarkT $t -Step $step -DefaultWait 1500
             }
             if (Get-Field $step 'shot' $false) { Save-VmThumbnail -Path (Join-Path $dir ('step{0:d2}.bmp' -f $i)) }
+            # An Inspect-style dump of the focused element and its ancestors (guest\uia-dump.ps1), after the
+            # step's speech: it moves nothing, so it adds nothing to the step's speech.
+            if (Get-Field $step 'dump' $false) {
+                $r = Invoke-GuestDesktop -TimeoutSec 90 -ScriptText '& C:\harness\uia-dump.ps1'
+                ($r.Out, $r.Err | Where-Object { $_ }) -join "
+" | Set-Content (Join-Path $dir ('step{0:d2}-{1}-uia.txt' -f $i, $step.name))
+            }
         }
         $null = Write-GuestMark 'end'
         Start-Sleep -Milliseconds 800
@@ -301,7 +317,7 @@ function Initialize-GuestRun {
 
     $s = Get-ReaderSession
     # The guest scripts as committed, over the checkpoint's copies (the agent itself stays as it is).
-    foreach ($g in 'desktop.ps1', 'fixtures.ps1') {
+    foreach ($g in 'desktop.ps1', 'fixtures.ps1', 'native-reference.ps1', 'win32-reference.ps1', 'wpf-reference.ps1', 'uia-dump.ps1') {
         Copy-Item -ToSession $s -Path (Join-Path $PSScriptRoot "..\guest\$g") -Destination "C:\harness\$g" -Force
     }
     Copy-Item -ToSession $s -Path $pack -Destination "C:\harness\apps-$Build.tar" -Force

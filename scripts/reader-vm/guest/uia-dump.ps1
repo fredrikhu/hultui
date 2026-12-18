@@ -1,0 +1,108 @@
+<#
+.SYNOPSIS
+Prints the UI Automation properties of the focused element and its control-view ancestors, as an
+Inspect-style text dump. Runs in the guest's desktop session (an agent job). docs/plans/24-reader-vm.md 7.2.
+
+.DESCRIPTION
+Two clients:
+- "core": UIA's own COM client (CUIAutomation, UIAutomationCore.dll), which Narrator uses: its Win32 proxies
+  (an EDIT, a menu bar) are the ones Narrator hears. Properties by id (GetCurrentPropertyValueEx, ignoring
+  defaults), so no interop library is needed; a property the element does not support prints
+  "(not supported)", not its default.
+- "managed": .NET Framework's System.Windows.Automation, for the focused element's pattern list by name. It
+  has proxies of its own for Win32 controls, so where the two differ, the core one is what Narrator gets.
+#>
+param([int]$MaxLevels = 8)
+$ErrorActionPreference = 'Stop'
+
+if (-not ('ReaderUia.Dump' -as [type])) {
+    Add-Type -TypeDefinition @'
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Text;
+namespace ReaderUia {
+    // Only the slots before the methods used are declared, in vtable order; a placeholder is never called.
+    [ComImport, Guid("30cbe57d-d9d0-452a-ab13-7ac5ac4825ee"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    public interface IUIAutomation {
+        void CompareElements(); void CompareRuntimeIds(); void GetRootElement(); void ElementFromHandle(); void ElementFromPoint();
+        IUIAutomationElement GetFocusedElement();
+        void GetRootElementBuildCache(); void ElementFromHandleBuildCache(); void ElementFromPointBuildCache(); void GetFocusedElementBuildCache();
+        void CreateTreeWalker();
+        IUIAutomationTreeWalker GetControlViewWalker();
+    }
+    [ComImport, Guid("d22108aa-8ac5-49a5-837b-37bbb3d7591e"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    public interface IUIAutomationElement {
+        void SetFocus(); void GetRuntimeId(); void FindFirst(); void FindAll(); void FindFirstBuildCache(); void FindAllBuildCache(); void BuildUpdatedCache();
+        [return: MarshalAs(UnmanagedType.Struct)] object GetCurrentPropertyValue(int propertyId);
+        // ignoreDefaultValue: a property the element does not support gives UIA's "not supported" object,
+        // not the property's default (GetCurrentPropertyValue gives "" for a Value.Value no one provides).
+        [return: MarshalAs(UnmanagedType.Struct)] object GetCurrentPropertyValueEx(int propertyId, [MarshalAs(UnmanagedType.Bool)] bool ignoreDefaultValue);
+    }
+    [ComImport, Guid("4042c624-389c-4afc-a630-9df854a541fc"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    public interface IUIAutomationTreeWalker {
+        IUIAutomationElement GetParentElement(IUIAutomationElement element);
+    }
+    public static class Dump {
+        static readonly int[] Ids = { 30005, 30003, 30004, 30011, 30012, 30024, 30107, 30019, 30008, 30009, 30010, 30016, 30017,
+            30013, 30159, 30026, 30007, 30006, 30152, 30153, 30154, 30045, 30046, 30070, 30079, 30092, 30095, 30096, 30093 };
+        static readonly string[] Names = { "Name", "ControlType", "LocalizedControlType", "AutomationId", "ClassName", "FrameworkId",
+            "ProviderDescription", "IsPassword", "HasKeyboardFocus", "IsKeyboardFocusable", "IsEnabled", "IsControlElement",
+            "IsContentElement", "HelpText", "FullDescription", "ItemStatus", "AccessKey", "AcceleratorKey", "PositionInSet",
+            "SizeOfSet", "Level", "Value.Value", "Value.IsReadOnly", "ExpandCollapse.State", "SelectionItem.IsSelected",
+            "LegacyIAccessible.Name", "LegacyIAccessible.Role", "LegacyIAccessible.State", "LegacyIAccessible.Value" };
+        static readonly int[] PatternIds = { 30031, 30028, 30043, 30040, 30036, 30037, 30041, 30034, 30035, 30044, 30090 };
+        static readonly string[] PatternNames = { "Invoke", "ExpandCollapse", "Value", "Text", "SelectionItem", "Selection",
+            "Toggle", "Scroll", "ScrollItem", "Window", "LegacyIAccessible" };
+        static readonly Dictionary<int, string> Types = new Dictionary<int, string> {
+            {50000,"Button"},{50002,"CheckBox"},{50003,"ComboBox"},{50004,"Edit"},{50007,"ListItem"},{50008,"List"},{50009,"Menu"},
+            {50010,"MenuBar"},{50011,"MenuItem"},{50018,"Tab"},{50019,"TabItem"},{50020,"Text"},{50021,"ToolBar"},{50023,"Tree"},
+            {50024,"TreeItem"},{50025,"Custom"},{50026,"Group"},{50030,"Document"},{50032,"Window"},{50033,"Pane"},{50037,"TitleBar"} };
+
+        static string Show(IUIAutomationElement e, int id) {
+            object v;
+            try { v = e.GetCurrentPropertyValueEx(id, true); }
+            catch (Exception x) { return "(error 0x" + x.HResult.ToString("X8") + ")"; }   // E_ACCESSDENIED comes as UnauthorizedAccessException
+            if (v == null) return "(empty)";
+            if (Marshal.IsComObject(v)) return "(not supported)";   // UIA's reserved "not supported" object
+            if (id == 30003 && v is int) { string n; return Types.TryGetValue((int)v, out n) ? n + " (" + v + ")" : v.ToString(); }
+            if ((id == 30095 || id == 30096) && v is int) return "0x" + ((int)v).ToString("X");
+            if (v is string) return "\"" + v + "\"";
+            return v.ToString();
+        }
+
+        public static string Run(int maxLevels) {
+            var t = Type.GetTypeFromCLSID(new Guid("ff48dba4-60ef-4201-aa87-54103eef594e"));
+            var uia = (IUIAutomation)Activator.CreateInstance(t);
+            var walker = uia.GetControlViewWalker();
+            var sb = new StringBuilder();
+            var e = uia.GetFocusedElement();
+            for (int level = 0; e != null && level < maxLevels; level++) {
+                sb.AppendLine(level == 0 ? "[core] focused element" : "[core] ancestor " + level);
+                for (int i = 0; i < Ids.Length; i++) {
+                    sb.AppendLine("  " + Names[i] + ": " + Show(e, Ids[i]));
+                }
+                var pats = new List<string>();
+                for (int i = 0; i < PatternIds.Length; i++) { object v = null; try { v = e.GetCurrentPropertyValue(PatternIds[i]); } catch { } if (v is bool && (bool)v) pats.Add(PatternNames[i]); }
+                sb.AppendLine("  Patterns: " + string.Join(", ", pats));
+                int ct = 0; try { object c = e.GetCurrentPropertyValue(30003); if (c is int) ct = (int)c; } catch { }
+                if (ct == 50032 && level > 0) break;                        // the top-level window ends the chain
+                e = walker.GetParentElement(e);
+            }
+            return sb.ToString();
+        }
+    }
+}
+'@
+}
+[ReaderUia.Dump]::Run($MaxLevels)
+
+# The managed client's pattern list for the focused element, by name.
+try {
+    Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+    $f = [System.Windows.Automation.AutomationElement]::FocusedElement
+    $pats = ($f.GetSupportedPatterns() | ForEach-Object { $_.ProgrammaticName -replace 'PatternIdentifiers\.Pattern$', '' }) -join ', '
+    "[managed] focused element: `"$($f.Current.Name)`", $($f.Current.ControlType.ProgrammaticName -replace '^ControlType\.', ''), IsPassword $($f.Current.IsPassword)"
+    "  Patterns: $pats"
+}
+catch { "[managed] failed: $($_.Exception.Message)" }

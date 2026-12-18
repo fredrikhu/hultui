@@ -338,6 +338,72 @@ plan 17 ledger.
 The three Narrator failures were transcribed again without Whisper's vocabulary prompt, with the same
 words; their clips went to the user with the judgment items.
 
+### 7.2 Native references
+
+Before plan 17 changes a control for a Narrator-only failure, it asks what Narrator says for the native
+control, so HultUI matches native rather than a guessed phrase. `checks/native-reference.json` runs the
+same moves on `guest/native-reference.ps1`: a Windows Forms form in Windows PowerShell 5.1 (.NET
+Framework), no HultUI, with a `MainMenu` (a real Win32 menu bar: File, Edit, View), an empty "Name"
+`TextBox` (a Win32 EDIT named by its label) and a "Token" `TextBox` with `UseSystemPasswordChar`
+(ES_PASSWORD).
+
+A step with `"dump": true` saves an Inspect-style dump of the focused element and its ancestors
+(`guest/uia-dump.ps1`, `stepNN-<name>-uia.txt` in the check's folder), through UIA's own COM client,
+which is what Narrator uses: name, control type, localized control type, class, framework, provider,
+IsPassword, the Value pattern's value (or "not supported"), the patterns, and the MSAA name, role and state
+from the LegacyIAccessible pattern. The HultUI counterparts in `round22.json` dump at the same steps, so
+the two can be compared line by line.
+
+Three native references, because the frameworks reach UIA differently: **Windows Forms**
+(`native-reference.ps1`) and **plain Win32** (`win32-reference.ps1`, CreateWindowEx: the system's EDIT and
+menu bar) both reach Narrator through UIA's MSAA proxy, whose edits have no Text pattern; **WPF**
+(`wpf-reference.ps1`) has providers of its own, and its TextBox has the Text pattern, as HultUI's TextInput
+has. The plain Win32 window's title read "W" in that run (its window procedure was the ANSI one; fixed
+since); nothing else depends on it.
+
+**What was heard (2026-12-18; runs `native-ref-d5a1`, `win32-ref-d5a1`, `wpf-ref-d5a1`; HultUI at
+`d5a1b4cc`).** Narrator:
+
+| Move | Windows Forms | Win32 | WPF | HultUI |
+|---|---|---|---|---|
+| F10 to the menu bar | "Application menu bar, file, menu item, menu key alt + f" | the same | "File, menu item, collapsed, menu key alt + f, menu" | "File, menu item, collapsed, one of three" |
+| First letter `h` in the empty field | "H" | "H, H" | "h, new line" | "h, new line" |
+| Read the current character | Whisper: "Cap'n" (undecided) | "H" | nothing | "H" |
+| End | nothing | nothing | nothing | nothing |
+| Tab to the password field | "Token, edit" | "Token, edit" | "Token" | "glpat-… (paste), edit" |
+| Type `abc` | "Hidden, hidden, hidden" | the same | the same | the same |
+| Backspace | nothing | nothing | nothing | nothing |
+
+NVDA:
+
+| Move | Windows Forms | Win32 | WPF | HultUI |
+|---|---|---|---|---|
+| F10 to the menu bar | "File subMenu Alt+ f" | the same | "File collapsed Alt+ F" | "File collapsed 1 of 3" |
+| First letter `h` | "h" | "h" | "h" | "h" |
+| Read the current character (numpad 2) | "blank" | "blank" | "blank" | "h" |
+| End | "blank" | "blank" | "blank" | "h" |
+| Tab to the password field | "Token edit protected blank" | the same | "Token edit protected T blank" | "glpat-… (paste) edit protected" |
+| Type `abc` | "star star star" | the same | the same | the same |
+| Backspace | "star" | "star" | "circle" | nothing |
+
+**What it means for round 22's three Narrator failures:**
+
+- **First character (2):** Narrator's "h, new line" is what it says for a native edit with the Text
+  pattern (WPF); only edits without one (Windows Forms, Win32) say "h" alone. HultUI matches WPF. In NVDA,
+  every native edit reads "blank" as the character at the end of the text, where HultUI now says the last
+  character (step 10 (a)).
+- **Menu bar (3a):** Win32 names its bar "Application" and Narrator says "Application menu bar" once; WPF's
+  bar is a "Menu" with an empty name, and Narrator says "menu" after the item. HultUI's bar (MenuBar, no
+  name, not keyboard focusable, MSAA state 0) is not announced at all.
+- **Password (3b):** no native password box makes Narrator say "password": Narrator says the name and
+  "edit", then "hidden" per key, as HultUI does. The difference is the name: HultUI's field is named by its
+  placeholder ("glpat-… (paste)"), a native one by its label. The check's "password" expectation was wrong.
+
+`host/Compare-UiaDumps.ps1` puts the dumps side by side (`D:\HultUI-ReaderVM\runs\uia-compare-d5a1.md`).
+Where HultUI differs from every native control: the menu bar's Name, AutomationId, IsKeyboardFocusable
+and MSAA state; the menu item's AccessKey and the Invoke pattern (WPF has no Invoke either); HelpText,
+ClassName and FrameworkId not supported anywhere; and the password field's Value, which is "" where Win32
+and Windows Forms say "not supported" and WPF fails the call.
 ## 8. Where the VM may differ from real hardware
 
 - **NVDA's modifier key.** The virtual keyboard sends Insert as a hardware key, which NVDA takes as its
