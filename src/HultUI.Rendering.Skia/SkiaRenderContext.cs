@@ -1735,6 +1735,9 @@ public sealed class SkiaRenderContext : IRenderContext, IFadingImageContext, IDi
         var destH = destRect.Height;
 
         var (drawRect, srcRect) = ComputeImageFit(fit, srcW, srcH, destW, destH, destRect);
+        // An icon rasterized at its drawn size times the scale, or a poster fetched at its card's,
+        // was blended with its neighbours wherever layout left it between two device pixels.
+        FrameOnWholePixels(ref drawRect, ref srcRect);
 
         _pooledPaint.Reset();
         _pooledPaint.IsAntialias = true;
@@ -1759,6 +1762,8 @@ public sealed class SkiaRenderContext : IRenderContext, IFadingImageContext, IDi
             return true;   // nothing to draw, as DrawImage draws nothing
 
         var (drawRect, srcRect) = ComputeImageFit(fit, bitmap.Width, bitmap.Height, destRect.Width, destRect.Height, destRect);
+        // Where DrawImage would put it, so a fade neither starts nor ends with a jump.
+        FrameOnWholePixels(ref drawRect, ref srcRect);
         _pooledPaint.Reset();
         _pooledPaint.IsAntialias = true;
         _pooledPaint.Color = new SKColor(255, 255, 255, (byte)(opacity * 255));
@@ -1769,7 +1774,8 @@ public sealed class SkiaRenderContext : IRenderContext, IFadingImageContext, IDi
     /// <summary>
     /// One rectangle of the image, in its own pixels, stretched over the destination —
     /// how a frame is taken out of a sprite sheet. A GPU or pixel-stream source has no
-    /// sheet to cut from, so it draws whole.
+    /// sheet to cut from, so it draws whole. A crop drawn at its own size lands on whole
+    /// device pixels as a whole image does (<see cref="FrameOnWholePixels"/>).
     /// </summary>
     public void DrawImage(IImageSource source, Rect destRect, Rect sourceRect)
     {
@@ -1779,9 +1785,11 @@ public sealed class SkiaRenderContext : IRenderContext, IFadingImageContext, IDi
             return;
         }
 
+        var srcRect = ToSkRect(sourceRect);
+        FrameOnWholePixels(ref destRect, ref srcRect);
         _pooledPaint.Reset();
         _pooledPaint.IsAntialias = true;
-        Canvas.DrawImage(image, ToSkRect(sourceRect), ToSkRect(destRect), DownscaleSampling, _pooledPaint);
+        Canvas.DrawImage(image, srcRect, ToSkRect(destRect), DownscaleSampling, _pooledPaint);
     }
 
     /// <summary>
@@ -1895,7 +1903,9 @@ public sealed class SkiaRenderContext : IRenderContext, IFadingImageContext, IDi
     /// the frame's. Left where layout put it, a still placed at x 221.555 was resampled bilinearly
     /// across every pixel and looked soft (plan 17, round 22, step 20: Reel's seek-bar card at 100 %).
     /// A pixel frame (<see cref="DrawPixelFrame"/>) and a GPU frame (<see cref="DrawGpuFrame"/>: a video
-    /// through GL, or through Vulkan's GL interop) follow it (step 22).
+    /// through GL, or through Vulkan's GL interop) follow it, and since step 22 so does a still bitmap
+    /// (<see cref="SkiaImageSource"/>, whole or a crop, and faded): an icon rasterized at its drawn size
+    /// times the scale, or a poster fetched at its card's.
     ///
     /// <para>Only where that holds and the canvas only moves and scales evenly: drawn larger or
     /// smaller, the frame is resampled wherever it lands, and under a rotation, a skew or an uneven
