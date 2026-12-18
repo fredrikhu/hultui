@@ -317,7 +317,7 @@ and 22, built right after step 7.
     `S22\r22-layout\`). Expert 2: at a fixed width every row draws its whole line: check the draw cost a frame. Then
     look at what still allocates in Vesper's 65 KB real-window pan step (Waiting vesper-reader-pan-frame-bytes). Note
     the changed contract in CHANGELOG.md (round 21's HorizontalPan note) and LAYOUT.md. Small; framework.
-    **Waits for question 105** (r22b13, 2026-12-18): the agent stopped at the pixel check, nothing committed; the
+    **Question 105: (a)** (user, 2026-12-18; step 13 resumes after step 14). The agent stopped at the pixel check, nothing committed; the
     change is saved as `S22\r22b13\horizontalpan-fixed-width.patch` (+58 −44). Headless KB a step (keys / wheel)
     Junction split 10.33/24.00 → 0.19/0.11, long split 12.60/51.41 → 0.19/0.11, Vesper long compare 12.01/32.47 →
     0.32/0.14; render and layout bytes 0; but glyphs drawn a frame long split 5,059 → 22,017, long compare 6,761 →
@@ -1608,9 +1608,8 @@ From the round 1 surveys (details in `17-reports/`):
 
 ## Needs the user
 
-Question 105 is open (round 22's step 13, which waits for it; step 14 goes on). 94–99 (round 22's survey), 100
-(its step 1), 101 (its step 18), 102 (its step 19), 103 and 104 (its step 20), below, were answered 2026-12-17 and
-2026-12-18, all (a). The answered questions are in the archive
+No question is open: 94–99 (round 22's survey), 100 (its step 1), 101 (its step 18), 102 (its step 19), 103 and
+104 (its step 20) and 105 (its step 13), below, were answered 2026-12-17 and 2026-12-18, all (a). The answered questions are in the archive
 ([round 19's 79–83](17-performance-team-ledger-archive.md#needs-the-user-round-19),
 [round 18's 73–77](17-performance-team-ledger-archive.md#needs-the-user-round-18),
 [round 17's 69–72 and 72b](17-performance-team-ledger-archive.md#needs-the-user-round-17),
@@ -1720,6 +1719,7 @@ on 2026-12-07 88 done by the user with Narrator and NVDA (Waiting a11y-reader-ch
      margin 0 at offset 0 fed its whole max-content width (22,260 px) to the row's flex shrink. (a) Take it (the rows
      line up); (b) keep today's pixels (right margin 0 at offset 0: the step off offset 0 lays text out again, and the
      stagger stays). [(a): it is a fix; the step stays one rule.]
+     User, 2026-12-18: yes, (a).
 
 **Re-hear list (user, 2026-12-18: run by the reader VM, never asked of the user):** after steps 10 and 11 land, the
 first character typed into an empty field (finding 2), a click-away menu close (1), the Fluent menu bar (3a), and
@@ -1931,3 +1931,5 @@ From 2026-12-06 (round 21's survey); earlier entries are in the archive ([to 202
   Phase → step 13.
 - 2026-12-18: round 22's step 13 stopped at its pixel check (a long-line stagger in the unified diff at offset 0
   moves too, outside the approval): question 105; nothing committed, the patch saved. Phase → step 14; step 13 waits.
+- 2026-12-18: question 105 answered (a) (the long-line rows line up at offset 0 too); step 13 resumes after
+  step 14.
