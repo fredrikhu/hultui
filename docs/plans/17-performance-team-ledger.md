@@ -5,7 +5,7 @@ file after every step and commits it with the step's work. Full survey reports a
 [`17-reports/`](17-reports/).
 
 - **Round:** 22
-- **Phase:** build — round 22's survey (started 2026-12-17 in a fresh context) merged 2026-12-17; questions 94–99 answered the same day (all (a)); steps 1–12 and 18–22 landed: step 13 next. The desk changed during step 1:
+- **Phase:** build — round 22's survey (started 2026-12-17 in a fresh context) merged 2026-12-17; questions 94–99 answered the same day (all (a)); steps 1–12 and 18–22 landed: step 14 next. The desk changed during step 1:
   one display on 2026-12-18 at 05:26 UTC (2560x1440 at 100 %, 200 Hz; two that morning before); read it before every hold. Its
   files are in this session's scratchpad `C:\Users\fredr\AppData\Local\Temp\claude\s\844325398871\scratchpad\` (`S22` below: the common brief
   `brief-r22-survey.md`, agent ids `r22-agents.txt`, probes `r22-<area>\`, `archive_r22.py`, `merge_r22.py`,
@@ -317,6 +317,11 @@ and 22, built right after step 7.
     `S22\r22-layout\`). Expert 2: at a fixed width every row draws its whole line: check the draw cost a frame. Then
     look at what still allocates in Vesper's 65 KB real-window pan step (Waiting vesper-reader-pan-frame-bytes). Note
     the changed contract in CHANGELOG.md (round 21's HorizontalPan note) and LAYOUT.md. Small; framework.
+    **Waits for question 105** (r22b13, 2026-12-18): the agent stopped at the pixel check, nothing committed; the
+    change is saved as `S22\r22b13\horizontalpan-fixed-width.patch` (+58 −44). Headless KB a step (keys / wheel)
+    Junction split 10.33/24.00 → 0.19/0.11, long split 12.60/51.41 → 0.19/0.11, Vesper long compare 12.01/32.47 →
+    0.32/0.14; render and layout bytes 0; but glyphs drawn a frame long split 5,059 → 22,017, long compare 6,761 →
+    34,212 (expert 2's draw-cost check, not yet timed). On resume: apply the patch, then the rest of the brief.
 14. **vesper-wrapped-reader-resize-all-lines** (1, with 5; question 96: (a); r22-8 Candidate 1) —
     `RebuildViewerHeights` measures every line's wrapped height on every width step: a 1 MB markdown of 6,021 lines
     with wrap on costs 2.55–2.65 MB a step on the UI thread (51–53 MB a 20-step drag), unwrapped 29 KB; W 13.2–13.5 MB
@@ -1603,8 +1608,9 @@ From the round 1 surveys (details in `17-reports/`):
 
 ## Needs the user
 
-No question is open: 94–99 (round 22's survey), 100 (its step 1), 101 (its step 18), 102 (its step 19), 103 and
-104 (its step 20), below, were answered 2026-12-17 and 2026-12-18, all (a). The answered questions are in the archive
+Question 105 is open (round 22's step 13, which waits for it; step 14 goes on). 94–99 (round 22's survey), 100
+(its step 1), 101 (its step 18), 102 (its step 19), 103 and 104 (its step 20), below, were answered 2026-12-17 and
+2026-12-18, all (a). The answered questions are in the archive
 ([round 19's 79–83](17-performance-team-ledger-archive.md#needs-the-user-round-19),
 [round 18's 73–77](17-performance-team-ledger-archive.md#needs-the-user-round-18),
 [round 17's 69–72 and 72b](17-performance-team-ledger-archive.md#needs-the-user-round-17),
@@ -1703,6 +1709,17 @@ on 2026-12-07 88 done by the user with Narrator and NVDA (Waiting a11y-reader-ch
      (a) The same rule for both (every app; such pictures move by under half a pixel and turn sharp; goldens may
      change); (b) GPU video frames only; (c) keep them. [(a): one rule for every 1:1 picture; a pixel change.]
      User, 2026-12-18: (a).
+105. **Long-line rows in Junction's unified diff: line up at offset 0 too?** (1, with 8; round 22's step 13):
+     with step 13's fixed content width, a pan step only repaints (Junction split 10.33/24.00 → 0.19/0.11 KB a key
+     and a wheel notch). The approved pixel change (line ends at the far-right offset) shows as expected, but one
+     more region moves: in a unified diff at offset 0 (the default when a diff opens), rows whose line is very long
+     (838 characters) today shrink their 16 px sign column to 14.23 px, so their sign, bars and code start 1.77 px left
+     of short rows' (a stagger); with the change every row starts at 618, as at every other offset (94,595 pixels,
+     long-line rows only; not seen with 184-character lines, in split view or in Vesper; crop
+     `S22\r22b13\crops\j-jlong-unified-0-0-stagger-x4.png`, base above, change below). The cause: the old content's
+     margin 0 at offset 0 fed its whole max-content width (22,260 px) to the row's flex shrink. (a) Take it (the rows
+     line up); (b) keep today's pixels (right margin 0 at offset 0: the step off offset 0 lays text out again, and the
+     stagger stays). [(a): it is a fix; the step stays one rule.]
 
 **Re-hear list (user, 2026-12-18: run by the reader VM, never asked of the user):** after steps 10 and 11 land, the
 first character typed into an empty field (finding 2), a click-away menu close (1), the Fluent menu bar (3a), and
@@ -1912,3 +1929,5 @@ From 2026-12-06 (round 21's survey); earlier entries are in the archive ([to 202
 - 2026-12-18: round 22's step 12 landed (352ab266, captures 91957750): with wrapping off a diff's line numbers sit
   right-aligned on the code's line, and a tall wrapped row's staging box on its first line; crops sent to the user.
   Phase → step 13.
+- 2026-12-18: round 22's step 13 stopped at its pixel check (a long-line stagger in the unified diff at offset 0
+  moves too, outside the approval): question 105; nothing committed, the patch saved. Phase → step 14; step 13 waits.
