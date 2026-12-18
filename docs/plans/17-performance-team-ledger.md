@@ -866,7 +866,9 @@ Re-ranked by the next survey.
   12.5 → 12.8 KB); limit it to the UIA bridge, as the builder already does for Android's long press. Or give AT-SPI
   the place too (Orca counts only the rows on screen today). Small; framework.
 - **a11y-tree-row-level-api** (7; r22b10) — tree rows get their place in the whole list, not among their siblings;
-  a level (and a place among siblings) needs a new public property. Ask the user before building (public API).
+  a level (and a place among siblings) needs a new public property. Question 107: (a), the user approved the public
+  API (2026-12-18): round 23 builds it (UIA Level, PositionInSet, SizeOfSet; what AT-SPI and Android offer) and
+  Junction's Files tree uses it; plan 24's VM hears "level 2" and the place among siblings.
 - **a11y-text-units-format-move** (7; r22b10) — UiaTextProvider treats Format as Word, where EDIT gives the whole
   text, and a backward Move reports +1 where EDIT reports −1. Small; framework.
 
@@ -1674,8 +1676,8 @@ From the round 1 surveys (details in `17-reports/`):
 
 ## Needs the user
 
-Question 107 (below) is open. Answered: 94–99 (round 22's survey), 100 (its step 1), 101 (its step 18), 102 (its step 19), 103 and
-104 (its step 20), 105 and 106 (its step 13), below, were answered 2026-12-17 and 2026-12-18, all (a). The answered questions are in the archive
+No question is open: 94–99 (round 22's survey), 100 (its step 1), 101 (its step 18), 102 (its step 19), 103 and
+104 (its step 20), 105 and 106 (its step 13), 107 (the re-hear list), below, were answered 2026-12-17 and 2026-12-18, all (a). The answered questions are in the archive
 ([round 19's 79–83](17-performance-team-ledger-archive.md#needs-the-user-round-19),
 [round 18's 73–77](17-performance-team-ledger-archive.md#needs-the-user-round-18),
 [round 17's 69–72 and 72b](17-performance-team-ledger-archive.md#needs-the-user-round-17),
@@ -1805,6 +1807,7 @@ on 2026-12-07 88 done by the user with Narrator and NVDA (Waiting a11y-reader-ch
      round's release; (c) no API: nest each row's a11y node under its parent row's (an off-screen parent needs a
      stand-in; more nodes a move); (d) keep it ("level 1"). [(a): a small API is the native answer, and the round's
      other fixes ship without waiting.]
+     User, 2026-12-18: (a) → round 23 (Waiting a11y-tree-row-level-api, public API approved).
 
 **Re-hear list (user, 2026-12-18: run by the reader VM, never asked of the user):** after steps 10 and 11 land, the
 first character typed into an empty field (finding 2), a click-away menu close (1), the Fluent menu bar (3a), and
@@ -2057,3 +2060,4 @@ From 2026-12-06 (round 21's survey); earlier entries are in the archive ([to 202
   Changes rows count the section headers in their place (both readers), three Narrator items fail (the first
   character, the menu bar, the password field), and a Files row's level fails as expected. Step 24 (the fixes) added;
   question 107 asked (a tree row's level). Phase → step 24.
+- 2026-12-18: question 107 answered (a): a tree row's level and place among siblings, a public API, in round 23.
