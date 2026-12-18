@@ -544,6 +544,13 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
         return -1;
     }
 
+    int IAccessibleItemSource.ItemOfRowId(ElementId row)
+    {
+        foreach (var (index, realized) in _activeElements)
+            if (realized.Element.Id == row) return index;
+        return -1;
+    }
+
     Element? IAccessibleItemSource.RowOfItem(int index) =>
         _activeElements.TryGetValue(index, out var row) ? row.Element : null;
 

@@ -35,6 +35,10 @@ public static partial class AccessibilityTreeBuilder
         /// (<see cref="AccessibilityNode.CurrentRow"/>), with the one now: told as <see cref="Currents"/> are.</summary>
         internal readonly List<(AccessibilityNode Node, int Row)> CurrentRows = [];
 
+        /// <summary>The lists of composite rows whose rows are other items now
+        /// (<see cref="AccessibilityNode.RowPlaces"/>), with the places now: no diff reports them.</summary>
+        internal readonly List<(AccessibilityNode Node, AccessibleRowPlaces? Places)> RowPlaces = [];
+
         /// <summary>The nodes whose selected state is the other one now (selected or not, before and
         /// after).</summary>
         internal readonly List<AccessibilityNode> SelectedFlips = [];
@@ -115,6 +119,7 @@ public static partial class AccessibilityTreeBuilder
             foreach (var (node, count, selected) in Served) node.ReplaceServedItems(count, selected);
             foreach (var (node, current) in Currents) node.ReplaceCurrentItem(current);
             foreach (var (node, row) in CurrentRows) node.ReplaceCurrentRow(row);
+            foreach (var (node, places) in RowPlaces) node.ReplaceRowPlaces(places);
         }
 
         internal void Clear()
@@ -122,6 +127,7 @@ public static partial class AccessibilityTreeBuilder
             Changes.Clear();
             Currents.Clear();
             CurrentRows.Clear();
+            RowPlaces.Clear();
             Moves.Clear();
             OffscreenFlips.Clear();
             SelectedFlips.Clear();
@@ -294,8 +300,13 @@ public static partial class AccessibilityTreeBuilder
                         new Point(currAbove.X + offset.X, currAbove.Y + offset.Y), refresh, ref childrenMatched,
                         was: applied))
                     return false;
-                // Not in the tree yet: it goes in with its current row, as a build makes it.
-                if (rowSource is not null) made.SetCurrentRow(CurrentRowOf(rowSource, ChildrenAfter(made, refresh, restructured)));
+                // Not in the tree yet: it goes in with its current row and its rows' places, as a build makes it.
+                if (rowSource is not null)
+                {
+                    var rowsNow = ChildrenAfter(made, refresh, restructured);
+                    made.SetCurrentRow(CurrentRowOf(rowSource, rowsNow));
+                    made.SetRowPlaces(RowPlacesOf(rowSource, rowsNow, applied.RowPlaces));
+                }
                 return true;
             }
         }
@@ -326,9 +337,16 @@ public static partial class AccessibilityTreeBuilder
         // A list of composite rows: the row the keyboard is on among the children it has now, the rows
         // this walk realized and built included. A move among the rows the tree had is written in place
         // by the frame that tells it (the window's patch); one onto a row new to the tree, here.
-        if (applied.TracksCurrentRow && RowSourceOf(element) is { } rows
-            && CurrentRowOf(rows, ChildrenAfter(applied, refresh, restructuredBefore)) is var row && row != applied.CurrentRow)
-            refresh.CurrentRows.Add((applied, row));
+        if (applied.TracksCurrentRow && RowSourceOf(element) is { } rows)
+        {
+            var rowsNow = ChildrenAfter(applied, refresh, restructuredBefore);
+            if (CurrentRowOf(rows, rowsNow) is var row && row != applied.CurrentRow)
+                refresh.CurrentRows.Add((applied, row));
+            // Which item each row is: a scroll brings other rows, a new listing other items under them.
+            var had = applied.RowPlaces;
+            if (RowPlacesOf(rows, rowsNow, had) is var places && !ReferenceEquals(places, had))
+                refresh.RowPlaces.Add((applied, places));
+        }
         return true;
     }
 

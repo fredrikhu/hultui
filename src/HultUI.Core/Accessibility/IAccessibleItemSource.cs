@@ -61,6 +61,10 @@ public interface IAccessibleItemSource
     /// </summary>
     internal int ItemOfRow(Element row) => -1;
 
+    /// <summary>The item whose realized row's element is <paramref name="row"/>, or -1, as
+    /// <see cref="ItemOfRow(Element)"/> finds it: for the tree's node of a row, which has its id.</summary>
+    internal int ItemOfRowId(ElementId row) => -1;
+
     /// <summary>
     /// The realized row of item <paramref name="index"/>, a child of this container, or null when it has
     /// none now. For a container whose rows are read as they are (<see cref="PublishesItemNodes"/> false):

@@ -101,6 +101,58 @@ public class A11yCompositeRowCursorTests
         Assert.Equal(trees, session.Window.AccessibilityTreesBuilt);
     }
 
+    /// <summary>
+    /// A row's place in the set is its item's among all the list's (plan 17 round 22 step 10): a folder of 64
+    /// files was told "n of 17" (the rows on screen; "32 of 32" in a taller window) on every row, and a row
+    /// that is a button (Junction's Changes) "0 of 0". The rows a scroll brings, a row held above the others
+    /// (a section's header, as Changes holds its folders) and a new listing are told their items too.
+    /// </summary>
+    [WindowsTheory]
+    [InlineData(AccessibilityRole.ListItem)]
+    [InlineData(AccessibilityRole.TreeItem)]
+    [InlineData(AccessibilityRole.Button)]
+    public void ARowsPlaceInTheSet_IsItsItemAmongAllTheLists(AccessibilityRole role)
+    {
+        using var session = HeadlessSession.Create(400, 300);
+        var list = VirtualListElement<int>.New().ItemHeight(20)
+            .Items(Enumerable.Range(0, 64).ToArray())
+            .RenderWith((i, _) =>
+            {
+                var row = FileRow(i);
+                row.Role = role;
+                return row;
+            })
+            .StickyRows((_, i) => i % 16 == 0)
+            .FlexGrow(1);
+        list.RowsAreComposite = true;
+        list.IsFocusable = true;
+        list.AccessibleName = "Files";
+        list.CurrentIndex = 0;
+        session.Window.SetRoot(Flex.Column().FlexGrow(1).Children(Button.New("Before"), list));
+        using var reader = HeadlessUiaReader.Install(session.Window);
+        Settle(session);
+        list.Focus();
+        Settle(session);
+
+        Assert.Equal((1, 64), reader.Place(RowId(list, 0)));
+        Assert.Equal((6, 64), reader.Place(RowId(list, 5)));
+
+        // Down to 40, a key a move: the rows the scroll brought, and the section's header held above them.
+        for (int to = 1; to <= 40; to++) Move(session, list, to);
+        Settle(session);
+        Assert.Equal(RowId(list, 40), reader.GetFocus());
+        Assert.Equal((41, 64), reader.Place(RowId(list, 40)));
+        Assert.Equal((33, 64), reader.Place(RowId(list, 32)));
+        // Row 16 is held above the rows on screen, which start past it; row 17 is gone.
+        Assert.Null(((IAccessibleItemSource)list).RowOfItem(17));
+        Assert.Equal((17, 64), reader.Place(RowId(list, 16)));
+
+        // A longer listing: the same rows, other numbers.
+        list.Items = Enumerable.Range(0, 80).ToArray();
+        Settle(session);
+        Assert.Equal((41, 80), reader.Place(RowId(list, 40)));
+    }
+
     [WindowsFact]
     public void ARowWithANameOfItsOwn_IsReadByIt()
     {
