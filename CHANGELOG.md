@@ -5,6 +5,26 @@ update the app. Newest first. Internal work that changes nothing an app sees is 
 
 ## Unreleased
 
+### Accessible rectangles are cut to the boxes that hide their overflow
+
+**Changed.** A node's rectangle (UIA's BoundingRectangle, AT-SPI's extents, Android's bounds) is
+what is drawn of its element: its box cut to every box above it, up to the nearest scroll view,
+that hides its overflow (`Overflow.Hidden` on either axis), as drawing and the pointer's hit test
+cut it. A node such a box hides entirely has a rectangle of no size at the box's edge and is
+offscreen. A point given to UIA's ElementFromPoint finds what is drawn there. A scroll view's
+viewport cuts nothing, as before: a row scrolled out keeps its rectangle and is offscreen.
+
+**What to do.** Nothing. A headless test that reads `HeadlessElement.Bounds` of a node inside a
+box that hides its overflow gets the visible part; `HeadlessElement.Click` still clicks the centre
+of the element's own box.
+
+**Why.** A panned line's box (`HorizontalPan.Cell`) is the cell's width plus what there is to
+pan, so its rectangle ran past the cell by the offset on the left and by what was left on the
+right: in Junction's diff and Vesper Commander's reader and compare view a reader's highlight
+covered the line numbers, the other pane and the window's edge, a click at its centre missed
+the line, and a point on a line number found the line. Its rectangle is now its cell at every
+offset, and a pan step raises no BoundingRectangle change for it (plan 17 round 22).
+
 ### Scrubber stills at the card's width: `ScrubPreviewCache.StillWidth`
 
 **New.** `ScrubPreviewCache.StillWidth` is how wide a still is made, at most, in pixels. It is 352
@@ -97,9 +117,9 @@ In Junction's unified diff at offset 0, rows with very long lines no longer sque
 column by up to 1.8 px, so every row's code starts at the same x.
 
 **What to do.** Nothing, unless an app sets the right margin of content it gives `Cell`: the pan
-owns both horizontal margins now, as it owned the left. A panned label's box, and so its
-accessible rectangle, runs past the cell's right edge by `MaxOffset - Offset`, as it already ran
-past the left edge by `Offset`; the cell clips it.
+owns both horizontal margins now, as it owned the left. A panned label's box runs past the
+cell's right edge by `MaxOffset - Offset`, as it already ran past the left edge by `Offset`; the
+cell clips it, and its accessible rectangle is cut to the cell (see above).
 
 **Why.** Each step widened the content, and every line on screen was laid out again at its new
 width. Per step, before → after (plan 17 round 22):

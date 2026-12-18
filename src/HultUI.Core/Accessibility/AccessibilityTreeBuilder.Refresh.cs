@@ -233,7 +233,7 @@ public static partial class AccessibilityTreeBuilder
     {
         // As a build makes it: a root's whole box, any other's less a list's header band.
         var box = isRoot ? element.Layout.AbsoluteBorderBox : NodeBox(element);
-        var unscrolled = place.Unscrolled(box);
+        var unscrolled = place.Kept(box);
         bool offscreen = !isRoot && !RectsIntersect(clip, place.OnScreen(box));
         var scrollView = element as ScrollViewElement;
         // A list has a node, so it comes through here, and only a scroll view pays for the ask.
@@ -384,7 +384,7 @@ public static partial class AccessibilityTreeBuilder
             var roots = content.AccessibleContent;
             if (roots.Count == 0) return node.Children.Count == 0 || refresh.Fail("content");
             return MatchContent(AccessibleOwnerSlots.SlotOf(element.Id), roots, node, place.Unscrolled(box),
-                place.OnScreen(box), scale, clip, prevAbove, currAbove, refresh);
+                place.OnScreen(box), scale, clip, place.Cut, prevAbove, currAbove, refresh);
         }
         if (element is IAccessibleItemSource { PublishesItemNodes: true } items)
         {
@@ -620,7 +620,7 @@ public static partial class AccessibilityTreeBuilder
     /// <summary>As <see cref="BuildContent"/>: one node per item of <paramref name="data"/>, each
     /// with its own under it.</summary>
     private static bool MatchContent(uint ownerSlot, IReadOnlyList<AccessibleContentNode> data, AccessibilityNode parent,
-        Rect unscrolled, Rect onScreen, float scale, Rect clip, Point prevAbove, Point currAbove, LayoutRefresh refresh)
+        Rect unscrolled, Rect onScreen, float scale, Rect clip, Rect? cut, Point prevAbove, Point currAbove, LayoutRefresh refresh)
     {
         var nodes = parent.Children;
         if (nodes.Count != data.Count) return refresh.Fail("content");
@@ -631,7 +631,7 @@ public static partial class AccessibilityTreeBuilder
             if (node.ElementId != ContentNodeId.ForSlot(ownerSlot, item.Key)) return refresh.Fail("content");
             var b = item.Bounds;
             float x = b.X / scale, y = b.Y / scale, width = b.Width / scale, height = b.Height / scale;
-            var rect = new Rect(unscrolled.X + x, unscrolled.Y + y, width, height);
+            var rect = ContentBox(unscrolled, x, y, width, height, cut);
             bool offscreen = !RectsIntersect(clip, new Rect(onScreen.X + x, onScreen.Y + y, width, height));
             if (node.Role != item.Role || node.Name != item.Name || node.Description != item.Description
                 || node.IsFocusable != item.IsFocusable || node.IsFocused != item.IsFocused
@@ -650,7 +650,7 @@ public static partial class AccessibilityTreeBuilder
             if (item.Children.Count != 0 || node.Children.Count != 0)
             {
                 // Content nodes do not scroll: their children are in the same content.
-                if (!MatchContent(ownerSlot, item.Children, node, unscrolled, onScreen, scale, clip, prevAbove, currAbove, refresh))
+                if (!MatchContent(ownerSlot, item.Children, node, unscrolled, onScreen, scale, clip, cut, prevAbove, currAbove, refresh))
                     return false;
             }
         }
@@ -679,7 +679,7 @@ public static partial class AccessibilityTreeBuilder
             var node = nodes[i];
             if (node.ElementId != VirtualItemId.ForSlot(slot, i)) return refresh.Fail("a list's items");
             var box = ItemBox(source, i, content, itemHeight);
-            var unscrolled = place.Unscrolled(box);
+            var unscrolled = place.Kept(box);
             bool offscreen = !RectsIntersect(clip, place.OnScreen(box));
             // Kept labels on item rows are the same string; a label made on each ask is compared.
             string? label = source.GetItemLabel(i);
@@ -716,7 +716,7 @@ public static partial class AccessibilityTreeBuilder
         for (int i = kept; i < count; i++)
         {
             var box = ItemBox(source, i, content, itemHeight);
-            var item = MakeItemNode(slot, i, role, source.GetItemLabel(i), place.Unscrolled(box), source.ItemIsToggled(i),
+            var item = MakeItemNode(slot, i, role, source.GetItemLabel(i), place.Kept(box), source.ItemIsToggled(i),
                 source.ItemIsExpanded(i), source.IsItemSelected(i), source.ItemIsEnabled(i),
                 !RectsIntersect(clip, place.OnScreen(box)));
             if (listNode.OffersLongPress) item.OffersLongPress = true;

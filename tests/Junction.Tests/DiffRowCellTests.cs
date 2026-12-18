@@ -1,4 +1,5 @@
 using System.Reflection;
+using HultUI.Core.Builders;
 using HultUI.Core.Elements;
 using HultUI.Core.Events;
 using HultUI.Core.Layout;
@@ -332,11 +333,16 @@ public class DiffRowCellTests
             var lane = Rows(app).Select(r => Descendants(r).OfType<TextElement>().Where(t => t.Selectable && t.SelectionIndex >= 0).ToList())
                 .Where(c => c.Count > 0).Select(c => c[0]).ToList();
             var first = lane.First(t => t.Content == "alpha 1");
-            // A code label is as wide as its cell plus what there is to pan, and runs on past the cell's
-            // right edge, which clips it (plan 17 round 22): click and drag where it is drawn.
-            var shown = first.WindowBorderBox;
-            float shownRight = MathF.Min(shown.Right, first.Parent!.WindowBorderBox.Right);
-            session.Window.Click((shown.X + shownRight) / 2, shown.Y + shown.Height / 2);
+            // A click at the centre of the label's accessible rectangle, as a reader's is: what is drawn
+            // of it, its box cut to its cell (plan 17 round 22). Its row has nodes while it holds the
+            // focus, so the rectangle is read with the focus there, then the focus goes back to the list.
+            first.Focus();
+            session.PumpFrames(1);
+            var rect = (session.Window.Find(n => n.ElementId == first.Id)
+                ?? throw new Xunit.Sdk.XunitException("the code label has no node in its open row")).Bounds;
+            list.Focus();
+            session.PumpFrames(1);
+            session.Window.Click(rect.X + rect.Width / 2, rect.Y + rect.Height / 2);
             session.PumpFrames(2);
             Assert.Same(first, session.Window.Window.FocusedElement);
             var from = first.Layout.AbsoluteContentBox;
@@ -348,6 +354,41 @@ public class DiffRowCellTests
             session.Window.KeyDown(KeyCode.C, KeyModifiers.Ctrl);
             session.PumpFrames(1);
             Assert.Equal("alpha 1\nalpha 2", session.Window.Clipboard.GetText());
+        });
+    }
+
+    /// <summary>A code label's accessible rectangle is what is drawn of it, its box cut to its cell, at every
+    /// pan offset (plan 17 round 22). The box is the cell's width plus what there is to pan, and runs on past
+    /// the cell's left edge by the offset and past its right edge by what is left: so did the rectangle, and
+    /// with it a reader's highlight and the point a client clicks.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ACodeLabelsAccessibleRectangle_IsItsCell_AtEveryPanOffset(bool split)
+    {
+        Hosted(commitView: true, split, wrap: false, 1000, (session, app) =>
+        {
+            var pan = Field<HorizontalPan>(app, "_diffPan");
+            Assert.True(pan.MaxOffset > 100f, $"MaxOffset {pan.MaxOffset}");
+            var label = Rows(app).SelectMany(r => Descendants(r).OfType<TextElement>())
+                .First(t => t.Selectable && t.Content.StartsWith("alpha 12 word", StringComparison.Ordinal));
+            // Its row has nodes while it holds the focus.
+            label.Focus();
+            session.PumpFrames(2);
+            foreach (float offset in new[] { 0f, MathF.Round(pan.MaxOffset / 2), pan.MaxOffset })
+            {
+                pan.PanTo(offset);
+                session.PumpFrames(2);
+                var cell = label.Parent!.WindowBorderBox;
+                Assert.True(label.WindowBorderBox.Width > cell.Width + 100f, "the label runs on past its cell");
+                var node = session.Window.Find(n => n.ElementId == label.Id)
+                    ?? throw new Xunit.Sdk.XunitException("the code label has no node in its open row");
+                var rect = node.Bounds;
+                Assert.True(MathF.Abs(rect.X - cell.X) < 0.01f && MathF.Abs(rect.Right - cell.Right) < 0.01f
+                    && MathF.Abs(rect.Y - cell.Y) < 0.01f && MathF.Abs(rect.Bottom - cell.Bottom) < 0.01f,
+                    $"at {offset}: the rectangle {rect}, the cell {cell}");
+                Assert.False(node.Node.IsOffscreen);
+            }
         });
     }
 

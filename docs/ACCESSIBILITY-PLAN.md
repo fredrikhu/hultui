@@ -1142,7 +1142,20 @@ Elements expose these to UIA today (property/pattern → how to opt in):
   states. AT-SPI's `selected` used to come from `IsToggled`, which no radio or tab carried,
   so neither was ever announced as selected.
 - **IsOffscreen** — nodes (and virtual items) clipped out of the visible viewport,
-  from the scroll-adjusted bounds vs. the window ∩ ancestor scroll viewports.
+  from the scroll-adjusted bounds vs. the window ∩ ancestor scroll viewports ∩ the content
+  boxes of ancestors that hide their overflow.
+- **Bounds cut to what is drawn** (2026-12-18, plan 17 round 22) — a node's box is cut to the
+  content box of every ancestor that hides its overflow on either axis, as drawing and the
+  pointer's hit test cut its element, up to the nearest scroll view above (whose content moves
+  under them): the builder threads the cut in its `Place`, and the build, the refresh in place
+  and the open row's patch all cut the same way. A node such a box hides entirely has a box of
+  no size at the box's edge and is offscreen. A scroll view's viewport cuts nothing, as before:
+  a row scrolled out keeps its whole box and is offscreen. Every
+  bridge reads the cut box (UIA's BoundingRectangle and ElementFromPoint, AT-SPI's extents,
+  Android's bounds and hit test). A panned line's box (`HorizontalPan`) is its cell's width plus
+  what there is to pan, so its rectangle ran past its cell by the offset on the left and by
+  what was left on the right: a reader's highlight covered the line numbers and the next
+  column, a click at its centre missed the line, and a point on a line number found the line.
 - **Scroll** — scroll views and virtualized lists; read scroll percent/view size
   and programmatically scroll (`SetScrollPercent`, `Scroll` by line/page). A scroll
   is the scroll view's own change (2026-10-08): the differ compares a node's bounds

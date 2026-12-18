@@ -11,11 +11,13 @@ public sealed class AccessibilityNode
     public string? Description => _extras?.Description;
 
     /// <summary>The node's box on screen, in layout units: every scroll container above it
-    /// subtracted (<see cref="ScrollOffset"/>).</summary>
+    /// subtracted (<see cref="ScrollOffset"/>), and cut to what the boxes above it in the same scroll
+    /// view's content that hide their overflow leave of it: what is drawn of it. Of no size when they
+    /// hide all of it (it is <see cref="IsOffscreen"/> then).</summary>
     /// <remarks>Worked out from the node's place in its scroll views' content
     /// (<see cref="UnscrolledRect"/>) less the offsets of the scroll views above it, read up its
     /// <see cref="Parent"/>s: a scroll changes one node's offset, and every box under it reads
-    /// the move from there.</remarks>
+    /// the move from there. A scroll view's viewport does not cut the boxes under it, which scroll.</remarks>
     public Rect BoundingRect
     {
         get
@@ -27,8 +29,8 @@ public sealed class AccessibilityNode
     }
 
     /// <summary>
-    /// The node's box where it sits in the content of the scroll views above it, in layout units:
-    /// <see cref="BoundingRect"/> with their offsets added back. What the builder makes and the
+    /// The node's box where it sits in the content of the scroll views above it, in layout units,
+    /// cut as <see cref="BoundingRect"/> is: that with their offsets added back. What the builder makes and the
     /// differ compares: a scroll moves a node on screen and leaves this as it was. UI thread, the
     /// one that moves it (<see cref="MoveTo"/>).
     /// </summary>

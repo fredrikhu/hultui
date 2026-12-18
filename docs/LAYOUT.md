@@ -749,8 +749,9 @@ plus the offset, and every line on screen was laid out again at each step: 4–5
 the cell clips: up to five times the glyphs a frame on lines of 800–1,700 characters. In a real
 window a pan frame on such lines cost about the same or less (median 0.85–1.33 ms a frame
 against 0.96–1.79 ms before); a CPU raster (headless) pays up to 0.9 ms more for 34,000
-glyphs. A panned label's box, and so its accessible rectangle, runs past the cell's right edge
-by `MaxOffset - Offset`, as it runs past the left edge by `Offset`.
+glyphs. A panned label's box runs past the cell's right edge by `MaxOffset - Offset`, as it
+runs past the left edge by `Offset`; its accessible rectangle is cut to the cell, which hides
+the rest, so a reader's highlight and click stay on what is drawn.
 
 `ScrollSidewaysWith` is what makes the list's sideways axis the pan's: a trackpad's
 sideways swipe, Shift+wheel and middle-click autoscroll all go there. Keys are still the
