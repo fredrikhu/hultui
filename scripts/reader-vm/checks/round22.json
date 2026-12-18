@@ -1,23 +1,25 @@
 {
-  "about": "Plan 17 round 22's re-hear list (ledger 'Re-hear list'), written as the FIXED expectation: on today's code each is a known-bad case and must FAIL; after steps 10 and 11 land each must PASS. Findings numbered as in the ledger's a11y-reader-check-r21-findings. docs/plans/24-reader-vm.md 7.",
+  "about": "Plan 17 round 22's re-hear list (ledger 'Re-hear list'), written as the FIXED expectation: on code before step 10 each is a known-bad case and must FAIL; after steps 10 and 11 land each must PASS. Findings numbered as in the ledger's a11y-reader-check-r21-findings; 'step 10 (x)' is the fix's part. The words come from the step agents' reports (what each reader should now say). Key paths are confirmed on the first VM run. docs/plans/24-reader-vm.md 7.",
   "checks": [
     {
       "name": "first-character-meridian",
-      "finding": "2",
-      "proves": "saysNot (failing today)",
+      "finding": "2; step 10 (a)",
+      "proves": "says and saysNot (failing before step 10: 'new line' after the first letter, 'blank' at its end)",
       "app": "meridian",
       "readers": ["nvda", "narrator"],
       "steps": [
         { "name": "ctrl-n-new-collection", "keys": ["Ctrl+N"], "waitMs": 2500, "expect": { "announced": true } },
         { "name": "type-first-h", "type": "h", "expect": { "says": ["h"], "saysNot": ["new line", "blank"] } },
+        { "name": "read-current-character", "nvdaKeys": ["numpad2"], "narratorKeys": ["Narrator+Comma"],
+          "expect": { "says": ["h"], "saysNot": ["blank", "new line"] } },
         { "name": "end-key", "keys": ["End"], "expect": { "saysNot": ["new line"] } },
         { "name": "escape-closes-card", "keys": ["Escape"] }
       ]
     },
     {
       "name": "menubar-name-fluent",
-      "finding": "3a",
-      "proves": "once (failing today in Narrator)",
+      "finding": "3a; step 10 (c)",
+      "proves": "once (failing before step 10 in Narrator: 'menu bar, menu bar')",
       "app": "fluent",
       "readers": ["nvda", "narrator"],
       "steps": [
@@ -27,20 +29,65 @@
     },
     {
       "name": "click-away-menu-fluent",
-      "finding": "1",
-      "proves": "announced (failing today)",
+      "finding": "1; step 10 (b)",
+      "proves": "says the window's title (failing before step 10: nothing, or the closed menu's entry)",
       "app": "fluent",
       "readers": ["nvda", "narrator"],
       "steps": [
         { "name": "alt-f-opens-file", "keys": ["Alt+F"], "expect": { "says": ["home"] } },
         { "name": "click-empty-space", "click": { "x": 900, "y": 700, "of": "window" }, "shot": true,
-          "expect": { "announced": true, "saysNot": ["home"], "judgment": "After the click away: does the reader say where it is now, and is that the right place?" } }
+          "expect": { "says": ["fluent sample"], "saysNot": ["home"], "narrator": { "says": ["fluent sample", "window"] },
+            "judgment": "After the click away: does the reader say where it is now, and is that the right place?" } },
+        { "name": "f10-with-nothing-focused", "keys": ["F10"], "expect": { "says": ["file"] } },
+        { "name": "escape-tells-the-root", "keys": ["Escape"], "expect": { "says": ["fluent sample"], "saysNot": ["home"] } }
+      ]
+    },
+    {
+      "name": "password-field-junction",
+      "finding": "3b; step 10 (e) (not on the user's re-hear list: checked because step 10 changed it)",
+      "proves": "says the password role, never the bullets (failing before step 10: no protected state, 'bullet' read)",
+      "app": "junction",
+      "readers": ["nvda", "narrator"],
+      "settleMs": 8000,
+      "steps": [
+        { "name": "ctrl-p-palette", "keys": ["Ctrl+P"], "waitMs": 1500 },
+        { "name": "type-gitlab-accounts", "type": "gitlab accounts", "typeGapMs": 200 },
+        { "name": "enter-opens-options", "keys": ["Enter"], "waitMs": 2500, "shot": true, "expect": { "announced": true } },
+        { "name": "tab-to-add-host", "keys": ["Tab"], "repeatUntil": { "says": "add self-managed host", "max": 12 },
+          "expect": { "says": ["add self-managed host"] } },
+        { "name": "enter-opens-card", "keys": ["Enter"], "waitMs": 1500 },
+        { "name": "tab-to-token", "keys": ["Tab"], "repeatUntil": { "says": "protected|password", "max": 6 }, "shot": true,
+          "expect": { "nvda": { "says": ["protected"] }, "narrator": { "says": ["password"] }, "saysNot": ["bullet"] } },
+        { "name": "type-abc", "type": "abc", "expect": { "announced": true, "saysNot": ["bullet", "a b c"],
+          "judgment": "Typing into a password field: the reader's usual password speech for each key?" } },
+        { "name": "backspace", "keys": ["Backspace"], "expect": { "saysNot": ["bullet", "c"],
+          "judgment": "Backspace in a password field: as a native password box?" } },
+        { "name": "escape-closes-card", "keys": ["Escape"] },
+        { "name": "escape-closes-options", "keys": ["Escape"] }
+      ]
+    },
+    {
+      "name": "junction-rows-of-64",
+      "finding": "4, 6 (0 of 0); step 10 (d)",
+      "proves": "says 'n of 64' (failing before step 10: '32 of 32' in Files, '0 of 0' in Changes)",
+      "app": "junction",
+      "env": { "XDG_CONFIG_HOME": "C:\\fixtures\\config-many" },
+      "readers": ["nvda", "narrator"],
+      "settleMs": 8000,
+      "steps": [
+        { "name": "view-7-files", "keys": ["7"], "waitMs": 2500 },
+        { "name": "tab-into-files", "keys": ["Tab"], "shot": true },
+        { "name": "files-end", "keys": ["End"], "expect": { "says": ["64 of 64"], "saysNot": ["of 32", "0 of 0"], "nvda": { "says": ["f64", "64 of 64"] } } },
+        { "name": "files-home", "keys": ["Home"], "expect": { "says": ["1 of 64"], "nvda": { "says": ["f01", "1 of 64"] } } },
+        { "name": "view-4-changes", "keys": ["4"], "waitMs": 2500 },
+        { "name": "tab-into-changes", "keys": ["Tab"], "shot": true },
+        { "name": "changes-end", "keys": ["End"], "expect": { "says": ["64 of 64"], "saysNot": ["0 of 0", "of 32"], "nvda": { "says": ["f64", "64 of 64"] } } }
       ]
     },
     {
       "name": "junction-lists",
-      "finding": "4",
-      "proves": "says (failing today: 'Files pane', no list name in NVDA)",
+      "finding": "4; step 11 (a)",
+      "proves": "says (failing before step 11: 'Files pane', no list name in NVDA)",
       "app": "junction",
       "readers": ["nvda", "narrator"],
       "settleMs": 8000,
@@ -53,8 +100,8 @@
     },
     {
       "name": "junction-changes-rows",
-      "finding": "6",
-      "proves": "says in order (failing today: status letter first)",
+      "finding": "6; step 11 (b)",
+      "proves": "says in order (failing before step 11: status letter first)",
       "app": "junction",
       "readers": ["nvda", "narrator"],
       "settleMs": 8000,
@@ -68,8 +115,8 @@
     },
     {
       "name": "junction-sidebar",
-      "finding": "7, 8",
-      "proves": "saysNot (failing today: 'not selected'), says counts within a workspace",
+      "finding": "7, 8; step 11 (c), (d)",
+      "proves": "saysNot (failing before step 11: 'not selected'), says counts within a workspace",
       "app": "junction",
       "readers": ["nvda", "narrator"],
       "settleMs": 8000,
@@ -83,7 +130,7 @@
     },
     {
       "name": "junction-files-level",
-      "finding": "5",
+      "finding": "5; a11y-row-level",
       "proves": "says (failing today: 'level 1' at every depth); run after a11y-row-level lands",
       "app": "junction",
       "readers": ["nvda"],

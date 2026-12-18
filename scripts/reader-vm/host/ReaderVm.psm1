@@ -256,9 +256,18 @@ $script:Vk = @{
     pageup = 0x21; pagedown = 0x22; end = 0x23; home = 0x24; left = 0x25; up = 0x26; right = 0x27; down = 0x28
     insert = 0x2D; ins = 0x2D; delete = 0x2E; del = 0x2E; win = 0x5B; lwin = 0x5B; apps = 0x5D; contextmenu = 0x5D
     f1 = 0x70; f2 = 0x71; f3 = 0x72; f4 = 0x73; f5 = 0x74; f6 = 0x75; f7 = 0x76; f8 = 0x77; f9 = 0x78
-    f10 = 0x79; f11 = 0x7A; f12 = 0x7B
+    f10 = 0x79; f11 = 0x7A; f12 = 0x7B; numlock = 0x90
+    comma = 0xBC; period = 0xBE; minus = 0xBD
     nvda = 0x2D        # Insert: NVDA's key (and Narrator's)
     narrator = 0x2D
+}
+
+# Numpad keys as NVDA's desktop layout means them (NumLock off): sent as their own scan codes, with no
+# E0 prefix, so Windows sees the numpad key and not the arrow or Home/End key of the same name.
+# Invoke-ReaderCheck turns NumLock off before a run.
+$script:NumpadScan = @{
+    numpad7 = 0x47; numpad8 = 0x48; numpad9 = 0x49; numpad4 = 0x4B; numpad5 = 0x4C; numpad6 = 0x4D
+    numpad1 = 0x4F; numpad2 = 0x50; numpad3 = 0x51; numpad0 = 0x52; numpaddecimal = 0x53
 }
 
 function Get-VmComputerSystem {
@@ -298,13 +307,21 @@ function Send-VmKey {
     #>
     param([Parameter(Mandatory)][string]$Chord, [int]$HoldMs = 40)
     $kbd = Get-VmKeyboard
-    $keys = @($Chord.Split('+') | ForEach-Object { ConvertTo-VirtualKey $_ })
-    $mods = if ($keys.Count -gt 1) { $keys[0..($keys.Count - 2)] } else { @() }
-    $main = $keys[-1]
+    $names = @($Chord.Split('+') | ForEach-Object { $_.Trim().ToLowerInvariant() })
+    $mods = @(if ($names.Count -gt 1) { $names[0..($names.Count - 2)] | ForEach-Object { ConvertTo-VirtualKey $_ } })
     foreach ($m in $mods) { Invoke-KeyboardMethod $kbd 'PressKey' $m; Start-Sleep -Milliseconds 20 }
-    Invoke-KeyboardMethod $kbd 'PressKey' $main
-    Start-Sleep -Milliseconds $HoldMs
-    Invoke-KeyboardMethod $kbd 'ReleaseKey' $main
+    if ($script:NumpadScan.ContainsKey($names[-1])) {
+        # TypeScancodes sends make then break (the code with bit 7 set).
+        $sc = [byte]$script:NumpadScan[$names[-1]]
+        $r = Invoke-CimMethod -InputObject $kbd -MethodName 'TypeScancodes' -Arguments @{ scanCodes = [byte[]]@($sc, ($sc -bor 0x80)) }
+        if ($r.ReturnValue -ne 0) { throw "Msvm_Keyboard.TypeScancodes($sc) returned $($r.ReturnValue)" }
+    }
+    else {
+        $main = ConvertTo-VirtualKey $names[-1]
+        Invoke-KeyboardMethod $kbd 'PressKey' $main
+        Start-Sleep -Milliseconds $HoldMs
+        Invoke-KeyboardMethod $kbd 'ReleaseKey' $main
+    }
     for ($i = $mods.Count - 1; $i -ge 0; $i--) { Start-Sleep -Milliseconds 20; Invoke-KeyboardMethod $kbd 'ReleaseKey' $mods[$i] }
 }
 

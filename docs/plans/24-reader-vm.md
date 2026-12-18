@@ -170,7 +170,15 @@ Delete the VM and its folder, then run §3.2 again. The downloads stay.
 - **Keys** go through the Hyper-V virtual keyboard (`Msvm_Keyboard.PressKey`, `ReleaseKey`,
   `TypeKey`), which the guest sees as a hardware keyboard: no injected-key flag, real scan codes, the
   same path as a person's keyboard. (NVDA 2026.3 handles injected keys too, `handleInjectedKeys`, but
-  Narrator's and Windows' own key handling are not promised to.)
+  Narrator's and Windows' own key handling are not promised to.) NVDA's numpad commands (desktop
+  layout, such as numpad 2 "report the current character") go as the numpad's own scan codes
+  (`TypeScancodes`, no E0 prefix), with NumLock turned off at the start of a run, so Windows sees the
+  numpad key and not the arrow of the same name.
+- **A step's keys** are `keys`, or `nvdaKeys` / `narratorKeys` where the readers' own commands differ
+  (numpad 2 in NVDA, Narrator + Comma in Narrator); a step with `readers` runs for those readers only.
+  A step whose path has an unknown length (Tab until a button) has `repeatUntil`: in NVDA the runner
+  presses its keys until NVDA says the phrase, at most `max` times; Narrator, whose speech is only known
+  after the run, presses them as many times as NVDA needed.
 - **The mouse** goes through `Msvm_SyntheticMouse` (absolute position, then a button), which the guest
   also sees as hardware. A check gives the point in guest screen pixels; the runner finds it from the
   app's own layout dump where the app has one, else from a fixed point in the fixture's layout.
@@ -187,6 +195,9 @@ Delete the VM and its folder, then run §3.2 again. The downloads stay.
   commits by "Fixture Author".
 - A Junction settings file with two workspaces, "Work" (alpha, beta) and "Play" (gamma), so the sidebar
   has groups to count within.
+- `C:\fixtures\repos\delta`: 64 files at its root, every one modified, so the Files list and the Changes
+  list each hold more rows than a list realizes at once; a second settings folder,
+  `C:\fixtures\config-many`, opens it. A check picks it with its own `env`.
 
 No fixture names a real person, film, series, actor or library.
 
@@ -258,16 +269,21 @@ at the commit plan 17's session names, and runs `checks/round22.json`:
 
 | Check | Finding | App | Steps | Expected after the fix |
 |---|---|---|---|---|
-| `first-character-meridian` | 2 | Meridian (the new-collection card's name field) | Ctrl+N, type `h`, End | After `h`: says "h", says not "new line" / "blank"; End says not "new line" |
-| `menubar-name-fluent` | 3a | Fluent | F10 to the menu bar | "menu bar" once (judgment: natural?) |
-| `click-away-menu-fluent` | 1 | Fluent | Alt+F, click empty space | Announced (the reader's focus moves to what holds the keyboard focus); says not the closed item |
-| `junction-lists` | 4 | Junction | 7 then Tab into Files; 4 then Tab into Changes | The list named ("Files", then "tree view" or "list"); says not "pane" |
-| `junction-changes-rows` | 6 | Junction | Down through Changes | The file's name, then "modified" or "untracked"; not the status letter first (judgment: natural, not wordy?) |
-| `junction-sidebar` | 7, 8 | Junction | Down and Up through the sidebar | says not "not selected" / "unselected"; "active" on the active repository; counts within a workspace ("2 of 2") |
+| `first-character-meridian` | 2; step 10 (a) | Meridian (the new-collection card's name field) | Ctrl+N, type `h`, read the current character (NVDA numpad 2, Narrator + Comma), End | After `h` and when the character is read: says "h", says not "new line" / "blank"; End says not "new line" |
+| `menubar-name-fluent` | 3a; step 10 (c) | Fluent | F10 to the menu bar | "menu bar" once (judgment: natural?) |
+| `click-away-menu-fluent` | 1; step 10 (b) | Fluent | Alt+F, click empty space; then F10 and Escape with nothing focused | The window's title, "Fluent Sample" (Narrator: "Fluent Sample, window"), not the closed item; Escape from the bar with nothing focused says the title too |
+| `password-field-junction` | 3b; step 10 (e) | Junction (Options, GitLab accounts, the token field of "Add self-managed host") | Ctrl+P, "gitlab accounts", Enter, Tab to the button, Enter, Tab to the token field, type `abc`, Backspace | NVDA "protected", Narrator "password"; never "bullet" (judgment: each key's password speech, Backspace as a native box). Not on the user's list: checked because step 10 changed it |
+| `junction-rows-of-64` | 4, 6; step 10 (d) | Junction on `delta` | Files: End, Home; Changes: End | "64 of 64" and "1 of 64"; not "of 32" or "0 of 0" |
+| `junction-lists` | 4; step 11 (a) | Junction | 7 then Tab into Files; 4 then Tab into Changes | The list named ("Files", then "tree view" or "list"); says not "pane" |
+| `junction-changes-rows` | 6; step 11 (b) | Junction | Down through Changes | The file's name, then "modified" or "untracked"; not the status letter first (judgment: natural, not wordy?) |
+| `junction-sidebar` | 7, 8; step 11 (c), (d) | Junction | Down and Up through the sidebar | says not "not selected" / "unselected"; "active" on the active repository; counts within a workspace ("2 of 2") |
 | `junction-files-level` | 5 | Junction | Into a nested folder | "level 2" and "level 3" two and three deep (only after a11y-row-level lands) |
 
-The key paths (which key reaches which list) are confirmed on the first run against today's code, and the
-check file is corrected there before it is used as a baseline.
+The words each check expects come from the step agents' reports of what each reader should now say,
+relayed by plan 17's session. The key paths (which key reaches which list) are confirmed on the first
+run against the build before step 10 (`b950c0e0`), and the check file is corrected there before it is
+used as a baseline. Step 10's checks run on a build at its ledger commit (`d437decc`); step 11's on the
+commit plan 17's session names when it lands.
 
 Results go to plan 17's session (with the result file's path), which records pass or fail in the
 plan 17 ledger.

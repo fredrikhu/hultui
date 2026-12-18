@@ -88,9 +88,11 @@ function Wait-ReaderQuiet {
 }
 
 function Invoke-StepInput {
-    param($Step, $AppInfo)
+    param($Step, $AppInfo, [string]$ReaderName)
     $gap = [int](Get-Field $Step 'keyGapMs' 350)
-    foreach ($k in @(Get-Field $Step 'keys' @())) { Send-VmKey $k; Start-Sleep -Milliseconds $gap }
+    # A reader's own command differs by reader: "nvdaKeys" or "narratorKeys" replaces "keys" for that reader.
+    $keys = Get-Field $Step "$($ReaderName)Keys" (Get-Field $Step 'keys' @())
+    foreach ($k in @($keys)) { Send-VmKey $k; Start-Sleep -Milliseconds $gap }
     $text = Get-Field $Step 'type' $null
     if ($text) { Send-VmText $text -GapMs ([int](Get-Field $Step 'typeGapMs' 600)) }
     $click = Get-Field $Step 'click' $null
@@ -98,6 +100,54 @@ function Invoke-StepInput {
         $x = [int]$click.x; $y = [int]$click.y
         if ((Get-Field $click 'of' 'window') -eq 'window') { $x += $AppInfo.rect.left; $y += $AppInfo.rect.top }
         Send-VmClick -X $x -Y $y
+    }
+}
+
+function Get-GuestSpeechSince {
+    # NVDA's spoken text since a guest time, joined (the speech spy's "speak" records).
+    param([int64]$Since)
+    $recs = Invoke-Guest -ArgumentList $Since -Script {
+        param($since)
+        $f = 'C:\harness\out\nvda-speech.jsonl'
+        if (Test-Path $f) {
+            Get-Content $f -Tail 200 | Where-Object { $_ } | ForEach-Object { $_ | ConvertFrom-Json } |
+                Where-Object { $_.kind -eq 'speak' -and [int64]$_.t -ge $since }
+        }
+    }
+    Join-NvdaSpeech @($recs) 'speak'
+}
+
+# How many times a "repeatUntil" step pressed its keys in NVDA, by check and step: Narrator, which has
+# no live text, presses them as many times. NVDA runs a check before Narrator does.
+$script:Repeats = @{}
+
+function Invoke-RepeatedStep {
+    <#
+    A step whose key path has an unknown length, such as Tab to a button: { "keys": ["Tab"],
+    "repeatUntil": { "says": "add self-managed host", "max": 12 } }. In NVDA it presses the keys until
+    NVDA says the phrase (or max); in Narrator as many times as NVDA needed, else max.
+    #>
+    param($Check, $Step, $AppInfo, [string]$ReaderName)
+    $until = $Step.repeatUntil
+    $max = [int](Get-Field $until 'max' 10)
+    $id = "$($Check.name)/$($Step.name)"
+    if ($ReaderName -eq 'nvda') {
+        for ($n = 1; $n -le $max; $n++) {
+            $t = Get-GuestTimeMs
+            Invoke-StepInput -Step $Step -AppInfo $AppInfo -ReaderName $ReaderName
+            Wait-ReaderQuiet -ReaderName $ReaderName -MarkT $t -Step $Step -DefaultWait 800
+            $heard = ConvertTo-SpeechTokens (Get-GuestSpeechSince $t)
+            if (Find-Phrase -Tokens $heard -Phrase $until.says) { break }
+        }
+        $script:Repeats[$id] = [math]::Min($n, $max)
+        Write-HarnessLog "  $id took $($script:Repeats[$id]) presses in NVDA"
+    }
+    else {
+        $count = if ($script:Repeats.ContainsKey($id)) { $script:Repeats[$id] } else { $max }
+        for ($n = 1; $n -le $count; $n++) {
+            Invoke-StepInput -Step $Step -AppInfo $AppInfo -ReaderName $ReaderName
+            Start-Sleep -Milliseconds ([int](Get-Field $Step 'repeatGapMs' 1500))
+        }
     }
 }
 
@@ -134,7 +184,11 @@ function Invoke-OneCheck {
             $started += [int]($r.Out.Trim())
             Start-Sleep -Seconds 2
         }
-        $envText = ($app.Env.GetEnumerator() | ForEach-Object { "$($_.Key) = $(Q $_.Value)" }) -join '; '
+        # A check's own "env" (such as another fixture settings folder) goes over the app's.
+        $envAll = @{} + $app.Env
+        $own = Get-Field $Check 'env' $null
+        if ($own) { foreach ($p in $own.PSObject.Properties) { $envAll[$p.Name] = [string]$p.Value } }
+        $envText = ($envAll.GetEnumerator() | ForEach-Object { "$($_.Key) = $(Q $_.Value)" }) -join '; '
         $argText = ($app.Args | ForEach-Object { Q $_ }) -join ', '
         $exe = "C:\apps\$Build\$($app.Exe)"
         $r = Invoke-GuestDesktop -TimeoutSec 120 -ScriptText ". C:\harness\desktop.ps1; Start-GuestApp -Exe $(Q $exe) -ArgumentList @($argText) -Environment @{ $envText }"
@@ -149,9 +203,17 @@ function Invoke-OneCheck {
         $i = 0
         foreach ($step in $Check.steps) {
             $i++
+            # A step for one reader only (a reader's own command) is skipped, with no mark, for the other.
+            if ($ReaderName -notin @(Get-Field $step 'readers' @('nvda', 'narrator'))) { continue }
             $t = Write-GuestMark $step.name
-            Invoke-StepInput -Step $step -AppInfo $appInfo
-            Wait-ReaderQuiet -ReaderName $ReaderName -MarkT $t -Step $step -DefaultWait 1500
+            if (Get-Field $step 'repeatUntil' $null) {
+                Invoke-RepeatedStep -Check $Check -Step $step -AppInfo $appInfo -ReaderName $ReaderName
+                if ($ReaderName -eq 'narrator') { Wait-ReaderQuiet -ReaderName $ReaderName -MarkT $t -Step $step -DefaultWait 1500 }
+            }
+            else {
+                Invoke-StepInput -Step $step -AppInfo $appInfo -ReaderName $ReaderName
+                Wait-ReaderQuiet -ReaderName $ReaderName -MarkT $t -Step $step -DefaultWait 1500
+            }
             if (Get-Field $step 'shot' $false) { Save-VmThumbnail -Path (Join-Path $dir ('step{0:d2}.bmp' -f $i)) }
         }
         $null = Write-GuestMark 'end'
@@ -209,6 +271,10 @@ try {
         & C:\harness\fixtures.ps1
     } | ForEach-Object { Write-HarnessLog "  $_" }
 
+    # NVDA's desktop numpad commands need NumLock off; a checkpoint keeps whatever it had.
+    $nl = (Invoke-GuestDesktop -ScriptText '[Console]::NumberLock').Out.Trim()
+    if ($nl -eq 'True') { Send-VmKey 'NumLock'; Write-HarnessLog 'NumLock was on: turned off' }
+
     foreach ($ch in $checkList) {
         foreach ($rd in (& $readersOf $ch)) {
             if (Test-TimingLockBudget) {
@@ -243,7 +309,8 @@ $runs = foreach ($d in $done) {
             $speechByStep[$tr.step] = [pscustomobject]@{ speech = $tr.text; maxVolumeDb = $tr.maxVolumeDb; t0 = $tr.t0; t1 = $tr.t1 }
         }
     }
-    $steps = foreach ($st in (@([pscustomobject]@{ name = 'launch'; expect = (Get-Field $d.Check 'launchExpect' $null) }) + @($d.Check.steps))) {
+    $own = @($d.Check.steps | Where-Object { $d.Reader -in @(Get-Field $_ 'readers' @('nvda', 'narrator')) })
+    $steps = foreach ($st in (@([pscustomobject]@{ name = 'launch'; expect = (Get-Field $d.Check 'launchExpect' $null) }) + $own)) {
         $sp = $speechByStep[$st.name]
         $exp = Merge-Expectation (Get-Field $st 'expect' $null) $d.Reader
         $res = Test-StepSpeech -Speech ([string](Get-Field $sp 'speech' '')) -Expect $exp -Fuzzy:($d.Reader -eq 'narrator')

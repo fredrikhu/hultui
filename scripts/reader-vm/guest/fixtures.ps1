@@ -6,13 +6,15 @@
 #     an untracked notes.txt, and three commits;
 #   config\HultGit\settings.json - Junction's settings with two workspaces, "Work" (alpha, beta) and
 #     "Play" (gamma), alpha active. Junction reads it when XDG_CONFIG_HOME=C:\fixtures\config.
+#   repos\delta - 64 files (f01.txt to f64.txt) at its root, every one modified, so its Files list and its
+#     Changes list each hold 64 rows; config-many\HultGit\settings.json opens it (workspace "Many").
 # No name here is a real person, film, series, actor or library.
 
 $ErrorActionPreference = 'Stop'
 $git = 'C:\tools\git\cmd\git.exe'
 $root = 'C:\fixtures'
 if (Test-Path $root) { Remove-Item $root -Recurse -Force }
-New-Item -ItemType Directory -Force -Path "$root\repos", "$root\config\HultGit" | Out-Null
+New-Item -ItemType Directory -Force -Path "$root\repos", "$root\config\HultGit", "$root\config-many\HultGit" | Out-Null
 
 function Write-Lf($path, [string[]]$lines) {
     $dir = Split-Path $path
@@ -58,4 +60,22 @@ $settings = [ordered]@{
     ActiveRepoPath        = (& $repo 'alpha')
 }
 [IO.File]::WriteAllText("$root\config\HultGit\settings.json", ($settings | ConvertTo-Json -Depth 5))
+
+# delta: more rows than a list realizes at once, so a row's "n of 64" must come from the list, not the
+# rows on screen.
+$d = & $repo 'delta'
+New-Item -ItemType Directory -Force -Path $d | Out-Null
+Invoke-Git $d init -q
+foreach ($i in 1..64) { Write-Lf ("$d\f{0:d2}.txt" -f $i) @("file $i", 'unchanged line') }
+Invoke-Git $d add -A
+Invoke-Git $d commit -q -m 'Add sixty-four files'
+foreach ($i in 1..64) { Write-Lf ("$d\f{0:d2}.txt" -f $i) @("file $i", 'changed line') }
+$many = [ordered]@{
+    RepositoryPaths       = @($d)
+    ActiveRepositoryIndex = 0
+    Workspaces            = @([ordered]@{ Id = 'many'; Name = 'Many'; Icon = 'stack'; Color = 'blurple'; RepoPaths = @($d) })
+    ActiveWorkspaceId     = 'many'
+    ActiveRepoPath        = $d
+}
+[IO.File]::WriteAllText("$root\config-many\HultGit\settings.json", ($many | ConvertTo-Json -Depth 5))
 Write-Output 'fixtures ready'
