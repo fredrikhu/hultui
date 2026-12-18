@@ -160,6 +160,57 @@ public partial class MeridianApp
     // The panel on screen, for a drag of its handle to size.
     private readonly Ref<BoxElement> _responsePanelRef = new();
 
+    // The pane is one part per place (ResponsePart), so a move (a crossing of the breakpoint, a
+    // flip) puts up the other place's pane and takes this one down, and the control that had the
+    // keyboard with it: the body, the find field, a tab, the resize handle. The same control in
+    // the pane's new place takes the keyboard back, with the selection it had (plan 17 round 22).
+    // The editor beside the pane needs none of this: it stays the element it was.
+    private (string Id, int Anchor, int Caret)? _responseFocusMoving;
+
+    /// <summary>From the build that places the pane, before it does: when the pane on screen is
+    /// the other place's and a control in it has the keyboard, notes which one, for
+    /// <see cref="GiveResponseFocusBack"/> once the pane is in its new place.</summary>
+    private void NoteResponseFocusMoving(bool bottom)
+    {
+        if (_responsePanelRef.Current is not { } shown || !_window.IsInTree(shown)
+            || shown.AutomationId == (bottom ? "response-bottom" : "response-right")) return;
+        if (_window.FocusedElement is not { AutomationId: { } id } focused) return;
+        for (var e = focused.Parent; e != null; e = e.Parent)
+        {
+            if (!ReferenceEquals(e, shown)) continue;
+            _responseFocusMoving = focused switch
+            {
+                TextAreaElement a => (id, a.CursorPosition == a.SelectionStart ? a.SelectionEnd : a.SelectionStart, a.CursorPosition),
+                TextInputElement i => (id, i.CursorPosition == i.SelectionStart ? i.SelectionEnd : i.SelectionStart, i.CursorPosition),
+                _ => (id, -1, -1),
+            };
+            return;
+        }
+    }
+
+    /// <summary>From <c>OnAfterBuild</c>: the control <see cref="NoteResponseFocusMoving"/> noted
+    /// takes the keyboard in the pane's new place, if that place shows it (the flip button is not
+    /// there in a window too narrow for the side).</summary>
+    private void GiveResponseFocusBack()
+    {
+        if (_responseFocusMoving is not { } moving) return;
+        _responseFocusMoving = null;
+        if (_responsePanelRef.Current is not { } panel || !_window.IsInTree(panel)
+            || WithAutomationId(panel, moving.Id) is not { } control) return;
+        control.Focus();
+        if (moving.Caret < 0) return;
+        if (control is TextAreaElement area) area.Select(moving.Anchor, moving.Caret);
+        else if (control is TextInputElement input) input.Select(moving.Anchor, moving.Caret);
+    }
+
+    private static Element? WithAutomationId(Element root, string id)
+    {
+        if (root.AutomationId == id) return root;
+        foreach (var child in root.Children)
+            if (WithAutomationId(child, id) is { } found) return found;
+        return null;
+    }
+
     /// <summary>
     /// The pane's handle moved. While it is dragged the size goes straight onto the panel on
     /// screen and only layout runs: nothing in the panel reads the size but its own width or

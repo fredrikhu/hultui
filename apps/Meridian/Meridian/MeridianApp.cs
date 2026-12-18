@@ -390,6 +390,7 @@ public partial class MeridianApp : Component, IDisposable
             if (View == MeridianView.History && _historyListRef.Current is { } history && _window.IsInTree(history))
                 history.Focus();
         }
+        GiveResponseFocusBack();
         _responseFind.Service();
     }
 

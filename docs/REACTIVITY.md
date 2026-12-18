@@ -1558,6 +1558,16 @@ row's fields were made again, the one being typed into lost the keyboard, and th
 nowhere. Key the newcomer (`banner.Key = "stale-banner"`); its unkeyed siblings are still matched by
 position among themselves.
 
+**Key a container by what it holds, not by its shape.** A key that changes makes the element again,
+and everything inside it: keys are matched among one parent's children, so a child is never carried
+over to a new parent. Meridian keyed the row that holds its editor and response pane by the pane's
+place (`main-right`, `main-bottom`), so a window resized across the breakpoint made the editor
+again: the field being typed in lost the keyboard and the next key was lost (plan 17 round 22).
+Give the container one key and set its direction from the place: a patch copies every style from
+the new build, so the editor is laid out as if made fresh and keeps its focus, caret and selection.
+Where the two shapes really are different elements (a splitter handle's axis is fixed when it is
+made), hand the focus over in `OnAfterBuild` to the same control in the new shape.
+
 ### Event handlers follow the latest build
 
 When patching, app event handlers (registered via `On<TEvent>`) **are copied from the new tree** — the retained element always runs the latest `Build()`'s handlers, exactly like properties and callback props. A handler that closes over per-item data therefore stays in sync with what the element displays: if the differ patches element #0 from "Apple" → "Banana", the handler is the new build's, and it captured "Banana". Conditionally attached handlers work the same way — a button built disabled (no handler) then rebuilt enabled gets the enabled build's handler; no key tricks required. (Element-internal wiring, like a `TextInputElement`'s own key handling, is *owned* by the element and survives patching untouched.)

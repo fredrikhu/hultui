@@ -41,9 +41,19 @@ public partial class MeridianApp
 
         // The response pane: right of the editor by default, under it when
         // flipped or forced by the breakpoint. One part per place, so the two
-        // shapes never patch into each other.
+        // shapes never patch into each other (ResponsePart).
+        //
+        // The editor's container is one element in both, keyed the same, its direction the
+        // pane's place, so the editor stays the element it was when the pane moves. Keyed per
+        // place (main-right, main-bottom), a crossing of the breakpoint or a flip made the
+        // container again, and the editor in it: the field being typed in (the body, the URL, a
+        // header value) left the window with the keyboard, and the next key landed nowhere (plan
+        // 17 round 22). The pane's own controls are handed the keyboard back in its new place
+        // (NoteResponseFocusMoving).
+        NoteResponseFocusMoving(ResponseAtBottom);
         var response = ResponsePart(ResponseAtBottom).Mount();
         _responsePlaced = true;
+        BoxElement main;
         if (ResponseAtBottom)
         {
             // The editor starts from its floor and takes whatever the pane's 380 leaves; when
@@ -51,17 +61,16 @@ public partial class MeridianApp
             // since the editor's floor holds it. See EditorMinHeight. The host takes the pane's
             // height and floor from the pane (BuildResponsePanel).
             editor.FlexBasis(Dimension.Px(EditorMinHeight)).MinHeight(EditorMinHeight);
-            var main = Flex.Column(gap: 0).FlexGrow(1).Children(editor, response);
-            main.Key = "main-bottom";
-            row.AddChild(main);
+            main = Flex.Column(gap: 0).FlexGrow(1);
         }
         else
         {
             response.FlexShrink(0);
-            var main = Flex.Row(gap: 0).FlexGrow(1).AlignItems(AlignItems.Stretch).Children(editor, response);
-            main.Key = "main-right";
-            row.AddChild(main);
+            main = Flex.Row(gap: 0).FlexGrow(1).AlignItems(AlignItems.Stretch);
         }
+        main.Children(editor, response);
+        main.Key = "main";
+        row.AddChild(main);
         return row;
     }
 
