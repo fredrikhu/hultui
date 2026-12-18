@@ -31,13 +31,17 @@ Use-TimingLock -Who 'reader-vm:judgment-video' -Script {
     foreach ($rp in $ResultPath) {
         $result = Get-Content $rp -Raw | ConvertFrom-Json
         foreach ($run in $result.runs) {
-            $rec = Join-Path $run.dir 'recording.mkv'
-            if (-not (Test-Path $rec)) { continue }
-            $fileStart = [double]((& $ffprobe -v error -show_entries format=start_time -of json $rec | ConvertFrom-Json).format.start_time)
+            # The recorder's two files (desktop.ps1, Start-GuestRecorder), each from its own wall-clock start.
+            $vid = Join-Path $run.dir 'video.mkv'; $aud = Join-Path $run.dir 'audio.mkv'
+            if (-not (Test-Path $vid) -or -not (Test-Path $aud)) { continue }
+            $vStart = [double]((& $ffprobe -v error -select_streams v:0 -show_entries stream=start_time -of json $vid | ConvertFrom-Json).streams[0].start_time)
+            $aStart = [double]((& $ffprobe -v error -select_streams a:0 -show_entries stream=start_time -of json $aud | ConvertFrom-Json).streams[0].start_time)
             foreach ($st in $run.steps) {
                 if (-not $st.judgment -or -not $st.t0) { continue }
                 $n++
-                $from = [math]::Max(0, $st.t0 / 1000.0 - $fileStart - $LeadSeconds)
+                $inv = [cultureinfo]::InvariantCulture
+                $fromV = [math]::Max(0, $st.t0 / 1000.0 - $vStart - $LeadSeconds).ToString($inv)
+                $fromA = [math]::Max(0, $st.t0 / 1000.0 - $aStart - $LeadSeconds).ToString($inv)
                 $dur = ($st.t1 - $st.t0) / 1000.0 + $LeadSeconds + $TailSeconds
                 $base = '{0:d2}-{1}-{2}-{3}' -f $n, $run.check, $run.reader, $st.name
                 $caption = "$($run.check) in $($run.reader), step '$($st.name)' (at $([math]::Round($LeadSeconds)) s). Listen for: $($st.judgment)"
@@ -46,8 +50,8 @@ Use-TimingLock -Who 'reader-vm:judgment-video' -Script {
                       "drawtext=fontfile=font.ttf:textfile=$base.txt:fontcolor=white:fontsize=22:x=16:y=20"
                 Push-Location $out
                 try {
-                    & $ffmpeg -hide_banner -loglevel error -y -ss $from -t $dur -i $rec -vf $vf `
-                        -c:v libx264 -preset veryfast -crf 23 -pix_fmt yuv420p -c:a aac -b:a 128k "$base.mp4"
+                    & $ffmpeg -hide_banner -loglevel error -y -ss $fromV -t $dur.ToString($inv) -i $vid -ss $fromA -t $dur.ToString($inv) -i $aud `
+                        -map 0:v -map 1:a -vf $vf -c:v libx264 -preset veryfast -crf 23 -pix_fmt yuv420p -c:a aac -b:a 128k -shortest "$base.mp4"
                     if ($LASTEXITCODE -ne 0) { throw "clip $base failed" }
                 }
                 finally { Pop-Location }

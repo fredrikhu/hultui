@@ -8,12 +8,15 @@
       "app": "meridian",
       "readers": ["nvda", "narrator"],
       "steps": [
-        { "name": "ctrl-n-new-collection", "keys": ["Ctrl+N"], "waitMs": 2500, "expect": { "announced": true } },
+        { "name": "ctrl-n-folder-picker", "keys": ["Ctrl+N"], "waitMs": 2500, "expect": { "says": ["select folder"] } },
+        { "name": "type-the-folder", "type": "C:\\fixtures", "typeGapMs": 150 },
+        { "name": "tab-to-select-folder", "keys": ["Tab"], "expect": { "nvda": { "says": ["select folder"] } } },
+        { "name": "enter-picks-it", "keys": ["Enter"], "waitMs": 3000, "shot": true, "expect": { "says": ["new collection"] } },
         { "name": "type-first-h", "type": "h", "expect": { "says": ["h"], "saysNot": ["new line", "blank"] } },
         { "name": "read-current-character", "nvdaKeys": ["numpad2"], "narratorKeys": ["Narrator+Comma"],
           "expect": { "says": ["h"], "saysNot": ["blank", "new line"] } },
         { "name": "end-key", "keys": ["End"], "expect": { "saysNot": ["new line"] } },
-        { "name": "escape-closes-card", "keys": ["Escape"] }
+        { "name": "escape-closes-the-prompt", "keys": ["Escape"] }
       ]
     },
     {
@@ -62,7 +65,7 @@
           "judgment": "Typing into a password field: the reader's usual password speech for each key?" } },
         { "name": "backspace", "keys": ["Backspace"], "expect": { "saysNot": ["bullet", "c"],
           "judgment": "Backspace in a password field: as a native password box?" } },
-        { "name": "escape-closes-card", "keys": ["Escape"] },
+        { "name": "escape-closes-the-prompt", "keys": ["Escape"] },
         { "name": "escape-closes-options", "keys": ["Escape"] }
       ]
     },

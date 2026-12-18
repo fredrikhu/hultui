@@ -52,6 +52,8 @@ $appDefs = @{
     fluent   = @{ Exe = $manifest.exe.fluent; Env = @{}; Args = @() }
 }
 
+$script:QuietDb = -45    # quieter than this is silence (the transcript's gate too)
+
 function Q([string]$s) { "'" + $s.Replace("'", "''") + "'" }   # a PowerShell single-quoted literal
 
 function Get-Field($obj, [string]$name, $default) {
@@ -75,10 +77,26 @@ function Get-GuestSpeechState {
 function Wait-ReaderQuiet {
     param([string]$ReaderName, [int64]$MarkT, $Step, [int]$DefaultWait)
     $minMs = [int](Get-Field $Step 'waitMs' $DefaultWait)
-    if ($ReaderName -eq 'narrator') { Start-Sleep -Milliseconds ([int](Get-Field $Step 'narratorWaitMs' ([math]::Max($minMs, 3500)))); return }
     $quietMs = [int](Get-Field $Step 'quietMs' 1200)
-    $maxMs = [int](Get-Field $Step 'maxWaitMs' 10000)
     $start = Get-Date
+    if ($ReaderName -eq 'narrator') {
+        # Narrator's own text is not known until the transcript: wait until the cable has been quiet for
+        # quietMs (the recorder's live audio), at most maxWaitMs. Narrator is slower than NVDA.
+        $maxMs = [int](Get-Field $Step 'maxWaitMs' 20000)
+        Start-Sleep -Milliseconds ([math]::Max($minMs, 1000))
+        $lastLen = -1; $sameSince = $null
+        while (((Get-Date) - $start).TotalMilliseconds -lt $maxMs) {
+            $a = Get-GuestAudioPeakDb -LastMs $quietMs
+            if ($a.Db -lt $script:QuietDb) { return }
+            # No new audio at all for quietMs: the cable has stopped, so the reader is silent.
+            if ($a.Length -ne $lastLen) { $lastLen = $a.Length; $sameSince = Get-Date }
+            elseif (((Get-Date) - $sameSince).TotalMilliseconds -ge $quietMs) { return }
+            Start-Sleep -Milliseconds 300
+        }
+        Write-HarnessLog "  narrator still speaking after $maxMs ms"
+        return
+    }
+    $maxMs = [int](Get-Field $Step 'maxWaitMs' 10000)
     Start-Sleep -Milliseconds $minMs
     while (((Get-Date) - $start).TotalMilliseconds -lt $maxMs) {
         $s = Get-GuestSpeechState
@@ -91,7 +109,8 @@ function Invoke-StepInput {
     param($Step, $AppInfo, [string]$ReaderName)
     $gap = [int](Get-Field $Step 'keyGapMs' 350)
     # A reader's own command differs by reader: "nvdaKeys" or "narratorKeys" replaces "keys" for that reader.
-    $keys = Get-Field $Step "$($ReaderName)Keys" (Get-Field $Step 'keys' @())
+    # (A function returning an empty array returns nothing: filter, so no empty key is sent.)
+    $keys = @(Get-Field $Step "$($ReaderName)Keys" (Get-Field $Step 'keys' $null)) | Where-Object { $_ }
     foreach ($k in @($keys)) { Send-VmKey $k; Start-Sleep -Milliseconds $gap }
     $text = Get-Field $Step 'type' $null
     if ($text) { Send-VmText $text -GapMs ([int](Get-Field $Step 'typeGapMs' 600)) }
@@ -160,9 +179,15 @@ function Invoke-OneCheck {
     $wantVideo = $Record -or ($ReaderName -eq 'narrator') -or @($Check.steps | Where-Object { Get-Field (Get-Field $_ 'expect' $null) 'judgment' $null }).Count -gt 0
 
     Invoke-Guest { Get-ChildItem 'C:\harness\out' -File | Remove-Item -Force }
-    $started = @()
+    $started = @(); $recorderPids = @()
     try {
-        # The reader first, so the app's window is announced as it appears.
+        # The recorder before Narrator, so the wait for Narrator's start-up speech can hear it; the reader
+        # before the app, so the app's window is announced as it appears.
+        if ($wantVideo) {
+            $r = Invoke-GuestDesktop -ScriptText ". C:\harness\desktop.ps1; Start-GuestRecorder"
+            $recorderPids = @($r.Out.Trim().Split(',') | ForEach-Object { [int]$_ }); $started += $recorderPids
+            Start-Sleep -Seconds 2
+        }
         if ($ReaderName -eq 'nvda') {
             $r = Invoke-GuestDesktop -ScriptText "(Start-Process 'C:\Program Files\NVDA\nvda.exe' -PassThru).Id"
             $readerPid = [int]($r.Out.Trim()); $started += $readerPid
@@ -177,12 +202,9 @@ function Invoke-OneCheck {
         else {
             $r = Invoke-GuestDesktop -ScriptText "(Start-Process 'C:\Windows\System32\Narrator.exe' -PassThru).Id"
             $readerPid = [int]($r.Out.Trim()); $started += $readerPid
-            Start-Sleep -Seconds 8
-        }
-        if ($wantVideo) {
-            $r = Invoke-GuestDesktop -ScriptText ". C:\harness\desktop.ps1; Start-GuestRecorder -Path 'C:\harness\out\recording.mkv'"
-            $started += [int]($r.Out.Trim())
-            Start-Sleep -Seconds 2
+            # Narrator's start-up speech (and a first-run tip, every run, as the checkpoint is its first
+            # start) finishes before the app starts.
+            Wait-ReaderQuiet -ReaderName 'narrator' -MarkT 0 -Step ([pscustomobject]@{ waitMs = 4000; quietMs = 2500; maxWaitMs = 45000 }) -DefaultWait 4000
         }
         # A check's own "env" (such as another fixture settings folder) goes over the app's.
         $envAll = @{} + $app.Env
@@ -220,7 +242,11 @@ function Invoke-OneCheck {
         Start-Sleep -Milliseconds 800
     }
     finally {
-        # Stop what this check started, by PID; NVDA by its own quit switch first.
+        # Stop what this check started, by PID: the recorder first with Ctrl+C (so its file is whole), NVDA
+        # by its own quit switch.
+        if ($recorderPids.Count) {
+            try { $r = Invoke-GuestDesktop -TimeoutSec 60 -ScriptText ". C:\harness\desktop.ps1; Stop-GuestRecorder -Id $($recorderPids -join ',')"; Write-HarnessLog "  recorder $($r.Out.Trim())" } catch { }
+        }
         if ($ReaderName -eq 'nvda') {
             try { $null = Invoke-GuestDesktop -TimeoutSec 30 -ScriptText "& 'C:\Program Files\NVDA\nvda.exe' -q" } catch { }
             Start-Sleep -Seconds 2
@@ -234,7 +260,9 @@ function Invoke-OneCheck {
         foreach ($f in Invoke-Guest { Get-ChildItem 'C:\harness\out' -File | ForEach-Object FullName }) {
             Copy-Item -FromSession $s -Path $f -Destination $dir -Force
         }
-        try { Copy-Item -FromSession $s -Path 'C:\Users\reader\AppData\Local\Temp\nvda.log' -Destination $dir -Force -ErrorAction Stop } catch { }
+        if ($ReaderName -eq 'nvda') {
+            try { Copy-Item -FromSession $s -Path 'C:\Users\reader\AppData\Local\Temp\nvda.log' -Destination $dir -Force -ErrorAction Stop } catch { }
+        }
     }
     return $dir
 }
@@ -251,8 +279,7 @@ if (-not $NoRestore) {
     if ($vm.State -eq 'Paused') { Stop-VM -VM $vm -TurnOff -Force }
     Restore-VMSnapshot -VMName $c.VmName -Name 'ready' -Confirm:$false
 }
-Start-ReaderVmBurst -Who "reader-vm:run-$RunName"
-try {
+function Initialize-GuestRun {
     # The checkpoint's clock is old until Hyper-V's time sync catches up.
     $deadline = (Get-Date).AddSeconds(90)
     do {
@@ -262,6 +289,10 @@ try {
     Write-HarnessLog "guest clock within $skew ms of the host"
 
     $s = Get-ReaderSession
+    # The guest scripts as committed, over the checkpoint's copies (the agent itself stays as it is).
+    foreach ($g in 'desktop.ps1', 'fixtures.ps1') {
+        Copy-Item -ToSession $s -Path (Join-Path $PSScriptRoot "..\guest\$g") -Destination "C:\harness\$g" -Force
+    }
     Copy-Item -ToSession $s -Path $pack -Destination "C:\harness\apps-$Build.tar" -Force
     Invoke-Guest -ArgumentList $Build -Script {
         param($b)
@@ -271,15 +302,36 @@ try {
         & C:\harness\fixtures.ps1
     } | ForEach-Object { Write-HarnessLog "  $_" }
 
+    # Narrator's "Narrator updates" dialog marked seen (setup-guest.ps1 does it too; the first checkpoint
+    # predates it).
+    Invoke-Guest -Script {
+        $k = 'HKCU:\Software\Microsoft\Narrator'
+        if (-not (Test-Path $k)) { New-Item $k -Force | Out-Null }
+        New-ItemProperty -Path $k -Name 'DiscoverabilityDialogRegistryReset' -Value 6 -PropertyType DWord -Force | Out-Null
+        New-ItemProperty -Path $k -Name 'DiscoverabilityDialogDoneCount' -Value 1 -PropertyType DWord -Force | Out-Null
+    }
     # NVDA's desktop numpad commands need NumLock off; a checkpoint keeps whatever it had.
     $nl = (Invoke-GuestDesktop -ScriptText '[Console]::NumberLock').Out.Trim()
     if ($nl -eq 'True') { Send-VmKey 'NumLock'; Write-HarnessLog 'NumLock was on: turned off' }
+}
 
+# The unactivated evaluation shuts down an hour after boot (plan 24, 9): past this much guest time a
+# check starts from "ready" again.
+$maxGuestMinutes = 45
+Start-ReaderVmBurst -Who "reader-vm:run-$RunName"
+try {
+    Initialize-GuestRun
     foreach ($ch in $checkList) {
         foreach ($rd in (& $readersOf $ch)) {
             if (Test-TimingLockBudget) {
                 Stop-ReaderVmBurst
                 Start-ReaderVmBurst -Who "reader-vm:run-$RunName"
+            }
+            $up = Get-GuestUptimeMinutes
+            if ($up -gt $maxGuestMinutes) {
+                Write-HarnessLog "guest up $up min: restoring ready (the license monitor's hour)"
+                Reset-ReaderGuest
+                Initialize-GuestRun
             }
             $dir = Invoke-OneCheck -Check $ch -ReaderName $rd
             $done.Add([pscustomobject]@{ Check = $ch; Reader = $rd; Dir = $dir })

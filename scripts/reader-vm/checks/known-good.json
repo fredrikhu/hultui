@@ -20,10 +20,13 @@
       "app": "meridian",
       "readers": ["nvda", "narrator"],
       "steps": [
-        { "name": "ctrl-n-new-collection", "keys": ["Ctrl+N"], "waitMs": 2500, "expect": { "announced": true } },
+        { "name": "ctrl-n-folder-picker", "keys": ["Ctrl+N"], "waitMs": 2500, "expect": { "says": ["select folder"] } },
+        { "name": "type-the-folder", "type": "C:\\fixtures", "typeGapMs": 150 },
+        { "name": "tab-to-select-folder", "keys": ["Tab"], "expect": { "nvda": { "says": ["select folder"] } } },
+        { "name": "enter-picks-it", "keys": ["Enter"], "waitMs": 3000, "shot": true, "expect": { "says": ["new collection"] } },
         { "name": "type-h", "type": "h", "expect": { "says": ["h"] } },
         { "name": "type-t", "type": "t", "expect": { "says": ["t"], "saysNot": ["new line", "blank"] } },
-        { "name": "escape-closes-card", "keys": ["Escape"] }
+        { "name": "escape-closes-the-prompt", "keys": ["Escape"] }
       ]
     }
   ]

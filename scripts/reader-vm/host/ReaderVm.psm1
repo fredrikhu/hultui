@@ -142,6 +142,69 @@ function Stop-ReaderVmBurst {
     Exit-TimingLock
 }
 
+function Reset-ReaderGuest {
+    <#
+    .SYNOPSIS
+    Restores the checkpoint "ready" and starts the guest from it, inside a burst (the caller holds the
+    timing lock). The evaluation is never activated (no network), so its license monitor shuts Windows
+    down an hour after boot; "ready" was made a minute after boot, so a run restores it before that.
+    #>
+    if ($script:Session) { Remove-PSSession $script:Session -ErrorAction SilentlyContinue; $script:Session = $null }
+    $vm = Get-ReaderVm
+    if ($vm.State -ne 'Off') { Stop-VM -VM $vm -TurnOff -Force }
+    Restore-VMSnapshot -VMName $script:VmName -Name 'ready' -Confirm:$false
+    Start-VM -VMName $script:VmName
+    Wait-ReaderVmHeartbeat
+}
+
+function Get-GuestAudioPeakDb {
+    <#
+    .SYNOPSIS
+    The loudest sample, in dB, of the last LastMs of the recorder's live audio (C:\harness\out\live.raw:
+    raw 16-bit mono at 16 kHz), and the file's length: @{ Db; Length }. Db is -200 when the file is missing
+    or shorter than that. The cable sends nothing while nothing plays, so the file stops growing when a
+    reader falls silent: a caller treats a length that has not changed as quiet too.
+    #>
+    param([int]$LastMs = 1200, [string]$Path = 'C:\harness\out\live.raw')
+    $r = Invoke-Guest -ArgumentList $LastMs, $Path -Script {
+        param($ms, $path)
+        if (-not ('ReaderGuest.Peak' -as [type])) {
+            Add-Type -TypeDefinition @'
+using System;
+using System.IO;
+namespace ReaderGuest {
+public static class Peak {
+    public static string Probe(string path, int ms) {
+        if (!File.Exists(path)) return "-200|0";
+        using (var f = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) {
+            long want = 16000L * 2 * ms / 1000; want -= want % 2;
+            long len = f.Length - f.Length % 2;
+            if (len < want) return "-200|" + len;
+            var buf = new byte[want];
+            f.Seek(len - want, SeekOrigin.Begin);
+            int got = 0; while (got < want) { int n = f.Read(buf, got, (int)want - got); if (n <= 0) break; got += n; }
+            int max = 0;
+            for (int i = 0; i + 1 < got; i += 2) { int s = Math.Abs((int)BitConverter.ToInt16(buf, i)); if (s > max) max = s; }
+            double db = max == 0 ? -200 : 20 * Math.Log10(max / 32768.0);
+            return db.ToString(System.Globalization.CultureInfo.InvariantCulture) + "|" + len;
+        }
+    }
+}
+}
+'@
+        }
+        [ReaderGuest.Peak]::Probe($path, $ms)
+    }
+    $x = ([string]$r).Split('|')
+    [pscustomobject]@{ Db = [double]::Parse($x[0], [cultureinfo]::InvariantCulture); Length = [int64]$x[1] }
+}
+
+function Get-GuestUptimeMinutes {
+    # The guest's own tick count: it stops while the VM is paused or saved, as the license monitor's
+    # hour does.
+    [math]::Round((Invoke-Guest -Script { [Environment]::TickCount64 }) / 60000.0, 1)
+}
+
 function Wait-ReaderVmHeartbeat {
     param([int]$TimeoutSec = 600)
     $deadline = (Get-Date).AddSeconds($TimeoutSec)
@@ -257,7 +320,7 @@ $script:Vk = @{
     insert = 0x2D; ins = 0x2D; delete = 0x2E; del = 0x2E; win = 0x5B; lwin = 0x5B; apps = 0x5D; contextmenu = 0x5D
     f1 = 0x70; f2 = 0x71; f3 = 0x72; f4 = 0x73; f5 = 0x74; f6 = 0x75; f7 = 0x76; f8 = 0x77; f9 = 0x78
     f10 = 0x79; f11 = 0x7A; f12 = 0x7B; numlock = 0x90
-    comma = 0xBC; period = 0xBE; minus = 0xBD
+    comma = 0xBC; period = 0xBE; minus = 0xBD; semicolon = 0xBA; slash = 0xBF; backslash = 0xDC
     nvda = 0x2D        # Insert: NVDA's key (and Narrator's)
     narrator = 0x2D
 }
@@ -331,9 +394,14 @@ function Send-VmText {
     Types letters, digits and spaces one key at a time with a gap, as a person would (typing echo).
     #>
     param([Parameter(Mandatory)][string]$Text, [int]$GapMs = 400)
+    # US layout (the guest's): the few punctuation keys a path or a URL needs.
+    $punct = @{ ' ' = 'space'; '.' = 'period'; ',' = 'comma'; '-' = 'minus'; '/' = 'slash'; '\' = 'backslash'
+        ';' = 'semicolon'; ':' = 'shift+semicolon'; '_' = 'shift+minus' }
     foreach ($ch in $Text.ToCharArray()) {
-        $name = if ($ch -eq ' ') { 'space' } else { [string]$ch }
-        if ([char]::IsUpper($ch)) { Send-VmKey "shift+$name" } else { Send-VmKey $name }
+        $s = [string]$ch
+        if ($punct.ContainsKey($s)) { Send-VmKey $punct[$s] }
+        elseif ([char]::IsUpper($ch)) { Send-VmKey "shift+$s" }
+        else { Send-VmKey $s }
         Start-Sleep -Milliseconds $GapMs
     }
 }
@@ -406,4 +474,5 @@ Export-ModuleMember -Function Get-ReaderVmConfig, Write-HarnessLog, Enter-Timing
     Test-TimingLockBudget, Use-TimingLock, Get-ReaderVm, Start-ReaderVmBurst, Stop-ReaderVmBurst,
     Wait-ReaderVmHeartbeat, Get-ReaderCredential, Get-ReaderSession, Invoke-Guest, Invoke-GuestDesktop,
     Wait-GuestDesktopJob, Get-GuestTimeMs, Write-GuestMark, Get-VmComputerSystem, Get-VmKeyboard, Get-VmMouse,
-    ConvertTo-VirtualKey, Send-VmKey, Send-VmText, Send-VmClick, Save-VmThumbnail
+    ConvertTo-VirtualKey, Send-VmKey, Send-VmText, Send-VmClick, Save-VmThumbnail, Reset-ReaderGuest, Get-GuestAudioPeakDb,
+    Get-GuestUptimeMinutes

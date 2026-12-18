@@ -128,9 +128,11 @@ $ini = @"
 
 # --- Narrator: no first-run screens ---------------------------------------------------------------------
 Say 'Narrator'
-Set-Reg 'HKCU:\Software\Microsoft\Narrator\NoRoam' 'WinEnterLaunchEnabled' 1
-Set-Reg 'HKCU:\Software\Microsoft\Narrator\QuickStart' 'SkipQuickStart' 1
-Set-Reg 'HKCU:\Software\Microsoft\Narrator\NarratorHome' 'AutoStart' 0
+# Measured on build 26300: Narrator's first start opens "Narrator updates" (five pages, which takes the
+# focus and is read aloud for half a minute) unless these say it was seen. No other first-run screen
+# showed.
+Set-Reg 'HKCU:\Software\Microsoft\Narrator' 'DiscoverabilityDialogRegistryReset' 6
+Set-Reg 'HKCU:\Software\Microsoft\Narrator' 'DiscoverabilityDialogDoneCount' 1
 
 # --- the agent, at sign-in, in the desktop session, not elevated ----------------------------------------
 Say 'agent task'

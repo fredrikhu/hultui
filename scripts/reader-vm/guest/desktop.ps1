@@ -78,10 +78,14 @@ function Start-GuestApp {
     #>
     param([string]$Exe, [string[]]$ArgumentList = @(), [hashtable]$Environment = @{}, [string]$WorkingDirectory)
     foreach ($k in $Environment.Keys) { [Environment]::SetEnvironmentVariable($k, $Environment[$k], 'Process') }
-    $sp = @{ FilePath = $Exe; PassThru = $true }
-    if ($ArgumentList.Count) { $sp.ArgumentList = $ArgumentList }
-    if ($WorkingDirectory) { $sp.WorkingDirectory = $WorkingDirectory }
-    $p = Start-Process @sp
+    # CreateNoWindow: a console-subsystem app (the Fluent sample) gets no console window, which a reader
+    # would read and which would take the focus; a windowed app is not affected.
+    $psi = [Diagnostics.ProcessStartInfo]::new($Exe)
+    $psi.UseShellExecute = $false
+    $psi.CreateNoWindow = $true
+    if ($ArgumentList.Count) { $psi.Arguments = ($ArgumentList | ForEach-Object { if ($_ -match '\s') { '"' + $_ + '"' } else { $_ } }) -join ' ' }
+    $psi.WorkingDirectory = if ($WorkingDirectory) { $WorkingDirectory } else { Split-Path $Exe }
+    $p = [Diagnostics.Process]::Start($psi)
     $h = Wait-MainWindow -ProcessId $p.Id
     Start-Sleep -Milliseconds 500
     $front = [ReaderGuest.Win]::Activate($h)
@@ -101,22 +105,77 @@ function Get-ForegroundInfo {
 function Start-GuestRecorder {
     <#
     .SYNOPSIS
-    Records the guest's screen (gdigrab) and the cable's audio (dshow) with wall-clock timestamps, so a
-    step mark's time finds its place in the file. Prints the ffmpeg PID.
+    Records the cable's audio (dshow) and the guest's screen (gdigrab) in two ffmpeg processes, each with
+    wall-clock timestamps, so a step mark's time finds its place in either file. Prints both PIDs.
+
+    .DESCRIPTION
+    Two processes, not one: in one, encoding the screen starved the audio input ("real-time buffer too
+    full, frame dropped") and a third of the speech was lost. The audio process also writes the same
+    audio as raw 16 kHz samples as they come (live.raw): the host reads its tail to wait until the reader
+    is quiet. -t goes on the input: with -copyts an output's times are wall-clock seconds, so an output
+    -t (counted from 0) would cut everything.
     #>
-    param([string]$Path, [int]$MaxSeconds = 1500, [switch]$AudioOnly, [int]$Fps = 15)
+    param([string]$Dir = 'C:\harness\out', [int]$MaxSeconds = 1500, [switch]$AudioOnly, [int]$Fps = 10)
+    $ff = 'C:\tools\ffmpeg\bin\ffmpeg.exe'
     $dev = 'audio=CABLE Output (VB-Audio Virtual Cable)'
-    $a = @('-hide_banner', '-loglevel', 'warning', '-y')
+    $audio = Join-Path $Dir 'audio.mkv'; $live = Join-Path $Dir 'live.raw'; $video = Join-Path $Dir 'video.mkv'
+    $a = @('-hide_banner', '-loglevel', 'warning', '-y', '-rtbufsize', '64M',
+        '-use_wallclock_as_timestamps', '1', '-t', "$MaxSeconds", '-f', 'dshow', '-audio_buffer_size', '50', '-i', "`"$dev`"",
+        '-copyts',
+        '-map', '0:a', '-c:a', 'pcm_s16le', '-ar', '48000', '-ac', '1', "`"$audio`"",
+        '-map', '0:a', '-c:a', 'pcm_s16le', '-ar', '16000', '-ac', '1', '-f', 's16le', '-flush_packets', '1', "`"$live`"")
+    $pa = Start-Process -FilePath $ff -ArgumentList $a -WindowStyle Hidden -PassThru -RedirectStandardError ($audio + '.log')
+    $ids = @($pa.Id)
     if (-not $AudioOnly) {
-        $a += @('-use_wallclock_as_timestamps', '1', '-thread_queue_size', '512', '-f', 'gdigrab', '-framerate', "$Fps", '-draw_mouse', '1', '-i', 'desktop')
+        $v = @('-hide_banner', '-loglevel', 'warning', '-y',
+            '-use_wallclock_as_timestamps', '1', '-t', "$MaxSeconds", '-f', 'gdigrab', '-framerate', "$Fps", '-draw_mouse', '1', '-i', 'desktop',
+            '-copyts', '-vf', 'scale=1280:-2', '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '28', '-pix_fmt', 'yuv420p', '-g', "$($Fps * 2)",
+            "`"$video`"")
+        $pv = Start-Process -FilePath $ff -ArgumentList $v -WindowStyle Hidden -PassThru -RedirectStandardError ($video + '.log')
+        $ids += $pv.Id
     }
-    $a += @('-use_wallclock_as_timestamps', '1', '-thread_queue_size', '1024', '-f', 'dshow', '-audio_buffer_size', '50', '-i', "`"$dev`"")
-    $a += @('-t', "$MaxSeconds", '-copyts')
-    if (-not $AudioOnly) { $a += @('-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '30', '-pix_fmt', 'yuv420p') }
-    $a += @('-c:a', 'pcm_s16le', '-ar', '48000', '-ac', '1', "`"$Path`"")
-    $p = Start-Process -FilePath 'C:\tools\ffmpeg\bin\ffmpeg.exe' -ArgumentList $a -WindowStyle Hidden -PassThru `
-        -RedirectStandardError ($Path + '.log')
-    $p.Id
+    $ids -join ','
+}
+
+if (-not ('ReaderGuest.Con' -as [type])) {
+    Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+namespace ReaderGuest {
+public static class Con {
+    [DllImport("kernel32.dll")] static extern bool AttachConsole(uint pid);
+    [DllImport("kernel32.dll")] static extern bool FreeConsole();
+    [DllImport("kernel32.dll")] static extern bool SetConsoleCtrlHandler(IntPtr h, bool add);
+    [DllImport("kernel32.dll")] static extern bool GenerateConsoleCtrlEvent(uint ev, uint group);
+    // Ctrl+C to a console process (ffmpeg), so it finishes its file; this process ignores the event.
+    public static bool CtrlC(uint pid) {
+        FreeConsole();
+        if (!AttachConsole(pid)) return false;
+        SetConsoleCtrlHandler(IntPtr.Zero, true);
+        bool ok = GenerateConsoleCtrlEvent(0, 0);
+        System.Threading.Thread.Sleep(300);
+        FreeConsole();
+        return ok;
+    }
+}
+}
+"@
+}
+
+function Stop-GuestRecorder {
+    <#
+    .SYNOPSIS
+    Stops the recorder's processes (by their PIDs) with Ctrl+C, so ffmpeg writes each file's end; kills one after 15 s.
+    #>
+    param([int[]]$Id)
+    $out = foreach ($i in $Id) {
+        $p = Get-Process -Id $i -ErrorAction SilentlyContinue
+        if (-not $p) { "$i gone"; continue }
+        $sent = [ReaderGuest.Con]::CtrlC([uint32]$i)
+        if ($p.WaitForExit(15000)) { "$i stopped (ctrl+c sent: $sent)" }
+        else { Stop-Process -Id $i -Force; "$i killed (ctrl+c sent: $sent)" }
+    }
+    $out -join '; '
 }
 
 function Stop-GuestProcess {
