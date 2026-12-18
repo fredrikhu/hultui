@@ -1123,7 +1123,8 @@ which operations snap tells you what a custom drawing can rely on:
 | `DrawLine` | **only when axis-aligned**; diagonals keep raw coordinates, because nearly every diagonal in the framework is a hand-drawn glyph (a checkbox tick, a chevron) that snapping would kink |
 | Arcs and rounded corners | no — snapping a curve steps it |
 | `FillPolygon`, `DrawPolyline` | no — antialiased along their slopes; a caller that wants a crisp edge places its points on the grid itself |
-| Text, shadows, images | no — text keeps subpixel positioning, shadows are blurred, images would change resampling |
+| Images drawn at their own size, one image pixel to one device pixel: pixel frames (`IPixelImageSource`: a video frame drawn from its pixels rather than a GL texture, Reel's seek-bar stills, a WebView's CPU frames), GPU frames (`IGpuImageSource`: a video through GL or Vulkan's interop, a WebView's GPU frames) and still bitmaps (`SkiaImageSource`, whole, a crop from a sheet, or faded: an icon rasterized at its box times the display scale, a poster fetched at its card's size) | yes, while the canvas only moves and scales evenly: the image's first pixel goes to the nearest whole device pixel, so it is copied, not blended. Drawn at any other size, or under a rotation, a skew or an uneven scale, it stays where layout put it. A source made at the size it is drawn times `DisplayScale` gets this for free |
+| Text, shadows | no — text keeps subpixel positioning, shadows are blurred |
 
 Two consequences worth knowing. A snapped fill's size is *position-dependent*: a 1-DIP
 rule at 1.5× is one device pixel at one `y` and two at another, which is correct — a
@@ -1908,7 +1909,12 @@ drawn; a selected row going by under it stays under it, and `.SelectionOverlay` 
 held row, over it. `ScrollRangeIntoView` leaves a row clear of the row held at the top, by the row
 heights, so the header of a section nothing has realized yet counts, and it does not scroll a sticky
 row back off itself. A reader finds the held row where it is drawn: with `RowsAreComposite` it stands
-in the tree before the rows on screen, and otherwise its item's node is moved there.
+in the tree before the rows on screen, and otherwise its item's node is moved there. With
+`RowsAreComposite` a reader also counts a row among its section's rows, the ones between its header
+and the next, and a header in no set, as a native list with groups counts its items: Junction's
+Changes rows read "f01.txt, modified, 1 added, 1 removed 1 of 64" under an empty Staged section,
+where they were counted among every row, the two headers too ("3 of 66"). Give a section's header a
+sticky row for that, not a row like the others.
 
 The rows below the held one are what they always were: a list without it reads the same on the perf
 suite, and with it a wheel through 1,000 rows in sections costs 0.198 ms against its twin's 0.189 and
@@ -2220,7 +2226,8 @@ focus:
 | Key | Does |
 |---|---|
 | ↑ ↓ | Previous, next enabled item, round the ends |
-| Home, PageUp / End, PageDown | First / last enabled item |
+| Home / End | First / last enabled item |
+| PageUp / PageDown | A page up or down, one row less than the menu shows, in a menu taller than the window; else as Home / End |
 | → | Opens the highlighted item's submenu on its first item; on a leaf, hands → to the owner (a menu bar's next menu) |
 | ← | Closes the innermost submenu; in the root menu hands ← to the owner |
 | Esc | Closes the innermost submenu, else the menu |
@@ -2237,6 +2244,14 @@ the highlight in turn, none starts type-ahead. Type-ahead highlights the first i
 starts with the text typed, and runs nothing; a run of one character walks the items starting with
 it, and a pause of a second starts a new run. Menus, dropdown lists and popovers close when the
 window loses the foreground.
+
+**A menu taller than the window** — a context menu, a menu bar's menu, a dropdown's open list —
+is as tall as the window and scrolls: by the wheel, a finger, and the bar inside its right edge,
+and to each item a key moves to. A dropdown's list is cut to the room above or below its control,
+whichever is more, so the control stays in sight, and opens scrolled to the choice. The dropdown
+takes PageUp, PageDown, type-ahead and Backspace as a menu does. A menu that fits is laid out and
+drawn as before, to the pixel. They ran past the window's edge, the rows out there reached only
+by the keyboard and never seen.
 
 **A row that is not one thing.** Drive a wrap grid through the list — one item per *row*
 of cards — and that model inverts: the list would publish one node per row, named after
@@ -2260,8 +2275,9 @@ own name, or, when it has none, by its texts one after the other (`file1.txt 1 K
 texts read badly, give the row an `AccessibleName`: Junction names its folder rows `src, 3 files`,
 not `src 3 +12 −3`. If the rows are built on every move, make the name once per item, not once
 per build. A row with no node of its own (a box with no role) leaves the reader's focus on the
-list. The place in the set a bridge reports counts the realized rows of the same role, so it is
-right only for a list short enough to be fully realized. Aperture's cards are still read as cards:
+list. The place in the set a bridge reports is the row's item among all the list's items, on screen
+or not ("41 of 64"), or among its section's when the list has sticky rows ("Rows held at the top"
+below). Aperture's cards are still read as cards:
 its rows are plain boxes, so the reader's focus stays where its own roving focus puts it.
 
 **A row that holds the focus.** A list of items can still have a control in a row: a comment being
@@ -2433,6 +2449,11 @@ Design calls that are settled:
   date by default): a press on one puts the keyboard there, digits type and move on, Up and
   Down step it, and the calendar opens from the chevron, Alt+Down or F4. Off by default,
   where any press opens the calendar; a format with a month or day by name is never typed.
+- **The open calendar follows its field**, as a dropdown's open list follows its control: it is
+  an anchored overlay (§24), placed under the field every frame, so a resize of the window or a
+  scroll of the page under it keeps it there. It opens where it always did, under the field and
+  moved in from the window's edges, and closes if a rebuild takes the field away. A press on the
+  field only closes it, except on a typed date's part, which it closes and then picks.
 - **The time picker keeps its value to the second whatever it shows**, and drops the
   seconds only as `Value` is read: `New(14:30:15)` then `ShowSeconds = true` shows
   14:30:15, in whichever order a build sets them.

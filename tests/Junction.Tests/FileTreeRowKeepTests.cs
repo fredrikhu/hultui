@@ -157,15 +157,15 @@ public class FileTreeRowKeepTests
     }
 
     /// <summary>A reader sees the rows on screen as it saw every row before: tree items, a
-    /// folder's open state on it, in a scroll view.</summary>
+    /// folder's open state on it, in a tree (a scroll view until plan 17 round 22).</summary>
     [Fact]
-    public void TheRowsAreTreeItemsInAScrollView()
+    public void TheRowsAreTreeItemsInATree()
     {
         Hosted((session, app) =>
         {
             var tree = session.Window.AccessibilityTree;
             var container = Walk(tree).Single(n => n.Children.Any(c => c.Role == AccessibilityRole.TreeItem));
-            Assert.Equal(AccessibilityRole.ScrollView, container.Role);
+            Assert.Equal(AccessibilityRole.Tree, container.Role);
             var items = container.Children.Where(c => c.Role == AccessibilityRole.TreeItem).ToList();
             Assert.Equal(7, items.Count);   // docs, src and five files
             Assert.Equal(2, items.Count(i => i.Expanded == false));

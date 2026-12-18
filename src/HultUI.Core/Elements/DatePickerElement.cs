@@ -24,7 +24,7 @@ namespace HultUI.Core.Elements;
 /// <para><b>Typing.</b> With <see cref="AllowTyping"/> the date is also typed, a part at a time,
 /// as a <see cref="TimePickerElement"/>'s time is: see there.</para>
 /// </summary>
-public class DatePickerElement : Element
+public class DatePickerElement : Element, IOverlayAnchor
 {
     /// <summary>Which part of the date a segment edits, with <see cref="AllowTyping"/>.</summary>
     public enum Segment { Year, Month, Day }
@@ -34,6 +34,10 @@ public class DatePickerElement : Element
     private bool _open;
     private OverlayHandle _popupHandle;
     private CalendarElement? _calendar;
+    // The host the calendar is open in, and where it was last put (PlacePopup).
+    private IOverlayHost? _popupHost;
+    private Point _popupAt;
+    private bool _closingDetached;
 
     // Set when the host dismissed the popup because of a press on the field itself: that
     // press's own PointerDown arrives right after the dismissal and must read as "close"
@@ -236,26 +240,54 @@ public class DatePickerElement : Element
         // No theme call here: the host style-resolves overlay content when it is shown,
         // which is what hands the calendar its CalendarTheme.
 
-        // Screen box, not layout box — see the same line in DropdownElement.
-        var box = WindowBorderBox;
-        _popupHandle = OverlayHost.ShowOverlay(calendar, box.X, box.Bottom + _theme.PopupGap,
-            dismissOnOutsideClick: true, hitTestable: true, onDismissed: OnPopupDismissed);
+        // Anchored, as a dropdown's list is: it follows the field when the window changes size or
+        // the page under it scrolls.
+        _popupHost = OverlayHost;
+        _closingDetached = false;
+        _popupHandle = OverlayHost.ShowAnchoredOverlay(calendar, this, PlacePopup,
+            dismissOnOutsideClick: true, onDismissed: OnPopupDismissed);
         _calendar = calendar;
         _open = true;
         AccessibleExpanded = true;
         MarkPaintDirty();
     }
 
+    /// <summary>Asked by the host every frame the calendar is open: under the field, where it
+    /// opened (<see cref="PopupPlace.Under"/>).</summary>
+    private Point PlacePopup(Size size, Size window)
+    {
+        if (!IsHosted)
+        {
+            // The field went with a rebuild: closed after the frame, as a dropdown's list is.
+            if (!_closingDetached && _popupHost is { } host)
+            {
+                _closingDetached = true;
+                host.RequestPostFrameCallback(ClosePopup);
+            }
+            return _popupAt;
+        }
+        // Screen box, not layout box — see the same line in DropdownElement.
+        return _popupAt = PopupPlace.Under(WindowBorderBox, size, window, _theme.PopupGap);
+    }
+
+    /// <summary>A press on the typed date while the calendar is open closes the calendar and goes
+    /// on to the date, which puts the keyboard on the part under it (<see cref="OnPointerDown"/>);
+    /// one on the chevron only closes it.</summary>
+    bool IOverlayAnchor.TakesPressWhileOpen(Point windowPosition) =>
+        !(Typing && windowPosition.X - WindowBorderBox.X < ChevronLeft);
+
     /// <summary>Closes the calendar, leaving the value as it is.</summary>
     public void ClosePopup()
     {
+        _closingDetached = false;
         if (!_open) return;
         var handle = _popupHandle;
         _popupHandle = default;
         _calendar = null;
         _open = false;
         AccessibleExpanded = false;
-        OverlayHost?.CloseOverlay(handle);
+        (_popupHost ?? OverlayHost)?.CloseOverlay(handle);
+        _popupHost = null;
         MarkPaintDirty();
     }
 
@@ -263,6 +295,7 @@ public class DatePickerElement : Element
     {
         _popupHandle = default;
         _calendar = null;
+        _popupHost = null;
         _open = false;
         AccessibleExpanded = false;
         _suppressOpenFromDismiss = true;

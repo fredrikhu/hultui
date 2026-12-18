@@ -94,7 +94,8 @@ public class PartTests
     /// build because it changes what they show: a sweep or a mark the footer's count, the filter
     /// the footer's counts and the command line. Tab and a click in the other pane build none: the
     /// trails take the change in place (the active pane's root crumb is lit; see
-    /// <see cref="AChangeOfTheActivePane_RecoloursTheTrails_AndBuildsNone"/>). Each rebuilds the
+    /// <see cref="AChangeOfTheActivePane_RecoloursTheTrails_AndBuildsNone"/>), and where nothing
+    /// else shows the change a Tab builds no window either (TabNoBuildTests). Each rebuilds the
     /// window, builds exactly those parts, and leaves every part as a full build would make it.</summary>
     [Fact]
     public void ViewOnlyPaths_BuildOnlyThePartsThatShowWhatChanged_AsAFullBuildWould()
@@ -118,7 +119,9 @@ public class PartTests
         ViewOnly("Ctrl+A", () => t.Press(KeyCode.A, KeyModifiers.Ctrl), "left footer");
         ViewOnly("Ctrl+A again", () => t.Press(KeyCode.A, KeyModifiers.Ctrl), "left footer");
         ViewOnly("a row clicked", () => ClickRow(t, 'L', Name(9)));
-        ViewOnly("Tab", () => t.Press(KeyCode.Tab));
+        // Nothing but the panes' rings, the lists' selections and the trails show it: no build
+        // (TabNoBuildTests).
+        NoBuild("Tab", () => t.Press(KeyCode.Tab));
         // From ".." onto a file: F3 pairs it with the left pane's cursor, which takes the partner's
         // ring; the next file pairs with it too.
         ViewOnly("Down in the right pane", () => t.Press(KeyCode.Down));
@@ -203,11 +206,12 @@ public class PartTests
                 }
             }
         }
-        // A change of the active pane: the window builds, no part does (but the ones named).
+        // A change of the active pane: no part builds (but the ones named); the window builds only
+        // where something else shows the change (TabNoBuildTests).
         void Change(string name, Action act, params string[] built)
         {
             char was = Active();
-            Step(t, name, act, window: true, frames: true, built);
+            Step(t, name, act, window: null, frames: true, built);
             Assert.NotEqual(was, Active());
             Lit(name);
         }
@@ -843,9 +847,11 @@ public class PartTests
     private static void Step(DiffViewTests.Fixture t, string name, Action act, bool window, params string[] built) =>
         Step(t, name, act, window, frames: false, built);
 
+    /// <param name="window">Whether it builds the window; null for either (a change of the active
+    /// pane builds it only where something else shows the change: TabNoBuildTests).</param>
     /// <param name="frames">Whether the frame after it is checked too: the bytes a full build
     /// draws.</param>
-    private static void Step(DiffViewTests.Fixture t, string name, Action act, bool window, bool frames,
+    private static void Step(DiffViewTests.Fixture t, string name, Action act, bool? window, bool frames,
         params string[] built)
     {
         AssertPartsAreAFullBuild(t, "before " + name);
@@ -853,8 +859,8 @@ public class PartTests
         var before = PartBuildCounts(t);
         act();
         t.Session.PumpFrames(2);
-        if (window) Assert.True(Builds(t) > builds, $"{name} did not rebuild the window");
-        else Assert.True(Builds(t) == builds, $"{name} rebuilt the window");
+        if (window == true) Assert.True(Builds(t) > builds, $"{name} did not rebuild the window");
+        else if (window == false) Assert.True(Builds(t) == builds, $"{name} rebuilt the window");
         var after = PartBuildCounts(t);
         foreach (var (part, n) in after)
         {

@@ -1586,6 +1586,61 @@ public partial class CommanderApp : Component, IDisposable
         return string.Equals(partner, shown, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// A change of the active pane (Tab, or the focus moved into the other pane by a click),
+    /// shown on the live elements with no build where nothing else on screen shows it: each pane's
+    /// ring (<see cref="PaneRing"/>), each Detail list's selection (<see cref="ListSelection"/>: the
+    /// cursor shows in the active pane only; the list tells a reader), the window's title, and the
+    /// parts as a view-only build compares them (<see cref="CompareParts"/>: the trails recoloured in
+    /// place, a footer or the command line built alone if what it shows moved). A Tab built the
+    /// window and both panes' views (16 KB a Tab, 300 files a pane, cursors on ".."), the same
+    /// elements and pixels this leaves.
+    /// <para>False, for a build, when something else shows which pane is active: an overlay or a
+    /// full-shell view, the preview (it stands in for the pane you are not browsing), the glow round
+    /// the active pane, a drag over a pane, a filter (it narrows the active pane's rows), a navigation
+    /// waiting for its rows (a build moves an overdue one); either pane not a Detail list on screen
+    /// that draws its own cursor, as the latest build drew it (Brief, Thumbnails, the zebra tint, a
+    /// state block in place of the list); and an F3 partner ring (the inactive pane's rows ring it, so
+    /// a change of panes takes it off one pane's rows and puts it on the other's, which makes those
+    /// rows again).</para>
+    /// </summary>
+    private bool ShowActivePaneLive()
+    {
+        if (AnyOverlayOpen || FullShellOpen || _settings.PreviewPane || _settings.Glow || _dropTarget is not null
+            || _search.Length > 0 || NavWaiting('L') is not null || NavWaiting('R') is not null) return false;
+        for (int si = 0; si < 2; si++)
+        {
+            char side = si == 0 ? 'L' : 'R';
+            if (_fitBuild[si] != _builds || _fit[si].View != ViewMode.Detail || ViewOf(side) != ViewMode.Detail
+                || PaneStateOf(side) != PaneState.Ok || !ListDrawsCursor(side)
+                || PaneRef(side).Current is not { IsHosted: true }
+                || VList(side).Current is not { IsHosted: true, SelectionHighlight: not null }) return false;
+        }
+        // The F3 partner: none ringed in the pane now active (its rows ring none once it is), and
+        // the one the other pane would ring the one it rings.
+        char other = _active == 'L' ? 'R' : 'L';
+        if (PaneRows(_active).Partner is not null
+            || !string.Equals(PartnerShown(Rows(other)), PaneRows(other).Partner, StringComparison.Ordinal)) return false;
+        for (int si = 0; si < 2; si++)
+        {
+            char side = si == 0 ? 'L' : 'R';
+            bool active = side == _active;
+            PaneRef(side).Current!.BorderColor = PaneRing(active);
+            VList(side).Current!.SelectedIndex = ListSelection(side, Rows(side), active);
+        }
+        SyncWindowTitle();
+        CompareParts();
+        return true;
+    }
+
+    /// <summary>The focus moved into the other pane (a click there): on the live elements, else a
+    /// build of the view.</summary>
+    private void ShowActivePane()
+    {
+        if (!ShowActivePaneLive()) MarkViewDirty();
+    }
+    private Action? _showActivePane;
+
     private static int IndexOfName(IReadOnlyList<FileEntry> list, string name)
     {
         for (int i = 0; i < list.Count; i++)
@@ -3563,10 +3618,16 @@ public partial class CommanderApp : Component, IDisposable
             // line, which MarkViewDirty compares: the rest of the parts stay.
             // The keyboard focus goes with it: it stayed on the pane Tab left, so a reader was told
             // nothing of the move (the keys follow _active, not the focus, so they are the same).
+            // Shown on the live elements, with no build, where nothing else shows the change
+            // (ShowActivePaneLive); a filter it clears changes the rows, which builds.
             case KeyCode.Tab:
+            {
+                bool filtered = _search.Length > 0;
                 ExitSearch(_active); _active = _active == 'L' ? 'R' : 'L';
                 if (PaneRef(_active).Current is { } pane && _window.IsInTree(pane)) pane.Focus();
-                MarkViewDirty(); e.StopPropagation = true; return;
+                if (filtered || !ShowActivePaneLive()) MarkViewDirty();
+                e.StopPropagation = true; return;
+            }
             case KeyCode.Escape:
                 if (_search.Length > 0) { ExitSearch(side); MarkViewDirty(); e.StopPropagation = true; }
                 else if (_cutPending.Count > 0) { CancelCut(); MarkDirty(); e.StopPropagation = true; }
@@ -3718,6 +3779,7 @@ public partial class CommanderApp : Component, IDisposable
         if (laidOut <= 0) return;
         _bodyLaidOutWidth = laidOut;
         _bodyLaidOutWindowWidth = _window.LayoutWidth;
+        _bodyLaidOutWindowHeight = _window.LayoutHeight;
         // A lead no build took is spent: the laid-out width is the one to read from here on.
         _bodyLeadWidth = float.NaN;
         if (!_settings.DiffWrap)
@@ -3744,6 +3806,7 @@ public partial class CommanderApp : Component, IDisposable
     // before it ever did.
     private float _bodyLaidOutWidth;
     private float _bodyLaidOutWindowWidth;
+    private float _bodyLaidOutWindowHeight;
 
     // The body width a resize hands the build it starts (LeadBodyWidth); NaN otherwise.
     private float _bodyLeadWidth = float.NaN;
@@ -3857,11 +3920,8 @@ public partial class CommanderApp : Component, IDisposable
             return false;
         var shape = (ViewerWrap, ViewerCodeWidth());
         if (!WrappedWidthOnly(_viewerRowShape, shape, _viewerTops.Length == _viewerLines.Length + 1)) return false;
-        if (_viewerHeightsWidth != shape.Item2)
-        {
-            RebuildViewerHeights(shape.Item2);
-            list.InvalidateHeights();
-        }
+        // The rows on screen measured at the new width and handed to the list, the line at the top kept.
+        if (_viewerHeightsWidth != shape.Item2) FitViewerHeights(shape.Item2, list);
         _viewerRowShape = shape;
         return true;
     }
@@ -3886,11 +3946,15 @@ public partial class CommanderApp : Component, IDisposable
     private void FitViewerHeightsTo(ScrollViewElement body, float laidOut)
     {
         float width = ViewerCodeWidthFor(laidOut);
-        if (_viewerTops.Length == _viewerLines.Length + 1 && MathF.Abs(_viewerHeightsWidth - width) <= LedWidthError) return;
-        RebuildViewerHeights(width);
+        if (_viewerTops.Length == _viewerLines.Length + 1 && MathF.Abs(_viewerHeightsWidth - width) <= LedWidthError)
+        {
+            // The lead was right: a taller body may still show rows below the ones it measured.
+            SettleViewerScroll();
+            return;
+        }
+        FitViewerHeights(width, body as VirtualListElement<int>);
         // What a build at this width would note: a later one finds nothing moved.
         _viewerRowShape = (ViewerWrap, width);
-        (body as VirtualListElement<int>)?.InvalidateHeights();
     }
 
     /// <summary>The compare view's half of <see cref="BodyLaidOut"/>.</summary>

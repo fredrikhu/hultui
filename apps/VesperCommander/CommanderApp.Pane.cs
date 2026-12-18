@@ -163,7 +163,7 @@ public partial class CommanderApp
         BeginFit(side);
 
         var pane = Flex.Column(gap: 0).FlexGrow(1).AlignItems(AlignItems.Stretch)
-            .BorderColor(active ? Nocturne.Accent800 : Color.Transparent)
+            .BorderColor(PaneRing(active))
             .BorderWidth(1f);
         // Optional accent glow around the active pane (Colors → "Glow on the active pane").
         if (active && _settings.Glow)
@@ -173,7 +173,8 @@ public partial class CommanderApp
         // and clicking anywhere focuses the nearest focusable ancestor — this pane. The
         // active side follows focus, so Tab and click share one path. Defer the repaint:
         // focus can change during reconciliation (element removal), and a synchronous
-        // rebuild there re-enters the differ.
+        // rebuild there re-enters the differ. The repaint is on the live elements where it
+        // can be (ShowActivePane).
         pane.IsFocusable = true;
         // What holds the focus has to be a node for a reader to be told of it: a box with no role
         // or name is none, so every Tab and click told a reader "focus on nothing". A group named
@@ -186,7 +187,7 @@ public partial class CommanderApp
             if (_active != side || _previewFocused)
             {
                 _active = side; _previewFocused = false;
-                _app.Post(MarkViewDirty);
+                _app.Post(_showActivePane ??= ShowActivePane);
             }
         });
         // Mouse back / forward buttons navigate this pane's history — the same as
@@ -256,6 +257,16 @@ public partial class CommanderApp
         pane.AddChild(FootPart(side).Place().FlexShrink(0));
         return pane;
     }
+
+    /// <summary>The pane's 1 px ring: accent in the active pane, none in the other (a drag over the
+    /// pane rings it in the accent itself). A build draws it, and a change of the active pane with no
+    /// build (<see cref="ShowActivePaneLive"/>).</summary>
+    private static Color PaneRing(bool active) => active ? Nocturne.Accent800 : Color.Transparent;
+
+    /// <summary>A Detail list's selection: the cursor in the active pane, none in the other. A build
+    /// sets it, and a change of the active pane with no build.</summary>
+    private int ListSelection(char side, IReadOnlyList<FileEntry> list, bool active) =>
+        active && list.Count > 0 ? Math.Clamp(Cursor(side), 0, list.Count - 1) : -1;
 
     /// <summary>The pane as a screen reader names it: its side and what its tab shows. Made again
     /// only when that changes, not on every build of the pane (a Tab, a mark).</summary>
@@ -817,15 +828,9 @@ public partial class CommanderApp
     {
         // The cursor is the list's selection, so a key that only moves it makes no row (or the
         // two rows it moved between, while the rows draw it) rather than every row on screen in
-        // both panes. Only the active pane renders a cursor (design: the caret follows focus).
-        int cur = Math.Clamp(Cursor(side), 0, Math.Max(0, list.Count - 1));
-
-        // The row F3 would compare the active pane's cursor against. Only in the inactive
-        // pane — the active one already draws a cursor, and the answer is always over here.
-        // Kept only when it names a row here: with nothing to pair, F3's answer is a same-named
-        // path that does not exist, which rings nothing, and which changes with every key.
-        string? partnerPath = active ? null : DiffTargetPath();
-        if (partnerPath is not null && IndexOfPath(list, partnerPath) < 0) partnerPath = null;
+        // both panes. Only the active pane renders a cursor (design: the caret follows focus):
+        // ListSelection.
+        string? partnerPath = active ? null : PartnerShown(list);
 
         // A kept row shows what it showed when it was made. What only some rows show — a mark, a
         // file cut for a move, a folder's measured size — is in the row's item, so a change makes
@@ -850,7 +855,7 @@ public partial class CommanderApp
         return VirtualListElement<PaneRowItem>.New()
             .ItemHeight((int)RowHeight)
             .Items(new PaneRowItems(this, side, list))
-            .SelectedIndex(active && list.Count > 0 ? cur : -1)
+            .SelectedIndex(ListSelection(side, list, active))
             .SelectionHighlight(ListDrawsCursor(side) ? CursorHighlight : null)
             .RenderWith((item, cursor) => FileRow(side, item, cursor, partnerPath))
             // The list names its rows to assistive tech by this alone, off-screen ones included.
@@ -866,6 +871,14 @@ public partial class CommanderApp
     }
 
     private static readonly Func<PaneRowItem, string?> FileLabelOfItem = item => FileLabel(item.Entry, item.Marked);
+
+    /// <summary>The row F3 would compare the active pane's cursor against, as the inactive pane's
+    /// <paramref name="list"/> rings it. Only in the inactive pane — the active one already draws a
+    /// cursor, and the answer is always over here. Kept only when it names a row here: with nothing
+    /// to pair, F3's answer is a same-named path that does not exist, which rings nothing, and which
+    /// changes with every key.</summary>
+    private string? PartnerShown(IReadOnlyList<FileEntry> list) =>
+        DiffTargetPath() is { } partner && IndexOfPath(list, partner) >= 0 ? partner : null;
 
     /// <summary>
     /// Whether a pane's Detail list draws its cursor itself (<see cref="CursorHighlight"/>, under

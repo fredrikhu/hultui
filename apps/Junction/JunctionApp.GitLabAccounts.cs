@@ -284,11 +284,13 @@ public partial class JunctionApp
         box.AutomationId = "gitlab-host-card";
         box.AddChild(Text.New("Add a self-managed host").FontSize(13f).FontWeight(FontWeight.Medium));
 
+        // Each field is named by its label, as a native form's edit is by the label before it; it was
+        // named by its placeholder ("https://gitlab.example.com", "glpat-… (paste)").
         box.AddChild(HostField("Host URL",
-            HostInput(card.Url, "https://gitlab.example.com", v => EditHostCard(card, () => card.Url = v), masked: false, "gitlab-host-url")));
+            HostInput(card.Url, "https://gitlab.example.com", v => EditHostCard(card, () => card.Url = v), masked: false, "gitlab-host-url", "Host URL")));
 
         var tokenRow = Flex.Row(gap: 8).AlignItems(AlignItems.Center);
-        tokenRow.AddChild(HostInput(card.Token, "glpat-… (paste)", v => EditHostCard(card, () => card.Token = v), masked: true, "gitlab-host-token")
+        tokenRow.AddChild(HostInput(card.Token, "glpat-… (paste)", v => EditHostCard(card, () => card.Token = v), masked: true, "gitlab-host-token", "Personal access token")
             .FlexGrow(1).FlexShrink(1));
         bool canTest = card.Token.Trim().Length > 0 && card.State != HostCardState.Testing;
         var test = canTest
@@ -354,7 +356,7 @@ public partial class JunctionApp
         return row;
     }
 
-    private Element HostInput(string value, string placeholder, Action<string> onChange, bool masked, string automationId)
+    private Element HostInput(string value, string placeholder, Action<string> onChange, bool masked, string automationId, string name)
     {
         var input = TextInput.New(value).Style(Ui.Field(background: Nocturne.Surface))
             .PlaceholderText(placeholder)
@@ -363,6 +365,7 @@ public partial class JunctionApp
             .FontFamily(Fonts.Mono).FontSize(12f).TextColor(Nocturne.Text);
         input.Masked = masked;
         input.AutomationId = automationId;
+        input.AccessibleName = name;
         input.On<KeyDownEvent>(e =>
         {
             if (e.Key != KeyCode.Enter) return;

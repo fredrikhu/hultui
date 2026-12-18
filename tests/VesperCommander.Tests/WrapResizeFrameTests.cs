@@ -148,7 +148,8 @@ public class WrapResizeFrameTests
     /// width counts no lines), and drew another frame (plan 17 round 16: 14 builds and 4 frames
     /// against a later open's 11 and 3). The reader, then the compare view, each held at its
     /// waiting view for a few frames, as a big file or a long comparison is: the check after the
-    /// frame built the whole window again from there.
+    /// frame built the whole window again from there. Since plan 17 round 22 the reader measures
+    /// only the lines near the screen (WrappedReaderRowsTests); each of those is measured once.
     /// </summary>
     [Fact]
     public void AFirstWrappedOpen_BuildsOnceForItsText_AndMeasuresEachLineOnce_AtTheLaidOutWidth()
@@ -247,8 +248,8 @@ public class WrapResizeFrameTests
         }
 
         // What it drew is what rows made again at a measure from scratch draw, and the open
-        // measured as much as that one measure does.
-        var drawn = t.Field<float[]>(tops);
+        // measured as much as that one measure does. A copy: the reader writes its tops in place.
+        var drawn = t.Field<float[]>(tops).ToArray();
         var kept = Pixels(t.Session);
         typeof(CommanderApp).GetField(heightsWidth, BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(t.App, -1f);
         typeof(CommanderApp).GetField(tops, BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(t.App, System.Array.Empty<float>());
@@ -362,10 +363,12 @@ public class WrapResizeFrameTests
         {
             int builds = Builds(t);
             var heights = t.Field<float[]>(tops);
+            var was = heights.ToArray();
             t.Session.Window.SetClientSize(1236, height);
             Assert.Equal(1, FramesDrawn(t.Session));
             Assert.Equal(0, Builds(t) - builds);
             Assert.Same(heights, t.Field<float[]>(tops));
+            Assert.True(was.AsSpan().SequenceEqual(heights), $"at {height} px high a row's height moved");
         }
     }
 
@@ -422,7 +425,7 @@ public class WrapResizeFrameTests
     {
         float laidOut = (float)typeof(CommanderApp).GetMethod(codeWidth, BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(t.App, null)!;
         Assert.Equal(laidOut, t.Field<float>(heightsWidth));
-        var drawn = t.Field<float[]>(tops);
+        var drawn = t.Field<float[]>(tops).ToArray();   // a copy: the reader writes its tops in place
 
         // Forget the widths the heights were measured at and build: the heights come out the same.
         typeof(CommanderApp).GetField(heightsWidth, BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(t.App, -1f);

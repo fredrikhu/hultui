@@ -64,6 +64,42 @@ public class ProgressBarTests
     }
 
     [Fact]
+    public void Indeterminate_InAnOverlayThatCloses_Stops()
+    {
+        using var session = HeadlessSession.Create();
+        var bar = ProgressBar.New().Indeterminate();
+        session.Window.SetRoot(Box.New());
+        var handle = session.Window.Window.ShowOverlay(Box.New().Width(Dimension.Px(200)).Children(bar), 20, 20,
+            dismissOnOutsideClick: false);
+        session.PumpFrame();
+        session.PumpFrame(TimeSpan.FromMilliseconds(300));
+        Assert.True(bar.SweepPosition > 0f);
+
+        // A closed overlay keeps its host, so no tick would see it go: the window says so.
+        session.Window.Window.CloseOverlay(handle);
+        session.PumpFrames(2);
+        Assert.Equal(0f, bar.SweepPosition);
+        Assert.False(AnimationManager.HasActiveAnimations);
+    }
+
+    [Fact]
+    public void Indeterminate_InAWindowThatCloses_Stops()
+    {
+        using var session = HeadlessSession.Create();
+        var bar = ProgressBar.New().Indeterminate();
+        var second = session.CreateWindow("second", 300, 200);
+        second.SetRoot(Box.New().Children(bar));
+        session.PumpFrame();
+        session.PumpFrame(TimeSpan.FromMilliseconds(300));
+        Assert.True(bar.SweepPosition > 0f);
+
+        second.Window.Close();
+        session.PumpFrames(2);   // disposed at the end of the first
+        Assert.Equal(0f, bar.SweepPosition);
+        Assert.False(AnimationManager.HasActiveAnimations);
+    }
+
+    [Fact]
     public void ARebuildTwin_NeverStartsASweep()
     {
         using var session = HeadlessSession.Create();

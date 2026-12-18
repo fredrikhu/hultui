@@ -700,7 +700,9 @@ public partial class JunctionApp
         if (!SameSectionAsSelection(row)) _changeSelection.Clear();
         if (!_changeSelection.Add(row)) _changeSelection.Remove(row);
         _changeAnchor = row;
-        MarkDirty();   // the caret didn't move, so no new loader can be activated
+        // The view alone, as the arrows: the chrome shows nothing of the selection (a MarkDirty
+        // built its 10 parts too, 150 KB a key against 35).
+        RerenderView();
     }
 
     /// <summary>The files a row action acts on, in list order. Mirrors the History list's
@@ -882,12 +884,13 @@ public partial class JunctionApp
             .SelectedIndex(caretIndex);
         list.FlexGrow(1).Padding(new Thickness(8, 8, 4, 8));
         // The rows are what a reader walks — tree items for the folders, the buttons in them — in
-        // a container that says it is a scroll view, as it did. A row off screen is not an
-        // element, so a reader no longer finds it there (the Commit list's trade). A row the
-        // caret can reach says it is selected or not (AccessibleSelected), and the list tells it
-        // which: the caret's row is the selected one.
+        // a tree, as the Files tab's are: a reader is told it entered one (a scroll view, as it
+        // was, Narrator read as "Changes pane"). A row off screen is not an element, so a reader
+        // no longer finds it there (the Commit list's trade). A row the caret can reach says it is
+        // selected or not (AccessibleSelected), and the list tells it which: the caret's row is the
+        // selected one.
         list.RowsAreComposite = true;
-        list.Role = AccessibilityRole.ScrollView;
+        list.Role = AccessibilityRole.Tree;
         // It holds the focus while nothing else does (OnAfterBuild), a Tab stop with no ring, as
         // History's list does: the Menu key and Shift+F10 open the caret's row's menu. It takes no
         // key itself, and a focused field (the commit message) keeps the focus.
@@ -1273,6 +1276,11 @@ public partial class JunctionApp
         row.Key = (isStaged ? "s:" : "u:") + f.Path + (selected ? "#s" : "");
         if (selected) row.Background(Nocturne.Accent900);
         row.AccessibleSelected = false;
+        // A leaf of the tree its folders are (the list is one), read by what it says: "x.txt,
+        // modified, 1 added, 1 removed". Without them it was a button named by its texts one after
+        // the other, "M x.txt +1 −1", with no place in the list.
+        row.Role = AccessibilityRole.TreeItem;
+        row.AccessibleName = ChangeRowName(node);
 
         // Checkbox toggles staging without moving the selection — and acts on the whole
         // selection when this row is part of one, the same set the context menu takes.
@@ -1949,7 +1957,10 @@ public partial class JunctionApp
             _settledStage.Remove(key);
         }
         _pendingStageGen++;
-        MarkDirty();
+        // The view alone: the chrome shows the working copy only through the summary, which the
+        // reload behind the command reads again (RefreshAfterStaging), and the composer
+        // builds when its counts move (PlaceComposer).
+        RerenderView();
         _stagingChain = RunStagingAsync(keys, move, command, ok, fail, repoPath);
     }
 
@@ -1985,7 +1996,7 @@ public partial class JunctionApp
                 _pendingStageGen++;
                 Flash(error is null ? fail : FirstLine(error, fail));
             }
-            if (PathComparer.Equals(repoPath, _activeRepoPath)) RefreshAll();
+            if (PathComparer.Equals(repoPath, _activeRepoPath)) RefreshAfterStaging();
             else MarkDirty();
         });
     }

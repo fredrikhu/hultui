@@ -94,17 +94,18 @@ public partial class JunctionApp
 
     /// <summary>A sidebar row, as the build makes it: focusable, out of the Tab order until the
     /// build's end picks the cursor's, ringed while it has the keyboard, and named to a reader. A
-    /// row with a selected state (a workspace, a repository, a worktree) is a list item, selected
-    /// while it is the active one; a row that only acts (a "New worktree" row, a suggestion) is a
-    /// button.</summary>
+    /// row that can be the active one (a workspace, a repository, a worktree) is a list item, which
+    /// says "active" after its name while it is; a row that only acts (a "New worktree" row, a
+    /// suggestion) is a button. Active is not selected: the keys move the focus, not a selection,
+    /// and a selected active row had Narrator say "selected" on it and NVDA "not selected" on every
+    /// other row (plan 17 round 22).</summary>
     private void SidebarRow(Element row, SidebarRowKind kind, string id, string name, bool? active)
     {
         row.IsFocusable = true;
         row.TabIndex = -1;
         row.ShowsFocusVisual = true;
         row.Role = active is null ? AccessibilityRole.Button : AccessibilityRole.ListItem;
-        row.AccessibleName = name;
-        row.AccessibleSelected = active;
+        row.AccessibleName = active == true ? ActiveRowName(name) : name;
         if (active == true)
         {
             if (kind == SidebarRowKind.Workspace) _sidebarActiveWorkspaceRow = _sidebarRowIds.Count;
@@ -113,6 +114,17 @@ public partial class JunctionApp
         _sidebarRowIds.Add(new SidebarRowId(kind, id));
         _sidebarBuiltRows.Add(row);
     }
+
+    /// <summary>The active row's name ("Junction, active"), made once for each name: the sidebar is
+    /// built on every chrome build.</summary>
+    private static string ActiveRowName(string name)
+    {
+        if (!ActiveRowNames.TryGetValue(name, out var named))
+            ActiveRowNames[name] = named = name + ", active";
+        return named;
+    }
+
+    private static readonly Dictionary<string, string> ActiveRowNames = new(StringComparer.Ordinal);
 
     /// <summary>After the expanded sidebar's rows are made: the cursor's row is the Tab stop. The
     /// cursor's row when it is still there; the row now in its place when it went (removed from

@@ -27,6 +27,8 @@
   <ItemGroup>
     <!-- The runtime settings the app ships with (apps/AppRuntime.props). -->
     <Compile Include="..\Shared\AppRuntimeSettingsTests.cs" Link="Shared\AppRuntimeSettingsTests.cs" />
+    <!-- A clip whose colour says the time, for the scrubber still mpv makes. -->
+    <Compile Include="..\Shared\ColourClip.cs" Link="Shared\ColourClip.cs" />
   </ItemGroup>
 
 </Project>

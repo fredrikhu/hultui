@@ -335,9 +335,10 @@ public sealed partial class ApertureApp
     /// <summary>
     /// Watches a new stream's player. What comes out of it: the resume seek once the backend
     /// is ready, the track preference, the started report, a report on every pause, play and
-    /// end, the progress heartbeat, and the next episode when one ends.
+    /// end, the progress heartbeat, the next episode when one ends, and the scrubber's sheets let
+    /// go of when the bar hides (<see cref="DropSheetsWithTheBar"/>).
     ///
-    /// <para>Two effects on the player's signals, not code in the sheet's build. This ran in
+    /// <para>Effects on the player's signals, not code in the sheet's build. This ran in
     /// the build until 2026-10-11, whose comment said the build "runs on every frame while a
     /// film plays, because the transport bar reads the position signal" — but the transport
     /// bar is a component of its own and rebuilds alone, so during quiet playback the app built
@@ -350,6 +351,7 @@ public sealed partial class ApertureApp
         StopWatchingPlayback();
         _playbackWatch = new Effect(() => OnPlaybackChanged(player));
         _heartbeat = new Effect(() => Heartbeat(player));
+        if (_videoPlayer is { } video) _sheetsWatch = new Effect(() => DropSheetsWithTheBar(video));
         WatchSubtitleOffset(player);
     }
 
@@ -359,6 +361,8 @@ public sealed partial class ApertureApp
         _playbackWatch = null;
         _heartbeat?.Dispose();
         _heartbeat = null;
+        _sheetsWatch?.Dispose();
+        _sheetsWatch = null;
         StopWatchingSubtitleOffset();
     }
 

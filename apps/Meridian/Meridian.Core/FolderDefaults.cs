@@ -15,9 +15,10 @@ public static class FolderDefaults
     /// <summary>A header a file inherits, and the folder whose <c>_folder.req</c> sets it.</summary>
     public sealed record InheritedHeader(string Name, string Value, string Folder);
 
-    /// <summary>True for a <c>_folder.req</c>.</summary>
+    /// <summary>True for a <c>_folder.req</c>. Copies nothing: the app asks it of every open tab at each
+    /// character typed in a request.</summary>
     public static bool IsFolderFile(string path) =>
-        string.Equals(Path.GetFileName(path), FileName, StringComparison.OrdinalIgnoreCase);
+        Path.GetFileName(path.AsSpan()).Equals(FileName, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>The folders whose defaults apply to <paramref name="path"/>, nearest first: a
     /// request's own folder and the ones above it, up to and including the collection root. A

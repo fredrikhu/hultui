@@ -17,6 +17,10 @@ public static class AccessibilityProperties
     /// <summary><see cref="AccessibilityNode.AutomationId"/> changed. Raises no event on either
     /// platform: the bridge takes the new id, which UI Automation reads on request.</summary>
     public const string AutomationId = "AutomationId";
+
+    /// <summary><see cref="AccessibilityNode.AccessKey"/> changed (a menu bar title's mnemonic). Raises no
+    /// event, as <see cref="AutomationId"/> raises none: UI Automation reads it on request.</summary>
+    internal const string AccessKey = "AccessKey";
     public const string Value = "Value";
     public const string IsToggled = "IsToggled";
     public const string IsSelected = "IsSelected";

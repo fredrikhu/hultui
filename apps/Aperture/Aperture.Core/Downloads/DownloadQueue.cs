@@ -48,8 +48,8 @@ public sealed partial class DownloadQueue : IDisposable
     {
         Catalog = catalog;
         _platform = platform;
-        // No overall timeout: a film takes as long as it takes. A stall is caught by the read
-        // deadline instead (StallTimeout).
+        // No overall timeout: a film takes as long as it takes. A stall is caught by the deadlines on
+        // the answer and on each read instead (StallTimeout).
         _http = new HttpClient(handler ?? new SocketsHttpHandler { AutomaticDecompression = DecompressionMethods.None })
         {
             Timeout = Timeout.InfiniteTimeSpan,
@@ -65,7 +65,8 @@ public sealed partial class DownloadQueue : IDisposable
     public IReadOnlyList<TimeSpan> RetryDelays { get; set; } =
         [TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(30), TimeSpan.FromMinutes(2)];
 
-    /// <summary>A read that brings nothing for this long counts as a dropped connection.</summary>
+    /// <summary>A read that brings nothing for this long counts as a dropped connection, and so does a
+    /// server that has not answered a file's request by then.</summary>
     public TimeSpan StallTimeout { get; set; } = TimeSpan.FromSeconds(60);
 
     /// <summary>Room a download needs beyond its own size before it starts.</summary>
@@ -636,7 +637,24 @@ public sealed partial class DownloadQueue : IDisposable
             request.Headers.TryAddWithoutValidation("If-Range", record.Validator);
         }
 
-        using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+        // The client has no timeout of its own (a film takes as long as it takes), so a server that never
+        // answers would hold the queue at 0 % until the app closed: the answer gets the stall's deadline,
+        // and one that does not come is a dropped connection, tried again. Only the answer: the body has
+        // the stall's deadline on each read.
+        HttpResponseMessage answer;
+        using (var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct))
+        {
+            deadline.CancelAfter(StallTimeout);
+            try
+            {
+                answer = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+            {
+                throw new DownloadFailure(DownloadWait.Network, "The server did not answer");
+            }
+        }
+        using var response = answer;
         switch (response.StatusCode)
         {
             case HttpStatusCode.Unauthorized:
@@ -777,7 +795,7 @@ public sealed partial class DownloadQueue : IDisposable
             }
         }
         if (tellPages) Changed?.Invoke();
-        if (show) _platform.ShowProgress(Status());
+        if (show && _platform.ShowsProgress) _platform.ShowProgress(Status());
         if (trail)
             _ = Task.Delay(500).ContinueWith(_ =>
             {

@@ -1,8 +1,10 @@
+#pragma warning disable CA1416
 using HultUI.Core.Accessibility;
 using HultUI.Core.Builders;
 using HultUI.Core.Elements;
 using HultUI.Core.Events;
 using HultUI.Core.Layout;
+using HultUI.Platform.Accessibility.Windows;
 using Xunit;
 
 namespace HultUI.Headless.Tests;
@@ -71,6 +73,63 @@ public sealed class MenuBarTests
         Assert.Equal('f', f.Bar.Menus[0].Mnemonic);
         Assert.Equal("Save & quit", new MenuBarItem("Save && quit", []).Label);
         Assert.Equal('\0', new MenuBarItem("Save && quit", []).Mnemonic);
+    }
+
+    /// <summary>
+    /// On UI Automation the bar answers as a Win32 menu bar does (plan 24's reference runs, plan 17 round 22
+    /// step 24): named "Application", its AccessKey "Alt", and each title's AccessKey its mnemonic ("Alt+f"),
+    /// so Narrator says "Application menu bar, File, menu item, ... menu key alt + f" as for a Win32 or Windows
+    /// Forms menu. With no name it said nothing of the bar; with "Menu bar", "menu bar" twice. The node keeps
+    /// no name, so AT-SPI has none, as a GTK menu bar has none.
+    /// </summary>
+    [WindowsFact]
+    public void OnUia_TheBarIsNamedApplication_AndItsTitlesGiveTheirMnemonics_AsAWin32MenuBar()
+    {
+        using var f = new Fixture();
+        using var reader = HeadlessUiaReader.Install(f.Session.Window);
+        f.Pump();
+        var bar = f.Session.Window.FindByRole(AccessibilityRole.MenuBar)!;
+        Assert.Null(bar.Name);
+        var node = Walk(reader.Tree!).Single(n => n.Role == AccessibilityRole.MenuBar);
+        Assert.Null(node.Name);
+        Assert.Equal("Application", reader.Name(node.ElementId));
+        Assert.Equal("Alt", UiaString(reader, node.ElementId, UiaInterop.UIA_AccessKeyPropertyId));
+        // Its titles keep their names, and give their mnemonics.
+        Assert.Equal(["File", "Edit", "View"], node.Children.Select(t => reader.Name(t.ElementId)));
+        Assert.Equal(["Alt+f", "Alt+e", "Alt+v"], node.Children.Select(t => UiaString(reader, t.ElementId, UiaInterop.UIA_AccessKeyPropertyId)));
+        Assert.Equal("File", f.Title("File").Name);
+
+        // A title with no mnemonic gives no key.
+        using var session = HeadlessSession.Create(600, 200);
+        var plain = new MenuBar([new("Help", [new ContextMenuItem { Label = "About", Action = () => { } }])]);
+        session.Window.SetRoot(Flex.Column().Children(plain.Mount()));
+        using var other = HeadlessUiaReader.Install(session.Window);
+        session.PumpFrames(2);
+        var help = Walk(other.Tree!).Single(n => n.Role == AccessibilityRole.MenuBar).Children.Single();
+        Assert.Equal("Help", other.Name(help.ElementId));
+        Assert.Null(UiaString(other, help.ElementId, UiaInterop.UIA_AccessKeyPropertyId));
+
+        // The keys are made once for a set of menus, and new menus get their own.
+        plain.Menus = [new("&Tools", [new ContextMenuItem { Label = "Options", Action = () => { } }])];
+        session.PumpFrames(2);
+        var tools = Walk(other.Tree!).Single(n => n.Role == AccessibilityRole.MenuBar).Children.Single();
+        Assert.Equal("Tools", other.Name(tools.ElementId));
+        Assert.Equal("Alt+t", UiaString(other, tools.ElementId, UiaInterop.UIA_AccessKeyPropertyId));
+    }
+
+    /// <summary>A string property as the provider of <paramref name="id"/> answers it to UI Automation; null for none.</summary>
+    private static string? UiaString(HeadlessUiaReader reader, ElementId id, int property)
+    {
+        var native = reader.Bridge.NativeFragment(id);
+        Assert.NotEqual(IntPtr.Zero, native);
+        try
+        {
+            var fragment = Assert.IsType<UiaFragment>(NativeProvider.LogicOf(native));
+            Assert.Equal(0, fragment.GetPropertyValue(property, out var value));
+            try { return value.Vt == 8 ? value.AsString() : null; }
+            finally { value.Free(); }
+        }
+        finally { System.Runtime.InteropServices.Marshal.Release(native); }
     }
 
     [Fact]

@@ -11,11 +11,13 @@ public sealed class AccessibilityNode
     public string? Description => _extras?.Description;
 
     /// <summary>The node's box on screen, in layout units: every scroll container above it
-    /// subtracted (<see cref="ScrollOffset"/>).</summary>
+    /// subtracted (<see cref="ScrollOffset"/>), and cut to what the boxes above it in the same scroll
+    /// view's content that hide their overflow leave of it: what is drawn of it. Of no size when they
+    /// hide all of it (it is <see cref="IsOffscreen"/> then).</summary>
     /// <remarks>Worked out from the node's place in its scroll views' content
     /// (<see cref="UnscrolledRect"/>) less the offsets of the scroll views above it, read up its
     /// <see cref="Parent"/>s: a scroll changes one node's offset, and every box under it reads
-    /// the move from there.</remarks>
+    /// the move from there. A scroll view's viewport does not cut the boxes under it, which scroll.</remarks>
     public Rect BoundingRect
     {
         get
@@ -27,8 +29,8 @@ public sealed class AccessibilityNode
     }
 
     /// <summary>
-    /// The node's box where it sits in the content of the scroll views above it, in layout units:
-    /// <see cref="BoundingRect"/> with their offsets added back. What the builder makes and the
+    /// The node's box where it sits in the content of the scroll views above it, in layout units,
+    /// cut as <see cref="BoundingRect"/> is: that with their offsets added back. What the builder makes and the
     /// differ compares: a scroll moves a node on screen and leaves this as it was. UI thread, the
     /// one that moves it (<see cref="MoveTo"/>).
     /// </summary>
@@ -225,6 +227,48 @@ public sealed class AccessibilityNode
     }
 
     /// <summary>
+    /// For a list of composite rows (<see cref="TracksCurrentRow"/>): which item each of its children is
+    /// the row of, and its place in its set, as the build or the layout refresh that made its children
+    /// found them; null for anything else. A reader's place in the set of a row is its item's among all
+    /// the list's, or among its section's in a list of sections (<see cref="IAccessibleItemSections"/>),
+    /// not its place among the rows on screen (<see cref="TryRowPlace"/>).
+    /// </summary>
+    internal AccessibleRowPlaces? RowPlaces => _extras?.Scroll?.RowPlaces;
+
+    /// <summary>Whether the node <paramref name="row"/> is the row of one of this list of composite rows'
+    /// items, and if so its place in its set, 1-based, and how many the set has: (0, 0) for a section's
+    /// header, which is in no set. False for a node that is no row's (a part of a row with no node of its
+    /// own), or a list with none. A scan of the rows on screen. Any thread.</summary>
+    internal bool TryRowPlace(ElementId row, out (int At, int Of) place)
+    {
+        place = default;
+        if (_extras?.Scroll is not { } scroll || Volatile.Read(ref scroll.RowPlaces) is not { } places) return false;
+        foreach (var r in places.Rows)
+        {
+            if (r.Row != row) continue;
+            if (r.At < 0) return false;
+            place = (r.At, r.Of);
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>Gives a list of composite rows its rows' places, while the tree is built.</summary>
+    internal void SetRowPlaces(AccessibleRowPlaces? places)
+    {
+        if (places is null && _extras?.Scroll is null) return;
+        Scroll.RowPlaces = places;
+    }
+
+    /// <summary>Gives a list of composite rows in a tree that is out its rows' places now (UI thread):
+    /// one reference write, as <see cref="ReplaceCurrentRow"/> writes its current row.</summary>
+    internal void ReplaceRowPlaces(AccessibleRowPlaces? places)
+    {
+        if (_extras?.Scroll is not { } scroll) return;
+        Volatile.Write(ref scroll.RowPlaces, places);
+    }
+
+    /// <summary>
     /// For a list whose items are served on demand (<see cref="IsVirtualItemContainer"/>): how many
     /// items it has and which of them are selected, as this tree was built or as last told, read
     /// whole on any thread. Its items have no nodes, so what a reader is told of them (how many
@@ -415,6 +459,22 @@ public sealed class AccessibilityNode
     /// <summary>Stable automation identifier (UIA AutomationId), for test selectors.</summary>
     public string? AutomationId => _extras?.AutomationId;
 
+    /// <summary>
+    /// The key that moves to the element or opens it, as UI Automation's AccessKey gives it: a menu bar's
+    /// title has its mnemonic ("Alt+f"), the bar "Alt", as a Win32 menu bar's have. Only the framework's
+    /// own controls set one (<see cref="Element.AccessibleAccessKey"/>); null for anything else. Set as the
+    /// tree is built.
+    /// </summary>
+    internal string? AccessKey
+    {
+        get => _extras?.AccessKey;
+        set
+        {
+            if (_extras is null && value is null) return;
+            Extras.AccessKey = value;
+        }
+    }
+
     /// <summary>Expanded state for an expandable node, or null if not expandable.</summary>
     public bool? Expanded => GetTriState(ExpandedShift);
 
@@ -564,6 +624,7 @@ public sealed class AccessibilityNode
         public string? Description;
         public string? Value;
         public string? AutomationId;
+        public string? AccessKey;
         public ScrollFields? Scroll;
         public NativeAccessibleContent NativeContent;
         public AccessibleText? Text;
@@ -593,8 +654,10 @@ public sealed class AccessibilityNode
         // of the element above it, that element (FocusHolder).
         public int CurrentItem = -1;
         public ElementId FocusHolder;
-        // A list of composite rows: its current row among the node's children (CurrentRow), -1 for none.
+        // A list of composite rows: its current row among the node's children (CurrentRow), -1 for none;
+        // and which item each row is (RowPlaces).
         public int CurrentRow = -1;
+        public AccessibleRowPlaces? RowPlaces;
 
         public ScrollFields Copy() => (ScrollFields)MemberwiseClone();
     }
@@ -840,3 +903,23 @@ internal readonly struct ServedItems(int count, int[]? selected)
 /// the views above it applied, not its own (<see cref="AccessibilityNode.ScrollOffset"/>).</param>
 /// <param name="Content">How big the content that scrolls in it is.</param>
 public readonly record struct AccessibleScrollExtent(Rect Viewport, Size Content);
+
+/// <summary>
+/// The rows of a list of composite rows as a reader counts them (<see cref="AccessibilityNode.RowPlaces"/>):
+/// one for each child node. Never written once made.
+/// </summary>
+internal sealed class AccessibleRowPlaces(AccessibleRowPlace[] rows)
+{
+    public AccessibleRowPlace[] Rows { get; } = rows;
+}
+
+/// <summary>A child node of a list of composite rows as a reader counts it: its element, and the place in its
+/// set of the item it is the row of, from 1, with the set's size; <paramref name="At"/> 0 (and
+/// <paramref name="Of"/> 0) for a section's header, which is in no set (<see cref="IAccessibleItemSections"/>),
+/// and -1 for a node that is no row's (a part of a row with no node of its own, such as a header's label).
+/// 16 bytes, one for each child node.</summary>
+internal readonly record struct AccessibleRowPlace(ElementId Row, int At, int Of)
+{
+    /// <summary>A node that is no row's.</summary>
+    public static AccessibleRowPlace NoRow(ElementId row) => new(row, -1, 0);
+}

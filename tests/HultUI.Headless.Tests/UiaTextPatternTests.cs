@@ -178,6 +178,42 @@ public class UiaTextPatternTests
         finally { Marshal.Release(native); }
     }
 
+    /// <summary>
+    /// A caret at the end of the text: its Character is empty, as a WPF TextBox's is (the native edit with a
+    /// text pattern), so NVDA reads "blank" for the character at the end, as it does on every native edit
+    /// (plan 24's reference runs, plan 17 round 22 step 24); its Word, Line, Paragraph and Document are the
+    /// ones it ends. Round 22's step 10 gave the character before the end there, as a Win32 EDIT's UI
+    /// Automation proxy does, and NVDA read "h" where a native edit reads "blank".
+    /// </summary>
+    [WindowsTheory]
+    [InlineData("a", Character, "", 1)]
+    [InlineData("ab", Character, "", 2)]
+    [InlineData("ab cd", Character, "", 5)]
+    [InlineData("ab cd", Word, "cd", 3)]
+    [InlineData("ab cd", Line, "ab cd", 0)]
+    [InlineData("ab cd", Paragraph, "ab cd", 0)]
+    [InlineData("ab cd", Document, "ab cd", 0)]
+    [InlineData("ab\ncd", Character, "", 5)]
+    [InlineData("ab\ncd", Word, "cd", 3)]
+    [InlineData("ab\ncd", Line, "cd", 3)]
+    [InlineData("ab\n", Character, "", 3)]
+    [InlineData("ab\n", Line, "", 3)]
+    [InlineData("", Character, "", 0)]
+    [InlineData("", Word, "", 0)]
+    public void ACaretAtTheEnd_ItsCharacterIsEmpty_AsANativeEditWithATextPatternAnswers(string text, int unit, string expected, int start)
+    {
+        using var rig = new Rig(new AccessibleText(text, caret: text.Length, isReadOnly: false));
+        Assert.Equal(0, rig.Provider().GetCaretRange(out _, out var caret));
+        try
+        {
+            var r = Range(caret);
+            Assert.Equal((text.Length, text.Length), (r.Start, r.End));
+            Assert.Equal(0, r.ExpandToEnclosingUnit(unit));
+            Assert.Equal((expected, start), (TextOf(r), r.Start));
+        }
+        finally { Marshal.Release(caret); }
+    }
+
     [WindowsFact]
     public void Endpoints_MoveAndCompare()
     {

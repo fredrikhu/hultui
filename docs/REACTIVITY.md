@@ -578,6 +578,12 @@ Three things decide whether it stays right and stays cheap:
   keeps the full build whatever its action marks. The view-only clicks there — opening and
   cancelling a dialog, closing a popover with Escape, the search keys, lines picked for staging,
   folders opened and closed — each saved the three chrome parts, 123–137 KB a click.
+  An action whose result a part shows only through a loader it reads can be view-only too, if the
+  action starts that loader's load itself, as the part's build would have: the part hears the
+  value land and builds only when it moved. Junction's stage and unstage reload the repository
+  that way (round 22: 20 → 0 part builds a stage and an unstage, the Changes badge built by its
+  summary when a count moves). Left to the part's next build, the load is never asked for and the
+  count stays stale.
 - **The host takes the root's place in the layout.** `Place()` returns the `ComponentHost`, an
   element between the parent and the part's root. Give it what the root had as a flex item
   (`FlexShrink(0)` for a fixed bar, so a crowded row cannot squeeze it), and give a root that
@@ -1551,6 +1557,16 @@ banner (a row) came in above the assertion rows (rows) with the first key after 
 row's fields were made again, the one being typed into lost the keyboard, and the next key went
 nowhere. Key the newcomer (`banner.Key = "stale-banner"`); its unkeyed siblings are still matched by
 position among themselves.
+
+**Key a container by what it holds, not by its shape.** A key that changes makes the element again,
+and everything inside it: keys are matched among one parent's children, so a child is never carried
+over to a new parent. Meridian keyed the row that holds its editor and response pane by the pane's
+place (`main-right`, `main-bottom`), so a window resized across the breakpoint made the editor
+again: the field being typed in lost the keyboard and the next key was lost (plan 17 round 22).
+Give the container one key and set its direction from the place: a patch copies every style from
+the new build, so the editor is laid out as if made fresh and keeps its focus, caret and selection.
+Where the two shapes really are different elements (a splitter handle's axis is fixed when it is
+made), hand the focus over in `OnAfterBuild` to the same control in the new shape.
 
 ### Event handlers follow the latest build
 

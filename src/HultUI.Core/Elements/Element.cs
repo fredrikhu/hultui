@@ -410,14 +410,19 @@ public abstract class Element
     /// that exit. This check is for the two that never unmount: the twin, and a root
     /// dropped by <c>Window.SetRoot</c>.</para>
     /// </summary>
-    public bool IsHosted
+    public bool IsHosted => RootHost is not null;
+
+    /// <summary>The host of the root this element hangs off, the window showing it, or null where
+    /// <see cref="IsHosted"/> says no. The element's own <see cref="OverlayHost"/> is a copy the style
+    /// pass made, which a <c>Window.SetRoot</c> does not clear.</summary>
+    internal IOverlayHost? RootHost
     {
         get
         {
-            if (_detached) return false;
+            if (_detached) return null;
             var e = this;
             while (e.Parent is not null) e = e.Parent;
-            return e.OverlayHost is not null;
+            return e.OverlayHost;
         }
     }
 
@@ -670,6 +675,13 @@ public abstract class Element
     /// <see cref="Accessibility.AccessibilityNode.NativeContent"/>. Empty by default.
     /// </summary>
     internal virtual Accessibility.NativeAccessibleContent NativeAccessibleContent => default;
+
+    /// <summary>
+    /// The key that moves to this element or opens it, for a reader (UI Automation's AccessKey, "Alt+f"):
+    /// what the framework's own controls know of their keys, a menu bar's titles' mnemonics. The tree gives
+    /// it to the node (<see cref="Accessibility.AccessibilityNode.AccessKey"/>). Null by default.
+    /// </summary>
+    internal virtual string? AccessibleAccessKey => null;
 
     /// <summary>
     /// The value a screen reader reads for an element the framework's own types do not cover:

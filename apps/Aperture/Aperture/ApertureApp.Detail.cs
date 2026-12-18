@@ -205,8 +205,8 @@ public sealed partial class ApertureApp
                 row.AddChild(Ui.Button(ButtonVariant.Secondary, "From the start",
                     () => Play(item, TimeSpan.Zero), "detail-play-start", Icons.Play));
 
-            // Download, or what the download is doing (ApertureApp.Downloads.cs).
-            if (DownloadButton(item) is { } download) row.AddChild(download);
+            // Download, or what the download is doing: a part, which progress builds alone (ApertureApp.Downloads.cs).
+            if (PlaceDownloadButton(item) is { } download) row.AddChild(download);
         }
         else if (item.Kind is MediaKind.Series or MediaKind.Season)
         {

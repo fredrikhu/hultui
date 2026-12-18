@@ -88,7 +88,18 @@ public sealed class MenuBar : Component
     public IReadOnlyList<MenuBarItem> Menus
     {
         get => _menus;
-        set { _menus = value ?? throw new ArgumentNullException(nameof(value)); Close(); MarkDirty(); }
+        set { _menus = value ?? throw new ArgumentNullException(nameof(value)); _accessKeys = null; Close(); MarkDirty(); }
+    }
+
+    /// <summary>Each title's AccessKey ("Alt+f", or "" for none), made once for a set of menus: the bar is
+    /// built on every open and close, and a title's mnemonic is a parse of its title.</summary>
+    private string?[]? _accessKeys;
+
+    private string? AccessKeyOf(int index)
+    {
+        if (_accessKeys is null || _accessKeys.Length != _menus.Count) _accessKeys = new string?[_menus.Count];
+        var key = _accessKeys[index] ??= _menus[index].Mnemonic is var m and not '\0' ? "Alt+" + m : "";
+        return key.Length > 0 ? key : null;
     }
 
     /// <summary>The index of the menu that is open, or -1.</summary>
@@ -292,8 +303,9 @@ public sealed class MenuBar : Component
         bar.Flex.AlignItems = AlignItems.Center;
         bar.IsFocusable = true;
         bar.TabIndex = -1;   // reached with F10 or Alt, not Tab
+        // No name of its own: a name that says the role again was read twice ("Menu bar menu bar"). UI
+        // Automation names it as a Win32 menu bar is named ("Application"); AT-SPI, as GTK's, leaves it none.
         bar.Role = AccessibilityRole.MenuBar;
-        bar.AccessibleName = "Menu bar";
         bar.On<KeyDownEvent>(OnBarKey);
         // The keyboard went elsewhere — a click into the document — so the bar is done with it.
         bar.On<BlurEvent>(_ => { if (_keyboard && _open < 0) { _keyboard = false; _highlight = -1; _restoreFocus = null; MarkDirty(); } });
@@ -310,6 +322,8 @@ public sealed class MenuBar : Component
                 AccessibleName = menu.Label,
                 AccessibleExpanded = i == _open,
                 AutomationId = $"menubar-{i}",
+                // Its mnemonic, as a Win32 menu bar's title gives it: "menu key alt + f".
+                AccessKey = AccessKeyOf(i),
             };
             title.Key = $"menu|{i}|{menu.Title}";
             title.Cursor(CursorType.Default);
@@ -360,6 +374,9 @@ public sealed class MenuBarElement : BoxElement
     /// the bar's current item (<see cref="Accessibility.AccessibilityNode.CurrentItem"/>), which a
     /// reader is told has the focus while the bar holds it.</summary>
     internal int CurrentTitle { get; set; } = -1;
+
+    /// <summary>Alt (or F10) goes to the bar, as a Win32 menu bar's AccessKey says.</summary>
+    internal override string? AccessibleAccessKey => "Alt";
 
     internal override void PatchFrom(Element source)
     {
@@ -427,6 +444,11 @@ public sealed class MenuTitleElement : BoxElement
     internal bool IsHighlighted { get; set; }
     internal Color HoverColor { get; set; }
 
+    /// <summary>The key that opens its menu from anywhere ("Alt+f"), or null for a title with no mnemonic.</summary>
+    internal string? AccessKey { get; set; }
+
+    internal override string? AccessibleAccessKey => AccessKey;
+
     public MenuTitleElement()
     {
         Flex.Direction = FlexDirection.Row;
@@ -445,6 +467,8 @@ public sealed class MenuTitleElement : BoxElement
         {
             IsOpen = title.IsOpen;
             IsHighlighted = title.IsHighlighted;
+            // Its key holds its title, mnemonic and all, so a title patched from another has the same.
+            AccessKey = title.AccessKey;
         }
     }
 }

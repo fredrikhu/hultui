@@ -337,7 +337,9 @@ The rule now, as a WPF list box's item has the keyboard focus:
   - *Positions:* item nodes, served items, menu entries (separators excluded) and menu bar titles
     answer PositionInSet and SizeOfSet; any other list item, menu item, tree item, tab or radio button
     its place among its parent's children with its role (the Fluent sample's five navigation items,
-    which UI Automation counted as 6, 5 or 7).
+    which UI Automation counted as 6, 5 or 7). A row of a list of composite rows answers its item's
+    place among the list's items, or, in a list with sticky rows, among its section's, a sticky row
+    (a section's header) in no set (plan 17 round 22, steps 10 and 24).
   - *A new listing* relabels a list's items in place (an item's id is its place): a frame that takes the
     focus off an item tells no rename of it, so entering a folder in Vesper reads the new cursor only.
 - **After the second listening round (2026-11-16, on e6474ef9):**
@@ -1083,13 +1085,18 @@ Elements expose these to UIA today (property/pattern → how to opt in):
   since 2026-10-24 (below), and its keystroke is a text change: it raised a UIA ValueValue and
   an AT-SPI accessible-value carrying its whole text on every keystroke (121,744 characters at
   2,000 lines), the rule the user approved for it in plan 17's round 3.
-- **IsPassword** — a `TextInputElement` with `Masked` set (2026-10-05). Its Value, through
-  both the property and the value pattern, is the bullets on screen, never the text: any
-  process in the session can ask UIA for it, not only a screen reader. On Linux the node
-  takes AT-SPI's `password text` role (40) and the same bullets, and masking or revealing a
-  field sends a `property-change:accessible-role` signal. Since 2026-12-07 the bullets are its
-  text too (UIA's text pattern, AT-SPI's Text), so a reader learns where its caret is; nothing
-  the bridges read holds the value.
+- **IsPassword** — a `TextInputElement` with `Masked` set (2026-10-05). Never the text: any
+  process in the session can ask UIA for it, not only a screen reader. On UIA, since
+  2026-12-18, its value answers as a Win32 password edit's (ES_PASSWORD) does: a ValueValue that
+  is not supported (UIA's reserved value) and an empty string from the value pattern, and a
+  keystroke told as a text change and a ValueValue change with no value, no caret move
+  (question 99 (a); from 2026-12-07 it gave the bullets as value). Its text pattern is a WPF
+  PasswordBox's: the bullets only, one a character, with their caret boxes, so NVDA's Backspace
+  reads the one it deletes and says it ("circle"), as for a PasswordBox; with no text pattern, as
+  a Win32 edit has none (round 22 step 10), it said nothing (round 22 step 24). On
+  Linux the node takes AT-SPI's `password text` role (40) and its bullets as text and value, as
+  GTK's password entry gives its invisible characters, and masking or revealing a field sends
+  a `property-change:accessible-role` signal; nothing the bridges read holds the value.
 - **SelectionItem** (`IsSelected` + `Select`) — list items (`VirtualListElement.SelectedIndex`).
   Each item node carries its selected state (2026-10-10), and setting `SelectedIndex` tells the
   window, so a move is an IsSelected change on the item that had the selection and the one
@@ -1140,7 +1147,23 @@ Elements expose these to UIA today (property/pattern → how to opt in):
   states. AT-SPI's `selected` used to come from `IsToggled`, which no radio or tab carried,
   so neither was ever announced as selected.
 - **IsOffscreen** — nodes (and virtual items) clipped out of the visible viewport,
-  from the scroll-adjusted bounds vs. the window ∩ ancestor scroll viewports.
+  from the scroll-adjusted bounds vs. the window ∩ ancestor scroll viewports ∩ the content
+  boxes of ancestors that hide their overflow.
+- **Bounds cut to what is drawn** (2026-12-18, plan 17 round 22) — a node's box is cut to the
+  content box of every ancestor that hides its overflow on either axis, as drawing and the
+  pointer's hit test cut its element, up to the nearest scroll view above (whose content moves
+  under them): the builder's walks keep the cut beside their `Place`, changed only where an
+  element hides its overflow or a scroll view starts, and the build, the refresh in place and
+  the open row's patch all cut the same way. A box without a node that neither scrolls nor hides
+  its overflow still ends the refresh's `MatchChild` in a plain call to its children: work after
+  that call (putting the cut back) cost the refresh of a 1,000-row tree 3–6 %. A node such a box hides entirely has a box of
+  no size at the box's edge and is offscreen. A scroll view's viewport cuts nothing, as before:
+  a row scrolled out keeps its whole box and is offscreen. Every
+  bridge reads the cut box (UIA's BoundingRectangle and ElementFromPoint, AT-SPI's extents,
+  Android's bounds and hit test). A panned line's box (`HorizontalPan`) is its cell's width plus
+  what there is to pan, so its rectangle ran past its cell by the offset on the left and by
+  what was left on the right: a reader's highlight covered the line numbers and the next
+  column, a click at its centre missed the line, and a point on a line number found the line.
 - **Scroll** — scroll views and virtualized lists; read scroll percent/view size
   and programmatically scroll (`SetScrollPercent`, `Scroll` by line/page). A scroll
   is the scroll view's own change (2026-10-08): the differ compares a node's bounds
@@ -1462,9 +1485,12 @@ its own; headless runs never show it. Junction's palette closed with 13–14 in 
   and what was typed there could not be reached. That row is now read through its elements, under
   its item's node, for as long as it holds the focus, and the items stay as they were. There is one
   such row at most, and it needs nothing from the app: every control in an item row is reached this
-  way, with Tab or a click, whichever list it is in. A focus move into a row builds the tree that has
-  its nodes and tells the focus then, as for an element that just appeared; a move out builds the
-  tree without them; a move inside it builds none. A change in the row is patched under the item
+  way, with Tab or a click, whichever list it is in. A focus move into a row patches its nodes in
+  under its item and tells the focus then, as for an element that just appeared; a move out takes
+  them away again; a move inside it changes neither (2026-12-18, plan 17 round 22 step 17: each built
+  the whole tree, a click on a line of Vesper's reader 22.5 KB against 9.8, on a code line of
+  Junction's Commit diff 460 against 444; a frame that walks or builds the tree anyway, an overlay
+  come or gone, and a list served on demand still build it). A change in the row is patched under the item
   (the window's way down the ancestors goes through the item's node, a child of the list's at the
   item's index), and the layout refresh walks the row in place. Every other row still builds nothing
   for what changes in it. A list over the limit its items are served on demand from has item nodes

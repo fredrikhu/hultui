@@ -35,9 +35,13 @@ public sealed class DownloadedLibrary : IMediaLibrary
 
     /// <summary>A downloaded item with the watch state that counts now: what was watched offline
     /// since, else what the server said when it was downloaded.</summary>
-    private MediaItem ToItem(DownloadedItem item)
+    private MediaItem ToItem(DownloadedItem item) => ItemOf(item, _progress.Get(item.Id));
+
+    /// <summary>A downloaded item with <paramref name="offline"/>, what was watched offline since, or else what
+    /// the server said when it was downloaded.</summary>
+    internal static MediaItem ItemOf(DownloadedItem item, ProgressEntry? offline)
     {
-        if (_progress.Get(item.Id) is { } offline)
+        if (offline is not null)
             return item.ToMediaItem(offline.Played, offline.PositionTicks > 0 ? new TimeSpan(offline.PositionTicks) : null);
         return item.ToMediaItem(item.Played, item.ResumeTicks is > 0 and var ticks ? new TimeSpan(ticks) : null);
     }

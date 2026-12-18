@@ -344,6 +344,13 @@ internal sealed class UiaTextRange : INativeTextRange, IElementBound
         }
     }
 
+    /// <remarks>
+    /// At the end of the text there is no character to enclose: the Character unit there is empty, as a
+    /// WPF TextBox's is (the native edit that offers a text pattern), and NVDA reads it as "blank", as it
+    /// reads every native edit's end (plan 24's reference runs, plan 17 round 22 step 24). Round 22's
+    /// step 10 had it the character before the end, as a Win32 EDIT's UI Automation proxy answers, and
+    /// NVDA read that character where a native edit reads blank.
+    /// </remarks>
     internal static (int Start, int End) Enclosing(AccessibleText text, int unit, int p) => unit switch
     {
         UiaInterop.TextUnit_Character => (p, text.NextCharacter(p)),
