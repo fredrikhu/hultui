@@ -13,7 +13,10 @@ namespace HultUI.Core.Elements;
 /// A reader hears a <see cref="Accessibility.AccessibilityRole.Menu"/> of menu items (a context
 /// menu, a menu bar's menu), or a List of list items where the owner sets that role (a dropdown's popup).
 /// </summary>
-internal sealed class ContextMenuElement : Element, Accessibility.IAccessibleItemSource
+/// <remarks>A menu taller than the window is as tall as the window (or the room its owner gives it,
+/// <see cref="RoomFor"/>) and scrolls: by the wheel, a finger, its scrollbar, and to the item a key
+/// moves to. One that fits is laid out and drawn as before.</remarks>
+internal sealed class ContextMenuElement : Element, Accessibility.IAccessibleItemSource, IPanScrollable, IScrollbarDraggable
 {
     private const string SubmenuArrow = "▸";
 
@@ -41,6 +44,51 @@ internal sealed class ContextMenuElement : Element, Accessibility.IAccessibleIte
     private bool _measured;
     private float _computedWidth;
 
+    // ──── A menu taller than the window ────
+    // It ran past the window's edge, its rows out there unreachable but by the keyboard, unseen
+    // even then (a dropdown of a few hundred branches). Now it is cut to the window and scrolls.
+
+    /// <summary>The wheel's step, a scroll view's (<see cref="ScrollViewElement.ScrollSpeed"/>).</summary>
+    internal const float WheelStep = 40f;
+
+    // What every row and the padding come to, and the height the menu was laid out at: the same
+    // for a menu that fits; less for one that scrolls.
+    private float _contentHeight;
+    private float _viewHeight;
+    private float _scrollY;
+    // The room the last measure cut the menu to; infinity for a menu that fits.
+    private float _limitUsed = float.PositiveInfinity;
+    // An item a key moved to before the menu was first laid out (a dropdown's choice as it opens):
+    // brought into view, at the top, by the first measure.
+    private int _revealIndex = -1;
+    private readonly Scrollbar _bar = new();
+    private bool _draggingBar;
+    private float _barGrab;
+
+    /// <summary>
+    /// The most the menu may be tall, given the window's height, when it is taller than the window: a
+    /// dropdown's list gives the room beside its control, so it does not cover the control. Null (a
+    /// context menu, a menu bar's menu) is the window's height.
+    /// </summary>
+    internal Func<float, float>? RoomFor { get; set; }
+
+    /// <summary>Whether the menu is cut short of its rows and scrolls.</summary>
+    internal bool Scrolls => _contentHeight > _viewHeight && _viewHeight > 0f;
+
+    /// <summary>The room the last measure cut the menu to (<see cref="RoomFor"/>), or infinity for a
+    /// menu that fits: an owner whose control moved compares it with the room there now.</summary>
+    internal float LimitUsed => _limitUsed;
+
+    /// <summary>How far the rows are scrolled up.</summary>
+    internal float ScrollOffset => _scrollY;
+
+    private float MaxScroll => Math.Max(0f, _contentHeight - _viewHeight);
+
+    // The band the rows are seen in while the menu scrolls: inside the padding, and never over the
+    // frame's border.
+    private float ClipTop => Math.Max(_theme.Padding.Top, _theme.BorderWidth);
+    private float ClipBottom => Math.Max(_theme.Padding.Bottom, _theme.BorderWidth);
+
     public ContextMenuElement(IReadOnlyList<ContextMenuItem> items, ContextMenuTheme theme, Action closeMenu)
     {
         _items = items;
@@ -53,12 +101,15 @@ internal sealed class ContextMenuElement : Element, Accessibility.IAccessibleIte
         // (plan 17 round 7, step 13; it heard a list). A dropdown's popup sets List again: a
         // combo box's list is a list of its values.
         Role = Accessibility.AccessibilityRole.Menu;
+        // The window's height cuts a menu taller than it (MeasureContent).
+        IgnoresAvailableHeight = false;
 
         OnOwn<PointerMoveEvent>(OnPointerMove);
         OnOwn<PointerDownEvent>(OnPointerDown);
         OnOwn<PointerUpEvent>(OnPointerUp);
         OnOwn<PointerCancelEvent>(_ => _fingerIndex = -1);
-        OnOwn<PointerLeaveEvent>(_ => Hover(-1));
+        OnOwn<PointerLeaveEvent>(_ => Hover(-1, reveal: false));
+        OnOwn<ScrollEvent>(OnWheel);
     }
 
     public int HoveredIndex => _hoveredIndex;
@@ -67,15 +118,131 @@ internal sealed class ContextMenuElement : Element, Accessibility.IAccessibleIte
     /// Puts the selection — the keyboard's and the pointer's are one — on <paramref name="index"/>
     /// (-1 for none), and tells a reader: the item nodes' selected state changes (a list's selection
     /// move, patched into the tree with no rebuild). Only the paint was marked, so a reader moving
-    /// through a menu or a dropdown's list with the arrow keys heard nothing.
+    /// through a menu or a dropdown's list with the arrow keys heard nothing. A move that is not the
+    /// pointer's scrolls the item into view (<paramref name="reveal"/>); the pointer is on its item.
     /// </summary>
-    private void Hover(int index)
+    private void Hover(int index, bool reveal = true)
     {
-        if (index == _hoveredIndex) return;
+        if (index == _hoveredIndex)
+        {
+            // A key on the item the selection is on brings it back, from where the wheel left it.
+            if (reveal) Reveal(index);
+            return;
+        }
         _hoveredIndex = index;
         MarkPaintDirty();
         NotifyAccessibilityPropertyChanged(Accessibility.AccessibilityProperties.IsSelected);
+        if (reveal) Reveal(index);
     }
+
+    // ──── Scrolling ────
+
+    /// <summary>Scrolls the least that shows item <paramref name="index"/> whole; before the menu is
+    /// first laid out, its first measure puts the item at the top.</summary>
+    private void Reveal(int index)
+    {
+        if (index < 0 || index >= _items.Count) return;
+        if (_viewHeight <= 0f || _itemYOffsets.Length != _items.Count)
+        {
+            _revealIndex = index;
+            return;
+        }
+        if (Scrolls) ScrollTo(RevealedOffset(index, atTop: false));
+    }
+
+    private float RevealedOffset(int index, bool atTop)
+    {
+        float top = _itemYOffsets[index];
+        float bottom = top + _itemHeights[index];
+        if (atTop || top < _scrollY + ClipTop) return top - ClipTop;
+        if (bottom > _scrollY + _viewHeight - ClipBottom) return bottom - _viewHeight + ClipBottom;
+        return _scrollY;
+    }
+
+    /// <summary>Scrolls to <paramref name="offset"/>, kept in range; true when the rows moved.</summary>
+    private bool ScrollTo(float offset)
+    {
+        offset = Math.Clamp(offset, 0f, MaxScroll);
+        if (offset == _scrollY) return false;
+        _scrollY = offset;
+        MarkPaintDirty();
+        // The items' places, as a scroll view's scroll tells its rows' (the menu is not one).
+        NotifyAccessibilityPropertyChanged(Accessibility.AccessibilityProperties.BoundingRect);
+        return true;
+    }
+
+    /// <summary>The wheel scrolls a menu that scrolls, and goes on past one that does not.</summary>
+    private void OnWheel(ScrollEvent evt)
+    {
+        if (!Scrolls || !evt.IsFor(this)) return;
+        float dy = evt.RemainingDeltaY * WheelStep;
+        if (dy == 0f) return;
+        evt.Consume(this, movedX: false, movedY: ScrollTo(_scrollY - dy));
+    }
+
+    // A finger drags the rows (the window's pan gesture), and flings them.
+    bool IPanScrollable.CanPan(PanAxis axis, int direction) =>
+        axis == PanAxis.Vertical && Scrolls && (direction > 0 ? _scrollY < MaxScroll : _scrollY > 0f);
+
+    Point IPanScrollable.PanBy(float dx, float dy)
+    {
+        float before = _scrollY;
+        ScrollTo(_scrollY + dy);
+        return new Point(0f, _scrollY - before);
+    }
+
+    Point IPanScrollable.PanOffset
+    {
+        get => new(0f, _scrollY);
+        set => ScrollTo(value.Y);
+    }
+
+    // The scrollbar, inside the frame's right edge over the rows' band; the mouse drags it, as a
+    // scroll view's. Its track is the band, and its range the rows' (the padding left out).
+    private Rect BarBox(Rect box)
+    {
+        float inset = Math.Max(_theme.BorderWidth, 0f);
+        return new Rect(box.X + inset, box.Y + ClipTop, Math.Max(0f, box.Width - inset * 2f - 2f),
+            Math.Max(0f, _viewHeight - ClipTop - ClipBottom));
+    }
+
+    private float BarLength => _contentHeight - ClipTop - ClipBottom;
+
+    bool IScrollbarDraggable.IsDraggingScrollbar => _draggingBar;
+
+    bool IScrollbarDraggable.TryStartScrollbarDrag(Point position)
+    {
+        if (!Scrolls) return false;
+        switch (_bar.HitTest(BarBox(Layout.AbsoluteBorderBox), BarLength, _scrollY, position, vertical: true,
+                    out float grab, out float trackOffset))
+        {
+            case ScrollbarHit.Thumb:
+                _draggingBar = true;
+                _barGrab = grab;
+                return true;
+            case ScrollbarHit.Track:
+                ScrollTo(trackOffset);
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    void IScrollbarDraggable.UpdateScrollbarDrag(Point position)
+    {
+        if (!_draggingBar) return;
+        ScrollTo(_bar.OffsetFromDrag(BarBox(Layout.AbsoluteBorderBox), BarLength, position, _barGrab, vertical: true));
+    }
+
+    void IScrollbarDraggable.EndScrollbarDrag() => _draggingBar = false;
+
+    private bool OverBar(Point position) =>
+        Scrolls && _bar.Contains(BarBox(Layout.AbsoluteBorderBox), BarLength, position, vertical: true);
+
+    bool IScrollbarDraggable.IsPointOverScrollbar(Point position) => OverBar(position);
+
+    void IScrollbarDraggable.SetScrollbarHover(Point? position) =>
+        _bar.SetHover(position is { } p && OverBar(p), this);
 
     // ──── Accessibility ────
     // The menu draws its items itself rather than building an element each, which used to
@@ -110,7 +277,8 @@ internal sealed class ContextMenuElement : Element, Accessibility.IAccessibleIte
     {
         int item = ItemIndex(index);
         if (item < 0 || item >= _itemYOffsets.Length || item >= _itemHeights.Length) return null;
-        return (_itemYOffsets[item], _itemHeights[item]);
+        // Where it is drawn: moved up by the scroll of a menu taller than the window.
+        return (_itemYOffsets[item] - _scrollY, _itemHeights[item]);
     }
 
     int Accessibility.IAccessibleItemSource.SelectedIndex
@@ -201,10 +369,10 @@ internal sealed class ContextMenuElement : Element, Accessibility.IAccessibleIte
     internal ContextMenuItem? ItemAt(int index) =>
         index >= 0 && index < _items.Count ? _items[index] : null;
 
-    /// <summary>Top edge (element-local) of an item row, for anchoring its
-    /// flyout. Falls back to 0 before the menu is first laid out.</summary>
+    /// <summary>Top edge (element-local) of an item row where it is drawn, scrolled, for anchoring
+    /// its flyout. Falls back to 0 before the menu is first laid out.</summary>
     internal float ItemTop(int index) =>
-        index >= 0 && index < _itemYOffsets.Length ? _itemYOffsets[index] : 0f;
+        index >= 0 && index < _itemYOffsets.Length ? _itemYOffsets[index] - _scrollY : 0f;
 
     /// <summary>Places keyboard selection directly, without walking. The dropdown uses it
     /// to open with its current value highlighted, and as the anchor for Home/End.</summary>
@@ -243,6 +411,39 @@ internal sealed class ContextMenuElement : Element, Accessibility.IAccessibleIte
         // Nothing to select: none, told as a move from where it was.
         _hoveredIndex = was;
         Hover(-1);
+    }
+
+    /// <summary>
+    /// PageDown (<paramref name="direction"/> 1) and PageUp (-1) in a dropdown's list: the selection
+    /// goes a page of rows on, one less than the rows the list shows, as a combo box's list goes,
+    /// onto the nearest enabled item, and comes into view. In a menu that fits, a page is the whole
+    /// menu: the first or last enabled item, as Home and End.
+    /// </summary>
+    internal void MovePage(int direction)
+    {
+        int count = _items.Count;
+        float row = RowHeight();
+        if (!Scrolls || row <= 0f)
+        {
+            MoveToEdge(first: direction < 0);
+            return;
+        }
+        int step = Math.Max(1, (int)((_viewHeight - ClipTop - ClipBottom) / row) - 1);
+        int from = _hoveredIndex >= 0 && _hoveredIndex < count ? _hoveredIndex : direction > 0 ? -1 : count;
+        int target = Math.Clamp(from + direction * step, 0, count - 1);
+        // Back towards where it came from for an enabled item, else on past the target.
+        for (int i = target; i != from && i >= 0 && i < count; i -= direction)
+            if (!_items[i].IsSeparator && !_items[i].IsDisabled) { Hover(i); return; }
+        for (int i = target + direction; i >= 0 && i < count; i += direction)
+            if (!_items[i].IsSeparator && !_items[i].IsDisabled) { Hover(i); return; }
+    }
+
+    /// <summary>The height of the first item that is not a separator: a row.</summary>
+    private float RowHeight()
+    {
+        for (int i = 0; i < _items.Count && i < _itemHeights.Length; i++)
+            if (!_items[i].IsSeparator) return _itemHeights[i];
+        return 0f;
     }
 
     /// <summary>Puts the selection on the first checked item, the choice a reader came to change (a
@@ -390,7 +591,7 @@ internal sealed class ContextMenuElement : Element, Accessibility.IAccessibleIte
         int index = IndexFromPoint(evt.Position);
         if (index != _hoveredIndex)
         {
-            Hover(index);
+            Hover(index, reveal: false);
             if (index >= 0)   // gaps/separators don't close an open flyout
                 HoverChanged?.Invoke(index);
         }
@@ -410,7 +611,7 @@ internal sealed class ContextMenuElement : Element, Accessibility.IAccessibleIte
         if (evt.PointerType == PointerType.Touch)
         {
             _fingerIndex = index;
-            Hover(index);
+            Hover(index, reveal: false);
             return;
         }
         Press(index);
@@ -446,6 +647,12 @@ internal sealed class ContextMenuElement : Element, Accessibility.IAccessibleIte
 
         // The overlay system translates for us, so we use the AbsoluteBorderBox
         float localY = screenPos.Y - Layout.AbsoluteBorderBox.Y;
+        if (Scrolls)
+        {
+            // Only rows in the band they are seen in, and not under the scrollbar.
+            if (localY < ClipTop || localY >= _viewHeight - ClipBottom || OverBar(screenPos)) return -1;
+            localY += _scrollY;
+        }
 
         for (int i = 0; i < _items.Count; i++)
         {
@@ -520,7 +727,33 @@ internal sealed class ContextMenuElement : Element, Accessibility.IAccessibleIte
         float width = Math.Max(_theme.MinWidth,
             _theme.ItemPadding.Left + iconCol + maxLabelWidth + shortcutExtra + _theme.ItemPadding.Right);
 
-        return new Size(width, totalHeight);
+        // Taller than the window (the height on offer, an overlay's): as tall as the window, or the
+        // room the owner gives it, with a row showing at least, and it scrolls. One that fits is
+        // as tall as its rows, as it always was.
+        float height = totalHeight;
+        _limitUsed = float.PositiveInfinity;
+        if (totalHeight > availableHeight)
+        {
+            float limit = availableHeight;
+            if (RoomFor is { } room) limit = Math.Min(limit, room(availableHeight));
+            _limitUsed = limit;
+            float least = ClipTop + ClipBottom + RowHeight();
+            height = Math.Min(totalHeight, Math.Max(limit, least));
+        }
+        bool scrolled = Scrolls;
+        float viewWas = _viewHeight, scrollWas = _scrollY;
+        _contentHeight = totalHeight;
+        _viewHeight = height;
+        // Laid out again (a new size of the window, more or less room beside a dropdown): kept in
+        // range, and the items' places told when they moved.
+        if (_revealIndex >= 0 && _revealIndex < _items.Count)
+            _scrollY = RevealedOffset(_revealIndex, atTop: true);
+        _revealIndex = -1;
+        _scrollY = Math.Clamp(_scrollY, 0f, MaxScroll);
+        if ((scrolled || Scrolls) && (viewWas != _viewHeight || scrollWas != _scrollY))
+            NotifyAccessibilityPropertyChanged(Accessibility.AccessibilityProperties.BoundingRect);
+
+        return new Size(width, height);
     }
 
     public override void Render(IRenderContext ctx)
@@ -546,7 +779,14 @@ internal sealed class ContextMenuElement : Element, Accessibility.IAccessibleIte
         float contentWidth = box.Width;
         _computedWidth = contentWidth;
 
-        ctx.PushClip(box);
+        // A menu that scrolls draws its rows moved up by the scroll, seen in the band inside its
+        // padding; one that fits draws them as it always did (top is box.Y, the clip its box).
+        bool scrolls = Scrolls;
+        float top = scrolls ? box.Y - _scrollY : box.Y;
+        if (scrolls)
+            ctx.PushClip(new Rect(box.X, box.Y + ClipTop, box.Width, Math.Max(0f, box.Height - ClipTop - ClipBottom)));
+        else
+            ctx.PushClip(box);
 
         // What the clips leave visible. A long menu runs past the window's edge (a dropdown of a
         // few hundred branches is as tall as its rows): its rows out there are laid out, since
@@ -574,9 +814,9 @@ internal sealed class ContextMenuElement : Element, Accessibility.IAccessibleIte
                 float sepHeight = _theme.SeparatorMargin * 2 + 1;
                 moved |= _itemHeights[i] != sepHeight;
                 _itemHeights[i] = sepHeight;
-                if (box.Y + y + sepHeight > visibleTop && box.Y + y < visibleBottom)
+                if (top + y + sepHeight > visibleTop && top + y < visibleBottom)
                 {
-                    float lineY = box.Y + y + _theme.SeparatorMargin;
+                    float lineY = top + y + _theme.SeparatorMargin;
                     ctx.DrawLine(
                         new Point(box.X + _theme.ItemPadding.Left, lineY),
                         new Point(box.X + contentWidth - _theme.ItemPadding.Right, lineY),
@@ -591,7 +831,7 @@ internal sealed class ContextMenuElement : Element, Accessibility.IAccessibleIte
             float itemHeight = _theme.ItemPadding.Top + textHeight + _theme.ItemPadding.Bottom;
             moved |= _itemHeights[i] != itemHeight;
             _itemHeights[i] = itemHeight;
-            if (box.Y + y + itemHeight <= visibleTop || box.Y + y >= visibleBottom)
+            if (top + y + itemHeight <= visibleTop || top + y >= visibleBottom)
             {
                 y += itemHeight;
                 continue;
@@ -606,7 +846,7 @@ internal sealed class ContextMenuElement : Element, Accessibility.IAccessibleIte
                 float insetL = MathF.Max(_theme.Padding.Left, 1f);
                 float insetR = MathF.Max(_theme.Padding.Right, 1f);
                 ctx.DrawRect(
-                    new Rect(box.X + insetL, box.Y + y, contentWidth - insetL - insetR, itemHeight),
+                    new Rect(box.X + insetL, top + y, contentWidth - insetL - insetR, itemHeight),
                     _theme.HoverBackground);
             }
 
@@ -620,7 +860,7 @@ internal sealed class ContextMenuElement : Element, Accessibility.IAccessibleIte
             {
                 var glyphRect = new Rect(
                     box.X + _theme.ItemPadding.Left,
-                    box.Y + y + _theme.ItemPadding.Top,
+                    top + y + _theme.ItemPadding.Top,
                     iconCol - _theme.IconGap,
                     textHeight);
                 // Artwork wins over the text glyph; it is asked for the same colour the
@@ -634,7 +874,7 @@ internal sealed class ContextMenuElement : Element, Accessibility.IAccessibleIte
             // Label
             var labelRect = new Rect(
                 box.X + _theme.ItemPadding.Left + iconCol,
-                box.Y + y + _theme.ItemPadding.Top,
+                top + y + _theme.ItemPadding.Top,
                 contentWidth - _theme.ItemPadding.Left - iconCol - _theme.ItemPadding.Right,
                 textHeight);
 
@@ -650,7 +890,7 @@ internal sealed class ContextMenuElement : Element, Accessibility.IAccessibleIte
                 var hintSize = ctx.MeasureText(trailing, trailingStyle);
                 var hintRect = new Rect(
                     box.X + contentWidth - _theme.ItemPadding.Right - hintSize.Width,
-                    box.Y + y + _theme.ItemPadding.Top + (textHeight - hintSize.Height) / 2,
+                    top + y + _theme.ItemPadding.Top + (textHeight - hintSize.Height) / 2,
                     hintSize.Width,
                     hintSize.Height);
                 ctx.DrawText(trailing, hintRect, trailingStyle, TextOverflow.Clip, 1);
@@ -660,6 +900,7 @@ internal sealed class ContextMenuElement : Element, Accessibility.IAccessibleIte
         }
 
         ctx.Pop(); // clip
+        if (scrolls) _bar.Paint(ctx, BarBox(box), BarLength, _scrollY, vertical: true);
         if (moved) NotifyAccessibilityPropertyChanged(Accessibility.AccessibilityProperties.BoundingRect);
     }
 

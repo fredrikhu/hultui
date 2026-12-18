@@ -14,13 +14,17 @@ namespace HultUI.Core.Elements;
 ///
 /// <para><b>Keyboard.</b> Focus stays on the control while the list is open (the W3C
 /// combobox pattern), so every key is handled here rather than in the window's key pump:
-/// Enter, Space, Down or Alt+Down open; Up/Down move; Home/End jump; Enter or Space
-/// commit; Escape closes without changing the selection.</para>
+/// Enter, Space, Down or Alt+Down open; Up/Down move; Home/End jump; PageUp/PageDown go a
+/// page; a typed character jumps to the first item starting with what was typed; Enter or
+/// Space commit; Escape closes without changing the selection.</para>
 ///
 /// <para><b>Sizing.</b> The control measures to its widest item so it does not resize
-/// when the selection changes; the open list is at least as wide as the control. The
-/// list does not scroll — a dropdown is for choosing among a screenful of options, and
-/// anything larger deserves a searchable picker, not a longer menu.</para>
+/// when the selection changes; the open list is at least as wide as the control. A list
+/// that fits the window is as tall as its items. One taller than the window is as tall as
+/// the room above or below the control, whichever is more, and scrolls, to the selection as
+/// it opens and to each item a key moves to; it ran past the window's edge. A dropdown is
+/// still for choosing among a screenful of options: a few hundred deserve a searchable
+/// picker (a combo box).</para>
 /// </summary>
 public class DropdownElement : Element
 {
@@ -261,6 +265,9 @@ public class DropdownElement : Element
         };
         // At least as wide as the control, so the open list reads as its extension.
         popup.Box.MinWidth = Dimension.Px(Layout.Width);
+        // A list taller than the window is as tall as the room above or below the control, so it
+        // leaves the control in sight, and scrolls; one that fits is as it was.
+        popup.RoomFor = RoomBeside;
         popup.SetHoveredIndex(_selectedIndex);
 
         // Anchored: the host asks where the list goes every frame it is open, so it follows the
@@ -268,9 +275,11 @@ public class DropdownElement : Element
         // opened, a window's resize away from its control.
         _popupHost = OverlayHost;
         _closingDetached = false;
+        // Set first: the host places the list as it shows it, and a list cut to the room beside
+        // the control is placed by its own rule (PlacePopup).
+        _popup = popup;
         _popupHandle = OverlayHost.ShowAnchoredOverlay(popup, this, PlacePopup,
             dismissOnOutsideClick: true, onDismissed: OnPopupDismissed);
-        _popup = popup;
         _open = true;
         AccessibleExpanded = true;
         MarkPaintDirty();
@@ -296,8 +305,21 @@ public class DropdownElement : Element
         }
         // The window box, not the layout box: an overlay is placed in window coordinates, and
         // inside a scrolled page — or inside a popover — the two differ.
-        return _popupAt = PopupPlace.Under(WindowBorderBox, size, window, _popupGap);
+        var box = WindowBorderBox;
+        if (_popup is { } popup && !float.IsPositiveInfinity(popup.LimitUsed))
+        {
+            // Cut to the room beside the control: the room is another now that the control moved
+            // (the page scrolled), so the list is laid out again, in this frame, for it.
+            if (popup.LimitUsed != PopupPlace.Room(box, window.Height, _popupGap)) popup.MarkLayoutDirty();
+            return _popupAt = PopupPlace.Beside(box, size, window, _popupGap);
+        }
+        return _popupAt = PopupPlace.Under(box, size, window, _popupGap);
     }
+
+    /// <summary>The room for a list taller than the window (<see cref="ContextMenuElement.RoomFor"/>):
+    /// above or below the control, whichever is more.</summary>
+    private float RoomBeside(float windowHeight) =>
+        IsHosted ? PopupPlace.Room(WindowBorderBox, windowHeight, _popupGap) : windowHeight;
 
     private void ClosePopup()
     {
@@ -382,6 +404,16 @@ public class DropdownElement : Element
                 _popup!.SetHoveredIndex(_items.Count);
                 _popup.MoveSelection(-1);
                 break;
+            case KeyCode.PageUp:
+                _popup!.MovePage(-1);
+                break;
+            case KeyCode.PageDown:
+                _popup!.MovePage(1);
+                break;
+            case KeyCode.Space when _popup!.IsTypingAhead(Environment.TickCount64):
+                // Part of the text typed ahead (an item named in two words), as in a menu.
+                _popup.HandleTypedKey(' ', alt: false, Environment.TickCount64);
+                break;
             case KeyCode.Enter:
             case KeyCode.Space:
                 // Commit the hovered row; with nothing hovered there is nothing to
@@ -392,10 +424,28 @@ public class DropdownElement : Element
             case KeyCode.Escape:
                 ClosePopup();
                 break;
+            case KeyCode.Backspace:
+                _popup!.BackspaceTypeAhead();
+                break;
             default:
+                // A character jumps to the first item starting with what was typed, as in a menu: a
+                // list of a few hundred is not walked a row at a time. A chord's key goes on.
+                if (TypedAhead(evt)) break;
                 return;   // unhandled keys keep bubbling
         }
         evt.StopPropagation = true;
+    }
+
+    /// <summary>Type-ahead in the open list: true when the key typed a character it took.</summary>
+    private bool TypedAhead(KeyDownEvent evt)
+    {
+        bool chorded = (evt.Modifiers & (KeyModifiers.Ctrl | KeyModifiers.Alt | KeyModifiers.Super)) != 0
+            && evt.Text is not { Length: > 0 };   // AltGr's character comes as Ctrl+Alt, with its text
+        if (chorded) return false;
+        char typed = ContextMenuElement.TypedChar(evt);
+        if (typed == '\0' || char.IsControl(typed)) return false;
+        _popup!.HandleTypedKey(typed, alt: false, Environment.TickCount64);
+        return true;
     }
 
     // ──── Measure / render ────

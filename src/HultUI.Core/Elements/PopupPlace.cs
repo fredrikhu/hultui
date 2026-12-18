@@ -22,4 +22,32 @@ internal static class PopupPlace
         // A control scrolled past the window's top or left edge leaves its popup on screen.
         return new Point(Math.Max(0, x), Math.Max(0, y));
     }
+
+    /// <summary>
+    /// The room for a list taller than the window: from <paramref name="gap"/> below the anchor to
+    /// the window's bottom, or from the window's top to <paramref name="gap"/> above it, whichever is
+    /// more; never more than the window, never less than none.
+    /// </summary>
+    internal static float Room(Rect anchor, float windowHeight, float gap)
+    {
+        float below = windowHeight - (anchor.Bottom + gap);
+        float above = anchor.Y - gap;
+        return Math.Clamp(Math.Max(below, above), 0f, Math.Max(0f, windowHeight));
+    }
+
+    /// <summary>
+    /// A list cut to <see cref="Room"/>: under the anchor when there is more room below it (or as
+    /// much), else above it, its bottom <paramref name="gap"/> over the anchor's top; across, as
+    /// <see cref="Under"/>. Kept in the window either way.
+    /// </summary>
+    internal static Point Beside(Rect anchor, Size size, Size window, float gap)
+    {
+        float below = window.Height - (anchor.Bottom + gap);
+        float above = anchor.Y - gap;
+        float x = anchor.X;
+        if (x + size.Width > window.Width) x = window.Width - size.Width;
+        float y = below >= above ? anchor.Bottom + gap : anchor.Y - gap - size.Height;
+        if (y + size.Height > window.Height) y = window.Height - size.Height;
+        return new Point(Math.Max(0, x), Math.Max(0, y));
+    }
 }

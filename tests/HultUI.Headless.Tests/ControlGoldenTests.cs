@@ -152,6 +152,23 @@ public sealed class ControlGoldenTests
         GoldenImage.Match(session.Window, "menubar-expander-table");
     }
 
+    /// <summary>A dropdown's open list that fits the window: as tall as its items, under the control,
+    /// with no scrollbar. Lists taller than the window scroll (DropdownLongListTests); this one is
+    /// drawn as it was before they did, to the pixel.</summary>
+    [Fact]
+    public void Dropdown_OpenList_ThatFits()
+    {
+        using var session = Session(260, 240);
+        var dropdown = Dropdown.New(["Alpha", "Beta", "Gamma", "Delta", "Epsilon"], 1).Width(160);
+        session.Window.SetRoot(Flex.Column().Padding(new Thickness(16)).Children(dropdown));
+        session.PumpFrame();
+        dropdown.Focus();
+        session.Window.PressKey(KeyCode.Enter);
+        session.Window.PressKey(KeyCode.Down);
+        session.PumpFrames(3);
+        GoldenImage.Match(session.Window, "dropdown-open-list");
+    }
+
     /// <summary>A menu opened from the keyboard underlines its items' mnemonics, and highlights its
     /// first item.</summary>
     [Fact]

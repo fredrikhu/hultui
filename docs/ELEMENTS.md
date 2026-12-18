@@ -2221,7 +2221,8 @@ focus:
 | Key | Does |
 |---|---|
 | ↑ ↓ | Previous, next enabled item, round the ends |
-| Home, PageUp / End, PageDown | First / last enabled item |
+| Home / End | First / last enabled item |
+| PageUp / PageDown | A page up or down, one row less than the menu shows, in a menu taller than the window; else as Home / End |
 | → | Opens the highlighted item's submenu on its first item; on a leaf, hands → to the owner (a menu bar's next menu) |
 | ← | Closes the innermost submenu; in the root menu hands ← to the owner |
 | Esc | Closes the innermost submenu, else the menu |
@@ -2238,6 +2239,14 @@ the highlight in turn, none starts type-ahead. Type-ahead highlights the first i
 starts with the text typed, and runs nothing; a run of one character walks the items starting with
 it, and a pause of a second starts a new run. Menus, dropdown lists and popovers close when the
 window loses the foreground.
+
+**A menu taller than the window** — a context menu, a menu bar's menu, a dropdown's open list —
+is as tall as the window and scrolls: by the wheel, a finger, and the bar inside its right edge,
+and to each item a key moves to. A dropdown's list is cut to the room above or below its control,
+whichever is more, so the control stays in sight, and opens scrolled to the choice. The dropdown
+takes PageUp, PageDown, type-ahead and Backspace as a menu does. A menu that fits is laid out and
+drawn as before, to the pixel. They ran past the window's edge, the rows out there reached only
+by the keyboard and never seen.
 
 **A row that is not one thing.** Drive a wrap grid through the list — one item per *row*
 of cards — and that model inverts: the list would publish one node per row, named after

@@ -6352,11 +6352,18 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
                 if (depth > 0) CloseContextSubmenus(depth);
                 else _contextMenuNavigate?.Invoke(-1);
                 break;
-            case KeyCode.Home or KeyCode.PageUp:
+            case KeyCode.Home:
                 active.MoveToEdge(first: true);
                 break;
-            case KeyCode.End or KeyCode.PageDown:
+            case KeyCode.End:
                 active.MoveToEdge(first: false);
+                break;
+            // A page of a menu taller than the window, which scrolls; in one that fits, as Home and End.
+            case KeyCode.PageUp:
+                active.MovePage(-1);
+                break;
+            case KeyCode.PageDown:
+                active.MovePage(1);
                 break;
             case KeyCode.Enter or KeyCode.NumpadEnter:
                 ActivateInMenu(active, depth);
