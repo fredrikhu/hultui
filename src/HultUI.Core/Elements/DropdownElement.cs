@@ -32,6 +32,11 @@ public class DropdownElement : Element
     private bool _open;
     private OverlayHandle _popupHandle;
     private ContextMenuElement? _popup;
+    // The host the list is open in, and where it was last put: kept for a list whose control left
+    // the tree, which closes it after the frame (PlacePopup).
+    private IOverlayHost? _popupHost;
+    private Point _popupAt;
+    private bool _closingDetached;
 
     // Set when the host dismissed the popup because of a press on the control itself:
     // that press's own PointerDown arrives right after the dismissal and must read as
@@ -258,11 +263,13 @@ public class DropdownElement : Element
         popup.Box.MinWidth = Dimension.Px(Layout.Width);
         popup.SetHoveredIndex(_selectedIndex);
 
-        // The window box, not the layout box: an overlay is placed in window coordinates, and
-        // inside a scrolled page — or inside a popover — the two differ.
-        var box = WindowBorderBox;
-        _popupHandle = OverlayHost.ShowOverlay(popup, box.X, box.Bottom + _popupGap,
-            dismissOnOutsideClick: true, hitTestable: true, onDismissed: OnPopupDismissed);
+        // Anchored: the host asks where the list goes every frame it is open, so it follows the
+        // control when the window changes size or the page under it scrolls. It stayed where it
+        // opened, a window's resize away from its control.
+        _popupHost = OverlayHost;
+        _closingDetached = false;
+        _popupHandle = OverlayHost.ShowAnchoredOverlay(popup, this, PlacePopup,
+            dismissOnOutsideClick: true, onDismissed: OnPopupDismissed);
         _popup = popup;
         _open = true;
         AccessibleExpanded = true;
@@ -272,15 +279,37 @@ public class DropdownElement : Element
     /// <summary>The open list, while it is open.</summary>
     internal ContextMenuElement? OpenList => _open ? _popup : null;
 
+    /// <summary>Asked by the host every frame the list is open: under the control, where it opened
+    /// (<see cref="PopupPlace.Under"/>).</summary>
+    private Point PlacePopup(Size size, Size window)
+    {
+        if (!IsHosted)
+        {
+            // The control went with a rebuild. Closing here would change the window's overlays
+            // while it is drawing them, so it waits for the frame to finish, as a combo box's does.
+            if (!_closingDetached && _popupHost is { } host)
+            {
+                _closingDetached = true;
+                host.RequestPostFrameCallback(ClosePopup);
+            }
+            return _popupAt;
+        }
+        // The window box, not the layout box: an overlay is placed in window coordinates, and
+        // inside a scrolled page — or inside a popover — the two differ.
+        return _popupAt = PopupPlace.Under(WindowBorderBox, size, window, _popupGap);
+    }
+
     private void ClosePopup()
     {
+        _closingDetached = false;
         if (!_open) return;
         var handle = _popupHandle;
         _popupHandle = default;
         _popup = null;
         _open = false;
         AccessibleExpanded = false;
-        OverlayHost?.CloseOverlay(handle);
+        (_popupHost ?? OverlayHost)?.CloseOverlay(handle);
+        _popupHost = null;
         MarkPaintDirty();
     }
 
@@ -289,6 +318,7 @@ public class DropdownElement : Element
         // The host already removed the overlay; only the bookkeeping is left.
         _popupHandle = default;
         _popup = null;
+        _popupHost = null;
         _open = false;
         AccessibleExpanded = false;
         _suppressOpenFromDismiss = true;

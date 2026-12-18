@@ -2434,6 +2434,11 @@ Design calls that are settled:
   date by default): a press on one puts the keyboard there, digits type and move on, Up and
   Down step it, and the calendar opens from the chevron, Alt+Down or F4. Off by default,
   where any press opens the calendar; a format with a month or day by name is never typed.
+- **The open calendar follows its field**, as a dropdown's open list follows its control: it is
+  an anchored overlay (§24), placed under the field every frame, so a resize of the window or a
+  scroll of the page under it keeps it there. It opens where it always did, under the field and
+  moved in from the window's edges, and closes if a rebuild takes the field away. A press on the
+  field only closes it, except on a typed date's part, which it closes and then picks.
 - **The time picker keeps its value to the second whatever it shows**, and drops the
   seconds only as `Value` is read: `New(14:30:15)` then `ShowSeconds = true` shows
   14:30:15, in whichever order a build sets them.

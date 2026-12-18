@@ -6116,7 +6116,9 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
             var overlay = _overlays[i];
             if (overlay.DismissOnOutsideClick && overlay.Anchor is { IsHosted: true } anchor
                 && anchor.WindowBorderBox.Contains(pos))
-                return true;
+                // A typed date picker's date: the press closes its calendar and puts the keyboard
+                // on the part under it (IOverlayAnchor).
+                return anchor is not IOverlayAnchor own || own.TakesPressWhileOpen(pos);
         }
         return false;
     }
