@@ -293,5 +293,18 @@ plan 17 ledger.
 
 ## 9. Cost and what it could not check
 
-Filled in when the harness has run: setup time, disk, downloads, the evaluation's expiry date, and the
-checks it could not decide.
+**Before the VM (2026-12-18):**
+
+- **Downloads:** six files, 8.30 GB, about 60 minutes in all. The ISO took 18 minutes at 7–9 MB/s;
+  ffmpeg took 30 minutes, because gyan.dev sent it at about 74 KB/s. NVDA's SHA-1 matches NV Access's
+  update service and its signature is NV Access's; the Whisper model's SHA-256 matches Hugging Face's.
+  ffmpeg and whisper.cpp are unsigned, which is normal for those builds.
+- **Disk so far:** 11.2 GB in `D:\HultUI-ReaderVM` (downloads 8.30, host tools 0.34, one published
+  build with its worktree 2.60).
+- **The user's time:** two approvals, two elevated lines, one reboot.
+- **Proven without the VM:** the assertion rules (`Assert-Speech.ps1 -SelfTest`, 23 of 23) and the
+  transcript path (`Test-Transcription.ps1`, 10 of 10: a Windows voice reads the round 22 phrases into
+  WAV files, Whisper transcribes them, each passes or fails as it should).
+
+Still to fill in once the harness has run: VM creation time and size, the evaluation's expiry date, a
+run's time, and the checks it could not decide.
