@@ -88,7 +88,18 @@ public sealed class MenuBar : Component
     public IReadOnlyList<MenuBarItem> Menus
     {
         get => _menus;
-        set { _menus = value ?? throw new ArgumentNullException(nameof(value)); Close(); MarkDirty(); }
+        set { _menus = value ?? throw new ArgumentNullException(nameof(value)); _accessKeys = null; Close(); MarkDirty(); }
+    }
+
+    /// <summary>Each title's AccessKey ("Alt+f", or "" for none), made once for a set of menus: the bar is
+    /// built on every open and close, and a title's mnemonic is a parse of its title.</summary>
+    private string?[]? _accessKeys;
+
+    private string? AccessKeyOf(int index)
+    {
+        if (_accessKeys is null || _accessKeys.Length != _menus.Count) _accessKeys = new string?[_menus.Count];
+        var key = _accessKeys[index] ??= _menus[index].Mnemonic is var m and not '\0' ? "Alt+" + m : "";
+        return key.Length > 0 ? key : null;
     }
 
     /// <summary>The index of the menu that is open, or -1.</summary>
@@ -312,7 +323,7 @@ public sealed class MenuBar : Component
                 AccessibleExpanded = i == _open,
                 AutomationId = $"menubar-{i}",
                 // Its mnemonic, as a Win32 menu bar's title gives it: "menu key alt + f".
-                AccessKey = menu.Mnemonic != '\0' ? "Alt+" + menu.Mnemonic : null,
+                AccessKey = AccessKeyOf(i),
             };
             title.Key = $"menu|{i}|{menu.Title}";
             title.Cursor(CursorType.Default);

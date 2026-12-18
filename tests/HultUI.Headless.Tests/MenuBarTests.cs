@@ -108,6 +108,13 @@ public sealed class MenuBarTests
         var help = Walk(other.Tree!).Single(n => n.Role == AccessibilityRole.MenuBar).Children.Single();
         Assert.Equal("Help", other.Name(help.ElementId));
         Assert.Null(UiaString(other, help.ElementId, UiaInterop.UIA_AccessKeyPropertyId));
+
+        // The keys are made once for a set of menus, and new menus get their own.
+        plain.Menus = [new("&Tools", [new ContextMenuItem { Label = "Options", Action = () => { } }])];
+        session.PumpFrames(2);
+        var tools = Walk(other.Tree!).Single(n => n.Role == AccessibilityRole.MenuBar).Children.Single();
+        Assert.Equal("Tools", other.Name(tools.ElementId));
+        Assert.Equal("Alt+t", UiaString(other, tools.ElementId, UiaInterop.UIA_AccessKeyPropertyId));
     }
 
     /// <summary>A string property as the provider of <paramref name="id"/> answers it to UI Automation; null for none.</summary>
