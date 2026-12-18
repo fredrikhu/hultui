@@ -16,6 +16,7 @@ param(
     [string[]]$Apps = @('junction', 'meridian', 'fluent')
 )
 $ErrorActionPreference = 'Stop'
+$Apps = @($Apps | ForEach-Object { $_ -split ',' } | ForEach-Object Trim | Where-Object { $_ })   # pwsh -File passes "a,b" as one string
 Import-Module (Join-Path $PSScriptRoot 'ReaderVm.psm1') -Force
 $c = Get-ReaderVmConfig
 $sha = (& git -C $c.Repo rev-parse --verify "$Commit^{commit}").Trim()

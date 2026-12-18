@@ -23,7 +23,12 @@ $files = @(
     @{ Folder = 'vbcable'; Name = 'VBCABLE_Driver_Pack46.zip'; Url = 'https://download.vb-audio.com/Download_CABLE/VBCABLE_Driver_Pack46.zip'; Size = 1324680 }
     @{ Folder = 'ffmpeg'; Name = 'ffmpeg-9.1-essentials_build.zip'; Url = 'https://www.gyan.dev/ffmpeg/builds/packages/ffmpeg-9.1-essentials_build.zip'; Size = 119467219 }
 )
-if ($Only) { $files = @($files | Where-Object { $Only -contains $_.Folder }) }
+# pwsh -File passes "-Only a,b" as one string: split it.
+if ($Only) {
+    $Only = @($Only | ForEach-Object { $_ -split ',' } | ForEach-Object Trim)
+    $files = @($files | Where-Object { $Only -contains $_.Folder })
+    if (-not $files) { throw "nothing matches -Only $($Only -join ',')" }
+}
 
 foreach ($f in $files) {
     $dir = Join-Path $c.Downloads $f.Folder

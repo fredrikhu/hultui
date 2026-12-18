@@ -33,6 +33,7 @@ $runDir = Join-Path $c.Runs $RunName
 New-Item -ItemType Directory -Force -Path $runDir | Out-Null
 
 # --- what to run ----------------------------------------------------------------------------------------
+$Checks = @($Checks | ForEach-Object { $_ -split ',' } | ForEach-Object Trim | Where-Object { $_ })   # pwsh -File passes "a,b" as one string
 $checkList = foreach ($name in $Checks) {
     $path = if (Test-Path $name) { $name } else { Join-Path $checksDir "$name.json" }
     $doc = Get-Content $path -Raw | ConvertFrom-Json
