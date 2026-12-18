@@ -50,31 +50,44 @@ function Enter-TimingLock {
     #>
     param([string]$Who = 'reader-vm', [int]$WaitMinutes = 240)
     if ($script:LockTaken) { return }
-    if ($script:LockReleased) {
-        $since = (Get-Date) - $script:LockReleased
-        if ($since -lt $script:Gap) {
-            $sleep = [int]($script:Gap - $since).TotalSeconds + 1
-            Write-HarnessLog "timing lock: waiting $sleep s (gap after the last hold)"
-            Start-Sleep -Seconds $sleep
-        }
-    }
     if (-not $script:Mutex) { $script:Mutex = [System.Threading.Mutex]::new($false, $script:LockName) }
     $start = Get-Date
+    $deadline = $start.AddMinutes($WaitMinutes)
     Write-HarnessLog "timing lock: $Who waiting"
-    $held = $false
-    try { $held = $script:Mutex.WaitOne([TimeSpan]::FromMinutes($WaitMinutes)) }
-    catch [System.Threading.AbandonedMutexException] { $held = $true }
-    if (-not $held) { throw "timing lock: not free after $WaitMinutes min" }
+    while ($true) {
+        # The gap belongs to the harness, not to one process: every harness process writes its release time
+        # to one file. Wait out the gap before waiting on the mutex...
+        $since = (Get-Date) - (Get-HarnessLastRelease)
+        if ($since -lt $script:Gap) { Start-Sleep -Seconds ([int]($script:Gap - $since).TotalSeconds + 1) }
+        $held = $false
+        $left = $deadline - (Get-Date)
+        if ($left -le [TimeSpan]::Zero) { throw "timing lock: not free after $WaitMinutes min" }
+        try { $held = $script:Mutex.WaitOne($left) }
+        catch [System.Threading.AbandonedMutexException] { $held = $true }
+        if (-not $held) { throw "timing lock: not free after $WaitMinutes min" }
+        # ...and again after getting it: another harness process may have released it a moment ago, with
+        # this one already queued. Then give it back, so plan 17 can take it during the gap.
+        if (((Get-Date) - (Get-HarnessLastRelease)) -ge $script:Gap) { break }
+        $script:Mutex.ReleaseMutex()
+    }
     $script:LockTaken = Get-Date
     Write-HarnessLog ("timing lock: $Who holds it after {0:n0} s" -f ((Get-Date) - $start).TotalSeconds)
 }
 
+function Get-HarnessLastRelease {
+    $f = Join-Path $script:Root 'timing-lock-released.txt'
+    if (-not (Test-Path $f)) { return [DateTime]::MinValue }
+    try { return [DateTime]::Parse((Get-Content $f -Raw).Trim(), $null, [Globalization.DateTimeStyles]::RoundtripKind).ToLocalTime() }
+    catch { return [DateTime]::MinValue }
+}
+
 function Exit-TimingLock {
     if (-not $script:LockTaken) { return }
+    $script:LockReleased = Get-Date
+    Set-Content -Path (Join-Path $script:Root 'timing-lock-released.txt') -Value $script:LockReleased.ToUniversalTime().ToString('o')
     $script:Mutex.ReleaseMutex()
     $held = (Get-Date) - $script:LockTaken
     $script:LockTaken = $null
-    $script:LockReleased = Get-Date
     Write-HarnessLog ("timing lock: released after {0:n1} min" -f $held.TotalMinutes)
 }
 
