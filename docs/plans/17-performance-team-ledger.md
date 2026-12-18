@@ -5,7 +5,7 @@ file after every step and commits it with the step's work. Full survey reports a
 [`17-reports/`](17-reports/).
 
 - **Round:** 22
-- **Phase:** build — round 22's survey (started 2026-12-17 in a fresh context) merged 2026-12-17; questions 94–99 answered the same day (all (a)); steps 1–23 landed; plan 24's reader VM ran the Re-hear list 2026-12-18 (Results there: 13 of 19 pass): step 24 landed (question 107 answered (a)); next plan 24's VM hears the round's list again at ff01dc57 (a failure fixed first), then the whole suite (`dotnet test HultUI.slnx -c Release`), then Phase `release`. The desk changed during step 1:
+- **Phase:** build — round 22's survey (started 2026-12-17 in a fresh context) merged 2026-12-17; questions 94–99 answered the same day (all (a)); steps 1–23 landed; plan 24's reader VM ran the Re-hear list 2026-12-18 (Results there: 13 of 19 pass): step 24 landed (question 107 answered (a)); plan 24's VM heard the round's list again at ff01dc57: 22 of 23 pass (the Files level fails as expected: round 23); next the whole suite (`dotnet test HultUI.slnx -c Release`), then Phase `release`. The desk changed during step 1:
   one display on 2026-12-18 at 05:26 UTC (2560x1440 at 100 %, 200 Hz), two again by 17:51 UTC (3840x2160 at 150 % primary, 2560x1440 at 100 %, both 120 Hz); read it before every hold. Its
   files are in this session's scratchpad `C:\Users\fredr\AppData\Local\Temp\claude\s\844325398871\scratchpad\` (`S22` below: the common brief
   `brief-r22-survey.md`, agent ids `r22-agents.txt`, probes `r22-<area>\`, `archive_r22.py`, `merge_r22.py`,
@@ -919,6 +919,8 @@ Re-ranked by the next survey.
   (its "N FILES CHANGED" row: rows read "of N+1"), Meridian's Discovery map group headings, diff hunk headers. Each
   needs its header made a sticky row (a pixel change) or a public way to mark a header row; and a group node per
   section (a reader hears the section's name as the focus enters it) changes the tree's shape. Ask before building.
+  Heard 2026-12-18 (step 24's re-hear): from the last staged row to the first unstaged one neither reader says the
+  section changed; only the count starts again (both rows say "modified").
 
 - **a11y-atspi-menubar-keybinding** (7; r22b24bcd) — on AT-SPI a MenuBar title's key binding is "" where GTK's
   gives "<Alt>f"; the Windows bridge has the mnemonic as AccessKey since step 24 (c) (`MenuBarItem.Mnemonic`, an
@@ -1863,6 +1865,17 @@ Results (plan 24's reader VM, 2026-12-18, apps at d5a1b4cc, NVDA 2026.3.2 and Na
 Narrator's fails were transcribed again without the vocabulary prompt: the same words. The judgment clips (16, one
 batch, with two Narrator fails to confirm by ear) went to the user from plan 24's session,
 `D:\HultUI-ReaderVM\judgment\round22\`.
+Second run (2026-12-18, apps at ff01dc57, after step 24; `D:\HultUI-ReaderVM\runs\round22-ff01\`, harness e81eba16):
+22 of 23 pass. Step 24's items pass in both readers: rows of 64 ("f01.txt, modified, 1 added, 1 removed 1 of 64" …
+"64 of 64"), two new checks, 3 staged ("1 of 3" … "3 of 3", then "f04.txt … 1 of 61" … "61 of 61") and an untracked
+file ("new.txt, untracked 65 of 65"); the first character (NVDA "h", the current character "blank", End "blank";
+Narrator "h, new line", as WPF); the menu bar (Narrator "Application menu bar, file, menu item, collapsed, one of
+three, menu key alt plus F", the bar once; NVDA "File collapsed Alt+ f 1 of 3"); the password field (NVDA "Personal
+access token edit protected blank", "star" each key, Backspace "circle"; Narrator "Personal access token, edit",
+"Hidden" each key, Backspace silent, as the natives). The five items that passed before still pass in both readers.
+The Files level fails as expected (every row "level 1"; question 107: round 23). Recorded, not asserted: Narrator's
+current character reads "H" after typing and "h" after End (the natives disagree there). No clip needed the user's
+ear; five are held for round 23's batch, `D:\HultUI-ReaderVM\judgment\round23-held\` (index.md).
 
 Reminder (expert 8): Aperture signed in to jellyfin.home as device "aperture-survey" in earlier rounds, as "aperture-r13" in round 13 (and twice in round 15), and once in
 round 12 as "aperture-r12" (again in round 15); the user should remove those devices and revoke the API key when the work is done.
@@ -2095,3 +2108,5 @@ From 2026-12-06 (round 21's survey); earlier entries are in the archive ([to 202
 - 2026-12-18: round 22's step 24 (b)–(d) landed (5bcd917a, d1293250, 876b78dc, fd4f56a7, a5a5e59e, captures ff01dc57):
   the end character, the menu bar and the password field now answer as the native controls plan 24's VM heard. Phase
   → plan 24's VM hears step 24 (and the round's list) again.
+- 2026-12-18: plan 24's VM heard round 22's list again at ff01dc57 (Results under the Re-hear list): 22 of 23 pass,
+  step 24's items in both readers; the Files level fails as expected (round 23). Next: the whole suite.
