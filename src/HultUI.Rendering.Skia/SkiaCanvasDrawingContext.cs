@@ -182,6 +182,173 @@ internal sealed class SkiaCanvasDrawingContext : ICanvasDrawingContext
         Return(rented);
     }
 
+    public void FillPath(CanvasPath path, Color fill)
+    {
+        if (path.IsEmpty || fill.A == 0) return;
+        DrawPath(path, Fill(fill));
+    }
+
+    public void FillPath(CanvasPath path, Gradient fill, Rect? box = null)
+    {
+        if (path.IsEmpty || fill.Stops.Count == 0) return;
+        var shader = _owner.PlacedGradientShader(fill, box ?? path.Bounds);
+        if (shader is null) return;
+        var paint = Paint;
+        paint.Reset();
+        paint.IsAntialias = true;
+        paint.Shader = shader;
+        DrawPath(path, paint);
+        // Detach so the pooled paint never holds a shader the cache may dispose.
+        paint.Shader = null;
+    }
+
+    public void StrokePath(CanvasPath path, Color color, in StrokeStyle stroke)
+    {
+        if (path.IsEmpty || color.A == 0 || !(stroke.Width > 0) || !float.IsFinite(stroke.Width)) return;
+        var paint = StrokePaint(color, stroke);
+        DrawPath(path, paint);
+        paint.PathEffect = null;
+    }
+
+    public void DrawLine(Point from, Point to, Color color, in StrokeStyle stroke)
+    {
+        if (color.A == 0 || !(stroke.Width > 0) || !float.IsFinite(stroke.Width)) return;
+        var paint = StrokePaint(color, stroke);
+        _owner.DrawStyledLine(
+            new Point(Bounds.X + from.X, Bounds.Y + from.Y),
+            new Point(Bounds.X + to.X, Bounds.Y + to.Y),
+            stroke.Width, paint);
+        paint.PathEffect = null;
+    }
+
+    public void FillRect(Rect rect, Gradient fill)
+    {
+        if (fill.Stops.Count == 0 || !(rect.Width > 0) || !(rect.Height > 0)) return;
+        // As DrawGradientRect: the kept shader for a box of this size, drawn where it was made with
+        // the canvas moved into place. Not antialiased, as DrawRect is not.
+        var (shader, kx, ky) = _owner.MovableGradientShader(fill, rect);
+        if (shader is null) return;
+        var paint = Paint;
+        paint.Reset();
+        paint.Shader = shader;
+        float dx = Bounds.X + rect.X - kx, dy = Bounds.Y + rect.Y - ky;
+        Canvas.Save();
+        Canvas.Translate(dx, dy);
+        Canvas.DrawRect(new SKRect(kx, ky, kx + rect.Width, ky + rect.Height), paint);
+        Canvas.Restore();
+        paint.Shader = null;
+    }
+
+    private SKPaint StrokePaint(Color color, in StrokeStyle stroke)
+    {
+        var paint = Stroke(color, stroke.Width);
+        paint.StrokeCap = stroke.Cap switch
+        {
+            LineCap.Round => SKStrokeCap.Round,
+            LineCap.Square => SKStrokeCap.Square,
+            _ => SKStrokeCap.Butt,
+        };
+        paint.StrokeJoin = stroke.Join switch
+        {
+            LineJoin.Round => SKStrokeJoin.Round,
+            LineJoin.Bevel => SKStrokeJoin.Bevel,
+            _ => SKStrokeJoin.Miter,
+        };
+        paint.StrokeMiter = stroke.MiterLimit > 0 ? stroke.MiterLimit : 4f;
+        if (stroke.Dashes is { } dashes)
+            paint.PathEffect = _owner.DashEffect(dashes, stroke.DashOffset);
+        return paint;
+    }
+
+    /// <summary>
+    /// Draws <paramref name="path"/>, in this canvas's coordinates, with <paramref name="paint"/>.
+    /// A path drawn unchanged in a later frame than the one it was last changed for gets a native
+    /// copy, kept in the path until it next changes: a diagram's edges and a chart's series are
+    /// converted once. A path that changes between frames (one rebuilt each frame, filled and
+    /// stroked) is built in the context's pooled builder for each draw instead and keeps nothing,
+    /// so it allocates nothing.
+    /// </summary>
+    private void DrawPath(CanvasPath path, SKPaint paint)
+    {
+        Canvas.Save();
+        Canvas.Translate(Bounds.X, Bounds.Y);
+        if (path.RendererCopy is SKPath kept && path.RendererCopyVersion == path.Version)
+            Canvas.DrawPath(kept, paint);
+        else
+        {
+            var builder = _owner.PooledPath;
+            builder.Reset();
+            Build(path, builder);
+            uint frame = _owner.FrameNumber;
+            if (path.RendererSeenVersion == path.Version && path.RendererSeenFrame != frame)
+            {
+                var copy = builder.Detach();
+                (path.RendererCopy as SKPath)?.Dispose();
+                path.RendererCopy = copy;
+                path.RendererCopyVersion = path.Version;
+                Canvas.DrawPath(copy, paint);
+            }
+            else
+            {
+                NativePath.Draw(Canvas, builder, paint);
+                if (path.RendererSeenVersion != path.Version)
+                {
+                    path.RendererSeenVersion = path.Version;
+                    path.RendererSeenFrame = frame;
+                }
+            }
+            // The pooled builder fills by the default rule for every other shape drawn through it.
+            builder.FillType = SKPathFillType.Winding;
+        }
+        Canvas.Restore();
+    }
+
+    /// <summary>The path's commands into <paramref name="builder"/>, which is empty.</summary>
+    internal static void Build(CanvasPath path, SKPathBuilder builder)
+    {
+        builder.FillType = path.FillRule == PathFillRule.EvenOdd ? SKPathFillType.EvenOdd : SKPathFillType.Winding;
+        var verbs = path.Verbs;
+        var points = path.Points;
+        var arcs = path.Arcs;
+        int pi = 0, ai = 0;
+        for (int v = 0; v < verbs.Length; v++)
+        {
+            switch (verbs[v])
+            {
+                case PathVerb.Move:
+                    builder.MoveTo(points[pi].X, points[pi].Y);
+                    pi++;
+                    break;
+                case PathVerb.Line:
+                    builder.LineTo(points[pi].X, points[pi].Y);
+                    pi++;
+                    break;
+                case PathVerb.Quad:
+                    builder.QuadTo(points[pi].X, points[pi].Y, points[pi + 1].X, points[pi + 1].Y);
+                    pi += 2;
+                    break;
+                case PathVerb.Cubic:
+                    builder.CubicTo(points[pi].X, points[pi].Y, points[pi + 1].X, points[pi + 1].Y,
+                        points[pi + 2].X, points[pi + 2].Y);
+                    pi += 3;
+                    break;
+                case PathVerb.Arc:
+                {
+                    var arc = arcs[ai++];
+                    builder.ArcTo(arc.RadiusX, arc.RadiusY, arc.RotationDegrees,
+                        arc.LargeArc ? SKPathArcSize.Large : SKPathArcSize.Small,
+                        arc.Clockwise ? SKPathDirection.Clockwise : SKPathDirection.CounterClockwise,
+                        points[pi].X, points[pi].Y);
+                    pi++;
+                    break;
+                }
+                case PathVerb.Close:
+                    builder.Close();
+                    break;
+            }
+        }
+    }
+
     // The save counts of this callback's open pushes, innermost last.
     private readonly List<int> _saves = new();
 

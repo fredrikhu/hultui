@@ -50,7 +50,10 @@
          nothing of a diff past the call (ITreeDiffBorrower): the window lends them its diff. -->
     <InternalsVisibleTo Include="HultUI.Samples.PerfSuite" />
     <!-- A faded image draws itself at its alpha, without an offscreen group, through a context
-         that can (IFadingImageContext): the Skia renderer is that context. -->
+         that can (IFadingImageContext): the Skia renderer is that context. It also reads a
+         CanvasPath's commands and keeps its native copy in the path's own slot (CanvasPath.Verbs,
+         Points, Arcs, RendererCopy), so a path's public API stays the drawing calls
+         (docs/design/CANVAS-PATHS.md). -->
     <InternalsVisibleTo Include="HultUI.Rendering.Skia" />
     <!-- A Vulkan window's swapchain follows the pictures on screen (PictureRange): mpv says whether
          its video is HDR, the Skia surface hears it from each sink it draws, and its tests check
