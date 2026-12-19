@@ -1457,35 +1457,45 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     /// the least scroll: down and, where the content is wider than the view, across. Layout is
     /// unscrolled, so the inner views' offsets, as the walk passes them, are taken off its place in
     /// each outer view's content (as <see cref="RevealFocusAboveKeyboard"/> does), and the sticky
-    /// shifts of it and its ancestors are put on, as the renderer does. An element in a sticky one
-    /// that is stuck is held in that view on that axis, and the view does not scroll for it: Tab to
-    /// a button in a toolbar stuck at the top would otherwise take a long form back to its start.
+    /// shifts and transforms of it and its ancestors are put on, as the renderer does: in a zoomed
+    /// view the box is the one drawn. An element in a sticky one that is stuck is held in that view on
+    /// that axis, and the view does not scroll for it: Tab to a button in a toolbar stuck at the top
+    /// would otherwise take a long form back to its start. An <see cref="IRevealHost"/> on the way (a
+    /// diagram that pans its camera) brings it into view its own way, and the walk goes on for the host.
     /// </summary>
     private static void RevealInScrollViews(Element element)
     {
+        // Where the element is drawn, in the layout space of the element the walk is at.
         var box = element.Layout.AbsoluteBorderBox;
-        float moveX = 0, moveY = 0;
         bool heldX = false, heldY = false;
         for (Element? e = element; e is not null; e = e.Parent)
         {
-            if (e is ScrollViewElement view && !ReferenceEquals(e, element))
+            if (!ReferenceEquals(e, element))
             {
-                var content = view.Layout.AbsoluteContentBox;
-                // A list's header is at the top of its viewport already: across only.
-                if (!heldY && !view.InHeader(element))
-                    view.ScrollRangeIntoView(box.Y + moveY - content.Y, Math.Min(box.Height, content.Height));
-                if (!heldX && view.ContentWidth > content.Width)
-                    view.ScrollRangeIntoViewHorizontal(box.X + moveX - content.X, Math.Min(box.Width, content.Width));
-                moveX -= view.ScrollOffsetX;
-                moveY -= view.ScrollOffsetY;
-                heldX = heldY = false;
+                if (e is IRevealHost host && host.Reveal(element, box))
+                {
+                    RevealInScrollViews(e);
+                    return;
+                }
+                if (e is ScrollViewElement view)
+                {
+                    var content = view.Layout.AbsoluteContentBox;
+                    // A list's header is at the top of its viewport already: across only.
+                    if (!heldY && !view.InHeader(element))
+                        view.ScrollRangeIntoView(box.Y - content.Y, Math.Min(box.Height, content.Height));
+                    if (!heldX && view.ContentWidth > content.Width)
+                        view.ScrollRangeIntoViewHorizontal(box.X - content.X, Math.Min(box.Width, content.Width));
+                    box = box.Translate(-view.ScrollOffsetX, -view.ScrollOffsetY);
+                    heldX = heldY = false;
+                }
             }
-            // After its own view: a sticky element moves against the view outside it.
+            // Out into its parent's space: its transform, then its sticky shift (which moves it against
+            // the view outside it), as drawing applies them.
+            if (e.HasTransform) box = Element.MapRect(box, e.TransformMatrix);
             if (e.PositionRead.Type == PositionType.Sticky)
             {
                 var shift = e.StickyShift;
-                moveX += shift.X;
-                moveY += shift.Y;
+                box = box.Translate(shift.X, shift.Y);
                 heldX |= shift.X != 0;
                 heldY |= shift.Y != 0;
             }

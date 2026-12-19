@@ -230,11 +230,16 @@ public abstract class Element
     /// overlay, a tooltip, a synthesized click. Using the layout box instead is silently
     /// correct until something scrolls and then silently wrong, which is how a dropdown ended
     /// up opening a third of a page away from the control it belongs to.</para>
+    ///
+    /// <para>Inside a scaled, moved or rotated subtree (<see cref="Transform"/>) it is where the box is
+    /// drawn: scaled and moved with it, and under a rotation the rotated box's axis-aligned bounds, as a
+    /// browser's <c>getBoundingClientRect</c> gives them.</para>
     /// </summary>
     public Rect ScreenBorderBox
     {
         get
         {
+            if (ScreenTransform is { } m) return MapRect(Layout.AbsoluteBorderBox, m);
             var offset = AncestorScrollOffset;
             var stuck = StickyShiftWithAncestors;
             var box = Layout.AbsoluteBorderBox;
@@ -247,6 +252,7 @@ public abstract class Element
     {
         get
         {
+            if (ScreenTransform is { } m) return MapRect(Layout.AbsoluteContentBox, m);
             var offset = AncestorScrollOffset;
             var stuck = StickyShiftWithAncestors;
             var box = Layout.AbsoluteContentBox;
@@ -288,10 +294,19 @@ public abstract class Element
     /// taken back into the unscrolled layout space of <see cref="LayoutResult.AbsoluteBorderBox"/>:
     /// the inverse of <see cref="ScreenBorderBox"/>'s shift. An editor that maps the pointer to a
     /// place in its text from its layout box needs it, or every scroll view above it moves the
-    /// click by as far as it has scrolled.
+    /// click by as far as it has scrolled. Inside a transformed subtree the transforms are undone too
+    /// (<see cref="ScreenTransform"/>, inverted), so a click in a text box in a zoomed view lands on the
+    /// character under it.
     /// </summary>
     internal Point PointerToLayout(Point pointer)
     {
+        if (ScreenTransform is { } m)
+        {
+            // A transform of no size draws nothing to point at: the point stays where it is.
+            if (!System.Numerics.Matrix3x2.Invert(m, out var inverse)) return pointer;
+            var v = System.Numerics.Vector2.Transform(new System.Numerics.Vector2(pointer.X, pointer.Y), inverse);
+            return new Point(v.X, v.Y);
+        }
         var offset = AncestorScrollOffset;
         var stuck = StickyShiftWithAncestors;
         return new Point(pointer.X + offset.X - stuck.X, pointer.Y + offset.Y - stuck.Y);
@@ -554,7 +569,80 @@ public abstract class Element
     public Transform2D? Transform
     {
         get => _transform;
-        set { if (Nullable.Equals(_transform, value)) return; _transform = value; MarkPaintDirty(); }
+        set
+        {
+            if (Nullable.Equals(_transform, value)) return;
+            bool had = HasTransform;
+            _transform = value;
+            HasTransform = value is { } t && !t.IsIdentity;
+            MarkPaintDirty();
+            // Where this element and everything under it shows moved, as a scroll moves a view's content:
+            // a reader's highlight and the boxes its clicks aim at follow (on the coalesced schedule a
+            // scroll's change goes on).
+            if (had || HasTransform) NotifyAccessibilityPropertyChanged(AccessibilityProperties.BoundingRect);
+        }
+    }
+
+    /// <summary>Whether <see cref="Transform"/> is set and not the identity: one field read for the
+    /// walks that pass every element (drawing, hit testing, accessibility, <see cref="ScreenTransform"/>).</summary>
+    internal bool HasTransform { get; private set; }
+
+    /// <summary>This element's <see cref="Transform"/> as the matrix drawing concatenates, pivoting on
+    /// the centre of its layout box. Only when <see cref="HasTransform"/>.</summary>
+    internal System.Numerics.Matrix3x2 TransformMatrix
+    {
+        get
+        {
+            var b = Layout.AbsoluteBorderBox;
+            return _transform!.Value.ToMatrix(b.X + b.Width * 0.5f, b.Y + b.Height * 0.5f);
+        }
+    }
+
+    /// <summary>
+    /// Where this element's layout space (<see cref="LayoutResult.AbsoluteBorderBox"/>'s) is drawn, in
+    /// its tree's (the space <see cref="ScreenBorderBox"/> is in), when this element or an ancestor has
+    /// a <see cref="Transform"/>: every transform, scroll view's offset and sticky shift on the way up,
+    /// in the order drawing applies them. Null when none has a transform, as for almost every element:
+    /// one field read per ancestor. Internal (docs/design/ELEMENT-TRANSFORM.md §7).
+    /// </summary>
+    internal System.Numerics.Matrix3x2? ScreenTransform
+    {
+        get
+        {
+            Element? e = this;
+            while (e is not null && !e.HasTransform) e = e.Parent;
+            if (e is null) return null;
+            var m = System.Numerics.Matrix3x2.Identity;
+            for (e = this; e is not null; e = e.Parent)
+            {
+                // Drawing pushes an element's sticky shift, then its transform, then (for its content)
+                // a scroll view's offset: from the inside out, the offset of the view it is in comes last.
+                if (e.HasTransform) m *= e.TransformMatrix;
+                if (e.PositionRead.Type == PositionType.Sticky)
+                {
+                    var shift = e.StickyShift;
+                    m *= System.Numerics.Matrix3x2.CreateTranslation(shift.X, shift.Y);
+                }
+                if (e.Parent is ScrollViewElement scroll)
+                    m *= System.Numerics.Matrix3x2.CreateTranslation(-scroll.ScrollOffsetX, -scroll.ScrollOffsetY);
+            }
+            return m;
+        }
+    }
+
+    /// <summary>The axis-aligned box round <paramref name="r"/> mapped through <paramref name="m"/>: the
+    /// rectangle itself for a scale and a move, the rotated one's bounds under a rotation.</summary>
+    internal static Rect MapRect(Rect r, System.Numerics.Matrix3x2 m)
+    {
+        var a = System.Numerics.Vector2.Transform(new System.Numerics.Vector2(r.X, r.Y), m);
+        var b = System.Numerics.Vector2.Transform(new System.Numerics.Vector2(r.Right, r.Y), m);
+        var c = System.Numerics.Vector2.Transform(new System.Numerics.Vector2(r.X, r.Bottom), m);
+        var d = System.Numerics.Vector2.Transform(new System.Numerics.Vector2(r.Right, r.Bottom), m);
+        float minX = MathF.Min(MathF.Min(a.X, b.X), MathF.Min(c.X, d.X));
+        float minY = MathF.Min(MathF.Min(a.Y, b.Y), MathF.Min(c.Y, d.Y));
+        float maxX = MathF.Max(MathF.Max(a.X, b.X), MathF.Max(c.X, d.X));
+        float maxY = MathF.Max(MathF.Max(a.Y, b.Y), MathF.Max(c.Y, d.Y));
+        return new Rect(minX, minY, maxX - minX, maxY - minY);
     }
 
     // ──── Interaction state (hover / press / focus) ────

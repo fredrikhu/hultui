@@ -283,6 +283,9 @@ Each step is one or more PRs, merged when CI is green.
 3. **Finish the Core element transform** (ELEMENT-TRANSFORM.md):
    - headless tests for screen boxes, popovers, focus moves, accessibility and culling under scale;
    - a perf-suite before/after with no transforms in the scene.
+   - **BUILT 2026-12-19** on `claude/plan-23-element-transform` (ELEMENT-TRANSFORM.md §8): screen
+     boxes, pointer, accessibility walk, culling (on under rotation too) and `IRevealHost` follow
+     the transform.
 4. **Charts I + Tempo shell:**
    - charts: axes, bar charts (error bars, grouped, diverging), sparkline, line, theming,
      accessibility;

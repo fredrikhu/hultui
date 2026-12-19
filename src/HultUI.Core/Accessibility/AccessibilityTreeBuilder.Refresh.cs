@@ -185,14 +185,17 @@ public static partial class AccessibilityTreeBuilder
         // the walk's eyes.
         if (own < 0 || (overlays.Count > 0 && root is IAccessibleContentSource or IAccessibleItemSource { PublishesItemNodes: true }))
             return refresh.Fail("an overlay's part");
-        // As Build: no cut above the root (t_cut); each part starts with none, and what was in force
-        // before is put back however the walk ends.
+        // As Build: no cut above the root (t_cut) and no frame (t_frame); each part starts with none, and
+        // what was in force before is put back however the walk ends.
         var outerCut = t_cut;
+        var outerFrame = t_frame;
         t_cut = null;
+        t_frame = null;
         try
         {
             // The root's node, its children, then each overlay's part under it.
             var place = new Place(-0f, -0f, -0f, -0f);
+            if (root.HasTransform) place = Framed(root, place);
             int rootChildren = own;
             if (!MatchNode(root, tree, parent: null, index: -1, isRoot: true, focusManager, place, clip: default,
                     default, default, refresh, ref rootChildren))
@@ -210,6 +213,8 @@ public static partial class AccessibilityTreeBuilder
                 var partPlace = new Place(ox, oy, ox - rootScroll.X, oy - rootScroll.Y);
                 int unused = 0;
                 t_cut = null;
+                t_frame = null;
+                if (content.HasTransform) partPlace = Framed(content, partPlace);
                 // Its place among the root node's children as a build makes them: after the element's.
                 if (!MatchNode(content, parts[at], tree, rootChildren + i, isRoot: true, focusManager, partPlace, clip: default,
                         new Point(0f + appliedRootScroll.X, 0f + appliedRootScroll.Y),
@@ -218,7 +223,11 @@ public static partial class AccessibilityTreeBuilder
             }
             return true;
         }
-        finally { t_cut = outerCut; }
+        finally
+        {
+            t_cut = outerCut;
+            t_frame = outerFrame;
+        }
     }
 
     /// <summary>
@@ -272,7 +281,7 @@ public static partial class AccessibilityTreeBuilder
             case Sameness.Differs:
             {
                 // What a build would make, compared as a diff compares it.
-                var made = CreateNode(element, focusManager, unscrolled, place.ShiftX, place.ShiftY);
+                var made = CreateNode(element, focusManager, unscrolled, place);
                 if (!isRoot) made.IsOffscreen = offscreen;
                 if (element is IAccessibleItemSource { PublishesItemNodes: true } items && element is not IAccessibleContentSource)
                 {
@@ -330,8 +339,7 @@ public static partial class AccessibilityTreeBuilder
             refresh.Currents.Add((applied, currentItem));
         if (scrollView is not null)
         {
-            var viewportBox = element.Layout.AbsoluteContentBox;
-            var viewport = new Rect(viewportBox.X - place.ShiftX, viewportBox.Y - place.ShiftY, viewportBox.Width, viewportBox.Height);
+            var viewport = place.Unscrolled(element.Layout.AbsoluteContentBox);
             var content = new Size(scrollView.ContentWidth, scrollView.ContentHeight);
             if (!applied.HasScrollView(offset, viewport, content))
             {
@@ -396,11 +404,11 @@ public static partial class AccessibilityTreeBuilder
         {
             if (node.ItemSource is not null) return refresh.Fail("a list's items");
             var box = element.Layout.AbsoluteContentBox;
-            float scale = content.AccessibleContentScale > 0 ? content.AccessibleContentScale : 1f;
+            var (scaleX, scaleY) = ContentScale(content.AccessibleContentScale > 0 ? content.AccessibleContentScale : 1f);
             var roots = content.AccessibleContent;
             if (roots.Count == 0) return node.Children.Count == 0 || refresh.Fail("content");
             return MatchContent(AccessibleOwnerSlots.SlotOf(element.Id), roots, node, place.Unscrolled(box),
-                place.OnScreen(box), scale, clip, t_cut, prevAbove, currAbove, refresh);
+                place.OnScreen(box), scaleX, scaleY, clip, t_cut, prevAbove, currAbove, refresh);
         }
         if (element is IAccessibleItemSource { PublishesItemNodes: true } items)
         {
@@ -511,6 +519,26 @@ public static partial class AccessibilityTreeBuilder
     {
         if (child.AccessibilityHidden) return true;   // as BuildChild: nothing of it is in the tree
         var childPlace = Placed(child, place);
+        if (child.HasTransform)
+            return MatchFramed(child, ref kids, focusManager, childPlace, clip, prevAbove, currAbove, refresh);
+        return MatchPlaced(child, ref kids, focusManager, childPlace, clip, prevAbove, currAbove, refresh);
+    }
+
+    /// <summary>As <see cref="BuildChild"/>: a transformed child's box and subtree in its frame
+    /// (<see cref="t_frame"/>), and the one before put back after them.</summary>
+    private static bool MatchFramed(Element child, ref ChildWalk kids,
+        FocusManager? focusManager, Place childPlace, Rect clip, Point prevAbove, Point currAbove, LayoutRefresh refresh)
+    {
+        var outerFrame = t_frame;
+        bool matched = MatchPlaced(child, ref kids, focusManager, Framed(child, childPlace), clip, prevAbove, currAbove, refresh);
+        t_frame = outerFrame;
+        return matched;
+    }
+
+    /// <summary><see cref="MatchChild"/> for a child that is in the tree, at its place in the frame in force.</summary>
+    private static bool MatchPlaced(Element child, ref ChildWalk kids,
+        FocusManager? focusManager, Place childPlace, Rect clip, Point prevAbove, Point currAbove, LayoutRefresh refresh)
+    {
         // As BuildChild: a list's header's nodes before the list's, laid out as the list realized it.
         if (HeaderOf(child) is { } header)
         {
@@ -545,8 +573,9 @@ public static partial class AccessibilityTreeBuilder
         int found = FindApplied(ref kids, child.Id, refresh);
         if (found < 0)
         {
-            // New to the tree: built here as a build builds it, which adds its one node.
-            BuildChild(child, pending, focusManager, childPlace, clip, refresh.MaxEager);
+            // New to the tree: built here as a build builds it, which adds its one node (in its frame,
+            // already in force).
+            BuildPlaced(child, pending, focusManager, childPlace, clip, refresh.MaxEager);
             AddRecursive(refresh.Added, pending[^1], node);
             return true;
         }
@@ -654,7 +683,7 @@ public static partial class AccessibilityTreeBuilder
     /// <summary>As <see cref="BuildContent"/>: one node per item of <paramref name="data"/>, each
     /// with its own under it.</summary>
     private static bool MatchContent(uint ownerSlot, IReadOnlyList<AccessibleContentNode> data, AccessibilityNode parent,
-        Rect unscrolled, Rect onScreen, float scale, Rect clip, Rect? cut, Point prevAbove, Point currAbove, LayoutRefresh refresh)
+        Rect unscrolled, Rect onScreen, float scaleX, float scaleY, Rect clip, Rect? cut, Point prevAbove, Point currAbove, LayoutRefresh refresh)
     {
         var nodes = parent.Children;
         if (nodes.Count != data.Count) return refresh.Fail("content");
@@ -664,7 +693,7 @@ public static partial class AccessibilityTreeBuilder
             var node = nodes[i];
             if (node.ElementId != ContentNodeId.ForSlot(ownerSlot, item.Key)) return refresh.Fail("content");
             var b = item.Bounds;
-            float x = b.X / scale, y = b.Y / scale, width = b.Width / scale, height = b.Height / scale;
+            float x = b.X / scaleX, y = b.Y / scaleY, width = b.Width / scaleX, height = b.Height / scaleY;
             var rect = ContentBox(unscrolled, x, y, width, height, cut);
             bool offscreen = !RectsIntersect(clip, new Rect(onScreen.X + x, onScreen.Y + y, width, height));
             if (node.Role != item.Role || node.Name != item.Name || node.Description != item.Description
@@ -684,7 +713,7 @@ public static partial class AccessibilityTreeBuilder
             if (item.Children.Count != 0 || node.Children.Count != 0)
             {
                 // Content nodes do not scroll: their children are in the same content.
-                if (!MatchContent(ownerSlot, item.Children, node, unscrolled, onScreen, scale, clip, cut, prevAbove, currAbove, refresh))
+                if (!MatchContent(ownerSlot, item.Children, node, unscrolled, onScreen, scaleX, scaleY, clip, cut, prevAbove, currAbove, refresh))
                     return false;
             }
         }
@@ -796,7 +825,7 @@ public static partial class AccessibilityTreeBuilder
     private enum Sameness : byte { Same, Differs, TextMoved, SelectedMoved, Untellable }
 
     /// <summary>
-    /// Whether <paramref name="node"/> is what <see cref="CreateNode(Element, FocusManager?, Rect, float, float)"/>
+    /// Whether <paramref name="node"/> is what <see cref="CreateNode(Element, FocusManager?, Rect, Place)"/>
     /// would make of <paramref name="element"/> now, but for its box and its scroll view's fields:
     /// <see cref="Sameness.Differs"/> when something a diff compares is not,
     /// <see cref="Sameness.TextMoved"/> when only the version of its text made on request is (the

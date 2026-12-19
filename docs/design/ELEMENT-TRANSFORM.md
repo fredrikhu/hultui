@@ -1,7 +1,8 @@
 # Finishing the element transform — design note
 
-**Status (2026-12-19): approved by the user, with the recommended answers (§7).** Plan 23 §5.2,
-step 1. Nothing is built yet; this is step 3.
+**Status (2026-12-19): built (plan 23 step 3), branch `claude/plan-23-element-transform`.**
+Approved by the user with the recommended answers (§7). §1–§6 are the design as approved; §8 says
+what was built, where it differs from the design, and what is left.
 
 **Plan 23 assumed Core had no element transform. It has one.** `Element.Transform`
 (`Transform2D`, commit b39d1904) already scales, rotates and moves an element and its subtree, and
@@ -136,3 +137,75 @@ the main cost.
    works too.
 3. **`ScreenTransform` stays internal.** It can be made public later if an app needs to place
    things over a zoomed view itself.
+
+## 8. As built (2026-12-19)
+
+**`Element.ScreenTransform`** (internal) is the whole map from layout space to screen, not only the
+product of transforms: walking up from the element, its own transform, then its sticky shift, then
+its parent's scroll offset when the parent is a scroll view, as drawing applies them. Null when no
+element on the way has a transform, so untransformed elements keep their old path. A scroll view
+inside a scaled subtree needs this: its offset is drawn scaled. `HasTransform` caches
+"has a non-identity transform"; `TransformMatrix` is the element's own matrix about its centre.
+
+- **Boxes:** `ScreenBorderBox` and `ScreenContentBox` map the layout box through it (the
+  axis-aligned bounds of the four corners), so `WindowBorderBox`, popovers, `FocusTraversal` and
+  the headless driver follow with no change of their own.
+- **Pointer:** `PointerToLayout` inverts it, so `LocalPosition` and a text field's caret click
+  are right inside a transformed subtree, with scroll views in it too. `LocalPosition` no longer
+  calls `HitTester.ToElementSpace`, which undoes transforms alone.
+- **The setter** marks paint dirty and tells readers the bounding rectangle changed (on the
+  coalesced layout refresh, only while a bridge listens).
+
+**Accessibility walk.** A thread-static `t_frame` holds the screen matrix and the scroll offsets
+above the innermost transform; `Place` stays four floats. It is entered where an element's own
+box first needs it — `BuildChild`, `MatchChild` (split into `MatchFramed` and `MatchPlaced`, so
+the untransformed path is the old body), `RowsPlace` and the roots — not in `Inside` as §3.2
+planned: `Inside` places only the children, and the transformed element's own node needs its
+transform too. Inside a frame a node's `UnscrolledRect` is its drawn box plus the scroll above
+it, so `BoundingRect = UnscrolledRect − ScrollAbove()` holds as before. A content source's items
+(`IAccessibleContentSource`) are scaled per axis by the matrix's column lengths.
+
+**Culling stays on under rotation too**, unlike §3.3: the cull rectangle is taken back through the
+inverse and its axis-aligned bounds used. That is a superset of what is visible, so a rotated
+subtree draws a few boxes near the corners it need not, and never misses one. Only a matrix that
+cannot be inverted (a zero scale) turns culling off.
+
+**Hit testing** needed nothing but the cached flag: the point meets the parent's clip in the
+parent's space before the transform is undone, which already cuts a zoomed node off where its
+box around it cuts it.
+
+**Reveal.** `IRevealHost` is in Core (`src/HultUI.Core/Elements/IRevealHost.cs`).
+`Window.RevealInScrollViews` (focus moves) and `AccessibilityActionRouter.ScrollElementIntoView`
+(a reader's ScrollIntoView) map the target's box through each transform on the way up and ask the
+nearest host; a host that returns true is then revealed by the scroll views above it. The reader's
+walk still ignores sticky shifts, as before.
+
+**§4 measured.** 240 frames of 30 dense text rows from 0.5× to 4×, turning: 3,630 blobs on the
+first frame and none after (the context keys blobs by text and font, not the matrix), and Skia's
+glyph cache at 1,872 of its 2,048 KiB budget
+(`BlobWorkingSetTests.TextUnderAnAnimatingScale_MakesNoBlobsAfterItsFirstFrame`). Images: no
+change, as §4 said.
+
+**Tests.**
+
+- `tests/HultUI.Headless.Tests/ElementTransformTests.cs` (17): `ScreenBorderBox` scaled, scaled
+  and moved, rotated; the driver's click and the caret; a popover from a half-scale button;
+  arrow keys across a scaled, moved grid; a zoomed node cut by its clip; culling scaled and
+  rotated; reader rectangles and offscreen in a scrolled, scaled view; an open-row patch in a
+  scaled list; Tab and a reader's ScrollIntoView asking an `IRevealHost`; Tab into a scaled
+  subtree in a scroll view. Those with window scale run at 1.0 and 1.5.
+- `A11yLayoutRefreshInPlaceTests`: scenes "a scaled subtree in a scroll view" and "a rotated
+  subtree" check the refresh against a build, on the recording, AT-SPI and UIA bridges.
+
+**Perf gate.** Not run yet: the A/B against 9c53d7b2 (`scripts/perf/step-ab.ps1`, 2 pairs)
+waits for a quiet machine. Untransformed scenes must not move.
+
+**Known limits.**
+
+- A list that serves its items to readers on demand (past `MaxEagerVirtualItems`, 2,000) places
+  them by unscaled offsets from its node's viewport (`AccessibilityNode.TryGetServedItemBox`), so
+  under a scale those items' boxes are off. Realized rows and eager lists are right.
+- Content-source items under a rotation or mirror are placed by scale alone: approximate.
+- Under a transform, scrolling a scroll view inside it changes its descendants' `UnscrolledRect`
+  (the scroll is drawn scaled); the refresh walks that view's subtree, so readers stay right.
+- Popovers and the like open against the axis-aligned bounds of a rotated anchor.

@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Text;
 using HultUI.Core.Elements;
 using HultUI.Core.Events;
@@ -65,18 +66,22 @@ public static partial class AccessibilityTreeBuilder
         // offset from every box, which is exactly this with the other sign.
         float ox = -originX, oy = -originY;
         var place = new Place(ox, oy, ox - scrollAbove.X, oy - scrollAbove.Y);
-        var box = root.Layout.AbsoluteBorderBox;
-        var node = CreateNode(root, focusManager, place.Unscrolled(box), place.ShiftX, place.ShiftY);
-        // The root is the top-level visible region; descendants clipped out of it
-        // (and out of any scroll view along the way) are marked offscreen.
-        // No cut above the root (t_cut), and what was in force before is put back after.
+        // No cut above the root (t_cut) and no frame (t_frame), and what was in force before is put
+        // back after.
         var outerCut = t_cut;
+        var outerFrame = t_frame;
         t_cut = null;
-        var childClip = place.OnScreen(box);
-        var childPlace = Inside(root, place, ref childClip, out var cut);
-        cut.Enter();
+        t_frame = null;
         try
         {
+            if (root.HasTransform) place = Framed(root, place);
+            var box = root.Layout.AbsoluteBorderBox;
+            var node = CreateNode(root, focusManager, place.Unscrolled(box), place);
+            // The root is the top-level visible region; descendants clipped out of it
+            // (and out of any scroll view along the way) are marked offscreen.
+            var childClip = place.OnScreen(box);
+            var childPlace = Inside(root, place, ref childClip, out var cut);
+            cut.Enter();
             if (!TryBuildContent(root, node, childPlace, childClip)
                 && !TryBuildVirtualItems(root, node, focusManager, childPlace, childClip, maxEager))
             {
@@ -93,9 +98,13 @@ public static partial class AccessibilityTreeBuilder
                 }
                 if (root is IAccessibleItemSource { PublishesItemNodes: false } rows) MarkRowSource(node, root, rows);
             }
+            return node;
         }
-        finally { t_cut = outerCut; }
-        return node;
+        finally
+        {
+            t_cut = outerCut;
+            t_frame = outerFrame;
+        }
     }
 
     /// <summary>
@@ -109,15 +118,28 @@ public static partial class AccessibilityTreeBuilder
     /// The scroll views' offsets are their nodes' (<see cref="AccessibilityNode.ScrollOffset"/>),
     /// and a node's box on screen subtracts them from there.
     /// <para>What the boxes above that hide their overflow leave of the subtree is the walk's cut
-    /// (<see cref="t_cut"/>), apart from this: four floats are what the walks copy at every element.</para>
+    /// (<see cref="t_cut"/>), and inside a transformed element the frame its subtree is drawn in
+    /// (<see cref="t_frame"/>), apart from this: four floats are what the walks copy at every element.</para>
     /// </summary>
     private readonly record struct Place(float ScrollX, float ScrollY, float ShiftX, float ShiftY)
     {
-        /// <summary>A box on screen: what decides what is clipped out of view.</summary>
-        public Rect OnScreen(Rect box) => new(box.X - ScrollX, box.Y - ScrollY, box.Width, box.Height);
+        /// <summary>A box on screen: what decides what is clipped out of view. In a frame
+        /// (<see cref="t_frame"/>), the box where its transforms draw it: under a rotation, the rotated
+        /// box's bounds.</summary>
+        public Rect OnScreen(Rect box) => t_frame is { } frame
+            ? Element.MapRect(new Rect(box.X - ScrollX, box.Y - ScrollY, box.Width, box.Height), frame.ToScreen)
+            : new(box.X - ScrollX, box.Y - ScrollY, box.Width, box.Height);
 
-        /// <summary>A box in the content of the scroll views above.</summary>
-        public Rect Unscrolled(Rect box) => new(box.X - ShiftX, box.Y - ShiftY, box.Width, box.Height);
+        /// <summary>A box in the content of the scroll views above. In a frame, the box on screen with the
+        /// offsets of the scroll views above put back, which is what a node's box on screen takes them
+        /// off again from (<see cref="AccessibilityNode.BoundingRect"/>).</summary>
+        public Rect Unscrolled(Rect box)
+        {
+            if (t_frame is not { } frame) return new(box.X - ShiftX, box.Y - ShiftY, box.Width, box.Height);
+            var drawn = Element.MapRect(new Rect(box.X - ScrollX, box.Y - ScrollY, box.Width, box.Height), frame.ToScreen);
+            return new(drawn.X + frame.ScrolledX + (ScrollX - ShiftX), drawn.Y + frame.ScrolledY + (ScrollY - ShiftY),
+                drawn.Width, drawn.Height);
+        }
 
         /// <summary>A node's box: <see cref="Unscrolled"/>, cut to what the boxes above that hide their
         /// overflow leave of it (<see cref="t_cut"/>), which is what is drawn of it.</summary>
@@ -145,6 +167,54 @@ public static partial class AccessibilityTreeBuilder
     /// refresh of a tree of 1,000 rows 3–6 %.
     /// </summary>
     [ThreadStatic] private static Rect? t_cut;
+
+    /// <summary>
+    /// The frame the boxes of a transformed element's subtree are in (<see cref="Element.Transform"/>):
+    /// null outside any, as for almost every element. A scale or a rotation does not move a box by a
+    /// constant as a scroll does, so in a frame a <see cref="Place"/> holds only what is inside it, from
+    /// none at the transformed element (<see cref="Framed"/>), and this maps the result to the screen.
+    /// Kept out of <see cref="Place"/> as the cut is: an element with no transform above it copies
+    /// what it copied before. The walks reach a transformed element where they place a child
+    /// (<see cref="BuildChild"/>, the refresh's <c>MatchChild</c>, <see cref="RowsPlace"/>) or start at a
+    /// root, put its frame in force for its own box and its subtree, and put back the one before.
+    /// </summary>
+    [ThreadStatic] private static Frame? t_frame;
+
+    /// <param name="ToScreen">From the layout space of the elements in the frame, less the
+    /// <see cref="Place"/> inside it, to the screen: each transformed element's matrix and the scrolls
+    /// between them, in the order drawing applies them.</param>
+    /// <param name="ScrolledX">How far the scroll views above the frame are scrolled, summed: what a
+    /// node's box keeps added (<see cref="Place.Unscrolled"/>).</param>
+    /// <param name="ScrolledY">The vertical half of <paramref name="ScrolledX"/>.</param>
+    private readonly record struct Frame(Matrix3x2 ToScreen, float ScrolledX, float ScrolledY);
+
+    /// <summary>Puts in force the frame of <paramref name="element"/>, which has a transform, placed at
+    /// <paramref name="place"/> (a sticky one's shift applied: drawing moves it before it transforms it),
+    /// inside the frame in force, if any. Returns the place its box and its subtree have in it: none.</summary>
+    private static Place Framed(Element element, Place place)
+    {
+        var toScreen = element.TransformMatrix * Matrix3x2.CreateTranslation(-place.ScrollX, -place.ScrollY);
+        float scrolledX = place.ScrollX - place.ShiftX, scrolledY = place.ScrollY - place.ShiftY;
+        if (t_frame is { } outer)
+        {
+            toScreen *= outer.ToScreen;
+            scrolledX += outer.ScrolledX;
+            scrolledY += outer.ScrolledY;
+        }
+        t_frame = new Frame(toScreen, scrolledX, scrolledY);
+        return default;
+    }
+
+    /// <summary>A described content's device pixels per layout unit on each axis
+    /// (<see cref="IAccessibleContentSource.AccessibleContentScale"/>), less the scale of the frame in
+    /// force, if any: content in a subtree drawn at half size has its nodes at half size.</summary>
+    private static (float X, float Y) ContentScale(float scale)
+    {
+        if (t_frame is not { } frame) return (scale, scale);
+        var m = frame.ToScreen;
+        float across = MathF.Sqrt(m.M11 * m.M11 + m.M12 * m.M12), down = MathF.Sqrt(m.M21 * m.M21 + m.M22 * m.M22);
+        return (across > 0f ? scale / across : scale, down > 0f ? scale / down : scale);
+    }
 
     /// <summary>How <see cref="Inside"/> changes the cut for an element's children, if it does: put in
     /// force for them (<see cref="Enter"/>) and back after them (<see cref="Leave"/>).</summary>
@@ -282,11 +352,10 @@ public static partial class AccessibilityTreeBuilder
     /// <param name="unscrolled">The node's box: the element's in the content of the scroll views
     /// above it (<see cref="AccessibilityNode.UnscrolledRect"/>), cut to what hides overflow above
     /// (<see cref="Place.Kept"/>).</param>
-    /// <param name="shiftX">What the box has subtracted that is no scroll view's offset
-    /// (<see cref="Place.ShiftX"/>): a scroll view's viewport keeps it subtracted too.</param>
-    /// <param name="shiftY">The vertical half of <paramref name="shiftX"/>.</param>
+    /// <param name="place">Where the element is: a scroll view's viewport is placed as its box is
+    /// (<see cref="Place.Unscrolled"/>).</param>
     private static AccessibilityNode CreateNode(Element element, FocusManager? focusManager, Rect unscrolled,
-        float shiftX, float shiftY)
+        Place place)
     {
         var textSource = element.AccessibleTextSource;
         // A source that makes its text on request gives a version, and the value comes from it
@@ -321,9 +390,8 @@ public static partial class AccessibilityTreeBuilder
         // the client's thread.
         if (element is ScrollViewElement sv)
         {
-            var viewport = element.Layout.AbsoluteContentBox;
             node.SetScrollView(new Point(sv.ScrollOffsetX, sv.ScrollOffsetY),
-                new Rect(viewport.X - shiftX, viewport.Y - shiftY, viewport.Width, viewport.Height),
+                place.Unscrolled(element.Layout.AbsoluteContentBox),
                 new Size(sv.ContentWidth, sv.ContentHeight));
         }
         if (textSource is not null)
@@ -409,6 +477,21 @@ public static partial class AccessibilityTreeBuilder
         Place place, Rect clip, int maxEager)
     {
         if (child.AccessibilityHidden) return;   // it and all under it are out (Element.AccessibilityHidden)
+        if (child.HasTransform)
+        {
+            // Its box and its subtree in its frame (t_frame), and the one before put back after them.
+            var outerFrame = t_frame;
+            BuildPlaced(child, pending, focusManager, Framed(child, place), clip, maxEager);
+            t_frame = outerFrame;
+            return;
+        }
+        BuildPlaced(child, pending, focusManager, place, clip, maxEager);
+    }
+
+    /// <summary><see cref="BuildChild"/> for a child that is in the tree, at its place in the frame in force.</summary>
+    private static void BuildPlaced(Element child, List<AccessibilityNode> pending, FocusManager? focusManager,
+        Place place, Rect clip, int maxEager)
+    {
         Realize(child);
         // A list's header comes first, read before the rows it names.
         if (HeaderOf(child) is { } header)
@@ -421,7 +504,7 @@ public static partial class AccessibilityTreeBuilder
         if (IsSemantic(child))
         {
             var box = NodeBox(child);
-            var childNode = CreateNode(child, focusManager, place.Kept(box), place.ShiftX, place.ShiftY);
+            var childNode = CreateNode(child, focusManager, place.Kept(box), place);
             childNode.IsOffscreen = !RectsIntersect(clip, place.OnScreen(box));
             pending.Add(childNode);
             var outer = cut.Enter();
@@ -455,11 +538,11 @@ public static partial class AccessibilityTreeBuilder
     {
         if (element is not IAccessibleContentSource source) return false;
         var content = element.Layout.AbsoluteContentBox;
-        float scale = source.AccessibleContentScale > 0 ? source.AccessibleContentScale : 1f;
+        var (scaleX, scaleY) = ContentScale(source.AccessibleContentScale > 0 ? source.AccessibleContentScale : 1f);
         var roots = source.AccessibleContent;
         if (roots.Count > 0)
             node.SetChildren(BuildContent(AccessibleOwnerSlots.SlotOf(element.Id), roots,
-                place.Unscrolled(content), place.OnScreen(content), scale, clip, t_cut));
+                place.Unscrolled(content), place.OnScreen(content), scaleX, scaleY, clip, t_cut));
         return true;
     }
 
@@ -468,21 +551,24 @@ public static partial class AccessibilityTreeBuilder
     /// <param name="unscrolled">The source's content box in its scroll views' content: what the
     /// nodes' boxes are placed in.</param>
     /// <param name="onScreen">The same on screen: what decides what is clipped out of view.</param>
+    /// <param name="scaleX">The content's device pixels per layout unit across, less the scale it is drawn at
+    /// (<see cref="ContentScale"/>).</param>
+    /// <param name="scaleY">The same down.</param>
     /// <param name="cut">What the boxes above that hide their overflow leave (<see cref="t_cut"/>).</param>
     private static AccessibilityNode[] BuildContent(uint ownerSlot, IReadOnlyList<AccessibleContentNode> data,
-        Rect unscrolled, Rect onScreen, float scale, Rect clip, Rect? cut)
+        Rect unscrolled, Rect onScreen, float scaleX, float scaleY, Rect clip, Rect? cut)
     {
         var nodes = new AccessibilityNode[data.Count];
         for (int i = 0; i < nodes.Length; i++)
         {
             var item = data[i];
             var b = item.Bounds;
-            float x = b.X / scale, y = b.Y / scale, width = b.Width / scale, height = b.Height / scale;
+            float x = b.X / scaleX, y = b.Y / scaleY, width = b.Width / scaleX, height = b.Height / scaleY;
             var node = MakeContentNode(ownerSlot, item, ContentBox(unscrolled, x, y, width, height, cut),
                 !RectsIntersect(clip, new Rect(onScreen.X + x, onScreen.Y + y, width, height)));
             var children = item.Children;
             if (children.Count > 0)
-                node.SetChildren(BuildContent(ownerSlot, children, unscrolled, onScreen, scale, clip, cut));
+                node.SetChildren(BuildContent(ownerSlot, children, unscrolled, onScreen, scaleX, scaleY, clip, cut));
             nodes[i] = node;
         }
         return nodes;
@@ -758,9 +844,12 @@ public static partial class AccessibilityTreeBuilder
     {
         if (ReferenceEquals(list, root)) return null;
         if (OpenRow(list, source, focusManager).Element is not { } row) return [];
-        // The cut as a build has it at the list's rows: RowsPlace puts it in force on the way down.
+        // The cut and the frame as a build has them at the list's rows: RowsPlace puts them in force on
+        // the way down.
         var outerCut = t_cut;
+        var outerFrame = t_frame;
         t_cut = null;
+        t_frame = null;
         var pending = t_pending ??= [];
         int start = pending.Count;
         try
@@ -776,6 +865,7 @@ public static partial class AccessibilityTreeBuilder
         {
             pending.RemoveRange(start, pending.Count - start);
             t_cut = outerCut;
+            t_frame = outerFrame;
         }
     }
 
@@ -783,7 +873,8 @@ public static partial class AccessibilityTreeBuilder
     /// starts at <paramref name="root"/> (a tree with no origin) reaches them: the root's place and clip,
     /// then each element down to <paramref name="element"/> placed and clipping its children as
     /// <see cref="BuildChild"/> does, in its order, so the boxes come out as a build's, with the cut
-    /// they make put in force (<see cref="t_cut"/>: the caller puts back what it was). False when
+    /// they make put in force, and the frames (<see cref="t_cut"/>, <see cref="t_frame"/>: the caller puts
+    /// back what they were). False when
     /// <paramref name="element"/> is not under <paramref name="root"/>, or is in a list's header, which a
     /// build places otherwise (<see cref="HeaderPlace"/>).</summary>
     private static bool RowsPlace(Element root, Element element, out Place place, out Rect clip)
@@ -791,6 +882,7 @@ public static partial class AccessibilityTreeBuilder
         if (ReferenceEquals(element, root))
         {
             var start = new Place(-0f, -0f, -0f, -0f);
+            if (root.HasTransform) start = Framed(root, start);
             clip = start.OnScreen(root.Layout.AbsoluteBorderBox);
             place = Inside(root, start, ref clip, out var rootCut);
             rootCut.Enter();
@@ -802,7 +894,9 @@ public static partial class AccessibilityTreeBuilder
             clip = default;
             return false;
         }
-        place = Inside(element, Placed(element, place), ref clip, out var cut);
+        var placed = Placed(element, place);
+        if (element.HasTransform) placed = Framed(element, placed);
+        place = Inside(element, placed, ref clip, out var cut);
         cut.Enter();
         return true;
     }
@@ -1101,7 +1195,7 @@ public static partial class AccessibilityTreeBuilder
             || !element.NativeAccessibleContent.IsEmpty
             || !IsSemantic(element))
             return false;
-        var node = CreateNode(element, focusManager, applied.UnscrolledRect, 0f, 0f);
+        var node = CreateNode(element, focusManager, applied.UnscrolledRect, default);
         node.IsOffscreen = applied.IsOffscreen;
         // Not compared by the differ, so not told; a bridge keeps it from the node it was made from.
         if (node.IsFocusable != applied.IsFocusable) return false;

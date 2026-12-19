@@ -95,6 +95,39 @@ public class BlobWorkingSetTests(ITestOutputHelper output)
         Assert.Equal(ctx.BlobsMade, ctx.BlobsReleased);
     }
 
+    /// <summary>A diagram zooming draws its text under a new scale each frame (plan 23 step 3,
+    /// docs/design/ELEMENT-TRANSFORM.md §4). The context's blobs are keyed by the text and its font, not
+    /// the matrix: 240 frames from 0.5× to 4× and turning make none after the first, and Skia's own
+    /// glyph cache, which does key on the scale, stays inside its budget.</summary>
+    [Fact]
+    public void TextUnderAnAnimatingScale_MakesNoBlobsAfterItsFirstFrame()
+    {
+        var surface = new SkiaRasterRenderSurface();
+        surface.Resize(W, H, 1f);
+        var ctx = (SkiaRenderContext)surface.RenderContext;
+        var rows = Enumerable.Range(1, 30).Select(r => DenseRow(ctx, r)).ToArray();
+
+        void Zoomed(int frame)
+        {
+            float scale = 0.5f + 3.5f * frame / 239f;
+            ctx.BeginFrame(W, H, 1f, Color.Black);
+            ctx.PushTransform(System.Numerics.Matrix3x2.CreateScale(scale, scale, new System.Numerics.Vector2(W / 2f, H / 2f))
+                * System.Numerics.Matrix3x2.CreateRotation(frame * 0.01f, new System.Numerics.Vector2(W / 2f, H / 2f)));
+            for (int i = 0; i < rows.Length; i++) ctx.DrawParagraph(rows[i], new Point(4, 4 + i * 16));
+            ctx.Pop();
+            ctx.EndFrame();
+        }
+
+        Zoomed(0);
+        long first = ctx.BlobsMade;
+        for (int frame = 1; frame < 240; frame++) Zoomed(frame);
+        Assert.Equal(first, ctx.BlobsMade);
+        long used = SkiaSharp.SKGraphics.GetFontCacheUsed(), limit = SkiaSharp.SKGraphics.GetFontCacheLimit();
+        Assert.True(used <= limit, $"the glyph cache holds {used} bytes, over its {limit}");
+        output.WriteLine($"{first} blobs on the first frame, none after; glyph cache {used / 1024} of {limit / 1024} KiB");
+        surface.Dispose();
+    }
+
     /// <summary>A Chinese terminal draws each wide character on its own: a screen of more than
     /// 2,048 different ideographs needs a run blob for each. Its second frame makes none.</summary>
     [HanFontsFact]

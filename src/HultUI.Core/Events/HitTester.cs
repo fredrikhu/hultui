@@ -46,10 +46,11 @@ public static class HitTester
 
         // A transform maps this element and its subtree about its centre; invert it
         // so the point is in the element's own untransformed space for every bounds
-        // check below. The parent's axis-aligned clip no longer applies here.
-        if (element.Transform is { } t && !t.IsIdentity)
+        // check below. The parent's axis-aligned clip no longer applies here: the point
+        // was checked against it above, in the parent's space.
+        if (element.HasTransform)
         {
-            point = InverseTransformPoint(element, t, point);
+            point = InverseTransformPoint(element, element.Transform!.Value, point);
             clipRect = null;
         }
 
@@ -104,15 +105,16 @@ public static class HitTester
     /// <paramref name="element"/> — the space its <c>Layout.Absolute*</c> boxes are in — by
     /// undoing the <see cref="Element.Transform"/> of every ancestor and of the element itself,
     /// outermost first, as hit testing does. Without transforms on the way it returns
-    /// <paramref name="windowPoint"/> unchanged. What <see cref="PointerEvent.LocalPosition"/>
-    /// is measured from, so a drag inside a scaled subtree reads in the subtree's own units.
+    /// <paramref name="windowPoint"/> unchanged. It undoes transforms only, so it is right for a point
+    /// with no scroll view between the transforms; <see cref="PointerEvent.LocalPosition"/> undoes
+    /// scrolls, sticky shifts and transforms together, in the order drawing applies them.
     /// </summary>
     public static Point ToElementSpace(Element element, Point windowPoint)
     {
         ArgumentNullException.ThrowIfNull(element);
         List<Element>? transformed = null;
         for (var e = element; e is not null; e = e.Parent)
-            if (e.Transform is { } t && !t.IsIdentity)
+            if (e.HasTransform)
                 (transformed ??= []).Add(e);
         if (transformed is null) return windowPoint;
         var p = windowPoint;
