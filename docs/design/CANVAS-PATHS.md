@@ -1,7 +1,7 @@
 # Canvas paths, strokes and gradient fills — design note
 
-**Status (2026-12-19): approved by the user, with the recommended answers (§6).** Plan 23 §5.1,
-step 1. Nothing is built yet; this is step 2.
+**Status (2026-12-19): approved by the user, with the recommended answers (§6), and built
+(plan 23 step 2). §7 says what the build settled.** Plan 23 §5.1.
 Charts (`docs/design/CHARTS.md`) and diagrams (`docs/design/DIAGRAMS.md`) draw with it; any app's
 `Canvas.New(...)` callback gets it too.
 
@@ -156,3 +156,35 @@ golden images at two scales.
 2. **`ArcTo` in SVG form** (end point, radii, flags), plus `AddEllipse`. An
    `AddArc(center, radius, start, sweep)` comes later if a pie or gauge chart wants it.
 3. **Names as written:** `CanvasPath`, `StrokeStyle`, `FillPath`, `StrokePath`.
+
+## 7. As built (2026-12-19)
+
+The API is as §2 has it. What the build settled, or changed from the text above:
+
+- **When the renderer keeps a native copy.** A path gets one when it is drawn unchanged in a
+  later frame than the one it was last changed for (the render context counts frames). "Drawn
+  twice unchanged" was not enough: a chart that rebuilds its series each frame and both fills and
+  strokes it draws it twice in one frame, and made a copy (88 B) every frame. A path that changes
+  between frames is built in the pooled `SKPathBuilder` for each draw and keeps nothing.
+- **Commands stay internal.** The renderer and the recorder read a path's commands through Core's
+  existing `InternalsVisibleTo` entries; the public API is the drawing calls, as §2.1 has it.
+- **Snapping.** A canvas's plain `DrawLine` was never snapped (only the render context's is), and
+  stays so. The styled `DrawLine` snaps a horizontal or vertical line as the render context does,
+  and only while the canvas is moved and scaled by the display scale alone: under a zoom (a
+  diagram) the snap would land off the device grid. ELEMENTS.md §7's table says this now.
+- **Length** is measured along the curves (eight-point Gauss–Legendre per cubic): chords of the
+  0.25-unit flattened copy ran about 0.6 % short on a circle. `PointAt` still walks the flattened
+  copy, so it is within 0.25 units of the curve.
+- **`MiterLimit`** defaults to 4 through an initializer; 0 or less (a `default` style) counts as 4.
+- **The interface's defaults** are not no-ops for paths: a context that cannot draw curves fills
+  and strokes each subpath's flattened outline with `FillPolygon` and `DrawPolyline`. Gradient
+  fills default to nothing.
+- **A gradient fill on a path** needs its shader where the box is (a path cannot be drawn
+  elsewhere and moved into place as a rectangle can), so the render context keeps those shaders by
+  position too. `FillRect` with a gradient uses the move-into-place route `DrawGradientRect` uses.
+- **Dash effects** are kept by the pattern's values and offset (a copy in the key), so an equal
+  pattern in another array finds the same effect.
+- **Perf baseline** (perf suite, `paint/canvas 2,000 retained cubic paths, panned`, CPU raster,
+  1040×760): 46 ms a frame, all of it Skia stroking, 0 KB allocated a step.
+- **A trap found on the way:** a `static ReadOnlySpan<float> X => [ … ]` table allocated an array
+  on every call here; a `static readonly float[]` does not.

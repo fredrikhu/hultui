@@ -133,6 +133,92 @@ internal sealed class RecordingCanvasContext : ICanvasDrawingContext
         return _inner.DrawTextLine(text, origin, style, spans);
     }
 
+    public void FillPath(CanvasPath path, Color fill)
+    {
+        Record("FillPath", $"{PathText(path)} {Fmt(fill)}");
+        _inner.FillPath(path, fill);
+    }
+
+    public void FillPath(CanvasPath path, Gradient fill, Rect? box = null)
+    {
+        Record("FillPath", $"{PathText(path)} {GradientText(fill)}" + (box is { } b ? $" box={Fmt(b)}" : ""));
+        _inner.FillPath(path, fill, box);
+    }
+
+    public void StrokePath(CanvasPath path, Color color, in StrokeStyle stroke)
+    {
+        Record("StrokePath", $"{PathText(path)} {Fmt(color)} {StrokeText(stroke)}");
+        _inner.StrokePath(path, color, stroke);
+    }
+
+    public void DrawLine(Point from, Point to, Color color, in StrokeStyle stroke)
+    {
+        Record("DrawLine", $"{Fmt(from)}->{Fmt(to)} {Fmt(color)} {StrokeText(stroke)}");
+        _inner.DrawLine(from, to, color, stroke);
+    }
+
+    public void FillRect(Rect rect, Gradient fill)
+    {
+        Record("FillRect", $"{Fmt(rect)} {GradientText(fill)}");
+        _inner.FillRect(rect, fill);
+    }
+
+    /// <summary>A path's commands in SVG's letters, its fill rule first when it is not the
+    /// default: <c>[evenodd] M (0,0) L (10,0) C (…) (…) (…) A rx=4 ry=4 rot=0 large cw (…) Z</c>.</summary>
+    internal static string PathText(CanvasPath path)
+    {
+        var text = new System.Text.StringBuilder();
+        if (path.FillRule == PathFillRule.EvenOdd) text.Append("[evenodd]");
+        var points = path.Points;
+        var arcs = path.Arcs;
+        int pi = 0, ai = 0;
+        foreach (var verb in path.Verbs)
+        {
+            if (text.Length > 0) text.Append(' ');
+            switch (verb)
+            {
+                case PathVerb.Move: text.Append("M ").Append(Fmt(points[pi++])); break;
+                case PathVerb.Line: text.Append("L ").Append(Fmt(points[pi++])); break;
+                case PathVerb.Quad:
+                    text.Append("Q ").Append(Fmt(points[pi])).Append(' ').Append(Fmt(points[pi + 1]));
+                    pi += 2;
+                    break;
+                case PathVerb.Cubic:
+                    text.Append("C ").Append(Fmt(points[pi])).Append(' ').Append(Fmt(points[pi + 1]))
+                        .Append(' ').Append(Fmt(points[pi + 2]));
+                    pi += 3;
+                    break;
+                case PathVerb.Arc:
+                {
+                    var arc = arcs[ai++];
+                    text.Append($"A rx={F(arc.RadiusX)} ry={F(arc.RadiusY)} rot={F(arc.RotationDegrees)} ")
+                        .Append(arc.LargeArc ? "large " : "small ").Append(arc.Clockwise ? "cw " : "ccw ")
+                        .Append(Fmt(points[pi++]));
+                    break;
+                }
+                case PathVerb.Close: text.Append('Z'); break;
+            }
+        }
+        return text.Length == 0 ? "(empty)" : text.ToString();
+    }
+
+    private static string GradientText(Gradient gradient)
+    {
+        var stops = string.Join(", ", gradient.Stops.Select(s => $"{F(s.Offset)}:{Fmt(s.Color)}"));
+        return $"{gradient.Kind} angle={F(gradient.AngleDegrees)} [{stops}]";
+    }
+
+    private static string StrokeText(in StrokeStyle stroke)
+    {
+        var text = $"width={F(stroke.Width)}";
+        if (stroke.Cap != LineCap.Butt) text += $" cap={stroke.Cap}";
+        if (stroke.Join != LineJoin.Miter) text += $" join={stroke.Join}";
+        if (stroke.MiterLimit != 4f) text += $" miter={F(stroke.MiterLimit)}";
+        if (stroke.Dashes is { } dashes)
+            text += $" dashes=[{string.Join(",", dashes.Select(F))}]" + (stroke.DashOffset != 0 ? $" offset={F(stroke.DashOffset)}" : "");
+        return text;
+    }
+
     private static string Points(ReadOnlySpan<Point> points)
     {
         var parts = new string[points.Length];
