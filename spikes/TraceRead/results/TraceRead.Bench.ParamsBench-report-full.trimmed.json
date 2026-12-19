@@ -1,0 +1,122 @@
+{
+  "Title": "TraceRead.Bench.ParamsBench",
+  "HostEnvironmentInfo": {
+    "BenchmarkDotNetCaption": "BenchmarkDotNet",
+    "BenchmarkDotNetVersion": "0.16.0-preview.2",
+    "OsVersion": "Windows 11 (10.0.26300.10251)",
+    "ProcessorName": "Intel Core i7-14700K",
+    "PhysicalProcessorCount": 1,
+    "PhysicalCoreCount": 20,
+    "LogicalCoreCount": 28,
+    "RuntimeVersion": ".NET 11.0.1 (11.0.1, 11.0.126.57004)",
+    "Architecture": "X64",
+    "HasAttachedDebugger": false,
+    "HasRyuJit": true,
+    "Configuration": "RELEASE",
+    "DotNetCliVersion": "11.0.101",
+    "ChronometerFrequency": {
+      "Hertz": 10000000
+    },
+    "HardwareTimerKind": "Unknown"
+  },
+  "Benchmarks": [
+    {
+      "DisplayInfo": "ParamsBench.Sum: ShortRun(IterationCount=3, LaunchCount=1, WarmupCount=3) [N=100, Label=a]",
+      "Namespace": "TraceRead.Bench",
+      "Type": "ParamsBench",
+      "Method": "Sum",
+      "MethodTitle": "Sum",
+      "Parameters": "N=100\u0026Label=a",
+      "FullName": "TraceRead.Bench.ParamsBench.Sum(N: 100, Label: \u0022a\u0022)",
+      "HardwareIntrinsics": "AVX2\u002BBMI1\u002BBMI2\u002BF16C\u002BFMA\u002BLZCNT\u002BMOVBE,AVX,SSE3\u002BSSSE3\u002BSSE4.1\u002BSSE4.2\u002BPOPCNT,X86Base\u002BSSE\u002BSSE2,AES\u002BPCLMUL,AvxVnni,SERIALIZE VectorSize=256",
+      "Statistics": {
+        "OriginalValues": [
+          26.510334014892578,
+          26.377418637275696,
+          26.38157606124878
+        ],
+        "N": 3,
+        "Min": 26.377418637275696,
+        "LowerFence": 26.279810816049576,
+        "Q1": 26.379497349262238,
+        "Median": 26.38157606124878,
+        "Mean": 26.42310957113902,
+        "Q3": 26.44595503807068,
+        "UpperFence": 26.54564157128334,
+        "Max": 26.510334014892578,
+        "InterquartileRange": 0.06645768880844116,
+        "LowerOutliers": [],
+        "UpperOutliers": [],
+        "AllOutliers": [],
+        "StandardError": 0.043628731873279356,
+        "Variance": 0.005710398734611506,
+        "StandardDeviation": 0.07556718027431952,
+        "Skewness": 0.383589954528716,
+        "Kurtosis": 0.6666666666666426,
+        "ConfidenceInterval": {
+          "N": 3,
+          "Mean": 26.42310957113902,
+          "StandardError": 0.043628731873279356,
+          "Level": 12,
+          "Margin": 1.3786266739858903,
+          "Lower": 25.044482897153127,
+          "Upper": 27.80173624512491
+        },
+        "Percentiles": {
+          "P0": 26.377418637275696,
+          "P25": 26.379497349262238,
+          "P50": 26.38157606124878,
+          "P67": 26.42535376548767,
+          "P80": 26.45883083343506,
+          "P85": 26.47170662879944,
+          "P90": 26.48458242416382,
+          "P95": 26.4974582195282,
+          "P100": 26.510334014892578
+        }
+      },
+      "__spike_note": "Measurements trimmed from 36 to the first of each IterationMode/IterationStage; other benchmarks dropped from 4",
+      "Measurements": [
+        {
+          "IterationMode": "Workload",
+          "IterationStage": "Jitting",
+          "LaunchIndex": 1,
+          "IterationIndex": 1,
+          "Operations": 1,
+          "Nanoseconds": 56000
+        },
+        {
+          "IterationMode": "Workload",
+          "IterationStage": "Pilot",
+          "LaunchIndex": 1,
+          "IterationIndex": 1,
+          "Operations": 1,
+          "Nanoseconds": 200
+        },
+        {
+          "IterationMode": "Workload",
+          "IterationStage": "Warmup",
+          "LaunchIndex": 1,
+          "IterationIndex": 1,
+          "Operations": 33554432,
+          "Nanoseconds": 878651400
+        },
+        {
+          "IterationMode": "Workload",
+          "IterationStage": "Actual",
+          "LaunchIndex": 1,
+          "IterationIndex": 1,
+          "Operations": 33554432,
+          "Nanoseconds": 889539200
+        },
+        {
+          "IterationMode": "Workload",
+          "IterationStage": "Result",
+          "LaunchIndex": 1,
+          "IterationIndex": 1,
+          "Operations": 33554432,
+          "Nanoseconds": 889539200
+        }
+      ]
+    }
+  ]
+}

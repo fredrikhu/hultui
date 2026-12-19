@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Plan 23 step 0 spike, deliberately not in HultUI.slnx: a throwaway that answers whether
+       System.Reflection.Metadata can give Lattice its type graph from built assemblies, and
+       whether MSAGL can lay that graph out with namespaces as nested containers (README.md). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>$(HultUITargetFramework)</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>ArchGraph</RootNamespace>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- Question 4: the framework builds with zero IL2xxx/IL3xxx warnings, so whatever Lattice
+         pulls in has to as well. The analyzers run on build; a PublishAot publish runs the real
+         trimmer and AOT compiler. -->
+    <IsAotCompatible>true</IsAotCompatible>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- "Msagl" is the package the MSAGL README names, published by its author (levnach) with
+         github.com/Microsoft/automatic-graph-layout as its project URL. Not "AutomaticGraphLayout",
+         a 2021 package from an unrelated personal account. -->
+    <PackageReference Include="Msagl" Version="1.2.1" />
+  </ItemGroup>
+
+</Project>

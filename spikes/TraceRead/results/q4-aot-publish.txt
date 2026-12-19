@@ -1,0 +1,60 @@
+# q4: NativeAOT. 2026-12-18, SDK 11.0.101, TraceEvent 4.0.2, win-x64, i7-14700K
+
+## dotnet build -c Release --no-incremental (IsAotCompatible; EnableAotAnalyzer, EnableTrimAnalyzer, IsTrimmable all true)
+    0 Error(s)
+    0 Warning(s)
+(the analyzers see only this project's code; TraceEvent carries no trim annotations, so calling it raises nothing here)
+
+## dotnet publish -c Release -r win-x64 -p:PublishAot=true (default TrimmerSingleWarn: one summary line per assembly)
+ILC : warning IL3002: NativeDlls.LoadNative(String): Using member 'System.Reflection.Module.FullyQualifiedName.get' which has 'RequiresAssemblyFilesAttribute' can break functionality when embedded in a single-file app. Returns <Unknown> for modules with no file path.
+Microsoft.Diagnostics.FastSerialization.dll : warning IL2104: Assembly 'Microsoft.Diagnostics.FastSerialization' produced trim warnings. For more information see https://aka.ms/il2104
+Microsoft.Diagnostics.Tracing.TraceEvent.dll : warning IL2104: Assembly 'Microsoft.Diagnostics.Tracing.TraceEvent' produced trim warnings. For more information see https://aka.ms/il2104
+Microsoft.Diagnostics.Tracing.TraceEvent.dll : warning IL3053: Assembly 'Microsoft.Diagnostics.Tracing.TraceEvent' produced AOT analysis warnings.
+
+## plain: no rooting, -p:TrimmerSingleWarn=false. Reader.exe 11371008 bytes. Reads .nettrace: NO, crashes opening the etlx (q4-aot-plain-hot.txt). Reads speedscope and the BDN JSON: yes.
+warnings 18, by code:  5 IL2026  1 IL2050  1 IL2057  2 IL2067  2 IL2075  1 IL3002  6 IL3050 
+ILC : AOT analysis warning IL3050: Microsoft.Diagnostics.Tracing.Parsers.Universal.Events.ProcessMappingSymbolMetadataConverter.Read(Utf8JsonReader&,Type,JsonSerializerOptions): Using member 'System.Text.Json.JsonSerializer.Deserialize<ELFProcessMappingSymbolMetadata>(String,JsonSerializerOptions)' 
+ILC : AOT analysis warning IL3050: Microsoft.Diagnostics.Tracing.Parsers.Universal.Events.ProcessMappingSymbolMetadataConverter.Read(Utf8JsonReader&,Type,JsonSerializerOptions): Using member 'System.Text.Json.JsonSerializer.Deserialize<PEProcessMappingSymbolMetadata>(String,JsonSerializerOptions)' w
+ILC : AOT analysis warning IL3050: Microsoft.Diagnostics.Tracing.Parsers.Universal.Events.ProcessMappingSymbolMetadataConverter.Write(Utf8JsonWriter,ProcessMappingSymbolMetadata,JsonSerializerOptions): Using member 'System.Text.Json.JsonSerializer.Serialize(Utf8JsonWriter,Object,Type,JsonSerializerO
+ILC : AOT analysis warning IL3050: Microsoft.Diagnostics.Tracing.Parsers.Universal.Events.ProcessMappingSymbolMetadataParser..cctor(): Using member 'System.Text.Json.Serialization.JsonStringEnumConverter.JsonStringEnumConverter()' which has 'RequiresDynamicCodeAttribute' can break functionality when
+ILC : AOT analysis warning IL3050: Microsoft.Diagnostics.Tracing.Parsers.Universal.Events.ProcessMappingSymbolMetadataParser.TryParse(String): Using member 'System.Text.Json.JsonSerializer.Deserialize<ProcessMappingSymbolMetadata>(String,JsonSerializerOptions)' which has 'RequiresDynamicCodeAttribut
+ILC : AOT analysis warning IL3050: Microsoft.Diagnostics.Tracing.TraceEvent.TraceEvent(Int32,Int32,String,Guid,Int32,String,Guid,String): Using member 'System.Dynamic.DynamicObject.DynamicObject()' which has 'RequiresDynamicCodeAttribute' can break functionality when AOT compiling. Creating a call s
+ILC : Trim analysis warning IL2026: Microsoft.Diagnostics.Tracing.Parsers.Universal.Events.ProcessMappingSymbolMetadataConverter.Read(Utf8JsonReader&,Type,JsonSerializerOptions): Using member 'System.Text.Json.JsonSerializer.Deserialize<ELFProcessMappingSymbolMetadata>(String,JsonSerializerOptions)'
+ILC : Trim analysis warning IL2026: Microsoft.Diagnostics.Tracing.Parsers.Universal.Events.ProcessMappingSymbolMetadataConverter.Read(Utf8JsonReader&,Type,JsonSerializerOptions): Using member 'System.Text.Json.JsonSerializer.Deserialize<PEProcessMappingSymbolMetadata>(String,JsonSerializerOptions)' 
+ILC : Trim analysis warning IL2026: Microsoft.Diagnostics.Tracing.Parsers.Universal.Events.ProcessMappingSymbolMetadataConverter.Write(Utf8JsonWriter,ProcessMappingSymbolMetadata,JsonSerializerOptions): Using member 'System.Text.Json.JsonSerializer.Serialize(Utf8JsonWriter,Object,Type,JsonSerializer
+ILC : Trim analysis warning IL2026: Microsoft.Diagnostics.Tracing.Parsers.Universal.Events.ProcessMappingSymbolMetadataParser.TryParse(String): Using member 'System.Text.Json.JsonSerializer.Deserialize<ProcessMappingSymbolMetadata>(String,JsonSerializerOptions)' which has 'RequiresUnreferencedCodeAt
+ILC : Trim analysis warning IL2026: Microsoft.Diagnostics.Utilities.WindowsDeviceToVolumeMap.DisableLegacyPathHandling(): Using member 'System.Reflection.Assembly.GetType(String)' which has 'RequiresUnreferencedCodeAttribute' can break functionality when trimming application code. Types might be rem
+ILC : Trim analysis warning IL2050: Dia2Lib.DiaLoader.CreateDiaClassFactory(): P/invoke method 'Dia2Lib.DiaLoader.DllGetClassObject(Guid&,Guid&)' declares a parameter with COM marshalling. Correctness of COM interop cannot be guaranteed after trimming. Interfaces and interface members might be remov
+ILC : Trim analysis warning IL2057: Microsoft.Diagnostics.Tracing.Parsers.DynamicTraceEventData.PayloadFetch.FromStream(Deserializer): Unrecognized value passed to the parameter 'typeName' of method 'System.Type.GetType(String)'. It's not possible to guarantee the availability of the target type.
+ILC : Trim analysis warning IL2067: FastSerialization.Deserializer.CreateDefault(Type): 'type' argument does not satisfy 'DynamicallyAccessedMemberTypes.PublicParameterlessConstructor' in call to 'System.Activator.CreateInstance(Type)'. The parameter 'type' of method 'FastSerialization.Deserializer.
+ILC : Trim analysis warning IL2067: Microsoft.Diagnostics.Tracing.Parsers.DynamicTraceEventData.GetDefaultValueByType(Type): 'type' argument does not satisfy 'DynamicallyAccessedMemberTypes.PublicParameterlessConstructor' in call to 'System.Activator.CreateInstance(Type)'. The parameter 'type' of me
+ILC : Trim analysis warning IL2075: Microsoft.Diagnostics.Utilities.WindowsDeviceToVolumeMap.DisableLegacyPathHandling(): 'this' argument does not satisfy 'DynamicallyAccessedMemberTypes.NonPublicFields' in call to 'System.Type.GetField(String,BindingFlags)'. The return value of method 'System.Refle
+ILC : Trim analysis warning IL2075: Microsoft.Diagnostics.Utilities.WindowsDeviceToVolumeMap.DisableLegacyPathHandling(): 'this' argument does not satisfy 'DynamicallyAccessedMemberTypes.PublicMethods' in call to 'System.Type.GetMethod(String)'. The return value of method 'System.Reflection.Assembly
+ILC : warning IL3002: NativeDlls.LoadNative(String): Using member 'System.Reflection.Module.FullyQualifiedName.get' which has 'RequiresAssemblyFilesAttribute' can break functionality when embedded in a single-file app. Returns <Unknown> for modules with no file path.
+
+## etlx: -p:RootTraceEvent=etlx (Reader/TraceEvent.roots.xml: 9 public parameterless constructors). Reader.exe 11372544 bytes. Reads .nettrace: yes, output identical to JIT for all three traces; the same 18 warnings as plain.
+warnings 18, by code:  5 IL2026  1 IL2050  1 IL2057  2 IL2067  2 IL2075  1 IL3002  6 IL3050 
+(identical to plain)
+
+## rooted: -p:RootTraceEvent=true (TrimmerRootAssembly for TraceEvent and FastSerialization). Reader.exe 18379776 bytes. Reads .nettrace: yes, output identical to JIT.
+warnings 31, by code:  6 IL2026  1 IL2050  1 IL2057  2 IL2067  1 IL2072  2 IL2075  2 IL3002  6 IL3050  10 IL3052 
++ ILC : AOT analysis warning IL3052: TraceReloggerLib.CTraceReloggerClass.AddLogfileTraceStream(String,IntPtr): COM interop is not supported with full ahead of time compilation.
++ ILC : AOT analysis warning IL3052: TraceReloggerLib.CTraceReloggerClass.AddRealtimeTraceStream(String,IntPtr): COM interop is not supported with full ahead of time compilation.
++ ILC : AOT analysis warning IL3052: TraceReloggerLib.CTraceReloggerClass.CTraceReloggerClass(): COM interop is not supported with full ahead of time compilation.
++ ILC : AOT analysis warning IL3052: TraceReloggerLib.CTraceReloggerClass.Cancel(): COM interop is not supported with full ahead of time compilation.
++ ILC : AOT analysis warning IL3052: TraceReloggerLib.CTraceReloggerClass.CreateEventInstance(UInt64,UInt32): COM interop is not supported with full ahead of time compilation.
++ ILC : AOT analysis warning IL3052: TraceReloggerLib.CTraceReloggerClass.Inject(ITraceEvent): COM interop is not supported with full ahead of time compilation.
++ ILC : AOT analysis warning IL3052: TraceReloggerLib.CTraceReloggerClass.ProcessTrace(): COM interop is not supported with full ahead of time compilation.
++ ILC : AOT analysis warning IL3052: TraceReloggerLib.CTraceReloggerClass.RegisterCallback(ITraceEventCallback): COM interop is not supported with full ahead of time compilation.
++ ILC : AOT analysis warning IL3052: TraceReloggerLib.CTraceReloggerClass.SetCompressionMode(SByte): COM interop is not supported with full ahead of time compilation.
++ ILC : AOT analysis warning IL3052: TraceReloggerLib.CTraceReloggerClass.SetOutputFilename(String): COM interop is not supported with full ahead of time compilation.
++ ILC : Trim analysis warning IL2026: Microsoft.Diagnostics.Tracing.AutomatedAnalysis.DirectoryAnalyzerResolver.Resolve(): Using member 'System.Reflection.Assembly.LoadFrom(String)' which has 'RequiresUnreferencedCodeAttribute' can break functionality when trimming application code. Types and member
++ ILC : Trim analysis warning IL2072: Microsoft.Diagnostics.Tracing.AutomatedAnalysis.AnalyzerResolver.ConsumeAssembly(Assembly): 'type' argument does not satisfy 'DynamicallyAccessedMemberTypes.PublicParameterlessConstructor' in call to 'System.Activator.CreateInstance(Type)'. The return value of m
++ ILC : warning IL3002: Microsoft.Diagnostics.Tracing.ETWKernelControl.LoadKernelTraceControl(): Using member 'System.Reflection.Module.FullyQualifiedName.get' which has 'RequiresAssemblyFilesAttribute' can break functionality when embedded in a single-file app. Returns <Unknown> for modules with no
+
+## sizes
+NativeAOT hello world using JsonDocument (net11.0, win-x64, same SDK): 1,216,000 bytes
+Every variant's publish folder also gets amd64/KernelTraceControl.dll + amd64/msdia140.dll (2.5 MB, Windows-only).
+The etlx variant's Reader.exe copied alone to an empty folder read the hot trace with output identical to JIT.
+An earlier etlx descriptor that kept whole types (the Etlx namespace + 11 parser types) also worked but was 15,866,880 bytes
+with 12 more IL3050 (System.Linq.Expressions, via TraceEvent's DynamicObject base): keeping types drags in their dynamic members.
