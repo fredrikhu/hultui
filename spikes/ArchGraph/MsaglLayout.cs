@@ -19,6 +19,22 @@ static class MsaglLayout
 
     public static Result Run(View view, EdgeRoutingMode routing, bool tuned = false)
     {
+        var settings = new SugiyamaLayoutSettings { NodeSeparation = 16, LayerSeparation = 40, ClusterMargin = 12 };
+        settings.EdgeRoutingSettings.EdgeRoutingMode = routing;
+        if (tuned)
+        {
+            // Aim for a screen-shaped result, and pack the many unconnected types (enums,
+            // records) into a block instead of one long layer.
+            settings.AspectRatio = 1.6;
+            settings.PackingAspectRatio = 1.6;
+            settings.PackingMethod = PackingMethod.Compact;
+        }
+        return RunWith(view, settings, tuned);
+    }
+
+    /// <summary>Any MSAGL layout algorithm on the same graph (the layout comparison).</summary>
+    public static Result RunWith(View view, LayoutAlgorithmSettings settings, bool tuned)
+    {
         var g = new GeometryGraph();
         // LayoutHelpers looks each cluster's settings up by UserData, the root cluster's too:
         // null throws (an MSAGL trap; see README).
@@ -60,16 +76,6 @@ static class MsaglLayout
             g.Edges.Add(e);
         }
 
-        var settings = new SugiyamaLayoutSettings { NodeSeparation = 16, LayerSeparation = 40, ClusterMargin = 12 };
-        settings.EdgeRoutingSettings.EdgeRoutingMode = routing;
-        if (tuned)
-        {
-            // Aim for a screen-shaped result, and pack the many unconnected types (enums,
-            // records) into a block instead of one long layer.
-            settings.AspectRatio = 1.6;
-            settings.PackingAspectRatio = 1.6;
-            settings.PackingMethod = PackingMethod.Compact;
-        }
         var sw = Stopwatch.StartNew();
         LayoutHelpers.CalculateLayout(g, settings, null);
         return new Result(g, sw.Elapsed.TotalMilliseconds, nodes, clusters);
@@ -116,7 +122,7 @@ static class MsaglLayout
         return sb.ToString();
     }
 
-    static void AppendCurve(StringBuilder sb, ICurve curve, Func<double, string> x, Func<double, string> y)
+    internal static void AppendCurve(StringBuilder sb, ICurve curve, Func<double, string> x, Func<double, string> y)
     {
         IEnumerable<ICurve> segments = curve is Curve c ? c.Segments : [curve];
         bool first = true;

@@ -10,6 +10,8 @@ sealed class View(string name)
     public readonly Dictionary<string, Leaf> Leaves = new();
     public readonly Dictionary<string, ClusterDef> Clusters = new();
     public readonly Dictionary<(string From, string To), int> Edges = new();
+    /// <summary>The kinds of reference summed into each edge (filters and the layout comparison use them).</summary>
+    public readonly Dictionary<(string From, string To), RefKind> EdgeKinds = new();
 
     public override string ToString() =>
         $"{Name}: {Leaves.Count} leaves, {Clusters.Count} containers (depth {Depth()}), {Edges.Count} edges ({Edges.Values.Sum()} references)";
@@ -51,9 +53,27 @@ sealed class View(string name)
             if (!leafOf.TryGetValue(from, out var a) || !leafOf.TryGetValue(to, out var b) || a == b) continue;
             view.Edges.TryGetValue((a, b), out var n);
             view.Edges[(a, b)] = n + e.Count;
+            view.EdgeKinds.TryGetValue((a, b), out var k);
+            view.EdgeKinds[(a, b)] = k | e.Kinds;
         }
         // A leaf no edge touches is still drawn in Lattice; keep them, the layout must cope.
         return view;
+    }
+
+    /// <summary>The same leaves and containers, only the edges <paramref name="keep"/> accepts.</summary>
+    public View Filter(string name, Func<RefKind, int, bool> keep)
+    {
+        var v = new View(name);
+        foreach (var (id, c) in Clusters) v.Clusters[id] = c;
+        foreach (var (id, l) in Leaves) v.Leaves[id] = l;
+        foreach (var (key, count) in Edges)
+        {
+            var kinds = EdgeKinds.GetValueOrDefault(key);
+            if (!keep(kinds, count)) continue;
+            v.Edges[key] = count;
+            v.EdgeKinds[key] = kinds;
+        }
+        return v;
     }
 
     /// <summary>Container path for a namespace below an assembly: HultUI.Core.Layout → [HultUI.Core, Layout].</summary>

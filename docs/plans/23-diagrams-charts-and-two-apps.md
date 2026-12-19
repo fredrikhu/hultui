@@ -99,9 +99,16 @@ charts or diagrams goes in Core.
   lays out nested clusters in 130–360 ms per screen, but puts a namespace's unconnected types in one
   long layer (3,000 px for 60 nodes), and a full re-layout after one collapse moved every remaining
   node a median 836–979 px. Keeping places and re-routing edges only (`SplineRouter`) took 14–176
-  ms and moved nothing. So: a first placement per view of our own (ranked leaves, unconnected ones
-  packed in a grid, containers bottom-up), collapse and expand as local changes that keep order,
-  MSAGL's spline router for edges. Details in DIAGRAMS.md §4.
+  ms and moved nothing. So: a first placement per view of our own (containers bottom-up, MSAGL
+  layered inside each, unconnected items packed in rows), collapse and expand as local changes
+  that keep order, MSAGL's spline router for edges. Details in DIAGRAMS.md §4.
+- **Other engines compared, 2026-12-18** (`spikes/LayoutCompare/README.md`, at the user's request):
+  ELK, dagre and Graphviz against MSAGL on the same ten views. No engine makes a full view
+  readable; a skeleton of the edges (transitive reduction, each node's strongest 1–2) makes all
+  the layered ones readable. ELK has the fewest crossings but sprawls and has no .NET
+  implementation; Graphviz `dot` is the widest; dagre routes edges over nodes. MSAGL gives the most
+  screen-shaped pictures. **Decided by the user, 2026-12-19: keep MSAGL,** inside each container,
+  and lay out the skeleton (DIAGRAMS.md §4 and §11, question 1).
 - **Animated relayout:** tween each node's box from the old placement to the new one (§6).
 - **Keyboard:** arrow keys move between nodes, Enter drills down, Backspace goes up a level.
 - **Screen reader:** a tree of containers and nodes. Each node announces its edges as relations,

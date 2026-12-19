@@ -7,7 +7,13 @@ using Microsoft.Msagl.Core.Routing;
 // else is "external"), prints the type graph's numbers, then lays out four Lattice-like views.
 if (args.Length < 1) { Console.Error.WriteLine("usage: ArchGraph <bin folder> [svg folder] | --check-il"); return 2; }
 if (args[0] == "--check-il") return IlTableCheck.Run();
+// --layout-graphs <LayoutCompare dir> <key>...: the C# layouts of graph files made elsewhere.
+if (args[0] == "--layout-graphs") { Export.RunFromGraphs(args[1], args.Skip(2)); return 0; }
 bool onlyStability = args.Contains("--stability");
+// --export <dir>: the layout comparison's graphs and MSAGL/own layouts (spikes/LayoutCompare).
+int exportAt = Array.IndexOf(args, "--export");
+string? exportDir = exportAt >= 0 && exportAt + 1 < args.Length ? args[exportAt + 1] : null;
+if (exportAt >= 0) args = args.Where((_, k) => k != exportAt && k != exportAt + 1).ToArray();
 args = args.Where(a => a != "--stability").ToArray();
 var dir = args[0];
 var outDir = args.Length > 1 ? args[1] : null;
@@ -82,6 +88,12 @@ var views = new List<View>
 };
 
 Console.WriteLine();
+if (exportDir is not null)
+{
+    Console.WriteLine($"Layout comparison: graphs and the layouts made here, into {exportDir}");
+    Export.Run(views, exportDir);
+    return 0;
+}
 if (outDir is not null) Directory.CreateDirectory(outDir);
 if (onlyStability)
 {

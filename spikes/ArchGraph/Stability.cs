@@ -93,7 +93,7 @@ static class Stability
         }
     }
 
-    static View Collapse(View view, string cluster, string collapsedId)
+    internal static View Collapse(View view, string cluster, string collapsedId)
     {
         bool Inside(string? c)
         {
@@ -118,6 +118,8 @@ static class Stability
             if (x == y) continue;
             v.Edges.TryGetValue((x, y), out var m);
             v.Edges[(x, y)] = m + n;
+            v.EdgeKinds.TryGetValue((x, y), out var k);
+            v.EdgeKinds[(x, y)] = k | view.EdgeKinds.GetValueOrDefault((a, b));
         }
         return v;
     }

@@ -63,12 +63,34 @@ From back to front, all inside one content element that carries the camera's tra
 - **Keeping every place and routing only the edges again** (`SplineRouter`) took 14–176 ms and
   moved nothing, but left a hole where the container was.
 
-**So placement is the surface's own,** and MSAGL is used only to route edges:
+**Other engines were compared too** (`spikes/LayoutCompare/README.md`, 2026-12-18): ELK, dagre and
+Graphviz (`dot`, `fdp`, `osage`) against MSAGL on the same graphs, plus a first draft of the
+placement below.
+- **No engine makes a full view readable.** With every reference drawn (154–422 edges), ELK and
+  Graphviz draw hairballs too. With a skeleton of the edges, all the layered engines are readable.
+- **ELK has the fewest crossings** (32 against MSAGL's 166 on one view) but sprawls (aspect up to
+  16), moves nodes the most on a collapse, and has no .NET implementation.
+- **Graphviz `dot`** is the fastest but the widest (aspect up to 36). **dagre** routes edges over
+  nodes.
+- **MSAGL layered gives the most screen-shaped pictures** (aspect 1.3–1.8). It is the only engine
+  that packs a container's unconnected types into a block.
+- **No engine is stable under a full re-layout.** Only laying each container out on its own kept
+  the other containers still.
 
-1. **First placement of a view,** bottom-up through the containers: inside a container, leaves
-   with edges between them are ranked by a longest-path pass (callers above callees), and leaves
-   with none are packed in a grid after them, sorted by name. A container's size is its content's
-   plus its title. Containers are then placed in their parent the same way.
+**So (decided with the user, 2026-12-19):** a skeleton of edges for placement, placement per
+container bottom-up, MSAGL layered for the order inside a container, and MSAGL's router for the
+edges:
+
+0. **The skeleton.** Placement sees the transitive reduction of the view's edges (cycles kept
+   whole), then each node's strongest *k* (default 2). All edges are still drawn: the ones left
+   out of the skeleton are faded until their node is hovered or selected (§5). In the comparison
+   the reduction cut Junction's type view from 422 edges to 208, and strongest-one to 86.
+1. **First placement of a view,** bottom-up through the containers: inside a container, the items
+   (leaves and child containers as fixed boxes) with skeleton edges between them are laid out by
+   MSAGL's layered layout, and those with none are packed in rows after them, sorted by name. A
+   container's size is its content's plus its title. Containers are then placed in their parent
+   the same way. The comparison's own ranked rows had 2–10× MSAGL's crossings, so MSAGL orders
+   them.
 2. **Collapse:** the container's box shrinks to a node's size where it is, and its parent closes
    the gap along the axis it was laid out in, keeping every sibling's order. Ancestors shrink in
    turn. Nothing else moves.
@@ -83,8 +105,9 @@ From back to front, all inside one content element that carries the camera's tra
 A view's placement is kept for the session (and saved with Lattice's view settings), so going
 back up a level restores the picture the user left.
 
-`IDiagramPlacement` keeps placement replaceable. A force-directed or MSAGL-layered placement can be
-added later behind it without changing the surface.
+`IDiagramPlacement` keeps placement replaceable: ELK (ported, or `elkjs` in an embedded
+JavaScript engine) or a commercial engine can be tried later behind it without changing the
+surface.
 
 ## 5. Edges
 
@@ -93,7 +116,11 @@ added later behind it without changing the surface.
   at the midpoint (`CanvasPath.PointAt(0.5)`) when the edge is long enough.
 - **Hover and selection:** a spatial grid of the flattened edges finds the edge under the pointer
   (within 4 px). Hovering a node or an edge, or selecting a node, draws its edges and their ends at
-  full strength and dims everything else to 25 %. This is what makes a 186-edge view readable.
+  full strength and dims everything else to 25 %. With the skeleton (§4, step 0), this is what
+  makes a 186-edge view readable.
+- **Edges outside the skeleton** are routed like the rest but drawn faded (about 15 %) until one
+  of their ends is hovered or selected, so placement follows the strong dependencies and the
+  weak ones stay findable.
 - **Filtering** is the app's: Lattice drops edge kinds or counts below a threshold from the
   `DiagramView`, and the surface fades the removed edges out.
 
@@ -157,8 +184,10 @@ MSAGL, but MSAGL's layout needed working around (wide layers, instability) at le
 
 ## 11. Questions for the user
 
-1. **Our own stable placement, with MSAGL only for edge routing** (recommended, §4), or MSAGL's
-   layered layout with animations between whole re-layouts?
+1. **Decided by the user, 2026-12-19: keep MSAGL,** with a skeleton of the edges for placement
+   (§4): MSAGL layered inside each container, our own bottom-up container placement, its router
+   for the edges, and the edges outside the skeleton faded until hovered. ELK, dagre and Graphviz
+   were compared and not taken (`spikes/LayoutCompare/README.md`).
 2. **Nodes as the app's elements** (recommended, §2), or a fixed node look the surface draws
    itself (faster for thousands of nodes, but no buttons, icons or app styling in them)?
 3. **Dragging nodes by hand,** with positions saved? Default: not in the first build.
