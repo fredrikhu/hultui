@@ -1,0 +1,496 @@
+# Reader VM: hearing screen-reader checks in a Windows virtual machine
+
+**Status (2026-12-18): built and in use.** The VM, the tools and the checks are set up (§3). The harness
+has run round 22's re-hear list twice: on `d5a1b4cc` (§7.1) and, with step 24, on `ff01dc57` (§7.1.1,
+22 of 23 pass; the one fail, a Files row's level, waits for round 23). It also ran three native
+references (§7.2). Results go to plan 17's ledger through plan 17's session, which owns it.
+
+Plan 17 fixes what Narrator and NVDA say about HultUI apps. Until now the user heard each fix by hand.
+This plan replaces that with a Windows 11 virtual machine (VM) on the desk PC that runs both readers,
+captures what they say, and checks it against expected phrases. A person hears only what a transcript
+cannot decide, as one batch of short videos a round.
+
+## 1. What the harness does
+
+| Reader | What is captured | How | Asserted on |
+|---|---|---|---|
+| **NVDA** | Every speech sequence, as text, before the synthesizer gets it, with the time | A small NVDA add-on of our own, `speechSpy` (§4.2), in NVDA's developer scratchpad; NVDA's own log at the input/output level as a cross-check | The add-on's text |
+| **Narrator** | Its audio | Narrator speaks into a virtual audio device in the guest; ffmpeg in the guest records it with wall-clock timestamps; Whisper (whisper.cpp, small English model) transcribes it on the host, word by word | The transcript, normalized (§5.3) |
+
+Each check is a JSON file in `scripts/reader-vm/checks/`. A check names the app and its fixture, the
+steps (keys, a mouse click, waits), and for each step what the reader must say, must not say, in what
+order, and how often. The runner (`scripts/reader-vm/host/Invoke-ReaderCheck.ps1`) starts the VM,
+starts the app and the reader in the guest, runs the steps, collects the speech, asserts, and writes a
+result file and a short report. VM images and recordings stay in `D:\HultUI-ReaderVM\` (outside the
+repo); only the scripts and the expected phrases are committed.
+
+## 2. Design
+
+### 2.1 The VM
+
+- **Hyper-V, Generation 2, Secure Boot on.** 4 virtual processors, 8 GB of memory (fixed), a 64 GB
+  dynamic disk (about 30 GB used), one screen at 1920 × 1080.
+- **No network adapter.** The guest has no network at all: no Windows Update, no Defender cloud, no
+  telemetry, and no way to reach `jellyfin.home` or any other host. Files go in and out over
+  PowerShell Direct, which runs over the VM bus, not the network.
+- **Windows 11 Enterprise Evaluation**, 26H2 (build 26300), from Microsoft's Evaluation Center ISO.
+  Microsoft no longer offers ready-made "development environment" VMs. The evaluation's 90 days start
+  only when it activates online, and this guest has no network, so it is never activated: from the
+  first boot it shows "Windows License is expired" and its license monitor (WLMS) shuts it down an
+  hour after each boot (measured: license status 5, "grace time expired"; `slmgr /rearm` does not
+  change it). The harness lives with that: the checkpoint `ready` was made a minute after boot, the
+  guest's clock stops while the VM is paused or saved, and a run restores `ready` again past 45 minutes
+  of guest time (`Reset-ReaderGuest`). Activating would need a network adapter for a while, which this
+  plan does not add.
+- **Installed from the ISO without a person.** The host makes a second small ISO that holds
+  `autounattend.xml` (with Windows' own IMAPI2 COM objects, so no extra tool), attaches both, and
+  presses a key through the Hyper-V virtual keyboard for "Press any key to boot from CD". The answer
+  file makes a local account, signs it in automatically at every start, and skips the out-of-box
+  screens.
+- **vTPM.** Windows 11 Setup wants a TPM 2.0. The host adds a virtual TPM when Hyper-V lets a
+  non-elevated user make its key protector (it did, as a member of "Hyper-V Administrators");
+  otherwise the answer file skips Setup's TPM check (`LabConfig`). The readers do not use the TPM.
+
+### 2.2 The rules the harness keeps
+
+- **Never a window on the user's desktop.** No `vmconnect`, no remote desktop, no enhanced session.
+  The host drives the guest with PowerShell Direct (`New-PSSession -VMName`), the Hyper-V virtual
+  keyboard and mouse (WMI `Msvm_Keyboard`, `Msvm_SyntheticMouse`), and a small agent in the guest's
+  signed-in session (§2.4). It looks at the guest's screen only through Hyper-V's thumbnail call or a
+  recording made inside the guest.
+- **Input goes only to the VM.** The keyboard and mouse classes take a VM; nothing here calls
+  `SendInput`, `SendKeys` or a window message on the host.
+- **The timing lock.** Plan 17 times runs on this machine. The harness holds the machine-wide mutex
+  `Global\HultUI-timing` whenever the VM runs (not paused) and for installs, VM creation, big
+  downloads, builds and transcription. It waits for the lock and never breaks it. A hold lasts under
+  60 minutes; then the harness releases it and waits at least 2 minutes before taking it again. Between
+  bursts the VM is paused (`Suspend-VM`) or saved (`Save-VM`): an idle Windows guest still runs
+  scans. `Use-TimingLock` in the host module does this.
+- **Fixtures only.** Apps in the guest open fixture repositories and fake data made by the harness.
+  No real film, series, actor or library title appears in a check, a script, a recording or a ledger
+  line, and the guest has no network to reach a real server.
+- **Processes are stopped by the PIDs the harness started**, in the guest and on the host.
+
+### 2.3 Host side (`scripts/reader-vm/host/`)
+
+| File | What it does |
+|---|---|
+| `ReaderVm.psm1` | The module: timing lock, VM start/pause, PowerShell Direct session, keyboard and mouse, guest agent jobs, thumbnails |
+| `New-ReaderVm.ps1` | Makes the VM from the ISO (answer file, unattended install, guest setup, a checkpoint `ready`) |
+| `Install-GuestTools.ps1` | Copies NVDA, the audio driver, ffmpeg, Git and the agent into the guest and installs them |
+| `Publish-GuestApps.ps1` | Publishes the apps (self-contained, win-x64) from a commit, in a detached worktree of its own, and copies them into the guest |
+| `Invoke-ReaderCheck.ps1` | Runs checks: one or more JSON files, NVDA, Narrator or both |
+| `Assert-Speech.ps1` | The assertions (§5), also usable on saved results |
+| `ConvertTo-Transcript.ps1` | Cuts the guest's audio per step and runs Whisper on it |
+| `New-JudgmentVideo.ps1` | Cuts a captioned clip per judgment item from a check's recording |
+| `autounattend.xml` | The answer file (a template; the password is filled in at VM creation) |
+
+### 2.4 Guest side (`scripts/reader-vm/guest/`)
+
+- **`agent.ps1`** runs at sign-in in the guest's desktop session. PowerShell Direct runs in a
+  service session with no desktop, so it cannot start a window, a reader or a screen recording that
+  the person at the guest's screen would see. The agent can: it watches `C:\harness\inbox` for job
+  files, runs each in the desktop session, and writes the result to `C:\harness\outbox`.
+- **`setup-guest.ps1`** installs and sets up NVDA, the audio driver, ffmpeg and Git; turns off the
+  lock screen, sleep, the screen saver and notifications; and marks Narrator's first-run dialog
+  ("Narrator updates", five pages that take the focus and are read aloud) as seen.
+- **`desktop.ps1`** (dot-sourced by agent jobs): starts an app and brings it to the front, starts and
+  stops the recorder, sets the resolution. Apps start with `CreateNoWindow`, so a console-subsystem
+  app (the Fluent sample) opens no console window, which a reader would read and which would take the
+  focus.
+- **`fixtures.ps1`** makes the fixtures (§4.2). The run copies `desktop.ps1` and `fixtures.ps1` in at
+  its start, so a change to them needs no new checkpoint.
+- Step marks are written with the guest's clock over PowerShell Direct, so speech and audio are cut by
+  the guest's own time (§5.1).
+
+### 2.5 NVDA's speech spy (`scripts/reader-vm/nvda/speechSpy.py`)
+
+A global plugin, loaded from NVDA's developer scratchpad (`[development] enableScratchpadDir`). It
+writes one JSON line per event to `C:\harness\out\nvda-speech.jsonl`:
+
+- `speak`: what NVDA asked to say (from `speech.extensions.pre_speech` when NVDA has it, otherwise a
+  wrapper on `speech.speech.speak`);
+- `synth`: what reached the synthesizer (a wrapper on the current synth's `speak`, put back when the
+  synth changes);
+- `cancel`: speech cut off (from `speech.extensions.speechCanceled`).
+
+Each line has the guest's wall-clock time in milliseconds, the text parts, the command kinds (such as
+`CharacterModeCommand` for a spelled character) and the priority. NVDA keeps speaking through its
+normal voice (OneCore), so the judgment videos have NVDA's sound too.
+
+### 2.6 Narrator's audio
+
+A Hyper-V Generation 2 guest has no sound card. **VB-Audio Virtual Cable** gives it one playback
+device ("CABLE Input") and one recording device ("CABLE Output") joined inside the driver. Both readers
+speak to the default playback device, which is the cable. Two ffmpeg processes record, each with
+wall-clock timestamps (`-use_wallclock_as_timestamps 1 -copyts`, `-t` on the input):
+
+- **audio**: the cable's other end to `audio.mkv`, and the same audio as raw 16 kHz samples to
+  `live.raw` as they come;
+- **video**: the screen (`gdigrab`, 10 frames a second, scaled to 1280 × 720) to `video.mkv`.
+
+One process for both lost a third of the speech: encoding the screen starved the audio input
+("real-time buffer too full, frame dropped"). Both stop with Ctrl+C, so each file is whole.
+
+A Narrator step waits until the cable has been quiet for `quietMs` (the tail of `live.raw` below
+−45 dB, or no new samples: the cable sends nothing while nothing plays), at most `maxWaitMs`, as an NVDA
+step waits for its spy to go quiet. After the run, `ConvertTo-Transcript.ps1` decodes `audio.mkv` once
+to a 16 kHz WAV whose first sample is the audio's start time, cuts each step from it (exact to the
+sample; a seek in the Matroska file landed seconds off), and runs Whisper on the host (holding the
+timing lock) on each step that is louder than −45 dB.
+
+## 3. Setup
+
+### 3.1 What the user approves or does
+
+1. **Downloads** (into `D:\HultUI-ReaderVM\downloads\<one folder each>`), 8.9 GB:
+
+   | File | Source | Size |
+   |---|---|---|
+   | `26300.9457…CLIENTENTERPRISEEVAL_OEMRET_x64FRE_en-us.iso` | Microsoft Evaluation Center | 8,225,329,152 bytes |
+   | `nvda_2026.3.2.exe` | download.nvaccess.org | 70,215,952 bytes |
+   | `ggml-small.en.bin` | huggingface.co/ggerganov/whisper.cpp | 487,614,201 bytes |
+   | `whisper-bin-x64.zip` (whisper.cpp b5907) | github.com/ggml-org/whisper.cpp | 9,168,428 bytes |
+   | `VBCABLE_Driver_Pack46.zip` | download.vb-audio.com | 1,324,680 bytes |
+   | `ffmpeg-9.1-essentials_build.zip` | gyan.dev | 119,467,219 bytes |
+
+   Git for the guest (Junction runs `git`) is copied from the host's own `C:\Program Files\Git`.
+2. **Hyper-V**, in an elevated PowerShell (Claude's shell is not elevated):
+
+   ```powershell
+   Enable-WindowsOptionalFeature -Online -FeatureName Microsoft-Hyper-V-All -NoRestart
+   Add-LocalGroupMember -SID S-1-5-32-578 -Member "$env:USERDOMAIN\$env:USERNAME"
+   ```
+
+   The second line adds the account to "Hyper-V Administrators", so the harness needs no elevation
+   later.
+3. **A reboot**, at a time the user picks, after plan 17's session says no step is mid-run.
+
+### 3.2 What the harness does after the reboot
+
+```powershell
+pwsh -File scripts/reader-vm/host/New-ReaderVm.ps1          # 5.5 min measured, holds the timing lock
+pwsh -File scripts/reader-vm/host/Install-GuestTools.ps1    # NVDA, cable, ffmpeg, Git, agent: 2.6 min
+pwsh -File scripts/reader-vm/host/Publish-GuestApps.ps1 -Commit <sha>   # about 2 min
+pwsh -File scripts/reader-vm/host/Invoke-ReaderCheck.ps1 -Checks known-good -Reader both -Build <sha10>
+pwsh -File scripts/reader-vm/host/Invoke-ReaderCheck.ps1 -Checks round22 -Reader both -Build <sha10>
+```
+
+`Install-GuestTools.ps1` ends with a checkpoint named `ready`; each run restores it, so one run cannot
+leave state for the next.
+
+### 3.3 The guest's account
+
+A local account `reader`, made by the answer file. Its password is random, made at VM creation and kept
+in `D:\HultUI-ReaderVM\vm\guest-credential.xml` (DPAPI, readable only by the user's account). It is a
+test value for a VM with no network.
+
+### 3.4 Rebuilding
+
+Delete the VM and its folder, then run §3.2 again. The downloads stay.
+
+## 4. Driving the apps
+
+### 4.1 Input paths
+
+- **Keys** go through the Hyper-V virtual keyboard (`Msvm_Keyboard.PressKey`, `ReleaseKey`,
+  `TypeKey`), which the guest sees as a hardware keyboard: no injected-key flag, real scan codes, the
+  same path as a person's keyboard. (NVDA 2026.3 handles injected keys too, `handleInjectedKeys`, but
+  Narrator's and Windows' own key handling are not promised to.) NVDA's numpad commands (desktop
+  layout, such as numpad 2 "report the current character") go as the numpad's own scan codes
+  (`TypeScancodes`, no E0 prefix), with NumLock turned off at the start of a run, so Windows sees the
+  numpad key and not the arrow of the same name.
+- **A step's keys** are `keys`, or `nvdaKeys` / `narratorKeys` where the readers' own commands differ
+  (numpad 2 in NVDA, Narrator + Comma in Narrator); a step with `readers` runs for those readers only.
+  A step whose path has an unknown length (Tab until a button) has `repeatUntil`: in NVDA the runner
+  presses its keys until NVDA says the phrase, at most `max` times; Narrator, whose speech is only known
+  after the run, presses them as many times as NVDA needed.
+- **The mouse** goes through `Msvm_SyntheticMouse` (absolute position, then a button), which the guest
+  also sees as hardware. A check gives the point in pixels from the app window's top-left corner
+  (`"of": "window"`); the runner reads the window's rectangle in the guest when it starts the app
+  (`app.json` in the check's folder).
+- **Apps start** from the agent with their own command lines: Junction with fixture repository paths
+  and a fixture settings file, Meridian on an empty store, the Fluent sample as is. Each starts at
+  1440 × 900 with the software renderer (the guest has no GPU; HultUI falls back to it on its own).
+
+### 4.2 Fixtures
+
+`scripts/reader-vm/guest/fixtures.ps1` makes, in the guest:
+
+- `C:\fixtures\repos\alpha`, `beta`, `gamma`: small git repositories with nested folders (for row
+  levels), a modified file `x.txt` with one line added and one removed, an untracked file, and a few
+  commits by "Fixture Author".
+- A Junction settings file with two workspaces, "Work" (alpha, beta) and "Play" (gamma), so the sidebar
+  has groups to count within.
+- `C:\fixtures\repos\delta`: 64 files at its root, every one modified, so the Files list and the Changes
+  list each hold more rows than a list realizes at once; a second settings folder,
+  `C:\fixtures\config-many`, opens it. A check picks it with its own `env`.
+- `epsilon` (opened by `config-staged`): as `delta`, with `f01.txt` to `f03.txt` staged, so the Changes
+  view has two sections of rows, 3 and 61. `zeta` (`config-untracked`): as `delta`, with an untracked
+  `new.txt`, the last of 65 rows.
+
+No fixture names a real person, film, series, actor or library.
+
+## 5. What a check asserts, and why
+
+### 5.1 Cutting speech into steps
+
+Before each step the runner reads the guest's clock over PowerShell Direct (the step's mark), then
+sends the step's input, then waits until the reader has been quiet for the step's `quietMs` (NVDA: no
+new `speak` or `synth` line for 1.2 s; Narrator: the cable's live samples below −45 dB, or none coming,
+§2.6), at most `maxWaitMs` (NVDA 10 s, Narrator 20 s). Speech between a
+step's mark and the next mark belongs to that step. Both clocks are the guest's, so the host's clock
+and PowerShell Direct's latency do not matter.
+
+### 5.2 The assertions
+
+Each step may have:
+
+| Field | Passes when | Why |
+|---|---|---|
+| `announced: true` | the step's speech is not empty | A fix that moves the reader's focus must be heard (finding 1) |
+| `announced: false` | the step's speech is empty | A move that must stay silent, such as a no-op key |
+| `says: ["…", "…"]` | each phrase is found, in this order | Exact words and their order: name before status (finding 6) |
+| `saysNot: ["…"]` | no phrase is found | A word that must be gone: "new line" after one typed character (finding 2), "not selected" on sidebar rows (finding 7) |
+| `once: ["…"]` | each phrase is found exactly once | No repeats: "Menu bar" said once, not "Menu bar, menu bar" (finding 3a) |
+| `atMostOnce: ["…"]` | no phrase is found twice | A phrase a reader may leave out but must not repeat: NVDA's "Application menu bar" |
+| `judgment: "…"` | never decides; the step is cut into a video with this caption | Natural, wordy, too slow, cut off (§6) |
+
+A check passes when every assertion of every step passes. The result file keeps the speech of every
+step, so a failure shows what was said instead.
+
+### 5.3 Matching
+
+- **NVDA:** the step's text parts are joined with spaces, lower-cased, and runs of white space and
+  punctuation made one space. A phrase matches when its normalized words appear as a contiguous run.
+- **Narrator (transcript):** the same, plus spoken forms: digits and number words are made the same
+  ("1 of 3" = "one of three"), "dot" and "." are made the same, and a phrase may list alternatives
+  (`"x.txt|x dot txt"`) for what Whisper writes. A phrase matches when its words appear in order with
+  at most one word's difference for phrases of four or more words. Whisper gets the app's vocabulary as
+  its prompt.
+- **Order** is checked on the first match of each phrase after the previous phrase's match.
+
+### 5.4 Proving the harness
+
+Every assertion type is proven both ways on today's code:
+
+- **Known good** (`checks/known-good.json`): reads that the user heard right on 2026-12-07 — a menu
+  opened from the Fluent menu bar reads its first item, Down reads the next and not the last, Escape
+  moves the reader back; typing a second character in a field says no "new line". Both pass in both
+  readers on the build before the fixes (run `known-good-b950`).
+- **Known bad** (`checks/round22.json` on today's code): the round 22 checks are written as the *fixed*
+  expectation, so on today's code each must fail, and fail on the finding's words: "new line" after the
+  first character (2), Narrator's "Menu bar, menu bar" (3a), a click-away menu close that moves nothing
+  (1), "Files pane" (4), the status letter first (6), "not selected" on sidebar rows (7), flat counts
+  (8), and "level 1" on a deep Files row (5). After plan 17's fixes the same file must pass.
+
+The runner's own self-test (`Assert-Speech.ps1 -SelfTest`) runs every assertion on saved speech, both
+passing and failing, without a VM.
+
+## 6. Judgment items
+
+Anything a transcript cannot decide: whether a phrase is natural, wordy, too slow, or cut off before it
+is heard. A step marked `judgment` is cut from the check's recording (screen and audio: 8 s before the
+step's mark for context, the step, 3 s after; under a minute an item) with a caption that names the
+check, the reader and what to listen for. The clips of one round go to the user in
+one batch with SendUserFile, never one a fix.
+
+## 7. The round 22 re-hear list
+
+After plan 17's steps 10 and 11 land, the harness publishes the apps from a detached worktree of its own
+at the commit plan 17's session names, and runs `checks/round22.json`:
+
+| Check | Finding | App | Steps | Expected after the fix |
+|---|---|---|---|---|
+| `first-character-meridian` | 2; step 10 (a), step 24 (b) | Meridian (the new-collection card's name field) | Ctrl+N, type `h`, read the current character (NVDA numpad 2, Narrator + Comma), End, read it again | After `h`: says "h" (NVDA not "new line" or "blank"). Since step 24, the native answer (§7.2): NVDA reads "blank" as the character at the end, and on End; Narrator's "h, new line" is WPF's answer too, and its reads at the end are recorded, not asserted |
+| `menubar-name-fluent` | 3a; step 10 (c), step 24 (c) | Fluent | F10 to the menu bar | Since step 24: Narrator "Application menu bar" once, then "File, menu item, collapsed", "menu key alt + f" (judgment: natural?); NVDA "File collapsed Alt+ f", "Application menu bar" at most once |
+| `click-away-menu-fluent` | 1; step 10 (b) | Fluent | Alt+F, click empty space; then F10 and Escape with nothing focused | The window's title, "Fluent Sample" (Narrator: "Fluent Sample, window"), not the closed item; Escape from the bar with nothing focused says the title too |
+| `password-field-junction` | 3b; step 10 (e), step 24 (d) | Junction (Options, GitLab accounts, the token field of "Add self-managed host") | Ctrl+P, "gitlab accounts", Enter, Tab to the button, Enter, Tab to the token field, type `abc`, Backspace | Since step 24, the native answer (§7.2): named by its label, "Personal access token, edit" (NVDA "… edit protected blank"), not the placeholder; "star" (NVDA) or "hidden" (Narrator) per key; Backspace NVDA "circle", Narrator silent (judgment: Backspace as a native box). No "password": no native says it. Not on the user's list: checked because steps 10 and 24 changed it |
+| `junction-rows-of-64` | 4, 6; step 10 (d), step 24 (a) | Junction on `delta` | 7 (the view's list takes the focus), End; 4, End, Home | "1 of 64", then "64 of 64", in each; not "of 35" or "of 32" (Files), "0 of 0" or "of 66" (Changes: the section headers are no rows). NVDA's Changes row: "f01.txt, modified, 1 added, 1 removed, 1 of 64" |
+| `junction-rows-staged` | 6; step 24 (a) | Junction on `epsilon` | 4, Down ×3, End | Each section counts its own rows: "1 of 3" to "3 of 3", then "f04.txt … 1 of 61", End "61 of 61" |
+| `junction-rows-untracked` | 6; step 24 (a) | Junction on `zeta` | 4, End | "1 of 65"; End "new.txt, untracked, 65 of 65" |
+| `junction-lists` | 4; step 11 (a) | Junction | 7 (Files), then 4 (Changes): the view's list takes the focus | The list named ("Files", then "tree view" or "list"); says not "pane" |
+| `junction-changes-rows` | 6; step 11 (b) | Junction | 4 (the view's row, `x.txt`), Up to `notes.txt` | The file's name, then "modified" or "untracked" (step 11: "x.txt, modified, 1 added, 1 removed"); not the status letter first, not a button (judgment: natural, not wordy?) |
+| `junction-sidebar` | 7, 8; step 11 (c), (d) | Junction | Shift+Tab until "Workspaces and repositories" (alpha, the active row), then Down, Up, Up into the workspaces (Play), Down | No "selected" state on any row; "alpha, active"; counted within a group ("2 of 2", never "of 4"); NVDA names the group entered ("Workspaces", "Repositories in Work") (judgment: the group names natural?) |
+| `junction-diff-tab` | questions 94, 98; step 11 (e), (f) | Junction (Changes, a row's diff) | Tab until "Diff list", then Tab three times | The header's icon buttons named without key hints ("Fullscreen diff", no "F11"); after the list, Tab says "Collapse", then the repository, then "Fetch", never a line of the diff (judgment: the names natural?) |
+| `junction-files-level` | 5; a11y-row-level | Junction | Into a nested folder | "level 2" and "level 3" two and three deep. Expected to fail at `b21466f2`: rows are flat siblings in the tree, so every row says "level 1"; run to confirm |
+
+The words each check expects come from the step agents' reports of what each reader should now say,
+relayed by plan 17's session. The key paths (which key reaches which list) were confirmed on the
+build before step 10 (`b950c0e0`, runs `round22-b950`, `r22-junction-b950-nvda` and
+`r22-junction-b950-narrator`), where every check fails on its finding's words: the baseline. The first
+run there showed Tab from a view's first row goes to the next button, not into the list, so the Junction
+checks start from the row the view gives the focus to. The whole list runs on `d5a1b4cc` (plan 17's
+branch with steps 10 and 11, and steps 15, 17 and 23, which should not change what readers hear). Vesper's viewer and diff (step 11 (e) changed their Tab too) are not in the VM's apps and are
+not checked here.
+
+Results go to plan 17's session (with the result file's path), which records pass or fail in the
+plan 17 ledger.
+
+### 7.1 Results on `d5a1b4cc` (2026-12-18, runs `round22-d5a1` and `r22-changes-rows-d5a1`)
+
+| Check | NVDA | Narrator | What was heard where it failed |
+|---|---|---|---|
+| `first-character-meridian` | pass | **fail** | Narrator "h, new line" after the first letter (NVDA now reads "h" as the current character) |
+| `menubar-name-fluent` | pass | **fail** | Narrator says no "menu bar" at all now: "File, menu item, collapsed, one of three" (before: twice) |
+| `click-away-menu-fluent` | pass | pass | |
+| `password-field-junction` | pass | **fail** | Narrator: the token field's name, then "edit"; no "password". Typing says "hidden"; NVDA "protected", "star", Backspace silent |
+| `junction-rows-of-64` | **fail** | **fail** | Files pass ("1 of 64", "64 of 64"); Changes say "3 of 66" and "66 of 66": the two section headers ("Staged · 0", "Changes · 64") count as rows |
+| `junction-lists` | pass | pass | |
+| `junction-changes-rows` | pass | pass | (the first run went Down from the last row; the rerun goes Up to `notes.txt`, "notes.txt, untracked") |
+| `junction-sidebar` | pass | pass | |
+| `junction-diff-tab` | pass | pass | |
+| `junction-files-level` | fail, as expected | not run | every row "level 1" |
+
+The three Narrator failures were transcribed again without Whisper's vocabulary prompt, with the same
+words; their clips went to the user with the judgment items.
+
+### 7.1.1 Results on `ff01dc57`, with step 24 (2026-12-18, run `round22-ff01`)
+
+The whole list again, with step 24's expectations (§7 table) and two new Changes checks: 22 of 23 runs
+pass. The one fail is `junction-files-level`, as expected (every row "level 1"; round 23 adds the API).
+Every check that passed on `d5a1b4cc` still passes.
+
+| Check | NVDA heard | Narrator heard |
+|---|---|---|
+| `first-character-meridian` | "h"; read current character "blank"; End "blank"; again "blank" | "h, new line"; read "H"; End nothing; again "h" (not asserted) |
+| `menubar-name-fluent` | "File collapsed Alt+ f 1 of 3" (no bar name) | "Application menu bar, file, menu item, collapsed, one of three, menu key alt plus F" |
+| `password-field-junction` | "Personal access token edit protected blank"; "star" ×3; Backspace "circle" | "Personal access token, edit"; "Hidden" ×3; Backspace nothing |
+| `junction-rows-of-64` | Files "1 of 64", "64 of 64"; Changes "f01.txt, modified, 1 added, 1 removed 1 of 64", End "64 of 64", Home "1 of 64" | the same counts |
+| `junction-rows-staged` | "1 of 3", "2 of 3", "3 of 3", Down "f04.txt … 1 of 61", End "61 of 61" | the same |
+| `junction-rows-untracked` | "1 of 65"; End "new.txt, untracked 65 of 65" | the same |
+
+Crossing from the staged rows into the unstaged ones, neither reader says which section the row is in:
+f03 and f04 both read "modified", and only the count restarts. The clips held for round 23's batch are in
+`D:\HultUI-ReaderVM\judgment\round23-held\`.
+
+### 7.2 Native references
+
+Before plan 17 changes a control for a Narrator-only failure, it asks what Narrator says for the native
+control, so HultUI matches native rather than a guessed phrase. `checks/native-reference.json` runs the
+same moves on `guest/native-reference.ps1`: a Windows Forms form in Windows PowerShell 5.1 (.NET
+Framework), no HultUI, with a `MainMenu` (a real Win32 menu bar: File, Edit, View), an empty "Name"
+`TextBox` (a Win32 EDIT named by its label) and a "Token" `TextBox` with `UseSystemPasswordChar`
+(ES_PASSWORD).
+
+A step with `"dump": true` saves an Inspect-style dump of the focused element and its ancestors
+(`guest/uia-dump.ps1`, `stepNN-<name>-uia.txt` in the check's folder), through UIA's own COM client,
+which is what Narrator uses: name, control type, localized control type, class, framework, provider,
+IsPassword, the Value pattern's value (or "not supported"), the patterns, and the MSAA name, role and state
+from the LegacyIAccessible pattern. The HultUI counterparts in `round22.json` dump at the same steps, so
+the two can be compared line by line.
+
+Three native references, because the frameworks reach UIA differently: **Windows Forms**
+(`native-reference.ps1`) and **plain Win32** (`win32-reference.ps1`, CreateWindowEx: the system's EDIT and
+menu bar) both reach Narrator through UIA's MSAA proxy, whose edits have no Text pattern; **WPF**
+(`wpf-reference.ps1`) has providers of its own, and its TextBox has the Text pattern, as HultUI's TextInput
+has. The plain Win32 window's title read "W" in that run (its window procedure was the ANSI one; fixed
+since); nothing else depends on it.
+
+**What was heard (2026-12-18; runs `native-ref-d5a1`, `win32-ref-d5a1`, `wpf-ref-d5a1`; HultUI at
+`d5a1b4cc`).** Narrator:
+
+| Move | Windows Forms | Win32 | WPF | HultUI |
+|---|---|---|---|---|
+| F10 to the menu bar | "Application menu bar, file, menu item, menu key alt + f" | the same | "File, menu item, collapsed, menu key alt + f, menu" | "File, menu item, collapsed, one of three" |
+| First letter `h` in the empty field | "H" | "H, H" | "h, new line" | "h, new line" |
+| Read the current character | Whisper: "Cap'n" (undecided) | "H" | nothing | "H" |
+| End | nothing | nothing | nothing | nothing |
+| Tab to the password field | "Token, edit" | "Token, edit" | "Token" | "glpat-… (paste), edit" |
+| Type `abc` | "Hidden, hidden, hidden" | the same | the same | the same |
+| Backspace | nothing | nothing | nothing | nothing |
+
+NVDA:
+
+| Move | Windows Forms | Win32 | WPF | HultUI |
+|---|---|---|---|---|
+| F10 to the menu bar | "File subMenu Alt+ f" | the same | "File collapsed Alt+ F" | "File collapsed 1 of 3" |
+| First letter `h` | "h" | "h" | "h" | "h" |
+| Read the current character (numpad 2) | "blank" | "blank" | "blank" | "h" |
+| End | "blank" | "blank" | "blank" | "h" |
+| Tab to the password field | "Token edit protected blank" | the same | "Token edit protected T blank" | "glpat-… (paste) edit protected" |
+| Type `abc` | "star star star" | the same | the same | the same |
+| Backspace | "star" | "star" | "circle" | nothing |
+
+**What it means for round 22's three Narrator failures:**
+
+- **First character (2):** Narrator's "h, new line" is what it says for a native edit with the Text
+  pattern (WPF); only edits without one (Windows Forms, Win32) say "h" alone. HultUI matches WPF. In NVDA,
+  every native edit reads "blank" as the character at the end of the text, where HultUI now says the last
+  character (step 10 (a)).
+- **Menu bar (3a):** Win32 names its bar "Application" and Narrator says "Application menu bar" once; WPF's
+  bar is a "Menu" with an empty name, and Narrator says "menu" after the item. HultUI's bar (MenuBar, no
+  name, not keyboard focusable, MSAA state 0) is not announced at all.
+- **Password (3b):** no native password box makes Narrator say "password": Narrator says the name and
+  "edit", then "hidden" per key, as HultUI does. The difference is the name: HultUI's field is named by its
+  placeholder ("glpat-… (paste)"), a native one by its label. The check's "password" expectation was wrong.
+
+`host/Compare-UiaDumps.ps1` puts the dumps side by side (`D:\HultUI-ReaderVM\runs\uia-compare-d5a1.md`).
+Where HultUI differs from every native control: the menu bar's Name, AutomationId, IsKeyboardFocusable
+and MSAA state; the menu item's AccessKey and the Invoke pattern (WPF has no Invoke either); HelpText,
+ClassName and FrameworkId not supported anywhere; and the password field's Value, which is "" where Win32
+and Windows Forms say "not supported" and WPF fails the call.
+## 8. Where the VM may differ from real hardware
+
+- **NVDA's modifier key.** The virtual keyboard sends Insert as a hardware key, which NVDA takes as its
+  key. Caps Lock as the NVDA key is not tested. A laptop layout is not tested.
+- **Typing echo.** Keys arrive as hardware scan codes at a steady pace; a person types unevenly, and
+  NVDA's and Narrator's echo of typed characters and words depends on timing. A check that types waits
+  between keys; fast-typing behaviour is not covered.
+- **Timing.** The guest has 4 processors, no GPU (the software renderer) and a virtual disk. Speech may
+  start later than on the desk PC, and a reader may drop or merge events differently when the app is
+  slower. A check asserts words and order, not delays; "too slow" is a judgment item.
+- **Audio.** The readers speak into a virtual cable, not a sound card. Narrator's speech is heard
+  through Whisper's transcript, which can mishear short words or names (§5.3 lists the allowances). The
+  judgment videos carry the cable's audio, which is the same audio a speaker would play.
+- **Screen.** One 1920 × 1080 screen at 100 %, not the desk's 4K at 150 % and 1440p at 100 %. Checks
+  that depend on DPI are not covered.
+- **Mouse.** Clicks are hardware-like but exact and instant; hover timing is not covered.
+- **Versions.** NVDA 2026.3.2 and the evaluation's Narrator (build 26300, the same build as the desk
+  PC). A change in either is a new baseline.
+
+## 9. Cost and what it could not check
+
+**Before the VM (2026-12-18):**
+
+- **Downloads:** six files, 8.30 GB, about 60 minutes in all. The ISO took 18 minutes at 7–9 MB/s;
+  ffmpeg took 30 minutes, because gyan.dev sent it at about 74 KB/s. NVDA's SHA-1 matches NV Access's
+  update service and its signature is NV Access's; the Whisper model's SHA-256 matches Hugging Face's.
+  ffmpeg and whisper.cpp are unsigned, which is normal for those builds.
+- **Disk so far:** 11.2 GB in `D:\HultUI-ReaderVM` (downloads 8.30, host tools 0.34, one published
+  build with its worktree 2.60).
+- **The user's time:** two approvals, two elevated lines, one reboot.
+- **Proven without the VM:** the assertion rules (`Assert-Speech.ps1 -SelfTest`, 23 of 23) and the
+  transcript path (`Test-Transcription.ps1`, 10 of 10: a Windows voice reads the round 22 phrases into
+  WAV files, Whisper transcribes them, each passes or fails as it should).
+
+**The VM (2026-12-18, after the reboot):**
+
+- **Building it:** `New-ReaderVm.ps1` 5.5 minutes from an empty folder to a signed-in desktop (the
+  answer file, no person); `Install-GuestTools.ps1` 2.6 minutes (NVDA, the cable, ffmpeg, Git, the
+  agent, a restart, the checkpoint). Publishing one build of the apps: about 2 minutes.
+- **Fitting it to the readers:** about 2.5 hours of runs and fixes on the build before the fixes: the
+  recorder (§2.6), Narrator's quiet wait, Narrator's first-run dialog, the Fluent console window, the
+  Windows folder picker in front of Meridian's prompt, and Junction's key paths (§7).
+- **A run:** the whole round 22 list in both readers takes about 37 minutes, about 30 of them with the
+  VM running and the timing lock held (in holds under 45 minutes), then 1–2 minutes of Whisper on the
+  host. The known-good file in both readers: about 8 minutes.
+- **Disk:** 46.5 GB in `D:\HultUI-ReaderVM`: the VM 26.4 (its disk 22.6, the checkpoint's saved state
+  3.8), downloads 8.3, published builds 10.4 (four builds, each a 0.7 GB pack and its detached worktree
+  with build output; old ones can be deleted), runs 0.6 (about 300 MB for a whole round in both
+  readers), tools 0.3, the guest payload 0.5.
+- **The evaluation:** not activated (no network), so Windows shows "Windows License is expired" on the
+  desktop and shuts down an hour after boot; runs restore the checkpoint past 45 minutes of guest time
+  (§2.1). The watermark is in the judgment videos' bottom right corner.
+
+**What the harness could not check:**
+
+- **Real hardware:** NVDA with Caps Lock as its key, a laptop keyboard layout, DPI scaling other than
+  100 %, hover, uneven typing speed, and real timing (the guest has no GPU). §8.
+- **Vesper's viewer and diff** (step 11 (e) changed their Tab too): Vesper is not among the VM's apps.
+- **Finding 5 (a11y-row-level):** checked, and fails as expected: Files rows are flat siblings in the
+  tree, so every row says "level 1". It passes only once that finding is fixed.
+- **Judgment items:** whether a phrase is natural, wordy, too slow or cut off. These went to the user
+  as captioned clips (§6).
+- **Narrator's exact words:** they come from Whisper's transcript, which can mishear (§5.3). A failure
+  in Narrator alone is checked against the clip before it is reported.

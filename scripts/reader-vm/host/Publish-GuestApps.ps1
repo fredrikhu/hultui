@@ -1,0 +1,59 @@
+<#
+.SYNOPSIS
+Publishes the apps the checks use, from one commit, in a detached worktree of the harness's own, and packs
+them for the guest. docs/plans/24-reader-vm.md, 3.2.
+
+.DESCRIPTION
+Never builds in another session's worktree. The worktree and the output live under
+D:\HultUI-ReaderVM\build\ (outside the repo). Holds the timing lock while it builds. Invoke-ReaderCheck.ps1
+copies the pack into the guest at the start of each run (each run starts from the "ready" checkpoint).
+
+.EXAMPLE
+pwsh -File scripts/reader-vm/host/Publish-GuestApps.ps1 -Commit e0a88fe8
+#>
+param(
+    [Parameter(Mandatory)][string]$Commit,
+    [string[]]$Apps = @('junction', 'meridian', 'fluent')
+)
+$ErrorActionPreference = 'Stop'
+$Apps = @($Apps | ForEach-Object { $_ -split ',' } | ForEach-Object Trim | Where-Object { $_ })   # pwsh -File passes "a,b" as one string
+Import-Module (Join-Path $PSScriptRoot 'ReaderVm.psm1') -Force
+$c = Get-ReaderVmConfig
+$sha = (& git -C $c.Repo rev-parse --verify "$Commit^{commit}").Trim()
+if ($LASTEXITCODE -ne 0) { throw "no commit $Commit" }
+$short = $sha.Substring(0, 10)
+$src = Join-Path $c.Build "src-$short"
+$out = Join-Path $c.Build "out-$short"
+$pack = Join-Path $c.Build "apps-$short.tar"
+
+$projects = @{
+    junction = @{ Path = 'apps/Junction/Junction.csproj'; Exe = 'Junction.exe' }
+    meridian = @{ Path = 'apps/Meridian/Meridian/Meridian.csproj'; Exe = 'Meridian.exe' }
+    fluent   = @{ Path = 'samples/HultUI.Samples.Fluent/HultUI.Samples.Fluent.csproj'; Exe = 'HultUI.Samples.Fluent.exe' }
+}
+
+if (-not (Test-Path $src)) {
+    New-Item -ItemType Directory -Force -Path $c.Build | Out-Null
+    & git -C $c.Repo worktree add --detach $src $sha
+    if ($LASTEXITCODE -ne 0) { throw 'git worktree add failed' }
+}
+
+Use-TimingLock -Who "reader-vm:publish-$short" -Script {
+    foreach ($app in $Apps) {
+        $p = $projects[$app]
+        $dest = Join-Path $out $app
+        if (Test-Path (Join-Path $dest $p.Exe)) { Write-HarnessLog "$app already published for $short"; continue }
+        Write-HarnessLog "publish $app at $short"
+        # --disable-build-servers: no MSBuild nodes or compiler server left behind. Never "build-server
+        # shutdown", which would stop other sessions' build servers too.
+        & dotnet publish (Join-Path $src $p.Path) -c Release -r win-x64 --self-contained -o $dest -nologo -v quiet --disable-build-servers
+        if ($LASTEXITCODE -ne 0) { throw "publish $app failed: $LASTEXITCODE" }
+    }
+}
+if (Test-Path $pack) { Remove-Item $pack }
+& tar.exe -cf $pack -C $out @Apps
+if ($LASTEXITCODE -ne 0) { throw "tar failed: $LASTEXITCODE" }
+$manifest = [ordered]@{ commit = $sha; apps = $Apps; exe = @{}; packed = (Get-Date).ToString('o') }
+foreach ($app in $Apps) { $manifest.exe[$app] = "$app\$($projects[$app].Exe)" }
+$manifest | ConvertTo-Json | Set-Content (Join-Path $c.Build "apps-$short.json")
+Write-HarnessLog ("packed {0} ({1:n0} MB)" -f $pack, ((Get-Item $pack).Length / 1MB))
