@@ -1,6 +1,7 @@
 # HultUI.Diagrams — design note
 
-**Status (2026-12-18): draft for the user's approval.** Plan 23 §3.3, step 1. Nothing is built.
+**Status (2026-12-19): approved by the user, with the recommended answers (§11).** Plan 23 §3.3,
+step 1. Nothing is built yet; this is steps 6 and 7.
 A new opt-in package, `HultUI.Diagrams`. Its first user is Lattice (plan 23 §1.1). It rests on
 three things: the canvas additions (`docs/design/CANVAS-PATHS.md`), the finished element transform
 (`docs/design/ELEMENT-TRANSFORM.md`), and the ArchGraph spike (`spikes/ArchGraph/README.md`),
@@ -182,16 +183,15 @@ surface.
 Plan 23 had Diagrams I at XL with an MSAGL layout. Owning placement is more code than calling
 MSAGL, but MSAGL's layout needed working around (wide layers, instability) at least as much.
 
-## 11. Questions for the user
+## 11. Decisions (the user, 2026-12-19)
 
-1. **Decided by the user, 2026-12-19: keep MSAGL,** with a skeleton of the edges for placement
-   (§4): MSAGL layered inside each container, our own bottom-up container placement, its router
-   for the edges, and the edges outside the skeleton faded until hovered. ELK, dagre and Graphviz
-   were compared and not taken (`spikes/LayoutCompare/README.md`).
-2. **Nodes as the app's elements** (recommended, §2), or a fixed node look the surface draws
-   itself (faster for thousands of nodes, but no buttons, icons or app styling in them)?
-3. **Dragging nodes by hand,** with positions saved? Default: not in the first build.
-4. **In a drill-down view,** show what lies outside the container as collapsed neighbour nodes
-   around it (as the spike's view B did; recommended), or as short edge stubs at its frame?
+1. **Keep MSAGL,** with a skeleton of the edges for placement (§4): MSAGL layered inside each
+   container, our own bottom-up container placement, its router for the edges, and the edges
+   outside the skeleton faded until hovered. ELK, dagre and Graphviz were compared and not taken
+   (`spikes/LayoutCompare/README.md`).
+2. **Nodes are the app's elements** (§2), not a fixed look the surface draws itself.
+3. **No dragging nodes by hand** in the first build.
+4. **In a drill-down view,** what lies outside the container is shown as collapsed neighbour nodes
+   around it, as the spike's view B did.
 5. **Names:** `Diagram.Surface`, `DiagramView`, `IDiagramPlacement`, `ZoomPanController`,
-   `EdgeLook`?
+   `EdgeLook`.

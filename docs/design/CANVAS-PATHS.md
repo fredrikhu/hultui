@@ -1,6 +1,7 @@
 # Canvas paths, strokes and gradient fills — design note
 
-**Status (2026-12-18): draft for the user's approval.** Plan 23 §5.1, step 1. Nothing is built.
+**Status (2026-12-19): approved by the user, with the recommended answers (§6).** Plan 23 §5.1,
+step 1. Nothing is built yet; this is step 2.
 Charts (`docs/design/CHARTS.md`) and diagrams (`docs/design/DIAGRAMS.md`) draw with it; any app's
 `Canvas.New(...)` callback gets it too.
 
@@ -147,12 +148,11 @@ The renderer's `IRenderContext` does not change. Charts and diagrams draw throug
 **M.** The API is small. The work is in the Skia mapping, arc conversion, flattening and the
 golden images at two scales.
 
-## 6. Questions for the user
+## 6. Decisions (the user, 2026-12-19)
 
-1. **One class for building and reading**, as above, or a builder that produces an immutable
-   path? Recommended: one class. A chart rebuilds a series' path when its data changes; a separate
-   builder would allocate a new path each time.
-2. **`ArcTo` in SVG form** (end point, radii, flags), as above, or centre form (centre, radius,
-   start angle, sweep)? Recommended: SVG form, plus `AddEllipse` and a later `AddArc(center,
-   radius, start, sweep)` if a pie or gauge chart wants it.
-3. **Names** as written (`CanvasPath`, `StrokeStyle`, `FillPath`, `StrokePath`)?
+1. **One class for building and reading,** not a builder that produces an immutable path. A chart
+   rebuilds a series' path when its data changes; a separate builder would allocate a new path
+   each time.
+2. **`ArcTo` in SVG form** (end point, radii, flags), plus `AddEllipse`. An
+   `AddArc(center, radius, start, sweep)` comes later if a pie or gauge chart wants it.
+3. **Names as written:** `CanvasPath`, `StrokeStyle`, `FillPath`, `StrokePath`.

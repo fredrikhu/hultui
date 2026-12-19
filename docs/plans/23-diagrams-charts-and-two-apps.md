@@ -1,11 +1,13 @@
 # Diagrams, charts, and two apps that use them
 
-**Status (2026-12-18): step 0 (spikes) done, step 1 (design notes) drafted for approval; nothing
-built.** The plan 17 session ended and its work is on main (dd4d65d7), so §9's wait is over. The
-spikes (`spikes/ArchGraph`, `spikes/TraceRead`) changed three things here: Core already has an
-element transform (§2, §5.2), MSAGL routes edges but does not place nodes (§3.3), and the trace
-reader route is settled (§4.2). The design notes: `docs/design/CANVAS-PATHS.md`,
-`ELEMENT-TRANSFORM.md`, `CHARTS.md`, `DIAGRAMS.md`. Two new apps drive two new opt-in packages:
+**Status (2026-12-19): step 0 (spikes) done, step 1 (design notes) approved by the user; nothing
+built. Step 2 (Core paths and strokes) is next.** The plan 17 session ended and its work is on
+main (dd4d65d7), so §9's wait is over. The spikes (`spikes/ArchGraph`, `spikes/TraceRead`,
+`spikes/LayoutCompare`) changed three things here: Core already has an element transform (§2,
+§5.2), diagrams place their own containers and lay out a skeleton of the edges with MSAGL (§3.3),
+and the trace reader route is settled (§4.2). The approved design notes:
+`docs/design/CANVAS-PATHS.md`, `ELEMENT-TRANSFORM.md`, `CHARTS.md`, `DIAGRAMS.md`. Two new apps
+drive two new opt-in packages:
 - **Lattice** (working name): architecture diagrams of .NET projects. You pick what to include,
   mark namespaces as containers, drill down with a zoom animation, and collapse or expand
   containers with animations.
@@ -274,8 +276,9 @@ Each step is one or more PRs, merged when CI is green.
    - `spikes/ArchGraph`: the assembly reader (922 types, 13,538 edges in 64–118 ms) and MSAGL on
      HultUI's own graph; decided §3.3;
    - `spikes/TraceRead`: BenchmarkDotNet output and TraceEvent on its traces; decided §4.2.
-1. **Design notes — DRAFTED 2026-12-18, waiting for the user:** `docs/design/CANVAS-PATHS.md`,
-   `ELEMENT-TRANSFORM.md`, `CHARTS.md`, `DIAGRAMS.md`. Each ends in its questions.
+1. **Design notes — APPROVED 2026-12-19** by the user, with the recommended answers:
+   `docs/design/CANVAS-PATHS.md`, `ELEMENT-TRANSFORM.md`, `CHARTS.md`, `DIAGRAMS.md`. Each ends in
+   its decisions.
 2. **Core paths, strokes and gradients,** with golden images.
 3. **Finish the Core element transform** (ELEMENT-TRANSFORM.md):
    - headless tests for screen boxes, popovers, focus moves, accessibility and culling under scale;
@@ -313,7 +316,7 @@ element transform finished and its own placement, so it gets more time behind it
 | Step | Size | Why |
 |---|---|---|
 | 0 Spikes | S | DONE |
-| 1 Design notes | S | Drafted; the user's answers next |
+| 1 Design notes | S | DONE: approved 2026-12-19 |
 | 2 Paths and strokes | M | Small API. Goldens at two scales, allocation tests |
 | 3 Element transform | M (was L) | The transform exists; six places to reach, the accessibility walk the delicate one, perf gate |
 | 4 Charts I + Tempo shell | L | Axes and ticks are fiddly. Two readers, a new app |
@@ -341,5 +344,5 @@ the canvas moves and scales evenly (e7863bdf), so a camera scale leaves them alo
    the confidence intervals do not overlap, and show both numbers.
 6. **TraceEvent and NativeAOT — decided by the spike:** in-process under NativeAOT, with a trim
    descriptor and a CI test (§4.2). Neither a JIT build nor `dotnet-trace` is needed.
-7. **Manual node positions in Lattice** (drag and remember)? Default: no in the first version,
-   automatic layout only. Pinning comes later.
+7. **Manual node positions in Lattice — decided with DIAGRAMS.md (2026-12-19):** no dragging in
+   the first version, automatic layout only. Pinning comes later.

@@ -1,6 +1,7 @@
 # HultUI.Charts — design note
 
-**Status (2026-12-18): draft for the user's approval.** Plan 23 §3.2, step 1. Nothing is built.
+**Status (2026-12-19): approved by the user, with the recommended answers (§10).** Plan 23 §3.2,
+step 1. Nothing is built yet; this is steps 4 and 5.
 A new opt-in package, `HultUI.Charts`, like `HultUI.Syntax`: nothing in the framework depends on
 it. It draws with the canvas additions in `docs/design/CANVAS-PATHS.md`. Its first user is Tempo
 (plan 23 §1.2), so this note is cut to what Tempo needs, in the order plan 23 §7 builds it.
@@ -147,13 +148,13 @@ A chart without this is one unlabelled picture to a screen reader.
 - **Charts I** (axes, bar, line, sparkline, theming, accessibility): **L**.
 - **Charts II** (histogram, scatter, flame graph, many points): **L**.
 
-## 10. Questions for the user
+## 10. Decisions (the user, 2026-12-19)
 
-1. **Elements built in `Build()`** (recommended, §2), or stateful chart objects the app keeps, as
-   `TableView<T>` is? A table's sort and column widths are the app's to save; nothing in a chart
-   is, except the selection, which `OnSelect` already hands back.
-2. **The flame graph in `HultUI.Charts`** (recommended), or its own package? It shares axes,
-   theming, tooltips and the item source with the rest.
-3. **Fixed palette of 8** (recommended), or one generated from the scheme's accent?
+1. **Charts are elements built in `Build()`** (§2), not stateful objects the app keeps as
+   `TableView<T>` is. Nothing in a chart is the app's to save except the selection, which
+   `OnSelect` hands back.
+2. **The flame graph is in `HultUI.Charts`,** sharing axes, theming, tooltips and the item source
+   with the rest.
+3. **A fixed palette of 8** categorical colours per scheme, each with a marker shape.
 4. **Names:** `Chart.Bars`, `Chart.Line`, `Chart.Scatter`, `Chart.Sparkline`, `Chart.Histogram`,
-   `Chart.Flame`; `NumberAxis`, `TimeAxis`, `CategoryAxis`; `ChartTheme`, `ChartStyle`?
+   `Chart.Flame`; `NumberAxis`, `TimeAxis`, `CategoryAxis`; `ChartTheme`, `ChartStyle`.

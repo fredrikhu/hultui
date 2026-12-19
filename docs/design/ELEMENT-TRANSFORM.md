@@ -1,6 +1,7 @@
 # Finishing the element transform — design note
 
-**Status (2026-12-18): draft for the user's approval.** Plan 23 §5.2, step 1. Nothing is built.
+**Status (2026-12-19): approved by the user, with the recommended answers (§7).** Plan 23 §5.2,
+step 1. Nothing is built yet; this is step 3.
 
 **Plan 23 assumed Core had no element transform. It has one.** `Element.Transform`
 (`Transform2D`, commit b39d1904) already scales, rotates and moves an element and its subtree, and
@@ -127,12 +128,11 @@ Two things to measure in the build, at 0.25×, 0.5×, 0.8× and 2.5×:
 **M.** Six places, each small, and the accessibility walk is the delicate one. The perf gate is
 the main cost.
 
-## 7. Questions for the user
+## 7. Decisions (the user, 2026-12-19)
 
-1. **Rotated boxes:** report the axis-aligned bounds of the rotated rectangle from
-   `ScreenBorderBox` (recommended; what browsers' `getBoundingClientRect` does), or leave rotation
-   out of the screen boxes?
-2. **`IRevealHost`** as above, or let `DiagramSurface` watch focus changes itself? Recommended: the
-   interface. Reveal for assistive technology then works too, which a focus watcher would miss.
-3. **`ScreenTransform` internal** (recommended), or public for apps that place things over a
-   zoomed view themselves?
+1. **Rotated boxes:** `ScreenBorderBox` reports the axis-aligned bounds of the rotated rectangle,
+   as browsers' `getBoundingClientRect` does.
+2. **`IRevealHost`,** not a focus watcher in `DiagramSurface`, so reveal for assistive technology
+   works too.
+3. **`ScreenTransform` stays internal.** It can be made public later if an app needs to place
+   things over a zoomed view itself.
