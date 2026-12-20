@@ -1,0 +1,191 @@
+{
+  "Title": "TraceRead.Bench.AllocBench",
+  "HostEnvironmentInfo": {
+    "BenchmarkDotNetCaption": "BenchmarkDotNet",
+    "BenchmarkDotNetVersion": "0.16.0-preview.2",
+    "OsVersion": "Windows 11 (10.0.26300.10251)",
+    "ProcessorName": "Intel Core i7-14700K",
+    "PhysicalProcessorCount": 1,
+    "PhysicalCoreCount": 20,
+    "LogicalCoreCount": 28,
+    "RuntimeVersion": ".NET 11.0.1 (11.0.1, 11.0.126.57004)",
+    "Architecture": "X64",
+    "HasAttachedDebugger": false,
+    "HasRyuJit": true,
+    "Configuration": "RELEASE",
+    "DotNetCliVersion": "11.0.101",
+    "ChronometerFrequency": {
+      "Hertz": 10000000
+    },
+    "HardwareTimerKind": "Unknown"
+  },
+  "Benchmarks": [
+    {
+      "DisplayInfo": "AllocBench.Strings: ShortRun(IterationCount=3, LaunchCount=1, WarmupCount=3)",
+      "Namespace": "TraceRead.Bench",
+      "Type": "AllocBench",
+      "Method": "Strings",
+      "MethodTitle": "Strings",
+      "Parameters": "",
+      "FullName": "TraceRead.Bench.AllocBench.Strings",
+      "HardwareIntrinsics": "AVX2\u002BBMI1\u002BBMI2\u002BF16C\u002BFMA\u002BLZCNT\u002BMOVBE,AVX,SSE3\u002BSSSE3\u002BSSE4.1\u002BSSE4.2\u002BPOPCNT,X86Base\u002BSSE\u002BSSE2,AES\u002BPCLMUL,AvxVnni,SERIALIZE VectorSize=256",
+      "Statistics": {
+        "OriginalValues": [
+          81.50761127471924,
+          81.75519704818726,
+          81.7892074584961
+        ],
+        "N": 3,
+        "Min": 81.50761127471924,
+        "LowerFence": 81.4202070236206,
+        "Q1": 81.63140416145325,
+        "Median": 81.75519704818726,
+        "Mean": 81.68400526046753,
+        "Q3": 81.77220225334167,
+        "UpperFence": 81.98339939117432,
+        "Max": 81.7892074584961,
+        "InterquartileRange": 0.14079809188842773,
+        "LowerOutliers": [],
+        "UpperOutliers": [],
+        "AllOutliers": [],
+        "StandardError": 0.08874177080809634,
+        "Variance": 0.023625305658470097,
+        "StandardDeviation": 0.15370525579325547,
+        "Skewness": -0.3638080731140094,
+        "Kurtosis": 0.6666666666666667,
+        "ConfidenceInterval": {
+          "N": 3,
+          "Mean": 81.68400526046753,
+          "StandardError": 0.08874177080809634,
+          "Level": 12,
+          "Margin": 2.804156047627708,
+          "Lower": 78.87984921283982,
+          "Upper": 84.48816130809524
+        },
+        "Percentiles": {
+          "P0": 81.50761127471924,
+          "P25": 81.63140416145325,
+          "P50": 81.75519704818726,
+          "P67": 81.76676058769226,
+          "P80": 81.77560329437256,
+          "P85": 81.77900433540344,
+          "P90": 81.78240537643433,
+          "P95": 81.78580641746521,
+          "P100": 81.7892074584961
+        }
+      },
+      "Memory": {
+        "Gen0Collections": 276,
+        "Gen1Collections": 0,
+        "Gen2Collections": 0,
+        "TotalOperations": 8388608,
+        "BytesAllocatedPerOperation": 568
+      },
+      "__spike_note": "Measurements trimmed from 35 to the first of each IterationMode/IterationStage; other benchmarks dropped from 2",
+      "Measurements": [
+        {
+          "IterationMode": "Workload",
+          "IterationStage": "Jitting",
+          "LaunchIndex": 1,
+          "IterationIndex": 1,
+          "Operations": 1,
+          "Nanoseconds": 79400
+        },
+        {
+          "IterationMode": "Workload",
+          "IterationStage": "Pilot",
+          "LaunchIndex": 1,
+          "IterationIndex": 1,
+          "Operations": 1,
+          "Nanoseconds": 900
+        },
+        {
+          "IterationMode": "Workload",
+          "IterationStage": "Warmup",
+          "LaunchIndex": 1,
+          "IterationIndex": 1,
+          "Operations": 8388608,
+          "Nanoseconds": 685781400
+        },
+        {
+          "IterationMode": "Workload",
+          "IterationStage": "Actual",
+          "LaunchIndex": 1,
+          "IterationIndex": 1,
+          "Operations": 8388608,
+          "Nanoseconds": 683735400
+        },
+        {
+          "IterationMode": "Workload",
+          "IterationStage": "Extra",
+          "LaunchIndex": 1,
+          "IterationIndex": 1,
+          "Operations": 8388608,
+          "Nanoseconds": 689322400
+        },
+        {
+          "IterationMode": "Workload",
+          "IterationStage": "Result",
+          "LaunchIndex": 1,
+          "IterationIndex": 1,
+          "Operations": 8388608,
+          "Nanoseconds": 683735400
+        }
+      ],
+      "Metrics": [
+        {
+          "Value": 0.032901763916015625,
+          "Descriptor": {
+            "Id": "Gen0Collects",
+            "DisplayName": "Gen0",
+            "Legend": "GC Generation 0 collects per 1000 operations",
+            "NumberFormat": "#0.0000",
+            "UnitType": 0,
+            "Unit": "Count",
+            "TheGreaterTheBetter": false,
+            "PriorityInCategory": 0
+          }
+        },
+        {
+          "Value": 0,
+          "Descriptor": {
+            "Id": "Gen1Collects",
+            "DisplayName": "Gen1",
+            "Legend": "GC Generation 1 collects per 1000 operations",
+            "NumberFormat": "#0.0000",
+            "UnitType": 0,
+            "Unit": "Count",
+            "TheGreaterTheBetter": false,
+            "PriorityInCategory": 1
+          }
+        },
+        {
+          "Value": 0,
+          "Descriptor": {
+            "Id": "Gen2Collects",
+            "DisplayName": "Gen2",
+            "Legend": "GC Generation 2 collects per 1000 operations",
+            "NumberFormat": "#0.0000",
+            "UnitType": 0,
+            "Unit": "Count",
+            "TheGreaterTheBetter": false,
+            "PriorityInCategory": 2
+          }
+        },
+        {
+          "Value": 568,
+          "Descriptor": {
+            "Id": "Allocated Memory",
+            "DisplayName": "Allocated",
+            "Legend": "Allocated memory per single operation (managed only, inclusive, 1KB = 1024B)",
+            "NumberFormat": "0.##",
+            "UnitType": 2,
+            "Unit": "B",
+            "TheGreaterTheBetter": false,
+            "PriorityInCategory": 3
+          }
+        }
+      ]
+    }
+  ]
+}

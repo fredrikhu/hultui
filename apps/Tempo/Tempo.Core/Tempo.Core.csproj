@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Tempo's readers, model and compare rule (plan 23 §3.4, §4.2). No UI and no HultUI reference:
+    the readers are tested without a window. JSON goes through source-generated contexts only,
+    so the app publishes with NativeAOT.
+  -->
+  <PropertyGroup>
+    <TargetFramework>$(HultUITargetFramework)</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>Tempo.Core</RootNamespace>
+    <IsAotCompatible>true</IsAotCompatible>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Tempo" />
+    <InternalsVisibleTo Include="Tempo.Tests" />
+  </ItemGroup>
+
+</Project>
