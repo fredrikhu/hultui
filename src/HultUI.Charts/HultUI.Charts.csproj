@@ -22,6 +22,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="HultUI.Charts.Tests" />
+    <InternalsVisibleTo Include="HultUI.Samples.PerfSuite" />
   </ItemGroup>
 
 </Project>

@@ -203,3 +203,62 @@ until step 8, because `nuget.yml` packs every `src/` project.
   dark (`Golden/charts-*.png`).
 - **Not yet:** vertical bars, the flame graph, histogram, scatter, M4, reduced motion (nothing
   animates yet), and the perf-suite scenarios. All but vertical bars are Charts II.
+
+## 12. As built: Charts II (2026-12-20, plan 23 step 5a)
+
+`Chart.Histogram`, `Chart.Scatter` and `Chart.Flame`, reference lines, the M4 reduction, and two
+perf-suite scenarios; 92 tests in `tests/HultUI.Charts.Tests`, four more golden images
+(`Golden/charts2-*.png`).
+
+- **Line and scatter share one base,** `XYChartElement<TChart, T>`: series, axes, keys, hover,
+  readers and `Rule(y, label)`, a dashed reference line the y axis reaches, labelled at the plot's
+  right end and read in the chart's description. `LineChartElement<T>` joins the points,
+  `ScatterChartElement<T>` marks them (`PointSize`). Values are read through the app's selectors
+  once per data; a resize reads none.
+- **Many points.** A series over four points a device-pixel column keeps each column's first,
+  lowest, highest and last (M4), and is drawn as each column's span from its highest to its
+  lowest point, reaching where the column before ended: the M4 picture as one unantialiased
+  rectangle a column. On 100,000 frame times in the CPU raster, stroking the reduced zig-zag
+  took 13.5 ms a frame (round joins; 10 ms with bevels), filling its outline with antialiasing
+  8 ms, the rectangles 0.2 ms; the whole resize went from 15.6 ms to 1.9 ms. The columns are
+  device pixels (`IDisplayScaleHost`): in layout pixels a 150 % window showed a staircase on
+  every slope. A scatter chart draws one marker per few-pixel cell. Hover, the keys and readers
+  keep every point.
+- **The histogram** counts values into bins with round edges (1, 2, 2.5 or 5 × 10ⁿ wide), as
+  many as Freedman and Diaconis's rule gives (twice the interquartile range over the cube root of
+  the count) between 5 and 50, or about `Bins(n)`; the last bin keeps the value on its end edge.
+  On a log axis bins are even in log space and values at or below zero are left out. A
+  `Rule(value, label)` is a vertical line, each label on a row of its own above the plot (the mean
+  and median sit close together). A bin reads "1.20 µs to 1.30 µs: 5 measurements (50 %)", the
+  noun from `Noun(one, many)`.
+- **The flame graph** (`FlameGraphElement<T>`) is an icicle over the app's own tree, read through
+  a children selector and flattened once per tree, in preorder, so each level's frames are in x
+  order and a binary search finds the first on screen. Widths are shares of the root's weight
+  (`Weight(total, self)`; without it, a leaf weighs one); callees that outweigh their caller are
+  scaled into it. It draws frames at least a device pixel wide and labels those wide enough for
+  three characters and an ellipsis, skipping rows outside the clip, so it scrolls in a
+  `ScrollView`. `ColorBy` gives each key (the module) a palette hue in the order keys appear,
+  shaded a little per level; text is dark or white, whichever reads better on the fill.
+  - **Zoom.** Selecting a frame (click, Enter, or the app's `Selected`) tweens the view to it in
+    250 ms (`Animate.Value`, ease-out), or jumps with `ReducedMotion()`. Its callers stay across
+    the top, faded, as the breadcrumb: a click on one goes out to it, and Backspace goes out one
+    level. A key that reaches a frame outside the view zooms out to the frame holding both.
+  - **Keys:** Up the caller, Down the heaviest callee, Left and Right the next frame at the same
+    level (across callers), Home the root, End down the heaviest path to its end.
+  - **Search:** `Highlight(text)` keeps the frames whose name contains it in colour and fades the
+    rest; `HighlightMatches` gives the count and the share of the root they cover, a match inside a
+    match counted once.
+  - **Readers** are given the frames from the root to the current one, then its callees ("Parse,
+    level 2, 45.0 ns total (56 %), 10.0 ns self (12 %)"), not all 50,000: the chart base now maps
+    between points and published items (`ItemCount`, `ItemPoint`, `PointItem`), and lets a kind
+    of chart move Home and End and take keys of its own.
+  - **Rebuilds** keep the zoom for the same tree, and read the tree again only when a selector
+    changed; a new tree starts zoomed out, or at its selection.
+  - The builder's name selector is `Label`, as on bars: `Name` is the element's own.
+- **Perf suite:** `charts/line 100,000 resize` (1.9 ms median on the desk, render) and
+  `charts/flame 50,000 zoom` (0.6 ms), both with checks that `--verify` runs.
+- **Tests run one at a time** (`AssemblyInfo.cs`, the same file as PR #95's): a headless session
+  binds process-wide state, and two side by side failed a Debug run with the cross-thread check.
+- **Not yet:** vertical bars (nothing needs them), a legend for the flame graph's hues, and a
+  faster hover search on a scatter chart, which looks at every point.
+
