@@ -251,6 +251,30 @@ public sealed class TempoAppTests : IDisposable
     }
 
     [Fact]
+    public void RunsWithTheSameTime_ShowTheLastOpened()
+    {
+        // A fresh checkout gives every file one time, and a BenchmarkDotNet report without its
+        // own date takes the file's: CI saw the first run read shown, not the last listed.
+        var stamp = new DateTime(2026, 12, 20, 2, 36, 57, DateTimeKind.Local);
+        var paths = new List<string>();
+        foreach (var type in new[] { "AllocBench", "HotBench", "ParamsBench" })
+        {
+            string copy = Path.Combine(_folder, Path.GetFileName(Spike(type)));
+            File.Copy(Spike(type), copy);
+            File.SetLastWriteTime(copy, stamp);
+            paths.Add(copy);
+        }
+        var (session, app) = Host();
+        using var _s = session;
+        OpenAndWait(session, app, [.. paths]);
+
+        Assert.Equal(3, app.Runs.Count);
+        Assert.Same(app.Runs[^1], app.Shown);
+        Assert.Same(app.Runs[^1], app.Current);
+        Assert.Same(app.Runs[^2], app.Base);
+    }
+
+    [Fact]
     public void ClosingARunOfThePair_KeepsTwoRunsCompared()
     {
         var (session, app) = Host();

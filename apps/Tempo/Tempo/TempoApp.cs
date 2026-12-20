@@ -217,11 +217,13 @@ public sealed partial class TempoApp : Component
         _runs.Clear();
         _runs.AddRange(ordered);
 
-        if (result.Runs.Count > 0)
+        // The newest run read is the last of them in the list: among runs with the same time
+        // (a fresh checkout gives every file one), the last opened.
+        var newest = _runs.LastOrDefault(r => result.Runs.Any(read => SamePath(read.Source, r.Source)));
+        if (newest is not null)
         {
-            var newest = result.Runs.MaxBy(r => r.Time ?? DateTimeOffset.MinValue)!;
-            _shown = Find(newest);
-            PairForCompare(_shown!);
+            _shown = newest;
+            PairForCompare(newest);
         }
         _comparison = null;
         MarkDirty();
@@ -263,12 +265,6 @@ public sealed partial class TempoApp : Component
     {
         _problems.Clear();
         MarkDirty();
-    }
-
-    private BenchmarkRun? Find(BenchmarkRun run)
-    {
-        int at = IndexOf(run);
-        return at < 0 ? null : _runs[at];
     }
 
     private int IndexOf(BenchmarkRun? run)
