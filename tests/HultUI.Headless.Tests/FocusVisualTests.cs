@@ -244,6 +244,67 @@ public class FocusVisualTests
         Assert.Contains("r=7", frame);     // 4 + 3, the outer
     }
 
+    /// <summary>
+    /// A focus moved between frames, from a post-frame callback rather than by input, moves the
+    /// ring in the next frame. Nothing in the tree changed, so nothing asked for that frame, and
+    /// the ring stayed where it was drawn until something else drew one: an app that focuses the
+    /// tab its arrow keys opened once the strip is built again had it lag behind.
+    /// </summary>
+    [Fact]
+    public void AFocusMovedBetweenFramesMovesTheRingInTheNextFrame()
+    {
+        var (session, first, second) = StartTwo();
+        using var _ = session;
+        session.Window.PressKey(KeyCode.Tab);
+        session.PumpFrames(2);
+        Assert.Same(first, session.Application.PrimaryWindow.FocusedElement);
+
+        session.Application.PrimaryWindow.RequestPostFrameCallback(() => second.Focus());
+        session.PumpFrame();
+        session.Window.RenderLog.Clear();
+
+        Assert.True(session.PumpFrame(), "No frame came after the focus moved.");
+        var frame = session.Window.RenderLog.ToString();
+        Assert.Contains(Band(second.ScreenBorderBox, 3f), frame);
+        Assert.DoesNotContain(Band(first.ScreenBorderBox, 3f), frame);
+    }
+
+    /// <summary>And the ring goes when the focus moves between frames to something without one.</summary>
+    [Fact]
+    public void AFocusMovedBetweenFramesToNoRingTakesTheRingAway()
+    {
+        var (session, first, second) = StartTwo(secondShowsVisual: false);
+        using var _ = session;
+        session.Window.PressKey(KeyCode.Tab);
+        session.PumpFrames(2);
+
+        session.Application.PrimaryWindow.RequestPostFrameCallback(() => second.Focus());
+        session.PumpFrame();
+        session.Window.RenderLog.Clear();
+
+        Assert.True(session.PumpFrame(), "No frame came after the focus moved.");
+        Assert.DoesNotContain(Hex(Outer), session.Window.RenderLog.ToString());
+    }
+
+    private static (HeadlessSession Session, BoxElement First, BoxElement Second) StartTwo(
+        bool secondShowsVisual = true)
+    {
+        var session = HeadlessSession.Create(300, 120,
+            options: new HeadlessOptions { RecordDrawCalls = true });
+        session.Application.Theme = Loud;
+
+        var first = Box.New().Width(80f).Height(30f);
+        first.IsFocusable = true;
+        first.ShowsFocusVisual = true;
+        var second = Box.New().Width(80f).Height(30f);
+        second.IsFocusable = true;
+        second.ShowsFocusVisual = secondShowsVisual;
+
+        session.Application.SetRoot(Flex.Row(gap: 20f).Padding(20f).Children(first, second));
+        session.PumpFrames(2);
+        return (session, first, second);
+    }
+
     private static string Band(Rect box, float inflate) =>
         $"({F(box.X - inflate)},{F(box.Y - inflate)} {F(box.Width + inflate * 2)}x{F(box.Height + inflate * 2)})";
 
