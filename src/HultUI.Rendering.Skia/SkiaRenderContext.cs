@@ -369,6 +369,9 @@ public sealed class SkiaRenderContext : IRenderContext, IFadingImageContext, IDi
     internal void SetPipeline(TextPipeline pipeline) => _pipeline = pipeline;
     internal SKCanvas Canvas => _canvas ?? throw new InvalidOperationException("No canvas set. Call BeginFrame first.");
 
+    /// <summary>Counts frames begun: what a canvas path's native copy is kept against.</summary>
+    internal uint FrameNumber => _frame;
+
     public void BeginFrame(float width, float height, float scaleFactor, Color? clearColor = null)
     {
         _scale = scaleFactor > 0f ? scaleFactor : 1f;
@@ -547,6 +550,117 @@ public sealed class SkiaRenderContext : IRenderContext, IFadingImageContext, IDi
         foreach (var dash in _dashEffects.Values)
             dash.Dispose();
         _dashEffects.Clear();
+        foreach (var dash in _patternDashes.Values)
+            dash?.Dispose();
+        _patternDashes.Clear();
+    }
+
+    // A canvas stroke's dash pattern (StrokeStyle.Dashes), kept by its values and offset: a style
+    // made afresh with an equal pattern finds the effect made before. The stored key holds a copy
+    // of the values, so an array the app changes later cannot change a key inside the map. Null is
+    // kept too, for a pattern SVG draws solid.
+    private readonly Dictionary<DashPatternKey, SKPathEffect?> _patternDashes = new(DashPatternKeyComparer.Instance);
+    internal int CachedDashPatternCount => _patternDashes.Count;
+
+    /// <summary>The dash a canvas stroke of <paramref name="dashes"/> from
+    /// <paramref name="offset"/> strokes with, kept; null for a pattern SVG draws solid: a negative
+    /// length, or none above zero. An odd count is repeated to make it even, as in SVG.</summary>
+    internal SKPathEffect? DashEffect(float[] dashes, float offset)
+    {
+        if (_patternDashes.TryGetValue(new DashPatternKey(dashes, offset), out var dash))
+            return dash;
+        if (_patternDashes.Count >= DashEffectCacheMaxSize)
+            ClearDashEffects();
+
+        bool solid = dashes.Length == 0;
+        float sum = 0f;
+        foreach (float d in dashes)
+        {
+            if (d < 0f || !float.IsFinite(d)) solid = true;
+            sum += d;
+        }
+        if (!(sum > 0f)) solid = true;
+        if (!solid)
+        {
+            var intervals = dashes.Length % 2 == 0 ? (float[])dashes.Clone() : [.. dashes, .. dashes];
+            dash = SKPathEffect.CreateDash(intervals, float.IsFinite(offset) ? offset : 0f);
+        }
+        _patternDashes[new DashPatternKey((float[])dashes.Clone(), offset)] = dash;
+        return dash;
+    }
+
+    private readonly struct DashPatternKey(float[] dashes, float offset)
+    {
+        public readonly float[] Dashes = dashes;
+        public readonly float Offset = offset;
+    }
+
+    private sealed class DashPatternKeyComparer : IEqualityComparer<DashPatternKey>
+    {
+        public static readonly DashPatternKeyComparer Instance = new();
+
+        public bool Equals(DashPatternKey a, DashPatternKey b) =>
+            a.Offset.Equals(b.Offset) && a.Dashes.AsSpan().SequenceEqual(b.Dashes);
+
+        public int GetHashCode(DashPatternKey key)
+        {
+            var hash = new HashCode();
+            hash.Add(key.Offset);
+            foreach (float d in key.Dashes) hash.Add(d);
+            return hash.ToHashCode();
+        }
+    }
+
+    // Gradient shaders made over a box where the box is, for fills that cannot be drawn somewhere
+    // else and moved into place: a canvas path. Kept by the gradient, the box's size and its
+    // position; the shaders in _gradientShaders, made wherever a box of that size was first
+    // drawn, serve the boxes that happen to sit there.
+    private readonly Dictionary<(GradientKey Key, float X, float Y), SKShader> _placedGradientShaders =
+        new(PlacedGradientKeyComparer.Instance);
+
+    /// <summary>A kept shader for <paramref name="gradient"/> spanning <paramref name="box"/>
+    /// exactly where it is.</summary>
+    internal SKShader? PlacedGradientShader(Gradient gradient, Rect box)
+    {
+        if (gradient.Stops.Count == 0) return null;
+        var kept = GradientShader(gradient, box);
+        if (kept.X == box.X && kept.Y == box.Y) return kept.Shader;
+
+        var lookup = (new GradientKey(gradient.Kind, gradient.AngleDegrees, gradient.Stops, box.Width, box.Height), box.X, box.Y);
+        if (_placedGradientShaders.TryGetValue(lookup, out var shader)) return shader;
+        if (_placedGradientShaders.Count >= GradientShaderCacheMaxSize) ClearPlacedGradientShaders();
+
+        shader = NewGradientShader(gradient, box, out var copy);
+        _placedGradientShaders[(new GradientKey(gradient.Kind, gradient.AngleDegrees, copy, box.Width, box.Height), box.X, box.Y)] = shader;
+        return shader;
+    }
+
+    /// <summary>A kept shader for <paramref name="gradient"/> over a box of
+    /// <paramref name="box"/>'s size, and where it was made: the box is drawn there, with the
+    /// canvas moved by the difference (as <see cref="DrawGradientRect"/> does).</summary>
+    internal (SKShader? Shader, float X, float Y) MovableGradientShader(Gradient gradient, Rect box)
+    {
+        if (gradient.Stops.Count == 0) return (null, box.X, box.Y);
+        var kept = GradientShader(gradient, box);
+        return (kept.Shader, kept.X, kept.Y);
+    }
+
+    private void ClearPlacedGradientShaders()
+    {
+        foreach (var shader in _placedGradientShaders.Values)
+            shader.Dispose();
+        _placedGradientShaders.Clear();
+    }
+
+    private sealed class PlacedGradientKeyComparer : IEqualityComparer<(GradientKey Key, float X, float Y)>
+    {
+        public static readonly PlacedGradientKeyComparer Instance = new();
+
+        public bool Equals((GradientKey Key, float X, float Y) a, (GradientKey Key, float X, float Y) b) =>
+            a.X.Equals(b.X) && a.Y.Equals(b.Y) && GradientKeyComparer.Instance.Equals(a.Key, b.Key);
+
+        public int GetHashCode((GradientKey Key, float X, float Y) key) =>
+            HashCode.Combine(GradientKeyComparer.Instance.GetHashCode(key.Key), key.X, key.Y);
     }
 
     /// <summary>What a gradient shader draws: the gradient's kind, angle and stops over a box of a
@@ -639,9 +753,22 @@ public sealed class SkiaRenderContext : IRenderContext, IFadingImageContext, IDi
                 box.Width, box.Height), out var cached))
             return cached;
 
+        var shader = NewGradientShader(gradient, box, out var copy);
+        if (_gradientShaders.Count >= GradientShaderCacheMaxSize)
+            ClearGradientShaders();
+        var kept = new KeptGradient(shader, box.X, box.Y);
+        _gradientShaders[new GradientKey(gradient.Kind, gradient.AngleDegrees, copy, box.Width, box.Height)] = kept;
+        return kept;
+    }
+
+    /// <summary>A new shader for <paramref name="gradient"/> spanning <paramref name="box"/>, and a
+    /// copy of its stops for the key it is kept under.</summary>
+    private static SKShader NewGradientShader(Gradient gradient, Rect box, out GradientStop[] copy)
+    {
+        var stops = gradient.Stops;
         var colors = new SKColor[stops.Count];
         var positions = new float[stops.Count];
-        var copy = new GradientStop[stops.Count];
+        copy = new GradientStop[stops.Count];
         for (int i = 0; i < stops.Count; i++)
         {
             copy[i] = stops[i];
@@ -651,18 +778,12 @@ public sealed class SkiaRenderContext : IRenderContext, IFadingImageContext, IDi
 
         var skRect = ToSkRect(box);
         float cx = skRect.MidX, cy = skRect.MidY;
-        var shader = gradient.Kind == GradientKind.Linear
+        return gradient.Kind == GradientKind.Linear
             ? CreateLinearShader(gradient.AngleDegrees, skRect, colors, positions)
             : SKShader.CreateRadialGradient(
                 new SKPoint(cx, cy),
                 MathF.Sqrt(skRect.Width * skRect.Width + skRect.Height * skRect.Height) * 0.5f,
                 colors, positions, SKShaderTileMode.Clamp);
-
-        if (_gradientShaders.Count >= GradientShaderCacheMaxSize)
-            ClearGradientShaders();
-        var kept = new KeptGradient(shader, box.X, box.Y);
-        _gradientShaders[new GradientKey(gradient.Kind, gradient.AngleDegrees, copy, box.Width, box.Height)] = kept;
-        return kept;
     }
 
     // Builds a linear-gradient shader whose axis spans the rect edge-to-edge along
@@ -2282,6 +2403,47 @@ public sealed class SkiaRenderContext : IRenderContext, IFadingImageContext, IDi
         Canvas.DrawLine(from.X, from.Y, to.X, to.Y, _pooledPaint);
     }
 
+    /// <summary>
+    /// A canvas's styled line (<see cref="ICanvasDrawingContext.DrawLine(Point, Point, Color, in StrokeStyle)"/>),
+    /// in the window's coordinates, with <paramref name="paint"/> set up for the stroke's caps and
+    /// dashes. A horizontal or vertical line snaps as <see cref="DrawLine"/> does, when the canvas
+    /// is only scaled by the window's scale and moved: under a rotation or a zoom the device grid is
+    /// not where the snap would put it, and the line keeps its coordinates.
+    /// </summary>
+    internal void DrawStyledLine(Point from, Point to, float strokeWidth, SKPaint paint)
+    {
+        bool horizontal = MathF.Abs(from.Y - to.Y) < 0.001f;
+        bool vertical = MathF.Abs(from.X - to.X) < 0.001f;
+        if ((horizontal || vertical) && OnDeviceGrid())
+        {
+            float w = SnapWidth(strokeWidth);
+            paint.StrokeWidth = w;
+            float half = w / 2f;
+            if (horizontal)
+            {
+                float y = SnapCoord(from.Y - half) + half;
+                Canvas.DrawLine(SnapCoord(from.X), y, SnapCoord(to.X), y, paint);
+            }
+            else
+            {
+                float x = SnapCoord(from.X - half) + half;
+                Canvas.DrawLine(x, SnapCoord(from.Y), x, SnapCoord(to.Y), paint);
+            }
+            return;
+        }
+        paint.StrokeWidth = strokeWidth;
+        Canvas.DrawLine(from.X, from.Y, to.X, to.Y, paint);
+    }
+
+    // Whether the canvas maps layout units onto the device grid as the frame set it up to: the
+    // window's scale and a move, nothing else.
+    private bool OnDeviceGrid()
+    {
+        var m = Canvas.TotalMatrix;
+        return m.SkewX == 0f && m.SkewY == 0f && m.Persp0 == 0f && m.Persp1 == 0f
+            && MathF.Abs(m.ScaleX - _scale) < 1e-4f && MathF.Abs(m.ScaleY - _scale) < 1e-4f;
+    }
+
     public void FillPolygon(ReadOnlySpan<Point> points, Color fill)
     {
         if (points.Length < 3 || fill.A == 0) return;
@@ -2656,6 +2818,7 @@ public sealed class SkiaRenderContext : IRenderContext, IFadingImageContext, IDi
         ClearRunPathCache();
         ClearBlurFilters();
         ClearGradientShaders();
+        ClearPlacedGradientShaders();
         ClearDashEffects();
         _blobBuilder.Dispose();
         _glyphOutlines?.Dispose();

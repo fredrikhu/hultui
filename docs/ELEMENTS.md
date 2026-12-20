@@ -1064,9 +1064,62 @@ Canvas.New()       // Without draw callback (set Draw property later)
 | `FillPolygon(points, fill)` / `DrawPolyline(points, color, width)` | Antialiased polygon fill and open polyline |
 | `PushClip(rect)` / `PushTransform(matrix)` / `Pop()` | Clip and transform until the matching `Pop`; the matrix is in canvas coordinates |
 | `DrawTextLine(text, origin, style, spans)` | One line of text, never wrapped, top-left at `origin`, through the label pipeline: shaping, font fallback, the style's face, colour spans, backgrounds and decorations; returns its advance width |
+| `FillPath(path, fill)` | A `CanvasPath` filled by its `FillRule`, antialiased, every subpath closed |
+| `FillPath(path, gradient, box)` | The same with a `Gradient`, laid over `box` (the path's `Bounds` when null) as a gradient background is over its box |
+| `StrokePath(path, color, stroke)` | A path's outline drawn as a `StrokeStyle` says: width, caps, joins, dashes |
+| `DrawLine(from, to, color, stroke)` | A straight line with a `StrokeStyle`: dashed, capped, and snapped when horizontal or vertical (below) |
+| `FillRect(rect, gradient)` | A rectangle filled with a `Gradient` |
 
 A clip or transform the callback leaves open is undone when it returns (`PopAll`), so it never
 leaks into the elements painted after the canvas.
+
+**Paths.** A `CanvasPath` (`HultUI.Core.Rendering`) is lines and curves: `MoveTo`, `LineTo`,
+`QuadTo`, `CubicTo`, SVG's `ArcTo` (end point, radii, rotation, large-arc and clockwise flags),
+`Close`, and whole shapes (`AddRect`, `AddRoundedRect`, `AddEllipse`, `AddPolyline`). It is plain
+managed data; the renderer keeps a native copy of a path drawn unchanged from one frame to the
+next until it next changes, so build a path when its data changes, not in the callback. A path
+rebuilt every frame should be one object, `Clear()`ed and refilled: it allocates nothing once its
+lists have grown. Its geometry answers hit tests in the canvas's own coordinates, which a
+canvas's pointer events already arrive in: `Contains(point)` (by the fill rule),
+`DistanceTo(point)` (to the outline: "within 4 px of this edge"), `Length`, `PointAt(fraction)`
+(a label along an edge) and `Bounds` (tight round the curves, not their control points).
+
+A `StrokeStyle(width)` carries `Cap` (`Butt`, `Round`, `Square`), `Join` (`Miter`, `Round`,
+`Bevel`), `MiterLimit` (4), and `Dashes` (on, off, … in canvas units) with a `DashOffset`, as SVG
+reads them; `StrokeStyle.Dashed(width, on, off)` and `StrokeStyle.Dotted(width)` make the usual
+two. The dash array is not copied: keep the style, not one made in each draw.
+
+```csharp
+// An area chart's series, built when its data changes: the line, and the band under it fading out.
+var line = new CanvasPath();
+var band = new CanvasPath();
+var bandFill = Gradient.Vertical(new Color(36, 99, 235, 120), new Color(36, 99, 235, 0));
+var lineStroke = new StrokeStyle(2) { Join = LineJoin.Round, Cap = LineCap.Round };
+var grid = StrokeStyle.Dashed(1, 4, 4);
+
+void Rebuild(ReadOnlySpan<Point> points, float baseline)
+{
+    line.Clear();
+    line.AddPolyline(points);
+    band.Clear();
+    band.AddPolyline(points)
+        .LineTo(new Point(points[^1].X, baseline))
+        .LineTo(new Point(points[0].X, baseline))
+        .Close();
+}
+
+var chart = Canvas.New(ctx =>
+{
+    for (float y = 0; y < ctx.Bounds.Height; y += 40)
+        ctx.DrawLine(new Point(0, y), new Point(ctx.Bounds.Width, y), new Color(0, 0, 0, 40), grid);
+    ctx.FillPath(band, bandFill);
+    ctx.StrokePath(line, new Color(36, 99, 235), lineStroke);
+});
+```
+
+A context that cannot draw paths (one that only records or measures) gets defaults: a path's
+fill and stroke become `FillPolygon` and `DrawPolyline` of its flattened outline, a styled line a
+plain one, and a gradient fill nothing. The renderer draws them all.
 
 **`Draw` runs only when the canvas is drawn.** That is in a frame that draws, and only while
 the canvas's box meets the visible area of the scroll view or clipping box around it; a box of
@@ -1144,9 +1197,10 @@ which operations snap tells you what a custom drawing can rely on:
 |---|---|
 | Borders (`DrawBorder`, the stroke of a rounded rect) | yes, edges and thickness; drawn **inside** the border box, not straddling its edge |
 | Solid fills (`DrawRect`, backgrounds, gradients) | yes; a rect asked for at all becomes at least one device pixel, so a 0.3-DIP caret cannot vanish, while a zero-size rect stays empty |
-| `DrawLine` | **only when axis-aligned**; diagonals keep raw coordinates, because nearly every diagonal in the framework is a hand-drawn glyph (a checkbox tick, a chevron) that snapping would kink |
+| `DrawLine` (the render context's) | **only when axis-aligned**; diagonals keep raw coordinates, because nearly every diagonal in the framework is a hand-drawn glyph (a checkbox tick, a chevron) that snapping would kink. A canvas's plain `DrawLine(from, to, color, width)` is never snapped |
+| A canvas's styled `DrawLine(from, to, color, stroke)` | **only when axis-aligned**, as the render context's, so a chart's dashed grid line stays crisp; and only while the canvas is moved and scaled by the display scale alone: under a rotation or a zoom the snap would land off the grid, so the line keeps its coordinates |
 | Arcs and rounded corners | no — snapping a curve steps it |
-| `FillPolygon`, `DrawPolyline` | no — antialiased along their slopes; a caller that wants a crisp edge places its points on the grid itself |
+| `FillPolygon`, `DrawPolyline`, `FillPath`, `StrokePath` | no — antialiased along their slopes and curves; a caller that wants a crisp edge places its points on the grid itself |
 | Images drawn at their own size, one image pixel to one device pixel: pixel frames (`IPixelImageSource`: a video frame drawn from its pixels rather than a GL texture, Reel's seek-bar stills, a WebView's CPU frames), GPU frames (`IGpuImageSource`: a video through GL or Vulkan's interop, a WebView's GPU frames) and still bitmaps (`SkiaImageSource`, whole, a crop from a sheet, or faded: an icon rasterized at its box times the display scale, a poster fetched at its card's size) | yes, while the canvas only moves and scales evenly: the image's first pixel goes to the nearest whole device pixel, so it is copied, not blended. Drawn at any other size, or under a rotation, a skew or an uneven scale, it stays where layout put it. A source made at the size it is drawn times `DisplayScale` gets this for free |
 | Text, shadows | no — text keeps subpixel positioning, shadows are blurred |
 
