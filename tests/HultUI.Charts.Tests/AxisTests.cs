@@ -141,6 +141,19 @@ public sealed class AxisTests
     }
 
     [Fact]
+    public void ALogarithmicDuration_LabelsEachDecadeInItsOwnUnit_AndUnderADecadeInOne()
+    {
+        var d = NumberAxis.Duration().Culture(Inv).Title("Median").Logarithmic();
+        Assert.True(d.IsLog);
+        Assert.Equal("Median", d.TitleText);
+        Assert.Equal(["100 ns", "1 µs", "10 µs", "100 µs", "1 ms", "10 ms", "100 ms"], Labels(d.Fit(200, 36e6)));
+        // Under a decade the ticks are linear steps, in the one unit the range calls for.
+        Assert.Equal(["1.0 µs", "1.2 µs", "1.4 µs", "1.6 µs", "1.8 µs", "2.0 µs"], Labels(d.Fit(1_000, 2_000)));
+        var ratio = NumberAxis.Ratio();
+        Assert.Same(ratio, ratio.Logarithmic());
+    }
+
+    [Fact]
     public void LogFraction_PutsTheGeometricMeanInTheMiddle_AndPositionRunsEitherWay()
     {
         var s = NumberAxis.Log().Fit(10, 1000);

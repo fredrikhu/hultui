@@ -241,6 +241,38 @@ public sealed class ChartInteractionTests : IDisposable
             List.Node.Children.Select(c => c.Name ?? "").ToArray());
     }
 
+    private sealed class LogPage : Component
+    {
+        public override Element Build()
+        {
+            Bench[] rows =
+            [
+                new("Idle", "All", 200, 400, 0),
+                new("Frame", "All", 36e6, 0, 24e6),
+                new("Empty", "All", 0, 0, 205),
+            ];
+            return Flex.Column().Padding(20f).Children(
+                Chart.Bars(rows).Label(b => b.Name).Value(b => b.Mean, error: b => b.Error)
+                    .Axis(NumberAxis.Duration().Culture(Inv).Logarithmic())
+                    .Value2(b => b.Alloc, NumberAxis.Bytes().Culture(Inv).Logarithmic())
+                    .Width(500));
+        }
+    }
+
+    [Fact]
+    public void OnALogAxis_ZeroAndAnErrorBarPastZero_DoNotPullTheAxisDown()
+    {
+        // 200 ns with an error of 400 ns, beside 36 ms: the axis starts at the decade under
+        // 200 ns, not at a thousandth of 36 ms (36 µs), where the 200 ns bar would vanish. A zero
+        // allocation is drawn empty and leaves the second axis at the smallest one there is.
+        W.SetRoot(new LogPage().Mount());
+        _session.PumpFrames(2);
+        Assert.True(Bars.Scale!.IsLog);
+        Assert.Equal(100, Bars.Scale.Min, 6);
+        Assert.Equal(1e8, Bars.Scale.Max, 6);
+        Assert.Equal(100, Bars.Scale2!.Min, 6);
+    }
+
     // ── Lines ──
 
     private sealed record Run(DateTime When, double Mean);

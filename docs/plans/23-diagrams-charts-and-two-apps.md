@@ -2,8 +2,8 @@
 
 **Status (2026-12-20): step 0 (spikes) done, step 1 (design notes) approved by the user, step 2
 (Core paths, strokes and gradients) merged (PR #91, 445f8ee1), step 3 (the element transform)
-merged (PR #92, ffe3d481). Step 4 (Charts I + Tempo shell) is under way: Charts I is PR #93, Tempo's
-readers are built (§4.3), and the Tempo app is next.** The plan 17 session ended and its work is on
+merged (PR #92, ffe3d481). Step 4 (Charts I + Tempo shell) is built in three PRs: Charts I merged (PR #93, 354e9aba),
+Tempo's readers merged (PR #94, 72096ae6, §4.3), and the Tempo app is PR #95 (§4.4).** The plan 17 session ended and its work is on
 main (dd4d65d7), so §9's wait is over. The spikes (`spikes/ArchGraph`, `spikes/TraceRead`,
 `spikes/LayoutCompare`) changed three things here: Core already has an element transform (§2,
 §5.2), diagrams place their own containers and lay out a skeleton of the edges with MSAGL (§3.3),
@@ -259,6 +259,39 @@ AOT-compatible and builds without warnings.
 - **Not yet:** Speedscope, `.nettrace` and the frame-times CSV, and linking a benchmark to its
   trace. All four are step 5.
 
+### 4.4 As built: the Tempo app (2026-12-20, step 4c)
+
+`apps/Tempo/Tempo` (README there), 19 headless tests in `tests/Tempo.Tests/TempoAppTests.cs` and
+the shared runtime-settings check (68 in the project).
+
+- **Opening.** Files, folders, drops, command-line paths and a second launch's paths all go to
+  `TempoApp.Open`, which reads on the thread pool (`RunReader.Read`) and posts the result back. A
+  file opened again replaces its run; a file that reads fine clears its earlier problem. Runs are
+  kept in time order; the newest run read is shown, and the compare pair is it and the run before.
+- **Overview.** `Chart.Bars` grouped by type, parameters or job (groups in the file's order,
+  sorted inside), the interval as the error bar, allocations as `Value2`, failed benchmarks listed
+  under the chart. Times go on a log scale by themselves when they span more than 100×: the
+  perf-suite captures run from 200 ns to 36 ms, and on a linear axis all but a few bars were
+  slivers.
+- **Compare.** Base and current pickers (and the list: a click in the compare view picks the
+  current run, a click on the base swaps), the threshold, "changes only", the shared filter; a
+  diverging ratio chart marked by the verdict; the rows not compared listed by why; the counts
+  with their glyphs; the comparison's warnings. The tab's badge counts the changes.
+- **Details.** Statistics, measurements as a sparkline, parameters and job, the perf suite's
+  phases as bars and its metrics; in the compare view the verdict, the rule's reason and both
+  runs' statistics.
+- **Charts changes it needed** (in PR #95, on top of #93): `NumberAxis.Logarithmic()`, a log
+  axis that keeps its units ("100 ns", "1 µs", "10 ms"), with sub-decade ticks in one unit; on a
+  log axis a bar chart's fit skips values at or below zero and error bars past zero, which had
+  pulled the axis down to a thousandth of the largest value; a diverging chart with values keeps
+  room for them on the left too (a long left bar put its value over its label); the golden
+  images changed with that. `HultUI.Charts.Tests` now runs its tests one at a time: two
+  headless sessions on parallel threads failed four to six tests of a Debug run with the
+  cross-thread check, on #93's own branch too.
+- **Numbers** are in the invariant culture everywhere, as the compare rule's reasons are.
+- **The `run-hultui-app` driver** mounts it: `--app tempo --open <path>`.
+- **Not done:** an installer and an icon; a compare-view sort by size of change.
+
 ## 5. Core additions (each needs an approved design note first)
 
 ### 5.1 Paths and strokes
@@ -343,9 +376,10 @@ Each step is one or more PRs, merged when CI is green.
    - Tempo: the BenchmarkDotNet and PerfSuite readers, the overview, the compare view.
 
    This is the first usable Tempo. Three PRs:
-   - **4a Charts I — BUILT 2026-12-20,** PR #93 (CHARTS.md §11);
-   - **4b Tempo's readers and compare rule — BUILT 2026-12-20** on `claude/plan-23-tempo-readers` (§4.3);
-   - **4c the Tempo app:** open files and folders, the overview, the compare view.
+   - **4a Charts I — MERGED 2026-12-20,** PR #93 (CHARTS.md §11);
+   - **4b Tempo's readers and compare rule — MERGED 2026-12-20,** PR #94 (§4.3);
+   - **4c the Tempo app — BUILT 2026-12-20,** PR #95 (§4.4): open files
+     and folders, the overview, the compare view, the details pane.
 5. **Charts II + hot paths:**
    - charts: flame graph, histogram, scatter;
    - readers: Speedscope, then `.nettrace`;
@@ -376,7 +410,7 @@ element transform finished and its own placement, so it gets more time behind it
 | 1 Design notes | S | DONE: approved 2026-12-19 |
 | 2 Paths and strokes | M | DONE 2026-12-19 |
 | 3 Element transform | M (was L) | DONE 2026-12-20: merged (PR #92) |
-| 4 Charts I + Tempo shell | L | Under way: Charts I and the readers built; the app next |
+| 4 Charts I + Tempo shell | L | Built 2026-12-20: Charts I, the readers and the app, three PRs |
 | 5 Charts II + hot paths | L | Flame graph rendering and accessibility, `.nettrace` |
 | 6 Diagrams I + Lattice shell | L (was XL) | Own placement and MSAGL routing; the IL reader is written (spike) |
 | 7 Diagrams II | L | Animated collapse and expand, semantic zoom, accessibility |

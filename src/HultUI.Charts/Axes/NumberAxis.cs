@@ -39,6 +39,8 @@ public sealed class NumberAxis : Axis
         _format = other._format;
     }
 
+    private NumberAxis(NumberAxis other, Kind kind) : this(other) => _kind = kind;
+
     /// <summary>A plain linear axis; <paramref name="format"/>, when given, labels every tick and
     /// value.</summary>
     public static NumberAxis Linear(Func<double, string>? format = null) => new(Kind.Linear, NoUnits, format);
@@ -66,6 +68,11 @@ public sealed class NumberAxis : Axis
 
     /// <summary>This axis with a title, read as part of the chart's description.</summary>
     public NumberAxis Title(string? title) => new(this) { TitleText = title };
+
+    /// <summary>The same axis on a log scale, its units, title, range and culture kept: a duration
+    /// or size over several decades, each tick in the unit that suits it ("100 ns", "1 µs",
+    /// "10 ms"). A log or ratio axis is returned as it is.</summary>
+    public NumberAxis Logarithmic() => _kind == Kind.Linear ? new NumberAxis(this, Kind.Log) : this;
 
     /// <summary>This axis with both ends fixed, so two charts side by side can share a scale.</summary>
     public NumberAxis Range(double min, double max) => new(this) { FixedMin = min, FixedMax = max };
@@ -183,16 +190,18 @@ public sealed class NumberAxis : Axis
     /// steps, which read better there than powers do, still placed by their logarithm.</summary>
     private AxisScale LogOverLinearTicks(double lo, double hi, int maxTicks)
     {
-        double step = NiceStep((hi - lo) / maxTicks);
-        double start = FixedMin is null ? Math.Floor(lo / step + 1e-9) * step : lo;
-        double end = FixedMax is null ? Math.Ceiling(hi / step - 1e-9) * step : hi;
-        if (!(start > 0)) start = lo; // a log range cannot reach zero
+        // In one unit chosen from the range, as a linear axis labels its ticks (a ratio has one).
+        var unit = _kind == Kind.Ratio ? _units[0] : UnitFor(Math.Max(Math.Abs(lo), Math.Abs(hi)));
+        double ulo = lo / unit.Factor, uhi = hi / unit.Factor;
+        double step = NiceStep((uhi - ulo) / maxTicks);
+        double start = FixedMin is null ? Math.Floor(ulo / step + 1e-9) * step : ulo;
+        double end = FixedMax is null ? Math.Ceiling(uhi / step - 1e-9) * step : uhi;
+        if (!(start > 0)) start = ulo; // a log range cannot reach zero
         int decimals = DecimalsFor(step);
-        var unit = _units[0];
         var ticks = new List<AxisTick>();
-        foreach (double v in StepTicks(start, end, step))
-            if (v > 0) ticks.Add(new AxisTick(v, _format?.Invoke(v) ?? Label(v / unit.Factor, decimals, unit)));
-        return new AxisScale(this, start, end, true, ticks);
+        foreach (double u in StepTicks(start, end, step))
+            if (u > 0) ticks.Add(new AxisTick(u * unit.Factor, _format?.Invoke(u * unit.Factor) ?? Label(u, decimals, unit)));
+        return new AxisScale(this, start * unit.Factor, end * unit.Factor, true, ticks);
     }
 
     private Unit UnitFor(double magnitude)

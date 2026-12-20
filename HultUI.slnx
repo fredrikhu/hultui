@@ -8,6 +8,7 @@
     <Project Path="apps/Meridian/Meridian.Core/Meridian.Core.csproj" />
     <Project Path="apps/Meridian/Meridian/Meridian.csproj" />
     <Project Path="apps/Tempo/Tempo.Core/Tempo.Core.csproj" />
+    <Project Path="apps/Tempo/Tempo/Tempo.csproj" />
     <Project Path="apps/VesperCommander/VesperCommander.csproj" />
   </Folder>
   <Folder Name="/samples/">
