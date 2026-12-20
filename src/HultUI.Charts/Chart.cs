@@ -27,6 +27,27 @@ public static class Chart
     public static LineChartElement<T> Line<T>(IReadOnlyList<T> points, [OriginFile] string? file = null, [OriginLine] int line = 0) =>
         new LineChartElement<T>().Points(points).WithOrigin(file, line);
 
+    /// <summary>A scatter chart of <paramref name="points"/>, its first series.</summary>
+    public static ScatterChartElement<T> Scatter<T>(IReadOnlyList<T> points, [OriginFile] string? file = null, [OriginLine] int line = 0) =>
+        new ScatterChartElement<T>().Points(points).WithOrigin(file, line);
+
+    /// <summary>A histogram of <paramref name="values"/>.</summary>
+    public static HistogramElement Histogram(IReadOnlyList<double> values, [OriginFile] string? file = null, [OriginLine] int line = 0) =>
+        new HistogramElement().Values(values).WithOrigin(file, line);
+
+    /// <summary>A histogram of each row's value.</summary>
+    public static HistogramElement Histogram<T>(IReadOnlyList<T> rows, Func<T, double> value, [OriginFile] string? file = null, [OriginLine] int line = 0)
+    {
+        var values = new double[rows.Count];
+        for (int i = 0; i < values.Length; i++) values[i] = value(rows[i]);
+        return new HistogramElement().Values(values).WithOrigin(file, line);
+    }
+
+    /// <summary>A flame graph (an icicle) of the tree under <paramref name="root"/>, each frame's
+    /// callees read with <paramref name="children"/>.</summary>
+    public static FlameGraphElement<T> Flame<T>(T root, Func<T, IReadOnlyList<T>> children, [OriginFile] string? file = null, [OriginLine] int line = 0) =>
+        new FlameGraphElement<T>(root, children).WithOrigin(file, line);
+
     /// <summary>A sparkline of each point's value, oldest first.</summary>
     public static SparklineElement Sparkline<T>(IReadOnlyList<T> points, Func<T, double> value, [OriginFile] string? file = null, [OriginLine] int line = 0)
     {

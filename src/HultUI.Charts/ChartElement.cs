@@ -100,6 +100,34 @@ public abstract class ChartElement : Element, IAccessibleItemSource
     /// <summary>A sentence for screen readers when the app gives no description.</summary>
     private protected abstract string Describe();
 
+    /// <summary>Where Home goes from <paramref name="current"/>: the first point by default.</summary>
+    private protected virtual int HomePoint(int current) => 0;
+
+    /// <summary>Where End goes from <paramref name="current"/>: the last point by default.</summary>
+    private protected virtual int EndPoint(int current) => PointCount - 1;
+
+    /// <summary>A key this kind of chart handles before the shared ones (the flame graph's
+    /// Backspace); true when it did.</summary>
+    private protected virtual bool OnChartKey(KeyDownEvent e) => false;
+
+    /// <summary>Called when the keyboard's point moves to <paramref name="index"/>.</summary>
+    private protected virtual void CurrentChanged(int index) { }
+
+    // What screen readers are given. Every point by default; a chart with too many to list (the
+    // flame graph) publishes a window of them and maps between the two.
+
+    /// <summary>How many items screen readers are given.</summary>
+    private protected virtual int ItemCount => PointCount;
+
+    /// <summary>The point item <paramref name="item"/> is.</summary>
+    private protected virtual int ItemPoint(int item) => item;
+
+    /// <summary>The item point <paramref name="index"/> is, or -1 when it is not published.</summary>
+    private protected virtual int PointItem(int index) => index;
+
+    /// <summary>What item <paramref name="item"/> reads as: its point's label by default.</summary>
+    private protected virtual string ItemLabel(int item) => PointLabel(ItemPoint(item));
+
     /// <summary>Draws the chart into its content box: <paramref name="canvas"/> draws in
     /// content-box coordinates, <paramref name="ctx"/> (for text with an ellipsis) in window
     /// coordinates offset by <paramref name="origin"/>.</summary>
@@ -112,7 +140,7 @@ public abstract class ChartElement : Element, IAccessibleItemSource
         var resolved = theme.Get<ChartTheme>().Resolve(Style);
         bool resized = resolved.BarBand != Theme.BarBand || resolved.GroupHeading != Theme.GroupHeading
             || resolved.Padding != Theme.Padding || resolved.TickFontSize != Theme.TickFontSize
-            || resolved.LabelFontSize != Theme.LabelFontSize;
+            || resolved.LabelFontSize != Theme.LabelFontSize || resolved.FlameRowHeight != Theme.FlameRowHeight;
         Theme = resolved;
         TooltipTheme = theme.Tooltip;
         if (resized) MarkLayoutDirty();
@@ -205,7 +233,7 @@ public abstract class ChartElement : Element, IAccessibleItemSource
         if (e.Button != PointerEvent.LeftButton) return;
         int index = PointAt(e.LocalPosition);
         if (index < 0) return;
-        _current = index;
+        if (index != _current) { _current = index; CurrentChanged(index); }
         SelectPoint(index);
         MarkPaintDirty();
         NotifyAccessibilityPropertyChanged(AccessibilityProperties.IsSelected);
@@ -217,10 +245,11 @@ public abstract class ChartElement : Element, IAccessibleItemSource
         if (count == 0) return;
         int from = _current < 0 || _current >= count ? 0 : _current;
         int to;
+        if (OnChartKey(e)) { e.Handled = true; return; }
         switch (e.Key)
         {
-            case KeyCode.Home: to = 0; break;
-            case KeyCode.End: to = count - 1; break;
+            case KeyCode.Home: to = HomePoint(from); break;
+            case KeyCode.End: to = EndPoint(from); break;
             case KeyCode.Enter:
             case KeyCode.Space:
                 SetCurrent(from);
@@ -240,10 +269,13 @@ public abstract class ChartElement : Element, IAccessibleItemSource
         e.Handled = true;
     }
 
-    private void SetCurrent(int index)
+    /// <summary>Moves the keyboard's point to <paramref name="index"/>, revealing it and showing
+    /// its tooltip.</summary>
+    private protected void SetCurrent(int index)
     {
         if (index == _current) return;
         _current = index;
+        CurrentChanged(index);
         MarkPaintDirty();
         NotifyAccessibilityPropertyChanged(AccessibilityProperties.IsSelected);
         RevealPoint(index);
@@ -313,24 +345,32 @@ public abstract class ChartElement : Element, IAccessibleItemSource
 
     // ── Screen readers ──
 
-    int IAccessibleItemSource.ItemCount => PointCount;
+    int IAccessibleItemSource.ItemCount => ItemCount;
 
     float IAccessibleItemSource.ItemHeight => Theme.BarBand;
 
     Rect? IAccessibleItemSource.ItemRect(int index) =>
-        index >= 0 && index < PointCount ? PointRect(index) : null;
+        index >= 0 && index < ItemCount ? PointRect(ItemPoint(index)) : null;
 
-    int IAccessibleItemSource.SelectedIndex => SelectedPoint;
+    int IAccessibleItemSource.SelectedIndex => SelectedPoint < 0 ? -1 : PointItem(SelectedPoint);
 
-    int IAccessibleItemSource.CurrentIndex => _current >= 0 ? _current : SelectedPoint;
+    int IAccessibleItemSource.CurrentIndex
+    {
+        get
+        {
+            int point = _current >= 0 ? _current : SelectedPoint;
+            return point < 0 ? -1 : PointItem(point);
+        }
+    }
 
     string? IAccessibleItemSource.GetItemLabel(int index) =>
-        index >= 0 && index < PointCount ? PointLabel(index) : null;
+        index >= 0 && index < ItemCount ? ItemLabel(index) : null;
 
     void IAccessibleItemSource.ActivateItem(int index)
     {
-        if (index < 0 || index >= PointCount) return;
-        _current = index;
+        if (index < 0 || index >= ItemCount) return;
+        index = ItemPoint(index);
+        if (index != _current) { _current = index; CurrentChanged(index); }
         SelectPoint(index);
         MarkPaintDirty();
         NotifyAccessibilityPropertyChanged(AccessibilityProperties.IsSelected);
