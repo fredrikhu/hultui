@@ -1,8 +1,9 @@
 # Diagrams, charts, and two apps that use them
 
 **Status (2026-12-20): step 0 (spikes) done, step 1 (design notes) approved by the user, step 2
-(Core paths, strokes and gradients) merged (PR #91, 445f8ee1), step 3 (the element transform) built
-on `claude/plan-23-element-transform` with its perf gate passed. Step 4 (Charts I + Tempo shell) is next.** The plan 17 session ended and its work is on
+(Core paths, strokes and gradients) merged (PR #91, 445f8ee1), step 3 (the element transform)
+merged (PR #92, ffe3d481). Step 4 (Charts I + Tempo shell) is under way: Charts I is PR #93, Tempo's
+readers are built (§4.3), and the Tempo app is next.** The plan 17 session ended and its work is on
 main (dd4d65d7), so §9's wait is over. The spikes (`spikes/ArchGraph`, `spikes/TraceRead`,
 `spikes/LayoutCompare`) changed three things here: Core already has an element transform (§2,
 §5.2), diagrams place their own containers and lay out a skeleton of the edges with MSAGL (§3.3),
@@ -118,7 +119,8 @@ charts or diagrams goes in Core.
   for example "references 4 types in HultUI.Text".
 
 ### 3.4 The apps
-`apps/Lattice` + `apps/Lattice.Core`, and `apps/Tempo` + `apps/Tempo.Core`. The `.Core` projects
+`apps/Lattice/Lattice` + `apps/Lattice/Lattice.Core`, and `apps/Tempo/Tempo` + `apps/Tempo/Tempo.Core`,
+laid out as Aperture and Meridian are. The `.Core` projects
 hold the readers and models, so they can be tested without a window. Tests go in
 `tests/Lattice.Tests` and `tests/Tempo.Tests`. Both apps import `apps/AppRuntime.props`, like the
 other apps.
@@ -209,6 +211,54 @@ TraceEvent 4.0.2.
   group, parameters). Each benchmark has statistics (mean, error, allocations, measurements) and,
   where there is one, a profile (stack samples).
 
+### 4.3 As built: Tempo's readers (2026-12-20, step 4b)
+
+`apps/Tempo/Tempo.Core` (the model, `Reading/`, `Comparing/`), with no HultUI reference, and
+`tests/Tempo.Tests` (48 tests). JSON goes through two source-generated contexts; the project is
+AOT-compatible and builds without warnings.
+
+- **The model** (`Model.cs`): a `BenchmarkRun` (source, format, title, commit, time, machine,
+  notes) holds `Benchmark`s (key, group, name, parameters, job, statistics, allocations, phases,
+  metrics). Times are nanoseconds per operation in both formats. The headline time is the mean
+  where there is one (BenchmarkDotNet), else the median (the suite); `TimeStatistic` says which.
+  `Key` matches a benchmark across runs and is unique within one.
+- **BenchmarkDotNet:**
+  - parameters come from `FullName`, through quotes, escapes, brackets, generic types and bare
+    commas, and the job from `DisplayInfo`;
+  - the key is `FullName`, with the job added when one run has a case under several jobs;
+  - the group is the class, with its namespace only where two namespaces have a class of the same name;
+  - a case with no statistics, or only NaN, has failed;
+  - NaN and infinity read as "not measured", written as strings or as bare words (quoted and read again);
+  - an artifacts folder, or its `results/`, is one run: the fullest report of each class, timed by
+    the newest `BenchmarkRun-*.log` beside it.
+  - **Changed from §4.2:** the samples are `Statistics.OriginalValues`, the values BenchmarkDotNet
+    computed its statistics from (Workload/Result; in 0.16 the same as Workload/Actual), so a
+    histogram matches the mean beside it. Workload/Actual divided by operations is the fallback.
+- **The perf suite:**
+  - every capture in `captures/` reads, about 1,200;
+  - the 10 GPU probe captures of 2026-10 are refused, because their results are named measurements;
+    the message quotes their `kind`;
+  - phases, allocations (KiB per step, as bytes), elements, shaped strings, figure and detail come along.
+- **Opening** (`RunReader`):
+  - a file is told by its top-level names, not its file name;
+  - a folder is one run if it holds BenchmarkDotNet reports, else one run per file, read in parallel;
+  - a file that is not a run is a `ReadProblem` beside the runs;
+  - Speedscope files and traces say they are read from step 5.
+  - **Speed:** the captures folder took 2.5 s in the test run. Three changes brought it to 0.37 s:
+    rows parsed in one pass instead of through a `JsonElement` copy, a sniff that stops at the
+    names that decide the format, and parallel files.
+- **Comparing** (`RunComparer`, §10.5), with a threshold of 10 % by default, the suite's:
+  - **runs with intervals:** the mean must move past the threshold, and the 99.9 % intervals must
+    not overlap;
+  - **suite captures:** the minimum and the median must both move past it, the same way, as the
+    suite's `--compare` does. On three capture pairs Tempo marks the same rows as `--compare`, row
+    for row (2 slower and 36 faster; 11 slower; 2 new);
+  - **otherwise:** the headline time alone decides, and the row says so;
+  - each row has its ratios, an allocation change and a reason in words;
+  - a comparison warns about other machines, other runtimes, debug builds and nothing in common.
+- **Not yet:** Speedscope, `.nettrace` and the frame-times CSV, and linking a benchmark to its
+  trace. All four are step 5.
+
 ## 5. Core additions (each needs an approved design note first)
 
 ### 5.1 Paths and strokes
@@ -284,15 +334,18 @@ Each step is one or more PRs, merged when CI is green.
 3. **Finish the Core element transform** (ELEMENT-TRANSFORM.md):
    - headless tests for screen boxes, popovers, focus moves, accessibility and culling under scale;
    - a perf-suite before/after with no transforms in the scene.
-   - **BUILT 2026-12-19** on `claude/plan-23-element-transform` (ELEMENT-TRANSFORM.md §8): screen
-     boxes, pointer, accessibility walk, culling (on under rotation too) and `IRevealHost` follow
-     the transform. Perf gate passed 2026-12-20: no row moved past ±10 %.
+   - **MERGED 2026-12-20** (PR #92, ffe3d481; ELEMENT-TRANSFORM.md §8): screen boxes, pointer,
+     accessibility walk, culling (on under rotation too) and `IRevealHost` follow the transform.
+     Perf gate passed: no row moved past ±10 %.
 4. **Charts I + Tempo shell:**
    - charts: axes, bar charts (error bars, grouped, diverging), sparkline, line, theming,
      accessibility;
    - Tempo: the BenchmarkDotNet and PerfSuite readers, the overview, the compare view.
 
-   This is the first usable Tempo.
+   This is the first usable Tempo. Three PRs:
+   - **4a Charts I — BUILT 2026-12-20,** PR #93 (CHARTS.md §11);
+   - **4b Tempo's readers and compare rule — BUILT 2026-12-20** on `claude/plan-23-tempo-readers` (§4.3);
+   - **4c the Tempo app:** open files and folders, the overview, the compare view.
 5. **Charts II + hot paths:**
    - charts: flame graph, histogram, scatter;
    - readers: Speedscope, then `.nettrace`;
@@ -322,8 +375,8 @@ element transform finished and its own placement, so it gets more time behind it
 | 0 Spikes | S | DONE |
 | 1 Design notes | S | DONE: approved 2026-12-19 |
 | 2 Paths and strokes | M | DONE 2026-12-19 |
-| 3 Element transform | M (was L) | DONE 2026-12-20: perf gate passed |
-| 4 Charts I + Tempo shell | L | Axes and ticks are fiddly. Two readers, a new app |
+| 3 Element transform | M (was L) | DONE 2026-12-20: merged (PR #92) |
+| 4 Charts I + Tempo shell | L | Under way: Charts I and the readers built; the app next |
 | 5 Charts II + hot paths | L | Flame graph rendering and accessibility, `.nettrace` |
 | 6 Diagrams I + Lattice shell | L (was XL) | Own placement and MSAGL routing; the IL reader is written (spike) |
 | 7 Diagrams II | L | Animated collapse and expand, semantic zoom, accessibility |
