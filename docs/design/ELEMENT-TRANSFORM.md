@@ -197,8 +197,13 @@ change, as §4 said.
 - `A11yLayoutRefreshInPlaceTests`: scenes "a scaled subtree in a scroll view" and "a rotated
   subtree" check the refresh against a build, on the recording, AT-SPI and UIA bridges.
 
-**Perf gate.** Not run yet: the A/B against 9c53d7b2 (`scripts/perf/step-ab.ps1`, 2 pairs)
-waits for a quiet machine. Untransformed scenes must not move.
+**Perf gate.** Passed 2026-12-20: `scripts/perf/step-ab.ps1` against 9c53d7b2, 2 pairs, Jit.
+Neither pair has a row slower or faster past ±10 % (min and median), and no shaper calls moved.
+Pair 1's two allocation moves (the rich text editor in a VirtualList row, 2.0→2.9 and
+2.4→3.3 KB) show up in the before-vs-before A/A too, so they are noise. `paint/tiles transform +
+opacity` stays flat (min 0.949→0.961 ms, median 0.995→0.985 ms). Captures:
+`samples/HultUI.Samples.PerfSuite/captures/2026-12-20-36fcaa62-element-transform-*.json`.
+The full Core (5,513), Skia (563) and Headless (2,658) suites pass in Release.
 
 **Known limits.**
 
