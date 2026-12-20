@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Charts for HultUI apps: axes, bar, line and sparkline charts (docs/design/CHARTS.md). An
+    opt-in satellite like HultUI.Syntax: nothing in the framework depends on it, and it depends
+    on HultUI.Core alone. It draws with Core's canvas paths and strokes.
+  -->
+  <PropertyGroup>
+    <TargetFramework>$(HultUITargetFramework)</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>HultUI.Charts</RootNamespace>
+    <IsAotCompatible>true</IsAotCompatible>
+    <Description>HultUI charts: number, time and category axes, bar, line and sparkline charts, themed and accessible.</Description>
+    <!-- Packed from plan 23 step 8, once Tempo has used it; nuget.yml packs every src/ project. -->
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\HultUI.Core\HultUI.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="HultUI.Charts.Tests" />
+  </ItemGroup>
+
+</Project>

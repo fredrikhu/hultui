@@ -2,7 +2,8 @@
 
 Every `src/` project packs; nothing else does (the root `Directory.Build.props`
 turns packing off repo-wide, `src/Directory.Build.props` turns it back on with the
-shared metadata). One version for the whole family, set once as `VersionPrefix` /
+shared metadata). A new package can be held back until it is ready with
+`<IsPackable>false</IsPackable>` in its project file: `HultUI.Charts` is, until plan 23 step 8. One version for the whole family, set once as `VersionPrefix` /
 `VersionSuffix` in the root props — currently `0.1.0-preview` — for a local pack; a release
 takes its version from its tag ([Publishing](#publishing)). Project-to-project
 references become exact-version package dependencies automatically.
@@ -57,7 +58,7 @@ rendered text. That exercises restore, the embedded analyzer, and the runtime in
 one page of code. (First verified 2026-08-16.)
 
 What a pack must contain is checked by `scripts/check_packages.py <folder> <version>`, which
-`nuget.yml` runs on every pack: each framework package there exactly once, at that version, with
+`nuget.yml` runs on every pack: each framework package (not one held back) there exactly once, at that version, with
 its licence, its README and the commit it was built from, and the two things a pack can quietly
 lack, the Android builds and `hultui-cef-helper` for both Linux RIDs. On Windows the helpers
 fail the check, since they are built on Linux.

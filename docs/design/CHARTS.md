@@ -1,7 +1,7 @@
 # HultUI.Charts — design note
 
-**Status (2026-12-19): approved by the user, with the recommended answers (§10).** Plan 23 §3.2,
-step 1. Nothing is built yet; this is steps 4 and 5.
+**Status (2026-12-20): approved by the user, with the recommended answers (§10). Charts I built
+(plan 23 step 4, branch `claude/plan-23-charts-1`); §11 has the as-built notes.** Charts II is step 5.
 A new opt-in package, `HultUI.Charts`, like `HultUI.Syntax`: nothing in the framework depends on
 it. It draws with the canvas additions in `docs/design/CANVAS-PATHS.md`. Its first user is Tempo
 (plan 23 §1.2), so this note is cut to what Tempo needs, in the order plan 23 §7 builds it.
@@ -158,3 +158,48 @@ A chart without this is one unlabelled picture to a screen reader.
 3. **A fixed palette of 8** categorical colours per scheme, each with a marker shape.
 4. **Names:** `Chart.Bars`, `Chart.Line`, `Chart.Scatter`, `Chart.Sparkline`, `Chart.Histogram`,
    `Chart.Flame`; `NumberAxis`, `TimeAxis`, `CategoryAxis`; `ChartTheme`, `ChartStyle`.
+
+## 11. As built: Charts I (2026-12-20)
+
+`src/HultUI.Charts`, `tests/HultUI.Charts.Tests` (73 tests). Not packed yet: `IsPackable` is false
+until step 8, because `nuget.yml` packs every `src/` project.
+
+- **Axes.** `NumberAxis` (`Linear`, `Log`, `Duration`, `Bytes`, `Ratio`, `Percent`), `TimeAxis`
+  and `CategoryAxis`, immutable, with `Title`, `Range` and `Culture`. `Fit` gives an `AxisScale`
+  (range, ticks, `Fraction`, `Position`, `ValueAt`). A linear axis labels every tick in one unit
+  chosen from the range ("0.25 µs", "0.50 µs"); `FormatValue` picks the value's own unit, to three
+  significant digits, and an error in the value's unit ("1.24 µs ± 0.03 µs"). Ratio is made even
+  around 1 in log space: ticks at powers of two past a factor of 4, linear steps below it. A log
+  axis under a decade also ticks linearly.
+- **Time axes are not padded** to whole steps, as number axes are: a month step left a month of
+  empty plot after the last run. Ticks are the calendar steps inside the data (seconds to years,
+  two weeks among them); the first month tick says the year.
+- **Elements.** `ChartElement` (one tab stop, hover, tooltip, click and Enter, the item source) and
+  `BarChartElement<T>`, `LineChartElement<T>`, `SparklineElement`, built with `Chart.Bars`,
+  `Chart.Line`, `Chart.Sparkline`. They patch like any element: the data, selectors and selection
+  come from the rebuild, and the hovered and current points stay. Core gives `HultUI.Charts` its
+  internals (`OnOwn`, `PatchFrom`, `MeasureContent`), as it does `HultUI.Terminal`.
+- **Bars** are horizontal only; nothing needs vertical ones yet. `Group` draws a heading where the
+  group changes, `Value2` a second plot with its own axis (allocations), `Baseline(1)` diverging
+  bars, `Mark` the change colours, `ShowValues` the value at the bar's end. A bar chart measures
+  its height from its rows, so a long one scrolls in a `ScrollView`, and the arrow keys scroll the
+  current bar into view.
+- **Lines** keep a `CanvasPath` per series, refilled when the data or the size changes. `Series`
+  adds one; with two or more a legend shows marker and name. `Area`, `ShowPoints`, `FromZero`.
+  No M4 reduction yet: that is Charts II, with the 100,000-point perf scenario.
+- **The tooltip** is an overlay the chart opens itself (`IOverlayHost.ShowOverlay`, the window
+  tooltip's look), not the window's element tooltip: that one is per element and opens below it,
+  and a chart's follows the point. It shows at once on hover and on each arrow key.
+- **Text is measured with the frame's render context,** never `TextMeasure`: that is the active
+  window's, and two windows (or two test sessions on two threads) measuring through it broke
+  `TextPipeline`. Asked before its first frame, a chart estimates label widths, and lays out again
+  when it draws.
+- **Theme.** The 8 base hues are moved toward black or white until each has 3:1 with the theme's
+  background and surface; tests check every series and change colour in all 11 schemes and the
+  built-in light and dark themes, and tick text at 4.5:1.
+- **Tests.** Axis ticks and labels for every preset and culture; theme contrast; headless hover,
+  tooltip, click, keys, group heights, a rebuild with fewer rows, scrolling into view, diverging
+  labels, line keys across series, the sparkline's summary; golden images at 1 and 1.5 in light and
+  dark (`Golden/charts-*.png`).
+- **Not yet:** vertical bars, the flame graph, histogram, scatter, M4, reduced motion (nothing
+  animates yet), and the perf-suite scenarios. All but vertical bars are Charts II.

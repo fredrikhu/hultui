@@ -4,7 +4,9 @@
     check_packages.py <folder> <version>
 
 The framework packages are every project under src/ but the natives, which have workflows
-and versions of their own (docs/PACKAGING.md). For each one this checks that exactly one
+and versions of their own (docs/PACKAGING.md), and a project held back until it is ready, which
+says <IsPackable>false</IsPackable> in its project file (HultUI.Charts until plan 23 step 8). A
+held-back project that packs anyway is a problem. For each one this checks that exactly one
 .nupkg of <version> is there, that it names its licence and carries a README and the icon,
 and that its repository commit is the one being built. Two packages are checked for what only a full
 release pack puts in them, because a pack without it still succeeds:
@@ -18,7 +20,7 @@ release pack puts in them, because a pack without it still succeeds:
 Nothing but the standard library. Exits non-zero with every problem listed.
 """
 
-import glob, os, subprocess, sys, zipfile
+import glob, os, re, subprocess, sys, zipfile
 import xml.etree.ElementTree as ET
 
 folder, version = sys.argv[1], sys.argv[2]
@@ -26,7 +28,13 @@ root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 projects = subprocess.run(["git", "ls-files", "src/*.csproj"], cwd=root, capture_output=True,
                           text=True, check=True).stdout.split()
-expected = sorted(os.path.splitext(os.path.basename(p))[0] for p in projects if "Natives" not in p)
+def held_back(project):
+    with open(os.path.join(root, project), encoding="utf-8-sig") as f:
+        return re.search(r"<IsPackable>\s*false\s*</IsPackable>", f.read(), re.IGNORECASE) is not None
+
+name = lambda p: os.path.splitext(os.path.basename(p))[0]
+held = {name(p) for p in projects if held_back(p)}
+expected = sorted(name(p) for p in projects if "Natives" not in p and name(p) not in held)
 commit = os.environ.get("GITHUB_SHA") or subprocess.run(
     ["git", "rev-parse", "HEAD"], cwd=root, capture_output=True, text=True, check=True).stdout.strip()
 
@@ -67,7 +75,8 @@ for pid in expected:
                 problems.append(f"{pid}: depends on {dep.get('id')} {dep.get('version')}, not {version}")
 
 for pid in sorted(set(found) - set(expected)):
-    problems.append(f"{pid}: not a framework package (a native one belongs to its own workflow)")
+    problems.append(f"{pid}: held back with IsPackable false, but packed" if pid in held
+                    else f"{pid}: not a framework package (a native one belongs to its own workflow)")
 
 def lib_targets(pid):
     return {n.split("/")[1] for n in found.get(pid, (None, [], None))[1] if n.startswith("lib/")}
