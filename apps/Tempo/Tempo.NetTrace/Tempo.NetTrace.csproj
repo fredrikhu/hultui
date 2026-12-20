@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Tempo's .nettrace reader (plan 23 §4.2): TraceEvent 4.0.2, in-process and under NativeAOT, for
+    traces with no Speedscope file beside them. Its own project, so TraceEvent (about 10 MB in an
+    exe, and 18 trim and AOT warnings at publish, all inside the package, on paths this reader
+    does not take) stays out of Tempo.Core. tests/Tempo.NetTrace.Smoke publishes it with NativeAOT
+    and reads a trace: what trimming breaks here shows only at run time.
+  -->
+  <PropertyGroup>
+    <TargetFramework>$(HultUITargetFramework)</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>Tempo.NetTrace</RootNamespace>
+    <IsAotCompatible>true</IsAotCompatible>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Its build props copy ETW and PDB natives for three architectures (10 MB) and two COM
+         interop assemblies into every output that references it; reading EventPipe needs none
+         of them, so they are neither used here nor passed on. -->
+    <PackageReference Include="Microsoft.Diagnostics.Tracing.TraceEvent" Version="4.0.2"
+                      ExcludeAssets="build;buildTransitive" PrivateAssets="build;buildTransitive;contentfiles;analyzers" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Tempo.Core\Tempo.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Tempo.Tests" />
+  </ItemGroup>
+
+</Project>

@@ -64,11 +64,15 @@ public static class BenchmarkDotNetReader
         return best.Values.Select(v => v.Path).Order(StringComparer.OrdinalIgnoreCase).ToList();
     }
 
-    private static DateTimeOffset? FolderTime(string folder, List<string> files)
-    {
-        string root = string.Equals(Path.GetFileName(Path.TrimEndingDirectorySeparator(folder)), "results", StringComparison.OrdinalIgnoreCase)
+    /// <summary>The artifacts folder a report's folder is in: itself, or the folder above its <c>results/</c>.</summary>
+    private static string ArtifactsRoot(string folder) =>
+        string.Equals(Path.GetFileName(Path.TrimEndingDirectorySeparator(folder)), "results", StringComparison.OrdinalIgnoreCase)
             ? Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(folder)) ?? folder
             : folder;
+
+    private static DateTimeOffset? FolderTime(string folder, List<string> files)
+    {
+        string root = ArtifactsRoot(folder);
         DateTime? newest = null;
         if (Directory.Exists(root))
             foreach (var log in Directory.EnumerateFiles(root, "BenchmarkRun-*.log"))
@@ -114,9 +118,18 @@ public static class BenchmarkDotNetReader
     private static BenchmarkRun Build(IReadOnlyList<Report> reports, string source, DateTimeOffset? time)
     {
         var benchmarks = new List<Benchmark>();
+        var tracesByFolder = new Dictionary<string, IReadOnlyList<TraceFile>>(StringComparer.OrdinalIgnoreCase);
         foreach (var report in reports)
+        {
+            string root = ArtifactsRoot(Path.GetDirectoryName(Path.GetFullPath(report.Path)) ?? "");
+            if (!tracesByFolder.TryGetValue(root, out var traces)) tracesByFolder.Add(root, traces = TraceFinder.InFolder(root));
             foreach (var dto in report.Dto.Benchmarks!)
-                if (dto is not null) benchmarks.Add(Benchmark(dto));
+                if (dto is not null)
+                {
+                    var b = Benchmark(dto);
+                    benchmarks.Add(traces.Count == 0 || b.FullName is null ? b : b with { Traces = TraceFinder.For(traces, b.FullName) });
+                }
+        }
         benchmarks = UniqueKeys(DistinctGroups(benchmarks));
 
         var hosts = reports.Select(r => r.Dto.HostEnvironmentInfo).OfType<BdnHostDto>().ToList();
@@ -170,6 +183,7 @@ public static class BenchmarkDotNetReader
             Parameters = parameters,
             Job = BenchmarkNames.Job(dto.DisplayInfo, type, dto.MethodTitle, method, parameters.Count > 0),
             Description = dto.DisplayInfo,
+            FullName = fullName,
             Statistics = Statistics(dto),
             AllocatedBytes = JsonText.Finite(allocated),
             Metrics = Metrics(dto),

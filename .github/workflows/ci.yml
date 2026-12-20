@@ -71,6 +71,18 @@ jobs:
       - name: Run tests
         run: dotnet test HultUI.slnx -c Release --no-build
 
+      # Tempo reads .nettrace files with TraceEvent, whose etlx reader makes nine of its types by
+      # name; NativeAOT trims their constructors unless Tempo.NetTrace keeps them, and only a
+      # NativeAOT exe shows it. This publishes one and reads a checked-in trace with it
+      # (tests/Tempo.NetTrace.Smoke).
+      - name: Read a trace under NativeAOT (Tempo)
+        shell: pwsh
+        run: |
+          dotnet publish tests/Tempo.NetTrace.Smoke -c Release -r win-x64 -o "$env:RUNNER_TEMP/tempo-smoke"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & "$env:RUNNER_TEMP/tempo-smoke/Tempo.NetTrace.Smoke.exe"
+          exit $LASTEXITCODE
+
       # A golden-image mismatch leaves the frame, its baseline and a diff in
       # bin/**/golden-failures (GoldenImage.FailureDirectory) — what is needed to see what moved.
       - name: Upload golden-image failures

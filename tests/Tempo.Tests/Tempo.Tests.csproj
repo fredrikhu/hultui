@@ -20,6 +20,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\apps\Tempo\Tempo.Core\Tempo.Core.csproj" />
+    <!-- The .nettrace reader (TraceEvent), in its own project as the app will take it. -->
+    <ProjectReference Include="..\..\apps\Tempo\Tempo.NetTrace\Tempo.NetTrace.csproj" />
     <!-- The window, hosted headlessly (TempoAppTests). -->
     <ProjectReference Include="..\..\apps\Tempo\Tempo\Tempo.csproj" />
     <ProjectReference Include="..\..\src\HultUI.Headless\HultUI.Headless.csproj" />
@@ -31,7 +33,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- BenchmarkDotNet reports: the TraceRead spike's real ones (trimmed) and hand-made edge cases. -->
+    <!-- BenchmarkDotNet reports: the TraceRead spike's real ones (trimmed) and hand-made edge cases;
+         profiles: two of the spike's Speedscope files and a small trace (Data/Profiles/README.md). -->
     <None Include="Data\**" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
