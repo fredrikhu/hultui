@@ -142,6 +142,15 @@ key's, and its viewport, less what the keyboard covers, is the one that holds.
 To show an element the app focused, scroll it in yourself after the frame that laid it out:
 `ScrollViewElement.ScrollIntoView(child)` for the view it is in.
 
+**Inside a transform, and a host of its own.** The reveal goes by the drawn box: a scaled or
+moved subtree's box is mapped through its `Element.Transform` on the way up, so Tab into a
+zoomed-out panel scrolls the page by what the panel draws. An ancestor that shows its
+descendants in its own way — a diagram surface that pans its camera — implements `IRevealHost`.
+The walk asks the nearest one with the target's drawn box in the host's own layout space; when
+`Reveal` returns true, the walk goes on from the host itself, so the scroll views above show
+it. A reader's ScrollIntoView (`ScrollElementIntoView`) asks hosts the same way; it ignores
+sticky shifts, as it did before.
+
 ---
 
 ## The D-pad: `Window.ArrowKeysMoveFocus`

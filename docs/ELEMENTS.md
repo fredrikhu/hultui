@@ -298,9 +298,33 @@ release still synthesizes a click when it lands on the captured element.
 **Positions inside a transformed subtree.** `e.Position` is in window coordinates;
 `e.LocalPosition` is relative to the current target's content box *in that element's own
 layout units*: the `Element.Transform` of every ancestor (and the element's own) is undone
-first, as hit testing does. So a view laid out at full size and drawn scaled down — a monitor
-preview, a live thumbnail — reads a drag at the size it was laid out. `HitTester.ToElementSpace(
-element, windowPoint)` does the same mapping for any point.
+first, with the scroll offsets and sticky shifts between them, in the order drawing applies
+them. So a view laid out at full size and drawn scaled down — a monitor preview, a live
+thumbnail, a zoomed diagram — reads a drag at the size it was laid out, and a click in a text
+field inside it puts the caret under the pointer. `HitTester.ToElementSpace(element,
+windowPoint)` undoes the transforms alone, for a point with no scroll view between them.
+
+**What follows a transform.** `.Transform(t)`, `.Scale(s)`, `.Rotate(deg)` and `.TranslateBy(dx,
+dy)` draw an element and its subtree scaled, turned and moved about the element's centre; layout
+does not see them. Everything that places against an element sees where it is drawn:
+
+- `ScreenBorderBox`, `ScreenContentBox`, `WindowBorderBox` and `WindowContentBox` map the box
+  through every transform above it (and its own). Under a rotation they give the turned box's
+  axis-aligned bounds, as a browser's `getBoundingClientRect` does. So a popover, dropdown or
+  tooltip opened from a node in a zoomed view opens at the drawn node, arrow-key focus moves
+  between drawn boxes, and the headless driver's `Click(element)` lands on it.
+- The accessibility tree reports drawn boxes, so a reader's highlight, UIA's bounding rectangle
+  and "offscreen" are right in a zoomed view; changing `Transform` tells readers the new boxes.
+- Drawing still culls: the clip is taken back through the transform, so a view zoomed in on 20
+  of its 500 nodes draws about 20.
+- An ancestor that brings its descendants into view in its own way (a diagram's camera pans)
+  implements `IRevealHost` (`Reveal(target, box)`, the box in the host's own layout space):
+  Tab's reveal and a reader's ScrollIntoView ask it before the scroll views above it, then
+  scroll those to show the host. FOCUS.md, "Scrolled into view".
+
+A list that serves its items to readers on demand (more than 2,000) places them by unscaled
+offsets, so under a scale those items' boxes are off; the list's own node and its realized rows
+are right. Design and limits: docs/design/ELEMENT-TRANSFORM.md.
 
 Handlers are replaced by each rebuild's versions during reconciliation, so closures stay in sync with what the element displays. One rule: never capture the element variable itself — for hover/press/focus styling use the declarative `.OnHover`/`.OnPressed`/`.OnFocus` overrides (they survive rebuilds and restore the base look automatically), use `e.CurrentTarget` for other self-references (e.g. reading `.Layout`), and `Ref<T>` for cross-element reach. See "Event handlers follow the latest build" in REACTIVITY.md.
 

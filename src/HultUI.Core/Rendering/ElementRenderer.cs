@@ -58,14 +58,15 @@ public static class ElementRenderer
 
         using var _trace = tracer is null ? default : tracer.BeginElement("Render", element);
 
-        // A transform rotates/scales the element and its subtree about its centre.
-        // Once transformed, the screen-axis-aligned cull rect no longer bounds the
-        // content, so culling is disabled for the subtree.
-        bool hasTransform = element.Transform is { } tf && !tf.IsIdentity;
+        // A transform rotates/scales the element and its subtree about its centre. The
+        // subtree is culled in its own coordinates: the visible region taken back through
+        // the transform (CullThrough), so a zoomed-in diagram draws the nodes in view only.
+        bool hasTransform = element.HasTransform;
         if (hasTransform)
         {
-            ctx.PushTransform(TransformMatrix(element));
-            cull = null;
+            var matrix = element.TransformMatrix;
+            ctx.PushTransform(matrix);
+            cull = CullThrough(matrix, cull, ref offsetX, ref offsetY);
         }
 
         // Opacity blends the subtree as one group, drawn offscreen and composited once. The
@@ -206,10 +207,20 @@ public static class ElementRenderer
         return true;
     }
 
-    private static Matrix3x2 TransformMatrix(Element element)
+    /// <summary>
+    /// The cull region for the subtree of an element drawn through <paramref name="matrix"/>, in the
+    /// coordinates the subtree is drawn in, its own layout space (the offsets start again at zero there);
+    /// null for none. The visible region taken back through the transform: for a scale and a move the
+    /// rectangle itself, under a rotation the box round the rotated one, which holds every point of it,
+    /// so nothing that shows is ever skipped. A transform of no size (no inverse) culls nothing.
+    /// </summary>
+    private static Rect? CullThrough(Matrix3x2 matrix, Rect? cull, ref float offsetX, ref float offsetY)
     {
-        var b = element.Layout.AbsoluteBorderBox;
-        return element.Transform!.Value.ToMatrix(b.X + b.Width * 0.5f, b.Y + b.Height * 0.5f);
+        if (cull is not Rect clip || !Matrix3x2.Invert(matrix, out var inverse)) return null;
+        var local = Element.MapRect(clip.Translate(-offsetX, -offsetY), inverse);
+        offsetX = 0;
+        offsetY = 0;
+        return local;
     }
 
     /// <summary>
@@ -223,8 +234,8 @@ public static class ElementRenderer
         Point shift = root.PositionRead.Type == PositionType.Sticky ? root.StickyShift : default;
         if (SubtreePaintBounds(root, ctx, shift.X, shift.Y, cull: null) is not Rect bounds)
             return null;
-        if (root.Transform is { } tf && !tf.IsIdentity)
-            bounds = Transformed(bounds, TransformMatrix(root));
+        if (root.HasTransform)
+            bounds = Element.MapRect(bounds, root.TransformMatrix);
         return bounds.Translate(shift.X, shift.Y);
     }
 
@@ -258,27 +269,16 @@ public static class ElementRenderer
                 !child.Layout.AbsoluteBorderBox.Translate(childOffsetX, childOffsetY).IntersectsWith(clip))
                 continue; // culled: RenderInPlace skips it, subtree and all
 
-            bool transformed = child.Transform is { } tf && !tf.IsIdentity;
-            if (SubtreePaintBounds(child, ctx, childOffsetX, childOffsetY, transformed ? null : cull) is not Rect sub)
+            // As RenderInPlace culls a transformed child's subtree: in its own coordinates.
+            Rect? childCull = cull;
+            if (child.HasTransform)
+                childCull = CullThrough(child.TransformMatrix, cull, ref childOffsetX, ref childOffsetY);
+            if (SubtreePaintBounds(child, ctx, childOffsetX, childOffsetY, childCull) is not Rect sub)
                 return null;
-            if (transformed)
-                sub = Transformed(sub, TransformMatrix(child));
+            if (child.HasTransform)
+                sub = Element.MapRect(sub, child.TransformMatrix);
             bounds = bounds.Union(sub.Translate(shift.X, shift.Y));
         }
         return bounds;
-    }
-
-    /// <summary>The axis-aligned box around <paramref name="r"/> mapped through <paramref name="m"/>.</summary>
-    private static Rect Transformed(Rect r, Matrix3x2 m)
-    {
-        var a = Vector2.Transform(new Vector2(r.X, r.Y), m);
-        var b = Vector2.Transform(new Vector2(r.Right, r.Y), m);
-        var c = Vector2.Transform(new Vector2(r.X, r.Bottom), m);
-        var d = Vector2.Transform(new Vector2(r.Right, r.Bottom), m);
-        float minX = MathF.Min(MathF.Min(a.X, b.X), MathF.Min(c.X, d.X));
-        float minY = MathF.Min(MathF.Min(a.Y, b.Y), MathF.Min(c.Y, d.Y));
-        float maxX = MathF.Max(MathF.Max(a.X, b.X), MathF.Max(c.X, d.X));
-        float maxY = MathF.Max(MathF.Max(a.Y, b.Y), MathF.Max(c.Y, d.Y));
-        return new Rect(minX, minY, maxX - minX, maxY - minY);
     }
 }

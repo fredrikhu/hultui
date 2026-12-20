@@ -241,23 +241,40 @@ internal sealed class AccessibilityActionRouter : IAccessibilityActionHost, IAcc
             id = listId;
         }
         if (FindElement(id) is not { } element) return;
-        // Layout boxes are unscrolled at every level, so in an outer view the element stands at its
-        // layout place less the offsets of the views inside it: taken off as the walk passes them, as
-        // the window's own reveal does. From the layout box alone, an outer view revealed a band the
-        // inner offsets away, and the inner view, the element in it, went off screen.
+        RevealInScrollViews(element);
+    });
+
+    /// <summary>
+    /// Scrolls <paramref name="element"/> into view in every scroll view that holds it, innermost first.
+    /// Layout boxes are unscrolled at every level, so in an outer view the element stands at its layout
+    /// place less the offsets of the views inside it: taken off as the walk passes them, as the window's
+    /// own reveal does, and drawn through the transforms on the way. From the layout box alone, an outer
+    /// view revealed a band the inner offsets away, and the inner view, the element in it, went off
+    /// screen. An <see cref="IRevealHost"/> on the way brings it into view its own way, and the walk
+    /// goes on for the host.
+    /// </summary>
+    private static void RevealInScrollViews(Element element)
+    {
         var box = element.Layout.AbsoluteBorderBox;
-        float innerX = 0, innerY = 0;
+        if (element.HasTransform) box = Element.MapRect(box, element.TransformMatrix);
         for (var parent = element.Parent; parent is not null; parent = parent.Parent)
         {
-            if (parent is not ScrollViewElement view) continue;
-            var content = view.Layout.AbsoluteContentBox;
-            // A list's header is at the top of its viewport already: across only.
-            if (!view.InHeader(element)) view.ScrollRangeIntoView(box.Y - innerY - content.Y, box.Height);
-            view.ScrollRangeIntoViewHorizontal(box.X - innerX - content.X, box.Width);
-            innerX += view.ScrollOffsetX;
-            innerY += view.ScrollOffsetY;
+            if (parent is IRevealHost host && host.Reveal(element, box))
+            {
+                RevealInScrollViews(parent);
+                return;
+            }
+            if (parent is ScrollViewElement view)
+            {
+                var content = view.Layout.AbsoluteContentBox;
+                // A list's header is at the top of its viewport already: across only.
+                if (!view.InHeader(element)) view.ScrollRangeIntoView(box.Y - content.Y, box.Height);
+                view.ScrollRangeIntoViewHorizontal(box.X - content.X, box.Width);
+                box = box.Translate(-view.ScrollOffsetX, -view.ScrollOffsetY);
+            }
+            if (parent.HasTransform) box = Element.MapRect(box, parent.TransformMatrix);
         }
-    });
+    }
 
     // ──── Extra actions the Windows UIA host routes through the same queue.
 
