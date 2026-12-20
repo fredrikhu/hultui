@@ -53,6 +53,8 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     // press. The focus visual is gated on it: clicking a control focuses it too, and a ring
     // that lights up on every click reads as something being stuck rather than as an aid.
     private bool _focusFromKeyboard;
+    // The last frame drew the focus ring: a focus that leaves its element takes it away.
+    private bool _focusRingDrawn;
     // D-pad focus (ArrowKeysMoveFocus): on, and where the focused element was in the window as the
     // last frame left it, for the focus to stay there when the element leaves (KeepFocus).
     private bool _arrowKeysMoveFocus;
@@ -1788,6 +1790,11 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
 
     private void OnFocusChanged(Element? element)
     {
+        // The ring is the window's own drawing, so no element of the tree asks for the frame that
+        // moves it. Input brings one anyway; a focus moved from a callback or a timer does not.
+        if (_focusRingDrawn || element is { ShowsFocusVisual: true })
+            _root?.MarkPaintDirty();
+
         // Where the focus is now, for KeepFocus should a rebuild take the element before the frame
         // ends: a key moved it since the last frame noted it.
         if (_arrowKeysMoveFocus && element is not null)
@@ -6072,6 +6079,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     /// </summary>
     private void RenderFocusVisual(IRenderContext ctx)
     {
+        _focusRingDrawn = false;
         if (_focusManager.FocusedElement is not { } focused || !focused.ShowsFocusVisual)
             return;
 
@@ -6086,6 +6094,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         float innerMid = fv.Margin + fv.InnerThickness / 2f;
         float outerMid = fv.Margin + fv.InnerThickness + fv.OuterThickness / 2f;
 
+        _focusRingDrawn = true;
         Draw(innerMid, fv.InnerThickness, fv.InnerColor);
         Draw(outerMid, fv.OuterThickness, fv.OuterColor);
 
