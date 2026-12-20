@@ -2,8 +2,8 @@
 
 **Status (2026-12-20): step 0 (spikes) done, step 1 (design notes) approved by the user, step 2
 (Core paths, strokes and gradients) merged (PR #91, 445f8ee1), step 3 (the element transform)
-merged (PR #92, ffe3d481). Step 4 (Charts I + Tempo shell) is built in three PRs: Charts I is PR #93, Tempo's
-readers PR #94 (§4.3), and the Tempo app is on `claude/plan-23-tempo-app` (§4.4).** The plan 17 session ended and its work is on
+merged (PR #92, ffe3d481). Step 4 (Charts I + Tempo shell) is built in three PRs: Charts I merged (PR #93, 354e9aba),
+Tempo's readers merged (PR #94, 72096ae6, §4.3), and the Tempo app is PR #95 (§4.4).** The plan 17 session ended and its work is on
 main (dd4d65d7), so §9's wait is over. The spikes (`spikes/ArchGraph`, `spikes/TraceRead`,
 `spikes/LayoutCompare`) changed three things here: Core already has an element transform (§2,
 §5.2), diagrams place their own containers and lay out a skeleton of the edges with MSAGL (§3.3),
@@ -261,8 +261,8 @@ AOT-compatible and builds without warnings.
 
 ### 4.4 As built: the Tempo app (2026-12-20, step 4c)
 
-`apps/Tempo/Tempo` (README there), 18 headless tests in `tests/Tempo.Tests/TempoAppTests.cs` and
-the shared runtime-settings check (67 in the project).
+`apps/Tempo/Tempo` (README there), 19 headless tests in `tests/Tempo.Tests/TempoAppTests.cs` and
+the shared runtime-settings check (68 in the project).
 
 - **Opening.** Files, folders, drops, command-line paths and a second launch's paths all go to
   `TempoApp.Open`, which reads on the thread pool (`RunReader.Read`) and posts the result back. A
@@ -280,7 +280,7 @@ the shared runtime-settings check (67 in the project).
 - **Details.** Statistics, measurements as a sparkline, parameters and job, the perf suite's
   phases as bars and its metrics; in the compare view the verdict, the rule's reason and both
   runs' statistics.
-- **Charts changes it needed** (in this PR, on top of #93): `NumberAxis.Logarithmic()`, a log
+- **Charts changes it needed** (in PR #95, on top of #93): `NumberAxis.Logarithmic()`, a log
   axis that keeps its units ("100 ns", "1 µs", "10 ms"), with sub-decade ticks in one unit; on a
   log axis a bar chart's fit skips values at or below zero and error bars past zero, which had
   pulled the axis down to a thousandth of the largest value; a diverging chart with values keeps
@@ -376,9 +376,9 @@ Each step is one or more PRs, merged when CI is green.
    - Tempo: the BenchmarkDotNet and PerfSuite readers, the overview, the compare view.
 
    This is the first usable Tempo. Three PRs:
-   - **4a Charts I — BUILT 2026-12-20,** PR #93 (CHARTS.md §11);
-   - **4b Tempo's readers and compare rule — BUILT 2026-12-20,** PR #94 (§4.3);
-   - **4c the Tempo app — BUILT 2026-12-20** on `claude/plan-23-tempo-app` (§4.4): open files
+   - **4a Charts I — MERGED 2026-12-20,** PR #93 (CHARTS.md §11);
+   - **4b Tempo's readers and compare rule — MERGED 2026-12-20,** PR #94 (§4.3);
+   - **4c the Tempo app — BUILT 2026-12-20,** PR #95 (§4.4): open files
      and folders, the overview, the compare view, the details pane.
 5. **Charts II + hot paths:**
    - charts: flame graph, histogram, scatter;
