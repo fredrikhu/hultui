@@ -31,11 +31,12 @@ public sealed class RunReaderTests : IDisposable
     }
 
     [Theory]
-    [InlineData("profile.speedscope.json", """{ "$schema": "https://www.speedscope.app/file-format-schema.json", "shared": { "frames": [] }, "profiles": [] }""", "is a Speedscope profile; Tempo reads profiles from plan 23 step 5.")]
-    [InlineData("Ns.Type.Hot-20261218-101500.nettrace", "Nettrace", "is a trace; Tempo reads traces from plan 23 step 5.")]
-    [InlineData("list.json", "[1, 2, 3]", "is not a JSON object: Tempo reads BenchmarkDotNet reports and perf-suite captures.")]
-    [InlineData("settings.json", """{ "theme": "dark" }""", "is neither a BenchmarkDotNet report nor a perf-suite capture.")]
-    [InlineData("notes.json", "these are notes", "is not a JSON object: Tempo reads BenchmarkDotNet reports and perf-suite captures.")]
+    [InlineData("profile.speedscope.json", """{ "$schema": "https://www.speedscope.app/file-format-schema.json", "shared": { "frames": [] }, "profiles": [] }""", "is a profile, not benchmark results.")]
+    [InlineData("frames.csv", "kind,ms,window,step,event,total\n", "is a frame-times file, not benchmark results.")]
+    [InlineData("Ns.Type.Hot-20261218-101500.nettrace", "Nettrace", "is a trace, and this Tempo has no trace reader.")]
+    [InlineData("list.json", "[1, 2, 3]", "is neither a JSON object nor a frame-times file: Tempo reads BenchmarkDotNet reports, perf-suite captures, Speedscope profiles, traces and frame times.")]
+    [InlineData("settings.json", """{ "theme": "dark" }""", "is neither a BenchmarkDotNet report, a perf-suite capture nor a Speedscope profile.")]
+    [InlineData("notes.json", "these are notes", "is neither a JSON object nor a frame-times file: Tempo reads BenchmarkDotNet reports, perf-suite captures, Speedscope profiles, traces and frame times.")]
     public void WhatIsNotARun_SaysWhatItIs(string name, string content, string message)
     {
         string path = Path.Combine(_scratch.Folder(), name);
@@ -64,6 +65,21 @@ public sealed class RunReaderTests : IDisposable
         var problem = Assert.Single(result.Problems);
         Assert.EndsWith("broken.json", problem.Path);
         Assert.StartsWith("broken.json is not valid JSON:", problem.Message);
+    }
+
+    [Fact]
+    public void ATrace_ReadsThroughTheReaderItIsGiven()
+    {
+        string trace = ProfileReaderTests.Data("Profiles", "fixture.nettrace");
+        Assert.Equal("fixture.nettrace is a trace, and this Tempo has no trace reader.", Assert.Single(RunReader.Read(trace).Problems).Message);
+
+        var given = new List<string>();
+        var options = new ReadOptions { NetTrace = path => { given.Add(path); return NetTrace.NetTraceReader.ReadFile(path, cacheFolder: null); } };
+        var result = RunReader.Read(trace, options);
+        Assert.Equal([trace], given);
+        Assert.Equal(Core.Profiles.ProfileFormat.NetTrace, Assert.Single(result.Profiles).Format);
+        Assert.Empty(result.Problems);
+        Assert.Empty(result.Runs);
     }
 
     [Fact]

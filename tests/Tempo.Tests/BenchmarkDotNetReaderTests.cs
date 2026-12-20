@@ -16,7 +16,7 @@ public sealed class BenchmarkDotNetReaderTests : IDisposable
 
     public void Dispose() => _scratch.Dispose();
 
-    private static string Data(params string[] parts) => Path.Combine([AppContext.BaseDirectory, "Data", .. parts]);
+    internal static string Data(params string[] parts) => Path.Combine([AppContext.BaseDirectory, "Data", .. parts]);
 
     private static BenchmarkRun Spike(string type) =>
         BenchmarkDotNetReader.ReadFile(Data("TraceRead", "results", $"TraceRead.Bench.{type}-report-full.json"));

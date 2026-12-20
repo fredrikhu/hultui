@@ -211,6 +211,11 @@ public sealed partial class TempoApp : Component
             _problems.RemoveAll(p => SamePath(p.Path, problem.Path));
             _problems.Add(problem);
         }
+        // Read since step 5b; the hot-path and frame-time views that show them are step 5c.
+        foreach (var profile in result.Profiles)
+            Notice(profile.Source, $"{Path.GetFileName(profile.Source)} is a profile; Tempo shows profiles from plan 23 step 5c.");
+        foreach (var log in result.FrameTimes)
+            Notice(log.Source, $"{Path.GetFileName(log.Source)} is a frame-times file; Tempo shows frame times from plan 23 step 5c.");
 
         // Stable: runs with the same time (or none) keep the order they were opened in.
         var ordered = _runs.OrderBy(r => r.Time ?? DateTimeOffset.MinValue).ToList();
@@ -259,6 +264,12 @@ public sealed partial class TempoApp : Component
         // The neighbour, or the other run of the pair, when the closed one was the neighbour's twin.
         BenchmarkRun Other(BenchmarkRun keep, BenchmarkRun next) =>
             !ReferenceEquals(keep, next) ? next : _runs.First(r => !ReferenceEquals(r, keep));
+    }
+
+    private void Notice(string path, string message)
+    {
+        _problems.RemoveAll(p => SamePath(p.Path, path));
+        _problems.Add(new ReadProblem(path, message));
     }
 
     internal void CloseProblems()

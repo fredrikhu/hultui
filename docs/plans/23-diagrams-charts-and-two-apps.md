@@ -3,7 +3,9 @@
 **Status (2026-12-20): step 0 (spikes) done, step 1 (design notes) approved by the user, step 2
 (Core paths, strokes and gradients) merged (PR #91, 445f8ee1), step 3 (the element transform)
 merged (PR #92, ffe3d481). Step 4 (Charts I + Tempo shell) is built in three PRs: Charts I merged (PR #93, 354e9aba),
-Tempo's readers merged (PR #94, 72096ae6, §4.3), and the Tempo app is PR #95 (§4.4).** The plan 17 session ended and its work is on
+Tempo's readers merged (PR #94, 72096ae6, §4.3), and the Tempo app merged (PR #95, 5330ea9b,
+§4.4). Step 5 is three PRs too: Charts II is PR #97, and Tempo's profile, trace and frame-times
+readers are built (§4.5).** The plan 17 session ended and its work is on
 main (dd4d65d7), so §9's wait is over. The spikes (`spikes/ArchGraph`, `spikes/TraceRead`,
 `spikes/LayoutCompare`) changed three things here: Core already has an element transform (§2,
 §5.2), diagrams place their own containers and lay out a skeleton of the edges with MSAGL (§3.3),
@@ -291,6 +293,64 @@ the shared runtime-settings check (68 in the project).
 - **Numbers** are in the invariant culture everywhere, as the compare rule's reasons are.
 - **The `run-hultui-app` driver** mounts it: `--app tempo --open <path>`.
 - **Not done:** an installer and an icon; a compare-view sort by size of change.
+
+### 4.5 As built: profiles, traces and frame times (2026-12-21, step 5b)
+
+In `Tempo.Core` (no package added), the trace reader in `apps/Tempo/Tempo.NetTrace`, 115 tests
+in `tests/Tempo.Tests`, and `tests/Tempo.NetTrace.Smoke` in CI. The window lists each profile
+and frame-times file as read but not shown; the views are step 5c.
+
+- **The model** (`Profiles/`): a `Profile` (source, format, unit, time, exporter) holds a
+  `ProfileThread` per thread, each a tree of `CallNode`s (name, kind, self, total, children
+  heaviest first). A node's kind is code, native (`Native code`, from `UNMANAGED_CODE_TIME`),
+  activity (BenchmarkDotNet's stages) or thread. `Main` is the thread with the workload in it,
+  else the busiest; `Workload()` is the `WorkloadActual` activity merged, else the main thread.
+  `CallTree` has the views 5c needs: `Functions` (self and total per function, a recursive call
+  counted once in its total), `Callees` (every call of one function merged), `Focus` and
+  `Merge`. `FrameName` reads `module!Ns.Type.Method(signature)` into parts, with a short name
+  (`Hasher<Int32>.Mix`); anything else is a name alone.
+- **One builder for both formats** (`ProfileBuilder`): stacks in, root first, then the cleaning
+  §4.2 asks for: the grouping frames go, `Activity X(…)` becomes an activity node (two activities
+  with one name, BenchmarkDotNet's two jitting stages, become one), `Thread (tid)` becomes the
+  thread, `CPU_TIME` gives its time to the frame above, `UNMANAGED_CODE_TIME` becomes a native
+  child. A thread's stacks that arrive before its `Thread` frame is known keep their activities
+  until it is.
+- **Speedscope** (`SpeedscopeReader`): evented and sampled profiles, any unit (time in ms, bytes,
+  counts; mixed kinds are refused). A close out of order closes back to its frame. The spike's
+  numbers come back to the tenth of a millisecond: `Hasher<Int32>.Mix` 3225.4 ms self,
+  `Hasher<__Canon>.Mix` 644.8, `<Local>g__Spin|3_0` 289.4, the workload 1581.0.
+- **`.nettrace`** (`NetTraceReader`): TraceEvent's `TraceLog` and its thread-time pass, as the
+  Speedscope converters use, into the same builder. A trace and the Speedscope file dotnet-trace
+  made from it give the same tree, within a hundredth of a millisecond (Speedscope keeps four
+  decimals). The etlx is kept in `%TEMP%/Tempo/etlx`, keyed by the trace's path, size and time;
+  a broken one is made again once; two weeks and 2 GB are kept. TraceEvent's build files are
+  left out (`ExcludeAssets="build;buildTransitive"`), so its 10 MB of natives never copy.
+- **NativeAOT.** The nine constructors are kept by `[DynamicDependency]` attributes on
+  `ReadFile`, not a descriptor, so an exe that uses the reader needs nothing of its own. A nested
+  type is written `Outer.Inner` there (with `+` it is "unresolved", IL2036). The smoke exe reads
+  the checked-in trace three ways (temp etlx, new cached etlx, cached etlx again) and checks
+  them against its Speedscope file; with the attributes commented out it fails in
+  `Deserializer.ReadObjectDefinition`, which is what CI would see. TraceEvent's four publish
+  warnings (IL2104 ×2, IL3053, IL3002) are suppressed in the smoke exe only.
+- **Frame times** (`FrameTimesReader`): the CSV `docs/ENVIRONMENT.md` describes, columns by name,
+  RFC 4180 quoting (a step with a quote or comma in it reads back whole), a BOM and CRLF. A
+  `FrameTimeLog` has the rows, the frames, the windows, the script's steps as spans (frames,
+  inputs, slowest frame) and nearest-rank percentiles. A folder takes `*.csv` only when it
+  starts with the header. The test file is Tempo itself driven by an input script.
+- **Linking** (`TraceFinder`): BenchmarkDotNet's names, `Escape(FullName)-yyyyMMdd-HHmmss`, in
+  the artifacts folder (the folder opened, or the one above `results/`). Each `Benchmark` has
+  its `Traces`, newest first, a Speedscope file and a trace with the same name paired, and a
+  variant (`-net8.0`) when there were several jobs.
+- **Opening** (`RunReader`): a profile, a trace or a frame-times file read by itself is no
+  longer a problem, it comes back beside the runs (`ReadResult.Profiles`, `FrameTimes`);
+  `ReadOptions.NetTrace` hands traces to a reader, and without one a trace says so.
+- **Recording a test trace:** `dotnet-trace collect --profile
+  dotnet-common,dotnet-sampled-thread-time` (`cpu-sampling` is only for `collect-linux`), with
+  the full path of the exe after `--`; `dotnet-trace convert --format speedscope -o x.json`
+  writes `x.speedscope.json`. Its converter names CoreLib `System.Private.CoreLib.il`; Tempo
+  drops the `.il`.
+- **Not yet:** a Linux-recorded trace and the AOT exe on Linux (§4.2); the window's use of all
+  of it (5c).
 
 ## 5. Core additions (each needs an approved design note first)
 

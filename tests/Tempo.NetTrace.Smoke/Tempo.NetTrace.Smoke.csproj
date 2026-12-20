@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Tempo reads .nettrace files with TraceEvent (apps/Tempo/Tempo.NetTrace). TraceLog reads its
+       .etlx back with FastSerialization, which makes some objects by type name, and NativeAOT trims
+       the constructors it needs unless Tempo.NetTrace keeps them. Nothing in a JIT test run can
+       see that, so CI publishes this exe with NativeAOT and runs it on a real trace (the test
+       project's fixture, Data/Profiles/README.md): a trimmed constructor fails here.
+
+         dotnet publish tests/Tempo.NetTrace.Smoke -c Release -r win-x64 -o <folder>
+         <folder>/Tempo.NetTrace.Smoke.exe
+
+       Trap: an incremental publish does not always relink; delete obj/Release/net11.0/win-x64/native
+       before publishing again after a change to what is kept. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>$(HultUITargetFramework)</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>false</IsTestProject>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <PublishAot>true</PublishAot>
+    <!-- A warning here is a constructor or member the published exe may not have (IL2036: a kept
+         type that is not there). Except TraceEvent's own four, on paths Tempo does not take
+         (spikes/TraceRead §4): IL2104 for TraceEvent and FastSerialization, IL3053, and IL3002 in
+         NativeDlls.LoadNative. An app that publishes Tempo.NetTrace sees the same four. -->
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <NoWarn>$(NoWarn);IL2104;IL3053;IL3002</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\apps\Tempo\Tempo.Core\Tempo.Core.csproj" />
+    <ProjectReference Include="..\..\apps\Tempo\Tempo.NetTrace\Tempo.NetTrace.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="..\Tempo.Tests\Data\Profiles\fixture.nettrace" Link="fixture.nettrace" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="..\Tempo.Tests\Data\Profiles\fixture.speedscope.json" Link="fixture.speedscope.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

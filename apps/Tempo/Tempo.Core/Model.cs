@@ -116,6 +116,13 @@ public sealed record Benchmark
     /// <summary>A scenario's own note on what it saw (the perf suite's <c>detail</c>).</summary>
     public string? Detail { get; init; }
 
+    /// <summary>BenchmarkDotNet's <c>FullName</c>, which its profiles are named by; null for a scenario.</summary>
+    public string? FullName { get; init; }
+
+    /// <summary>The profiles BenchmarkDotNet recorded of this benchmark (its <c>EventPipeProfiler</c>),
+    /// newest first: found beside the reports by name (<see cref="Reading.TraceFinder"/>).</summary>
+    public IReadOnlyList<Reading.TraceFile> Traces { get; init; } = [];
+
     public bool Failed => Statistics is null;
 
     /// <summary>The headline time in nanoseconds per operation (<see cref="Statistics.Time"/>).</summary>

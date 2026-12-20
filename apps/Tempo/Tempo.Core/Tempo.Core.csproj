@@ -17,6 +17,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Tempo" />
     <InternalsVisibleTo Include="Tempo.Tests" />
+    <InternalsVisibleTo Include="Tempo.NetTrace" />
   </ItemGroup>
 
 </Project>

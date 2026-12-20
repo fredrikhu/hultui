@@ -8,6 +8,7 @@
     <Project Path="apps/Meridian/Meridian.Core/Meridian.Core.csproj" />
     <Project Path="apps/Meridian/Meridian/Meridian.csproj" />
     <Project Path="apps/Tempo/Tempo.Core/Tempo.Core.csproj" />
+    <Project Path="apps/Tempo/Tempo.NetTrace/Tempo.NetTrace.csproj" />
     <Project Path="apps/Tempo/Tempo/Tempo.csproj" />
     <Project Path="apps/VesperCommander/VesperCommander.csproj" />
   </Folder>
@@ -113,5 +114,6 @@
     <Project Path="tests/Junction.Tests/Junction.Tests.csproj" />
     <Project Path="tests/Meridian.Tests/Meridian.Tests.csproj" />
     <Project Path="tests/Tempo.Tests/Tempo.Tests.csproj" />
+    <Project Path="tests/Tempo.NetTrace.Smoke/Tempo.NetTrace.Smoke.csproj" />
   </Folder>
 </Solution>
