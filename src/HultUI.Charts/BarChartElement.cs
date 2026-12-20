@@ -44,6 +44,11 @@ public sealed class BarChartElement<T> : ChartElement
     private int _measuredVersion = -1;
     private Rect _plot, _plot2;
     private AxisScale? _scale, _scale2;
+
+    /// <summary>The value axis as last fitted, and the second plot's; null before the first layout.</summary>
+    internal AxisScale? Scale => _scale;
+
+    internal AxisScale? Scale2 => _scale2;
     private int _selectedIndex = -1;
     private int _selectedVersion = -1;
     // Strings and the grid's dashes, made once per data or theme, not every frame.
@@ -231,8 +236,11 @@ public sealed class BarChartElement<T> : ChartElement
             y += Theme.BarBand;
         }
 
-        float plotLeft = pad + _labelWidth + 8;
-        float plotRight = size.Width - pad - (_showValues ? 56 : 0);
+        // Room for the value at a bar's end: on the right, and with a baseline on the left too,
+        // where a bar running down to the plot's edge put its value over its label.
+        const float valueRoom = 56;
+        float plotLeft = pad + _labelWidth + 8 + (_showValues && _baseline is not null ? valueRoom : 0);
+        float plotRight = size.Width - pad - (_showValues ? valueRoom : 0);
         float plotWidth = Math.Max(20, plotRight - plotLeft);
         float top = pad, bottom = y;
         if (_value2 is null)
@@ -261,9 +269,14 @@ public sealed class BarChartElement<T> : ChartElement
             {
                 double v = value(item);
                 if (!double.IsFinite(v)) continue;
+                // A log axis cannot show zero or less: such a bar is drawn empty, and it must not
+                // pull the axis down to a thousandth of the largest, where the small bars vanish.
+                if (axis.IsLog && !(v > 0)) continue;
                 double e = error is null ? 0 : Math.Abs(error(item));
                 if (!double.IsFinite(e)) e = 0;
-                lo = Math.Min(lo, v - e);
+                double low = v - e;
+                if (axis.IsLog && !(low > 0)) low = v;
+                lo = Math.Min(lo, low);
                 hi = Math.Max(hi, v + e);
             }
         }

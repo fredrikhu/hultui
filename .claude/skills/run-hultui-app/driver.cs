@@ -4,6 +4,7 @@
 #:project ../../../apps/Meridian/Meridian/Meridian.csproj
 #:project ../../../apps/Aperture/Aperture/Aperture.csproj
 #:project ../../../apps/Reel/Reel.csproj
+#:project ../../../apps/Tempo/Tempo/Tempo.csproj
 #:project ../../../samples/HultUI.Samples.Fluent/HultUI.Samples.Fluent.csproj
 #:project ../../../samples/HultUI.Samples.VideoPlayer/HultUI.Samples.VideoPlayer.csproj
 #:project ../../../samples/HultUI.Samples.ProceduralVideo/HultUI.Samples.ProceduralVideo.csproj
@@ -36,6 +37,7 @@ float scale = 1f;
 bool fluentDark = true;
 int fluentAccent = 0;
 string? mediaPath = null;
+var opens = new List<string>();
 string jellyfinServer = "", jellyfinKeyFile = "", jellyfinUser = "";
 string seerrServer = "", seerrKeyFile = "";
 bool seerrDemo = false;
@@ -56,6 +58,8 @@ for (int i = 0; i < args.Length; i++)
         case "--dark": fluentDark = bool.Parse(args[++i]); break;
         case "--accent": fluentAccent = int.Parse(args[++i]); break;
         case "--media": mediaPath = args[++i]; break;
+        // Tempo: a results file or folder to open; give it once per path.
+        case "--open": opens.Add(Path.GetFullPath(args[++i])); break;
         // Aperture: which Jellyfin to browse, and the API key to browse it with. Without
         // them it mounts a fixture library instead, so the shell still renders offline.
         case "--server": jellyfinServer = args[++i]; break;
@@ -105,11 +109,12 @@ try
         "meridian" => MountMeridian(),
         "aperture" => MountAperture(),
         "reel" => MountReel(),
+        "tempo" => MountTempo(),
         "fluent" => MountFluent(),
         "player" => MountPlayer(),
         "procedural" => MountProcedural(),
         "terminal" => MountTerminal(),
-        _ => throw new ArgumentException($"unknown --app '{app}' (junction | vesper | meridian | aperture | reel | fluent | player | procedural | terminal)"),
+        _ => throw new ArgumentException($"unknown --app '{app}' (junction | vesper | meridian | aperture | reel | tempo | fluent | player | procedural | terminal)"),
     };
     session.Application.SetRoot(root);
     session.PumpFrames(3);
@@ -449,6 +454,19 @@ Element MountReel()
     instance = a;
     var root = a.Mount();
     if (mediaPath is not null) a.Open(Path.GetFullPath(mediaPath));
+    return root;
+}
+
+// The benchmark viewer. --open <path> (once per file or folder) reads results at once, off the UI
+// thread, so `waitfor:` a benchmark's name before a shot; --dark false opens it light.
+Element MountTempo()
+{
+    var settings = new Tempo.TempoSettings(Path.Combine(scratchConfig, "tempo.json"));
+    settings.Data.Light = !fluentDark;
+    session.Application.Theme = Tempo.TempoApp.ThemeFor(settings.Data);
+    var a = new Tempo.TempoApp(session.Application, session.Window.Window, settings);
+    var root = a.Mount();
+    if (opens.Count > 0) a.Open(opens);
     return root;
 }
 

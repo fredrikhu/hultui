@@ -161,7 +161,7 @@ A chart without this is one unlabelled picture to a screen reader.
 
 ## 11. As built: Charts I (2026-12-20)
 
-`src/HultUI.Charts`, `tests/HultUI.Charts.Tests` (73 tests). Not packed yet: `IsPackable` is false
+`src/HultUI.Charts`, `tests/HultUI.Charts.Tests` (75 tests, run one at a time: see below). Not packed yet: `IsPackable` is false
 until step 8, because `nuget.yml` packs every `src/` project.
 
 - **Axes.** `NumberAxis` (`Linear`, `Log`, `Duration`, `Bytes`, `Ratio`, `Percent`), `TimeAxis`
@@ -201,5 +201,11 @@ until step 8, because `nuget.yml` packs every `src/` project.
   tooltip, click, keys, group heights, a rebuild with fewer rows, scrolling into view, diverging
   labels, line keys across series, the sparkline's summary; golden images at 1 and 1.5 in light and
   dark (`Golden/charts-*.png`).
+- **Added for Tempo (step 4c).** `NumberAxis.Logarithmic()` puts a unit axis on a log scale
+  (each decade in its own unit; under a decade, linear steps in one). On a log axis the bar
+  fit skips values at or below zero and error bars past zero. A diverging chart that shows values
+  keeps room for them left of the plot as well as right. The tests run one at a time
+  (`AssemblyInfo.cs`): a headless session binds process-wide state, and two side by side failed
+  a Debug run with the cross-thread check.
 - **Not yet:** vertical bars, the flame graph, histogram, scatter, M4, reduced motion (nothing
   animates yet), and the perf-suite scenarios. All but vertical bars are Charts II.
