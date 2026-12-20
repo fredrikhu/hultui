@@ -444,6 +444,10 @@ Each step is one or more PRs, merged when CI is green.
    - charts: flame graph, histogram, scatter;
    - readers: Speedscope, then `.nettrace`;
    - Tempo: the hot-path view and the frame-time timeline.
+
+   Three PRs, as step 4: **5a Charts II — BUILT 2026-12-20** on `claude/plan-23-charts-2`
+   (CHARTS.md §12); 5b the readers (Speedscope, `.nettrace`, the frame-times CSV, linking a
+   benchmark to its trace); 5c Tempo's hot-path, distribution and frame-time views.
 6. **Diagrams I + Lattice shell:**
    - diagrams: the surface, camera and zoom/pan input; nodes as elements; the edge layer with
      MSAGL routing; our own placement with containers (static, no animation yet);

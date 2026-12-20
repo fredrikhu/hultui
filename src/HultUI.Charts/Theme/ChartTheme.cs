@@ -114,6 +114,12 @@ public sealed class ChartTheme : IThemeExtension<ChartTheme>
     /// <summary>Space inside the chart's box around the plot and its axes.</summary>
     public float Padding { get; init; } = 8f;
 
+    /// <summary>The height of one level of a flame graph.</summary>
+    public float FlameRowHeight { get; init; } = 20f;
+
+    /// <summary>The colour of a reference line (a percentile, a mean) and its label.</summary>
+    public Color RuleColor { get; init; } = new(15, 23, 42, 150);
+
     public static ChartTheme CreateDefault(Theme theme)
     {
         var bg = theme.Background;
@@ -136,6 +142,7 @@ public sealed class ChartTheme : IThemeExtension<ChartTheme>
             HoverColor = ChartColors.WithAlpha(theme.TextColor, dark ? 0.12 : 0.08),
             SelectedColor = theme.Primary,
             FocusColor = theme.FocusRing,
+            RuleColor = ChartColors.WithAlpha(theme.TextColor, 0.6),
         };
     }
 
@@ -184,6 +191,8 @@ public sealed class ChartTheme : IThemeExtension<ChartTheme>
         LineWidth = style.LineWidth ?? LineWidth,
         MarkerSize = style.MarkerSize ?? MarkerSize,
         Padding = style.Padding ?? Padding,
+        FlameRowHeight = style.FlameRowHeight ?? FlameRowHeight,
+        RuleColor = style.RuleColor ?? RuleColor,
     };
 }
 
@@ -215,4 +224,6 @@ public sealed record ChartStyle
     public float? LineWidth { get; init; }
     public float? MarkerSize { get; init; }
     public float? Padding { get; init; }
+    public float? FlameRowHeight { get; init; }
+    public Color? RuleColor { get; init; }
 }
