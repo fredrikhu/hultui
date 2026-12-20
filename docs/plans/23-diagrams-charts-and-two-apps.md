@@ -1,11 +1,12 @@
 # Diagrams, charts, and two apps that use them
 
-**Status (2026-12-20): step 0 (spikes) done, step 1 (design notes) approved by the user, step 2
+**Status (2026-12-21): step 0 (spikes) done, step 1 (design notes) approved by the user, step 2
 (Core paths, strokes and gradients) merged (PR #91, 445f8ee1), step 3 (the element transform)
 merged (PR #92, ffe3d481). Step 4 (Charts I + Tempo shell) is built in three PRs: Charts I merged (PR #93, 354e9aba),
 Tempo's readers merged (PR #94, 72096ae6, §4.3), and the Tempo app merged (PR #95, 5330ea9b,
-§4.4). Step 5 is three PRs too: Charts II is PR #97, and Tempo's profile, trace and frame-times
-readers are built (§4.5).** The plan 17 session ended and its work is on
+§4.4). Step 5 is three PRs too: Charts II merged (PR #97, c9934078), Tempo's profile, trace and
+frame-times readers are PR #98 (§4.5), and Tempo's hot-path, distribution and frame-time views
+are built (§4.6).** The plan 17 session ended and its work is on
 main (dd4d65d7), so §9's wait is over. The spikes (`spikes/ArchGraph`, `spikes/TraceRead`,
 `spikes/LayoutCompare`) changed three things here: Core already has an element transform (§2,
 §5.2), diagrams place their own containers and lay out a skeleton of the edges with MSAGL (§3.3),
@@ -297,8 +298,8 @@ the shared runtime-settings check (68 in the project).
 ### 4.5 As built: profiles, traces and frame times (2026-12-21, step 5b)
 
 In `Tempo.Core` (no package added), the trace reader in `apps/Tempo/Tempo.NetTrace`, 115 tests
-in `tests/Tempo.Tests`, and `tests/Tempo.NetTrace.Smoke` in CI. The window lists each profile
-and frame-times file as read but not shown; the views are step 5c.
+in `tests/Tempo.Tests`, and `tests/Tempo.NetTrace.Smoke` in CI. As 5b left it, the window listed
+each profile and frame-times file as read but not shown; 5c shows them (§4.6).
 
 - **The model** (`Profiles/`): a `Profile` (source, format, unit, time, exporter) holds a
   `ProfileThread` per thread, each a tree of `CallNode`s (name, kind, self, total, children
@@ -349,8 +350,56 @@ and frame-times file as read but not shown; the views are step 5c.
   the full path of the exe after `--`; `dotnet-trace convert --format speedscope -o x.json`
   writes `x.speedscope.json`. Its converter names CoreLib `System.Private.CoreLib.il`; Tempo
   drops the `.il`.
-- **Not yet:** a Linux-recorded trace and the AOT exe on Linux (§4.2); the window's use of all
-  of it (5c).
+- **Not yet:** a Linux-recorded trace and the AOT exe on Linux (§4.2).
+
+### 4.6 As built: hot paths, distributions and frame times (2026-12-21, step 5c)
+
+In `apps/Tempo/Tempo` (`TempoApp.HotPaths.cs`, `TempoApp.FrameTimes.cs`), on the charts of 5a and
+the readers of 5b; 121 tests in `tests/Tempo.Tests` (`TempoAppTests.Views.cs` for the new views).
+The app now references `Tempo.NetTrace`, so a `.nettrace` opens in the window; its NativeAOT
+publish takes TraceEvent's four warnings (`NoWarn` in `Tempo.csproj`, as the smoke exe) and
+nothing else.
+
+- **Opening.** A profile, a trace or a frame-times file read alone opens its view; read beside
+  runs, the overview stays and the file waits in its view. The side lists **Profiles (n)** and
+  **Frame times (n)** under the runs, each row with a close button; Up, Down, Home, End walk a
+  list, Delete closes. Ctrl+3 is Hot paths, Ctrl+4 Frame times, and Ctrl+W closes what the view
+  shows. The 5b notices ("read but not shown") are gone.
+- **Hot paths** (Ctrl+3): a header, then the thread (each with its total, and **All threads**,
+  merged), **Measured part only** (on by default when the profile has BenchmarkDotNet's
+  `WorkloadActual`: the tree is focused on it, so warm-up, pilot and jitting are left out),
+  and **Find frames**, which the flame graph highlights. Below: the flame graph (it scrolls when
+  the tree is deep) and two lists in tabs, **Functions** (self, self %, total, total %; calls
+  hidden by default) and **Call tree** (the heaviest path open at first). One frame is selected
+  in all three: a function picks its heaviest frame, the flame graph zooms to it and the tree
+  opens its callers and scrolls to it. Left goes to the caller, Right opens a frame or goes to
+  its heaviest callee.
+- **Frame details**, on the right: type, module, arguments, kind; total and self with their
+  share; **Called from** (the path up, each a link) and **Calls** (the top ten callees as bars,
+  and the frame's own time). With nothing selected, the profile's total, its managed and native
+  split, and the eight frames with the most self time.
+- **Units.** Time profiles go on the duration axis (ms in, ns to the chart), byte profiles on
+  the bytes axis, anything else as plain numbers. The flame graph's selectors are static
+  delegates: it reads its tree again only when a selector changes, and a lambda that captured
+  the unit was a new one every build.
+- **Frame times** (Ctrl+4): a header, the window (when there are several), and the median, 95th,
+  99th, slowest and how many frames went over 16.7 ms. A scatter of each frame's time against
+  when it ran, the input events a second series, with rules at the median, the 95th (20 frames
+  or more), the 99th (100 or more) and 60 Hz. Then the input script's steps as a table (start,
+  length, frames, input events, slowest frame); a step narrows the chart to its frames, and
+  "Show all steps" or Escape undoes it. A frame selected shows its passes as bars (style,
+  layout, render, flush, present, overlay, other) and its allocations; with none, the median of
+  each pass.
+- **Distribution.** A benchmark with five measurements or more has a histogram of them in its
+  details, with the mean and the median as rules (the sparkline stays for fewer).
+- **A benchmark's profile.** The details of a benchmark with traces beside its report have a
+  **Hot paths** button for each (when, and the job's variant if there were several). It opens
+  the profile, or shows it when it is open already, and its header says whose profile it is.
+- **Fixed on the way:** the confidence level was shown a hundred times too large ("9990 %
+  interval"): the model holds a percentage (99.9), and 4c multiplied it again.
+- **Not yet:** no flame graph of differences between two profiles, no frame-time compare, no
+  allocation profiles beyond what a byte-unit Speedscope file gives; a Linux-recorded trace
+  (§4.2).
 
 ## 5. Core additions (each needs an approved design note first)
 
@@ -438,16 +487,17 @@ Each step is one or more PRs, merged when CI is green.
    This is the first usable Tempo. Three PRs:
    - **4a Charts I — MERGED 2026-12-20,** PR #93 (CHARTS.md §11);
    - **4b Tempo's readers and compare rule — MERGED 2026-12-20,** PR #94 (§4.3);
-   - **4c the Tempo app — BUILT 2026-12-20,** PR #95 (§4.4): open files
+   - **4c the Tempo app — MERGED 2026-12-20,** PR #95, 5330ea9b (§4.4): open files
      and folders, the overview, the compare view, the details pane.
 5. **Charts II + hot paths:**
    - charts: flame graph, histogram, scatter;
    - readers: Speedscope, then `.nettrace`;
    - Tempo: the hot-path view and the frame-time timeline.
 
-   Three PRs, as step 4: **5a Charts II — BUILT 2026-12-20** on `claude/plan-23-charts-2`
-   (CHARTS.md §12); 5b the readers (Speedscope, `.nettrace`, the frame-times CSV, linking a
-   benchmark to its trace); 5c Tempo's hot-path, distribution and frame-time views.
+   Three PRs, as step 4: **5a Charts II — MERGED 2026-12-21,** PR #97, c9934078 (CHARTS.md
+   §12); **5b the readers — PR #98** (Speedscope, `.nettrace`, the frame-times CSV, linking a
+   benchmark to its trace; §4.5); **5c Tempo's hot-path, distribution and frame-time views —
+   BUILT 2026-12-21** on `claude/plan-23-tempo-views`, on top of 5b (§4.6).
 6. **Diagrams I + Lattice shell:**
    - diagrams: the surface, camera and zoom/pan input; nodes as elements; the edge layer with
      MSAGL routing; our own placement with containers (static, no animation yet);

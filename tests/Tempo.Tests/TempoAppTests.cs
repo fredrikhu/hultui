@@ -12,10 +12,10 @@ namespace Tempo.Tests;
 /// <summary>
 /// Tempo's window, hosted headlessly: opening files and folders, the runs list, the overview, the
 /// compare view and the details pane, on the spike's BenchmarkDotNet reports and the repository's
-/// perf-suite captures.
+/// perf-suite captures. The hot-path and frame-time views are in TempoAppTests.Views.cs.
 /// </summary>
 [Collection(Headless)]
-public sealed class TempoAppTests : IDisposable
+public sealed partial class TempoAppTests : IDisposable
 {
     internal const string Headless = "Tempo headless";
 
@@ -123,23 +123,6 @@ public sealed class TempoAppTests : IDisposable
         session.PumpFrame();
         Assert.Empty(app.Problems);
         Assert.Null(session.Window.FindByText("broken.json"));
-    }
-
-    [Fact]
-    public void AProfileOrFrameTimes_IsReadButNotShownYet_AndSaysSo()
-    {
-        // Step 5b reads them; the views that show them are step 5c. Until then, each is a line
-        // in the list of files not shown, saying what it is, beside the runs that are.
-        var (session, app) = Host();
-        using var _s = session;
-        string profile = Path.Combine(AppContext.BaseDirectory, "Data", "Profiles", "fixture.speedscope.json");
-        string frames = Path.Combine(AppContext.BaseDirectory, "Data", "FrameTimes", "tempo-frames.csv");
-        OpenAndWait(session, app, Spike("HotBench"), profile, frames);
-
-        Assert.Single(app.Runs);
-        Assert.Equal(["fixture.speedscope.json is a profile; Tempo shows profiles from plan 23 step 5c.",
-            "tempo-frames.csv is a frame-times file; Tempo shows frame times from plan 23 step 5c."], app.Problems.Select(p => p.Message));
-        Assert.NotNull(session.Window.FindByText("fixture.speedscope.json"));
     }
 
     [Fact]

@@ -54,10 +54,17 @@ public sealed partial class TempoApp
 
         if (benchmark.Statistics is { Samples.Count: > 1 } stats)
         {
-            column.AddChild(Section($"Measurements ({stats.Samples.Count:N0})", theme));
+            column.AddChild(Section($"Measurements ({Format.Number(stats.Samples.Count)})", theme));
             var line = Chart.Sparkline(stats.Samples).Axis(Format.DurationAxis()).Height(36f);
-            line.AccessibleName = $"{stats.Samples.Count:N0} measurements, per operation";
+            line.AccessibleName = $"{Format.Number(stats.Samples.Count)} measurements in the order they ran, per operation";
             column.AddChild(line);
+            if (stats.Samples.Count >= 5) column.AddChild(Distribution(stats));
+        }
+
+        if (benchmark.Traces.Count > 0)
+        {
+            column.AddChild(Section(benchmark.Traces.Count == 1 ? "Profile" : $"Profiles ({benchmark.Traces.Count})", theme));
+            column.AddChild(TraceButtons(benchmark, theme));
         }
 
         if (benchmark.Parameters.Count > 0 || benchmark.Job is not null)
@@ -116,6 +123,38 @@ public sealed partial class TempoApp
         return column;
     }
 
+    /// <summary>The measurements as a histogram, the mean and the median marked: whether the time
+    /// is one hump or two, and how far its tail reaches.</summary>
+    private static Element Distribution(Statistics stats)
+    {
+        var histogram = Chart.Histogram(stats.Samples).Axis(Format.DurationAxis())
+            .Noun("measurement", "measurements")
+            .Height(150f)
+            .AutomationId("tempo-distribution");
+        if (stats.Mean is double mean && double.IsFinite(mean)) histogram.Rule(mean, "mean");
+        if (stats.Median is double median && double.IsFinite(median)) histogram.Rule(median, "median");
+        histogram.AccessibleName = $"Distribution of {Format.Number(stats.Samples.Count)} measurements, per operation";
+        return histogram;
+    }
+
+    /// <summary>A button per profile BenchmarkDotNet wrote for the benchmark, newest first: each
+    /// opens it in the hot-paths view.</summary>
+    private Element TraceButtons(Benchmark benchmark, Theme theme)
+    {
+        var column = Flex.Column(gap: 4).AutomationId("tempo-traces");
+        foreach (var trace in benchmark.Traces)
+        {
+            string kind = trace.Speedscope is not null ? "Speedscope" : "trace";
+            string label = $"Hot paths · {Format.When(trace.Time)}{(trace.Variant is { } v ? " · " + v : "")}";
+            var button = Button.New(ButtonVariant.Secondary).OnClick(_ => OpenProfile(trace, benchmark)).AutomationId("tempo-open-trace");
+            button.AddChild(Text.New(label).MaxLines(1).TextOverflow(TextOverflow.Ellipsis));
+            button.Tooltip($"{Path.GetFileName(trace.Path)} ({kind})");
+            button.AccessibleName = $"Show the hot paths of {benchmark.Label}, profiled {Format.When(trace.Time)}{(trace.Variant is { } w ? ", " + w : "")}";
+            column.AddChild(button);
+        }
+        return column;
+    }
+
     private static Element Section(string text, Theme theme) =>
         Text.New(text).FontSize(11f).FontWeight(FontWeight.SemiBold).TextColor(theme.Secondary)
             .Padding(new Thickness(4, 0, 0, 0));
@@ -137,7 +176,8 @@ public sealed partial class TempoApp
             if (s.StandardDeviation is not null) rows.Add(("Std. deviation", Format.Time(s.StandardDeviation)));
             if (s.StandardError is not null) rows.Add(("Std. error", Format.Time(s.StandardError)));
             if (s.ConfidenceInterval is { } ci)
-                rows.Add(($"{(ci.Level * 100).ToString("0.#", CultureInfo.InvariantCulture)} % interval",
+                // Level is a percentage already (Interval: 99.9).
+                rows.Add(($"{ci.Level.ToString("0.#", CultureInfo.InvariantCulture)} % interval",
                     $"{Format.Time(ci.Lower)} – {Format.Time(ci.Upper)}"));
             if (s.N > 0) rows.Add(("Measurements", s.N.ToString("N0", CultureInfo.InvariantCulture)));
         }

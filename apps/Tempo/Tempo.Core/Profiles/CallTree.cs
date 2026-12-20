@@ -6,7 +6,8 @@ namespace Tempo.Core.Profiles;
 /// <param name="Calls">The call-tree frames it is.</param>
 public sealed record FunctionWeight(string Name, FrameKind Kind, double Self, double Total, int Calls)
 {
-    public FrameName Frame => FrameName.Parse(Name);
+    // Read once: a table sorts and draws by it every build.
+    public FrameName Frame { get; } = FrameName.Parse(Name);
 }
 
 /// <summary>Views of call trees: merged, focused, by function.</summary>

@@ -10,6 +10,10 @@
     <IsAotCompatible>true</IsAotCompatible>
     <PublishAot>true</PublishAot>
     <OptimizationPreference>Speed</OptimizationPreference>
+    <!-- TraceEvent's own publish warnings, on paths Tempo.NetTrace does not take
+         (spikes/TraceRead §4; tests/Tempo.NetTrace.Smoke reads a trace under NativeAOT in CI):
+         IL2104 for TraceEvent and FastSerialization, IL3053, and IL3002 in NativeDlls.LoadNative. -->
+    <NoWarn>$(NoWarn);IL2104;IL3053;IL3002</NoWarn>
   </PropertyGroup>
 
   <!-- The runtime settings the apps share (the GC's large-object threshold). -->
@@ -25,6 +29,8 @@
     <ProjectReference Include="..\..\..\src\HultUI.Icons\HultUI.Icons.csproj" />
     <!-- The readers, the model and the compare rule: Tempo is the window around them. -->
     <ProjectReference Include="..\Tempo.Core\Tempo.Core.csproj" />
+    <!-- Traces (.nettrace), on TraceEvent: kept apart so the package stays out of the rest. -->
+    <ProjectReference Include="..\Tempo.NetTrace\Tempo.NetTrace.csproj" />
     <ProjectReference Include="..\..\..\src\HultUI.SourceGenerators\HultUI.SourceGenerators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>
 

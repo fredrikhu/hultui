@@ -20,8 +20,10 @@ internal static class Shortcuts
         map.Add("openFolder", group, "Open a folder of results", K(KeyCode.O, KeyModifiers.Ctrl | KeyModifiers.Shift));
         map.Add("overview", group, "Overview", K(KeyCode.Digit1, KeyModifiers.Ctrl));
         map.Add("compare", group, "Compare two runs", K(KeyCode.Digit2, KeyModifiers.Ctrl));
+        map.Add("hotPaths", group, "Hot paths", K(KeyCode.Digit3, KeyModifiers.Ctrl));
+        map.Add("frameTimes", group, "Frame times", K(KeyCode.Digit4, KeyModifiers.Ctrl));
         map.Add("find", group, "Filter the benchmarks", K(KeyCode.F, KeyModifiers.Ctrl));
-        map.Add("close", group, "Close the selected run", K(KeyCode.W, KeyModifiers.Ctrl));
+        map.Add("close", group, "Close what the view shows", K(KeyCode.W, KeyModifiers.Ctrl));
         return map;
     }
 }
