@@ -1,7 +1,8 @@
 # Diagrams, charts, and two apps that use them
 
-**Status (2026-12-19): step 0 (spikes) done, step 1 (design notes) approved by the user, step 2
-(Core paths, strokes and gradients) built on `claude/plan-23-canvas-paths`. Step 3 (the element transform) is next.** The plan 17 session ended and its work is on
+**Status (2026-12-20): step 0 (spikes) done, step 1 (design notes) approved by the user, step 2
+(Core paths, strokes and gradients) merged (PR #91, 445f8ee1), step 3 (the element transform) built
+on `claude/plan-23-element-transform` with its perf gate passed. Step 4 (Charts I + Tempo shell) is next.** The plan 17 session ended and its work is on
 main (dd4d65d7), so §9's wait is over. The spikes (`spikes/ArchGraph`, `spikes/TraceRead`,
 `spikes/LayoutCompare`) changed three things here: Core already has an element transform (§2,
 §5.2), diagrams place their own containers and lay out a skeleton of the edges with MSAGL (§3.3),
@@ -285,7 +286,7 @@ Each step is one or more PRs, merged when CI is green.
    - a perf-suite before/after with no transforms in the scene.
    - **BUILT 2026-12-19** on `claude/plan-23-element-transform` (ELEMENT-TRANSFORM.md §8): screen
      boxes, pointer, accessibility walk, culling (on under rotation too) and `IRevealHost` follow
-     the transform.
+     the transform. Perf gate passed 2026-12-20: no row moved past ±10 %.
 4. **Charts I + Tempo shell:**
    - charts: axes, bar charts (error bars, grouped, diverging), sparkline, line, theming,
      accessibility;
@@ -321,7 +322,7 @@ element transform finished and its own placement, so it gets more time behind it
 | 0 Spikes | S | DONE |
 | 1 Design notes | S | DONE: approved 2026-12-19 |
 | 2 Paths and strokes | M | DONE 2026-12-19 |
-| 3 Element transform | M (was L) | The transform exists; six places to reach, the accessibility walk the delicate one, perf gate |
+| 3 Element transform | M (was L) | DONE 2026-12-20: perf gate passed |
 | 4 Charts I + Tempo shell | L | Axes and ticks are fiddly. Two readers, a new app |
 | 5 Charts II + hot paths | L | Flame graph rendering and accessibility, `.nettrace` |
 | 6 Diagrams I + Lattice shell | L (was XL) | Own placement and MSAGL routing; the IL reader is written (spike) |
