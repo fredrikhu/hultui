@@ -196,6 +196,20 @@ public sealed class TooltipTests
         Assert.Same(button, session.Window.Window.FocusedElement);
     }
 
+    /// <summary>A page made anew for a key is focused a frame later, after a quick press is over: its
+    /// tooltip opened or not by how long the key was held.</summary>
+    [Fact]
+    public void AFocusTheAppMovesAfterTheKeyIsReleased_OpensTheTooltip()
+    {
+        var button = Button.New("One").Tooltip("about One");
+        using var session = Show(Flex.Column().Children(button));
+        session.Window.PressKey(KeyCode.F5);   // down and up
+        session.PumpFrame();
+        button.Focus();
+        session.PumpFrame(Delay);
+        Assert.Equal(["about One"], Open(session));
+    }
+
     [Fact]
     public void AFocusNoKeyMoved_OpensNothing()
     {

@@ -150,7 +150,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     private bool _tooltipByFocus;
     // The pointer moved onto the open tooltip, which stays while it is there.
     private bool _pointerOnTooltip;
-    // A key that may move the focus is being handled: a focus that moves now opens a tooltip.
+    // The last input was a key that may move the focus: a focus that moves now opens a tooltip.
     private bool _keyMovesFocus;
 
     // ──── Context menu state ────
@@ -3827,9 +3827,11 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         bool draggingBefore = _isDragging;
         var focusedBefore = _focusManager.FocusedElement;
         bool keyboardBefore = _focusFromKeyboard;
+        // Until the next input that is no key, its release included: an app that answers a key with a
+        // page made anew focuses it a frame later, when a quick press may be over.
         // Not Escape: the popup it closes gives the focus back to a button whose tooltip the user
         // did not ask for, and the next Escape would only close that.
-        _keyMovesFocus = evt is InputEvent.KeyInput { IsDown: true, KeyCode: not (KeyCode.Escape or KeyCode.Back) };
+        _keyMovesFocus = evt is InputEvent.KeyInput { KeyCode: not (KeyCode.Escape or KeyCode.Back) };
 
         switch (evt)
         {
