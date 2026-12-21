@@ -11,31 +11,39 @@ using HultUI.Core.Styling;
 using HultUI.Icons;
 using Tempo.Core;
 using Tempo.Core.Comparing;
+using Tempo.Core.Profiles;
 using Tempo.Core.Reading;
+using Tempo.NetTrace;
 using Text = HultUI.Core.Builders.Text;
 
 namespace Tempo;
 
 /// <summary>
-/// Tempo's window (plan 23 §1.2): the runs that are open down the side, and for the one picked
-/// either an overview, one bar per benchmark, or a comparison against another run. The files are
-/// read by <see cref="RunReader"/> off the UI thread; everything here is the window around the
-/// model in Tempo.Core.
+/// Tempo's window (plan 23 §1.2): what is open down the side (runs, profiles, frame-times files),
+/// and four views: an overview of a run, one bar per benchmark; a comparison of two runs; the hot
+/// paths of a profile; and a frame-times file's frames over time. The files are read by
+/// <see cref="RunReader"/> off the UI thread, traces through Tempo.NetTrace; everything here is
+/// the window around the model in Tempo.Core.
 /// </summary>
 public sealed partial class TempoApp : Component
 {
     internal const float SidebarMin = 200, SidebarMax = 520;
     internal const float DetailsMin = 240, DetailsMax = 640;
 
-    // FileDialogFilter takes bare extensions. Traces and profiles are refused with a reason until
-    // step 5 reads them, so they are not offered.
+    // FileDialogFilter takes bare extensions, separated by semicolons.
     private static readonly FileDialogFilter[] Filters =
     [
+        new("Results, profiles and frame times", "json;nettrace;csv"),
         new("Benchmark results", "json"),
+        new("Profiles and traces", "json;nettrace"),
+        new("Frame times", "csv"),
         new("All files", "*"),
     ];
 
-    internal enum View { Overview, Compare }
+    /// <summary>How Tempo reads: traces go to TraceEvent, their etlx kept in the default cache.</summary>
+    internal static readonly ReadOptions ReadOptions = new() { NetTrace = NetTraceReader.ReadFile };
+
+    internal enum View { Overview, Compare, HotPaths, FrameTimes }
 
     internal enum GroupBy { Type, Parameters, Job, None }
 
@@ -50,6 +58,8 @@ public sealed partial class TempoApp : Component
     private readonly Ref<TextInputElement> _filterRef = new();
 
     private readonly List<BenchmarkRun> _runs = [];
+    private readonly List<Profile> _profiles = [];
+    private readonly List<FrameTimeLog> _logs = [];
     private readonly List<ReadProblem> _problems = [];
     private BenchmarkRun? _shown;
     private BenchmarkRun? _base;
@@ -84,6 +94,12 @@ public sealed partial class TempoApp : Component
 
     /// <summary>The runs open, oldest first.</summary>
     internal IReadOnlyList<BenchmarkRun> Runs => _runs;
+
+    /// <summary>The profiles open (Speedscope files and traces), in the order they were read.</summary>
+    internal IReadOnlyList<Profile> Profiles => _profiles;
+
+    /// <summary>The frame-times files open, in the order they were read.</summary>
+    internal IReadOnlyList<FrameTimeLog> FrameLogs => _logs;
 
     /// <summary>Files that were given but could not be read, with why.</summary>
     internal IReadOnlyList<ReadProblem> Problems => _problems;
@@ -126,7 +142,7 @@ public sealed partial class TempoApp : Component
         RememberFolder(list[0]);
         _reading++;
         MarkDirty();
-        LastRead = Task.Run(() => RunReader.Read(list)).ContinueWith(task =>
+        LastRead = Task.Run(() => RunReader.Read(list, ReadOptions)).ContinueWith(task =>
         {
             var result = task.IsCompletedSuccessfully
                 ? task.Result
@@ -186,9 +202,11 @@ public sealed partial class TempoApp : Component
         _settings.Save();
     }
 
-    /// <summary>Adds what one read found: the runs in time order, the problems after the ones
-    /// already listed. The newest run read is shown; with two or more runs open, the compare view
-    /// pairs the newest run read with the one before it.</summary>
+    /// <summary>Adds what one read found: the runs in time order, the profiles and frame-times
+    /// files in the order read, the problems after the ones already listed. The newest run read is
+    /// shown; with two or more runs open, the compare view pairs the newest run read with the one
+    /// before it. A read with no runs in it shows its last profile, or else its last frame-times
+    /// file, in its view.</summary>
     internal void Add(ReadResult result)
     {
         foreach (var run in result.Runs)
@@ -211,11 +229,22 @@ public sealed partial class TempoApp : Component
             _problems.RemoveAll(p => SamePath(p.Path, problem.Path));
             _problems.Add(problem);
         }
-        // Read since step 5b; the hot-path and frame-time views that show them are step 5c.
         foreach (var profile in result.Profiles)
-            Notice(profile.Source, $"{Path.GetFileName(profile.Source)} is a profile; Tempo shows profiles from plan 23 step 5c.");
+        {
+            _problems.RemoveAll(p => SamePath(p.Path, profile.Source));
+            int existing = _profiles.FindIndex(p => SamePath(p.Source, profile.Source));
+            if (existing < 0) _profiles.Add(profile);
+            else _profiles[existing] = profile;
+            ShowProfile(profile, switchView: result.Runs.Count == 0);
+        }
         foreach (var log in result.FrameTimes)
-            Notice(log.Source, $"{Path.GetFileName(log.Source)} is a frame-times file; Tempo shows frame times from plan 23 step 5c.");
+        {
+            _problems.RemoveAll(p => SamePath(p.Path, log.Source));
+            int existing = _logs.FindIndex(l => SamePath(l.Source, log.Source));
+            if (existing < 0) _logs.Add(log);
+            else _logs[existing] = log;
+            ShowFrameTimes(log, switchView: result.Runs.Count == 0 && result.Profiles.Count == 0);
+        }
 
         // Stable: runs with the same time (or none) keep the order they were opened in.
         var ordered = _runs.OrderBy(r => r.Time ?? DateTimeOffset.MinValue).ToList();
@@ -264,12 +293,6 @@ public sealed partial class TempoApp : Component
         // The neighbour, or the other run of the pair, when the closed one was the neighbour's twin.
         BenchmarkRun Other(BenchmarkRun keep, BenchmarkRun next) =>
             !ReferenceEquals(keep, next) ? next : _runs.First(r => !ReferenceEquals(r, keep));
-    }
-
-    private void Notice(string path, string message)
-    {
-        _problems.RemoveAll(p => SamePath(p.Path, path));
-        _problems.Add(new ReadProblem(path, message));
     }
 
     internal void CloseProblems()
@@ -418,11 +441,29 @@ public sealed partial class TempoApp : Component
             case "compare":
                 Show(View.Compare);
                 break;
+            case "hotPaths":
+                Show(View.HotPaths);
+                break;
+            case "frameTimes":
+                Show(View.FrameTimes);
+                break;
             case "find":
                 if (_filterRef.Current is not { IsHosted: true } filter) return;
                 filter.Focus();
                 break;
             case "close":
+                if (_view == View.HotPaths)
+                {
+                    if (_profile is null) return;
+                    Close(_profile);
+                    break;
+                }
+                if (_view == View.FrameTimes)
+                {
+                    if (_log is null) return;
+                    Close(_log);
+                    break;
+                }
                 var run = _view == View.Compare ? _current : _shown;
                 if (run is null) return;
                 Close(run);
@@ -453,7 +494,8 @@ public sealed partial class TempoApp : Component
 
         root.AddChild(Toolbar(theme));
 
-        if (_runs.Count == 0 && _problems.Count == 0)
+        bool nothingOpen = _runs.Count == 0 && _profiles.Count == 0 && _logs.Count == 0;
+        if (nothingOpen && _problems.Count == 0)
         {
             root.AddChild(EmptyState(theme));
             return root;
@@ -464,7 +506,7 @@ public sealed partial class TempoApp : Component
         var handle = _sidebarSplit.Handle();
         handle.AccessibleName = "Resize the runs list";
         body.AddChild(handle);
-        body.AddChild((_runs.Count == 0 ? EmptyState(theme) : Main(theme)).FlexGrow(1).MinWidth(0));
+        body.AddChild((nothingOpen ? EmptyState(theme) : Main(theme)).FlexGrow(1).MinWidth(0));
         root.AddChild(body);
 
         _sidebarSplit.AttachDrag(root);
@@ -475,7 +517,9 @@ public sealed partial class TempoApp : Component
     private void UpdateTitle()
     {
         var run = _view == View.Compare && _base is not null && _current is not null ? null : _shown;
-        string title = run is not null ? $"{run.Title} — Tempo"
+        string title = _view == View.HotPaths && _profile is not null ? $"{ProfileName(_profile)} — Tempo"
+            : _view == View.FrameTimes && _log is not null ? $"{Path.GetFileName(_log.Source)} — Tempo"
+            : run is not null ? $"{run.Title} — Tempo"
             : _view == View.Compare && _base is not null && _current is not null ? $"{_base.Title} vs {_current.Title} — Tempo"
             : "Tempo";
         if (title == _title) return;
@@ -534,12 +578,13 @@ public sealed partial class TempoApp : Component
             .Padding(24)
             .AutomationId("tempo-empty");
         column.AddChild(Phosphor.Draw("gauge", 40f, theme.Secondary));
-        column.AddChild(Text.New(_runs.Count == 0 && _problems.Count > 0 ? "Nothing could be read" : "No results open")
+        bool nothingOpen = _runs.Count == 0 && _profiles.Count == 0 && _logs.Count == 0;
+        column.AddChild(Text.New(nothingOpen && _problems.Count > 0 ? "Nothing could be read" : "No results open")
             .FontSize(18f).FontWeight(FontWeight.SemiBold));
         column.AddChild(Text.New(
-                "Tempo shows BenchmarkDotNet reports (*-report-full.json, or a BenchmarkDotNet.Artifacts folder) " +
-                "and HultUI perf-suite captures.")
-            .TextColor(theme.Secondary).MaxLines(3));
+                "Tempo shows BenchmarkDotNet reports (*-report-full.json, or a BenchmarkDotNet.Artifacts folder), " +
+                "HultUI perf-suite captures, profiles (Speedscope files and .nettrace traces) and HULTUI_FRAME_TIMES files.")
+            .TextColor(theme.Secondary).MaxLines(4));
         column.AddChild(Text.New(
                 $"Open files with {Shortcuts.Keys("open")}, a folder with {Shortcuts.Keys("openFolder")}, or drop them on the window.")
             .TextColor(theme.Secondary).MaxLines(3));
@@ -580,6 +625,18 @@ public sealed partial class TempoApp : Component
                 Key = "compare",
                 Badge = changes > 0 ? changes.ToString(System.Globalization.CultureInfo.InvariantCulture) : null,
                 Content = () => CompareView(_app.Theme),
+            })
+            .Tab(new TabItem
+            {
+                Label = "Hot paths",
+                Key = "hot-paths",
+                Content = () => HotPathsView(_app.Theme),
+            })
+            .Tab(new TabItem
+            {
+                Label = "Frame times",
+                Key = "frame-times",
+                Content = () => FrameTimesView(_app.Theme),
             })
             .AutomationId("tempo-views");
     }

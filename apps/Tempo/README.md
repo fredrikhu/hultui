@@ -1,7 +1,8 @@
 # Tempo
 
 A quick look at benchmark results: open a run, see one bar per benchmark; open two, see what
-got faster or slower, and only where the change is real. App #6, built for plan 23
+got faster or slower, and only where the change is real. Open a profile to see where the time
+went, or a frame-times file to see which frames were slow. App #6, built for plan 23
 ([docs/plans/23-diagrams-charts-and-two-apps.md](../../docs/plans/23-diagrams-charts-and-two-apps.md))
 on the new `HultUI.Charts`.
 
@@ -17,9 +18,10 @@ dotnet run --project apps/Tempo/Tempo -- samples/HultUI.Samples.PerfSuite/captur
 - **HultUI perf-suite captures** (`samples/HultUI.Samples.PerfSuite/captures/*.json`), one run
   each. The probe captures, whose results are named measurements rather than scenarios, are
   listed as not read, with the reason.
-- **Speedscope profiles**, **traces** (`.nettrace`) and **`HULTUI_FRAME_TIMES` files** are read
-  (plan 23 step 5b), and a benchmark knows its profiles from their names. The window does not
-  show them yet: each is listed as read but not shown until the views of step 5c.
+- **Speedscope profiles** (`*.speedscope.json`) and **traces** (`.nettrace`, from `dotnet-trace`
+  or BenchmarkDotNet's `EventPipeProfiler`), shown in the hot-path view. A benchmark knows its
+  profiles from their names, in the artifacts folder.
+- **`HULTUI_FRAME_TIMES` files** (`docs/ENVIRONMENT.md`), shown in the frame-time view.
 
 Open files with Ctrl+O, a folder with Ctrl+Shift+O, or drop either on the window. Paths on the
 command line open too, and a second launch (a file opened from Explorer) hands its paths to the
@@ -28,7 +30,8 @@ window already open. A file that cannot be read is listed under the runs with wh
 ## The window
 
 - **Runs**, down the side, oldest first. Up and Down walk them, Delete or Ctrl+W closes one,
-  and a right-click offers the compare roles.
+  and a right-click offers the compare roles. Below them, **Profiles** and **Frame times**: the
+  same keys, and a click shows one in its view.
 - **Overview**: the shown run's header (machine, runtime, configuration, commit, notes; a
   Debug build says so), then one bar per benchmark, with its confidence interval where the file
   has one and its allocations beside it. Group by type, parameters or job; sort by file order,
@@ -38,8 +41,17 @@ window already open. A file that cannot be read is listed under the runs with wh
   over base on a ratio scale around 1. A bar is coloured only when the rule calls the change
   real; the counts above say how many moved each way, each with its glyph (▲ slower, ▼ faster).
   "Changes only" leaves the rows that moved. The threshold (10 % unless changed) is remembered.
+- **Hot paths** (Ctrl+3): a profile's flame graph, its functions (self and total) and its call
+  tree, one frame selected in all three. Pick a thread or all of them; "Measured part only"
+  (on for a BenchmarkDotNet profile) leaves out warm-up, pilot and jitting; "Find frames"
+  highlights by name. The details show a frame's callers and callees. In the call tree, Left
+  goes to the caller and Right to the heaviest callee.
+- **Frame times** (Ctrl+4): every frame's time as a point against when it ran, with the median,
+  the 95th and 99th percentiles and 60 Hz as lines, and the input script's steps as a table.
+  A step narrows the chart to its frames (Escape shows all again); a frame shows its passes.
 - **Details**, on the right: every number the file has for the selected bar (statistics,
-  measurements as a sparkline, parameters, the perf suite's phases and metrics), and in the
+  measurements as a histogram from five on, a sparkline below that, parameters, the perf
+  suite's phases and metrics, and a **Hot paths** button for each of its profiles), and in the
   compare view why the rule said what it did.
 
 ### The compare rule
@@ -66,7 +78,8 @@ print them.
 - `Tempo.NetTrace`: the `.nettrace` reader, on TraceEvent, kept apart so the package and its
   publish warnings stay out of the rest. `tests/Tempo.NetTrace.Smoke` publishes it with
   NativeAOT and reads a trace, in CI.
-- `Tempo`: the window around it. `TempoApp` and its parts (runs, overview, compare, details).
+- `Tempo`: the window around it. `TempoApp` and its parts (runs, overview, compare, details,
+  hot paths, frame times).
 
 Settings (last folder, theme, pane widths, threshold, window place) are in
 `AppFolders.Config("Tempo")/settings.json`. Tempo does not remember which files were open.
@@ -74,8 +87,9 @@ Settings (last folder, theme, pane widths, threshold, window place) are in
 ## Tests
 
 `tests/Tempo.Tests`: the readers and the compare rule on real files (where the profiles and the
-frame-times file come from: `Data/Profiles/README.md`), and the window hosted headlessly (`TempoAppTests`): opening files, folders and drops, problems, the runs list's keys,
-grouping, sorting, filtering, the compare view, the details pane and settings.
+frame-times file come from: `Data/Profiles/README.md`), and the window hosted headlessly (`TempoAppTests`): opening files, folders and drops, problems,
+the runs list's keys, grouping, sorting, filtering, the compare view, the details pane and
+settings; `TempoAppTests.Views.cs` the hot-path and frame-time views.
 
 To look at it without a window, the `run-hultui-app` driver mounts it:
 
@@ -84,10 +98,14 @@ dotnet run .claude/skills/run-hultui-app/driver.cs -- --app tempo --out shots \
   --open samples/HultUI.Samples.PerfSuite/captures/2026-12-18-e7863bdf-whole-pixels-gpu-bitmaps-before.json \
   --open samples/HultUI.Samples.PerfSuite/captures/2026-12-18-e7863bdf-whole-pixels-gpu-bitmaps-after.json \
   'waitfor:Runs (2)' shot:overview 'click:@Compare 38' shot:compare
+
+dotnet run .claude/skills/run-hultui-app/driver.cs -- --app tempo --out shots \
+  --open tests/Tempo.Tests/Data/Profiles/TraceRead.Bench.HotBench.Hot-20261218-225220.speedscope.json \
+  --open tests/Tempo.Tests/Data/FrameTimes/tempo-frames.csv \
+  'waitfor:Profiles (1)' shot:hot-paths key:Digit4+Ctrl shot:frame-times
 ```
 
 ## Not yet
 
-No installer or icon. Distributions, hot paths from profiles and frame-time timelines come in
-plan 23 step 5c; history across many runs after that. The window does not take the trace reader
-until then, so a `.nettrace` opened in it says it has none.
+No installer or icon. No flame graph of the difference between two profiles, no compare of two
+frame-times files, and no history across many runs. A trace recorded on Linux is not tested.

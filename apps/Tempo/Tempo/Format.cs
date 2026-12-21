@@ -64,6 +64,8 @@ internal static class Format
     public static string Count(int n, string one, string many) =>
         n.ToString("N0", CultureInfo.InvariantCulture) + " " + (n == 1 ? one : many);
 
+    public static string Number(int n) => n.ToString("N0", CultureInfo.InvariantCulture);
+
     public static string Statistic(TimeStatistic statistic) =>
         statistic == TimeStatistic.Median ? "Median" : "Mean";
 

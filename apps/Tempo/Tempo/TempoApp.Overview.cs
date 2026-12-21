@@ -25,7 +25,7 @@ public sealed partial class TempoApp
         var column = Flex.Column(gap: 0).FlexGrow(1).MinHeight(0).AutomationId("tempo-overview");
         if (run is null)
         {
-            column.AddChild(Note("Pick a run in the list.", theme));
+            column.AddChild(Note(_runs.Count == 0 ? "No runs are open: the profiles and frame times have views of their own." : "Pick a run in the list.", theme));
             return column;
         }
 
@@ -73,13 +73,21 @@ public sealed partial class TempoApp
         return column;
     }
 
-    /// <summary>A pane's content in a scroll view, and the details pane beside it.</summary>
-    private Element WithDetails(Element content, Element details, Theme theme)
+    /// <summary>A pane's content in a scroll view (or as it is, when it scrolls its own parts),
+    /// and the details pane beside it.</summary>
+    private Element WithDetails(Element content, Element details, Theme theme, bool scroll = true)
     {
         var row = Flex.Row(gap: 0).FlexGrow(1).MinHeight(0).AlignItems(AlignItems.Stretch);
-        var scroll = ScrollView.Vertical().FlexGrow(1).MinWidth(0).AutomationId("tempo-chart-scroll");
-        scroll.AddChild(content);
-        row.AddChild(scroll);
+        if (scroll)
+        {
+            var view = ScrollView.Vertical().FlexGrow(1).MinWidth(0).AutomationId("tempo-chart-scroll");
+            view.AddChild(content);
+            row.AddChild(view);
+        }
+        else
+        {
+            row.AddChild(content.FlexGrow(1).MinWidth(0));
+        }
         var handle = _detailsSplit.Handle();
         handle.AccessibleName = "Resize the details";
         row.AddChild(handle);
@@ -181,7 +189,7 @@ public sealed partial class TempoApp
     {
         foreach (var b in rows)
             if (b.Statistics?.ConfidenceInterval is { } ci && double.IsFinite(ci.Level))
-                return (ci.Level * 100).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + " %";
+                return ci.Level.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + " %";   // a percentage already
         return "confidence";
     }
 
