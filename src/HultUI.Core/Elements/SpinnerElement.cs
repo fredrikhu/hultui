@@ -20,12 +20,17 @@ namespace HultUI.Core.Elements;
 /// nothing to service and a build that stops asking for the spinner stops the tween.
 /// Dots rather than a rotated arc because the render context draws rounded rectangles
 /// and nothing rotates them: eight circles need no transform and no arc primitive.
+/// <para>It is named "Loading" to a screen reader until the app says what is loading
+/// (<see cref="Element.AccessibleName"/>), and the name is spoken once it has turned for a second:
+/// a wait shorter than that is over before the words would be.</para>
 /// </remarks>
 public class SpinnerElement : Element, IRangeValueElement, IWindowClaimant
 {
     private bool _spinning;
     private float _phase;
     private TweenHandle _tween;
+    private TweenHandle _say;
+    private const float SaySeconds = 1f;
     // The window asked to say when the spinner leaves it while it turns.
     private IWindowClaimHost? _goneHost;
     private float? _requestedSize;
@@ -45,6 +50,7 @@ public class SpinnerElement : Element, IRangeValueElement, IWindowClaimant
     public SpinnerElement()
     {
         Role = AccessibilityRole.ProgressBar;
+        AccessibleName = "Loading";
     }
 
     protected internal override void ApplyTheme(Theme theme)
@@ -78,6 +84,7 @@ public class SpinnerElement : Element, IRangeValueElement, IWindowClaimant
             .Ease(Easing.Linear)
             .Loop()
             .Start();
+        _say = Animate.After(SaySeconds, () => { if (_spinning && IsHosted) Announce(AccessibleName ?? ""); });
         // A closed overlay and a closed window keep their host, so the tick never sees those go.
         if (RootHost is IWindowClaimHost host)
         {
@@ -89,6 +96,7 @@ public class SpinnerElement : Element, IRangeValueElement, IWindowClaimant
     private void Stop()
     {
         _tween.Cancel();
+        _say.Cancel();
         _spinning = false;
         _phase = 0f;
         if (_goneHost is { } host)

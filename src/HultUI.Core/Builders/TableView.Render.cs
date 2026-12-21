@@ -50,8 +50,8 @@ public sealed partial class TableView<T>
         return header;
     }
 
-    /// <summary>Tells a reader the sort the app answered a press with, from the pressed column's
-    /// header cell (the row, when that column is hidden now).</summary>
+    /// <summary>Tells a reader the sort a press on a header brought (the table's own, or the app's
+    /// once it has answered), from the pressed column's header cell (the row, when that column is hidden now).</summary>
     private void AnnounceSort(string columnId)
     {
         if (_headerRef.Current is not { IsDetached: false } row) return;
@@ -253,7 +253,11 @@ public sealed partial class TableView<T>
     /// asks it to.</summary>
     private void Activate(TableColumn<T> column, KeyModifiers modifiers)
     {
-        if (_sortMode == TableSortMode.Internal) SortBy(column.Id);
+        if (_sortMode == TableSortMode.Internal)
+        {
+            SortBy(column.Id);
+            AnnounceSort(column.Id);
+        }
         else Request(column, null, modifiers, fromHeader: true);
     }
 

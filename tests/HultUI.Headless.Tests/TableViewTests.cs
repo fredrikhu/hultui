@@ -187,6 +187,27 @@ public sealed class TableViewTests
         Assert.Contains("kind", f.Page.Table.State.Hidden);
     }
 
+    /// <summary>A press on a header said nothing where the table sorts its own rows; only an app's
+    /// answer to one was told.</summary>
+    [Fact]
+    public void ASortByAPress_IsAnnounced_AndOneByTheAppIsNot()
+    {
+        using var f = new Fixture();
+        var bridge = f.Session.Window.InstallAccessibilityBridge();
+        f.Session.PumpFrame();
+
+        f.Session.Window.Click(f.Column("size").Element);
+        f.Session.PumpFrames(2);
+        f.Session.Window.Click(f.Column("size").Element);
+        f.Session.PumpFrames(2);
+        Assert.Equal(["Sorted by Size, descending", "Sorted by Size, ascending"], bridge.Announcements.Select(a => a.Text));
+        Assert.Equal(f.Column("size").Element.Id, bridge.Announcements[^1].Source?.ElementId);
+
+        f.Page.Table.SetSort("name", SortDirection.Ascending);
+        f.Session.PumpFrames(2);
+        Assert.Equal(2, bridge.Announcements.Count);
+    }
+
     [Fact]
     public void EachRowIsNamedByItsColumns()
     {

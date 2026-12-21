@@ -172,6 +172,8 @@ public static class Dialog
             .Background(theme.Surface).BorderColor(theme.Border).BorderWidth(1f)
             .BoxShadow(0, 18, 48, new Color(0, 0, 0, 90));
         panel.AccessibleName = title;
+        // The focus goes to a button, so without it a reader says the title and never the question.
+        panel.AccessibleDescription = message;
         return panel
             .Children(Flex.Column(gap: 16).Children(
                 Text.New(title).FontSize(16f).FontWeight(FontWeight.Bold).TextColor(theme.TextColor),

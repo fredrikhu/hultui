@@ -177,11 +177,15 @@ public sealed class RichTextToolbar
             .AccessibleName(NameOf(command))
             .AutomationId("richtext-" + command.ToString().ToLowerInvariant());
         button.AccessibleToggled = IsToggle(command) ? active : null;
+        button.AccessibleDescription = KeysOf(command);
 
         if (Icon?.Invoke(command) is { } icon)
             button.AddChild(icon);
         else
+        {
             button.AddChild(Label(command));
+            button.AccessibleName = SpokenNameOf(command);
+        }
 
         button.OnClick(_ =>
         {
@@ -520,27 +524,33 @@ public sealed class RichTextToolbar
         _ => command.ToString(),
     };
 
-    public static string TooltipOf(RichTextCommand command)
+    /// <summary>The name with the letters the button shows, where they are not in it: someone who
+    /// presses buttons by saying what they see says "H1" (WCAG 2.5.3).</summary>
+    private static string SpokenNameOf(RichTextCommand command) => command is RichTextCommand.Heading1
+        or RichTextCommand.Heading2 or RichTextCommand.Heading3 or RichTextCommand.ClearFormatting
+        or RichTextCommand.Image or RichTextCommand.Table
+            ? $"{NameOf(command)} ({LabelOf(command)})" : NameOf(command);
+
+    public static string TooltipOf(RichTextCommand command) =>
+        KeysOf(command) is { } keys ? $"{NameOf(command)} ({keys})" : NameOf(command);
+
+    private static string? KeysOf(RichTextCommand command) => command switch
     {
-        string? keys = command switch
-        {
-            RichTextCommand.Undo => "Ctrl+Z",
-            RichTextCommand.Redo => "Ctrl+Y",
-            RichTextCommand.Bold => "Ctrl+B",
-            RichTextCommand.Italic => "Ctrl+I",
-            RichTextCommand.Underline => "Ctrl+U",
-            RichTextCommand.Strike => "Ctrl+Shift+X",
-            RichTextCommand.Code => "Ctrl+E",
-            RichTextCommand.Link => "Ctrl+K",
-            RichTextCommand.Heading1 => "Ctrl+Alt+1",
-            RichTextCommand.Heading2 => "Ctrl+Alt+2",
-            RichTextCommand.Heading3 => "Ctrl+Alt+3",
-            RichTextCommand.Paragraph => "Ctrl+Alt+0",
-            RichTextCommand.NumberedList => "Ctrl+Shift+7",
-            RichTextCommand.BulletList => "Ctrl+Shift+8",
-            RichTextCommand.TaskList => "Ctrl+Shift+9",
-            _ => null,
-        };
-        return keys is null ? NameOf(command) : $"{NameOf(command)} ({keys})";
-    }
+        RichTextCommand.Undo => "Ctrl+Z",
+        RichTextCommand.Redo => "Ctrl+Y",
+        RichTextCommand.Bold => "Ctrl+B",
+        RichTextCommand.Italic => "Ctrl+I",
+        RichTextCommand.Underline => "Ctrl+U",
+        RichTextCommand.Strike => "Ctrl+Shift+X",
+        RichTextCommand.Code => "Ctrl+E",
+        RichTextCommand.Link => "Ctrl+K",
+        RichTextCommand.Heading1 => "Ctrl+Alt+1",
+        RichTextCommand.Heading2 => "Ctrl+Alt+2",
+        RichTextCommand.Heading3 => "Ctrl+Alt+3",
+        RichTextCommand.Paragraph => "Ctrl+Alt+0",
+        RichTextCommand.NumberedList => "Ctrl+Shift+7",
+        RichTextCommand.BulletList => "Ctrl+Shift+8",
+        RichTextCommand.TaskList => "Ctrl+Shift+9",
+        _ => null,
+    };
 }

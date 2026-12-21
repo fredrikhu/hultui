@@ -363,4 +363,23 @@ public class UiaControlPatternTests
     {
         public int ScrollIntoView() => 0;
     }
+
+    /// <summary>The handle between two panes: a client reads the pane's size and sets it. One an app
+    /// made without a splitter offers nothing it could not do.</summary>
+    [WindowsFact]
+    public void ASplitterHandle_OffersARangeValue()
+    {
+        using var rig = new Rig();
+        var split = new PaneSplitter(() => { }, null, 100, 400, 200);
+        var handle = split.Handle();
+        var loose = new SplitterHandleElement();
+        rig.Mount(Flex.Row().Children(handle, loose));
+
+        var pattern = rig.Pattern<INativeRangeValue>(handle.Id, UiaInterop.UIA_RangeValuePatternId);
+        Assert.NotNull(pattern);
+        pattern.SetValue(320);
+        rig.Settle();
+        Assert.Equal(320, split.Size);
+        Assert.Null(rig.Pattern<INativeRangeValue>(loose.Id, UiaInterop.UIA_RangeValuePatternId));
+    }
 }
