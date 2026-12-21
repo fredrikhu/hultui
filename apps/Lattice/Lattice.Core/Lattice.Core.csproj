@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Lattice's readers and model (plan 23 §3.4, §4.1): the project list, the assembly reader
+    (System.Reflection.Metadata, in-box) and the views built from what it read. No UI and no
+    HultUI reference: tested without a window, and NativeAOT-safe.
+  -->
+  <PropertyGroup>
+    <TargetFramework>$(HultUITargetFramework)</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>Lattice.Core</RootNamespace>
+    <IsAotCompatible>true</IsAotCompatible>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Lattice" />
+    <InternalsVisibleTo Include="Lattice.Tests" />
+  </ItemGroup>
+
+</Project>
