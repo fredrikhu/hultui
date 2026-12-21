@@ -4,6 +4,7 @@
     <Project Path="apps/Aperture/Aperture.Core/Aperture.Core.csproj" />
     <Project Path="apps/Reel/Reel.csproj" />
     <Project Path="apps/Junction/Junction.csproj" />
+    <Project Path="apps/Lattice/Lattice.Core/Lattice.Core.csproj" />
     <Project Path="apps/Meridian/Meridian.Cli/Meridian.Cli.csproj" />
     <Project Path="apps/Meridian/Meridian.Core/Meridian.Core.csproj" />
     <Project Path="apps/Meridian/Meridian/Meridian.csproj" />
@@ -112,6 +113,7 @@
     <Project Path="tests/HultUI.Terminal.XTermNet.Tests/HultUI.Terminal.XTermNet.Tests.csproj" />
     <Project Path="tests/VesperCommander.Tests/VesperCommander.Tests.csproj" />
     <Project Path="tests/Junction.Tests/Junction.Tests.csproj" />
+    <Project Path="tests/Lattice.Tests/Lattice.Tests.csproj" />
     <Project Path="tests/Meridian.Tests/Meridian.Tests.csproj" />
     <Project Path="tests/Tempo.Tests/Tempo.Tests.csproj" />
     <Project Path="tests/Tempo.NetTrace.Smoke/Tempo.NetTrace.Smoke.csproj" />

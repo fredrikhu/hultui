@@ -23,6 +23,7 @@
       "tests/HultUI.Platform.Accessibility.Android.Tests/HultUI.Platform.Accessibility.Android.Tests.csproj",
       "tests/VesperCommander.Tests/VesperCommander.Tests.csproj",
       "tests/Tempo.Tests/Tempo.Tests.csproj",
+      "tests/Lattice.Tests/Lattice.Tests.csproj",
       "tests/HultUI.Terminal.Tests/HultUI.Terminal.Tests.csproj",
       "tests/HultUI.Terminal.Pty.Tests/HultUI.Terminal.Pty.Tests.csproj",
       "tests/HultUI.Terminal.Ssh.Tests/HultUI.Terminal.Ssh.Tests.csproj",
