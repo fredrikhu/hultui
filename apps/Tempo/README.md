@@ -84,6 +84,16 @@ print them.
 Settings (last folder, theme, pane widths, threshold, window place) are in
 `AppFolders.Config("Tempo")/settings.json`. Tempo does not remember which files were open.
 
+## Installing
+
+Tagging `tempo-v<x.y.z>` builds the Windows installer and the Fedora RPM, and publishes a
+release with both ([workflow](../../.github/workflows/tempo-installer.yml),
+`packaging/linux/README.md`). The installer is per-user by default and ships the NativeAOT exe
+with its three native libraries; the RPM installs the `tempo` command and a desktop entry.
+
+The app icon is generated, not hand-drawn: `python scripts/generate-lattice-tempo-icons.py`
+redraws Lattice's and Tempo's from the framework's icon family (`docs/BRAND.md`).
+
 ## Tests
 
 `tests/Tempo.Tests`: the readers and the compare rule on real files (where the profiles and the
@@ -107,5 +117,5 @@ dotnet run .claude/skills/run-hultui-app/driver.cs -- --app tempo --out shots \
 
 ## Not yet
 
-No installer or icon. No flame graph of the difference between two profiles, no compare of two
+No flame graph of the difference between two profiles, no compare of two
 frame-times files, and no history across many runs. A trace recorded on Linux is not tested.

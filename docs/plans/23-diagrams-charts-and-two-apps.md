@@ -10,9 +10,10 @@ frame-time views merged (PR #99, b452ec9f, §4.6). Step 6 is three PRs as well: 
 (PR #100, 6b98d853), Lattice's assembly reader merged (PR #101, 924fd91d, §4.7), and the Lattice
 app merged (PR #106, landed with #107, §4.8). Step 7 is two PRs: Diagrams II in the surface merged
 (PR #107, 5adc0769, DIAGRAMS.md §13), and Lattice using it is PR #108 (§4.9). Step 8's first
-part, fixing what the apps found, is PR #109 (§4.10), the user guides (`docs/CHARTS.md`,
-`docs/DIAGRAMS.md`) are PR #110 on top of it, and the two packages' NuGet packaging is built on
-top of that.** The plan 17 session ended and its work is on
+part, fixing what the apps found, merged (PR #109, 2d8b712f, §4.10). The user guides
+(`docs/CHARTS.md`, `docs/DIAGRAMS.md`, PR #110) and the two packages' NuGet packaging (PR #111)
+merged into #109's branch instead of main, and PR #113 brought both to main (3ca8f293). For the
+release (8d) the apps' icons, installers and RPMs are PR #114; its tags wait on that.** The plan 17 session ended and its work is on
 main (dd4d65d7), so §9's wait is over. The spikes (`spikes/ArchGraph`, `spikes/TraceRead`,
 `spikes/LayoutCompare`) changed three things here: Core already has an element transform (§2,
 §5.2), diagrams place their own containers and lay out a skeleton of the edges with MSAGL (§3.3),
@@ -299,7 +300,8 @@ the shared runtime-settings check (68 in the project).
   cross-thread check, on #93's own branch too.
 - **Numbers** are in the invariant culture everywhere, as the compare rule's reasons are.
 - **The `run-hultui-app` driver** mounts it: `--app tempo --open <path>`.
-- **Not done:** an installer and an icon; a compare-view sort by size of change.
+- **Not done:** a compare-view sort by size of change. (The installer and the icon came with step
+  8d.)
 
 ### 4.5 As built: profiles, traces and frame times (2026-12-21, step 5b)
 
@@ -793,7 +795,20 @@ Each step is one or more PRs, merged when CI is green.
      symbols with repository paths only. A scratch app restored them from the pack (Msagl from
      nuget.org), mounted a chart and a diagram headlessly and routed its edges, under JIT and
      published with NativeAOT (no warnings). Published by 8d's release, 0.1.0-preview.2;
-   - 8d release.
+   - **8d release — BUILT 2026-12-21.** The user kept the names Lattice and Tempo and chose 1.0.0
+     for their first releases. Each app has a generated icon of the framework's family
+     (`scripts/generate-lattice-tempo-icons.py`, `docs/BRAND.md`), set on its exe and its window;
+     an Inno Setup installer (`apps/<App>/<App>/Installer/`); a desktop entry and AppStream
+     metadata (`packaging/linux/apps/`) and a case in `build-rpm.sh`; and a release workflow,
+     `lattice-installer.yml` and `tempo-installer.yml`, which tests the app, its package and the
+     headless render tests on Windows and Linux (Tempo's also reads a trace under NativeAOT)
+     before the installer and the RPM. Checked: both publish with NativeAOT without trim
+     warnings; both installers compile, and renamed copies installed per-user, matched the
+     publish byte for byte, made their Start menu and uninstall entries, and uninstalled to
+     nothing; each exe carries its icon. The RPMs are first built by a dispatch of each workflow
+     on main. Order: PR #113 (8b and 8c on main, merged 3ca8f293), then
+     `hultui-v0.1.0-preview.2`; PR #114, a dispatch of both workflows, then `lattice-v1.0.0` and
+     `tempo-v1.0.0`.
 
 **Tempo comes first.** Charts are the smaller package, they need only §5.1 (a subset of what
 diagrams need), and the perf team can use Tempo on its own captures right away. Lattice needs the
@@ -823,7 +838,7 @@ the canvas moves and scales evenly (e7863bdf), so a camera scale leaves them alo
 
 ## 10. Open questions (each has a default)
 
-1. **Names.** Lattice and Tempo are working names.
+1. **Names — decided by the user (2026-12-21):** Lattice and Tempo are kept.
 2. **Platforms.** Default: Windows and Linux desktop, the same CI as the other apps, no Android.
 3. **External dependencies in Lattice** (BCL, NuGet) as nodes? Default: hidden, with a toggle.
 4. **Lattice depth.** Drill down into members inside a type, or stop at types? Default: stop at

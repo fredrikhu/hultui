@@ -11,6 +11,8 @@ apps/Junction/Installer/Output/
 apps/VesperCommander/Installer/Output/
 apps/Aperture/Installer/Output/
 apps/Reel/Installer/Output/
+apps/Lattice/Lattice/Installer/Output/
+apps/Tempo/Tempo/Installer/Output/
 
 artifacts/
 docs/api/

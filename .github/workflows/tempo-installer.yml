@@ -1,0 +1,185 @@
+# Builds the Tempo Windows installer, and its Fedora RPM (linux-rpm.yml).
+#
+# Runs on release tags only. Pushing a tag like `tempo-v1.2.0` builds the
+# installer and publishes a GitHub Release with it attached. Push at most three
+# tags in one `git push`: GitHub fires no push events for a larger one, so no
+# release starts (recover with `gh workflow run tempo-installer.yml --ref <tag>`).
+#
+# GitHub-hosted runners only (docs/CI.md). Use `workflow_dispatch` for an off-tag
+# build — it still produces a CI-versioned installer and RPM as artifacts, without
+# publishing a release.
+#
+# Like Vesper's, the gate is the app's own suites, not the whole solution: Tempo's
+# tests, HultUI.Charts's (the package it is built on) and the headless render tests. ci.yml
+# runs everything on every push to main.
+
+name: Tempo installer
+
+on:
+  push:
+    tags: ['tempo-v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tempo-installer-${{ github.ref }}
+  # Never cancelled: every run is either a release tag or a deliberate manual
+  # build, and neither is worth superseding.
+  cancel-in-progress: false
+
+env:
+  DOTNET_NOLOGO: '1'
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+
+jobs:
+  test:
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Build app (Release)
+        run: dotnet build apps/Tempo/Tempo/Tempo.csproj -c Release
+
+      - name: Run tests
+        run: dotnet test tests/Tempo.Tests/Tempo.Tests.csproj -c Release
+
+      - name: Run HultUI.Charts tests
+        run: dotnet test tests/HultUI.Charts.Tests/HultUI.Charts.Tests.csproj -c Release
+
+      - name: Run framework render tests (headless)
+        run: dotnet test tests/HultUI.Headless.Tests/HultUI.Headless.Tests.csproj -c Release
+
+      # Tempo reads traces with TraceEvent, which finds its event parsers by name; NativeAOT
+      # trims them unless Tempo.NetTrace keeps them, and only a NativeAOT exe shows it. As in
+      # ci.yml: publish tests/Tempo.NetTrace.Smoke and read a checked-in trace with it.
+      - name: Read a trace under NativeAOT
+        shell: pwsh
+        run: |
+          dotnet publish tests/Tempo.NetTrace.Smoke -c Release -r win-x64 -o "$env:RUNNER_TEMP/tempo-smoke"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & "$env:RUNNER_TEMP/tempo-smoke/Tempo.NetTrace.Smoke.exe"
+          exit $LASTEXITCODE
+
+  # The same suites on Linux, which the RPM is for. As in ci.yml, the font-gated tests skip
+  # without these fonts, naming the package.
+  test-linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Install fonts
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends \
+            fonts-dejavu-core fonts-noto-cjk fonts-noto-core fonts-noto-color-emoji
+
+      - name: Run tests
+        run: dotnet test tests/Tempo.Tests/Tempo.Tests.csproj -c Release
+
+      - name: Run HultUI.Charts tests
+        run: dotnet test tests/HultUI.Charts.Tests/HultUI.Charts.Tests.csproj -c Release
+
+  installer:
+    needs: [test, test-linux]
+    runs-on: windows-2025
+    timeout-minutes: 45
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    permissions:
+      contents: write # for the release step on tag builds
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      # Tag tempo-v1.2.0 -> 1.2.0; other builds get a CI prerelease version. The
+      # version reaches command lines below, so a tag that does not hold one stops here.
+      - name: Determine version
+        id: version
+        shell: pwsh
+        run: |
+          if ($env:GITHUB_REF -like 'refs/tags/tempo-v*') {
+            $version = $env:GITHUB_REF_NAME.Substring('tempo-v'.Length)
+          } else {
+            $version = "0.1.0-ci.$env:GITHUB_RUN_NUMBER"
+          }
+          if ($version -notmatch '^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$') { throw "Not a version: '$version'" }
+          "version=$version" >> $env:GITHUB_OUTPUT
+          Write-Host "Installer version: $version"
+
+      # Native AOT publish (PublishAot is set in the csproj); the runner image
+      # includes the required MSVC toolchain.
+      - name: Publish Tempo (win-x64, AOT)
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: dotnet publish apps/Tempo/Tempo/Tempo.csproj -c Release -r win-x64 "-p:Version=$env:VERSION"
+
+      - name: Compile installer
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup -y --no-progress
+          }
+          & $iscc "/DAppVersion=$env:VERSION" apps\Tempo\Tempo\Installer\tempo.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      # A convenience copy: the release step attaches the installer from the workspace, so a
+      # failed upload (the account's artifact quota) must not stop it.
+      - name: Upload installer artifact
+        uses: actions/upload-artifact@v7
+        continue-on-error: true
+        with:
+          name: Tempo-Setup-${{ steps.version.outputs.version }}
+          path: apps/Tempo/Tempo/Installer/Output/*.exe
+          if-no-files-found: error
+          # Seven days, not the default ninety: the release asset is the copy that lasts.
+          retention-days: 7
+
+      - name: Create GitHub release
+        if: startsWith(github.ref, 'refs/tags/tempo-v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          $exe = Get-ChildItem apps\Tempo\Tempo\Installer\Output\*.exe | Select-Object -First 1
+          gh release create $env:GITHUB_REF_NAME $exe.FullName `
+            --title "Tempo $env:VERSION" `
+            --generate-notes
+
+  # The Fedora RPM (linux-rpm.yml), after the installer job so a tag's release exists to
+  # attach it to.
+  rpm:
+    needs: installer
+    permissions:
+      contents: write
+    uses: ./.github/workflows/linux-rpm.yml
+    with:
+      app: tempo
+      version: ${{ needs.installer.outputs.version }}
+    secrets:
+      RPM_SIGNING_KEY: ${{ secrets.RPM_SIGNING_KEY }}
+      RPM_SIGNING_PASSPHRASE: ${{ secrets.RPM_SIGNING_PASSPHRASE }}

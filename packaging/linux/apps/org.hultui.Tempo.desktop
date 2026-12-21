@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Tempo
+GenericName=Benchmark Viewer
+Comment=Benchmark results, profiles and traces of .NET applications
+Exec=tempo %F
+Icon=org.hultui.Tempo
+Terminal=false
+StartupNotify=true
+StartupWMClass=org.hultui.Tempo
+Categories=Development;Profiling;
+Keywords=benchmark;BenchmarkDotNet;profile;trace;performance;speedscope;nettrace;
