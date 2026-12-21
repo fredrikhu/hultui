@@ -52,7 +52,18 @@ public sealed class Effect : IReactiveNode, IDependencyTracker, IDisposable
             for (int i = 0; i < _dependencies.Count; i++)
             {
                 var dep = _dependencies[i];
-                dep.Refresh(); // Forces Computed recompute if dirty
+                try
+                {
+                    dep.Refresh(); // Forces Computed recompute if dirty
+                }
+                catch
+                {
+                    // A computed that throws is a change. The body reads it, and gets the exception
+                    // where it can catch it; thrown from here, it left the effect marked dirty and
+                    // so never scheduled again.
+                    anyChanged = true;
+                    break;
+                }
                 if (dep.Version != _depVersions[i])
                 {
                     anyChanged = true;
