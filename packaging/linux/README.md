@@ -10,11 +10,13 @@ them on every release tag next to the Windows installer (`.github/workflows/linu
 | Reel | `reel` | `reel [file]` | `org.hultui.Reel` |
 | Aperture | `aperture` | `aperture` | `org.hultui.Aperture` |
 | Meridian | `meridian` | `meridian` (the command-line runner) | `org.hultui.Meridian` |
+| Lattice | `lattice` | `lattice [solution, project, folder or assembly]` | `org.hultui.Lattice` |
+| Tempo | `tempo` | `tempo [file or folder…]` | `org.hultui.Tempo` |
 
 ## Building one
 
 ```bash
-packaging/linux/build-rpm.sh vesper 1.2.0        # or junction, reel, aperture, meridian
+packaging/linux/build-rpm.sh vesper 1.2.0        # or junction, reel, aperture, meridian, lattice, tempo
 packaging/linux/build-rpm.sh vesper 0.1.0-dev.1  # a prerelease: RPM release 0.dev.1
 ```
 

@@ -224,8 +224,11 @@ these carry a whole product's worth of them.
 - [`Reel`](apps/Reel/) -- local video player: a file, its folder as the running order, and
   where you stopped; the same video overlay as Aperture ([tests](tests/Reel.Tests/))
 - [`Tempo`](apps/Tempo/) -- benchmark results: BenchmarkDotNet reports and perf-suite
-  captures as bar charts, and two runs compared, marking only real changes; no installer yet
-  ([tests](tests/Tempo.Tests/))
+  captures as bar charts, two runs compared, marking only real changes, and profiles as hot
+  paths and flame graphs ([tests](tests/Tempo.Tests/))
+- [`Lattice`](apps/Lattice/) -- architecture diagrams of .NET solutions from their built
+  assemblies: namespaces as frames, drill-down with a zoom, saved views
+  ([tests](tests/Lattice.Tests/))
 
 ## Samples
 

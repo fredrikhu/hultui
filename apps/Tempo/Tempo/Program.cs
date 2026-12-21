@@ -29,6 +29,7 @@ internal static class TempoProgram
 
         var window = app.PrimaryWindow;
         window.SetMinimumSize(640, 420);
+        window.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "tempo.png"));
         window.Placement = settings.Data.WindowPlacement;
         window.Closed += () =>
         {

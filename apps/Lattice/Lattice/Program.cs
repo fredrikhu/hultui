@@ -28,6 +28,7 @@ internal static class LatticeProgram
 
         var window = app.PrimaryWindow;
         window.SetMinimumSize(720, 460);
+        window.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "lattice.png"));
         window.Placement = settings.Data.WindowPlacement;
 
         var lattice = new LatticeApp(app, window, settings);

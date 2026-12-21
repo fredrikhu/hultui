@@ -33,5 +33,17 @@ Projects:
   assembly's types and the references between them with `System.Reflection.Metadata`, and turns that into
   views. No HultUI reference.
 
+## Installing
+
+Tagging `lattice-v<x.y.z>` builds the Windows installer and the Fedora RPM, and publishes a
+release with both ([workflow](../../.github/workflows/lattice-installer.yml),
+`packaging/linux/README.md`). The installer is per-user by default and ships the NativeAOT exe
+with its three native libraries; the RPM installs the `lattice` command and a desktop entry.
+
+The app icon is generated, not hand-drawn: `python scripts/generate-lattice-tempo-icons.py`
+redraws Lattice's and Tempo's from the framework's icon family (`docs/BRAND.md`).
+
+## Tests
+
 Both are tested in `tests/Lattice.Tests`. How they were built and measured on this repository:
 `docs/plans/23-diagrams-charts-and-two-apps.md` §4.1 and §4.7 to §4.10.
