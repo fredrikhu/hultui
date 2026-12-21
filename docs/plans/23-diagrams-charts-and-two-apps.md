@@ -12,8 +12,8 @@ app merged (PR #106, landed with #107, §4.8). Step 7 is two PRs: Diagrams II in
 (PR #107, 5adc0769, DIAGRAMS.md §13), and Lattice using it is PR #108 (§4.9). Step 8's first
 part, fixing what the apps found, merged (PR #109, 2d8b712f, §4.10). The user guides
 (`docs/CHARTS.md`, `docs/DIAGRAMS.md`, PR #110) and the two packages' NuGet packaging (PR #111)
-merged into #109's branch instead of main, and PR #113 brings both to main. For the release (8d)
-the apps' icons, installers and RPMs are built; its tags wait on those merges.** The plan 17 session ended and its work is on
+merged into #109's branch instead of main, and PR #113 brought both to main (3ca8f293). For the
+release (8d) the apps' icons, installers and RPMs are PR #114; its tags wait on that.** The plan 17 session ended and its work is on
 main (dd4d65d7), so §9's wait is over. The spikes (`spikes/ArchGraph`, `spikes/TraceRead`,
 `spikes/LayoutCompare`) changed three things here: Core already has an element transform (§2,
 §5.2), diagrams place their own containers and lay out a skeleton of the edges with MSAGL (§3.3),
@@ -806,8 +806,9 @@ Each step is one or more PRs, merged when CI is green.
      warnings; both installers compile, and renamed copies installed per-user, matched the
      publish byte for byte, made their Start menu and uninstall entries, and uninstalled to
      nothing; each exe carries its icon. The RPMs are first built by a dispatch of each workflow
-     on main. Order: PR #113 (8b and 8c on main), then `hultui-v0.1.0-preview.2`; this PR, a
-     dispatch of both workflows, then `lattice-v1.0.0` and `tempo-v1.0.0`.
+     on main. Order: PR #113 (8b and 8c on main, merged 3ca8f293), then
+     `hultui-v0.1.0-preview.2`; PR #114, a dispatch of both workflows, then `lattice-v1.0.0` and
+     `tempo-v1.0.0`.
 
 **Tempo comes first.** Charts are the smaller package, they need only §5.1 (a subset of what
 diagrams need), and the perf team can use Tempo on its own captures right away. Lattice needs the
