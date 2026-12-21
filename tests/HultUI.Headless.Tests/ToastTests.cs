@@ -2,6 +2,7 @@ using HultUI.Core.Accessibility;
 using HultUI.Core.Builders;
 using HultUI.Core.Components;
 using HultUI.Core.Elements;
+using HultUI.Core.Events;
 using HultUI.Core.Layout;
 using HultUI.Core.Primitives;
 using Xunit;
@@ -118,7 +119,7 @@ public class ToastTests
     }
 
     [Fact]
-    public void WithAnAction_ItIsAButton_ThatRunsAndDismisses()
+    public void WithAnAction_ItStaysUntilAnswered_AndItsButtonRunsAndDismisses()
     {
         var (session, page) = Mount();
         using var _ = session;
@@ -128,8 +129,10 @@ public class ToastTests
 
         var toast = session.Window.FindByRole(AccessibilityRole.Button, "Create merge request");
         Assert.NotNull(toast);
-        session.PumpFrame(TimeSpan.FromMilliseconds(2000));   // past a plain toast's time, inside an action's
+        Assert.NotNull(session.Window.FindByRole(AccessibilityRole.Alert, "Pushed main"));
+        session.PumpFrame(TimeSpan.FromMinutes(10));
         Assert.True(page.Toasts.IsShowing);
+        Assert.Equal(1f, page.Toasts.Opacity);
 
         toast!.Click();
         session.PumpFrame();
@@ -168,12 +171,307 @@ public class ToastTests
         Assert.Equal(1, page.Saves);
     }
 
+    // ── Time enough, and a way to it without a mouse (plan 25, B9) ──
+
+    private static AccessibilityNode Button(HeadlessSession session, string name) =>
+        session.Window.FindByRole(AccessibilityRole.Button, name)!.Node;
+
+    private static Element? Focused(HeadlessSession session) => session.Window.Window.FocusedElement;
+
+    private static string? FocusedName(HeadlessSession session) =>
+        Focused(session) is { } element ? AccessibilityTreeBuilder.ResolveName(element) : null;
+
+    /// <summary>A page with a field that has the focus, and toasts over it.</summary>
+    private static (HeadlessSession session, ToastHost toasts, TextInputElement field) WithAField()
+    {
+        var session = HeadlessSession.Create(600, 400);
+        var page = new FieldPage();
+        session.Window.SetRoot(page.Mount());
+        session.PumpFrame();
+        page.Field.Current!.Focus();
+        return (session, page.Toasts, page.Field.Current!);
+    }
+
+    private sealed class FieldPage : Component
+    {
+        public readonly ToastHost Toasts;
+        public readonly Core.Reactivity.Ref<TextInputElement> Field = new();
+        public FieldPage() => Toasts = new ToastHost(MarkDirty);
+
+        public override Element Build()
+        {
+            var root = Flex.Column().Children(TextInputElement.New().WithRef(Field), Box.New().FlexGrow(1));
+            if (Toasts.Build() is { } strip) root.AddChild(strip);
+            return root;
+        }
+    }
+
+    [Fact]
+    public void Tab_ReachesTheAction_AndTheCloseButton_AndEnterAnswers()
+    {
+        var (session, toasts, field) = WithAField();
+        using var _ = session;
+        int ran = 0;
+        toasts.Flash("Message deleted", action: ("Undo", () => ran++));
+        session.PumpFrame(TimeSpan.FromMilliseconds(200));
+
+        session.Window.PressKey(KeyCode.Tab);
+        Assert.Equal("Undo", FocusedName(session));
+        session.Window.PressKey(KeyCode.Tab);
+        Assert.Equal("Close", FocusedName(session));
+        session.Window.PressKey(KeyCode.Tab, KeyModifiers.Shift);
+        session.Window.PressKey(KeyCode.Enter);
+        session.PumpFrame();
+
+        Assert.Equal(1, ran);
+        Assert.False(toasts.IsShowing);
+        Assert.Same(field, Focused(session));   // typing goes on where it was
+    }
+
+    [Theory]
+    [InlineData(KeyCode.Escape)]
+    [InlineData(KeyCode.Enter)]    // on the close button
+    public void ClosedFromTheKeyboard_RunsNothing_AndGivesTheFocusBack(KeyCode key)
+    {
+        var (session, toasts, field) = WithAField();
+        using var _ = session;
+        int ran = 0;
+        toasts.Flash("Message deleted", action: ("Undo", () => ran++));
+        session.PumpFrame(TimeSpan.FromMilliseconds(200));
+        session.Window.PressKey(KeyCode.Tab);
+        session.Window.PressKey(KeyCode.Tab);
+
+        session.Window.PressKey(key);
+        session.PumpFrame();
+
+        Assert.Equal(0, ran);
+        Assert.False(toasts.IsShowing);
+        Assert.Same(field, Focused(session));
+    }
+
+    [Fact]
+    public void ActingOnAToast_ThatMovesTheFocus_KeepsItsMove()
+    {
+        var (session, toasts, _) = WithAField();
+        using var s = session;
+        toasts.Flash("Message deleted", action: ("Undo", () => session.Window.Window.ClearFocus()));
+        session.PumpFrame(TimeSpan.FromMilliseconds(200));
+
+        Button(session, "Undo");
+        session.Window.FindByRole(AccessibilityRole.Button, "Undo")!.Click();
+        session.PumpFrame();
+
+        Assert.Null(Focused(session));
+    }
+
+    [Fact]
+    public void AClickBesideTheAction_IsNoAnswer_AndCloseClosesOnly()
+    {
+        var (session, page) = Mount();
+        using var _ = session;
+        int ran = 0;
+        page.Toasts.Flash("Pushed main", action: ("Create merge request", () => ran++));
+        session.PumpFrame(TimeSpan.FromMilliseconds(200));
+        var text = Texts(page.Shown()!)[0].WindowBorderBox;
+
+        session.Window.Click(text.X + 5, text.Y + 5);
+        session.PumpFrame();
+        Assert.True(page.Toasts.IsShowing);
+        Assert.Equal(0, ran);
+
+        var close = session.Window.FindByRole(AccessibilityRole.Button, "Close")!;
+        var box = close.Element.Layout.AbsoluteBorderBox;
+        Assert.True(box.Width >= 24 && box.Height >= 24, $"the close button is {box.Width}×{box.Height}");
+        close.Click();
+        session.PumpFrame();
+        Assert.False(page.Toasts.IsShowing);
+        Assert.Equal(0, ran);
+    }
+
+    [Fact]
+    public void AClickOnAPlainToast_ClosesIt()
+    {
+        var (session, page) = Mount();
+        using var _ = session;
+        page.Toasts.Flash("Saved");
+        session.PumpFrame(TimeSpan.FromMilliseconds(200));
+
+        session.Window.FindByRole(AccessibilityRole.Alert, "Saved")!.Click();
+        session.PumpFrame();
+
+        Assert.False(page.Toasts.IsShowing);
+    }
+
+    [Fact]
+    public void ThePointerOnAToast_HoldsIt_AndItHasItsWholeTimeOnceThePointerLeaves()
+    {
+        var (session, page) = Mount();
+        using var _ = session;
+        page.Toasts.Flash("Saved");
+        session.PumpFrame(TimeSpan.FromMilliseconds(200));
+        var pill = page.Shown()!.WindowBorderBox;
+
+        session.Window.MoveMouse(pill.X + 5, pill.Y + 5);
+        session.PumpFrame(TimeSpan.FromMinutes(1));
+        Assert.Equal(1f, page.Toasts.Opacity);
+
+        session.Window.MoveMouse(5, 5);
+        session.PumpFrame(TimeSpan.FromMilliseconds(1600));
+        Assert.True(page.Toasts.IsShowing);
+        session.PumpFrame(TimeSpan.FromMilliseconds(200));
+        session.PumpFrame(TimeSpan.FromMilliseconds(300));
+        session.PumpFrame();
+        Assert.False(page.Toasts.IsShowing);
+    }
+
+    [Fact]
+    public void ThePointerComingToAFadingToast_BringsItBackWhole()
+    {
+        var (session, page) = Mount();
+        using var _ = session;
+        page.Toasts.Flash("Saved");
+        session.PumpFrame(TimeSpan.FromMilliseconds(200));
+        session.PumpFrame(TimeSpan.FromMilliseconds(1600));
+        session.PumpFrame(TimeSpan.FromMilliseconds(100));
+        Assert.InRange(page.Toasts.Opacity, 0.05f, 0.95f);
+        var pill = page.Shown()!.WindowBorderBox;
+
+        session.Window.MoveMouse(pill.X + 5, pill.Y + 5);
+        session.PumpFrame(TimeSpan.FromMilliseconds(200));
+        session.PumpFrame(TimeSpan.FromSeconds(10));
+
+        Assert.True(page.Toasts.IsShowing);
+        Assert.Equal(1f, page.Toasts.Opacity);
+    }
+
+    /// <summary>An app that gave its action a time: the focus holds it, as the pointer does.</summary>
+    [Fact]
+    public void TheFocusInATimedToast_HoldsIt()
+    {
+        var (session, toasts, field) = WithAField();
+        using var _ = session;
+        toasts.Flash("Message deleted", action: ("Undo", () => { }), seconds: 2f);
+        session.PumpFrame(TimeSpan.FromMilliseconds(200));
+
+        session.Window.PressKey(KeyCode.Tab);
+        session.PumpFrame(TimeSpan.FromMinutes(1));
+        Assert.True(toasts.IsShowing);
+
+        field.Focus();
+        session.PumpFrame(TimeSpan.FromMilliseconds(1900));
+        Assert.True(toasts.IsShowing);
+        session.PumpFrame(TimeSpan.FromMilliseconds(200));
+        session.PumpFrame(TimeSpan.FromMilliseconds(300));
+        session.PumpFrame();
+        Assert.False(toasts.IsShowing);
+    }
+
+    [Fact]
+    public void ATappedToast_IsNotHeldByTheFingerThatLeft()
+    {
+        var (session, page) = Mount(width: 360, height: 640);
+        using var _ = session;
+        page.Toasts.Flash(Middling);
+        session.PumpFrame(TimeSpan.FromMilliseconds(200));
+        Pull(session, page.Shown()!, 30);
+        session.Window.TouchUp(0);
+        session.PumpFrame(TimeSpan.FromMilliseconds(200));
+
+        page.Toasts.Flash("Another");
+        session.PumpFrame(TimeSpan.FromMilliseconds(200));
+        session.PumpFrame(TimeSpan.FromMilliseconds(1700));
+        session.PumpFrame(TimeSpan.FromMilliseconds(300));
+        session.PumpFrame();
+        Assert.False(page.Toasts.IsShowing);
+    }
+
+    // ── A notice does not take an unanswered question away ──
+
+    private static List<string> Up(HeadlessSession session)
+    {
+        session.PumpFrame();
+        return [.. Walk(session.Window.AccessibilityTree).Where(n => n.Role == AccessibilityRole.Alert).Select(n => n.Name!)];
+        static IEnumerable<AccessibilityNode> Walk(AccessibilityNode n) => n.Children.SelectMany(Walk).Prepend(n);
+    }
+
+    [Fact]
+    public void ANotice_ShowsAboveAnUnansweredQuestion_AndGoesAlone()
+    {
+        var (session, page) = Mount();
+        using var _ = session;
+        int ran = 0;
+        page.Toasts.Flash("Message deleted", action: ("Undo", () => ran++));
+        session.PumpFrame(TimeSpan.FromMilliseconds(200));
+        var undo = session.Window.FindByRole(AccessibilityRole.Button, "Undo")!.Element;
+        var at = undo.WindowBorderBox;
+
+        page.Toasts.Flash("Copied");
+        session.PumpFrame(TimeSpan.FromMilliseconds(200));
+        Assert.Equal(["Copied", "Message deleted"], Up(session));
+        Assert.Equal("Copied", page.Toasts.Message);
+        Assert.Equal(at, undo.WindowBorderBox);     // its button did not move under the pointer
+        Assert.True(page.Shown()!.WindowBorderBox.Bottom < undo.Parent!.WindowBorderBox.Y);
+
+        page.Toasts.Flash("Copied again");
+        session.PumpFrame(TimeSpan.FromMilliseconds(200));
+        Assert.Equal(["Copied again", "Message deleted"], Up(session));
+
+        session.PumpFrame(TimeSpan.FromMilliseconds(1700));
+        session.PumpFrame(TimeSpan.FromMilliseconds(300));
+        Assert.Equal(["Message deleted"], Up(session));
+        Assert.Equal("Message deleted", page.Toasts.Message);
+
+        session.Window.FindByRole(AccessibilityRole.Button, "Undo")!.Click();
+        Assert.Equal(1, ran);
+        Assert.False(page.Toasts.IsShowing);
+    }
+
+    [Fact]
+    public void AQuestion_TakesThePlaceOfTheNoticeBeforeIt_AndOfTheQuestionBeforeIt()
+    {
+        var (session, page) = Mount();
+        using var _ = session;
+        page.Toasts.Flash("Pushing…");
+        session.PumpFrame(TimeSpan.FromMilliseconds(200));
+        var pill = page.Shown();
+
+        page.Toasts.Flash("Pushed main", action: ("Create merge request", () => { }));
+        Assert.Equal(1f, page.Toasts.Opacity);      // no blink
+        Assert.Equal(["Pushed main"], Up(session));
+        Assert.Same(pill, page.Shown());
+
+        page.Toasts.Flash("Copied");
+        page.Toasts.Flash("Created !7", action: ("Open", () => { }));
+        Assert.Equal(["Created !7"], Up(session));
+        Assert.Null(session.Window.FindByRole(AccessibilityRole.Button, "Create merge request"));
+
+        page.Toasts.Flash("Copied");
+        page.Toasts.Dismiss();
+        Assert.Empty(Up(session));
+    }
+
+    [Fact]
+    public void AReader_HearsThatThereIsSomethingToAnswer()
+    {
+        var (session, page) = Mount();
+        using var _ = session;
+        var bridge = session.Window.InstallAccessibilityBridge();
+        session.PumpFrame();
+        bridge.ClearAnnouncements();
+
+        page.Toasts.Flash("Message deleted", action: ("Undo", () => { }));
+        session.PumpFrames(2);
+
+        Assert.Equal("Message deleted, Undo", Assert.Single(bridge.Announcements).Text);
+    }
+
     // ── At a phone's width (plan 20) ──
 
     private const string Long = "The transcode would not play on this device, so the original file is playing instead, over your limit";
 
     /// <summary>The message is the first text in the pill; the verb, if any, the second.</summary>
-    private static TextElement[] Texts(ToastElement toast) => toast.Children.OfType<TextElement>().ToArray();
+    private static TextElement[] Texts(ToastElement toast) =>
+        [.. toast.Children.OfType<TextElement>(), .. toast.Children.OfType<ButtonElement>().Select(b => (TextElement)b.Children[0])];
 
     /// <summary>A toast was one line: at a phone's 360 DIP a long message ran to the window's
     /// edges and was cut off there. It wraps inside the window, with a margin at either side, and

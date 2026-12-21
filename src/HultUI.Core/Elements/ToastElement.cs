@@ -28,17 +28,20 @@ public enum ToastSeverity : byte
 /// inspectable. The element manages those children itself; a rebuild patches the
 /// message and verb onto them rather than reconciling them.</para>
 ///
-/// <para>With an action the whole pill is the button — the verb is drawn at the end,
-/// but a target the size of the pill is easier to hit in the second or two the toast is
-/// up, and it gives assistive technology one invokable node named by the verb, with the
-/// message as its description. Without one it is an alert. Either way the message is
-/// announced (<see cref="Element.Announce"/>) as the toast appears.</para>
+/// <para>It is an alert named by its message, which is announced
+/// (<see cref="Element.Announce"/>) as the toast appears. With an action it holds two
+/// buttons, the verb and a close button, both in the Tab order. The whole pill used to be the
+/// button, which no key reached. Without an action a click anywhere on it closes it.</para>
 /// </remarks>
 public class ToastElement : BoxElement
 {
     private readonly BoxElement _accent = new();
     private readonly TextElement _text = TextElement.New("");
-    private readonly TextElement _action = TextElement.New("");
+    private readonly ButtonElement _action = ButtonElement.New("", ButtonVariant.Ghost);
+    private readonly ButtonElement _close = ButtonElement.New("×", ButtonVariant.Ghost);
+    /// <summary>What had the focus before one of the toast's buttons took it.</summary>
+    private Element? _focusBefore;
+    private Action? _onClose;
     private string _message = "";
     private string? _actionLabel;
     private ToastSeverity _severity;
@@ -50,9 +53,15 @@ public class ToastElement : BoxElement
     private float _accentWidth = 3f;
     private float _accentGap = 10f;
     private float _actionGap = 12f;
+    private float _fontSize = 12.5f;
 
     /// <summary>The most lines the message wraps to; a longer one ends in an ellipsis.</summary>
     private const int MessageLines = 4;
+    /// <summary>The least a button of the toast is high, and the close button's width.</summary>
+    private const float ButtonSize = 24f;
+    /// <summary>The verb's padding at its sides, taken off <see cref="ToastTheme.ActionGap"/>, which
+    /// is from text to text.</summary>
+    private const float ActionPadding = 6f;
 
     public string Message
     {
@@ -60,15 +69,36 @@ public class ToastElement : BoxElement
         set { if (_message == value) return; _message = value; _text.Content = value; Describe(); }
     }
 
-    /// <summary>The verb drawn at the end, if the toast offers one.</summary>
+    /// <summary>The label of the button that acts, if the toast offers one.</summary>
     public string? ActionLabel
     {
         get => _actionLabel;
-        set { if (_actionLabel == value) return; _actionLabel = value; _action.Content = value ?? ""; Describe(); Arrange(); }
+        set { if (_actionLabel == value) return; _actionLabel = value; _action.Label = value ?? ""; Arrange(); }
     }
 
-    /// <summary>Runs when the pill is clicked, if there is an action.</summary>
+    /// <summary>Runs when the action button is chosen.</summary>
     public Action? OnAction { get; set; }
+
+    /// <summary>Runs when the user closes the toast: with its close button or Escape in it when it
+    /// has an action, with a click on it when it has none. Null: it has no close button.</summary>
+    public Action? OnClose
+    {
+        get => _onClose;
+        set
+        {
+            bool had = _onClose is not null;
+            _onClose = value;
+            if (had != value is not null) Arrange();
+        }
+    }
+
+    /// <summary>Whether the pointer is on the toast or the focus is in it: it does not time out then.</summary>
+    internal bool IsHeld => IsHosted && (IsHovered || HasFocusInside);
+
+    /// <summary>Runs when <see cref="IsHeld"/> may have changed.</summary>
+    internal Action? HeldChanged { get; set; }
+
+    private bool HasFocusInside => _action.IsFocused || _close.IsFocused;
 
     public ToastSeverity Severity
     {
@@ -88,16 +118,64 @@ public class ToastElement : BoxElement
         // rather than one line cut off at the window's edge; the verb stays whole beside it.
         _text.MaxLines = MessageLines;
         _text.Overflow = TextOverflow.Ellipsis;
-        _action.MaxLines = 1;
+        ((TextElement)_action.Children[0]).MaxLines = 1;
         _action.Flex.FlexShrink = 0;
+        _close.Flex.FlexShrink = 0;
+        _close.AccessibleName = "Close";
+        Role = AccessibilityRole.Alert;
+        // Its own, whatever cursor the app's root hands down.
+        Inherited.Cursor = CursorType.Default;
         Describe();
         Arrange();
+        _action.OnOwn<ClickEvent>(evt =>
+        {
+            evt.StopPropagation = true;
+            OnAction?.Invoke();
+        });
+        _close.OnOwn<ClickEvent>(evt =>
+        {
+            evt.StopPropagation = true;
+            _onClose?.Invoke();
+        });
         OnOwn<ClickEvent>(evt =>
         {
-            if (OnAction is null) return;
+            // With an action only its buttons act: a click beside them is no answer.
+            if (_onClose is null || _actionLabel is not null) return;
             evt.StopPropagation = true;
-            OnAction();
+            _onClose();
         });
+        OnOwn<KeyDownEvent>(evt =>
+        {
+            if (evt.Key != KeyCode.Escape || evt.Modifiers != KeyModifiers.None || _onClose is null) return;
+            evt.Handled = true;
+            evt.StopPropagation = true;
+            _onClose();
+        });
+        OnOwn<PointerEnterEvent>(_ => HeldChanged?.Invoke());
+        OnOwn<PointerLeaveEvent>(_ => HeldChanged?.Invoke());
+        foreach (var button in (ReadOnlySpan<ButtonElement>)[_action, _close])
+        {
+            button.OnOwn<FocusEvent>(evt =>
+            {
+                if (evt.Previous != _action && evt.Previous != _close) _focusBefore = evt.Previous;
+                HeldChanged?.Invoke();
+            });
+            button.OnOwn<BlurEvent>(_ =>
+            {
+                // Gone elsewhere, not to the other button: nothing to give back, and nothing to keep.
+                if (FocusManager?.FocusedElement is var now && now != _action && now != _close) _focusBefore = null;
+                HeldChanged?.Invoke();
+            });
+        }
+    }
+
+    /// <summary>The toast is going: a focus in it returns to what had it before, so the keyboard goes
+    /// on from there rather than from the window's start.</summary>
+    internal void GiveBackFocus()
+    {
+        if (!HasFocusInside || _focusBefore is not { } before) return;
+        _focusBefore = null;
+        if (OverlayHost?.IsInTree(before) == true) before.Focus();
     }
 
     public static ToastElement New(string message, ToastSeverity severity = ToastSeverity.None,
@@ -106,11 +184,7 @@ public class ToastElement : BoxElement
 
     private void Describe()
     {
-        bool actionable = _actionLabel is not null;
-        Role = actionable ? AccessibilityRole.Button : AccessibilityRole.Alert;
-        AccessibleName = actionable ? _actionLabel : _message;
-        AccessibleDescription = actionable ? _message : null;
-        Inherited.Cursor = actionable ? CursorType.Pointer : CursorType.Default;
+        AccessibleName = _message;
     }
 
     private Color? AccentColor => _severity switch
@@ -121,16 +195,22 @@ public class ToastElement : BoxElement
         _ => null,
     };
 
-    // Which children are in the row, in order: [bar] message [verb]. Spacing is on the
+    // Which children are in the row, in order: [bar] message [verb] [close]. Spacing is on the
     // children themselves, since the gap differs on the two sides of the message.
     private void Arrange()
     {
         StyleParts();
-        var children = new List<Element>(3);
+        var children = new List<Element>(4);
         if (AccentColor is not null) children.Add(_accent);
         children.Add(_text);
-        if (_actionLabel is not null) children.Add(_action);
-        ReplaceChildren([.. children]);
+        if (_actionLabel is not null)
+        {
+            children.Add(_action);
+            if (_onClose is not null) children.Add(_close);
+        }
+        // The same parts with other words (one question after another) stay where they are, and the
+        // focus with them.
+        if (!children.SequenceEqual(Children)) ReplaceChildren([.. children]);
     }
 
     // The bar's and the verb's look; which of them are in the row is Arrange's.
@@ -145,11 +225,27 @@ public class ToastElement : BoxElement
         }
         if (_actionLabel is not null)
         {
-            _action.Box.Margin = new Thickness(0, 0, 0, _actionGap);
-            _action.Inherited.TextColor = _actionColor;
-            _action.Inherited.FontWeight = FontWeight.SemiBold;
+            _action.Box.Margin = new Thickness(0, 0, 0, Math.Max(0f, _actionGap - ActionPadding));
+            _close.Box.Margin = new Thickness(0, 0, 0, ActionPadding / 2);
+            var look = (_actionColor, _textColor, _fontSize);
+            if (_action.Style is null || look != _buttonLook)
+            {
+                _buttonLook = look;
+                _action.Style = new ButtonStyle
+                {
+                    Text = _actionColor, FontSize = _fontSize, FontWeight = FontWeight.SemiBold,
+                    Padding = new Thickness(2, ActionPadding), BorderWidth = new Thickness(0), MinHeight = ButtonSize,
+                };
+                _close.Style = new ButtonStyle
+                {
+                    Text = _textColor, FontSize = _fontSize + 2f, FontWeight = FontWeight.Regular,
+                    Padding = new Thickness(0), BorderWidth = new Thickness(0), Size = ButtonSize,
+                };
+            }
         }
     }
+    private Color _textColor;
+    private (Color, Color, float) _buttonLook;
 
     protected internal override void ApplyTheme(Theme theme)
     {
@@ -168,8 +264,8 @@ public class ToastElement : BoxElement
         this.CornerRadius(t.CornerRadius);
         Box.Padding = t.Padding;
         _text.Inherited.FontSize = t.FontSize;
-        _text.Inherited.TextColor = t.TextColor ?? theme.TextColor;
-        _action.Inherited.FontSize = t.FontSize;
+        _text.Inherited.TextColor = _textColor = t.TextColor ?? theme.TextColor;
+        _fontSize = t.FontSize;
         _actionColor = t.ActionColor ?? theme.Primary;
         _success = t.Success;
         _warning = t.Warning;
@@ -183,6 +279,7 @@ public class ToastElement : BoxElement
         _accent.MarkStyleDirty();
         _text.MarkStyleDirty();
         _action.MarkStyleDirty();
+        _close.MarkStyleDirty();
         // The bar's width and the gaps are read from the parts' styles as the row lays them out.
         if (resized) MarkLayoutDirty();
     }
@@ -193,6 +290,8 @@ public class ToastElement : BoxElement
         if (source is not ToastElement t) return;
         bool replaced = _message != t._message;
         OnAction = t.OnAction;
+        OnClose = t._onClose;
+        HeldChanged = t.HeldChanged;
         Message = t._message;
         ActionLabel = t._actionLabel;
         Severity = t._severity;
@@ -205,12 +304,21 @@ public class ToastElement : BoxElement
         AnnounceMessage();
     }
 
+    protected override void OnUnmounted()
+    {
+        base.OnUnmounted();
+        _focusBefore = null;
+        // Gone from under the pointer, which never left it.
+        if (IsHovered) HeldChanged?.Invoke();
+    }
+
     /// <summary>A toast appears where the user is not looking, and a reader would not find it in
     /// the second or two it is up: it is spoken, an error at once, anything else when the reader
     /// is done with what it is saying.</summary>
     private void AnnounceMessage()
     {
+        // The verb too: it is what tells a reader's user that there is something to answer.
         if (_message.Length > 0)
-            Announce(_message, _severity == ToastSeverity.Error ? AnnouncementPoliteness.Assertive : AnnouncementPoliteness.Polite);
+            Announce(_actionLabel is null ? _message : $"{_message}, {_actionLabel}", _severity == ToastSeverity.Error ? AnnouncementPoliteness.Assertive : AnnouncementPoliteness.Polite);
     }
 }
