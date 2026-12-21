@@ -2,7 +2,7 @@
 
   <!--
     Diagrams for HultUI apps: nodes in nested containers with edges between them, on a surface
-    with a camera (docs/design/DIAGRAMS.md). An opt-in satellite like HultUI.Charts: nothing in the
+    with a camera (docs/DIAGRAMS.md, docs/design/DIAGRAMS.md). An opt-in satellite like HultUI.Charts: nothing in the
     framework depends on it. Nodes are the app's elements; the surface places them (its own
     placement, MSAGL's layered layout inside a container) and routes the edges with MSAGL.
   -->
@@ -12,9 +12,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>HultUI.Diagrams</RootNamespace>
     <IsAotCompatible>true</IsAotCompatible>
-    <Description>HultUI diagrams: nodes in nested containers, routed edges, and a surface to pan and zoom them.</Description>
-    <!-- Packed from plan 23 step 8, once Lattice has used it; nuget.yml packs every src/ project. -->
-    <IsPackable>false</IsPackable>
+    <Description>HultUI diagrams: nodes in nested containers with routed edges, on a surface to pan and zoom, with animated collapse, expand and drill-down. Placement and routing by MSAGL.</Description>
+    <PackageTags>$(PackageTags);diagrams;diagram;graph;architecture;msagl</PackageTags>
   </PropertyGroup>
 
   <ItemGroup>

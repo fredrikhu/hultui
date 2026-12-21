@@ -3,7 +3,8 @@
 Every `src/` project packs; nothing else does (the root `Directory.Build.props`
 turns packing off repo-wide, `src/Directory.Build.props` turns it back on with the
 shared metadata). A new package can be held back until it is ready with
-`<IsPackable>false</IsPackable>` in its project file: `HultUI.Charts` is, until plan 23 step 8. One version for the whole family, set once as `VersionPrefix` /
+`<IsPackable>false</IsPackable>` in its project file; none is now (`HultUI.Charts` and
+`HultUI.Diagrams` were until plan 23 step 8c). One version for the whole family, set once as `VersionPrefix` /
 `VersionSuffix` in the root props — currently `0.1.0-preview` — for a local pack; a release
 takes its version from its tag ([Publishing](#publishing)). Project-to-project
 references become exact-version package dependencies automatically.
@@ -12,10 +13,10 @@ references become exact-version package dependencies automatically.
 dotnet pack HultUI.slnx -c Release -o artifacts/packages
 ```
 
-packs the 25 framework packages in the solution, plus symbol packages (snupkg). The framework
-is 26: `HultUI.Platform.Android` is not in the solution, because it needs the .NET Android
+packs the 27 framework packages in the solution, plus symbol packages (snupkg). The framework
+is 28: `HultUI.Platform.Android` is not in the solution, because it needs the .NET Android
 workload, and the solution packs `HultUI.Platform.Accessibility.Android` without its Android
-layer for the same reason. A release packs all 26 from `nuget.yml`, with the workload and
+layer for the same reason. A release packs all 28 from `nuget.yml`, with the workload and
 `-p:HultUIAndroid=true`. The two natives packages are not framework packages: each has its own
 workflow and version.
 
@@ -46,6 +47,8 @@ natives packages carry their own. Every package carries `src/icon.png`, the Hult
 | `HultUI.Terminal.Ssh` | A shell on another machine over SSH, as a terminal connection, through SSH.NET (MIT) and SshNet.Agent: host keys checked against OpenSSH's `known_hosts`, password, key file, agent and keyboard-interactive sign-in. SSH.NET is pinned to an exact version, because the remote exit code is read from one of its internals. |
 | `HultUI.RichText.Markdown` | Markdown (CommonMark plus GitLab's strikethrough and task lists) to and from HultUI's `RichDocument`, through Markdig. |
 | `HultUI.Terminal.XTermNet` | The terminal emulator engine behind `HultUI.Terminal`: XTerm.NET (MIT) built from `external/XTerm.NET`, upstream at a pinned commit plus HultUI's patches (`docs/design/TERMINAL.md`). Its own assembly name, so it never collides with the stock `XTerm.NET.dll`; carries upstream's licence under `licenses/XTerm.NET/`. |
+| `HultUI.Charts` | Bar, line, scatter, histogram, flame graph and sparkline charts, as elements built in `Build()` over the app's own rows (`docs/CHARTS.md`). Depends on `HultUI.Core` alone. NativeAOT-clean. First published with 0.1.0-preview.2. |
+| `HultUI.Diagrams` | Nodes in nested frames with routed edges, on a surface that pans, zooms, collapses and drills down (`docs/DIAGRAMS.md`). Brings `Msagl` 1.2.1 (MIT, netstandard2.0, no dependencies of its own) for placement inside a frame and for edge routing. NativeAOT-clean. First published with 0.1.0-preview.2. |
 | `HultUI.Icons`, `HultUI.Icons.Files`, `HultUI.Syntax`, `HultUI.Themes` | Satellite libraries. `HultUI.Icons` (the Phosphor set) brings no `HultUI.Syntax`; `HultUI.Icons.Files` (file-type glyphs) does, with TextMateSharp and Onigwrap (`docs/ICONS.md`). |
 | `HultUI.SourceGenerators` | The generator/analyzers standalone, for Core-only projects. Development dependency; no lib output, no symbols package. |
 
@@ -142,7 +145,7 @@ sources by local path in the symbol files, and only CI's packs are checked and a
 
 | Tag | Workflow | Publishes |
 |---|---|---|
-| `hultui-vX.Y.Z[-pre]` | `nuget.yml` | the 26 framework packages at `X.Y.Z[-pre]` |
+| `hultui-vX.Y.Z[-pre]` | `nuget.yml` | the 28 framework packages at `X.Y.Z[-pre]` |
 | `mpv-natives-vX.Y.Z[-pre]` | `mpv-natives.yml`, its `nuget` job | `HultUI.Media.Mpv.Natives` |
 | `cef-natives-vX.Y.Z[-pre]` | `cef-natives.yml`, its `nuget` job | `HultUI.WebView.Cef.Natives.linux-x64` and `.linux-arm64` |
 

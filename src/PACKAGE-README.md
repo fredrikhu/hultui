@@ -49,6 +49,8 @@ documentation and the sample apps.
   emulator, a local shell and a shell over SSH.
 - **`HultUI.Platform.Android`** – HultUI on Android 10 and later.
 - **`HultUI.WinForms`** – a HultUI tree inside a Windows Forms control.
+- **`HultUI.Charts`** – bar, line, scatter, histogram, flame graph and sparkline charts.
+- **`HultUI.Diagrams`** – nodes and routed edges on a surface that pans, zooms and drills down.
 - **`HultUI.Icons`**, **`HultUI.Icons.Files`**, **`HultUI.Syntax`**, **`HultUI.Themes`**,
   **`HultUI.RichText.Markdown`** – icons, syntax colouring, colour schemes and Markdown.
 

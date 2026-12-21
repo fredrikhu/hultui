@@ -5,8 +5,8 @@
 
 The framework packages are every project under src/ but the natives, which have workflows
 and versions of their own (docs/PACKAGING.md), and a project held back until it is ready, which
-says <IsPackable>false</IsPackable> in its project file (HultUI.Charts until plan 23 step 8). A
-held-back project that packs anyway is a problem. For each one this checks that exactly one
+says <IsPackable>false</IsPackable> in its project file (none is, since plan 23 step 8c packed
+HultUI.Charts and HultUI.Diagrams). A held-back project that packs anyway is a problem. For each one this checks that exactly one
 .nupkg of <version> is there, that it names its licence and carries a README and the icon,
 and that its repository commit is the one being built. Two packages are checked for what only a full
 release pack puts in them, because a pack without it still succeeds:
