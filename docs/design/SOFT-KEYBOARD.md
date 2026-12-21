@@ -655,3 +655,9 @@ combo box's list from its chevron, opens the dropdown and picks its item, and ru
 release then does no more. Negative controls: the four acting at the release for the mouse as for a
 finger fails all four at their first check before the release; the calendar's day and the menu item
 alone doing so fails the calendar's day, the dropdown's item and the menu.
+
+**The mouse and the pen choose at the release too (2026-12-22, plan 25 step 0.6).** WCAG 2.5.2: a press
+on the wrong item can be taken back by letting go elsewhere. The calendar's day and arrows, a menu's and
+a dropdown's item and a combo box's row now act at the release, on the spot that was pressed, for every
+pointer (`_pressedStep`, `_pressedDate`, `ContextMenuElement._pressedIndex`). Opening a list stays at a
+mouse's press: another press shuts it. The tests are `TheMouse_…AtTheRelease`.

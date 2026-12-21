@@ -92,12 +92,9 @@ internal sealed class ComboListElement : BoxElement
                 .MaxLines(1).FlexShrink(0));
         int index = row.Index;
         element.OnPointerEnter(_ => _owner.HighlightFromPointer(index));
-        element.OnPointerDown(e =>
-        {
-            if (e.Button != 0) return;
-            e.StopPropagation = true;
-            _owner.AcceptFromPointer(index);
-        });
+        // The press is the row's own; its click takes it, so letting go elsewhere takes nothing.
+        element.OnPointerDown(e => e.StopPropagation |= e.Button == 0);
+        element.OnClick(_ => _owner.AcceptFromPointer(index));
         return element;
     }
 }

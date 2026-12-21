@@ -5,6 +5,17 @@ update the app. Newest first. Internal work that changes nothing an app sees is 
 
 ## Unreleased
 
+### Menus, lists of choices and calendars act when the button is released
+
+**Changed.** A menu item, a dropdown's or combo box's choice, and a calendar's day or month arrow act when
+the mouse button is released on the item that was pressed. They acted at the press. Letting go elsewhere
+chooses nothing, and the list stays open. A finger already worked this way. Opening a list is unchanged.
+
+**What to do.** Usually nothing. A test that sends only `MouseDown` to such an item has to send `MouseUp`
+too, or use `Click`.
+
+**Why.** A press on the wrong item could not be taken back (WCAG 2.5.2, plan 25 step 0.6).
+
 ### Accessible rectangles are cut to the boxes that hide their overflow
 
 **Changed.** A node's rectangle (UIA's BoundingRectangle, AT-SPI's extents, Android's bounds) is
