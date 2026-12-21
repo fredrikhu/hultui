@@ -5,8 +5,9 @@
 merged (PR #92, ffe3d481). Step 4 (Charts I + Tempo shell) is built in three PRs: Charts I merged (PR #93, 354e9aba),
 Tempo's readers merged (PR #94, 72096ae6, §4.3), and the Tempo app merged (PR #95, 5330ea9b,
 §4.4). Step 5 is three PRs too: Charts II merged (PR #97, c9934078), Tempo's profile, trace and
-frame-times readers are PR #98 (§4.5), and Tempo's hot-path, distribution and frame-time views
-are built (§4.6).** The plan 17 session ended and its work is on
+frame-times readers merged (PR #98, 4bced32b, §4.5), and Tempo's hot-path, distribution and
+frame-time views merged (PR #99, b452ec9f, §4.6). Step 6 is three PRs as well: Diagrams I is PR
+#100, and Lattice's assembly reader is built (§4.7).** The plan 17 session ended and its work is on
 main (dd4d65d7), so §9's wait is over. The spikes (`spikes/ArchGraph`, `spikes/TraceRead`,
 `spikes/LayoutCompare`) changed three things here: Core already has an element transform (§2,
 §5.2), diagrams place their own containers and lay out a skeleton of the edges with MSAGL (§3.3),
@@ -400,6 +401,72 @@ nothing else.
 - **Not yet:** no flame graph of differences between two profiles, no frame-time compare, no
   allocation profiles beyond what a byte-unit Speedscope file gives; a Linux-recorded trace
   (§4.2).
+
+### 4.7 As built: Lattice's assembly reader (2026-12-21, step 6b)
+
+`apps/Lattice/Lattice.Core` (no HultUI reference, NativeAOT-safe, no trim or AOT warnings),
+`tests/Lattice.Tests` (26 tests). It reads what §4.1 says and builds the views the app will draw;
+the app is step 6c.
+
+- **Opening** (`Loader`): a `.slnx`, `.sln` or project (`ProjectList`: the files parsed, not
+  evaluated; a project's references followed transitively, a reference written with MSBuild
+  properties skipped), a folder of DLLs, or one DLL. Each project's assembly is looked for under
+  `bin/<Configuration>/<tfm>[/<rid>]/`, Release before Debug, the newest of several, never a
+  `ref/` folder (`OutputLocator`). The rest are asked of `dotnet msbuild -getProperty:TargetPath
+  -p:Configuration=Release`, four at a time, with `-nodeReuse:false` so nothing stays running.
+  Off the calling thread.
+- **Reading** (`AssemblyReader`): the spike's metadata and IL walk, several assemblies at once.
+  Each assembly is scanned on its own with its references kept by name, so the result can be
+  cached, and then put together: a reference into an assembly that was read becomes an edge
+  inside the graph, anything else an external node (`TypeKind.External`). Each kind of
+  reference is counted on its own, so a view filtered by kind has exact counts.
+  - **Beyond the spike:** generic constraints (as signatures), parameter attributes, and local
+    variables' types (as uses).
+  - **Types:** a top-level program's `Program` is kept. The attributes the compiler embeds
+    (`NullableAttribute` and the like) are dropped. A generic type is named with its own
+    parameter names (`Holder<T>`); an external one is not (`List<>`). Records are told apart
+    from classes.
+- **The cache** (`AssemblyCache`) keeps each assembly by path, size and module version id, not
+  by modification time.
+- **Problems** are collected and the rest is read:
+  - files that cannot be read;
+  - a second assembly with a name already read;
+  - a reference assembly (no method bodies);
+  - projects with no assembly found.
+
+  Files that are not .NET at all are listed apart, and a folder of DLLs says nothing about
+  them: a bin folder is full of native libraries.
+- **Views** (`ViewSettings`, `LatticeView`):
+  - `ViewSettings` holds what is left out, which namespaces are containers (one that is not
+    folds into the nearest one around it, or its assembly), which containers are collapsed,
+    the kinds drawn, and whether external types show (one node per assembly).
+  - `LatticeView.Build` turns a graph and settings into plain nodes, containers and edges
+    summed to what is drawn, ordered by id, so the same settings give an equal view.
+  - The namespace named as its assembly, and the global one, sit in the assembly's own frame.
+  - `ViewSettings.Initial` makes every namespace a container and collapses the outermost in
+    each assembly, so a solution opens as each assembly's namespaces.
+- **Tests:**
+  - fixture types in the test assembly, one per kind of reference, including a lambda's
+    closure and async and iterator state machines folding into their owner, and a field typed
+    from Lattice.Core;
+  - the IL operand table against `System.Reflection.Emit.OpCodes`, and the core library read
+    with no bad token in 43,259 method bodies (about 370 ms);
+  - the cache seeing through a copy's kept time;
+  - `.slnx`, `.sln` and project files, `bin` lookup, a real `dotnet msbuild` run;
+  - views of a hand-made graph (collapsing, folding, leaving out, kinds, external).
+- **On this repository** (`HultUI.slnx`, 20 of its 111 projects built, MSBuild not asked):
+
+  | Measure | Result |
+  |---|---|
+  | Cold load | 612 ms |
+  | Load again from the cache | 51 ms |
+  | Types | 1,094 read, 627 external |
+  | Edges, one per kind | 30,182 |
+  | First view of everything | 366 nodes, 1,368 edges |
+  | View of HultUI.Core and HultUI | 71 nodes, 255 edges, built in 16 ms |
+
+  Like the diagram's 300-node test, the view of everything is too much to read, so the app
+  starts from a selection.
 
 ## 5. Core additions (each needs an approved design note first)
 
