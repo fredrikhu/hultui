@@ -139,6 +139,10 @@ public sealed class ZoomPanController
         Apply(Math.Clamp(scale, MinScale, MaxScale), offset);
     }
 
+    /// <summary>Moves the camera to <paramref name="scale"/> and <paramref name="offset"/>, as
+    /// <see cref="ZoomTo"/> moves it when <paramref name="animate"/>.</summary>
+    public void Set(float scale, Point offset, bool animate) => MoveTo(Math.Clamp(scale, MinScale, MaxScale), offset, animate);
+
     // ── Input ──
 
     /// <summary>The wheel at <paramref name="at"/> (in the viewport): Ctrl zooms there, otherwise it

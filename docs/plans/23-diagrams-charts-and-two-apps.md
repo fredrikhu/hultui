@@ -8,7 +8,8 @@ Tempo's readers merged (PR #94, 72096ae6, §4.3), and the Tempo app merged (PR #
 frame-times readers merged (PR #98, 4bced32b, §4.5), and Tempo's hot-path, distribution and
 frame-time views merged (PR #99, b452ec9f, §4.6). Step 6 is three PRs as well: Diagrams I merged
 (PR #100, 6b98d853), Lattice's assembly reader merged (PR #101, 924fd91d, §4.7), and the Lattice
-app is built on top of both (§4.8).** The plan 17 session ended and its work is on
+app is PR #106 (§4.8). Step 7 is two PRs: Diagrams II in the surface is built on top of 6c
+(DIAGRAMS.md §13), and Lattice using it is next.** The plan 17 session ended and its work is on
 main (dd4d65d7), so §9's wait is over. The spikes (`spikes/ArchGraph`, `spikes/TraceRead`,
 `spikes/LayoutCompare`) changed three things here: Core already has an element transform (§2,
 §5.2), diagrams place their own containers and lay out a skeleton of the edges with MSAGL (§3.3),
@@ -630,10 +631,15 @@ Each step is one or more PRs, merged when CI is green.
    - **6a Diagrams I — MERGED (PR #100, 6b98d853)** (DIAGRAMS.md §12): the
      surface, camera, placement, routed edges, golden images and two perf-suite scenarios;
    - **6b Lattice's assembly reader — MERGED (PR #101, 924fd91d)** (§4.7);
-   - **6c the Lattice app — BUILT 2026-12-21** on `claude/plan-23-lattice-app`, on top of 6a and
+   - **6c the Lattice app — PR #106** on `claude/plan-23-lattice-app`, on top of 6a and
      6b (§4.8): the selection tree, marking containers, the diagram, the details.
 7. **Diagrams II:** animated collapse and expand, drill-down with breadcrumbs, edge filters by
-   kind, saved views, keyboard and screen reader.
+   kind, saved views, keyboard and screen reader. Two PRs:
+   - **7a Diagrams II in the surface — BUILT 2026-12-21** on `claude/plan-23-diagrams-2`, on top
+     of 6c (DIAGRAMS.md §13): changes placed in place, moves and fades, hover and selection
+     highlighting, the keyboard, relations read to screen readers, the drill-down zoom;
+   - **7b Lattice using it:** drill-down with breadcrumbs, the kinds filter, saved views, the
+     reduced-motion option.
 8. **Polish:**
    - fix what the apps found;
    - write `docs/CHARTS.md` and `docs/DIAGRAMS.md`;

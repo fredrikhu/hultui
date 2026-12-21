@@ -21,33 +21,45 @@ public sealed class SurfaceTests
         public Func<DiagramNode, string> Label { get; set; } = n => n.Label;
         public int Builds { get; private set; }
         public bool FitOnReshape { get; set; }
+        public bool Motion { get; set; }
+        /// <summary>Nodes as buttons (each a Tab stop of its own), or the surface's default cards.</summary>
+        public bool Buttons { get; set; } = true;
+        public IReadOnlyList<string> Path { get; set; } = [];
+        public List<string> Toggled { get; } = [];
+        public List<string> Drilled { get; } = [];
+        public int DrilledOut { get; private set; }
 
         public void Rebuild() => MarkDirty();
 
         public override Element Build()
         {
             Builds++;
+            var surface = Diagram.Surface(View);
+            if (Buttons) surface.Node(n => Button.New(Label(n), ButtonVariant.Secondary));
             return Flex.Column().Children(
-                Diagram.Surface(View)
-                    .Node(n => Button.New(Label(n), ButtonVariant.Secondary))
+                surface
+                    .DrillPath(Path)
+                    .OnToggle(Toggled.Add)
+                    .OnDrill(Drilled.Add)
+                    .OnDrillOut(() => DrilledOut++)
                     .Selected(Selected)
                     .OnSelect(n =>
                     {
                         Selected = n.Id;
                         MarkDirty();
                     })
-                    .ReducedMotion()
+                    .ReducedMotion(!Motion)
                     .FitOnReshape(FitOnReshape)
                     .FlexGrow(1));
         }
     }
 
     internal static (HeadlessSession Session, Scene Scene, DiagramSurfaceElement Surface) Host(int width = 900, int height = 600,
-        Theme? theme = null, float scale = 1f, HeadlessOptions? options = null)
+        Theme? theme = null, float scale = 1f, HeadlessOptions? options = null, bool motion = false, bool buttons = true)
     {
         var session = HeadlessSession.Create(width, height, scale: scale, options: options);
         if (theme is not null) session.Application.Theme = theme;
-        var scene = new Scene();
+        var scene = new Scene { Motion = motion, Buttons = buttons };
         session.Window.SetRoot(scene.Mount());
         session.PumpFrames(2);
         var surface = (DiagramSurfaceElement)session.Window.FindByRole(AccessibilityRole.Group, "Diagram")!.Element;

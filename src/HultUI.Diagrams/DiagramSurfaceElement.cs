@@ -20,8 +20,17 @@ namespace HultUI.Diagrams;
 /// the view (<see cref="IDiagramPlacement"/>, <see cref="LayeredPlacement"/> by default) and puts
 /// every element in its place, in the same frame. A view of the same shape built again keeps its
 /// places; a node that changes size places the view again.</para>
+/// <para><b>Changes move.</b> A container collapsed into a node or a node expanded into one (the
+/// same id, a container in one view and a node in the next) is placed in place
+/// (<see cref="IDiagramPlacement.Update"/>): the rest keeps its place, and what is next to it moves
+/// up to close the gap or apart to make room. Every box then moves from where it was to where it
+/// goes (<see cref="MoveDuration"/>); what leaves fades out, what arrives fades in, the edges fade
+/// out and come back on their new routes. A change while one moves starts from where things
+/// are. <see cref="ReducedMotion"/> jumps.</para>
 /// <para><b>Edges</b> are drawn straight at first and routed around the boxes off the UI thread
-/// (<see cref="EdgesRouted"/>); the ones placement did not follow are drawn faded.</para>
+/// (<see cref="EdgesRouted"/>); the ones placement did not follow are drawn faded. The node under the
+/// pointer, else the selected one, has its edges drawn over the rest, which are dimmed with the
+/// nodes they do not join; so has the edge under the pointer.</para>
 /// <para><b>The camera</b> (<see cref="Camera"/>): Ctrl and the wheel zoom at the pointer, the
 /// wheel pans, dragging the background (or anything, with the middle button) pans, + and − zoom,
 /// 0 fits, Ctrl and an arrow pans. The first placement fits the view, at most at full size. Tab or
@@ -29,7 +38,7 @@ namespace HultUI.Diagrams;
 /// <para><b>Elements.</b> The surface owns its children (<see cref="ManagesOwnChildren"/>): a
 /// rebuild patches each node's element with what the template makes for it now.</para>
 /// </remarks>
-public sealed class DiagramSurfaceElement : Element, IRevealHost
+public sealed partial class DiagramSurfaceElement : Element, IRevealHost
 {
     private static readonly IDiagramPlacement DefaultPlacement = new LayeredPlacement();
 
@@ -68,6 +77,7 @@ public sealed class DiagramSurfaceElement : Element, IRevealHost
     private bool _measuring = true;
     private bool _fitted;
     private RoutedEdge[]? _routes;
+    private EdgeSet? _shownEdges;
     private EdgeIndex? _index;
     private bool _routed;
     private int _routeVersion;
@@ -101,13 +111,17 @@ public sealed class DiagramSurfaceElement : Element, IRevealHost
         OnOwn<PointerMoveEvent>(e =>
         {
             if (Camera.IsDragging) Camera.DragTo(e.LocalPosition);
+            else Hover(e);
         });
+        OnOwn<PointerLeaveEvent>(_ => SetHover(null, null));
         OnOwn<PointerUpEvent>(_ => Camera.EndDrag());
         OnOwn<PointerCancelEvent>(_ => Camera.EndDrag());
         OnOwn<ScrollEvent>(e => Camera.Scroll(e, e.LocalPosition, this));
+        OnOwn<DoubleClickEvent>(OnDoubleClick);
         OnOwn<KeyDownEvent>(e =>
         {
-            if (!e.Handled && Camera.Key(e)) e.Handled = true;
+            if (e.Handled) return;
+            if (ItemKey(e) || Camera.Key(e)) e.Handled = true;
         });
     }
 
@@ -133,6 +147,10 @@ public sealed class DiagramSurfaceElement : Element, IRevealHost
     internal float Margin => 24;
 
     internal RoutedEdge[]? Routes => _routes;
+
+    /// <summary>The edges the edge layers draw: the placed view's, or while a change moves, the ones
+    /// before it until they have faded out.</summary>
+    internal EdgeSet? ShownEdges => _shownEdges;
 
     /// <summary>The selected node's id, or null.</summary>
     public string? SelectedNode => _selected;
@@ -235,13 +253,14 @@ public sealed class DiagramSurfaceElement : Element, IRevealHost
         base.OnUnmounted();
         _routing?.Cancel();
         Camera.EndDrag();
+        FinishMove();
+        EndDrill();
     }
 
     internal override void PatchFrom(Element source)
     {
         base.PatchFrom(source);
         if (source is not DiagramSurfaceElement s) return;
-        _view = s._view;
         _nodeTemplate = s._nodeTemplate;
         _titleTemplate = s._titleTemplate;
         _edgeStyle = s._edgeStyle;
@@ -250,13 +269,22 @@ public sealed class DiagramSurfaceElement : Element, IRevealHost
         _reducedMotion = s._reducedMotion;
         Camera.ReducedMotion = s._reducedMotion;
         _fitOnReshape = s._fitOnReshape;
+        _onToggle = s._onToggle;
+        _onDrill = s._onDrill;
+        _onDrillOut = s._onDrillOut;
+        _describe = s._describe;
         if (_selected != s._selected)
         {
             _selected = s._selected;
             PlaceRing();
+            Highlight();
         }
         _edges.MarkPaintDirty();
         _labels.MarkPaintDirty();
+        _drillPath = s._drillPath;
+        // A new drill path shows its view when the move between levels gets there.
+        if (_assembled && TakeDrill(_drillPath, s._view)) return;
+        _view = s._view;
         if (_assembled) Sync();
     }
 
@@ -267,11 +295,17 @@ public sealed class DiagramSurfaceElement : Element, IRevealHost
         if (!_assembled)
         {
             _assembled = true;
+            _shownPath = _drillPath;
             AddChild(_content);
             _content.AddChild(_edges);
             Place.Size(_content, Unplaced, Unplaced);
         }
         var view = _view;
+        // A move under way stops where it is: its end would put back the view this one replaces,
+        // and the placement of this one moves on from where everything is drawn.
+        _move.Cancel();
+        var focusedId = FocusedItem();
+        var focused = focusedId is null ? null : FocusedWithin();
 
         // Containers, outermost first, so a frame's parent exists when it is put in it.
         foreach (var c in ByDepth(view))
@@ -297,18 +331,23 @@ public sealed class DiagramSurfaceElement : Element, IRevealHost
             Reparent(host, n.Container is null ? _content : _frames[n.Container]);
         }
 
+        // What the view no longer has fades out where it is, when changes move.
+        bool fade = Animates;
         foreach (var id in _hosts.Keys.Where(id => !view.HasNode(id)).ToList())
         {
-            _hosts[id].Parent?.RemoveChild(_hosts[id]);
+            Remove(_hosts[id], id, fade);
             _hosts.Remove(id);
             _nodeSizes.Remove(id);
         }
         foreach (var id in _frames.Keys.Where(id => view.Container(id) is null).ToList())
         {
-            _frames[id].Parent?.RemoveChild(_frames[id]);
+            Remove(_frames[id], id, fade);
             _frames.Remove(id);
             _titleSizes.Remove(id);
         }
+        if (_hoverNode is { } hovered && !view.HasNode(hovered)) _hoverNode = null;
+        Announce(view);
+        KeepFocus(focusedId, focused);
 
         // The counts, the ring and the tick last, the tick after everything: its layout event
         // comes after every host's.
@@ -385,28 +424,39 @@ public sealed class DiagramSurfaceElement : Element, IRevealHost
         if (!_measuring) return;
         _measuring = false;
         var view = _view;
-        if (_fitOnReshape && _placedView is { } before && !view.SameShape(before)) _fitted = false;
+        var before = _placedView;
+        var was = _layout;
+        bool move = Animates;
+        if (_fitOnReshape && before is not null && !view.SameShape(before)) _fitted = false;
         _placedNodeSizes = new Dictionary<string, Size>(_nodeSizes, StringComparer.Ordinal);
         _placedTitleSizes = new Dictionary<string, Size>(_titleSizes, StringComparer.Ordinal);
-        var layout = _placement.Place(view, new DiagramSizes(_placedNodeSizes, _placedTitleSizes));
+        var sizes = new DiagramSizes(_placedNodeSizes, _placedTitleSizes);
+        // Coming back to a level, as it was left; else in place when the placement can (a collapse,
+        // an expand), so the rest stays where it was.
+        var layout = Restored(view)
+            ?? (before is not null && was is not null ? _placement.Update(before, was, view, sizes) : null)
+            ?? _placement.Place(view, sizes);
         _placedView = view;
         _layout = layout;
-        Apply(view, layout);
         Camera.SetContent(new Size(layout.Size.Width + 2 * Margin, layout.Size.Height + 2 * Margin));
+        if (move) StartMove(view, layout, was!);
+        else
+        {
+            FinishMove();
+            Apply(view, layout);
+        }
         UpdateTransform();
-        FitOnce();
+        DrillPlaced(layout);
+        FitOnce(animate: move);
         StartRouting(view, layout);
     }
 
+    /// <summary>Puts everything where <paramref name="layout"/> has it.</summary>
     private void Apply(DiagramView view, DiagramLayout layout)
     {
         float m = Margin;
         Place.Size(_content, layout.Size.Width + 2 * m, layout.Size.Height + 2 * m);
-        foreach (var layer in (ReadOnlySpan<Element>)[_edges, _labels])
-        {
-            Place.At(layer, 0, 0);
-            Place.Size(layer, layout.Size.Width + 2 * m, layout.Size.Height + 2 * m);
-        }
+        SizeLayers(layout.Size);
         foreach (var c in view.Containers)
         {
             var frame = _frames[c.Id];
@@ -416,19 +466,37 @@ public sealed class DiagramSurfaceElement : Element, IRevealHost
             Place.Size(frame, r.Width, r.Height);
             var t = layout.Titles[c.Id];
             Place.At(frame.Title, t.X - r.X, t.Y - r.Y);
+            frame.Opacity = 1;
+            _drawn[frame] = r;
         }
         foreach (var n in view.Nodes)
         {
             var r = layout.Nodes[n.Id];
             var origin = n.Container is null ? new Point(-m, -m) : layout.Containers[n.Container].TopLeft();
-            Place.At(_hosts[n.Id], r.X - origin.X, r.Y - origin.Y);
+            var host = _hosts[n.Id];
+            Place.At(host, r.X - origin.X, r.Y - origin.Y);
+            _drawn[host] = r;
         }
+        Highlight();
         PlaceRing();
+        MoveTabStop();
+    }
+
+    /// <summary>The edge layers cover the diagram, and while a change moves, the one before it too.</summary>
+    private void SizeLayers(Size size)
+    {
+        float m = Margin;
+        foreach (var layer in (ReadOnlySpan<Element>)[_edges, _labels])
+        {
+            Place.At(layer, 0, 0);
+            Place.Size(layer, size.Width + 2 * m, size.Height + 2 * m);
+        }
     }
 
     private void PlaceRing()
     {
-        if (_layout is not null && _selected is not null && _layout.Nodes.TryGetValue(_selected, out var r))
+        if (_layout is not null && _selected is not null && (_hosts.TryGetValue(_selected, out var host) && _drawn.TryGetValue(host, out var r)
+            || _layout.Nodes.TryGetValue(_selected, out r)))
         {
             Place.At(_ring, r.X + Margin - 4, r.Y + Margin - 4);
             Place.Size(_ring, r.Width + 8, r.Height + 8);
@@ -441,11 +509,11 @@ public sealed class DiagramSurfaceElement : Element, IRevealHost
         _ring.MarkPaintDirty();
     }
 
-    private void FitOnce()
+    private void FitOnce(bool animate = false)
     {
         if (_fitted || _layout is null || Camera.Viewport.Width <= 0) return;
         _fitted = true;
-        Camera.Fit();
+        Camera.Fit(animate: animate);
     }
 
     // ── Edges ──
@@ -456,8 +524,7 @@ public sealed class DiagramSurfaceElement : Element, IRevealHost
         _routes = EdgeRouter.Straight(view, layout);
         _index = null;
         _routed = view.Edges.Count == 0;
-        _edges.MarkPaintDirty();
-        _labels.MarkPaintDirty();
+        if (!IsMoving) ShowEdges(view, layout);
         if (_routed) return;
 
         int version = ++_routeVersion;
@@ -504,6 +571,16 @@ public sealed class DiagramSurfaceElement : Element, IRevealHost
         _routes = routes;
         _index = null;
         _routed = true;
+        // While a change moves, the edges come back on these when it ends.
+        if (!IsMoving && _placedView is { } view && _layout is { } layout) ShowEdges(view, layout);
+    }
+
+    /// <summary>Has the edge layers draw the placed view's edges as they are routed now.</summary>
+    private void ShowEdges(DiagramView view, DiagramLayout layout)
+    {
+        if (_routes is null) return;
+        _shownEdges = new EdgeSet(view, _routes, layout.Skeleton);
+        if (_edgesWaiting) FadeEdgesIn();
         _edges.MarkPaintDirty();
         _labels.MarkPaintDirty();
     }
@@ -548,7 +625,8 @@ public sealed class DiagramSurfaceElement : Element, IRevealHost
         {
             Camera.BeginDrag(e.LocalPosition);
             e.CapturePointer();
-            if (!IsFocused) Focus();
+            // A press in a frame focuses the frame (the window's own rule); on the background, the diagram.
+            if (FocusedWithin() is null) Focus();
             return;
         }
         if (e.Button == PointerEvent.LeftButton && HostOf(e.Target) is { IsTitle: false } host && _view.Node(host.ItemId) is { } node)

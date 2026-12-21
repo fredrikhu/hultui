@@ -48,7 +48,7 @@ static partial class Scenarios
             });
 
         yield return new Scenario("diagrams/300 nodes place",
-            "One of 300 nodes' labels grows and shrinks: measure the nodes, place them in 12 namespaces (MSAGL, on the UI thread), start the routing",
+            "One of 300 nodes' labels grows and shrinks: measure the nodes, move what is after it in its row (in place since plan 23 step 7; a whole placement before), start the routing",
             ctx =>
             {
                 var view = Graph(ctx.Rng, nodes: 300, containers: 12, edges: 1_000);
@@ -72,6 +72,87 @@ static partial class Scenarios
                         ? null : $"t7 is {surface.Placed.Nodes["t7"].Width} wide after step {step}",
                 };
             });
+
+        yield return new Scenario("diagrams/300 nodes place afresh",
+            "One of 300 nodes moves to another namespace and back: measure the nodes, place them all in 12 namespaces (MSAGL, on the UI thread), start the routing",
+            ctx =>
+            {
+                var home = Graph(ctx.Rng, nodes: 300, containers: 12, edges: 1_000);
+                var moved = new DiagramView(home.Nodes.Select(n => n.Id == "t7" ? n with { Container = "ns8" } : n), home.Containers, home.Edges);
+                var view = home;
+                DiagramSurfaceElement? surface = null;
+                var page = new ChartPage(() =>
+                {
+                    var built = Diagram.Surface(view).ReducedMotion().FlexGrow(1);
+                    surface ??= built;
+                    return built;
+                });
+                ctx.Mount(Flex.Column().Children(page.Mount()));
+                return new Op
+                {
+                    Run = step => { view = step % 2 == 0 ? moved : home; page.Refresh(); },
+                    Check = step =>
+                    {
+                        var t7 = surface!.Placed!.Nodes["t7"];
+                        var ns8 = surface.Placed.Containers["ns8"];
+                        return ns8.Contains(new Point(t7.X + t7.Width / 2, t7.Y + t7.Height / 2)) == (step % 2 == 0) ? null : $"t7 at {t7}, ns8 at {ns8} after step {step}";
+                    },
+                };
+            });
+
+        yield return new Scenario("diagrams/300 nodes collapse",
+            "One of 12 namespaces collapses to a node and expands back, the rest kept where it was (no tween): the in-place placement, the elements, the routing started",
+            ctx => Collapsing(ctx, motion: false));
+
+        yield return new Scenario("diagrams/300 nodes collapse, moving",
+            "The same collapse and expand with the 250 ms move and the edges' fades, 18 frames a step",
+            ctx => Collapsing(ctx, motion: true));
+    }
+
+    private static Op Collapsing(Ctx ctx, bool motion)
+    {
+        var full = Graph(ctx.Rng, nodes: 300, containers: 12, edges: 1_000);
+        var collapsed = Collapse(full, "ns5");
+        var view = full;
+        DiagramSurfaceElement? surface = null;
+        var page = new ChartPage(() =>
+        {
+            var built = Diagram.Surface(view).ReducedMotion(!motion).FlexGrow(1);
+            surface ??= built;
+            return built;
+        });
+        ctx.Mount(Flex.Column().Children(page.Mount()));
+        for (int i = 0; i < 2_000 && surface?.EdgesRouted != true; i++)
+        {
+            ctx.Pump();
+            Thread.Sleep(1);
+        }
+        return new Op
+        {
+            Run = step => { view = step % 2 == 0 ? collapsed : full; page.Refresh(); },
+            Frames = motion ? 18 : 1,
+            Check = step =>
+            {
+                bool shut = step % 2 == 0;
+                if (surface!.Placed is not { } placed) return "not placed";
+                if (placed.Nodes.ContainsKey("ns5") != shut) return $"ns5 is {(shut ? "open" : "shut")} after step {step}";
+                return motion && surface.IsMoving ? $"still moving after step {step}" : null;
+            },
+        };
+    }
+
+    /// <summary>The view with a namespace drawn as one node, its references to and from it summed.</summary>
+    private static DiagramView Collapse(DiagramView view, string id)
+    {
+        string Of(string node) => view.Node(node)!.Container == id ? id : node;
+        var c = view.Container(id)!;
+        var nodes = view.Nodes.Where(n => n.Container != id).Append(new DiagramNode(id, c.Title, c.Parent));
+        var edges = view.Edges
+            .Select(e => (From: Of(e.From), To: Of(e.To), e.Count))
+            .Where(e => e.From != e.To)
+            .GroupBy(e => (e.From, e.To))
+            .Select(g => new DiagramEdge(g.Key.From, g.Key.To, g.Sum(e => e.Count)));
+        return new DiagramView(nodes, view.Containers.Where(x => x.Id != id), edges);
     }
 
     /// <summary>A view shaped like an assembly's: types in namespaces, most references inside a

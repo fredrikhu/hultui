@@ -21,7 +21,7 @@ namespace HultUI.Diagrams.Layout;
 /// (spikes/ArchGraph/README.md). Laying each container out on its own keeps the others where they
 /// are, and the rows keep the unconnected ones in a block.
 /// </remarks>
-public sealed class LayeredPlacement : IDiagramPlacement
+public sealed partial class LayeredPlacement : IDiagramPlacement
 {
     /// <summary>Between items side by side.</summary>
     public float Gap { get; init; } = 16;
@@ -53,6 +53,15 @@ public sealed class LayeredPlacement : IDiagramPlacement
         ArgumentNullException.ThrowIfNull(view);
         ArgumentNullException.ThrowIfNull(sizes);
         return new Run(this, view, sizes).Place();
+    }
+
+    /// <summary>The view's edges by node index.</summary>
+    private static (int From, int To, int Count)[] Numbered(DiagramView view)
+    {
+        var edges = new (int From, int To, int Count)[view.Edges.Count];
+        for (int e = 0; e < edges.Length; e++)
+            edges[e] = (view.NodeIndex(view.Edges[e].From), view.NodeIndex(view.Edges[e].To), view.Edges[e].Count);
+        return edges;
     }
 
     /// <summary>One placement. Items are numbered: nodes 0..n-1, containers n..n+m-1.</summary>
@@ -100,9 +109,7 @@ public sealed class LayeredPlacement : IDiagramPlacement
                 Kids(_parent[i]).Add(i);
             }
 
-            var edges = new (int From, int To, int Count)[view.Edges.Count];
-            for (int e = 0; e < edges.Length; e++)
-                edges[e] = (view.NodeIndex(view.Edges[e].From), view.NodeIndex(view.Edges[e].To), view.Edges[e].Count);
+            var edges = Numbered(view);
             _skeleton = Skeleton.Of(_n, edges, p.Strongest);
 
             // Each skeleton edge joins two items at one level: in the lowest container holding both

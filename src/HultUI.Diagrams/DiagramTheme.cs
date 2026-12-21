@@ -50,6 +50,16 @@ public sealed class DiagramTheme : IThemeExtension<DiagramTheme>
     /// <summary>The ring around the selected node.</summary>
     public Color SelectedColor { get; init; } = new(79, 70, 229);
 
+    /// <summary>The edges of the node under the pointer or selected, or the edge under the pointer,
+    /// drawn over the rest (DIAGRAMS.md §5).</summary>
+    public Color HighlightColor { get; init; } = new(79, 70, 229, 230);
+
+    /// <summary>How strongly the other edges are drawn while some are highlighted (§5: 25 %).</summary>
+    public float DimmedOpacity { get; init; } = 0.25f;
+
+    /// <summary>How strongly the nodes they do not join are drawn meanwhile.</summary>
+    public float DimmedNodeOpacity { get; init; } = 0.45f;
+
     public static DiagramTheme CreateDefault(Theme theme)
     {
         var bg = theme.Background;
@@ -62,6 +72,7 @@ public sealed class DiagramTheme : IThemeExtension<DiagramTheme>
             LabelText = Mix(theme.Secondary, theme.TextColor, 0.5),
             LabelBackground = bg with { A = 230 },
             SelectedColor = theme.Primary,
+            HighlightColor = theme.Primary with { A = 230 },
         };
     }
 
