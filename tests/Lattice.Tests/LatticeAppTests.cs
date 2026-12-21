@@ -14,7 +14,7 @@ namespace Lattice.Tests;
 /// what is remembered. The graph is the tests' own assembly and Lattice.Core, copied to a folder.
 /// </summary>
 [Collection(Headless)]
-public sealed class LatticeAppTests : IDisposable
+public sealed partial class LatticeAppTests : IDisposable
 {
     internal const string Headless = "Lattice headless";
 

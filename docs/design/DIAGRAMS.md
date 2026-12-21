@@ -294,6 +294,14 @@ kinds filter, saved views, the reduced-motion option) is step 7b.
     back, over hosts the new one had removed. A rebuild with the same view (the selection, the
     app's own state) lets the move finish.
   - `ReducedMotion()` jumps.
+  - **The camera after a toggle** (added in step 7b). A collapse or an expand moves the camera
+    the least that shows what it became, 16 units in from the edges. That is a pan, or a zoom
+    out when it does not fit; it never zooms in, and it leaves alone what is already in view.
+    `FitOnReshape()` now fits only views placed afresh: a change placed in place keeps the
+    camera. Lattice in 6c refitted after every toggle, which shrank the picture each time.
+  - **Templates are asked for views the app has left** (found in step 7b): a drill on its way
+    in, when the app goes back up, puts in the view it was going to. A node or title template
+    should take what it shows from the node's `Data`, not the app's state.
 - **Highlighting.** The node under the pointer, else the selected node, has its edges drawn over
   the rest in `DiagramTheme.HighlightColor`, with their counts. Other edges are dimmed to
   `DimmedOpacity` (0.25), and nodes it does not join to `DimmedNodeOpacity` (0.45). An edge
@@ -324,7 +332,8 @@ kinds filter, saved views, the reduced-motion option) is step 7b.
     container the user came out of, then moves out to where the camera was.
   - **Other paths** fade from one view to the other.
   - `ShownPath` and `IsDrilling` report where the picture is. Reduced motion swaps at once.
-- **Tests:** 55 in `HultUI.Diagrams.Tests` (31 before), 42 in `Lattice.Tests`.
+- **Tests:** 55 in `HultUI.Diagrams.Tests` (31 before), 42 in `Lattice.Tests`. Step 7b added 2
+  for the camera after a toggle (57), and Lattice's 11 (53).
   - 6 for in-place updates: a collapse closes the gap, an expand moves the rest apart, collapsing
     and expanding again puts everything back, a growing node pushes only what is after it in its
     row, edges alone keep every place, anything else places afresh.

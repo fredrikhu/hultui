@@ -17,7 +17,7 @@ public sealed class LatticeSettingsData
     /// <summary>The details pane's width, as its splitter left it.</summary>
     public float DetailsWidth { get; set; } = 300;
 
-    /// <summary>Jump instead of animating the camera (plan 23 §6: an app option, not a system one).</summary>
+    /// <summary>Jump instead of animating the diagram (plan 23 §6: an app option, not a system one).</summary>
     public bool ReducedMotion { get; set; }
 
     /// <summary>Where the window was when Lattice last closed; null until it has closed once.</summary>
@@ -31,8 +31,8 @@ public sealed class LatticeSettingsData
 }
 
 /// <summary>
-/// What Lattice remembers between runs: where solutions came from, the theme and the layout.
-/// Saved views per solution come with plan 23 step 7.
+/// What Lattice remembers between runs: where solutions came from, the theme and the layout. The
+/// views saved per solution are <see cref="ViewStore"/>'s, in <see cref="ViewsFolder"/>.
 /// </summary>
 public sealed class LatticeSettings
 {
@@ -46,6 +46,9 @@ public sealed class LatticeSettings
     }
 
     public LatticeSettingsData Data { get; }
+
+    /// <summary>Where the views saved per solution go: a <c>views</c> folder beside the settings.</summary>
+    public string ViewsFolder => Path.Combine(Path.GetDirectoryName(_file.Path)!, "views");
 
     /// <summary>Best-effort, keeping the previous file as <c>settings.json.bak</c> (<see cref="JsonFile{T}"/>).</summary>
     public void Save() => _file.Save(Data);

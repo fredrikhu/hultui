@@ -43,7 +43,7 @@ public sealed class ViewTests
         return AssemblyReader.Build(contents, []);
     }
 
-    private static readonly TypeGraph App = Graph(
+    internal static readonly TypeGraph App = Graph(
         [
             "App|App.Program", "App|App.Ui.Window", "App|App.Ui.Button", "App|App.Ui.Controls.Slider", "App|App.Ui.Controls.Knob",
             "App|App.Data.Store", "App|App.Data.Row", "App|App.Data.Sql.Query",
