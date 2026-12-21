@@ -20,6 +20,10 @@
       href: DRAG-AND-DROP.md
     - name: Video playback
       href: MEDIA.md
+    - name: Charts
+      href: CHARTS.md
+    - name: Diagrams
+      href: DIAGRAMS.md
     - name: Web views
       href: WEBVIEW.md
     - name: Multi-window
@@ -64,6 +68,10 @@
       href: design/WINFORMS-INTEROP.md
     - name: Media (video player)
       href: design/MEDIA.md
+    - name: Charts (design)
+      href: design/CHARTS.md
+    - name: Diagrams (design)
+      href: design/DIAGRAMS.md
     - name: Runtime permissions
       href: design/PERMISSIONS.md
 - name: API

@@ -88,9 +88,11 @@ HultUI                      Meta-package. Application class ties everything toge
 HultUI.Icons                Optional. SVG icons: the Phosphor set.
 HultUI.Icons.Files          Optional. File-type glyphs; code is what HultUI.Syntax can colour.
 HultUI.Syntax               Optional. TextMate syntax highlighting for code views.
+HultUI.Charts               Optional. Bar, line, scatter, histogram, flame graph and sparkline charts.
+HultUI.Diagrams             Optional. Nodes and routed edges on a surface to pan, zoom and drill into.
 ```
 
-The last three are satellites an app references directly; nothing in the framework depends on
+The optional ones are satellites an app references directly; nothing in the framework depends on
 them, so an app pays only for the ones it references.
 
 ### Dependency Graph
