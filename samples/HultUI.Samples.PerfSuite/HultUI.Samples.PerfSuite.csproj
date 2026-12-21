@@ -17,6 +17,7 @@
     <ProjectReference Include="..\..\src\HultUI.Media\HultUI.Media.csproj" />
     <ProjectReference Include="..\..\src\HultUI.Terminal\HultUI.Terminal.csproj" />
     <ProjectReference Include="..\..\src\HultUI.Charts\HultUI.Charts.csproj" />
+    <ProjectReference Include="..\..\src\HultUI.Diagrams\HultUI.Diagrams.csproj" />
     <ProjectReference Include="..\..\src\HultUI.SourceGenerators\HultUI.SourceGenerators.csproj"
                       OutputItemType="Analyzer"
                       ReferenceOutputAssembly="false" />

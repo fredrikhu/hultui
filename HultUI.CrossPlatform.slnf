@@ -6,6 +6,7 @@
       "tests/HultUI.Themes.Tests/HultUI.Themes.Tests.csproj",
       "tests/HultUI.Text.Tests/HultUI.Text.Tests.csproj",
       "tests/HultUI.Charts.Tests/HultUI.Charts.Tests.csproj",
+      "tests/HultUI.Diagrams.Tests/HultUI.Diagrams.Tests.csproj",
       "tests/HultUI.RichText.Markdown.Tests/HultUI.RichText.Markdown.Tests.csproj",
       "tests/HultUI.Rendering.Skia.Tests/HultUI.Rendering.Skia.Tests.csproj",
       "tests/HultUI.Platform.SDL3.Tests/HultUI.Platform.SDL3.Tests.csproj",
