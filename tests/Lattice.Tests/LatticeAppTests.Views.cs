@@ -168,7 +168,7 @@ public sealed partial class LatticeAppTests
         {
             var (session, app) = Host();
             using var _s = session;
-            OpenAndWait(session, app, bin);
+            OpenAndWait(session, app, bin, withTests: false);
             var first = app.View;
             app.SetCollapsed(reading, false);
             app.SetKinds(RefKind.Calls | RefKind.Creates);
@@ -202,7 +202,7 @@ public sealed partial class LatticeAppTests
             // Opened again, it is where it was left, with the view saved by name.
             var (session, app) = Host();
             using var _s = session;
-            OpenAndWait(session, app, bin);
+            OpenAndWait(session, app, bin, withTests: false);
             Assert.Equal(left, app.View);
             Assert.Equal(["asm:Lattice.Core"], app.DrillPath);
             Assert.NotNull(app.Diagram.Container(reading));

@@ -159,7 +159,10 @@ internal sealed class AssemblyScan
         var def = _md.GetAssemblyDefinition();
         return new AssemblyContents
         {
-            Info = new AssemblyInfo(_assembly, path, _md.GetGuid(_md.GetModuleDefinition().Mvid), def.Version, _types.Count),
+            Info = new AssemblyInfo(_assembly, path, _md.GetGuid(_md.GetModuleDefinition().Mvid), def.Version, _types.Count)
+            {
+                References = [.. _md.AssemblyReferences.Select(h => _md.GetString(_md.GetAssemblyReference(h).Name))],
+            },
             Types = [.. _types],
             Targets = [.. _targets],
             References = refs,

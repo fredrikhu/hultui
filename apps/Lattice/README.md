@@ -11,6 +11,8 @@ node's references.
   F5 reads it again. Projects with nothing under `bin` are listed; **Ask MSBuild** asks where they build.
 - **The tree:** the check box includes or leaves out; the frame button draws a namespace as a frame, or
   folds it into the one around it. Ctrl+F filters. Up, Down, Left, Right, Space and Enter work in it.
+  Tests, benchmarks and samples are listed after the code, tagged, and left out when a solution is
+  first opened: tick them to draw them.
 - **The diagram:** drag to pan, Ctrl+wheel to zoom, 0 to fit. Double-click a collapsed namespace or
   assembly to open it in place; the buttons on a frame's title drill into it and collapse it. Ctrl+E
   shows the assemblies that were not read, one node each. With the keyboard: Tab into it, arrows move
@@ -32,4 +34,4 @@ Projects:
   views. No HultUI reference.
 
 Both are tested in `tests/Lattice.Tests`. How they were built and measured on this repository:
-`docs/plans/23-diagrams-charts-and-two-apps.md` §4.1, §4.7, §4.8 and §4.9.
+`docs/plans/23-diagrams-charts-and-two-apps.md` §4.1 and §4.7 to §4.10.

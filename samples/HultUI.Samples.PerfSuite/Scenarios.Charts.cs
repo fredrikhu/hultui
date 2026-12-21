@@ -43,6 +43,29 @@ static partial class Scenarios
                 };
             });
 
+        yield return new Scenario("charts/scatter 100,000 hover",
+            "Move the pointer across a 100,000-point scatter chart, a point under it at each step: find the nearest point, draw it hovered",
+            ctx =>
+            {
+                var points = new (double X, double Y)[100_000];
+                for (int i = 0; i < points.Length; i++)
+                    points[i] = (ctx.Rng.NextDouble() * 1_000, 4 + ctx.Rng.NextDouble() * 20 + (ctx.Rng.Next(50) == 0 ? 30 : 0));
+                ScatterChartElement<(double X, double Y)>? chart = null;
+                var page = new ChartPage(() =>
+                {
+                    var built = Chart.Scatter(points).X(p => p.X).Y(p => p.Y).FlexGrow(1);
+                    chart ??= built;
+                    return built;
+                });
+                ctx.Mount(Flex.Column().Padding(12f).Children(page.Mount()));
+                return new Op
+                {
+                    // Across the plot and back, 40 px a step, a little up and down.
+                    Run = step => ctx.Window.MoveMouse(120 + step % 20 * 40, 470 + step % 7 * 20),
+                    Check = _ => chart is { HoveredPoint: >= 0 } ? null : "nothing hovered",
+                };
+            });
+
         yield return new Scenario("charts/flame 50,000 zoom",
             "Zoom a flame graph of about 50,000 frames into a frame four levels down and back out (no tween)",
             ctx =>

@@ -26,6 +26,9 @@ internal sealed class TreeItem(string id, RowKind kind, string label, string ful
     public string Assembly { get; } = assembly;
     public TreeItem? Parent { get; } = parent;
     public TypeNode? Type { get; init; }
+
+    /// <summary>For an assembly: what it is for, which says whether a first view leaves it out.</summary>
+    public AssemblyRole Role { get; init; }
     public List<TreeItem> Children { get; } = [];
     public int Depth => Parent is null ? 0 : Parent.Depth + 1;
 
@@ -80,9 +83,13 @@ public sealed partial class LatticeApp
         _tree = [];
         var byAssembly = graph.Types.Where(t => !t.IsExternal).GroupBy(t => t.Assembly, StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.Ordinal);
-        foreach (var asm in graph.Assemblies)
+        // The code first, then its tests, benchmarks and samples; each in the order read.
+        foreach (var (asm, role) in graph.Assemblies.Select(a => (a, AssemblyRoles.Of(a, _root))).OrderBy(x => x.Item2))
         {
-            var root = Add(new TreeItem(ViewIds.Assembly(asm.Name), RowKind.Assembly, asm.Name, asm.Name, asm.Name, null));
+            var root = Add(new TreeItem(ViewIds.Assembly(asm.Name), RowKind.Assembly, asm.Name, asm.Name, asm.Name, null)
+            {
+                Role = role,
+            });
             _tree.Add(root);
             if (!byAssembly.TryGetValue(asm.Name, out var types)) continue;
 
@@ -264,6 +271,14 @@ public sealed partial class LatticeApp
         _ => t.Kind.ToString().ToLowerInvariant(),
     };
 
+    private static string? RoleName(AssemblyRole role) => role switch
+    {
+        AssemblyRole.Test => "tests",
+        AssemblyRole.Benchmark => "benchmarks",
+        AssemblyRole.Sample => "sample",
+        _ => null,
+    };
+
     private Element TreeRowElement(TreeRow row)
     {
         var theme = _app.Theme;
@@ -276,7 +291,9 @@ public sealed partial class LatticeApp
             .Padding(new Thickness(0, 4, 0, 4 + item.Depth * 14))
             .Height(TreeRowHeight)
             .OnClick(_ => PickRow(item));
-        line.Tooltip(item.Kind == RowKind.Type ? $"{item.FullName} ({KindName(item)}, {item.Assembly})" : item.FullName);
+        string? role = RoleName(item.Role);
+        line.Tooltip(item.Kind == RowKind.Type ? $"{item.FullName} ({KindName(item)}, {item.Assembly})"
+            : role is not null ? $"{item.FullName} ({role}: left out when the solution is first opened)" : item.FullName);
 
         if (item.Children.Count > 0)
         {
@@ -308,6 +325,9 @@ public sealed partial class LatticeApp
         line.AddChild(label);
         line.AddChild(Flex.Row().FlexGrow(1));
 
+        if (role is not null)
+            line.AddChild(Text.New(role).FontSize(11f).TextColor(theme.Secondary).MaxLines(1).FlexShrink(0)
+                .AutomationId("lattice-tree-role"));
         if (item.Kind != RowKind.Type)
             line.AddChild(Text.New(item.TypeCount.ToString("N0", System.Globalization.CultureInfo.InvariantCulture))
                 .FontSize(11f).TextColor(theme.Secondary).MaxLines(1).FlexShrink(0));

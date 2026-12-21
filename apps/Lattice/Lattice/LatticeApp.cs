@@ -57,6 +57,7 @@ public sealed partial class LatticeApp : Component
     private bool _problemsOpen;
     private ViewSettings _view = new();
     private ViewSettings _firstView = new();
+    private string? _root;
     private LatticeView? _lattice;
     private DiagramView _diagram = DiagramView.Empty;
     private string? _selected;
@@ -211,7 +212,8 @@ public sealed partial class LatticeApp : Component
         _problems.AddRange(result.Problems);
         _problemsOpen = false;
 
-        var fresh = FirstView(result.Graph);
+        _root = RootOf(result.Source);
+        var fresh = FirstView(result.Graph, _root);
         if (first || before is null)
         {
             _saved = _store.Load(result.Source);
@@ -232,6 +234,7 @@ public sealed partial class LatticeApp : Component
             bool New(string id) => !known.Contains(AssemblyOf(id));
             _view = _view with
             {
+                Excluded = Union(_view.Excluded, fresh.Excluded.Where(New)),
                 Containers = Union(_view.Containers, fresh.Containers.Where(New)),
                 Collapsed = Union(_view.Collapsed, fresh.Collapsed.Where(New)),
             };
@@ -241,15 +244,26 @@ public sealed partial class LatticeApp : Component
         Changed();
     }
 
-    /// <summary>Where a graph's first view starts: <see cref="ViewSettings.Initial"/>, with every
-    /// assembly collapsed when that shows more than <see cref="FirstViewMaxNodes"/> nodes.</summary>
-    internal static ViewSettings FirstView(TypeGraph graph)
+    /// <summary>Where a graph's first view starts: <see cref="ViewSettings.Initial"/> without its
+    /// tests, benchmarks and samples (<see cref="AssemblyRoles"/>) when it has anything else, and
+    /// with every assembly collapsed when that shows more than <see cref="FirstViewMaxNodes"/>
+    /// nodes.</summary>
+    /// <param name="root">The folder <see cref="AssemblyRoles.Of"/> looks below.</param>
+    internal static ViewSettings FirstView(TypeGraph graph, string? root = null)
     {
         var view = ViewSettings.Initial(graph);
+        var aside = graph.Assemblies.Where(a => AssemblyRoles.Of(a, root) != AssemblyRole.Code).ToList();
+        if (aside.Count < graph.Assemblies.Count)
+            foreach (var a in aside) view = view.Exclude(ViewIds.Assembly(a.Name));
         if (LatticeView.Build(graph, view).Nodes.Count <= FirstViewMaxNodes) return view;
         foreach (var asm in graph.Assemblies) view = view.Collapse(ViewIds.Assembly(asm.Name));
         return view;
     }
+
+    /// <summary>The folder a source's assemblies are looked at from: the folder itself, or the one
+    /// the solution, project or DLL is in.</summary>
+    internal static string RootOf(string source) =>
+        Directory.Exists(source) ? source : Path.GetDirectoryName(source) ?? source;
 
     private static IReadOnlySet<string> Union(IReadOnlySet<string> set, IEnumerable<string> more)
     {

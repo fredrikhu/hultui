@@ -44,7 +44,21 @@ public enum TypeKind
 /// <param name="Name">Its simple name, which references across assemblies match on.</param>
 /// <param name="Path">The file it was read from.</param>
 /// <param name="Mvid">The module's version id: a rebuild that changed anything changes it.</param>
-public sealed record AssemblyInfo(string Name, string Path, Guid Mvid, Version Version, int TypeCount);
+public sealed record AssemblyInfo(string Name, string Path, Guid Mvid, Version Version, int TypeCount)
+{
+    /// <summary>The simple names of the assemblies it references.</summary>
+    public IReadOnlyList<string> References { get; init; } = [];
+}
+
+/// <summary>What an assembly is for, as <see cref="Views.AssemblyRoles"/> tells it.</summary>
+public enum AssemblyRole
+{
+    /// <summary>Anything that is not one of the others.</summary>
+    Code,
+    Test,
+    Benchmark,
+    Sample,
+}
 
 /// <summary>
 /// A top-level type. Nested and compiler-generated types fold into the type that declares them,

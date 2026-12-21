@@ -129,7 +129,10 @@ internal static class EdgeRouter
         cancel.ThrowIfCancellationRequested();
         var settings = new EdgeRoutingSettings { EdgeRoutingMode = EdgeRoutingMode.Spline };
         var router = new SplineRouter(g, settings);
-        router.Run();
+        // A routing a newer view replaced stops inside MSAGL: run on, it competes with the next
+        // placement for the processor and pauses it with its garbage collections.
+        var stop = new Microsoft.Msagl.Core.CancelToken();
+        using (cancel.Register(() => stop.Canceled = true)) router.Run(stop);
         cancel.ThrowIfCancellationRequested();
 
         var straight = Straight(view, layout);

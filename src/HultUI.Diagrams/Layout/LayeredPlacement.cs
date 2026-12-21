@@ -64,6 +64,30 @@ public sealed partial class LayeredPlacement : IDiagramPlacement
         return edges;
     }
 
+    /// <summary>
+    /// The edges one level is laid out by. Between nodes, the skeleton's as they are. Where
+    /// containers sit side by side, the edges summed into them get a skeleton of their own
+    /// (<see cref="Skeleton"/>): the perf suite's twelve namespaces had 58 between them, all in
+    /// cycles, which took MSAGL 40–60 ms and 31 MB to lay out; the 24 left take 2–4 ms and 4 MB.
+    /// </summary>
+    /// <param name="weights">The level's edges between items, with the references each sums.</param>
+    /// <param name="nodes">Items below this are nodes, the rest containers.</param>
+    internal static HashSet<(int, int)> Thinned(IReadOnlyDictionary<(int, int), int> weights, int nodes, int strongest)
+    {
+        bool containers = false;
+        foreach (var (a, b) in weights.Keys) containers |= a >= nodes || b >= nodes;
+        if (!containers) return [.. weights.Keys];
+        var items = new Dictionary<int, int>();
+        int Index(int item) => items.TryGetValue(item, out int i) ? i : items[item] = items.Count;
+        var pairs = weights.Keys.ToList();
+        var numbered = pairs.Select(e => (Index(e.Item1), Index(e.Item2), weights[e])).ToArray();
+        var keep = Skeleton.Of(items.Count, numbered, strongest);
+        var kept = new HashSet<(int, int)>();
+        for (int e = 0; e < pairs.Count; e++)
+            if (keep[e]) kept.Add(pairs[e]);
+        return kept;
+    }
+
     /// <summary>One placement. Items are numbered: nodes 0..n-1, containers n..n+m-1.</summary>
     private sealed class Run
     {
@@ -113,15 +137,18 @@ public sealed partial class LayeredPlacement : IDiagramPlacement
             _skeleton = Skeleton.Of(_n, edges, p.Strongest);
 
             // Each skeleton edge joins two items at one level: in the lowest container holding both
-            // ends, the items each end is in there.
+            // ends, the items each end is in there, weighed by the references it sums.
+            var weights = new Dictionary<(int, int), int>[m + 1];
             for (int e = 0; e < edges.Length; e++)
             {
                 if (!_skeleton[e]) continue;
                 var (a, b) = Lift(edges[e].From, edges[e].To);
                 if (a == b) continue;
-                int level = _parent[a];
-                (_lifted[Slot(level)] ??= []).Add((a, b));
+                var w = weights[Slot(_parent[a])] ??= [];
+                w[(a, b)] = w.GetValueOrDefault((a, b)) + edges[e].Count;
             }
+            for (int slot = 0; slot <= m; slot++)
+                if (weights[slot] is { } w) _lifted[slot] = Thinned(w, _n, p.Strongest);
         }
 
         private int Slot(int container) => container == Root ? _children.Length - 1 : container - _n;

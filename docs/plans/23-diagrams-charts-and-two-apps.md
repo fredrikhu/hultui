@@ -9,7 +9,8 @@ frame-times readers merged (PR #98, 4bced32b, §4.5), and Tempo's hot-path, dist
 frame-time views merged (PR #99, b452ec9f, §4.6). Step 6 is three PRs as well: Diagrams I merged
 (PR #100, 6b98d853), Lattice's assembly reader merged (PR #101, 924fd91d, §4.7), and the Lattice
 app merged (PR #106, landed with #107, §4.8). Step 7 is two PRs: Diagrams II in the surface merged
-(PR #107, 5adc0769, DIAGRAMS.md §13), and Lattice using it is built (§4.9).** The plan 17 session ended and its work is on
+(PR #107, 5adc0769, DIAGRAMS.md §13), and Lattice using it is PR #108 (§4.9). Step 8's first
+part, fixing what the apps found, is built on top of #108 (§4.10).** The plan 17 session ended and its work is on
 main (dd4d65d7), so §9's wait is over. The spikes (`spikes/ArchGraph`, `spikes/TraceRead`,
 `spikes/LayoutCompare`) changed three things here: Core already has an element transform (§2,
 §5.2), diagrams place their own containers and lay out a skeleton of the edges with MSAGL (§3.3),
@@ -594,7 +595,66 @@ are step 7.
   NativeAOT: no trim or AOT warnings, still 17 MB.
 - **Found for step 8:** with tests and samples built, the first view of this repository is 106
   assembly nodes (every assembly collapsed past 60 nodes), too small to read when fitted. The
-  first view could leave tests and samples out, or group them.
+  first view could leave tests and samples out, or group them. Step 8a leaves them out (§4.10).
+
+### 4.10 As built: what the apps found (2026-12-21, step 8a)
+
+- **Lattice's first view leaves out tests, benchmarks and samples** (`AssemblyRoles`):
+  - an assembly is a test project when it references a test framework (xUnit v2 or v3, NUnit,
+    MSTest, TUnit), a benchmark when it references BenchmarkDotNet, and otherwise by the folder
+    below the solution's its file is in (`tests`, `benchmarks`, `samples`, `examples`, `demos`
+    and the singulars), then by its name (`.Tests`, `.UiTests`, `.Specs`, `.Benchmarks`,
+    `.Samples`, `.Demo`). The reader keeps each assembly's references for this
+    (`AssemblyInfo.References`);
+  - when everything is one of them (a test DLL opened on its own), nothing is left out;
+  - the tree lists the code first, then the rest, each tagged "tests", "benchmarks" or "sample",
+    unticked, with a tooltip saying why. A saved view leaves out a test project added since,
+    as a first view would; so does reading again (F5);
+  - on this repository (109 assemblies built): 37 code, 38 test and 34 sample assemblies, the
+    solution's own folders exactly. The first view is 37 assembly nodes at scale 0.51, where it
+    was 106 at 0.1. Drilled into HultUI.Core, the neighbours are the code that uses it ("16
+    more assemblies", where it was 81).
+- **A fresh placement was slow because the routing before it ran on.** The plan said to move
+  MSAGL's placement off the UI thread (DIAGRAMS.md §12). Measured first, it was not the cause:
+  - in the perf suite's `place afresh` row, placing 300 nodes took 290–395 ms and 65 MB a step,
+    and the same placement on a quiet machine takes 24 ms. The previous step's routing, which
+    MSAGL's router ran to the end however often it was cancelled (about 600 ms), was competing
+    for the processor and pausing the placement with its garbage collections;
+  - **routing now stops inside MSAGL** when a newer view replaces it (`EdgeRouter`, MSAGL's
+    `CancelToken`);
+  - **edges between containers are thinned** before MSAGL lays the containers out: at a level
+    where containers sit side by side, the edges summed into them get a skeleton of their own,
+    as the nodes' do. The row's twelve namespaces had 58 edges between them, all in cycles:
+    40–60 ms and 31 MB of MSAGL's time, 2–4 ms and 4 MB now. Levels of nodes only are laid out
+    as before, so no golden image changed;
+  - placing in the background is not needed after these: a fresh placement of 300 nodes is a
+    few frames, and doing it later would mean keeping the old picture on screen meanwhile.
+- **The perf suite, before (7b) and after** (median; 0 rows slower, 3 faster past ±10 %):
+
+  | Row | Before | After |
+  |---|---|---|
+  | `diagrams/300 nodes place` | 30.3 ms | 6.7 ms |
+  | `diagrams/300 nodes place afresh` | 393 ms, 65 MB | 79 ms, 39 MB |
+  | `diagrams/300 nodes collapse` | 31.5 ms | 9.7 ms |
+  | `diagrams/300 nodes collapse, moving` | 136 ms | 42 ms |
+  | `diagrams/300 nodes pan+zoom` | 3.6 ms | 3.8–4.0 ms |
+
+  Pan and zoom draw another picture now: the thinned containers sit differently (the 300-node
+  view is 9,969 × 9,411 units, was 10,275 × 9,274), and the minimum went from 1.9 to 3.1 ms in
+  two runs. Only the picture changed; the code the row runs did not.
+- **A scatter chart's hover search was not slow either.** The new row
+  `charts/scatter 100,000 hover` moves the pointer over 100,000 points: finding the nearest
+  point takes 0.07 ms, and drawing the chart again takes 49 ms on the CPU raster, the markers
+  (about 55,000 circles, one per 1.75-pixel cell) being redrawn whenever the hovered point
+  changes. So the search stays a scan. Keeping the markers drawn between frames is the lever if
+  that cost shows in Tempo.
+- **Tests:** 58 in `HultUI.Diagrams.Tests` (1 new: the thinning), 75 in `Lattice.Tests` (22 new:
+  roles by reference, folder and name, an assembly read, the first view, a saved view). The
+  app's headless tests open Lattice.Core and Lattice.Tests: the first one checks that
+  Lattice.Tests starts left out and tagged, and the rest put it back in after opening, waiting
+  for it to move into place. Windows and Linux (WSL).
+
+  NativeAOT: no trim or AOT warnings, still 17 MB.
 
 ## 5. Core additions (each needs an approved design note first)
 
@@ -709,13 +769,14 @@ Each step is one or more PRs, merged when CI is green.
    - **7a Diagrams II in the surface — MERGED** (PR #107, 5adc0769; DIAGRAMS.md §13): changes
      placed in place, moves and fades, hover and selection highlighting, the keyboard, relations
      read to screen readers, the drill-down zoom;
-   - **7b Lattice using it — BUILT 2026-12-21** on `claude/plan-23-lattice-2` (§4.9): drill-down
-     with breadcrumbs, the kinds filter, saved views, the reduced-motion option.
-8. **Polish:**
-   - fix what the apps found;
-   - write `docs/CHARTS.md` and `docs/DIAGRAMS.md`;
-   - add both packages to NuGet packaging (29 → 31 packages);
-   - release.
+   - **7b Lattice using it — PR #108** on `claude/plan-23-lattice-2` (§4.9): drill-down with
+     breadcrumbs, the kinds filter, saved views, the reduced-motion option.
+8. **Polish,** a PR each:
+   - **8a fix what the apps found — BUILT 2026-12-21** on `claude/plan-23-polish-1`, on top of
+     #108 (§4.10);
+   - 8b write `docs/CHARTS.md` and `docs/DIAGRAMS.md`;
+   - 8c add both packages to NuGet packaging (29 → 31 packages);
+   - 8d release.
 
 **Tempo comes first.** Charts are the smaller package, they need only §5.1 (a subset of what
 diagrams need), and the perf team can use Tempo on its own captures right away. Lattice needs the
