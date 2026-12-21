@@ -248,4 +248,86 @@ public sealed class MotionTests
         Assert.Null(surface.IsHighlighted(new DiagramEdge("core.Theme", "core.Color")));
         Assert.Equal(1, surface.NodeOpacity("core.Color"));
     }
+    /// <summary>Where a box of the diagram (in its own units) is in the surface's viewport.</summary>
+    private static Rect OnScreen(DiagramSurfaceElement surface, Rect box)
+    {
+        var tl = surface.Camera.ToViewport(new Point(box.X + 24, box.Y + 24));
+        var br = surface.Camera.ToViewport(new Point(box.Right + 24, box.Bottom + 24));
+        return new Rect(tl.X, tl.Y, br.X - tl.X, br.Y - tl.Y);
+    }
+
+    private static void AssertInView(DiagramSurfaceElement surface, Rect box)
+    {
+        var r = OnScreen(surface, box);
+        var port = surface.Camera.Viewport;
+        Assert.True(r.X >= 16 - 0.5f && r.Y >= 16 - 0.5f && r.Right <= port.Width - 16 + 0.5f && r.Bottom <= port.Height - 16 + 0.5f,
+            $"{r} in {port}");
+    }
+
+    [Fact]
+    public void AnExpand_MovesTheCameraTheLeastThatShowsTheFrame_AndACollapseInViewLeavesIt()
+    {
+        var (session, scene, surface) = SurfaceTests.Host(motion: true);
+        using var _ = session;
+        var full = scene.View;
+        scene.View = StableUpdateTests.Collapse(full, "layout");
+        scene.Rebuild();
+        session.PumpFrames(Settle);
+
+        // The collapsed node near the window's bottom edge, at full size: the frame it opens
+        // into would go past it.
+        var camera = surface.Camera;
+        var node = surface.DrawnNode("layout")!.Value;
+        var port = camera.Viewport;
+        camera.Set(1f, new Point(port.Width / 2 - (node.X + 24), port.Height - 40 - (node.Bottom + 24)));
+        session.PumpFrames(1);
+        AssertInView(surface, node);
+        var before = camera.Offset;
+
+        scene.View = full;
+        scene.Rebuild();
+        session.PumpFrames(Settle);
+        Assert.False(camera.IsAnimating);
+        var frame = surface.Placed!.Containers["layout"];
+        Assert.True(frame.Width < port.Width / 2 - 32 && frame.Height < port.Height - 32, "the frame fits at full size");
+        Assert.Equal(1f, camera.Scale);
+        AssertInView(surface, frame);
+        // The least: up until the frame's bottom is at the margin, and not sideways at all.
+        Assert.Equal(port.Height - 16, OnScreen(surface, frame).Bottom, 0.5f);
+        Assert.Equal(before.X, camera.Offset.X, 0.01f);
+
+        // Collapsing it again: the node it becomes is in view where it is, so the camera stays.
+        var offset = camera.Offset;
+        scene.View = StableUpdateTests.Collapse(full, "layout");
+        scene.Rebuild();
+        session.PumpFrames(Settle);
+        Assert.Equal(offset, camera.Offset);
+        Assert.Equal(1f, camera.Scale);
+    }
+
+    [Fact]
+    public void AnExpand_BiggerThanTheWindow_ZoomsOutToFitIt_NeverIn()
+    {
+        var (session, scene, surface) = SurfaceTests.Host(motion: true);
+        using var _ = session;
+        var full = scene.View;
+        var frame = surface.Placed!.Containers["layout"];   // where it opens again
+        scene.View = StableUpdateTests.Collapse(full, "layout");
+        scene.Rebuild();
+        session.PumpFrames(Settle);
+
+        var camera = surface.Camera;
+        var node = surface.DrawnNode("layout")!.Value;
+        var port = camera.Viewport;
+        // Zoomed in so far that the frame cannot fit, the node in the middle of the window.
+        float scale = 1.2f * MathF.Max((port.Width - 32) / frame.Width, (port.Height - 32) / frame.Height);
+        camera.Set(scale, new Point(port.Width / 2 - (node.X + 24 + node.Width / 2) * scale, port.Height / 2 - (node.Y + 24 + node.Height / 2) * scale));
+        session.PumpFrames(1);
+
+        scene.View = full;
+        scene.Rebuild();
+        session.PumpFrames(Settle);
+        Assert.True(camera.Scale < scale, $"zoomed out from {scale} to {camera.Scale}");
+        AssertInView(surface, surface.Placed!.Containers["layout"]);
+    }
 }

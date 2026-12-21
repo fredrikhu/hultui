@@ -72,6 +72,7 @@ public sealed partial class LatticeApp : Component
         _app = app;
         _window = window;
         _settings = settings ?? new LatticeSettings();
+        _store = new ViewStore(_settings.ViewsFolder);
         _sidebarSplit = new PaneSplitter(MarkDirty, Persist, SidebarMin, SidebarMax, _settings.Data.SidebarWidth);
         _detailsSplit = new PaneSplitter(MarkDirty, Persist, DetailsMin, DetailsMax, _settings.Data.DetailsWidth,
             trailing: true);
@@ -93,8 +94,9 @@ public sealed partial class LatticeApp : Component
 
     internal ViewSettings View => _view;
 
-    /// <summary>What the diagram shows: the view of the graph under <see cref="View"/>.</summary>
-    internal LatticeView Lattice => _lattice ??= LatticeView.Build(Graph, _view);
+    /// <summary>What the diagram shows: the view of the graph under <see cref="View"/>, drilled
+    /// along <see cref="DrillPath"/>.</summary>
+    internal LatticeView Lattice => _lattice ??= BuildLattice();
 
     internal DiagramView Diagram => _diagram;
 
@@ -197,9 +199,9 @@ public sealed partial class LatticeApp : Component
         MarkDirty();
     }
 
-    /// <summary>Takes in what a load found. A first load starts from <see cref="FirstView"/>; a
-    /// load again keeps the view, and the assemblies it did not have before start as a first
-    /// load would.</summary>
+    /// <summary>Takes in what a load found. A first load starts where the solution was left, or
+    /// else from <see cref="FirstView"/>; a load again keeps the view. Either way, assemblies the
+    /// view did not have before start as a first load would.</summary>
     internal void Take(LoadResult result, bool first)
     {
         var before = _loaded;
@@ -210,7 +212,15 @@ public sealed partial class LatticeApp : Component
         _problemsOpen = false;
 
         var fresh = FirstView(result.Graph);
-        if (first || before is null || _view == _firstView)
+        if (first || before is null)
+        {
+            _saved = _store.Load(result.Source);
+            _view = _saved.Last?.ToSettings(fresh) ?? fresh;
+            _drill = _saved.Last is { } last ? [.. last.Drill] : [];
+            _selected = null;
+            ResetTree(result.Graph);
+        }
+        else if (_view == _firstView)
         {
             _view = fresh;
             _selected = null;
@@ -249,17 +259,7 @@ public sealed partial class LatticeApp : Component
     }
 
     /// <summary>The assembly an id of <see cref="ViewIds"/> belongs to.</summary>
-    internal static string AssemblyOf(string id)
-    {
-        int colon = id.IndexOf(':');
-        var rest = id[(colon + 1)..];
-        return id[..colon] switch
-        {
-            "ns" => rest[..rest.IndexOf('/')],
-            "type" => rest[..rest.IndexOf('|')],
-            _ => rest,
-        };
-    }
+    internal static string AssemblyOf(string id) => ViewIds.AssemblyOf(id);
 
     public void OpenDialog()
     {
@@ -301,13 +301,15 @@ public sealed partial class LatticeApp : Component
     /// the same shape keeps its places.</summary>
     private void Changed()
     {
-        _lattice = LatticeView.Build(Graph, _view);
+        _lattice = BuildLattice();
         var lattice = _lattice;
         _diagram = new DiagramView(
             lattice.Nodes.Select(n => new DiagramNode(n.Id, n.Label, n.Container) { Data = n }),
             lattice.Containers.Select(c => new DiagramContainer(c.Id, c.Title, c.Parent) { Data = c }),
             lattice.Edges.Select(e => new DiagramEdge(e.From, e.To, e.Count) { Tag = e.Kinds }));
         if (_selected is not null && _diagram.Node(_selected) is null) _selected = null;
+        RememberView();
+        _kindsPopover?.Refresh();
         MarkDirty();
     }
 
@@ -392,6 +394,11 @@ public sealed partial class LatticeApp : Component
             case "external":
                 if (_loaded is null) return;
                 ToggleExternal();
+                break;
+            case "back":
+                // The diagram backs out on its own when it has the keyboard; the key still comes here.
+                if (e.Handled || _drill.Count == 0) return;
+                DrillOut();
                 break;
             default:
                 return;
@@ -478,6 +485,8 @@ public sealed partial class LatticeApp : Component
             external.AccessibleName = _view.ShowExternal ? "Hide external assemblies" : "Show external assemblies";
             if (_view.ShowExternal) external.Background(theme.Primary with { A = 40 });
             bar.AddChild(external);
+            bar.AddChild(KindsButton(theme));
+            bar.AddChild(ViewsButton(theme));
             bar.AddChild(ToolButton("corners-out", null, "Fit the diagram to the window (0)", FitDiagram, "lattice-fit", theme));
         }
 
@@ -493,6 +502,13 @@ public sealed partial class LatticeApp : Component
         if (_loaded is not null)
             bar.AddChild(Text.New(Summary()).FontSize(12f).TextColor(theme.Secondary).MaxLines(1)
                 .TextOverflow(TextOverflow.Ellipsis).AutomationId("lattice-summary"));
+        var reduced = _settings.Data.ReducedMotion;
+        var motion = ToolButton("film-strip", null, reduced ? "Animate the diagram again" : "Jump instead of animating the diagram (reduce motion)",
+            ToggleReducedMotion, "lattice-motion", theme);
+        motion.AccessibleName = "Reduce motion";
+        motion.AccessibleToggled = reduced;
+        if (reduced) motion.Background(theme.Primary with { A = 40 });
+        bar.AddChild(motion);
         var light = _settings.Data.Light;
         bar.AddChild(ToolButton(light ? "circle-half" : "sun-dim", null,
             light ? "Use the dark theme" : "Use the light theme", ToggleTheme, "lattice-theme", theme));
@@ -510,6 +526,26 @@ public sealed partial class LatticeApp : Component
 
     internal static string Count(int n, string one, string many) =>
         n.ToString("N0", System.Globalization.CultureInfo.InvariantCulture) + " " + (n == 1 ? one : many);
+
+    private Element KindsButton(Theme theme)
+    {
+        string label = KindsLabel();
+        var kinds = ToolButton("funnel", label, "Choose the kinds of reference drawn as edges", () => { }, "lattice-kinds", theme);
+        kinds.OnClick(e => KindsPopover.Toggle(e.CurrentTarget));
+        kinds.AccessibleName = label == "Kinds" ? "Kinds of reference: all" : $"Kinds of reference: {label}";
+        kinds.AccessibleExpanded = _kindsPopover?.IsOpen == true;
+        if (_view.Kinds != RefKind.All) kinds.Background(theme.Primary with { A = 40 });
+        return kinds;
+    }
+
+    private Element ViewsButton(Theme theme)
+    {
+        var views = ToolButton("bookmark-simple", "Views", "Save what is shown, or show a view saved before", () => { }, "lattice-views", theme);
+        views.OnClick(e => ViewsPopover.Toggle(e.CurrentTarget));
+        views.AccessibleName = "Saved views";
+        views.AccessibleExpanded = _viewsPopover?.IsOpen == true;
+        return views;
+    }
 
     private static Element Separator(Theme theme) =>
         Box.New().Width(1).Height(18).Background(theme.Border).Margin(new Thickness(0, 4));

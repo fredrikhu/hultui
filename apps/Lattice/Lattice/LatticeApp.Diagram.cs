@@ -34,14 +34,20 @@ public sealed partial class LatticeApp
             return pane;
         }
 
+        pane.AddChild(DrillBar(theme));
         var surface = HultUI.Diagrams.Diagram.Surface(_diagram)
             .Node(NodeCard)
             .Container(FrameTitle)
             .EdgeStyle(e => e.Tag is RefKind k && (k & ~(RefKind.Inherits | RefKind.Implements)) == 0 ? EdgeLook.Dashed : EdgeLook.Solid)
             .Selected(_selected)
             .OnSelect(n => Select(n.Id))
+            .OnToggle(Toggle)
+            .OnDrill(DrillInto)
+            .OnDrillOut(DrillOut)
+            .DrillPath(_drill)
             .ReducedMotion(_settings.Data.ReducedMotion)
-            // Static until plan 23 step 7 animates it: a change redraws the picture, so fit it again.
+            // What is placed afresh (something included or left out) is fitted again; a collapse or
+            // an expand moves in place, and the camera shows what it became.
             .FitOnReshape()
             .FlexGrow(1)
             .MinHeight(0)
@@ -53,44 +59,50 @@ public sealed partial class LatticeApp
     }
 
     /// <summary>A node: its kind's mark and name; a collapsed container says how many types it
-    /// holds, and a double click opens it.</summary>
+    /// holds, and a double click opens it in place, or, outside a drilled view, drills into it.
+    /// What lies outside a drilled view is drawn faint, as external assemblies are.</summary>
     private Element NodeCard(DiagramNode node)
     {
         var theme = _app.Theme;
         var n = (ViewNode)node.Data!;
-        bool external = n.Kind == ViewItemKind.External;
+        bool faint = n.Kind == ViewItemKind.External || n.Outside;
         var card = Flex.Row(gap: 6).AlignItems(AlignItems.Center)
             .Padding(new Thickness(5, 9))
             .CornerRadius(6)
-            .Border(new Thickness(1), external ? theme.Border with { A = 120 } : theme.Border)
-            .Background(external ? theme.Background : theme.Surface);
-        card.Tooltip(n.Type is { } t ? $"{t.FullName} ({TypeKindName(t)}, {t.Assembly})" : $"{n.FullName} ({Describe(n)})");
+            .Border(new Thickness(1), faint ? theme.Border with { A = 120 } : theme.Border)
+            .Background(faint ? theme.Background : theme.Surface);
+        // From the node, not the window: the surface may still be drawing a view the window has left.
+        string outside = n.OutsideOf is { } drilled ? $", outside {NameOf(drilled)}" : "";
+        card.Tooltip(n.Type is { } t ? $"{t.FullName} ({TypeKindName(t)}, {t.Assembly}{outside})" : $"{n.FullName} ({Describe(n)}{outside})");
 
         card.AddChild(Phosphor.Draw(n.Kind switch
         {
             ViewItemKind.Assembly => "package",
             ViewItemKind.Namespace => "folders",
             ViewItemKind.External => "share-network",
+            ViewItemKind.Others => "dots-three",
             _ => "cube",
         }, 14f, n.Kind == ViewItemKind.Type ? KindColor(n.Type!, theme) : theme.Primary));
-        var label = Text.New(n.Label).MaxLines(1).FontSize(13f).TextColor(external ? theme.Secondary : theme.TextColor);
+        var label = Text.New(n.Label).MaxLines(1).FontSize(13f).TextColor(faint ? theme.Secondary : theme.TextColor);
         if (n.Type is { IsPublic: false }) label.Italic();
         if (n.Kind is ViewItemKind.Namespace or ViewItemKind.Assembly) label.FontWeight(FontWeight.SemiBold);
         card.AddChild(label);
-        if (n.Kind != ViewItemKind.Type)
+        if (n.Kind is not (ViewItemKind.Type or ViewItemKind.Others))
             card.AddChild(Text.New(n.TypeCount.ToString("N0", System.Globalization.CultureInfo.InvariantCulture))
                 .FontSize(11f).TextColor(theme.Secondary).MaxLines(1));
         if (n.Kind is ViewItemKind.Namespace or ViewItemKind.Assembly)
             card.On<DoubleClickEvent>(e =>
             {
-                SetCollapsed(n.Id, false);
+                if (n.Outside) DrillInto(n.Id);
+                else SetCollapsed(n.Id, false);
                 e.Handled = true;
             });
-        card.AccessibleName = $"{n.Label}, {Describe(n)}";
+        card.AccessibleName = $"{n.Label}, {Describe(n)}{outside}";
         return card;
     }
 
-    /// <summary>A frame's title: its mark, its name, and a button that collapses it into one node.</summary>
+    /// <summary>A frame's title: its mark, its name, and buttons that drill into it and collapse
+    /// it into one node. The frame drilled into, and the ones around it, have neither.</summary>
     private Element FrameTitle(DiagramContainer container)
     {
         var theme = _app.Theme;
@@ -98,6 +110,16 @@ public sealed partial class LatticeApp
         var row = Flex.Row(gap: 5).AlignItems(AlignItems.Center).Padding(new Thickness(1, 2));
         row.AddChild(Phosphor.Draw(c.Kind == ViewItemKind.Assembly ? "package" : "folders", 13f, theme.Primary));
         row.AddChild(Text.New(c.Title).FontSize(12f).FontWeight(FontWeight.SemiBold).MaxLines(1));
+        row.Tooltip(c.FullName);
+        if (c.Around) return row;
+        var drill = Button.New(ButtonVariant.Ghost)
+            .OnClick(e => { DrillInto(c.Id); e.Handled = true; })
+            .AutomationId("lattice-drill");
+        drill.AddChild(Phosphor.Draw("magnifying-glass-plus", 12f, theme.Secondary));
+        drill.Box.Padding = new Thickness(2);
+        drill.Tooltip($"Show {c.FullName} on its own, with what it references around it (Enter)");
+        drill.AccessibleName = $"Drill into {c.Title}";
+        row.AddChild(drill);
         var collapse = Button.New(ButtonVariant.Ghost)
             .OnClick(e => { SetCollapsed(c.Id, true); e.Handled = true; })
             .AutomationId("lattice-collapse");
@@ -106,7 +128,6 @@ public sealed partial class LatticeApp
         collapse.Tooltip($"Collapse {c.FullName} into one node");
         collapse.AccessibleName = $"Collapse {c.Title}";
         row.AddChild(collapse);
-        row.Tooltip(c.FullName);
         return row;
     }
 
@@ -129,6 +150,7 @@ public sealed partial class LatticeApp
         ViewItemKind.Type => n.Type is { } t ? (t.IsPublic ? "" : "internal ") + TypeKindName(t) : "type",
         ViewItemKind.Namespace => $"namespace, {Count(n.TypeCount, "type", "types")}",
         ViewItemKind.Assembly => $"assembly, {Count(n.TypeCount, "type", "types")}",
+        ViewItemKind.Others => $"the rest outside, summed: {Count(n.TypeCount, "type", "types")}",
         _ => $"external assembly, {Count(n.TypeCount, "type", "types")} used",
     };
 
@@ -164,8 +186,10 @@ public sealed partial class LatticeApp
         {
             column.AddChild(Text.New("Nothing selected").FontWeight(FontWeight.SemiBold));
             column.AddChild(Text.New(
-                    "Click a node to see its references. Double-click a collapsed namespace or assembly to open it; " +
-                    "the button on a frame's title collapses it. Drag to pan, Ctrl+wheel to zoom, 0 to fit.")
+                    "Click a node to see its references. Double-click a collapsed namespace or assembly to open it, " +
+                    "and a frame to show it on its own; the buttons on a frame's title do the same and collapse it. " +
+                    "In the diagram, arrows move between nodes, Space opens or collapses, Enter drills in and Backspace " +
+                    "backs out. Drag to pan, Ctrl+wheel to zoom, 0 to fit.")
                 .TextColor(theme.Secondary));
             return scroll;
         }
@@ -178,13 +202,21 @@ public sealed partial class LatticeApp
         column.AddChild(Text.New(node.FullName).FontSize(12f).TextColor(theme.Secondary));
         if (node.Type is { } type)
             column.AddChild(Text.New($"In {type.Assembly}").FontSize(12f).TextColor(theme.Secondary));
+        if (node.OutsideOf is { } drilled)
+            column.AddChild(Text.New($"Outside {NameOf(drilled)}").FontSize(12f).TextColor(theme.Secondary)
+                .AutomationId("lattice-details-outside"));
 
         var actions = Flex.Row(gap: 6).FlexWrap(FlexWrap.Wrap);
         if (node.Kind is ViewItemKind.Namespace or ViewItemKind.Assembly)
-            actions.AddChild(Action("Expand", "arrows-out", () => SetCollapsed(node.Id, false), "lattice-expand", theme));
-        if (node.Container is { } around && Lattice.Containers.FirstOrDefault(c => c.Id == around) is { } frame)
+        {
+            if (!node.Outside)
+                actions.AddChild(Action("Expand", "arrows-out", () => SetCollapsed(node.Id, false), "lattice-expand", theme));
+            actions.AddChild(Action("Drill in", "magnifying-glass-plus", () => DrillInto(node.Id), "lattice-drill-in", theme));
+        }
+        if (node.Container is { } around && !IsAround(around) && Lattice.Containers.FirstOrDefault(c => c.Id == around) is { } frame)
             actions.AddChild(Action($"Collapse {frame.Title}", "arrows-in", () => SetCollapsed(frame.Id, true), "lattice-collapse-around", theme));
-        actions.AddChild(Action("Leave out", "eye-slash", () => SetIncluded(node.Id, false), "lattice-leave-out", theme));
+        if (node.Kind != ViewItemKind.Others)
+            actions.AddChild(Action("Leave out", "eye-slash", () => SetIncluded(node.Id, false), "lattice-leave-out", theme));
         column.AddChild(actions);
 
         var lattice = Lattice;

@@ -21,6 +21,7 @@ internal static class Shortcuts
         map.Add("reload", group, "Read the assemblies again", K(KeyCode.F5));
         map.Add("find", group, "Filter the tree", K(KeyCode.F, KeyModifiers.Ctrl));
         map.Add("external", group, "Show or hide external assemblies", K(KeyCode.E, KeyModifiers.Ctrl));
+        map.Add("back", group, "Back out a level of drilling down", K(KeyCode.Left, KeyModifiers.Alt));
         return map;
     }
 }

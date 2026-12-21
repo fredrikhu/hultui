@@ -94,6 +94,25 @@ public static class ViewIds
 
     /// <summary>An assembly that was not read: its types are one node.</summary>
     public static string External(string assembly) => "ext:" + assembly;
+
+    /// <summary>In a drill-down view, the rest of what lies outside in one frame (or at the top
+    /// level, for null), summed into one node.</summary>
+    public static string Others(string? container) => "more:" + container;
+
+    /// <summary>The assembly an id names or belongs to; the id itself when it is not one of these.</summary>
+    public static string AssemblyOf(string id)
+    {
+        int colon = id.IndexOf(':');
+        if (colon < 0) return id;
+        var rest = id[(colon + 1)..];
+        int end = id[..colon] switch
+        {
+            "ns" => rest.IndexOf('/'),
+            "type" => rest.IndexOf('|'),
+            _ => -1,
+        };
+        return end < 0 ? rest : rest[..end];
+    }
 }
 
 /// <summary>Namespaces as containers inside an assembly.</summary>

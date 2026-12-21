@@ -208,9 +208,11 @@ public sealed partial class DiagramSurfaceElement : Element, IRevealHost
         return this;
     }
 
-    /// <summary>Fit the camera again each time a view of another shape is placed, not only the
-    /// first time (<see cref="DiagramView.SameShape"/>): for an app whose every change redraws the
-    /// picture. A node that only grows, and a rebuild with an equal view, keep the camera.</summary>
+    /// <summary>Fit the camera again each time a view of another shape is placed afresh, not only
+    /// the first time (<see cref="DiagramView.SameShape"/>): for an app whose changes can redraw
+    /// the picture. What is placed in place (a collapse or an expand, a node that grows, edges
+    /// that change) keeps the camera, as a rebuild with an equal view does; a collapse or an
+    /// expand moves it the least that shows what changed, as it does without this.</summary>
     public DiagramSurfaceElement FitOnReshape(bool fit = true)
     {
         _fitOnReshape = fit;
@@ -434,15 +436,15 @@ public sealed partial class DiagramSurfaceElement : Element, IRevealHost
         var before = _placedView;
         var was = _layout;
         bool move = Animates;
-        if (_fitOnReshape && before is not null && !view.SameShape(before)) _fitted = false;
         _placedNodeSizes = new Dictionary<string, Size>(_nodeSizes, StringComparer.Ordinal);
         _placedTitleSizes = new Dictionary<string, Size>(_titleSizes, StringComparer.Ordinal);
         var sizes = new DiagramSizes(_placedNodeSizes, _placedTitleSizes);
         // Coming back to a level, as it was left; else in place when the placement can (a collapse,
         // an expand), so the rest stays where it was.
-        var layout = Restored(view)
-            ?? (before is not null && was is not null ? _placement.Update(before, was, view, sizes) : null)
-            ?? _placement.Place(view, sizes);
+        var restored = Restored(view);
+        var updated = restored is null && before is not null && was is not null ? _placement.Update(before, was, view, sizes) : null;
+        var layout = restored ?? updated ?? _placement.Place(view, sizes);
+        if (_fitOnReshape && restored is null && updated is null && before is not null && !view.SameShape(before)) _fitted = false;
         _placedView = view;
         _layout = layout;
         Camera.SetContent(new Size(layout.Size.Width + 2 * Margin, layout.Size.Height + 2 * Margin));
@@ -455,6 +457,7 @@ public sealed partial class DiagramSurfaceElement : Element, IRevealHost
         UpdateTransform();
         DrillPlaced(layout);
         FitOnce(animate: move);
+        if (updated is not null) Reveal(before!, view, layout, move);
         StartRouting(view, layout);
     }
 
@@ -521,6 +524,42 @@ public sealed partial class DiagramSurfaceElement : Element, IRevealHost
         if (_fitted || _layout is null || Camera.Viewport.Width <= 0) return;
         _fitted = true;
         Camera.Fit(animate: animate);
+    }
+
+    /// <summary>After a container collapsed or expanded in place, the camera moves the least that
+    /// shows what it became, 16 units in from the edges: a pan, or when it is bigger than the
+    /// window, a zoom out that fits it. It never zooms in, and leaves alone what is in view.</summary>
+    private void Reveal(DiagramView before, DiagramView view, DiagramLayout layout, bool animate)
+    {
+        const float edge = 16;
+        var port = Camera.Viewport;
+        if (!_fitted || port.Width <= 2 * edge || port.Height <= 2 * edge) return;
+        float x0 = float.MaxValue, y0 = float.MaxValue, x1 = float.MinValue, y1 = float.MinValue;
+        void Add(Rect r)
+        {
+            x0 = MathF.Min(x0, r.X);
+            y0 = MathF.Min(y0, r.Y);
+            x1 = MathF.Max(x1, r.Right);
+            y1 = MathF.Max(y1, r.Bottom);
+        }
+        foreach (var c in view.Containers)
+            if (before.HasNode(c.Id) && layout.Containers.TryGetValue(c.Id, out var r)) Add(r);
+        foreach (var n in view.Nodes)
+            if (before.Container(n.Id) is not null && layout.Nodes.TryGetValue(n.Id, out var r)) Add(r);
+        if (x0 > x1) return;
+
+        var box = new Rect(x0 + Margin, y0 + Margin, x1 - x0, y1 - y0);
+        float scale = Camera.Scale;
+        if (box.Width * scale > port.Width - 2 * edge || box.Height * scale > port.Height - 2 * edge)
+        {
+            Camera.ZoomTo(box, padding: edge, maxScale: scale, animate: animate);
+            return;
+        }
+        var tl = Camera.ToViewport(new Point(box.X, box.Y));
+        var br = Camera.ToViewport(new Point(box.Right, box.Bottom));
+        float dx = tl.X < edge ? edge - tl.X : br.X > port.Width - edge ? port.Width - edge - br.X : 0;
+        float dy = tl.Y < edge ? edge - tl.Y : br.Y > port.Height - edge ? port.Height - edge - br.Y : 0;
+        if (dx != 0 || dy != 0) Camera.Set(scale, new Point(Camera.Offset.X + dx, Camera.Offset.Y + dy), animate);
     }
 
     // ── Edges ──

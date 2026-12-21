@@ -8,8 +8,8 @@ Tempo's readers merged (PR #94, 72096ae6, §4.3), and the Tempo app merged (PR #
 frame-times readers merged (PR #98, 4bced32b, §4.5), and Tempo's hot-path, distribution and
 frame-time views merged (PR #99, b452ec9f, §4.6). Step 6 is three PRs as well: Diagrams I merged
 (PR #100, 6b98d853), Lattice's assembly reader merged (PR #101, 924fd91d, §4.7), and the Lattice
-app is PR #106 (§4.8). Step 7 is two PRs: Diagrams II in the surface is built on top of 6c
-(DIAGRAMS.md §13), and Lattice using it is next.** The plan 17 session ended and its work is on
+app merged (PR #106, landed with #107, §4.8). Step 7 is two PRs: Diagrams II in the surface merged
+(PR #107, 5adc0769, DIAGRAMS.md §13), and Lattice using it is built (§4.9).** The plan 17 session ended and its work is on
 main (dd4d65d7), so §9's wait is over. The spikes (`spikes/ArchGraph`, `spikes/TraceRead`,
 `spikes/LayoutCompare`) changed three things here: Core already has an element transform (§2,
 §5.2), diagrams place their own containers and lay out a skeleton of the edges with MSAGL (§3.3),
@@ -525,6 +525,77 @@ are step 7.
   - keyboard moves between nodes, relations announced to screen readers;
   - the reduced-motion option in the window (the setting is there).
 
+  Step 7 built all of these: the surface's half in 7a (DIAGRAMS.md §13), Lattice's in 7b (§4.9).
+
+### 4.9 As built: Lattice using Diagrams II (2026-12-21, step 7b)
+
+- **Drilling down** (DIAGRAMS.md §11, decision 4):
+  - Enter on a frame or on a collapsed namespace or assembly, a double-click on a frame, the
+    magnifier on a frame's title, or **Drill in** in the details shows that container on its
+    own. The camera zooms onto it and the picture fades through to the new view.
+  - **The drilled view** (`LatticeView.Build(graph, settings, drill)`): the container's contents
+    as the settings have them, inside the frames of the containers around it, which are drawn
+    open whatever the settings say. Outside it, a namespace beside the way in is one node in its
+    frame, a type directly in a frame around it is itself, and another assembly is one node.
+    Only what references the inside, or is referenced by it, is drawn, with only those edges.
+  - **At most 12 outside nodes** (`LatticeView.MaxOutside`), the ones with the most references.
+    The rest in each frame are summed into one node ("39 more assemblies"). With this
+    repository's tests and samples built (106 assemblies), about 90 of them use HultUI.Core:
+    without the cap the drilled frame was a speck under a row of them.
+  - What lies outside is drawn faint, as external assemblies are. A double-click or Enter on an
+    outside node drills into it.
+  - **The breadcrumbs** sit over the diagram, always, so the diagram does not change size as it
+    drills (a smaller viewport would throw off the zoom). They show the solution, then each
+    step; a step inside the one before it is named short ("HultUI.Core › Layout"). A step goes
+    back to it, and so do Backspace in the diagram, Alt+Left anywhere and the back button.
+  - **The path is the trail of drills,** not the chain of containers: drilling into a neighbour
+    adds it, and drilling into a step already on the path goes back to it. The frame drilled
+    into and the ones around it neither collapse nor drill. When the last step has nothing left
+    to show (left out, or no longer a container), the view goes back up a step.
+- **Collapse and expand in place move** (DIAGRAMS.md §13). Space on a frame collapses it, and on
+  a collapsed node expands it; a double-click on a collapsed node still expands it. After a
+  toggle the camera moves the least that shows what changed, where 6c fitted the whole picture
+  again. Something included or left out is still placed afresh and fitted.
+- **The kinds filter:** **Kinds** in the toolbar opens a popover with a box per kind of
+  reference, and All and Inheritance presets. The button reads "3 of 8 kinds", tinted, when
+  some are left out. Edges change in place, and nothing moves.
+- **Saved views** (`ViewStore`: a file per solution in `views/` beside the settings, named by a
+  hash of the solution's full path):
+  - the view a solution was left in comes back when it is opened again: what is included, the
+    containers, what is collapsed, the kinds, external assemblies and the drill path.
+    Assemblies added since then start as a first view would have them (`SavedView.Assemblies`);
+  - **Views** saves what is shown under a name, shows a saved view and deletes one. **Start
+    over** goes back to the first view.
+- **Reduced motion:** a toolbar toggle, read as "Reduce motion" and toggled, saved in the
+  settings. Collapse, expand, drill and camera moves all jump.
+- **A trap:** the surface can draw a view the window has already left. A drill still on its
+  way in, when the window goes back up, puts in the view it was going to. Node and frame
+  templates must therefore take what they show from the view's own data, not the window's state:
+  `ViewNode.OutsideOf` and `ViewContainer.Around` carry the drill. A regression test drills out
+  mid-drill; the first build crashed there.
+- **Tests:** 53 in `Lattice.Tests` (42 before):
+  - 6 for drilled and saved views: what is inside and outside, what is drawn only when it
+    touches the inside, the cap, drilling into nothing, a saved view round trip, ids;
+  - 5 headless:
+    - the drill button, Enter, the breadcrumbs and Backspace;
+    - an outside node, Alt+Left, a drill left on its way in, a drilled container left out;
+    - the kinds filter;
+    - views remembered and saved by name;
+    - reduced motion.
+- **On this repository** (Debug, 3,316 types in 106 assemblies), building a view:
+
+  | View | Nodes | Edges | Time |
+  |---|---|---|---|
+  | The first view | 106 | 322 | 10–11 ms |
+  | Drilled into HultUI.Core | 31 (13 outside) | 247 | 12 ms |
+  | Then into HultUI.Core.Layout | 45 (14 outside) | 179 | 7 ms |
+  | Drilled into Junction | 61 (9 outside) | 202 | 6–7 ms |
+
+  NativeAOT: no trim or AOT warnings, still 17 MB.
+- **Found for step 8:** with tests and samples built, the first view of this repository is 106
+  assembly nodes (every assembly collapsed past 60 nodes), too small to read when fitted. The
+  first view could leave tests and samples out, or group them.
+
 ## 5. Core additions (each needs an approved design note first)
 
 ### 5.1 Paths and strokes
@@ -631,15 +702,15 @@ Each step is one or more PRs, merged when CI is green.
    - **6a Diagrams I — MERGED (PR #100, 6b98d853)** (DIAGRAMS.md §12): the
      surface, camera, placement, routed edges, golden images and two perf-suite scenarios;
    - **6b Lattice's assembly reader — MERGED (PR #101, 924fd91d)** (§4.7);
-   - **6c the Lattice app — PR #106** on `claude/plan-23-lattice-app`, on top of 6a and
-     6b (§4.8): the selection tree, marking containers, the diagram, the details.
+   - **6c the Lattice app — MERGED** (PR #106, landed with #107's merge, 5adc0769; §4.8): the
+     selection tree, marking containers, the diagram, the details.
 7. **Diagrams II:** animated collapse and expand, drill-down with breadcrumbs, edge filters by
    kind, saved views, keyboard and screen reader. Two PRs:
-   - **7a Diagrams II in the surface — BUILT 2026-12-21** on `claude/plan-23-diagrams-2`, on top
-     of 6c (DIAGRAMS.md §13): changes placed in place, moves and fades, hover and selection
-     highlighting, the keyboard, relations read to screen readers, the drill-down zoom;
-   - **7b Lattice using it:** drill-down with breadcrumbs, the kinds filter, saved views, the
-     reduced-motion option.
+   - **7a Diagrams II in the surface — MERGED** (PR #107, 5adc0769; DIAGRAMS.md §13): changes
+     placed in place, moves and fades, hover and selection highlighting, the keyboard, relations
+     read to screen readers, the drill-down zoom;
+   - **7b Lattice using it — BUILT 2026-12-21** on `claude/plan-23-lattice-2` (§4.9): drill-down
+     with breadcrumbs, the kinds filter, saved views, the reduced-motion option.
 8. **Polish:**
    - fix what the apps found;
    - write `docs/CHARTS.md` and `docs/DIAGRAMS.md`;

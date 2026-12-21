@@ -12,8 +12,17 @@ node's references.
 - **The tree:** the check box includes or leaves out; the frame button draws a namespace as a frame, or
   folds it into the one around it. Ctrl+F filters. Up, Down, Left, Right, Space and Enter work in it.
 - **The diagram:** drag to pan, Ctrl+wheel to zoom, 0 to fit. Double-click a collapsed namespace or
-  assembly to open it; the button on a frame's title collapses it. Ctrl+E shows the assemblies that were
-  not read, one node each.
+  assembly to open it in place; the buttons on a frame's title drill into it and collapse it. Ctrl+E
+  shows the assemblies that were not read, one node each. With the keyboard: Tab into it, arrows move
+  between nodes and frames, Space opens or collapses, Enter drills in.
+- **Drilling down:** a frame, or a collapsed namespace or assembly, shown on its own, with what it
+  references outside it and what references it around it. A double-click on a frame drills in too. The
+  breadcrumbs over the diagram lead back, as do Backspace in the diagram and Alt+Left.
+- **Kinds** draws only the kinds of reference ticked: inherits, implements, fields, signatures,
+  attributes, calls, creates and other uses.
+- **Views:** a solution opens in the view it was left in. Views saves what is shown under a name, and
+  Start over goes back to the first view.
+- **Reduce motion** (the film strip) makes the diagram jump instead of animating.
 
 Projects:
 
@@ -23,4 +32,4 @@ Projects:
   views. No HultUI reference.
 
 Both are tested in `tests/Lattice.Tests`. How they were built and measured on this repository:
-`docs/plans/23-diagrams-charts-and-two-apps.md` §4.1, §4.7 and §4.8.
+`docs/plans/23-diagrams-charts-and-two-apps.md` §4.1, §4.7, §4.8 and §4.9.
