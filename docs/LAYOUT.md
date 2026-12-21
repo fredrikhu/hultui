@@ -310,6 +310,10 @@ Text.New("Send").MaxLines(1).FlexShrink(0);   // never truncated by the row
 A label that wraps (no `MaxLines`, or more than one) keeps its widest word as its floor, and
 down a column a one-line label keeps its line's height.
 
+**A button's label keeps its words whole everywhere,** not only in a line that overflows: it is measured
+no narrower than its widest word, so a button offered a pixel too little is that pixel too wide, where
+it was "Ico" over "n". Other text breaks a word too long for its line, as a path or an address has to.
+
 **A one-line text field shrinks to its empty width, whatever it holds.** A `TextInput` with no
 set width is as wide as its value (at least 120 px plus its padding), and a row shrinks it no
 narrower than its empty width, as a browser's `<input>` sizes by its `size`, not its value. Its
