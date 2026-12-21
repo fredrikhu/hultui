@@ -54,6 +54,13 @@ internal sealed class ItemHost : Element
         {
             if (e.SizeChanged) surface.Measured(this, new Size(e.Box.Width, e.Box.Height));
         });
+        if (title) return;
+        // A node is a focus target: Tab reaches the one stop the surface keeps, the arrows the rest.
+        Role = AccessibilityRole.ListItem;
+        IsFocusable = true;
+        TabIndex = -1;
+        ShowsFocusVisual = true;
+        OnOwn<FocusEvent>(_ => surface.HostFocused(this));
     }
 
     /// <summary>The node's or container's id.</summary>
@@ -86,6 +93,10 @@ internal sealed class FrameElement : Element
         Title = new ItemHost(surface, id, title: true);
         Position.Type = PositionType.Absolute;
         Role = AccessibilityRole.Group;
+        // Reached with the arrows, where its title is; Space and Enter go to the app.
+        IsFocusable = true;
+        TabIndex = -1;
+        ShowsFocusVisual = true;
         AddChild(Title);
     }
 
@@ -139,10 +150,8 @@ internal sealed class EdgeLayerElement : Element
     public override void Render(IRenderContext ctx)
     {
         base.Render(ctx);
-        var routes = _surface.Routes;
-        var view = _surface.ShownView;
-        var layout = _surface.Placed;
-        if (routes is null || view is null || layout is null || routes.Length != view.Edges.Count) return;
+        if (_surface.ShownEdges is not { } shown || shown.Routes.Length != shown.View.Edges.Count) return;
+        var (view, routes, skeleton) = shown;
         var box = Layout.AbsoluteContentBox;
         var c = ctx.CreateCanvasContext(box);
         try
@@ -162,16 +171,18 @@ internal sealed class EdgeLayerElement : Element
                 FontWeight = FontWeight.Regular,
                 TextAlign = TextAlign.Start,
             };
-            // The faded ones first, so the skeleton's are drawn over them.
-            for (int pass = 0; pass < 2; pass++)
+            // The faded ones first, then the skeleton's over them, then the highlighted over all.
+            for (int pass = 0; pass < 3; pass++)
                 for (int i = 0; i < routes.Length; i++)
                 {
-                    bool strong = layout.Skeleton[i];
-                    if (strong != (pass == 1)) continue;
                     var edge = view.Edges[i];
+                    bool strong = skeleton[i];
+                    bool? lit = _surface.IsHighlighted(edge);
+                    if ((lit == true ? 2 : strong ? 1 : 0) != pass) continue;
                     var route = routes[i];
                     float width = Width(edge.Count);
-                    var color = strong ? _theme.EdgeColor : Fade(_theme.EdgeColor, _theme.FadedOpacity);
+                    var color = lit == true ? _theme.HighlightColor : strong ? _theme.EdgeColor : Fade(_theme.EdgeColor, _theme.FadedOpacity);
+                    if (lit == false) color = Fade(color, _theme.DimmedOpacity);
                     if (!_labels)
                     {
                         var stroke = _surface.EdgeLookOf(edge) switch
@@ -183,7 +194,7 @@ internal sealed class EdgeLayerElement : Element
                         c.StrokePath(route.Path, color, stroke);
                         c.FillPath(_arrows[i] ??= Arrow(route, width), color);
                     }
-                    else if (strong && edge.Count > 1 && route.Path.Length > 72)
+                    else if ((lit == true || (strong && lit is null)) && edge.Count > 1 && route.Path.Length > 72)
                     {
                         string text = _counts[i] ??= edge.Count.ToString("N0", CultureInfo.InvariantCulture);
                         var size = ctx.MeasureText(text, label);

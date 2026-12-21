@@ -20,6 +20,14 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\apps\Lattice\Lattice.Core\Lattice.Core.csproj" />
+    <!-- The window, hosted headlessly (LatticeAppTests). -->
+    <ProjectReference Include="..\..\apps\Lattice\Lattice\Lattice.csproj" />
+    <ProjectReference Include="..\..\src\HultUI.Headless\HultUI.Headless.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The runtime settings the app ships with (apps/AppRuntime.props). -->
+    <Compile Include="..\Shared\AppRuntimeSettingsTests.cs" Link="Shared\AppRuntimeSettingsTests.cs" />
   </ItemGroup>
 
 </Project>

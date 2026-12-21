@@ -56,6 +56,23 @@ public sealed record ViewSettings
     /// <summary>These settings with container <paramref name="id"/> collapsed, or expanded.</summary>
     public ViewSettings Collapse(string id, bool collapsed = true) => this with { Collapsed = Toggle(Collapsed, id, collapsed) };
 
+    /// <summary>Equal when they hold the same ids and the same choices, whichever sets hold them.</summary>
+    public bool Equals(ViewSettings? other) =>
+        other is not null && Kinds == other.Kinds && ShowExternal == other.ShowExternal
+        && Excluded.SetEquals(other.Excluded) && Containers.SetEquals(other.Containers) && Collapsed.SetEquals(other.Collapsed);
+
+    public override int GetHashCode()
+    {
+        // Order-free: the sum of each id's hash, so equal sets hash alike whatever their order.
+        static int Sum(IReadOnlySet<string> set)
+        {
+            int h = set.Count;
+            foreach (var id in set) h += StringComparer.Ordinal.GetHashCode(id);
+            return h;
+        }
+        return HashCode.Combine(Sum(Excluded), Sum(Containers), Sum(Collapsed), Kinds, ShowExternal);
+    }
+
     private static IReadOnlySet<string> Toggle(IReadOnlySet<string> set, string id, bool present)
     {
         if (set.Contains(id) == present) return set;

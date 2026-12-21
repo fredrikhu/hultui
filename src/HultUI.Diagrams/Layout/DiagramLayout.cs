@@ -56,4 +56,12 @@ public interface IDiagramPlacement
     /// <summary>Places <paramref name="view"/>. Called on the UI thread when the view or a size
     /// changes, so it should take tens of milliseconds, not seconds.</summary>
     DiagramLayout Place(DiagramView view, DiagramSizes sizes);
+
+    /// <summary>
+    /// Places <paramref name="after"/> by changing <paramref name="placed"/>, the layout of
+    /// <paramref name="before"/>, only where the two differ, so the rest of the picture stays where
+    /// the user saw it (DIAGRAMS.md §4, steps 2 and 3). Null when the change is not one it can make
+    /// in place: the surface then calls <see cref="Place"/>. None by default.
+    /// </summary>
+    DiagramLayout? Update(DiagramView before, DiagramLayout placed, DiagramView after, DiagramSizes sizes) => null;
 }

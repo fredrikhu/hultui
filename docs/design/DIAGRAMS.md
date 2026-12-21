@@ -203,7 +203,8 @@ animation, drill-down, hover or keyboard moves between nodes yet (step 7).
 
 - **API:** `Diagram.Surface(view)` returns a `DiagramSurfaceElement` with `.Node(...)`,
   `.Container(...)` (the title's element), `.EdgeStyle(...)`, `.Selected(id)`, `.OnSelect(...)`,
-  `.Placement(...)` and `.ReducedMotion()`; it exposes `Camera`, `Placed`, `EdgesRouted`,
+  `.Placement(...)`, `.ReducedMotion()` and `.FitOnReshape()` (added in step 6c for Lattice: fit
+  again whenever a view of another shape is placed); it exposes `Camera`, `Placed`, `EdgesRouted`,
   `NodeElement(id)` and `EdgeAt(point)`. `DiagramView` checks its input (unique ids, containers
   that exist and do not hold themselves, edges between its nodes), drops self edges and adds up
   repeated ones. `DiagramTheme` is a theme extension. Without a `.Node(...)` template a node is
@@ -254,6 +255,93 @@ animation, drill-down, hover or keyboard moves between nodes yet (step 7).
 
   Fine for a view the user just changed, but a hitch. The levers for step 7 are placing off the
   UI thread (keeping the old places on screen meanwhile) and re-placing only the container whose
-  node changed. The full view came out 7,339 × 8,814 units, which fits at the 0.1× floor: the
+  node changed. Step 7 took the second (§13). The full view came out 7,339 × 8,814 units, which fits at the 0.1× floor: the
   spike's finding that no engine makes a full view readable stands, and Lattice will start from a
   selection.
+
+## 13. As built: Diagrams II (2026-12-21, plan 23 step 7a)
+
+The surface half of step 7, on top of 6c. Lattice using it (drill-down with breadcrumbs, the
+kinds filter, saved views, the reduced-motion option) is step 7b.
+
+- **Changes in place.** `IDiagramPlacement` gained `Update(before, placed, after, sizes)`, which
+  returns null by default (place afresh). `LayeredPlacement.Update` keeps every box where it was
+  when everything outside the toggled containers has the same parent in both views. A container
+  collapses to a node with its id, or a node expands to a container with its id; nodes may change
+  size, and edges and labels may change.
+  - A collapsed container's node sits at the frame's top left. An expanded node's frame grows
+    from the node's top left, its contents placed as a first placement would place them.
+  - Siblings close the gap or make room, keeping their order. A container's children are grouped
+    into bands by their vertical extents. Within a band, the ones after a changed box move by its
+    change in width; bands below move by the growth of the ones above. Each ancestor keeps its top
+    left and fits its new contents.
+  - Anything else returns null and places afresh: a node moving to another container, a
+    container whose title changes height, or siblings that would overlap.
+- **Moves** (§7). Every box tweens from where it is drawn to its new place over `MoveDuration`
+  (250 ms, ease in and out).
+  - What leaves stays as a ghost for the move, hidden from readers and from hit testing, and fades
+    out. A collapsing frame shrinks into its node, and an expanding frame grows out of its node.
+    The fades are staggered: what leaves is gone by 40 % of the way, and what arrives comes in from
+    30 %, so a node and the frame that replaces it barely overlap.
+  - Frames clip their contents while they move. Each node and title is held at the width it was
+    placed at (`MinWidth`) until the move ends: a frame growing out of its node is narrower than
+    its own title for a while, and Lattice's title squeezed by it was a new size to place again on
+    every frame (155 frames for one expand, against 16). A ghost's size is never placed.
+  - The edges fade out in 80 ms and back in over 150 ms on the new routes. If routing is not done
+    300 ms after the move, they come back on straight lines first.
+  - A new view while a move runs stops it where it is, and the next move starts from there. The
+    perf suite found the case: a move ending on the frame a new view synced put the replaced view
+    back, over hosts the new one had removed. A rebuild with the same view (the selection, the
+    app's own state) lets the move finish.
+  - `ReducedMotion()` jumps.
+- **Highlighting.** The node under the pointer, else the selected node, has its edges drawn over
+  the rest in `DiagramTheme.HighlightColor`, with their counts. Other edges are dimmed to
+  `DimmedOpacity` (0.25), and nodes it does not join to `DimmedNodeOpacity` (0.45). An edge
+  under the pointer lights itself and its two ends. `HighlightedNode` and `HighlightedEdge` say
+  what is lit. The golden images are now taken unselected, plus one selected in each theme.
+- **Keyboard** (§8).
+  - **Tab stop.** Each node's host is a focus target (`ListItem`), and one of them is the Tab
+    stop: the selected node, else the last one focused, else the node at the top left. The
+    surface itself is a Tab stop only when it has no nodes.
+  - **Arrows.** Frames are targets too, at their titles. The arrow keys go to the nearest target
+    by `FocusTraversal`'s rule (Android's FocusFinder), worked in diagram coordinates. The camera
+    pans the least that shows the new target, and the selection follows to a node.
+  - **Other keys.** Space calls `.OnToggle(id)`, Enter `.OnDrill(id)`, and Backspace or Alt+Left
+    `.OnDrillOut()`. A double-click on a frame or its title drills too. Ctrl+arrows still pan.
+  - **Focus through a toggle.** When a toggle takes the focused node or frame away, the focus goes
+    to what took its id.
+- **Screen reader.** Each node is named by its element's accessible name, else its label, and is
+  marked selected. Its description lists its edges, heaviest first, up to 8 each way: "To:
+  Element, 30. From: Flex, 5; Window, 2." `.NodeDescription(...)` replaces that text. The
+  descriptions are rebuilt only for a new view object.
+- **Drill-down** (`.DrillPath(path)`): the containers the app has drilled into, outermost first.
+  - **In.** A path one longer zooms the camera onto that container (`ZoomPanController.Duration`)
+    and fades the picture out (75 ms). The new view goes in, placed afresh and fitted, and fades
+    in (75 ms). This is a fade through one picture at a time, not the cross-fade §7 described: two
+    scenes over each other read as noise.
+  - **Out.** A shorter path brings back the level the user left: its placement (when the view has
+    the same shape and its sizes are the same) and its camera. The level starts zoomed onto the
+    container the user came out of, then moves out to where the camera was.
+  - **Other paths** fade from one view to the other.
+  - `ShownPath` and `IsDrilling` report where the picture is. Reduced motion swaps at once.
+- **Tests:** 55 in `HultUI.Diagrams.Tests` (31 before), 42 in `Lattice.Tests`.
+  - 6 for in-place updates: a collapse closes the gap, an expand moves the rest apart, collapsing
+    and expanding again puts everything back, a growing node pushes only what is after it in its
+    row, edges alone keep every place, anything else places afresh.
+  - 9 for moves: what moves and what stays, the frame growing out of its node, under a title
+    wider than the node, a change while moving, a change as a move ends, a rebuild with the same
+    view, the edge fades, reduced motion, the hovered node's edges on top.
+  - 7 for keys and drilling: Tab's entry point and the Tab stop, arrows between nodes and frames
+    with Space, Enter, Backspace and Alt+Left, the description, focus handed through a collapse,
+    drilling in (the zoom, then the new view), drilling out (the placement and camera the user
+    left), and reduced motion.
+  - The two new golden images, selected.
+- **Perf suite** (`diagrams/`, Release, accessibility tree on, against the 6c tip in alternated
+  runs):
+
+  | What | Step 7 median | 6c median | Notes |
+  |---|---|---|---|
+  | A label grows and shrinks (`place`) | 34–53 ms | 349–361 ms | 1.2 MB a step, from 63 MB: placed in place |
+  | A node moves to another namespace (`place afresh`) | 408–512 ms | 343–380 ms | A whole placement. With `HULTUI_A11Y=0` the minimums match (252–270 vs 283–285 ms); the rest is the accessibility tree's 300 named, described nodes, and noise |
+  | A namespace collapses and expands (`collapse`) | 33 ms | | New |
+  | The same, moving, 18 frames (`collapse, moving`) | 107–139 ms | | New; 6–8 ms a frame |

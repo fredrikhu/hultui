@@ -3,6 +3,7 @@ using HultUI.Core.Builders;
 using HultUI.Core.Components;
 using HultUI.Core.Elements;
 using HultUI.Core.Events;
+using HultUI.Core.Layout;
 using HultUI.Core.Primitives;
 using HultUI.Core.Styling;
 using HultUI.Headless;
@@ -20,32 +21,51 @@ public sealed class SurfaceTests
         public string? Selected { get; set; }
         public Func<DiagramNode, string> Label { get; set; } = n => n.Label;
         public int Builds { get; private set; }
+        public bool FitOnReshape { get; set; }
+        public bool Motion { get; set; }
+        /// <summary>Nodes as buttons (each a Tab stop of its own), or the surface's default cards.</summary>
+        public bool Buttons { get; set; } = true;
+        /// <summary>Titles with a button after the name, as Lattice's: wider than the node a
+        /// container collapses to.</summary>
+        public bool WideTitles { get; set; }
+        public IReadOnlyList<string> Path { get; set; } = [];
+        public List<string> Toggled { get; } = [];
+        public List<string> Drilled { get; } = [];
+        public int DrilledOut { get; private set; }
 
         public void Rebuild() => MarkDirty();
 
         public override Element Build()
         {
             Builds++;
+            var surface = Diagram.Surface(View);
+            if (Buttons) surface.Node(n => Button.New(Label(n), ButtonVariant.Secondary));
+            if (WideTitles) surface.Container(c => Flex.Row().Gap(8).AlignItems(AlignItems.Center).Children(
+                Core.Builders.Text.New(c.Title).FontSize(12), Button.New("Collapse " + c.Title, ButtonVariant.Secondary)));
             return Flex.Column().Children(
-                Diagram.Surface(View)
-                    .Node(n => Button.New(Label(n), ButtonVariant.Secondary))
+                surface
+                    .DrillPath(Path)
+                    .OnToggle(Toggled.Add)
+                    .OnDrill(Drilled.Add)
+                    .OnDrillOut(() => DrilledOut++)
                     .Selected(Selected)
                     .OnSelect(n =>
                     {
                         Selected = n.Id;
                         MarkDirty();
                     })
-                    .ReducedMotion()
+                    .ReducedMotion(!Motion)
+                    .FitOnReshape(FitOnReshape)
                     .FlexGrow(1));
         }
     }
 
     internal static (HeadlessSession Session, Scene Scene, DiagramSurfaceElement Surface) Host(int width = 900, int height = 600,
-        Theme? theme = null, float scale = 1f, HeadlessOptions? options = null)
+        Theme? theme = null, float scale = 1f, HeadlessOptions? options = null, bool motion = false, bool buttons = true)
     {
         var session = HeadlessSession.Create(width, height, scale: scale, options: options);
         if (theme is not null) session.Application.Theme = theme;
-        var scene = new Scene();
+        var scene = new Scene { Motion = motion, Buttons = buttons };
         session.Window.SetRoot(scene.Mount());
         session.PumpFrames(2);
         var surface = (DiagramSurfaceElement)session.Window.FindByRole(AccessibilityRole.Group, "Diagram")!.Element;
@@ -248,6 +268,39 @@ public sealed class SurfaceTests
         Assert.True(surface.Placed!.Nodes.ContainsKey("layout.Grid"));
         Assert.False(surface.Placed.Nodes.ContainsKey("Lonely"));
         Near(InWindow(surface, surface.Placed.Nodes["layout.Grid"]), surface.NodeElement("layout.Grid")!.WindowBorderBox);
+    }
+
+    [Fact]
+    public void AViewOfAnotherShape_KeepsTheCamera_OrFitsItWhenAsked()
+    {
+        var (session, scene, surface) = Host();
+        using var _s = session;
+        var old = PlacementTests.Sample();
+        surface.Camera.PanBy(120, 80);
+        var panned = surface.Camera.Offset;
+
+        scene.View = new DiagramView(old.Nodes.Where(n => n.Id != "Lonely"), old.Containers, old.Edges);
+        scene.Rebuild();
+        session.PumpFrame();
+        Assert.Equal(panned, surface.Camera.Offset);
+
+        scene.FitOnReshape = true;
+        scene.View = old;
+        scene.Rebuild();
+        session.PumpFrame();
+        Assert.NotEqual(panned, surface.Camera.Offset);
+        var layout = surface.Placed!;
+        var all = InWindow(surface, new Rect(-24, -24, layout.Size.Width + 48, layout.Size.Height + 48));
+        var box = surface.Layout.AbsoluteContentBox;
+        Assert.True(all.X >= box.X - 0.5f && all.Right <= box.Right + 0.5f && all.Y >= box.Y - 0.5f && all.Bottom <= box.Bottom + 0.5f);
+
+        // The same shape again keeps where the camera was moved to.
+        surface.Camera.PanBy(30, 0);
+        var moved = surface.Camera.Offset;
+        scene.View = PlacementTests.Sample();
+        scene.Rebuild();
+        session.PumpFrame();
+        Assert.Equal(moved, surface.Camera.Offset);
     }
 
     [Fact]
