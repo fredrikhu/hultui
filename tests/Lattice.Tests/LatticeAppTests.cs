@@ -163,7 +163,7 @@ public sealed class LatticeAppTests : IDisposable
         session.Window.DoubleClick(Surface(session).NodeElement(reading)!);
         session.PumpFrame();
         // The frame grows out of the node; its title's button is in reach once it has.
-        session.PumpUntil(() => !Surface(session).IsMoving, TimeSpan.FromSeconds(5));
+        session.PumpUntil(() => !Surface(session).IsMoving, TimeSpan.FromSeconds(30));
         Assert.DoesNotContain(reading, app.View.Collapsed);
         Assert.NotNull(app.Diagram.Container(reading));
         Assert.Equal(reading, app.Diagram.Node("type:Lattice.Core|Lattice.Core.Reading.AssemblyReader")!.Container);

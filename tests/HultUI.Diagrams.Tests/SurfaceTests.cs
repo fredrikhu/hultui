@@ -3,6 +3,7 @@ using HultUI.Core.Builders;
 using HultUI.Core.Components;
 using HultUI.Core.Elements;
 using HultUI.Core.Events;
+using HultUI.Core.Layout;
 using HultUI.Core.Primitives;
 using HultUI.Core.Styling;
 using HultUI.Headless;
@@ -24,6 +25,9 @@ public sealed class SurfaceTests
         public bool Motion { get; set; }
         /// <summary>Nodes as buttons (each a Tab stop of its own), or the surface's default cards.</summary>
         public bool Buttons { get; set; } = true;
+        /// <summary>Titles with a button after the name, as Lattice's: wider than the node a
+        /// container collapses to.</summary>
+        public bool WideTitles { get; set; }
         public IReadOnlyList<string> Path { get; set; } = [];
         public List<string> Toggled { get; } = [];
         public List<string> Drilled { get; } = [];
@@ -36,6 +40,8 @@ public sealed class SurfaceTests
             Builds++;
             var surface = Diagram.Surface(View);
             if (Buttons) surface.Node(n => Button.New(Label(n), ButtonVariant.Secondary));
+            if (WideTitles) surface.Container(c => Flex.Row().Gap(8).AlignItems(AlignItems.Center).Children(
+                Core.Builders.Text.New(c.Title).FontSize(12), Button.New("Collapse " + c.Title, ButtonVariant.Secondary)));
             return Flex.Column().Children(
                 surface
                     .DrillPath(Path)

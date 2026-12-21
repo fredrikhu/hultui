@@ -283,12 +283,16 @@ kinds filter, saved views, the reduced-motion option) is step 7b.
     out. A collapsing frame shrinks into its node, and an expanding frame grows out of its node.
     The fades are staggered: what leaves is gone by 40 % of the way, and what arrives comes in from
     30 %, so a node and the frame that replaces it barely overlap.
-  - Frames clip their contents while they move.
+  - Frames clip their contents while they move. Each node and title is held at the width it was
+    placed at (`MinWidth`) until the move ends: a frame growing out of its node is narrower than
+    its own title for a while, and Lattice's title squeezed by it was a new size to place again on
+    every frame (155 frames for one expand, against 16). A ghost's size is never placed.
   - The edges fade out in 80 ms and back in over 150 ms on the new routes. If routing is not done
     300 ms after the move, they come back on straight lines first.
   - A new view while a move runs stops it where it is, and the next move starts from there. The
     perf suite found the case: a move ending on the frame a new view synced put the replaced view
-    back, over hosts the new one had removed.
+    back, over hosts the new one had removed. A rebuild with the same view (the selection, the
+    app's own state) lets the move finish.
   - `ReducedMotion()` jumps.
 - **Highlighting.** The node under the pointer, else the selected node, has its edges drawn over
   the rest in `DiagramTheme.HighlightColor`, with their counts. Other edges are dimmed to
@@ -320,13 +324,13 @@ kinds filter, saved views, the reduced-motion option) is step 7b.
     container the user came out of, then moves out to where the camera was.
   - **Other paths** fade from one view to the other.
   - `ShownPath` and `IsDrilling` report where the picture is. Reduced motion swaps at once.
-- **Tests:** 53 in `HultUI.Diagrams.Tests` (31 before), 42 in `Lattice.Tests`.
+- **Tests:** 55 in `HultUI.Diagrams.Tests` (31 before), 42 in `Lattice.Tests`.
   - 6 for in-place updates: a collapse closes the gap, an expand moves the rest apart, collapsing
     and expanding again puts everything back, a growing node pushes only what is after it in its
     row, edges alone keep every place, anything else places afresh.
-  - 7 for moves: what moves and what stays, the frame growing out of its node, a change while
-    moving, a change as a move ends, the edge fades, reduced motion, the hovered node's edges on
-    top.
+  - 9 for moves: what moves and what stays, the frame growing out of its node, under a title
+    wider than the node, a change while moving, a change as a move ends, a rebuild with the same
+    view, the edge fades, reduced motion, the hovered node's edges on top.
   - 7 for keys and drilling: Tab's entry point and the Tab stop, arrows between nodes and frames
     with Space, Enter, Backspace and Alt+Left, the description, focus handed through a collapse,
     drilling in (the zoom, then the new view), drilling out (the placement and camera the user

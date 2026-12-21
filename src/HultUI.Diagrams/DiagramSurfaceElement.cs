@@ -301,9 +301,6 @@ public sealed partial class DiagramSurfaceElement : Element, IRevealHost
             Place.Size(_content, Unplaced, Unplaced);
         }
         var view = _view;
-        // A move under way stops where it is: its end would put back the view this one replaces,
-        // and the placement of this one moves on from where everything is drawn.
-        _move.Cancel();
         var focusedId = FocusedItem();
         var focused = focusedId is null ? null : FocusedWithin();
 
@@ -353,7 +350,14 @@ public sealed partial class DiagramSurfaceElement : Element, IRevealHost
         // comes after every host's.
         KeepLast(_labels, _ring, _tick);
 
-        if (!view.SameShape(_placedView)) BeginMeasure();
+        if (!view.SameShape(_placedView))
+        {
+            // A move under way stops where it is: its end would put back the view this one
+            // replaces, and the placement of this one moves on from where everything is drawn.
+            // The same view (a rebuild for something else) lets it finish.
+            _move.Cancel();
+            BeginMeasure();
+        }
         PlaceRing();
     }
 
@@ -409,6 +413,9 @@ public sealed partial class DiagramSurfaceElement : Element, IRevealHost
     /// <summary>A host was laid out at a new size.</summary>
     internal void Measured(ItemHost host, Size size)
     {
+        // A ghost leaving with a move is no longer the view's: its size is nothing to place.
+        if (host.IsTitle ? !(_frames.TryGetValue(host.ItemId, out var f) && ReferenceEquals(f.Title, host))
+            : !(_hosts.TryGetValue(host.ItemId, out var h) && ReferenceEquals(h, host))) return;
         var sizes = host.IsTitle ? _titleSizes : _nodeSizes;
         sizes[host.ItemId] = size;
         if (_measuring) return;

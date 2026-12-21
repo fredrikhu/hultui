@@ -138,6 +138,7 @@ public sealed partial class DiagramSurfaceElement
         SizeLayers(new Size(MathF.Max(was.Size.Width, layout.Size.Width), MathF.Max(was.Size.Height, layout.Size.Height)));
         Place.Size(_content, layout.Size.Width + 2 * Margin, layout.Size.Height + 2 * Margin);
 
+        HoldSizes();
         FadeEdgesOut();
         Step(0);
         _move = Animate.Value(0f, 1f, Step).Duration(MoveDuration).Ease(Easing.EaseInOutCubic).OnComplete(EndMove).Start();
@@ -231,7 +232,28 @@ public sealed partial class DiagramSurfaceElement
             f.Box.OverflowX = Overflow.Visible;
             f.Box.OverflowY = Overflow.Visible;
             f.MarkLayoutDirty();
+            Hold(f.Title, null);
         }
+        foreach (var host in _hosts.Values) Hold(host, null);
+    }
+
+    /// <summary>Holds every node and title at the width it was placed at while the frames around
+    /// them move: a frame growing out of a node is narrower than its own title for a while, and
+    /// a title squeezed by it would be a size change to place again, and again.</summary>
+    private void HoldSizes()
+    {
+        foreach (var (id, host) in _hosts)
+            Hold(host, _placedNodeSizes is { } n && n.TryGetValue(id, out var s) ? s.Width : null);
+        foreach (var (id, frame) in _frames)
+            Hold(frame.Title, _placedTitleSizes is { } t && t.TryGetValue(id, out var s) ? s.Width : null);
+    }
+
+    private static void Hold(ItemHost host, float? width)
+    {
+        var min = width is { } w ? Dimension.Px(w) : Dimension.None;
+        if (host.Box.MinWidth == min) return;
+        host.Box.MinWidth = min;
+        host.MarkLayoutDirty();
     }
 
     private void FadeEdgesOut()

@@ -136,6 +136,56 @@ public sealed class MotionTests
     }
 
     [Fact]
+    public void AnExpand_UnderATitleWiderThanTheNode_EndsWhenItsMoveDoes()
+    {
+        // Lattice found it: the frame growing out of the node is narrower than its own title for
+        // a while, and the title squeezed by it was a new size to place again, every frame.
+        var (session, scene, surface) = SurfaceTests.Host(motion: true);
+        using var _ = session;
+        var full = scene.View;
+        scene.WideTitles = true;
+        scene.View = StableUpdateTests.Collapse(full, "layout");
+        scene.Rebuild();
+        session.PumpFrames(Settle);
+        Assert.False(surface.IsMoving);
+
+        scene.View = full;
+        scene.Rebuild();
+        int frames = 0;
+        do { session.PumpFrame(); frames++; } while (surface.IsMoving && frames < 200);
+
+        Assert.True(frames <= 20, $"the expand took {frames} frames");
+        Assert.True(surface.Placed!.Titles["layout"].Width > 0);
+        Assert.Equal(surface.Placed.Containers["layout"], surface.DrawnFrame("layout")!.Value);
+    }
+
+    [Fact]
+    public void ARebuildWithTheSameView_LetsTheMoveFinish()
+    {
+        // A rebuild for something else (the selection, the app's own state) while a move runs:
+        // the view is the same, so the move goes on to its end.
+        var (session, scene, surface) = SurfaceTests.Host(motion: true);
+        using var _ = session;
+        session.PumpUntil(() => surface.EdgesRouted, TimeSpan.FromSeconds(20));
+        var full = scene.View;
+        scene.View = StableUpdateTests.Collapse(full, "layout");
+        scene.Rebuild();
+        session.PumpFrames(1);
+        var target = surface.Placed!.Nodes["core.Element"];
+        session.PumpFrames(5);
+        Assert.True(surface.IsMoving);
+
+        scene.Selected = "core.Box";
+        scene.Rebuild();
+        session.PumpFrames(Settle);
+
+        Assert.False(surface.IsMoving);
+        Assert.True(target == surface.DrawnNode("core.Element")!.Value, $"at {target}: {surface.DrawnNode("core.Element")}");
+        Assert.Equal(0, surface.LeavingCount);
+        session.PumpUntil(() => surface.EdgeOpacity >= 1, TimeSpan.FromSeconds(20));
+    }
+
+    [Fact]
     public void TheEdges_FadeOut_AndComeBackOnTheNewView()
     {
         var (session, scene, surface) = SurfaceTests.Host(motion: true);
