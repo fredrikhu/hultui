@@ -20,6 +20,10 @@ applications built on it, and nothing about its API is stable yet.
   focus silently goes wrong.
 - **[Video playback](MEDIA.md)** — `MediaPlayer`, `VideoElement` and the
   libmpv backend.
+- **[Charts](CHARTS.md)** — bars, lines, scatter plots, histograms, sparklines
+  and flame graphs, keyboard and screen-reader ready.
+- **[Diagrams](DIAGRAMS.md)** — nodes in nested frames with routed edges, on a
+  surface that pans and zooms, collapses and drills down.
 
 ## While building
 

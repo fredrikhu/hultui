@@ -1,7 +1,8 @@
 # HultUI.Diagrams — design note
 
-**Status (2026-12-19): approved by the user, with the recommended answers (§11).** Plan 23 §3.3,
-step 1. Nothing is built yet; this is steps 6 and 7.
+**Status (2026-12-21): approved by the user, with the recommended answers (§11). Built: Diagrams I
+(plan 23 step 6, §12), Diagrams II (step 7, §13) and the fixes the apps found (step 8a, §14).**
+How to use it is [docs/DIAGRAMS.md](../DIAGRAMS.md); this note keeps the design and the reasons.
 A new opt-in package, `HultUI.Diagrams`. Its first user is Lattice (plan 23 §1.1). It rests on
 three things: the canvas additions (`docs/design/CANVAS-PATHS.md`), the finished element transform
 (`docs/design/ELEMENT-TRANSFORM.md`), and the ArchGraph spike (`spikes/ArchGraph/README.md`),

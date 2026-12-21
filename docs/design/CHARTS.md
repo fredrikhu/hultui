@@ -1,7 +1,8 @@
 # HultUI.Charts — design note
 
-**Status (2026-12-20): approved by the user, with the recommended answers (§10). Charts I built
-(plan 23 step 4, branch `claude/plan-23-charts-1`); §11 has the as-built notes.** Charts II is step 5.
+**Status (2026-12-21): approved by the user, with the recommended answers (§10). Built: Charts I
+(plan 23 step 4, §11) and Charts II (step 5, §12).** How to use it is
+[docs/CHARTS.md](../CHARTS.md); this note keeps the design and the reasons.
 A new opt-in package, `HultUI.Charts`, like `HultUI.Syntax`: nothing in the framework depends on
 it. It draws with the canvas additions in `docs/design/CANVAS-PATHS.md`. Its first user is Tempo
 (plan 23 §1.2), so this note is cut to what Tempo needs, in the order plan 23 §7 builds it.

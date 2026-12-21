@@ -10,7 +10,8 @@ frame-time views merged (PR #99, b452ec9f, §4.6). Step 6 is three PRs as well: 
 (PR #100, 6b98d853), Lattice's assembly reader merged (PR #101, 924fd91d, §4.7), and the Lattice
 app merged (PR #106, landed with #107, §4.8). Step 7 is two PRs: Diagrams II in the surface merged
 (PR #107, 5adc0769, DIAGRAMS.md §13), and Lattice using it is PR #108 (§4.9). Step 8's first
-part, fixing what the apps found, is built on top of #108 (§4.10).** The plan 17 session ended and its work is on
+part, fixing what the apps found, is PR #109 (§4.10), and the user guides (`docs/CHARTS.md`,
+`docs/DIAGRAMS.md`) are built on top of it.** The plan 17 session ended and its work is on
 main (dd4d65d7), so §9's wait is over. The spikes (`spikes/ArchGraph`, `spikes/TraceRead`,
 `spikes/LayoutCompare`) changed three things here: Core already has an element transform (§2,
 §5.2), diagrams place their own containers and lay out a skeleton of the edges with MSAGL (§3.3),
@@ -772,9 +773,13 @@ Each step is one or more PRs, merged when CI is green.
    - **7b Lattice using it — PR #108** on `claude/plan-23-lattice-2` (§4.9): drill-down with
      breadcrumbs, the kinds filter, saved views, the reduced-motion option.
 8. **Polish,** a PR each:
-   - **8a fix what the apps found — BUILT 2026-12-21** on `claude/plan-23-polish-1`, on top of
-     #108 (§4.10);
-   - 8b write `docs/CHARTS.md` and `docs/DIAGRAMS.md`;
+   - **8a fix what the apps found — PR #109** on `claude/plan-23-polish-1` (§4.10);
+   - **8b write `docs/CHARTS.md` and `docs/DIAGRAMS.md` — BUILT 2026-12-21** on
+     `claude/plan-23-guides`, on top of #109: the consumer's view, in `docs/MEDIA.md`'s shape,
+     linked from `docs/index.md` and the site's table of contents. Both packages joined the API
+     reference (`docfx.json`), which had left them out. Every code example compiles against the
+     packages (checked in a scratch project, not committed), and the docs build is clean with
+     warnings as errors;
    - 8c add both packages to NuGet packaging (29 → 31 packages);
    - 8d release.
 
