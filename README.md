@@ -253,7 +253,10 @@ these carry a whole product's worth of them.
 
 - .NET 11.0+
 - OpenGL 3.3+ capable GPU
-- Linux (X11 or Wayland), Windows, or macOS
+- Windows, Linux (X11 or Wayland), or Android 10 and later ([ANDROID.md](docs/ANDROID.md))
+
+macOS is not supported: the libraries compile there, but no window has been tested on a Mac, and there
+is no accessibility, notification or credential support for it.
 
 ## Security
 

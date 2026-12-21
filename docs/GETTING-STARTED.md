@@ -7,7 +7,8 @@ Build your first HultUI desktop application from scratch.
 - [.NET 11.0 SDK](https://dotnet.microsoft.com/download) or later (the repository's `global.json`
   asks for 11.0.100 or a later 11.0 SDK)
 - A GPU with OpenGL 3.3+ support
-- Linux (X11 or Wayland), Windows, or macOS
+- Windows or Linux (X11 or Wayland). An Android app is another kind of project: [ANDROID.md](ANDROID.md).
+  macOS is untested and not supported
 
 ## Create a New Project
 

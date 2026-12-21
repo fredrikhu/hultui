@@ -84,7 +84,7 @@ Then rebuild.
 
 `Application.DesktopColorScheme` is the desktop's preference — `Light`, `Dark` or
 `NoPreference` — read through SDL (on Linux the XDG desktop portal's
-`org.freedesktop.appearance` `color-scheme`, on Windows and macOS the system's app mode), and
+`org.freedesktop.appearance` `color-scheme`, on Windows the system's app mode), and
 `Application.DesktopSettingsChanged` is raised on the UI thread when it changes. Read it before the
 first frame, so the app starts in the right theme, and follow the event:
 
