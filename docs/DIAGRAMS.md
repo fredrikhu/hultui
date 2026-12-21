@@ -16,8 +16,8 @@ using HultUI.Diagrams.Layout;   // LayeredPlacement, IDiagramPlacement, DiagramL
 |---|---|
 | `HultUI.Diagrams` | The surface, its camera, placement and edge routing. References `HultUI.Core` and `Msagl` 1.2.1 (MIT, netstandard2.0, no dependencies of its own, about 1.8 MB). NativeAOT-clean. |
 
-An app that draws no diagrams references nothing and pays nothing. **Not on nuget.org yet**
-(plan 23 step 8c): until then, reference `src/HultUI.Diagrams/HultUI.Diagrams.csproj`.
+An app that draws no diagrams references nothing and pays nothing. **First published
+with 0.1.0-preview.2:** until that release, reference `src/HultUI.Diagrams/HultUI.Diagrams.csproj`.
 
 ## The shape
 

@@ -14,8 +14,8 @@ using HultUI.Charts;   // Chart, the chart elements, NumberAxis, TimeAxis, Categ
 |---|---|
 | `HultUI.Charts` | Six chart kinds, three axis kinds, a theme extension. References `HultUI.Core` and nothing else. NativeAOT-clean. |
 
-An app that draws no charts references nothing and pays nothing. **Not on nuget.org yet**
-(plan 23 step 8c): until then, reference `src/HultUI.Charts/HultUI.Charts.csproj`.
+An app that draws no charts references nothing and pays nothing. **First published
+with 0.1.0-preview.2:** until that release, reference `src/HultUI.Charts/HultUI.Charts.csproj`.
 
 ## The shape
 
