@@ -5,6 +5,13 @@ update the app. Newest first. Internal work that changes nothing an app sees is 
 
 ## Unreleased
 
+### Dropdowns, date pickers, popovers and tooltips work in a virtual list's rows
+
+**Fixed.** Inside a row of a `VirtualList`, a click on a dropdown opened nothing, and a tooltip never
+showed. The list did not tell a row's children which window they are in.
+
+**What to do.** Nothing.
+
 ### Tooltips: Escape, the keyboard and screen readers
 
 **Changed.** An element's tooltip (`.Tooltip(...)`) now follows WCAG 1.4.13:
