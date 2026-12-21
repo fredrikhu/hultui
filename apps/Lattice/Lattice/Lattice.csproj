@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- WinExe: no console window behind the app when Explorer launches it. -->
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>$(HultUITargetFramework)</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>Lattice</RootNamespace>
+    <IsAotCompatible>true</IsAotCompatible>
+    <PublishAot>true</PublishAot>
+    <OptimizationPreference>Speed</OptimizationPreference>
+  </PropertyGroup>
+
+  <!-- The runtime settings the apps share (the GC's large-object threshold). -->
+  <Import Project="..\..\AppRuntime.props" />
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Lattice.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\src\HultUI\HultUI.csproj" />
+    <ProjectReference Include="..\..\..\src\HultUI.Diagrams\HultUI.Diagrams.csproj" />
+    <ProjectReference Include="..\..\..\src\HultUI.Icons\HultUI.Icons.csproj" />
+    <!-- The reader, the graph and the views: Lattice is the window around them. -->
+    <ProjectReference Include="..\Lattice.Core\Lattice.Core.csproj" />
+    <ProjectReference Include="..\..\..\src\HultUI.SourceGenerators\HultUI.SourceGenerators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+</Project>

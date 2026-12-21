@@ -7,7 +7,8 @@ Tempo's readers merged (PR #94, 72096ae6, §4.3), and the Tempo app merged (PR #
 §4.4). Step 5 is three PRs too: Charts II merged (PR #97, c9934078), Tempo's profile, trace and
 frame-times readers merged (PR #98, 4bced32b, §4.5), and Tempo's hot-path, distribution and
 frame-time views merged (PR #99, b452ec9f, §4.6). Step 6 is three PRs as well: Diagrams I is PR
-#100, and Lattice's assembly reader is built (§4.7).** The plan 17 session ended and its work is on
+#100, Lattice's assembly reader is PR #101 (§4.7), and the Lattice app is built on top of both
+(§4.8).** The plan 17 session ended and its work is on
 main (dd4d65d7), so §9's wait is over. The spikes (`spikes/ArchGraph`, `spikes/TraceRead`,
 `spikes/LayoutCompare`) changed three things here: Core already has an element transform (§2,
 §5.2), diagrams place their own containers and lay out a skeleton of the edges with MSAGL (§3.3),
@@ -468,6 +469,61 @@ the app is step 6c.
   Like the diagram's 300-node test, the view of everything is too much to read, so the app
   starts from a selection.
 
+### 4.8 As built: the Lattice app (2026-12-21, step 6c)
+
+`apps/Lattice/Lattice` (NativeAOT: no trim or AOT warnings, 17 MB on win-x64). Its 15 headless
+tests are in `tests/Lattice.Tests`, which now has 42. Static, like Diagrams I: the animations
+are step 7.
+
+- **Opening:** Ctrl+O, Ctrl+Shift+O for a folder, a drop, the command line, or a second launch,
+  which hands its path to the first window. What is opened replaces what was open. F5 reads it
+  again through the cache and keeps the view; assemblies new to it start as a first load would.
+- **MSBuild is not asked on opening.** On this repository it would evaluate the 91 projects with
+  nothing under `bin`, about half a minute of four MSBuild processes. It is asked by itself only
+  when none of a solution's projects has an assembly under `bin` (an artifacts layout, say);
+  otherwise the problems line offers **Ask MSBuild**.
+- **The first view** is `ViewSettings.Initial`, unless that shows more than 60 nodes; then every
+  assembly is collapsed too. On this repository that is 20 assembly nodes and 50 edges: how the
+  assemblies depend on each other, which reads at a glance. Loading and placing it takes 250–700
+  ms, warm or cold.
+- **The tree:**
+  - assemblies; namespaces under the nearest namespace around them, named short; then types,
+    internal ones in italics, with type counts on the assembly and namespace rows;
+  - the check box includes or leaves out, and a namespace takes the ones below it with it;
+  - the frame button makes a namespace a container, or folds it into the one around it;
+  - the filter shows what matches, with what holds it opened;
+  - keys: Up, Down, Home and End move, Left and Right close and open, Space includes, Enter picks;
+  - picking a row selects the node it is drawn as.
+- **The diagram:**
+  - a card per node: an assembly or namespace with its type count, a type with a mark
+    coloured by its kind, an external assembly greyed;
+  - edges that only inherit or implement are dashed;
+  - a double click opens a collapsed namespace or assembly, making it a container if it was
+    not one, and a frame title's button collapses that frame;
+  - after each change the camera fits the picture again, with
+    `DiagramSurfaceElement.FitOnReshape()`, new in HultUI.Diagrams for this (DIAGRAMS.md §12).
+- **The details** of the selected node:
+  - its kind and full name;
+  - Expand, Collapse (the frame around it) and Leave out;
+  - its references each way, by count with their kinds, each one selecting its node.
+- **`ViewSettings` has value equality** (sets compared by what they hold), so an undone change is
+  the view it started from.
+- **On this repository:**
+
+  | Change | Result | Time |
+  |---|---|---|
+  | Opening HultUI.Core | 37 nodes | 34 ms |
+  | Then its Layout namespace | 67 nodes, 361 edges | 23–29 ms |
+
+  Both times cover building the view and placing it; routing runs off the UI thread. At 67 nodes
+  the picture fits at a scale too small to read without zooming, which is what step 7's
+  drill-down is for.
+- **Not yet (step 7):**
+  - animation, drill-down and breadcrumbs;
+  - a kinds filter in the window (`ViewSettings.Kinds` is there), saved views;
+  - keyboard moves between nodes, relations announced to screen readers;
+  - the reduced-motion option in the window (the setting is there).
+
 ## 5. Core additions (each needs an approved design note first)
 
 ### 5.1 Paths and strokes
@@ -573,8 +629,9 @@ Each step is one or more PRs, merged when CI is green.
    This is the first usable Lattice, run on HultUI's own `src/`. Three PRs, as steps 4 and 5:
    - **6a Diagrams I — BUILT 2026-12-21** on `claude/plan-23-diagrams-1` (DIAGRAMS.md §12): the
      surface, camera, placement, routed edges, golden images and two perf-suite scenarios;
-   - 6b Lattice's assembly reader (§4.1);
-   - 6c the Lattice app: the selection tree, marking containers, the diagram.
+   - **6b Lattice's assembly reader — PR #101** (§4.7);
+   - **6c the Lattice app — BUILT 2026-12-21** on `claude/plan-23-lattice-app`, on top of 6a and
+     6b (§4.8): the selection tree, marking containers, the diagram, the details.
 7. **Diagrams II:** animated collapse and expand, drill-down with breadcrumbs, edge filters by
    kind, saved views, keyboard and screen reader.
 8. **Polish:**

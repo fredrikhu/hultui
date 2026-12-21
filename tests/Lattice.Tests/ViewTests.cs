@@ -196,6 +196,11 @@ public sealed class ViewTests
         var settings = ViewSettings.Initial(App).Collapse(Ns("App", "App.Ui"), false) with { ShowExternal = true };
         var a = LatticeView.Build(App, settings);
         var b = LatticeView.Build(App, settings);
+        // Settings are equal by what they hold: a change undone is the settings it started from.
+        Assert.Equal(ViewSettings.Initial(App), ViewSettings.Initial(App));
+        Assert.Equal(settings, settings.Collapse("asm:App").Collapse("asm:App", false));
+        Assert.Equal(settings.GetHashCode(), settings.Exclude("asm:Lib").Exclude("asm:Lib", false).GetHashCode());
+        Assert.NotEqual(settings, settings.Exclude("asm:Lib"));
         Assert.Equal(a.Nodes, b.Nodes);
         Assert.Equal(a.Containers, b.Containers);
         Assert.Equal(a.Edges, b.Edges);

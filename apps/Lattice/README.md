@@ -1,13 +1,26 @@
 # Lattice
 
-Architecture diagrams of .NET solutions, drawn from their built assemblies (plan 23 §1.1). Work in
-progress: the reader and the views are built (step 6b), the app comes in step 6c.
+Architecture diagrams of .NET solutions, drawn from their built assemblies (plan 23 §1.1).
 
-- **`Lattice.Core`**: opens a `.slnx`, `.sln`, project, folder of DLLs or one DLL; finds each
-  project's built assembly; reads every assembly's types and the references between them with
-  `System.Reflection.Metadata`; and turns that into views — what is included, which namespaces are
-  containers, what is collapsed, which kinds of reference are drawn. No HultUI reference; tested in
-  `tests/Lattice.Tests`.
+Open a `.slnx`, `.sln` or project file (build it first), a folder of assemblies, or one `.dll`. The tree
+on the left says what is included and which namespaces are drawn as frames; the diagram draws the types
+and the references between them, summed to what is shown; the details on the right list the selected
+node's references.
 
-What it reads, and how it was measured on this repository: `docs/plans/23-diagrams-charts-and-two-apps.md`
-§4.1 and §4.7.
+- **Opening:** Ctrl+O, or Ctrl+Shift+O for a folder; or drop it on the window; or `Lattice <path>`.
+  F5 reads it again. Projects with nothing under `bin` are listed; **Ask MSBuild** asks where they build.
+- **The tree:** the check box includes or leaves out; the frame button draws a namespace as a frame, or
+  folds it into the one around it. Ctrl+F filters. Up, Down, Left, Right, Space and Enter work in it.
+- **The diagram:** drag to pan, Ctrl+wheel to zoom, 0 to fit. Double-click a collapsed namespace or
+  assembly to open it; the button on a frame's title collapses it. Ctrl+E shows the assemblies that were
+  not read, one node each.
+
+Projects:
+
+- **`Lattice`**: the window, on HultUI and HultUI.Diagrams.
+- **`Lattice.Core`**: the reader and the views. It finds each project's built assembly, reads every
+  assembly's types and the references between them with `System.Reflection.Metadata`, and turns that into
+  views. No HultUI reference.
+
+Both are tested in `tests/Lattice.Tests`. How they were built and measured on this repository:
+`docs/plans/23-diagrams-charts-and-two-apps.md` §4.1, §4.7 and §4.8.

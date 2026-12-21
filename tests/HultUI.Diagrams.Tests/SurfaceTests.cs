@@ -20,6 +20,7 @@ public sealed class SurfaceTests
         public string? Selected { get; set; }
         public Func<DiagramNode, string> Label { get; set; } = n => n.Label;
         public int Builds { get; private set; }
+        public bool FitOnReshape { get; set; }
 
         public void Rebuild() => MarkDirty();
 
@@ -36,6 +37,7 @@ public sealed class SurfaceTests
                         MarkDirty();
                     })
                     .ReducedMotion()
+                    .FitOnReshape(FitOnReshape)
                     .FlexGrow(1));
         }
     }
@@ -248,6 +250,39 @@ public sealed class SurfaceTests
         Assert.True(surface.Placed!.Nodes.ContainsKey("layout.Grid"));
         Assert.False(surface.Placed.Nodes.ContainsKey("Lonely"));
         Near(InWindow(surface, surface.Placed.Nodes["layout.Grid"]), surface.NodeElement("layout.Grid")!.WindowBorderBox);
+    }
+
+    [Fact]
+    public void AViewOfAnotherShape_KeepsTheCamera_OrFitsItWhenAsked()
+    {
+        var (session, scene, surface) = Host();
+        using var _s = session;
+        var old = PlacementTests.Sample();
+        surface.Camera.PanBy(120, 80);
+        var panned = surface.Camera.Offset;
+
+        scene.View = new DiagramView(old.Nodes.Where(n => n.Id != "Lonely"), old.Containers, old.Edges);
+        scene.Rebuild();
+        session.PumpFrame();
+        Assert.Equal(panned, surface.Camera.Offset);
+
+        scene.FitOnReshape = true;
+        scene.View = old;
+        scene.Rebuild();
+        session.PumpFrame();
+        Assert.NotEqual(panned, surface.Camera.Offset);
+        var layout = surface.Placed!;
+        var all = InWindow(surface, new Rect(-24, -24, layout.Size.Width + 48, layout.Size.Height + 48));
+        var box = surface.Layout.AbsoluteContentBox;
+        Assert.True(all.X >= box.X - 0.5f && all.Right <= box.Right + 0.5f && all.Y >= box.Y - 0.5f && all.Bottom <= box.Bottom + 0.5f);
+
+        // The same shape again keeps where the camera was moved to.
+        surface.Camera.PanBy(30, 0);
+        var moved = surface.Camera.Offset;
+        scene.View = PlacementTests.Sample();
+        scene.Rebuild();
+        session.PumpFrame();
+        Assert.Equal(moved, surface.Camera.Offset);
     }
 
     [Fact]

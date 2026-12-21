@@ -203,7 +203,8 @@ animation, drill-down, hover or keyboard moves between nodes yet (step 7).
 
 - **API:** `Diagram.Surface(view)` returns a `DiagramSurfaceElement` with `.Node(...)`,
   `.Container(...)` (the title's element), `.EdgeStyle(...)`, `.Selected(id)`, `.OnSelect(...)`,
-  `.Placement(...)` and `.ReducedMotion()`; it exposes `Camera`, `Placed`, `EdgesRouted`,
+  `.Placement(...)`, `.ReducedMotion()` and `.FitOnReshape()` (added in step 6c for Lattice: fit
+  again whenever a view of another shape is placed); it exposes `Camera`, `Placed`, `EdgesRouted`,
   `NodeElement(id)` and `EdgeAt(point)`. `DiagramView` checks its input (unique ids, containers
   that exist and do not hold themselves, edges between its nodes), drops self edges and adds up
   repeated ones. `DiagramTheme` is a theme extension. Without a `.Node(...)` template a node is

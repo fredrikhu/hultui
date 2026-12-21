@@ -5,6 +5,7 @@
     <Project Path="apps/Reel/Reel.csproj" />
     <Project Path="apps/Junction/Junction.csproj" />
     <Project Path="apps/Lattice/Lattice.Core/Lattice.Core.csproj" />
+    <Project Path="apps/Lattice/Lattice/Lattice.csproj" />
     <Project Path="apps/Meridian/Meridian.Cli/Meridian.Cli.csproj" />
     <Project Path="apps/Meridian/Meridian.Core/Meridian.Core.csproj" />
     <Project Path="apps/Meridian/Meridian/Meridian.csproj" />

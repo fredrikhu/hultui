@@ -46,6 +46,7 @@ public sealed class DiagramSurfaceElement : Element, IRevealHost
     private Action<DiagramNode>? _onSelect;
     private IDiagramPlacement _placement = DefaultPlacement;
     private bool _reducedMotion;
+    private bool _fitOnReshape;
 
     // What it shows.
     private readonly Element _content;
@@ -189,6 +190,15 @@ public sealed class DiagramSurfaceElement : Element, IRevealHost
         return this;
     }
 
+    /// <summary>Fit the camera again each time a view of another shape is placed, not only the
+    /// first time (<see cref="DiagramView.SameShape"/>): for an app whose every change redraws the
+    /// picture. A node that only grows, and a rebuild with an equal view, keep the camera.</summary>
+    public DiagramSurfaceElement FitOnReshape(bool fit = true)
+    {
+        _fitOnReshape = fit;
+        return this;
+    }
+
     internal EdgeLook EdgeLookOf(DiagramEdge edge) => _edgeStyle?.Invoke(edge) ?? EdgeLook.Solid;
 
     // ── Queries ──
@@ -239,6 +249,7 @@ public sealed class DiagramSurfaceElement : Element, IRevealHost
         _placement = s._placement;
         _reducedMotion = s._reducedMotion;
         Camera.ReducedMotion = s._reducedMotion;
+        _fitOnReshape = s._fitOnReshape;
         if (_selected != s._selected)
         {
             _selected = s._selected;
@@ -374,6 +385,7 @@ public sealed class DiagramSurfaceElement : Element, IRevealHost
         if (!_measuring) return;
         _measuring = false;
         var view = _view;
+        if (_fitOnReshape && _placedView is { } before && !view.SameShape(before)) _fitted = false;
         _placedNodeSizes = new Dictionary<string, Size>(_nodeSizes, StringComparer.Ordinal);
         _placedTitleSizes = new Dictionary<string, Size>(_titleSizes, StringComparer.Ordinal);
         var layout = _placement.Place(view, new DiagramSizes(_placedNodeSizes, _placedTitleSizes));
