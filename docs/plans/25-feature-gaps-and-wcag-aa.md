@@ -349,9 +349,14 @@ worth doing). Sizes are in §7.
 - **Class: better default.**
 - **Solution:** Escape hides it, before a dialog or menu sees the key. The pointer can move onto it and across
   the gap. It opens on keyboard focus after the same delay. Its text is the control's accessible
-  description, or its name when it has none. Chart tooltips follow the same rules.
+  description, or its name when it has none. A chart's tooltip closes on Escape too.
+- **Left (found while building 0.3):** the pointer cannot move onto a chart's tooltip, which lies over the
+  next bar and would hide it. 1.4.13 asks for it, so step 3.6 has to settle it.
 - **Rejected:** a separate reader node for the tip (it would be read twice, as ACCESSIBILITY-PLAN.md notes).
 - **Existing apps:** 168 tooltips in the apps start being read. Where one repeats the name, it is left out.
+  A tooltip also shows where the keyboard or a TV remote rests, such as an Aperture poster's title.
+- **Found by it:** nothing in a `VirtualList` row knew its window, so a dropdown there never opened and a
+  tooltip never showed. Fixed in 0.3.
 
 ### B5. Dragging
 
@@ -427,8 +432,8 @@ worth doing). Sizes are in §7.
   and hover or focus pauses it. Plain toasts no longer push out an unanswered one.
 - **Rejected:** only pausing on hover and focus (a reader's user may not get there within 4.5 s); a longer
   time (2.2.1 asks for ten times the default or a way to extend).
-- **Existing apps:** Junction's and Aperture's action toasts stay up. An app can still give `seconds:` when
-  the action is also available elsewhere (question 3).
+- **Existing apps:** Junction's action toasts stay up. Aperture gives its own 6 seconds, so its still go,
+  for its audit to list. An app can give `seconds:` when the action is also available elsewhere (question 3).
 
 ### B10. Target size
 
