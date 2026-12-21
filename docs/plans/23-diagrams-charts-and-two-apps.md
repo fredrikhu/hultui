@@ -503,7 +503,11 @@ Each step is one or more PRs, merged when CI is green.
      MSAGL routing; our own placement with containers (static, no animation yet);
    - Lattice: the assembly reader, the selection tree, marking containers.
 
-   This is the first usable Lattice, run on HultUI's own `src/`.
+   This is the first usable Lattice, run on HultUI's own `src/`. Three PRs, as steps 4 and 5:
+   - **6a Diagrams I — BUILT 2026-12-21** on `claude/plan-23-diagrams-1` (DIAGRAMS.md §12): the
+     surface, camera, placement, routed edges, golden images and two perf-suite scenarios;
+   - 6b Lattice's assembly reader (§4.1);
+   - 6c the Lattice app: the selection tree, marking containers, the diagram.
 7. **Diagrams II:** animated collapse and expand, drill-down with breadcrumbs, edge filters by
    kind, saved views, keyboard and screen reader.
 8. **Polish:**

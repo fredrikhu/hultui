@@ -195,3 +195,65 @@ MSAGL, but MSAGL's layout needed working around (wide layers, instability) at le
    around it, as the spike's view B did.
 5. **Names:** `Diagram.Surface`, `DiagramView`, `IDiagramPlacement`, `ZoomPanController`,
    `EdgeLook`.
+
+## 12. As built: Diagrams I (2026-12-21, plan 23 step 6a)
+
+`src/HultUI.Diagrams` (not packed until step 8), `tests/HultUI.Diagrams.Tests`. Static: no
+animation, drill-down, hover or keyboard moves between nodes yet (step 7).
+
+- **API:** `Diagram.Surface(view)` returns a `DiagramSurfaceElement` with `.Node(...)`,
+  `.Container(...)` (the title's element), `.EdgeStyle(...)`, `.Selected(id)`, `.OnSelect(...)`,
+  `.Placement(...)` and `.ReducedMotion()`; it exposes `Camera`, `Placed`, `EdgesRouted`,
+  `NodeElement(id)` and `EdgeAt(point)`. `DiagramView` checks its input (unique ids, containers
+  that exist and do not hold themselves, edges between its nodes), drops self edges and adds up
+  repeated ones. `DiagramTheme` is a theme extension. Without a `.Node(...)` template a node is
+  its label in a themed card.
+- **Measuring before placing.** Each node's and title's element sits in a host that reports its
+  size from `LayoutChangedEvent`. While measuring, the content and every frame are 100,000 units
+  wide, so nothing wraps. The content's last child, a 0-or-1-pixel "tick", is nudged, and its
+  layout event comes after every host's in the same pass. That is where placement runs and puts
+  everything in its place. Layout's own rounds settle it, so the first frame drawn is placed and
+  fitted. A rebuild with an equal view keeps the places and patches each node's element
+  (`TreeDiffer.TryPatch`). A view of another shape, or a node whose size changes, places again.
+- **`DiagramLayout` gained `Titles`,** where each container's title goes, so the surface does
+  not work it out again.
+- **Edges:**
+  - **Routing.** Straight lines from border to border are drawn at once. MSAGL's spline router
+    runs on the thread pool, and its result is posted back through the UI thread's
+    `SynchronizationContext` (inline when there is none). If MSAGL throws, the straight lines stay
+    and a line goes to stderr.
+  - **Obstacles.** Container titles are routing obstacles too, so lines into a frame go around
+    its name.
+  - **Layers.** Lines and arrowheads are drawn under the frames. Counts are drawn on a second
+    layer above them, so a frame's fill or title cannot hide one.
+  - **Faded edges.** Edges outside the skeleton are drawn at 25 %, not §5's 15 %: at 15 % on a
+    tinted frame they were nearly invisible.
+- **Camera:** the content's `Transform2D` is `scale` about its centre plus `offset − (1 − scale) ×
+  centre`, so a content point `p` lands at `offset + scale × p`. The first placement fits the
+  view at most at full size, and 0 fits it the same way (24 units of padding). The 24-unit
+  margin around the diagram is background, so a drag there pans. Touchpad pinch is not built:
+  Core has no pinch event yet.
+- **Selection** is the app's: a press on a node's element calls `OnSelect`, and the surface rings
+  the node given to `.Selected(...)`.
+- **Tests (30):**
+  - 15 unit tests: the view's checks, the skeleton (shortcuts dropped, cycles kept, the strongest
+    *k*, a 20,000-node chain without recursion), placement (containment, no overlaps, callers
+    above callees, rows by name, the same result every time, title width), routes clear of other
+    boxes, straight edges cut at the borders, and edge hit testing;
+  - 11 headless tests: placed and fitted in the first frame, groups named by title, routing and
+    `EdgeAt`, Ctrl+wheel zoom at the pointer, the wheel and drag pan, + − 0, selection, a rebuild
+    keeping places and elements, a growing node placing again, nodes added and removed, and Tab
+    panning to a node out of view;
+  - golden images at 1 and 1.5, light and dark, with routed edges.
+- **Perf suite** (`diagrams/`): 300 nodes in 12 namespaces with 1,000 edges.
+
+  | What | Median | Notes |
+  |---|---|---|
+  | One step of zoom and pan | 3.6 ms | All of it render; no layout runs |
+  | Placing again after one label grows | 291 ms | 63 MB allocated. MSAGL's placement takes 120–170 ms of it, on the UI thread. Routing takes about 600 ms, off the UI thread |
+
+  Fine for a view the user just changed, but a hitch. The levers for step 7 are placing off the
+  UI thread (keeping the old places on screen meanwhile) and re-placing only the container whose
+  node changed. The full view came out 7,339 × 8,814 units, which fits at the 0.1× floor: the
+  spike's finding that no engine makes a full view readable stands, and Lattice will start from a
+  selection.
