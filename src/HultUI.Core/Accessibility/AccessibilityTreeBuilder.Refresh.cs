@@ -851,7 +851,7 @@ public static partial class AccessibilityTreeBuilder
         if (node.Role != ResolveRole(element)
             // As ResolveName would make it, without joining the texts of a name from content.
             || !NameIs(element, node.Name)
-            || node.Description != element.AccessibleDescription
+            || node.Description != ResolveDescription(element, node.Name)
             || node.IsFocused != (focusManager is not null && ReferenceEquals(focusManager.FocusedElement, element))
             || node.IsEnabled != element.IsEnabledForAccessibility
             || node.IsToggled != ResolveIsToggled(element)

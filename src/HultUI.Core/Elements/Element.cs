@@ -839,7 +839,24 @@ public abstract class Element
     private List<(string Text, Accessibility.AnnouncementPoliteness Politeness)>? _pendingAnnouncements;
 
     // ──── Tooltip ────
-    public string? TooltipText { get; set; }
+    /// <summary>
+    /// Text shown beside the element after the pointer has rested on it, or the keyboard's focus has
+    /// come to it (or into it), for <see cref="Styling.TooltipTheme.ShowDelay"/>. It stays while either is
+    /// there, or while the pointer is on the tooltip itself, and Escape closes it. A screen reader
+    /// says it after the name, as <see cref="AccessibleDescription"/> when the element has none, and
+    /// as the name of an element that has no name.
+    /// </summary>
+    public string? TooltipText
+    {
+        get => _tooltipText;
+        set
+        {
+            if (_tooltipText == value) return;
+            _tooltipText = value;
+            NotifyAccessibilityPropertyChanged(AccessibilityProperties.Description);
+        }
+    }
+    private string? _tooltipText;
 
     // ──── Context Menu ────
     /// <summary>

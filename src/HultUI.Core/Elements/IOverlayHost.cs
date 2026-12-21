@@ -41,6 +41,21 @@ public interface IOverlayHost
         return ShowOverlay(content, box.X, box.Bottom, dismissOnOutsideClick, hitTestable: true, onDismissed, modal);
     }
 
+    /// <summary>
+    /// Shows <paramref name="content"/> as a tooltip where <paramref name="place"/> says, asked again
+    /// every frame as for <see cref="ShowAnchoredOverlay"/>. The pointer passes through it, a screen
+    /// reader does not see it (what it says belongs in the name or the description of what it is
+    /// about), and Escape closes it before anything else hears the key, raising
+    /// <paramref name="onDismissed"/>. For a control that draws what it explains, as a chart does;
+    /// any other element has <see cref="Element.TooltipText"/>.
+    /// </summary>
+    OverlayHandle ShowTooltip(Element content, Func<Primitives.Size, Primitives.Size, Primitives.Point> place,
+        Action? onDismissed = null)
+    {
+        var at = place(default, new Primitives.Size(float.MaxValue, float.MaxValue));
+        return ShowOverlay(content, at.X, at.Y, dismissOnOutsideClick: false, hitTestable: false, onDismissed);
+    }
+
     void CloseOverlay(OverlayHandle handle);
     void UpdateOverlayPosition(OverlayHandle handle, float x, float y);
     Theme? ActiveTheme { get; }

@@ -257,9 +257,6 @@ public abstract class ChartElement : Element, IAccessibleItemSource
                 MarkPaintDirty();
                 e.Handled = true;
                 return;
-            case KeyCode.Escape:
-                if (_tooltip.IsValid) { HideTooltip(); e.Handled = true; }
-                return;
             default:
                 to = Step(from, e.Key);
                 if (to == from && _current == from) return;
@@ -326,13 +323,21 @@ public abstract class ChartElement : Element, IAccessibleItemSource
         var content = WindowContentBox;
         float x = content.X + at.X;
         float y = content.Y + at.Y + tt.Gap;
-        _tooltip = host.ShowOverlay(tip, x, y, dismissOnOutsideClick: false, hitTestable: false);
+        // Escape closes it in the window, wherever the focus is: the pointer may be all that opened it.
+        _tooltip = host.ShowTooltip(tip, (size, window) => new Point(
+            Math.Max(0f, Math.Min(x, window.Width - size.Width)),
+            Math.Max(0f, Math.Min(y, window.Height - size.Height))), onDismissed: ForgetTooltip);
         _tooltipPoint = index;
     }
 
     private void HideTooltip()
     {
         if (_tooltip.IsValid && OverlayHost is { } host) host.CloseOverlay(_tooltip);
+        ForgetTooltip();
+    }
+
+    private void ForgetTooltip()
+    {
         _tooltip = default;
         _tooltipPoint = -1;
     }
