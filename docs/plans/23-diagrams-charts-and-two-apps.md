@@ -6,9 +6,9 @@ merged (PR #92, ffe3d481). Step 4 (Charts I + Tempo shell) is built in three PRs
 Tempo's readers merged (PR #94, 72096ae6, §4.3), and the Tempo app merged (PR #95, 5330ea9b,
 §4.4). Step 5 is three PRs too: Charts II merged (PR #97, c9934078), Tempo's profile, trace and
 frame-times readers merged (PR #98, 4bced32b, §4.5), and Tempo's hot-path, distribution and
-frame-time views merged (PR #99, b452ec9f, §4.6). Step 6 is three PRs as well: Diagrams I is PR
-#100, Lattice's assembly reader is PR #101 (§4.7), and the Lattice app is built on top of both
-(§4.8).** The plan 17 session ended and its work is on
+frame-time views merged (PR #99, b452ec9f, §4.6). Step 6 is three PRs as well: Diagrams I merged
+(PR #100, 6b98d853), Lattice's assembly reader merged (PR #101, 924fd91d, §4.7), and the Lattice
+app is built on top of both (§4.8).** The plan 17 session ended and its work is on
 main (dd4d65d7), so §9's wait is over. The spikes (`spikes/ArchGraph`, `spikes/TraceRead`,
 `spikes/LayoutCompare`) changed three things here: Core already has an element transform (§2,
 §5.2), diagrams place their own containers and lay out a skeleton of the edges with MSAGL (§3.3),
@@ -627,9 +627,9 @@ Each step is one or more PRs, merged when CI is green.
    - Lattice: the assembly reader, the selection tree, marking containers.
 
    This is the first usable Lattice, run on HultUI's own `src/`. Three PRs, as steps 4 and 5:
-   - **6a Diagrams I — BUILT 2026-12-21** on `claude/plan-23-diagrams-1` (DIAGRAMS.md §12): the
+   - **6a Diagrams I — MERGED (PR #100, 6b98d853)** (DIAGRAMS.md §12): the
      surface, camera, placement, routed edges, golden images and two perf-suite scenarios;
-   - **6b Lattice's assembly reader — PR #101** (§4.7);
+   - **6b Lattice's assembly reader — MERGED (PR #101, 924fd91d)** (§4.7);
    - **6c the Lattice app — BUILT 2026-12-21** on `claude/plan-23-lattice-app`, on top of 6a and
      6b (§4.8): the selection tree, marking containers, the diagram, the details.
 7. **Diagrams II:** animated collapse and expand, drill-down with breadcrumbs, edge filters by
