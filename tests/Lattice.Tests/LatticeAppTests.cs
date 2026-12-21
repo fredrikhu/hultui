@@ -48,10 +48,20 @@ public sealed partial class LatticeAppTests : IDisposable
         return (session, app);
     }
 
-    private static void OpenAndWait(HeadlessSession session, LatticeApp app, string path)
+    /// <param name="withTests">Put Lattice.Tests back in, which the first view leaves out: it is a
+    /// test project.</param>
+    private static void OpenAndWait(HeadlessSession session, LatticeApp app, string path, bool withTests = true)
     {
         app.Open(path);
         Finish(session, app);
+        if (withTests && app.View.Excluded.Contains("asm:Lattice.Tests"))
+        {
+            app.SetIncluded("asm:Lattice.Tests", true);
+            session.PumpFrame();
+            // It fades in, and the rest move aside: a click meanwhile lands where things were.
+            session.PumpUntil(() => !Surface(session).IsMoving, TimeSpan.FromSeconds(30));
+            Assert.False(Surface(session).IsMoving);
+        }
     }
 
     /// <summary>The load runs on the pool, and what it found arrives by a post the next pump runs.</summary>
@@ -88,11 +98,22 @@ public sealed partial class LatticeAppTests : IDisposable
         var (session, app) = Host();
         using var _s = session;
         string bin = Bin();
-        OpenAndWait(session, app, bin);
+        OpenAndWait(session, app, bin, withTests: false);
 
         Assert.Equal("bin — Lattice", session.Window.Window.Title);
         Assert.Equal(["Lattice.Core", "Lattice.Tests"], app.Graph.Assemblies.Select(a => a.Name));
         Assert.Empty(app.Problems);
+
+        // The tests are read, but a first view leaves them out: the tree says why.
+        Assert.Null(app.Diagram.Node(Ns("Lattice.Tests", "Lattice.Tests.Fixture")));
+        Assert.Contains(app.Diagram.Nodes, n => n.Container == "asm:Lattice.Core");
+        var include = session.Window.FindByRole(AccessibilityRole.Checkbox, "Include Lattice.Tests");
+        Assert.NotNull(include);
+        Assert.False(include.IsToggled);
+        Assert.NotNull(session.Window.Find(n => n.Name == "tests"));
+        app.SetIncluded("asm:Lattice.Tests", true);
+        session.PumpFrame();
+
         var surface = Surface(session);
         Assert.NotNull(surface.Placed);
         // Namespaces are nodes, each assembly a frame; the assemblies' own namespaces' types sit in it.

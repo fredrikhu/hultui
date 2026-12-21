@@ -37,7 +37,8 @@ public sealed class SavedView
 
     /// <summary>
     /// The settings saved, for <paramref name="graph"/>: what it says of assemblies it knew, and
-    /// <paramref name="fresh"/>'s containers and collapsed containers for the ones it did not.
+    /// <paramref name="fresh"/>'s containers, collapsed containers and what it leaves out for the
+    /// ones it did not.
     /// Ids of things gone since name nothing, and do nothing.
     /// </summary>
     public ViewSettings ToSettings(ViewSettings fresh)
@@ -46,7 +47,7 @@ public sealed class SavedView
         bool New(string id) => !known.Contains(ViewIds.AssemblyOf(id));
         return new ViewSettings
         {
-            Excluded = Set(Excluded),
+            Excluded = Set(Excluded.Concat(fresh.Excluded.Where(New))),
             Containers = Set(Containers.Concat(fresh.Containers.Where(New))),
             Collapsed = Set(Collapsed.Concat(fresh.Collapsed.Where(New))),
             Kinds = (RefKind)Kinds & RefKind.All,

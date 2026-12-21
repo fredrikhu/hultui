@@ -265,6 +265,9 @@ perf-suite scenarios; 92 tests in `tests/HultUI.Charts.Tests`, four more golden 
   `charts/flame 50,000 zoom` (0.6 ms), both with checks that `--verify` runs.
 - **Tests run one at a time** (`AssemblyInfo.cs`, the same file as PR #95's): a headless session
   binds process-wide state, and two side by side failed a Debug run with the cross-thread check.
-- **Not yet:** vertical bars (nothing needs them), a legend for the flame graph's hues, and a
-  faster hover search on a scatter chart, which looks at every point.
+- **Not yet:** vertical bars (nothing needs them) and a legend for the flame graph's hues. A
+  faster hover search on a scatter chart was on this list; step 8a measured it
+  (`charts/scatter 100,000 hover`): the search over 100,000 points takes 0.07 ms, and drawing
+  the chart again for the hovered point 49 ms on the CPU raster, the markers being redrawn. The
+  search stays a scan; keeping the markers drawn between frames is the lever if Tempo needs one.
 

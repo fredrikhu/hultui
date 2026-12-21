@@ -255,7 +255,8 @@ animation, drill-down, hover or keyboard moves between nodes yet (step 7).
 
   Fine for a view the user just changed, but a hitch. The levers for step 7 are placing off the
   UI thread (keeping the old places on screen meanwhile) and re-placing only the container whose
-  node changed. Step 7 took the second (§13). The full view came out 7,339 × 8,814 units, which fits at the 0.1× floor: the
+  node changed. Step 7 took the second (§13). Step 8a found most of the rest was the previous
+  routing running on, and fixed that instead (§14). The full view came out 7,339 × 8,814 units, which fits at the 0.1× floor: the
   spike's finding that no engine makes a full view readable stands, and Lattice will start from a
   selection.
 
@@ -354,3 +355,27 @@ kinds filter, saved views, the reduced-motion option) is step 7b.
   | A node moves to another namespace (`place afresh`) | 408–512 ms | 343–380 ms | A whole placement. With `HULTUI_A11Y=0` the minimums match (252–270 vs 283–285 ms); the rest is the accessibility tree's 300 named, described nodes, and noise |
   | A namespace collapses and expands (`collapse`) | 33 ms | | New |
   | The same, moving, 18 frames (`collapse, moving`) | 107–139 ms | | New; 6–8 ms a frame |
+
+## 14. As built: what the apps found (2026-12-21, plan 23 step 8a)
+
+- **Routing stops when it is replaced.** `EdgeRouter.Route` hands MSAGL's `SplineRouter` a
+  `CancelToken` set when the surface's token is cancelled. Before, the router ran to the end
+  (about 600 ms on 300 nodes) after every change that replaced it, competing with the next
+  placement for the processor and pausing it with its garbage collections: most of the
+  `place afresh` row's 290–395 ms.
+- **Edges between containers are thinned.** At a level of the placement where containers sit
+  side by side, the skeleton edges summed into them (weighed by the references they sum) get a
+  skeleton of their own, `Skeleton.Of` with the same `Strongest` (`LayeredPlacement.Thinned`).
+  The perf suite's twelve namespaces had 58 such edges, all in cycles; MSAGL took 40–60 ms and
+  31 MB to lay them out, and takes 2–4 ms and 4 MB for the 24 left. A level of nodes only keeps
+  the skeleton's edges as they were, so the golden images did not change; a view of many
+  containers is arranged differently (the 300-node one is 9,969 × 9,411 units, was 10,275 ×
+  9,274).
+- **Placing in the background was not built.** §12 named it as a lever. Once the routing stopped
+  competing, placing 300 nodes afresh takes 24 ms on a quiet machine, and placing later would
+  mean keeping the old picture on screen with the new elements already in it.
+- **The perf suite, 7b against 8a** (median): `place` 30.3 → 6.7 ms, `place afresh` 393 → 79 ms
+  (65 → 39 MB), `collapse` 31.5 → 9.7 ms, `collapse, moving` 136 → 42 ms; `pan+zoom` 3.6 →
+  3.8–4.0 ms over the other picture.
+- **Tests:** 58 in `HultUI.Diagrams.Tests` (1 new, the thinning).
+

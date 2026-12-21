@@ -176,6 +176,30 @@ public sealed class PlacementTests
         Assert.Equal(Size.Zero, layout.Size);
     }
 
+    [Fact]
+    public void EdgesBetweenContainers_AreThinnedToASkeleton_EdgesBetweenNodesAreNot()
+    {
+        // Items 0–3 are nodes, 10–13 containers.
+        var nodes = new Dictionary<(int, int), int> { [(0, 1)] = 1, [(1, 2)] = 1, [(0, 2)] = 1, [(0, 3)] = 1, [(3, 0)] = 1 };
+        Assert.Equal(nodes.Keys.ToHashSet(), LayeredPlacement.Thinned(nodes, 10, 2));
+
+        // Four namespaces, each using every other: each keeps its two heaviest.
+        var all = new Dictionary<(int, int), int>();
+        for (int a = 10; a < 14; a++)
+            for (int b = 10; b < 14; b++)
+                if (a != b) all[(a, b)] = 1 + (a * 7 + b * 3) % 11;
+        var kept = LayeredPlacement.Thinned(all, 10, 2);
+        for (int a = 10; a < 14; a++)
+        {
+            var heaviest = all.Where(e => e.Key.Item1 == a).OrderByDescending(e => e.Value).Take(2).Select(e => e.Key);
+            Assert.Equal(heaviest.ToHashSet(), kept.Where(e => e.Item1 == a).ToHashSet());
+        }
+
+        // No cycle: a reference already reached through another goes.
+        var chain = new Dictionary<(int, int), int> { [(10, 11)] = 5, [(11, 12)] = 5, [(10, 12)] = 9, [(3, 10)] = 1 };
+        Assert.Equal([(10, 11), (11, 12), (3, 10)], LayeredPlacement.Thinned(chain, 10, 2));
+    }
+
     // ── Edges ──
 
     [Fact]
