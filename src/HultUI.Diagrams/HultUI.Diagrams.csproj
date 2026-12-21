@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Diagrams for HultUI apps: nodes in nested containers with edges between them, on a surface
+    with a camera (docs/design/DIAGRAMS.md). An opt-in satellite like HultUI.Charts: nothing in the
+    framework depends on it. Nodes are the app's elements; the surface places them (its own
+    placement, MSAGL's layered layout inside a container) and routes the edges with MSAGL.
+  -->
+  <PropertyGroup>
+    <TargetFramework>$(HultUITargetFramework)</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>HultUI.Diagrams</RootNamespace>
+    <IsAotCompatible>true</IsAotCompatible>
+    <Description>HultUI diagrams: nodes in nested containers, routed edges, and a surface to pan and zoom them.</Description>
+    <!-- Packed from plan 23 step 8, once Lattice has used it; nuget.yml packs every src/ project. -->
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\HultUI.Core\HultUI.Core.csproj" />
+    <!-- "Msagl" is the package the MSAGL README names, published by its author (levnach); MIT,
+         netstandard2.0, no dependencies, no trim or AOT warnings (spikes/ArchGraph/README.md).
+         Not "AutomaticGraphLayout", a 2021 package from an unrelated account. -->
+    <PackageReference Include="Msagl" Version="1.2.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="HultUI.Diagrams.Tests" />
+    <InternalsVisibleTo Include="HultUI.Samples.PerfSuite" />
+  </ItemGroup>
+
+</Project>
