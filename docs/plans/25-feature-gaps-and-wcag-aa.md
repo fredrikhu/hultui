@@ -207,6 +207,24 @@ worth doing). Sizes are in §7.
   - The marked language of the tests moved to `tests/Shared`, and each package has a test like Core's. It found one
     string that could never show (an empty flame graph's), now removed.
   - Left to 1.3c, with the names of keys: units, speeds ("0.5×") and how numbers are written.
+- **As built (step 1.3c), where it differs or says more:**
+  - 31 strings for keys. On a Mac the modifiers are its signs in every language, so they are not strings.
+  - **`Chord` is only shown.** `ShortcutHint` stays for a command with several keys and wins over it. The
+    framework's own hints (text menus, find bar, formatting toolbar, palette) are chords now, and a test presses
+    each one and compares with a click on its button.
+  - **Controls ask for the current culture each time** (number, time and date field, calendar). The date field
+    and the calendar kept the one they were made with, so they did not follow a change.
+  - **The time field needed more than 12 or 24 hours.** 15 cultures put AM/PM first and 12 write "14.30". A
+    French Canadian time is "14 h 30": its "h" is a word, and does not mean twelve hours.
+  - **A number field needed more than a separator.** The minus is U+2212 in Swedish, and in Hebrew and Arabic
+    it follows a direction mark that nobody sees, without which .NET does not read "-5" back.
+  - Numbers in the player, flame graphs and diagrams follow the culture. Units stay the
+    international symbols.
+  - **Found on the way:** bar, line and histogram charts kept their axis and label text when the language changed.
+    They write it again now. And RTF export wrote a Swedish minus in its codes for emoji and Chinese
+    characters, which a word processor does not read.
+  - `FirstDayOfWeek` follows the control's `Culture`. It followed the machine's, so a calendar pinned to
+    Swedish began on Sunday on an American computer.
 
 ### A3. Popups larger than the window allows
 

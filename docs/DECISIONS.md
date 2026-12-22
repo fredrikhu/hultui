@@ -1469,6 +1469,19 @@ finds by them:
   number and never asks the application, so `GetLocalizedRoleName` in the app's language would reach
   nobody. Only an action's `GetLocalizedName` is asked for.
 
+**How numbers, dates and times are written comes from .NET's culture, not from the table** (step 1.3c). A
+person can want English text and a decimal comma, and the system already knows which. Controls ask for the
+current culture each time instead of keeping the one they were made with, so `Strings.Use` moves those on
+screen too. Units stay the international symbols ("µs", "MB"): a language with its own, such as "Mo" in
+French, is understood with ours, and no app has asked.
+
+**A chord has two texts, `ToString` to save and `ToDisplayString` to show**, not one with a setting. A settings
+file written in German must open in English. Making `ToString` the shown one would have changed what every
+app saves.
+
+**`ContextMenuItem.Chord` does not bind the key.** A menu that is closed is not in the tree, and its items are
+often made only when it opens, so there is nothing there to listen. `ShortcutMap` and the app's handler do.
+
 ### An unhandled exception ends the application unless the app says otherwise (plan 25, step 1.4a)
 
 `Application.UnhandledException` tells the app; `Handled` goes on ([ERRORS.md](ERRORS.md)). Declined:

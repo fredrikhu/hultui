@@ -343,7 +343,7 @@ public sealed class CommandPalette
             .AutomationId("palette-input");
         if (t.Field is { } fieldStyle) field.Style(fieldStyle);
         header.AddChild(field);
-        header.AddChild(Kbd.New(ToggleKeys.Count > 0 ? ToggleKeys[0].ToString() : "Esc").FlexShrink(0));
+        header.AddChild(Kbd.New((ToggleKeys.Count > 0 ? ToggleKeys[0] : new KeyChord(KeyCode.Escape)).ToDisplayString()).FlexShrink(0));
         card.AddChild(header);
 
         // Sized to its rows, and shrinking once the card reaches its height: growing it filled the

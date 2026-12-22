@@ -1,11 +1,12 @@
 using System.Text;
+using HultUI.Core.Localization;
 
 namespace HultUI.Core.Events;
 
 /// <summary>
 /// A keyboard shortcut: a key and the modifiers held with it. Matches a <see cref="KeyDownEvent"/>
-/// exactly, reads back from the text it writes, and is the one way the framework and the apps
-/// spell a shortcut.
+/// exactly, reads back from the text it writes (<see cref="ToString"/>), and is shown in the app's
+/// language (<see cref="ToDisplayString"/>).
 /// </summary>
 /// <remarks>
 /// <para><b>The modifiers must be exactly the chord's.</b> Ctrl+C is not C: a view that switched on the bare key, as several did, checked out a branch on Ctrl+C. On macOS Super counts as Ctrl, so the Mac's ⌘ works wherever the PC's Ctrl does (<see cref="SuperIsCtrl"/>); on Linux and Windows Super is a modifier of its own, and Super+F5 is not Ctrl+F5. AltGr is not Alt (the platform already reports it apart), and CapsLock and NumLock never count.</para>
@@ -132,8 +133,9 @@ public readonly record struct KeyChord
     // ──── Text ────
 
     /// <summary>
-    /// The chord as people read it and as settings store it: <c>Ctrl+Shift+P</c>, <c>Alt+↑</c>,
-    /// <c>Ctrl+,</c>, <c>Super+F5</c>, and a bare letter as typed, <c>m</c>. <see cref="Parse"/> reads it back.
+    /// The chord as settings store it, the same in every language: <c>Ctrl+Shift+P</c>, <c>Alt+↑</c>,
+    /// <c>Ctrl+,</c>, <c>Super+F5</c>, and a bare letter as typed, <c>m</c>. <see cref="Parse"/> reads it
+    /// back. What people are shown is <see cref="ToDisplayString"/>.
     /// </summary>
     public override string ToString()
     {
@@ -142,14 +144,42 @@ public readonly record struct KeyChord
         if ((Modifiers & KeyModifiers.Ctrl) != 0) sb.Append("Ctrl+");
         if ((Modifiers & KeyModifiers.Alt) != 0) sb.Append("Alt+");
         if ((Modifiers & KeyModifiers.Shift) != 0) sb.Append("Shift+");
-        // A letter on its own is written in lower case, as typed: "m" reads as the key, where
-        // "M" reads as Shift and m.
-        if (!IsCharacter && Modifiers == KeyModifiers.None && Key is >= KeyCode.A and <= KeyCode.Z)
-            sb.Append((char)('a' + (Key - KeyCode.A)));
-        else
-            sb.Append(IsCharacter ? Char.ToString() : Name(Key));
-        return sb.ToString();
+        return sb.Append(OwnName ?? Name(Key)).ToString();
     }
+
+    /// <summary>
+    /// The chord as a menu, a tooltip or a key chip shows it, with the keys' names in the app's language
+    /// (<see cref="HultUIStrings.KeyCtrl"/> and those after it): <c>Strg+Umschalt+P</c>. In English it is
+    /// what <see cref="ToString"/> writes. On a Mac it is written as one does: <c>⇧⌘P</c>. Not for a
+    /// settings file: <see cref="Parse"/> does not read it.
+    /// </summary>
+    public string ToDisplayString()
+    {
+        var words = HultUIStrings.Current;
+        var sb = new StringBuilder();
+        if (SuperIsCtrl)
+        {
+            if ((Modifiers & KeyModifiers.Alt) != 0) sb.Append('⌥');
+            if ((Modifiers & KeyModifiers.Shift) != 0) sb.Append('⇧');
+            if ((Modifiers & KeyModifiers.Ctrl) != 0) sb.Append('⌘');
+        }
+        else
+        {
+            if ((Modifiers & KeyModifiers.Super) != 0) sb.Append(words.KeySuper).Append('+');
+            if ((Modifiers & KeyModifiers.Ctrl) != 0) sb.Append(words.KeyCtrl).Append('+');
+            if ((Modifiers & KeyModifiers.Alt) != 0) sb.Append(words.KeyAlt).Append('+');
+            if ((Modifiers & KeyModifiers.Shift) != 0) sb.Append(words.KeyShift).Append('+');
+        }
+        return sb.Append(OwnName ?? ShownName(Key, words)).ToString();
+    }
+
+    /// <summary>The name of a key that depends on the chord: a character, and a letter on its own, which
+    /// is written in lower case, as typed: "m" reads as the key, where "M" reads as Shift and m. Null
+    /// for the rest.</summary>
+    private string? OwnName =>
+        IsCharacter ? Char.ToString()
+        : Modifiers == KeyModifiers.None && Key is >= KeyCode.A and <= KeyCode.Z ? ((char)('a' + (Key - KeyCode.A))).ToString()
+        : null;
 
     /// <summary>
     /// Reads a chord written by <see cref="ToString"/>, and the older spellings settings files
@@ -186,6 +216,42 @@ public readonly record struct KeyChord
             return Of(rest[0], modifiers);
         return null;
     }
+
+    /// <summary>A key's name in the language of <paramref name="words"/>. A letter, a digit, a symbol, an
+    /// arrow and an F key have the same one everywhere.</summary>
+    private static string ShownName(KeyCode key, HultUIStrings words) => key switch
+    {
+        KeyCode.Enter => words.KeyEnter,
+        KeyCode.Escape => words.KeyEscape,
+        KeyCode.Tab => words.KeyTab,
+        KeyCode.Space => words.KeySpace,
+        KeyCode.Backspace => words.KeyBackspace,
+        KeyCode.Delete => words.KeyDelete,
+        KeyCode.Insert => words.KeyInsert,
+        KeyCode.Home => words.KeyHome,
+        KeyCode.End => words.KeyEnd,
+        KeyCode.PageUp => words.KeyPageUp,
+        KeyCode.PageDown => words.KeyPageDown,
+        KeyCode.CapsLock => words.KeyCapsLock,
+        KeyCode.NumLock => words.KeyNumLock,
+        KeyCode.ScrollLock => words.KeyScrollLock,
+        KeyCode.PrintScreen => words.KeyPrintScreen,
+        KeyCode.Pause => words.KeyPause,
+        KeyCode.Menu => words.KeyMenu,
+        KeyCode.Back => words.KeyBack,
+        KeyCode.NumpadEnter => words.KeyNumpad(words.KeyEnter),
+        (>= KeyCode.Numpad0 and <= KeyCode.Numpad9) or KeyCode.NumpadDecimal or KeyCode.NumpadAdd or KeyCode.NumpadSubtract
+            or KeyCode.NumpadMultiply or KeyCode.NumpadDivide or KeyCode.NumpadEquals => words.KeyNumpad(UsCharacter(key, shift: false).ToString()),
+        KeyCode.MediaPlayPause => words.KeyMediaPlayPause,
+        KeyCode.MediaPlay => words.KeyMediaPlay,
+        KeyCode.MediaPause => words.KeyMediaPause,
+        KeyCode.MediaStop => words.KeyMediaStop,
+        KeyCode.MediaNext => words.KeyMediaNext,
+        KeyCode.MediaPrevious => words.KeyMediaPrevious,
+        KeyCode.MediaFastForward => words.KeyMediaFastForward,
+        KeyCode.MediaRewind => words.KeyMediaRewind,
+        _ => Name(key),
+    };
 
     private static string Name(KeyCode key) => key switch
     {

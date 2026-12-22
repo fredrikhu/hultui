@@ -38,6 +38,7 @@
 
   <ItemGroup>
     <Compile Include="..\Shared\OtherThread.cs" Link="Shared\OtherThread.cs" />
+    <Compile Include="..\Shared\UseCultureAttribute.cs" Link="Shared\UseCultureAttribute.cs" />
   </ItemGroup>
 
 </Project>
