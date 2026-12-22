@@ -110,6 +110,20 @@ internal static class AtSpiText
     public static (int Start, int End) GetSelection(AccessibleText t, int index) =>
         index == 0 && t.HasSelection ? (t.SelectionStart, t.SelectionEnd) : (0, 0);
 
+    // What a client's change of the selection asks for, from its anchor to its caret, or null where it
+    // is refused. One selection at a time, by GTK's rules: a second is not added, and an index that
+    // names none is refused. An end of -1 is the text's end, as in GetText.
+
+    public static (int Anchor, int Caret)? AddSelection(AccessibleText t, int start, int end) =>
+        t.HasSelection ? null : (start, end < 0 ? t.Length : end);
+
+    public static (int Anchor, int Caret)? SetSelection(AccessibleText t, int index, int start, int end) =>
+        index == 0 && t.HasSelection ? (start, end < 0 ? t.Length : end) : null;
+
+    /// <summary>The caret stays where it is.</summary>
+    public static (int Anchor, int Caret)? RemoveSelection(AccessibleText t, int index) =>
+        index == 0 && t.HasSelection ? (t.Caret, t.Caret) : null;
+
     private static (int X, int Y, int Width, int Height) Pixels(Rect r, float scale) =>
         ((int)MathF.Round(r.X * scale), (int)MathF.Round(r.Y * scale),
          (int)MathF.Round(r.Width * scale), (int)MathF.Round(r.Height * scale));

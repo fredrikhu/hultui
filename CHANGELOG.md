@@ -5,6 +5,19 @@ update the app. Newest first. Internal work that changes nothing an app sees is 
 
 ## Unreleased
 
+### A screen reader on Linux can place the caret and select
+
+**New.** Orca and other AT-SPI clients can place the caret and select text in a `TextInput`, a `TextArea` and a
+`RichTextEditor`, read-only ones too: `SetCaretOffset`, `AddSelection`, `SetSelection` and `RemoveSelection`
+work. A password field, a disabled field, a terminal and a canvas still refuse them.
+
+**What to do.** Nothing. A caret or a selection can now move without a key or the pointer on Linux, as it
+already could on Android.
+
+**Why.** HultUI answered no to all four, so in Orca a braille display's routing keys did not move the caret,
+reading a whole text did not take the caret along, and its cut and copy from braille copied nothing. See
+`docs/ACCESSIBILITY-PLAN.md`, "Text and announcements".
+
 ### The other packages' text in the app's language
 
 **New.** `MediaStrings`, `WebViewStrings`, `ChartStrings` and `DiagramStrings` hold the text those packages

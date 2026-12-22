@@ -39,3 +39,7 @@ inspected with a plain pyatspi script needs that variable (docs/ENVIRONMENT.md).
 `check box`, `label`), non-zero extents, and `Action`/`Component` interfaces.
 `atspi_events.py` should show `state-changed:checked` and
 `property-change:accessible-name` events as the harness mutates state.
+
+With `ATSPI_FIELDS=1` the harness shows text fields, and `atspi_selection.py` places the caret and selects in
+them as Orca does, reads each back at once, and checks that a password, a disabled field and a canvas refuse.
+It exits with 1 if one is wrong.

@@ -463,7 +463,7 @@ internal sealed class AtSpiObjectHandler : IPathMethodHandler
 
     // ───────────────────────────────────────────────── org.a11y.atspi.Text
 
-    private static void HandleText(MethodContext context, string member, AtSpiAccessible node)
+    private void HandleText(MethodContext context, string member, AtSpiAccessible node)
     {
         var text = node.CurrentText;
         if (text is null)
@@ -569,17 +569,51 @@ internal sealed class AtSpiObjectHandler : IPathMethodHandler
                 });
                 break;
             case "SetCaretOffset":
+            {
+                int offset = reader.ReadInt32();
+                Select(context, node, (offset, offset));
+                break;
+            }
             case "AddSelection":
-            case "RemoveSelection":
+            {
+                int start = reader.ReadInt32(), end = reader.ReadInt32();
+                Select(context, node, AtSpiText.AddSelection(text, start, end));
+                break;
+            }
             case "SetSelection":
+            {
+                int index = reader.ReadInt32(), start = reader.ReadInt32(), end = reader.ReadInt32();
+                Select(context, node, AtSpiText.SetSelection(text, index, start, end));
+                break;
+            }
+            case "RemoveSelection":
+                Select(context, node, AtSpiText.RemoveSelection(text, reader.ReadInt32()));
+                break;
             case "ScrollSubstringTo":
             case "ScrollSubstringToPoint":
-                // A reader reads this text; moving its caret or selection is not offered yet.
+                // Not offered.
                 Reply(context, "b", static (ref MessageWriter w) => w.WriteBool(false));
                 break;
             default:
                 context.ReplyUnknownMethodError();
                 break;
+        }
+    }
+
+    /// <summary>
+    /// Selects from the anchor to the caret in the node's text, and answers whether it was taken; no
+    /// range is refused. The answer waits until the UI thread has selected, as GTK's does: Orca
+    /// reads the text back at once (it copies the selection it made, and says where it put the caret).
+    /// The bus thread does not wait.
+    /// </summary>
+    private void Select(MethodContext context, AtSpiAccessible node, (int Anchor, int Caret)? range)
+    {
+        context.DisposesAsynchronously = true;
+        if (range is not { } r || !_tree.SetSelection(node, r.Anchor, r.Caret, done: () => Answer(true))) Answer(false);
+
+        void Answer(bool taken)
+        {
+            using (context) Reply(context, "b", (ref MessageWriter w) => w.WriteBool(taken));
         }
     }
 

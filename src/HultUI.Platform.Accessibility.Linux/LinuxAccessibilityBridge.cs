@@ -285,6 +285,15 @@ public sealed class LinuxAccessibilityBridge : IAccessibilityBridge, ITreeDiffBo
         return true;
     }
 
+    bool IAtSpiTree.SetSelection(AtSpiAccessible node, int anchor, int caret, Action done)
+    {
+        if (_actionHost is not IAccessibilityEditActions edits
+            || node.Node is not { Role: AccessibilityRole.TextInput, IsEnabled: true, IsPassword: false })
+            return false;
+        edits.SetSelection(node.ElementId, anchor, caret, done);
+        return true;
+    }
+
     bool IAtSpiTree.DoAction(AtSpiAccessible node)
     {
         if (_actionHost is null || node.Action is null) return false;

@@ -299,15 +299,24 @@ internal sealed class AccessibilityActionRouter : IAccessibilityActionHost, IAcc
     });
 
     /// <summary>A reader's selection in a field (Android's set-selection, its moves by character and
-    /// word): offsets in the text the field offers a reader.</summary>
-    public void SetSelection(ElementId id, int anchor, int caret) => Enqueue(() =>
+    /// word; AT-SPI's caret and selection setters): offsets in the text the field offers a reader.</summary>
+    public void SetSelection(ElementId id, int anchor, int caret, Action? done = null) => Enqueue(() =>
     {
-        switch (EnabledElement(id))
+        try
         {
-            case TextInputElement input: input.SetSelectionFromAssistiveTool(anchor, caret); break;
-            case TextAreaElement area: area.SetSelectionFromAssistiveTool(anchor, caret); break;
-            case RichTextEditorElement editor: editor.SetSelectionFromAssistiveTool(anchor, caret); break;
+            var element = EnabledElement(id);
+            switch (element)
+            {
+                case TextInputElement input: input.SetSelectionFromAssistiveTool(anchor, caret); break;
+                case TextAreaElement area: area.SetSelectionFromAssistiveTool(anchor, caret); break;
+                case RichTextEditorElement editor: editor.SetSelectionFromAssistiveTool(anchor, caret); break;
+            }
+            // A bridge's thread reads the version taken last, and the frame's tree takes the next one
+            // later in the frame.
+            if (done is not null && element?.AccessibleTextSource is IVersionedAccessibleTextSource source)
+                _ = source.CurrentVersion;
         }
+        finally { done?.Invoke(); }
     });
 
     public void LongPress(ElementId id) => Enqueue(() => _window.LongPressFromAssistiveTool(id));

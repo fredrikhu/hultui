@@ -275,6 +275,50 @@ public sealed class TextAreaTextPatternTests : IDisposable
         ], signals.Lines);
     }
 
+    /// <summary>A client sets the caret and the selection, and reads them back on the bus thread as soon as
+    /// it is answered, before the frame's tree has them: Orca copies the selection it just made.</summary>
+    [Theory]
+    [InlineData("input")]
+    [InlineData("area")]
+    [InlineData("editor")]
+    public void ATSPI_AClientsSelection_IsReadBackAtOnce_AndToldOnce(string which)
+    {
+        using var session = HeadlessSession.Create(600, 400);
+        var signals = new Signals();
+        using var bridge = new LinuxAccessibilityBridge(signals, session.Window.InstallActionRouter());
+        session.Window.InstallAccessibilityBridge(new Active(bridge));
+        Element field = which switch
+        {
+            "input" => TextInput.New("hello world").Width(300),
+            "area" => TextArea.New("hello world").Width(300).Height(100),
+            _ => RichTextEditor.New(RichDocument.FromPlainText("hello world")).Width(300).Height(100),
+        };
+        session.Window.SetRoot(Flex.Column().Children(field));
+        session.PumpFrames(3);
+        IAtSpiTree tree = bridge;
+        var obj = tree.Find(AtSpiConstants.AccessiblePathPrefix + field.Id.Value)!;
+        ulong id = field.Id.Value;
+
+        List<(int, int, int)> Ask(int anchor, int caret)
+        {
+            var read = new List<(int, int, int)>();
+            signals.Lines.Clear();
+            Assert.True(OtherThread.Run(() => tree.SetSelection(obj, anchor, caret, done: () => read.Add(OtherThread.Run(() =>
+            {
+                var text = obj.CurrentText!;
+                return (text.SelectionStart, text.SelectionEnd, text.Caret);
+            })))));
+            Assert.Empty(read);   // nothing until the UI thread has done it
+            session.PumpFrame();
+            return read;
+        }
+
+        Assert.Equal([(0, 5, 5)], Ask(0, 5));
+        Assert.Equal([$"text-caret-moved {id} 5", $"text-selection-changed {id}"], signals.Lines);
+        Assert.Equal([(0, 0, 4)], Ask(4, 4));
+        Assert.Equal([$"text-caret-moved {id} 4", $"text-selection-changed {id}"], signals.Lines);
+    }
+
     // ── A text input: its value as text too (plan 20 phase 6, TALKBACK.md §10) ──
 
     private static TextInputElement MountInput(HeadlessSession session, string text)
