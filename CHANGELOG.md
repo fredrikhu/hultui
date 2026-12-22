@@ -148,6 +148,18 @@ instead ("find-case", "richtext-heading1"). An app that announces its own find c
 
 **Why.** WCAG 2.5.3, 4.1.2 and 4.1.3 (plan 25, step 0.5).
 
+### A button never breaks a word of its label
+
+**Changed.** A button offered slightly less width than its label needs broke inside the word: "Ico" over
+"n". It keeps each word whole now, and is as wide as its widest word at least. A label of several words
+still wraps between them, one of one line (`MaxLines(1)`) still truncates, and other text still breaks a
+word too long for its line.
+
+**What to do.** Look at a button in a very narrow place. It may now reach past that place, where it
+showed a broken word. Give it more room, or a label with `MaxLines(1)` and an ellipsis.
+
+**Why.** Larger text made it common (WCAG 1.4.4 and 1.4.10, plan 25 step 0.7).
+
 ### Accessible rectangles are cut to the boxes that hide their overflow
 
 **Changed.** A node's rectangle (UIA's BoundingRectangle, AT-SPI's extents, Android's bounds) is
