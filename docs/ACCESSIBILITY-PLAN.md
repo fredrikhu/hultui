@@ -73,8 +73,10 @@ Files to add in `src/HultUI.Core/Accessibility/`:
   scroll offset, native content, text and its source) live in an object of their
   own that only those nodes get (was 136 bytes, those fields in every node).
   What an element itself rarely sets is one object too, `AccessibleSemantics`
-  (2026-12-22, plan 25 step 1.5a: the description and the heading level): it never
-  changes once made, so a node holds the element's own and a build copies nothing.
+  (2026-12-22, plan 25 steps 1.5a and 1.5b: the description, the heading level, required,
+  the error and the field a text labels): it never changes once made, so a node holds the
+  element's own and a build copies nothing. Only a label and its field have one of their own,
+  with the other's id in place of the ref, which would keep the page alive in a client's hands.
 - **Evolve `IAccessibilityBridge`** from `Update(root)` to:
   - `bool IsActive { get; }` — cheap "is anyone listening" check, polled per frame
   - `void ApplyChanges(TreeDiff diff)`
@@ -1069,6 +1071,23 @@ Elements expose these to UIA today (property/pattern → how to opt in):
   "mixed" value over several) with the Format unit as a heading or the text between two, as Word has it, and
   AT-SPI's `paragraph-style` with the style's name, as LibreOffice has it. Android's editor is one node,
   so its headings are not told there.
+- **A form's fields** (2026-12-22, plan 25 step 1.5b) — `LabelFor(ref)`, `AccessibleRequired`,
+  `AccessibleError`. The label's words are the field's name on every platform. The rest:
+
+  | | UIA | AT-SPI | Android |
+  |---|---|---|---|
+  | Label | LabeledBy, on the field | relations `labelled-by` and `label-for` | none: TalkBack would say the words twice |
+  | Required | IsRequiredForForm | state `required` | `setFieldRequired` from API 36, "Required" in the state description from 30 |
+  | Invalid | IsDataValidForForm false | state `invalid-entry` | `setContentInvalid` |
+  | Message | HelpText, before the description | the description, before the element's own | `setError` |
+
+  Every UIA node answers IsRequiredForForm and IsDataValidForForm, as WinUI's do. The message is in HelpText
+  and not behind DescribedBy, which NVDA does not read (plan 24, 7.4), and needs no element of its own that
+  way; so AT-SPI gets no `error-message` relation, which has to point at one. A change raises the property,
+  the state or Android's error change once; the HelpText once also when the description changed with it, since
+  NVDA reads out each on the focused field. A label's new words are its field's Name change. A change on a
+  field alone makes its one node again; a label's walks the elements in place, and builds no tree.
+  Not covered: a required or invalid field in a web page on Linux, which `CefAccessibleTree` does not map.
 - **Acting through a pattern** (2026-10-22) — every pattern below that changes something
   queues the change for the UI thread (`AccessibilityActionRouter`) and makes it through the
   element's own handler, as the pointer, a key or a paste would: the same events, the same

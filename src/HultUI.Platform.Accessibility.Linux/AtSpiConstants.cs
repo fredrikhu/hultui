@@ -213,6 +213,12 @@ internal static class AtSpiConstants
     public const int StateSensitive = 24;
     public const int StateShowing = 25;
     public const int StateVisible = 30;
+    public const int StateRequired = 33;
+    public const int StateInvalidEntry = 36;
+
+    // ── AtspiRelationType (atspi-constants.h).
+    public const uint RelationLabelFor = 1;
+    public const uint RelationLabelledBy = 2;
 
     // ── AT-SPI property-name strings used in PropertyChange signals and read
     // by clients through org.freedesktop.DBus.Properties.

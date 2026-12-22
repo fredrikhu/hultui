@@ -305,6 +305,7 @@ public sealed partial class StringsTests
         nameof(HultUIStrings.Terminal), nameof(HultUIStrings.MenuBarName),
         nameof(HultUIStrings.StateOn), nameof(HultUIStrings.StateOff), nameof(HultUIStrings.StateChecked), nameof(HultUIStrings.StateNotChecked),
         nameof(HultUIStrings.StateExpanded), nameof(HultUIStrings.StateCollapsed), nameof(HultUIStrings.StateSelected),
+        nameof(HultUIStrings.StateRequired),
         nameof(HultUIStrings.RoleLink), nameof(HultUIStrings.RoleTab), nameof(HultUIStrings.RoleMenuItem), nameof(HultUIStrings.RoleMenu),
         nameof(HultUIStrings.RoleMenuBar), nameof(HultUIStrings.RoleTreeItem), nameof(HultUIStrings.RoleSpinButton),
         nameof(HultUIStrings.ActionClick), nameof(HultUIStrings.ActionToggle), nameof(HultUIStrings.ActionSelect),

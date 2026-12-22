@@ -857,6 +857,8 @@ public sealed unsafe class WindowsAccessibilityBridge : IAccessibilityBridge, IT
                 RaiseServedCount(change.Previous, change.Node);
             else if (change.PropertyName == AccessibilityProperties.ItemSelection)
                 RaiseServedSelection(change.Previous, change.Node);
+            else if (change.PropertyName == AccessibilityProperties.Error)
+                RaiseError(wrapper, change.Previous, change.Node);
             else
                 RaisePropertyChanged(wrapper, change.PropertyName);
         }
@@ -1659,6 +1661,7 @@ public sealed unsafe class WindowsAccessibilityBridge : IAccessibilityBridge, IT
             AccessibilityProperties.Name => UiaInterop.UIA_NamePropertyId,
             AccessibilityProperties.Description => UiaInterop.UIA_HelpTextPropertyId,
             AccessibilityProperties.HeadingLevel => UiaInterop.UIA_HeadingLevelPropertyId,
+            AccessibilityProperties.IsRequired => UiaInterop.UIA_IsRequiredForFormPropertyId,
             AccessibilityProperties.Value => UiaInterop.UIA_ValueValuePropertyId,
             AccessibilityProperties.IsPassword => UiaInterop.UIA_IsPasswordPropertyId,
             AccessibilityProperties.IsSelected => UiaInterop.UIA_SelectionItemIsSelectedPropertyId,
@@ -1673,6 +1676,19 @@ public sealed unsafe class WindowsAccessibilityBridge : IAccessibilityBridge, IT
 
         wrapper.GetPropertyValue(propertyId, out var newValue);
         RaiseProperty(wrapper, propertyId, newValue);
+    }
+
+    /// <summary>A field became invalid or valid, or something else is wrong with it: whether its data is
+    /// valid, when that changed, and the HelpText, which says what is wrong and which NVDA reads out as it
+    /// changes on the focused field. Not twice when its description changed with it, whose own change told
+    /// the HelpText.</summary>
+    private void RaiseError(UiaFragment wrapper, AccessibilityNode? previous, AccessibilityNode node)
+    {
+        if (!RaiseEvents) return;
+        if ((previous?.Error is null) != (node.Error is null))
+            RaiseProperty(wrapper, UiaInterop.UIA_IsDataValidForFormPropertyId, UiaVariant.FromBool(node.Error is null));
+        if (previous?.Description == node.Description)
+            RaisePropertyChanged(wrapper, AccessibilityProperties.Description);
     }
 
     /// <summary>

@@ -379,7 +379,7 @@ public static partial class AccessibilityTreeBuilder
             isSelected: ResolveIsSelected(element));
         node.NativeContent = element.NativeAccessibleContent;
         node.AccessKey = element.AccessibleAccessKey;
-        node.Semantics = element.Semantics;
+        node.Semantics = ResolveSemantics(element);
         if (MarksLongPress && OffersLongPress(element)) node.OffersLongPress = true;
         if (element is IRangeValueElement range)
             node.Range = AccessibleRange.Of(range);
@@ -1183,8 +1183,9 @@ public static partial class AccessibilityTreeBuilder
     /// <para>False, adding nothing, when the tree has to be built again: the element is not a leaf,
     /// offers content, items or a scroll of its own, is not a node any more (no longer semantic), is
     /// the tree's root, has another text source than its node or a version of its text of another
-    /// kind, changed anything but its name, description, value, range, toggle, expanded state or text,
-    /// or (the first three) has an ancestor named from its content.</para>
+    /// kind, changed anything but its name, description, value, range, toggle, expanded state, text,
+    /// label, error or whether it is required, or has an ancestor named from its content and changed its
+    /// name, description or expanded state.</para>
     /// </summary>
     internal static bool RemakeLeaf(Element element, AccessibilityNode applied, FocusManager? focusManager,
         List<PropertyChange> changes, out AccessibilityNode? remade, out AccessibleTextVersion? textVersion)
@@ -1218,7 +1219,8 @@ public static partial class AccessibilityTreeBuilder
                     named = true;
                     break;
                 case AccessibilityProperties.Value or AccessibilityProperties.RangeValue or AccessibilityProperties.IsToggled
-                    or AccessibilityProperties.Text or AccessibilityProperties.TextSelection:
+                    or AccessibilityProperties.Text or AccessibilityProperties.TextSelection
+                    or AccessibilityProperties.IsRequired or AccessibilityProperties.Error or AccessibilityProperties.Label:
                     break;
                 default:
                     changes.RemoveRange(start, changes.Count - start);
@@ -1241,7 +1243,7 @@ public static partial class AccessibilityTreeBuilder
     private static bool NamedFromContentAbove(Element element)
     {
         for (var ancestor = element.Parent; ancestor is not null; ancestor = ancestor.Parent)
-            if (ancestor.AccessibleName is null && (IsNameFromContentRole(ResolveRole(ancestor))
+            if (GivenName(ancestor) is null && (IsNameFromContentRole(ResolveRole(ancestor))
                     || IsCompositeRow(ancestor) && IsSemantic(ancestor)))
                 return true;
         return false;
@@ -1257,9 +1259,9 @@ public static partial class AccessibilityTreeBuilder
     {
         if (element.Role != AccessibilityRole.None)
             return true;
-        if (element.AccessibleName is not null)
+        if (GivenName(element) is not null)
             return true;
-        if (element.AccessibleDescription is not null || element.TooltipText is { Length: > 0 })
+        if (element.AccessibleDescription is not null || element.AccessibleError is not null || element.TooltipText is { Length: > 0 })
             return true;
 
         return InferRole(element) != AccessibilityRole.None;
@@ -1334,13 +1336,39 @@ public static partial class AccessibilityTreeBuilder
     }
 
     /// <summary>
-    /// Resolves the accessible name. Explicit AccessibleName wins.
+    /// The name the app gives <paramref name="element"/>: its <see cref="Element.AccessibleName"/>, or else
+    /// the words of its label (<see cref="TextElement.LabelFor{T}"/>). Null when it gives none, and the name
+    /// is what the element holds (<see cref="ResolveName"/>). As in HTML, where <c>aria-label</c> comes
+    /// before <c>&lt;label&gt;</c>, and that before a placeholder and a title.
+    /// </summary>
+    internal static string? GivenName(Element element) =>
+        element.AccessibleName ?? (element.LabelElement is { } label && (label.AccessibleName ?? label.Content) is { Length: > 0 } words ? words : null);
+
+    /// <summary>The element's semantics as its node has them: its own object, or, for a label and for a
+    /// field that has one, a copy that says which node the other is.</summary>
+    private static AccessibleSemantics? ResolveSemantics(Element element)
+    {
+        var own = element.Semantics;
+        var related = RelatedId(element);
+        if (related == default && own?.LabelFor is null) return own;
+        return (own ?? new()) with { LabelFor = null, Related = related, IsLabel = own?.LabelFor is not null };
+    }
+
+    /// <summary>The field <paramref name="element"/> labels, or its own label
+    /// (<see cref="AccessibleSemantics.Related"/>).</summary>
+    private static ElementId RelatedId(Element element) =>
+        element.Semantics?.LabelFor is { } field
+            ? field.Target is Element { IsMounted: true } target && ReferenceEquals(field.Label, element) ? target.Id : default
+            : element.LabelElement?.Id ?? default;
+
+    /// <summary>
+    /// Resolves the accessible name. The one the app gives wins (<see cref="GivenName"/>).
     /// Falls back to text content for TextElements, or element Name for others.
     /// </summary>
     internal static string? ResolveName(Element element)
     {
-        if (element.AccessibleName is not null)
-            return element.AccessibleName;
+        if (GivenName(element) is { } given)
+            return given;
 
         if (element is TextElement text && !string.IsNullOrEmpty(text.Content))
             return text.Content;
@@ -1423,7 +1451,7 @@ public static partial class AccessibilityTreeBuilder
     /// </summary>
     internal static bool NameIs(Element element, string? name)
     {
-        if (element.AccessibleName is not null) return element.AccessibleName == name;
+        if (GivenName(element) is { } given) return given == name;
         if (element is TextElement text && !string.IsNullOrEmpty(text.Content)) return text.Content == name;
         if (element.DefaultAccessibleName is { } own) return own == name;
         if (element is CheckboxElement checkbox && !string.IsNullOrEmpty(checkbox.DisplayLabel)) return checkbox.DisplayLabel == name;
@@ -1517,7 +1545,7 @@ public static partial class AccessibilityTreeBuilder
     /// </summary>
     private static bool ConsumesTextContent(Element element)
     {
-        if (element.AccessibleName is not null)
+        if (GivenName(element) is not null)
             return false;
         if (!IsNameFromContentRole(ResolveRole(element)))
             return false;
@@ -1571,7 +1599,7 @@ public static partial class AccessibilityTreeBuilder
         CalendarElement cal => cal.AccessibleValueText,
         // A dropdown the app named says what it is for in its name and carries its choice here.
         // One it did not name reads as its choice already, and a value as well would say it twice.
-        DropdownElement { AccessibleName: not null } dd => dd.AccessibleValue ?? dd.SelectedItem ?? "",
+        DropdownElement dd when GivenName(dd) is not null => dd.AccessibleValue ?? dd.SelectedItem ?? "",
         _ => element.AccessibleValue
     };
 }

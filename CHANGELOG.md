@@ -113,6 +113,29 @@ the role `Label` should look for `Heading`.
 **Why.** Nothing in HultUI set a heading, and an app that did could not say which level. See
 `docs/ELEMENTS.md`, "Accessibility" (plan 25, step 1.5a).
 
+### Fields say their label, that they are required and what is wrong with them
+
+**New.**
+
+- `Text.New("Email address").LabelFor(ref)` makes a text the label of the element the ref points at. The field's
+  name to a screen reader is the label's text, so it is not written twice.
+- `AccessibleRequired()` and `AccessibleError(message)` say that a field has to be filled in, and what is wrong
+  with it. A screen reader then says "required" and "invalid", and reads the message.
+- `AccessibilityNode` has them as `IsRequired`, `Error`, `LabelledBy` and `LabelFor`, for tests and for a bridge
+  of your own. `HultUIStrings.StateRequired` is the word for older Android.
+
+**Changed.**
+
+- The accessibility audit no longer reports a dropdown or a picker that has a label.
+- On Windows every element answers whether it is required (no) and valid (yes), as WinUI's do.
+
+**What to do.** Nothing breaks. In a form, replace an `AccessibleName` that repeats the label with `LabelFor`, and
+an error put in `AccessibleDescription` with `AccessibleError`. They draw nothing: keep showing the star and
+the message. A `HultUIStrings` translation gets one new member.
+
+**Why.** A screen reader could not say that a field was required or invalid, and a label named no field. See
+`docs/ELEMENTS.md`, "Accessibility" (plan 25, step 1.5b).
+
 ### The other packages' text in the app's language
 
 **New.** `MediaStrings`, `WebViewStrings`, `ChartStrings` and `DiagramStrings` hold the text those packages

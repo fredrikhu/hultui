@@ -393,6 +393,36 @@ public class FluentSampleTests
         Assert.Equal(1, app.ClickCount);
     }
 
+    /// <summary>The form says what each field needs: its label as the name, required, and what is wrong with
+    /// it, which goes as the field is typed in.</summary>
+    [Fact]
+    public void TheFormsFieldsSayTheirLabel_RequiredAndWhatIsWrong()
+    {
+        var (session, app, _root) = Start();
+        using var _ = session;
+        GoTo(session, "Form");
+        (string? Name, bool Required, string? Error, bool Labelled) Of(AccessibilityRole role, string name)
+        {
+            var node = session.Window.FindByRole(role, name)!.Node;
+            return (node.Name, node.IsRequired, node.Error, node.LabelledBy is not null);
+        }
+        Assert.Equal(("Email address", true, null, true), Of(AccessibilityRole.TextInput, "Email address"));
+        Assert.Equal(("Postcode", false, "Enter five digits.", true), Of(AccessibilityRole.TextInput, "Postcode"));
+        Assert.Equal(("Terms", true, "Accept the terms.", false), Of(AccessibilityRole.Checkbox, "Terms"));
+        Assert.Equal(("Country", true, "Choose a country.", true), Of(AccessibilityRole.ComboBox, "Country"));
+
+        session.Window.FindByRole(AccessibilityRole.TextInput, "Postcode")!.Focus();
+        session.Window.PressKey(KeyCode.End);
+        session.Window.TypeText("345");
+        session.PumpFrames(3);
+        Assert.Equal("12345", app.FormPostcode);
+        Assert.Equal(("Postcode", false, null, true), Of(AccessibilityRole.TextInput, "Postcode"));
+
+        session.Window.FindByRole(AccessibilityRole.Checkbox, "Terms")!.Click();
+        session.PumpFrames(3);
+        Assert.Null(Of(AccessibilityRole.Checkbox, "Terms").Error);
+    }
+
     /// <summary>
     /// The notes save for other programs: the dialog is offered the right name and type, and
     /// the file is a web page or RTF of the notes, the aurora — drawn, not loaded — embedded.

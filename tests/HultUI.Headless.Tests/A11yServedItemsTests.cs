@@ -474,7 +474,7 @@ public class A11yServedItemsTests
     {
         // Where an item node would be: the same list at 1,500 items has one for item 0.
         (int, int, int, int) eagerBox;
-        uint eagerStates;
+        ulong eagerStates;
         using (var eagerSession = HeadlessSession.Create(800, 600))
         using (var eagerBridge = new LinuxAccessibilityBridge(new Signals()))
         {

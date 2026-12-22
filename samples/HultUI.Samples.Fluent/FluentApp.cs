@@ -19,7 +19,7 @@ namespace HultUI.Samples.Fluent;
 // namespace body, it wins.
 using Text = HultUI.Core.Builders.Text;
 
-public enum Page { Home, Personalization, Gallery, RichText, About }
+public enum Page { Home, Personalization, Gallery, Form, RichText, About }
 
 /// <summary>
 /// A Windows 11 Settings-shaped app: a custom title bar, a NavigationView down the left, and a
@@ -73,6 +73,14 @@ public sealed partial class FluentApp : Component
         ClickCount++;
         ClickLabel.Current?.Announce($"Clicked {ClickCount} times");
     }
+
+    // Form: what its fields hold, and the refs their labels point at them through.
+    [Reactive] public partial string FormPostcode { get; set; }
+    [Reactive] public partial string FormAge { get; set; }
+    [Reactive] public partial int FormCountry { get; set; }
+    [Reactive] public partial bool FormTerms { get; set; }
+    public readonly Ref<TextInputElement> EmailField = new(), PostcodeField = new(), NicknameField = new(), AgeField = new();
+    public readonly Ref<DropdownElement> CountryField = new();
 
     // Rich text
     [Reactive] public partial HultUI.Core.RichText.RichDocument Notes { get; set; }
@@ -238,6 +246,7 @@ public sealed partial class FluentApp : Component
                 ContextMenuItem.Separator(),
                 new ContextMenuItem { Label = "Personalization", IsChecked = Current == Page.Personalization, Action = () => Current = Page.Personalization },
                 new ContextMenuItem { Label = "Controls gallery", IsChecked = Current == Page.Gallery, Action = () => Current = Page.Gallery },
+                new ContextMenuItem { Label = "Form", IsChecked = Current == Page.Form, Action = () => Current = Page.Form },
                 new ContextMenuItem { Label = "Rich text", IsChecked = Current == Page.RichText, Action = () => Current = Page.RichText },
             ]),
             new("&Help", [new ContextMenuItem { Label = "About", Action = () => Current = Page.About }]),
@@ -255,6 +264,9 @@ public sealed partial class FluentApp : Component
 
         Current = Page.Home;
         Notes = Pages.NotesSample();
+        FormPostcode = "12";
+        FormAge = "";
+        FormCountry = -1;
         Dark = true;
         AccentIndex = 0;
         Transparency = true;
@@ -413,6 +425,7 @@ public sealed partial class FluentApp : Component
                     () => Current = Page.Personalization),
                 F.NavItem(p, Icons.Gallery, "Controls gallery", Current == Page.Gallery,
                     () => Current = Page.Gallery),
+                F.NavItem(p, Icons.Form, "Form", Current == Page.Form, () => Current = Page.Form),
                 F.NavItem(p, Icons.Editor, "Rich text", Current == Page.RichText,
                     () => Current = Page.RichText),
                 Box.New().FlexGrow(1),
@@ -429,6 +442,7 @@ public sealed partial class FluentApp : Component
         {
             Page.Personalization => Pages.Personalization(this, p),
             Page.Gallery => Pages.Gallery(this, p),
+            Page.Form => Pages.Form(this, p),
             Page.RichText => Pages.RichText(this, p),
             Page.About => Pages.About(this, p),
             _ => Pages.Home(this, p),

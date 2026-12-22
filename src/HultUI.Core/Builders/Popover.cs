@@ -279,7 +279,7 @@ public sealed class Popover
     {
         if (AccessibleName is { } name) return name;
         if (_anchor is not { } anchor) return null;
-        return anchor.AccessibleName ?? AccessibilityTreeBuilder.GetContentText(anchor);
+        return AccessibilityTreeBuilder.GivenName(anchor) ?? AccessibilityTreeBuilder.GetContentText(anchor);
     }
 
     /// <summary>Builds the card around the app's content, so a refresh or a reactive change

@@ -59,6 +59,12 @@ internal static class AndroidNodeMapper
             ?? Nonempty(node.ContentDescription),
     };
 
+    /// <summary>The node's state in words: its own, and that it is required where the platform has no other
+    /// way to say so (<paramref name="hasRequired"/>: Android 16 has).</summary>
+    public static string? StateWords(AndroidNode node, bool hasRequired) =>
+        node.Has(AndroidNodeFlags.Required) && !hasRequired
+            ? Join(node.StateDescription, HultUIStrings.Current.StateRequired) : node.StateDescription;
+
     /// <summary>A control with a name, which says what is drawn inside it; or an alert with one.
     /// The Fluent sample's InfoBars name themselves by their title and message, and TalkBack read
     /// each twice: the alert, then its text as a stop of its own (a Galaxy S25). A control inside
@@ -97,6 +103,8 @@ internal static class AndroidNodeMapper
         if (visible) flags |= AndroidNodeFlags.VisibleToUser;
         if (node.IsPassword) flags |= AndroidNodeFlags.Password;
         if (node.HeadingLevel > 0) flags |= AndroidNodeFlags.Heading;   // Android has no levels
+        if (node.IsRequired) flags |= AndroidNodeFlags.Required;
+        if (node.Error is not null) flags |= AndroidNodeFlags.Invalid;
         // Not for a menu item or a radio button (SelectedIsChecked): their selected state is told as
         // checked, or not at all.
         bool selected = node.IsSelected == true && !SelectedIsChecked(role);
@@ -200,6 +208,7 @@ internal static class AndroidNodeMapper
             ContentDescription = contentDescription,
             HintText = hint,
             StateDescription = state,
+            Error = node.Error,
             PaneTitle = paneTitle,
             ContainerTitle = containerTitle,
             Expanded = role == AccessibilityRole.ComboBox ? null : node.Expanded,

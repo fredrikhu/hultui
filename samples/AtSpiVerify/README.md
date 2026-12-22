@@ -36,6 +36,10 @@ With `ATSPI_HEADINGS=1` the harness shows a title whose heading level changes ev
 text editor with headings; `atspi_headings.py` then checks the `level` attribute, that a client which keeps it follows a change, and the
 editor's `paragraph-style` runs, and exits with 1 if one is wrong.
 
+With `ATSPI_FIELDS=1` it shows a labelled, required field that turns invalid and valid again every two seconds;
+`atspi_fields.py` then checks the label's relation both ways, the `required` and `invalid-entry` states and the
+description, from the cache of a client that keeps them, and exits with 1 if one is wrong.
+
 ## What "good" looks like
 
 `atspi_inspect.py` should print the app with toolkit `HultUI`, a root

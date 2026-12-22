@@ -1,0 +1,33 @@
+{
+  "about": "What Narrator and NVDA do with a native field that has a label, is required, or is invalid with a message (plan 25, step 1.5b; plan 24, 7.4): guest/winui-reference --form, Windows' own XAML. No HultUI. The expectations only record that something was said: the words are the reference. 'dumpTree' saves the window's control view with what each field says of itself.",
+  "checks": [
+    {
+      "name": "winui-form",
+      "proves": "what a WinUI field says of its label, required, invalid and its message when the focus reaches it, and when it turns invalid while it has the focus",
+      "app": "winui-form",
+      "readers": ["nvda", "narrator"],
+      "steps": [
+        { "name": "tab-required", "keys": ["Tab"], "shot": true, "dumpTree": true, "expect": { "announced": true } },
+        { "name": "tab-invalid-help-text", "keys": ["Tab"], "expect": { "announced": true } },
+        { "name": "tab-invalid-described-by", "keys": ["Tab"], "expect": { "announced": true } },
+        { "name": "tab-invalid-full-description", "keys": ["Tab"], "expect": { "announced": true } },
+        { "name": "tab-label-only", "keys": ["Tab"], "expect": { "announced": true } },
+        { "name": "tab-combo-box", "keys": ["Tab"], "expect": { "announced": true } },
+        { "name": "tab-check-box", "keys": ["Tab"], "expect": { "announced": true } },
+        { "name": "tab-valid-until-typed-in", "keys": ["Tab"], "expect": { "announced": true } },
+        { "name": "type-turns-it-invalid", "keys": ["x"], "waitMs": 3000 },
+        { "name": "backspace-makes-it-valid", "keys": ["Backspace"], "waitMs": 3000 },
+        { "name": "x-again", "keys": ["x"], "waitMs": 3000 },
+        { "name": "report-focus", "readers": ["nvda"], "nvdaKeys": ["NVDA+Tab"] },
+        { "name": "leave-and-return", "keys": ["Shift+Tab", "Tab"], "keyGapMs": 3000, "expect": { "announced": true } },
+        { "name": "scan-mode-on", "readers": ["narrator"], "narratorKeys": ["Narrator+Space"] },
+        { "name": "scan-to-start-of-window", "readers": ["narrator"], "narratorKeys": ["Ctrl+Home"] },
+        { "name": "scan-down-1", "readers": ["narrator"], "narratorKeys": ["Down"] },
+        { "name": "scan-down-2", "readers": ["narrator"], "narratorKeys": ["Down"] },
+        { "name": "scan-down-3", "readers": ["narrator"], "narratorKeys": ["Down"] },
+        { "name": "scan-down-4", "readers": ["narrator"], "narratorKeys": ["Down"] },
+        { "name": "next-object", "readers": ["nvda"], "nvdaKeys": ["NVDA+numpad4"] }
+      ]
+    }
+  ]
+}

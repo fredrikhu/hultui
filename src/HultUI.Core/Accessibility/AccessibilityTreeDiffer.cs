@@ -162,6 +162,15 @@ public static class AccessibilityTreeDiffer
         // A heading that says no level has one from its role alone (AccessibilityNode.HeadingLevel).
         if ((rare || prev.Role != curr.Role) && prev.HeadingLevel != curr.HeadingLevel)
             changes.Add(new PropertyChange(curr, AccessibilityProperties.HeadingLevel));
+        if (rare && !ReferenceEquals(prev.Semantics, curr.Semantics))
+        {
+            if (prev.IsRequired != curr.IsRequired)
+                changes.Add(new PropertyChange(curr, AccessibilityProperties.IsRequired));
+            if (prev.Error != curr.Error)
+                changes.Add(new PropertyChange(curr, AccessibilityProperties.Error, prev));
+            if (prev.LabelledBy != curr.LabelledBy || prev.LabelFor != curr.LabelFor)
+                changes.Add(new PropertyChange(curr, AccessibilityProperties.Label));
+        }
         // A node that offers text tells a change of it as a text change (UIA TextChanged, AT-SPI
         // text-changed), not as its value: the value of a rich text editor is the whole document,
         // and a keystroke raised it in a UIA property change (a 749,017-character BSTR) and an

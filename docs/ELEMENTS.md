@@ -344,6 +344,9 @@ Handlers are replaced by each rebuild's versions during reconciliation, so closu
 | `.AccessibleRole(role)` | `AccessibilityRole` |
 | `.AccessibleName("label")` | `string` |
 | `.AccessibleDescription("desc")` | `string` |
+| `Text.New("Age").LabelFor(ref)` | `Ref<T>` of the field the text labels: the field's name is the text |
+| `.AccessibleRequired()` | `bool`: the field has to be filled in |
+| `.AccessibleError("message")` | `string?`: what is wrong with the field; null = nothing |
 | `.Heading(level)` | `int`: 1 for the page's title, down to 9; 0 = no heading |
 | `.AccessibleExpanded(open)` | `bool?` — `null` = cannot open |
 | `.AccessibleSelected(selected)` | `bool?` — `null` = not one of a set |
@@ -378,9 +381,38 @@ player is open; TalkBack swiped from the player into the film's page), or a deco
 
 A text field (`TextInput`, `TextArea`, the rich text editor) with neither is named by its
 `Placeholder`, as a browser names an input: an unlabelled field was read as "edit" and nothing more.
-The name stays once text is typed, and a new placeholder is told as a new name. A label beside the
-field does not name it (there is no label-for association), so a field whose placeholder is an
-example ("e.g. Ada") rather than what it is for still wants an `AccessibleName`.
+The name stays once text is typed, and a new placeholder is told as a new name. A text beside the
+field does not name it by where it stands: point it at the field with `LabelFor`, below, above all
+when the placeholder is an example ("e.g. Ada") rather than what the field is for.
+
+**Labels, required fields and errors.** A form's field tells a screen reader what it is, that it has to be
+filled in, and what is wrong with it:
+
+```csharp
+private readonly Ref<TextInputElement> _postcode = new();
+
+Text.New("Postcode").LabelFor(_postcode),
+TextInput.New(Postcode).OnTextChanged(v => Postcode = v)
+    .AccessibleRequired()
+    .AccessibleError(error)          // "Enter five digits.", or null
+    .WithRef(_postcode),
+```
+
+Narrator says "Postcode, edit, 12, Enter five digits, required, invalid".
+
+- **`LabelFor(ref)`** makes the text the field's name, read when a screen reader asks, so the two cannot
+  differ. It works with every element that can have a ref: a dropdown (which then says its choice as its
+  value), a slider, a picker. The label and the field may be built in either order and by different
+  components. A name you give the field itself (`AccessibleName`) comes first. One label per field: the last
+  text built for it. The focus does not move to the field when the label is clicked.
+- **`AccessibleError(message)`** makes the field invalid to a reader, which then says the message, before the
+  description. NVDA and TalkBack also say a new message while the user types in the field. Null or an empty text means
+  that nothing is wrong. Say what to do ("Enter five digits."), not only that it is wrong.
+- **These draw nothing and check nothing.** Show the star, the message and an outline too, and do not mark an
+  error by colour alone. The Fluent sample's Form page does.
+- **Android** says a label's words as the field's name and the message as its error. "Required" is a property
+  from Android 16, and part of the field's state before that; Android 10 has neither, so put it in the label
+  there if it matters.
 
 **Headings.** `Text.New("Sales").Heading(2)` makes the text a heading of level 2. A screen reader says
 "Sales, heading level 2" and jumps from heading to heading (Narrator's scan mode, H and 1 to 9). It changes

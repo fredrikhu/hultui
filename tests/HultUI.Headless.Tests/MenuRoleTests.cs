@@ -438,7 +438,7 @@ public class MenuRoleTests
         Assert.Equal(trees, session.Window.AccessibilityTreesBuilt);
     }
 
-    private static uint StatesOf(IAtSpiTree tree, AtSpiAccessible menu, int index) =>
+    private static ulong StatesOf(IAtSpiTree tree, AtSpiAccessible menu, int index) =>
         AtSpiMarshal.StateBits(tree.Find(menu.ChildPathAt(index)!)!);
 
     /// <summary>AT-SPI: a disabled entry has neither the enabled nor the sensitive state, which the
@@ -456,7 +456,7 @@ public class MenuRoleTests
 
         var tree = (IAtSpiTree)bridge;
         var menu = tree.Find(AtSpiAccessible.PathFor(popup.Id))!;
-        const uint Usable = (1u << AtSpiConstants.StateEnabled) | (1u << AtSpiConstants.StateSensitive);
+        const ulong Usable = (1u << AtSpiConstants.StateEnabled) | (1u << AtSpiConstants.StateSensitive);
         Assert.Equal([Usable, 0u, Usable], new[] { 0, 1, 2 }.Select(i => StatesOf(tree, menu, i) & Usable));
     }
 
