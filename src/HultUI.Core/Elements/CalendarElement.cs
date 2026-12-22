@@ -44,10 +44,11 @@ public class CalendarElement : Element
     private bool _focused;
     private bool _prevHot;
     private bool _nextHot;
-    // A finger's press, kept for its tap: the month arrow (-1 or 1) or the day it landed on. A scroll
-    // that takes the finger cancels the press, and the calendar is left as it was (SOFT-KEYBOARD.md §15).
-    private int? _tapStep;
-    private DateOnly? _tapDate;
+    // A press, kept for its click: the month arrow (-1 or 1) or the day it landed on. Letting go
+    // elsewhere takes it back (WCAG 2.5.2), and so does a scroll that takes the finger
+    // (SOFT-KEYBOARD.md §15).
+    private int? _pressedStep;
+    private DateOnly? _pressedDate;
 
     private CalendarTheme _theme = new();
 
@@ -66,7 +67,7 @@ public class CalendarElement : Element
         NotifyValueChanged();
 
         OnOwn<PointerDownEvent>(OnPointerDown);
-        OnOwn<ClickEvent>(OnTap);
+        OnOwn<ClickEvent>(OnClick);
         OnOwn<PointerMoveEvent>(OnPointerMove);
         OnOwn<PointerLeaveEvent>(_ =>
         {
@@ -248,34 +249,22 @@ public class CalendarElement : Element
         if (evt.Button != 0) return;
         FocusOnPress(evt);
         var local = evt.LocalPosition;
-        _tapStep = null;
-        _tapDate = null;
-        bool touch = evt.PointerType == PointerType.Touch;
-
-        if (HeaderHit(local) is { } step)
-        {
-            if (touch) _tapStep = step;
-            else ShiftMonths(step);
-            evt.StopPropagation = true;
-            return;
-        }
-        if (CellHit(local) is { } date)
-        {
-            if (touch) _tapDate = date;
-            else SelectDate(date);
-            evt.StopPropagation = true;
-        }
+        _pressedStep = HeaderHit(local);
+        _pressedDate = _pressedStep is null ? CellHit(local) : null;
+        if (_pressedStep is not null || _pressedDate is not null) evt.StopPropagation = true;
     }
 
-    /// <summary>A finger's tap turns the month or picks the day its press landed on.</summary>
-    private void OnTap(ClickEvent evt)
+    /// <summary>A click turns the month or picks the day its press landed on. A mouse has to let go of
+    /// it there too; a finger's tap, which wavers, is where it landed.</summary>
+    private void OnClick(ClickEvent evt)
     {
-        if (evt.PointerType != PointerType.Touch) return;
-        var (step, date) = (_tapStep, _tapDate);
-        _tapStep = null;
-        _tapDate = null;
-        if (step is { } months) ShiftMonths(months);
-        else if (date is { } day) SelectDate(day);
+        var (step, date) = (_pressedStep, _pressedDate);
+        _pressedStep = null;
+        _pressedDate = null;
+        bool touch = evt.PointerType == PointerType.Touch;
+        var local = evt.LocalPosition;
+        if (step is { } months && (touch || HeaderHit(local) == step)) ShiftMonths(months);
+        else if (date is { } day && (touch || CellHit(local) == date)) SelectDate(day);
     }
 
     private void OnPointerMove(PointerMoveEvent evt)

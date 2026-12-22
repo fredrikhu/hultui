@@ -1231,27 +1231,62 @@ public sealed class TouchTextEditingTests
         atTheRelease();
     }
 
+    /// <summary>A mouse press at <paramref name="at"/>, taken back by letting go at <paramref name="off"/>.</summary>
+    private static void MousePressAndSlideOff(HeadlessSession session, Point at, Point off)
+    {
+        session.Window.MouseDown(at.X, at.Y);
+        session.PumpFrame();
+        session.Window.MoveMouse(off.X, off.Y);
+        session.PumpFrame();
+        session.Window.MouseUp(off.X, off.Y);
+        session.PumpFrame();
+    }
+
+    // A press that chooses acts at the release, and one let go elsewhere chooses nothing (WCAG 2.5.2).
+    // Opening a list is no choice: it is at the press, and another press shuts it.
+
     [Fact]
-    public void TheMouse_TurnsACalendarsMonth_AndPicksItsDay_AtThePress()
+    public void TheMouse_TurnsACalendarsMonth_AndPicksItsDay_AtTheRelease()
     {
         var calendar = MonthCalendar.New(new DateOnly(2026, 12, 14));
         var (session, _, _) = PageWith(calendar);
         using var _s = session;
-        var january = new DateOnly(2027, 1, 1);
+        var (december, january) = (new DateOnly(2026, 12, 1), new DateOnly(2027, 1, 1));
+        var (day, nextMonth) = CalendarSpots(calendar);
+        var first = calendar.SelectedDate;
 
-        MousePressAndRelease(session, CalendarSpots(calendar).NextMonth,
-            () => Assert.Equal(january, calendar.DisplayMonth),
-            () => Assert.Equal(january, calendar.DisplayMonth));   // the release turns no more
+        MousePressAndSlideOff(session, nextMonth, day);
+        Assert.Equal((december, first), (calendar.DisplayMonth, calendar.SelectedDate));
+        MousePressAndRelease(session, nextMonth,
+            () => Assert.Equal(december, calendar.DisplayMonth),
+            () => Assert.Equal(january, calendar.DisplayMonth));
 
-        DateOnly? picked = null;
-        MousePressAndRelease(session, CalendarSpots(calendar).Day,
-            () =>
-            {
-                picked = calendar.SelectedDate;
-                Assert.NotNull(picked);
-                Assert.NotEqual(new DateOnly(2026, 12, 14), picked);
-            },
-            () => Assert.Equal(picked, calendar.SelectedDate));
+        // Let go on another day: neither is picked.
+        MousePressAndSlideOff(session, day, new Point(day.X + new CalendarTheme().CellWidth, day.Y));
+        Assert.Equal(first, calendar.SelectedDate);
+        MousePressAndRelease(session, day,
+            () => Assert.Equal(first, calendar.SelectedDate),
+            () => Assert.NotEqual(first, calendar.SelectedDate));
+    }
+
+    [Fact]
+    public void TheMouse_TakesAComboBoxsRow_AtTheRelease()
+    {
+        var combo = ComboBox.New("").Width(200);
+        combo.History = ["alpha", "bravo"];
+        var (session, _, _) = PageWith(combo);
+        using var _s = session;
+        var b = combo.WindowBorderBox;
+        session.Window.Click(b.Right - 10, b.Y + b.Height / 2);
+        session.PumpFrame();
+        var list = session.Window.OverlayContents.OfType<ComboListElement>().Single().WindowBorderBox;
+        var row = new Point(list.X + 20, list.Y + list.Height * 0.75f);
+
+        MousePressAndSlideOff(session, row, new Point(row.X, list.Y + list.Height * 0.25f));
+        Assert.Equal((true, "", true), (combo.IsOpen, combo.Text, combo.IsFocused));
+        MousePressAndRelease(session, row,
+            () => Assert.Equal((true, "", true), (combo.IsOpen, combo.Text, combo.IsFocused)),
+            () => Assert.Equal((false, "bravo", true), (combo.IsOpen, combo.Text, combo.IsFocused)));
     }
 
     [Fact]
@@ -1269,7 +1304,7 @@ public sealed class TouchTextEditingTests
     }
 
     [Fact]
-    public void TheMouse_OpensTheDropdown_AndPicksItsItem_AtThePress()
+    public void TheMouse_OpensTheDropdown_AtThePress_AndPicksItsItem_AtTheRelease()
     {
         var dropdown = Dropdown.New(["One", "Two", "Three"], 0).Width(200);
         var (session, _, _) = PageWith(dropdown);
@@ -1281,16 +1316,12 @@ public sealed class TouchTextEditingTests
 
         var list = dropdown.OpenList!.WindowBorderBox;
         MousePressAndRelease(session, new Point(list.X + 20, list.Y + list.Height * 0.85f),
-            () =>
-            {
-                Assert.Equal(2, dropdown.SelectedIndex);
-                Assert.False(dropdown.IsOpen);
-            },
-            () => Assert.Equal(2, dropdown.SelectedIndex));
+            () => Assert.Equal((0, true), (dropdown.SelectedIndex, dropdown.IsOpen)),
+            () => Assert.Equal((2, false), (dropdown.SelectedIndex, dropdown.IsOpen)));
     }
 
     [Fact]
-    public void TheMouse_RunsAMenuItem_AtThePress()
+    public void TheMouse_RunsAMenuItem_AtTheRelease()
     {
         var chosen = new List<string>();
         var button = Button.New("Options").ContextMenu(
@@ -1305,8 +1336,20 @@ public sealed class TouchTextEditingTests
         var menu = session.Window.OverlayContents.OfType<ContextMenuElement>().Single();
         var m = menu.WindowBorderBox;
 
-        MousePressAndRelease(session, new Point(m.X + 20, m.Y + m.Height * 0.75f),
-            () => Assert.Equal(["delete"], chosen),
+        var delete = new Point(m.X + 20, m.Y + m.Height * 0.75f);
+        MousePressAndSlideOff(session, delete, new Point(delete.X, m.Y + m.Height * 0.25f));   // another item
+        MousePressAndSlideOff(session, delete, new Point(m.Right + 30, delete.Y));             // off the menu
+        Assert.Empty(chosen);
+        Assert.Single(session.Window.OverlayContents.OfType<ContextMenuElement>());
+        // A finger beside the menu, level with the item it pressed: its lift goes to the menu still.
+        session.Window.TouchDown(1, delete.X, delete.Y);
+        session.Window.TouchMove(1, m.Right + 30, delete.Y);
+        session.Window.TouchUp(1);
+        session.PumpFrame();
+        Assert.Empty(chosen);
+
+        MousePressAndRelease(session, delete,
+            () => Assert.Empty(chosen),
             () => Assert.Equal(["delete"], chosen));   // it ran once
     }
 
