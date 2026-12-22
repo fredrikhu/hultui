@@ -10,7 +10,7 @@ namespace HultUI.Headless.Recording;
 /// into the same log as the retained-mode ops so custom-drawn content is
 /// covered by snapshots too. Canvas ops are prefixed <c>Canvas.</c>.
 /// </summary>
-internal sealed class RecordingCanvasContext : ICanvasDrawingContext
+internal class RecordingCanvasContext : ICanvasDrawingContext
 {
     private readonly ICanvasDrawingContext _inner;
     private readonly RenderLog _log;
