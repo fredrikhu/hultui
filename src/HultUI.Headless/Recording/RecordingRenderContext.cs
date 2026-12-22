@@ -25,7 +25,7 @@ namespace HultUI.Headless.Recording;
 /// answers — they are queries, not drawing, and are deliberately not recorded.
 /// </para>
 /// </remarks>
-public sealed class RecordingRenderContext : IRenderContext, IFadingImageContext
+public class RecordingRenderContext : IRenderContext, IFadingImageContext
 {
     private readonly IRenderContext _inner;
     private int _depth;
