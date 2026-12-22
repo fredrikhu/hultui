@@ -104,8 +104,8 @@ aren't forgotten.
 - ~~**Dialog: Esc-to-dismiss + focus trap**~~ — done 2026-10-04: modal overlays
   (`ShowOverlay(..., modal: true)`) hold the keyboard and scope Tab; a dialog takes focus
   on open and closes on Escape (`DialogOptions.DismissOnEscape`). See FOCUS.md "Overlays".
-- **Dialog: `Window` presentation** — the separate-OS-window backend (agreed:
-  overlay first, window later). Currently `DialogPresentation.Window` throws.
+- **Dialog: `Window` presentation** — the separate-OS-window backend. **Dropped 2026-12-22**
+  (plan 25, A3): `DialogPresentation` is gone, and popups are to fit inside their window instead.
 
 ## Not included (out of spirit)
 

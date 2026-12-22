@@ -31,8 +31,6 @@ public static class Dialog
         DialogOptions? options = null)
     {
         options ??= new DialogOptions();
-        if (options.Presentation == DialogPresentation.Window)
-            throw new NotSupportedException("DialogPresentation.Window is not implemented yet; use Overlay.");
 
         var tcs = new TaskCompletionSource<TResult?>();
         var controller = new DialogController<TResult>(tcs);

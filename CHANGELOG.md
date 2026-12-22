@@ -5,6 +5,23 @@ update the app. Newest first. Internal work that changes nothing an app sees is 
 
 ## Unreleased
 
+### `DialogPresentation` and `DialogOptions.Presentation` are gone
+
+**Changed.** Both are removed. `Overlay` was the default and the only value that worked; `Window`
+threw `NotSupportedException` on every platform.
+
+**What to do.** Delete `Presentation = DialogPresentation.Overlay` where an app sets it. Dialogs show
+as they did.
+
+**Why.** A dialog in a window of its own costs 154–178 ms to open, is a separate application to
+AT-SPI and cannot exist on Android. Dialogs are to fit the window they are in instead (plan 25, A3).
+
+### macOS is no longer listed as supported
+
+**Changed.** The README and the guides said HultUI runs on macOS. It compiles there, but no window has
+been tested on a Mac, and accessibility, notifications and stored credentials do not exist for it. No
+code changed.
+
 ### A computed or a build that throws recovers with the next change
 
 **Fixed.** After a `Computed` threw once, no effect or component reading it heard of a later change.

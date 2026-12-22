@@ -1044,13 +1044,10 @@
   is not understood yet. Changing `Card` also forces `CardHover`, and the Gallery labels the
   hover brush `CardBackgroundTertiary` while showing a warning on it. Not worth guessing at:
   what would settle it is a hover measurement on a Settings card, which needs the real pointer.
-- **Automatic minimum size for flex items** (CSS `min-height:auto`) — content can still be crushed below its own size inside a bounded container. Needs a real recursive min-content pass in which scroll containers contribute zero; approximating it from the flex Phase 1 measurement was tried and reverted, because for a container that measurement is its full content extent, so an ancestor wrapping a scroll view gets pinned to the whole scrollable height (14,640px tall, 1007 draw calls instead of 47). `FlexShrinkTests` carries a skipped case. The shrink-heavy benchmark this needed exists since 2026-10-05: the scenario suite's `layout/shrink …` rows (`samples/HultUI.Samples.PerfSuite -- --filter layout/shrink`) — capture them before and after.
 - **Render-log element attribution** — recorded ops carry no element identity, so "what did this element draw?" means matching on coordinates. `ElementRenderer` has a single per-element call site to hook.
 - UIA `ITextProvider` (word-by-word reader navigation) — currently exposed via `IValueProvider`. Would also let selectable labels (`TextElement.Selectable`) report their selected sub-range to assistive tech via `GetSelection`/`RangeFromPoint`; today mouse/keyboard selection works but a screen reader reads the label as a whole.
 - AT-SPI `Text` / `EditableText` interfaces.
 - macOS `NSAccessibility` bridge.
-- LiveRegion / alert announcements.
-- Accessibility for overlays, tooltips, context menus.
 
 ## Traps & decisions (durable)
 
@@ -1060,7 +1057,7 @@ and benchmark work.
 - **Do not change the `FlexShrink = 1` default.** Fixed-height items shrinking in a
   bounded, overflowing column is correct CSS; the real bug was narrower (a scroll
   container's indefinite main axis not propagating into nested flex containers), and
-  it is fixed. (The `min-height:auto` clamp is a separate, still-deferred item above.)
+  it is fixed. (The `min-height:auto` clamp shipped 2026-08-16, default-on: plan 13.)
 - **A/B every layout-engine change with the benchmark** — `--auto` and
   `--auto --virtual`, in one session, with `SDL_WINDOW_ACTIVATE_WHEN_SHOWN=0` so the
   window doesn't steal focus. Unit tests passed straight through a viewport-collapsing
