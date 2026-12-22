@@ -22,6 +22,8 @@ internal sealed class SignalRecorder : IAtSpiSignals
     public void EmitValueChanged(string path, double value) =>
         Lines.Add(FormattableString.Invariant($"property-change:accessible-value {Short(path)} {value}"));
     public void EmitRoleChange(string path, uint role) => Lines.Add($"property-change:accessible-role {Short(path)} {role}");
+    public void EmitAttributeChange(string path, string attribute, string value) =>
+        Lines.Add($"attributes-changed:{attribute} {Short(path)} {value}");
     public void EmitStateChanged(string path, string state, bool active) =>
         Lines.Add($"state-changed:{state} {Short(path)} {(active ? 1 : 0)}");
     public void EmitTextChanged(string path, bool insert, int offset, string text) =>

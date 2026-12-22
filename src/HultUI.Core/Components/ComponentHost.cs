@@ -1,4 +1,5 @@
 using HultUI.Core.Elements;
+using HultUI.Core.Events;
 using HultUI.Core.Reactivity;
 using HultUI.Core.Threading;
 
@@ -115,14 +116,33 @@ public sealed class ComponentHost : Element
             _component.Host = this;
             _buildEffect = new Effect(Rebuild);
         }
-        _component.OnMount();
+        try
+        {
+            _component.OnMount();
+        }
+        catch (Exception e) when (UnhandledExceptions.Catches(e))
+        {
+            // Half mounted, it is not shown as if it worked: an empty box that builds no more, until
+            // it is taken out of the tree and put in again, which makes the effect anew above.
+            _buildEffect?.Dispose();
+            _buildEffect = null;
+            while (Children.Count > 0) RemoveChild(Children[^1]);
+            if (!UnhandledExceptions.Handle(e, UnhandledExceptionSource.Mount, this)) throw;
+        }
     }
 
     protected override void OnUnmounted()
     {
         _buildEffect?.Dispose();
         _buildEffect = null;
-        _component.OnUnmount();
+        try
+        {
+            _component.OnUnmount();
+        }
+        catch (Exception e) when (UnhandledExceptions.Catches(e))
+        {
+            if (!UnhandledExceptions.Handle(e, UnhandledExceptionSource.Mount, this)) throw;
+        }
         _component.Host = null;
     }
 

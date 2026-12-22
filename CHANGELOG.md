@@ -24,6 +24,31 @@ tests that show one of the three change.
 **Why.** In a light window the thumb had under 3 to 1 on the page and under 2 on its track, and the ring was hard
 to see at all (plan 25, step 1.7).
 
+### An app can go on after its code throws
+
+**New.** `Application.UnhandledException` gets every exception that comes out of the app's code: the
+exception, what was running (`UnhandledExceptionSource`) and the element it came from. Set `Handled` and
+the loop goes on. The previous content stays after a failed build, the rest of the queue runs after failed
+posted work, and an element that cannot draw is left out until it changes. `docs/ERRORS.md` has the
+whole table.
+
+**Changed.** With nobody listening, two kinds of error that were hidden are written to stderr: what a screen
+reader asked for (invoke, set a value), and a drag from another program over the window on Windows. They
+still never end the application.
+
+**Fixed.**
+
+- A handler that opened a window from `Window.Activated`, `Resized` or `Moved`, or while a frame was made
+  (a button pressed by a screen reader, a post-frame callback), ended the application with "Collection was
+  modified".
+- Effects that set each other off for ever ended in an exception, and the ones still waiting never ran again
+  for an app that caught it.
+
+**What to do.** Nothing. An exception leaves `Run()` as before until the app subscribes and sets `Handled`.
+
+**Why.** One failing click handler ended the whole application, and the app could not tell what had failed
+or what state was left (plan 25, step 1.4a).
+
 ### Keys, numbers and times as the user writes them
 
 **New.**
@@ -79,6 +104,33 @@ close buttons of tabs.
 
 **Why.** What an app chooses itself, its colours, names and spacing, only its own tests can watch over. See
 `docs/HEADLESS.md` (plan 25, step 1.6).
+
+### Headings with a level
+
+**New.** `Text.New("Sales").Heading(2)` makes the text a heading of level 2 to a screen reader, which says
+the level and jumps between headings. It works on any element and changes nothing that is drawn.
+`Element.HeadingLevel` is the property, `AccessibilityNode.HeadingLevel` what the bridges tell, and
+`AccessibleContentNode.HeadingLevel` the level in content an app describes itself.
+
+**Changed.**
+
+- The title of `Dialog.Confirm` and `Dialog.Alert`, and of a web page's own dialogs, is a heading of level 2.
+- Headings in a `RichTextEditor` are told in its text, each with its level. The text unit "format" in UI
+  Automation is there a heading or the text between two; it was a word, and still is in other text.
+- An element with the role `Heading` and no level is told as level 2. Before, Windows had no level for it.
+- A box with the role `Heading` and no name of its own is named by the texts in it, and they are no longer
+  nodes of their own, as in a button.
+- Headings of a page in the Linux web view have their levels.
+- On Windows a screen reader can select text and place the caret in `TextInput`, `TextArea` and
+  `RichTextEditor` (UI Automation's `Select`, refused before). Narrator's heading key goes to a heading in the
+  editor that way. A host of its own (`IUiaHostBridge`) gets `SetSelection`, which does nothing by default.
+
+**What to do.** Give your page titles and section headers a level: `.Heading(1)`, `.Heading(2)`. Replace
+`.AccessibleRole(AccessibilityRole.Heading)` where 2 is the wrong level. A test that finds a dialog's title by
+the role `Label` should look for `Heading`.
+
+**Why.** Nothing in HultUI set a heading, and an app that did could not say which level. See
+`docs/ELEMENTS.md`, "Accessibility" (plan 25, step 1.5a).
 
 ### The other packages' text in the app's language
 

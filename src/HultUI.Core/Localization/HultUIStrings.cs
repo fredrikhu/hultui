@@ -250,7 +250,8 @@ public class HultUIStrings : StringTable
     public virtual string ClearFormatting => "Clear formatting";
     /// <summary>Ordinary text, as against a heading or a list.</summary>
     public virtual string Paragraph => "Paragraph";
-    /// <summary>Toolbar button; also spoken when the keyboard makes one. <paramref name="level"/> is 1 to 6.</summary>
+    /// <summary>Toolbar button; also spoken when the keyboard makes one, and on Linux the name of the
+    /// paragraph's style, which a screen reader says. <paramref name="level"/> is 1 to 6.</summary>
     public virtual string Heading(int level) => $"Heading {level}";
     /// <summary>Toolbar button; also spoken when the keyboard makes one.</summary>
     public virtual string BulletedList => "Bulleted list";

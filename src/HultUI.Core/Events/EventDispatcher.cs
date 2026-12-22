@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Runtime.CompilerServices;
 using HultUI.Core.Elements;
 using HultUI.Core.Primitives;
 using HultUI.Core.Reactivity;
@@ -39,6 +40,10 @@ public static class EventDispatcher
     /// held for the element in flight; pinning the path is the same rule applied to the
     /// ancestors, and it means a handler attached to an ancestor mid-dispatch does not run
     /// for the event that attached it.</para>
+    ///
+    /// <para>A handler that throws ends the event's route: the exception leaves the dispatch, or,
+    /// when the application listens for it and handles it
+    /// (<see cref="UnhandledExceptionSource.EventHandler"/>), the dispatch returns.</para>
     /// </remarks>
     public static void Dispatch(ElementEvent evt, Element target)
     {
@@ -129,36 +134,57 @@ public static class EventDispatcher
 
         try
         {
-            evt.Target = target;
-
-            // Phase 1: Capture (root → target, excluding target)
-            evt.Phase = EventPhase.Capture;
-            for (int i = 0; i < depth - 1; i++)
-            {
-                evt.CurrentTarget = path[i];
-                path[i].InvokeHandlers(evt, EventPhase.Capture, pinned[i]);
-                if (evt.StopPropagation) return;
-            }
-
-            // Phase 2: Target
-            evt.Phase = EventPhase.Target;
-            evt.CurrentTarget = target;
-            target.InvokeHandlers(evt, EventPhase.Target, pinned[depth - 1]);
-            if (evt.StopPropagation) return;
-
-            // Phase 3: Bubble (target parent → root)
-            evt.Phase = EventPhase.Bubble;
-            for (int i = depth - 2; i >= 0; i--)
-            {
-                evt.CurrentTarget = path[i];
-                path[i].InvokeHandlers(evt, EventPhase.Bubble, pinned[i]);
-                if (evt.StopPropagation) return;
-            }
+            // The catch is in a method of its own, called with a listener only: a method with one is
+            // never inlined, and this is, into every dispatch.
+            if (UnhandledExceptions.Listener is null) RunPhases(evt, target, path, pinned, depth);
+            else RunPhasesTold(evt, target, path, pinned, depth);
         }
         finally
         {
             Release(path, pinned, depth);
             if (batch) ReactiveRuntime.EndBatch();
+        }
+    }
+
+    private static void RunPhasesTold(ElementEvent evt, Element target, Element[] path, EventHandlerEntry[]?[] pinned, int depth)
+    {
+        try
+        {
+            RunPhases(evt, target, path, pinned, depth);
+        }
+        catch (Exception e) when (UnhandledExceptions.Catches(e))
+        {
+            if (!UnhandledExceptions.Handle(e, UnhandledExceptionSource.EventHandler, evt.CurrentTarget)) throw;
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void RunPhases(ElementEvent evt, Element target, Element[] path, EventHandlerEntry[]?[] pinned, int depth)
+    {
+        evt.Target = target;
+
+        // Phase 1: Capture (root → target, excluding target)
+        evt.Phase = EventPhase.Capture;
+        for (int i = 0; i < depth - 1; i++)
+        {
+            evt.CurrentTarget = path[i];
+            path[i].InvokeHandlers(evt, EventPhase.Capture, pinned[i]);
+            if (evt.StopPropagation) return;
+        }
+
+        // Phase 2: Target
+        evt.Phase = EventPhase.Target;
+        evt.CurrentTarget = target;
+        target.InvokeHandlers(evt, EventPhase.Target, pinned[depth - 1]);
+        if (evt.StopPropagation) return;
+
+        // Phase 3: Bubble (target parent → root)
+        evt.Phase = EventPhase.Bubble;
+        for (int i = depth - 2; i >= 0; i--)
+        {
+            evt.CurrentTarget = path[i];
+            path[i].InvokeHandlers(evt, EventPhase.Bubble, pinned[i]);
+            if (evt.StopPropagation) return;
         }
     }
 
@@ -175,7 +201,8 @@ public static class EventDispatcher
             evt.Target = target;
             evt.CurrentTarget = target;
             evt.Phase = EventPhase.Target;
-            target.InvokeHandlers(evt, EventPhase.Target);
+            if (UnhandledExceptions.Listener is null) target.InvokeHandlers(evt, EventPhase.Target);
+            else InvokeTold(evt, target);
         }
         finally
         {
@@ -183,4 +210,15 @@ public static class EventDispatcher
         }
     }
 
+    private static void InvokeTold(ElementEvent evt, Element target)
+    {
+        try
+        {
+            target.InvokeHandlers(evt, EventPhase.Target);
+        }
+        catch (Exception e) when (UnhandledExceptions.Catches(e))
+        {
+            if (!UnhandledExceptions.Handle(e, UnhandledExceptionSource.EventHandler, target)) throw;
+        }
+    }
 }

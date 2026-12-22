@@ -42,7 +42,7 @@ public static class F
         Text.New(s).FontFamily(Fluent.DisplayFont).FontSize(Fluent.TitleSize)
             .LineHeight(Fluent.TitleLineHeight)
             .FontWeight(FontWeight.SemiBold).TextColor(p.TextPrimary)
-            .AccessibleRole(AccessibilityRole.Heading);
+            .Heading(1);
 
     public static TextElement Subtitle(FluentPalette p, string s) =>
         Text.New(s).FontFamily(Fluent.DisplayFont).FontSize(Fluent.SubtitleSize)
@@ -69,7 +69,7 @@ public static class F
     /// BodyStrong, not a heading size: WinUI groups content with weight rather than scale. A
     /// heading to a reader all the same.</summary>
     public static Element SectionHeader(FluentPalette p, string s) =>
-        BodyStrong(p, s).Margin(new Thickness(8, 0, 0, 0)).FlexShrink(0).AccessibleRole(AccessibilityRole.Heading);
+        BodyStrong(p, s).Margin(new Thickness(8, 0, 0, 0)).FlexShrink(0).Heading(2);
 
     // ──────────────────────────────────────────────────────────────────────
     // Keyboard

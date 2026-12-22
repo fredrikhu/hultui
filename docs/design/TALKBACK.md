@@ -58,7 +58,7 @@ exposes a tree of virtual views, each an `AccessibilityNodeInfo` made on request
 | password | `password` |
 | range | `RangeInfo`, `ACTION_SET_PROGRESS` |
 | list counts, served items | `CollectionInfo` and `CollectionItemInfo` |
-| heading | `heading` |
+| heading, or a level on any role | `heading` (Android has no levels) |
 | text and its selection | `text`, `textSelection`, `ACTION_SET_TEXT`, `ACTION_SET_SELECTION`, the movement-granularity actions |
 | invoke, toggle | `ACTION_CLICK` |
 | a scroll view, a list | `ACTION_SCROLL_FORWARD`/`BACKWARD` and the directional scroll actions, through the scroller's existing scroll |

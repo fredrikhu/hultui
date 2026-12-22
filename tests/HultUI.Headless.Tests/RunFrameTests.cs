@@ -132,4 +132,28 @@ public class RunFrameTests
         Assert.Equal(100f, value);
         Assert.False(AnimationManager.HasActiveAnimations);
     }
+
+    /// <summary>The loops over the application's windows ended the application with "Collection was
+    /// modified" when a handler they ran opened one.</summary>
+    [Fact]
+    public void AHandlerMayOpenAWindow_FromAWindowsEvent_AndFromInsideAFrame()
+    {
+        using var session = HeadlessSession.Create(200, 100);
+        session.Window.SetRoot(Box.New());
+        session.PumpFrame();
+        var app = session.Application;
+        var window = session.Window.Window;
+        void Open() => app.CreateWindow("Another", 100, 100).SetRoot(Box.New());
+
+        window.Activated += Open;
+        session.Window.Activate();
+        session.PumpFrame();
+        window.Resized += Open;
+        session.Window.SetClientSize(210, 110);
+        window.PlatformWindow.LastResizeRenderTick = 0;
+        session.PumpFrame();
+        window.RequestPostFrameCallback(Open);
+        session.PumpFrame();
+        Assert.Equal(4, app.Windows.Count);
+    }
 }

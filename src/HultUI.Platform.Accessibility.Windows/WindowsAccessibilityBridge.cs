@@ -1658,6 +1658,7 @@ public sealed unsafe class WindowsAccessibilityBridge : IAccessibilityBridge, IT
         {
             AccessibilityProperties.Name => UiaInterop.UIA_NamePropertyId,
             AccessibilityProperties.Description => UiaInterop.UIA_HelpTextPropertyId,
+            AccessibilityProperties.HeadingLevel => UiaInterop.UIA_HeadingLevelPropertyId,
             AccessibilityProperties.Value => UiaInterop.UIA_ValueValuePropertyId,
             AccessibilityProperties.IsPassword => UiaInterop.UIA_IsPasswordPropertyId,
             AccessibilityProperties.IsSelected => UiaInterop.UIA_SelectionItemIsSelectedPropertyId,
@@ -1806,6 +1807,11 @@ public sealed unsafe class WindowsAccessibilityBridge : IAccessibilityBridge, IT
     internal void ToggleElement(ElementId id) => _host.ToggleElement(id);
     internal void SelectElement(ElementId id) => _host.SelectElement(id);
     internal void SetValue(ElementId id, string value) => _host.SetValue(id, value);
+    internal void SetSelection(ElementId id, int anchor, int caret) => _host.SetSelection(id, anchor, caret);
+    /// <summary>Whether a reader may select in a node's text, or place its caret: in a field, read-only or
+    /// not. A terminal's or a canvas's text is only read.</summary>
+    internal bool OffersTextSelection(ElementId id) =>
+        NodeOf(id) is { Role: AccessibilityRole.TextInput, IsEnabled: true, IsPassword: false };
     internal void ExpandCollapse(ElementId id, bool expand) => _host.ExpandCollapseElement(id, expand);
     internal void ScrollElementIntoView(ElementId id) => _host.ScrollElementIntoView(id);
     /// <summary>Whether a node's value may not be written: a text area's or a rich text editor's,

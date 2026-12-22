@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using HultUI.Core.Elements;
 using HultUI.Core.Primitives;
 
@@ -460,6 +461,28 @@ public sealed class AccessibilityNode
     public string? AutomationId => _extras?.AutomationId;
 
     /// <summary>
+    /// The heading's level, 1 to 9 (<see cref="Element.HeadingLevel"/>); 2 for a heading with none given,
+    /// as a browser tells one (ARIA's default for <c>role="heading"</c>); 0 for a node that is no heading.
+    /// </summary>
+    public int HeadingLevel =>
+        _extras?.Semantics is { HeadingLevel: > 0 } semantics ? semantics.HeadingLevel
+        : Role == AccessibilityRole.Heading ? DefaultHeadingLevel : 0;
+
+    private const int DefaultHeadingLevel = 2;
+
+    /// <summary>What the element says of itself beyond its role, its name and its states, the element's
+    /// own object, which never changes; null for most. Set as the tree is built.</summary>
+    internal AccessibleSemantics? Semantics
+    {
+        get => _extras?.Semantics;
+        set
+        {
+            if (_extras is null && value is null) return;
+            Extras.Semantics = value;
+        }
+    }
+
+    /// <summary>
     /// The key that moves to the element or opens it, as UI Automation's AccessKey gives it: a menu bar's
     /// title has its mnemonic ("Alt+f"), the bar "Alt", as a Win32 menu bar's have. Only the framework's
     /// own controls set one (<see cref="Element.AccessibleAccessKey"/>); null for anything else. Set as the
@@ -526,11 +549,11 @@ public sealed class AccessibilityNode
     /// </summary>
     public NativeAccessibleContent NativeContent
     {
-        get => _extras?.NativeContent ?? default;
+        get => _extras?.NativeContent?.Value ?? default;
         internal set
         {
-            if (_extras is null && value.Equals(default(NativeAccessibleContent))) return;
-            Extras.NativeContent = value;
+            if (value.IsEmpty && _extras?.NativeContent is null) return;
+            Extras.NativeContent = new(value);
         }
     }
 
@@ -626,7 +649,9 @@ public sealed class AccessibilityNode
         public string? AutomationId;
         public string? AccessKey;
         public ScrollFields? Scroll;
-        public NativeAccessibleContent NativeContent;
+        public AccessibleSemantics? Semantics;
+        // In a box: two handles in every one of these for a window's one web view.
+        public StrongBox<NativeAccessibleContent>? NativeContent;
         public AccessibleText? Text;
         public IAccessibleTextSource? TextSource;
         public AccessibleTextVersion? TextVersion;

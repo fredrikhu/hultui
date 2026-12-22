@@ -871,6 +871,9 @@ public sealed class LinuxAccessibilityBridge : IAccessibilityBridge, ITreeDiffBo
             case AccessibilityProperties.Description:
                 _signals!.EmitPropertyChange(path, AtSpiConstants.PropAccessibleDescription, change.Node.Description ?? "");
                 return true;
+            case AccessibilityProperties.HeadingLevel:
+                _signals!.EmitAttributeChange(path, AtSpiConstants.AttributeLevel, AtSpiAccessible.LevelOf(change.Node) ?? "0");
+                return true;
             case AccessibilityProperties.Value:
                 // A number field's text: its range's accessible-value says it, as a number.
                 if (change.Node.Range is not null) return false;

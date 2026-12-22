@@ -1,3 +1,6 @@
+using HultUI.Core.Components;
+using HultUI.Core.Events;
+
 namespace HultUI.Core.Reactivity;
 
 /// <summary>
@@ -14,6 +17,10 @@ public sealed class Effect : IReactiveNode, IDependencyTracker, IDisposable
     private bool _disposed;
     private bool _executing;
     private bool _firstRun = true;
+
+    /// <summary>How many effects are running on this thread, one inside another: a build that places
+    /// a child component runs the child's inside its own.</summary>
+    [ThreadStatic] internal static int Running;
 
     public Effect(Action run)
     {
@@ -86,24 +93,41 @@ public sealed class Effect : IReactiveNode, IDependencyTracker, IDisposable
 
         // Track new dependencies
         var previous = ReactiveScope.SetSubscriber(this);
+        ref int running = ref Running; // one lookup of the thread's count for both
+        running++;
         try
         {
-            _run();
-        }
-        finally
-        {
-            _executing = false;
-            ReactiveScope.SetSubscriber(previous);
-
-            // Snapshot current dependency versions
-            if (_dependencies is not null)
+            try
             {
-                _depVersions ??= new List<int>(_dependencies.Count);
-                _depVersions.Clear();
-                foreach (var dep in _dependencies)
-                    _depVersions.Add(dep.Version);
+                _run();
+            }
+            finally
+            {
+                running--;
+                _executing = false;
+                ReactiveScope.SetSubscriber(previous);
+
+                // Snapshot current dependency versions
+                if (_dependencies is not null)
+                {
+                    _depVersions ??= new List<int>(_dependencies.Count);
+                    _depVersions.Clear();
+                    foreach (var dep in _dependencies)
+                        _depVersions.Add(dep.Version);
+                }
             }
         }
+        catch (Exception e) when (UnhandledExceptions.Catches(e))
+        {
+            // Out here it is over: subscribed to what it read before it threw, and free to run again
+            // when the app's answer to this writes to one of those. A component's build is an effect.
+            var host = _run.Target as ComponentHost;
+            if (!UnhandledExceptions.Handle(e,
+                    host is null ? UnhandledExceptionSource.Effect : UnhandledExceptionSource.Build, host))
+                throw;
+        }
+        // What went wrong further in, in a child's first build or an event this one raised.
+        UnhandledExceptions.Release();
     }
 
     void IReactiveNode.NotifyDirty()
@@ -112,6 +136,9 @@ public sealed class Effect : IReactiveNode, IDependencyTracker, IDisposable
         _dirty = true;
         ReactiveRuntime.ScheduleEffect(this);
     }
+
+    /// <summary>Taken out of the queue without being run: the next change schedules it.</summary>
+    internal void Unschedule() => _dirty = false;
 
     void IDependencyTracker.AddDependency(IReactiveSource source)
     {

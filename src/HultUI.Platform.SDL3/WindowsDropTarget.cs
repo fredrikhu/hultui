@@ -268,34 +268,36 @@ internal sealed unsafe partial class WindowsDropTarget : IDisposable
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
     private static uint ReleaseThunk(Instance* self) => Release(self);
 
-    // Nothing may escape into OLE's drag loop: a failure is a drop nobody takes.
+    // Nothing may escape into OLE's drag loop: a failure is told, and is a drop nobody takes.
+    private static void Failed(Exception e) => UnhandledExceptions.ReportOnly(e, UnhandledExceptionSource.DragAndDrop,
+        "A drag from another program");
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
     private static int DragEnterThunk(Instance* self, nint data, uint keys, POINTL at, uint* effect)
     {
         try { return Target(self)?.DragEnter(data, keys, at, effect) ?? S_OK; }
-        catch { *effect = DROPEFFECT_NONE; return S_OK; }
+        catch (Exception e) { Failed(e); *effect = DROPEFFECT_NONE; return S_OK; }
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
     private static int DragOverThunk(Instance* self, uint keys, POINTL at, uint* effect)
     {
         try { return Target(self)?.DragOver(keys, at, effect) ?? S_OK; }
-        catch { *effect = DROPEFFECT_NONE; return S_OK; }
+        catch (Exception e) { Failed(e); *effect = DROPEFFECT_NONE; return S_OK; }
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
     private static int DragLeaveThunk(Instance* self)
     {
         try { return Target(self)?.DragLeave() ?? S_OK; }
-        catch { return S_OK; }
+        catch (Exception e) { Failed(e); return S_OK; }
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
     private static int DropThunk(Instance* self, nint data, uint keys, POINTL at, uint* effect)
     {
         try { return Target(self)?.Drop(data, keys, at, effect) ?? S_OK; }
-        catch { *effect = DROPEFFECT_NONE; return S_OK; }
+        catch (Exception e) { Failed(e); *effect = DROPEFFECT_NONE; return S_OK; }
     }
 
     // ──── Win32 ────

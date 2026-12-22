@@ -138,6 +138,25 @@ worth doing). Sizes are in §7.
   a `try` for every element (cost on hot paths).
 - **Existing apps:** no change until they subscribe, apart from the lines on stderr.
   `StackOverflowException` and access violations still end the process.
+- **As built (step 1.4a), where it differs or says more:**
+  - `event Action<UnhandledExceptionReport>`, with `Exception`, `Source`, `Element` and `Handled`. The sources
+    are the table's, plus `AccessibilityAction`, `DragAndDrop` and `LiveResize` for the hidden paths. The
+    innermost source wins: a click handler that a reader set off is `EventHandler`, and still never ends the app.
+  - With nobody listening nothing is caught at all: each place has an exception filter that is false then.
+  - **The app is told when its answer can take effect.** An error inside a build or a frame is held until that
+    is over. Told at once, a write to a signal the running build reads was lost, and so was a toast shown while
+    a frame was drawn.
+  - One element that fails to draw: the frame is drawn again from the start without it. It is tried again when
+    it, or something in it, is marked, or its size changes.
+  - `OnMount` that throws: an empty box that builds no more until it is put in the tree again.
+  - A list's row template counts as a build: that row is empty, and a rebuild tries it again.
+  - `CloseRequested` that throws keeps the window open, since it may have been about to ask about unsaved work.
+  - An answer that makes the same thing fail for ever leaves `Run()` after 100 rounds.
+  - **Found on the way and fixed:** opening a window from `Activated`, or from anything that runs inside a frame,
+    ended the app ("Collection was modified"). Effects in an endless loop never ran again once the loop guard
+    had stopped them.
+  - **Not covered:** the style and layout passes, the accessibility tree and the graphics device leave `Run()`
+    as before.
 
 ### A2. Localization of built-in text
 
@@ -521,6 +540,27 @@ worth doing). Sizes are in §7.
   match that. NVDA's heading keys may work only in documents.
 - **Rejected:** a node for every cell (a million-row table must stay as fast as it is).
 - **Existing apps:** apps that use `TableView` are read by cell. The accessible row label stays.
+- **As built (step 1.5a), where it differs or says more:**
+  - **The block** is `AccessibleSemantics`, an object that never changes once made. It took the place of the
+    element's description field, so an element is no larger. One that sets a description or a level has one
+    such object (32 bytes). A node holds the element's own object, so a build copies nothing. 1.5b, 3.2 and
+    3.4 add their fields there, to its `Same`, and to the differ and the bridges.
+  - **`Heading(level)` is on every element**, 1 to 9 (UI Automation's range), not on texts only: a heading is
+    often an icon and a text in a row. Such a box is named by its texts.
+  - **A heading without a level is level 2**, ARIA's default. Aperture's 13 headings, which have the role
+    alone, are that now.
+  - **A dialog's title is level 2**, as in the W3C's own example of a modal dialog. WinUI gives nothing to
+    match: the title of its `ContentDialog` is no heading.
+  - **Rich text goes further than WinUI.** Its `RichEditBox` tells no headings, and both readers read
+    "Decisions" as plain text. HultUI tells them as Word does (`StyleId`) and as LibreOffice does
+    (`paragraph-style`), the attributes NVDA's and Orca's sources read.
+  - **A reader can now place the caret on Windows** (UI Automation's `Select`, in the three text fields).
+    Narrator's heading key goes to a heading in the editor by placing the caret there. While that was refused,
+    the key was silent at the editor and the page's headings after it could not be reached.
+  - **NVDA has no heading keys in a native window**, WinUI's included, and says no level there. Narrator has
+    both. What was heard is in [24](24-reader-vm.md), 7.3.
+  - **Not covered:** headings in the editor on Android, where the whole editor is one node. Lists and quotes in
+    the editor say "Normal", as any other paragraph.
 
 ### B9. Timing
 

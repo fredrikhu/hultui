@@ -11,8 +11,11 @@ Two clients:
   "(not supported)", not its default.
 - "managed": .NET Framework's System.Windows.Automation, for the focused element's pattern list by name. It
   has proxies of its own for Win32 controls, so where the two differ, the core one is what Narrator gets.
+
+-Tree prints instead every element in the control view of the focused element's window (core client): its
+control type, name and heading level, and for one with the Text pattern the style (StyleId) of each paragraph.
 #>
-param([int]$MaxLevels = 8)
+param([int]$MaxLevels = 8, [switch]$Tree)
 $ErrorActionPreference = 'Stop'
 
 if (-not ('ReaderUia.Dump' -as [type])) {
@@ -38,10 +41,32 @@ namespace ReaderUia {
         // ignoreDefaultValue: a property the element does not support gives UIA's "not supported" object,
         // not the property's default (GetCurrentPropertyValue gives "" for a Value.Value no one provides).
         [return: MarshalAs(UnmanagedType.Struct)] object GetCurrentPropertyValueEx(int propertyId, [MarshalAs(UnmanagedType.Bool)] bool ignoreDefaultValue);
+        void GetCachedPropertyValue(); void GetCachedPropertyValueEx(); void GetCurrentPatternAs(); void GetCachedPatternAs();
+        [return: MarshalAs(UnmanagedType.IUnknown)] object GetCurrentPattern(int patternId);
     }
     [ComImport, Guid("4042c624-389c-4afc-a630-9df854a541fc"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     public interface IUIAutomationTreeWalker {
         IUIAutomationElement GetParentElement(IUIAutomationElement element);
+        IUIAutomationElement GetFirstChildElement(IUIAutomationElement element);
+        void GetLastChildElement();
+        IUIAutomationElement GetNextSiblingElement(IUIAutomationElement element);
+    }
+    [ComImport, Guid("32eba289-3583-42c9-9c59-3b6d9a1e9b6a"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    public interface IUIAutomationTextPattern {
+        void RangeFromPoint(); void RangeFromChild(); void GetSelection(); void GetVisibleRanges();
+        IUIAutomationTextRange DocumentRange();
+    }
+    [ComImport, Guid("a543cc6a-f4ae-494b-8239-c814481187a8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    public interface IUIAutomationTextRange {
+        IUIAutomationTextRange Clone(); void Compare(); void CompareEndpoints();
+        void ExpandToEnclosingUnit(int unit);
+        void FindAttribute(); void FindText();
+        [return: MarshalAs(UnmanagedType.Struct)] object GetAttributeValue(int attribute);
+        void GetBoundingRectangles(); void GetEnclosingElement();
+        [return: MarshalAs(UnmanagedType.BStr)] string GetText(int maxLength);
+        int Move(int unit, int count);
+        void MoveEndpointByUnit(); 
+        void MoveEndpointByRange(int endpoint, IUIAutomationTextRange target, int targetEndpoint);
     }
     public static class Dump {
         static readonly int[] Ids = { 30005, 30003, 30004, 30011, 30012, 30024, 30107, 30019, 30008, 30009, 30010, 30016, 30017,
@@ -71,6 +96,43 @@ namespace ReaderUia {
             return v.ToString();
         }
 
+        public static string RunTree() {
+            var uia = (IUIAutomation)Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("ff48dba4-60ef-4201-aa87-54103eef594e")));
+            var walker = uia.GetControlViewWalker();
+            // The outermost element below the desktop: a XAML island's window sits inside the app's.
+            IUIAutomationElement window = uia.GetFocusedElement();
+            for (var up = walker.GetParentElement(window); up != null; up = walker.GetParentElement(up)) {
+                if (walker.GetParentElement(up) == null) break;
+                window = up;
+            }
+            var sb = new StringBuilder();
+            Tree(walker, window, 0, sb);
+            return sb.ToString();
+        }
+
+        static void Tree(IUIAutomationTreeWalker walker, IUIAutomationElement e, int depth, StringBuilder sb) {
+            sb.Append(' ', depth * 2).Append(Show(e, 30003)).Append(' ').Append(Show(e, 30005))
+                .Append(" HeadingLevel ").Append(Show(e, 30173)).Append(" Level ").Append(Show(e, 30154))
+                .Append(" LocalizedControlType ").AppendLine(Show(e, 30004));
+            object text = null;
+            try { text = e.GetCurrentPattern(10014); } catch { }
+            if (text is IUIAutomationTextPattern) Styles((IUIAutomationTextPattern)text, depth + 1, sb);
+            for (var c = walker.GetFirstChildElement(e); c != null; c = walker.GetNextSiblingElement(c)) Tree(walker, c, depth + 1, sb);
+        }
+
+        static void Styles(IUIAutomationTextPattern pattern, int depth, StringBuilder sb) {
+            var r = pattern.DocumentRange();
+            r.MoveEndpointByRange(1, r, 0);
+            for (int i = 0; i < 20; i++) {
+                r.ExpandToEnclosingUnit(4);
+                object id = r.GetAttributeValue(40034), name = r.GetAttributeValue(40033);
+                sb.Append(' ', depth * 2).Append("paragraph \"").Append(r.GetText(60).TrimEnd('\r', '\n')).Append("\" StyleId ")
+                    .Append(id == null ? "(empty)" : Marshal.IsComObject(id) ? "(not supported or mixed)" : id.ToString())
+                    .Append(" StyleName ").AppendLine(name == null ? "(empty)" : Marshal.IsComObject(name) ? "(not supported or mixed)" : name.ToString());
+                if (r.Move(4, 1) == 0) break;
+            }
+        }
+
         public static string Run(int maxLevels) {
             var t = Type.GetTypeFromCLSID(new Guid("ff48dba4-60ef-4201-aa87-54103eef594e"));
             var uia = (IUIAutomation)Activator.CreateInstance(t);
@@ -95,6 +157,7 @@ namespace ReaderUia {
 }
 '@
 }
+if ($Tree) { [ReaderUia.Dump]::RunTree(); return }
 [ReaderUia.Dump]::Run($MaxLevels)
 
 # The managed client's pattern list for the focused element, by name.

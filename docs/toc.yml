@@ -14,6 +14,8 @@
       href: REACTIVITY.md
     - name: Animations
       href: ANIMATIONS.md
+    - name: Errors
+      href: ERRORS.md
     - name: Focus and keyboard
       href: FOCUS.md
     - name: Drag and drop

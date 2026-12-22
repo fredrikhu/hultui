@@ -221,6 +221,14 @@ internal static class AtSpiConstants
     public const string PropAccessibleValue = "accessible-value";
     public const string PropAccessibleRole = "accessible-role";
 
+    // ── Attributes: an object's (Accessible.GetAttributes) and a text's (Text.GetAttributeRun).
+
+    /// <summary>A heading's level, as ATK's and GTK's headings give it: what Orca says "heading level 2" from.</summary>
+    public const string AttributeLevel = "level";
+
+    /// <summary>The name of the style a paragraph has ("Heading 2"), as LibreOffice gives it.</summary>
+    public const string AttributeParagraphStyle = "paragraph-style";
+
     public static string MapProperty(string accessibilityProperty) => accessibilityProperty switch
     {
         AccessibilityProperties.Name => PropAccessibleName,
