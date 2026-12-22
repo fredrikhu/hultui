@@ -44,9 +44,19 @@ public sealed class ComponentHost : Element
         // marking where it was; the reconcile below puts it back unmarked when it lands in the
         // same place, and marks the old parent when it does not (Element.DetachSilently).
         Element newTree;
-        Element.Building++;
-        try { newTree = _component.Build(); }
-        finally { Element.Building--; }
+        bool built = false;
+        long build = Element.BeginBuild();
+        try
+        {
+            newTree = _component.Build();
+            built = true;
+        }
+        finally
+        {
+            // When Build() threw, the tree it was making is lost: the child components it had
+            // already moved there go back, or they are off the screen until a build succeeds.
+            Element.EndBuild(build, built);
+        }
 
         if (Children.Count == 0)
         {
