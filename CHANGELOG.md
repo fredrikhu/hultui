@@ -181,6 +181,18 @@ leaves the window open, as `cmd /k` does.
 **What to do.** An app that launches `x-terminal-emulator` or a fixed list itself can use `Find`
 instead. Junction's "Open terminal" and Vesper Commander's command line now do.
 
+### A button never breaks a word of its label
+
+**Changed.** A button offered slightly less width than its label needs broke inside the word: "Ico" over
+"n". It keeps each word whole now, and is as wide as its widest word at least. A label of several words
+still wraps between them, one of one line (`MaxLines(1)`) still truncates, and other text still breaks a
+word too long for its line.
+
+**What to do.** Look at a button in a very narrow place. It may now reach past that place, where it
+showed a broken word. Give it more room, or a label with `MaxLines(1)` and an ellipsis.
+
+**Why.** Larger text made it common (WCAG 1.4.4 and 1.4.10, plan 25 step 0.7).
+
 ### `Window.DragFilesOut` works on Wayland
 
 **New.** Dragging files out to other applications, which was Windows only, now works on Linux

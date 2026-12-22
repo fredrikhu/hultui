@@ -590,13 +590,24 @@ public class TextElement : Element
     // the element never occupies — and couples every Ellipsis label to changes in the
     // Clip path, which is how a clipping fix once resized cards that never clip.
     internal override Size MeasureContent(float availableWidth, float availableHeight, IMeasureContext ctx) =>
-        // Spans ride along so metric-affecting ones (bold, italic, size) size the
-        // element the way they will draw; the overload ignores paint-only lists.
-        ctx.MeasureText(Content, ResolvedInherited, availableWidth, MaxLines, Overflow, _spans);
+        MeasureContent(availableWidth, availableHeight, ctx, out _);
 
     internal override Size MeasureContent(float availableWidth, float availableHeight, IMeasureContext ctx,
-        out float sameFromWidth) =>
-        ctx.MeasureText(Content, ResolvedInherited, availableWidth, MaxLines, Overflow, _spans, out sameFromWidth);
+        out float sameFromWidth)
+    {
+        // Spans ride along so metric-affecting ones (bold, italic, size) size the
+        // element the way they will draw; the overload ignores paint-only lists.
+        var size = ctx.MeasureText(Content, ResolvedInherited, availableWidth, MaxLines, Overflow, _spans, out sameFromWidth);
+        // A button's label is never broken inside a word. Offered a pixel less than its word, it was
+        // measured as "Ico" over "n", narrow enough to fit, so nothing overflowed and the floor that
+        // keeps a shrinking item as wide as its widest word (MeasureMinContentWidth) was never asked
+        // for. Other text does break there: a path or an address in running text has to
+        // (docs/plans/13-min-content.md). Asked only of a label that is not on one line with room.
+        if (Parent is ButtonElement && float.IsNaN(sameFromWidth)
+            && MeasureMinContentWidth(ctx) is var word && word > availableWidth)
+            return ctx.MeasureText(Content, ResolvedInherited, word, MaxLines, Overflow, _spans);
+        return size;
+    }
 
     // The widest word, not the widest character: measuring text at zero available
     // width wraps it one character per line, which under-reports the width below
