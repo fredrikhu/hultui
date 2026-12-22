@@ -5,17 +5,15 @@ update the app. Newest first. Internal work that changes nothing an app sees is 
 
 ## Unreleased
 
-### A button never breaks a word of its label
+### A computed or a build that throws recovers with the next change
 
-**Changed.** A button offered slightly less width than its label needs broke inside the word: "Ico" over
-"n". It keeps each word whole now, and is as wide as its widest word at least. A label of several words
-still wraps between them, one of one line (`MaxLines(1)`) still truncates, and other text still breaks a
-word too long for its line.
+**Fixed.** After a `Computed` threw once, no effect or component reading it heard of a later change.
+After a `Build()` threw, the child components it had already placed were gone from the screen until a
+build succeeded. Now the computed's readers get its next value, and a failed build leaves the screen as
+it was, child components included.
 
-**What to do.** Look at a button in a very narrow place. It may now reach past that place, where it
-showed a broken word. Give it more room, or a label with `MaxLines(1)` and an ellipsis.
-
-**Why.** Larger text made it common (WCAG 1.4.4 and 1.4.10, plan 25 step 0.7).
+**What to do.** Nothing. An app that catches the exception and goes on can rely on it. An effect that
+catches a throwing computed's exception itself now also runs when the computed starts to throw.
 
 ### Accessible rectangles are cut to the boxes that hide their overflow
 
@@ -79,6 +77,18 @@ leaves the window open, as `cmd /k` does.
 
 **What to do.** An app that launches `x-terminal-emulator` or a fixed list itself can use `Find`
 instead. Junction's "Open terminal" and Vesper Commander's command line now do.
+
+### A button never breaks a word of its label
+
+**Changed.** A button offered slightly less width than its label needs broke inside the word: "Ico" over
+"n". It keeps each word whole now, and is as wide as its widest word at least. A label of several words
+still wraps between them, one of one line (`MaxLines(1)`) still truncates, and other text still breaks a
+word too long for its line.
+
+**What to do.** Look at a button in a very narrow place. It may now reach past that place, where it
+showed a broken word. Give it more room, or a label with `MaxLines(1)` and an ellipsis.
+
+**Why.** Larger text made it common (WCAG 1.4.4 and 1.4.10, plan 25 step 0.7).
 
 ### `Window.DragFilesOut` works on Wayland
 
