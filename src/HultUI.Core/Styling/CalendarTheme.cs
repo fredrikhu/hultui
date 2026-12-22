@@ -25,6 +25,8 @@ public sealed class CalendarTheme : IThemeExtension<CalendarTheme>
     public Color HoverBackground { get; init; } = new(241, 245, 249);      // slate-100
     /// <summary>The ring around today when today is not the selected day.</summary>
     public Color TodayColor { get; init; } = new(79, 70, 229);
+    /// <summary>The ring on the day the keyboard is on. On the chosen day it is
+    /// <see cref="SelectedTextColor"/>, inside the fill.</summary>
     public Color FocusRingColor { get; init; } = new(59, 130, 246, 180);
 
     public float FontSize { get; init; } = 13f;

@@ -947,7 +947,7 @@ ScrollView.Horizontal()   // Horizontal scroll (row direction, X scrollbar shown
 | `ShowScrollbarX` | -- | `bool` | `false` |
 | `ShowScrollbarY` | -- | `bool` | `true` |
 | `ScrollbarColor` | -- | `Color` | `rgba(128,128,128,100)` |
-| `ScrollbarThumbColor` | -- | `Color` | `rgba(128,128,128,180)` |
+| `ScrollbarThumbColor` | -- | `Color` | from the theme: 3 to 1 on its page and on the track |
 | `ScrollbarWidth` | -- | `float` | `6f` |
 | `UserScrolled` | -- | `Action?` | `null` |
 | `ContentWidth` | -- | `float` | (read-only) |

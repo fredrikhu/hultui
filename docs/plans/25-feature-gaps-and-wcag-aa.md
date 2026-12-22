@@ -80,14 +80,24 @@ contrast, control contrast, target size, keyboard and window title (`docs/HEADLE
   | A scroll view, and a list that takes no focus, cannot be scrolled from the keyboard (N1) | all | 2.4 |
   | Selectable text, a focusable box and a focusable list show no focus (N7) | Light, Dark (the two it is checked in) | 2.4 |
   | A tab's close button is 16 px and inside the tab, which is a target too (B10) | all | 2.6 |
-  | A scrollbar's thumb has 2.57 to 2.96 against the page. Its colour is fixed, not the theme's | Light and six named | **none** |
-  | On the chosen day of a calendar the focus is a 1.5 px ring inside the day's own fill, 1.54 (Light) and 1.86 (Dark) from it | Light, Dark | **none** |
-  | The link button of the rich text toolbar is the emoji 🔗, of which under a quarter reaches 3. On Windows, 2.28 in Light. Not in the gallery, whose fonts are the same on every system | Light | **none** |
+  | A scrollbar's thumb has 2.57 to 2.96 against the page. Its colour is fixed, not the theme's | Light and six named | 1.7, done |
+  | On the chosen day of a calendar the focus is a 1.5 px ring inside the day's own fill, 1.54 (Light) and 1.86 (Dark) from it | Light, Dark | 1.7, done |
+  | The link button of the rich text toolbar is the emoji 🔗, of which under a quarter reaches 3. On Windows, 2.28 in Light. Not in the gallery, whose fonts are the same on every system | Light | 1.7, done |
 
 - **Not in the gallery:** `Box.OnClick` without focus (N6). It stays possible after 2.4, and the audit reports it.
 - **1.5b removes nothing here:** every built-in control can be named today. What it changes is what an app has to write.
 - **Steps 2.6 and 1.1 can rely on it:** a press is measured by asking the window, so larger pointer areas will count, and a
   colour that drops under its limit in any state fails the gallery.
+
+**As built (step 1.7):** the three findings above that had no step.
+
+- **Thumb:** `ControlBorder`, moved on until it has 3 to 1 on the bar's track as well. The audit asked only for the
+  page, where `ControlBorder` alone passes, but it has 2.0 to 2.7 on the track, which is all round the thumb under
+  the pointer. The audit cannot see a scroll view's own bars, so `ControlContrastTests` measures all six kinds.
+- **Calendar:** the ring on the chosen day is 2 px inside the fill, in the day's text colour. At the fill's rim it
+  would only have made the day look smaller.
+- **Link button:** the word, as "Pic" and "Tbl" beside it. An emoji cannot take the theme's colour, and which font
+  draws it differs by system.
 
 ## 3. Part A: feature gaps
 
@@ -741,6 +751,7 @@ PR, except 2.8. The few words phase 0 adds ("Close") move to the strings table i
 | 1.5a | Semantics block, heading levels in all three bridges | B8 | – | M |
 | 1.5b | Label relation, required, invalid, message in all three bridges | B6, B7 | 1.5a | M |
 | 1.6 | `AuditAccessibility()`, run over a gallery of every control and state | F6 | 1.1 | M |
+| 1.7 | The scrollbar's thumb, the focus on a calendar's chosen day, the toolbar's link button | F6 | 1.6 | S |
 
 ### Phase 2: behaviour on the foundations
 
