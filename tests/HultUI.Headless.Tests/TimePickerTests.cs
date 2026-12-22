@@ -5,6 +5,7 @@ using HultUI.Core.Elements;
 using HultUI.Core.Events;
 using HultUI.Core.Platform;
 using HultUI.Core.Primitives;
+using HultUI.Testing;
 using Xunit;
 
 namespace HultUI.Headless.Tests;
@@ -21,6 +22,7 @@ namespace HultUI.Headless.Tests;
 /// <para>Stepping is pinned to <i>not</i> carrying between segments. A minute spinner that
 /// rolled 23:59 into midnight would be editing the hour nobody pressed a key on.</para>
 /// </summary>
+[UseCulture("")]
 public class TimePickerTests
 {
     private static TimePickerElement Mount(HeadlessSession session, TimeOnly? value = null,
