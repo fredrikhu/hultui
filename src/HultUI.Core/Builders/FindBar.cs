@@ -1,3 +1,4 @@
+using HultUI.Core.Animation;
 using HultUI.Core.Elements;
 using HultUI.Core.Events;
 using HultUI.Core.Reactivity;
@@ -165,6 +166,9 @@ public sealed class FindBar
     public void Close()
     {
         IsOpen = false;
+        _say.Cancel();
+        _said = default;
+        _saidVersion = -1;
         // A reveal still owed is for a query that is gone.
         _pendingReveal = false;
         _pendingBodyFocus = true;
@@ -185,6 +189,7 @@ public sealed class FindBar
     private void Move(int dir)
     {
         _pendingReveal = true;
+        _sayNow = true;
         _inStep++;
         try { Search.Move(dir); }
         finally { _inStep--; }
@@ -278,6 +283,7 @@ public sealed class FindBar
         // other text's "n of m" until something else built. It is put right here, as a step writes
         // it, with no build (plan 17, round 11).
         if (IsOpen && Search.Version != _countVersion) RewriteCount();
+        if (IsOpen) SayCount();
 
         if (_pendingFocus && _field.Current is { } field)
         {
@@ -329,6 +335,31 @@ public sealed class FindBar
         _countVersion = Search.Version;
     }
 
+    // What a screen reader was last told, or is about to be, and the query it was for.
+    private (string? Query, string Status) _said;
+    private int _saidVersion = -1;
+    private TweenHandle _say;
+    private bool _sayNow;
+    /// <summary>How long the typing has to pause before the count is said.</summary>
+    private const float SaySeconds = 0.5f;
+
+    /// <summary>Has a screen reader say the count, which changes where its user is not: a step's at
+    /// once, and while the query is typed once the typing pauses, or each letter would bring one.</summary>
+    private void SayCount()
+    {
+        bool now = _sayNow;
+        if (!now && Search.Version == _saidVersion) return;   // most builds: the search is as it was
+        _sayNow = false;
+        _saidVersion = Search.Version;
+        var say = (Search.Query, Status(Search));
+        if (say == _said && !now) return;
+        _said = say;
+        _say.Cancel();
+        if (now) CountOnScreen()?.Announce(say.Item2);
+        else if (say.Item2.Length > 0)
+            _say = Animate.After(SaySeconds, () => { if (IsOpen) CountOnScreen()?.Announce(Status(Search)); });
+    }
+
     /// <summary>Whether the count reads as a problem: a pattern that failed, or no matches.</summary>
     private static bool IsBad(TextSearch search) =>
         search.Error is not null || (search.Query.Length > 0 && !search.HasHits);
@@ -378,7 +409,8 @@ public sealed class FindBar
 
         bar.AddChild(Box.New().FlexGrow(1));
 
-        bar.AddChild(Toggle("Aa", "Match case", "Alt+C", "find-case", ToggleMatchCase));
+        // Its letters too, for someone who says what they see to press it (WCAG 2.5.3).
+        bar.AddChild(Toggle("Aa", "Match case (Aa)", "Alt+C", "find-case", ToggleMatchCase));
         bar.AddChild(Toggle(".*", "Regular expression", "Alt+R", "find-regex", ToggleRegex));
         bar.AddChild(NavButton(FindBarIcon.Previous, "↑", "Previous match", "Shift+Enter", "find-prev", Previous));
         bar.AddChild(NavButton(FindBarIcon.Next, "↓", "Next match", "Enter", "find-next", Next));
@@ -391,6 +423,7 @@ public sealed class FindBar
         var b = Button.New(label, ButtonVariant.Secondary);
         b.AccessibleName = name;
         b.AutomationId = id;
+        b.AccessibleDescription = key;
         b.Tooltip($"{name} · {key}");
         b.OnClick(_ => toggle());
         return b;
@@ -403,6 +436,7 @@ public sealed class FindBar
             : Button.New(glyph, ButtonVariant.Secondary);
         b.AccessibleName = name;
         b.AutomationId = id;
+        b.AccessibleDescription = key;
         b.Tooltip(LetterKeys && icon != FindBarIcon.Close
             ? $"{name} · {(icon == FindBarIcon.Next ? "n" : "p")} / {key}"
             : $"{name} · {key}");

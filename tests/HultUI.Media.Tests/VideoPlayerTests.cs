@@ -57,6 +57,43 @@ public class VideoPlayerTests
         }
     }
 
+    // ── What a screen reader hears of the notices over the picture (plan 25, step 0.5) ──
+
+    [Fact]
+    public void ALongWaitForData_IsSaidOnce_WithoutItsPerCent()
+    {
+        using var f = new Fixture();
+        var bridge = f.Session.Window.InstallAccessibilityBridge();
+        f.Session.PumpFrame();
+
+        f.Backend.ReportBuffering(0.1f);
+        f.Elapse(0.5);
+        f.Backend.ReportBuffering(null);       // over within the second
+        f.Elapse(2);
+        Assert.Empty(bridge.Announcements);
+
+        for (int i = 0; i < 10; i++)
+        {
+            f.Backend.ReportBuffering(i / 10f);
+            f.Elapse(0.3);
+        }
+        Assert.Equal(["Buffering"], bridge.Announcements.Select(a => a.Text));
+    }
+
+    [Fact]
+    public void AFailure_IsSaidAtOnce_AndOnce()
+    {
+        using var f = new Fixture();
+        var bridge = f.Session.Window.InstallAccessibilityBridge();
+        f.Session.PumpFrame();
+
+        f.Backend.Raise(new BackendEvent.Failed("no such file"));
+        f.Elapse(1);
+
+        var said = Assert.Single(bridge.Announcements);
+        Assert.Equal(("Cannot play: no such file", AnnouncementPoliteness.Assertive), (said.Text, said.Politeness));
+    }
+
     /// <summary>A phone held upright (plan 20 phase 5): the bar is two rows, the scrubber across the
     /// whole width over the buttons, and has no volume slider; at a desktop's width, one row.</summary>
     [Theory]

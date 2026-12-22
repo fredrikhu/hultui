@@ -72,6 +72,16 @@ public sealed class PaneSplitter
     /// <see cref="Trailing"/> (its width side by side, its height stacked), always within range.</summary>
     public float Size => Math.Clamp(_size, _min, _max);
 
+    /// <summary>The smallest and largest size, for the handle's value.</summary>
+    internal (float Min, float Max) Range => (_min, _max);
+
+    /// <summary>A screen reader set the size: moved and remembered, as by a key.</summary>
+    internal void MoveTo(float size)
+    {
+        _follow?.Flush();
+        if (Resize(size)) _onCommitted?.Invoke();
+    }
+
     /// <summary>True while a drag is in progress — the handle paints itself lit.</summary>
     public bool IsDragging { get; private set; }
 
@@ -102,6 +112,7 @@ public sealed class PaneSplitter
 
     private SplitterHandleElement Wire(SplitterHandleElement handle)
     {
+        handle.Splitter = this;
         handle.IsGrabbed = IsDragging;
         handle.OnOwn<PointerDownEvent>(e =>
         {
@@ -116,13 +127,9 @@ public sealed class PaneSplitter
         handle.OnKeyStep = delta =>
         {
             _follow?.Flush();
-            if (Resize(Size + Sign * delta)) _onCommitted?.Invoke();
+            MoveTo(Size + Sign * delta);
         };
-        handle.OnKeyEnd = toEnd =>
-        {
-            _follow?.Flush();
-            if (Resize(toEnd != Trailing ? _max : _min)) _onCommitted?.Invoke();
-        };
+        handle.OnKeyEnd = toEnd => MoveTo(toEnd != Trailing ? _max : _min);
         return handle;
     }
 

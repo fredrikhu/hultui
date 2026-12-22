@@ -127,6 +127,27 @@ A plain toast keeps its 1.7 s. The pointer on it now holds it, and a click or a 
 **Why.** Someone who uses the keyboard or a screen reader could not reach the action at all, and
 someone slow could not in time (WCAG 2.1.1 and 2.2.1; plan 25, B9).
 
+### Names and announcements that were missing
+
+**Changed.** A screen reader now hears:
+- **Find bar:** the count, or "no matches", once typing pauses and at each step.
+- **Table:** a sort by a press on a header, where the table sorts its own rows. Only an app's own sort
+  was announced.
+- **Spinner:** the name "Loading", until the app gives its own. It is announced after a second.
+- **Splitter handle:** the pane's size as a value, which the reader can set.
+- **`Dialog.Confirm` and `Dialog.Alert`:** the message, as the dialog's description.
+- **Video player:** "Buffering" after a second's wait, and "Cannot play" at once.
+
+**Changed names.** A button that shows letters has them in its name, so it can be pressed by saying them:
+"Match case (Aa)" in the find bar, and "Heading 1 (H1)", "Clear formatting (Tx)", "Picture (Pic)" and
+"Table (Tbl)" on the rich text toolbar. A toolbar with its own icons keeps the plain names. Shortcut keys
+are the buttons' descriptions.
+
+**What to do.** Usually nothing. A test that finds one of these buttons by name can use its automation id
+instead ("find-case", "richtext-heading1"). An app that announces its own find count or sort can stop.
+
+**Why.** WCAG 2.5.3, 4.1.2 and 4.1.3 (plan 25, step 0.5).
+
 ### Accessible rectangles are cut to the boxes that hide their overflow
 
 **Changed.** A node's rectangle (UIA's BoundingRectangle, AT-SPI's extents, Android's bounds) is
