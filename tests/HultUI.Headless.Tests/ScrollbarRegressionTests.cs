@@ -86,27 +86,28 @@ public class ScrollbarRegressionTests
     /// content of a view scrolled both ways takes room for each bar's press band (12 px) at its end,
     /// so the last of it is clear of the other bar: 912 by 712 of content, not 900 by 700, and the
     /// thumbs a little shorter (24.67 = 150 × 150 / 912, 56.18 = 200 × 200 / 712). The text area's
-    /// outline since it is <see cref="HultUI.Core.Styling.Theme.ControlBorder"/> (plan 25, step 1.1).</summary>
+    /// outline since it is <see cref="HultUI.Core.Styling.Theme.ControlBorder"/> (plan 25, step 1.1). The
+    /// thumbs' colour since it is the theme's (step 1.7).</summary>
     private static class Baselines
     {
         public const string ScrollViewScrolled = """
             DrawRoundedRect (194,0 6x150) r=3 fill=#80808064
-            DrawRoundedRect (194,49.34 6x24.67) r=3 fill=#808080B4
+            DrawRoundedRect (194,49.34 6x24.67) r=3 fill=#656E7E
             DrawRoundedRect (0,144 200x6) r=3 fill=#80808064
-            DrawRoundedRect (33.71,144 56.18x6) r=3 fill=#808080B4
+            DrawRoundedRect (33.71,144 56.18x6) r=3 fill=#656E7E
             """;
 
         public const string ScrollViewExpanding = """
             DrawRoundedRect (189.19,0 10.81x150) r=5.4 fill=#80808064
-            DrawRoundedRect (191.6,0 6x24.67) r=3 fill=#808080B4
+            DrawRoundedRect (191.6,0 6x24.67) r=3 fill=#656E7E
             DrawRoundedRect (0,144 200x6) r=3 fill=#80808064
-            DrawRoundedRect (0,144 56.18x6) r=3 fill=#808080B4
+            DrawRoundedRect (0,144 56.18x6) r=3 fill=#656E7E
             """;
 
         public const string TextArea = """
             DrawRoundedRect (0,0 200x150) r=4 fill=#FFFFFF stroke=#7E8A9E width=1
             DrawRoundedRect (185,5 6x140) r=3 fill=#80808064
-            DrawRoundedRect (185,5 6x30.07) r=3 fill=#808080B4
+            DrawRoundedRect (185,5 6x30.07) r=3 fill=#656E7E
             """;
     }
 }
