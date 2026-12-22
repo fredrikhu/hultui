@@ -278,6 +278,13 @@ public sealed partial class StringsTests
             foreach (var key in new[] { KeyCode.Digit2, KeyCode.Digit0 }) scene.Key(key, KeyModifiers.Ctrl | KeyModifiers.Alt);
             foreach (var key in new[] { KeyCode.Digit7, KeyCode.Digit8, KeyCode.Digit9 }) scene.Key(key, KeyModifiers.Ctrl | KeyModifiers.Shift);
         },
+        ["the keys"] = scene =>
+        {
+            const KeyModifiers All = KeyModifiers.Super | KeyModifiers.Ctrl | KeyModifiers.Alt | KeyModifiers.Shift;
+            foreach (var key in Enum.GetValues<KeyCode>())
+                if (key != KeyCode.Unknown && (!KeyChord.IsModifierKey(key) || key is KeyCode.CapsLock or KeyCode.NumLock))
+                    scene.Seen.Add("key: " + new KeyChord(key, All).ToDisplayString());
+        },
         ["the system"] = scene =>
         {
             scene.Seen.Add("channel: " + new NotificationSetup { AppId = "a", DisplayName = "b" }.ChannelName);

@@ -412,16 +412,17 @@ public sealed class FindBar
         bar.AddChild(Box.New().FlexGrow(1));
 
         // Its letters too, for someone who says what they see to press it (WCAG 2.5.3).
-        bar.AddChild(Toggle(s.FindMatchCaseLetters, $"{s.FindMatchCase} ({s.FindMatchCaseLetters})", "Alt+C", "find-case", ToggleMatchCase));
-        bar.AddChild(Toggle(".*", s.FindRegex, "Alt+R", "find-regex", ToggleRegex));
-        bar.AddChild(NavButton(FindBarIcon.Previous, "↑", s.FindPrevious, "Shift+Enter", "find-prev", Previous));
-        bar.AddChild(NavButton(FindBarIcon.Next, "↓", s.FindNext, "Enter", "find-next", Next));
-        bar.AddChild(NavButton(FindBarIcon.Close, "×", s.Close, "Esc", "find-close", Close));
+        bar.AddChild(Toggle(s.FindMatchCaseLetters, $"{s.FindMatchCase} ({s.FindMatchCaseLetters})", new(KeyCode.C, KeyModifiers.Alt), "find-case", ToggleMatchCase));
+        bar.AddChild(Toggle(".*", s.FindRegex, new(KeyCode.R, KeyModifiers.Alt), "find-regex", ToggleRegex));
+        bar.AddChild(NavButton(FindBarIcon.Previous, "↑", s.FindPrevious, new(KeyCode.Enter, KeyModifiers.Shift), "find-prev", Previous));
+        bar.AddChild(NavButton(FindBarIcon.Next, "↓", s.FindNext, new(KeyCode.Enter), "find-next", Next));
+        bar.AddChild(NavButton(FindBarIcon.Close, "×", s.Close, new(KeyCode.Escape), "find-close", Close));
         return bar;
     }
 
-    private ButtonElement Toggle(string label, string name, string key, string id, Action toggle)
+    private ButtonElement Toggle(string label, string name, KeyChord chord, string id, Action toggle)
     {
+        string key = chord.ToDisplayString();
         var b = Button.New(label, ButtonVariant.Secondary);
         b.AccessibleName = name;
         b.AutomationId = id;
@@ -431,8 +432,9 @@ public sealed class FindBar
         return b;
     }
 
-    private ButtonElement NavButton(FindBarIcon icon, string glyph, string name, string key, string id, Action run)
+    private ButtonElement NavButton(FindBarIcon icon, string glyph, string name, KeyChord chord, string id, Action run)
     {
+        string key = chord.ToDisplayString();
         var b = Icon?.Invoke(icon) is { } drawn
             ? Button.New(ButtonVariant.Secondary).Children(drawn)
             : Button.New(glyph, ButtonVariant.Secondary);

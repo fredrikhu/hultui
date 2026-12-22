@@ -331,6 +331,8 @@ window.RenderLog.Ops;                         // RenderOp { Name, Args, Depth }
 
 **Determinism.** `DeterministicRecording()` also swaps in `FixedMetricsMeasureContext`, which derives text geometry from font size alone (0.5× width, 1.2× height) instead of real font data. Baselines then match across operating systems — at the cost of positions no longer reflecting real rendering. Use it for layout/paint regression baselines committed to a repo that CI runs on another OS. Use plain `new HeadlessOptions { RecordDrawCalls = true }` to keep real metrics when a test is pinned to one platform.
 
+**Numbers, dates and times follow the machine's culture**, as they do in the app: a number field shows "1.5" on one computer and "1,5" on another, and a time field has AM/PM or not. A test that says what one shows sets `CultureInfo.CurrentCulture` first and puts it back after. HultUI's own use `[UseCulture("")]` (`tests/Shared/UseCultureAttribute.cs`), where `""` is the invariant culture: a decimal point and 24 hours. Give a golden image's controls a `Culture`.
+
 **Element attribution is not implemented** — ops carry no element identity, so "what did *this* element draw?" means matching on coordinates or text.
 
 **A selectable or linked label logs as `DrawParagraph`, not `DrawText`.** It keeps the paragraph it hit-tests clicks against and draws from it, so its op reads `DrawParagraph "text" at x,y width=w …` with the content box's corner and width. A query for a selectable label's text asks for both: `Named("DrawText").Concat(Named("DrawParagraph"))`.

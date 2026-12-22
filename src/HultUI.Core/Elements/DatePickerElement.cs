@@ -111,8 +111,14 @@ public class DatePickerElement : Element, IOverlayAnchor
     public string Placeholder { get => _placeholder ?? HultUIStrings.Current.DatePlaceholder; set => _placeholder = value; }
     private string? _placeholder;
 
-    /// <summary>Formats the field and names the calendar's months and weekdays.</summary>
-    public CultureInfo Culture { get; set; } = CultureInfo.CurrentCulture;
+    /// <summary>Formats the field and names the calendar's months and weekdays. The current culture,
+    /// unless the app gives one.</summary>
+    public CultureInfo Culture
+    {
+        get => _culture ?? CultureInfo.CurrentCulture;
+        set { if (ReferenceEquals(_culture, value)) return; _culture = value; MarkLayoutDirty(); }
+    }
+    private CultureInfo? _culture;
 
     /// <summary>Earliest selectable day, inclusive.</summary>
     public DateOnly? MinDate { get; set; }
@@ -124,8 +130,10 @@ public class DatePickerElement : Element, IOverlayAnchor
     /// <see cref="CalendarElement.Today"/> is.</summary>
     public DateOnly Today { get; set; } = DateOnly.FromDateTime(DateTime.Now);
 
-    /// <summary>Which day the calendar's weeks start on.</summary>
-    public DayOfWeek FirstDayOfWeek { get; set; } = CultureInfo.CurrentCulture.DateTimeFormat.FirstDayOfWeek;
+    /// <summary>Which day the calendar's weeks start on: the first of <see cref="Culture"/>'s week,
+    /// unless the app gives one.</summary>
+    public DayOfWeek FirstDayOfWeek { get => _firstDay ?? Culture.DateTimeFormat.FirstDayOfWeek; set => _firstDay = value; }
+    private DayOfWeek? _firstDay;
 
     /// <summary>Whether Delete and Backspace empty the field. Off for a date that is
     /// required, so the control cannot be put into a state a form will reject.</summary>
@@ -823,11 +831,11 @@ public class DatePickerElement : Element, IOverlayAnchor
         Format = p.Format;
         _placeholder = p._placeholder;
         Style = p.Style;
-        Culture = p.Culture;
+        if (!ReferenceEquals(_culture, p._culture)) { _culture = p._culture; MarkLayoutDirty(); }
         MinDate = p.MinDate;
         MaxDate = p.MaxDate;
         Today = p.Today;
-        FirstDayOfWeek = p.FirstDayOfWeek;
+        _firstDay = p._firstDay;
         AllowClear = p.AllowClear;
         AllowTyping = p.AllowTyping;
         OnValueChanged = p.OnValueChanged;

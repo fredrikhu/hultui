@@ -83,8 +83,7 @@ public static partial class MarkedStrings
     }
 
     /// <summary>What of <paramref name="text"/> is outside the marks and has letters in it; null when
-    /// nothing is. The names of keys are left out: they are translated with the shortcuts (plan 25, step
-    /// 1.3c).</summary>
+    /// nothing is. The keys with one name in every language are left out: a letter and an F key.</summary>
     public static string? Unmarked(string text)
     {
         string rest = text, before;
@@ -96,6 +95,6 @@ public static partial class MarkedStrings
     [GeneratedRegex("«[^«»]*»")]
     private static partial Regex Marked();
 
-    [GeneratedRegex(@"\b((Ctrl|Alt|Shift)(\+(Ctrl|Alt|Shift|Enter|[A-Z0-9]\b))*|Esc|Enter|[np](?= / ))\b")]
+    [GeneratedRegex(@"(?<=\+)([A-Z]|F\d+)\b|\b[np](?= / )")]
     private static partial Regex Keys();
 }

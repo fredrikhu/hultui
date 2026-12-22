@@ -3,6 +3,7 @@ using HultUI.Core.Builders;
 using HultUI.Core.Events;
 using HultUI.Headless;
 using HultUI.Media.Testing;
+using HultUI.Testing;
 using Xunit;
 
 namespace HultUI.Media.Tests;
@@ -13,6 +14,7 @@ namespace HultUI.Media.Tests;
 /// says every offset as a direction, never a signed number; the remote's Left and Right step it, Back
 /// closes it before the bar; G and H nudge the subtitles on a keyboard.
 /// </summary>
+[UseCulture("")]
 public class SyncOffsetTests
 {
     private static readonly MediaSource Clip = MediaSource.FromFile("clip.mp4");

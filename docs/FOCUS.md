@@ -218,9 +218,11 @@ rules above so a handler does not have to:
   does not match a key typed into an element that types text (`e.TargetTakesText`): the
   user is typing it. The same chord matches when the keyboard is anywhere else.
 
-`ToString()` writes the one notation (`Ctrl+Shift+P`, `Alt+↑`, `Ctrl+,`, a bare letter as
-typed: `m`) and `KeyChord.Parse` reads it back, along with the older spellings settings files
-hold (`Digit1`, `PgUp`, `cmd+p`).
+**Two ways to write one.** `ToString()` is for settings files: the same in every language
+(`Ctrl+Shift+P`, `Alt+↑`, `Ctrl+,`, a bare letter as typed: `m`), and `KeyChord.Parse` reads it back,
+along with the older spellings settings files hold (`Digit1`, `PgUp`, `cmd+p`). `ToDisplayString()` is
+for people: the keys' names in the app's language (`Strg+Umschalt+P`), and on a Mac its signs (`⇧⌘P`).
+In English on Windows and Linux the two are the same text, so a mix-up shows only in another language.
 
 A `ShortcutMap` is an app's table of them — id, group, title, chords — and the one thing both
 the handlers and the hints read, so a key cannot be shown one way and bound another:
@@ -234,6 +236,10 @@ keys.Add("view", "Global", "Views", digits).Shown("1 – 7");
 if (keys.Matches("palette", e)) { TogglePalette(); e.StopPropagation = true; }
 button.Tooltip($"Search & commands ({keys.Keys("palette")})");
 ```
+
+**In a menu**, `ContextMenuItem.Chord` takes one chord and shows it in the app's language. For a command
+with several keys, or keys that a user can change, give the map's text: `ShortcutHint = keys.Keys("save")`.
+Neither binds the key.
 
 **Checking the command key by hand.** A handler that reads the modifiers itself asks two
 different questions. *Is the command key held?* (Ctrl-click, Ctrl with an arrow):

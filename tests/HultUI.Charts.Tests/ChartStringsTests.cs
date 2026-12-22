@@ -119,4 +119,22 @@ public sealed class ChartStringsTests
             Assert.Superset(new HashSet<string> { "Name: Build times", "Description: Two benchmarks" }, scene.OnScreen().ToHashSet());
         }
     }
+
+    /// <summary>A flame graph's shares and counts are written as its weights are: in the culture of its units,
+    /// or the user's.</summary>
+    [Fact, UseCulture("sv-SE")]
+    public void AFlameGraphsNumbers_AreWrittenAsInTheUsersCulture_OrItsUnits()
+    {
+        var small = new Frame(App("Main"), 95, new Frame(App("Parse"), 5));
+        Assert.Contains(Seen(Flame(small)), text => text.Contains("5,0 %"));
+        Assert.Contains(Seen(Flame(small).Units(NumberAxis.Linear().Culture(Inv))), text => text.Contains("5.0 %"));
+        Assert.StartsWith("Flame graph of 1\u00a0234 frames", ChartStrings.Current.FlameGraph(1234, 3, null));
+
+        static HashSet<string> Seen(Element chart) => MarkedScene.Play(scene =>
+        {
+            Show(scene, chart);
+            chart.Focus();
+            scene.Key(KeyCode.Down);
+        });
+    }
 }

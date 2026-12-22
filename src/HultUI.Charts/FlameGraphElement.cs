@@ -457,9 +457,10 @@ public sealed class FlameGraphElement<T> : ChartElement
 
     private protected override int PointCount { get { EnsureTree(); return _nodes.Length; } }
 
+    /// <summary>In per cent, written as the weights beside it are.</summary>
     private string Share(double weight) => _total.Length == 0 || _total[0] <= 0
         ? "0 %"
-        : (weight / _total[0] * 100).ToString(weight / _total[0] < 0.1 ? "0.0" : "0", CultureInfo.InvariantCulture) + " %";
+        : (weight / _total[0] * 100).ToString(weight / _total[0] < 0.1 ? "0.0" : "0", _units?.CultureOverride ?? CultureInfo.CurrentCulture) + " %";
 
     private string Weights(int i)
     {

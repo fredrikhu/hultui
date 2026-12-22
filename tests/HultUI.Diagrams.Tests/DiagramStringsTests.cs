@@ -1,6 +1,8 @@
+using System.Globalization;
 using HultUI.Core.Accessibility;
 using HultUI.Core.Builders;
 using HultUI.Core.Elements;
+using HultUI.Core.Localization;
 using HultUI.Testing;
 using Xunit;
 using static HultUI.Testing.MarkedScene;
@@ -47,5 +49,23 @@ public sealed class DiagramStringsTests
             Assert.NotNull(scene.Window.FindByRole(AccessibilityRole.Group, "Types"));
             Assert.Contains("Description: about hub", scene.OnScreen());
         }
+    }
+
+    /// <summary>An edge's count is written as the user's culture writes numbers, also on a diagram on
+    /// screen when the culture changes.</summary>
+    [Fact, UseCulture("en-US")]
+    public void AnEdgesCount_IsWrittenAsInTheUsersCulture()
+    {
+        using var scene = new MarkedScene();
+        // Past the node between them, the edge is long enough to carry its count, and the selection shows it.
+        var view = new DiagramView([new("a", App("A")), new("between", App("Between")), new("b", App("B"))], [],
+            [new DiagramEdge("a", "between"), new DiagramEdge("between", "b"), new DiagramEdge("a", "b", 1234)]);
+        scene.Show(Flex.Column().Children(Diagram.Surface(view).ReducedMotion().Selected("a").FlexGrow(1)));
+        Assert.Contains("drawn: 1,234", scene.OnScreen());
+
+        CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("sv-SE");
+        Strings.Use(new HultUIStrings());
+        scene.Look();
+        Assert.Contains("drawn: 1\u00a0234", scene.OnScreen());
     }
 }

@@ -1,4 +1,3 @@
-using System.Globalization;
 using HultUI.Core.Localization;
 
 namespace HultUI.Media;
@@ -118,7 +117,7 @@ public class MediaStrings : StringTable
     /// <summary>The offset beside the menu's item.</summary>
     public virtual string EarlierBy(double seconds) => $"{Offset(seconds)} s earlier";
 
-    private static string Offset(double seconds) => seconds.ToString("0.0#", CultureInfo.InvariantCulture);
+    private static string Offset(double seconds) => seconds.ToString("0.0#");
 
     // ── What the player's keys do (VideoPlayer.Shortcuts), for a list of keys in an app ──
 

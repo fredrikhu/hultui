@@ -32,6 +32,46 @@ Strings.Use(new Svenska());
 Call `Strings.Use` before the first window. It needs no resource files and no reflection, so NativeAOT and
 trimming need nothing.
 
+## The names of keys
+
+A menu, a tooltip or a key chip names keys in the app's language. The names are in `HultUIStrings` too:
+
+```csharp
+public override string KeyCtrl => "Strg";
+public override string KeyShift => "Umschalt";
+public override string KeyDelete => "Entf";
+```
+
+- **`KeyChord.ToDisplayString()` is what to show**: "Strg+Umschalt+P". `ShortcutMap.Keys` gives the same.
+- **`KeyChord.ToString()` is what to save.** It is the same in every language, and `KeyChord.Parse` reads it
+  back.
+- **On a Mac the modifiers are the signs a Mac uses**, in every language: "⇧⌘P".
+- **Letters, digits, symbols, arrows and F keys** have one name everywhere.
+- **A menu item takes the shortcut itself**: `new ContextMenuItem { Label = T.Save, Chord = new(KeyCode.S,
+  KeyModifiers.Ctrl) }`. It is only shown. The app's own key handler does the work.
+
+## Numbers, dates and times
+
+These follow `CultureInfo.CurrentCulture`, which .NET takes from the user's system, not the table:
+
+| What | Follows the culture in |
+|---|---|
+| `NumericUpDown` | The decimal separator and the minus, shown and typed. A point or a comma typed is the separator in every culture |
+| `TimePicker` | 12 or 24 hours, what is between the hour and the minute, the words for AM and PM and which side they go |
+| `DatePicker`, `MonthCalendar` | The order of the date, the names of months and days, and the first day of the week |
+| Charts | Axis values and a flame graph's shares |
+| Diagrams, the video player | Counts on edges; speeds ("0,5×") and timing ("0,3 s") |
+
+- **One control in another culture:** set its `Culture`, or for a chart its axis's. `TimePicker.Use12Hour` and
+  `FirstDayOfWeek` override that one point.
+- **The app's language can differ from the system's.** Set the culture on the UI thread before the first
+  window: `CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("sv-SE")`.
+- **Units are the international symbols** ("µs", "MB", "×") in every language, also where a language has its
+  own, such as "Mo" in French. `NumberAxis.Linear(value => ...)` writes its values as the app says.
+- **`NumericUpDown.Value` is a number**, so what an app saves does not change with the culture.
+- **An app built with `InvariantGlobalization` has no culture data**: a decimal point and 24 hours for
+  everybody. It can still translate the text. See [Native AOT](NATIVE-AOT.md).
+
 ## The other packages
 
 Four packages have a table of their own. Give them all in one call:
@@ -64,6 +104,9 @@ to what a reader says.
 
 Call `Strings.Use` again, on the UI thread. Every window's components build again, and the controls on
 screen show the new words. `Strings.Use(new HultUIStrings())` is English again.
+
+To change how numbers, dates and times are written as well, set `CultureInfo.CurrentCulture` first. The
+controls on screen follow at the same `Strings.Use`.
 
 Three things keep the words they were made with:
 
@@ -110,17 +153,10 @@ A text control's own menu items are in the app's language, so do not look for on
 var paste = items.Single(item => item.Command == EditCommand.Paste);
 ```
 
-## What is not in the table yet
+## What stays English
 
-- **The names of keys** in menus and tooltips ("Ctrl+C", "Esc").
-- **Units and numbers in charts and in the player** ("1.24 µs", "0.5×"). A chart's axis formats its values:
-  give it a `Culture` or a format of your own.
-- **Exception messages, logs and DevTools** stay English. They are for developers. So does a reason that
-  comes from outside HultUI, such as the one a media backend gives for a file it cannot play.
-
-Dates and times follow the `Culture` of the control, which is the current culture by default. An app
-built with `InvariantGlobalization` has no culture data, but can still translate the text. See
-[Native AOT](NATIVE-AOT.md).
+Exception messages, logs and DevTools stay English. They are for developers. So does a reason that comes
+from outside HultUI, such as the one a media backend gives for a file it cannot play.
 
 ## Test that nothing is left out
 

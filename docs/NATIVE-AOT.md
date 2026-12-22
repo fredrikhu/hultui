@@ -54,7 +54,7 @@ formats for the user's region:
 | First culture-aware formatting (console probe) | 0.06 ms | 8.3 ms, once |
 
 What it takes away: every culture is the invariant one, so numbers, dates and calendars are written
-the English way, `CultureInfo.GetCultureInfo("sv-SE")` throws, and Han characters are drawn without
+the English way with a 24-hour clock, `CultureInfo.GetCultureInfo("sv-SE")` throws, and Han characters are drawn without
 regard to the user's language (`ScriptLanguage` follows `CurrentUICulture`). On Linux an app without it
 needs `libicu`, or .NET will not start; HultUI's RPMs require it, and line breaking uses it either way.
 

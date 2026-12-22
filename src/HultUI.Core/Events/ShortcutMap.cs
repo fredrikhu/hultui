@@ -67,8 +67,8 @@ public sealed class ShortcutMap
         return null;
     }
 
-    /// <summary>The shortcut's keys as text, for a tooltip or a menu's shortcut column:
-    /// <c>Ctrl+P · Ctrl+K</c>. Empty when it has none.</summary>
+    /// <summary>The shortcut's keys as text in the app's language, for a tooltip or a menu's shortcut
+    /// column: <c>Ctrl+P · Ctrl+K</c>. Empty when it has none.</summary>
     public string Keys(string id) => this[id].KeysText;
 
     /// <summary>A panel's legend row: the group's shortcuts that carry a legend word, as key text
@@ -214,8 +214,9 @@ public sealed class Shortcut
     /// well: a range (<c>1 – 7</c>), a set of arrows. The chords still do the matching.</summary>
     public string? ShownAs { get; internal set; }
 
-    /// <summary>The keys as shown: <see cref="ShownAs"/>, else the chords joined with " · ".</summary>
-    public string KeysText => ShownAs ?? string.Join(" · ", Keys);
+    /// <summary>The keys as shown: <see cref="ShownAs"/>, else the chords in the app's language
+    /// (<see cref="KeyChord.ToDisplayString"/>), joined with " · ".</summary>
+    public string KeysText => ShownAs ?? string.Join(" · ", Keys.Select(chord => chord.ToDisplayString()));
 
     /// <summary>Whether <paramref name="e"/> is one of its chords now.</summary>
     /// <remarks>An index loop: a foreach over <see cref="Keys"/>, an interface, boxes an enumerator
