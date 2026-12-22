@@ -12,8 +12,8 @@ namespace HultUI.Core.Styling;
 /// the outline and leaves fill, text, hover and geometry as the theme resolves them. The
 /// palette defaults are: <see cref="Primary"/> and <see cref="Danger"/> filled with their
 /// semantic colour and no visible border; <see cref="Secondary"/> outlined with
-/// <see cref="Theme.Border"/> on no fill, in the text colour; <see cref="Ghost"/> with
-/// neither, in the primary colour.</para>
+/// <see cref="Theme.ControlBorder"/> on no fill, in the text colour; <see cref="Ghost"/> with
+/// neither, in the link colour.</para>
 ///
 /// <para>A button resolves each knob in this order: its own <see cref="Elements.ButtonElement.Style"/>,
 /// then the variant's style here, then the shared value on this theme, then the palette.
@@ -37,7 +37,8 @@ public sealed class ButtonTheme : IThemeExtension<ButtonTheme>
     /// <summary>Border width for every variant; see the type remarks for why it is shared.</summary>
     public Thickness BorderWidth { get; init; } = new(1f);
 
-    /// <summary>Hover multiplier for a <em>filled</em> variant's background.</summary>
+    /// <summary>Hover multiplier for a <em>filled</em> variant's background. A light fill with dark
+    /// text, which darkening makes hard to read, is lightened by as much instead.</summary>
     public float HoverDarken { get; init; } = 0.85f;
 
     /// <summary>Pressed multiplier for a <em>filled</em> variant's background.</summary>
@@ -105,7 +106,7 @@ public sealed class ButtonStyle
     /// <summary>Fill while pressed. Null: as hover, with the pressed factors.</summary>
     public Color? PressedBackground { get; init; }
 
-    /// <summary>Border at rest. Null: <see cref="Theme.Border"/> for the secondary variant,
+    /// <summary>Border at rest. Null: <see cref="Theme.ControlBorder"/> for the secondary variant,
     /// transparent for the rest.</summary>
     public Color? Border { get; init; }
 
@@ -113,7 +114,7 @@ public sealed class ButtonStyle
     public Color? HoverBorder { get; init; }
 
     /// <summary>Label colour. Null: the semantic text colour for a filled variant, the theme's
-    /// text colour for secondary, the primary colour for ghost.</summary>
+    /// text colour for secondary, <see cref="Theme.LinkColor"/> for ghost.</summary>
     public Color? Text { get; init; }
 
     // ── Geometry ─────────────────────────────────────────────────────────

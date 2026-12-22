@@ -234,7 +234,7 @@ public class SliderElement : Element, IRangeValueElement
         var st = theme.Get<SliderTheme>();
         _fillColor = st.FillColor ?? theme.Primary;
         _focusRingColor = theme.FocusRing;
-        _trackColor = st.TrackColor ?? theme.Border;
+        _trackColor = st.TrackColor ?? theme.ControlBorder;
         _thumbColor = st.ThumbColor ?? Color.White;
         _thumbBorderColor = st.ThumbBorderColor ?? _fillColor;
         _thumbBorderWidth = st.ThumbBorderWidth;

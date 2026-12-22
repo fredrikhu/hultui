@@ -5,6 +5,47 @@ update the app. Newest first. Internal work that changes nothing an app sees is 
 
 ## Unreleased
 
+### Default colours that meet WCAG 2.2 AA
+
+**Changed.** `Theme.Light`, `Theme.Dark` and the controls' defaults have the contrast WCAG 2.2 AA asks
+for: 4.5 to 1 for text, 3 to 1 for what tells a control from the page.
+
+- **Outlines are darker** (lighter on a dark theme). Text fields, dropdowns, date, time and number
+  fields, check boxes, radio buttons, secondary buttons and the unfilled part of a slider take the new
+  `Theme.ControlBorder` instead of `Border`. `Border` itself is as it was, for dividers and cards.
+- **Coloured text** (links, ghost buttons, the active tab and its line) takes the new `Theme.LinkColor`
+  instead of `Primary`, and an error's text the new `Theme.ErrorColor` instead of `Danger`. On the
+  light theme they are the same colours.
+- **`PrimaryText`, `SecondaryText` and `DangerText`** are black where the app does not set them and white
+  does not read on the fill: a button with a bright yellow or light orange `Primary` gets black text.
+  Such a button gets lighter under the pointer, not darker.
+- **Values.** Light: `Secondary` is `#5C6B82` (was `#64748B`). Dark: `Primary` is `#5E60EA` (was
+  `#6366F1`), `Secondary` `#A3B1C4` (was `#94A3B8`), `Danger` `#DC2626` (was `#EF4444`). `FocusRing` is
+  opaque in both.
+- **Menus and tooltips follow the palette.** A context menu, a dropdown's list and, on a dark theme, a
+  tooltip take the app's own colours. Until now an app with a palette of its own got the light theme's.
+- **The row the keyboard is on has a ring** in menus, dropdown lists, the command palette and the menu
+  bar. The row under the pointer has only its fill, as before.
+- **A progress bar's track** is `ControlBorder` and half as thick as the fill. A track with a colour of
+  the app's keeps its full thickness.
+
+**New.** `Theme.ControlBorder`, `LinkColor` and `ErrorColor`, worked out from the palette when not set;
+`ColorContrast`, the arithmetic; `ContextMenuTheme.FocusRingColor` and `FocusRingWidth`,
+`CommandPaletteTheme.SelectedBorder` and `SelectedBorderWidth`, `ProgressBarTheme.TrackHeight`.
+
+**What to do.** Nothing, to take the new look. A colour the app sets always wins, whatever its contrast:
+
+- To keep the faint outlines: `new Theme { ControlBorder = yourBorder, … }`. To keep white on a light
+  brand colour: `PrimaryText = Color.White`. For no ring: `FocusRingColor = Color.Transparent`.
+- An app that draws text in `theme.Primary` or `theme.Danger` should use `LinkColor` and `ErrorColor`.
+  This matters most on the dark theme, where both fills got darker so that white reads on them.
+- An outline of the app's own round something to type in or press should use `ControlBorder`.
+- A `ContextMenuTheme` written only to match a custom palette can go.
+
+**Why.** The default field outline had 1.2 to 1 on white, so a field with nothing typed in it could not
+be seen by someone with low vision, and the row the keyboard was on in a menu had 1.1 to 1.
+See `docs/THEMES.md`, "Colours the theme works out" (plan 25, step 1.1).
+
 ### Accessible rectangles are cut to the boxes that hide their overflow
 
 **Changed.** A node's rectangle (UIA's BoundingRectangle, AT-SPI's extents, Android's bounds) is

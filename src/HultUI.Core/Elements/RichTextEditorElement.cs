@@ -226,7 +226,7 @@ public partial class RichTextEditorElement : BoxElement, IScrollbarDraggable, IA
         }
         Inherited.FontSize ??= s?.FontSize ?? ti.FontSize;
         BackgroundColor = s?.Background ?? ti.Background ?? theme.Background;
-        BorderColor = s?.Border ?? ti.BorderColor ?? theme.Border;
+        BorderColor = s?.Border ?? ti.BorderColor ?? theme.ControlBorder;
         FocusBorderColor = s?.FocusBorder ?? ti.FocusBorderColor ?? theme.Primary;
         UnderlineColor = s?.Underline ?? ti.UnderlineColor;
         FocusUnderlineColor = s?.FocusUnderline ?? ti.FocusUnderlineColor;

@@ -389,6 +389,8 @@ public sealed class MenuBarElement : BoxElement
         }
     }
 
+    private const float KeyRingWidth = 1.5f;
+
     protected internal override void ApplyTheme(Theme theme)
     {
         var t = theme.Get<MenuBarTheme>();
@@ -416,6 +418,8 @@ public sealed class MenuBarElement : BoxElement
             title.BackgroundColor = title.IsOpen ? t.OpenBackground ?? hover
                 : title.IsHighlighted ? hover
                 : Color.Transparent;
+            // The keyboard's title: its fill alone is hard to tell from the bar.
+            title.Outline = title.IsHighlighted && !title.IsOpen ? new Outline(KeyRingWidth, theme.FocusRing, -KeyRingWidth) : Outline.None;
             title.CornerRadius = new CornerRadius(t.TitleCornerRadius);
             if (title.BoxRead.Padding != t.TitlePadding || title.FlexRead.AlignItems != AlignItems.Center
                 || title.BoxRead.Height != Dimension.Percent(100))

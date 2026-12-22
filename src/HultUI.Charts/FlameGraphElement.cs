@@ -381,10 +381,10 @@ public sealed class FlameGraphElement<T> : ChartElement
         var key = (_colorIndex[i] % Math.Max(1, Theme.Series.Count), shade, faded || caller);
         if (_colors.TryGetValue(key, out var cached)) return cached;
         var hue = Theme.SeriesColor(key.Item1);
-        bool darkPage = ChartColors.Luminance(_page) < 0.4;
+        bool darkPage = ColorContrast.Luminance(_page) < 0.4;
         var fill = ChartColors.Mix(hue, darkPage ? Color.Black : Color.White, shade * 0.1);
         if (key.Item3) fill = ChartColors.Mix(fill, _page, 0.7);
-        var text = ChartColors.Contrast(fill, Color.Black) >= ChartColors.Contrast(fill, Color.White) ? new Color(15, 23, 42) : Color.White;
+        var text = ColorContrast.Ratio(fill, Color.Black) >= ColorContrast.Ratio(fill, Color.White) ? new Color(15, 23, 42) : Color.White;
         if (key.Item3) text = ChartColors.Mix(text, fill, 0.35);
         return _colors[key] = (fill, text);
     }

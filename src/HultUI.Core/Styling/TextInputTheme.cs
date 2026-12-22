@@ -74,7 +74,7 @@ public sealed class TextInputStyle
     /// <summary>Fill while focused. Null: <see cref="TextInputTheme.FocusBackground"/>, then the rest fill.</summary>
     public Color? FocusBackground { get; init; }
 
-    /// <summary>Border at rest. Null: <see cref="TextInputTheme.BorderColor"/>, then <see cref="Theme.Border"/>.</summary>
+    /// <summary>Border at rest. Null: <see cref="TextInputTheme.BorderColor"/>, then <see cref="Theme.ControlBorder"/>.</summary>
     public Color? Border { get; init; }
 
     /// <summary>Border while focused. Null: <see cref="TextInputTheme.FocusBorderColor"/>, then <see cref="Theme.Primary"/>.</summary>

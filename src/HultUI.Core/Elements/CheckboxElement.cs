@@ -120,10 +120,10 @@ public class CheckboxElement : Element
         var ct = theme.Checkbox;
         CheckboxSize = ct.Size;
         CornerRadius = ct.CornerRadius.TopLeft; // uniform
-        BoxColor = ct.BorderColor ?? theme.Border;
+        BoxColor = ct.BorderColor ?? theme.ControlBorder;
         if (ct.BorderWidth is { } bw) BorderWidth = bw;
         CheckedColor = ct.CheckedBackground ?? theme.Primary;
-        CheckmarkColor = ct.CheckMarkColor ?? Color.White;
+        CheckmarkColor = ct.CheckMarkColor ?? theme.PrimaryText;
         _focusRingColor = theme.FocusRing;
     }
 

@@ -1414,8 +1414,13 @@ ProgressBar.New().Indeterminate()     // activity with no known fraction
 
 `TrackColor`, `FillColor`, `Height` and `CornerRadius` come from
 `Theme.ProgressBar` (`ProgressBarTheme`): the fill is `Primary` on a
-`Border`-coloured track. A value set on the element itself wins over the theme, so
+`ControlBorder`-coloured track. A value set on the element itself wins over the theme, so
 two bars in one panel can be coloured apart.
+
+The palette's track is half as thick as the bar, centred behind the fill. Track and fill both stand
+out from the page, so they are close to each other in lightness, and the thickness tells them apart
+for someone who does not see the difference in colour. A track with a colour of your own, on the
+element or in the theme, is as thick as the bar; `ProgressBarTheme.TrackHeight` sets either.
 
 The indeterminate sweep is a looping tween that runs only while the element is
 mounted and stops the moment it leaves the tree or `IsIndeterminate` clears, so an
@@ -2628,11 +2633,12 @@ whose first child is not a text (a glyph) has no label to mark.
 | Variant | Fill | Border | Label | For |
 |---|---|---|---|---|
 | `Primary` | `Primary` | none | `PrimaryText` | the one action a view is for |
-| `Secondary` | none | `Border` | `TextColor` | every other button in a row of them |
+| `Secondary` | none | `ControlBorder` | `TextColor` | every other button in a row of them |
 | `Danger` | `Danger` | none | `DangerText` | deletes and discards |
-| `Ghost` | none | none | `Primary` | toolbar and inline actions |
+| `Ghost` | none | none | `LinkColor` | toolbar and inline actions |
 
-Under the pointer a filled variant darkens (`HoverDarken`, `PressedDarken`); an unfilled
+Under the pointer a filled variant darkens (`HoverDarken`, `PressedDarken`), or lightens by as much
+where its text is dark and a darker fill would take the contrast away; an unfilled
 one takes a wash of its own label colour (`HoverTint`, `PressedTint`), which reads as
 "the same button, lit" on any ground.
 
@@ -2874,7 +2880,9 @@ IEnumerable<PaletteCommand> Commands() =>
 
 **Looks** come from `Theme.CommandPalette` (`CommandPaletteTheme`): width, maximum height, offset
 from the top, scrim, card, rules, row heights (one line and two), colours of the chosen and
-hovered rows, the title, detail and group. The card fits a short list and scrolls a long one.
+hovered rows, the title, detail and group. The chosen row has a ring as well as its fill
+(`SelectedBorder`, null for the theme's `FocusRing`, and `SelectedBorderWidth`). The card fits a
+short list and scrolls a long one.
 It shows through `Dialog.Show` with `DialogOptions.TopOffset`, which any dialog can use to sit
 under the top edge rather than in the middle.
 
@@ -2921,7 +2929,8 @@ host.On<KeyUpEvent>(e => _menus.HandleKeyUp(e));
 
 **Looks** come from `Theme.MenuBar` (`MenuBarTheme`): fill, divider, height, padding, title
 padding and radius, font size, text colour, hover and open fills. The menus take
-`ContextMenuTheme`.
+`ContextMenuTheme`. The title the keyboard is on has a ring in the theme's `FocusRing`, and so has
+the item it is on in an open menu (`ContextMenuTheme.FocusRingColor`); the pointer gets a fill alone.
 
 **For other menu owners:** `IOverlayHost.OpenMenu(items, position, MenuRequest)` opens a context
 menu that reports why it closed (`MenuCloseReason`: Chosen, Escape, Dismissed, Replaced) and

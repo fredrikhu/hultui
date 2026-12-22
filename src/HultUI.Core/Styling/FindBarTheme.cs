@@ -34,7 +34,7 @@ public sealed class FindBarTheme : IThemeExtension<FindBarTheme>
     public float StatusFontSize { get; init; } = 11f;
     /// <summary>The count's colour; null takes the theme's secondary.</summary>
     public Color? StatusColor { get; init; }
-    /// <summary>"no matches" and a pattern error; null takes the theme's danger colour.</summary>
+    /// <summary>"no matches" and a pattern error; null takes the theme's error colour.</summary>
     public Color? StatusErrorColor { get; init; }
 
     /// <summary>The match-case and regular-expression chips, off and on. Null keeps the

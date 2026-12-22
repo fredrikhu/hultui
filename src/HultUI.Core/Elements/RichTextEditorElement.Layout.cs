@@ -19,7 +19,7 @@ public partial class RichTextEditorElement
     private void ApplyRichTheme(Theme theme)
     {
         var rt = theme.RichText;
-        var link = rt.LinkColor ?? theme.Primary;
+        var link = rt.LinkColor ?? theme.LinkColor;
         // Tints of the text over whatever the field is, rather than palette fills: a surface or
         // border colour can be the field's own, and a code background or quote bar drawn in it
         // then does not show at all.

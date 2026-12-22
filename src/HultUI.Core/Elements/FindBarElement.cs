@@ -40,7 +40,7 @@ public sealed class FindBarElement : BoxElement
                 case "find-status":
                     part.Inherited.FontSize = t.StatusFontSize;
                     part.Inherited.TextColor = StatusIsBad
-                        ? t.StatusErrorColor ?? theme.Danger
+                        ? t.StatusErrorColor ?? theme.ErrorColor
                         : t.StatusColor ?? theme.Secondary;
                     if (t.StatusFontFamily is { } statusFamily) part.Inherited.FontFamily = statusFamily;
                     break;

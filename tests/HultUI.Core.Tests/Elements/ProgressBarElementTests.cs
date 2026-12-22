@@ -56,7 +56,7 @@ public class ProgressBarElementTests
         var bar = ProgressBar.New();
         bar.ApplyTheme(Theme.Dark);
         Assert.Equal(Theme.Dark.Primary, bar.FillColor);
-        Assert.Equal(Theme.Dark.Border, bar.TrackColor);
+        Assert.Equal(Theme.Dark.ControlBorder, bar.TrackColor);
 
         bar.ApplyTheme(Theme.Light.With(new ProgressBarTheme { Height = 8f, CornerRadius = 0f }));
         Assert.Equal(8f, bar.Height);

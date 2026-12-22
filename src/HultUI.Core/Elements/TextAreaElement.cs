@@ -423,7 +423,7 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
         // preview) wins and isn't re-clobbered every StyleResolver pass.
         Inherited.FontSize ??= s?.FontSize ?? ti.FontSize;
         BackgroundColor = s?.Background ?? ti.Background ?? theme.Background;
-        BorderColor = s?.Border ?? ti.BorderColor ?? theme.Border;
+        BorderColor = s?.Border ?? ti.BorderColor ?? theme.ControlBorder;
         FocusBorderColor = s?.FocusBorder ?? ti.FocusBorderColor ?? theme.Primary;
         UnderlineColor = s?.Underline ?? ti.UnderlineColor;
         FocusUnderlineColor = s?.FocusUnderline ?? ti.FocusUnderlineColor;

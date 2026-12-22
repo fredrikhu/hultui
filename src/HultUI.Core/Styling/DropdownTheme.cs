@@ -43,7 +43,7 @@ public sealed class DropdownTheme : IThemeExtension<DropdownTheme>
     public static DropdownTheme CreateDefault(Theme theme) => new()
     {
         Background = theme.Background,
-        BorderColor = theme.Border,
+        BorderColor = theme.ControlBorder,
         TextColor = theme.TextColor,
         PlaceholderTextColor = theme.Secondary,
         ChevronColor = theme.Secondary,

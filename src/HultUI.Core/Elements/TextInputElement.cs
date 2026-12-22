@@ -392,7 +392,7 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing, IInputMet
                 MarkLayoutDirty();
             }
             BackgroundColor = s?.Background ?? ti.Background ?? theme.Background;
-            BorderColor = s?.Border ?? ti.BorderColor ?? theme.Border;
+            BorderColor = s?.Border ?? ti.BorderColor ?? theme.ControlBorder;
         }
         // Theme font size is a default: an explicit builder FontSize wins and isn't
         // re-clobbered on the StyleResolver passes that aren't preceded by a rebuild
