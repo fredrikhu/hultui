@@ -361,11 +361,12 @@ public static partial class AccessibilityTreeBuilder
         // A source that makes its text on request gives a version, and the value comes from it
         // too: a long document's text and value are made when a reader asks, not on every rebuild.
         var versioned = textSource as IVersionedAccessibleTextSource;
+        var name = ResolveName(element);
         var node = new AccessibilityNode(
             element.Id,
             ResolveRole(element),
-            ResolveName(element),
-            element.AccessibleDescription,
+            name,
+            ResolveDescription(element, name),
             unscrolled,
             isFocusable: element.IsFocusable,
             isFocused: focusManager is not null && ReferenceEquals(focusManager.FocusedElement, element),
@@ -1256,7 +1257,7 @@ public static partial class AccessibilityTreeBuilder
             return true;
         if (element.AccessibleName is not null)
             return true;
-        if (element.AccessibleDescription is not null)
+        if (element.AccessibleDescription is not null || element.TooltipText is { Length: > 0 })
             return true;
 
         return InferRole(element) != AccessibilityRole.None;
@@ -1360,7 +1361,23 @@ public static partial class AccessibilityTreeBuilder
             return content;
 
         if (!string.IsNullOrEmpty(element.Name)) return element.Name;
-        return PlaceholderName(element) ?? element.Name;
+        return PlaceholderName(element) ?? TooltipName(element) ?? element.Name;
+    }
+
+    /// <summary>An element's tooltip as its name, for one that has no other: an icon a pointer is told
+    /// about and a reader was not.</summary>
+    private static string? TooltipName(Element element) =>
+        element.TooltipText is { Length: > 0 } tip ? tip : null;
+
+    /// <summary>
+    /// What is said after the name: the description the app gave, or else the element's tooltip, which
+    /// a reader's user has no other way to. Not one that only repeats <paramref name="name"/>, the
+    /// element's resolved name, which would be read twice.
+    /// </summary>
+    internal static string? ResolveDescription(Element element, string? name)
+    {
+        if (element.AccessibleDescription is { } description) return description;
+        return TooltipName(element) is { } tip && !string.Equals(tip, name, StringComparison.OrdinalIgnoreCase) ? tip : null;
     }
 
     /// <summary>
@@ -1432,7 +1449,7 @@ public static partial class AccessibilityTreeBuilder
             if (any) return at == name!.Length;
         }
         if (!string.IsNullOrEmpty(element.Name)) return element.Name == name;
-        return (PlaceholderName(element) ?? element.Name) == name;
+        return (PlaceholderName(element) ?? TooltipName(element) ?? element.Name) == name;
     }
 
     /// <summary>Matches the texts <see cref="AppendContentText"/> joins, one space between two, against

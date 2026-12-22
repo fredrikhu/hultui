@@ -73,6 +73,35 @@ it was, child components included.
 **What to do.** Nothing. An app that catches the exception and goes on can rely on it. An effect that
 catches a throwing computed's exception itself now also runs when the computed starts to throw.
 
+### Dropdowns, date pickers, popovers and tooltips work in a virtual list's rows
+
+**Fixed.** Inside a row of a `VirtualList`, a click on a dropdown opened nothing, and a tooltip never
+showed. The list did not tell a row's children which window they are in.
+
+**What to do.** Nothing.
+
+### Tooltips: Escape, the keyboard and screen readers
+
+**Changed.** An element's tooltip (`.Tooltip(...)`) now follows WCAG 1.4.13:
+- Escape closes it, before a dialog, a menu or the app's own handler hears the key.
+- The pointer can move onto it without closing it.
+- A key that moves the focus to the element opens it, after the same delay.
+- It opens above the element when the window has no room below. It used to cover the element.
+- A screen reader says it as the element's description, or as the name of an element that has none.
+
+**New.** `IOverlayHost.ShowTooltip` shows a control's own tooltip under the same Escape rule. The charts
+use it.
+
+**What to do.** Usually nothing. Look for three things:
+- A test that reads an element's `Description`, or counts nodes, may now find the tooltip's text. A
+  plain box with a tooltip has a node of its own.
+- A test that presses Escape with a tooltip open needs to press it twice.
+- An icon button that has a tooltip but no `AccessibleName` was read as "button" and is now read by its
+  tooltip. A short `AccessibleName` is still better when the tooltip is a sentence.
+
+**Why.** A tooltip was for the mouse alone, and the guides tell apps to explain a disabled button with
+one (plan 25, B4).
+
 ### Accessible rectangles are cut to the boxes that hide their overflow
 
 **Changed.** A node's rectangle (UIA's BoundingRectangle, AT-SPI's extents, Android's bounds) is

@@ -145,6 +145,13 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     private Element? _tooltipOwner;
     private TweenHandle? _tooltipDelayTween;
     private OverlayHandle _tooltipOverlay;
+    private Element? _tooltipContent;
+    // The keyboard put the tooltip's owner in focus: the focus holds the tooltip, not the pointer.
+    private bool _tooltipByFocus;
+    // The pointer moved onto the open tooltip, which stays while it is there.
+    private bool _pointerOnTooltip;
+    // The last input was a key that may move the focus: a focus that moves now opens a tooltip.
+    private bool _keyMovesFocus;
 
     // ──── Context menu state ────
     private OverlayHandle _contextMenuOverlay;
@@ -1805,6 +1812,8 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
             // (a series page's first season) sat half under the screen's edge on a TV.
             _revealFocus = true;
         }
+
+        UpdateTooltipFocus(element);
 
         // A selectable label copies through the window's clipboard too, however it took the focus:
         // Tab and a press handed it over, but Element.Focus() and a reader's focus request did not,
@@ -3818,6 +3827,11 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         bool draggingBefore = _isDragging;
         var focusedBefore = _focusManager.FocusedElement;
         bool keyboardBefore = _focusFromKeyboard;
+        // Until the next input that is no key, its release included: an app that answers a key with a
+        // page made anew focuses it a frame later, when a quick press may be over.
+        // Not Escape: the popup it closes gives the focus back to a button whose tooltip the user
+        // did not ask for, and the next Escape would only close that.
+        _keyMovesFocus = evt is InputEvent.KeyInput { KeyCode: not (KeyCode.Escape or KeyCode.Back) };
 
         switch (evt)
         {
@@ -3899,6 +3913,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
                     }
                 }
 
+                _pointerOnTooltip = PointerIsOnTooltip();
                 var (target, effectivePos) = HoverAt(pos, move.Modifiers);
 
                 // The event is made only when something on the path listens for moves.
@@ -4224,6 +4239,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
                 MoveHoverTo(null, default, KeyModifiers.None);
                 _cursorFollowsHover = false;
                 SetScrollbarHover(null, default);
+                _pointerOnTooltip = false;
                 UpdateTooltipHover(null);
                 break;
             }
@@ -4314,6 +4330,10 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
                         && (key.ModifierKeys & ModifierKeys.AltGr) == 0)
                         SetMnemonicCues(true);
                 }
+
+                // Escape closes an open tooltip and nothing else: a dialog or a menu under it takes
+                // the next one (WCAG 1.4.13, dismissible).
+                if (key.IsDown && key.KeyCode == KeyCode.Escape && DismissTooltip()) break;
 
                 // The window's own keys first, whatever holds the keyboard (PreviewKeyDown). A key
                 // it ends goes nowhere else, and the text it would type is held back from the text
@@ -5834,6 +5854,19 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
             FocusBefore = _focusManager.FocusedElement,
         });
 
+    OverlayHandle IOverlayHost.ShowTooltip(Element content, Func<Size, Size, Point> place, Action? onDismissed) =>
+        Show(new OverlayEntry
+        {
+            Id = _nextOverlayId++,
+            Content = content,
+            DismissOnOutsideClick = false,
+            IsHitTestable = false,
+            IsTooltip = true,
+            OnDismissed = onDismissed,
+            FocusBefore = _focusManager.FocusedElement,
+            Place = place,
+        });
+
     public OverlayHandle ShowAnchoredOverlay(Element content, Element anchor, Func<Size, Size, Point> place,
         bool dismissOnOutsideClick = true, Action? onDismissed = null, bool modal = false) =>
         Show(new OverlayEntry
@@ -6328,12 +6361,72 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         // Same owner — nothing to do
         if (owner == _tooltipOwner) return;
 
+        // The keyboard's tooltip stays while its owner has the focus, whatever the pointer crosses;
+        // another owner under the pointer takes over.
+        if (owner is null && _tooltipByFocus && !PointerContext.IsTouch) return;
+
+        // The pointer is on the tooltip itself, or on its way there: it stays, to be read with a
+        // magnifier that follows the pointer (WCAG 1.4.13, hoverable). Only once a move of the
+        // pointer brought it there: a scroll that takes the owner away from under it closes it.
+        if (_pointerOnTooltip && PointerIsOnTooltip()) return;
+
         // Owner changed — hide current tooltip/cancel pending timer
         HideTooltip();
 
         if (owner is null || text is null) return;
 
         ScheduleTooltip(owner, text);
+    }
+
+    /// <summary>The focus moved to <paramref name="element"/>. Moved by a key, it opens the tooltip a
+    /// pointer over the element would, after the same delay; a tooltip the focus opened goes with it.</summary>
+    private void UpdateTooltipFocus(Element? element)
+    {
+        var (owner, text) = _keyMovesFocus ? FindTooltipOwner(element) : (null, null);
+        if (owner is null || text is null)
+        {
+            if (_tooltipByFocus) HideTooltip();
+            return;
+        }
+        if (owner != _tooltipOwner)
+        {
+            HideTooltip();
+            ScheduleTooltip(owner, text);
+        }
+        _tooltipByFocus = true;
+    }
+
+    /// <summary>Whether the pointer is on the open tooltip, or in the gap between it and its owner.</summary>
+    private bool PointerIsOnTooltip()
+    {
+        if (!_tooltipOverlay.IsValid || _tooltipContent is not { } tip || _tooltipOwner is not { } owner) return false;
+        var box = tip.WindowBorderBox;
+        var from = owner.WindowBorderBox;
+        float top = box.Y >= from.Bottom ? from.Bottom : box.Y;
+        float bottom = box.Bottom <= from.Y ? from.Y : box.Bottom;
+        return new Rect(box.X, top, box.Width, bottom - top).Contains(_pointerAt);
+    }
+
+    /// <summary>Closes the topmost tooltip, a control's own (a chart's) included, for Escape: it stays
+    /// closed until the pointer or the focus comes to its owner anew. False when none is open.</summary>
+    private bool DismissTooltip()
+    {
+        for (int i = _overlays.Count - 1; i >= 0; i--)
+        {
+            if (!_overlays[i].IsTooltip) continue;
+            var dismissed = _overlays[i].OnDismissed;
+            // The owner is kept: a move over it is no news, and does not open the tooltip again.
+            if (_overlays[i].Id == _tooltipOverlay.Id)
+            {
+                _tooltipOverlay = default;
+                _tooltipContent = null;
+            }
+            RemoveOverlayAt(i);
+            _root?.MarkPaintDirty();
+            dismissed?.Invoke();
+            return true;
+        }
+        return false;
     }
 
     // A method of its own: the show callback captures owner and text, and C# allocates a
@@ -6372,14 +6465,25 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
                     .TextColor(tt.TextColor)
             );
 
-        // Position below the owner element. Window box rather than layout box: a tooltip on a
-        // row in a scrolled list would otherwise appear beside where that row would be if
-        // nothing had scrolled, and one in a popover where the popover's corner is.
-        var ownerBox = owner.WindowContentBox;
-        float x = ownerBox.X;
-        float y = ownerBox.Y + owner.Layout.Height + tt.Gap;
+        _tooltipContent = tooltip;
+        _tooltipOverlay = ((IOverlayHost)this).ShowTooltip(tooltip, (tip, window) => PlaceTooltip(owner, tip, window));
+    }
 
-        _tooltipOverlay = ShowOverlay(tooltip, x, y, dismissOnOutsideClick: false, hitTestable: false);
+    /// <summary>Below the owner, or above it where the window has no room below: a tooltip pushed up
+    /// from the window's edge covered the very control it is about.</summary>
+    private Point PlaceTooltip(Element owner, Size tip, Size window)
+    {
+        // Window box rather than layout box: a tooltip on a row in a scrolled list would otherwise
+        // appear beside where that row would be if nothing had scrolled, and one in a popover where
+        // the popover's corner is.
+        var at = owner.WindowContentBox;
+        float gap = Application.Theme.Tooltip.Gap;
+        float below = at.Y + owner.Layout.Height + gap;
+        float above = owner.WindowBorderBox.Y - gap - tip.Height;
+        float y = below + tip.Height <= window.Height ? below
+            : above >= 0 ? above
+            : Math.Max(0f, window.Height - tip.Height);
+        return new Point(Math.Clamp(at.X, 0f, Math.Max(0f, window.Width - tip.Width)), y);
     }
 
     private void HideTooltip()
@@ -6396,7 +6500,10 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
             _tooltipOverlay = default;
         }
 
+        _tooltipContent = null;
         _tooltipOwner = null;
+        _tooltipByFocus = false;
+        _pointerOnTooltip = false;
     }
 
     private static (Element? owner, string? text) FindTooltipOwner(Element? element)
