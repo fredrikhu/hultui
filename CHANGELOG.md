@@ -5,6 +5,30 @@ update the app. Newest first. Internal work that changes nothing an app sees is 
 
 ## Unreleased
 
+### A part of the UI can fail while the rest goes on
+
+**New.** `ErrorBoundary.New(content, fallback)` shows the content, and the fallback instead when something in
+it fails to build, mount or draw, now or later. The fallback gets the exception and a `retry`. It works with
+nobody listening to `Application.UnhandledException`: the error is then written to stderr. A listener is
+told, with `Handled` already true. `docs/ERRORS.md`, "A part that may fail".
+
+**Changed.** Two things for an app that catches what a build or an effect throws, or handles it in
+`UnhandledException`:
+
+- The child components a failed `Build` had made are unmounted (`OnUnmount` runs). They went on building off
+  the screen at every change of what they read, once more for each failed build.
+- An `Effect` or a component whose first run throws out of its constructor or `Mount()` is let go. The effect ran
+  again at the next change although nobody could dispose of it, and the component's next `Mount()` returned
+  the empty host that had failed. It makes a new one now.
+
+**Fixed.** `Application.RebuildAll`, which a change of language or a hot reload runs too, ended in "Collection was
+modified" when a build failed and the listener's answer changed the tree around it.
+
+**What to do.** Nothing. Wrap a part that may fail when you want the rest to live on.
+
+**Why.** Going on after a failed build left the old content or an empty box, with nothing for the user to read or
+press (plan 25, step 1.4b).
+
 ### An app can go on after its code throws
 
 **New.** `Application.UnhandledException` gets every exception that comes out of the app's code: the

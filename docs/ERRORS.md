@@ -12,6 +12,9 @@ app.UnhandledException += e =>
 };
 ```
 
+For a part of the UI that may fail while the rest goes on, such as a report or a preview, there is
+[`ErrorBoundary`](#a-part-that-may-fail). It needs no listener.
+
 `e.Exception` is the exception with its stack trace, `e.Source` says what was running, and `e.Element` is
 the element it came from, where there is one. For a component that is its `ComponentHost`, whose
 `Component` property is your component.
@@ -34,6 +37,8 @@ subscription made inside an event handler counts from the next event.
 | `DragAndDrop` | A drag from another program, on Windows, outside any event handler | The drop is refused |
 | `LiveResize` | A frame during a resize or a move, on Windows, outside the sources above | The last frame stays until the next |
 
+**Inside an [`ErrorBoundary`](#a-part-that-may-fail)** its fallback shows instead for `Build`, `Mount` and `Draw`.
+
 **The table is about HultUI's state, not yours.** A handler that set `saving = true` and then threw has left
 it true.
 
@@ -47,6 +52,69 @@ work.
 **A `Computed` throws to whoever reads it**, so its error carries the reader's source: a build that reads it is
 `Build`, a click handler is `EventHandler`.
 
+## A part that may fail
+
+```csharp
+ErrorBoundary.New(
+    () => new ReportView(id).Mount(),
+    (error, retry) => Flex.Column().Children(
+        Text.New("The report could not be shown."),
+        Button.New("Try again").OnClick(_ => retry())))
+```
+
+If something in the first function's content fails to build, mount or draw, now or later, what the second
+function makes takes its place. `retry` makes the content anew.
+
+**What it takes**, at any depth:
+
+- the content function itself
+- a component's `Build`, `OnBeforeBuild`, `OnAfterBuild`, `OnMount` and `OnUnmount`
+- a list's row template, a tab's page, an expander's body
+- an element drawing itself
+
+The innermost boundary takes it. If its fallback fails as well, that error goes to the next boundary out, or
+to the application.
+
+**What it does not take:** event handlers, effects, posted work and animations. They leave the UI as it was, so
+there is nothing to replace, and they go to `UnhandledException` as in the table above. Nor what fails in an
+overlay, such as a dialog that the part opened: that is a tree of its own, and can have a boundary of its own. The
+style and layout passes leave `Run()` here too ([What you are not told](#what-you-are-not-told)).
+
+**The content is replaced whole**, also when it had worked until then: what was typed or scrolled in it is gone.
+Old content would look right and be wrong, like last month's report under this month's title. State you want to
+keep belongs in signals outside the boundary.
+
+**When the content is tried again:**
+
+- when `retry` is called
+- each time the component around the boundary builds. The functions run then, as everything else in that build does,
+  so choosing another report tries that one
+- when a boundary that was taken out of the tree is put back
+
+**Your listener hears of it too**, with `Handled` already true. Setting it to false changes nothing: the
+boundary has dealt with it. With nobody listening it is written to stderr. The same error from the same boundary is
+told once until `retry` is called, because a listener that shows a toast may well build the component around the
+boundary, and with it the part that fails.
+
+**An error while drawing** shows for one frame without the element that failed, and with the fallback from
+the next.
+
+**Tell a screen reader.** Nothing says by itself that the content was replaced. Call `Announce` on an element of
+the fallback, and the text is read when it is on screen:
+
+```csharp
+(error, retry) =>
+{
+    var message = Text.New("The report could not be shown.");
+    message.Announce("The report could not be shown.");
+    return Flex.Column().Children(message, Button.New("Try again").OnClick(_ => retry()));
+}
+```
+
+It is read once, when the fallback appears. A `retry` that fails again keeps the fallback's elements, so that the
+button keeps the keyboard, and nothing is read. To say so, look at `boundary.Error` after `retry()`: it is the
+exception while the fallback shows, and null while the content does.
+
 ## When you are told
 
 On the UI thread, and at once, with three exceptions. An error inside a build is told when the outermost
@@ -59,11 +127,12 @@ Not handled, the exception leaves from the same place: `Run()`, or `RunFrame()` 
 of its own.
 
 If the handler itself throws, its exception is written to stderr and the one it was told of leaves `Run()`.
-If each answer makes the same thing fail again, the exception leaves `Run()` after 100 rounds.
+If each answer makes something fail again, the exception leaves `Run()` after 1,000 of them.
 
 **A `catch` of your own further out no longer sees it.** With a listener an error stops where the table says.
 So a `try` around a signal write, or around the `Mount()` of a child component, does not see what an effect or
-the child's build throws. A `try` inside the handler, build or effect that fails works as ever.
+the child's build throws. A `try` inside the handler, build or effect that fails works as ever. The same goes for
+what fails inside an `ErrorBoundary`, with a listener or without.
 
 ## What you are not told
 
@@ -80,3 +149,6 @@ the child's build throws. A `try` inside the handler, build or effect that fails
 Under a [headless session](HEADLESS.md) nothing changes: with nobody listening, the exception comes out of
 `PumpFrame`, `Click` or `RunLoop`, and the test fails where it should. A test of your own handler subscribes to
 `session.Application.UnhandledException`, or runs the code that does.
+
+What an `ErrorBoundary` takes does not come out. A test of what is inside one subscribes, or looks at
+`boundary.Error`.

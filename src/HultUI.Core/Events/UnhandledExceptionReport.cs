@@ -3,7 +3,9 @@ using HultUI.Core.Elements;
 namespace HultUI.Core.Events;
 
 /// <summary>What was running when an exception nobody caught came out of it
-/// (<see cref="UnhandledExceptionReport.Source"/>), and with it what is left once it is handled.</summary>
+/// (<see cref="UnhandledExceptionReport.Source"/>), and with it what is left once it is handled. Inside
+/// a <see cref="Components.ErrorBoundary"/>, <see cref="Build"/>, <see cref="Mount"/> and
+/// <see cref="Draw"/> leave its fallback instead.</summary>
 public enum UnhandledExceptionSource
 {
     /// <summary>A handler of an element's event, or of one of the window's or the application's
@@ -73,13 +75,15 @@ public sealed class UnhandledExceptionReport
     /// <summary>The element it came from, where there is one: the one whose event handler ran, that
     /// was drawn, the list whose row was made, or the component's
     /// <see cref="Components.ComponentHost"/>, whose
-    /// <see cref="Components.ComponentHost.Component"/> is the component.</summary>
+    /// <see cref="Components.ComponentHost.Component"/> is the component. The boundary itself, when a
+    /// <see cref="Components.ErrorBoundary"/>'s content function threw.</summary>
     public Element? Element { get; }
 
     /// <summary>
     /// Whether the application goes on. HultUI's own state is then as
     /// <see cref="UnhandledExceptionSource"/> says; the app's own is the app's to judge. A handler
-    /// that set <c>saving = true</c> and threw has left it true.
+    /// that set <c>saving = true</c> and threw has left it true. True already when a
+    /// <see cref="Components.ErrorBoundary"/> took it, and then false changes nothing.
     /// </summary>
     public bool Handled { get; set; }
 }

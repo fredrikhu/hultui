@@ -2140,9 +2140,18 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
         _dropping.Clear();
 
         // Create or reuse elements for newly visible items
-        if (held >= 0) RealizeRow(held);
-        for (int i = newStart; i < newEnd; i++)
-            RealizeRow(i);
+        var making = Components.Making.Now;
+        making.Push(this);
+        try
+        {
+            if (held >= 0) RealizeRow(held, making);
+            for (int i = newStart; i < newEnd; i++)
+                RealizeRow(i, making);
+        }
+        finally
+        {
+            making.Pop();
+        }
         // Whatever was held back and not asked for again has left the viewport for good.
         _retained = null;
         _moving?.Clear();
@@ -2205,7 +2214,7 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
 
     /// <summary>Makes row <paramref name="index"/> when it is not realized, and forces it to what the
     /// list decides about it.</summary>
-    private void RealizeRow(int index)
+    private void RealizeRow(int index, Components.Making making)
     {
         if (_activeElements.TryGetValue(index, out var live))
         {
@@ -2254,14 +2263,16 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
         }
 
         Element element;
+        int mark = making.Mark;
         try
         {
             element = _itemStateTemplate is { } stateTemplate ? stateTemplate(item, state)
                 : _itemRowTemplate is { } rowTemplate ? rowTemplate(item, state.IsSelected)
                 : _itemTemplate!(item);
         }
-        catch (Exception e) when (UnhandledExceptions.Catches(e))
+        catch (Exception e) when (UnhandledExceptions.Catches(e, this, UnhandledExceptionSource.Build))
         {
+            making.Lose(mark);
             // Told once the rows are made: the application's answer may change this list.
             UnhandledExceptions.Hold(e, UnhandledExceptionSource.Build, this);
             element = new FailedRow();

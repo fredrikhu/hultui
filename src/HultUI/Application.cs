@@ -267,6 +267,9 @@ public sealed class Application : IDisposable
     /// a drag from another program, and a frame drawn during a resize. With nobody listening they
     /// are written to stderr.</para>
     ///
+    /// <para>Nor does what a <see cref="Core.Components.ErrorBoundary"/> took and shows its fallback for:
+    /// it is told with <see cref="UnhandledExceptionReport.Handled"/> already true.</para>
+    ///
     /// <para>Not told: a <see cref="Task"/> that failed and that nobody awaits
     /// (<see cref="TaskScheduler.UnobservedTaskException"/> has those), an exception on another
     /// thread, and one from the layout pass, a theme or the graphics device, which leave
@@ -1827,8 +1830,9 @@ public sealed class Application : IDisposable
         if (element is ComponentHost host)
             host.ForceRebuild();
 
-        foreach (var child in element.Children)
-            ForceRebuildTree(child);
+        // By index: a build that fails can have an ErrorBoundary replace what is in it.
+        for (int i = 0; i < element.Children.Count; i++)
+            ForceRebuildTree(element.Children[i]);
     }
 
     public void Dispose()

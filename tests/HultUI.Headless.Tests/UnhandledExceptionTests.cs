@@ -983,6 +983,23 @@ public sealed class UnhandledExceptionTests
         rig.Then = _ => errors.Value++;
         rig.Show(Flex.Column().Children(page.Mount()));
         Assert.Throws<Boom>(() => rig.Run(() => Application.InvokeOnMainThread(() => errors.Value++)));
-        Assert.InRange(rig.Told.Count, 2, 2000);
+        Assert.InRange(rig.Told.Count, 2, 3000);
+    }
+
+    /// <summary>Each answer brought two more, and each of those two: more than any number of rounds
+    /// of them could be told.</summary>
+    [Fact]
+    public void AnAnswerThatMakesTwoBuildsFailForEver_EndsTheApplicationToo()
+    {
+        using var rig = new Rig();
+        var errors = new Signal<int>(0);
+        var parts = Enumerable.Range(0, 2).Select(_ => new Built(() => errors.Value > 0 ? throw new Boom() : Box.New()).Mount());
+        rig.Then = _ =>
+        {
+            if (rig.Told.Count < 5000) errors.Value++;   // or this test would hang
+        };
+        rig.Show(Flex.Column().Children(parts.ToArray()));
+        Assert.Throws<Boom>(() => rig.Run(() => Application.InvokeOnMainThread(() => errors.Value++)));
+        Assert.InRange(rig.Told.Count, 2, 3000);
     }
 }

@@ -186,7 +186,7 @@ out of a shipped build. See [DevTools](docs/DEVTOOLS.md).
 - [Multi-Window](docs/MULTI-WINDOW.md) -- multiple windows with shared state
 - [Icons](docs/ICONS.md) -- SVG icon rendering, the bundled Phosphor set, and file-type glyphs
 - [DevTools](docs/DEVTOOLS.md) -- element inspector (Ctrl+Shift+I) and performance HUD (F12)
-- [Errors](docs/ERRORS.md) -- going on after your code throws, and what is left when you do
+- [Errors](docs/ERRORS.md) -- going on after your code throws, what is left when you do, and a fallback for a part that fails
 - [Threading Model](docs/THREADING.md) -- what the UI thread owns, and how to get back onto it
 - [Headless Testing](docs/HEADLESS.md) -- drive an app with a virtual clock and assert on what it rendered
 - [NativeAOT](docs/NATIVE-AOT.md) -- publishing a self-contained native executable

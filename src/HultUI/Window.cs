@@ -3611,7 +3611,8 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
                 DrawContent(_root, ctx, theme);
                 drawn = true;
             }
-            catch (Exception e) when (ElementRenderer.IsDrawFailure(e) && UnhandledExceptions.Catches(e))
+            catch (Exception e) when (ElementRenderer.IsDrawFailure(e)
+                && UnhandledExceptions.Catches(e, ElementRenderer.Failed, UnhandledExceptionSource.Draw))
             {
                 // From the start, without the element that threw: half of it is on the surface, with
                 // its clips and transforms still pushed.
