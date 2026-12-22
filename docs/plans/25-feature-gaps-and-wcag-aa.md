@@ -1,0 +1,704 @@
+# Feature gaps and WCAG 2.2 AA
+
+**Status (2026-12-22): approved by the user, with the recommended answer to every question in §9.
+Phase 0 is being built.** Checked against
+dc84d796, which is `origin/main` today.
+
+Two goals: fill nine feature gaps (part A), and let an app built from HultUI's default controls and
+themes meet WCAG 2.2 level AA with no workarounds (part B).
+
+## 0. Summary
+
+- **19 of the 20 findings hold, in whole or in part. A7 is mostly solved:** content has kept its
+  minimum size since 2026-08-16 (plan 13), and TODO.md still lists it as deferred. One small fault is left.
+- **Checking found 16 more problems (§1.2).** The worst: a toast's action cannot be reached from
+  the keyboard, a tooltip's text never reaches a screen reader, a scroll view that holds only text cannot be
+  scrolled with keys, and a `Computed` that throws once never updates again.
+- **Most items share six foundations (§2):** derived theme colours, one semantics block for the
+  bridges, one strings table, desktop preferences, popups that fit, and an accessibility audit
+  that apps can run in their own tests.
+- **31 steps, one PR each except 2.8, which is two (§7).** Seven need no design and can start at once.
+- **Recommended against for now:** popup windows (A3), global hotkeys (A8), macOS support (A9).
+- **Nine decisions are yours (§9).** The ones that change most: macOS, the default for the
+  desktop's text size, and how long a toast with an action stays.
+
+## 1. How this was checked
+
+### 1.1 Method
+
+Every item was read in the code. Those marked **run** were also run in a headless session, with a
+throwaway program outside the repository. Contrast was calculated for 63 colour pairs a theme, and
+the checkbox outline, field outline and focus ring were also measured from rendered pixels. All of
+the ratios in the task's table came out the same. No real screen reader was used.
+
+### 1.2 Found while checking
+
+| # | Finding | Criterion | Checked | Fixed in |
+|---|---|---|---|---|
+| N1 | A `ScrollView` with nothing focusable inside cannot be scrolled from the keyboard | 2.1.1 | run | 2.4 |
+| N2 | A toast's action is never focusable | 2.1.1 | run | 0.4 |
+| N3 | `Tooltip(...)` text is not given to screen readers. `docs/ELEMENTS.md` tells apps to explain a disabled button this way | 1.3.1 | run | 0.3 |
+| N4 | Menu items, combo rows and calendar days act on press, so a press cannot be taken back | 2.5.2 | run (menu) | 0.6 |
+| N5 | The keyboard's place in a menu shows only as a fill at 1.10:1 (light) or 1.41:1 (dark) | 2.4.7, 1.4.11 | calculated | 1.1 |
+| N6 | `Box.OnClick` tells a reader "button" but takes no keyboard focus | 2.1.1 | run | 2.4 |
+| N7 | A focusable box, selectable text and a focusable list draw no focus ring unless asked | 2.4.7 | read | 2.4 |
+| N8 | Not announced: find results, a sort by the table itself, a spinner (it has no name either), the player's "Buffering" and "Cannot play" | 4.1.3 | read | 0.5 |
+| N9 | The terminal keeps Tab and offers no documented way out | 2.1.2 | read | 3.5 |
+| N10 | No way to say what language text is in. AT-SPI reports the number culture for every object | 3.1.1, 3.1.2 | read | 3.4 |
+| N11 | Tab can land on the video bar's buttons while the bar is hidden | 2.4.7 | read | 3.5 |
+| N12 | A toast's severity and a link are told by colour alone | 1.4.1 | read | 1.1, 2.3 |
+| N13 | A `Computed` that throws goes silent for good. A failed build removes persistent child components from the screen until the next good one. Exceptions in a reader's actions and in Windows drops are swallowed without a log | – | run, read | 0.2, 1.4 |
+| N14 | A button offered slightly less than its label's width breaks inside the word ("Ico/n") | 1.4.4, 1.4.10 | run | 0.7 |
+| N15 | On the toolbar and find bar, visible "Tx", "Pic" and "Aa" do not occur in the accessible name | 2.5.3 | read | 0.5 |
+| N16 | On macOS, text fields ignore ⌘C and ⌘V, and the system's ICU is never tried | – | read | A9 |
+
+## 2. Shared causes
+
+| Foundation | What it is | Serves |
+|---|---|---|
+| **F1 Derived colours** | The theme works out a readable outline, link and error colour from the app's own palette. `HultUI.Charts` already does this (`ChartColors.Readable`); the helper moves to Core | B1, B7, A4 (high contrast), N5, N12 |
+| **F2 One semantics block** | Label, required, invalid, heading level, language and cell position go through the tree builder, the differ and three bridges together. One property touches about 16 files today, so doing them one at a time costs four times as much | B6, B7, B8, A5, N10 |
+| **F3 One strings table** | Built first, so text added by later steps ("required", "Move left") never starts out hardcoded | A2, and every step that adds text |
+| **F4 Desktop preferences** | Reduced motion, contrast and text size join light/dark in the existing `IDesktopSettingsSource` | A4, A6, B1 |
+| **F5 Popups that fit** | Text at 200 % halves the window: 800 × 600 becomes 400 × 300 units. So A3 is also 1.4.4 and 1.4.10, and must land **before** the desktop's text size is followed | A3, A4, B4, B11 |
+| **F6 Accessibility audit** | A call in `HultUI.Headless` that lists unnamed controls, low contrast, small targets and mouse-only controls. It is HultUI's regression net and the tool for what the criteria leave to the app | B1, B6, B10, B11 |
+
+## 3. Part A: feature gaps
+
+Classes: **docs** (already possible), **sugar** (convenience over what exists), **new**, **no** (not
+worth doing). Sizes are in §7.
+
+### A1. Surviving exceptions
+
+- **Finding: holds (run).** There is no hook anywhere. An exception in a handler or a build leaves the
+  loop. Some paths do the opposite and hide it: a reader's action (`AccessibilityActionRouter.cs`,
+  an empty `catch`), Windows drag and drop, and frames drawn during a live resize (logged only).
+- **Class: new**, plus fixes for N13.
+- **Solution, two levels:**
+  1. **`Application.UnhandledException`** gets the exception, its source and the element. If the app
+     sets `Handled`, the loop goes on. If not, the exception leaves `Run()` as today. The hidden
+     paths report here too, but never end the app: with nobody listening they go on as today, and the
+     error is written to stderr.
+  2. **`ErrorBoundary`** wraps a part of the UI. If that part fails to build, mount or draw, a
+     fallback takes its place with a retry, and the rest carries on. The event is raised for these too,
+     already marked handled, so one place can log everything.
+- **State after a handled error:**
+
+  | Source | What is left |
+  |---|---|
+  | Event handler | What it wrote before throwing. The rest of the event's route is skipped |
+  | Build | The previous content, child components included. The next change tries again |
+  | First build or mount | The nearest boundary's fallback, or an empty box |
+  | Effect, `Computed` | Still subscribed. The next change runs it again |
+  | Posted work, `async void` | That item is dropped, the rest runs in order |
+  | Animation step | That tween ends. The others keep their step |
+  | Draw | That element is left out until it changes, so it does not fail on every frame |
+
+  The table covers HultUI's state only. A handler that set `saving = true` and then threw leaves it true:
+  whether to go on is the app's judgement, which is why it is never the default.
+- **Not covered:** a `Task` nobody awaits (`TaskScheduler.UnobservedTaskException` is .NET's hook for it).
+- **Rejected:** carrying on by default (hides bugs, and four test classes rely on exceptions coming out);
+  a `try` around `Run()` in the app (it cannot tell what failed or what state is left);
+  a `try` for every element (cost on hot paths).
+- **Existing apps:** no change until they subscribe, apart from the lines on stderr.
+  `StackOverflowException` and access violations still end the process.
+
+### A2. Localization of built-in text
+
+- **Finding: holds (run under sv-SE).** About 290 strings: Core 140, bridges 52, Media 50, Charts 20,
+  WebView 16, others under 10. About a third are sentences with numbers in them.
+  - **Behaviour depends on labels in one place:** the touch edit bar finds "Cut", "Copy", "Paste" and "Select
+    All" by their English text (`ITouchTextEditing.cs`). Translated, it would show only "⋯".
+  - **Related:** `KeyChord.ToString()` is both what is shown and what is saved to disk, so it cannot be
+    translated as it is. Most hints are typed by hand beside a separately written key test.
+- **Class: new** (strings), **sugar** (hints from chords), better default (numbers).
+- **Solution:**
+  1. **`HultUIStrings`**, a class with a virtual member per string and a method per sentence, English by
+     default. Media, WebView, Charts and Diagrams each have their own. An app overrides members and
+     calls `Strings.Use(...)`, which also works at run time. It is process-wide, because the
+     bridges have no application at hand.
+  2. **Menu items get a command id**, and the edit bar matches on that.
+  3. **`KeyChord.ToDisplayString()`** uses the strings ("Strg", "⌘"). `ToString()` keeps the saved form.
+     `ContextMenuItem.Chord` replaces hand-typed hints.
+  4. **`NumericUpDown.Culture`**, the current culture by default. It parses that culture's separator and
+     the point. `TimePicker` takes 12 or 24 hours from the culture.
+- **Rejected:** `.resx` with satellite assemblies (the trimmed and NativeAOT builds would need extra care,
+  each package would carry files per language, and a plural rule is still code); a string-keyed
+  dictionary (a typo or a missing key shows only at run time).
+- **Existing apps:** in cultures with a decimal comma, number fields show "1,5" instead of "1.5". Time fields
+  show AM/PM where the culture does. An app with `InvariantGlobalization` has no culture
+  data, so it keeps the point and can still translate the text.
+- **NativeAOT: no harm.** The strings are plain virtual methods, with no reflection or resource files. All
+  seven apps are NativeAOT and already include culture support; only samples set
+  `InvariantGlobalization`, and `docs/NATIVE-AOT.md` shows it without a reason. Measured on
+  win-x64: HelloWorld is 5.10 MB with it and 5.31 MB without, and a console probe's first
+  culture-aware formatting takes 8 ms once. On Linux .NET then needs `libicu`, which our RPMs already require.
+  The doc will present the setting as a choice for apps in one language.
+
+### A3. Popups larger than the window allows
+
+- **Finding: holds, except that menus and dropdowns already scroll (run).** In a 240 × 140 window:
+
+  | Popup | Result |
+  |---|---|
+  | `Dialog.Confirm` | Fixed at 400 wide and 360 high for a long message. Both buttons are outside the window |
+  | Date picker | Fixed at 254 × 248, no scrolling |
+  | Context menu | Scrolls, but its width is never cut, so shortcuts and submenu arrows are lost |
+  | Popover | Adds no scrolling of its own (read) |
+  | Command palette | 560 wide, and starts 90 below the top (read) |
+
+- **Class: better default**, and removal of an option.
+- **Solution:** every popup is at most the window less a margin. Menus shorten labels. Popovers, dialogs
+  and calendars scroll, with a dialog's buttons kept in view. **`DialogPresentation` is removed**:
+  its only other value has never worked.
+- **Rejected for now: popups in their own OS windows.** SDL has them, but opening a second window costs 154–178 ms,
+  and two windows take 81 MB on OpenGL or 133 MB on Vulkan (`docs/design/HDR.md`). Also,
+  losing focus closes our popups, each window is another application to AT-SPI, and Android has no second
+  window. Fitting inside the window is needed on Android either way. If you want them later, start with a spike that has to open a menu in under 50 ms.
+- **Existing apps:** nothing changes where popups already fit. Code that names `DialogPresentation`
+  stops compiling. No app in the repository does.
+
+### A4. The user's OS preferences
+
+- **Finding: holds.** `Window.UserScale` (0.5 to 3) already scales the whole UI, and Junction offers it as
+  a setting, but nothing reads the desktop's text size. No app uses `DesktopColorScheme` either.
+- **Class: new.**
+- **Solution:** `Application` gains `DesktopReducedMotion`, `DesktopContrast` and `DesktopTextScale`, raised
+  through the existing `DesktopSettingsChanged`.
+
+  | | Windows | Linux | Android |
+  |---|---|---|---|
+  | Reduced motion | `SPI_GETCLIENTAREAANIMATION` | Portal `reduced-motion`, else GNOME's `enable-animations` | Animator duration scale 0 |
+  | Contrast | `SPI_GETHIGHCONTRAST` and the system colours | Portal `contrast` | `UiModeManager` (API 34) |
+  | Text size | `UISettings.TextScaleFactor` (1 to 2.25) | GNOME's `text-scaling-factor` | `fontScale` |
+
+  - **Reduced motion** is applied in `TweenBuilder.Start()`: framework motion and the property tweens
+    (`Animate.Width`, `Opacity`, …) jump to their end and still call `OnComplete`. Timers built on tweens
+    (tooltip delay, toast hold, stepper repeat) are marked and unaffected. Spinners pulse slowly instead
+    of moving. Charts and Diagrams use the desktop's value unless told otherwise.
+  - **Text size** multiplies `UserScale`, so whole controls grow and fixed row heights stay right.
+  - **Contrast:** two built-in high-contrast themes, one made from Windows' own system colours, and
+    `Theme.For(...)` to choose.
+- **Rejected:** scaling only fonts (control themes hold fixed pixel sizes and rows have fixed
+  heights, so text would be cut); changing `Application.Theme` automatically (`docs/THEMES.md` says HultUI
+  reports and the app decides).
+- **Risk:** on X11, GNOME's text size may already be in the display scale. It must not count twice.
+- **Existing apps:** users who asked for less motion or larger text get it in every app. Apps with
+  layouts that break when narrow will show it (question 2).
+
+### A5. Forms
+
+- **Finding: holds, and is wider than stated.** Read-only exists on `TextArea` and `RichTextEditor` only.
+  Only `Button` and `ToggleSwitch` can be disabled: no text field, checkbox, radio, slider, dropdown or
+  picker can. Five apps have built their own label-and-field helper.
+- **Class: new** (state), **sugar** (`Field`).
+- **Solution:**
+  1. **`Enabled(false)` on any element**, covering everything inside it: no focus, no input, dimmed, and
+     told to readers. `AccessibleEnabled` stays for controls an app draws itself.
+  2. **`ReadOnly()`** on every text-like control, and **`MaxLength(n)`** on text fields. Both sit in the
+     one method all edits pass through (`TextInputElement.Replace`). The limit counts UTF-16 units,
+     as HTML does, and never splits a character. A paste is cut to fit.
+  3. **`Field.New(label, control)`** draws the label, hint and error, and connects them (B6, B7).
+  4. **`Form.FocusFirstError(root)`** for a failed submit.
+- **Rejected:** a validation framework (rules belong to the app); input filters (`NumericUpDown`
+  and `MaxLength` cover the ordinary cases).
+- **Existing apps:** none. The helpers in Aperture, Meridian, Junction, Vesper and Tempo can move to `Field` later.
+
+### A6. Exit animations
+
+- **Finding: holds.** Toasts, expanders and diagram nodes each have their own way around it.
+- **Class: new.**
+- **Solution: only the picture stays.** `.Exit(Motion.Fade(...))` on an element. On removal it is unmounted and
+  leaves the tree at once, as today. Its parent keeps the detached subtree in a separate list and
+  draws it, at its last place, until the animation ends. Because it is not in the tree, focus, hit testing,
+  layout and readers cannot see it. Overlays work the same way, so a dialog gives the keyboard back
+  at once and fades after. `.Enter(...)` is the matching half.
+- **Rejected:** keeping the element in the tree with inert flags (there is no single such flag, a rebuild
+  resets them, and a fading modal would keep the keys); having siblings wait for the space
+  (surprising, and an app can animate the height itself).
+- **Existing apps:** none until they use it. The framework's dialogs, popovers and menus get a short exit, which
+  reduced motion turns off.
+
+### A7. Content crushed below its own size
+
+- **Finding: wrong for the main case, already solved.** The minimum-size floor shipped on 2026-08-16. A
+  card, button, field and checkbox in a 10 px column all keep their height (**run**), and the skipped
+  test named in TODO.md is no longer skipped.
+- **Left (run):** the floor is used only when a line overflows. A button offered 60 px when it needs 61.2
+  is measured with its label broken inside the word, comes out at 53 × 55 and then "fits".
+- **Class: docs**, plus one fix: a button's label is never measured narrower than its widest word.
+- **Rejected:** the same rule for all text. Plan 13 chose to break a long word in running text rather than
+  overflow, which suits URLs and messages.
+- **Existing apps:** the layout audit (`HULTUI_LAYOUT_AUDIT`) lists every box that moves, across all
+  suites, before merge.
+
+### A8. Desktop integration
+
+- **Finding: holds.** One more gap underneath: a window cannot be hidden, and `Run()` ends with the last
+  window, so an app could not live in the tray even with an icon.
+- **Class: new** (tray, progress), **no** (hotkeys).
+- **Solution:**
+  1. **`Window.Hide()` / `Show()`** and **`Application.ExitMode`** (last window closed, or only on `Quit`).
+  2. **`TrayIcon`** over SDL's tray, which the SDL we ship contains. It has `IsSupported`, as
+     `Notifications` does. The menu reuses `ContextMenuItem`.
+  3. **`Window.Progress`** over SDL's taskbar progress.
+- **Platforms:** Windows has all three. On Linux the tray depends on the desktop (GNOME shows none without
+  an extension) and progress on the taskbar. Android has neither, and `IsSupported` is false. SDL's
+  documentation does not list platforms, so step 3.3 starts by trying each one.
+- **Global hotkeys: a documented no.** SDL has none. Windows, X11 and the Wayland portal each need their own
+  code, the portal asks the user itself, and no app here needs one. The docs will show the
+  `RegisterHotKey` route for Windows-only apps.
+
+### A9. macOS
+
+- **Finding: holds, and the state is worse than described.** CI compiles the framework on macOS but opens no
+  window. The commits that mention macOS call it untested. Also missing: ICU (the loader never tries
+  `libicucore`, so line breaking and bidirectional text degrade), ⌘ in text fields, a credential
+  store, opening links, a web view, and packaging or signing.
+- **Class: no, for now.**
+- **Recommendation: change the claim.** README.md, GETTING-STARTED.md, THEMES.md and PACKAGING.md will say that
+  macOS compiles but is untested and unsupported. Plan 20 already deferred it because there is no Mac to test on.
+- **What support would take, in order:** a Mac; ICU, ⌘, `open` and the keychain (S–M); a windowed CI
+  smoke test (S); a Metal surface, since macOS OpenGL is deprecated (L); an NSAccessibility bridge, larger
+  than the Windows one's first version (L); menu bar, notifications and tray (M); bundling and
+  notarization with a paid Apple account (M). Without the bridge, no app can meet WCAG there.
+
+## 4. Part B: WCAG gaps
+
+### B1. Contrast
+
+- **Finding: holds; every ratio in the task is right.** Of 63 pairs, 19 fail in Light and 29 in Dark.
+  Failures the task's table does not list:
+
+  | Element | Light | Dark | Needs |
+  |---|---|---|---|
+  | Field, dropdown, picker and secondary button outline | 1.23 | 1.72 | 3 |
+  | Tab, table header or badge text on a hovered row | 4.34 | 4.04 | 4.5 |
+  | Link, ghost button and toast action on a raised surface | passes | 3.27 | 4.5 |
+  | Error text on a raised surface | passes | 3.89 | 4.5 |
+  | Danger menu item under the pointer | 4.41 | 2.14 | 4.5 |
+  | Selected calendar day, active time segment | passes | 4.47 | 4.5 |
+  | Slider or progress fill against its track | passes | 2.32 | 3 |
+  | Slider or progress track against the ground | 1.23 | 1.72 | 3 |
+  | Toast success and warning bar | 2.18, 2.05 | passes | 3 |
+  | Menu highlight, the only sign of the keyboard's place (N5) | 1.10 | 1.41 | 3 |
+
+- **`HultUI.Themes`: all 11 schemes fail**, with 18 to 39 of the 63 pairs, mapped as Junction maps them. White
+  on the accent, the default primary button, is under 4.5 in every scheme and 1.70 in Gruvbox Dark.
+  The package has no conversion to `Theme`, so every app writes its own.
+- **Also:** `ContextMenuTheme` and `TooltipTheme` ignore the app's palette. A custom dark theme gets white menus.
+- **Class: better default.**
+- **Solution:**
+  1. **New theme colours**, derived when not set: `ControlBorder` (3:1), `LinkColor` and `ErrorColor` (4.5:1
+     as text). `PrimaryText` and `DangerText` default to whichever of black and white reads better.
+     `Border` stays the decorative hairline.
+  2. **New values for Light and Dark**, for example a control outline of `#7C8BA1` in Light and
+     `#7A8CA5` in Dark, both over 3:1 on background, surface and hovered surface, and an opaque focus
+     ring. Dark's primary moves from `#6366F1` to `#5E60EA`, so white reads at 4.84.
+  3. **Menus, lists and the palette** draw a ring on the row the keyboard is on.
+  4. **`NamedTheme.ToTheme()`** gives a passing theme for every scheme. The published seed colours stay as they are.
+  5. Menus and tooltips take the app's palette. Toasts get an icon for their severity.
+- **Test:** every theme against a table of pairs. A colour property missing from the table fails the test, so
+  a new colour cannot slip past. The audit (F6) checks rendered pixels in every state.
+- **Rejected:** darkening `Border` itself (every divider and card edge would turn heavy); correcting
+  colours an app set itself (its explicit choice wins, and the audit reports it).
+- **Existing apps:** the outlines of dropdowns, number fields and other controls that took `Border` get
+  darker. Colours an app has set stay.
+
+### B2. Keyboard access
+
+- **Finding: holds (run).** More mouse-only functions: the table's show/hide-columns menu, the terminal's links and
+  text selection, moving a tab to another strip, highlighting one edge in a diagram, and N1, N2 and N6.
+- **Class: better default**, and **sugar** (`Pressable`).
+- **Solution:**
+  - **Links:** B3. **Tooltips:** B4. **Toasts:** B9.
+  - **Table columns:** the header's menu becomes a normal context menu (Menu key, Shift+F10, long
+    press) with "Wider", "Narrower", "Fit to content" and the show/hide list. Ctrl+Left and Ctrl+Right
+    resize the focused header.
+  - **A scroll view that overflows and holds nothing focusable** becomes a Tab stop with arrow, page, Home
+    and End keys, as in browsers.
+  - **`Pressable(action)`** moves from Aperture to Core: a box that is a button for the mouse, the
+    keyboard and readers. An analyzer warns about `Box.OnClick` without it.
+  - **Any focusable element** draws the focus ring unless it says otherwise.
+  - **Tabs** can move to another strip from the tab's menu (B5). **The terminal** gets a selection mode
+    for the keyboard, and its links in the context menu. **In a diagram**, a node selected with the
+    keys already highlights its edges; stepping through them one at a time is added.
+- **Rejected:** making every `Box.OnClick` focusable. The apps have 225 `.OnClick(` lines. Where a list
+  has the focus, each of its rows would become a Tab stop of its own.
+- **Existing apps:** some new Tab stops and focus rings, and analyzer warnings to work through.
+
+### B3. Links for screen readers
+
+- **Finding: holds (run).** A label with a link is one plain "Label" node. All three bridges already know
+  the link role; Core never makes one.
+- **Class: new** (behaviour), no new API.
+- **Solution:** each `TextLink` becomes a child node with its text, its boxes and an activate action, through the
+  existing `IAccessibleContentSource`. Tab moves from link to link inside the label, Enter opens, and a
+  ring goes round the link. The pointer turns to a hand over it. A link with no style of its own
+  is underlined. The rich text editor and the terminal use the same path.
+- **Rejected:** AT-SPI's Hypertext interface and Android's clickable spans first. Child nodes work on all three
+  platforms. Add the others only if the reader pass shows a need.
+- **Limit:** rows of a plain `VirtualList` publish one node each, so links in them are reached when the row has
+  the focus or `RowsAreComposite` is set.
+- **Existing apps:** labels with links become Tab stops.
+
+### B4. Tooltips
+
+- **Finding: holds (run).** Escape does nothing, and moving onto the tip closes it. It does stay open as long as
+  the pointer stays, so "persistent" is met. Its text never reaches a reader (N3).
+- **Class: better default.**
+- **Solution:** Escape hides it, before a dialog or menu sees the key. The pointer can move onto it and across
+  the gap. It opens on keyboard focus after the same delay. Its text is the control's accessible
+  description, or its name when it has none. A chart's tooltip closes on Escape too.
+- **Left (found while building 0.3):** the pointer cannot move onto a chart's tooltip, which lies over the
+  next bar and would hide it. 1.4.13 asks for it, so step 3.6 has to settle it.
+- **Rejected:** a separate reader node for the tip (it would be read twice, as ACCESSIBILITY-PLAN.md notes).
+- **Existing apps:** 168 tooltips in the apps start being read. Where one repeats the name, it is left out.
+  A tooltip also shows where the keyboard or a TV remote rests, such as an Aperture poster's title.
+- **Found by it:** nothing in a `VirtualList` row knew its window, so a dropdown there never opened and a
+  tooltip never showed. Fixed in 0.3.
+
+### B5. Dragging
+
+- **Finding: holds.** Also a toast's swipe and a diagram's pan. Sliders and scrollbars already take a click on
+  the track.
+- **Class: better default.**
+- **Solution:**
+  - **Splitter and column edge: click to pick up, click to place.** A click without a drag makes the edge
+    follow the pointer until the next click. Escape puts it back.
+  - **Columns** also have the header menu from B2.
+  - **Tabs:** "Move left", "Move right" and "Move to …" (another strip) in the tab's context menu
+    wherever the tab can be dragged.
+  - **Toasts:** a close button (B9). **Diagrams:** on-screen zoom and pan buttons, which an app with its
+    own can turn off.
+  - **App-made `Draggable()`** stays the app's duty. DRAG-AND-DROP.md will show the menu pattern.
+- **Rejected:** arrow buttons beside each splitter (permanent clutter for a rare need).
+- **Existing apps:** a stray click on a splitter now picks it up. The next click or Escape ends it.
+  Lattice gets the diagram buttons unless it turns them off.
+
+### B6. Labels
+
+- **Finding: holds (run).** A field under the text "Email address" has no name, and clicking the text does nothing.
+  341 lines in the apps and samples set `AccessibleName` by hand.
+- **Class: sugar** over a new relation.
+- **Solution:** `Field.New("Email address", input)`, or `Text.New(...).LabelFor(ref)` for a layout of your
+  own. The field's name **is** the label's text, read when asked, so they cannot drift. A click on the
+  label focuses the field. UIA `LabeledBy` and AT-SPI `labelled-by` are set. `GetByLabel` in tests uses the
+  link first, and the nearest-label rule (DECISIONS.md) after.
+- **Rejected:** guessing the label from its position (wrong guesses are silent, and today's test locator
+  shows it: a test passes where a reader hears nothing).
+- **Existing apps:** none until used. The audit lists unnamed fields.
+
+### B7. Errors and required fields
+
+- **Finding: holds for invalid and required.** A message can be attached today as an accessible description, as
+  Meridian does.
+- **Class: new.**
+- **Solution:** one property each, `Error(text)` and `Required()`, drives both the look and what readers are
+  told, so they cannot disagree. The look is an `ErrorColor` outline, an icon and the text. A new error on
+  a field that has been left is announced.
+
+  | | UIA | AT-SPI | Android |
+  |---|---|---|---|
+  | Invalid | `IsDataValidForForm` | `invalid-entry` | `setContentInvalid`, `setError` |
+  | Required | `IsRequiredForForm` | `required` | `setFieldRequired` (API 36), else in the state description |
+  | Message | `DescribedBy`, `HelpText` | `error-message` relation | `setError` |
+
+- **Rejected:** a red border alone, set by the app (1.4.1, and this is how the two drift apart).
+- **Existing apps:** none.
+
+### B8. Headings and tables
+
+- **Finding: holds, and nothing in Core ever sets the heading role.** Android does get heading (without level)
+  and list information. A table row is one item, "a.txt, Size 100".
+- **Class: sugar** (headings), **new** (tables).
+- **Solution, headings:** `Text.New(...).Heading(2)`. It goes out as UIA `HeadingLevel`, AT-SPI's `level`
+  attribute and Android's heading flag. Dialog titles and headings in rich text set it themselves.
+- **Solution, tables:** `TableView` publishes table, row and cell. UIA gets the Grid, Table, GridItem and TableItem
+  patterns; AT-SPI gets Table and TableCell; Android gets real row and column counts. Cells are made
+  only for rows on screen or when asked for, as list items over 2,000 are now.
+- **Order:** first hear what Narrator and NVDA do with a native WinUI table and headings in the reader VM, and
+  match that. NVDA's heading keys may work only in documents.
+- **Rejected:** a node for every cell (a million-row table must stay as fast as it is).
+- **Existing apps:** apps that use `TableView` are read by cell. The accessible row label stays.
+
+### B9. Timing
+
+- **Finding: holds (run).** With the pointer on it and the focus set in code, the toast went after 4.7 s. A new
+  toast also replaces one whose action was not answered.
+- **Class: better default.**
+- **Solution:** a toast **with** an action stays until it is answered, closed or replaced by another with an
+  action. Its action and close are real buttons in the Tab order. A toast **without** one keeps its time,
+  and hover or focus pauses it. Plain toasts no longer push out an unanswered one.
+- **Rejected:** only pausing on hover and focus (a reader's user may not get there within 4.5 s); a longer
+  time (2.2.1 asks for ten times the default or a way to extend).
+- **Existing apps:** Junction's action toasts stay up. Aperture gives its own 6 seconds, so its still go,
+  for its audit to list. An app can give `seconds:` when the action is also available elsewhere (question 3).
+
+### B10. Target size
+
+- **Finding: holds (run).** Under 24 px by default: checkbox and radio (18, or 21 high with a label), switch
+  (20 high), slider (20), stepper buttons (22 × 14), tab close (16), combo arrow, time segments,
+  scrollbars (12), splitter (6), column edge (7), flame graph rows (20). Buttons, menus, tabs, calendar
+  days and headers pass.
+- **Class: better default.**
+- **Solution: a larger pointer area without a larger drawing.** Small controls take presses up to 24 × 24
+  round their centre, giving way to a neighbour's own box. Nothing moves in any layout. Stepper buttons
+  become 24 wide but stay 14 high: typing in the field, which is 29 high, is the equivalent the criterion
+  allows. Splitters and column edges get a 24 px press area where nothing else is, and
+  columns have the header menu as an equal route.
+- **Left to the app:** checkboxes stacked closer than 24 px centre to centre. The docs say so, and the audit reports it.
+- **Rejected:** making the controls themselves 24 px (every dense row in every app would grow).
+- **Existing apps:** presses just outside a small control now hit it.
+
+### B11. Remaining criteria
+
+§6 has the table.
+
+## 5. What an app writes
+
+Sketches to approve in outline. By plan 20's rule, the APIs marked † get a design note first.
+
+```csharp
+// A1 †
+app.UnhandledException += e =>
+{
+    log.Error(e.Source, e.Exception);
+    toasts.Flash("Something went wrong. Your work is saved.", ToastSeverity.Error);
+    e.Handled = true;                       // left false, it leaves Run() as today
+};
+ErrorBoundary.New(() => new ReportView(id), (error, retry) => ReportFailed(error, retry));
+
+// A2 †
+sealed class Svenska : HultUIStrings
+{
+    public override string Cut => "Klipp ut";
+    public override string TabMoved(string tab, int place, int count) => $"{tab}, flik {place} av {count}";
+}
+Strings.Use(new Svenska(), new SvenskaMedia());
+
+// A4
+void Follow() => app.Theme = Theme.For(app.DesktopColorScheme, app.DesktopContrast);
+app.DesktopSettingsChanged += Follow;       // motion and text size follow without this
+app.FollowsDesktopTextScale = false;        // opt out
+
+// A5, B6, B7 †
+Field.New("Email address", TextInput.New(_email).MaxLength(254))
+    .Required()
+    .Hint("Used only to sign in")
+    .Error(_emailError);                    // null: no error
+Text.New("Quantity").LabelFor(_quantity);   // a layout of your own; _quantity is a Ref
+Flex.Column().Enabled(!_saving).Children(...);
+
+// A6 †
+Card(item).Enter(Motion.Fade(0.12f)).Exit(Motion.Fade(0.12f));
+
+// A8 †
+app.ExitMode = ExitMode.OnQuit;
+using var tray = new TrayIcon(icon, "Junction") { Menu = TrayItems, Activated = window.Show };
+window.Progress = 0.4;
+
+// B1, B2, B8
+app.Theme = ThemeCatalog.Nord.ToTheme();
+Box.New().Pressable(Open).Children(...);
+Text.New("Reports").Heading(1);
+
+// F6: in the app's own tests
+Assert.Empty(session.Window.AuditAccessibility());
+```
+
+## 6. B11: all WCAG 2.2 A and AA criteria
+
+W3C's WCAG2ICT (Group Note, 11 December 2025) is the guide for software. It is informative. **Met** means
+the framework passes by default; **App** means the app decides and HultUI gives it what it needs; **Gap** names
+the item or step that closes it. Once the gaps close, those rows become Met or App.
+
+### Level A
+
+| Criterion | Status | Note |
+|---|---|---|
+| 1.1.1 Non-text content | App | `AccessibleName` on pictures and icons. The audit lists unnamed ones |
+| 1.2.1 Audio-only, video-only | App | The app supplies the alternative |
+| 1.2.2 Captions | App | The player shows subtitle tracks |
+| 1.2.3 Audio description or alternative | App | The player can switch audio tracks |
+| 1.3.1 Info and relationships | **Gap** | B3, B6, B7, B8, N3 |
+| 1.3.2 Meaningful sequence | App | The tree is read in element order |
+| 1.3.3 Sensory characteristics | App | Wording |
+| 1.4.1 Use of colour | **Gap** | N12. Chart series already differ by marker |
+| 1.4.2 Audio control | App | The player has pause, mute and volume |
+| 2.1.1 Keyboard | **Gap** | B2, N1, N2, N6 |
+| 2.1.2 No keyboard trap | **Gap** | N9, terminal only |
+| 2.1.4 Character key shortcuts | Met | Built-in ones need the focus or are opt-in; `ShortcutMap` can rebind |
+| 2.2.1 Timing adjustable | **Gap** | B9 |
+| 2.2.2 Pause, stop, hide | **Gap** | Terminal blinking has no off switch (3.5). Reduced motion covers the rest |
+| 2.3.1 Three flashes | Met | The fastest blink is about 1 a second. Media content is the app's |
+| 2.4.1 Bypass blocks | N/A | Only for sets of programs, which are very rare |
+| 2.4.2 Page titled | App | Window title. The default "HultUI Application" is reported by the audit |
+| 2.4.3 Focus order | Met | Element order, and `TabIndex` |
+| 2.4.4 Link purpose | App | Needs B3 so a link has a name at all |
+| 2.5.1 Pointer gestures | **Gap** | Swiping a toast away has no other way (0.4). Nothing uses a multi-finger gesture |
+| 2.5.2 Pointer cancellation | **Gap** | N4 |
+| 2.5.3 Label in name | **Gap** | N15. The audit checks apps |
+| 2.5.4 Motion actuation | N/A | HultUI reads no motion sensor |
+| 3.1.1 Language | **Gap** | N10 |
+| 3.2.1 On focus | Met | |
+| 3.2.2 On input | Met | |
+| 3.2.6 Consistent help | N/A | Sets of programs only |
+| 3.3.1 Error identification | **Gap** | B7 |
+| 3.3.2 Labels or instructions | **Gap** | B6, B7 |
+| 3.3.7 Redundant entry | App | |
+| 4.1.2 Name, role, value | **Gap** | B3, B6. Splitters and spinners too (0.5) |
+
+### Level AA
+
+| Criterion | Status | Note |
+|---|---|---|
+| 1.2.4 Live captions | App | |
+| 1.2.5 Audio description | App | |
+| 1.3.4 Orientation | Met | The Android host locks none |
+| 1.3.5 Input purpose | App | `.Kind(TextInputKind.Email)` and autofill on Android. WCAG2ICT leaves out platforms with no such attribute |
+| 1.4.3 Contrast | **Gap** | B1 |
+| 1.4.4 Resize text | **Gap** | A4. `UserScale` reaches 300 %, but nothing offers it by default; needs A3 |
+| 1.4.5 Images of text | Met | All text is live text |
+| 1.4.10 Reflow | **Gap** | A3 for the framework's popups. The rest is the app's layout |
+| 1.4.11 Non-text contrast | **Gap** | B1, N5 |
+| 1.4.12 Text spacing | N/A | Applies to markup only. Web views handle their own |
+| 1.4.13 Content on hover or focus | **Gap** | B4 |
+| 2.4.5 Multiple ways | N/A | Sets of programs only |
+| 2.4.6 Headings and labels | App | |
+| 2.4.7 Focus visible | **Gap** | N5, N7, N11 |
+| 2.4.11 Focus not obscured | Met | Tab scrolls into view, clear of sticky headers. Step 3.6 checks toasts |
+| 2.5.7 Dragging movements | **Gap** | B5 |
+| 2.5.8 Target size | **Gap** | B10 |
+| 3.1.2 Language of parts | **Gap** | N10. WCAG2ICT accepts that some platforms cannot |
+| 3.2.3 Consistent navigation | N/A | Sets of programs only |
+| 3.2.4 Consistent identification | N/A | Sets of programs only |
+| 3.3.3 Error suggestion | App | The error text |
+| 3.3.4 Error prevention | App | `Dialog.Confirm` |
+| 3.3.8 Accessible authentication | Met | Password fields take a paste; Android autofill works |
+| 4.1.3 Status messages | **Gap** | N8 |
+
+**Totals: 23 gaps, 9 met, 16 the app's, 7 not applicable.**
+
+## 7. Order of work
+
+Size counts changed lines with tests: **S** under 300, **M** 300 to 1,000, **L** over 1,000. Each row is one
+PR, except 2.8. The few words phase 0 adds ("Close") move to the strings table in 1.3a.
+
+### Phase 0: quick wins, no dependencies
+
+| Step | What | Items | Size |
+|---|---|---|---|
+| 0.1 | Stale docs: A7 in TODO.md, macOS claims, `InvariantGlobalization` advice. Remove `DialogPresentation` | A3, A7, A9 | S |
+| 0.2 | `Computed` recovers after a throw; a failed build keeps its child components | N13 | S |
+| 0.3 | Tooltips: Escape, hover onto, keyboard focus, text to readers | B4, N3 | M |
+| 0.4 | Toasts: real buttons, close, stay or pause | B9, N2 | M |
+| 0.5 | Names and announcements: find results, sort, spinner, splitter value, dialog message, player notices, toolbar names | N8, N15 | S |
+| 0.6 | Menus, combo rows and calendar days act on release | N4 | S |
+| 0.7 | A button never breaks a word | A7, N14 | S |
+
+### Phase 1: foundations
+
+| Step | What | Items | Needs | Size |
+|---|---|---|---|---|
+| 1.1 | Contrast helper, new theme colours, new Light and Dark values, keyboard ring in menus, the pair test | B1, N5, N12 | – | M |
+| 1.2 | `NamedTheme.ToTheme()` for all schemes, tested | B1 | 1.1 | S |
+| 1.3a | Strings mechanism, Core's text, command ids | A2 | – | M |
+| 1.3b | Bridges, Media, WebView, Charts and Diagrams text | A2 | 1.3a | M |
+| 1.3c | Shown chords, hints from chords, number and time culture | A2 | 1.3a | M |
+| 1.4a | `Application.UnhandledException` at every source | A1, N13 | 0.2 | M |
+| 1.4b | `ErrorBoundary` | A1 | 1.4a | M |
+| 1.5a | Semantics block, heading levels in all three bridges | B8 | – | M |
+| 1.5b | Label relation, required, invalid, message in all three bridges | B6, B7 | 1.5a | M |
+| 1.6 | `AuditAccessibility()`, run over a gallery of every control and state | F6 | 1.1 | M |
+
+### Phase 2: behaviour on the foundations
+
+| Step | What | Items | Needs | Size |
+|---|---|---|---|---|
+| 2.1 | `Enabled`, `ReadOnly`, `MaxLength` on every input | A5 | – | M |
+| 2.2 | `Field`, `LabelFor`, `Error`, `Required`, a form sample | A5, B6, B7 | 1.1, 1.3a, 1.5b, 2.1 | M |
+| 2.3 | Links: child nodes, keyboard, pointer, underline | B2, B3, N12 | 1.1 | M |
+| 2.4 | `Pressable` in Core with its analyzer, focus ring by default, keyboard scrolling | B2, N1, N6, N7 | – | M |
+| 2.5 | Every popup fits its window | A3 | – | M |
+| 2.6 | 24 px pointer areas | B10 | – | M |
+| 2.7 | Pick up and place, column header menu, tab move commands, diagram buttons | B2, B5 | 1.3a | M |
+| 2.8 | Desktop preferences read on Windows, Linux and Android; reduced motion; text size; high-contrast themes | A4 | 1.1, 2.5 | L, in two PRs |
+
+### Phase 3: larger or later
+
+| Step | What | Items | Needs | Size |
+|---|---|---|---|---|
+| 3.1 | Enter and exit animations | A6 | 2.8 | M |
+| 3.2 | Tables by row, column and cell | B8 | 1.5a | L |
+| 3.3 | Hide and show windows, exit mode, tray, taskbar progress | A8 | – | M |
+| 3.4 | `Language(...)` on text, and the UI language to the bridges | N10 | 1.5a | S |
+| 3.5 | Terminal: way out, blink switch, links, keyboard selection. The player's hidden bar. One diagram edge at a time by key | B2, N9, N11 | 2.3 | M |
+| 3.6 | Full reader pass, an accessibility guide for app developers, the B11 table updated | all | all | M |
+
+**What unlocks most:** 1.1, 1.3a and 1.5b. **What can run side by side:** 1.1, 1.3a, 1.4a and 1.5a touch
+different files, except that the first two both edit control elements.
+
+## 8. Verification
+
+### 8.1 Who can run what
+
+| Check | Can I run it? |
+|---|---|
+| Unit and headless tests, golden images, perf suite | **Yes**, on Windows, and on Fedora through WSL |
+| Narrator and NVDA, speech checked as text | **Yes**, in the reader VM (plan 24). It judges words, not how they sound: unclear cases go to you as short clips |
+| Windows contrast themes, text size and animation settings | **Yes**, in the same VM |
+| TalkBack | **Partly:** the scripts drive it on the emulator. The S25 and Tab S4 need your hands |
+| AT-SPI tree, roles, states and events | **Yes**, with pyatspi under WSL |
+| **Orca, by ear** | **No.** Nothing here captures Orca's speech. 3.6 tries its debug log; until that works, someone must listen |
+| Tray, progress and portal settings on GNOME and KDE | **No** real desktop session here. WSLg has neither a tray nor a full portal |
+| JAWS, VoiceOver | **No** |
+
+### 8.2 By item
+
+| Item | Automated | Manual |
+|---|---|---|
+| A1 | One test a source: handled goes on, unhandled leaves `Run()`, and the state matches the table in A1. Dispatch cost in the perf suite | One app with a planted fault |
+| A2 | **A made-up language** in which every string is marked: any unmarked text in the gallery fails. Number fields under sv-SE, de-DE and ar-EG | Junction in Swedish |
+| A3 | Every popup in 200 × 120, 320 × 256 and 400 × 300: all parts inside, or reachable by scrolling | Phone, landscape |
+| A4 | A fake settings source, changed while running. Reduced motion draws no frame between start and end | VM settings; GNOME (yours) |
+| A5 | Typing, paste, IME, undo and a reader's `SetValue` against read-only, length and disabled | Form sample with readers |
+| A6 | While fading: not in the tree, focus moved, clicks pass through, no node | Look at it |
+| A7 | Buttons across a range of widths, plus the layout audit over all suites | – |
+| A8 | A fake tray and a hidden-window lifetime test | Windows by me; Linux desktops by you |
+| B1 | Pair table for every theme; audit on pixels in every state | Look at both themes |
+| B2, B5 | For every control: the function is done once with keys only, once with clicks only | – |
+| B3, B6, B7, B8 | The tree, and the UIA, AT-SPI and Android answers for each new property | Narrator, NVDA, TalkBack; Orca open |
+| B4, B9 | On the virtual clock: Escape, hover, focus, long waits | Narrator, NVDA |
+| B10 | Audit measures targets and spacing | Touch on the S25 |
+| B11 | The audit covers the criteria that can be measured | 3.6 |
+
+Steps that touch layout, dispatch or the size of an element or accessibility node (0.7, 1.4a, 1.5a, 2.1,
+2.6, 3.2) are compared with the perf suite before and after. A node is 80 bytes by design and its flag bits
+are used up, so new states go in its rarely-used block.
+
+## 9. Decisions
+
+All nine were decided on 2026-12-22 as recommended.
+
+| # | Question | Recommendation, approved |
+|---|---|---|
+| 1 | **macOS:** support it, or change the claim? | **Change the claim.** Without a Mac nothing can be tested |
+| 2 | **Desktop text size:** follow by default? This departs from "HultUI reports, the app decides" | **Yes**, with an opt-out, once popups fit (2.5) |
+| 3 | **Toasts with an action:** stay until answered, or go after a longer time? | **Stay.** An app sets a time where the action is also available elsewhere |
+| 4 | **Popup windows:** build now? | **No.** Fit the window first, then decide on a spike |
+| 5 | **Outline colour:** derived 3:1 outlines darken controls in existing apps. Default or opt-in? | **Default.** An app's own colours always win |
+| 6 | **Reduced motion:** also for an app's own property tweens? | **Yes**, with `.Essential()` to keep one |
+| 7 | **Translations:** should HultUI ship languages? | **The mechanism and Swedish**, which you can check. No others yet |
+| 8 | **Breaking changes:** `DialogPresentation` goes, menus act on release, new Tab stops. Fine while the packages are previews? | **Yes**, each in CHANGELOG.md |
+| 9 | **The apps:** bring Junction and the others to AA in this plan too? | **No.** Run the audit on each and list what it finds; fix them in plans of their own |
+
+## 10. Against the recorded decisions
+
+Nothing here needs a cascade, a dependency in Core, or reflection that NativeAOT rejects. Four points touch
+recorded choices:
+
+- **THEMES.md, "HultUI reports the preference":** question 2 departs from it for text size only.
+- **ACCESSIBILITY-PLAN.md, `AccessibleEnabled` changes nothing but what readers hear:** kept. `Enabled` is new and real.
+- **DECISIONS.md, nearest label in `GetByLabel`:** kept as the fallback behind a real link.
+- **Plan 13, long words break in running text:** kept. Only button labels change.

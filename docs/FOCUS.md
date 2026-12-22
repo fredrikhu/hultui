@@ -206,9 +206,9 @@ rules above so a handler does not have to:
 
 - **The modifiers must be exactly the chord's.** `new KeyChord(KeyCode.C)` is c, not Ctrl+C.
   Switching on `e.Key` alone is the trap this replaces: a view whose `c` checked out a branch
-  checked it out on Ctrl+C too. On macOS Super counts as Ctrl, so ⌘ works wherever Ctrl does; on
-  Linux and Windows Super is a modifier of its own and Super+F5 is not Ctrl+F5
-  (`KeyChord.SuperIsCtrl`). CapsLock and NumLock never count; AltGr is not Alt.
+  checked it out on Ctrl+C too. On macOS Super counts as Ctrl, so ⌘ works wherever a chord says
+  Ctrl (the text fields' own keys read Ctrl alone, and macOS is not supported); on Linux and
+  Windows Super is a modifier of its own and Super+F5 is not Ctrl+F5 (`KeyChord.SuperIsCtrl`). CapsLock and NumLock never count; AltGr is not Alt.
 - **A letter is the letter printed on the key** (`LayoutKey`, falling back to the US position).
   **Any other key is a position.** **A digit** is the number row or, with NumLock, the keypad.
 - **A character chord**, `KeyChord.Of('+', KeyModifiers.Ctrl)`, is the symbol the layout

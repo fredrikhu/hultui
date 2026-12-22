@@ -33,16 +33,30 @@ IL2xxx/IL3xxx warnings**.
 
 ## Building the AOT target
 
-A sample opts in with two properties (see
-`samples/HultUI.Samples.HelloWorld/HultUI.Samples.HelloWorld.csproj`):
+An app opts in with one property:
 
 ```xml
 <PublishAot>true</PublishAot>
-<InvariantGlobalization>true</InvariantGlobalization>
 ```
 
 `PublishAot` only engages on `dotnet publish`; ordinary `dotnet build`/`dotnet run`
 are unaffected apart from the analyzers being enabled.
+
+### Culture data is the app's choice
+
+The samples also set `<InvariantGlobalization>true</InvariantGlobalization>`, which leaves .NET's
+culture support out. The seven apps under `apps/` do not. It suits an app in one language that never
+formats for the user's region:
+
+| win-x64, HelloWorld (2026-12-22) | With it | Without it |
+|---|---|---|
+| Size of the exe | 5.10 MB | 5.31 MB |
+| First culture-aware formatting (console probe) | 0.06 ms | 8.3 ms, once |
+
+What it takes away: every culture is the invariant one, so numbers, dates and calendars are written
+the English way, `CultureInfo.GetCultureInfo("sv-SE")` throws, and Han characters are drawn without
+regard to the user's language (`ScriptLanguage` follows `CurrentUICulture`). On Linux an app without it
+needs `libicu`, or .NET will not start; HultUI's RPMs require it, and line breaking uses it either way.
 
 ### Publish
 

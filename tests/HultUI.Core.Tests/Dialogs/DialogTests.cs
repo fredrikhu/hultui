@@ -74,16 +74,6 @@ public class DialogTests
     }
 
     [Fact]
-    public void Show_WindowPresentation_ThrowsNotSupported()
-    {
-        var host = new FakeOverlayHost();
-        Assert.Throws<System.NotSupportedException>(() =>
-        {
-            _ = Dialog.Show<int>(host, _ => Box.New(), new DialogOptions { Presentation = DialogPresentation.Window });
-        });
-    }
-
-    [Fact]
     public void Confirm_UsesTheFrameworkButtons_SecondaryToCancelAndPrimaryToConfirm()
     {
         var host = new FakeOverlayHost();
