@@ -5,6 +5,31 @@ update the app. Newest first. Internal work that changes nothing an app sees is 
 
 ## Unreleased
 
+### An app can go on after its code throws
+
+**New.** `Application.UnhandledException` gets every exception that comes out of the app's code: the
+exception, what was running (`UnhandledExceptionSource`) and the element it came from. Set `Handled` and
+the loop goes on. The previous content stays after a failed build, the rest of the queue runs after failed
+posted work, and an element that cannot draw is left out until it changes. `docs/ERRORS.md` has the
+whole table.
+
+**Changed.** With nobody listening, two kinds of error that were hidden are written to stderr: what a screen
+reader asked for (invoke, set a value), and a drag from another program over the window on Windows. They
+still never end the application.
+
+**Fixed.**
+
+- A handler that opened a window from `Window.Activated`, `Resized` or `Moved`, or while a frame was made
+  (a button pressed by a screen reader, a post-frame callback), ended the application with "Collection was
+  modified".
+- Effects that set each other off for ever ended in an exception, and the ones still waiting never ran again
+  for an app that caught it.
+
+**What to do.** Nothing. An exception leaves `Run()` as before until the app subscribes and sets `Handled`.
+
+**Why.** One failing click handler ended the whole application, and the app could not tell what had failed
+or what state was left (plan 25, step 1.4a).
+
 ### Keys, numbers and times as the user writes them
 
 **New.**

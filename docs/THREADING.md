@@ -58,7 +58,8 @@ half the display's interval on the platform's clock (8.3 ms at 60 Hz, 4.2 ms at 
 What is left waits for the next pass, which comes right after the frame: at once when
 nothing needs drawing, after what is left of the interval when something does (a post
 from another thread ends that wait early; one from the UI thread does not). An action
-that throws ends the pass there, and what was posted after it runs in the next one.
+that throws ends the pass there, and what was posted after it runs in the next one, unless the
+application handles the exception ([ERRORS.md](ERRORS.md)): then the rest runs on in order.
 Until plan 17's round 15 a pass ran everything, posts made while it ran included, so a
 worker that posted faster than the UI thread ran its work held the thread there: no
 input was handled and no frame drawn until the stream stopped (a framework user's list,

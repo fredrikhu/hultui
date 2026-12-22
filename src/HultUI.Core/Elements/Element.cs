@@ -664,6 +664,10 @@ public abstract class Element
     // the element's visuals, and a later one would revert an app's own changes.
     private bool _hovered, _pressed, _focused;
 
+    /// <summary>Its drawing threw and the application went on: it is not drawn until it changes
+    /// (<see cref="Rendering.ElementRenderer.RetryChanged"/>).</summary>
+    internal bool LeftOut;
+
     /// <summary>True while the pointer is over this element or a descendant. Its change marks
     /// nothing: an element that draws from it shows that with <c>.OnHover</c> or an enter or leave
     /// handler, which get the frame that draws it.</summary>

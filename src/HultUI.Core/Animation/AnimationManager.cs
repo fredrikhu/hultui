@@ -1,3 +1,4 @@
+using HultUI.Core.Events;
 using HultUI.Core.Threading;
 
 namespace HultUI.Core.Animation;
@@ -144,9 +145,18 @@ public static class AnimationManager
         for (int i = 0; i < _active.Count; i++)
         {
             var tween = _active[i];
-            tween.Tick(tween.Started ? deltaSeconds
-                : delaysFromZero && tween.Delay > 0f ? 0f
-                : firstStepSeconds);
+            try
+            {
+                tween.Tick(tween.Started ? deltaSeconds
+                    : delaysFromZero && tween.Delay > 0f ? 0f
+                    : firstStepSeconds);
+            }
+            catch (Exception e) when (UnhandledExceptions.Catches(e))
+            {
+                // Over: it would throw again at every step.
+                tween.Cancel();
+                if (!UnhandledExceptions.Handle(e, UnhandledExceptionSource.Animation)) throw;
+            }
         }
         _ticking = false;
 
