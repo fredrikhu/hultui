@@ -5,6 +5,16 @@ update the app. Newest first. Internal work that changes nothing an app sees is 
 
 ## Unreleased
 
+### A computed or a build that throws recovers with the next change
+
+**Fixed.** After a `Computed` threw once, no effect or component reading it heard of a later change.
+After a `Build()` threw, the child components it had already placed were gone from the screen until a
+build succeeded. Now the computed's readers get its next value, and a failed build leaves the screen as
+it was, child components included.
+
+**What to do.** Nothing. An app that catches the exception and goes on can rely on it. An effect that
+catches a throwing computed's exception itself now also runs when the computed starts to throw.
+
 ### Dropdowns, date pickers, popovers and tooltips work in a virtual list's rows
 
 **Fixed.** Inside a row of a `VirtualList`, a click on a dropdown opened nothing, and a tooltip never

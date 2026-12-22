@@ -1895,6 +1895,8 @@ public abstract class Element
             from._children.ZOrder = null;
         }
         child.Parent = null;
+        if (index >= 0 && Building > 0 && child._mounted)
+            (_buildMoves ??= []).Add(new BuildMove(from, child, index, _buildSerial));
         if (index >= 0 && Building > 0 && from._mounted && child._mounted && !to._mounted)
         {
             (_pendingMoves ??= []).Add(new PendingMove(from, child, index));
@@ -1918,6 +1920,17 @@ public abstract class Element
     /// <summary>How many component builds are running on this thread (ComponentHost): only a
     /// move made inside one waits for the reconcile that follows it.</summary>
     [ThreadStatic] internal static int Building;
+
+    // The number of the last component build begun on this thread. A move made during a build, or
+    // during one nested in it, carries that build's number or a higher one.
+    [ThreadStatic] private static long _buildSerial;
+
+    /// <summary>A move made while a component builds, in the order they were made: what
+    /// <see cref="UndoMoves"/> takes back when the build throws. Unlike <see cref="PendingMove"/>
+    /// it counts a move into a container the build has already put in its tree, too.</summary>
+    private readonly record struct BuildMove(Element From, Element Child, int Index, long Build);
+
+    [ThreadStatic] private static List<BuildMove>? _buildMoves;
 
     /// <summary><paramref name="child"/> joins a live parent the ordinary way: a move of it
     /// still pending is over, and the parent it left is marked, as a move always marked it.</summary>
@@ -2012,13 +2025,74 @@ public abstract class Element
         list.AddRange(result);
         list.ZOrder = null;
 
+        CarryMarks(parent, carried);
+        return true;
+    }
+
+    /// <summary>Marks <paramref name="parent"/> and what is above it with the marks a child that
+    /// came back made in another tree.</summary>
+    private static void CarryMarks(Element parent, DirtyFlags carried)
+    {
         if ((carried & DirtyFlags.Layout) != 0) parent.MarkLayoutDirty();
         if ((carried & DirtyFlags.Children) != 0) parent.MarkChildrenDirty();
         if ((carried & DirtyFlags.Paint) != 0) parent.MarkPaintDirty();
         if ((carried & DirtyFlags.Style) != 0)
             for (var e = parent; e is not null && (e.DirtyFlags & DirtyFlags.Style) == 0; e = e.Parent)
                 e.DirtyFlags |= DirtyFlags.Style;
-        return true;
+    }
+
+    /// <summary>
+    /// Build number <paramref name="build"/> threw: every child it moved out of the live tree, and
+    /// every one a build nested in it moved, goes back to the parent and the place it had. A child
+    /// that landed in the live tree meanwhile (a part rebuilt in the middle of its parent's build)
+    /// stays there.
+    /// </summary>
+    private static void UndoMoves(List<BuildMove> moves, long build)
+    {
+        // The last moved first, as each removal shifted the places of the ones after it.
+        for (int i = moves.Count - 1; i >= 0 && moves[i].Build >= build; i--)
+        {
+            var (from, child, index, _) = moves[i];
+            moves.RemoveAt(i);
+            if (!child._mounted || !from._mounted || ReferenceEquals(Top(child), Top(from))) continue;
+            if (child.Parent?._children is { } lost)
+            {
+                lost.Remove(child);
+                lost.ZOrder = null;
+            }
+            child.Parent = from;
+            var children = from._children ??= new();
+            children.Insert(Math.Min(index, children.Count), child);
+            children.ZOrder = null;
+            CarryMarks(from, child.DirtyFlags);
+            _pendingMoves?.RemoveAll(m => ReferenceEquals(m.Child, child) && ReferenceEquals(m.From, from));
+        }
+        // No reconcile follows a build that threw, so what is left marks its old parent now.
+        if (Building == 0 && !Components.TreeDiffer.IsReconciling) FlushPendingMoves();
+
+        static Element Top(Element e)
+        {
+            while (e.Parent is { } up) e = up;
+            return e;
+        }
+    }
+
+    /// <summary>A component's <c>Build()</c> begins; the number is for <see cref="EndBuild"/>.</summary>
+    internal static long BeginBuild()
+    {
+        Building++;
+        return ++_buildSerial;
+    }
+
+    /// <summary>Build number <paramref name="build"/> is over: <paramref name="built"/>, or it
+    /// threw, and the children it had moved into the tree it was making go back where they were.</summary>
+    internal static void EndBuild(long build, bool built)
+    {
+        Building--;
+        if (_buildMoves is not { } moves) return;
+        if (!built) UndoMoves(moves, build);
+        // Kept while an outer build runs, which may yet throw and take this one's tree with it.
+        if (Building == 0) moves.Clear();
     }
 
     /// <summary>Marks the old parent of every move no reconcile put back, as a move always

@@ -92,6 +92,18 @@ effect.Dispose(); // stop watching -- the effect will not run again
 - Dependencies are re-captured on every run. If a conditional branch causes a signal to not be read in a particular run, that signal is no longer a dependency until it is read again.
 - Only reads made **on the thread running the callback, while it runs**, are tracked. A read on another thread (inside a `Task.Run` the callback starts) or after an `await` in an `async` lambda subscribes nothing — and should not happen: reactive state belongs to the UI thread (see [The thread guard](#the-thread-guard)). The same holds for `Computed` factories and a component's `Build()`.
 
+### When a computed or a build throws
+
+The exception goes to whoever asked: the read of a `Computed`, the signal write that ran an effect,
+the `MarkDirty()` that ran a build. What is left recovers with the next change (2026-12-22):
+
+- **A `Computed`** stays subscribed to what it read before it threw. Every read tries again and throws
+  again until an input changes; the first value after that reaches every reader, even when it equals
+  the last good one. An effect that reads a throwing computed runs, so it can catch the exception itself.
+- **A component whose `Build()` throws** keeps what it showed, its child components included, in their
+  places and still updating. The children the build had already moved into the tree it was making are
+  put back.
+
 ---
 
 ## ReactiveRuntime
