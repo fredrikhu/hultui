@@ -3,6 +3,7 @@ using HultUI.Core.Elements;
 using HultUI.Core.Primitives;
 using HultUI.Core.RichText;
 using HultUI.Core.Styling;
+using SkiaSharp;
 using Xunit;
 
 namespace HultUI.Headless.Tests;
@@ -130,6 +131,29 @@ public sealed class RichTextGoldenTests
         editor.State.Select(RichSelection.Caret(9, 0));
         session.PumpFrames(3);
         GoldenImage.Match(session.Window, "richtext-picture-selected");
+    }
+
+    /// <summary>A selection lies over a picture, not under it as with text, so a solid colour is laid thin
+    /// there. A theme's selection is solid where the text would not read on a see-through one.</summary>
+    [Fact]
+    public void ASolidSelection_DoesNotHideAPictureInIt()
+    {
+        using var session = HeadlessSession.Create(300, 240);
+        session.Application.Theme = Theme.Light.With(new TextInputTheme { SelectionColor = new Color(20, 60, 90) });
+        var picture = Checkers(160, 80);
+        var editor = RichTextEditor.New(new RichDocument(
+                [RichBlock.Paragraph("Before"), RichBlock.Picture(new RichImage("checkers")), RichBlock.Paragraph("After")]))
+            .Width(260).Height(200).Images(_ => picture);
+        session.Window.SetRoot(Box.New().Width(300).Height(240).Padding(new Thickness(20)).Children(editor));
+        session.PumpFrame();
+        editor.State.Select(new RichPosition(0, 0), new RichPosition(2, 5));
+        session.PumpFrames(3);
+
+        using var image = session.Window.CapturePixels();
+        using var bitmap = SKBitmap.FromImage(image);
+        // 30 pixels down the picture's middle: one edge at least between two of its 20-pixel squares.
+        var seen = Enumerable.Range(85, 30).Select(y => bitmap.GetPixel(80, y)).Distinct().Count();
+        Assert.True(seen >= 2, "the picture is one flat colour under the selection");
     }
 
     // A checkerboard of two blues in 20-pixel squares: a picture whose scaling and placement

@@ -92,7 +92,8 @@ public sealed class TextInputStyle
     /// <summary>Null: <see cref="TextInputTheme.CursorColor"/>, then the text colour.</summary>
     public Color? Cursor { get; init; }
 
-    /// <summary>Null: <see cref="TextInputTheme.SelectionColor"/>, then the primary colour at low alpha.</summary>
+    /// <summary>Null: <see cref="TextInputTheme.SelectionColor"/>, then the primary colour at low
+    /// alpha, or a solid one moved from it where the text would not read on that.</summary>
     public Color? Selection { get; init; }
 
     // ── Geometry ─────────────────────────────────────────────────────────

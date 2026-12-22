@@ -25,18 +25,7 @@ public sealed class ChartThemeTests
     {
         "light" => Theme.Light,
         "dark" => Theme.Dark,
-        _ => FromScheme(ThemeCatalog.ById(id)),
-    };
-
-    private static Theme FromScheme(NamedTheme t) => new()
-    {
-        Background = t.Bg,
-        Surface = t.Surface,
-        TextColor = t.Text,
-        Primary = t.Accent,
-        Secondary = t.Neutral,
-        Danger = t.Red,
-        Border = t.Neutrals[2],
+        _ => ThemeCatalog.ById(id).ToTheme(),
     };
 
     [Theory]

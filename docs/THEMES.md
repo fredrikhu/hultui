@@ -25,6 +25,36 @@ The published schemes are terminal and editor palettes: sixteen flat colours, no
 ramps are generated, which is why a scheme reads as itself here without matching any
 particular editor's rendering of it pixel for pixel.
 
+## A scheme as the app's theme
+
+```csharp
+app.Theme = ThemeCatalog.Nord.ToTheme();
+SyntaxHighlighter.SetTheme(ThemeCatalog.Nord.SyntaxTheme);   // an app that colours code
+```
+
+`ToTheme()` gives the `Theme` the framework's controls draw with, and every scheme in the catalogue
+meets WCAG 2.2 AA with it. A seed is drawn as published where it has the contrast its place needs,
+and is moved toward black or white where it has not. In the catalogue the ground, the surface, the
+text, the accent as a fill and the red are never moved. These are:
+
+| `Theme` | From | Moved for |
+|---|---|---|
+| `Secondary` | `Neutral` | 4.5 to 1, as it is text here. Nine of the 11 have it fainter |
+| `LinkColor`, `ErrorColor` | `Accent`, `Red` | 4.5 to 1 as text; the theme works them out |
+| `FocusRing` | `Accent` | 3 to 1. Gruvbox Light and both Solarized need it |
+| `ToastTheme.Success`, `Warning` | `Green`, `Amber` | 3 to 1 on the surface |
+
+`SurfaceVariant`, the fill under the pointer, is the surface with 5 % of the text colour in it, not a
+step of the neutral ramp: `Neutral800` sits near the ground, and in a light scheme it cannot be seen
+there. `Border` is the surface with 16 % of the text.
+
+In Solarized Dark the quieter text is as light as the body text: the scheme's body text has only just
+4.5 to 1 on a hovered row, so nothing fainter can have it.
+
+Lay the app's own control themes over it as over a built-in one (`.With(new ButtonTheme { … })`). A
+`NamedTheme` of the app's own gets the same treatment, so its seeds need no checking first. Each call
+makes a new theme: call it when the scheme is chosen, not in a build.
+
 ## Ramp numbering is relative to the background
 
 This is the part that is easy to get wrong.
@@ -48,7 +78,10 @@ The neutral ramp's last two steps are pulled toward the theme's own ground
 hair off the background the app actually paints, and a generic hue at 20% lightness lands
 somewhere else entirely on a ground of `#1d2021`.
 
-## How an app adopts it
+## How an app with a design of its own adopts it
+
+`ToTheme()` is enough for an app that takes the framework's look. Junction and Vesper have a design
+system, with more colours than a `Theme` has, and do it like this.
 
 Each app keeps a colour register — `Junction.Theme.Nocturne`, `VesperCommander.Theme.Nocturne`
 — that every view reads. It is a facade over a `Palette` resolved for the active theme.
@@ -178,6 +211,13 @@ unless it sets them. A colour the app sets is drawn as it is, whatever its contr
 `Border` is a hairline that decorates: dividers, the edges of cards and popups. It is faint on
 purpose, so use `ControlBorder` for the outline of a control of your own that nothing else marks
 as one. `Primary` and `Danger` are fills: use `LinkColor` and `ErrorColor` for text.
+
+**Fills under text** are worked out too. Selected text lies on `Primary`, see-through; a button with
+no fill is washed with its label's colour under the pointer; the command palette's chosen row has a
+faint `Primary`. On a palette with little contrast such a fill takes the text under 4.5 to 1, and is
+then made darker (lighter on a light theme) until the text reads. A selection turns solid as well, so
+that it is still seen. `Theme.Light` needs it for the palette's row, and `Theme.Dark` nowhere. A fill the
+app sets, such as `TextInputTheme.SelectionColor`, stays as it is.
 
 Menus take the palette too (`ContextMenuTheme.CreateDefault`), and so do tooltips on a dark theme;
 on a light one a tooltip stays a dark bubble.

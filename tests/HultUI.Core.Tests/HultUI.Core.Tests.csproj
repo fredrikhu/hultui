@@ -19,6 +19,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\HultUI.Core\HultUI.Core.csproj" />
+    <!-- The named schemes are held to the contrast the built-in themes are. -->
+    <ProjectReference Include="..\..\src\HultUI.Themes\HultUI.Themes.csproj" />
   </ItemGroup>
 
   <PropertyGroup>

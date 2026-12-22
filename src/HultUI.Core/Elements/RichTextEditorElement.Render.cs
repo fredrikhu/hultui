@@ -296,7 +296,8 @@ public partial class RichTextEditorElement
                 var r = bl.Block.Kind == BlockKind.Image
                     ? new Rect(ox + bl.PictureRect.X, oy + bl.Top, bl.PictureRect.Width, bl.Height)
                     : new Rect(ox + bl.TextX, oy + bl.Top, Math.Max(0, width - bl.TextX), bl.Height);
-                ctx.DrawRect(r, SelectionColor);
+                // Over what it selects, not under it as with text: a solid colour would hide the picture.
+                ctx.DrawRect(r, SelectionColor with { A = Math.Min(SelectionColor.A, (byte)128) });
             }
             return;
         }

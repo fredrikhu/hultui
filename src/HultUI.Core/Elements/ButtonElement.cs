@@ -285,12 +285,13 @@ public class ButtonElement : BoxElement
         _borderHover = s?.HoverBorder ?? v.HoverBorder ?? _borderBase;
 
         // A filled button darkens under the pointer; an unfilled one takes a wash of its
-        // own text colour, which is what reads as "the same button, lit" on any ground.
+        // own text colour, which is what reads as "the same button, lit" on any ground (moved
+        // away from the label where the label would not read on it: Theme.WashFor).
         bool filled = _baseColor.A > 0;
         _hoverColor = s?.HoverBackground ?? v.HoverBackground
-            ?? (filled ? Shade(_baseColor, _textColor, bt.HoverDarken) : Tint(_textColor, bt.HoverTint));
+            ?? (filled ? Shade(_baseColor, _textColor, bt.HoverDarken) : Tint(theme.WashFor(_textColor), bt.HoverTint));
         _pressedColor = s?.PressedBackground ?? v.PressedBackground
-            ?? (filled ? Shade(_baseColor, _textColor, bt.PressedDarken) : Tint(_textColor, bt.PressedTint));
+            ?? (filled ? Shade(_baseColor, _textColor, bt.PressedDarken) : Tint(theme.WashFor(_textColor), bt.PressedTint));
 
         Inherited.TextColor = _textColor;
 

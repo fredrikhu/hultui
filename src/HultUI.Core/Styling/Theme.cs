@@ -85,6 +85,18 @@ public sealed class Theme
     /// the theme's grounds as <see cref="ControlBorder"/> is.</summary>
     public Color FocusRing { get => _focusRing ?? Worked.FocusRing; init => _focusRing = value; }
 
+    // Fills that lie under text, moved where the text would not read on them (ColorContrast.Under).
+
+    /// <summary>Behind selected text: <see cref="Primary"/>, see-through, or a solid darker (on a light
+    /// theme lighter) form of it where the text would not read on that.</summary>
+    internal Color Selection => Worked.Selection;
+    /// <summary>Behind the chosen row of the command palette, whose detail is <see cref="Secondary"/>.</summary>
+    internal Color ChosenRow => Worked.ChosenRow;
+    /// <summary>What a button with no fill is washed with under the pointer and pressed, at the
+    /// strengths <see cref="ButtonTheme"/> says: its label's own colour.</summary>
+    internal Color WashFor(Color label) =>
+        label == TextColor ? Worked.TextWash : label == LinkColor ? Worked.LinkWash : label;
+
     private readonly Color? _primaryText, _secondaryText, _dangerText, _controlBorder, _linkColor, _errorColor, _focusRing;
 
     /// <summary>
@@ -94,6 +106,7 @@ public sealed class Theme
     private sealed class FromPalette
     {
         public readonly Color PrimaryText, SecondaryText, DangerText, ControlBorder, LinkColor, ErrorColor, FocusRing;
+        public readonly Color Selection, ChosenRow, TextWash, LinkWash;
 
         public FromPalette(Theme t)
         {
@@ -105,6 +118,16 @@ public sealed class Theme
             LinkColor = ColorContrast.Readable(t.Primary, ColorContrast.Text, grounds);
             ErrorColor = ColorContrast.Readable(t.Danger, ColorContrast.Text, grounds);
             FocusRing = ColorContrast.Readable(new Color(59, 130, 246), ColorContrast.Graphic, grounds);   // blue-500
+
+            var still = grounds[..2];   // what stands on a hovered row has no selection and no wash of its own
+            Selection = ColorContrast.Under(t.TextColor, t.Primary with { A = 80 }, alone: true, still);
+            ChosenRow = ColorContrast.Under(t.Secondary, ColorContrast.Under(t.TextColor, t.Primary with { A = 36 }, alone: false, grounds[1]), alone: false, grounds[1]);   // it has a ring
+            // Not t.Button, which fills a cache: a second thread may be reading these colours.
+            var button = t._overrides.GetValueOrDefault(typeof(ButtonTheme)) as ButtonTheme ?? new ButtonTheme();
+            var link = t._linkColor ?? LinkColor;
+            byte pressed = (byte)Math.Clamp(Math.Max(button.HoverTint, button.PressedTint) * 255f, 0f, 255f);
+            TextWash = ColorContrast.Under(t.TextColor, t.TextColor with { A = pressed }, alone: false, still) with { A = 255 };
+            LinkWash = ColorContrast.Under(link, link with { A = pressed }, alone: false, still) with { A = 255 };
         }
     }
 

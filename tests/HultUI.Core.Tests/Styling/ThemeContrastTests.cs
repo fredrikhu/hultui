@@ -1,12 +1,13 @@
 using System.Reflection;
 using HultUI.Core.Primitives;
 using HultUI.Core.Styling;
+using HultUI.Themes;
 using Xunit;
 
 namespace HultUI.Core.Tests.Styling;
 
 /// <summary>
-/// The colours of the built-in themes against what they are drawn on, to WCAG 2.2 AA: 4.5 for text
+/// The colours of the built-in themes and of every scheme in <see cref="ThemeCatalog"/> against what they are drawn on, to WCAG 2.2 AA: 4.5 for text
 /// (1.4.3), 3 for what tells a control from the page (1.4.11). A colour that is in neither
 /// <see cref="Pairs"/> nor <see cref="Exempt"/> fails <see cref="EveryColour_IsInTheTable"/>, so a
 /// new one cannot be added without saying what it has to be readable on.
@@ -21,24 +22,25 @@ public class ThemeContrastTests
     {
         Color[] grounds = [t.Background, t.Surface, t.SurfaceVariant];
         Color[] still = [t.Background, t.Surface];
-        Color Tint(Color c, float alpha, Color on) => ColorContrast.Over(c with { A = (byte)(alpha * 255) }, on);
-        // A ghost button under the pointer and pressed: a wash of its own text colour.
+        Color Tint(Color c, float alpha, Color on) => ColorContrast.Over(t.WashFor(c) with { A = (byte)(alpha * 255) }, on);
+        // A button with no fill under the pointer and pressed.
         Color[] Lit(Color c) => [.. still.SelectMany(g => new[] { g, Tint(c, t.Button.HoverTint, g), Tint(c, t.Button.PressedTint, g) })];
-        Color[] Selected(Color c) => [.. still.Select(g => ColorContrast.Over(c with { A = 80 }, g))];
+        Color[] selected = [.. still.Select(g => ColorContrast.Over(t.Selection, g))];
+        var chosen = ColorContrast.Over(t.ChosenRow, t.Surface);   // in the command palette
         var m = t.ContextMenu;
         var c = t.Calendar;
         var d = t.Dropdown;
         return
         [
-            new("TextColor", Text, t.TextColor, [.. grounds, .. Lit(t.TextColor), .. Selected(t.Primary)]),
-            new("Secondary", Text, t.Secondary, grounds),
+            new("TextColor", Text, t.TextColor, [.. grounds, .. Lit(t.TextColor), .. selected, chosen]),
+            new("Secondary", Text, t.Secondary, [.. grounds, chosen]),
             new("PrimaryText", Text, t.PrimaryText, t.Primary),
             new("SecondaryText", Text, t.SecondaryText, t.Secondary),
             new("DangerText", Text, t.DangerText, t.Danger),
             new("LinkColor", Text, t.LinkColor, [.. grounds, .. Lit(t.LinkColor)]),
             new("ErrorColor", Text, t.ErrorColor, grounds),
             new("ControlBorder", Graphic, t.ControlBorder, grounds),
-            new("FocusRing", Graphic, t.FocusRing, grounds),
+            new("FocusRing", Graphic, t.FocusRing, [.. grounds, chosen]),
             // A checked box, a slider's fill, a focused field's border, a chosen tab's line.
             new("Primary", Graphic, t.Primary, still),
             new("FocusVisual.OuterColor", Graphic, t.Get<FocusVisualTheme>().OuterColor, grounds),
@@ -67,6 +69,10 @@ public class ThemeContrastTests
             new("TimeField.SeparatorColor", Text, t.TimeField.SeparatorColor, d.Background),
 
             new("Tooltip.TextColor", Text, t.Tooltip.TextColor, t.Tooltip.Background),
+
+            // Null in the built-in themes, whose toasts work them out from the pill.
+            .. t.Toast.Success is { } success ? [new Pair("Toast.Success", Graphic, success, t.Surface)] : Array.Empty<Pair>(),
+            .. t.Toast.Warning is { } warning ? [new Pair("Toast.Warning", Graphic, warning, t.Surface)] : Array.Empty<Pair>(),
         ];
     }
 
@@ -91,9 +97,14 @@ public class ThemeContrastTests
         ["Tooltip.Background"] = "a ground",
     };
 
-    public static TheoryData<string> BuiltIn => ["Light", "Dark"];
+    public static TheoryData<string> BuiltIn => ["Light", "Dark", .. ThemeCatalog.All.Select(t => t.Id)];
 
-    private static Theme Named(string name) => name == "Light" ? Theme.Light : Theme.Dark;
+    private static Theme Named(string name) => name switch
+    {
+        "Light" => Theme.Light,
+        "Dark" => Theme.Dark,
+        _ => ThemeCatalog.ById(name).ToTheme(),
+    };
 
     [Theory, MemberData(nameof(BuiltIn))]
     public void EveryPair_Passes(string name)
@@ -182,6 +193,12 @@ public class ThemeContrastTests
             AtLeast(Text, t.LinkColor, ground);
             AtLeast(Text, t.ErrorColor, ground);
         }
+        foreach (var ground in grounds[..2])
+        {
+            // Selected text, and a ghost button's label while it is pressed.
+            AtLeast(Text, t.TextColor, ColorContrast.Over(t.Selection, ground));
+            AtLeast(Text, t.LinkColor, ColorContrast.Over(t.WashFor(t.LinkColor) with { A = (byte)(t.Button.PressedTint * 255) }, ground));
+        }
         AtLeast(Text, t.PrimaryText, t.Primary);
         AtLeast(Text, t.DangerText, t.Danger);
         var menu = t.ContextMenu;
@@ -230,6 +247,31 @@ public class ThemeContrastTests
         var amber = ColorContrast.Readable(new Color(245, 158, 11), Text, Color.White);
         AtLeast(Text, amber, Color.White);
         Assert.True(amber.R > amber.G && amber.G > amber.B, $"{amber} is no longer amber");
+    }
+
+    [Fact]
+    public void AFillUnderText_MovesAwayFromIt_OnlyAsFarAsTheTextNeeds_AndIsStillSeen()
+    {
+        Color night = new(20, 24, 30), grey = new(150, 150, 150), gold = new(250, 189, 47, 80);
+        Assert.Equal(gold, ColorContrast.Under(Color.White, gold, alone: true, night));   // reads: as it was
+
+        foreach (bool alone in new[] { false, true })
+        {
+            var under = ColorContrast.Under(grey, gold, alone, night);
+            AtLeast(Text, grey, ColorContrast.Over(under, night));
+            Assert.True(under.R > under.G && under.G > under.B && under.R < gold.R, $"{under} is no darker gold");
+            Assert.Equal(alone ? (byte)255 : gold.A, under.A);   // a selection turns solid, a wash stays one
+        }
+    }
+
+    /// <summary>Text that hardly reads on the page leaves a fill no room. A selection has to be seen, so
+    /// it stays as it was.</summary>
+    [Fact]
+    public void AFillUnderText_WithNoRoomToMove_IsLeftAsItIs()
+    {
+        Color grey = new(118, 118, 118), blue = new(0, 90, 255, 80);
+        AtLeast(Text, grey, Color.White);
+        Assert.Equal(blue, ColorContrast.Under(grey, blue, alone: true, Color.White));
     }
 
     [Fact]

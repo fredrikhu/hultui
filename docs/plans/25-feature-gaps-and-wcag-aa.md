@@ -313,6 +313,15 @@ worth doing). Sizes are in §7.
   - A tooltip on a light theme stays a dark bubble; on a dark one it takes the palette.
   - An app's own menu theme that names no ring gets the theme's `FocusRing`, moved only where it would not
     show on that menu.
+- **As built (step 1.2):**
+  - `ToTheme()` keeps every scheme's published ground, surface, text, accent fill and red. The quieter text
+    moves in nine of the 11, and the focus ring in three (Gruvbox Light and both Solarized).
+  - **Found on the way:** a selection, a pressed button's wash and the command palette's chosen row had a fixed
+    strength, so in Everforest selected text had 3.22 and in Solarized Dark 3.23. Step 1.1's table took the
+    palette's row for granted: its detail text had 4.20 in Light. `Theme` now works these fills out, for an
+    app's own palette too, and the table has them.
+  - Junction and Vesper keep their own mapping. Their hover fill, `Neutral800`, cannot be told from the page
+    in the two light schemes (1.00 and 1.02): for the audits.
 
 ### B2. Keyboard access
 

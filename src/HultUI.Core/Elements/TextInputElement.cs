@@ -405,7 +405,7 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing, IInputMet
         FocusUnderlineThickness = s?.FocusUnderlineThickness ?? ti.FocusUnderlineThickness;
         FocusBackground = s?.FocusBackground ?? ti.FocusBackground;
         PlaceholderColor = s?.Placeholder ?? ti.PlaceholderColor ?? theme.Secondary;
-        SelectionColor = s?.Selection ?? ti.SelectionColor ?? new Color(theme.Primary.R, theme.Primary.G, theme.Primary.B, 80);
+        SelectionColor = s?.Selection ?? ti.SelectionColor ?? theme.Selection;
         CursorColor = s?.Cursor ?? ti.CursorColor ?? theme.TextColor;
     }
 

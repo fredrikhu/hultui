@@ -1,4 +1,5 @@
 using HultUI.Core.Primitives;
+using HultUI.Core.Styling;
 
 namespace HultUI.Themes;
 
@@ -54,6 +55,42 @@ public sealed record NamedTheme
     public Color[] Accents => Ramp.Generate(Accent, IsDark);
 
     public Color[] Accent2s => Ramp.Generate(Accent2, IsDark);
+
+    /// <summary>
+    /// This scheme as the <see cref="Theme"/> the framework's controls draw with:
+    /// <c>app.Theme = ThemeCatalog.Nord.ToTheme();</c>. It meets WCAG 2.2 AA: a seed is taken as it is
+    /// where it has the contrast its place needs, and moved toward black or white where it has not
+    /// (<see cref="ColorContrast.Readable(Color, double, ReadOnlySpan{Color})"/>). The rest of the
+    /// colours the theme works out from these.
+    ///
+    /// <para>A new theme each call, so call it once per switch. It colours no code: that is
+    /// <see cref="SyntaxTheme"/>.</para>
+    /// </summary>
+    public Theme ToTheme()
+    {
+        // A step past the surface, whichever way the scheme runs. The neutral ramp's hover steps sit
+        // near the ground instead, where a light scheme's cannot be seen on the page or a menu.
+        var hovered = ColorMath.Mix(Surface, Text, 0.05);
+        // The command palette's chosen row, at its strongest.
+        var chosen = ColorContrast.Over(Accent with { A = 36 }, Surface);
+        return new Theme
+        {
+            Background = Bg,
+            Surface = Surface,
+            SurfaceVariant = hovered,
+            TextColor = ColorContrast.Readable(Text, ColorContrast.Text, Bg, Surface, hovered),
+            Primary = ColorContrast.Readable(Accent, ColorContrast.Graphic, Bg, Surface),
+            Secondary = ColorContrast.Readable(Neutral, ColorContrast.Text, Bg, Surface, hovered),
+            Border = ColorMath.Mix(Surface, Text, 0.16),
+            Danger = Red,
+            FocusRing = ColorContrast.Readable(Accent, ColorContrast.Graphic, Bg, Surface, hovered, chosen),
+            Toast = new ToastTheme
+            {
+                Success = ColorContrast.Readable(Green, ColorContrast.Graphic, Surface),
+                Warning = ColorContrast.Readable(Amber, ColorContrast.Graphic, Surface),
+            },
+        };
+    }
 
     /// <summary>The primary text colour at <paramref name="opacity"/> — the muted steps
     /// every label in both apps is written against.</summary>
