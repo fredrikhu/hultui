@@ -304,6 +304,15 @@ worth doing). Sizes are in §7.
   colours an app set itself (its explicit choice wins, and the audit reports it).
 - **Existing apps:** the outlines of dropdowns, number fields and other controls that took `Border` get
   darker. Colours an app has set stay.
+- **As built (step 1.1), where it differs or says more:**
+  - The outlines are worked out from the palette in Light and Dark too: `#7E8A9E` and `#818FA3`.
+    Dark's danger is `#DC2626`, so white reads on it, and its text form is `ErrorColor`.
+  - A slider's or progress bar's fill against its track stays under 3:1. A track with 3:1 to both the
+    page and the fill would be almost white on Dark and almost black on Light, louder than the fill.
+    A progress bar's track is half as thick as its fill instead, and a slider's thumb shows its value.
+  - A tooltip on a light theme stays a dark bubble; on a dark one it takes the palette.
+  - An app's own menu theme that names no ring gets the theme's `FocusRing`, moved only where it would not
+    show on that menu.
 
 ### B2. Keyboard access
 

@@ -205,7 +205,7 @@ draws one exposes it:
 | `SliderTheme` | `ThumbBorderColor` | `ThumbBorderWidth` | |
 | `ContextMenuTheme` | `BorderColor` | `BorderWidth` | the open list of a dropdown too; `FocusRingColor` and `FocusRingWidth` are the ring on the keyboard's row |
 | `CalendarTheme` | `BorderColor` | `BorderWidth` | the open calendar of a date picker |
-| `ToastTheme` | `Border` | `BorderWidth` | |
+| `ToastTheme` | `Border` | `BorderWidth` | `Success`, `Warning` and `Error` colour the bar and the mark |
 | `TooltipTheme` | `BorderColor` (null: none) | `BorderWidth` | |
 
 `ProgressBarTheme`, `SpinnerTheme` and `SplitterTheme` draw no border. `FocusVisualTheme`

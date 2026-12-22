@@ -26,17 +26,25 @@ for: 4.5 to 1 for text, 3 to 1 for what tells a control from the page.
   tooltip take the app's own colours. Until now an app with a palette of its own got the light theme's.
 - **The row the keyboard is on has a ring** in menus, dropdown lists, the command palette and the menu
   bar. The row under the pointer has only its fill, as before.
+- **A toast with a severity has a mark** beside its message, 14 DIP wide, whose shape says what the bar's
+  colour says. Its green, amber and verb are darker on a light pill.
 - **A progress bar's track** is `ControlBorder` and half as thick as the fill. A track with a colour of
   the app's keeps its full thickness.
 
 **New.** `Theme.ControlBorder`, `LinkColor` and `ErrorColor`, worked out from the palette when not set;
 `ColorContrast`, the arithmetic; `ContextMenuTheme.FocusRingColor` and `FocusRingWidth`,
-`CommandPaletteTheme.SelectedBorder` and `SelectedBorderWidth`, `ProgressBarTheme.TrackHeight`.
+`CommandPaletteTheme.SelectedBorder` and `SelectedBorderWidth`, `ProgressBarTheme.TrackHeight`,
+`ToastTheme.MarkSize`.
+
+**Breaking.** `ToastTheme.Success` and `Warning` are `Color?`: null, the default, takes a green and an
+amber that stand out from the pill. Setting them is as before; code that reads them gets null when
+the app has not set them.
 
 **What to do.** Nothing, to take the new look. A colour the app sets always wins, whatever its contrast:
 
 - To keep the faint outlines: `new Theme { ControlBorder = yourBorder, … }`. To keep white on a light
   brand colour: `PrimaryText = Color.White`. For no ring: `FocusRingColor = Color.Transparent`.
+  For no mark on a toast: `MarkSize = 0`.
 - An app that draws text in `theme.Primary` or `theme.Danger` should use `LinkColor` and `ErrorColor`.
   This matters most on the dark theme, where both fills got darker so that white reads on them.
 - An outline of the app's own round something to type in or press should use `ControlBorder`.

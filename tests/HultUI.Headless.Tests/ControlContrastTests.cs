@@ -116,6 +116,76 @@ public class ControlContrastTests
         Assert.Equal(8, Enumerable.Range((int)box.Y - 2, 12).Count(y => Contrast(bitmap, x, y, Color.White) >= 3));
     }
 
+    // ── A toast's severity ──
+
+    private static ToastElement Toast(ToastSeverity severity) => ToastElement.New("Saved the report", severity);
+
+    /// <summary>On the theme's own pill, and on one of the app's own colour, as Aperture and Meridian
+    /// have it.</summary>
+    [Theory]
+    [InlineData(false, false), InlineData(false, true), InlineData(true, false), InlineData(true, true)]
+    public void AToastsBarMarkAndVerb_StandOutFromThePill(bool dark, bool own)
+    {
+        var theme = dark ? Theme.Dark : Theme.Light;
+        var pill = own ? (dark ? new Color(70, 80, 100) : new Color(214, 220, 230)) : theme.Surface;
+        if (own) theme = theme.With(new ToastTheme { Background = pill });
+        foreach (var severity in new[] { ToastSeverity.Success, ToastSeverity.Warning, ToastSeverity.Error })
+        {
+            var toast = Toast(severity);
+            toast.ActionLabel = "Undo";
+            using var session = Show(theme, theme.Background, toast);
+            using var bitmap = Capture(session);
+
+            foreach (var part in toast.Children.Take(2))
+            {
+                var box = part.Layout.AbsoluteBorderBox;
+                double best = Contrast(bitmap, (int)(box.X + box.Width / 2), (int)(box.Y + box.Height * 0.15f), pill);
+                Assert.True(best >= 3, $"{severity} {part.GetType().Name}: {best:0.00}");
+            }
+            var verb = toast.Children.OfType<ButtonElement>().First();
+            Assert.True(ColorContrast.Ratio(verb.ResolvedText, pill) >= 4.5, $"the verb: {verb.ResolvedText} on {pill}");
+        }
+    }
+
+    /// <summary>The three marks as black shapes: a colour-blind reader tells them apart.</summary>
+    [Fact]
+    public void AToastsSeverity_IsToldByTheMarksShape()
+    {
+        var shapes = new[] { ToastSeverity.Success, ToastSeverity.Warning, ToastSeverity.Error }.Select(severity =>
+        {
+            var toast = Toast(severity);
+            using var session = Show(Theme.Light.With(new ToastTheme
+            {
+                Background = Color.White, Success = Color.Black, Warning = Color.Black, Error = Color.Black, MarkSize = 24f,
+            }), Color.White, toast);
+            using var bitmap = Capture(session);
+            var box = toast.Children[1].Layout.AbsoluteBorderBox;
+            return Enumerable.Range(0, 24 * 24).Select(i => bitmap.GetPixel((int)box.X + i % 24, (int)box.Y + i / 24).Red < 128).ToArray();
+        }).ToArray();
+
+        foreach (var (a, b) in new[] { (0, 1), (0, 2), (1, 2) })
+        {
+            int differ = shapes[a].Zip(shapes[b]).Count(p => p.First != p.Second);
+            Assert.True(differ >= 40, $"marks {a} and {b} differ in {differ} of 576 pixels");
+        }
+    }
+
+    [Fact]
+    public void AToastWithNoSeverity_OrNoMarkSize_HasNoMark()
+    {
+        using (var plain = Show(Theme.Light, Color.White, Toast(ToastSeverity.None)))
+            Assert.Null(plain.Window.FindByRole(AccessibilityRole.Image, "None"));
+
+        var warning = Toast(ToastSeverity.Warning);
+        using var session = Show(Theme.Light, Color.White, warning);
+        Assert.NotNull(session.Window.FindByRole(AccessibilityRole.Image, "Warning"));
+
+        session.Application.Theme = Theme.Light.With(new ToastTheme { MarkSize = 0 });
+        session.PumpFrames(2);
+        Assert.Null(session.Window.FindByRole(AccessibilityRole.Image, "Warning"));
+        Assert.Equal(2, warning.Children.Count);   // the bar and the message
+    }
+
     // ── Where the keyboard is in a menu ──
 
     private static List<ContextMenuItem> Items() =>

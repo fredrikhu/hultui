@@ -1683,15 +1683,18 @@ comes back whole. Swiping a toast that has an action does not run the action. Th
 cannot drag it.
 
 **`ToastElement`** draws the pill from `Theme.Toast` (`ToastTheme`: surface fill,
-border, text, the action verb in `Primary`, and fixed success/warning accents plus
-`Danger` for errors). A severity draws a bar at the leading edge. A message too long for
+border, text, the action verb in `LinkColor`, `ErrorColor` for errors, and a green and an amber
+for success and warnings). A severity draws a bar at the leading edge and a mark beside the
+message: a tick in a disc, an exclamation mark in a triangle, a cross in a disc, so the severity is
+not told by colour alone. The colours the app does not set are made to stand out from the pill,
+whatever its `Background`; `MarkSize = 0` draws no mark. A message too long for
 the window wraps, up to four lines, then ends in "…". The pill stays at least 16 DIP inside
 the window's side edges, and the verb stays whole on one line beside the message. A single
 word wider than the window, such as a long URL, is not broken and can still run past the edge.
 
 **Accessibility:** a toast is an **alert** named by its message, which is announced as the toast
 appears (`Element.Announce`: politely, an error assertively), with the action's label after it. The
-action and "Close" are buttons inside the alert.
+action and "Close" are buttons inside the alert, and the mark is an image named by the severity.
 
 ---
 

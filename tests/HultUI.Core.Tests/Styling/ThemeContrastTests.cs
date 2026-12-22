@@ -89,8 +89,6 @@ public class ThemeContrastTests
         ["Calendar.BorderColor"] = "decorates",
         ["Calendar.DisabledTextColor"] = "1.4.3 leaves out what is disabled",
         ["Tooltip.Background"] = "a ground",
-        ["Toast.Success"] = "plan 25 step 1.1: the toast's own part",
-        ["Toast.Warning"] = "plan 25 step 1.1: the toast's own part",
     };
 
     public static TheoryData<string> BuiltIn => ["Light", "Dark"];
