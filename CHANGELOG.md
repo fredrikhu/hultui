@@ -5,6 +5,47 @@ update the app. Newest first. Internal work that changes nothing an app sees is 
 
 ## Unreleased
 
+### Keys, numbers and times as the user writes them
+
+**New.**
+
+- `KeyChord.ToDisplayString()` writes a shortcut for people: with the keys' names in the app's language, from
+  the new `Key…` members of `HultUIStrings` ("Strg+Umschalt+P"), and with a Mac's signs on a Mac ("⇧⌘P").
+  `ToString()` stays the form to save.
+- `ContextMenuItem.Chord` takes a shortcut and shows it in the app's language, in place of a hand-typed
+  `ShortcutHint`.
+- `NumericUpDown.Culture` says how a number field writes and reads its number.
+
+**Changed.** These follow the user's culture, and look different where it does not have a decimal point and
+24 hours:
+
+- **Number fields use the culture's decimal separator and minus**: "1,5" in Swedish. A point or a comma typed
+  is the separator in every culture. `Value` is the same number as before.
+- **Time fields have the culture's clock**: AM/PM in the United States, 24 hours in most of Europe. `Use12Hour`
+  was false by default everywhere. Where AM/PM comes first, as in Korean, it is drawn first.
+- **The first day of the week is that of the control's `Culture`.** It was the current culture's, also when
+  `Culture` was set to another.
+- The video player's speeds and timing, a flame graph's shares and counts, and the counts on a diagram's
+  edges are in the current culture.
+- `ShortcutMap.Keys`, `Shortcut.KeysText` and HultUI's own menus and tooltips name keys in the app's
+  language. In English on Windows and Linux they are as before.
+
+**Fixed.** `Strings.Use` while the app runs also changes the axes and labels of bar, line and histogram charts on
+screen, and number, date and time fields follow a new `CultureInfo.CurrentCulture` with it. RTF from the rich text
+editor holds emoji and Chinese text correctly in cultures whose minus is "−", such as Swedish.
+
+**What to do.**
+
+- Set `Use12Hour` where the app wants one form for everybody.
+- Set `Culture` to `CultureInfo.InvariantCulture` on a number field that must always have a point.
+- Pin the culture in tests that say what a number or time field shows.
+- Save shortcuts with `ToString()`, and show them with `ToDisplayString()`.
+
+An app built with `InvariantGlobalization` sees no change.
+
+**Why.** Swedish users saw "1.5" and could not tell whether "1,5" was allowed. Americans got a 24-hour clock,
+and a German app showed "Ctrl" where the keyboard says "Strg". See `docs/LOCALIZATION.md` (plan 25, step 1.3c).
+
 ### An accessibility audit for an app's tests
 
 **New.** `AuditAccessibility()` on a headless window lists what fails the parts of WCAG 2.2 AA that can be
@@ -50,7 +91,7 @@ sentences about its charts. See `docs/LOCALIZATION.md`, "The other packages" (pl
 `HultUIStrings` in `HultUI.Core.Localization`. Derive from it, override what you translate, and call
 `Strings.Use(new Svenska())`: before the first window, or later to change the language while the app
 runs. `StringTable` is the base for a table of the app's own, and `Strings.Changed` says that the language
-changed. The names of keys follow in a later step.
+changed.
 
 **New.** `ContextMenuItem.Command` says which editing command (`EditCommand`) an item of a text
 control's own menu is.

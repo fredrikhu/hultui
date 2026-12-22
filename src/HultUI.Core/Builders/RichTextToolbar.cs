@@ -555,23 +555,30 @@ public sealed class RichTextToolbar
     public static string TooltipOf(RichTextCommand command) =>
         KeysOf(command) is { } keys ? $"{NameOf(command)} ({keys})" : NameOf(command);
 
-    private static string? KeysOf(RichTextCommand command) => command switch
+    private static string? KeysOf(RichTextCommand command) => ChordOf(command)?.ToDisplayString();
+
+    /// <summary>The keys of <see cref="RichTextEditorElement"/> that do the same as the button; null for none.</summary>
+    internal static KeyChord? ChordOf(RichTextCommand command)
     {
-        RichTextCommand.Undo => "Ctrl+Z",
-        RichTextCommand.Redo => "Ctrl+Y",
-        RichTextCommand.Bold => "Ctrl+B",
-        RichTextCommand.Italic => "Ctrl+I",
-        RichTextCommand.Underline => "Ctrl+U",
-        RichTextCommand.Strike => "Ctrl+Shift+X",
-        RichTextCommand.Code => "Ctrl+E",
-        RichTextCommand.Link => "Ctrl+K",
-        RichTextCommand.Heading1 => "Ctrl+Alt+1",
-        RichTextCommand.Heading2 => "Ctrl+Alt+2",
-        RichTextCommand.Heading3 => "Ctrl+Alt+3",
-        RichTextCommand.Paragraph => "Ctrl+Alt+0",
-        RichTextCommand.NumberedList => "Ctrl+Shift+7",
-        RichTextCommand.BulletList => "Ctrl+Shift+8",
-        RichTextCommand.TaskList => "Ctrl+Shift+9",
-        _ => null,
-    };
+        const KeyModifiers Ctrl = KeyModifiers.Ctrl, CtrlAlt = Ctrl | KeyModifiers.Alt, CtrlShift = Ctrl | KeyModifiers.Shift;
+        return command switch
+        {
+            RichTextCommand.Undo => new(KeyCode.Z, Ctrl),
+            RichTextCommand.Redo => new(KeyCode.Y, Ctrl),
+            RichTextCommand.Bold => new(KeyCode.B, Ctrl),
+            RichTextCommand.Italic => new(KeyCode.I, Ctrl),
+            RichTextCommand.Underline => new(KeyCode.U, Ctrl),
+            RichTextCommand.Strike => new(KeyCode.X, CtrlShift),
+            RichTextCommand.Code => new(KeyCode.E, Ctrl),
+            RichTextCommand.Link => new(KeyCode.K, Ctrl),
+            RichTextCommand.Heading1 => new(KeyCode.Digit1, CtrlAlt),
+            RichTextCommand.Heading2 => new(KeyCode.Digit2, CtrlAlt),
+            RichTextCommand.Heading3 => new(KeyCode.Digit3, CtrlAlt),
+            RichTextCommand.Paragraph => new(KeyCode.Digit0, CtrlAlt),
+            RichTextCommand.NumberedList => new(KeyCode.Digit7, CtrlShift),
+            RichTextCommand.BulletList => new(KeyCode.Digit8, CtrlShift),
+            RichTextCommand.TaskList => new(KeyCode.Digit9, CtrlShift),
+            _ => null,
+        };
+    }
 }

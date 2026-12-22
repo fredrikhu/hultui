@@ -182,4 +182,17 @@ public sealed class MediaStringsTests
         }
         finally { HultUI.Core.Localization.Strings.Use(new MediaStrings()); }
     }
+
+    /// <summary>Speeds and offsets are written as the user's culture writes numbers.</summary>
+    [Fact, UseCulture("sv-SE")]
+    public void Numbers_AreWrittenAsInTheUsersCulture()
+    {
+        using var scene = new MarkedScene();
+        var (video, _) = Show(scene);
+        video.Player.Rate = 1.25;
+        scene.Look();
+        Assert.Contains("drawn: 1,25×", scene.OnScreen());
+        Assert.Equal("Subtitles show 0,5 s later", MediaStrings.Current.SubtitlesLater(0.5));
+        Assert.Equal("Sound plays 2,0 s earlier", MediaStrings.Current.SoundEarlier(2));
+    }
 }

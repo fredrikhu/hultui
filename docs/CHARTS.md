@@ -70,6 +70,8 @@ Axes are immutable values: each method returns a new axis.
 - **`.Range(min, max)` fixes the range,** so two charts side by side share a scale.
 - **`.Logarithmic()`** puts a unit preset on a log scale: `NumberAxis.Duration().Logarithmic()`.
   On a log axis, values at or below zero are left out.
+- **Numbers are written in the current culture,** or in the axis's `.Culture(...)`. Units are the
+  international symbols in every language.
 - **Formatting a value yourself:** `axis.FormatValue(value)` and `FormatValue(value, error)` give
   the same text the chart shows.
 

@@ -1079,7 +1079,7 @@ public sealed class VideoPlayer : Component
     };
 
     // Invariant: a menu reading "0,5×" in one locale and "0.5×" in another is noise, not localisation.
-    private static string RateLabel(double rate) => rate.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + "×";
+    private static string RateLabel(double rate) => rate.ToString("0.##") + "×";
 
     // ──── Keys ────
 

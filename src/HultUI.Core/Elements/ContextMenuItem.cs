@@ -1,3 +1,4 @@
+using HultUI.Core.Events;
 using HultUI.Core.Localization;
 using HultUI.Core.Rendering;
 
@@ -75,7 +76,40 @@ public sealed class ContextMenuItem
     public Action? Action { get; init; }
     public bool IsSeparator { get; init; }
     public bool IsDisabled { get; init; }
-    public string? ShortcutHint { get; init; }
+
+    /// <summary>
+    /// The shortcut that does the same as the item, shown at its right in the app's language and read out
+    /// after its label. It is only shown: the app's key handler matches the same chord
+    /// (<see cref="KeyChord.Matches"/>), so the two cannot differ.
+    /// </summary>
+    public KeyChord? Chord { get => _chord?.Chord; init => _chord = value is { } chord ? new ShownChord(chord) : null; }
+
+    /// <summary>The text at the item's right: <see cref="Chord"/> as shown, unless the app writes its own,
+    /// such as <see cref="ShortcutMap.Keys(string)"/> for a command with several keys.</summary>
+    public string? ShortcutHint { get => field ?? _chord?.Text; init; }
+
+    private readonly ShownChord? _chord;
+
+    /// <summary>A chord and its text, which a menu measures and draws on every frame it paints: made once
+    /// for the table in use. An app may keep its items while the language changes.</summary>
+    private sealed class ShownChord(KeyChord chord)
+    {
+        private sealed record Written(HultUIStrings Words, string Text);
+        private Written? _written;   // one object: a reader's bridge may ask from its own thread
+
+        public KeyChord Chord => chord;
+
+        public string Text
+        {
+            get
+            {
+                var words = HultUIStrings.Current;
+                var written = _written;
+                if (written is null || !ReferenceEquals(written.Words, words)) _written = written = new Written(words, chord.ToDisplayString());
+                return written.Text;
+            }
+        }
+    }
 
     /// <summary>Optional leading glyph (rendered as text; the app maps its own
     /// icon set to characters). When any item in a menu sets one, every item
@@ -124,15 +158,15 @@ public sealed class ContextMenuItem
     internal static ContextMenuItem Edit(EditCommand command, Action action, bool disabled = false)
     {
         var s = HultUIStrings.Current;
-        var (label, keys) = command switch
+        var (label, key) = command switch
         {
-            EditCommand.Undo => (s.Undo, "Ctrl+Z"),
-            EditCommand.Redo => (s.Redo, "Ctrl+Y"),
-            EditCommand.Cut => (s.Cut, "Ctrl+X"),
-            EditCommand.Copy => (s.Copy, "Ctrl+C"),
-            EditCommand.Paste => (s.Paste, "Ctrl+V"),
-            _ => (s.SelectAll, "Ctrl+A"),
+            EditCommand.Undo => (s.Undo, KeyCode.Z),
+            EditCommand.Redo => (s.Redo, KeyCode.Y),
+            EditCommand.Cut => (s.Cut, KeyCode.X),
+            EditCommand.Copy => (s.Copy, KeyCode.C),
+            EditCommand.Paste => (s.Paste, KeyCode.V),
+            _ => (s.SelectAll, KeyCode.A),
         };
-        return new() { Command = command, Label = label, ShortcutHint = keys, IsDisabled = disabled, Action = action };
+        return new() { Command = command, Label = label, Chord = new(key, KeyModifiers.Ctrl), IsDisabled = disabled, Action = action };
     }
 }
