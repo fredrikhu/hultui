@@ -290,7 +290,10 @@ public partial class RichTextEditorElement
         private AccessibleText MakeFromDocument()
         {
             var text = new AccessibleText(PlainText, _focus, _anchor, _focus, geometry: null,
-                _visibleStart, _visibleEnd, isReadOnly: Key.ReadOnly);
+                _visibleStart, _visibleEnd, isReadOnly: Key.ReadOnly)
+            {
+                RichText = Key.Document,
+            };
             return Interlocked.CompareExchange(ref _text, text, null) ?? text;
         }
     }
@@ -388,7 +391,10 @@ public partial class RichTextEditorElement
         }
 
         return new AccessibleText(text, Offset(s.Focus), Offset(s.Anchor), Offset(s.Focus), geometry,
-            visibleStart, visibleEnd, isReadOnly: _readOnly, lineStarts: lineStarts);
+            visibleStart, visibleEnd, isReadOnly: _readOnly, lineStarts: lineStarts)
+        {
+            RichText = doc,
+        };
     }
 
     /// <summary>Each drawn line of a snapshot: where it starts in the text, its box in document

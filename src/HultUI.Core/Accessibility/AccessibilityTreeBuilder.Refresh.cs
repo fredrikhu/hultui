@@ -700,6 +700,7 @@ public static partial class AccessibilityTreeBuilder
                 || node.IsFocusable != item.IsFocusable || node.IsFocused != item.IsFocused
                 || node.IsEnabled != item.IsEnabled || node.IsToggled != item.IsToggled
                 || node.BuiltValue != item.Value || node.Expanded != item.Expanded
+                || (node.Semantics?.HeadingLevel ?? 0) != item.HeadingLevel
                 || node.IsSelected != ContentSelected(item))
             {
                 if (node.IsFocusable != item.IsFocusable) return refresh.Fail("a change no diff tells");
@@ -857,6 +858,7 @@ public static partial class AccessibilityTreeBuilder
             || node.IsToggled != ResolveIsToggled(element)
             || node.BuiltValue != (versioned is null ? ResolveValue(element) : null)
             || node.AutomationId != element.AutomationId
+            || !AccessibleSemantics.Same(node.Semantics, element.Semantics)
             || node.Expanded != element.AccessibleExpanded
             || node.IsPassword != (element is TextInputElement { Masked: true })
             || node.NativeContent != element.NativeAccessibleContent

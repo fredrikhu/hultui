@@ -1146,15 +1146,42 @@ public abstract class Element
     /// A change is told.</summary>
     public string? AccessibleDescription
     {
-        get => _accessibleDescription;
+        get => _semantics?.Description;
         set
         {
-            if (_accessibleDescription == value) return;
-            _accessibleDescription = value;
+            if (AccessibleDescription == value) return;
+            _semantics = (_semantics ?? new()) with { Description = value };
             NotifyAccessibilityPropertyChanged(AccessibilityProperties.Description);
         }
     }
-    private string? _accessibleDescription;
+
+    /// <summary>
+    /// The heading's level, 1 for the page's title to 9; 0 (the default) for an element that is no
+    /// heading. It makes the element a heading (<see cref="AccessibilityRole.Heading"/>) unless
+    /// <see cref="Role"/> says it is something else. Told as UIA's HeadingLevel, as AT-SPI's
+    /// <c>level</c> attribute, and on Android, which has no levels, as a heading. A change is told.
+    /// </summary>
+    /// <remarks>An element given the role <see cref="AccessibilityRole.Heading"/> and no level is told
+    /// as level 2, as a browser tells such a heading (ARIA's default).</remarks>
+    /// <exception cref="ArgumentOutOfRangeException">Less than 0 or more than 9, the most UI Automation
+    /// has.</exception>
+    public int HeadingLevel
+    {
+        get => _semantics?.HeadingLevel ?? 0;
+        set
+        {
+            if (HeadingLevel == value) return;
+            ArgumentOutOfRangeException.ThrowIfNegative(value);
+            ArgumentOutOfRangeException.ThrowIfGreaterThan(value, 9);
+            _semantics = (_semantics ?? new()) with { HeadingLevel = (byte)value };
+            NotifyAccessibilityPropertyChanged(AccessibilityProperties.HeadingLevel);
+        }
+    }
+
+    /// <summary>The rarely set part of what the element tells assistive technology; null while none of
+    /// it is set.</summary>
+    internal AccessibleSemantics? Semantics => _semantics;
+    private AccessibleSemantics? _semantics;
 
     /// <summary>
     /// Set by <c>Window</c> on the root when a platform accessibility bridge is
@@ -1181,6 +1208,19 @@ public abstract class Element
                 return;
             }
         }
+    }
+
+    /// <summary>Takes a rebuilt element's <see cref="AccessibleSemantics"/>, the same object, and tells
+    /// what differs, as the setters do.</summary>
+    private void PatchSemantics(AccessibleSemantics? now)
+    {
+        var was = _semantics;
+        if (ReferenceEquals(was, now)) return;
+        _semantics = now;
+        if (was?.Description != now?.Description)
+            NotifyAccessibilityPropertyChanged(AccessibilityProperties.Description);
+        if (!AccessibleSemantics.Same(was, now))
+            NotifyAccessibilityPropertyChanged(AccessibilityProperties.HeadingLevel);
     }
 
     // ──── Refs ────
@@ -2213,7 +2253,7 @@ public abstract class Element
             _interaction?.ClearConfig();
         Role = source.Role;
         AccessibleName = source.AccessibleName;
-        AccessibleDescription = source.AccessibleDescription;
+        PatchSemantics(source._semantics);
         AutomationId = source.AutomationId;
         AccessibleExpanded = source.AccessibleExpanded;
         AccessibleSelected = source.AccessibleSelected;

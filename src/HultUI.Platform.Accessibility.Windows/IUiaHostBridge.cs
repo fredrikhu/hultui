@@ -28,6 +28,11 @@ public interface IUiaHostBridge
     /// <summary>ScrollItem: scrolls the element (or list item) into view. The default does nothing.</summary>
     void ScrollElementIntoView(ElementId id) { }
 
+    /// <summary>TextRange.Select: selects a field's text from <paramref name="anchor"/> to
+    /// <paramref name="caret"/>, offsets in the text it offers a reader; equal offsets place the caret.
+    /// The default does nothing.</summary>
+    void SetSelection(ElementId id, int anchor, int caret) { }
+
     /// <summary>
     /// Current display scale (OS DPI factor, e.g. 1.5 at 150%). Element bounds
     /// are in density-independent layout units; the bridge multiplies by this to

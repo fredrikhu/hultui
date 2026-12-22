@@ -72,6 +72,9 @@ Files to add in `src/HultUI.Core/Accessibility/`:
   node is 80 bytes: the fields few nodes set (description, value, automation id,
   scroll offset, native content, text and its source) live in an object of their
   own that only those nodes get (was 136 bytes, those fields in every node).
+  What an element itself rarely sets is one object too, `AccessibleSemantics`
+  (2026-12-22, plan 25 step 1.5a: the description and the heading level): it never
+  changes once made, so a node holds the element's own and a build copies nothing.
 - **Evolve `IAccessibilityBridge`** from `Update(root)` to:
   - `bool IsActive { get; }` — cheap "is anyone listening" check, polled per frame
   - `void ApplyChanges(TreeDiff diff)`
@@ -1056,6 +1059,16 @@ Elements expose these to UIA today (property/pattern → how to opt in):
   names itself as the labelled one reads, its count included, or a reader hears a button named ''
   there and every resize across the breakpoint renames it (Junction's compact chrome: eleven Name
   raises a crossing in the Commit view until plan 17 round 15 step 9).
+- **Headings** (2026-12-22, plan 25 step 1.5a) — `Heading(level)`, 1 to 9: UIA HeadingLevel (80051 to
+  80059; every other node answers 80050, none, as WinUI's do) on a Text control, AT-SPI role `heading`
+  with the object attribute `level`, Android's heading flag. The role alone is level 2 (ARIA's
+  default). A change is a HeadingLevel property change on UIA and `attributes-changed:level` on AT-SPI,
+  0 when the level is gone (on an empty value libatspi 2.60 tells a client that caches attributes none of
+  them again; seen live). A heading in the rich text
+  editor is no node but a run of its text: UIA's StyleId attribute (70001 to 70009, Normal 70012, and the
+  "mixed" value over several) with the Format unit as a heading or the text between two, as Word has it, and
+  AT-SPI's `paragraph-style` with the style's name, as LibreOffice has it. Android's editor is one node,
+  so its headings are not told there.
 - **Acting through a pattern** (2026-10-22) — every pattern below that changes something
   queues the change for the UI thread (`AccessibilityActionRouter`) and makes it through the
   element's own handler, as the pointer, a key or a paste would: the same events, the same
@@ -1232,10 +1245,13 @@ providers), a UIA `ItemContainer` on virtualized lists.
     it is a line as drawn, which is what a word processor's reader means by one.
   - **Windows:** the text pattern, `ITextProvider2` and `ITextRangeProvider`, as native
     vtables like the other patterns. Units: character (a surrogate pair whole), word (a
-    run with the blanks after it), line, paragraph; format and page take the next larger
-    one, as UIA asks. Ranges never move onto the empty end. Selecting from a reader is
-    refused (`UIA_E_INVALIDOPERATION`). Text changes raise `Text_TextChanged`, caret and
-    selection moves `Text_TextSelectionChanged`.
+    run with the blanks after it), line, paragraph; format (but in a rich text, see
+    Headings) and page take the next larger one, as UIA asks. Ranges never move onto the
+    empty end. `Select` (2026-12-22, plan 25 step 1.5a) selects the range in a field, or
+    places the caret at an empty one, read-only fields included, through the router as
+    TalkBack's does (`IUiaHostBridge.SetSelection`); a password, a disabled field, a
+    terminal and a canvas refuse it (`UIA_E_INVALIDOPERATION`). Text changes raise
+    `Text_TextChanged`, caret and selection moves `Text_TextSelectionChanged`.
   - **Linux:** `org.a11y.atspi.Text`, its answers in `AtSpiText` (plain functions,
     tested without a bus), and `TextChanged` insert/delete, `TextCaretMoved` and
     `TextSelectionChanged` signals. A sentence is a line; a paragraph granularity is a

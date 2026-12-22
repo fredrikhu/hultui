@@ -5,6 +5,33 @@ update the app. Newest first. Internal work that changes nothing an app sees is 
 
 ## Unreleased
 
+### Headings with a level
+
+**New.** `Text.New("Sales").Heading(2)` makes the text a heading of level 2 to a screen reader, which says
+the level and jumps between headings. It works on any element and changes nothing that is drawn.
+`Element.HeadingLevel` is the property, `AccessibilityNode.HeadingLevel` what the bridges tell, and
+`AccessibleContentNode.HeadingLevel` the level in content an app describes itself.
+
+**Changed.**
+
+- The title of `Dialog.Confirm` and `Dialog.Alert`, and of a web page's own dialogs, is a heading of level 2.
+- Headings in a `RichTextEditor` are told in its text, each with its level. The text unit "format" in UI
+  Automation is there a heading or the text between two; it was a word, and still is in other text.
+- An element with the role `Heading` and no level is told as level 2. Before, Windows had no level for it.
+- A box with the role `Heading` and no name of its own is named by the texts in it, and they are no longer
+  nodes of their own, as in a button.
+- Headings of a page in the Linux web view have their levels.
+- On Windows a screen reader can select text and place the caret in `TextInput`, `TextArea` and
+  `RichTextEditor` (UI Automation's `Select`, refused before). Narrator's heading key goes to a heading in the
+  editor that way. A host of its own (`IUiaHostBridge`) gets `SetSelection`, which does nothing by default.
+
+**What to do.** Give your page titles and section headers a level: `.Heading(1)`, `.Heading(2)`. Replace
+`.AccessibleRole(AccessibilityRole.Heading)` where 2 is the wrong level. A test that finds a dialog's title by
+the role `Label` should look for `Heading`.
+
+**Why.** Nothing in HultUI set a heading, and an app that did could not say which level. See
+`docs/ELEMENTS.md`, "Accessibility" (plan 25, step 1.5a).
+
 ### The other packages' text in the app's language
 
 **New.** `MediaStrings`, `WebViewStrings`, `ChartStrings` and `DiagramStrings` hold the text those packages

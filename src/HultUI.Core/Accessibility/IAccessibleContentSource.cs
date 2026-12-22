@@ -45,6 +45,10 @@ public sealed record AccessibleContentNode(int Key, AccessibilityRole Role, stri
     /// <summary>Expanded or collapsed, for a node that is either; null otherwise.</summary>
     public bool? Expanded { get; init; }
 
+    /// <summary>A heading's level, 1 to 9 (<see cref="Elements.Element.HeadingLevel"/>); 0 for a node that
+    /// is no heading, or whose level is not known.</summary>
+    public int HeadingLevel { get; init; }
+
     public IReadOnlyList<AccessibleContentNode> Children { get; init; } = [];
 }
 

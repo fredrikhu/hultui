@@ -284,6 +284,14 @@ public static class ElementExtensions
     public static T AccessibleRole<T>(this T el, AccessibilityRole role) where T : Element { el.Role = role; return el; }
     public static T AccessibleName<T>(this T el, string name) where T : Element { el.AccessibleName = name; return el; }
     public static T AccessibleDescription<T>(this T el, string desc) where T : Element { el.AccessibleDescription = desc; return el; }
+    /// <summary>
+    /// Makes the element a heading of <paramref name="level"/>, 1 for the page's title down to 9: a
+    /// screen reader says so and moves between headings. It changes nothing drawn. See
+    /// <see cref="Element.HeadingLevel"/>.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="level"/> is less than 0 or more than
+    /// 9; 0 is no heading.</exception>
+    public static T Heading<T>(this T el, int level) where T : Element { el.HeadingLevel = level; return el; }
     public static T AutomationId<T>(this T el, string id) where T : Element { el.AutomationId = id; return el; }
     public static T AccessibleExpanded<T>(this T el, bool expanded) where T : Element { el.AccessibleExpanded = expanded; return el; }
     /// <summary>Selected or not, for one of a set — a tab; see <see cref="Element.AccessibleSelected"/>.</summary>

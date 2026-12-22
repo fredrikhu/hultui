@@ -1,5 +1,6 @@
 using HultUI.Core.Elements;
 using HultUI.Core.Primitives;
+using HultUI.Core.RichText;
 
 namespace HultUI.Core.Accessibility;
 
@@ -73,6 +74,7 @@ public sealed class AccessibleText
         VisibleStart = source.VisibleStart;
         VisibleEnd = source.VisibleEnd;
         IsReadOnly = source.IsReadOnly;
+        _headings = source._headings;
         _paragraphStarts = source._paragraphStarts;
         _lineStarts = source._lineStarts;
     }
@@ -121,6 +123,27 @@ public sealed class AccessibleText
 
     public bool IsReadOnly { get; }
     public AccessibleTextGeometry? Geometry { get; }
+
+    /// <summary>The document a rich text is of: what <see cref="Headings"/> are found in.</summary>
+    internal RichDocument RichText { init => _headings = value; }
+
+    /// <summary>Which of the paragraphs are headings, for a rich text; null for text that has no kinds of
+    /// paragraph. Worked out the first time a reader asks, on any thread: an editor makes one of these texts
+    /// a keystroke, and few are asked. Two threads that ask at once make the same.</summary>
+    internal RichTextHeadings? Headings => Volatile.Read(ref _headings) switch
+    {
+        RichDocument document => Found(new RichTextHeadings(document, Text)),
+        var found => (RichTextHeadings?)found,
+    };
+
+    // The document until then, and what was found in it from then on.
+    private object? _headings;
+
+    private RichTextHeadings Found(RichTextHeadings headings)
+    {
+        Volatile.Write(ref _headings, headings);
+        return headings;
+    }
 
     // ──── Lines ────
 

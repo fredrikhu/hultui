@@ -344,6 +344,7 @@ Handlers are replaced by each rebuild's versions during reconciliation, so closu
 | `.AccessibleRole(role)` | `AccessibilityRole` |
 | `.AccessibleName("label")` | `string` |
 | `.AccessibleDescription("desc")` | `string` |
+| `.Heading(level)` | `int`: 1 for the page's title, down to 9; 0 = no heading |
 | `.AccessibleExpanded(open)` | `bool?` — `null` = cannot open |
 | `.AccessibleSelected(selected)` | `bool?` — `null` = not one of a set |
 
@@ -380,6 +381,20 @@ A text field (`TextInput`, `TextArea`, the rich text editor) with neither is nam
 The name stays once text is typed, and a new placeholder is told as a new name. A label beside the
 field does not name it (there is no label-for association), so a field whose placeholder is an
 example ("e.g. Ada") rather than what it is for still wants an `AccessibleName`.
+
+**Headings.** `Text.New("Sales").Heading(2)` makes the text a heading of level 2. A screen reader says
+"Sales, heading level 2" and jumps from heading to heading (Narrator's scan mode, H and 1 to 9). It changes
+nothing that is drawn: size and weight stay the app's to set. Give the page's title level 1, its sections 2,
+what is inside those 3, and skip no level on the way down.
+
+- It works on any element. A box with a level (an icon and a text in a row) is named by the texts in it and
+  read as one. An explicit `.AccessibleRole(...)` stays, so a clickable header can be a button with a level.
+- A dialog's title (`Dialog.Confirm`, `Dialog.Alert`) is level 2 by itself, and so are headings in a
+  `RichTextEditor`, each at its own level.
+- `.AccessibleRole(AccessibilityRole.Heading)` without a level is told as level 2, as a browser tells
+  `role="heading"`. Android has headings but no levels.
+- **NVDA has no heading keys in a native window**, and says no level there: only the text. That is so for
+  WinUI's headings too (docs/plans/24-reader-vm.md, 7.3). It does say the headings in a rich text editor.
 
 **A `BoxElement` with a click handler is announced as a button.** When no role is set, the
 tree builder infers one from the element type, and the last rule is "a box with an

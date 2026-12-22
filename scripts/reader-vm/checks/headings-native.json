@@ -1,0 +1,52 @@
+{
+  "about": "What Narrator and NVDA do with native headings (plan 25, step 1.5a; plan 24, 7.3): guest/winui-reference, Windows' own XAML: TextBlocks with AutomationProperties.HeadingLevel, a RichEditBox with Heading 1 and Heading 2 paragraphs, a ContentDialog with a title. No HultUI. The expectations only record that something was said: the words are the reference. 'dumpTree' saves the window's control view with each element's HeadingLevel and each paragraph's StyleId.",
+  "checks": [
+    {
+      "name": "winui-headings",
+      "proves": "what a WinUI heading says when a reader reaches it, and which keys go from heading to heading",
+      "app": "winui",
+      "readers": ["nvda", "narrator"],
+      "steps": [
+        { "name": "previous-object-text", "readers": ["nvda"], "nvdaKeys": ["NVDA+numpad4"], "shot": true, "dumpTree": true, "expect": { "announced": true } },
+        { "name": "previous-object-heading-1", "readers": ["nvda"], "nvdaKeys": ["NVDA+numpad4"], "expect": { "announced": true } },
+        { "name": "report-current-object", "readers": ["nvda"], "nvdaKeys": ["NVDA+numpad5"] },
+        { "name": "letter-h", "readers": ["nvda"], "nvdaKeys": ["h"] },
+        { "name": "next-object-4", "readers": ["nvda"], "nvdaKeys": ["NVDA+numpad6", "NVDA+numpad6", "NVDA+numpad6"], "keyGapMs": 2500 },
+        { "name": "scan-mode-on", "readers": ["narrator"], "narratorKeys": ["Narrator+Space"], "shot": true, "expect": { "announced": true } },
+        { "name": "h-next-heading", "readers": ["narrator"], "narratorKeys": ["h"], "expect": { "announced": true } },
+        { "name": "h-next-heading-again", "readers": ["narrator"], "narratorKeys": ["h"], "expect": { "announced": true } },
+        { "name": "shift-h-previous-heading", "readers": ["narrator"], "narratorKeys": ["Shift+h"], "expect": { "announced": true } },
+        { "name": "level-3", "readers": ["narrator"], "narratorKeys": ["3"], "expect": { "announced": true } },
+        { "name": "shift-1-previous-level-1", "readers": ["narrator"], "narratorKeys": ["Shift+1"], "expect": { "announced": true } },
+        { "name": "down-to-the-text", "readers": ["narrator"], "narratorKeys": ["Down"], "expect": { "announced": true } },
+        { "name": "up-to-the-heading", "readers": ["narrator"], "narratorKeys": ["Up"], "expect": { "announced": true } },
+        { "name": "headings-list", "readers": ["narrator"], "narratorKeys": ["Narrator+F6"], "shot": true }
+      ]
+    },
+    {
+      "name": "winui-rich-text",
+      "proves": "what a WinUI RichEditBox says for Heading 1 and Heading 2 paragraphs as the caret moves",
+      "app": "winui",
+      "readers": ["nvda", "narrator"],
+      "steps": [
+        { "name": "tab-to-the-notes", "keys": ["Tab"], "repeatUntil": { "says": "notes", "max": 6 } },
+        { "name": "ctrl-home", "keys": ["Ctrl+Home"], "shot": true, "dumpTree": true },
+        { "name": "down-to-body", "keys": ["Down"], "expect": { "announced": true } },
+        { "name": "down-to-heading-2", "keys": ["Down"], "expect": { "announced": true } },
+        { "name": "down-to-body-again", "keys": ["Down"], "expect": { "announced": true } },
+        { "name": "up-to-heading-2", "keys": ["Up"], "expect": { "announced": true } }
+      ]
+    },
+    {
+      "name": "winui-dialog",
+      "proves": "whether a ContentDialog's title is a heading, of which level, and what is said as it opens",
+      "app": "winui",
+      "readers": ["nvda", "narrator"],
+      "steps": [
+        { "name": "tab-to-open-dialog", "keys": ["Tab"], "repeatUntil": { "says": "open dialog", "max": 8 } },
+        { "name": "enter-opens-it", "keys": ["Enter"], "waitMs": 2500, "shot": true, "dumpTree": true, "expect": { "announced": true } },
+        { "name": "escape-closes-it", "keys": ["Escape"] }
+      ]
+    }
+  ]
+}

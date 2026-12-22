@@ -159,6 +159,9 @@ public static class AccessibilityTreeDiffer
         // The same for a menu bar title's mnemonic: no event, as a Win32 menu raises none for it.
         if (rare && prev.AccessKey != curr.AccessKey)
             changes.Add(new PropertyChange(curr, AccessibilityProperties.AccessKey));
+        // A heading that says no level has one from its role alone (AccessibilityNode.HeadingLevel).
+        if ((rare || prev.Role != curr.Role) && prev.HeadingLevel != curr.HeadingLevel)
+            changes.Add(new PropertyChange(curr, AccessibilityProperties.HeadingLevel));
         // A node that offers text tells a change of it as a text change (UIA TextChanged, AT-SPI
         // text-changed), not as its value: the value of a rich text editor is the whole document,
         // and a keystroke raised it in a UIA property change (a 749,017-character BSTR) and an

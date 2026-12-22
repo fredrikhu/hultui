@@ -32,6 +32,10 @@ not. The harness therefore says itself that a reader listens
 (`AccessibilityClients.Force`), as `HULTUI_ACCESSIBILITY=1` does for any HultUI app; an app
 inspected with a plain pyatspi script needs that variable (docs/ENVIRONMENT.md).
 
+With `ATSPI_HEADINGS=1` the harness shows a title whose heading level changes every two seconds and a rich
+text editor with headings; `atspi_headings.py` then checks the `level` attribute, that a client which keeps it follows a change, and the
+editor's `paragraph-style` runs, and exits with 1 if one is wrong.
+
 ## What "good" looks like
 
 `atspi_inspect.py` should print the app with toolkit `HultUI`, a root

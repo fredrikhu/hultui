@@ -63,7 +63,7 @@ internal sealed class UiaTextProvider(WindowsAccessibilityBridge bridge, Element
 
     public int GetSupportedTextSelection(out int pRetVal)
     {
-        // A selection is reported (and the caret as an empty one); a reader cannot set one yet.
+        // A selection is reported, and the caret as an empty one; a reader sets one in a field (Select).
         pRetVal = UiaInterop.SupportedTextSelection_Single;
         return 0;
     }
@@ -91,9 +91,10 @@ internal sealed class UiaTextProvider(WindowsAccessibilityBridge bridge, Element
 /// </summary>
 /// <remarks>
 /// Units: a character steps over a surrogate pair whole; a word is a run with the blanks after
-/// it (<see cref="AccessibleText.WordRange"/>); a line is a line with its line break. Units the
-/// text has no notion of take the next larger one, as UIA asks: format is word, paragraph is
-/// line, page is the document.
+/// it (<see cref="AccessibleText.WordRange"/>); a line is a line with its line break. A format is a
+/// heading, or the text between two, in a text that has headings (<see cref="AccessibleText.Headings"/>).
+/// Units the text has no notion of take the next larger one, as UIA asks: format is word elsewhere,
+/// page is the document.
 /// </remarks>
 [SupportedOSPlatform("windows")]
 internal sealed class UiaTextRange : INativeTextRange, IElementBound
@@ -163,14 +164,29 @@ internal sealed class UiaTextRange : INativeTextRange, IElementBound
     public int ExpandToEnclosingUnit(int unit)
     {
         var text = Current(out int start, out _);
-        (_start, _end) = Enclosing(text, Normalize(unit), start);
+        (_start, _end) = Enclosing(text, Normalize(text, unit), start);
         return 0;
     }
 
     public int FindAttribute(int attributeId, UiaVariant value, int backward, out IntPtr pRetVal)
     {
-        // The text carries no attributes worth finding a run of.
+        // A heading of a level is the one thing there is to find: the first in the range, or the last.
         pRetVal = IntPtr.Zero;
+        var text = Current(out int start, out int end);
+        if (attributeId != UiaInterop.UIA_StyleIdAttributeId || value.Vt != UiaVariant.VT_I4 || text.Headings is not { } headings)
+            return 0;
+        (int Start, int End)? found = null;
+        for (int at = start; at < end;)
+        {
+            var part = headings.PartAt(at);
+            if (StyleOf(part.Level) == value.IntValue)
+            {
+                found = (at, Math.Min(part.End, end));
+                if (backward == 0) break;
+            }
+            at = part.End;
+        }
+        if (found is { } f) pRetVal = Create(_bridge, _elementId, f.Start, f.End);
         return 0;
     }
 
@@ -194,12 +210,30 @@ internal sealed class UiaTextRange : INativeTextRange, IElementBound
             pRetVal = UiaVariant.FromBool(TextOf(_bridge, _elementId).IsReadOnly);
             return 0;
         }
+        IntPtr reserved;
+        if (attributeId == UiaInterop.UIA_StyleIdAttributeId && Current(out int start, out int end).Headings is { } headings)
+        {
+            // What NVDA and Narrator tell a heading in Word by. One kind of paragraph, or UIA's reserved
+            // "mixed" object.
+            var part = headings.PartAt(start);
+            int level = part.Level;
+            while (part.End < end && part.Level == level) part = headings.PartAt(part.End);
+            if (part.Level == level)
+            {
+                pRetVal = UiaVariant.FromInt(StyleOf(level));
+                return 0;
+            }
+            UiaInterop.UiaGetReservedMixedAttributeValue(out reserved);
+        }
         // Any other attribute: UIA's reserved "not supported" object, a reference handed over.
-        UiaInterop.UiaGetReservedNotSupportedValue(out var notSupported);
-        if (notSupported != IntPtr.Zero) Marshal.AddRef(notSupported);
-        pRetVal = UiaVariant.FromUnknown(notSupported);
+        else UiaInterop.UiaGetReservedNotSupportedValue(out reserved);
+        if (reserved != IntPtr.Zero) Marshal.AddRef(reserved);
+        pRetVal = UiaVariant.FromUnknown(reserved);
         return 0;
     }
+
+    /// <summary>The style of a heading of <paramref name="level"/>, or of any other paragraph (0).</summary>
+    private static int StyleOf(int level) => level > 0 ? UiaInterop.StyleId_Custom + level : UiaInterop.StyleId_Normal;
 
     public int GetBoundingRectangles(out IntPtr pRetVal)
     {
@@ -238,7 +272,7 @@ internal sealed class UiaTextRange : INativeTextRange, IElementBound
         pRetVal = 0;
         if (count == 0) return 0;
         var text = Current(out int start, out int end);
-        unit = Normalize(unit);
+        unit = Normalize(text, unit);
         bool degenerate = start == end;
         int p = start, moved = 0;
         for (int i = 0; i < Math.Abs(count); i++)
@@ -259,7 +293,7 @@ internal sealed class UiaTextRange : INativeTextRange, IElementBound
     public int MoveEndpointByUnit(int endpoint, int unit, int count, out int pRetVal)
     {
         var text = Current(out int start, out int end);
-        unit = Normalize(unit);
+        unit = Normalize(text, unit);
         int p = endpoint == UiaInterop.TextPatternRangeEndpoint_Start ? start : end, moved = 0;
         for (int i = 0; i < Math.Abs(count); i++)
         {
@@ -295,8 +329,18 @@ internal sealed class UiaTextRange : INativeTextRange, IElementBound
         }
     }
 
-    // Readers read the text; selecting it from a reader is not offered yet.
-    public int Select() => UiaInterop.UIA_E_INVALIDOPERATION;
+    /// <summary>Selects the range in a field, or places the caret at an empty one. Narrator's heading key
+    /// needs it: it goes to a heading in an editor's text by placing the caret there, and where that was
+    /// refused it said nothing and never got past the editor (plan 24, 7.3).</summary>
+    public int Select()
+    {
+        if (!_bridge.OffersTextSelection(_elementId)) return UiaInterop.UIA_E_INVALIDOPERATION;
+        _ = Current(out int start, out int end);
+        _bridge.SetSelection(_elementId, start, end);
+        return 0;
+    }
+
+    // One selection at a time.
     public int AddToSelection() => UiaInterop.UIA_E_INVALIDOPERATION;
     public int RemoveFromSelection() => UiaInterop.UIA_E_INVALIDOPERATION;
 
@@ -311,9 +355,9 @@ internal sealed class UiaTextRange : INativeTextRange, IElementBound
     // ──── Units ────
 
     /// <summary>A unit the text has no notion of becomes the next larger one.</summary>
-    private static int Normalize(int unit) => unit switch
+    private static int Normalize(AccessibleText text, int unit) => unit switch
     {
-        UiaInterop.TextUnit_Format => UiaInterop.TextUnit_Word,
+        UiaInterop.TextUnit_Format when text.Headings is null => UiaInterop.TextUnit_Word,
         UiaInterop.TextUnit_Page => UiaInterop.TextUnit_Document,
         < UiaInterop.TextUnit_Character or > UiaInterop.TextUnit_Document => UiaInterop.TextUnit_Document,
         _ => unit,
@@ -322,6 +366,7 @@ internal sealed class UiaTextRange : INativeTextRange, IElementBound
     internal static int Next(AccessibleText text, int unit, int p) => unit switch
     {
         UiaInterop.TextUnit_Character => text.NextCharacter(p),
+        UiaInterop.TextUnit_Format => text.Headings!.PartAt(p).End,
         UiaInterop.TextUnit_Word => text.NextWordStart(p),
         UiaInterop.TextUnit_Line => text.LineRange(text.LineAt(p)).End,
         UiaInterop.TextUnit_Paragraph => text.ParagraphRange(p).End,
@@ -333,6 +378,9 @@ internal sealed class UiaTextRange : INativeTextRange, IElementBound
         switch (unit)
         {
             case UiaInterop.TextUnit_Character: return text.PreviousCharacter(p);
+            case UiaInterop.TextUnit_Format:
+                int part = text.Headings!.PartAt(p).Start;
+                return p == part && part > 0 ? text.Headings.PartAt(part - 1).Start : part;
             case UiaInterop.TextUnit_Word: return text.PreviousWordStart(p);
             case UiaInterop.TextUnit_Line:
                 int line = text.LineAt(p);
@@ -354,6 +402,7 @@ internal sealed class UiaTextRange : INativeTextRange, IElementBound
     internal static (int Start, int End) Enclosing(AccessibleText text, int unit, int p) => unit switch
     {
         UiaInterop.TextUnit_Character => (p, text.NextCharacter(p)),
+        UiaInterop.TextUnit_Format when text.Headings!.PartAt(p) is var part => (part.Start, part.End),
         UiaInterop.TextUnit_Word when p >= text.Length => (text.PreviousWordStart(p), text.Length),
         UiaInterop.TextUnit_Word => text.WordRange(p),
         UiaInterop.TextUnit_Line => text.LineRange(text.LineAt(p)),

@@ -15,6 +15,9 @@ internal interface IAtSpiSignals
     /// <summary><c>property-change:accessible-value</c> with the number now: a slider's, a progress bar's.</summary>
     void EmitValueChanged(string path, double value);
     void EmitRoleChange(string path, uint role);
+    /// <summary><c>attributes-changed</c>. Nothing by default: most of the tests' recorders are of other
+    /// signals.</summary>
+    void EmitAttributeChange(string path, string attribute, string value) { }
     void EmitStateChanged(string path, string state, bool active);
     void EmitTextChanged(string path, bool insert, int offset, string text);
     void EmitTextCaretMoved(string path, int offset);
@@ -310,6 +313,13 @@ internal sealed class AtSpiBus : IAtSpiSignals, IAtSpiStatus, IDisposable
     public void EmitRoleChange(string path, uint role) =>
         EmitEvent("PropertyChange", path, AtSpiConstants.PropAccessibleRole, 0, 0,
             (ref MessageWriter w) => w.WriteVariantUInt32(role));
+
+    /// <summary>One of the object's attributes (<c>GetAttributes</c>), with its value now, which libatspi
+    /// writes into the attributes a client has it cache. Never empty: libatspi then drops them all and
+    /// still counts them as cached, so such a client reads none, and no later change, from then on
+    /// (atspi-event-listener.c, cache_process_attributes_changed; seen with 2.60.7).</summary>
+    public void EmitAttributeChange(string path, string attribute, string value) =>
+        EmitEvent("AttributesChanged", path, attribute, 0, 0, (ref MessageWriter w) => w.WriteVariantString(value));
 
     public void EmitStateChanged(string path, string state, bool active) =>
         EmitEvent("StateChanged", path, state, active ? 1 : 0, 0,

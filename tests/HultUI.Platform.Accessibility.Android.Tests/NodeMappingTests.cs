@@ -131,6 +131,20 @@ public class NodeMappingTests
         Assert.True(node.Has(AndroidNodeFlags.Heading));
     }
 
+    /// <summary>Android's heading is a flag, with no level: any level sets it, whatever the node's role.</summary>
+    [Fact]
+    public void ALevel_MarksAHeading_OfAnyRole()
+    {
+        var title = Text.New("Settings").Heading(3);
+        var button = Button.New("Sales").AccessibleRole(AccessibilityRole.Button).Heading(2);
+        var body = Text.New("Body");
+        using var h = Page(title, button, body);
+
+        Assert.True(h.Node(title).Has(AndroidNodeFlags.Heading));
+        Assert.True(h.Node(button).Has(AndroidNodeFlags.Heading));
+        Assert.False(h.Node(body).Has(AndroidNodeFlags.Heading));
+    }
+
     [Fact]
     public void ASlider_IsASeekBar_WithItsRange_AndTheVolumeKeysStepIt()
     {

@@ -5,6 +5,7 @@ using HultUI.Core.Builders;
 using HultUI.Core.Elements;
 using HultUI.Core.Events;
 using HultUI.Core.Primitives;
+using HultUI.Core.RichText;
 using HultUI.Platform.Accessibility.Windows;
 using Xunit;
 using TextB = HultUI.Core.Builders.Text;
@@ -122,6 +123,68 @@ public class UiaControlPatternTests
 
         Assert.Equal(1, pressed);
         Assert.Equal(0, disabledPressed);
+    }
+
+    /// <summary>A reader's Select on a range of a field's text: the field's own selection, or its caret where
+    /// the range is empty, and no edit; on the UI thread, and answered as the selection from then on. A
+    /// disabled field refuses it, a read-only one does not.</summary>
+    [WindowsFact]
+    public void SelectingText_SelectsInAField_OrPlacesItsCaret()
+    {
+        using var listening = new Listening();   // a caret's move is told only while a reader listens
+        using var rig = new Rig();
+        var area = TextArea.New("one\ntwo\nthree");
+        var editor = RichTextEditorElement.New(new RichDocument([RichBlock.Heading(1, "Notes"), RichBlock.Paragraph("Body"), RichBlock.Heading(2, "Next")]));
+        var readOnly = TextArea.New("read me");
+        readOnly.ReadOnly = true;
+        var disabled = TextArea.New("not me").AccessibleEnabled(false);
+        var input = TextInput.New("draft");
+        rig.Mount(Flex.Column().Children(area, editor, readOnly, disabled, input));
+
+        Assert.Equal(0, SelectText(rig, area.Id, 4, 7));
+        Assert.False(area.HasSelection);   // queued for the UI thread, not run on the client's
+        rig.Settle();
+        Assert.Equal((4, 7, 7), (area.SelectionStart, area.SelectionEnd, area.CursorPosition));
+        Assert.Equal((4, 7), SelectionOf(rig, area.Id));
+        Assert.Equal("one\ntwo\nthree", area.Text);
+
+        // The second heading, as Narrator's heading key finds it, then the caret alone at its start.
+        Assert.Equal(0, SelectText(rig, editor.Id, 11, 15));
+        rig.Settle();
+        Assert.Equal((new RichPosition(2, 0), new RichPosition(2, 4)), (editor.State.Selection.Anchor, editor.State.Selection.Focus));
+        Assert.Equal((11, 15), SelectionOf(rig, editor.Id));
+        Assert.Equal(0, SelectText(rig, editor.Id, 11, 11));
+        rig.Settle();
+        Assert.Equal((11, 11), SelectionOf(rig, editor.Id));
+
+        Assert.Equal(0, SelectText(rig, readOnly.Id, 0, 4));
+        Assert.Equal(0, SelectText(rig, input.Id, 1, 3));
+        Assert.Equal(UiaInterop.UIA_E_INVALIDOPERATION, SelectText(rig, disabled.Id, 0, 3));
+        rig.Settle();
+        Assert.Equal((0, 4), SelectionOf(rig, readOnly.Id));
+        Assert.Equal((1, 3), (input.SelectionStart, input.CursorPosition));
+        Assert.Equal((1, 3), SelectionOf(rig, input.Id));
+        Assert.False(disabled.HasSelection);
+    }
+
+    private sealed class Listening : IDisposable
+    {
+        private readonly bool? _before = AccessibilityClients.Force;
+        public Listening() => AccessibilityClients.Force = true;
+        public void Dispose() => AccessibilityClients.Force = _before;
+    }
+
+    private static int SelectText(Rig rig, ElementId id, int start, int end)
+    {
+        var native = UiaTextRange.Create(rig.Bridge, id, start, end);
+        try { return Assert.IsType<UiaTextRange>(NativeProvider.LogicOf(native)).Select(); }
+        finally { Marshal.Release(native); }
+    }
+
+    private static (int, int) SelectionOf(Rig rig, ElementId id)
+    {
+        var text = rig.Bridge.GetText(id)!;
+        return text.HasSelection ? (text.SelectionStart, text.SelectionEnd) : (text.Caret, text.Caret);
     }
 
     [WindowsFact]

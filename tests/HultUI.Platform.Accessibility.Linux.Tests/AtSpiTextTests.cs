@@ -1,6 +1,7 @@
 using HultUI.Core.Accessibility;
 using HultUI.Core.Elements;
 using HultUI.Core.Primitives;
+using HultUI.Core.RichText;
 using HultUI.Platform.Accessibility.Linux;
 using Xunit;
 
@@ -43,6 +44,20 @@ public class AtSpiTextTests
         Assert.Equal(("one two\n", 0, 8), AtSpiText.GetStringAtOffset(wrapped, 1, AtSpiConstants.GranularityParagraph));
         Assert.Equal("ls -la", AtSpiText.GetText(Screen, 2, 8));
         Assert.Equal("$ ", AtSpiText.GetText(Screen, 18, -1));
+    }
+
+    /// <summary>A heading's paragraph has the name of its style, in the app's language, as LibreOffice's
+    /// has; the text up to the next heading has none, and text with no kinds of paragraph is one run.</summary>
+    [Fact]
+    public void AHeading_IsARunWithAParagraphStyle()
+    {
+        var doc = new RichDocument([RichBlock.Heading(1, "Meeting"), RichBlock.Paragraph("Body"), RichBlock.Heading(2, "Next")]);
+        var text = AccessibilityTreeBuilder.Build(RichTextEditorElement.New(doc)).CurrentText!;
+        Assert.Equal(("Heading 1", 0, 8), AtSpiText.GetStyleRun(text, 0));
+        Assert.Equal((null, 8, 13), AtSpiText.GetStyleRun(text, 9));
+        Assert.Equal(("Heading 2", 13, 17), AtSpiText.GetStyleRun(text, 17));
+        Assert.Equal(("Heading 1", 0, 8), AtSpiText.GetStyleRun(text, -1));   // -1 is the start, as elsewhere here
+        Assert.Equal((null, 0, Screen.Length), AtSpiText.GetStyleRun(Screen, 12));
     }
 
     [Fact]

@@ -177,7 +177,7 @@ public static class Dialog
         panel.AccessibleDescription = message;
         return panel
             .Children(Flex.Column(gap: 16).Children(
-                Text.New(title).FontSize(16f).FontWeight(FontWeight.Bold).TextColor(theme.TextColor),
+                Text.New(title).Heading(2).FontSize(16f).FontWeight(FontWeight.Bold).TextColor(theme.TextColor),
                 Text.New(message).FontSize(13f).TextColor(theme.Secondary).LineHeight(19f),
                 actions));
     }
