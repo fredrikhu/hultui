@@ -1,4 +1,5 @@
 ﻿using HultUI.Core.Events;
+using HultUI.Core.Localization;
 using HultUI.Core.Primitives;
 using HultUI.Core.RichText;
 
@@ -169,15 +170,15 @@ public partial class RichTextEditorElement
         {
             case 'a': _state.SelectAll(); return true;
             case 'c': Copy(); return true;
-            case 'x' when shift: if (!_readOnly && _state.ToggleStyle(InlineStyle.Strike)) AnnounceStyle(InlineStyle.Strike, "Strikethrough"); return true;
+            case 'x' when shift: if (!_readOnly && _state.ToggleStyle(InlineStyle.Strike)) AnnounceStyle(InlineStyle.Strike, HultUIStrings.Current.Strikethrough); return true;
             case 'x': if (!_readOnly) Cut(); return true;
             case 'v': if (!_readOnly) Paste(plainText: shift); return true;
             case 'z': if (!_readOnly) { if (shift) _state.Redo(); else _state.Undo(); } return true;
             case 'y': if (!_readOnly) _state.Redo(); return true;
-            case 'b': if (!_readOnly && _state.ToggleStyle(InlineStyle.Bold)) AnnounceStyle(InlineStyle.Bold, "Bold"); return true;
-            case 'i': if (!_readOnly && _state.ToggleStyle(InlineStyle.Italic)) AnnounceStyle(InlineStyle.Italic, "Italic"); return true;
-            case 'u': if (!_readOnly && _state.ToggleStyle(InlineStyle.Underline)) AnnounceStyle(InlineStyle.Underline, "Underline"); return true;
-            case 'e': if (!_readOnly && _state.ToggleStyle(InlineStyle.Code)) AnnounceStyle(InlineStyle.Code, "Code"); return true;
+            case 'b': if (!_readOnly && _state.ToggleStyle(InlineStyle.Bold)) AnnounceStyle(InlineStyle.Bold, HultUIStrings.Current.Bold); return true;
+            case 'i': if (!_readOnly && _state.ToggleStyle(InlineStyle.Italic)) AnnounceStyle(InlineStyle.Italic, HultUIStrings.Current.Italic); return true;
+            case 'u': if (!_readOnly && _state.ToggleStyle(InlineStyle.Underline)) AnnounceStyle(InlineStyle.Underline, HultUIStrings.Current.Underline); return true;
+            case 'e': if (!_readOnly && _state.ToggleStyle(InlineStyle.Code)) AnnounceStyle(InlineStyle.Code, HultUIStrings.Current.Code); return true;
             case 'k': if (!_readOnly) LinkRequested?.Invoke(); return true;
         }
         if (shift && !_readOnly && evt.Digit is int d)
@@ -598,63 +599,60 @@ public partial class RichTextEditorElement
         bool hasSelection = !_state.Selection.IsCollapsed;
         var link = _state.LinkRangeAt(_state.Selection.Focus);
         var items = new List<ContextMenuItem>();
+        var s = HultUIStrings.Current;
 
         if (link is { } l && LinkActivated is not null)
         {
-            items.Add(new ContextMenuItem { Label = "Open link", Action = () => LinkActivated?.Invoke(l.Target) });
+            items.Add(new ContextMenuItem { Label = s.OpenLink, Action = () => LinkActivated?.Invoke(l.Target) });
             if (!_readOnly && _state.Features.Allows(RichTextFeatures.Links))
-                items.Add(new ContextMenuItem { Label = "Remove link", Action = () => _state.SetLink(null) });
+                items.Add(new ContextMenuItem { Label = s.RemoveLink, Action = () => _state.SetLink(null) });
             items.Add(ContextMenuItem.Separator());
         }
 
         if (!_readOnly && _state.CurrentTable is not null)
         {
             bool shape = _state.Features.Allows(RichTextFeatures.Tables);
-            items.Add(new ContextMenuItem { Label = "Insert row above", IsDisabled = !shape, Action = () => _state.InsertRow(below: false) });
-            items.Add(new ContextMenuItem { Label = "Insert row below", IsDisabled = !shape, Action = () => _state.InsertRow() });
-            items.Add(new ContextMenuItem { Label = "Insert column left", IsDisabled = !shape, Action = () => _state.InsertColumn(after: false) });
-            items.Add(new ContextMenuItem { Label = "Insert column right", IsDisabled = !shape, Action = () => _state.InsertColumn() });
+            items.Add(new ContextMenuItem { Label = s.InsertRowAbove, IsDisabled = !shape, Action = () => _state.InsertRow(below: false) });
+            items.Add(new ContextMenuItem { Label = s.InsertRowBelow, IsDisabled = !shape, Action = () => _state.InsertRow() });
+            items.Add(new ContextMenuItem { Label = s.InsertColumnLeft, IsDisabled = !shape, Action = () => _state.InsertColumn(after: false) });
+            items.Add(new ContextMenuItem { Label = s.InsertColumnRight, IsDisabled = !shape, Action = () => _state.InsertColumn() });
             if (shape)
                 items.Add(new ContextMenuItem
                 {
-                    Label = "Align column",
+                    Label = s.AlignColumn,
                     Children =
                     [
-                        new ContextMenuItem { Label = "Left", IsChecked = _state.CurrentBlock.Align == BlockAlign.Start, Action = () => _state.SetAlign(BlockAlign.Start) },
-                        new ContextMenuItem { Label = "Centre", IsChecked = _state.CurrentBlock.Align == BlockAlign.Center, Action = () => _state.SetAlign(BlockAlign.Center) },
-                        new ContextMenuItem { Label = "Right", IsChecked = _state.CurrentBlock.Align == BlockAlign.End, Action = () => _state.SetAlign(BlockAlign.End) },
+                        new ContextMenuItem { Label = s.ColumnLeft, IsChecked = _state.CurrentBlock.Align == BlockAlign.Start, Action = () => _state.SetAlign(BlockAlign.Start) },
+                        new ContextMenuItem { Label = s.ColumnCenter, IsChecked = _state.CurrentBlock.Align == BlockAlign.Center, Action = () => _state.SetAlign(BlockAlign.Center) },
+                        new ContextMenuItem { Label = s.ColumnRight, IsChecked = _state.CurrentBlock.Align == BlockAlign.End, Action = () => _state.SetAlign(BlockAlign.End) },
                     ],
                 });
             items.Add(ContextMenuItem.Separator());
-            items.Add(new ContextMenuItem { Label = "Delete row", Action = () => _state.DeleteRow() });
-            items.Add(new ContextMenuItem { Label = "Delete column", Action = () => _state.DeleteColumn() });
-            items.Add(new ContextMenuItem { Label = "Delete table", IsDanger = true, Action = () => _state.DeleteTable() });
+            items.Add(new ContextMenuItem { Label = s.DeleteRow, Action = () => _state.DeleteRow() });
+            items.Add(new ContextMenuItem { Label = s.DeleteColumn, Action = () => _state.DeleteColumn() });
+            items.Add(new ContextMenuItem { Label = s.DeleteTable, IsDanger = true, Action = () => _state.DeleteTable() });
             items.Add(ContextMenuItem.Separator());
         }
 
         if (!_readOnly && _state.CurrentImage is not null && ImageRequested is not null)
         {
-            items.Add(new ContextMenuItem { Label = "Change picture…", Action = () => ImageRequested?.Invoke() });
+            items.Add(new ContextMenuItem { Label = s.ChangePicture, Action = () => ImageRequested?.Invoke() });
             items.Add(ContextMenuItem.Separator());
         }
 
         if (!_readOnly)
         {
-            items.Add(new ContextMenuItem { Label = "Undo", ShortcutHint = "Ctrl+Z", IsDisabled = !_state.CanUndo, Action = () => _state.Undo() });
-            items.Add(new ContextMenuItem { Label = "Redo", ShortcutHint = "Ctrl+Y", IsDisabled = !_state.CanRedo, Action = () => _state.Redo() });
+            items.Add(ContextMenuItem.Edit(EditCommand.Undo, () => _state.Undo(), disabled: !_state.CanUndo));
+            items.Add(ContextMenuItem.Edit(EditCommand.Redo, () => _state.Redo(), disabled: !_state.CanRedo));
             items.Add(ContextMenuItem.Separator());
-            items.Add(new ContextMenuItem { Label = "Cut", ShortcutHint = "Ctrl+X", IsDisabled = !hasSelection, Action = Cut });
+            items.Add(ContextMenuItem.Edit(EditCommand.Cut, Cut, disabled: !hasSelection));
         }
-        items.Add(new ContextMenuItem { Label = "Copy", ShortcutHint = "Ctrl+C", IsDisabled = !hasSelection, Action = Copy });
+        items.Add(ContextMenuItem.Edit(EditCommand.Copy, Copy, disabled: !hasSelection));
         if (!_readOnly)
-            items.Add(new ContextMenuItem
-            {
-                Label = "Paste", ShortcutHint = "Ctrl+V",
-                IsDisabled = Clipboard?.GetText() is null && Clipboard?.HasFormat(RichClipboard.MimeType) != true,
-                Action = () => Paste(),
-            });
+            items.Add(ContextMenuItem.Edit(EditCommand.Paste, () => Paste(),
+                disabled: Clipboard?.GetText() is null && Clipboard?.HasFormat(RichClipboard.MimeType) != true));
         items.Add(ContextMenuItem.Separator());
-        items.Add(new ContextMenuItem { Label = "Select All", ShortcutHint = "Ctrl+A", Action = _state.SelectAll });
+        items.Add(ContextMenuItem.Edit(EditCommand.SelectAll, _state.SelectAll));
         return items;
     }
 }

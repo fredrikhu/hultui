@@ -3,6 +3,7 @@ using HultUI.Core.Animation;
 using HultUI.Core.Builders;
 using HultUI.Core.Elements;
 using HultUI.Core.Events;
+using HultUI.Core.Localization;
 using HultUI.Core.Primitives;
 using HultUI.Core.Rendering;
 using HultUI.Core.Styling;
@@ -287,7 +288,7 @@ public sealed partial class Window
         }
         // The rest of the field's menu (a link's items, a table's), which a long press no longer opens.
         if (TouchEdit.HasMore(menu))
-            buttons.Add(EditBarButton("⋯", theme, OpenTouchTextMenu, accessibleName: "More"));
+            buttons.Add(EditBarButton("⋯", theme, OpenTouchTextMenu, accessibleName: HultUIStrings.Current.More));
         if (buttons.Count == 0) return;
         bar.Children(buttons.ToArray());
         _editBar = ShowAnchoredOverlay(bar, owner, PlaceEditBar, dismissOnOutsideClick: false,

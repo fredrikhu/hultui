@@ -4,6 +4,7 @@ using HultUI.Core.Builders;
 using HultUI.Core.Components;
 using HultUI.Core.Events;
 using HultUI.Core.Layout;
+using HultUI.Core.Localization;
 using HultUI.Core.Primitives;
 using HultUI.Core.Rendering;
 using HultUI.Core.Styling;
@@ -265,6 +266,12 @@ public sealed class TabsElement : BoxElement
 
     // ──── Theming + reconciliation ────
 
+    // The names of the bar's buttons and of each tab's "×".
+    internal override void OnStringsChanged()
+    {
+        if (_built) Sync();
+    }
+
     protected internal override void ApplyTheme(Theme theme)
     {
         // First theming is where the colours become known, and a theme swap changes them;
@@ -319,7 +326,7 @@ public sealed class TabsElement : BoxElement
             && moved[focusedWas] is var now && now >= 0 && now != focusedWas)
         {
             var tab = _tabs[now];
-            _headers[now].Announce($"{tab.AccessibleName ?? tab.Label}, tab {now + 1} of {_tabs.Count}");
+            _headers[now].Announce(HultUIStrings.Current.TabMoved(tab.AccessibleName ?? tab.Label, now + 1, _tabs.Count));
         }
     }
 
@@ -555,15 +562,14 @@ public sealed class TabsElement : BoxElement
         bool list = _overflowing && _scroller is not null;
         bool steps = list && Horizontal;
         bool add = _onNewTab is not null;
+        var words = HultUIStrings.Current;
         if (steps)
         {
-            _back ??= StripButton("‹", "Scroll tabs left", _ => Step(-1), focusable: false);
-            _forward ??= StripButton("›", "Scroll tabs right", _ => Step(1), focusable: false);
-            Tint(_back);
-            Tint(_forward);
+            Show(_back ??= StripButton("‹", _ => Step(-1), focusable: false), words.ScrollTabsLeft);
+            Show(_forward ??= StripButton("›", _ => Step(1), focusable: false), words.ScrollTabsRight);
         }
-        if (list) Tint(_list ??= StripButton("▾", "All tabs", fromKeyboard => ShowTabList(fromKeyboard), focusable: true));
-        if (add) Tint(_add ??= StripButton("+", "New tab", _ => _onNewTab?.Invoke(), focusable: true));
+        if (list) Show(_list ??= StripButton("▾", fromKeyboard => ShowTabList(fromKeyboard), focusable: true), words.AllTabs);
+        if (add) Show(_add ??= StripButton("+", _ => _onNewTab?.Invoke(), focusable: true), words.NewTab);
 
         Element strip = (Element?)_scroller ?? _strip;
         var children = _bar.Children;
@@ -586,8 +592,10 @@ public sealed class TabsElement : BoxElement
         if (listHadKeyboard && _selectedIndex < _headers.Count) _headers[_selectedIndex].Focus();
     }
 
-    private void Tint(BoxElement button)
+    /// <summary>Gives a button of the bar the theme's colour and its name for readers.</summary>
+    private void Show(BoxElement button, string name)
     {
+        button.AccessibleName = name;
         var glyph = (TextElement)button.Children[0];
         glyph.Inherited.TextColor = _theme.Secondary;
         glyph.MarkStyleDirty();
@@ -632,9 +640,9 @@ public sealed class TabsElement : BoxElement
         if (by != 0f) _scroller.ScrollBy(along ? by : 0f, along ? 0f : by);
     }
 
-    /// <summary>A small button of the bar: a glyph, a name for readers, and an action on a click
-    /// or, when it takes the keyboard, on Enter or Space (told which, as true).</summary>
-    private BoxElement StripButton(string glyph, string name, Action<bool> act, bool focusable)
+    /// <summary>A small button of the bar: a glyph, and an action on a click or, when it takes the
+    /// keyboard, on Enter or Space (told which, as true).</summary>
+    private BoxElement StripButton(string glyph, Action<bool> act, bool focusable)
     {
         var text = TextBuild.New(glyph).FontSize(13f);
         var button = BoxBuild.New()
@@ -645,7 +653,6 @@ public sealed class TabsElement : BoxElement
             .Children(text);
         button.Flex.FlexShrink = 0;
         button.Role = AccessibilityRole.Button;
-        button.AccessibleName = name;
         button.IsFocusable = focusable;
         button.ShowsFocusVisual = focusable;
         button.OnOwn<ClickEvent>(e => { e.StopPropagation = true; act(false); });
@@ -1200,7 +1207,7 @@ public sealed class TabsElement : BoxElement
             if (closeShown)
             {
                 EnsureClose();
-                _close!.AccessibleName = $"Close {tab.Label}";
+                _close!.AccessibleName = HultUIStrings.Current.CloseTab(tab.Label);
                 _closeText!.Inherited.TextColor = theme.Secondary;
                 _closeText.MarkStyleDirty();
             }

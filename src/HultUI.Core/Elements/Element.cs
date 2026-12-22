@@ -511,6 +511,14 @@ public abstract class Element
     /// </summary>
     internal virtual void OnFontsChanged() { }
 
+    /// <summary>
+    /// The text HultUI shows by itself is in another language now (<see cref="Localization.Strings.Use"/>).
+    /// Called by the window on every element of its tree and its overlays, each of which it then marks
+    /// for layout. A control that wrote such text into a part it keeps writes it again here; one that
+    /// reads it as it measures, draws or is named has nothing to do.
+    /// </summary>
+    internal virtual void OnStringsChanged() { }
+
     // ──── Visual ────
     private float _opacity = 1f;
     public float Opacity
@@ -1070,6 +1078,15 @@ public abstract class Element
         }
     }
     private string? _accessibleName;
+
+    /// <summary>
+    /// The name a control gives itself when the app gave it none: what is chosen in it (a dropdown's
+    /// choice, a picker's date), or what it is (a spinner's "Loading"). Asked whenever a name is, so it
+    /// is in the language of the moment; the control tells a change of what it is made from as its own.
+    /// Null for most. Written into <see cref="AccessibleName"/> it would replace a name the app gives
+    /// ("Start date" read as "2026-09-15") and stay in the language it was made in.
+    /// </summary>
+    internal virtual string? DefaultAccessibleName => null;
 
     /// <summary>
     /// Expanded state for an expandable node (e.g. a tree item), exposed as the

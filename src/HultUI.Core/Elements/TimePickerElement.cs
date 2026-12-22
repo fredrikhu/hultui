@@ -2,6 +2,7 @@ using System.Globalization;
 using HultUI.Core.Accessibility;
 using HultUI.Core.Events;
 using HultUI.Core.Layout;
+using HultUI.Core.Localization;
 using HultUI.Core.Primitives;
 using HultUI.Core.Rendering;
 using HultUI.Core.Styling;
@@ -162,7 +163,7 @@ public class TimePickerElement : Element
 
     /// <summary>What a reader reads as the field's name when the app gave none: the time, or that
     /// there is none (AccessibilityTreeBuilder.ResolveName).</summary>
-    internal string NameFromValue => _value is null ? "No time set" : DisplayText;
+    internal override string? DefaultAccessibleName => _value is null ? HultUIStrings.Current.NoTime : DisplayText;
 
     // The node is made again: the time is its value, and its name too when the app gave none.
     // Writing the time into AccessibleName replaced the name an app gave: "Start" read as "09:30".
@@ -505,12 +506,12 @@ public class TimePickerElement : Element
     private string MeridiemText() =>
         _value is { } t ? Designator(am: t.Hour < 12) : Empty;
 
-    /// <summary>The culture's own AM/PM word, falling back to the English pair for the
+    /// <summary>The culture's own AM/PM word, falling back to our own pair for the
     /// cultures (and the invariant one, on some runtimes) that define neither.</summary>
     private string Designator(bool am)
     {
         var text = am ? Culture.DateTimeFormat.AMDesignator : Culture.DateTimeFormat.PMDesignator;
-        return string.IsNullOrEmpty(text) ? (am ? "AM" : "PM") : text;
+        return string.IsNullOrEmpty(text) ? (am ? HultUIStrings.Current.Am : HultUIStrings.Current.Pm) : text;
     }
 
     private static string TwoDigits(int? n) =>

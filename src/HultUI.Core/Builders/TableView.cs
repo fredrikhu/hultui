@@ -1,5 +1,6 @@
 using HultUI.Core.Events;
 using HultUI.Core.Layout;
+using HultUI.Core.Localization;
 
 namespace HultUI.Core.Builders;
 
@@ -303,11 +304,9 @@ public sealed partial class TableView<T>
     /// <summary>The sort in words, for a reader: "Sorted by Name, ascending, then Size, descending".</summary>
     private string SortSummary()
     {
-        if (_sortKeys.Length == 0) return "Not sorted";
-        var parts = new string[_sortKeys.Length];
-        for (int i = 0; i < parts.Length; i++)
-            parts[i] = $"{Column(_sortKeys[i].ColumnId)!.Header}, {(_sortKeys[i].Direction == SortDirection.Ascending ? "ascending" : "descending")}";
-        return "Sorted by " + string.Join(", then ", parts);
+        if (_sortKeys.Length == 0) return HultUIStrings.Current.TableNotSorted;
+        return HultUIStrings.Current.TableSortedBy(
+            Array.ConvertAll(_sortKeys, key => new ColumnSort(Column(key.ColumnId)!.Header, key.Direction)));
     }
 
     /// <summary>

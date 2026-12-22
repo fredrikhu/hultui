@@ -5,6 +5,32 @@ update the app. Newest first. Internal work that changes nothing an app sees is 
 
 ## Unreleased
 
+### HultUI's own text in the app's language
+
+**New.** The text HultUI shows and says by itself, in Core's controls and in the window, comes from
+`HultUIStrings` in `HultUI.Core.Localization`. Derive from it, override what you translate, and call
+`Strings.Use(new Svenska())`: before the first window, or later to change the language while the app
+runs. `StringTable` is the base for a table of the app's own, and `Strings.Changed` says that the language
+changed. The names of keys and the text of the other packages follow in later steps.
+
+**New.** `ContextMenuItem.Command` says which editing command (`EditCommand`) an item of a text
+control's own menu is.
+
+**Changed.** English apps show and say the same words as before.
+
+- `Dialog.Confirm`'s and `Dialog.Alert`'s button texts are null by default, not `"OK"` and `"Cancel"`; null
+  is the table's word.
+- `AccessibleName` of a `SpinnerElement` and a `SplitterHandleElement` is null until the app sets it, not
+  `"Loading"` and `"Resize"`. A screen reader still hears those words.
+
+**What to do.** Build the app again: one compiled against an earlier version passes the English button
+texts itself. Code that finds a text control's menu item by its label ("Copy") should look at `Command`
+instead.
+
+**Why.** An app in Swedish had English menus, placeholders and announcements, and could not change them.
+The bar over a finger's selection found its items by their English labels, so translating them alone would
+have emptied it. See `docs/LOCALIZATION.md` (plan 25, step 1.3a).
+
 ### The named colour schemes as themes, and fills that let their text be read
 
 **New.** `NamedTheme.ToTheme()` in `HultUI.Themes` gives the `Theme` for a scheme:

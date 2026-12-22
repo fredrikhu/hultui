@@ -3,6 +3,7 @@ using HultUI.Core.Accessibility;
 using HultUI.Core.Elements;
 using HultUI.Core.Events;
 using HultUI.Core.Layout;
+using HultUI.Core.Localization;
 using HultUI.Core.Primitives;
 using HultUI.Core.Reactivity;
 using HultUI.Core.Rendering;
@@ -195,8 +196,8 @@ public sealed partial class TableView<T>
         var cell = new HeaderCellElement { Align = column.Align, Sortable = sortable };
         cell.Role = AccessibilityRole.ColumnHeader;
         cell.AccessibleName = rank < 0 ? column.Header
-            : $"{column.Header}, sorted {(_sortKeys[rank].Direction == SortDirection.Ascending ? "ascending" : "descending")}"
-              + (_sortKeys.Length > 1 ? $", sort key {rank + 1} of {_sortKeys.Length}" : "");
+            : _sortKeys.Length == 1 ? HultUIStrings.Current.TableHeaderSorted(column.Header, _sortKeys[rank].Direction)
+            : HultUIStrings.Current.TableHeaderSorted(column.Header, _sortKeys[rank].Direction, rank + 1, _sortKeys.Length);
         cell.AutomationId = "column-" + column.Id;
 
         var label = CellText(column.Header, column.Align);

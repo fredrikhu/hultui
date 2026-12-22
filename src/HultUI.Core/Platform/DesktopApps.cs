@@ -1,3 +1,5 @@
+using HultUI.Core.Localization;
+
 namespace HultUI.Core.Platform;
 
 /// <summary>
@@ -155,12 +157,12 @@ public sealed class DesktopApps
     /// </summary>
     public string? MakeDefault(string id, IReadOnlyList<string> types)
     {
-        if (Find(id) is null) return $"{id} is not installed";
+        if (Find(id) is null) return HultUIStrings.Current.ProgramNotInstalled(id);
         if (Rewrite(text => WithDefault(text, id, types)) is { } failed) return failed;
         var reread = Load(_env, null, _which);
         var missed = types.Where(t => reread.Default(t)?.Id != id).ToList();
         return missed.Count == 0 ? null
-            : $"Another setting still chooses a different program for {string.Join(", ", missed)}";
+            : HultUIStrings.Current.OtherSettingWins(missed);
     }
 
     /// <summary>
@@ -177,7 +179,7 @@ public sealed class DesktopApps
         var reread = Load(_env, null, _which);
         var still = types.Where(t => reread.ChosenDefault(reread.Mime.Canonical(t))?.Id == id).ToList();
         return still.Count == 0 ? null
-            : $"A setting for everyone on this computer still chooses it for {string.Join(", ", still)}";
+            : HultUIStrings.Current.SystemSettingWins(still);
     }
 
     /// <summary>Applies <paramref name="change"/> to the config home's <c>mimeapps.list</c> (made when
@@ -205,7 +207,7 @@ public sealed class DesktopApps
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            return $"Couldn't save the choice: {e.Message}";
+            return HultUIStrings.Current.DefaultNotSaved(e.Message);
         }
     }
 

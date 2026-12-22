@@ -1,6 +1,7 @@
 using HultUI.Core.Animation;
 using HultUI.Core.Elements;
 using HultUI.Core.Events;
+using HultUI.Core.Localization;
 using HultUI.Core.Reactivity;
 
 namespace HultUI.Core.Builders;
@@ -86,8 +87,8 @@ public sealed class FindBar
     public TextSearch Search { get; }
     public bool IsOpen { get; private set; }
 
-    /// <summary>The field's placeholder.</summary>
-    public string Placeholder { get; set; } = "Find…";
+    /// <summary>The field's placeholder. <see cref="HultUIStrings.FindPlaceholder"/> when not set.</summary>
+    public string Placeholder { get => field ?? HultUIStrings.Current.FindPlaceholder; set; }
 
     /// <summary>The field's size. A text field in a flex row needs an explicit height, or its
     /// content box collapses and it paints nothing.</summary>
@@ -378,6 +379,7 @@ public sealed class FindBar
     public Element Build()
     {
         var search = Search;
+        var s = HultUIStrings.Current;
         var bar = new FindBarElement { MatchCase = search.MatchCase, UseRegex = search.UseRegex };
         bar.Flex.Direction = Layout.FlexDirection.Row;
         bar.Flex.AlignItems = Layout.AlignItems.Center;
@@ -393,7 +395,7 @@ public sealed class FindBar
         var field = TextInput.New(search.Query).Width(FieldWidth).Height(FieldHeight);
         field.PlaceholderText(Placeholder);
         field.OnTextChanged(v => { search.SetQuery(v); _pendingReveal = true; });
-        field.AccessibleName = "Find";
+        field.AccessibleName = s.Find;
         field.AutomationId = "find-input";
         field.WithRef(_field);
         bar.AddChild(field);
@@ -410,11 +412,11 @@ public sealed class FindBar
         bar.AddChild(Box.New().FlexGrow(1));
 
         // Its letters too, for someone who says what they see to press it (WCAG 2.5.3).
-        bar.AddChild(Toggle("Aa", "Match case (Aa)", "Alt+C", "find-case", ToggleMatchCase));
-        bar.AddChild(Toggle(".*", "Regular expression", "Alt+R", "find-regex", ToggleRegex));
-        bar.AddChild(NavButton(FindBarIcon.Previous, "↑", "Previous match", "Shift+Enter", "find-prev", Previous));
-        bar.AddChild(NavButton(FindBarIcon.Next, "↓", "Next match", "Enter", "find-next", Next));
-        bar.AddChild(NavButton(FindBarIcon.Close, "×", "Close", "Esc", "find-close", Close));
+        bar.AddChild(Toggle(s.FindMatchCaseLetters, $"{s.FindMatchCase} ({s.FindMatchCaseLetters})", "Alt+C", "find-case", ToggleMatchCase));
+        bar.AddChild(Toggle(".*", s.FindRegex, "Alt+R", "find-regex", ToggleRegex));
+        bar.AddChild(NavButton(FindBarIcon.Previous, "↑", s.FindPrevious, "Shift+Enter", "find-prev", Previous));
+        bar.AddChild(NavButton(FindBarIcon.Next, "↓", s.FindNext, "Enter", "find-next", Next));
+        bar.AddChild(NavButton(FindBarIcon.Close, "×", s.Close, "Esc", "find-close", Close));
         return bar;
     }
 
@@ -454,8 +456,8 @@ public sealed class FindBar
     {
         if (search.Query.Length == 0) return "";
         if (search.Error is { } why) return why;
-        if (!search.HasHits) return "no matches";
-        string total = search.Capped ? $"{TextSearch.MaxHits:N0}+" : $"{search.Hits.Count:N0}";
-        return $"{search.Index + 1:N0} of {total}";
+        var s = HultUIStrings.Current;
+        if (!search.HasHits) return s.FindNoMatches;
+        return s.FindPlace(search.Index + 1, search.Capped ? TextSearch.MaxHits : search.Hits.Count, more: search.Capped);
     }
 }

@@ -1443,6 +1443,21 @@ date and raised every change, and the client made about 13 provider calls an eve
   was not kept.
 - **Linux is unchanged:** AT-SPI's `org.a11y.Status` already says whether a reader runs.
 
+### Built-in text is a class with a virtual member per string, not resource files (plan 25, step 1.3a)
+
+`HultUIStrings` has a member for each string HultUI shows or says, English by default; a translation
+overrides them. Declined:
+
+- **`.resx` with satellite assemblies.** Trimmed and NativeAOT builds would need extra care, each package
+  would carry files per language, and a plural rule is still code.
+- **A dictionary with string keys.** A misspelt or missing key shows only when the app runs, and a sentence
+  with a number in it needs a format string that cannot choose a plural.
+
+**The table is process-wide**, not a property of `Application` or `Theme`: the accessibility bridges ask for
+text on their own threads, with neither at hand. Controls read it when they show text instead of
+keeping it, so a change of language is one rebuild and one walk over the tree. The few that keep parts
+write them again in `Element.OnStringsChanged`.
+
 ### Right-to-left *text* is done; right-to-left *UI* is a separate project
 
 BiDi (docs/plans/14-bidi.md) is finished as a **text** feature: mixed-direction

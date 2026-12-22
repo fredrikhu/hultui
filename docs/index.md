@@ -18,6 +18,8 @@ applications built on it, and nothing about its API is stable yet.
   re-runs when.
 - **[Focus and keyboard](FOCUS.md)** — Tab order, where keys go, and the ways
   focus silently goes wrong.
+- **[Localization](LOCALIZATION.md)** — the text HultUI shows by itself, in your app's
+  language.
 - **[Video playback](MEDIA.md)** — `MediaPlayer`, `VideoElement` and the
   libmpv backend.
 - **[Charts](CHARTS.md)** — bars, lines, scatter plots, histograms, sparklines

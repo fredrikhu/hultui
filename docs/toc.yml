@@ -40,6 +40,8 @@
       href: ICONS.md
     - name: Themes
       href: THEMES.md
+    - name: Localization
+      href: LOCALIZATION.md
 - name: Testing and tooling
   items:
     - name: Headless testing

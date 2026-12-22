@@ -475,28 +475,21 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
         if (ReadOnly)
             return
             [
-                new ContextMenuItem { Label = "Copy", ShortcutHint = "Ctrl+C", IsDisabled = !hasSelection,
-                    Action = () => { if (HasSelection && Clipboard is not null) Clipboard.SetText(SelectedText); } },
-                new ContextMenuItem { Label = "Select All", ShortcutHint = "Ctrl+A", IsDisabled = _text.Length == 0,
-                    Action = () => { SelectAll(); MarkPaintDirty(); } },
+                ContextMenuItem.Edit(EditCommand.Copy, () => { if (HasSelection && Clipboard is not null) Clipboard.SetText(SelectedText); },
+                    disabled: !hasSelection),
+                ContextMenuItem.Edit(EditCommand.SelectAll, () => { SelectAll(); MarkPaintDirty(); }, disabled: _text.Length == 0),
             ];
 
         return
         [
-            new ContextMenuItem { Label = "Undo", ShortcutHint = "Ctrl+Z", IsDisabled = !CanUndo,
-                Action = () => Undo() },
-            new ContextMenuItem { Label = "Redo", ShortcutHint = "Ctrl+Y", IsDisabled = !CanRedo,
-                Action = () => Redo() },
+            ContextMenuItem.Edit(EditCommand.Undo, () => Undo(), disabled: !CanUndo),
+            ContextMenuItem.Edit(EditCommand.Redo, () => Redo(), disabled: !CanRedo),
             ContextMenuItem.Separator(),
-            new ContextMenuItem { Label = "Cut", ShortcutHint = "Ctrl+X", IsDisabled = !hasSelection,
-                Action = () => { Cut(); MarkPaintDirty(); } },
-            new ContextMenuItem { Label = "Copy", ShortcutHint = "Ctrl+C", IsDisabled = !hasSelection,
-                Action = Copy },
-            new ContextMenuItem { Label = "Paste", ShortcutHint = "Ctrl+V", IsDisabled = !hasClipboard,
-                Action = () => { Paste(); MarkPaintDirty(); } },
+            ContextMenuItem.Edit(EditCommand.Cut, () => { Cut(); MarkPaintDirty(); }, disabled: !hasSelection),
+            ContextMenuItem.Edit(EditCommand.Copy, Copy, disabled: !hasSelection),
+            ContextMenuItem.Edit(EditCommand.Paste, () => { Paste(); MarkPaintDirty(); }, disabled: !hasClipboard),
             ContextMenuItem.Separator(),
-            new ContextMenuItem { Label = "Select All", ShortcutHint = "Ctrl+A", IsDisabled = _text.Length == 0,
-                Action = () => { SelectAll(); MarkPaintDirty(); } },
+            ContextMenuItem.Edit(EditCommand.SelectAll, () => { SelectAll(); MarkPaintDirty(); }, disabled: _text.Length == 0),
         ];
     }
 

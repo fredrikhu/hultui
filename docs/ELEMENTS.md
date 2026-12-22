@@ -2701,7 +2701,8 @@ active, a toggle going primary — never moves its neighbours. The same idea as
 
 The framework's own `Dialog.Confirm` and `Dialog.Alert` build their actions from this
 element — cancel is `Secondary`, the confirming action `Primary`, and a destructive one
-`Danger` — so a themed app's dialogs match its buttons without any work.
+`Danger` — so a themed app's dialogs match its buttons without any work. Buttons you give no text say
+"Cancel" and "OK" in the app's [language](LOCALIZATION.md).
 
 ---
 

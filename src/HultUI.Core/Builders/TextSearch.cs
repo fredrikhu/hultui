@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using HultUI.Core.Localization;
 using HultUI.Core.Primitives;
 using HultUI.Core.Rendering;
 
@@ -68,7 +69,14 @@ public sealed class TextSearch
     /// <summary>Why the current query found nothing usable — an unparseable pattern, or one
     /// that ran out of time. Null when the query is fine (including when it simply has no
     /// matches).</summary>
-    public string? Error { get; private set; }
+    public string? Error => _failure switch
+    {
+        Failure.BadPattern => HultUIStrings.Current.FindBadPattern,
+        Failure.TooSlow => HultUIStrings.Current.FindPatternTooSlow,
+        _ => null,
+    };
+    private enum Failure : byte { None, BadPattern, TooSlow }
+    private Failure _failure;
 
     /// <summary>True when the scan stopped at <see cref="MaxHits"/>.</summary>
     public bool Capped { get; private set; }
@@ -319,7 +327,7 @@ public sealed class TextSearch
         _byLine.Clear();
         Index = -1;
         Capped = false;
-        Error = null;
+        _failure = Failure.None;
     }
 
     /// <summary>
@@ -346,7 +354,7 @@ public sealed class TextSearch
             }
             catch (ArgumentException)
             {
-                Error = "bad pattern";
+                _failure = Failure.BadPattern;
                 return;
             }
         }
@@ -359,7 +367,7 @@ public sealed class TextSearch
         catch (RegexMatchTimeoutException)
         {
             ClearResults();
-            Error = "pattern too slow";
+            _failure = Failure.TooSlow;
             return;
         }
 

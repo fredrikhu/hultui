@@ -2,6 +2,7 @@ using System.Globalization;
 using HultUI.Core.Accessibility;
 using HultUI.Core.Events;
 using HultUI.Core.Layout;
+using HultUI.Core.Localization;
 using HultUI.Core.Primitives;
 using HultUI.Core.Rendering;
 using HultUI.Core.Styling;
@@ -107,7 +108,8 @@ public class DatePickerElement : Element, IOverlayAnchor
     public string Format { get; set; } = "d";
 
     /// <summary>Shown, in the placeholder colour, while there is no date.</summary>
-    public string Placeholder { get; set; } = "Select a date…";
+    public string Placeholder { get => _placeholder ?? HultUIStrings.Current.DatePlaceholder; set => _placeholder = value; }
+    private string? _placeholder;
 
     /// <summary>Formats the field and names the calendar's months and weekdays.</summary>
     public CultureInfo Culture { get; set; } = CultureInfo.CurrentCulture;
@@ -150,8 +152,10 @@ public class DatePickerElement : Element, IOverlayAnchor
     /// <summary>What the field prints right now.</summary>
     public string DisplayText => _value is { } d ? d.ToString(Format, Culture) : Placeholder;
 
+    internal override string? DefaultAccessibleName => DisplayText;
+
     // The node is made again: the date is its value, and its name too when the app gave none
-    // (AccessibilityTreeBuilder.ResolveName, DisplayText). Writing the date into AccessibleName
+    // (DefaultAccessibleName). Writing the date into AccessibleName
     // replaced the name an app gave: "Start date" read as "2026-09-15".
     private void NotifyValueChanged() => NotifyAccessibilityPropertyChanged(AccessibilityProperties.Value);
 
@@ -817,7 +821,7 @@ public class DatePickerElement : Element, IOverlayAnchor
         base.PatchFrom(source);
         if (source is not DatePickerElement p) return;
         Format = p.Format;
-        Placeholder = p.Placeholder;
+        _placeholder = p._placeholder;
         Style = p.Style;
         Culture = p.Culture;
         MinDate = p.MinDate;

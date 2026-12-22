@@ -5,6 +5,7 @@ using HultUI.Core.Animation;
 using HultUI.Core.Components;
 using HultUI.Core.DevTools;
 using HultUI.Core.Elements;
+using HultUI.Core.Localization;
 using HultUI.Core.Platform;
 using HultUI.Core.Reactivity;
 using HultUI.Core.Rendering;
@@ -657,6 +658,8 @@ public sealed class Application : IDisposable
         // Assistive technology switched on or off, or forced, on whichever thread: the windows
         // read it in their frames (Linux bridges also say so through their action host).
         AccessibilityClients.ActiveChanged += _onAccessibilityClients = _ => WakeIfParked(WakeSource.A11yClient);
+
+        Strings.Changed += OnStringsChanged;
 
         // A tool's requests for a frame (Window.SaveFrame), when it asked for the hook.
         _frameRequests = FrameRequests.Start(this, Environment.GetEnvironmentVariable(FrameRequests.Variable));
@@ -1730,6 +1733,14 @@ public sealed class Application : IDisposable
     }
 
 
+    /// <summary>The app's language changed (<see cref="Strings.Use"/>): the components build again with the
+    /// new words, and then the controls take them.</summary>
+    private void OnStringsChanged()
+    {
+        RebuildAll();
+        foreach (var window in _windows) window.StringsChanged();
+    }
+
     private static void ForceRebuildTree(Element element)
     {
         if (element is ComponentHost host)
@@ -1748,6 +1759,7 @@ public sealed class Application : IDisposable
 
         if (_onAccessibilityClients is not null)
             AccessibilityClients.ActiveChanged -= _onAccessibilityClients;
+        Strings.Changed -= OnStringsChanged;
         _frameRequests?.Dispose();
 
         foreach (var window in _windows)

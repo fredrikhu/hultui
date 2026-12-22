@@ -443,20 +443,14 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing, IInputMet
 
         return
         [
-            new ContextMenuItem { Label = "Undo", ShortcutHint = "Ctrl+Z", IsDisabled = !CanUndo,
-                Action = () => Undo() },
-            new ContextMenuItem { Label = "Redo", ShortcutHint = "Ctrl+Y", IsDisabled = !CanRedo,
-                Action = () => Redo() },
+            ContextMenuItem.Edit(EditCommand.Undo, () => Undo(), disabled: !CanUndo),
+            ContextMenuItem.Edit(EditCommand.Redo, () => Redo(), disabled: !CanRedo),
             ContextMenuItem.Separator(),
-            new ContextMenuItem { Label = "Cut", ShortcutHint = "Ctrl+X", IsDisabled = !canCopy,
-                Action = () => { Cut(); MarkPaintDirty(); } },
-            new ContextMenuItem { Label = "Copy", ShortcutHint = "Ctrl+C", IsDisabled = !canCopy,
-                Action = Copy },
-            new ContextMenuItem { Label = "Paste", ShortcutHint = "Ctrl+V", IsDisabled = !hasClipboard,
-                Action = () => { Paste(); MarkPaintDirty(); } },
+            ContextMenuItem.Edit(EditCommand.Cut, () => { Cut(); MarkPaintDirty(); }, disabled: !canCopy),
+            ContextMenuItem.Edit(EditCommand.Copy, Copy, disabled: !canCopy),
+            ContextMenuItem.Edit(EditCommand.Paste, () => { Paste(); MarkPaintDirty(); }, disabled: !hasClipboard),
             ContextMenuItem.Separator(),
-            new ContextMenuItem { Label = "Select All", ShortcutHint = "Ctrl+A", IsDisabled = _text.Length == 0,
-                Action = SelectAll },
+            ContextMenuItem.Edit(EditCommand.SelectAll, SelectAll, disabled: _text.Length == 0),
         ];
     }
 

@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
+using HultUI.Core.Localization;
 
 namespace HultUI.Core.Platform;
 
@@ -294,14 +295,14 @@ public sealed class DesktopEntry
     public string? Launch(IReadOnlyList<string> paths, string? activationToken = null)
     {
         var commands = CommandLines(paths);
-        if (commands.Count == 0) return $"{Name} has no command to run";
+        if (commands.Count == 0) return HultUIStrings.Current.ProgramHasNoCommand(Name);
         string? dir = WorkingDirectory is { } wd && System.IO.Directory.Exists(wd) ? wd
             : paths.Count > 0 ? (System.IO.Directory.Exists(paths[0]) ? paths[0] : Path.GetDirectoryName(paths[0])) : null;
         // An address (https://…) has no folder of its own; a folder that has gone would fail the start.
         if (dir is null || !System.IO.Directory.Exists(dir)) dir = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         TerminalEmulator? terminal = null;
         if (Terminal && (terminal = TerminalEmulator.Find()) is not { CanRun: true })
-            return $"{Name} runs in a terminal, and no terminal was found";
+            return HultUIStrings.Current.ProgramNeedsTerminal(Name);
         foreach (var command in commands)
         {
             ProcessStartInfo psi;
@@ -315,7 +316,7 @@ public sealed class DesktopEntry
             try { using var _ = Process.Start(psi); }
             catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException or IOException)
             {
-                return $"Couldn't start {Name}: {e.Message}";
+                return HultUIStrings.Current.ProgramNotStarted(Name, e.Message);
             }
         }
         return null;

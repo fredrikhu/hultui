@@ -1,5 +1,6 @@
 using HultUI.Core.Events;
 using HultUI.Core.Layout;
+using HultUI.Core.Localization;
 using HultUI.Core.Primitives;
 using HultUI.Core.Rendering;
 using HultUI.Core.RichText;
@@ -175,7 +176,7 @@ public partial class RichTextEditorElement
         ctx.DrawRoundedRect(r, new CornerRadius(_rt.CodeBlockCornerRadius), _codeBackground, Color.Transparent, Thickness.Zero);
         var image = bl.Block.Image;
         string name = image is null ? "" : image.Alt.Length > 0 ? image.Alt : NameOf(image.Source);
-        string label = bl.Picture is null ? name : name + " — loading…";
+        string label = bl.Picture is null ? name : HultUIStrings.Current.PictureLoading(name);
         var style = bl.Style with { TextColor = _rawText, TextAlign = TextAlign.Start, Decoration = TextDecoration.None };
         float h = ctx.MeasureText(label.Length > 0 ? label : " ", style).Height;
         float pad = _rt.CodeBlockPadding.Left;

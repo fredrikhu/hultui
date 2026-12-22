@@ -2,6 +2,7 @@ using System.Globalization;
 using HultUI.Core.Accessibility;
 using HultUI.Core.Events;
 using HultUI.Core.Layout;
+using HultUI.Core.Localization;
 using HultUI.Core.Primitives;
 using HultUI.Core.Rendering;
 using HultUI.Core.Styling;
@@ -204,7 +205,7 @@ public class CalendarElement : Element
 
     /// <summary>What a reader reads as the calendar's name when the app gave none: the chosen date
     /// written out, or that there is none (AccessibilityTreeBuilder.ResolveName).</summary>
-    internal string NameFromValue => _selected is { } s ? s.ToString("D", Culture) : "No date selected";
+    internal override string? DefaultAccessibleName => _selected is { } s ? s.ToString("D", Culture) : HultUIStrings.Current.NoDate;
 
     // The node is made again: the chosen date is its value, and its name too when the app gave
     // none. Writing the date into AccessibleName replaced the name an app gave.

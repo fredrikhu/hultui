@@ -1,6 +1,7 @@
 using HultUI.Core.Accessibility;
 using HultUI.Core.Events;
 using HultUI.Core.Layout;
+using HultUI.Core.Localization;
 using HultUI.Core.Primitives;
 using HultUI.Core.Rendering;
 using HultUI.Core.Styling;
@@ -65,12 +66,13 @@ public class SplitterHandleElement : Element, IRangeValueElement
     /// <summary>Runs on Home (false) and End (true).</summary>
     public Action<bool>? OnKeyEnd { get; set; }
 
+    internal override string? DefaultAccessibleName => HultUIStrings.Current.Resize;
+
     public SplitterHandleElement(SplitterAxis axis = SplitterAxis.Horizontal)
     {
         Axis = axis;
         IsFocusable = true;
         Role = AccessibilityRole.Separator;
-        AccessibleName = "Resize";
         Inherited.Cursor = axis == SplitterAxis.Horizontal ? CursorType.ResizeEW : CursorType.ResizeNS;
         OnOwn<PointerEnterEvent>(_ => { _hover = true; MarkPaintDirty(); });
         OnOwn<PointerLeaveEvent>(_ => { _hover = false; MarkPaintDirty(); });
