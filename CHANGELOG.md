@@ -46,6 +46,21 @@ An app built with `InvariantGlobalization` sees no change.
 **Why.** Swedish users saw "1.5" and could not tell whether "1,5" was allowed. Americans got a 24-hour clock,
 and a German app showed "Ctrl" where the keyboard says "Strg". See `docs/LOCALIZATION.md` (plan 25, step 1.3c).
 
+### An accessibility audit for an app's tests
+
+**New.** `AuditAccessibility()` on a headless window lists what fails the parts of WCAG 2.2 AA that can be
+measured: controls without a name, or whose name leaves out their text; text, outlines and icons with too
+little contrast, measured on pixels; targets under 24 px with another too close; what only the mouse can do;
+and a window without a title. `Assert.Empty(session.Window.AuditAccessibility())` is a whole test.
+`AuditExemption` leaves out a rule or an element, with the reason.
+
+**What to do.** Nothing: no app changes until its tests call it. Expect findings the first time. Some
+are HultUI's own until later steps: links in text and scroll views the keyboard cannot reach, the close
+buttons of tabs, and the scrollbar's thumb in seven of the 13 themes.
+
+**Why.** What an app chooses itself, its colours, names and spacing, only its own tests can watch over. See
+`docs/HEADLESS.md` (plan 25, step 1.6).
+
 ### The other packages' text in the app's language
 
 **New.** `MediaStrings`, `WebViewStrings`, `ChartStrings` and `DiagramStrings` hold the text those packages
