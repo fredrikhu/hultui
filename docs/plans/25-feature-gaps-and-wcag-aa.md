@@ -102,6 +102,25 @@ worth doing). Sizes are in §7.
   a `try` for every element (cost on hot paths).
 - **Existing apps:** no change until they subscribe, apart from the lines on stderr.
   `StackOverflowException` and access violations still end the process.
+- **As built (step 1.4a), where it differs or says more:**
+  - `event Action<UnhandledExceptionReport>`, with `Exception`, `Source`, `Element` and `Handled`. The sources
+    are the table's, plus `AccessibilityAction`, `DragAndDrop` and `LiveResize` for the hidden paths. The
+    innermost source wins: a click handler that a reader set off is `EventHandler`, and still never ends the app.
+  - With nobody listening nothing is caught at all: each place has an exception filter that is false then.
+  - **The app is told when its answer can take effect.** An error inside a build or a frame is held until that
+    is over. Told at once, a write to a signal the running build reads was lost, and so was a toast shown while
+    a frame was drawn.
+  - One element that fails to draw: the frame is drawn again from the start without it. It is tried again when
+    it, or something in it, is marked, or its size changes.
+  - `OnMount` that throws: an empty box that builds no more until it is put in the tree again.
+  - A list's row template counts as a build: that row is empty, and a rebuild tries it again.
+  - `CloseRequested` that throws keeps the window open, since it may have been about to ask about unsaved work.
+  - An answer that makes the same thing fail for ever leaves `Run()` after 100 rounds.
+  - **Found on the way and fixed:** opening a window from `Activated`, or from anything that runs inside a frame,
+    ended the app ("Collection was modified"). Effects in an endless loop never ran again once the loop guard
+    had stopped them.
+  - **Not covered:** the style and layout passes, the accessibility tree and the graphics device leave `Run()`
+    as before.
 
 ### A2. Localization of built-in text
 

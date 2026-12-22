@@ -592,6 +592,10 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
     /// rebuild keeps the row while its item and its selected state are still these.</summary>
     private readonly record struct Row(Element Element, T Item, ListItemState State);
 
+    /// <summary>Stands for a row whose template threw: empty, and never kept by a rebuild, which
+    /// tries the template again.</summary>
+    private sealed class FailedRow : BoxElement;
+
     // The indices of rows about to be let go, gathered before the dictionary is changed. Kept
     // so that letting go of a row or two on a selection move allocates nothing.
     private readonly List<int> _dropping = [];
@@ -2249,9 +2253,19 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
             return;
         }
 
-        var element = _itemStateTemplate is { } stateTemplate ? stateTemplate(item, state)
-            : _itemRowTemplate is { } rowTemplate ? rowTemplate(item, state.IsSelected)
-            : _itemTemplate!(item);
+        Element element;
+        try
+        {
+            element = _itemStateTemplate is { } stateTemplate ? stateTemplate(item, state)
+                : _itemRowTemplate is { } rowTemplate ? rowTemplate(item, state.IsSelected)
+                : _itemTemplate!(item);
+        }
+        catch (Exception e) when (UnhandledExceptions.Catches(e))
+        {
+            // Told once the rows are made: the application's answer may change this list.
+            UnhandledExceptions.Hold(e, UnhandledExceptionSource.Build, this);
+            element = new FailedRow();
+        }
 
         // A keyed row that was on screen before the invalidation is patched from the
         // fresh one and kept, the way the reconciler keeps a keyed child: same object,
@@ -2527,6 +2541,12 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
             NotifyAccessibilityPropertyChanged(AccessibilityProperties.Name);
         foreach (var (index, row) in _activeElements)
         {
+            // Not made at all: made again, wherever its item is now.
+            if (row.Element is FailedRow)
+            {
+                _dropping.Add(index);
+                continue;
+            }
             if (index < items.Count && comparer.Equals(row.Item, items[index]))
             {
                 // The same item: kept, or made again in its other state.

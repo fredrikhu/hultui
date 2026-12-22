@@ -199,6 +199,9 @@ app.Run();
 
 When you mutate an element's property (like `BackgroundColor`), the framework automatically marks it dirty and re-renders only what changed.
 
+A handler that throws ends the application, unless you listen to `app.UnhandledException` and go on: see
+[When your code throws](ERRORS.md).
+
 ## Theme Switching
 
 HultUI includes built-in light and dark themes. Set the theme on the `Application` instance:

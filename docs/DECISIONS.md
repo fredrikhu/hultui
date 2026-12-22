@@ -1469,6 +1469,25 @@ finds by them:
   number and never asks the application, so `GetLocalizedRoleName` in the app's language would reach
   nobody. Only an action's `GetLocalizedName` is asked for.
 
+### An unhandled exception ends the application unless the app says otherwise (plan 25, step 1.4a)
+
+`Application.UnhandledException` tells the app; `Handled` goes on ([ERRORS.md](ERRORS.md)). Declined:
+
+- **Going on by default.** It hides bugs, and only the app knows whether its own state is still good.
+- **A `try` around `Run()`** in the app. It cannot tell what failed, or what is left of it.
+- **A `catch` for every element that is drawn.** The frame has one. Which element failed comes from an
+  exception filter in the renderer, which runs only when something throws, and the frame is drawn again
+  without that element: half of it is on the surface by then, with its clips and transforms still pushed.
+
+**With nobody listening, nothing is caught.** Every place that runs app code has a filter
+(`UnhandledExceptions.Catches`) that is false then, so a debugger and a crash dump show the throw itself, as
+they did before. The event dispatcher has its catch in a method of its own, called with a listener only: the
+JIT does not inline a method that has one, and in the dispatcher itself it made every event slower.
+
+**The app is told when its answer can take effect**, not always where the exception was caught. A write from
+inside a build is ignored by that build, and what is marked during a frame is wiped with the frame's own
+marks. So an error from inside either is held until it is over.
+
 ### Right-to-left *text* is done; right-to-left *UI* is a separate project
 
 BiDi (docs/plans/14-bidi.md) is finished as a **text** feature: mixed-direction
