@@ -4,6 +4,7 @@ using HultUI.Core.Events;
 using HultUI.Core.Primitives;
 using HultUI.Headless;
 using HultUI.Media.Testing;
+using HultUI.Testing;
 using Xunit;
 
 namespace HultUI.Media.Tests;
@@ -13,6 +14,7 @@ namespace HultUI.Media.Tests;
 /// do what the docs say, the time reads right, and the bar hides while playing and
 /// comes back when the pointer moves.
 /// </summary>
+[UseCulture("")]
 public class VideoPlayerTests
 {
     private static readonly MediaSource Clip = MediaSource.FromFile("clip.mp4");

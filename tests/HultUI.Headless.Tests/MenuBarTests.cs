@@ -96,6 +96,16 @@ public sealed class MenuBarTests
         Assert.Equal("Application", reader.Name(node.ElementId));
         using (MarkedStrings.Use()) Assert.Equal("«Application»", reader.Name(node.ElementId));
         Assert.Equal("Alt", UiaString(reader, node.ElementId, UiaInterop.UIA_AccessKeyPropertyId));
+        // A reader says the key as the app's language has it, and the bar's kept keys follow.
+        using (MarkedStrings.Use())
+        {
+            f.Pump();
+            var spoken = Walk(reader.Tree!).Single(n => n.Role == AccessibilityRole.MenuBar);
+            Assert.Equal(["«Alt»", "«Alt»+f", "«Alt»+e", "«Alt»+v"],
+                spoken.Children.Prepend(spoken).Select(n => UiaString(reader, n.ElementId, UiaInterop.UIA_AccessKeyPropertyId)));
+        }
+        f.Pump();
+        node = Walk(reader.Tree!).Single(n => n.Role == AccessibilityRole.MenuBar);
         // Its titles keep their names, and give their mnemonics.
         Assert.Equal(["File", "Edit", "View"], node.Children.Select(t => reader.Name(t.ElementId)));
         Assert.Equal(["Alt+f", "Alt+e", "Alt+v"], node.Children.Select(t => UiaString(reader, t.ElementId, UiaInterop.UIA_AccessKeyPropertyId)));

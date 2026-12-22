@@ -508,6 +508,12 @@ public sealed class BarChartElement<T> : ChartElement
 
     private protected override bool PatchMarksOwnLayout => GetType() == typeof(BarChartElement<T>);
 
+    internal override void OnStringsChanged()
+    {
+        _version++;   // the axes' and labels' text is made once per data: in the new language and culture now
+        base.OnStringsChanged();
+    }
+
     internal override void PatchFrom(Element source)
     {
         base.PatchFrom(source);

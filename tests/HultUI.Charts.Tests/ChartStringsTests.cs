@@ -3,6 +3,7 @@ using HultUI.Core.Accessibility;
 using HultUI.Core.Builders;
 using HultUI.Core.Elements;
 using HultUI.Core.Events;
+using HultUI.Core.Localization;
 using HultUI.Testing;
 using Xunit;
 using static HultUI.Testing.MarkedScene;
@@ -118,5 +119,43 @@ public sealed class ChartStringsTests
             scene.Look();
             Assert.Superset(new HashSet<string> { "Name: Build times", "Description: Two benchmarks" }, scene.OnScreen().ToHashSet());
         }
+    }
+
+    /// <summary>A flame graph's shares and counts are written as its weights are: in the culture of its units,
+    /// or the user's.</summary>
+    [Fact, UseCulture("sv-SE")]
+    public void AFlameGraphsNumbers_AreWrittenAsInTheUsersCulture_OrItsUnits()
+    {
+        var small = new Frame(App("Main"), 95, new Frame(App("Parse"), 5));
+        Assert.Contains(Seen(Flame(small)), text => text.Contains("5,0 %"));
+        Assert.Contains(Seen(Flame(small).Units(NumberAxis.Linear().Culture(Inv))), text => text.Contains("5.0 %"));
+        Assert.StartsWith("Flame graph of 1\u00a0234 frames", ChartStrings.Current.FlameGraph(1234, 3, null));
+
+        static HashSet<string> Seen(Element chart) => MarkedScene.Play(scene =>
+        {
+            Show(scene, chart);
+            chart.Focus();
+            scene.Key(KeyCode.Down);
+        });
+    }
+
+    /// <summary>Charts on screen write their numbers again when the app sets another culture and tells of it.</summary>
+    [Fact, UseCulture("en-US")]
+    public void ChartsOnScreen_FollowTheCulture()
+    {
+        using var scene = new MarkedScene();
+        Show(scene, Flame(new Frame(App("Main"), 95, new Frame(App("Parse"), 5))),
+            Chart.Bars([new Row(App("Parse"), 0.4, 0), new Row(App("Write"), 1.5, 0)]).Label(r => r.Name).Value(r => r.Value).Width(400),
+            Chart.Line(new (double X, double Y)[] { (0, 0.4), (1, 1.5) }).X(p => p.X).Y(p => p.Y).Width(400).Height(200),
+            Chart.Histogram([0.5, 1.5, 2.5]).Width(400).Height(200), Chart.Sparkline([0.5, 1.5]).Size(80, 18));
+        Assert.Contains(scene.OnScreen(), text => HasNumber(text, '.'));
+
+        CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("sv-SE");
+        Strings.Use(new HultUIStrings());
+        scene.Look();
+        Assert.Empty(scene.OnScreen().Where(text => HasNumber(text, '.')));
+        Assert.Contains(scene.OnScreen(), text => HasNumber(text, ','));
+
+        static bool HasNumber(string text, char separator) => System.Text.RegularExpressions.Regex.IsMatch(text, $@"\d\{separator}\d");
     }
 }

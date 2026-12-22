@@ -239,6 +239,8 @@ public static class ElementExtensions
     public static NumericUpDownElement Range(this NumericUpDownElement el, double min, double max) { el.Minimum = min; el.Maximum = max; return el; }
     public static NumericUpDownElement Step(this NumericUpDownElement el, double step) { el.Step = step; return el; }
     public static NumericUpDownElement LargeStep(this NumericUpDownElement el, double step) { el.LargeStep = step; return el; }
+    /// <summary>The culture whose decimal separator and minus it uses, in place of the current one.</summary>
+    public static NumericUpDownElement Culture(this NumericUpDownElement el, System.Globalization.CultureInfo culture) { el.Culture = culture; return el; }
     /// <summary>How the value is written: <c>.Format(v => $"{v:0.#} pt")</c>. Typing still
     /// parses a plain number.</summary>
     public static NumericUpDownElement Format(this NumericUpDownElement el, Func<double, string> format) { el.Formatter = format; return el; }
