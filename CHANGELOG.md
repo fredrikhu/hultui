@@ -5,26 +5,15 @@ update the app. Newest first. Internal work that changes nothing an app sees is 
 
 ## Unreleased
 
-### Names and announcements that were missing
+### A computed or a build that throws recovers with the next change
 
-**Changed.** A screen reader now hears:
-- **Find bar:** the count, or "no matches", once typing pauses and at each step.
-- **Table:** a sort by a press on a header, where the table sorts its own rows. Only an app's own sort
-  was announced.
-- **Spinner:** the name "Loading", until the app gives its own. It is announced after a second.
-- **Splitter handle:** the pane's size as a value, which the reader can set.
-- **`Dialog.Confirm` and `Dialog.Alert`:** the message, as the dialog's description.
-- **Video player:** "Buffering" after a second's wait, and "Cannot play" at once.
+**Fixed.** After a `Computed` threw once, no effect or component reading it heard of a later change.
+After a `Build()` threw, the child components it had already placed were gone from the screen until a
+build succeeded. Now the computed's readers get its next value, and a failed build leaves the screen as
+it was, child components included.
 
-**Changed names.** A button that shows letters has them in its name, so it can be pressed by saying them:
-"Match case (Aa)" in the find bar, and "Heading 1 (H1)", "Clear formatting (Tx)", "Picture (Pic)" and
-"Table (Tbl)" on the rich text toolbar. A toolbar with its own icons keeps the plain names. Shortcut keys
-are the buttons' descriptions.
-
-**What to do.** Usually nothing. A test that finds one of these buttons by name can use its automation id
-instead ("find-case", "richtext-heading1"). An app that announces its own find count or sort can stop.
-
-**Why.** WCAG 2.5.3, 4.1.2 and 4.1.3 (plan 25, step 0.5).
+**What to do.** Nothing. An app that catches the exception and goes on can rely on it. An effect that
+catches a throwing computed's exception itself now also runs when the computed starts to throw.
 
 ### Accessible rectangles are cut to the boxes that hide their overflow
 
@@ -62,6 +51,27 @@ how a move to a display at another scale arrives; Reel's ReelApp.Preview.cs does
 source of your own returns encoded images, which the cache cannot size: have the `decode` you give
 the constructor scale them to `StillWidth`. `MpvFrameSource.GrabAsync` returns its BMPs at the
 width the cache last asked of it, 352 before it asked any.
+
+### Names and announcements that were missing
+
+**Changed.** A screen reader now hears:
+- **Find bar:** the count, or "no matches", once typing pauses and at each step.
+- **Table:** a sort by a press on a header, where the table sorts its own rows. Only an app's own sort
+  was announced.
+- **Spinner:** the name "Loading", until the app gives its own. It is announced after a second.
+- **Splitter handle:** the pane's size as a value, which the reader can set.
+- **`Dialog.Confirm` and `Dialog.Alert`:** the message, as the dialog's description.
+- **Video player:** "Buffering" after a second's wait, and "Cannot play" at once.
+
+**Changed names.** A button that shows letters has them in its name, so it can be pressed by saying them:
+"Match case (Aa)" in the find bar, and "Heading 1 (H1)", "Clear formatting (Tx)", "Picture (Pic)" and
+"Table (Tbl)" on the rich text toolbar. A toolbar with its own icons keeps the plain names. Shortcut keys
+are the buttons' descriptions.
+
+**What to do.** Usually nothing. A test that finds one of these buttons by name can use its automation id
+instead ("find-case", "richtext-heading1"). An app that announces its own find count or sort can stop.
+
+**Why.** WCAG 2.5.3, 4.1.2 and 4.1.3 (plan 25, step 0.5).
 
 ### A second launch brings its activation token: `Window.Raise(token)`
 
