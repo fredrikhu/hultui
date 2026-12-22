@@ -303,7 +303,7 @@ public class TextElement : Element
     protected internal override void ApplyTheme(Theme theme)
     {
         base.ApplyTheme(theme);
-        SelectionColor = new Color(theme.Primary.R, theme.Primary.G, theme.Primary.B, 80);
+        SelectionColor = theme.Selection;
     }
 
     private void WireSelection()

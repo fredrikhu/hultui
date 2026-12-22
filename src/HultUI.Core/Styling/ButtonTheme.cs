@@ -44,10 +44,11 @@ public sealed class ButtonTheme : IThemeExtension<ButtonTheme>
     /// <summary>Pressed multiplier for a <em>filled</em> variant's background.</summary>
     public float PressedDarken { get; init; } = 0.7f;
 
-    /// <summary>Hover fill for an <em>unfilled</em> variant: its text colour at this alpha.</summary>
+    /// <summary>Hover fill for an <em>unfilled</em> variant: its text colour at this alpha, or a colour
+    /// moved away from it where the text would not read on that.</summary>
     public float HoverTint { get; init; } = 0.08f;
 
-    /// <summary>Pressed fill for an <em>unfilled</em> variant: its text colour at this alpha.</summary>
+    /// <summary>Pressed fill for an <em>unfilled</em> variant, as <see cref="HoverTint"/>.</summary>
     public float PressedTint { get; init; } = 0.16f;
 
     /// <summary>

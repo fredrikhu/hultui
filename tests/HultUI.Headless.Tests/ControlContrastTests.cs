@@ -5,6 +5,7 @@ using HultUI.Core.Events;
 using HultUI.Core.Layout;
 using HultUI.Core.Primitives;
 using HultUI.Core.Styling;
+using HultUI.Themes;
 using SkiaSharp;
 using Xunit;
 
@@ -13,8 +14,8 @@ namespace HultUI.Headless.Tests;
 using Text = HultUI.Core.Builders.Text;
 
 /// <summary>
-/// The built-in controls as they are drawn, in the light and the dark theme, on the page and on a
-/// raised surface: what tells each from what it stands on reaches 3 to 1 (WCAG 1.4.11). The theme's
+/// The built-in controls as they are drawn, in the light and the dark theme and in every named
+/// scheme, on the page and on a raised surface: what tells each from what it stands on reaches 3 to 1 (WCAG 1.4.11). The theme's
 /// own colours are checked in ThemeContrastTests; these check that the controls use them.
 /// </summary>
 public class ControlContrastTests
@@ -42,20 +43,30 @@ public class ControlContrastTests
         ["progress bar's track"] = (() => ProgressBarElement.New(0.2).Width(160f), Look.TrackEnd),
     };
 
-    public static TheoryData<string, bool, bool> Cases()
+    /// <summary>The built-in themes and the named schemes.</summary>
+    public static TheoryData<string> Themes => ["Light", "Dark", .. ThemeCatalog.All.Select(t => t.Id)];
+
+    private static Theme Named(string name) => name switch
     {
-        var data = new TheoryData<string, bool, bool>();
+        "Light" => Theme.Light,
+        "Dark" => Theme.Dark,
+        _ => ThemeCatalog.ById(name).ToTheme(),
+    };
+
+    public static TheoryData<string, string, bool> Cases()
+    {
+        var data = new TheoryData<string, string, bool>();
         foreach (var name in Controls.Keys)
-            foreach (bool dark in new[] { false, true })
+            foreach (string theme in Themes)
                 foreach (bool raised in new[] { false, true })
-                    data.Add(name, dark, raised);
+                    data.Add(name, theme, raised);
         return data;
     }
 
     [Theory, MemberData(nameof(Cases))]
-    public void AControl_StandsOutFromWhatItIsOn(string name, bool dark, bool raised)
+    public void AControl_StandsOutFromWhatItIsOn(string name, string themeName, bool raised)
     {
-        var theme = dark ? Theme.Dark : Theme.Light;
+        var theme = Named(themeName);
         var ground = raised ? theme.Surface : theme.Background;
         var (make, at) = Controls[name];
         var control = make();
@@ -79,10 +90,10 @@ public class ControlContrastTests
     }
 
     /// <summary>The bar's fill is told from its track by how thick it is, with no colour seen.</summary>
-    [Theory, InlineData(false), InlineData(true)]
-    public void AProgressBarsFill_IsThickerThanItsTrack(bool dark)
+    [Theory, MemberData(nameof(Themes))]
+    public void AProgressBarsFill_IsThickerThanItsTrack(string themeName)
     {
-        var theme = dark ? Theme.Dark : Theme.Light;
+        var theme = Named(themeName);
         var bar = ProgressBarElement.New(0.5).Width(160f);
         bar.Height = 8f;
         using var session = Show(theme, theme.Background, bar);
@@ -116,18 +127,95 @@ public class ControlContrastTests
         Assert.Equal(8, Enumerable.Range((int)box.Y - 2, 12).Count(y => Contrast(bitmap, x, y, Color.White) >= 3));
     }
 
+    // ── Text on a fill of the control's own ──
+
+    [Theory, MemberData(nameof(Themes))]
+    public void AButtonsLabel_Reads_UnderThePointerAndPressed(string themeName)
+    {
+        var theme = Named(themeName);
+        foreach (var variant in new[] { ButtonVariant.Primary, ButtonVariant.Secondary, ButtonVariant.Ghost, ButtonVariant.Danger })
+            foreach (var ground in new[] { theme.Background, theme.Surface })
+            {
+                var button = Button.New("Save", variant);
+                using var session = Show(theme, ground, button);
+                var box = button.Layout.AbsoluteBorderBox;
+                Reads("at rest");
+                session.Window.MoveMouse(box.X + 5, box.Y + 5);
+                session.PumpFrames(2);
+                Reads("under the pointer");
+                session.Window.MouseDown(box.X + 5, box.Y + 5);
+                session.PumpFrames(2);
+                Reads("pressed");
+                session.Window.MouseUp(box.X + 5, box.Y + 5);
+
+                void Reads(string when)
+                {
+                    var on = ColorContrast.Over(button.BackgroundColor, ground);
+                    double ratio = ColorContrast.Ratio(button.ResolvedText, on);
+                    Assert.True(ratio >= 4.5, $"{variant} {when}: {ratio:0.00}, {button.ResolvedText} on {on}");
+                }
+            }
+    }
+
+    [Theory, MemberData(nameof(Themes))]
+    public void SelectedText_Reads(string themeName)
+    {
+        var theme = Named(themeName);
+        var label = Text.New("abc").Selectable();
+        var field = TextInput.New("abc");
+        var area = TextArea.New("abc");
+        using var session = Show(theme, theme.Background, Flex.Column(gap: 4).Children(label, field, area));
+
+        foreach (var fill in new[] { label.SelectionColor, field.SelectionColor, area.SelectionColor })
+            foreach (var ground in new[] { theme.Background, theme.Surface })
+            {
+                var on = ColorContrast.Over(fill, ground);
+                Assert.True(ColorContrast.Ratio(theme.TextColor, on) >= 4.5, $"{theme.TextColor} on {on}");
+                int differs = Math.Max(Math.Abs(on.R - ground.R), Math.Max(Math.Abs(on.G - ground.G), Math.Abs(on.B - ground.B)));
+                Assert.True(differs >= 16, $"the selection {on} is not seen on {ground}");
+            }
+    }
+
+    /// <summary>The detail under a command's title is the quietest text there is, and the chosen row
+    /// lays a fill under it.</summary>
+    [Theory, MemberData(nameof(Themes))]
+    public void ACommandPalettesChosenRow_ReadsItsDetail_AndShowsItsRing(string themeName)
+    {
+        var theme = Named(themeName);
+        using var session = Show(theme, theme.Background, Text.New("page"));
+        var palette = new CommandPalette(() => [new PaletteCommand("Open file", () => { }) { Detail = "From disk" }, new PaletteCommand("Close", () => { })]);
+        palette.Open(session.Window.Window);
+        session.PumpFrame();
+        session.PumpFrame(TimeSpan.FromSeconds(1));   // the card has faded in
+        session.PumpFrame();
+
+        var row = session.Window.FindByAutomationId("palette-row-0")!.Element.WindowBorderBox;
+        using var bitmap = Capture(session);
+        var c = bitmap.GetPixel((int)(row.X + row.Width * 0.75f), (int)(row.Y + row.Height / 2));
+        var fill = new Color(c.Red, c.Green, c.Blue);
+        Assert.NotEqual(theme.Surface, fill);
+        Assert.True(ColorContrast.Ratio(theme.Secondary, fill) >= 4.5, $"{theme.Secondary} on {fill}: {ColorContrast.Ratio(theme.Secondary, fill):0.00}");
+        Assert.True(ColorContrast.Ratio(theme.FocusRing, fill) >= 3, $"{theme.FocusRing} on {fill}");
+    }
+
     // ── A toast's severity ──
 
     private static ToastElement Toast(ToastSeverity severity) => ToastElement.New("Saved the report", severity);
 
+    public static TheoryData<string, bool> ToastCases()
+    {
+        var data = new TheoryData<string, bool> { { "Light", true }, { "Dark", true } };
+        foreach (string theme in Themes) data.Add(theme, false);
+        return data;
+    }
+
     /// <summary>On the theme's own pill, and on one of the app's own colour, as Aperture and Meridian
     /// have it.</summary>
-    [Theory]
-    [InlineData(false, false), InlineData(false, true), InlineData(true, false), InlineData(true, true)]
-    public void AToastsBarMarkAndVerb_StandOutFromThePill(bool dark, bool own)
+    [Theory, MemberData(nameof(ToastCases))]
+    public void AToastsBarMarkAndVerb_StandOutFromThePill(string themeName, bool own)
     {
-        var theme = dark ? Theme.Dark : Theme.Light;
-        var pill = own ? (dark ? new Color(70, 80, 100) : new Color(214, 220, 230)) : theme.Surface;
+        var theme = Named(themeName);
+        var pill = own ? (themeName == "Dark" ? new Color(70, 80, 100) : new Color(214, 220, 230)) : theme.Surface;
         if (own) theme = theme.With(new ToastTheme { Background = pill });
         foreach (var severity in new[] { ToastSeverity.Success, ToastSeverity.Warning, ToastSeverity.Error })
         {
@@ -191,10 +279,10 @@ public class ControlContrastTests
     private static List<ContextMenuItem> Items() =>
         [new() { Label = "Cut" }, new() { Label = "Copy" }, new() { Label = "Paste" }];
 
-    [Theory, InlineData(false), InlineData(true)]
-    public void AMenusRow_HasARing_WhereTheKeyboardIs_AndNoneUnderThePointer(bool dark)
+    [Theory, MemberData(nameof(Themes))]
+    public void AMenusRow_HasARing_WhereTheKeyboardIs_AndNoneUnderThePointer(string themeName)
     {
-        var theme = dark ? Theme.Dark : Theme.Light;
+        var theme = Named(themeName);
         var target = Button.New("Edit");
         target.ContextMenu(Items());
         using var session = Show(theme, theme.Background, target);
@@ -218,10 +306,10 @@ public class ControlContrastTests
         Assert.True(RingSeen(session, theme), "no ring when the keyboard took over again");
     }
 
-    [Theory, InlineData(false), InlineData(true)]
-    public void ADropdownsList_ShowsTheRowTheKeyboardIsOn(bool dark)
+    [Theory, MemberData(nameof(Themes))]
+    public void ADropdownsList_ShowsTheRowTheKeyboardIsOn(string themeName)
     {
-        var theme = dark ? Theme.Dark : Theme.Light;
+        var theme = Named(themeName);
         var dropdown = DropdownElement.New(["One", "Two", "Three"], 1);
         using var session = Show(theme, theme.Background, dropdown);
 
@@ -232,10 +320,10 @@ public class ControlContrastTests
         Assert.True(RingSeen(session, theme));
     }
 
-    [Theory, InlineData(false), InlineData(true)]
-    public void AMenuBarsTitle_HasARing_WhereTheKeyboardIs(bool dark)
+    [Theory, MemberData(nameof(Themes))]
+    public void AMenuBarsTitle_HasARing_WhereTheKeyboardIs(string themeName)
     {
-        var theme = dark ? Theme.Dark : Theme.Light;
+        var theme = Named(themeName);
         var bar = new MenuBar([new("&File", Items()), new("&Edit", Items())]);
         var root = Flex.Column(gap: 0).Children(bar.Mount());
         root.On<KeyDownEvent>(e => { if (bar.HandleKey(e)) e.StopPropagation = true; });

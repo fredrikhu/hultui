@@ -72,6 +72,38 @@ public static class ColorContrast
         return Passes(c, ratio, backgrounds) ? c : Readable(c, ratio, backgrounds);
     }
 
+    /// <summary>
+    /// The see-through <paramref name="fill"/> to lay under <paramref name="text"/> on any of
+    /// <paramref name="backgrounds"/>: itself where the text reads on it, else moved away from the text
+    /// (darker under light text) in small steps until it does.
+    ///
+    /// <para><paramref name="alone"/> is for a fill that nothing else shows, a selection: moved, it is
+    /// solid as well, since a darker colour laid thin is hardly a colour, and has to differ from the
+    /// backgrounds. Where there is no such fill it is the one given: text that hardly reads on the bare
+    /// background is not the fill's doing, and a selection nobody can see is worse than a dim one.</para>
+    /// </summary>
+    internal static Color Under(Color text, Color fill, bool alone, params ReadOnlySpan<Color> backgrounds)
+    {
+        const double needs = Text + 0.05;   // the renderer rounds each channel of what it lays over another
+        var away = Luminance(Over(text, backgrounds[0])) > Luminance(backgrounds[0]) ? Color.Black : Color.White;
+        for (int step = 0; step <= 20; step++)
+        {
+            var c = Mix(fill, away, step * 0.05);
+            if (alone && step > 0) c = c with { A = 255 };
+            bool fits = true;
+            foreach (var bg in backgrounds)
+            {
+                var laid = Over(c, bg);
+                fits &= Ratio(text, laid) >= needs && (step == 0 || !alone || Differ(laid, bg));
+            }
+            if (fits) return c;
+        }
+        return fill;
+
+        static bool Differ(Color a, Color b) =>
+            Math.Max(Math.Abs(a.R - b.R), Math.Max(Math.Abs(a.G - b.G), Math.Abs(a.B - b.B))) >= 16;
+    }
+
     private static Color Toward(Color color, Color toward, double ratio, ReadOnlySpan<Color> backgrounds)
     {
         if (Passes(color, ratio, backgrounds)) return color;

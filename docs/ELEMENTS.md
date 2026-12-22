@@ -2672,7 +2672,8 @@ whose first child is not a text (a glyph) has no label to mark.
 Under the pointer a filled variant darkens (`HoverDarken`, `PressedDarken`), or lightens by as much
 where its text is dark and a darker fill would take the contrast away; an unfilled
 one takes a wash of its own label colour (`HoverTint`, `PressedTint`), which reads as
-"the same button, lit" on any ground.
+"the same button, lit" on any ground. Where the label would not read on that wash, in a palette with
+little contrast, the wash is a darker colour (lighter on a light theme).
 
 **`ButtonTheme`** carries what every variant shares — `CornerRadius`, `Padding`,
 `FontSize`, `FontWeight`, **`BorderWidth`**, `DisabledOpacity` — and one `ButtonStyle`

@@ -5,6 +5,30 @@ update the app. Newest first. Internal work that changes nothing an app sees is 
 
 ## Unreleased
 
+### The named colour schemes as themes, and fills that let their text be read
+
+**New.** `NamedTheme.ToTheme()` in `HultUI.Themes` gives the `Theme` for a scheme:
+`app.Theme = ThemeCatalog.Nord.ToTheme();`. All 11 schemes meet WCAG 2.2 AA with it. The published
+ground, surface, text and accent are kept; the quieter text is lighter or darker in nine of them.
+
+**Changed.** Three fills that lie under text are no longer always the same strength: a selection
+(`Primary`, see-through), the wash of a button with no fill under the pointer and pressed, and the
+command palette's chosen row. Where the text would have under 4.5 to 1 on one, it is darker (lighter on
+a light theme) until the text reads, and a selection is solid as well. The built-in themes keep theirs,
+but for the chosen row in `Theme.Light`, which is a little lighter.
+
+**Fixed.** A solid `TextInputTheme.SelectionColor` hid a selected picture in the rich text editor. It is
+laid over a picture at half strength at most.
+
+**What to do.** Nothing. An app that maps a scheme onto `Theme` by hand can call `ToTheme()` and lay its
+own control themes over it with `With`. To keep a fill as it was, set it:
+`TextInputTheme.SelectionColor`, `ButtonStyle.HoverBackground` and `PressedBackground`,
+`CommandPaletteTheme.SelectedBackground`. A selectable label's selection follows the theme's palette only.
+
+**Why.** Every app wrote this mapping itself, and with the ones we have white on the accent failed in all
+11 schemes. Selected text had 3.2 to 1 in Everforest and Solarized Dark. See `docs/THEMES.md`, "A scheme as
+the app's theme" (plan 25, step 1.2).
+
 ### Default colours that meet WCAG 2.2 AA
 
 **Changed.** `Theme.Light`, `Theme.Dark` and the controls' defaults have the contrast WCAG 2.2 AA asks
