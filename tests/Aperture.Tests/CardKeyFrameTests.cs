@@ -119,11 +119,15 @@ public class CardKeyFrameTests
         return frames;
     }
 
-    /// <summary>Pumps until a sixteen-pump stretch draws nothing.</summary>
+    /// <summary>Pumps until three sixteen-pump stretches in a row draw nothing: longer than the half
+    /// second after which the tooltip of what has the keyboard opens.</summary>
     private static void Idle(HeadlessSession session)
     {
-        for (int i = 0; i < 50; i++)
-            if (FramesDrawn(session) == 0) return;
+        for (int i = 0, quiet = 0; i < 50; i++)
+        {
+            quiet = FramesDrawn(session) == 0 ? quiet + 1 : 0;
+            if (quiet == 3) return;
+        }
         Assert.Fail("the window never went idle");
     }
 
