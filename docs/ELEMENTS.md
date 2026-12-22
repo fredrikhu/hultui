@@ -2942,7 +2942,8 @@ under the top edge rather than in the middle.
 
 `Kbd.New("Ctrl+P")` is a key chip — the keys in a small outlined box — for anywhere a key is
 named. Its look is `Theme.Kbd` (`KbdTheme`): fill (transparent for an outline only), outline,
-text colour and face, size, padding and radius; null colours come from the palette.
+text colour and face, size, padding and radius; null colours come from the palette. For a
+`KeyChord`, give its `ToDisplayString()`, which names the keys in the app's language.
 
 ## 22. MenuBar
 

@@ -110,8 +110,8 @@ controls on screen follow at the same `Strings.Use`.
 
 Three things keep the words they were made with:
 
-- **A menu, a dialog's own buttons, a popover's name and a phone's edit bar that are open.** They have the new
-  words the next time they open.
+- **A menu, a tooltip, a dialog's own buttons, a popover's name and a phone's edit bar that are open.** They
+  have the new words the next time they open.
 - **Text the app set on an element outside a component.** The app sets it again.
 - **Text the app gave the system**, such as a window's title or a notification. `Strings.Changed` is
   raised after each change: set them again there.

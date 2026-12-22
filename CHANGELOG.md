@@ -30,6 +30,10 @@ update the app. Newest first. Internal work that changes nothing an app sees is 
 - `ShortcutMap.Keys`, `Shortcut.KeysText` and HultUI's own menus and tooltips name keys in the app's
   language. In English on Windows and Linux they are as before.
 
+**Fixed.** `Strings.Use` while the app runs also changes the axes and labels of bar, line and histogram charts on
+screen, and number, date and time fields follow a new `CultureInfo.CurrentCulture` with it. RTF from the rich text
+editor holds emoji and Chinese text correctly in cultures whose minus is "−", such as Swedish.
+
 **What to do.**
 
 - Set `Use12Hour` where the app wants one form for everybody.

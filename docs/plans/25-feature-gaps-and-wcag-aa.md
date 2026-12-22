@@ -175,6 +175,9 @@ worth doing). Sizes are in §7.
     it follows a direction mark that nobody sees, without which .NET does not read "-5" back.
   - Numbers in the player, flame graphs and diagrams follow the culture. Units stay the
     international symbols.
+  - **Found on the way:** bar, line and histogram charts kept their axis and label text when the language changed.
+    They write it again now. And RTF export wrote a Swedish minus in its codes for emoji and Chinese
+    characters, which a word processor does not read.
   - `FirstDayOfWeek` follows the control's `Culture`. It followed the machine's, so a calendar pinned to
     Swedish began on Sunday on an American computer.
 
