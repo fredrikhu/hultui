@@ -468,6 +468,10 @@ internal sealed class AtSpiAccessible
     public static uint RoleOf(AccessibilityNode node) =>
         node.IsPassword ? AtSpiConstants.RolePasswordText : AtSpiConstants.MapRole(node.Role);
 
+    /// <summary>The <c>level</c> attribute: a heading's level; null for a node that is none.</summary>
+    public static string? LevelOf(AccessibilityNode node) =>
+        node.HeadingLevel is > 0 and var level ? level.ToString(CultureInfo.InvariantCulture) : null;
+
     private static AtSpiActionKind? ActionFor(AccessibilityRole role) => role switch
     {
         AccessibilityRole.Button or AccessibilityRole.Link or AccessibilityRole.ColumnHeader => AtSpiActionKind.Click,

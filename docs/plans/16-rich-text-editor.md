@@ -259,8 +259,8 @@ text labels (**B**, *I*, U̲, H1…) by default and takes app artwork per comman
      snapshot above. AT-SPI is unit-tested only, as for the terminal.
    - **Cost.** With a bridge on, a keystroke in a 5,000-block document is 1.40 ms, 0.26 ms more
      than without a text source: the snapshot walks every drawn line.
-   - **Not done.** A reader moving the caret or selection (UIA `Select`, AT-SPI `SetCaretOffset`)
-     is refused by both bridges, as for the terminal. AT-SPI `EditableText` (set-value on Linux).
+   - **Not done.** A reader moving the caret or selection (AT-SPI `SetCaretOffset`; UIA `Select` is
+     answered since plan 25 step 1.5a) is refused, as for the terminal. AT-SPI `EditableText` (set-value on Linux).
      Formatting as text attributes (UIA `FontWeight`, `IsItalic`; AT-SPI attribute runs).
 6. **Markdown package.** Parse, write, `Raw`, round-trip corpus. **Done 2026-10-07**
    (`src/HultUI.RichText.Markdown`: `RichMarkdown.Parse`/`Write`/`WriteInline`, `Features`;

@@ -21,6 +21,10 @@ public static class AccessibilityProperties
     /// <summary><see cref="AccessibilityNode.AccessKey"/> changed (a menu bar title's mnemonic). Raises no
     /// event, as <see cref="AutomationId"/> raises none: UI Automation reads it on request.</summary>
     internal const string AccessKey = "AccessKey";
+
+    /// <summary><see cref="AccessibilityNode.HeadingLevel"/> changed: UIA's HeadingLevel, AT-SPI's
+    /// <c>level</c> attribute.</summary>
+    public const string HeadingLevel = "HeadingLevel";
     public const string Value = "Value";
     public const string IsToggled = "IsToggled";
     public const string IsSelected = "IsSelected";

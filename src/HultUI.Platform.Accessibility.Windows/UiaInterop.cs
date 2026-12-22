@@ -82,6 +82,9 @@ internal static partial class UiaInterop
     [LibraryImport("UIAutomationCore.dll")]
     public static partial int UiaGetReservedNotSupportedValue(out IntPtr notSupportedValue);
 
+    [LibraryImport("UIAutomationCore.dll")]
+    public static partial int UiaGetReservedMixedAttributeValue(out IntPtr mixedAttributeValue);
+
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static partial bool ClientToScreen(IntPtr hwnd, ref PointNative point);
@@ -211,6 +214,9 @@ internal static partial class UiaInterop
     public const int UIA_ToggleToggleStatePropertyId = 30086;
     public const int UIA_ExpandCollapseExpandCollapseStatePropertyId = 30070;
     public const int UIA_SelectionItemIsSelectedPropertyId = 30079;
+    /// <summary><see cref="HeadingLevel_None"/>, or that and the level: 80051 to 80059.</summary>
+    public const int UIA_HeadingLevelPropertyId = 30173;
+    public const int HeadingLevel_None = 80050;
 
     // ──── UIA control-type IDs
     public const int UIA_ButtonControlTypeId = 50000;
@@ -269,6 +275,11 @@ internal static partial class UiaInterop
     public const int SupportedTextSelection_None = 0;
     public const int SupportedTextSelection_Single = 1;
     public const int UIA_IsReadOnlyAttributeId = 40015;
+    /// <summary>What kind of paragraph a text is: <see cref="StyleId_Normal"/>, or a heading,
+    /// <see cref="StyleId_Custom"/> and its level (70001 to 70009).</summary>
+    public const int UIA_StyleIdAttributeId = 40034;
+    public const int StyleId_Custom = 70000;
+    public const int StyleId_Normal = 70012;
 
     // ──── Notifications
     public const int NotificationKind_Other = 4;

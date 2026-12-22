@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The WinUI reference of the reader VM: docs/plans/24-reader-vm.md, 7.3. In no solution: only
+       Publish-GuestApps.ps1 builds it (-Apps winui). -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>$(HultUITargetFramework)-windows10.0.22621.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <!-- Windows' own XAML (Windows.UI.Xaml) through the SDK's projections: no Windows App SDK to download. -->
+    <UseUwp>true</UseUwp>
+    <WindowsSdkPackageVersion>10.0.22621.87</WindowsSdkPackageVersion>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+</Project>

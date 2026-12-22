@@ -204,6 +204,8 @@ internal sealed class CefAccessibleTree
                 IsEnabled = (node.Attributes.GetValueOrDefault("restriction") as string) != "disabled",
                 IsToggled = checkedState switch { "true" => true, "false" => false, _ => null },
                 Expanded = node.States.Contains("expanded") ? true : node.States.Contains("collapsed") ? false : null,
+                HeadingLevel = role == AccessibilityRole.Heading
+                    ? Math.Clamp(Int(node.Attributes.GetValueOrDefault("hierarchicalLevel")), 0, 9) : 0,
                 Children = children,
             },
         ];
