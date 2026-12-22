@@ -501,14 +501,8 @@ public sealed class BarChartElement<T> : ChartElement
         _onSelect?.Invoke(_items[index]);
     }
 
-    private protected override string Describe()
-    {
-        string what = _items.Count == 1 ? "1 bar" : $"{_items.Count} bars";
-        if (_axis.TitleText is { } t) what += $", {t}";
-        if (_value2 is not null && _axis2.TitleText is { } t2) what += $" and {t2}";
-        if (_categories.TitleText is { } c) what += $", by {c}";
-        return what;
-    }
+    private protected override string Describe() => ChartStrings.Current.BarChart(_items.Count, _axis.TitleText,
+        _value2 is null ? null : _axis2.TitleText, _categories.TitleText);
 
     // ── Rebuilds ──
 

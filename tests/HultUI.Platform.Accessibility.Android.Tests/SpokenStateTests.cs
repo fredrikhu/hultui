@@ -1,6 +1,7 @@
 using HultUI.Core.Accessibility;
 using HultUI.Core.Builders;
 using HultUI.Core.Elements;
+using HultUI.Testing;
 using Xunit;
 
 namespace HultUI.Platform.Accessibility.Android.Tests;
@@ -167,5 +168,38 @@ public class SpokenStateTests
         notifications.AccessibleExpanded = false;
         h.Apply();
         Assert.Equal("Collapsed", h.Bridge.Node(AndroidIds.Announcer)!.Text);
+    }
+
+    /// <summary>Every word the bridge adds is in the app's language (plan 25, step 1.3b): the states, what
+    /// changed under the reader, and the roles TalkBack has no words for.</summary>
+    [Fact]
+    public void TheBridgesOwnWords_AreInTheAppsLanguage()
+    {
+        using var language = MarkedStrings.Use();
+        AccessibilityRole[] roles = [AccessibilityRole.Link, AccessibilityRole.Tab, AccessibilityRole.MenuItem, AccessibilityRole.Menu,
+            AccessibilityRole.MenuBar, AccessibilityRole.TreeItem, AccessibilityRole.SpinButton];
+        Element[] named = [.. roles.Select(role => (Element)Text.New("text").AccessibleRole(role))];
+        Element[] stated = [Checkbox.New(true, "Wi-Fi"), Checkbox.New(false, "Bluetooth"), ToggleSwitch.New(true, "Sound"), ToggleSwitch.New(false, "Light")];
+        var opened = Button.New("Notifications");
+        opened.AccessibleExpanded = false;
+        var chosen = Button.New("Blue");
+        chosen.AccessibleSelected = false;
+        using var h = Page([.. named, .. stated, opened, chosen]);
+        h.ReadAll();
+
+        Assert.Equal(["«Link»", "«Tab»", "«Menu item»", "«Menu»", "«Menu bar»", "«Tree item»", "«Spin button»"],
+            named.Select(e => h.Node(e).RoleDescription));
+        Assert.Equal(["«Checked»", "«Not checked»", "«On»", "«Off»"], stated.Select(e => h.Node(e).StateDescription));
+        Assert.Equal("«Expanded»", Said(opened, () => opened.AccessibleExpanded = true));
+        Assert.Equal("«Collapsed»", Said(opened, () => opened.AccessibleExpanded = false));
+        Assert.Equal("«Selected»", Said(chosen, () => chosen.AccessibleSelected = true));
+
+        string? Said(Element on, Action change)
+        {
+            h.Bridge.Perform(h.Id(on), AndroidActions.AccessibilityFocus);
+            change();
+            h.Apply();
+            return h.Bridge.Node(AndroidIds.Announcer)!.Text;
+        }
     }
 }

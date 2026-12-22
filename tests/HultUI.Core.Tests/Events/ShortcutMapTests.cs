@@ -195,4 +195,24 @@ public sealed class ShortcutMapTests
         Assert.Throws<InvalidOperationException>(() => map.Rebind("ClipCopy", new KeyChord(KeyCode.F1)));
         Assert.Throws<KeyNotFoundException>(() => map["Nope"]);
     }
+
+    /// <summary>A title given as a function is read each time, so that it follows the app's language; the
+    /// map keeps its keys, and so does a copy of it.</summary>
+    [Fact]
+    public void ATitleThatIsAskedFor_FollowsTheLanguage_AlsoInACopy()
+    {
+        string word = "Save";
+        var map = new ShortcutMap();
+        map.Add("save", "File", () => word, new KeyChord(KeyCode.S, KeyModifiers.Ctrl)).CanRebind();
+        map.Add("open", "File", "Open", new KeyChord(KeyCode.O, KeyModifiers.Ctrl));
+        map.Rebind("save", new KeyChord(KeyCode.F2));
+        var copy = map.Clone();
+
+        word = "Spara";
+        foreach (var each in new[] { map, copy })
+        {
+            Assert.Equal(["Spara", "Open"], each.All.Select(s => s.Title));
+            Assert.Equal("F2", each.Keys("save"));
+        }
+    }
 }

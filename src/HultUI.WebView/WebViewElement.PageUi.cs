@@ -3,6 +3,7 @@ using HultUI.Core.Dialogs;
 using HultUI.Core.Elements;
 using HultUI.Core.Events;
 using HultUI.Core.Layout;
+using HultUI.Core.Localization;
 using HultUI.Core.Primitives;
 using HultUI.Core.Styling;
 
@@ -138,12 +139,13 @@ public partial class WebViewElement
         FocusManager? focus)
     {
         var theme = host.ActiveTheme ?? Theme.Light;
+        var words = WebViewStrings.Current;
         // Whose page is asking, so a page cannot pass its dialog off as the application's.
         string title = request.Kind == WebScriptDialogKind.BeforeUnload
-            ? "Leave this page?"
-            : request.Origin is { Host.Length: > 0 } origin ? $"{origin.Host} says" : "This page says";
+            ? words.LeavePage
+            : request.Origin is { Host.Length: > 0 } origin ? words.SiteSays(origin.Host) : words.PageSays;
         string message = request.Kind == WebScriptDialogKind.BeforeUnload && request.Message.Length == 0
-            ? "Changes you made may not be saved."
+            ? words.ChangesMayBeLost
             : request.Message;
 
         TextInputElement? input = request.Kind == WebScriptDialogKind.Prompt ? TextInput.New(request.DefaultText ?? "") : null;
@@ -152,9 +154,9 @@ public partial class WebViewElement
 
         (string ok, string? cancel) = request.Kind switch
         {
-            WebScriptDialogKind.Alert => ("OK", null),
-            WebScriptDialogKind.BeforeUnload => ("Leave", "Stay"),
-            _ => ("OK", "Cancel"),
+            WebScriptDialogKind.Alert => (HultUIStrings.Current.Ok, null),
+            WebScriptDialogKind.BeforeUnload => (words.Leave, words.Stay),
+            _ => (HultUIStrings.Current.Ok, HultUIStrings.Current.Cancel),
         };
         var actions = FlexBuilder.Row(gap: 8).JustifyContent(JustifyContent.FlexEnd).AlignItems(AlignItems.Center);
         var okButton = DialogButton(ok, ButtonVariant.Primary, Accept);

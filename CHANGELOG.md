@@ -5,13 +5,37 @@ update the app. Newest first. Internal work that changes nothing an app sees is 
 
 ## Unreleased
 
+### The other packages' text in the app's language
+
+**New.** `MediaStrings`, `WebViewStrings`, `ChartStrings` and `DiagramStrings` hold the text those packages
+show and say, as `HultUIStrings` does for Core. Give them in the same call:
+`Strings.Use(new Svenska(), new SvenskMedia())`. `HultUIStrings` also has the terminal's name and the words the
+Windows, Linux and Android bridges add.
+
+**New.** `MediaTrack.FromMedia(id, name, language)` makes a track from what a file says, and
+`MediaTrack.DisplayTitle` is what to show for it. `ShortcutMap.Add` takes the title as a function, read each
+time it is shown.
+
+**Changed.** English apps show and say the same words as before, except that a flame graph with one frame or
+one level says "1 frame" and "1 level".
+
+- `AccessibleName` of a `TerminalElement` and a `DiagramSurfaceElement` is null until the app sets it (or, for a
+  terminal, the program gives a title), not `"Terminal"` and `"Diagram"`. A screen reader still hears those words.
+
+**What to do.** Show `DisplayTitle` where the app lists tracks itself, and go on saving `Title`. A media backend
+of your own should make its tracks with `MediaTrack.FromMedia`, or their languages stay English in the
+player's menus. Look a terminal up by its role or its automation id, not by `AccessibleName`.
+
+**Why.** With step 1.3a an app in Swedish still had an English video player, and a screen reader heard English
+sentences about its charts. See `docs/LOCALIZATION.md`, "The other packages" (plan 25, step 1.3b).
+
 ### HultUI's own text in the app's language
 
 **New.** The text HultUI shows and says by itself, in Core's controls and in the window, comes from
 `HultUIStrings` in `HultUI.Core.Localization`. Derive from it, override what you translate, and call
 `Strings.Use(new Svenska())`: before the first window, or later to change the language while the app
 runs. `StringTable` is the base for a table of the app's own, and `Strings.Changed` says that the language
-changed. The names of keys and the text of the other packages follow in later steps.
+changed. The names of keys follow in a later step.
 
 **New.** `ContextMenuItem.Command` says which editing command (`EditCommand`) an item of a text
 control's own menu is.

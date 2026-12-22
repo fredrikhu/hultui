@@ -5,6 +5,7 @@ using HultUI.Core.Elements;
 using HultUI.Core.Events;
 using HultUI.Core.Layout;
 using HultUI.Platform.Accessibility.Windows;
+using HultUI.Testing;
 using Xunit;
 
 namespace HultUI.Headless.Tests;
@@ -93,6 +94,7 @@ public sealed class MenuBarTests
         var node = Walk(reader.Tree!).Single(n => n.Role == AccessibilityRole.MenuBar);
         Assert.Null(node.Name);
         Assert.Equal("Application", reader.Name(node.ElementId));
+        using (MarkedStrings.Use()) Assert.Equal("«Application»", reader.Name(node.ElementId));
         Assert.Equal("Alt", UiaString(reader, node.ElementId, UiaInterop.UIA_AccessKeyPropertyId));
         // Its titles keep their names, and give their mnemonics.
         Assert.Equal(["File", "Edit", "View"], node.Children.Select(t => reader.Name(t.ElementId)));

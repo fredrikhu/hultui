@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Android.Content;
+using HultUI.Core.Localization;
 using HultUI.Core.Platform;
 using HultUI.Core.Primitives;
 
@@ -82,7 +83,7 @@ internal static class NotificationStore
                 {
                     AppId = Text("appId") ?? context.PackageName!,
                     DisplayName = Text("displayName") ?? context.PackageName!,
-                    ChannelName = Text("channel") ?? "Notifications",
+                    ChannelName = Text("channel") ?? HultUIStrings.Current.NotificationChannel,
                     AndroidSmallIcon = Text("smallIcon"),
                     AccentColor = item.TryGetProperty("accent", out var a) && a.TryGetUInt32(out uint argb)
                         ? new Color((byte)(argb >> 16), (byte)(argb >> 8), (byte)argb, (byte)(argb >> 24))

@@ -16,7 +16,7 @@ public sealed class SparklineElement : Element
 {
     private double[] _values = [];
     private NumberAxis _axis = NumberAxis.Linear();
-    private string _noun = "points";
+    private string? _noun;   // the app's word; null for the table's
     private Color? _color;
     private ChartTheme _theme = new();
     private bool _autoName;
@@ -65,10 +65,11 @@ public sealed class SparklineElement : Element
             hi = Math.Max(hi, v);
             n++;
         }
-        if (n == 0) return $"No {_noun}";
-        if (n == 1) return $"One value, {_axis.FormatValue(first)}";
-        return $"{n} {_noun}, from {_axis.FormatValue(first)} to {_axis.FormatValue(last)}, " +
-            $"lowest {_axis.FormatValue(lo)}, highest {_axis.FormatValue(hi)}";
+        var words = ChartStrings.Current;
+        string noun = _noun ?? words.Points;
+        if (n == 0) return words.EmptySparkline(noun);
+        if (n == 1) return words.SparklineOfOne(_axis.FormatValue(first));
+        return words.Sparkline(n, noun, _axis.FormatValue(first), _axis.FormatValue(last), _axis.FormatValue(lo), _axis.FormatValue(hi));
     }
 
     protected internal override void ApplyTheme(Theme theme)
@@ -139,6 +140,11 @@ public sealed class SparklineElement : Element
     {
         base.OnMounted();
         if (AccessibleName is null) _autoName = true;
+        if (_autoName) AccessibleName = Summary();
+    }
+
+    internal override void OnStringsChanged()
+    {
         if (_autoName) AccessibleName = Summary();
     }
 

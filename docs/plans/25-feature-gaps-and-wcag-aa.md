@@ -148,6 +148,20 @@ worth doing). Sizes are in §7.
     It also fails when a string is never asked for, except nine that need another system.
   - Left to 1.3b: the terminal's name and Android's fallback channel name. Left to 1.3c: names of keys,
     which the test leaves out until then.
+- **As built (step 1.3b), where it differs or says more:**
+  - Tables: `MediaStrings` (53 strings), `ChartStrings` (18), `WebViewStrings` (18), `DiagramStrings` (3). The bridges' and
+    the terminal's 19 are in `HultUIStrings`.
+  - **Linux needs only three words** (click, toggle, select). at-spi2-core translates the standard role names in
+    the client, by number, so the finding "bridge names are English" does not hold for roles there. Windows
+    names control types itself; ours is only a nameless menu bar's "Application". Android needs the states and
+    seven roles TalkBack has no words for.
+  - **`MediaTrack.Title` could not be translated:** Aperture saves subtitle timing by it, so another language
+    would have lost the saved values. It stays, and menus show the new `DisplayTitle`.
+  - The player's shortcut titles are functions now, since the map also holds the keys a user chose and
+    cannot be made again.
+  - The marked language of the tests moved to `tests/Shared`, and each package has a test like Core's. It found one
+    string that could never show (an empty flame graph's), now removed.
+  - Left to 1.3c, with the names of keys: units, speeds ("0.5×") and how numbers are written.
 
 ### A3. Popups larger than the window allows
 

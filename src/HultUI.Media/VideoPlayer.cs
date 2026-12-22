@@ -144,27 +144,28 @@ public sealed class VideoPlayer : Component
     {
         static KeyChord K(KeyCode key) => new(key);
         var map = new ShortcutMap();
+        // The group is what an app asks for them by; the titles are in the app's language.
         const string group = "Player";
         // The media keys: a TV remote's play/pause, fast-forward and rewind, a keyboard's play and
         // pause (docs/design/TV-VIDEO.md §2). Stop, next and previous are the app's to bind: what
         // they mean (leave the film, the next in a queue) is not the player's to know.
-        map.Add("play", group, "Play or pause", K(KeyCode.Space), K(KeyCode.K), K(KeyCode.MediaPlayPause));
-        map.Add("playOnly", group, "Play", K(KeyCode.MediaPlay));
-        map.Add("pauseOnly", group, "Pause", K(KeyCode.MediaPause));
-        map.Add("back", group, "Back a little", K(KeyCode.Left));
-        map.Add("forward", group, "Forward a little", K(KeyCode.Right));
-        map.Add("jumpBack", group, "Jump back", K(KeyCode.J), K(KeyCode.MediaRewind));
-        map.Add("jumpForward", group, "Jump forward", K(KeyCode.L), K(KeyCode.MediaFastForward));
-        map.Add("louder", group, "Louder", K(KeyCode.Up));
-        map.Add("quieter", group, "Quieter", K(KeyCode.Down));
-        map.Add("mute", group, "Mute", K(KeyCode.M));
-        map.Add("fullscreen", group, "Full screen", K(KeyCode.F));
+        map.Add("play", group, () => MediaStrings.Current.PlayOrPause, K(KeyCode.Space), K(KeyCode.K), K(KeyCode.MediaPlayPause));
+        map.Add("playOnly", group, () => MediaStrings.Current.Play, K(KeyCode.MediaPlay));
+        map.Add("pauseOnly", group, () => MediaStrings.Current.Pause, K(KeyCode.MediaPause));
+        map.Add("back", group, () => MediaStrings.Current.BackALittle, K(KeyCode.Left));
+        map.Add("forward", group, () => MediaStrings.Current.ForwardALittle, K(KeyCode.Right));
+        map.Add("jumpBack", group, () => MediaStrings.Current.JumpBack, K(KeyCode.J), K(KeyCode.MediaRewind));
+        map.Add("jumpForward", group, () => MediaStrings.Current.JumpForward, K(KeyCode.L), K(KeyCode.MediaFastForward));
+        map.Add("louder", group, () => MediaStrings.Current.Louder, K(KeyCode.Up));
+        map.Add("quieter", group, () => MediaStrings.Current.Quieter, K(KeyCode.Down));
+        map.Add("mute", group, () => MediaStrings.Current.Mute, K(KeyCode.M));
+        map.Add("fullscreen", group, () => MediaStrings.Current.FullScreen, K(KeyCode.F));
         // As VLC has them. No key for the sound's: VLC's J and K are this player's jump and play.
-        map.Add("subtitlesEarlier", group, "Subtitles earlier", K(KeyCode.G));
-        map.Add("subtitlesLater", group, "Subtitles later", K(KeyCode.H));
-        map.Add("start", group, "To the start", K(KeyCode.Home));
-        map.Add("end", group, "To the end", K(KeyCode.End));
-        map.Add("tenth", group, "To that tenth of the media",
+        map.Add("subtitlesEarlier", group, () => MediaStrings.Current.SubtitlesEarlierKey, K(KeyCode.G));
+        map.Add("subtitlesLater", group, () => MediaStrings.Current.SubtitlesLaterKey, K(KeyCode.H));
+        map.Add("start", group, () => MediaStrings.Current.ToTheStart, K(KeyCode.Home));
+        map.Add("end", group, () => MediaStrings.Current.ToTheEnd, K(KeyCode.End));
+        map.Add("tenth", group, () => MediaStrings.Current.ToThatTenth,
             Enumerable.Range(0, 10).Select(n => new KeyChord(KeyCode.Digit0 + (ushort)n)).ToArray()).Shown("0 – 9");
         return map;
     }
@@ -437,18 +438,24 @@ public sealed class VideoPlayer : Component
     /// </summary>
     internal static string TimingWords(bool subtitles, TimeSpan delay)
     {
-        if (TimingAmount(delay) is not { } amount) return "In sync";
-        return (subtitles ? "Subtitles show " : "Sound plays ") + amount;
+        var words = MediaStrings.Current;
+        double seconds = delay.TotalSeconds, size = Math.Abs(seconds);
+        if (size < InSyncSeconds) return words.InSync;
+        return seconds > 0
+            ? subtitles ? words.SubtitlesLater(size) : words.SoundLater(size)
+            : subtitles ? words.SubtitlesEarlier(size) : words.SoundEarlier(size);
     }
 
     /// <summary>"0.3 s later", "0.15 s earlier", or null at zero: a menu item's hint.</summary>
     internal static string? TimingAmount(TimeSpan delay)
     {
         double seconds = delay.TotalSeconds;
-        if (Math.Abs(seconds) < 0.0005) return null;
-        string amount = Math.Abs(seconds).ToString("0.0#", System.Globalization.CultureInfo.InvariantCulture);
-        return $"{amount} s {(seconds > 0 ? "later" : "earlier")}";
+        if (Math.Abs(seconds) < InSyncSeconds) return null;
+        return seconds > 0 ? MediaStrings.Current.LaterBy(seconds) : MediaStrings.Current.EarlierBy(-seconds);
     }
+
+    /// <summary>An offset under this is none.</summary>
+    private const double InSyncSeconds = 0.0005;
 
     /// <summary>Whether the focus is on <paramref name="container"/> or inside it.</summary>
     private static bool FocusIn(Element? container)
@@ -559,7 +566,7 @@ public sealed class VideoPlayer : Component
         var root = new VideoPlayerRootElement(this)
             .Width(Dimension.Percent(100)).Height(Dimension.Percent(100))
             .Background(theme.Backdrop)
-            .AccessibleName("Video player").AutomationId("video-player")
+            .AccessibleName(MediaStrings.Current.Player).AutomationId("video-player")
             .OnKeyDown(OnKey)
             .OnClick(e =>
             {
@@ -615,11 +622,12 @@ public sealed class VideoPlayer : Component
             return host;
         }
 
+        var words = MediaStrings.Current;
         bool subtitles = timing == Timing.Subtitles;
         // Tracked: a step rebuilds the strip with its new words.
         var delay = subtitles ? player.SubtitleDelay : player.AudioDelay;
         double limit = (subtitles ? MediaPlayer.MaxSubtitleDelay : MediaPlayer.MaxAudioDelay).TotalSeconds;
-        string title = subtitles ? "Subtitle timing" : "Sound sync";
+        string title = subtitles ? words.SubtitleTiming : words.SoundSync;
 
         var slider = Slider.New(delay.TotalSeconds, -limit, limit)
             .Width(narrow ? 150f : 240f)
@@ -634,8 +642,8 @@ public sealed class VideoPlayer : Component
             .Height(32f).Padding(new Thickness(6f, 12f, 6f, 12f)).CornerRadius(6f)
             .AlignItems(AlignItems.Center).JustifyContent(JustifyContent.Center)
             .Cursor(CursorType.Pointer)
-            .AccessibleName("Reset to in sync").AutomationId("video-timing-reset")
-            .Children(Text.New("Reset").TextColor(theme.Foreground));
+            .AccessibleName(words.ResetToInSync).AutomationId("video-timing-reset")
+            .Children(Text.New(words.Reset).TextColor(theme.Foreground));
         Wire(reset, theme, () => SetDelay(timing, TimeSpan.Zero));
 
         var strip = Flex.Column(gap: 6)
@@ -650,13 +658,11 @@ public sealed class VideoPlayer : Component
         strip.Children(
             Text.New(title).FontWeight(FontWeight.SemiBold).MaxLines(1),
             Flex.Row(gap: 8).AlignItems(AlignItems.Center).Children(
-                Text.New("Earlier").TextColor(theme.MutedForeground).MaxLines(1).AutomationId("video-timing-earlier"),
+                Text.New(words.Earlier).TextColor(theme.MutedForeground).MaxLines(1).AutomationId("video-timing-earlier"),
                 slider,
-                Text.New("Later").TextColor(theme.MutedForeground).MaxLines(1).AutomationId("video-timing-later")),
+                Text.New(words.Later).TextColor(theme.MutedForeground).MaxLines(1).AutomationId("video-timing-later")),
             Text.New(TimingWords(subtitles, delay)).MaxLines(1).AutomationId("video-timing-value"),
-            Text.New(subtitles
-                    ? "Words show before they are said? Move toward Later."
-                    : "Hear voices before lips move? Move toward Later.")
+            Text.New(subtitles ? words.SubtitleTimingHint : words.SoundSyncHint)
                 .TextColor(theme.MutedForeground).MaxLines(2).AutomationId("video-timing-hint"),
             reset);
         strip.WithRef(_timingStrip);
@@ -710,7 +716,7 @@ public sealed class VideoPlayer : Component
             // A group with a name, not a bare box: a reader scrubbing by keyboard is told
             // the preview is there, and the time inside it is the one node worth reading.
             .AccessibleRole(AccessibilityRole.Group)
-            .AccessibleName("Preview")
+            .AccessibleName(MediaStrings.Current.Preview)
             .AutomationId("video-preview-card");
         card.AddChild(picture);
         _cardTimeShown = frame.Time ?? TimeSpan.FromSeconds(seconds);
@@ -872,7 +878,7 @@ public sealed class VideoPlayer : Component
         var error = Player.Error;
         if (error is not null && error != _saidError)
             // Posted: the element this build made is patched into the tree after it.
-            Application.InvokeOnMainThread(() => _root.Current?.Announce($"Cannot play: {error}", AnnouncementPoliteness.Assertive));
+            Application.InvokeOnMainThread(() => _root.Current?.Announce(MediaStrings.Current.CannotPlay(error), AnnouncementPoliteness.Assertive));
         _saidError = error;
 
         bool buffering = error is null && Player.Buffering is not null;
@@ -881,16 +887,16 @@ public sealed class VideoPlayer : Component
         _sayBuffering.Cancel();
         if (buffering) _sayBuffering = Animate.After(SayBufferingSeconds, () =>
         {
-            if (_root.Current is { IsHosted: true } root) root.Announce("Buffering");   // still on screen
+            if (_root.Current is { IsHosted: true } root) root.Announce(MediaStrings.Current.Buffering);   // still on screen
         });
     }
 
     /// <summary>Buffering or failure, over the picture.</summary>
     private static Element Notice(VideoPlayerTheme theme, MediaPlayer player)
     {
-        string? text = player.Error is { } error ? $"Cannot play: {error}"
-            : player.Buffering is { } fraction ? $"Buffering… {(int)(fraction * 100)}%"
-            : player.State == PlaybackState.Opening ? "Opening…"
+        string? text = player.Error is { } error ? MediaStrings.Current.CannotPlay(error)
+            : player.Buffering is { } fraction ? MediaStrings.Current.BufferingAt(fraction)
+            : player.State == PlaybackState.Opening ? MediaStrings.Current.Opening
             : null;
 
         var overlay = Box.New()
@@ -915,6 +921,7 @@ public sealed class VideoPlayer : Component
         // instead of rebuilding the player.
         var position = ReactiveScope.Untracked(() => player.Position);
 
+        var words = MediaStrings.Current;
         bool narrow = _narrow.Value;
         var bar = (narrow ? Flex.Column(gap: 0) : Flex.Row(gap: 4).AlignItems(AlignItems.Center))
             .Height(BarHeight(theme, narrow)).Padding(6f)
@@ -936,14 +943,14 @@ public sealed class VideoPlayer : Component
         var items = new List<Element>();
         var timeline = narrow ? new List<Element>() : items;
 
-        items.Add(IconButton(theme, playing ? "Pause" : "Play", "video-play",
+        items.Add(IconButton(theme, playing ? words.Pause : words.Play, "video-play",
             playing ? PauseGlyph(theme.Foreground) : Phosphor.Draw("play", 16f, theme.Foreground),
             () => player.TogglePlay()).WithRef(_playButton));
 
-        string jump = $"{JumpStep.TotalSeconds:0} s";
-        items.Add(IconButton(theme, $"Back {jump}", "video-jump-back", ChevronsGlyph(theme.Foreground, back: true),
+        double jump = JumpStep.TotalSeconds;
+        items.Add(IconButton(theme, words.BackBy(jump), "video-jump-back", ChevronsGlyph(theme.Foreground, back: true),
             () => player.SeekBy(-JumpStep)));
-        items.Add(IconButton(theme, $"Forward {jump}", "video-jump-forward", ChevronsGlyph(theme.Foreground, back: false),
+        items.Add(IconButton(theme, words.ForwardBy(jump), "video-jump-forward", ChevronsGlyph(theme.Foreground, back: false),
             () => player.SeekBy(JumpStep)));
 
         timeline.Add(Text.New(FormatTime(position, duration)).AutomationId("video-elapsed").WithRef(_elapsed));
@@ -952,7 +959,7 @@ public sealed class VideoPlayer : Component
         {
             var scrubber = Slider.New(position.TotalSeconds, 0, total.TotalSeconds)
                 .FlexGrow(1)
-                .AccessibleName("Seek").AutomationId("video-seek")
+                .AccessibleName(words.Seek).AutomationId("video-seek")
                 .OnValueChanged(seconds => player.Seek(TimeSpan.FromSeconds(seconds)));
             scrubber.OnHoverValue = _hoverAt;
             scrubber.Step = 0.5;
@@ -968,18 +975,18 @@ public sealed class VideoPlayer : Component
         {
             timeline.Add(Box.New().FlexGrow(1));
             if (player.HasMedia)
-                timeline.Add(Text.New("LIVE").TextColor(theme.MutedForeground).AutomationId("video-live"));
+                timeline.Add(Text.New(words.Live).TextColor(theme.MutedForeground).AutomationId("video-live"));
         }
         if (narrow) items.Add(Box.New().FlexGrow(1));
 
-        items.Add(IconButton(theme, player.Muted ? "Unmute" : "Mute", "video-mute",
+        items.Add(IconButton(theme, player.Muted ? words.Unmute : words.Mute, "video-mute",
             SpeakerGlyph(theme.Foreground, player.Muted), () => player.Muted = !player.Muted));
 
         if (!narrow)
         {
             var volume = Slider.New(player.Muted ? 0 : player.Volume * 100, 0, 100)
                 .Width(80f)
-                .AccessibleName("Volume").AutomationId("video-volume")
+                .AccessibleName(words.Volume).AutomationId("video-volume")
                 .OnValueChanged(v =>
                 {
                     player.Volume = (float)(v / 100);
@@ -990,7 +997,7 @@ public sealed class VideoPlayer : Component
 
         if ((player.Capabilities & BackendCapabilities.Rate) != 0)
         {
-            items.Add(TextButton(theme, RateLabel(player.Rate), "Playback speed", "video-rate",
+            items.Add(TextButton(theme, RateLabel(player.Rate), words.PlaybackSpeed, "video-rate",
                 () => Rates.Select(r => new ContextMenuItem
                 {
                     Label = RateLabel(r),
@@ -1001,17 +1008,17 @@ public sealed class VideoPlayer : Component
 
         if (player.SubtitleTracks.Count > 0)
         {
-            items.Add(TextButton(theme, "CC", "Subtitles", "video-subtitles", () =>
+            items.Add(TextButton(theme, words.SubtitlesLetters, words.Subtitles, "video-subtitles", () =>
             {
-                var menu = new List<ContextMenuItem> { TrackItem("Off", null, player.SelectedSubtitleTrack, player.SelectSubtitleTrack) };
+                var menu = new List<ContextMenuItem> { TrackItem(words.SubtitlesOff, null, player.SelectedSubtitleTrack, player.SelectSubtitleTrack) };
                 menu.AddRange(player.SubtitleTracks.Select(t =>
-                    TrackItem(t.Title, t.Id, player.SelectedSubtitleTrack, player.SelectSubtitleTrack)));
+                    TrackItem(t.DisplayTitle, t.Id, player.SelectedSubtitleTrack, player.SelectSubtitleTrack)));
                 if (CanTimeSubtitles(player))
                 {
                     menu.Add(new ContextMenuItem { IsSeparator = true });
                     menu.Add(new ContextMenuItem
                     {
-                        Label = "Timing…",
+                        Label = words.SubtitleTimingItem,
                         ShortcutHint = TimingAmount(player.SubtitleDelay),
                         Action = () => OpenTiming(Timing.Subtitles, focus: true),
                     });
@@ -1023,18 +1030,18 @@ public sealed class VideoPlayer : Component
         // Shown for the sound's sync as well, with one track: the offset is the room's, not the file's.
         if (player.AudioTracks.Count > 1 || CanTimeSound(player))
         {
-            items.Add(TextButton(theme, "Audio", "Audio", "video-audio", () =>
+            items.Add(TextButton(theme, words.Audio, words.Audio, "video-audio", () =>
             {
                 var menu = new List<ContextMenuItem>();
                 if (player.AudioTracks.Count > 1)
                     menu.AddRange(player.AudioTracks.Select(t =>
-                        TrackItem(t.Title, t.Id, player.SelectedAudioTrack, player.SelectAudioTrack)));
+                        TrackItem(t.DisplayTitle, t.Id, player.SelectedAudioTrack, player.SelectAudioTrack)));
                 if (CanTimeSound(player))
                 {
                     if (menu.Count > 0) menu.Add(new ContextMenuItem { IsSeparator = true });
                     menu.Add(new ContextMenuItem
                     {
-                        Label = "Sync…",
+                        Label = words.SoundSyncItem,
                         ShortcutHint = TimingAmount(player.AudioDelay),
                         Action = () => OpenTiming(Timing.Sound, focus: true),
                     });
@@ -1044,7 +1051,7 @@ public sealed class VideoPlayer : Component
         }
 
         bool full = _fullscreen.Value;
-        items.Add(IconButton(theme, full ? "Exit full screen" : "Full screen", "video-fullscreen",
+        items.Add(IconButton(theme, full ? words.ExitFullScreen : words.FullScreen, "video-fullscreen",
             Phosphor.Draw(full ? "arrows-in" : "arrows-out", 16f, theme.Foreground),
             () => FullscreenRequested?.Invoke()));
 

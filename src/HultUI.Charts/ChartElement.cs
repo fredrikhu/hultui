@@ -221,6 +221,8 @@ public abstract class ChartElement : Element, IAccessibleItemSource
         MarkPaintDirty();
     }
 
+    internal override void OnStringsChanged() => RefreshDescription();
+
     private void RefreshDescription()
     {
         if (_autoDescription) AccessibleDescription = Describe();

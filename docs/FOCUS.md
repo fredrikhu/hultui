@@ -247,6 +247,10 @@ The map answers questions; the app still walks its overlays and views in its own
 asks where it used to compare `e.Key`. `Find(e, group)` returns the first match in table order.
 `Legend(group)` gives a panel's key-and-word row.
 
+**In more than one language**, give the title as a function: `keys.Add("save", "File", () => T.Save, ...)`.
+It is read each time, so the map and the keys a user chose stay when the language changes. The group is
+an id to look up by, not a heading to translate: the app writes the heading.
+
 **Rebinding.** Mark a shortcut `.CanRebind()`. `Rebind(id, chord)` takes the chord from whatever
 rebindable shortcut in the group had it (that one goes back to its default, or to none when its
 default is the chord) and **refuses** a chord held by a shortcut that is not rebindable — put the
@@ -254,7 +258,8 @@ app's fixed keys in the map too, so a command can never land on Ctrl+C. `SaveOve
 `LoadOverrides()` persist only the changes, as id → chord text; `Clone()` gives an options page a
 draft. `KeyChord.From(e)` turns a captured press into a chord, null for a modifier alone.
 
-`VideoPlayer.Shortcuts` is the player overlay's map, for an app's help to name.
+`VideoPlayer.Shortcuts` is the player overlay's map, for an app's help to name. Its titles are in the
+app's language (`MediaStrings`), and its group is always `"Player"`.
 
 ---
 

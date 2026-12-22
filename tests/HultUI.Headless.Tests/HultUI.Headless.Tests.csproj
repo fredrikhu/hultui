@@ -41,4 +41,10 @@
     <Compile Include="..\Shared\PrivateBus.cs" Link="Shared\PrivateBus.cs" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- A made-up language, to find text that is not from a string table. -->
+    <Compile Include="..\Shared\MarkedStrings.cs" Link="Shared\MarkedStrings.cs" />
+    <Compile Include="..\Shared\MarkedScene.cs" Link="Shared\MarkedScene.cs" />
+  </ItemGroup>
+
 </Project>

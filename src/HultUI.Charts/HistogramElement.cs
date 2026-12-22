@@ -26,7 +26,7 @@ public sealed class HistogramElement : ChartElement
     private NumberAxis _axis = NumberAxis.Linear();
     private int? _binCount;
     private readonly List<ChartRule> _rules = [];
-    private string _one = "value", _many = "values";
+    private string? _one, _many;   // the app's words; null for the table's
     private string? _countTitle;
     private HistogramBin? _selected;
     private Action<HistogramBin>? _onSelect;
@@ -296,15 +296,17 @@ public sealed class HistogramElement : ChartElement
         get { EnsureBins(); return _bins.Length; }
     }
 
-    private string CountText(int n) => n == 1 ? $"1 {_one}" : $"{n} {_many}";
+    private string Many => _many ?? ChartStrings.Current.Values;
+
+    private string CountText(int n) => ChartStrings.Current.Count(n, _one ?? ChartStrings.Current.Value, Many);
 
     private protected override string PointLabel(int index)
     {
         EnsureBins();
         if (index < 0 || index >= _bins.Length) return "";
         var b = _bins[index];
-        string share = _total == 0 ? "" : $" ({100.0 * b.Count / _total:0} %)";
-        return $"{_axis.FormatValue(b.Start)} to {_axis.FormatValue(b.End)}: {CountText(b.Count)}{share}";
+        return ChartStrings.Current.HistogramBin(_axis.FormatValue(b.Start), _axis.FormatValue(b.End), CountText(b.Count),
+            _total == 0 ? null : 100.0 * b.Count / _total);
     }
 
     private protected override Rect PointRect(int index)
@@ -362,11 +364,10 @@ public sealed class HistogramElement : ChartElement
     private protected override string Describe()
     {
         EnsureBins();
-        if (_bins.Length == 0) return $"Histogram of no {_many}";
-        string what = $"Histogram of {CountText(_total)} in {(_bins.Length == 1 ? "1 bin" : $"{_bins.Length} bins")}, from {_axis.FormatValue(_bins[0].Start)} to {_axis.FormatValue(_bins[^1].End)}";
-        if (_axis.TitleText is { } title) what += $", {title}";
-        if (_rules.Count > 0) what += "; lines at " + string.Join(", ", _rules.Select(RuleLabel));
-        return what;
+        if (_bins.Length == 0) return ChartStrings.Current.EmptyHistogram(Many);
+        string what = ChartStrings.Current.Histogram(CountText(_total), _bins.Length, _axis.FormatValue(_bins[0].Start),
+            _axis.FormatValue(_bins[^1].End), _axis.TitleText);
+        return _rules.Count == 0 ? what : ChartStrings.Current.WithLines(what, [.. _rules.Select(RuleLabel)]);
     }
 
     // ── Rebuilds ──

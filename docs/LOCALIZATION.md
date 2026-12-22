@@ -32,6 +32,34 @@ Strings.Use(new Svenska());
 Call `Strings.Use` before the first window. It needs no resource files and no reflection, so NativeAOT and
 trimming need nothing.
 
+## The other packages
+
+Four packages have a table of their own. Give them all in one call:
+
+```csharp
+Strings.Use(new Svenska(), new SvenskMedia(), new SvenskaDiagram());
+```
+
+| Package | Table | What is in it |
+|---|---|---|
+| `HultUI.Media` | `MediaStrings` | The video player's buttons, menus, notices and timing panel, and what its keys do |
+| `HultUI.WebView` | `WebViewStrings` | The dialogs a page opens, and why there is no page (`WebViewController.Error`) |
+| `HultUI.Charts` | `ChartStrings` | What a screen reader is told of a chart and its points, tooltips, and a series without a name |
+| `HultUI.Diagrams` | `DiagramStrings` | What a screen reader is told of a diagram and of each node's edges |
+
+`HultUIStrings` has the rest: the terminal's name, and the words the Windows, Linux and Android bridges add
+to what a reader says.
+
+- **A language's name in a track menu** comes from `MediaStrings.TrackLanguage`, which gets the English
+  name and the language's code as the file has it ("sv", "swe"). Return the English name for a language you
+  do not translate. With culture data, `new CultureInfo(code).NativeName` gives most languages in their own
+  words ("svenska").
+- **`MediaTrack.Title` is the same in every language**, so an app can remember a track by it. What a menu
+  shows is `DisplayTitle`.
+- **A page's own menu and error pages** come from the web engine, in the language of the user's system.
+- **The kind of a control** ("button", "check box") comes from the system or the screen reader, in its
+  language. HultUI has words only for the kinds Android has none for, such as a link or a tab.
+
 ## Change the language while the app runs
 
 Call `Strings.Use` again, on the UI thread. Every window's components build again, and the controls on
@@ -85,9 +113,10 @@ var paste = items.Single(item => item.Command == EditCommand.Paste);
 ## What is not in the table yet
 
 - **The names of keys** in menus and tooltips ("Ctrl+C", "Esc").
-- **The text of other packages:** media, web views, charts, diagrams and the terminal, and the names
-  the Windows, Linux and Android bridges give the kinds of control.
-- **Exception messages, logs and DevTools** stay English. They are for developers.
+- **Units and numbers in charts and in the player** ("1.24 µs", "0.5×"). A chart's axis formats its values:
+  give it a `Culture` or a format of your own.
+- **Exception messages, logs and DevTools** stay English. They are for developers. So does a reason that
+  comes from outside HultUI, such as the one a media backend gives for a file it cannot play.
 
 Dates and times follow the `Culture` of the control, which is the current culture by default. An app
 built with `InvariantGlobalization` has no culture data, but can still translate the text. See
@@ -96,6 +125,7 @@ built with `InvariantGlobalization` has no culture data, but can still translate
 ## Test that nothing is left out
 
 HultUI's own test derives a table that puts every string between « and », shows every control in it and
-fails on any text without the marks (`tests/HultUI.Headless.Tests/StringsTests.cs`). The same works for an
+fails on any text without the marks (`tests/HultUI.Headless.Tests/StringsTests.cs`, with the marked table in
+`tests/Shared`; each package has such a test). The same works for an
 app: use a marked table for its strings and ours in a [headless test](HEADLESS.md), and look for text
 without marks in the accessibility tree.

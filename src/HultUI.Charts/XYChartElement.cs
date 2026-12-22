@@ -523,7 +523,7 @@ public abstract class XYChartElement<TChart, T> : ChartElement where TChart : XY
             {
                 Markers.Draw(c, Theme.SeriesMarker(s), new Point(x + 5, y + Theme.TickFontSize * 0.7f), Theme.MarkerSize, Theme.SeriesColor(s));
                 x += 14;
-                x += c.DrawTextLine(_series[s].Name ?? $"Series {s + 1}", new Point(x, y), text) + 16;
+                x += c.DrawTextLine(_series[s].Name ?? ChartStrings.Current.Series(s + 1), new Point(x, y), text) + 16;
             }
         }
     }
@@ -664,13 +664,8 @@ public abstract class XYChartElement<TChart, T> : ChartElement where TChart : XY
 
     private protected override string Describe()
     {
-        int n = PointCount;
-        string what = n == 1 ? "1 point" : $"{n} points";
-        if (_series.Count > 1) what += $" in {_series.Count} series";
-        if (_yAxis.TitleText is { } y) what += $", {y}";
-        if (_xAxis.TitleText is { } x) what += $" by {x}";
-        if (_rules.Count > 0) what += "; lines at " + string.Join(", ", _rules.Select(RuleLabel));
-        return what;
+        string what = ChartStrings.Current.XYChart(PointCount, _series.Count, _yAxis.TitleText, _xAxis.TitleText);
+        return _rules.Count == 0 ? what : ChartStrings.Current.WithLines(what, [.. _rules.Select(RuleLabel)]);
     }
 
     // ── Rebuilds ──

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Runtime.Versioning;
 using HultUI.Core.Accessibility;
 using HultUI.Core.Elements;
+using HultUI.Core.Localization;
 
 namespace HultUI.Platform.Accessibility.Linux;
 
@@ -276,7 +277,16 @@ internal sealed class AtSpiAccessible
         : (uint)index < (uint)ChildPaths.Count ? ChildPaths[index] : null;
     public bool HasAction => Action is not null;
 
-    /// <summary>The AT-SPI action name reported via the Action interface.</summary>
+    /// <summary>The action's name in the app's language, as a screen reader says it.</summary>
+    public string LocalizedActionName => Action switch
+    {
+        AtSpiActionKind.Click => HultUIStrings.Current.ActionClick,
+        AtSpiActionKind.Toggle => HultUIStrings.Current.ActionToggle,
+        AtSpiActionKind.Select => HultUIStrings.Current.ActionSelect,
+        _ => "",
+    };
+
+    /// <summary>The AT-SPI action name reported via the Action interface, the same in every language.</summary>
     public string ActionName => Action switch
     {
         AtSpiActionKind.Click => "click",

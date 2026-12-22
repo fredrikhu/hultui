@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using HultUI.Core.Accessibility;
 using HultUI.Core.Elements;
+using HultUI.Core.Localization;
 using HultUI.Core.Primitives;
 
 namespace HultUI.Platform.Accessibility.Android;
@@ -341,7 +342,7 @@ internal sealed class AndroidAccessibilityBridge : IAccessibilityBridge, ITreeDi
                 // the focus.
                 if (id == Volatile.Read(ref _accessibilityFocused) && node.Expanded is { } open
                     && node.Role != AccessibilityRole.ComboBox)
-                    Announce(node, open ? "Expanded" : "Collapsed", AnnouncementPoliteness.Polite);
+                    Announce(node, open ? HultUIStrings.Current.StateExpanded : HultUIStrings.Current.StateCollapsed, AnnouncementPoliteness.Polite);
                 break;
             case AccessibilityProperties.IsSelected:
                 if (node.Role == AccessibilityRole.RadioButton)
@@ -356,7 +357,7 @@ internal sealed class AndroidAccessibilityBridge : IAccessibilityBridge, ITreeDi
                     // the name alone, which it had just said: a double tap on a Fluent accent swatch
                     // gave "Blue" and no "Selected" (a Galaxy S25). Not a menu's cursor.
                     if (id == Volatile.Read(ref _accessibilityFocused) && node.Role != AccessibilityRole.MenuItem)
-                        Announce(node, "Selected", AnnouncementPoliteness.Polite);
+                        Announce(node, HultUIStrings.Current.StateSelected, AnnouncementPoliteness.Polite);
                 }
                 else Content(id, AndroidContentChange.Undefined);
                 break;
