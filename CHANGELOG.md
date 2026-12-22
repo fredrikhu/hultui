@@ -5,6 +5,36 @@ update the app. Newest first. Internal work that changes nothing an app sees is 
 
 ## Unreleased
 
+### A computed or a build that throws recovers with the next change
+
+**Fixed.** After a `Computed` threw once, no effect or component reading it heard of a later change.
+After a `Build()` threw, the child components it had already placed were gone from the screen until a
+build succeeded. Now the computed's readers get its next value, and a failed build leaves the screen as
+it was, child components included.
+
+**What to do.** Nothing. An app that catches the exception and goes on can rely on it. An effect that
+catches a throwing computed's exception itself now also runs when the computed starts to throw.
+
+### Accessible rectangles are cut to the boxes that hide their overflow
+
+**Changed.** A node's rectangle (UIA's BoundingRectangle, AT-SPI's extents, Android's bounds) is
+what is drawn of its element: its box cut to every box above it, up to the nearest scroll view,
+that hides its overflow (`Overflow.Hidden` on either axis), as drawing and the pointer's hit test
+cut it. A node such a box hides entirely has a rectangle of no size at the box's edge and is
+offscreen. A point given to UIA's ElementFromPoint finds what is drawn there. A scroll view's
+viewport cuts nothing, as before: a row scrolled out keeps its rectangle and is offscreen.
+
+**What to do.** Nothing. A headless test that reads `HeadlessElement.Bounds` of a node inside a
+box that hides its overflow gets the visible part; `HeadlessElement.Click` still clicks the centre
+of the element's own box.
+
+**Why.** A panned line's box (`HorizontalPan.Cell`) is the cell's width plus what there is to
+pan, so its rectangle ran past the cell by the offset on the left and by what was left on the
+right: in Junction's diff and Vesper Commander's reader and compare view a reader's highlight
+covered the line numbers, the other pane and the window's edge, a click at its centre missed
+the line, and a point on a line number found the line. Its rectangle is now its cell at every
+offset, and a pan step raises no BoundingRectangle change for it (plan 17 round 22).
+
 ### Toasts with an action wait for an answer
 
 **Changed.** A toast with an action (`ToastHost.Flash(..., action: ...)`):
@@ -29,26 +59,6 @@ A plain toast keeps its 1.7 s. The pointer on it now holds it, and a click or a 
 
 **Why.** Someone who uses the keyboard or a screen reader could not reach the action at all, and
 someone slow could not in time (WCAG 2.1.1 and 2.2.1; plan 25, B9).
-
-### Accessible rectangles are cut to the boxes that hide their overflow
-
-**Changed.** A node's rectangle (UIA's BoundingRectangle, AT-SPI's extents, Android's bounds) is
-what is drawn of its element: its box cut to every box above it, up to the nearest scroll view,
-that hides its overflow (`Overflow.Hidden` on either axis), as drawing and the pointer's hit test
-cut it. A node such a box hides entirely has a rectangle of no size at the box's edge and is
-offscreen. A point given to UIA's ElementFromPoint finds what is drawn there. A scroll view's
-viewport cuts nothing, as before: a row scrolled out keeps its rectangle and is offscreen.
-
-**What to do.** Nothing. A headless test that reads `HeadlessElement.Bounds` of a node inside a
-box that hides its overflow gets the visible part; `HeadlessElement.Click` still clicks the centre
-of the element's own box.
-
-**Why.** A panned line's box (`HorizontalPan.Cell`) is the cell's width plus what there is to
-pan, so its rectangle ran past the cell by the offset on the left and by what was left on the
-right: in Junction's diff and Vesper Commander's reader and compare view a reader's highlight
-covered the line numbers, the other pane and the window's edge, a click at its centre missed
-the line, and a point on a line number found the line. Its rectangle is now its cell at every
-offset, and a pan step raises no BoundingRectangle change for it (plan 17 round 22).
 
 ### Scrubber stills at the card's width: `ScrubPreviewCache.StillWidth`
 
