@@ -17,18 +17,31 @@ public class ToastElementTests
     }
 
     [Fact]
-    public void WithAnAction_TheWholePill_IsAButton()
+    public void WithAnAction_TheAlert_HoldsTheActionAndACloseButton()
+    {
+        var t = ToastElement.New("Pushed");
+        Assert.Empty(Buttons(t));
+
+        t.ActionLabel = "Create merge request";
+        t.OnClose = () => { };
+        Assert.Equal(AccessibilityRole.Alert, AccessibilityTreeBuilder.ResolveRole(t));
+        Assert.Equal("Pushed", AccessibilityTreeBuilder.ResolveName(t));
+        Assert.Equal(["Create merge request", "Close"], Buttons(t));
+
+        t.ActionLabel = null;
+        Assert.Empty(Buttons(t));
+    }
+
+    [Fact]
+    public void WithNothingToRunOnClose_ThereIsNoCloseButton()
     {
         var t = ToastElement.New("Pushed");
         t.ActionLabel = "Create merge request";
-        Assert.Equal(AccessibilityRole.Button, AccessibilityTreeBuilder.ResolveRole(t));
-        Assert.Equal("Create merge request", AccessibilityTreeBuilder.ResolveName(t));
-        Assert.Equal("Pushed", t.AccessibleDescription);
-        Assert.Equal(CursorType.Pointer, t.Inherited.Cursor);
-
-        t.ActionLabel = null;
-        Assert.Equal(AccessibilityRole.Alert, AccessibilityTreeBuilder.ResolveRole(t));
+        Assert.Equal(["Create merge request"], Buttons(t));
     }
+
+    private static string?[] Buttons(ToastElement toast) =>
+        [.. toast.Children.OfType<ButtonElement>().Select(b => AccessibilityTreeBuilder.ResolveName(b))];
 
     [Fact]
     public void PatchFrom_CarriesMessageActionAndSeverity()

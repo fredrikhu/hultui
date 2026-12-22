@@ -76,7 +76,7 @@ public class CreateMergeRequestTests
             Assert.Null(form["draft"]);
 
             session.PumpUntil(() => TreeHas(session, "Created !412"), TimeSpan.FromSeconds(5));
-            Assert.NotNull(Named(session, "Open"));   // the toast's action
+            Assert.NotNull(session.Window.FindByRole(AccessibilityRole.Button, "Open"));   // the toast's action
         }, handler);
     }
 
@@ -634,12 +634,4 @@ public class CreateMergeRequestTests
         Root(session) is { } root
             ? LayoutProbe.Descendants<Element>(root, e => e.AutomationId == id).FirstOrDefault()
             : null;
-
-    private static Element Named(HeadlessSession session, string name)
-    {
-        var el = Root(session) is { } root
-            ? LayoutProbe.Descendants<Element>(root, e => e.AccessibleName == name).FirstOrDefault()
-            : null;
-        return el ?? throw new Xunit.Sdk.XunitException($"nothing on screen is named \"{name}\"");
-    }
 }

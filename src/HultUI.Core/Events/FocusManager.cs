@@ -53,7 +53,7 @@ public sealed class FocusManager
         if (element is not null)
         {
             element.SetInteractionFocused(true);
-            EventDispatcher.DispatchDirect(new FocusEvent { Reason = reason }, element);
+            EventDispatcher.DispatchDirect(new FocusEvent { Reason = reason, Previous = previous }, element);
         }
 
         FocusChanged?.Invoke(element);
