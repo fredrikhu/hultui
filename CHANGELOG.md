@@ -14,11 +14,12 @@ for: 4.5 to 1 for text, 3 to 1 for what tells a control from the page.
   fields, check boxes, radio buttons, secondary buttons and the unfilled part of a slider take the new
   `Theme.ControlBorder` instead of `Border`. `Border` itself is as it was, for dividers and cards.
 - **Coloured text** (links, ghost buttons, the active tab and its line) takes the new `Theme.LinkColor`
-  instead of `Primary`, and an error's text the new `Theme.ErrorColor` instead of `Danger`. On the
-  light theme they are the same colours.
+  instead of `Primary`, and an error's text the new `Theme.ErrorColor` instead of `Danger`. Light: links
+  as they were, errors `#D12424`. Dark: `#A6A8F3` and `#EE9292`.
 - **`PrimaryText`, `SecondaryText` and `DangerText`** are black where the app does not set them and white
-  does not read on the fill: a button with a bright yellow or light orange `Primary` gets black text.
-  Such a button gets lighter under the pointer, not darker.
+  has under 4.5 to 1 on the fill. That is more than yellow and orange: a `Primary` of `#3B82F6` (white
+  has 3.7 to 1 on it) or `#14B8A6` gets black button text too. Where a darker fill under the pointer
+  would take that text's contrast away, the button gets lighter instead.
 - **Values.** Light: `Secondary` is `#5C6B82` (was `#64748B`). Dark: `Primary` is `#5E60EA` (was
   `#6366F1`), `Secondary` `#A3B1C4` (was `#94A3B8`), `Danger` `#DC2626` (was `#EF4444`). `FocusRing` is
   opaque in both.
@@ -27,7 +28,7 @@ for: 4.5 to 1 for text, 3 to 1 for what tells a control from the page.
 - **The row the keyboard is on has a ring** in menus, dropdown lists, the command palette and the menu
   bar. The row under the pointer has only its fill, as before.
 - **A toast with a severity has a mark** beside its message, 14 DIP wide, whose shape says what the bar's
-  colour says. Its green, amber and verb are darker on a light pill.
+  colour says. Its green and amber are darker on a light pill.
 - **A progress bar's track** is `ControlBorder` and half as thick as the fill. A track with a colour of
   the app's keeps its full thickness.
 
@@ -42,8 +43,8 @@ the app has not set them.
 
 **What to do.** Nothing, to take the new look. A colour the app sets always wins, whatever its contrast:
 
-- To keep the faint outlines: `new Theme { ControlBorder = yourBorder, … }`. To keep white on a light
-  brand colour: `PrimaryText = Color.White`. For no ring: `FocusRingColor = Color.Transparent`.
+- To keep the faint outlines: `new Theme { ControlBorder = yourBorder, … }`. To keep white text on
+  a brand colour: `PrimaryText = Color.White`. For no ring: `FocusRingColor = Color.Transparent`.
   For no mark on a toast: `MarkSize = 0`.
 - An app that draws text in `theme.Primary` or `theme.Danger` should use `LinkColor` and `ErrorColor`.
   This matters most on the dark theme, where both fills got darker so that white reads on them.
