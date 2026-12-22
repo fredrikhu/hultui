@@ -35,6 +35,31 @@ covered the line numbers, the other pane and the window's edge, a click at its c
 the line, and a point on a line number found the line. Its rectangle is now its cell at every
 offset, and a pan step raises no BoundingRectangle change for it (plan 17 round 22).
 
+### Toasts with an action wait for an answer
+
+**Changed.** A toast with an action (`ToastHost.Flash(..., action: ...)`):
+- stays until the user chooses the action or closes it. It went after 4.5 s
+- has its action and a new close button as real buttons, in the Tab order. The whole pill was the
+  button, and no key reached it
+- is read as an alert named by its message, with the two buttons inside. It was a button named by the
+  action
+- keeps its place when a plain toast comes, which shows above it. It was replaced, and its action lost
+
+A plain toast keeps its 1.7 s. The pointer on it now holds it, and a click or a tap closes it.
+
+**Breaking.** `ToastHost.ActionSeconds` is `float?`. Null, the default, is "until answered".
+
+**What to do.**
+- Where the action can also be reached another way, and the toast should go by itself, pass `seconds:`
+  or set `ActionSeconds`. Its time waits while the pointer or the focus is on it.
+- A test that finds the toast as a button named by the action still finds that button. One that looks
+  for the message in its description now finds an alert of that name.
+- `Message`, `Severity`, `Action` and `Opacity` are the newest toast's: two can be up.
+- An app that makes a `ToastElement` itself sets `OnClose` for the close button.
+
+**Why.** Someone who uses the keyboard or a screen reader could not reach the action at all, and
+someone slow could not in time (WCAG 2.1.1 and 2.2.1; plan 25, B9).
+
 ### Scrubber stills at the card's width: `ScrubPreviewCache.StillWidth`
 
 **New.** `ScrubPreviewCache.StillWidth` is how wide a still is made, at most, in pixels. It is 352

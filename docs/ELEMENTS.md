@@ -1623,10 +1623,10 @@ without a `PaneSplitter` has no value.
 
 ## 14. ToastHost and ToastElement
 
-One transient notice at a time, bottom-centre. `ToastHost` is app state, like
-`PaneSplitter`: the owner adds `Build()` to its root on every build and the host calls
-back to rebuild when the toast appears, changes, fades or goes. `ToastElement` is the
-pill it draws.
+Transient notices, bottom-centre: a plain one goes by itself, one with an action stays until it
+is answered. `ToastHost` is app state, like `PaneSplitter`: the owner adds `Build()` to its root
+on every build and the host calls back to rebuild when a toast appears, changes or goes.
+`ToastElement` is the pill it draws.
 
 ```csharp
 // Once, in the component:
@@ -1643,24 +1643,39 @@ _toasts.Flash("Push failed", ToastSeverity.Error, seconds: 4);
 
 | Member | Meaning |
 |---|---|
-| `Flash(message, severity, action, seconds)` | show, replacing what is up; an action keeps it `ActionSeconds` instead of `Seconds` |
-| `Dismiss()` | take it down now, no fade |
-| `Message` / `Severity` / `Action` / `IsShowing` / `Opacity` | what is up |
-| `Seconds` 1.7, `ActionSeconds` 4.5, `FadeInSeconds`, `FadeOutSeconds`, `BottomMargin` 22, `ZIndex` 50 | the timings and placement |
+| `Flash(message, severity, action, seconds)` | show it for `Seconds`, or with an action for `ActionSeconds`; `seconds` overrides either |
+| `Dismiss()` | take down whatever is up now, no fade |
+| `Message` / `Severity` / `Action` / `Opacity` | the newest toast's |
+| `IsShowing` | whether any toast is up |
+| `Seconds` 1.7, `ActionSeconds` null (until answered), `FadeInSeconds`, `FadeOutSeconds`, `BottomMargin` 22, `ZIndex` 50 | the timings and placement |
 
 The clock is a tween, not a task, so it runs on the frame loop's virtual time and a
-headless test pumps exactly the seconds it means to. A second `Flash` while one is up
-replaces the text and restarts the clock without blinking. The strip spans the
+headless test pumps exactly the seconds it means to. The strip spans the
 window's bottom edge and is looked through by the pointer (`Element.IsHitTestVisible
 = false`), so a toast over the bottom edge never steals the clicks meant for whatever
 sits there; the pill inside it is still clickable.
+
+**How long it stays** (WCAG 2.2.1):
+
+- **A plain toast** stays `Seconds`. The time waits while the pointer is on it, and starts again
+  when the pointer leaves.
+- **A toast with an action** stays until the user chooses the action or closes it. Give it
+  `seconds:` (or the host `ActionSeconds`) only where the action can be reached another way too.
+  Then the pointer on it, or the focus in it, holds it.
+- **A new plain toast** takes the place of the last plain one without blinking, and shows above one
+  with an action that is still up.
+- **A new toast with an action** takes the place of whatever is up.
+
+**Closing it.** A toast with an action has a close button, and Escape closes it while the focus is in
+it. Both buttons are in the Tab order, last in the window. A focus that was in a toast that goes
+returns to what had it before. A click or a tap closes a plain toast.
 
 **Swiped away.** A finger drags the pill sideways (`OnPan`, touch only), and it fades as it
 goes. Released past 40% of its width, or flicked that way at 600 DIP/s or more, it slides
 off and is dismissed, as `Dismiss()`. Released short of that, it slides back and starts its
 time again. It does not time out while a finger holds it, and one caught as it fades out
 comes back whole. Swiping a toast that has an action does not run the action. The mouse
-cannot drag it: on a desktop a toast goes when its time runs out.
+cannot drag it.
 
 **`ToastElement`** draws the pill from `Theme.Toast` (`ToastTheme`: surface fill,
 border, text, the action verb in `Primary`, and fixed success/warning accents plus
@@ -1669,13 +1684,9 @@ the window wraps, up to four lines, then ends in "…". The pill stays at least 
 the window's side edges, and the verb stays whole on one line beside the message. A single
 word wider than the window, such as a long URL, is not broken and can still run past the edge.
 
-**Accessibility:** a plain toast is an **alert** named by its message. Either way the
-message is announced as the toast appears (`Element.Announce`: politely, an error
-assertively), since a reader would not find it in the second or two it is up. With an
-action the whole pill is a **button** named by
-the verb, with the message as its description: a bigger target for the second or
-two it is up, and one invokable node rather than a link buried in an alert. Clicking it dismisses the toast and runs
-the action.
+**Accessibility:** a toast is an **alert** named by its message, which is announced as the toast
+appears (`Element.Announce`: politely, an error assertively), with the action's label after it. The
+action and "Close" are buttons inside the alert.
 
 ---
 

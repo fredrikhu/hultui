@@ -148,6 +148,10 @@ public sealed class FocusEvent : ElementEvent
     /// starts at its first stop for <see cref="FocusReason.Next"/> and its last for
     /// <see cref="FocusReason.Previous"/>.</summary>
     public FocusReason Reason { get; init; }
+
+    /// <summary>What had the focus before, if anything did: where a part that goes away again (a
+    /// toast) gives it back.</summary>
+    internal Elements.Element? Previous { get; init; }
 }
 
 /// <summary>Why an element gained focus.</summary>
