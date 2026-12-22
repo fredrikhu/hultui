@@ -63,6 +63,16 @@ AT-SPI and cannot exist on Android. Dialogs are to fit the window they are in in
 been tested on a Mac, and accessibility, notifications and stored credentials do not exist for it. No
 code changed.
 
+### A computed or a build that throws recovers with the next change
+
+**Fixed.** After a `Computed` threw once, no effect or component reading it heard of a later change.
+After a `Build()` threw, the child components it had already placed were gone from the screen until a
+build succeeded. Now the computed's readers get its next value, and a failed build leaves the screen as
+it was, child components included.
+
+**What to do.** Nothing. An app that catches the exception and goes on can rely on it. An effect that
+catches a throwing computed's exception itself now also runs when the computed starts to throw.
+
 ### Accessible rectangles are cut to the boxes that hide their overflow
 
 **Changed.** A node's rectangle (UIA's BoundingRectangle, AT-SPI's extents, Android's bounds) is
