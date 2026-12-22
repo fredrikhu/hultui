@@ -63,6 +63,32 @@ the ratios in the task's table came out the same. No real screen reader was used
 | **F5 Popups that fit** | Text at 200 % halves the window: 800 × 600 becomes 400 × 300 units. So A3 is also 1.4.4 and 1.4.10, and must land **before** the desktop's text size is followed | A3, A4, B4, B11 |
 | **F6 Accessibility audit** | A call in `HultUI.Headless` that lists unnamed controls, low contrast, small targets and mouse-only controls. It is HultUI's regression net and the tool for what the criteria leave to the app | B1, B6, B10, B11 |
 
+**F6, as built (step 1.6):** `session.Window.AuditAccessibility()`, with seven rules: name, label in name, text
+contrast, control contrast, target size, keyboard and window title (`docs/HEADLESS.md`).
+
+- **Contrast** is read from the window drawn three times: without its text, with it in solid colour, and with
+  each text in a colour of its own, which says whose a pixel is. Measuring the finished frame would have read
+  every thin letter as its blend with the ground.
+- **The gallery** has every public element of Core, at rest, hovered, pressed, focused, disabled, chosen and open: 212
+  audits in each of the 13 themes, 6 s in all in Release. It lists what it knows is wrong, by step, and
+  fails on anything new and on anything listed that is gone.
+- **What it found**, with the step that removes it:
+
+  | Finding | Themes | Step |
+  |---|---|---|
+  | A link in text opens only by the mouse (B3) | all | 2.3 |
+  | A scroll view, and a list that takes no focus, cannot be scrolled from the keyboard (N1) | all | 2.4 |
+  | Selectable text, a focusable box and a focusable list show no focus (N7) | Light, Dark (the two it is checked in) | 2.4 |
+  | A tab's close button is 16 px and inside the tab, which is a target too (B10) | all | 2.6 |
+  | A scrollbar's thumb has 2.57 to 2.96 against the page. Its colour is fixed, not the theme's | Light and six named | **none** |
+  | On the chosen day of a calendar the focus is a 1.5 px ring inside the day's own fill, 1.54 (Light) and 1.86 (Dark) from it | Light, Dark | **none** |
+  | The link button of the rich text toolbar is the emoji 🔗, of which under a quarter reaches 3. On Windows, 2.28 in Light. Not in the gallery, whose fonts are the same on every system | Light | **none** |
+
+- **Not in the gallery:** `Box.OnClick` without focus (N6). It stays possible after 2.4, and the audit reports it.
+- **1.5b removes nothing here:** every built-in control can be named today. What it changes is what an app has to write.
+- **Steps 2.6 and 1.1 can rely on it:** a press is measured by asking the window, so larger pointer areas will count, and a
+  colour that drops under its limit in any state fails the gallery.
+
 ## 3. Part A: feature gaps
 
 Classes: **docs** (already possible), **sugar** (convenience over what exists), **new**, **no** (not
