@@ -90,7 +90,7 @@ internal static unsafe class CefLibrary
             var app = AppContext.BaseDirectory;
             var dir = FindDirectory(CandidateDirectories(Environment.GetEnvironmentVariable("HULTUI_CEF_DIR"), app, rid), out var incomplete);
             if (dir is null)
-                return new(null, null, null, incomplete ?? "CEF (the Chromium Embedded Framework) is not installed. On Fedora: sudo dnf install cef");
+                return new(null, null, null, incomplete ?? WebViewStrings.Current.CefNotInstalled);
 
             var helper = CandidateHelpers(Environment.GetEnvironmentVariable("HULTUI_CEF_HELPER"), app, rid).FirstOrDefault(File.Exists);
             if (helper is null)

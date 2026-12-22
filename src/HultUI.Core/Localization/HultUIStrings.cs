@@ -291,6 +291,52 @@ public class HultUIStrings : StringTable
     /// <summary>Menu item.</summary>
     public virtual string ChangePicture => "Change picture…";
 
+    // ── Only a screen reader's ──
+
+    /// <summary>Name of a terminal while neither the app nor the program in it gives one.</summary>
+    public virtual string Terminal => "Terminal";
+    /// <summary>Name of a menu bar the app gave none, on Windows, where a reader adds "menu bar": the word a
+    /// Win32 menu bar has.</summary>
+    public virtual string MenuBarName => "Application";
+
+    /// <summary>On Android: a switch that is on.</summary>
+    public virtual string StateOn => "On";
+    /// <summary>On Android: a switch that is off.</summary>
+    public virtual string StateOff => "Off";
+    /// <summary>On Android: a check box or a radio button.</summary>
+    public virtual string StateChecked => "Checked";
+    /// <summary>On Android: a check box or a radio button.</summary>
+    public virtual string StateNotChecked => "Not checked";
+    /// <summary>On Android: what the reader is on was opened.</summary>
+    public virtual string StateExpanded => "Expanded";
+    /// <summary>On Android: what the reader is on was closed.</summary>
+    public virtual string StateCollapsed => "Collapsed";
+    /// <summary>On Android: what the reader is on was picked.</summary>
+    public virtual string StateSelected => "Selected";
+
+    /// <summary>On Android, after a name: what it is. TalkBack has its own words for a button, a check box
+    /// and the other kinds Android knows.</summary>
+    public virtual string RoleLink => "Link";
+    /// <summary>On Android, after a name: what it is.</summary>
+    public virtual string RoleTab => "Tab";
+    /// <summary>On Android, after a name: what it is.</summary>
+    public virtual string RoleMenuItem => "Menu item";
+    /// <summary>On Android, after a name: what it is.</summary>
+    public virtual string RoleMenu => "Menu";
+    /// <summary>On Android, after a name: what it is.</summary>
+    public virtual string RoleMenuBar => "Menu bar";
+    /// <summary>On Android, after a name: what it is.</summary>
+    public virtual string RoleTreeItem => "Tree item";
+    /// <summary>On Android, after a name: what it is.</summary>
+    public virtual string RoleSpinButton => "Spin button";
+
+    /// <summary>On Linux: what a reader can do to a button, a link or a menu item.</summary>
+    public virtual string ActionClick => "click";
+    /// <summary>On Linux: what a reader can do to a check box or a switch.</summary>
+    public virtual string ActionToggle => "toggle";
+    /// <summary>On Linux: what a reader can do to an item of a list.</summary>
+    public virtual string ActionSelect => "select";
+
     // ── The system: notifications, secrets, other programs ──
 
     /// <summary>What a click on a notification does, where a Linux desktop shows it as a button.</summary>

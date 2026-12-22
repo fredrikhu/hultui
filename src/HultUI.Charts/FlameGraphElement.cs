@@ -463,8 +463,9 @@ public sealed class FlameGraphElement<T> : ChartElement
 
     private string Weights(int i)
     {
-        if (_units is null) return $"{Share(_total[i])} total, {Share(_selfWeight[i])} self";
-        return $"{_units.FormatValue(_total[i])} total ({Share(_total[i])}), {_units.FormatValue(_selfWeight[i])} self ({Share(_selfWeight[i])})";
+        string total = Share(_total[i]), self = Share(_selfWeight[i]);
+        return _units is null ? ChartStrings.Current.FrameShares(total, self)
+            : ChartStrings.Current.FrameWeights(_units.FormatValue(_total[i]), total, _units.FormatValue(_selfWeight[i]), self);
     }
 
     private protected override string PointLabel(int index)
@@ -566,10 +567,7 @@ public sealed class FlameGraphElement<T> : ChartElement
     private protected override string Describe()
     {
         EnsureTree();
-        if (_nodes.Length == 0) return "Flame graph, empty";
-        string what = $"Flame graph of {_nodes.Length.ToString("N0", CultureInfo.InvariantCulture)} frames, {Levels} levels";
-        if (_units is not null && _total.Length > 0) what += $", {_units.FormatValue(_total[0])} in all";
-        return what;
+        return ChartStrings.Current.FlameGraph(_nodes.Length, Levels, _units?.FormatValue(_total[0]));
     }
 
     // ── Screen readers: the path to the focused frame and its callees ──
@@ -607,7 +605,7 @@ public sealed class FlameGraphElement<T> : ChartElement
     private protected override string ItemLabel(int item)
     {
         int i = ItemPoint(item);
-        return i < 0 ? "" : $"{_names[i]}, level {_depth[i] + 1}, {Weights(i)}";
+        return i < 0 ? "" : ChartStrings.Current.FrameAtLevel(_names[i], _depth[i] + 1, Weights(i));
     }
 
     // ── Rebuilds ──

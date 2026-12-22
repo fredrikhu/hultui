@@ -9,6 +9,27 @@ namespace HultUI.Media;
 /// <param name="Language">An ISO 639 code when the media says, otherwise null.</param>
 public sealed record MediaTrack(int Id, string Title, string? Language = null)
 {
+    // What the media calls the track, once FromMedia made the title of it.
+    private readonly string? _name;
+    private readonly bool _described;
+
+    private MediaTrack(int id, string? name, string? language, bool described) : this(id, Describe(name, language, id), language) =>
+        (_name, _described) = (name, described);
+
+    /// <summary>A track from what the media says of it: its <see cref="Title"/> as <see cref="Describe"/>
+    /// makes it, and a <see cref="DisplayTitle"/> in the app's language.</summary>
+    /// <param name="id">The backend's identifier.</param>
+    /// <param name="name">The track's embedded title, or null.</param>
+    /// <param name="language">Its ISO 639 language code, or null.</param>
+    public static MediaTrack FromMedia(int id, string? name, string? language) => new(id, name, language, described: true);
+
+    /// <summary>
+    /// What a menu shows: <see cref="Title"/> with the language's name in the app's language
+    /// (<see cref="MediaStrings.TrackLanguage"/>). <see cref="Title"/> itself stays as it is in every
+    /// language, so an app can remember a track by it.
+    /// </summary>
+    public string DisplayTitle => _described ? DescribeIn(MediaStrings.Current, _name, Language, Id) : Title;
+
     /// <summary>
     /// What to call a track, given what the file says about it. The language leads,
     /// because that is what someone opening the menu is choosing between; the embedded
@@ -22,19 +43,22 @@ public sealed record MediaTrack(int Id, string Title, string? Language = null)
     /// <param name="title">The track's embedded title, or null.</param>
     /// <param name="language">Its ISO 639 language code, or null.</param>
     /// <param name="id">The backend's track id, used when the file says nothing at all.</param>
-    public static string Describe(string? title, string? language, int id)
+    public static string Describe(string? title, string? language, int id) => DescribeIn(null, title, language, id);
+
+    /// <summary>The same in the language of <paramref name="strings"/>; English for null.</summary>
+    private static string DescribeIn(MediaStrings? strings, string? title, string? language, int id)
     {
         title = string.IsNullOrWhiteSpace(title) ? null : title.Trim();
         var name = LanguageName(language);
 
-        if (name is null) return title ?? $"Track {id}";
-        if (title is null) return name;
+        if (name is null) return title ?? strings?.Track(id) ?? $"Track {id}";
         // A track titled "English", or "eng", says nothing the language has not already
         // said — repeating it reads as a stutter.
-        if (title.Equals(name, StringComparison.OrdinalIgnoreCase) ||
-            title.Equals(language, StringComparison.OrdinalIgnoreCase))
-            return name;
-        return $"{name} · {title}";
+        if (title is not null && (title.Equals(name, StringComparison.OrdinalIgnoreCase) ||
+            title.Equals(language, StringComparison.OrdinalIgnoreCase)))
+            title = null;
+        name = strings?.TrackLanguage(name, language!.Trim()) ?? name;
+        return title is null || title.Equals(name, StringComparison.OrdinalIgnoreCase) ? name : $"{name} · {title}";
     }
 
     /// <summary>

@@ -659,8 +659,7 @@ public sealed unsafe class MpvBackend : IMediaBackend, IGpuFrameRenderer, IPictu
             string? lang = GetString(_mpv, prefix + "lang");
             // Both halves, not whichever exists: a release with an English and a Japanese
             // track both titled "Stereo" is otherwise a menu of two identical entries.
-            string title = MediaTrack.Describe(GetString(_mpv, prefix + "title"), lang, id);
-            (type == "audio" ? audio : subtitles).Add(new MediaTrack(id, title, lang));
+            (type == "audio" ? audio : subtitles).Add(MediaTrack.FromMedia(id, GetString(_mpv, prefix + "title"), lang));
         }
         Raise(new BackendEvent.TracksChanged(audio, subtitles, ReadSelected("aid"), ReadSelected("sid")));
     }

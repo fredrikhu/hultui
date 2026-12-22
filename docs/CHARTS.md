@@ -190,6 +190,8 @@ named by its summary.
   so 100,000 points cost nothing until asked for. A flame graph publishes only the path from the
   root to the current frame and its callees. The chart's name and its axes' titles form its
   description.
+- **The sentences are in the app's [language](LOCALIZATION.md)**, from `ChartStrings`. `Noun` and the titles
+  are the app's own words.
 - **Name every chart.** Without `AccessibleName` a screen reader has only the description:
 
   ```csharp

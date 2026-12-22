@@ -83,11 +83,13 @@ public sealed partial class DiagramSurfaceElement : Element, IRevealHost
     private int _routeVersion;
     private CancellationTokenSource? _routing;
 
+    /// <summary>What a screen reader calls the diagram when the app gave it no name.</summary>
+    internal override string? DefaultAccessibleName => DiagramStrings.Current.Diagram;
+
     public DiagramSurfaceElement()
     {
         IsFocusable = true;
         Role = AccessibilityRole.Group;
-        AccessibleName = "Diagram";
         Box.OverflowX = Overflow.Hidden;
         Box.OverflowY = Overflow.Hidden;
 

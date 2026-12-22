@@ -41,7 +41,7 @@ public sealed unsafe class WebView2Engine : IWebEngine
     private WebEngineAvailability Probe()
     {
         if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 18362))
-            return WebEngineAvailability.Missing("WebView2 pages need Windows 10 version 1903 or later.");
+            return WebEngineAvailability.Missing(WebViewStrings.Current.WindowsTooOld);
         if (!Native.TryLoadLoader(out _, out var loaderError))
             return WebEngineAvailability.Missing("WebView2Loader.dll could not be loaded. " + loaderError);
 
@@ -53,7 +53,7 @@ public sealed unsafe class WebView2Engine : IWebEngine
             System.Runtime.InteropServices.Marshal.FreeCoTaskMem((nint)version);
         }
         if (hr < 0 || RuntimeVersion is null)
-            return WebEngineAvailability.Missing("The Microsoft Edge WebView2 Runtime is not installed.", RuntimeDownload);
+            return WebEngineAvailability.Missing(WebViewStrings.Current.WebView2NotInstalled, RuntimeDownload);
         return WebEngineAvailability.Available;
     }
 
@@ -117,7 +117,7 @@ public sealed unsafe class WebView2Engine : IWebEngine
         // HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND): no runtime where the loader looked.
         env.Failure = hr == unchecked((int)0x80070002) ? WebFailure.RuntimeMissing : WebFailure.InitializationFailed;
         env.Error = env.Failure == WebFailure.RuntimeMissing
-            ? "The Microsoft Edge WebView2 Runtime is not installed."
+            ? WebViewStrings.Current.WebView2NotInstalled
             : $"WebView2 would not start (0x{hr:X8}).";
     }
 

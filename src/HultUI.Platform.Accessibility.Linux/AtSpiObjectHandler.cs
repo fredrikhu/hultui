@@ -289,6 +289,7 @@ internal sealed class AtSpiObjectHandler : IPathMethodHandler
             case "GetRole":
                 Reply(context, "u", (ref MessageWriter w) => w.WriteUInt32(node.Role));
                 break;
+            // English for both: a client's library translates the standard roles itself, by GetRole.
             case "GetRoleName":
             case "GetLocalizedRoleName":
                 Reply(context, "s", (ref MessageWriter w) => w.WriteString(AtSpiConstants.RoleName(node.Role)));
@@ -424,12 +425,13 @@ internal sealed class AtSpiObjectHandler : IPathMethodHandler
 
     private void HandleAction(MethodContext context, string member, AtSpiAccessible node)
     {
-        string action = node.ActionName;
         switch (member)
         {
             case "GetName":
+                Reply(context, "s", (ref MessageWriter w) => w.WriteString(node.ActionName));
+                break;
             case "GetLocalizedName":
-                Reply(context, "s", (ref MessageWriter w) => w.WriteString(action));
+                Reply(context, "s", (ref MessageWriter w) => w.WriteString(node.LocalizedActionName));
                 break;
             case "GetDescription":
             case "GetKeyBinding":
@@ -442,7 +444,7 @@ internal sealed class AtSpiObjectHandler : IPathMethodHandler
                     if (node.HasAction)
                     {
                         w.WriteStructureStart();
-                        w.WriteString(action);
+                        w.WriteString(node.LocalizedActionName);   // as the interface has it
                         w.WriteString("");
                         w.WriteString("");
                     }

@@ -12,7 +12,10 @@ using HultUI.Core.Platform;
 using HultUI.Core.Primitives;
 using HultUI.Core.Reactivity;
 using HultUI.Core.RichText;
+using HultUI.Platform.Accessibility.Linux;
+using HultUI.Testing;
 using Xunit;
+using static HultUI.Testing.MarkedScene;
 using TextB = HultUI.Core.Builders.Text;
 
 namespace HultUI.Headless.Tests;
@@ -25,91 +28,6 @@ namespace HultUI.Headless.Tests;
 public sealed partial class StringsTests
 {
     // ── The gallery ──
-
-    /// <summary>A scene on screen: what it drew and told a reader from its first frame on.</summary>
-    private sealed class Scene : IDisposable
-    {
-        public readonly HeadlessSession Session;
-        public readonly HeadlessAccessibilityBridge Bridge;
-        public readonly HashSet<string> Seen = [];
-        public HeadlessWindow Window => Session.Window;
-
-        public Scene()
-        {
-            Session = HeadlessSession.Create(1200, 900, options: HeadlessOptions.DeterministicRecording());
-            Bridge = Window.InstallAccessibilityBridge();
-            AccessibilityClients.Force = true;
-        }
-
-        public T Show<T>(T root) where T : Element
-        {
-            Window.SetRoot(root);
-            Look();
-            return root;
-        }
-
-        /// <summary>Two frames, and what is on screen after them.</summary>
-        public void Look()
-        {
-            Window.Window.Root?.MarkPaintDirty();
-            Next();
-        }
-
-        /// <summary>The same with only what changed drawn again.</summary>
-        public void Next()
-        {
-            Window.RenderLog.Clear();
-            Session.PumpFrames(2);
-            Seen.UnionWith(OnScreen());
-        }
-
-        /// <summary>The lines of text the last frames drew, each with its place and its look.</summary>
-        public SortedSet<string> Lines() => new(Window.RenderLog.Ops.Where(op => Quoted().IsMatch(op.Args)).Select(op => op.Name + " " + op.Args),
-            StringComparer.Ordinal);
-
-        /// <summary>The text on screen now, drawn or told to the reader's bridge.</summary>
-        public SortedSet<string> OnScreen()
-        {
-            var texts = new SortedSet<string>(StringComparer.Ordinal);
-            foreach (var op in Window.RenderLog.Ops)
-                if (Quoted().Match(op.Args) is { Success: true } quoted) texts.Add("drawn: " + quoted.Groups[1].Value);
-            foreach (var node in Walk(Bridge.CurrentTree!))
-                foreach (var text in NodeTexts)
-                    if (text.GetValue(node) is string { Length: > 0 } said) texts.Add($"{text.Name}: {said}");
-            return texts;
-        }
-
-        public void Menu(Element target)
-        {
-            Window.RightClick(target);
-            Look();
-            Assert.NotEmpty(Window.OverlayContents.OfType<ContextMenuElement>());
-        }
-
-        public void Key(KeyCode key, KeyModifiers modifiers = KeyModifiers.None)
-        {
-            Window.PressKey(key, modifiers);
-            Look();
-        }
-
-        public void Dispose()
-        {
-            foreach (var said in Bridge.Announcements) Seen.Add("announced: " + said.Text);
-            AccessibilityClients.Force = null;
-            Session.Dispose();
-        }
-
-        private static readonly PropertyInfo[] NodeTexts = [.. typeof(AccessibilityNode).GetProperties()
-            .Where(p => p.PropertyType == typeof(string) && p.Name is not nameof(AccessibilityNode.AutomationId))];
-
-        private static IEnumerable<AccessibilityNode> Walk(AccessibilityNode n) => n.Children.SelectMany(Walk).Prepend(n);
-    }
-
-    [GeneratedRegex("""^"((?:\\.|[^"\\])*)" """)]
-    private static partial Regex Quoted();
-
-    /// <summary>The app's own text carries the marks too, so that only the framework's can lack them.</summary>
-    private static string App(string text) => $"«{text}»";
 
     /// <summary>A culture whose words are the app's, with no words for before and after noon.</summary>
     private static CultureInfo Culture()
@@ -133,7 +51,7 @@ public sealed partial class StringsTests
     }
 
     // What stays on screen as it is: these also change language while they are shown.
-    private static readonly Dictionary<string, Action<Scene>> Standing = new()
+    private static readonly Dictionary<string, Action<MarkedScene>> Standing = new()
     {
         ["fields"] = scene => scene.Show(Flex.Column(gap: 8).Children(
             DropdownElement.New([App("one")]),
@@ -197,7 +115,7 @@ public sealed partial class StringsTests
     };
 
     // What is opened, pressed or said.
-    private static readonly Dictionary<string, Action<Scene>> Passing = new()
+    private static readonly Dictionary<string, Action<MarkedScene>> Passing = new()
     {
         ["the date picker's calendar"] = scene =>
         {
@@ -373,16 +291,23 @@ public sealed partial class StringsTests
         },
     };
 
-    /// <summary>Strings no scene reaches, each because it needs a system that is another way.</summary>
+    /// <summary>Strings no scene reaches: the ones a system has to be another way for, and the ones of the
+    /// terminal, of the Android bridge and of the two bridges below, which have tests of their own.</summary>
     private static readonly string[] Elsewhere =
     [
+        nameof(HultUIStrings.Terminal), nameof(HultUIStrings.MenuBarName),
+        nameof(HultUIStrings.StateOn), nameof(HultUIStrings.StateOff), nameof(HultUIStrings.StateChecked), nameof(HultUIStrings.StateNotChecked),
+        nameof(HultUIStrings.StateExpanded), nameof(HultUIStrings.StateCollapsed), nameof(HultUIStrings.StateSelected),
+        nameof(HultUIStrings.RoleLink), nameof(HultUIStrings.RoleTab), nameof(HultUIStrings.RoleMenuItem), nameof(HultUIStrings.RoleMenu),
+        nameof(HultUIStrings.RoleMenuBar), nameof(HultUIStrings.RoleTreeItem), nameof(HultUIStrings.RoleSpinButton),
+        nameof(HultUIStrings.ActionClick), nameof(HultUIStrings.ActionToggle), nameof(HultUIStrings.ActionSelect),
         nameof(HultUIStrings.WindowsCredentialManager), nameof(HultUIStrings.DesktopKeyring), nameof(HultUIStrings.DeviceSecureStorage),
         nameof(HultUIStrings.ProgramNotInstalled), nameof(HultUIStrings.OtherSettingWins), nameof(HultUIStrings.SystemSettingWins),
         nameof(HultUIStrings.DefaultNotSaved), nameof(HultUIStrings.ProgramNeedsTerminal), nameof(HultUIStrings.NothingOpensFiles),
     ];
 
     /// <summary>The palette open with more commands than it shows.</summary>
-    private static CommandPalette Palette(Scene scene)
+    private static CommandPalette Palette(MarkedScene scene)
     {
         var palette = new CommandPalette(() => Enumerable.Range(0, 9).Select(i => new PaletteCommand(App("do") + i, () => { }))) { MaxRows = 3 };
         palette.Open(scene.Window.Window);
@@ -460,18 +385,13 @@ public sealed partial class StringsTests
     public static TheoryData<string> Scenes => [.. Standing.Keys, .. Passing.Keys];
     public static TheoryData<string> StandingScenes => [.. Standing.Keys];
 
-    private static HashSet<string> Play(string name)
-    {
-        var scene = new Scene();
-        using (scene) (Standing.GetValueOrDefault(name) ?? Passing[name])(scene);
-        return scene.Seen;
-    }
+    private static HashSet<string> Play(string name) => MarkedScene.Play(Standing.GetValueOrDefault(name) ?? Passing[name]);
 
     [Theory, MemberData(nameof(Scenes))]
     public void EverythingAControlShowsOrSays_IsInTheAppsLanguage(string name)
     {
         using var _ = MarkedStrings.Use();
-        Assert.Empty(Play(name).Where(text => MarkedStrings.Unmarked(text[(text.IndexOf(": ", StringComparison.Ordinal) + 2)..]) is not null));
+        Assert.Empty(MarkedScene.Foreign(Play(name)));
     }
 
     [Fact]
@@ -479,45 +399,19 @@ public sealed partial class StringsTests
     {
         using var _ = MarkedStrings.Use();
         foreach (var name in Standing.Keys.Concat(Passing.Keys)) Play(name);
-        Assert.Equal("", string.Join(", ", MarkedStrings.Members.Except(MarkedStrings.Asked).Except(Elsewhere)));
+        Assert.Equal("", string.Join(", ", MarkedStrings.NotAsked<HultUIStrings>().Except(Elsewhere)));
     }
 
     /// <summary>The language changed while the control was on screen, and back: it then shows and says
     /// what one made in that language does, in the same places.</summary>
     [Theory, MemberData(nameof(StandingScenes))]
-    public void AControlOnScreen_ChangesLanguage(string name)
-    {
-        var english = Made();
-        (SortedSet<string> Texts, SortedSet<string> Lines) marked;
-        using (MarkedStrings.Use()) marked = Made();
-        Assert.NotEqual(english.Texts, marked.Texts);
-
-        using var scene = new Scene();
-        Standing[name](scene);
-        using (MarkedStrings.Use())
-        {
-            scene.Next();
-            Assert.Equal(marked.Texts, scene.OnScreen());
-            Assert.Equal(marked.Lines, scene.Lines());
-        }
-        scene.Next();
-        Assert.Equal(english.Texts, scene.OnScreen());
-        Assert.Equal(english.Lines, scene.Lines());
-
-        (SortedSet<string> Texts, SortedSet<string> Lines) Made()
-        {
-            using var made = new Scene();
-            Standing[name](made);
-            made.Look();
-            return (made.OnScreen(), made.Lines());
-        }
-    }
+    public void AControlOnScreen_ChangesLanguage(string name) => MarkedScene.ChangesLanguage(Standing[name], MarkedStrings.Use);
 
     /// <summary>A root that is swapped out while the language changes takes the new words when it is back.</summary>
     [Fact]
     public void ARootAwayWhileTheLanguageChanged_HasItWhenItIsBack()
     {
-        using var scene = new Scene();
+        using var scene = new MarkedScene();
         var toast = ToastElement.New(App("saved"), ToastSeverity.Success);
         toast.ActionLabel = App("undo");
         toast.OnClose = () => { };
@@ -537,7 +431,7 @@ public sealed partial class StringsTests
     [Fact]
     public void AControlInAnOpenDialog_ChangesLanguage()
     {
-        using var scene = new Scene();
+        using var scene = new MarkedScene();
         scene.Show(Box.New());
         var toast = ToastElement.New(App("saved"), ToastSeverity.Success);
         _ = Dialog.Show<bool>(scene.Window.Window, _ => toast);
@@ -556,7 +450,7 @@ public sealed partial class StringsTests
     [Fact]
     public void ADocumentsText_KeepsItsWords_AndTheNextHasTheNewOnes()
     {
-        using var scene = new Scene();
+        using var scene = new MarkedScene();
         var editor = scene.Show(RichTextEditor.New(Doc(Picture(), RichBlock.Paragraph("after"))).Width(400).Height(300));
         var before = editor.AccessibleTextSource!.AccessibleText!;
 
@@ -568,11 +462,23 @@ public sealed partial class StringsTests
         }
     }
 
+    /// <summary>On Linux an action has two names: the fixed one clients look for, and the one a reader says,
+    /// in the app's language.</summary>
+    [Fact]
+    public void AnActionsSpokenName_IsInTheAppsLanguage_AndTheFixedOneIsNot()
+    {
+        using var _ = MarkedStrings.Use();
+        AtSpiAccessible On(AtSpiActionKind? action) => new() { ElementId = default, Path = "/1", IsRoot = false, Action = action };
+        Assert.Equal([("click", "«click»"), ("toggle", "«toggle»"), ("select", "«select»"), ("", "")],
+            new AtSpiActionKind?[] { AtSpiActionKind.Click, AtSpiActionKind.Toggle, AtSpiActionKind.Select, null }
+                .Select(action => (On(action).ActionName, On(action).LocalizedActionName)));
+    }
+
     /// <summary>What the app says itself is shown as it is, before and after a change of language.</summary>
     [Fact]
     public void TheAppsOwnText_Wins()
     {
-        using var scene = new Scene();
+        using var scene = new MarkedScene();
         var dropdown = DropdownElement.New(["one"]);
         dropdown.Placeholder = "Pick a size";
         var find = new FindBar(() => { }) { Placeholder = "Find in log" };
@@ -596,7 +502,7 @@ public sealed partial class StringsTests
     public void AnEditItem_IsFoundByItsCommand_InAnyLanguage()
     {
         using var _ = MarkedStrings.Use();
-        using var scene = new Scene();
+        using var scene = new MarkedScene();
         var field = scene.Show(TextInput.New("text"));
         var items = field.ContextMenuItems!().Where(item => item.Command is not null).ToList();
 
@@ -624,7 +530,7 @@ public sealed partial class StringsTests
     [Fact]
     public void AnAppsOwnTable_ChangesWithHultUIs_AndItsPagesBuildAgain()
     {
-        using var scene = new Scene();
+        using var scene = new MarkedScene();
         scene.Show(new Page(_ => Flex.Row().Children(Button.New(ReelStrings.Current.Play))).Mount());
         var closed = new List<string>();
         void Changed() => closed.Add(ReelStrings.Current.Play + " " + HultUIStrings.Current.Close);

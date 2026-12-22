@@ -7,6 +7,7 @@ using HultUI.Core.Rendering;
 using HultUI.Core.Styling;
 using HultUI.Headless;
 using HultUI.Terminal.Emulation;
+using HultUI.Terminal.Testing;
 using HultUI.Testing;
 using Xunit;
 using static HultUI.Terminal.Tests.TerminalControllerTests;
@@ -431,14 +432,42 @@ public class TerminalElementTests
     {
         using var t = Term.Shown();
         Assert.Equal(AccessibilityRole.Document, t.Element!.Role);
-        Assert.Equal("Terminal", t.Element.AccessibleName);
+        Assert.Equal("Terminal", Name());
 
         t.Emit("\x1b]2;vim notes.md\x07");
-        Assert.Equal("vim notes.md", t.Element.AccessibleName);
+        Assert.Equal("vim notes.md", Name());
+        t.Emit("\x1b]2;\x07");
+        Assert.Equal("Terminal", Name());
 
         t.Element.AccessibleName = "Build output";
         t.Emit("\x1b]2;make\x07");
-        Assert.Equal("Build output", t.Element.AccessibleName);
+        Assert.Equal("Build output", Name());
+
+        string? Name() => t.Window.FindByRole(AccessibilityRole.Document)!.Name;
+    }
+
+    /// <summary>The name a terminal has of itself is in the app's language (plan 25, step 1.3b); the
+    /// program's title stays as the program wrote it.</summary>
+    [Fact]
+    public void ATerminalWithoutATitle_IsNamedInTheAppsLanguage_AlsoWhenThatChanges()
+    {
+        using var scene = new MarkedScene();
+        var connection = new FakeConnection();
+        using var controller = new TerminalController(connection);
+        scene.Show(TerminalElement.New(controller));
+        Assert.Contains("Name: Terminal", scene.OnScreen());
+
+        using (MarkedStrings.Use())
+        {
+            scene.Next();
+            Assert.Contains("Name: «Terminal»", scene.OnScreen());
+            Assert.DoesNotContain("Name: Terminal", scene.OnScreen());
+
+            connection.Emit("\x1b]2;vim\x07"u8.ToArray());
+            scene.Session.PumpUntil(() => controller.Title == "vim", TimeSpan.FromSeconds(10));
+            scene.Next();
+            Assert.Contains("Name: vim", scene.OnScreen());
+        }
     }
 
     // ──── Drawing ────

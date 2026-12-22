@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text;
 using HultUI.Core.Elements;
 using HultUI.Core.Events;
 using HultUI.Core.Primitives;
@@ -93,29 +92,36 @@ public sealed partial class DiagramSurfaceElement
         }
     }
 
+    /// <summary>The nodes' descriptions are written once per view: written again in the new language.</summary>
+    internal override void OnStringsChanged()
+    {
+        if (_described is not { } d) return;
+        _described = null;
+        Announce(d.View);
+    }
+
     private static string? Relations(DiagramView view, List<DiagramEdge> to, List<DiagramEdge> from)
     {
-        if (to.Count == 0 && from.Count == 0) return null;
-        var s = new StringBuilder();
-        void List(string head, List<DiagramEdge> edges, Func<DiagramEdge, string> end)
+        var words = DiagramStrings.Current;
+        string? there = to.Count == 0 ? null : words.EdgesTo(Heaviest(view, to, e => e.To), Math.Max(0, to.Count - MostRelations));
+        string? here = from.Count == 0 ? null : words.EdgesFrom(Heaviest(view, from, e => e.From), Math.Max(0, from.Count - MostRelations));
+        return there is null ? here : here is null ? there : $"{there} {here}";
+    }
+
+    /// <summary>How many nodes a description names each way.</summary>
+    private const int MostRelations = 8;
+
+    private static string[] Heaviest(DiagramView view, List<DiagramEdge> edges, Func<DiagramEdge, string> end)
+    {
+        // Heaviest first; equal counts keep the view's order (OrderBy is stable).
+        var heavy = edges.Count > 1 ? edges.OrderByDescending(e => e.Count).ToList() : edges;
+        var nodes = new string[Math.Min(MostRelations, heavy.Count)];
+        for (int i = 0; i < nodes.Length; i++)
         {
-            if (edges.Count == 0) return;
-            if (s.Length > 0) s.Append(' ');
-            s.Append(head);
-            const int most = 8;
-            // Heaviest first; equal counts keep the view's order (OrderBy is stable).
-            var heavy = edges.Count > 1 ? edges.OrderByDescending(e => e.Count).ToList() : edges;
-            for (int i = 0; i < Math.Min(most, heavy.Count); i++)
-            {
-                s.Append(i == 0 ? " " : "; ").Append(view.Node(end(heavy[i]))!.Label);
-                if (heavy[i].Count > 1) s.Append(", ").Append(heavy[i].Count.ToString(CultureInfo.InvariantCulture));
-            }
-            if (heavy.Count > most) s.Append("; and ").Append((heavy.Count - most).ToString(CultureInfo.InvariantCulture)).Append(" more");
-            s.Append('.');
+            string label = view.Node(end(heavy[i]))!.Label;
+            nodes[i] = heavy[i].Count > 1 ? string.Create(CultureInfo.InvariantCulture, $"{label}, {heavy[i].Count}") : label;
         }
-        List("To:", to, e => e.To);
-        List("From:", from, e => e.From);
-        return s.ToString();
+        return nodes;
     }
 
     /// <summary>The selected node is the Tab stop, else the last one focused, else the first.</summary>

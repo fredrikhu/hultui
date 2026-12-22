@@ -143,6 +143,10 @@ While the page's menu or dialog is open the keyboard is HultUI's — arrows, Ent
 work the menu, typing goes into a prompt — and it goes back to the page when it closes. The
 sample saves downloads through a save dialog and shows their progress in its status line.
 
+The dialogs' own words ("Leave this page?", "example.com says") are in the app's
+[language](LOCALIZATION.md), from `WebViewStrings`. The page menu's entries are the engine's, in the
+language of the user's system. Choose among them by `Name`, never by `Label`.
+
 ## Options
 
 ```csharp

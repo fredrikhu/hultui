@@ -1,6 +1,7 @@
 using HultUI.Core.Accessibility;
 using HultUI.Core.Elements;
 using HultUI.Core.Events;
+using HultUI.Core.Localization;
 using HultUI.Core.Primitives;
 using HultUI.Core.Styling;
 using HultUI.Terminal.Emulation;
@@ -33,20 +34,20 @@ namespace HultUI.Terminal;
 /// </remarks>
 public sealed partial class TerminalElement : Element
 {
-    private const string DefaultName = "Terminal";
-
     private TerminalController? _controller;
     private bool _listening;
 
     /// <summary>The accessible name this element set itself: the program's title. A different
     /// name is the application's, and stays.</summary>
-    private string _titleName = DefaultName;
+    private string? _titleName;
+
+    /// <summary>What a screen reader calls it while neither the application nor the program did.</summary>
+    internal override string? DefaultAccessibleName => HultUIStrings.Current.Terminal;
 
     public TerminalElement()
     {
         IsFocusable = true;
         Role = AccessibilityRole.Document;
-        AccessibleName = DefaultName;
         Inherited.Cursor = CursorType.Text;
         OnOwn<KeyDownEvent>(OnKeyDown);
         OnOwn<TextInputEvent>(OnTextInput);
@@ -162,8 +163,8 @@ public sealed partial class TerminalElement : Element
     private void ApplyTitle(string title)
     {
         // The program's title names the element for a screen reader, unless the app named it.
-        if (AccessibleName != _titleName) return;
-        _titleName = string.IsNullOrEmpty(title) ? DefaultName : title;
+        if (AccessibleName is not null && AccessibleName != _titleName) return;
+        _titleName = string.IsNullOrEmpty(title) ? null : title;
         if (AccessibleName == _titleName) return;
         AccessibleName = _titleName;
         if (IsHosted) NotifyAccessibilityPropertyChanged(AccessibilityProperties.Name);

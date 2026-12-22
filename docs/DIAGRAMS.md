@@ -72,7 +72,7 @@ surface.AccessibleName = "Architecture";
 | `.Node(n => element)` | The element for each node. Called on every rebuild, and the element patched, as a component's children are. |
 | `.Container(c => element)` | The element at the top of each container's frame; by default its title. |
 | `.EdgeStyle(e => EdgeLook.Dashed)` | `Solid` (the default), `Dashed` or `Dotted`, per edge. |
-| `.NodeDescription(n => text)` | What a screen reader says after a node's name; by default its edges. |
+| `.NodeDescription(n => text)` | What a screen reader says after a node's name; by default its edges, in the app's [language](LOCALIZATION.md) (`DiagramStrings`). |
 
 ```csharp
 .EdgeStyle(e => e.Tag is RefKind.Inherits ? EdgeLook.Solid : EdgeLook.Dashed)

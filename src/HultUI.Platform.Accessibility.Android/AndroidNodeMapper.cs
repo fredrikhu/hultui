@@ -1,4 +1,5 @@
 using HultUI.Core.Accessibility;
+using HultUI.Core.Localization;
 
 namespace HultUI.Platform.Accessibility.Android;
 
@@ -142,13 +143,12 @@ internal static class AndroidNodeMapper
         // from 11): a switch "On" or "Off", a check box or a radio button "Checked" or "Not checked".
         // TalkBack says that, and says it again when it changes: it read Aperture's Favourites chip
         // as "Favourites. Switch", neither on nor off (TalkBack 15 on the emulator), and the Fluent
-        // sample's check boxes, toggled, gave their sound and no words (a Galaxy S25). English, as
-        // HultUI's other spoken words are for now.
+        // sample's check boxes, toggled, gave their sound and no words (a Galaxy S25).
         if (state is null)
             state = ClassOf(node) switch
             {
-                AndroidClasses.Switch => IsChecked(node) ? "On" : "Off",
-                AndroidClasses.CheckBox or AndroidClasses.RadioButton => IsChecked(node) ? "Checked" : "Not checked",
+                AndroidClasses.Switch => IsChecked(node) ? HultUIStrings.Current.StateOn : HultUIStrings.Current.StateOff,
+                AndroidClasses.CheckBox or AndroidClasses.RadioButton => IsChecked(node) ? HultUIStrings.Current.StateChecked : HultUIStrings.Current.StateNotChecked,
                 _ => null,
             };
 
@@ -241,21 +241,20 @@ internal static class AndroidNodeMapper
     };
 
     /// <summary>
-    /// The role, spoken, for the roles no widget class names: as Compose names a tab. English, as
-    /// HultUI's other spoken words are for now; TalkBack's own role words (button, check box) are
-    /// its own and follow the phone's language.
+    /// The role, spoken, for the roles no widget class names: as Compose names a tab. In the app's
+    /// language; TalkBack's own role words (button, check box) are its own and follow the phone's.
     /// </summary>
     public static string? RoleDescriptionOf(AccessibilityRole role) => role switch
     {
-        AccessibilityRole.Link => "Link",
-        AccessibilityRole.Tab => "Tab",
-        AccessibilityRole.MenuItem => "Menu item",
-        AccessibilityRole.Menu => "Menu",
-        AccessibilityRole.MenuBar => "Menu bar",
-        AccessibilityRole.TreeItem => "Tree item",
+        AccessibilityRole.Link => HultUIStrings.Current.RoleLink,
+        AccessibilityRole.Tab => HultUIStrings.Current.RoleTab,
+        AccessibilityRole.MenuItem => HultUIStrings.Current.RoleMenuItem,
+        AccessibilityRole.Menu => HultUIStrings.Current.RoleMenu,
+        AccessibilityRole.MenuBar => HultUIStrings.Current.RoleMenuBar,
+        AccessibilityRole.TreeItem => HultUIStrings.Current.RoleTreeItem,
         // No word for a column header: it is a header item of its table's collection, which
         // TalkBack says "column header" for. With one of ours too it said it twice (a Galaxy S25).
-        AccessibilityRole.SpinButton => "Spin button",
+        AccessibilityRole.SpinButton => HultUIStrings.Current.RoleSpinButton,
         _ => null,
     };
 

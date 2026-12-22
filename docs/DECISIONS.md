@@ -1458,6 +1458,17 @@ text on their own threads, with neither at hand. Controls read it when they show
 keeping it, so a change of language is one rebuild and one walk over the tree. The few that keep parts
 write them again in `Element.OnStringsChanged`.
 
+**Media, web views, charts and diagrams each have a table of their own** (step 1.3b), so that an app
+without video has no player's words to translate. The bridges and the terminal use `HultUIStrings`: their
+few words do not earn a table each. Three things that look like text stay as they are, because something
+finds by them:
+
+- **`MediaTrack.Title`.** Apps save it with a file, to find the track again. Menus show `DisplayTitle`.
+- **`Shortcut.Group`.** `ShortcutMap.Find` takes it.
+- **AT-SPI's role names and an action's `GetName`.** A client's own library translates a standard role by its
+  number and never asks the application, so `GetLocalizedRoleName` in the app's language would reach
+  nobody. Only an action's `GetLocalizedName` is asked for.
+
 ### Right-to-left *text* is done; right-to-left *UI* is a separate project
 
 BiDi (docs/plans/14-bidi.md) is finished as a **text** feature: mixed-direction
