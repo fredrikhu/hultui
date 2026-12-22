@@ -5,16 +5,15 @@ update the app. Newest first. Internal work that changes nothing an app sees is 
 
 ## Unreleased
 
-### Menus, lists of choices and calendars act when the button is released
+### A computed or a build that throws recovers with the next change
 
-**Changed.** A menu item, a dropdown's or combo box's choice, and a calendar's day or month arrow act when
-the mouse button is released on the item that was pressed. They acted at the press. Letting go elsewhere
-chooses nothing, and the list stays open. A finger already worked this way. Opening a list is unchanged.
+**Fixed.** After a `Computed` threw once, no effect or component reading it heard of a later change.
+After a `Build()` threw, the child components it had already placed were gone from the screen until a
+build succeeded. Now the computed's readers get its next value, and a failed build leaves the screen as
+it was, child components included.
 
-**What to do.** Usually nothing. A test that sends only `MouseDown` to such an item has to send `MouseUp`
-too, or use `Click`.
-
-**Why.** A press on the wrong item could not be taken back (WCAG 2.5.2, plan 25 step 0.6).
+**What to do.** Nothing. An app that catches the exception and goes on can rely on it. An effect that
+catches a throwing computed's exception itself now also runs when the computed starts to throw.
 
 ### Accessible rectangles are cut to the boxes that hide their overflow
 
@@ -65,6 +64,17 @@ none. The single-instance message is version 2; version 1 is still read.
 `window.Raise(launch.ActivationToken)`. A launch from a terminal has no token; on Wayland its
 window stays where it is. `IPlatformWindow.Raise(string?)` has a default that raises as before,
 so a platform window of an app's own needs no change. X11 forwards the token but does not use it yet.
+
+### Menus, lists of choices and calendars act when the button is released
+
+**Changed.** A menu item, a dropdown's or combo box's choice, and a calendar's day or month arrow act when
+the mouse button is released on the item that was pressed. They acted at the press. Letting go elsewhere
+chooses nothing, and the list stays open. A finger already worked this way. Opening a list is unchanged.
+
+**What to do.** Usually nothing. A test that sends only `MouseDown` to such an item has to send `MouseUp`
+too, or use `Click`.
+
+**Why.** A press on the wrong item could not be taken back (WCAG 2.5.2, plan 25 step 0.6).
 
 ### `TerminalEmulator`: the desktop's terminal on Linux
 
