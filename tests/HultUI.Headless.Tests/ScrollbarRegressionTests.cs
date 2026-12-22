@@ -85,7 +85,8 @@ public class ScrollbarRegressionTests
     /// fonts at a47b9ac3 (plan 17's branch, also before it). The scroll view's thumbs since the
     /// content of a view scrolled both ways takes room for each bar's press band (12 px) at its end,
     /// so the last of it is clear of the other bar: 912 by 712 of content, not 900 by 700, and the
-    /// thumbs a little shorter (24.67 = 150 × 150 / 912, 56.18 = 200 × 200 / 712).</summary>
+    /// thumbs a little shorter (24.67 = 150 × 150 / 912, 56.18 = 200 × 200 / 712). The text area's
+    /// outline since it is <see cref="HultUI.Core.Styling.Theme.ControlBorder"/> (plan 25, step 1.1).</summary>
     private static class Baselines
     {
         public const string ScrollViewScrolled = """
@@ -103,7 +104,7 @@ public class ScrollbarRegressionTests
             """;
 
         public const string TextArea = """
-            DrawRoundedRect (0,0 200x150) r=4 fill=#FFFFFF stroke=#E2E8F0 width=1
+            DrawRoundedRect (0,0 200x150) r=4 fill=#FFFFFF stroke=#7E8A9E width=1
             DrawRoundedRect (185,5 6x140) r=3 fill=#80808064
             DrawRoundedRect (185,5 6x30.07) r=3 fill=#808080B4
             """;

@@ -1,0 +1,316 @@
+using HultUI.Core.Accessibility;
+using HultUI.Core.Builders;
+using HultUI.Core.Elements;
+using HultUI.Core.Events;
+using HultUI.Core.Layout;
+using HultUI.Core.Primitives;
+using HultUI.Core.Styling;
+using SkiaSharp;
+using Xunit;
+
+namespace HultUI.Headless.Tests;
+
+using Text = HultUI.Core.Builders.Text;
+
+/// <summary>
+/// The built-in controls as they are drawn, in the light and the dark theme, on the page and on a
+/// raised surface: what tells each from what it stands on reaches 3 to 1 (WCAG 1.4.11). The theme's
+/// own colours are checked in ThemeContrastTests; these check that the controls use them.
+/// </summary>
+public class ControlContrastTests
+{
+    /// <summary>Where on the control to look: across its left edge, or down through a point of its track.</summary>
+    private enum Look { LeftEdge, TrackEnd }
+
+    private static readonly Dictionary<string, (Func<Element> Make, Look At)> Controls = new()
+    {
+        ["text field"] = (() => TextInput.New("abc").Width(160f), Look.LeftEdge),
+        ["text area"] = (() => TextArea.New("abc").Width(160f).Height(60f), Look.LeftEdge),
+        ["combo box"] = (() => ComboBoxElement.New("abc").Width(160f), Look.LeftEdge),
+        ["dropdown"] = (() => DropdownElement.New(["One", "Two"], 0), Look.LeftEdge),
+        ["number field"] = (() => NumericUpDownElement.New(5), Look.LeftEdge),
+        ["date picker"] = (() => DatePickerElement.New(new DateOnly(2026, 12, 22)), Look.LeftEdge),
+        ["time picker"] = (() => TimePickerElement.New(new TimeOnly(9, 30)), Look.LeftEdge),
+        ["check box"] = (() => CheckboxElement.New(), Look.LeftEdge),
+        ["checked box"] = (() => CheckboxElement.New(true), Look.LeftEdge),
+        ["radio button"] = (() => RadioButtonElement.New("g"), Look.LeftEdge),
+        ["chosen radio button"] = (() => RadioButtonElement.New("g", true), Look.LeftEdge),
+        ["switch, off"] = (() => ToggleSwitchElement.New(), Look.LeftEdge),
+        ["switch, on"] = (() => ToggleSwitchElement.New(true), Look.LeftEdge),
+        ["secondary button"] = (() => Button.New("Cancel", ButtonVariant.Secondary), Look.LeftEdge),
+        ["slider's track"] = (() => SliderElement.New(20).Width(160f), Look.TrackEnd),
+        ["progress bar's track"] = (() => ProgressBarElement.New(0.2).Width(160f), Look.TrackEnd),
+    };
+
+    public static TheoryData<string, bool, bool> Cases()
+    {
+        var data = new TheoryData<string, bool, bool>();
+        foreach (var name in Controls.Keys)
+            foreach (bool dark in new[] { false, true })
+                foreach (bool raised in new[] { false, true })
+                    data.Add(name, dark, raised);
+        return data;
+    }
+
+    [Theory, MemberData(nameof(Cases))]
+    public void AControl_StandsOutFromWhatItIsOn(string name, bool dark, bool raised)
+    {
+        var theme = dark ? Theme.Dark : Theme.Light;
+        var ground = raised ? theme.Surface : theme.Background;
+        var (make, at) = Controls[name];
+        var control = make();
+        using var session = Show(theme, ground, control);
+
+        var box = control.Layout.AbsoluteBorderBox;
+        double best = 1;
+        using var bitmap = Capture(session);
+        if (at == Look.LeftEdge)
+        {
+            int y = (int)(box.Y + box.Height / 2);
+            for (int x = (int)box.X; x <= (int)box.X + 4; x++) best = Math.Max(best, Contrast(bitmap, x, y, ground));
+        }
+        else
+        {
+            int x = (int)(box.X + box.Width * 0.85f);
+            for (int y = (int)box.Y; y < (int)box.Bottom; y++) best = Math.Max(best, Contrast(bitmap, x, y, ground));
+        }
+
+        Assert.True(best >= 3, $"{name}: {best:0.00} on {ground}");
+    }
+
+    /// <summary>The bar's fill is told from its track by how thick it is, with no colour seen.</summary>
+    [Theory, InlineData(false), InlineData(true)]
+    public void AProgressBarsFill_IsThickerThanItsTrack(bool dark)
+    {
+        var theme = dark ? Theme.Dark : Theme.Light;
+        var bar = ProgressBarElement.New(0.5).Width(160f);
+        bar.Height = 8f;
+        using var session = Show(theme, theme.Background, bar);
+        using var bitmap = Capture(session);
+
+        Assert.Equal(8, Thickness(0.25f));
+        Assert.Equal(4, Thickness(0.75f));
+
+        int Thickness(float along)
+        {
+            var box = bar.Layout.AbsoluteBorderBox;
+            int x = (int)(box.X + box.Width * along), count = 0;
+            for (int y = (int)box.Y - 2; y < (int)box.Bottom + 2; y++)
+                if (Contrast(bitmap, x, y, theme.Background) >= 3) count++;
+            return count;
+        }
+    }
+
+    /// <summary>An app that gives the track a colour of its own keeps the bar it had: the track as
+    /// thick as the fill.</summary>
+    [Fact]
+    public void ATrackTheAppColoured_KeepsItsThickness()
+    {
+        var bar = ProgressBarElement.New(0).Width(160f);
+        bar.Height = 8f;
+        using var session = Show(Theme.Light.With(new ProgressBarTheme { Track = Color.Black }), Color.White, bar);
+        using var bitmap = Capture(session);
+        var box = bar.Layout.AbsoluteBorderBox;
+        int x = (int)(box.X + 80);
+
+        Assert.Equal(8, Enumerable.Range((int)box.Y - 2, 12).Count(y => Contrast(bitmap, x, y, Color.White) >= 3));
+    }
+
+    // ── A toast's severity ──
+
+    private static ToastElement Toast(ToastSeverity severity) => ToastElement.New("Saved the report", severity);
+
+    /// <summary>On the theme's own pill, and on one of the app's own colour, as Aperture and Meridian
+    /// have it.</summary>
+    [Theory]
+    [InlineData(false, false), InlineData(false, true), InlineData(true, false), InlineData(true, true)]
+    public void AToastsBarMarkAndVerb_StandOutFromThePill(bool dark, bool own)
+    {
+        var theme = dark ? Theme.Dark : Theme.Light;
+        var pill = own ? (dark ? new Color(70, 80, 100) : new Color(214, 220, 230)) : theme.Surface;
+        if (own) theme = theme.With(new ToastTheme { Background = pill });
+        foreach (var severity in new[] { ToastSeverity.Success, ToastSeverity.Warning, ToastSeverity.Error })
+        {
+            var toast = Toast(severity);
+            toast.ActionLabel = "Undo";
+            using var session = Show(theme, theme.Background, toast);
+            using var bitmap = Capture(session);
+
+            foreach (var part in toast.Children.Take(2))
+            {
+                var box = part.Layout.AbsoluteBorderBox;
+                double best = Contrast(bitmap, (int)(box.X + box.Width / 2), (int)(box.Y + box.Height * 0.15f), pill);
+                Assert.True(best >= 3, $"{severity} {part.GetType().Name}: {best:0.00}");
+            }
+            var verb = toast.Children.OfType<ButtonElement>().First();
+            Assert.True(ColorContrast.Ratio(verb.ResolvedText, pill) >= 4.5, $"the verb: {verb.ResolvedText} on {pill}");
+        }
+    }
+
+    /// <summary>The three marks as black shapes: a colour-blind reader tells them apart.</summary>
+    [Fact]
+    public void AToastsSeverity_IsToldByTheMarksShape()
+    {
+        var shapes = new[] { ToastSeverity.Success, ToastSeverity.Warning, ToastSeverity.Error }.Select(severity =>
+        {
+            var toast = Toast(severity);
+            using var session = Show(Theme.Light.With(new ToastTheme
+            {
+                Background = Color.White, Success = Color.Black, Warning = Color.Black, Error = Color.Black, MarkSize = 24f,
+            }), Color.White, toast);
+            using var bitmap = Capture(session);
+            var box = toast.Children[1].Layout.AbsoluteBorderBox;
+            return Enumerable.Range(0, 24 * 24).Select(i => bitmap.GetPixel((int)box.X + i % 24, (int)box.Y + i / 24).Red < 128).ToArray();
+        }).ToArray();
+
+        foreach (var (a, b) in new[] { (0, 1), (0, 2), (1, 2) })
+        {
+            int differ = shapes[a].Zip(shapes[b]).Count(p => p.First != p.Second);
+            Assert.True(differ >= 40, $"marks {a} and {b} differ in {differ} of 576 pixels");
+        }
+    }
+
+    [Fact]
+    public void AToastWithNoSeverity_OrNoMarkSize_HasNoMark()
+    {
+        using (var plain = Show(Theme.Light, Color.White, Toast(ToastSeverity.None)))
+            Assert.Null(plain.Window.FindByRole(AccessibilityRole.Image, "None"));
+
+        var warning = Toast(ToastSeverity.Warning);
+        using var session = Show(Theme.Light, Color.White, warning);
+        Assert.NotNull(session.Window.FindByRole(AccessibilityRole.Image, "Warning"));
+
+        session.Application.Theme = Theme.Light.With(new ToastTheme { MarkSize = 0 });
+        session.PumpFrames(2);
+        Assert.Null(session.Window.FindByRole(AccessibilityRole.Image, "Warning"));
+        Assert.Equal(2, warning.Children.Count);   // the bar and the message
+    }
+
+    // ── Where the keyboard is in a menu ──
+
+    private static List<ContextMenuItem> Items() =>
+        [new() { Label = "Cut" }, new() { Label = "Copy" }, new() { Label = "Paste" }];
+
+    [Theory, InlineData(false), InlineData(true)]
+    public void AMenusRow_HasARing_WhereTheKeyboardIs_AndNoneUnderThePointer(bool dark)
+    {
+        var theme = dark ? Theme.Dark : Theme.Light;
+        var target = Button.New("Edit");
+        target.ContextMenu(Items());
+        using var session = Show(theme, theme.Background, target);
+
+        target.Focus();
+        session.Window.PressKey(KeyCode.Menu);
+        session.PumpFrames(2);
+        session.Window.PressKey(KeyCode.Down);
+        session.PumpFrames(2);
+        Assert.True(RingSeen(session, theme), "no ring at the keyboard's row");
+
+        // The pointer comes to another row: the pointer itself shows which.
+        var menu = session.Window.OverlayContents.Single();
+        var box = menu.WindowBorderBox;
+        session.Window.MoveMouse(box.X + 20, box.Bottom - 12);
+        session.PumpFrames(2);
+        Assert.False(RingSeen(session, theme), "a ring at the pointer's row");
+
+        session.Window.PressKey(KeyCode.Up);
+        session.PumpFrames(2);
+        Assert.True(RingSeen(session, theme), "no ring when the keyboard took over again");
+    }
+
+    [Theory, InlineData(false), InlineData(true)]
+    public void ADropdownsList_ShowsTheRowTheKeyboardIsOn(bool dark)
+    {
+        var theme = dark ? Theme.Dark : Theme.Light;
+        var dropdown = DropdownElement.New(["One", "Two", "Three"], 1);
+        using var session = Show(theme, theme.Background, dropdown);
+
+        dropdown.Focus();
+        session.Window.PressKey(KeyCode.Enter);
+        session.PumpFrames(2);
+        Assert.Single(session.Window.OverlayContents);
+        Assert.True(RingSeen(session, theme));
+    }
+
+    [Theory, InlineData(false), InlineData(true)]
+    public void AMenuBarsTitle_HasARing_WhereTheKeyboardIs(bool dark)
+    {
+        var theme = dark ? Theme.Dark : Theme.Light;
+        var bar = new MenuBar([new("&File", Items()), new("&Edit", Items())]);
+        var root = Flex.Column(gap: 0).Children(bar.Mount());
+        root.On<KeyDownEvent>(e => { if (bar.HandleKey(e)) e.StopPropagation = true; });
+        using var session = HeadlessSession.Create(320, 240);
+        session.Application.Theme = theme;
+        session.Window.SetRoot(root);
+        session.PumpFrames(2);
+
+        Assert.False(Ringed("File"));
+        session.Window.PressKey(KeyCode.F10);
+        session.PumpFrames(2);
+        Assert.True(Ringed("File"));
+        Assert.False(Ringed("Edit"));
+
+        session.Window.PressKey(KeyCode.Right);
+        session.PumpFrames(2);
+        Assert.False(Ringed("File"));
+        Assert.True(Ringed("Edit"));
+
+        // Its menu is open and shows where the keyboard is: the title has its own fill.
+        session.Window.PressKey(KeyCode.Down);
+        session.PumpFrames(2);
+        Assert.False(Ringed("Edit"));
+
+        bool Ringed(string title)
+        {
+            var box = session.Window.FindByRole(AccessibilityRole.MenuItem, title)!.Element.WindowBorderBox;
+            using var bitmap = Capture(session);
+            return Row(bitmap, theme, box, (int)box.Y) >= 12;
+        }
+    }
+
+    /// <summary>Whether a line of the ring's colour, 40 pixels at least, runs across the open menu.</summary>
+    private static bool RingSeen(HeadlessSession session, Theme theme)
+    {
+        using var bitmap = Capture(session);
+        var box = session.Window.OverlayContents.Single().WindowBorderBox;
+        for (int y = (int)box.Y; y < (int)box.Bottom; y++)
+            if (Row(bitmap, theme, box, y) >= 40) return true;
+        return false;
+    }
+
+    /// <summary>The longest run of the ring's colour across <paramref name="box"/> at <paramref name="y"/>.</summary>
+    private static int Row(SKBitmap bitmap, Theme theme, Rect box, int y)
+    {
+        int run = 0, longest = 0;
+        for (int x = (int)box.X; x < (int)box.Right; x++)
+        {
+            var c = bitmap.GetPixel(x, y);
+            run = new Color(c.Red, c.Green, c.Blue) == theme.FocusRing ? run + 1 : 0;
+            longest = Math.Max(longest, run);
+        }
+        return longest;
+    }
+
+    private static HeadlessSession Show(Theme theme, Color ground, Element control)
+    {
+        var session = HeadlessSession.Create(320, 240);
+        session.Application.Theme = theme;
+        // Text beside it, so nothing takes the whole width; the control is the only thing measured.
+        session.Window.SetRoot(Box.New().Background(ground).Padding(24f).Width(320f).Height(240f)
+            .AlignItems(AlignItems.FlexStart).Children(control, Text.New("beside")));
+        session.PumpFrames(3);
+        return session;
+    }
+
+    private static SKBitmap Capture(HeadlessSession session)
+    {
+        using var image = session.Window.CapturePixels();
+        return SKBitmap.FromImage(image);
+    }
+
+    private static double Contrast(SKBitmap bitmap, int x, int y, Color ground)
+    {
+        var c = bitmap.GetPixel(x, y);
+        return ColorContrast.Ratio(new Color(c.Red, c.Green, c.Blue), ground);
+    }
+}

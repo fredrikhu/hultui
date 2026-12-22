@@ -61,7 +61,7 @@ public class ButtonElementTests
         b.ApplyTheme(Theme.Dark);
 
         Assert.Equal(0, b.ResolvedBackground.A);
-        Assert.Equal(Theme.Dark.Border, b.ResolvedBorder);
+        Assert.Equal(Theme.Dark.ControlBorder, b.ResolvedBorder);
         Assert.Equal(Theme.Dark.TextColor, b.ResolvedText);
         // Lit by a wash of its own text colour, not by darkening nothing.
         Assert.Equal(Theme.Dark.TextColor.R, b.ResolvedHoverBackground.R);
@@ -69,14 +69,29 @@ public class ButtonElementTests
     }
 
     [Fact]
-    public void Ghost_HasNeitherFillNorBorder_InThePrimaryColour()
+    public void Ghost_HasNeitherFillNorBorder_InTheLinkColour()
     {
         var b = Button.New("More", ButtonVariant.Ghost);
-        b.ApplyTheme(Theme.Light);
+        b.ApplyTheme(Theme.Dark);
 
         Assert.Equal(0, b.ResolvedBackground.A);
         Assert.Equal(0, b.ResolvedBorder.A);
-        Assert.Equal(Theme.Light.Primary, b.ResolvedText);
+        Assert.Equal(Theme.Dark.LinkColor, b.ResolvedText);
+    }
+
+    /// <summary>White text on a dark fill gains contrast as the fill darkens, and black text on a light
+    /// one loses it: that fill gets lighter instead.</summary>
+    [Fact]
+    public void ALitFill_KeepsItsTextReadable()
+    {
+        foreach (var fill in new[] { Theme.Light.Primary, new Color(217, 119, 6), new Color(250, 204, 21), new Color(120, 120, 120) })
+        {
+            var b = Button.New("Go");
+            b.ApplyTheme(new Theme { Primary = fill });
+            foreach (var lit in new[] { b.ResolvedBackground, b.ResolvedHoverBackground, b.ResolvedPressedBackground })
+                Assert.True(ColorContrast.Ratio(b.ResolvedText, lit) >= 4.5, $"{b.ResolvedText} on {lit}, lit from {fill}");
+            Assert.NotEqual(b.ResolvedBackground, b.ResolvedHoverBackground);
+        }
     }
 
     [Fact]
@@ -159,7 +174,7 @@ public class ButtonElementTests
         Assert.Equal(Dimension.Px(28f), b.Box.Height);
         Assert.Equal(new Thickness(0), b.Box.Padding);
         Assert.Equal(new CornerRadius(14f), b.CornerRadius);       // half the size: round
-        Assert.Equal(Theme.Dark.Border, b.ResolvedBorder);          // still the secondary outline
+        Assert.Equal(Theme.Dark.ControlBorder, b.ResolvedBorder);   // still the secondary outline
         Assert.Equal(Theme.Dark.TextColor, b.ResolvedText);
         Assert.Equal(new Thickness(1f), b.Box.BorderWidth);         // still the shared width
     }

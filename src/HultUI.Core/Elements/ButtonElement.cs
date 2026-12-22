@@ -274,9 +274,9 @@ public class ButtonElement : BoxElement
         // The palette's answer for each variant, then whatever the styles override.
         var (fill, border, text) = _variant switch
         {
-            ButtonVariant.Secondary => (Color.Transparent, theme.Border, theme.TextColor),
+            ButtonVariant.Secondary => (Color.Transparent, theme.ControlBorder, theme.TextColor),
             ButtonVariant.Danger => (theme.Danger, Color.Transparent, theme.DangerText),
-            ButtonVariant.Ghost => (Color.Transparent, Color.Transparent, theme.Primary),
+            ButtonVariant.Ghost => (Color.Transparent, Color.Transparent, theme.LinkColor),
             _ => (theme.Primary, Color.Transparent, theme.PrimaryText),
         };
         _baseColor = s?.Background ?? v.Background ?? fill;
@@ -288,9 +288,9 @@ public class ButtonElement : BoxElement
         // own text colour, which is what reads as "the same button, lit" on any ground.
         bool filled = _baseColor.A > 0;
         _hoverColor = s?.HoverBackground ?? v.HoverBackground
-            ?? (filled ? Darken(_baseColor, bt.HoverDarken) : Tint(_textColor, bt.HoverTint));
+            ?? (filled ? Shade(_baseColor, _textColor, bt.HoverDarken) : Tint(_textColor, bt.HoverTint));
         _pressedColor = s?.PressedBackground ?? v.PressedBackground
-            ?? (filled ? Darken(_baseColor, bt.PressedDarken) : Tint(_textColor, bt.PressedTint));
+            ?? (filled ? Shade(_baseColor, _textColor, bt.PressedDarken) : Tint(_textColor, bt.PressedTint));
 
         Inherited.TextColor = _textColor;
 
@@ -316,11 +316,17 @@ public class ButtonElement : BoxElement
 
     internal override bool IsEnabledForAccessibility => _enabled && base.IsEnabledForAccessibility;
 
-    private static Color Darken(Color c, float factor) => new(
-        (byte)(c.R * factor),
-        (byte)(c.G * factor),
-        (byte)(c.B * factor),
-        c.A);
+    /// <summary>The fill under the pointer or pressed: darker, or as much lighter where its text is
+    /// dark and a darker fill would take the contrast away.</summary>
+    private static Color Shade(Color fill, Color text, float factor)
+    {
+        var darker = new Color((byte)(fill.R * factor), (byte)(fill.G * factor), (byte)(fill.B * factor), fill.A);
+        // Light text, on nearly every button, only gains by it: nothing to work out in each style pass.
+        // Nor on a see-through fill, whose contrast is with what is under it.
+        if (fill.A < 255 || text.R + text.G + text.B >= fill.R + fill.G + fill.B) return darker;
+        return ColorContrast.Ratio(text, darker) >= ColorContrast.Text
+            ? darker : ColorContrast.Mix(fill, Color.White, 1 - factor);
+    }
 
     private static Color Tint(Color c, float alpha) => new(c.R, c.G, c.B, (byte)Math.Clamp(alpha * 255f, 0f, 255f));
 

@@ -25,7 +25,7 @@ internal sealed class ComboListElement : BoxElement
     private readonly float _itemHeight;
     private Row[] _rows = [];
 
-    public ComboListElement(ComboBoxElement owner, ContextMenuTheme theme)
+    public ComboListElement(ComboBoxElement owner, ContextMenuTheme theme, Theme? palette = null)
     {
         _owner = owner;
         _theme = theme;
@@ -46,7 +46,8 @@ internal sealed class ComboListElement : BoxElement
             ItemHeight = _itemHeight,
             ItemTemplate = BuildRow,
             AccessibleLabel = row => _owner.ShownFor(row.Label).Shown,
-            SelectionHighlight = new RowHighlight(theme.HoverBackground, new CornerRadius(theme.CornerRadius)),
+            SelectionHighlight = new RowHighlight(theme.HoverBackground, new CornerRadius(theme.CornerRadius),
+                theme.Ring(palette), theme.FocusRingWidth),
         };
         AddChild(_list);
     }

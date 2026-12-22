@@ -53,11 +53,11 @@ public class SliderThemeTests
     /// <c>Border</c>, fill from <c>Primary</c>, a white thumb ringed in the fill colour.
     /// </summary>
     [Fact]
-    public void AnUnthemedSliderIsUnchanged()
+    public void AnUnthemedSlider_TakesThePalette()
     {
         var log = Draw(Theme.Light);
 
-        Assert.Contains(Hex(Theme.Light.Border), log);
+        Assert.Contains(Hex(Theme.Light.ControlBorder), log);
         Assert.Contains(Hex(Theme.Light.Primary), log);
         Assert.Contains("#FFFFFF", log);
     }

@@ -117,15 +117,15 @@ public class TabsTests
         var headers = strip.Children.ToArray();
         var open = (BoxElement)headers[0];
         var label = (TextElement)open.Children[0];
-        Assert.Equal(Theme.Light.Primary, label.Inherited.TextColor);
+        Assert.Equal(Theme.Light.LinkColor, label.Inherited.TextColor);
 
         tabs.ApplyTheme(Theme.Dark);
 
         Assert.Same(strip, tabs.Children[0]);
         Assert.Equal(headers, strip.Children);
         Assert.Same(label, open.Children[0]);
-        Assert.Equal(Theme.Dark.Primary, label.Inherited.TextColor);
-        Assert.Equal(Theme.Dark.Primary, open.BorderColor);
+        Assert.Equal(Theme.Dark.LinkColor, label.Inherited.TextColor);
+        Assert.Equal(Theme.Dark.LinkColor, open.BorderColor);
     }
 
     /// <summary>A strip that asks for none of the new options has the tree it always had.</summary>

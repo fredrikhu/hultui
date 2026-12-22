@@ -7,10 +7,11 @@ using HultUI.Core.Styling;
 
 namespace HultUI.Core.Elements;
 
-/// <summary>What a toast is reporting; draws a coloured bar at the pill's leading edge.</summary>
+/// <summary>What a toast is reporting; draws a coloured bar at the pill's leading edge and a mark
+/// beside the message.</summary>
 public enum ToastSeverity : byte
 {
-    /// <summary>A plain notice, no bar.</summary>
+    /// <summary>A plain notice, no bar and no mark.</summary>
     None,
     Success,
     Warning,
@@ -18,7 +19,7 @@ public enum ToastSeverity : byte
 }
 
 /// <summary>
-/// The pill a transient notice is shown in: a message, an optional severity bar, and
+/// The pill a transient notice is shown in: a message, an optional severity bar and mark, and
 /// an optional action verb at the end. Built by <see cref="Builders.ToastHost"/>; the
 /// host owns the timing and the fade, the element owns the look.
 /// </summary>
@@ -36,6 +37,7 @@ public enum ToastSeverity : byte
 public class ToastElement : BoxElement
 {
     private readonly BoxElement _accent = new();
+    private readonly ToastMarkElement _mark = new() { Role = AccessibilityRole.Image };
     private readonly TextElement _text = TextElement.New("");
     private readonly ButtonElement _action = ButtonElement.New("", ButtonVariant.Ghost);
     private readonly ButtonElement _close = ButtonElement.New("×", ButtonVariant.Ghost);
@@ -50,6 +52,8 @@ public class ToastElement : BoxElement
     private Color _success = new(34, 197, 94);
     private Color _warning = new(245, 158, 11);
     private Color _error = new(220, 38, 38);
+    private Color _pill = Color.White;
+    private float _markSize = 14f;
     private float _accentWidth = 3f;
     private float _accentGap = 10f;
     private float _actionGap = 12f;
@@ -114,6 +118,7 @@ public class ToastElement : BoxElement
         Flex.AlignItems = AlignItems.Center;
         _accent.Flex.AlignSelf = AlignSelf.Stretch;
         _accent.Flex.FlexShrink = 0;
+        _mark.Flex.FlexShrink = 0;
         // The message wraps where the window is too narrow for it (a phone), up to a few lines,
         // rather than one line cut off at the window's edge; the verb stays whole beside it.
         _text.MaxLines = MessageLines;
@@ -195,13 +200,17 @@ public class ToastElement : BoxElement
         _ => null,
     };
 
-    // Which children are in the row, in order: [bar] message [verb] [close]. Spacing is on the
+    // Which children are in the row, in order: [bar] [mark] message [verb] [close]. Spacing is on the
     // children themselves, since the gap differs on the two sides of the message.
     private void Arrange()
     {
         StyleParts();
-        var children = new List<Element>(4);
-        if (AccentColor is not null) children.Add(_accent);
+        var children = new List<Element>(5);
+        if (AccentColor is not null)
+        {
+            children.Add(_accent);
+            if (_markSize > 0) children.Add(_mark);
+        }
         children.Add(_text);
         if (_actionLabel is not null)
         {
@@ -213,7 +222,7 @@ public class ToastElement : BoxElement
         if (!children.SequenceEqual(Children)) ReplaceChildren([.. children]);
     }
 
-    // The bar's and the verb's look; which of them are in the row is Arrange's.
+    // The bar's, the mark's and the verb's look; which of them are in the row is Arrange's.
     private void StyleParts()
     {
         if (AccentColor is { } accent)
@@ -222,6 +231,9 @@ public class ToastElement : BoxElement
             _accent.CornerRadius(_accentWidth / 2);
             _accent.Background(accent);
             _accent.Box.Margin = new Thickness(0, _accentGap, 0, 0);
+            _mark.Set(_severity, _markSize, accent, _pill);
+            _mark.Box.Margin = new Thickness(0, _accentGap, 0, 0);
+            _mark.AccessibleName = _severity.ToString();
         }
         if (_actionLabel is not null)
         {
@@ -258,7 +270,12 @@ public class ToastElement : BoxElement
         // accessibility tree that its children had changed.
         bool resized = BoxRead.BorderWidth != border || BoxRead.Padding != t.Padding
             || t.AccentWidth != _accentWidth || t.AccentGap != _accentGap || t.ActionGap != _actionGap;
-        this.Background(t.Background ?? theme.Surface);
+        bool marked = _markSize > 0;
+        var fill = t.Background ?? theme.Surface;
+        this.Background(fill);
+        // What the colours that say something have to stand out from: a pill of the app's own colour
+        // is none of the grounds the theme made them readable on.
+        _pill = ColorContrast.Over(fill, theme.Background);
         this.BorderColor(t.Border ?? theme.Border);
         Box.BorderWidth = border;
         this.CornerRadius(t.CornerRadius);
@@ -266,14 +283,16 @@ public class ToastElement : BoxElement
         _text.Inherited.FontSize = t.FontSize;
         _text.Inherited.TextColor = _textColor = t.TextColor ?? theme.TextColor;
         _fontSize = t.FontSize;
-        _actionColor = t.ActionColor ?? theme.Primary;
-        _success = t.Success;
-        _warning = t.Warning;
-        _error = t.Error ?? theme.Danger;
+        _actionColor = t.ActionColor ?? ColorContrast.Readable(theme.LinkColor, ColorContrast.Text, _pill);
+        _success = t.Success ?? ColorContrast.Readable(new Color(34, 197, 94), ColorContrast.Graphic, _pill);    // green-500
+        _warning = t.Warning ?? ColorContrast.Readable(new Color(245, 158, 11), ColorContrast.Graphic, _pill);   // amber-500
+        _error = t.Error ?? ColorContrast.Readable(theme.ErrorColor, ColorContrast.Graphic, _pill);
         _accentWidth = t.AccentWidth;
         _accentGap = t.AccentGap;
         _actionGap = t.ActionGap;
-        StyleParts();
+        _markSize = t.MarkSize;
+        if (marked != _markSize > 0) Arrange();
+        else StyleParts();
         // The children resolve after this element in the same style pass, but only if
         // they are flagged; their inherited style was just written.
         _accent.MarkStyleDirty();

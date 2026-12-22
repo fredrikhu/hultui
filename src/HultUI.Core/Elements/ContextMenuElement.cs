@@ -22,9 +22,13 @@ internal sealed class ContextMenuElement : Element, Accessibility.IAccessibleIte
 
     private readonly IReadOnlyList<ContextMenuItem> _items;
     private readonly ContextMenuTheme _theme;
+    private readonly Color _ring;
     private readonly Action _closeMenu;
     private readonly bool _hasIcons;
     private int _hoveredIndex = -1;
+    // The keyboard (or the program, opening a list on its value) put the selection where it is, not
+    // the pointer: its row gets a ring, since its fill alone is hard to tell from the menu's.
+    private bool _ringed;
     // The item a press landed on: it runs at the release, and only if the pointer is still on it, so
     // a press on the wrong item can slide off it (WCAG 2.5.2, SOFT-KEYBOARD.md §15).
     private int _pressedIndex = -1;
@@ -89,10 +93,11 @@ internal sealed class ContextMenuElement : Element, Accessibility.IAccessibleIte
     private float ClipTop => Math.Max(_theme.Padding.Top, _theme.BorderWidth);
     private float ClipBottom => Math.Max(_theme.Padding.Bottom, _theme.BorderWidth);
 
-    public ContextMenuElement(IReadOnlyList<ContextMenuItem> items, ContextMenuTheme theme, Action closeMenu)
+    public ContextMenuElement(IReadOnlyList<ContextMenuItem> items, ContextMenuTheme theme, Action closeMenu, Theme? palette = null)
     {
         _items = items;
         _theme = theme;
+        _ring = theme.Ring(palette);
         _closeMenu = closeMenu;
         // A choice reserves the icon column whether or not it is the one in force, so
         // turning one on does not shift every label sideways.
@@ -127,9 +132,13 @@ internal sealed class ContextMenuElement : Element, Accessibility.IAccessibleIte
         {
             // A key on the item the selection is on brings it back, from where the wheel left it.
             if (reveal) Reveal(index);
+            if (_ringed == reveal) return;
+            _ringed = reveal;
+            MarkPaintDirty();
             return;
         }
         _hoveredIndex = index;
+        _ringed = reveal;
         MarkPaintDirty();
         NotifyAccessibilityPropertyChanged(Accessibility.AccessibilityProperties.IsSelected);
         if (reveal) Reveal(index);
@@ -841,9 +850,11 @@ internal sealed class ContextMenuElement : Element, Accessibility.IAccessibleIte
             {
                 float insetL = MathF.Max(_theme.Padding.Left, 1f);
                 float insetR = MathF.Max(_theme.Padding.Right, 1f);
-                ctx.DrawRect(
-                    new Rect(box.X + insetL, top + y, contentWidth - insetL - insetR, itemHeight),
-                    _theme.HoverBackground);
+                var row = new Rect(box.X + insetL, top + y, contentWidth - insetL - insetR, itemHeight);
+                ctx.DrawRect(row, _theme.HoverBackground);
+                // Not on the parent of an open submenu: the keyboard is in there.
+                if (_ringed && i == _hoveredIndex && i != PinnedIndex)
+                    ctx.DrawRoundedRect(row, default, Color.Transparent, _ring, new Thickness(_theme.FocusRingWidth));
             }
 
             var labelStyle = item.IsDisabled ? disabledStyle : item.IsDanger ? dangerStyle : itemStyle;

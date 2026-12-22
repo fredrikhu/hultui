@@ -5,6 +5,56 @@ update the app. Newest first. Internal work that changes nothing an app sees is 
 
 ## Unreleased
 
+### Default colours that meet WCAG 2.2 AA
+
+**Changed.** `Theme.Light`, `Theme.Dark` and the controls' defaults have the contrast WCAG 2.2 AA asks
+for: 4.5 to 1 for text, 3 to 1 for what tells a control from the page.
+
+- **Outlines are darker** (lighter on a dark theme). Text fields, dropdowns, date, time and number
+  fields, check boxes, radio buttons, secondary buttons and the unfilled part of a slider take the new
+  `Theme.ControlBorder` instead of `Border`. `Border` itself is as it was, for dividers and cards.
+- **Coloured text** (links, ghost buttons, the active tab and its line) takes the new `Theme.LinkColor`
+  instead of `Primary`, and an error's text the new `Theme.ErrorColor` instead of `Danger`. Light: links
+  as they were, errors `#D12424`. Dark: `#A6A8F3` and `#EE9292`.
+- **`PrimaryText`, `SecondaryText` and `DangerText`** are black where the app does not set them and white
+  has under 4.5 to 1 on the fill. That is more than yellow and orange: a `Primary` of `#3B82F6` (white
+  has 3.7 to 1 on it) or `#14B8A6` gets black button text too. Where a darker fill under the pointer
+  would take that text's contrast away, the button gets lighter instead.
+- **Values.** Light: `Secondary` is `#5C6B82` (was `#64748B`). Dark: `Primary` is `#5E60EA` (was
+  `#6366F1`), `Secondary` `#A3B1C4` (was `#94A3B8`), `Danger` `#DC2626` (was `#EF4444`). `FocusRing` is
+  opaque in both.
+- **Menus and tooltips follow the palette.** A context menu, a dropdown's list and, on a dark theme, a
+  tooltip take the app's own colours. Until now an app with a palette of its own got the light theme's.
+- **The row the keyboard is on has a ring** in menus, dropdown lists, the command palette and the menu
+  bar. The row under the pointer has only its fill, as before.
+- **A toast with a severity has a mark** beside its message, 14 DIP wide, whose shape says what the bar's
+  colour says. Its green and amber are darker on a light pill.
+- **A progress bar's track** is `ControlBorder` and half as thick as the fill. A track with a colour of
+  the app's keeps its full thickness.
+
+**New.** `Theme.ControlBorder`, `LinkColor` and `ErrorColor`, worked out from the palette when not set;
+`ColorContrast`, the arithmetic; `ContextMenuTheme.FocusRingColor` and `FocusRingWidth`,
+`CommandPaletteTheme.SelectedBorder` and `SelectedBorderWidth`, `ProgressBarTheme.TrackHeight`,
+`ToastTheme.MarkSize`.
+
+**Breaking.** `ToastTheme.Success` and `Warning` are `Color?`: null, the default, takes a green and an
+amber that stand out from the pill. Setting them is as before; code that reads them gets null when
+the app has not set them.
+
+**What to do.** Nothing, to take the new look. A colour the app sets always wins, whatever its contrast:
+
+- To keep the faint outlines: `new Theme { ControlBorder = yourBorder, … }`. To keep white text on
+  a brand colour: `PrimaryText = Color.White`. For no ring: `FocusRingColor = Color.Transparent`.
+  For no mark on a toast: `MarkSize = 0`.
+- An app that draws text in `theme.Primary` or `theme.Danger` should use `LinkColor` and `ErrorColor`.
+  This matters most on the dark theme, where both fills got darker so that white reads on them.
+- An outline of the app's own round something to type in or press should use `ControlBorder`.
+- A `ContextMenuTheme` written only to match a custom palette can go.
+
+**Why.** The default field outline had 1.2 to 1 on white, so a field with nothing typed in it could not
+be seen by someone with low vision, and the row the keyboard was on in a menu had 1.1 to 1.
+See `docs/THEMES.md`, "Colours the theme works out" (plan 25, step 1.1).
+
 ### `DialogPresentation` and `DialogOptions.Presentation` are gone
 
 **Changed.** Both are removed. `Overlay` was the default and the only value that worked; `Window`
@@ -61,26 +111,6 @@ use it.
 **Why.** A tooltip was for the mouse alone, and the guides tell apps to explain a disabled button with
 one (plan 25, B4).
 
-### Accessible rectangles are cut to the boxes that hide their overflow
-
-**Changed.** A node's rectangle (UIA's BoundingRectangle, AT-SPI's extents, Android's bounds) is
-what is drawn of its element: its box cut to every box above it, up to the nearest scroll view,
-that hides its overflow (`Overflow.Hidden` on either axis), as drawing and the pointer's hit test
-cut it. A node such a box hides entirely has a rectangle of no size at the box's edge and is
-offscreen. A point given to UIA's ElementFromPoint finds what is drawn there. A scroll view's
-viewport cuts nothing, as before: a row scrolled out keeps its rectangle and is offscreen.
-
-**What to do.** Nothing. A headless test that reads `HeadlessElement.Bounds` of a node inside a
-box that hides its overflow gets the visible part; `HeadlessElement.Click` still clicks the centre
-of the element's own box.
-
-**Why.** A panned line's box (`HorizontalPan.Cell`) is the cell's width plus what there is to
-pan, so its rectangle ran past the cell by the offset on the left and by what was left on the
-right: in Junction's diff and Vesper Commander's reader and compare view a reader's highlight
-covered the line numbers, the other pane and the window's edge, a click at its centre missed
-the line, and a point on a line number found the line. Its rectangle is now its cell at every
-offset, and a pan step raises no BoundingRectangle change for it (plan 17 round 22).
-
 ### Toasts with an action wait for an answer
 
 **Changed.** A toast with an action (`ToastHost.Flash(..., action: ...)`):
@@ -106,23 +136,6 @@ A plain toast keeps its 1.7 s. The pointer on it now holds it, and a click or a 
 **Why.** Someone who uses the keyboard or a screen reader could not reach the action at all, and
 someone slow could not in time (WCAG 2.1.1 and 2.2.1; plan 25, B9).
 
-### Scrubber stills at the card's width: `ScrubPreviewCache.StillWidth`
-
-**New.** `ScrubPreviewCache.StillWidth` is how wide a still is made, at most, in pixels. It is 352
-when nothing sets it, the width every still had until now: twice the 176 points `VideoPlayer` draws
-the card, sharp up to a display at 200 %. On a display at 100 % that is four times the pixels the
-card draws: a 16:9 still is 279 KB and a film's 120 are 33 MB. At 176 they are 69 KB and 8 MB.
-`MpvFrameSource` makes each still at this width. A change while the stills are being made applies
-to the next one; a wider width also makes the narrower ones again, each shown until its
-replacement lands, and a narrower one keeps them.
-
-**What to do.** Nothing, to keep the stills as they were. To save the memory, set it to
-`VideoPlayer.PreviewWidth` times `Window.DisplayScale`, and again from `Window.Resized`, which is
-how a move to a display at another scale arrives; Reel's ReelApp.Preview.cs does both. A frame
-source of your own returns encoded images, which the cache cannot size: have the `decode` you give
-the constructor scale them to `StillWidth`. `MpvFrameSource.GrabAsync` returns its BMPs at the
-width the cache last asked of it, 352 before it asked any.
-
 ### Names and announcements that were missing
 
 **Changed.** A screen reader now hears:
@@ -144,6 +157,66 @@ instead ("find-case", "richtext-heading1"). An app that announces its own find c
 
 **Why.** WCAG 2.5.3, 4.1.2 and 4.1.3 (plan 25, step 0.5).
 
+### A button never breaks a word of its label
+
+**Changed.** A button offered slightly less width than its label needs broke inside the word: "Ico" over
+"n". It keeps each word whole now, and is as wide as its widest word at least. A label of several words
+still wraps between them, one of one line (`MaxLines(1)`) still truncates, and other text still breaks a
+word too long for its line.
+
+**What to do.** Look at a button in a very narrow place. It may now reach past that place, where it
+showed a broken word. Give it more room, or a label with `MaxLines(1)` and an ellipsis.
+
+**Why.** Larger text made it common (WCAG 1.4.4 and 1.4.10, plan 25 step 0.7).
+
+### Menus, lists of choices and calendars act when the button is released
+
+**Changed.** A menu item, a dropdown's or combo box's choice, and a calendar's day or month arrow act when
+the mouse button is released on the item that was pressed. They acted at the press. Letting go elsewhere
+chooses nothing, and the list stays open. A finger already worked this way. Opening a list is unchanged.
+
+**What to do.** Usually nothing. A test that sends only `MouseDown` to such an item has to send `MouseUp`
+too, or use `Click`.
+
+**Why.** A press on the wrong item could not be taken back (WCAG 2.5.2, plan 25 step 0.6).
+
+### Accessible rectangles are cut to the boxes that hide their overflow
+
+**Changed.** A node's rectangle (UIA's BoundingRectangle, AT-SPI's extents, Android's bounds) is
+what is drawn of its element: its box cut to every box above it, up to the nearest scroll view,
+that hides its overflow (`Overflow.Hidden` on either axis), as drawing and the pointer's hit test
+cut it. A node such a box hides entirely has a rectangle of no size at the box's edge and is
+offscreen. A point given to UIA's ElementFromPoint finds what is drawn there. A scroll view's
+viewport cuts nothing, as before: a row scrolled out keeps its rectangle and is offscreen.
+
+**What to do.** Nothing. A headless test that reads `HeadlessElement.Bounds` of a node inside a
+box that hides its overflow gets the visible part; `HeadlessElement.Click` still clicks the centre
+of the element's own box.
+
+**Why.** A panned line's box (`HorizontalPan.Cell`) is the cell's width plus what there is to
+pan, so its rectangle ran past the cell by the offset on the left and by what was left on the
+right: in Junction's diff and Vesper Commander's reader and compare view a reader's highlight
+covered the line numbers, the other pane and the window's edge, a click at its centre missed
+the line, and a point on a line number found the line. Its rectangle is now its cell at every
+offset, and a pan step raises no BoundingRectangle change for it (plan 17 round 22).
+
+### Scrubber stills at the card's width: `ScrubPreviewCache.StillWidth`
+
+**New.** `ScrubPreviewCache.StillWidth` is how wide a still is made, at most, in pixels. It is 352
+when nothing sets it, the width every still had until now: twice the 176 points `VideoPlayer` draws
+the card, sharp up to a display at 200 %. On a display at 100 % that is four times the pixels the
+card draws: a 16:9 still is 279 KB and a film's 120 are 33 MB. At 176 they are 69 KB and 8 MB.
+`MpvFrameSource` makes each still at this width. A change while the stills are being made applies
+to the next one; a wider width also makes the narrower ones again, each shown until its
+replacement lands, and a narrower one keeps them.
+
+**What to do.** Nothing, to keep the stills as they were. To save the memory, set it to
+`VideoPlayer.PreviewWidth` times `Window.DisplayScale`, and again from `Window.Resized`, which is
+how a move to a display at another scale arrives; Reel's ReelApp.Preview.cs does both. A frame
+source of your own returns encoded images, which the cache cannot size: have the `decode` you give
+the constructor scale them to `StillWidth`. `MpvFrameSource.GrabAsync` returns its BMPs at the
+width the cache last asked of it, 352 before it asked any.
+
 ### A second launch brings its activation token: `Window.Raise(token)`
 
 **New.** `SecondLaunch.ActivationToken` is the token the forwarding launch's launcher gave it
@@ -157,17 +230,6 @@ none. The single-instance message is version 2; version 1 is still read.
 window stays where it is. `IPlatformWindow.Raise(string?)` has a default that raises as before,
 so a platform window of an app's own needs no change. X11 forwards the token but does not use it yet.
 
-### Menus, lists of choices and calendars act when the button is released
-
-**Changed.** A menu item, a dropdown's or combo box's choice, and a calendar's day or month arrow act when
-the mouse button is released on the item that was pressed. They acted at the press. Letting go elsewhere
-chooses nothing, and the list stays open. A finger already worked this way. Opening a list is unchanged.
-
-**What to do.** Usually nothing. A test that sends only `MouseDown` to such an item has to send `MouseUp`
-too, or use `Click`.
-
-**Why.** A press on the wrong item could not be taken back (WCAG 2.5.2, plan 25 step 0.6).
-
 ### `TerminalEmulator`: the desktop's terminal on Linux
 
 **New.** `HultUI.Core.Platform.TerminalEmulator.Find(preferred)` finds the terminal to open on
@@ -180,18 +242,6 @@ leaves the window open, as `cmd /k` does.
 
 **What to do.** An app that launches `x-terminal-emulator` or a fixed list itself can use `Find`
 instead. Junction's "Open terminal" and Vesper Commander's command line now do.
-
-### A button never breaks a word of its label
-
-**Changed.** A button offered slightly less width than its label needs broke inside the word: "Ico" over
-"n". It keeps each word whole now, and is as wide as its widest word at least. A label of several words
-still wraps between them, one of one line (`MaxLines(1)`) still truncates, and other text still breaks a
-word too long for its line.
-
-**What to do.** Look at a button in a very narrow place. It may now reach past that place, where it
-showed a broken word. Give it more room, or a label with `MaxLines(1)` and an ellipsis.
-
-**Why.** Larger text made it common (WCAG 1.4.4 and 1.4.10, plan 25 step 0.7).
 
 ### `Window.DragFilesOut` works on Wayland
 

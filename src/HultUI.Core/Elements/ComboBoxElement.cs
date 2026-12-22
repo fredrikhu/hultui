@@ -634,7 +634,7 @@ public class ComboBoxElement : TextInputElement, IWindowClaimant
             if (OverlayHost is not { } host) return false;
             _host = host;
             _closing = false;
-            _list = new ComboListElement(this, host.ActiveTheme?.ContextMenu ?? new ContextMenuTheme());
+            _list = new ComboListElement(this, host.ActiveTheme?.ContextMenu ?? new ContextMenuTheme(), host.ActiveTheme);
             _handle = host.ShowAnchoredOverlay(_list, this, Place, dismissOnOutsideClick: true, onDismissed: OnListDismissed);
         }
         _open = kind;

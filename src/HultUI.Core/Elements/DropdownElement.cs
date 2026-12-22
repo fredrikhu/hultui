@@ -258,7 +258,7 @@ public class DropdownElement : Element
             };
         }
 
-        var popup = new ContextMenuElement(rows, menuTheme, ClosePopup)
+        var popup = new ContextMenuElement(rows, menuTheme, ClosePopup, OverlayHost.ActiveTheme)
         {
             // A combo box's list, as a reader expects one: a List of ListItems, not a menu.
             Role = AccessibilityRole.List,

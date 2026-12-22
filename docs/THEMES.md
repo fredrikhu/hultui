@@ -160,6 +160,37 @@ app.Theme = Theme.Dark
     .With(new DropdownTheme { BorderWidth = 1.5f });
 ```
 
+### Colours the theme works out
+
+`Theme.Light` and `Theme.Dark` meet WCAG 2.2 AA: 4.5 to 1 between text and what it stands on, 3 to 1
+for what tells a control from the page. An app that sets a palette of its own (`new Theme { Primary =
+…, Background = … }`) gets the same for the colours below, which are worked out from the palette
+unless it sets them. A colour the app sets is drawn as it is, whatever its contrast.
+
+| `Theme` | For | When not set |
+|---|---|---|
+| `ControlBorder` | the outline of a text field, dropdown, check box, radio button or secondary button; the unfilled part of a slider or progress bar | `Border`, moved toward `Secondary` until it has 3 to 1 on `Background`, `Surface` and `SurfaceVariant` |
+| `LinkColor` | text that acts: links, ghost buttons, the active tab and its line | `Primary`, moved toward black or white until it has 4.5 to 1 there |
+| `ErrorColor` | text that says what is wrong, a menu's destructive item | `Danger`, likewise |
+| `FocusRing` | the ring on the row of a menu, list or palette the keyboard is on | blue, with 3 to 1 there |
+| `PrimaryText`, `SecondaryText`, `DangerText` | text on those three fills | white, or black where white has less than 4.5 to 1 and black has more |
+
+`Border` is a hairline that decorates: dividers, the edges of cards and popups. It is faint on
+purpose, so use `ControlBorder` for the outline of a control of your own that nothing else marks
+as one. `Primary` and `Danger` are fills: use `LinkColor` and `ErrorColor` for text.
+
+Menus take the palette too (`ContextMenuTheme.CreateDefault`), and so do tooltips on a dark theme;
+on a light one a tooltip stays a dark bubble.
+
+`ColorContrast` holds the arithmetic, for a control or a palette of your own: `Ratio(color,
+background)`, `TextOn(background)`, and `Readable(color, ratio, backgrounds…)`, which is how the
+colours above are moved. It costs a few powers a call: work a colour out once for a theme (in your
+extension's `CreateDefault`), not in `ApplyTheme`, which runs in every style pass.
+`ThemeContrastTests` holds the pairs that must pass. A colour added to `Theme` or to one of its
+control themes fails it until the table says what the colour has to be told from, or why nothing.
+
+### Borders
+
 Where a colour is nullable, null means "the palette's answer", so an override of one
 knob keeps the rest. A border is the most common thing to want, and every control that
 draws one exposes it:
@@ -172,9 +203,9 @@ draws one exposes it:
 | `CheckboxTheme`, `RadioButtonTheme` | `BorderColor` | `BorderWidth` (null keeps the element's 2px) | |
 | `ToggleSwitchTheme` | `OffBorder` | `OffBorderWidth` | the off state is outlined, the on state filled |
 | `SliderTheme` | `ThumbBorderColor` | `ThumbBorderWidth` | |
-| `ContextMenuTheme` | `BorderColor` | `BorderWidth` | the open list of a dropdown too |
+| `ContextMenuTheme` | `BorderColor` | `BorderWidth` | the open list of a dropdown too; `FocusRingColor` and `FocusRingWidth` are the ring on the keyboard's row |
 | `CalendarTheme` | `BorderColor` | `BorderWidth` | the open calendar of a date picker |
-| `ToastTheme` | `Border` | `BorderWidth` | |
+| `ToastTheme` | `Border` | `BorderWidth` | `Success`, `Warning` and `Error` colour the bar and the mark |
 | `TooltipTheme` | `BorderColor` (null: none) | `BorderWidth` | |
 
 `ProgressBarTheme`, `SpinnerTheme` and `SplitterTheme` draw no border. `FocusVisualTheme`

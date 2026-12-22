@@ -6804,7 +6804,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         _contextMenuClosed = onClosed;
 
         var theme = Application.Theme;
-        var menuElement = new ContextMenuElement(items, theme.ContextMenu, () => CloseContextMenu(MenuCloseReason.Chosen));
+        var menuElement = new ContextMenuElement(items, theme.ContextMenu, () => CloseContextMenu(MenuCloseReason.Chosen), theme);
         menuElement.HoverChanged = index => OnContextMenuHover(menuElement, index);
         if (anchor is not null)
         {
@@ -6864,7 +6864,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
 
         CloseContextSubmenus(level + 1);
         var theme = Application.Theme;
-        var sub = new ContextMenuElement(item.Children!, theme.ContextMenu, () => CloseContextMenu(MenuCloseReason.Chosen));
+        var sub = new ContextMenuElement(item.Children!, theme.ContextMenu, () => CloseContextMenu(MenuCloseReason.Chosen), theme);
         sub.HoverChanged = i => OnContextMenuHover(sub, i);
         PinContextMenuItem(menu, index);
 

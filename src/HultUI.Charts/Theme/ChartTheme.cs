@@ -126,17 +126,17 @@ public sealed class ChartTheme : IThemeExtension<ChartTheme>
         var surface = theme.Surface;
         var series = new Color[BaseSeries.Length];
         for (int i = 0; i < series.Length; i++)
-            series[i] = ChartColors.Readable(BaseSeries[i], 3, bg, surface);
-        bool dark = ChartColors.Luminance(bg) < 0.4;
+            series[i] = ColorContrast.Readable(BaseSeries[i], 3, bg, surface);
+        bool dark = ColorContrast.Luminance(bg) < 0.4;
         return new ChartTheme
         {
             Series = series,
-            Faster = ChartColors.Readable(new Color(22, 163, 74), 3, bg, surface),
-            Slower = ChartColors.Readable(theme.Danger, 3, bg, surface),
-            Unchanged = ChartColors.Readable(theme.Secondary, 3, bg, surface),
+            Faster = ColorContrast.Readable(new Color(22, 163, 74), 3, bg, surface),
+            Slower = ColorContrast.Readable(theme.Danger, 3, bg, surface),
+            Unchanged = ColorContrast.Readable(theme.Secondary, 3, bg, surface),
             AxisColor = ChartColors.Mix(theme.Border, theme.TextColor, 0.25),
             GridColor = theme.Border,
-            TickTextColor = ChartColors.Readable(theme.Secondary, 4.5, bg),
+            TickTextColor = ColorContrast.Readable(theme.Secondary, 4.5, bg),
             TextColor = theme.TextColor,
             ErrorBarColor = ChartColors.WithAlpha(theme.TextColor, 0.7),
             HoverColor = ChartColors.WithAlpha(theme.TextColor, dark ? 0.12 : 0.08),

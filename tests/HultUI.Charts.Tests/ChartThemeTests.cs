@@ -48,10 +48,10 @@ public sealed class ChartThemeTests
         Assert.Equal(8, chart.Series.Count);
         foreach (var c in chart.Series.Append(chart.Faster).Append(chart.Slower).Append(chart.Unchanged))
         {
-            Assert.True(ChartColors.Contrast(c, theme.Background) >= 3, $"{id}: {c} on {theme.Background}");
-            Assert.True(ChartColors.Contrast(c, theme.Surface) >= 3, $"{id}: {c} on {theme.Surface}");
+            Assert.True(ColorContrast.Ratio(c, theme.Background) >= 3, $"{id}: {c} on {theme.Background}");
+            Assert.True(ColorContrast.Ratio(c, theme.Surface) >= 3, $"{id}: {c} on {theme.Surface}");
         }
-        Assert.True(ChartColors.Contrast(chart.TickTextColor, theme.Background) >= 4.5, $"{id}: tick text");
+        Assert.True(ColorContrast.Ratio(chart.TickTextColor, theme.Background) >= 4.5, $"{id}: tick text");
     }
 
     [Theory]
@@ -69,10 +69,10 @@ public sealed class ChartThemeTests
     public void AColourThatAlreadyPasses_IsKept_AndOneThatFails_KeepsItsHue()
     {
         var blue = new Color(29, 78, 216);
-        Assert.Equal(blue, ChartColors.Readable(blue, 3, Color.White));
+        Assert.Equal(blue, ColorContrast.Readable(blue, 3, Color.White));
         var amber = new Color(245, 158, 11);
-        var readable = ChartColors.Readable(amber, 3, Color.White);
-        Assert.True(ChartColors.Contrast(readable, Color.White) >= 3);
+        var readable = ColorContrast.Readable(amber, 3, Color.White);
+        Assert.True(ColorContrast.Ratio(readable, Color.White) >= 3);
         Assert.True(readable.R > readable.G && readable.G > readable.B, $"{readable} is no longer amber");
     }
 

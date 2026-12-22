@@ -54,13 +54,67 @@ public sealed class Theme
     public Color Surface { get; init; } = new(248, 250, 252);       // slate-50
     public Color SurfaceVariant { get; init; } = new(241, 245, 249); // slate-100
     public Color Primary { get; init; } = new(79, 70, 229);          // indigo-600
-    public Color PrimaryText { get; init; } = Color.White;
-    public Color Secondary { get; init; } = new(100, 116, 139);      // slate-500
-    public Color SecondaryText { get; init; } = Color.White;
+    /// <summary>Text on <see cref="Primary"/>. When not set: white, or black where white does not
+    /// read on it (<see cref="ColorContrast.TextOn"/>).</summary>
+    public Color PrimaryText { get => _primaryText ?? Worked.PrimaryText; init => _primaryText = value; }
+    /// <summary>Quieter text, icons and marks: placeholders, headers, hints, tabs.</summary>
+    public Color Secondary { get; init; } = new(92, 107, 130);
+    /// <summary>Text on <see cref="Secondary"/>. When not set: as <see cref="PrimaryText"/>.</summary>
+    public Color SecondaryText { get => _secondaryText ?? Worked.SecondaryText; init => _secondaryText = value; }
+    /// <summary>Hairlines that only decorate: dividers, and the edges of cards and popups. The
+    /// outline that tells what a control is takes <see cref="ControlBorder"/>.</summary>
     public Color Border { get; init; } = new(226, 232, 240);         // slate-200
+    /// <summary>
+    /// The outline of a control that nothing else marks as one: a text field, a dropdown, a check
+    /// box, a secondary button; and the unfilled part of a slider or a progress bar. When not set:
+    /// <see cref="Border"/>, moved toward <see cref="Secondary"/> until it stands out from the
+    /// theme's grounds (3 to 1, WCAG 1.4.11).
+    /// </summary>
+    public Color ControlBorder { get => _controlBorder ?? Worked.ControlBorder; init => _controlBorder = value; }
     public Color Danger { get; init; } = new(220, 38, 38);           // red-600
-    public Color DangerText { get; init; } = Color.White;
-    public Color FocusRing { get; init; } = new(59, 130, 246, 180);  // blue-500 with alpha
+    /// <summary>Text on <see cref="Danger"/>. When not set: as <see cref="PrimaryText"/>.</summary>
+    public Color DangerText { get => _dangerText ?? Worked.DangerText; init => _dangerText = value; }
+    /// <summary>Text that acts: links, ghost buttons, the active tab. When not set:
+    /// <see cref="Primary"/>, moved toward black or white until it reads as text on the theme's
+    /// grounds (4.5 to 1, WCAG 1.4.3).</summary>
+    public Color LinkColor { get => _linkColor ?? Worked.LinkColor; init => _linkColor = value; }
+    /// <summary>Text that says what is wrong, or what an action destroys. When not set:
+    /// <see cref="Danger"/>, made readable as <see cref="LinkColor"/> is.</summary>
+    public Color ErrorColor { get => _errorColor ?? Worked.ErrorColor; init => _errorColor = value; }
+    /// <summary>The ring around what the keyboard is on. When not set: blue, made to stand out from
+    /// the theme's grounds as <see cref="ControlBorder"/> is.</summary>
+    public Color FocusRing { get => _focusRing ?? Worked.FocusRing; init => _focusRing = value; }
+
+    private readonly Color? _primaryText, _secondaryText, _dangerText, _controlBorder, _linkColor, _errorColor, _focusRing;
+
+    /// <summary>
+    /// The colours the app did not set, worked out from those it did: once, since every themed element
+    /// reads them in every style pass, and in one object, so a second thread sees all of them or none.
+    /// </summary>
+    private sealed class FromPalette
+    {
+        public readonly Color PrimaryText, SecondaryText, DangerText, ControlBorder, LinkColor, ErrorColor, FocusRing;
+
+        public FromPalette(Theme t)
+        {
+            ReadOnlySpan<Color> grounds = [t.Ground(t.Background), t.Ground(t.Surface), t.Ground(t.SurfaceVariant)];
+            PrimaryText = ColorContrast.TextOn(ColorContrast.Over(t.Primary, grounds[0]));
+            SecondaryText = ColorContrast.TextOn(ColorContrast.Over(t.Secondary, grounds[0]));
+            DangerText = ColorContrast.TextOn(ColorContrast.Over(t.Danger, grounds[0]));
+            ControlBorder = ColorContrast.Readable(t.Border, ColorContrast.Over(t.Secondary, grounds[0]), ColorContrast.Graphic, grounds);
+            LinkColor = ColorContrast.Readable(t.Primary, ColorContrast.Text, grounds);
+            ErrorColor = ColorContrast.Readable(t.Danger, ColorContrast.Text, grounds);
+            FocusRing = ColorContrast.Readable(new Color(59, 130, 246), ColorContrast.Graphic, grounds);   // blue-500
+        }
+    }
+
+    private FromPalette? _worked;
+    private FromPalette Worked => _worked ??= new FromPalette(this);
+
+    /// <summary>A see-through ground (a window with the desktop behind it) as it is over the side of
+    /// the scale the text is not on.</summary>
+    private Color Ground(Color c) =>
+        ColorContrast.Over(c, ColorContrast.TextOn(TextColor));
 
     // ──── Extension store ────
     //
@@ -93,13 +147,16 @@ public sealed class Theme
         Surface = source.Surface;
         SurfaceVariant = source.SurfaceVariant;
         Primary = source.Primary;
-        PrimaryText = source.PrimaryText;
+        _primaryText = source._primaryText;
         Secondary = source.Secondary;
-        SecondaryText = source.SecondaryText;
+        _secondaryText = source._secondaryText;
         Border = source.Border;
         Danger = source.Danger;
-        DangerText = source.DangerText;
-        FocusRing = source.FocusRing;
+        _dangerText = source._dangerText;
+        _controlBorder = source._controlBorder;
+        _linkColor = source._linkColor;
+        _errorColor = source._errorColor;
+        _focusRing = source._focusRing;
     }
 
     /// <summary>
@@ -171,30 +228,16 @@ public sealed class Theme
         Background = new Color(15, 23, 42),              // slate-900
         Surface = new Color(30, 41, 59),                 // slate-800
         SurfaceVariant = new Color(51, 65, 85),          // slate-700
-        Primary = new Color(99, 102, 241),               // indigo-500
-        PrimaryText = Color.White,
-        Secondary = new Color(148, 163, 184),            // slate-400
+        Primary = new Color(94, 96, 234),                // indigo-500, as dark as white text needs
+        Secondary = new Color(163, 177, 196),            // slate-400, as light as a hovered row needs
         SecondaryText = new Color(15, 23, 42),           // slate-900
         Border = new Color(51, 65, 85),                  // slate-700
-        Danger = new Color(239, 68, 68),                 // red-500
-        DangerText = Color.White,
-        FocusRing = new Color(99, 102, 241, 180),       // indigo-500 with alpha
-        Tooltip = new TooltipTheme
-        {
-            Background = new Color(51, 65, 85),          // slate-700
-            TextColor = new Color(226, 232, 240),        // slate-200
-        },
-        ContextMenu = new ContextMenuTheme
-        {
-            Background = new Color(30, 41, 59),          // slate-800
-            BorderColor = new Color(51, 65, 85),         // slate-700
-            TextColor = new Color(226, 232, 240),        // slate-200
-            DisabledTextColor = new Color(100, 116, 139),// slate-500
-            HoverBackground = new Color(51, 65, 85),     // slate-700
-            SeparatorColor = new Color(51, 65, 85),      // slate-700
-            ShortcutTextColor = new Color(148, 163, 184),// slate-400
-        },
+        Danger = new Color(220, 38, 38),                 // red-600
+        FocusRing = new Color(129, 140, 248),            // indigo-400
     };
+
+    /// <summary>Whether the page is dark, so what is raised from it is lighter.</summary>
+    internal bool IsDark => ColorContrast.TextOn(Ground(Background)) == Color.White;
 }
 
 public sealed class TooltipTheme : IThemeExtension<TooltipTheme>
@@ -210,11 +253,9 @@ public sealed class TooltipTheme : IThemeExtension<TooltipTheme>
     public float ShowDelay { get; init; } = 0.5f;
     public float Gap { get; init; } = 4f;
 
-    /// <summary>
-    /// The built-in defaults are literal rather than derived from the palette: they are the
-    /// values these controls already shipped with, and deriving them here would repaint
-    /// every existing app. New extensions should prefer deriving from the theme — see
-    /// <see cref="IThemeExtension{TSelf}"/>.
-    /// </summary>
-    public static TooltipTheme CreateDefault(Theme theme) => new();
+    /// <summary>A dark bubble on a light theme; on a dark one, which it would vanish on, the
+    /// theme's raised fill and text.</summary>
+    public static TooltipTheme CreateDefault(Theme theme) => theme.IsDark
+        ? new() { Background = theme.SurfaceVariant, TextColor = theme.TextColor }
+        : new();
 }

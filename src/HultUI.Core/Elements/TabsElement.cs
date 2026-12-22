@@ -736,7 +736,7 @@ public sealed class TabsElement : BoxElement
                 // Reserve the indicator's width on every header (transparent when
                 // inactive) so activating doesn't grow the box and shift the label.
                 header.Box.BorderWidth = ActiveEdge(2f);
-                header.BorderColor = active ? _theme.Primary : Color.Transparent;
+                header.BorderColor = active ? _theme.LinkColor : Color.Transparent;
                 break;
 
             case TabStyle.Pill:
@@ -1037,7 +1037,7 @@ public sealed class TabsElement : BoxElement
 
     // ──── Look ────
 
-    private Color ActiveTextColor() => _style == TabStyle.Underline ? _theme.Primary : _theme.TextColor;
+    private Color ActiveTextColor() => _style == TabStyle.Underline ? _theme.LinkColor : _theme.TextColor;
 
     // The active-indicator/border sits on the edge facing the content.
     private Thickness ActiveEdge(float w) => _placement switch

@@ -394,7 +394,8 @@ public sealed class CommandPalette
             .RowHeights(_listRowHeight ??= (row, _) => ListRowHeight(row))
             .RenderWith(_listRow ??= (row, _) => BuildListRow(row))
             .SelectedIndex(_selected)
-            .SelectionHighlight(t.SelectedBackground ?? _theme.Primary with { A = 36 }, t.RowCornerRadius)
+            .SelectionHighlight(t.SelectedBackground ?? _theme.Primary with { A = 36 }, t.RowCornerRadius,
+                t.SelectedBorder ?? _theme.FocusRing, t.SelectedBorderWidth)
             .HoverHighlight(t.HoverBackground ?? _theme.SurfaceVariant, t.RowCornerRadius)
             .Height(height).FlexShrink(1);
         // Rows that are buttons, in a container that says it is a scroll view, as they were; the

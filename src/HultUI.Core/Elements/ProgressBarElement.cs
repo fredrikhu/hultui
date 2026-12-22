@@ -78,6 +78,8 @@ public class ProgressBarElement : Element, IRangeValueElement, IWindowClaimant
     private float? _themeCornerRadius;
     private float? _cornerRadius;
     private Color _themeTrack = new(226, 232, 240);
+    private float? _themeTrackHeight;
+    private bool _paletteTrack = true;
     private Color? _track;
     private Color _themeFill = new(79, 70, 229);
     private Color? _fill;
@@ -86,6 +88,8 @@ public class ProgressBarElement : Element, IRangeValueElement, IWindowClaimant
     /// <summary>Corner radius of track and fill; null rounds fully.</summary>
     public float? CornerRadius { get => _cornerRadius ?? _themeCornerRadius; set { _cornerRadius = value; MarkPaintDirty(); } }
     public Color TrackColor { get => _track ?? _themeTrack; set { _track = value; MarkPaintDirty(); } }
+    /// <summary>The track's thickness: see <see cref="ProgressBarTheme.TrackHeight"/>.</summary>
+    private float TrackHeight => _themeTrackHeight ?? (_paletteTrack && _track is null ? Math.Max(1f, Height / 2) : Height);
     public Color FillColor { get => _fill ?? _themeFill; set { _fill = value; MarkPaintDirty(); } }
     public float IndeterminateSeconds { get; set; } = 1.4f;
     public float IndeterminateFraction { get; set; } = 0.35f;
@@ -101,7 +105,9 @@ public class ProgressBarElement : Element, IRangeValueElement, IWindowClaimant
         bool resized = t.Height != _themeHeight;
         _themeHeight = t.Height;
         _themeCornerRadius = t.CornerRadius;
-        _themeTrack = t.Track ?? theme.Border;
+        _themeTrack = t.Track ?? theme.ControlBorder;
+        _themeTrackHeight = t.TrackHeight;
+        _paletteTrack = t.Track is null;
         _themeFill = t.Fill ?? theme.Primary;
         if (resized) MarkLayoutDirty();
         IndeterminateSeconds = t.IndeterminateSeconds;
@@ -185,7 +191,9 @@ public class ProgressBarElement : Element, IRangeValueElement, IWindowClaimant
         float y = box.Y + (box.Height - Height) / 2;
         var track = new Rect(box.X, y, box.Width, Height);
         var radius = new CornerRadius(CornerRadius ?? Height / 2);
-        ctx.DrawRoundedRect(track, radius, TrackColor, Color.Transparent, default);
+        float trackHeight = Math.Min(Height, TrackHeight);
+        ctx.DrawRoundedRect(new Rect(box.X, y + (Height - trackHeight) / 2, box.Width, trackHeight),
+            new CornerRadius(Math.Min(CornerRadius ?? trackHeight, trackHeight / 2)), TrackColor, Color.Transparent, default);
 
         if (_indeterminate)
         {

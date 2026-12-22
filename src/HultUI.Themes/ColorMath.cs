@@ -1,4 +1,5 @@
 using HultUI.Core.Primitives;
+using HultUI.Core.Styling;
 
 namespace HultUI.Themes;
 
@@ -43,15 +44,7 @@ public static class ColorMath
 
     /// <summary>Relative luminance (0..1), sRGB-gamma corrected — the WCAG definition, so it
     /// can be compared against a contrast threshold rather than eyeballed.</summary>
-    public static double Luminance(Color c)
-    {
-        static double Channel(byte v)
-        {
-            double s = v / 255.0;
-            return s <= 0.03928 ? s / 12.92 : Math.Pow((s + 0.055) / 1.055, 2.4);
-        }
-        return 0.2126 * Channel(c.R) + 0.7152 * Channel(c.G) + 0.0722 * Channel(c.B);
-    }
+    public static double Luminance(Color c) => ColorContrast.Luminance(c);
 
     /// <summary>Whichever of <paramref name="dark"/> and <paramref name="light"/> reads
     /// better on <paramref name="background"/>.</summary>
