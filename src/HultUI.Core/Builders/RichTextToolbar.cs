@@ -1,6 +1,7 @@
 using HultUI.Core.Elements;
 using HultUI.Core.Events;
 using HultUI.Core.Layout;
+using HultUI.Core.Localization;
 using HultUI.Core.Primitives;
 using HultUI.Core.Reactivity;
 using HultUI.Core.RichText;
@@ -64,13 +65,11 @@ public sealed class RichTextToolbar
         _onChanged = onChanged;
         _linkPopover = new Popover(BuildLinkEditor)
         {
-            AccessibleName = "Link",
             AutomationId = "richtext-link-editor",
             Closed = () => { _editor.Current?.Focus(); _onChanged(); },
         };
         _picturePopover = new Popover(BuildPictureEditor)
         {
-            AccessibleName = "Picture",
             AutomationId = "richtext-picture-editor",
             Closed = () => { _editor.Current?.Focus(); _onChanged(); },
         };
@@ -133,7 +132,7 @@ public sealed class RichTextToolbar
         var editor = _editor.Current;
         _built = StateOf(editor);
         var row = Flex.Row(gap: 2).AlignItems(AlignItems.Center).FlexWrap(FlexWrap.Wrap)
-            .AccessibleName("Formatting").AutomationId("richtext-toolbar");
+            .AccessibleName(HultUIStrings.Current.FormattingToolbar).AutomationId("richtext-toolbar");
         row.Role = Accessibility.AccessibilityRole.Group;
         // Built before its editor is on screen (a page's first build), the bar has no editor to
         // ask, and every button is off until the editor says its selection moved. A reader reached
@@ -238,6 +237,7 @@ public sealed class RichTextToolbar
     {
         if (_editor.Current is not { } e || _linkButton.Current is not { } anchor) return;
         _linkDraft = e.State.LinkRangeAt(e.State.Selection.Focus)?.Target ?? e.State.SelectionMarks.Link ?? "";
+        _linkPopover.AccessibleName = HultUIStrings.Current.Link;
         _linkPopover.Open(anchor);
         _onChanged();
     }
@@ -248,7 +248,7 @@ public sealed class RichTextToolbar
             .PlaceholderText("https://")
             .OnTextChanged(t => _linkDraft = t)
             .Width(Dimension.Px(260))
-            .AccessibleName("Address")
+            .AccessibleName(HultUIStrings.Current.Address)
             .AutomationId("richtext-link-address");
         field.OnKeyDown(k =>
         {
@@ -257,8 +257,8 @@ public sealed class RichTextToolbar
         field.WithRef(_linkField);
 
         bool inLink = _editor.Current is { } e && e.State.LinkRangeAt(e.State.Selection.Focus) is not null;
-        var apply = Button.New("Apply").OnClick(_ => ApplyLink()).AutomationId("richtext-link-apply");
-        var remove = Button.New("Remove", ButtonVariant.Secondary).Enabled(inLink)
+        var apply = Button.New(HultUIStrings.Current.Apply).OnClick(_ => ApplyLink()).AutomationId("richtext-link-apply");
+        var remove = Button.New(HultUIStrings.Current.Remove, ButtonVariant.Secondary).Enabled(inLink)
             .OnClick(_ => { _editor.Current?.State.SetLink(null); _linkPopover.Close(); })
             .AutomationId("richtext-link-remove");
 
@@ -296,6 +296,7 @@ public sealed class RichTextToolbar
         var current = e.State.CurrentImage?.Image;
         _pictureSource = current?.Source ?? "";
         _pictureAlt = current?.Alt ?? "";
+        _picturePopover.AccessibleName = HultUIStrings.Current.Picture;
         _picturePopover.Open(anchor);
         _onChanged();
     }
@@ -304,23 +305,23 @@ public sealed class RichTextToolbar
     {
         bool changing = _editor.Current?.State.CurrentImage is not null;
         var source = TextInput.New(_pictureSource)
-            .PlaceholderText("Address")
+            .PlaceholderText(HultUIStrings.Current.Address)
             .OnTextChanged(t => _pictureSource = t)
             .Width(Dimension.Px(260))
-            .AccessibleName("Address")
+            .AccessibleName(HultUIStrings.Current.Address)
             .AutomationId("richtext-picture-source");
         var alt = TextInput.New(_pictureAlt)
-            .PlaceholderText("What it shows")
+            .PlaceholderText(HultUIStrings.Current.PictureDescriptionPlaceholder)
             .OnTextChanged(t => _pictureAlt = t)
             .Width(Dimension.Px(260))
-            .AccessibleName("Description")
+            .AccessibleName(HultUIStrings.Current.PictureDescription)
             .AutomationId("richtext-picture-alt");
         foreach (var field in new[] { source, alt })
             field.OnKeyDown(k =>
             {
                 if (k.Key == KeyCode.Enter) { ApplyPicture(); k.StopPropagation = true; }
             });
-        var apply = Button.New(changing ? "Apply" : "Insert").OnClick(_ => ApplyPicture()).AutomationId("richtext-picture-apply");
+        var apply = Button.New(changing ? HultUIStrings.Current.Apply : HultUIStrings.Current.Insert).OnClick(_ => ApplyPicture()).AutomationId("richtext-picture-apply");
         return Flex.Column(gap: 8).Padding(10).Children(source, alt, Flex.Row(gap: 8).Children(apply));
     }
 
@@ -383,13 +384,13 @@ public sealed class RichTextToolbar
     /// state it hears, and for one that opens an editor of its own.</summary>
     private static string? DoneWords(RichTextCommand command) => command switch
     {
-        RichTextCommand.Undo => "Undone",
-        RichTextCommand.Redo => "Redone",
-        RichTextCommand.Rule => "Horizontal rule inserted",
-        RichTextCommand.Table => "Table inserted",
-        RichTextCommand.Indent => "Indented",
-        RichTextCommand.Outdent => "Outdented",
-        RichTextCommand.ClearFormatting => "Formatting cleared",
+        RichTextCommand.Undo => HultUIStrings.Current.Undone,
+        RichTextCommand.Redo => HultUIStrings.Current.Redone,
+        RichTextCommand.Rule => HultUIStrings.Current.RuleInserted,
+        RichTextCommand.Table => HultUIStrings.Current.TableInserted,
+        RichTextCommand.Indent => HultUIStrings.Current.Indented,
+        RichTextCommand.Outdent => HultUIStrings.Current.Outdented,
+        RichTextCommand.ClearFormatting => HultUIStrings.Current.FormattingCleared,
         _ => null,
     };
 
@@ -477,17 +478,17 @@ public sealed class RichTextToolbar
     {
         RichTextCommand.Undo => "↶",
         RichTextCommand.Redo => "↷",
-        RichTextCommand.Bold => "B",
-        RichTextCommand.Italic => "I",
-        RichTextCommand.Underline => "U",
-        RichTextCommand.Strike => "S",
+        RichTextCommand.Bold => HultUIStrings.Current.BoldLetter,
+        RichTextCommand.Italic => HultUIStrings.Current.ItalicLetter,
+        RichTextCommand.Underline => HultUIStrings.Current.UnderlineLetter,
+        RichTextCommand.Strike => HultUIStrings.Current.StrikethroughLetter,
         RichTextCommand.Code => "<>",
         RichTextCommand.Link => "🔗",
-        RichTextCommand.ClearFormatting => "Tx",
+        RichTextCommand.ClearFormatting => HultUIStrings.Current.ClearFormattingLetters,
         RichTextCommand.Paragraph => "¶",
-        RichTextCommand.Heading1 => "H1",
-        RichTextCommand.Heading2 => "H2",
-        RichTextCommand.Heading3 => "H3",
+        RichTextCommand.Heading1 => HultUIStrings.Current.HeadingLetters(1),
+        RichTextCommand.Heading2 => HultUIStrings.Current.HeadingLetters(2),
+        RichTextCommand.Heading3 => HultUIStrings.Current.HeadingLetters(3),
         RichTextCommand.BulletList => "•",
         RichTextCommand.NumberedList => "1.",
         RichTextCommand.TaskList => "☐",
@@ -499,37 +500,57 @@ public sealed class RichTextToolbar
         RichTextCommand.AlignEnd => "⇥",
         RichTextCommand.Outdent => "⇠",
         RichTextCommand.Indent => "⇢",
-        RichTextCommand.Image => "Pic",
-        RichTextCommand.Table => "Tbl",
+        RichTextCommand.Image => HultUIStrings.Current.PictureLetters,
+        RichTextCommand.Table => HultUIStrings.Current.TableLetters,
         _ => command.ToString(),
     };
 
-    public static string NameOf(RichTextCommand command) => command switch
+    /// <summary>The command's name in the app's language (<see cref="HultUIStrings"/>).</summary>
+    public static string NameOf(RichTextCommand command)
     {
-        RichTextCommand.Strike => "Strikethrough",
-        RichTextCommand.Code => "Inline code",
-        RichTextCommand.ClearFormatting => "Clear formatting",
-        RichTextCommand.Heading1 => "Heading 1",
-        RichTextCommand.Heading2 => "Heading 2",
-        RichTextCommand.Heading3 => "Heading 3",
-        RichTextCommand.BulletList => "Bulleted list",
-        RichTextCommand.NumberedList => "Numbered list",
-        RichTextCommand.TaskList => "Task list",
-        RichTextCommand.CodeBlock => "Code block",
-        RichTextCommand.Rule => "Horizontal rule",
-        RichTextCommand.AlignStart => "Align left",
-        RichTextCommand.AlignCenter => "Centre",
-        RichTextCommand.AlignEnd => "Align right",
-        RichTextCommand.Image => "Picture",
-        _ => command.ToString(),
-    };
+        var s = HultUIStrings.Current;
+        return command switch
+        {
+            RichTextCommand.Undo => s.Undo,
+            RichTextCommand.Redo => s.Redo,
+            RichTextCommand.Bold => s.Bold,
+            RichTextCommand.Italic => s.Italic,
+            RichTextCommand.Underline => s.Underline,
+            RichTextCommand.Strike => s.Strikethrough,
+            RichTextCommand.Code => s.InlineCode,
+            RichTextCommand.Link => s.Link,
+            RichTextCommand.ClearFormatting => s.ClearFormatting,
+            RichTextCommand.Paragraph => s.Paragraph,
+            RichTextCommand.Heading1 => s.Heading(1),
+            RichTextCommand.Heading2 => s.Heading(2),
+            RichTextCommand.Heading3 => s.Heading(3),
+            RichTextCommand.BulletList => s.BulletedList,
+            RichTextCommand.NumberedList => s.NumberedList,
+            RichTextCommand.TaskList => s.TaskList,
+            RichTextCommand.Quote => s.Quote,
+            RichTextCommand.CodeBlock => s.CodeBlock,
+            RichTextCommand.Rule => s.HorizontalRule,
+            RichTextCommand.AlignStart => s.AlignLeft,
+            RichTextCommand.AlignCenter => s.AlignCenter,
+            RichTextCommand.AlignEnd => s.AlignRight,
+            RichTextCommand.Outdent => s.Outdent,
+            RichTextCommand.Indent => s.Indent,
+            RichTextCommand.Image => s.Picture,
+            RichTextCommand.Table => s.Table,
+            _ => command.ToString(),
+        };
+    }
 
     /// <summary>The name with the letters the button shows, where they are not in it: someone who
-    /// presses buttons by saying what they see says "H1" (WCAG 2.5.3).</summary>
-    private static string SpokenNameOf(RichTextCommand command) => command is RichTextCommand.Heading1
-        or RichTextCommand.Heading2 or RichTextCommand.Heading3 or RichTextCommand.ClearFormatting
-        or RichTextCommand.Image or RichTextCommand.Table
-            ? $"{NameOf(command)} ({LabelOf(command)})" : NameOf(command);
+    /// presses buttons by saying what they see says "H1" (WCAG 2.5.3). A translation may put any letters
+    /// on a button, or leave "B" on one it named "Fet".</summary>
+    private static string SpokenNameOf(RichTextCommand command)
+    {
+        string name = NameOf(command), label = LabelOf(command);
+        bool letters = label.Length > 0 && char.IsLetter(label[0]);
+        return letters && (command == RichTextCommand.Image || !name.Contains(label, StringComparison.OrdinalIgnoreCase))
+            ? $"{name} ({label})" : name;
+    }
 
     public static string TooltipOf(RichTextCommand command) =>
         KeysOf(command) is { } keys ? $"{NameOf(command)} ({keys})" : NameOf(command);

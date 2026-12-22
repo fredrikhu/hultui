@@ -5,6 +5,7 @@ using HultUI.Core.Dialogs;
 using HultUI.Core.Elements;
 using HultUI.Core.Events;
 using HultUI.Core.Layout;
+using HultUI.Core.Localization;
 using HultUI.Core.Primitives;
 using HultUI.Core.Reactivity;
 using HultUI.Core.Rendering;
@@ -67,10 +68,12 @@ public sealed class CommandPalette
         _commands = commands ?? throw new ArgumentNullException(nameof(commands));
     }
 
-    public string Placeholder { get; init; } = "Search or run a command…";
+    /// <summary>In the empty search field. <see cref="HultUIStrings.PalettePlaceholder"/> when not set.</summary>
+    public string Placeholder { get => field ?? HultUIStrings.Current.PalettePlaceholder; init; }
 
-    /// <summary>What assistive technology calls the dialog.</summary>
-    public string AccessibleName { get; init; } = "Command palette";
+    /// <summary>What assistive technology calls the dialog. <see cref="HultUIStrings.PaletteName"/> when
+    /// not set.</summary>
+    public string AccessibleName { get => field ?? HultUIStrings.Current.PaletteName; init; }
 
     /// <summary>Keys that close the palette again, typically the ones that opened it. The first
     /// is shown in the query row; with none, Esc is.</summary>
@@ -133,6 +136,7 @@ public sealed class CommandPalette
             // the dialog, and a role on the card inside as well announced two, the outer unnamed.
             var host = _view.Mount();
             host.AccessibleRole(AccessibilityRole.Dialog).AccessibleName(AccessibleName).AutomationId("palette");
+            _view.Panel = host;
             return host;
         }, new DialogOptions { ScrimColor = _look.Scrim, TopOffset = _look.TopOffset });
 
@@ -346,7 +350,7 @@ public sealed class CommandPalette
         // card to its full height for a list of one.
         if (_matches.Count == 0)
         {
-            var nothing = Text.New(_query.Length == 0 ? "Nothing to run here" : $"No matches for \"{_query}\"")
+            var nothing = Text.New(_query.Length == 0 ? HultUIStrings.Current.PaletteEmpty : HultUIStrings.Current.PaletteNoMatches(_query))
                 .FontSize(t.MutedFontSize).TextColor(muted)
                 .Padding(new Thickness(12))
                 .AutomationId("palette-no-match");
@@ -415,7 +419,7 @@ public sealed class CommandPalette
 
     private static readonly Thickness MoreLinePadding = new(8, 10, 8, 10);
 
-    private static string MoreLine(int more) => $"{more} more — type to narrow them down";
+    private static string MoreLine(int more) => HultUIStrings.Current.PaletteMore(more);
 
     private float MoreLineHeight(string line)
     {
@@ -572,7 +576,14 @@ public sealed class CommandPalette
             else Changed(reveal: true);
         }
 
-        public override Element Build() => palette.BuildCard(_scroll);
+        /// <summary>The dialog's panel, which has the palette's name.</summary>
+        public Element? Panel;
+
+        public override Element Build()
+        {
+            Panel?.AccessibleName(palette.AccessibleName);   // again: the app may have changed its language
+            return palette.BuildCard(_scroll);
+        }
 
         protected internal override void OnAfterBuild()
         {

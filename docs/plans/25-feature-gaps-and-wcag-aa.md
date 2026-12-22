@@ -134,6 +134,20 @@ worth doing). Sizes are in §7.
   win-x64: HelloWorld is 5.10 MB with it and 5.31 MB without, and a console probe's first
   culture-aware formatting takes 8 ms once. On Linux .NET then needs `libicu`, which our RPMs already require.
   The doc will present the setting as a choice for apps in one language.
+- **As built (step 1.3a), where it differs or says more:**
+  - 122 strings: Core's, and the window's own few (the edit bar's "More", the credential stores' names, a Linux
+    notification's "Open"). Base class `StringTable`, so an app can have a table of its own in the same
+    call.
+  - A control's default name ("Loading", "Resize", a dropdown's choice) is no longer written into
+    `AccessibleName`. It is `Element.DefaultAccessibleName`, asked when a name is.
+  - At run time the components build again and every element is told. Toasts, tabs and lists write their kept
+    parts again. An open menu, dialog button, popover name or edit bar keeps its words until it opens again.
+  - **Found on the way:** two texts no search for literals finds, because they were enum names shown as they
+    are: a toast's severity mark ("Success") and a toolbar button's fallback name.
+  - The test makes the marked language from the table's members as it runs, so a new string is in it at once.
+    It also fails when a string is never asked for, except nine that need another system.
+  - Left to 1.3b: the terminal's name and Android's fallback channel name. Left to 1.3c: names of keys,
+    which the test leaves out until then.
 
 ### A3. Popups larger than the window allows
 

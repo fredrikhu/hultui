@@ -1341,9 +1341,9 @@ public static partial class AccessibilityTreeBuilder
         if (element is TextElement text && !string.IsNullOrEmpty(text.Content))
             return text.Content;
 
-        // A dropdown or a picker the app did not name reads as its choice (NameFromValue).
-        if (NameFromValue(element) is { } fromValue)
-            return fromValue;
+        // A dropdown or a picker the app did not name reads as its choice, a spinner as what it is.
+        if (element.DefaultAccessibleName is { } own)
+            return own;
 
         // Labels on checkboxes/radios serve as the accessible name when no
         // explicit AccessibleName is set.
@@ -1412,21 +1412,6 @@ public static partial class AccessibilityTreeBuilder
     };
 
     /// <summary>
-    /// The name of a control a reader knows by what is chosen in it, when the app gave it none: a
-    /// dropdown's choice, a picker's date or time. Null for any other element. The controls wrote
-    /// this into <see cref="Element.AccessibleName"/>, replacing a name the app gave ("Start date"
-    /// read as "2026-09-15"); now a name the app gives wins, and the choice is the value.
-    /// </summary>
-    private static string? NameFromValue(Element element) => element switch
-    {
-        DropdownElement dropdown => dropdown.SelectedItem ?? dropdown.Placeholder,
-        DatePickerElement date => date.DisplayText,
-        TimePickerElement time => time.NameFromValue,
-        CalendarElement calendar => calendar.NameFromValue,
-        _ => null,
-    };
-
-    /// <summary>
     /// Whether <see cref="ResolveName"/> would name <paramref name="element"/> <paramref name="name"/>,
     /// by the same rules, building nothing: a name from content is matched text by text. The in-place
     /// walk asks it of every node on every refresh, and joining the texts of a button named by two or
@@ -1436,7 +1421,7 @@ public static partial class AccessibilityTreeBuilder
     {
         if (element.AccessibleName is not null) return element.AccessibleName == name;
         if (element is TextElement text && !string.IsNullOrEmpty(text.Content)) return text.Content == name;
-        if (NameFromValue(element) is { } fromValue) return fromValue == name;
+        if (element.DefaultAccessibleName is { } own) return own == name;
         if (element is CheckboxElement checkbox && !string.IsNullOrEmpty(checkbox.DisplayLabel)) return checkbox.DisplayLabel == name;
         if (element is RadioButtonElement radio && !string.IsNullOrEmpty(radio.Label)) return radio.Label == name;
         if (element is ToggleSwitchElement toggle && !string.IsNullOrEmpty(toggle.Label)) return toggle.Label == name;
@@ -1573,7 +1558,7 @@ public static partial class AccessibilityTreeBuilder
         NumericUpDownElement n => n.DisplayText,
         // The pickers carry a value a reader needs and a name that describes the control,
         // so they cannot fold the two together the way a button does. Their value stays when the
-        // app gave no name and the name is the value too (NameFromValue): a reader tells an edit
+        // app gave no name and the name is the value too (Element.DefaultAccessibleName): a reader tells an edit
         // of a focused field by its value, and without one a time field stepped by its arrows
         // would tell only a change of its name.
         DatePickerElement dp => dp.Value is { } d ? dp.DisplayText : "",

@@ -4,6 +4,7 @@ using HultUI.Core.Builders;
 using HultUI.Core.Elements;
 using HultUI.Core.Events;
 using HultUI.Core.Layout;
+using HultUI.Core.Localization;
 using HultUI.Core.Primitives;
 using HultUI.Core.Styling;
 
@@ -135,28 +136,30 @@ public static class Dialog
         return false;
     }
 
-    /// <summary>A yes/no confirmation. Resolves true if confirmed, false if cancelled or dismissed.</summary>
+    /// <summary>A yes/no confirmation. Resolves true if confirmed, false if cancelled or dismissed. The
+    /// buttons say <see cref="HultUIStrings.Ok"/> and <see cref="HultUIStrings.Cancel"/> when not given.</summary>
     public static Task<bool> Confirm(IOverlayHost host, string title, string message,
-        string confirmText = "OK", string cancelText = "Cancel", bool destructive = false, DialogOptions? options = null)
+        string? confirmText = null, string? cancelText = null, bool destructive = false, DialogOptions? options = null)
     {
         return Show<bool>(host, ctrl =>
         {
             var theme = host.ActiveTheme ?? Theme.Light;
             return MessagePanel(theme, title, message,
-                Button(cancelText, ButtonVariant.Secondary, () => ctrl.Close(false)),
-                Button(confirmText, destructive ? ButtonVariant.Danger : ButtonVariant.Primary, () => ctrl.Close(true)));
+                Button(cancelText ?? HultUIStrings.Current.Cancel, ButtonVariant.Secondary, () => ctrl.Close(false)),
+                Button(confirmText ?? HultUIStrings.Current.Ok, destructive ? ButtonVariant.Danger : ButtonVariant.Primary, () => ctrl.Close(true)));
         }, options)!;
     }
 
-    /// <summary>A single-button acknowledgement.</summary>
+    /// <summary>A single-button acknowledgement. The button says <see cref="HultUIStrings.Ok"/> when not
+    /// given.</summary>
     public static Task Alert(IOverlayHost host, string title, string message,
-        string okText = "OK", DialogOptions? options = null)
+        string? okText = null, DialogOptions? options = null)
     {
         return Show<bool>(host, ctrl =>
         {
             var theme = host.ActiveTheme ?? Theme.Light;
             return MessagePanel(theme, title, message,
-                Button(okText, ButtonVariant.Primary, () => ctrl.Close(true)));
+                Button(okText ?? HultUIStrings.Current.Ok, ButtonVariant.Primary, () => ctrl.Close(true)));
         }, options);
     }
 

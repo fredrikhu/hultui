@@ -1,6 +1,7 @@
 using HultUI.Core.Accessibility;
 using HultUI.Core.Events;
 using HultUI.Core.Layout;
+using HultUI.Core.Localization;
 using HultUI.Core.Primitives;
 using HultUI.Core.Rendering;
 using HultUI.Core.Styling;
@@ -108,7 +109,10 @@ public class DropdownElement : Element
         _selectedIndex >= 0 && _selectedIndex < _items.Count ? _items[_selectedIndex] : null;
 
     /// <summary>Shown (in the placeholder colour) while nothing is selected.</summary>
-    public string Placeholder { get; set; } = "Select…";
+    public string Placeholder { get => _placeholder ?? HultUIStrings.Current.DropdownPlaceholder; set => _placeholder = value; }
+    private string? _placeholder;
+
+    internal override string? DefaultAccessibleName => SelectedItem ?? Placeholder;
 
     /// <summary>Runs when the user commits a different option — not when
     /// <see cref="SelectedIndex"/> is set from code, and not when the same option is
@@ -519,7 +523,7 @@ public class DropdownElement : Element
         base.PatchFrom(source);
         if (source is DropdownElement dd)
         {
-            Placeholder = dd.Placeholder;
+            _placeholder = dd._placeholder;
             Style = dd.Style;
             OnSelectionChanged = dd.OnSelectionChanged;
             Items = dd._items;          // closes an open, now-stale popup itself

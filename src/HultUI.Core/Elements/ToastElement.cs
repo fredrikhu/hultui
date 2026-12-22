@@ -2,6 +2,7 @@ using HultUI.Core.Accessibility;
 using HultUI.Core.Builders;
 using HultUI.Core.Events;
 using HultUI.Core.Layout;
+using HultUI.Core.Localization;
 using HultUI.Core.Primitives;
 using HultUI.Core.Styling;
 
@@ -107,7 +108,7 @@ public class ToastElement : BoxElement
     public ToastSeverity Severity
     {
         get => _severity;
-        set { if (_severity == value) return; _severity = value; Arrange(); }
+        set { if (_severity == value) return; _severity = value; SetWords(); Arrange(); }
     }
 
     internal override bool ManagesOwnChildren => true;
@@ -126,11 +127,11 @@ public class ToastElement : BoxElement
         ((TextElement)_action.Children[0]).MaxLines = 1;
         _action.Flex.FlexShrink = 0;
         _close.Flex.FlexShrink = 0;
-        _close.AccessibleName = "Close";
         Role = AccessibilityRole.Alert;
         // Its own, whatever cursor the app's root hands down.
         Inherited.Cursor = CursorType.Default;
         Describe();
+        SetWords();
         Arrange();
         _action.OnOwn<ClickEvent>(evt =>
         {
@@ -192,6 +193,22 @@ public class ToastElement : BoxElement
         AccessibleName = _message;
     }
 
+    /// <summary>The words that are the framework's: the mark's name and the closing button's.</summary>
+    private void SetWords()
+    {
+        var s = HultUIStrings.Current;
+        _close.AccessibleName = s.Close;
+        _mark.AccessibleName = _severity switch
+        {
+            ToastSeverity.Success => s.ToastSuccess,
+            ToastSeverity.Warning => s.ToastWarning,
+            ToastSeverity.Error => s.ToastError,
+            _ => null,
+        };
+    }
+
+    internal override void OnStringsChanged() => SetWords();
+
     private Color? AccentColor => _severity switch
     {
         ToastSeverity.Success => _success,
@@ -233,7 +250,6 @@ public class ToastElement : BoxElement
             _accent.Box.Margin = new Thickness(0, _accentGap, 0, 0);
             _mark.Set(_severity, _markSize, accent, _pill);
             _mark.Box.Margin = new Thickness(0, _accentGap, 0, 0);
-            _mark.AccessibleName = _severity.ToString();
         }
         if (_actionLabel is not null)
         {

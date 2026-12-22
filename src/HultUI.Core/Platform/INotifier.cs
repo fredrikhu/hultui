@@ -1,3 +1,4 @@
+using HultUI.Core.Localization;
 using HultUI.Core.Primitives;
 
 namespace HultUI.Core.Platform;
@@ -217,8 +218,8 @@ public sealed record NotificationSetup
     public Color? AccentColor { get; init; }
 
     /// <summary>Android's channel: the name of the one switch the person sees in the app's notification
-    /// settings.</summary>
-    public string ChannelName { get; init; } = "Notifications";
+    /// settings. <see cref="HultUIStrings.NotificationChannel"/> when not set.</summary>
+    public string ChannelName { get => field ?? HultUIStrings.Current.NotificationChannel; init; }
 
     /// <summary>Android's status-bar icon: the name of a drawable of the app's, white on transparent
     /// (<c>ic_stat_organizer</c>). Null: HultUI's bell.</summary>

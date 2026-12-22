@@ -366,11 +366,10 @@ public class TextElement : Element
         bool hasSelection = InGroup ? SelectionGroup!.HasSelection : HasSelection;
         return
         [
-            new ContextMenuItem { Label = "Copy", ShortcutHint = "Ctrl+C", IsDisabled = !hasSelection,
-                Action = () => { if (GroupAwareSelectedText() is { Length: > 0 } t) Clipboard?.SetText(t); } },
-            new ContextMenuItem { Label = "Select All", ShortcutHint = "Ctrl+A",
-                IsDisabled = InGroup ? SelectionGroup!.Count == 0 : _content.Length == 0,
-                Action = () => { SelectAll(); MarkPaintDirty(); } },
+            ContextMenuItem.Edit(EditCommand.Copy, () => { if (GroupAwareSelectedText() is { Length: > 0 } t) Clipboard?.SetText(t); },
+                disabled: !hasSelection),
+            ContextMenuItem.Edit(EditCommand.SelectAll, () => { SelectAll(); MarkPaintDirty(); },
+                disabled: InGroup ? SelectionGroup!.Count == 0 : _content.Length == 0),
         ];
     }
 

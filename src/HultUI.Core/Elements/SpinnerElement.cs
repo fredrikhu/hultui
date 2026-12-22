@@ -1,6 +1,7 @@
 using HultUI.Core.Accessibility;
 using HultUI.Core.Animation;
 using HultUI.Core.Layout;
+using HultUI.Core.Localization;
 using HultUI.Core.Primitives;
 using HultUI.Core.Rendering;
 using HultUI.Core.Styling;
@@ -50,8 +51,9 @@ public class SpinnerElement : Element, IRangeValueElement, IWindowClaimant
     public SpinnerElement()
     {
         Role = AccessibilityRole.ProgressBar;
-        AccessibleName = "Loading";
     }
+
+    internal override string? DefaultAccessibleName => HultUIStrings.Current.Loading;
 
     protected internal override void ApplyTheme(Theme theme)
     {
@@ -84,7 +86,7 @@ public class SpinnerElement : Element, IRangeValueElement, IWindowClaimant
             .Ease(Easing.Linear)
             .Loop()
             .Start();
-        _say = Animate.After(SaySeconds, () => { if (_spinning && IsHosted) Announce(AccessibleName ?? ""); });
+        _say = Animate.After(SaySeconds, () => { if (_spinning && IsHosted) Announce(AccessibleName ?? DefaultAccessibleName!); });
         // A closed overlay and a closed window keep their host, so the tick never sees those go.
         if (RootHost is IWindowClaimHost host)
         {

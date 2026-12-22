@@ -6,6 +6,7 @@ using HultUI.Core.DevTools;
 using HultUI.Core.Elements;
 using HultUI.Core.Events;
 using HultUI.Core.Layout;
+using HultUI.Core.Localization;
 using HultUI.Core.Platform;
 using HultUI.Core.Primitives;
 using HultUI.Core.Reactivity;
@@ -2779,7 +2780,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         if (_root is not null && replaced)
         {
             _root.OverlayHost = null;
-            _rootsLeft.AddOrUpdate(_root, new RootLeft(_displayScale, _fontsChanges));
+            _rootsLeft.AddOrUpdate(_root, new RootLeft(_displayScale, _fontsChanges, _stringsChanges));
         }
         _root = root;
         if (replaced) MarkRootTaken(root);
@@ -2803,13 +2804,14 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     internal Element? Root => _root;
 
     /// <summary>
-    /// The roots <see cref="SetRoot"/> replaced, each with the display scale and the count of font
-    /// registrations (<see cref="FontsChanged()"/>) at the time: a root set again is told what it
+    /// The roots <see cref="SetRoot"/> replaced, each with the display scale and the counts of font
+    /// registrations (<see cref="FontsChanged()"/>) and of changes of language
+    /// (<see cref="StringsChanged()"/>) at the time: a root set again is told what it
     /// missed. Weak, so a root the app drops goes as it would without this.
     /// </summary>
     private readonly System.Runtime.CompilerServices.ConditionalWeakTable<Element, RootLeft> _rootsLeft = new();
-    private sealed record RootLeft(float DisplayScale, int FontsChanges);
-    private int _fontsChanges;
+    private sealed record RootLeft(float DisplayScale, int FontsChanges, int StringsChanges);
+    private int _fontsChanges, _stringsChanges;
 
     /// <summary>
     /// <paramref name="root"/> is the root from now on. A tree drawn before comes back with its flags
@@ -2819,8 +2821,8 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     /// reader's frame happened to draw one. In a real GL window with accessibility off, the old tree
     /// was still on screen ten passes after the swap. A root this window let go of is also told of a
     /// display scale change it missed, as a resize tells the tree (a list's kept rows hold rasters cut
-    /// for the old scale), and of a font registration, as <see cref="FontsChanged()"/> tells it. A new
-    /// tree is dirty throughout already, and these marks stop at its root.
+    /// for the old scale), of a font registration, as <see cref="FontsChanged()"/> tells it, and of another
+    /// language (its components build again anyway, as they mount). A new tree is dirty throughout already, and these marks stop at its root.
     /// </summary>
     private void MarkRootTaken(Element root)
     {
@@ -2829,6 +2831,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
             _rootsLeft.Remove(root);
             if (left.DisplayScale != _displayScale) TellDisplayScaleChanged(root);
             if (left.FontsChanges != _fontsChanges) FontsChanged(root);
+            if (left.StringsChanges != _stringsChanges) StringsChanged(root);
         }
         root.MarkStyleDirty();
         root.MarkLayoutDirty();
@@ -2865,6 +2868,29 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         element.MarkPaintDirty();
         var children = element.Children;   // by index: foreach over the interface boxes an enumerator
         for (int i = 0; i < children.Count; i++) FontsChanged(children[i]);
+    }
+
+    /// <summary>
+    /// The text HultUI shows by itself is in another language (<see cref="Strings.Use"/>): after the
+    /// components built again (<see cref="Application.RebuildAll"/>), every element of the root's tree and
+    /// the open overlays' is told (<see cref="Element.OnStringsChanged"/>), measured and laid out again,
+    /// and the accessibility tree is built again, since any name in it may be another.
+    /// </summary>
+    internal void StringsChanged()
+    {
+        _stringsChanges++;   // a root SetRoot took away is told when it comes back (MarkRootTaken)
+        if (_root is not null) StringsChanged(_root);
+        foreach (var overlay in _overlays)
+            StringsChanged(overlay.Content);
+        if (_accessibilityBridge.IsActive) _a11yPropertyDirty = true;
+    }
+
+    private static void StringsChanged(Element element)
+    {
+        element.OnStringsChanged();
+        element.MarkLayoutDirty();
+        var children = element.Children;   // by index: foreach over the interface boxes an enumerator
+        for (int i = 0; i < children.Count; i++) StringsChanged(children[i]);
     }
 
     /// <summary>The root's tree, and every open overlay's, which is outside it, resolves its style again.</summary>

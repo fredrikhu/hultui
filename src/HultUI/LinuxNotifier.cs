@@ -1,3 +1,4 @@
+using HultUI.Core.Localization;
 using HultUI.Core.Platform;
 using Tmds.DBus.Protocol;
 
@@ -247,7 +248,7 @@ internal sealed class LinuxNotifier : NotifierBase
     {
         var actions = new string[2 + 2 * notification.Buttons.Count];
         actions[0] = "default";
-        actions[1] = "Open";
+        actions[1] = HultUIStrings.Current.OpenNotification;
         for (int i = 0; i < notification.Buttons.Count; i++)
         {
             actions[2 + 2 * i] = notification.Buttons[i].Id;

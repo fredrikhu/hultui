@@ -5,6 +5,7 @@ using HultUI.Core.Accessibility;
 using HultUI.Core.Builders;
 using HultUI.Core.Elements;
 using HultUI.Core.Events;
+using HultUI.Core.Localization;
 using HultUI.Core.Primitives;
 using HultUI.Core.RichText;
 using HultUI.Platform.Accessibility.Linux;
@@ -59,7 +60,7 @@ public sealed class RichTextSharedTextTests : IDisposable
     private static AccessibleText Fresh(RichTextEditorElement editor) =>
         (AccessibleText)typeof(RichTextEditorElement)
             .GetMethod("BuildAccessibleText", BindingFlags.NonPublic | BindingFlags.Instance)!
-            .Invoke(editor, [editor.Document, true])!;
+            .Invoke(editor, [editor.Document, true, HultUIStrings.Current.Picture])!;
 
     /// <summary>A reader reads, the key moves the caret, the frame tells it, and the reader reads
     /// again: the text of the version the move made.</summary>

@@ -1,5 +1,6 @@
 using System.Text;
 using HultUI.Core.Accessibility;
+using HultUI.Core.Localization;
 using HultUI.Core.Primitives;
 using HultUI.Core.RichText;
 
@@ -92,7 +93,7 @@ public partial class RichTextEditorElement
     {
         bool laidOut = EnsureFreshLayout();
         _uiContext = SynchronizationContext.Current;
-        var key = new TextKey(_state.Document, _state.Selection, _laidOutWidth, _laidOutStamp, _scrollY, _readOnly);
+        var key = KeyNow();
         var version = _textVersion;
         if (version is not null && version.Key == key) return version;
 
@@ -129,18 +130,23 @@ public partial class RichTextEditorElement
     private bool IsAsTaken(TextKey key)
     {
         EnsureFreshLayout();
-        return key == new TextKey(_state.Document, _state.Selection, _laidOutWidth, _laidOutStamp, _scrollY, _readOnly);
+        return key == KeyNow();
     }
 
+    private TextKey KeyNow() => new(_state.Document, _state.Selection, _laidOutWidth, _laidOutStamp, _scrollY, _readOnly,
+        HultUIStrings.Current.Picture);
+
+    /// <param name="Picture">What a picture with no words of its own is read as. Kept with the version, whose
+    /// offsets count its letters and whose text may be made later: the app may change its language between.</param>
     private readonly record struct TextKey(RichDocument Document, RichSelection Selection, float Width, int Stamp,
-        float Scroll, bool ReadOnly)
+        float Scroll, bool ReadOnly, string Picture)
     {
         /// <summary>Whether <paramref name="other"/> is the same document (the same instance) laid
-        /// out at the same width, theme and scroll, with the same read-only state: whether only the
+        /// out at the same width, theme and scroll, with the same read-only state and words: whether only the
         /// caret or the selection can differ.</summary>
         public bool DiffersOnlyInSelection(TextKey other) =>
             ReferenceEquals(Document, other.Document) && Width == other.Width && Stamp == other.Stamp
-            && Scroll == other.Scroll && ReadOnly == other.ReadOnly;
+            && Scroll == other.Scroll && ReadOnly == other.ReadOnly && Picture == other.Picture;
     }
 
     /// <summary>The blocks on screen, a table's rows whole: what a text's part on screen and the
@@ -193,7 +199,7 @@ public partial class RichTextEditorElement
                 if (i == focus.Block) _focus = at + (picture ? 0 : focus.Offset);
                 if (i == anchor.Block) _anchor = at + (picture ? 0 : anchor.Offset);
                 if (i == first) _visibleStart = at;
-                at += picture ? PictureWords(block.Image).Length : block.Text.Length;
+                at += picture ? PictureWords(block.Image, key.Picture).Length : block.Text.Length;
                 if (i == last) _visibleEnd = at;
             }
             _length = at;
@@ -236,7 +242,7 @@ public partial class RichTextEditorElement
 
         public override bool SameText(AccessibleTextVersion other) =>
             other is EditorTextVersion o
-            && (ReferenceEquals(Key.Document, o.Key.Document)
+            && (ReferenceEquals(Key.Document, o.Key.Document) && Key.Picture == o.Key.Picture
                 // Another document with the same text, as a formatting change makes: only then is
                 // the text made and compared, as every text was before.
                 || (_length == o._length && string.Equals(PlainText, o.PlainText, StringComparison.Ordinal)));
@@ -245,7 +251,7 @@ public partial class RichTextEditorElement
         public override string? Value => Key.Document.ToPlainText();
 
         /// <summary>The text, a picture's words where it has none of its own; any thread.</summary>
-        private string PlainText => _plain ??= TextOf(Key.Document);
+        private string PlainText => _plain ??= TextOf(Key.Document, Key.Picture);
 
         public override AccessibleText Text
         {
@@ -272,7 +278,7 @@ public partial class RichTextEditorElement
             // this one's caret and selection, its tables shared.
             var text = from is { _fromLayout: true } && from._madeOn == visible && from.LaidOut == LaidOut
                 ? new AccessibleText(from._text!, _focus, _anchor, _focus)
-                : Owner.BuildAccessibleText(Key.Document, LaidOut);
+                : Owner.BuildAccessibleText(Key.Document, LaidOut, Key.Picture);
             _madeOn = visible;
             Volatile.Write(ref _text, text);
             _fromLayout = true;
@@ -289,9 +295,9 @@ public partial class RichTextEditorElement
         }
     }
 
-    /// <summary>The text of <paramref name="doc"/>: its plain text, a picture's words where it has
-    /// none of its own.</summary>
-    private static string TextOf(RichDocument doc)
+    /// <summary>The text of <paramref name="doc"/>: its plain text, <paramref name="picture"/> for a
+    /// picture that has no words of its own.</summary>
+    private static string TextOf(RichDocument doc, string picture)
     {
         bool pictures = false;
         foreach (var b in doc.Blocks) pictures |= b.Kind == BlockKind.Image;
@@ -300,16 +306,16 @@ public partial class RichTextEditorElement
         for (int i = 0; i < doc.BlockCount; i++)
         {
             if (i > 0) sb.Append('\n');
-            sb.Append(doc[i].Kind == BlockKind.Image ? PictureWords(doc[i].Image) : doc[i].Text);
+            sb.Append(doc[i].Kind == BlockKind.Image ? PictureWords(doc[i].Image, picture) : doc[i].Text);
         }
         return sb.ToString();
     }
 
     /// <summary>The words a picture reads as: its own, or what it is.</summary>
-    private static string PictureWords(RichImage? image) =>
-        image is { Alt.Length: > 0 } ? image.Alt.ReplaceLineEndings(" ") : "Picture";
+    private static string PictureWords(RichImage? image, string picture) =>
+        image is { Alt.Length: > 0 } ? image.Alt.ReplaceLineEndings(" ") : picture;
 
-    private AccessibleText BuildAccessibleText(RichDocument doc, bool laidOut)
+    private AccessibleText BuildAccessibleText(RichDocument doc, bool laidOut, string picture)
     {
         // The text: the plain text, and a picture's words where it has none of its own.
         int count = doc.BlockCount;
@@ -329,7 +335,7 @@ public partial class RichTextEditorElement
             {
                 if (i > 0) sb.Append('\n');
                 starts[i] = sb.Length;
-                sb.Append(doc[i].Kind == BlockKind.Image ? PictureWords(doc[i].Image) : doc[i].Text);
+                sb.Append(doc[i].Kind == BlockKind.Image ? PictureWords(doc[i].Image, picture) : doc[i].Text);
             }
             text = sb.ToString();
         }
@@ -346,7 +352,7 @@ public partial class RichTextEditorElement
             // The lines as drawn, and where each is: from the layout, made now, read later.
             var lines = new LineGeometry(count * 2);
             visibleStart = starts[first];
-            visibleEnd = starts[last] + (doc[last].Kind == BlockKind.Image ? PictureWords(doc[last].Image).Length : doc[last].Text.Length);
+            visibleEnd = starts[last] + (doc[last].Kind == BlockKind.Image ? PictureWords(doc[last].Image, picture).Length : doc[last].Text.Length);
 
             for (int i = 0; i < count; i++)
             {
@@ -372,7 +378,7 @@ public partial class RichTextEditorElement
                 else if (bl.Block.Kind == BlockKind.Image)
                 {
                     var r = bl.PictureRect;
-                    lines.Add(starts[i], bl.Top, bl.Height, r.X, r.Width, PictureWords(bl.Block.Image).Length, null);
+                    lines.Add(starts[i], bl.Top, bl.Height, r.X, r.Width, PictureWords(bl.Block.Image, picture).Length, null);
                 }
                 else
                     lines.Add(starts[i], bl.Top, bl.Height, bl.TextX, 0, 0, null);
@@ -464,22 +470,24 @@ public partial class RichTextEditorElement
     private void AnnounceStyle(InlineStyle style, string name)
     {
         if (!AccessibilityClients.Active) return;
-        Announce(_state.SelectionMarks.Has(style) ? name + " on" : name + " off");
+        var s = HultUIStrings.Current;
+        Announce(_state.SelectionMarks.Has(style) ? s.StyleOn(name) : s.StyleOff(name));
     }
 
     private void AnnounceBlock()
     {
         if (!AccessibilityClients.Active) return;
         var b = _state.CurrentBlock;
+        var s = HultUIStrings.Current;
         Announce(b.Kind switch
         {
-            BlockKind.Heading => $"Heading {b.HeadingLevel}",
-            BlockKind.BulletItem => "Bulleted list",
-            BlockKind.NumberedItem => "Numbered list",
-            BlockKind.TaskItem => "Task list",
-            BlockKind.Quote => "Quote",
-            BlockKind.CodeBlock => "Code block",
-            _ => "Paragraph",
+            BlockKind.Heading => s.Heading(b.HeadingLevel),
+            BlockKind.BulletItem => s.BulletedList,
+            BlockKind.NumberedItem => s.NumberedList,
+            BlockKind.TaskItem => s.TaskList,
+            BlockKind.Quote => s.Quote,
+            BlockKind.CodeBlock => s.CodeBlock,
+            _ => s.Paragraph,
         });
     }
 
@@ -496,7 +504,7 @@ public partial class RichTextEditorElement
 
     /// <summary>
     /// A reader's selection, from <paramref name="anchor"/> to <paramref name="caret"/>: offsets in
-    /// the text the editor offers a reader (<see cref="BuildAccessibleText(RichDocument, bool)"/>: the
+    /// the text the editor offers a reader (<see cref="BuildAccessibleText(RichDocument, bool, string)"/>: the
     /// blocks one after another, a <c>'\n'</c> between two, a picture as its words), made positions in
     /// the document. An offset in a picture's words is the picture. As a click there would leave it:
     /// no edit; told to the reader as a caret move.
@@ -510,12 +518,14 @@ public partial class RichTextEditorElement
     /// <summary>The document position at <paramref name="offset"/> in the reader's text.</summary>
     private RichPosition PositionAtReaderOffset(RichDocument doc, int offset)
     {
+        // The offset counts the words the reader was given.
+        string words = _textVersion?.Key.Picture ?? HultUIStrings.Current.Picture;
         int at = 0;
         for (int i = 0; i < doc.BlockCount; i++)
         {
             var block = doc[i];
             bool picture = block.Kind == BlockKind.Image;
-            int length = picture ? PictureWords(block.Image).Length : block.Text.Length;
+            int length = picture ? PictureWords(block.Image, words).Length : block.Text.Length;
             // An offset on the '\n' after a block is the block's end.
             if (offset <= at + length || i == doc.BlockCount - 1)
                 return new RichPosition(i, picture ? 0 : Math.Clamp(offset - at, 0, block.Text.Length));

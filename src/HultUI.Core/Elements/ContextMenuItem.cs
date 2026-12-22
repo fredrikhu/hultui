@@ -1,10 +1,29 @@
+using HultUI.Core.Localization;
 using HultUI.Core.Rendering;
 
 namespace HultUI.Core.Elements;
 
+/// <summary>What a menu item of a text control does to its text (<see cref="ContextMenuItem.Command"/>).</summary>
+public enum EditCommand : byte
+{
+    Undo,
+    Redo,
+    Cut,
+    Copy,
+    Paste,
+    SelectAll,
+}
+
 public sealed class ContextMenuItem
 {
     public string Label { get; init; } = "";
+
+    /// <summary>
+    /// Which editing command the item is, for the ones the text controls put in their own menus; null for
+    /// any other. Their labels are in the app's language (<see cref="Strings"/>), so what looks for
+    /// "Copy" in a menu looks for <see cref="EditCommand.Copy"/> here.
+    /// </summary>
+    public EditCommand? Command { get; init; }
 
     /// <summary>
     /// Whether <see cref="Label"/> marks its mnemonic with <c>&amp;</c>: <c>"&amp;Rename…"</c> is
@@ -100,4 +119,20 @@ public sealed class ContextMenuItem
     public bool HasChildren => Children is { Count: > 0 };
 
     public static ContextMenuItem Separator() => new() { IsSeparator = true };
+
+    /// <summary>A text control's item for <paramref name="command"/>, with its word and its keys.</summary>
+    internal static ContextMenuItem Edit(EditCommand command, Action action, bool disabled = false)
+    {
+        var s = HultUIStrings.Current;
+        var (label, keys) = command switch
+        {
+            EditCommand.Undo => (s.Undo, "Ctrl+Z"),
+            EditCommand.Redo => (s.Redo, "Ctrl+Y"),
+            EditCommand.Cut => (s.Cut, "Ctrl+X"),
+            EditCommand.Copy => (s.Copy, "Ctrl+C"),
+            EditCommand.Paste => (s.Paste, "Ctrl+V"),
+            _ => (s.SelectAll, "Ctrl+A"),
+        };
+        return new() { Command = command, Label = label, ShortcutHint = keys, IsDisabled = disabled, Action = action };
+    }
 }
