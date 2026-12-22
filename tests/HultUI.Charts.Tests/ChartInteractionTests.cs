@@ -130,6 +130,26 @@ public sealed class ChartInteractionTests : IDisposable
         Assert.Equal(-1, Bars.TooltipPoint);
     }
 
+    /// <summary>The pointer opened it, so the chart has no focus and hears no key: the window closes it.</summary>
+    [Fact]
+    public void Escape_ClosesTheTooltip_WhereverTheFocusIs()
+    {
+        Show();
+        var (x, y) = RowCentre(1);
+        W.MoveMouse(x, y);
+        _session.PumpFrames(2);
+        Assert.Equal(1, Bars.TooltipPoint);
+        W.PressKey(KeyCode.Escape);
+        _session.PumpFrames(2);
+        Assert.Equal(-1, Bars.TooltipPoint);
+        Assert.Equal(1, Bars.HoveredPoint);
+        Assert.Empty(W.OverlayContents);
+        (x, y) = RowCentre(2);
+        W.MoveMouse(x, y);
+        _session.PumpFrames(2);
+        Assert.Equal(2, Bars.TooltipPoint);
+    }
+
     [Fact]
     public void TheArrowKeys_MoveBetweenBars_HomeAndEndGoToTheEnds_AndEnterSelects()
     {

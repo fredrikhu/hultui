@@ -52,6 +52,15 @@ public static class StyleResolver
     /// pass that must come out the same as one the pass resolved.</summary>
     internal static void ResolveUnder(Element element, ResolvedInheritedStyle parent, Theme? theme)
     {
+        // The window and its focus too, as the pass hands them to a child before it goes in. The next
+        // pass gives them to the element, but goes no further in while its style is unchanged: what a
+        // list's row held had no window for as long as the row lived, so a dropdown in one never
+        // opened, nor did a tooltip.
+        if (element.Parent is { } over)
+        {
+            element.OverlayHost = over.OverlayHost;
+            element.FocusManager = over.FocusManager;
+        }
         ResolveRecursive(element, parent, theme);
     }
 

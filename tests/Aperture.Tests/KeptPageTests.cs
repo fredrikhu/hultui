@@ -418,6 +418,7 @@ public class KeptPageTests(ITestOutputHelper output)
             DropKeptPage(app);
             Keys(session, KeyCode.Left, KeyModifiers.Alt);
             Assert.NotSame(home, View(session, ApertureView.Home));
+            Rest(session);   // the cards' tooltip, which the keyboard brings, is in both frames
             AssertSameFrame(kept, Pixels(session), "Home shown again by a swap with its pictures asked for again");
         }, art);
     }
@@ -477,6 +478,7 @@ public class KeptPageTests(ITestOutputHelper output)
             DropKeptPage(app);
             Keys(session, KeyCode.Right, KeyModifiers.Alt);
             Assert.NotSame(grid, Grid(session));
+            Rest(session);   // the cards' tooltip, which the keyboard brings, is in both frames
             AssertSameFrame(kept, Pixels(session), "the grid shown again by a swap with its pictures asked for again");
         }, art);
     }

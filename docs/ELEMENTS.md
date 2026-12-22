@@ -2627,7 +2627,22 @@ mid-hover keeps the button lit, in the new colours.
 **Disabled** (`IsEnabled`, `.Enabled(false)`): drawn at `ButtonTheme.DisabledOpacity`
 over the app's own `Opacity`, dropped from the Tab ring, and its click is swallowed
 before any handler runs — the app's or a row's behind it. It stays under the pointer, so a
-tooltip can say why. Assistive technology sees it as disabled.
+tooltip can say why. Assistive technology sees it as disabled, and says the tooltip after it.
+
+**Tooltips** (any element, `.Tooltip("Sends the commits")`): shown below the element after
+`TooltipTheme.ShowDelay` (0.5 s), or above it where the window has no room below. The rules are WCAG
+1.4.13's:
+
+- **The pointer or the keyboard opens it.** Resting on the element does, and so does a key that moves
+  the focus to it or into it. A focus the app moves (`Focus()`) or a click does not.
+- **It stays** while the pointer or that focus does, and while the pointer is on the tooltip itself,
+  which it can reach across the gap. Clicks go through it to what is underneath.
+- **Escape closes it**, and only it: a dialog or a menu takes the next Escape.
+- **A screen reader says it** as the element's description, unless `AccessibleDescription` is set or it
+  only repeats the name. An element with no name at all is named by it.
+
+A control that draws what it explains shows its own with `IOverlayHost.ShowTooltip`, as the charts do;
+Escape closes that too, and what it says is the control's to put in its accessible name or description.
 
 **Mnemonics** (`UseMnemonic`): `&` in `Label` marks the letter, `&&` is an ampersand. The label
 child shows `DisplayLabel` ("&Apply" shows "Apply"), which is also the accessible name, and
