@@ -504,6 +504,7 @@ public sealed class VideoPlayer : Component
     /// </summary>
     protected internal override void OnAfterBuild()
     {
+        SayNotice();
         // The strip a menu opened: its slider takes the focus once the build is mounted. Posted, not
         // done here: the element this build made is patched into the tree after it.
         if (_focusTiming && _timing.Peek() != Timing.None)
@@ -856,6 +857,32 @@ public sealed class VideoPlayer : Component
             card.Position.Left = left;
             card.MarkLayoutDirty();
         }
+    }
+
+    // The failure a screen reader was told, and whether the player was waiting at the last build.
+    private string? _saidError;
+    private bool _wasBuffering;
+    private TweenHandle _sayBuffering;
+    private const float SayBufferingSeconds = 1f;
+
+    /// <summary>Has a screen reader say what <see cref="Notice"/> shows: a failure at once, and a wait
+    /// for data once it has lasted a second, without its per cent.</summary>
+    private void SayNotice()
+    {
+        var error = Player.Error;
+        if (error is not null && error != _saidError)
+            // Posted: the element this build made is patched into the tree after it.
+            Application.InvokeOnMainThread(() => _root.Current?.Announce($"Cannot play: {error}", AnnouncementPoliteness.Assertive));
+        _saidError = error;
+
+        bool buffering = error is null && Player.Buffering is not null;
+        if (buffering == _wasBuffering) return;
+        _wasBuffering = buffering;
+        _sayBuffering.Cancel();
+        if (buffering) _sayBuffering = Animate.After(SayBufferingSeconds, () =>
+        {
+            if (_root.Current is { IsHosted: true } root) root.Announce("Buffering");   // still on screen
+        });
     }
 
     /// <summary>Buffering or failure, over the picture.</summary>

@@ -203,6 +203,10 @@ internal sealed class UiaFragment : INativeSimple, INativeFragment
             // A progress bar exposes the same pattern read-only; the bridge refuses SetValue.
             (AccessibilityRole.Slider or AccessibilityRole.ProgressBar or AccessibilityRole.SpinButton or AccessibilityRole.ScrollBar) when patternId == UiaInterop.UIA_RangeValuePatternId
                 => new UiaRangeValueProvider(_bridge, ElementId),
+            // The handle between two panes: the size of the pane it sizes, which a client can set.
+            AccessibilityRole.Separator when patternId == UiaInterop.UIA_RangeValuePatternId
+                && Node.Range is { IsReadOnly: false }
+                => new UiaRangeValueProvider(_bridge, ElementId),
             // Scroll views and (scrollable) lists expose the Scroll pattern, and a tree that scrolls
             // (a list of rows that says it is a tree), as a Win32 tree view does.
             (AccessibilityRole.ScrollView or AccessibilityRole.List) when patternId == UiaInterop.UIA_ScrollPatternId

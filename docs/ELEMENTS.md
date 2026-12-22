@@ -1466,8 +1466,9 @@ itself as soon as the element is no longer hanging off a hosted root, so a rebui
 that stops asking for the spinner stops the tween and nothing has to be serviced
 after a build. `Element.IsHosted` is the check it uses.
 
-**Accessibility:** reads as an indeterminate **progress bar**; set `AccessibleName`
-to say what is being waited for.
+**Accessibility:** reads as an indeterminate **progress bar** named "Loading"; set
+`AccessibleName` to say what is being waited for. The name is announced once the spinner has
+turned for a second, so a short wait is silent.
 
 **Example:**
 
@@ -1614,7 +1615,9 @@ borders that edge. Theme: `Theme.Splitter` (`SplitterTheme`: `Thickness` 6,
 `Hover`/`Grabbed` tints defaulting to the primary colour at 18 % and 40 %, `KeyStep`).
 
 **Accessibility:** the handle reads as a **separator** named "Resize"; set
-`AccessibleName` to say what it resizes.
+`AccessibleName` to say what it resizes. Its value is the pane's size, between the splitter's
+smallest and largest, and a screen reader can set it. A `SplitterHandleElement` an app makes
+without a `PaneSplitter` has no value.
 
 ---
 
@@ -2821,6 +2824,10 @@ their automation ids — `find-input`, `find-status`, `find-case`, `find-regex`,
 **The count** (`FindBar.Status`): "3 of 41"; "20,000+" when the scan stopped at
 `TextSearch.MaxHits`; the pattern's error when it does not compile or ran too long; "no matches".
 
+**Accessibility:** the count is announced where the user is: once typing in the field pauses for half
+a second, and at once for a step to the next or previous match. "no matches" and a pattern's error are
+announced the same way. This comes from `Service()`, so an owner that skips it says nothing.
+
 ---
 
 ## 20. CommandPalette
@@ -3115,8 +3122,8 @@ where they are.
   Shift+Space asks for it as the next key.
 - **Accessibility:** headers have the new `ColumnHeader` role (UIA header item, AT-SPI table column
   header), invokable, named with their sort ("Size, sorted descending"; with several keys "Name,
-  sorted ascending, sort key 1 of 2"). In External mode the pressed header announces the app's
-  answer once, when it comes ("Sorted by Size, descending"). `Body` names each row by
+  sorted ascending, sort key 1 of 2"). The pressed header announces the new sort ("Sorted by Size,
+  descending"), in External mode once the app has answered. `Body` names each row by
   `RowLabel` ("a.txt, Size 100 B"), which a virtual list needs: its rows reach a screen reader by
   that label alone.
 

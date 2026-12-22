@@ -473,6 +473,69 @@ public class FindBarTests
         Assert.Equal(good, s.Window.FindByAutomationId("find-status")!.Element.ResolvedInherited.TextColor);
     }
 
+    // ── What a screen reader hears (plan 25, step 0.5) ──
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AReader_HearsTheCount_OnceTheTypingPauses_AndAtOnceForAStep(bool moved)
+    {
+        var (s, view) = Open(moved: moved);
+        using var _ = s;
+        var bridge = s.Window.InstallAccessibilityBridge();
+        Press(s, KeyCode.F, KeyModifiers.Ctrl);
+        s.PumpFrame(TimeSpan.FromSeconds(1));
+        Assert.Empty(bridge.Announcements);
+
+        foreach (char c in "needle")
+        {
+            s.Window.TypeText(c.ToString());
+            s.PumpFrame(TimeSpan.FromMilliseconds(200));
+        }
+        Assert.Empty(bridge.Announcements);
+        s.PumpFrame(TimeSpan.FromMilliseconds(400));
+        s.PumpFrame();
+        Assert.Equal(["1 of 4"], bridge.Announcements.Select(a => a.Text));
+
+        bridge.ClearAnnouncements();
+        Press(s, KeyCode.Enter);
+        Assert.Equal(["2 of 4"], bridge.Announcements.Select(a => a.Text));
+
+        // A build for anything else says nothing again.
+        view.Rebuild();
+        s.PumpFrame(TimeSpan.FromSeconds(1));
+        Assert.Single(bridge.Announcements);
+
+        bridge.ClearAnnouncements();
+        s.Window.TypeText("x");
+        s.PumpFrame(TimeSpan.FromSeconds(1));
+        s.PumpFrame();
+        Assert.Equal(["no matches"], bridge.Announcements.Select(a => a.Text));
+    }
+
+    [Fact]
+    public void ABarClosedBeforeTheTypingPaused_SaysNothing()
+    {
+        var (s, _) = Open();
+        using var _ = s;
+        var bridge = s.Window.InstallAccessibilityBridge();
+        Press(s, KeyCode.F, KeyModifiers.Ctrl);
+        s.Window.TypeText("needle");
+        Press(s, KeyCode.Escape);
+        s.PumpFrame(TimeSpan.FromSeconds(2));
+        Assert.Empty(bridge.Announcements);
+    }
+
+    [Fact]
+    public void TheMatchCaseButton_HasTheLettersItShowsInItsName()
+    {
+        var (s, _) = Open();
+        using var _ = s;
+        Press(s, KeyCode.F, KeyModifiers.Ctrl);
+        var node = s.Window.FindByAutomationId("find-case")!.Node;
+        Assert.Equal(("Match case (Aa)", "Alt+C"), (node.Name, node.Description));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

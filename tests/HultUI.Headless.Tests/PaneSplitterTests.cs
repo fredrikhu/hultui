@@ -161,4 +161,54 @@ public class PaneSplitterTests
         using var s = session;
         Assert.NotNull(session.Window.FindByRole(AccessibilityRole.Separator, "Resize"));
     }
+
+    // ── To a screen reader (plan 25, step 0.5) ──
+
+    private static AccessibleRange Range(TwoPanes panes) => AccessibleRange.Of(panes.Handle);
+
+    [Fact]
+    public void TheHandlesValue_IsThePanesSize_AndAReaderCanSetIt()
+    {
+        var (session, panes) = Mount();
+        using var _ = session;
+        Assert.Equal(new AccessibleRange(200, 100, 400, 10, 50, false), Range(panes));
+
+        ((IRangeValueElement)panes.Handle).SetAccessibleValue(300);
+        session.PumpFrame();
+        Assert.Equal(300, panes.Left.Layout.AbsoluteBorderBox.Width);
+        Assert.Equal(300, Range(panes).Value);
+        Assert.Equal(1, panes.Commits);
+
+        ((IRangeValueElement)panes.Handle).SetAccessibleValue(9000);
+        session.PumpFrame();
+        Assert.Equal(400, Range(panes).Value);
+    }
+
+    [Fact]
+    public void AnArrowKey_IsToldAsAChangeOfTheValue()
+    {
+        var (session, panes) = Mount();
+        using var _ = session;
+        var bridge = session.Window.InstallAccessibilityBridge();
+        session.PumpFrame();
+        panes.Handle.Focus();
+        session.PumpFrame(TimeSpan.FromSeconds(1));
+        bridge.ClearDiffs();
+
+        session.Window.PressKey(KeyCode.Right);
+        for (int i = 0; i < 6; i++) session.PumpFrame(TimeSpan.FromMilliseconds(100));
+
+        var change = Assert.Single(bridge.Diffs.SelectMany(d => d.PropertyChanged),
+            p => p.PropertyName == AccessibilityProperties.RangeValue);
+        Assert.Equal((AccessibilityRole.Separator, 210d), (change.Node.Role, change.Node.Range!.Value.Value));
+    }
+
+    /// <summary>A handle an app made without a splitter has no value to give, and none to set.</summary>
+    [Fact]
+    public void AHandleOfNoSplitter_IsReadOnly()
+    {
+        IRangeValueElement handle = new SplitterHandleElement();
+        Assert.True(handle.IsReadOnly);
+        handle.SetAccessibleValue(5);
+    }
 }

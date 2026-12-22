@@ -21,9 +21,10 @@ public enum SplitterAxis : byte
 /// <see cref="Builders.PaneSplitter"/>'s, which builds one of these each time the owner
 /// rebuilds — but it is the thing on screen: the resize cursor, the tint under the
 /// pointer and while grabbed, a focus ring, and the arrow keys, which move the split
-/// without a mouse. Reads as a separator.
+/// without a mouse. Reads as a separator, with the sized pane's size as its value, which a
+/// screen reader can set.
 /// </summary>
-public class SplitterHandleElement : Element
+public class SplitterHandleElement : Element, IRangeValueElement
 {
     private bool _hover;
     private bool _focused;
@@ -34,6 +35,22 @@ public class SplitterHandleElement : Element
     private float _keyStep = 10f;
 
     public SplitterAxis Axis { get; }
+
+    /// <summary>The splitter this is a handle of, for its value; null for one an app made itself.</summary>
+    internal Builders.PaneSplitter? Splitter { get; set; }
+
+    // ── IRangeValueElement: the sized pane's size. A move lays the panes out, and the refresh of
+    // the accessibility tree that follows a layout tells the new value. ──
+    double IRangeValueElement.Value => Math.Round(Splitter?.Size ?? 0f);
+    double IRangeValueElement.Minimum => Math.Round(Splitter?.Range.Min ?? 0f);
+    double IRangeValueElement.Maximum => Math.Round(Splitter?.Range.Max ?? 0f);
+    double IRangeValueElement.SmallChange => _keyStep;
+    double IRangeValueElement.LargeChange => _keyStep * LargeStep;
+    bool IRangeValueElement.IsReadOnly => Splitter is null;
+    void IRangeValueElement.SetAccessibleValue(double value) => Splitter?.MoveTo((float)value);
+
+    /// <summary>How many steps an arrow key moves with Shift held.</summary>
+    private const float LargeStep = 5f;
 
     /// <summary>Set by the splitter while a drag is in progress.</summary>
     public bool IsGrabbed { get; set; }
@@ -63,7 +80,7 @@ public class SplitterHandleElement : Element
         {
             if (!_focused) return;
             bool horizontal = Axis == SplitterAxis.Horizontal;
-            float step = _keyStep * (evt.Modifiers.HasFlag(KeyModifiers.Shift) ? 5f : 1f);
+            float step = _keyStep * (evt.Modifiers.HasFlag(KeyModifiers.Shift) ? LargeStep : 1f);
             switch (evt.Key)
             {
                 case KeyCode.Left when horizontal: OnKeyStep?.Invoke(-step); break;
@@ -117,6 +134,7 @@ public class SplitterHandleElement : Element
     {
         base.PatchFrom(source);
         if (source is not SplitterHandleElement h) return;
+        Splitter = h.Splitter;
         IsGrabbed = h.IsGrabbed;
         HoverColor = h.HoverColor;
         GrabbedColor = h.GrabbedColor;
