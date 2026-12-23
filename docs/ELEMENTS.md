@@ -1741,7 +1741,9 @@ message: a tick in a disc, an exclamation mark in a triangle, a cross in a disc,
 not told by colour alone. The colours the app does not set are made to stand out from the pill,
 whatever its `Background`; `MarkSize = 0` draws no mark. A message too long for
 the window wraps, up to four lines, then ends in "…". The pill stays at least 16 DIP inside
-the window's side edges, and the verb stays whole on one line beside the message. A single
+the window's side edges, and the verb stays whole on one line beside the message. In a window too
+narrow for that (a long word, or a message that would be cut at four lines) the buttons go under the
+message, and in one too low for all four lines there are fewer. A single
 word wider than the window, such as a long URL, is not broken and can still run past the edge.
 
 **Accessibility:** a toast is an **alert** named by its message, which is announced as the toast
@@ -2915,6 +2917,7 @@ unmounted body, and a reveal spent on that is lost.
 `StatusErrorColor`), the chips' `ButtonStyle` off and on, and the buttons' `ButtonStyle`. Null
 colours come from the palette. `Icon` draws the magnifier and the three button glyphs from the
 app's icon set; unset, or null for a glyph, the buttons show ↑ ↓ × and there is no magnifier.
+In a window too narrow for one row, with the field at its least, the buttons go on a row under the field.
 `FindBarElement` is the row: it applies the theme to its parts each style pass, finding them by
 their automation ids — `find-input`, `find-status`, `find-case`, `find-regex`, `find-prev`,
 `find-next`, `find-close` — which tests can use too.
@@ -3114,8 +3117,10 @@ Button.New("Filters").OnClick(e => _filters.Toggle(e.CurrentTarget)).AccessibleE
   none), Tab stays inside, and closing with the keyboard inside hands it back to the anchor.
   `ArrowKeys = true` lets ↑ ↓ walk the controls, for a list of rows. With nothing focusable in
   it, the card holds the keyboard, so a key handler on the content never sees a key.
+- **Size:** at most the window less the theme's margin. Content with no room there scrolls in the card
+  ("Popups in a small window", below).
 - **Accessibility:** the card is a dialog named by `AccessibleName`, else by its anchor; the
-  anchor reports expanded while it is open.
+  anchor reports expanded while it is open. While it scrolls it is a scroll view to a reader too.
 
 **Looks** come from `Theme.Popover` (`PopoverTheme`): fill, border, corner radius, padding,
 shadows, the gap to the anchor and the margin kept from the window's edges.
@@ -3132,6 +3137,45 @@ element is in the window, overlay or not — what anything placed in the window 
 element's own pointer events arrive in, which inside an overlay is the overlay's; dropdowns, date
 pickers and tooltips used it to place their popups, so inside a popover they opened as far off as
 the popover is from the window's corner.
+
+### Popups in a small window
+
+No popup is larger than the window less 8 at each side, or less the system's bars where they take
+more. One that has room is laid out, drawn and placed as if there were no limit. Text at 200 %
+halves the window (`Window.UserScale`), so this is what WCAG 1.4.4 and 1.4.10 ask of a popup. A popup
+that is open when the window changes size is fitted again, and gets its own size back when there is
+room.
+
+| Popup | In a window too small for it |
+|---|---|
+| Menu, submenu, dropdown | Scrolls. Labels end in "…" before the shortcut or the arrow |
+| Combo box, completions | The list is cut to the room beside the field, so the field stays in sight, down to three rows |
+| `Popover` | Scrolls in its card |
+| `Dialog.Confirm`, `Dialog.Alert`, a web page's dialogs | The text scrolls, the buttons stay in view |
+| `Dialog.Show` | See below |
+| `CommandPalette` | Moves up, then shows fewer rows. Under 260 wide a row leaves its group out |
+| Date picker | Narrower days, then it scrolls. The day the keyboard is on stays in view |
+| Tooltip | Wraps, and ends in "…" where all of its lines do not fit |
+| Bar over a finger's selection | Goes on more rows than one |
+| An app's own overlay (`ShowOverlay`, `ShowAnchoredOverlay`) | Its `MaxWidth` and `MaxHeight` are held to the room |
+
+**In a dialog of your own**, a `ScrollView`, a list or a text area shrinks first, so what is round it stays in
+view. Put what can grow in one, and give the rest `FlexShrink(0)`:
+
+```csharp
+Flex.Column(gap: 12).Padding(20).Children(
+    Text.New("Changes").FlexShrink(0),
+    ScrollView.Vertical().Height(240).Children(changes),   // shrinks first, and scrolls
+    buttons.FlexShrink(0));                                 // always in view
+```
+
+A dialog with nothing in it that scrolls keeps its height, and scrolls as a whole, its buttons with it. So does
+one whose list would have less than 32 left. A part with a `Width` of its own that is wider than the
+dialog is made as narrow as it.
+
+**Reaching the rest.** The wheel and a finger scroll a popup. So do the arrows, Page Up, Page Down, Home and End
+when the control with the focus has no use for them: with the focus on a dialog's button, Down scrolls the text
+above it. What the keyboard moves to is scrolled into view, also when the popup opens and when the window shrinks.
 
 ## 25. TableView (columns over a virtual list)
 

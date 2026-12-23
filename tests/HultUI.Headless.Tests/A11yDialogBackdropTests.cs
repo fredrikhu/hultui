@@ -115,7 +115,7 @@ public class A11yDialogBackdropTests
                 TextB.New("Fetching origin").FontSize(15f), tick,
                 Button.New("Cancel").OnClick(_ => c.Close(false))));
         for (int i = 0; i < 12; i++) session.PumpFrame();   // past the 120 ms fade-in
-        var scrim = Assert.IsType<BoxElement>(Assert.Single(session.Window.OverlayContents));
+        var scrim = Assert.IsAssignableFrom<BoxElement>(Assert.Single(session.Window.OverlayContents));
         return (scrim, panel!, tick, shown!);
     }
 

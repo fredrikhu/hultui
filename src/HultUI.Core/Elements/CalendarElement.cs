@@ -291,13 +291,45 @@ public class CalendarElement : Element
         MarkPaintDirty();
     }
 
+    /// <summary>The narrowest a day gets in a popup: WCAG's least target (2.5.8).</summary>
+    private const float LeastCellWidth = 24f;
+
+    /// <summary>In a date picker's popup (<see cref="CalendarPopupElement"/>): the popup draws the frame,
+    /// and the days are narrower than the theme's where the window is.</summary>
+    internal bool InPopup;
+
+    /// <summary>Told when the day the keyboard is on changed, or the month under it.</summary>
+    internal Action? FocusedDateMoved;
+
+    /// <summary>How wide a day is: as the theme says, or less in a popup held narrower.</summary>
+    private float CellWidth => InPopup ? CellWidthIn(Layout.AbsoluteContentBox.Width) : _theme.CellWidth;
+
+    private float CellWidthIn(float width) => Math.Min(_theme.CellWidth,
+        Math.Max(LeastCellWidth, (width - _theme.Padding.Horizontal) / Columns));
+
+    /// <summary>Where <paramref name="date"/> is drawn, from the calendar's content corner. A day of
+    /// another month is where it would be: the caller asks for one on the grid.</summary>
+    internal Rect CellBox(DateOnly date)
+    {
+        int cell = date.DayNumber - GridStart().DayNumber;
+        return new Rect(GridLeft() + cell % Columns * CellWidth,
+            _theme.Padding.Top + _theme.HeaderHeight + _theme.WeekdayHeight + cell / Columns * _theme.CellHeight,
+            CellWidth, _theme.CellHeight);
+    }
+
+    internal bool IsInFirstWeek(DateOnly date) => date.DayNumber - GridStart().DayNumber < Columns;
+
+    /// <summary>Whether it is in the last row that has days of the month shown.</summary>
+    internal bool IsInLastWeek(DateOnly date) =>
+        (date.DayNumber - GridStart().DayNumber) / Columns == (_displayMonth.AddMonths(1).DayNumber - 1 - GridStart().DayNumber) / Columns;
+
     /// <summary>Where the grid actually starts inside the content box — the same
     /// centring the renderer applies, so the cells are where they look.</summary>
     private float GridLeft()
     {
         var pad = _theme.Padding;
         float slack = Math.Max(0f,
-            Layout.AbsoluteContentBox.Width - pad.Left - pad.Right - Columns * _theme.CellWidth);
+            Layout.AbsoluteContentBox.Width - pad.Left - pad.Right - Columns * CellWidth);
         return pad.Left + slack / 2f;
     }
 
@@ -307,9 +339,9 @@ public class CalendarElement : Element
         var pad = _theme.Padding;
         if (local.Y < pad.Top || local.Y > pad.Top + _theme.HeaderHeight) return null;
         float left = GridLeft();
-        float right = left + Columns * _theme.CellWidth;
-        if (local.X >= left && local.X < left + _theme.CellWidth) return -1;
-        if (local.X <= right && local.X > right - _theme.CellWidth) return 1;
+        float right = left + Columns * CellWidth;
+        if (local.X >= left && local.X < left + CellWidth) return -1;
+        if (local.X <= right && local.X > right - CellWidth) return 1;
         return null;
     }
 
@@ -321,7 +353,7 @@ public class CalendarElement : Element
         float y = local.Y - gridTop;
         if (x < 0 || y < 0) return null;
 
-        int column = (int)(x / _theme.CellWidth);
+        int column = (int)(x / CellWidth);
         int row = (int)(y / _theme.CellHeight);
         if (column is < 0 or >= Columns || row is < 0 or >= Rows) return null;
         return DateAt(row, column);
@@ -390,6 +422,7 @@ public class CalendarElement : Element
         _displayMonth = FirstOfMonth(date);
         NotifyValueChanged();
         MarkPaintDirty();
+        FocusedDateMoved?.Invoke();
     }
 
     // ── Theme / measure / render ─────────────────────────────────────────
@@ -407,11 +440,14 @@ public class CalendarElement : Element
 
     internal override Size MeasureContent(float availableWidth, float availableHeight, IMeasureContext ctx)
     {
-        var pad = _theme.Padding;
-        return new Size(
-            pad.Left + Columns * _theme.CellWidth + pad.Right,
-            pad.Top + _theme.HeaderHeight + _theme.WeekdayHeight + Rows * _theme.CellHeight + pad.Bottom);
+        var whole = WholeSize;
+        return InPopup ? whole with { Width = _theme.Padding.Horizontal + Columns * CellWidthIn(availableWidth) } : whole;
     }
+
+    /// <summary>Its size with days as wide as the theme says.</summary>
+    internal Size WholeSize => new(
+        _theme.Padding.Horizontal + Columns * _theme.CellWidth,
+        _theme.Padding.Vertical + _theme.HeaderHeight + _theme.WeekdayHeight + Rows * _theme.CellHeight);
 
     /// <summary>Unbounded: laid out smaller than it measures, it draws its grid past the box.</summary>
     public override Rect? PaintBounds(IRenderContext ctx) => null;
@@ -419,12 +455,13 @@ public class CalendarElement : Element
     public override void Render(IRenderContext ctx)
     {
         var box = Layout.AbsoluteBorderBox;
-        ctx.DrawRoundedRect(box, new CornerRadius(_theme.CornerRadius), _theme.Background,
-            _theme.BorderColor, new Thickness(_theme.BorderWidth));
+        if (!InPopup)
+            ctx.DrawRoundedRect(box, new CornerRadius(_theme.CornerRadius), _theme.Background,
+                _theme.BorderColor, new Thickness(_theme.BorderWidth));
 
         var content = Layout.AbsoluteContentBox;
         var pad = _theme.Padding;
-        float gridWidth = Columns * _theme.CellWidth;
+        float gridWidth = Columns * CellWidth;
         // A calendar has one right size, but a flex parent will happily stretch it (a
         // column stretches its children by default). Centring the grid in whatever width
         // it ends up with means a stretched calendar still looks deliberate instead of
@@ -448,17 +485,17 @@ public class CalendarElement : Element
         };
 
         var title = _displayMonth.ToString(MonthFormat, Culture);
-        var titleRect = new Rect(left + _theme.CellWidth, top,
-            Math.Max(0, gridWidth - 2 * _theme.CellWidth), _theme.HeaderHeight);
+        var titleRect = new Rect(left + CellWidth, top,
+            Math.Max(0, gridWidth - 2 * CellWidth), _theme.HeaderHeight);
         ctx.DrawText(title, Centred(ctx, titleRect, style), style with { TextAlign = TextAlign.Center },
             TextOverflow.Ellipsis, 1);
 
         Arrow(PrevGlyph, left, _prevHot);
-        Arrow(NextGlyph, left + gridWidth - _theme.CellWidth, _nextHot);
+        Arrow(NextGlyph, left + gridWidth - CellWidth, _nextHot);
 
         void Arrow(string glyph, float x, bool hot)
         {
-            var rect = new Rect(x, top, _theme.CellWidth, _theme.HeaderHeight);
+            var rect = new Rect(x, top, CellWidth, _theme.HeaderHeight);
             if (hot)
                 ctx.DrawRoundedRect(rect, new CornerRadius(_theme.CellCornerRadius),
                     _theme.HoverBackground, Color.Transparent, default);
@@ -480,7 +517,7 @@ public class CalendarElement : Element
         for (int i = 0; i < Columns; i++)
         {
             int day = ((int)FirstDayOfWeek + i) % 7;
-            var rect = new Rect(left + i * _theme.CellWidth, top, _theme.CellWidth, _theme.WeekdayHeight);
+            var rect = new Rect(left + i * CellWidth, top, CellWidth, _theme.WeekdayHeight);
             ctx.DrawText(names[day], Centred(ctx, rect, style), style, TextOverflow.Clip, 1);
         }
     }
@@ -512,8 +549,8 @@ public class CalendarElement : Element
         for (int col = 0; col < Columns; col++)
         {
             var date = DateAt(row, col);
-            var cell = new Rect(left + col * _theme.CellWidth, top + row * _theme.CellHeight,
-                _theme.CellWidth, _theme.CellHeight);
+            var cell = new Rect(left + col * CellWidth, top + row * _theme.CellHeight,
+                CellWidth, _theme.CellHeight);
             // A pip of margin so adjacent selected days don't merge into a bar.
             var pill = new Rect(cell.X + 1f, cell.Y + 1f, cell.Width - 2f, cell.Height - 2f);
 

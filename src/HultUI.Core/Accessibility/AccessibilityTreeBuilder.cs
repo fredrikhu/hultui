@@ -1299,6 +1299,8 @@ public static partial class AccessibilityTreeBuilder
         // Checked before ScrollViewElement: a virtualized list derives from it but
         // is semantically a list of items.
         IAccessibleItemSource => AccessibilityRole.List,
+        // A plain box until the window is too small for the popup it is in.
+        PopupScrollElement popup => popup.Scrolls ? AccessibilityRole.ScrollView : AccessibilityRole.None,
         ScrollViewElement => AccessibilityRole.ScrollView,
         CanvasElement => AccessibilityRole.Group,
         // A button is a button whether or not anything has subscribed to its click yet.

@@ -36,6 +36,11 @@ internal sealed class OverlayEntry
     /// <summary>Where an anchored overlay goes, from its laid-out size and the window's; asked
     /// again every frame, so the overlay follows its anchor.</summary>
     public Func<Primitives.Size, Primitives.Size, Primitives.Point>? Place { get; init; }
+    /// <summary>What lays the overlay out no larger than the window (<c>Window.LayOutOverlay</c>).</summary>
+    public PopupFit Fit { get; } = new();
+    /// <summary>Set when the overlay opens and when the window changes size: its next frame scrolls the
+    /// focused control in it into view, where it scrolls.</summary>
+    public bool RevealFocus { get; set; } = true;
     public bool StyleResolved { get; set; }
     public bool LayoutDone { get; set; }
     /// <summary>Set when the window changes size: its next frame, once the overlay is laid out at

@@ -82,7 +82,7 @@ public class DatePickerTests
         session.PumpFrame();
 
         Assert.True(picker.IsOpen);
-        Assert.IsType<CalendarElement>(Assert.Single(session.Window.OverlayContents));
+        Assert.IsType<CalendarElement>(Assert.Single(Assert.Single(session.Window.OverlayContents).Children));
 
         session.Window.Click(picker);
         session.PumpFrame();
@@ -298,7 +298,7 @@ public class DatePickerTests
 
         session.Window.Click(picker);
         session.PumpFrame();
-        var calendar = (CalendarElement)Assert.Single(session.Window.OverlayContents);
+        var calendar = (CalendarElement)Assert.Single(Assert.Single(session.Window.OverlayContents).Children);
 
         // Row 2, column 0 of a Monday-start September 2026 is the 14th.
         var target = calendar.DateAt(2, 0);

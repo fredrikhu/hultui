@@ -74,6 +74,27 @@ modified" when a build failed and the listener's answer changed the tree around 
 **Why.** Going on after a failed build left the old content or an empty box, with nothing for the user to read or
 press (plan 25, step 1.4b).
 
+### Popups fit in a small window
+
+**Fixed.** No popup is larger than the window less a margin of 8. That goes for menus, dropdowns, combo box lists,
+popovers, dialogs, the command palette, the date picker, tooltips, the bar over a finger's selection, and the
+menus and dialogs of a web page. What has no room scrolls: by the wheel, a finger and the keys. A popup that is open
+when the window shrinks is fitted again.
+
+- `Dialog.Confirm` and `Dialog.Alert` keep their buttons in view and scroll the text.
+- A menu cuts its labels with "…", so shortcuts and submenu arrows stay visible.
+- `FindBar` and a toast with an action go on two rows in a window too narrow for one.
+
+**Changed.** Page Up and Page Down in the command palette move by the rows that are in view.
+
+**What to do.** Nothing where your popups already fit: they look as they did. For a dialog of your own, put what can grow
+in a `ScrollView` or a list and give the buttons `FlexShrink(0)`; they stay in view then. An overlay of your own that
+is larger than the window is now cut to it: scroll what is in it. A test that takes a date picker's overlay
+for a `CalendarElement` finds the calendar as its only child now. See `docs/ELEMENTS.md`, "Popups in a small window".
+
+**Why.** Text at 200 % halves the window (WCAG 1.4.4 and 1.4.10). `Dialog.Confirm` was always 400 wide, and in a small
+window both of its buttons were outside (plan 25, step 2.5).
+
 ### An app can go on after its code throws
 
 **New.** `Application.UnhandledException` gets every exception that comes out of the app's code: the

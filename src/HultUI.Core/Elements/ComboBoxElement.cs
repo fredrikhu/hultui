@@ -675,9 +675,15 @@ public class ComboBoxElement : TextInputElement, IWindowClaimant
             }
             return _lastAt;
         }
-        var (at, _) = Popover.Position(WindowBorderBox, size, window, PopoverPlacement.Below, PopoverAlignment.Start, _popupGap, 8f);
+        _list?.RoomIsNow(RoomForList(window.Height));
+        var (at, _) = Popover.Position(WindowBorderBox, size, window, PopoverPlacement.Below, PopoverAlignment.Start, _popupGap, PopupFit.Margin);
         return _lastAt = at;
     }
+
+    /// <summary>The room for the list under the field or above it, whichever is more, clear of the
+    /// window's edge.</summary>
+    internal float RoomForList(float windowHeight) =>
+        IsHosted ? Math.Max(0f, PopupPlace.Room(WindowBorderBox, windowHeight, _popupGap) - PopupFit.Margin) : windowHeight;
 
     private void SetHighlight(int index)
     {
