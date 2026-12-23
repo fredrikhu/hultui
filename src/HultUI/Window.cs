@@ -2925,6 +2925,14 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     /// and asks for that frame. A callback already waiting is not added twice: a drag asks on every
     /// pointer move and is applied once per frame (<see cref="PointerFollow"/>).
     /// </summary>
+    void IPreFrameHost.FocusAndReveal(Element element)
+    {
+        element.Focus();
+        // Shown as Tab's is, wherever the user pressed last: they did not choose this one.
+        _focusFromKeyboard = true;
+        _revealFocusOf = _focusManager.FocusedElement;
+    }
+
     void IPreFrameHost.RunBeforeNextFrame(Action callback)
     {
         foreach (var waiting in _preFrameCallbacks)
@@ -4299,7 +4307,13 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
                     var (upEvt, clickEvt, dblClickEvt) = _pointerState.HandlePointerUp(target, effectiveBtnPos, button.Button, button.Modifiers);
                     DispatchRelease(upEvt, target);
                     if (clickEvt is not null)
+                    {
                         EventDispatcher.Dispatch(clickEvt, target);
+                        // A label's click is its check box's, as in a web page. The press focused it.
+                        if (target.Labelled is CheckboxElement or RadioButtonElement or ToggleSwitchElement && !clickEvt.Handled)
+                            EventDispatcher.Dispatch(new ClickEvent { Position = clickEvt.Position, Button = clickEvt.Button, Modifiers = clickEvt.Modifiers },
+                                target.Labelled!);
+                    }
                     if (dblClickEvt is not null)
                         EventDispatcher.Dispatch(dblClickEvt, target);
                 }
@@ -4970,7 +4984,8 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     }
 
     /// <summary>
-    /// Walks from the hit target up through ancestors to find the nearest focusable element.
+    /// Walks from the hit target up through ancestors to find the nearest focusable element, or the one
+    /// a label is for (<see cref="TextElement.LabelFor{T}"/>).
     /// Returns null if no focusable ancestor exists (clicking on non-interactive area clears focus).
     /// </summary>
     private static Element? FindFocusableAncestor(Element? target)
@@ -4980,6 +4995,8 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         {
             if (current.IsFocusable)
                 return current;
+            if (current.Labelled is { IsFocusable: true } field)
+                return field;
             current = current.Parent;
         }
         return null;

@@ -150,6 +150,11 @@ public class HultUIStrings : StringTable
     /// <summary>Spoken name of the mark on a toast that tells of an error.</summary>
     public virtual string ToastError => "Error";
 
+    // ── Fields ──
+
+    /// <summary>Spoken when a field the user has left turns out to be wrong: which, and what to do.</summary>
+    public virtual string FieldError(string field, string error) => $"{field}: {error}";
+
     // ── Tabs ──
 
     /// <summary>Spoken when a tab was moved with the keyboard on it: which, and where it is now, from 1.</summary>

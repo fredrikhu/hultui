@@ -828,6 +828,7 @@ public abstract class Element
     }
     internal void SetInteractionFocused(bool value)
     {
+        if (_focused && !value && _refs is not null) LeaveField();
         _focused = value;
         if (_interaction is { } s && s.Focused != value) { s.Focused = value; s.Recompute(this, animate: true); }
     }
@@ -1469,6 +1470,27 @@ public abstract class Element
         r.SetTarget(this);
         return this;
     }
+
+    /// <summary>Makes <paramref name="link"/> the element's tie to the <see cref="FieldElement"/> it is in, in
+    /// place of one it had: an app may keep a control and build the field round it anew.</summary>
+    internal void SetFieldLink(FieldLink link)
+    {
+        _refs ??= [];
+        int at = _refs.FindIndex(r => r is FieldLink);
+        if (at < 0) _refs.Add(link);
+        else _refs[at] = link;
+        link.SetTarget(this);
+    }
+
+    private void LeaveField()
+    {
+        foreach (var r in _refs!)
+            if (r is FieldLink link) link.Left = true;
+    }
+
+    /// <summary>The element this one is the label of (<see cref="TextElement.LabelFor{T}"/>), while it is in the
+    /// window: where a press on the label puts the focus.</summary>
+    internal Element? Labelled => _semantics?.LabelFor?.Target is Element { IsMounted: true } labelled ? labelled : null;
 
     // ──── Events ────
     /// <summary>

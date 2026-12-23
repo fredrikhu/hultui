@@ -231,9 +231,9 @@ Expect(session.GetByLabel("Email"), TimeSpan.FromSeconds(1)).ToHaveValue("a@b.c"
 - **Matching.** `GetByRole(role, name?, exact?)` and `GetByText(text, exact?)` match a name (or,
   for text, a value) as a case-insensitive, whitespace-normalised substring; `exact: true` is
   ordinal equality. `GetByLabel` finds a control (field, checkbox, combo, slider, button) whose
-  accessible name matches, which is the label's text for a field its label points at
-  (`LabelFor`), or the first control after a matching label among its siblings, for the
-  "label, then field" row that does not. A screen reader does not hear that second kind.
+  label matches (`Field.New(label, control)`, `LabelFor`), also when the control has a name of its own, or
+  whose accessible name does, or the first control after a matching label among its siblings, for the
+  "label, then field" row where nothing ties the two. A screen reader does not hear that last kind.
   Only the **nearest** label before a control counts, matching or not: an error line such as
   "Enter the user name and the password." does not label the password field or the button
   after it. A hint between a label and its field hides the field from that label; point the

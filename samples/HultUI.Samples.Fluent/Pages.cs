@@ -356,46 +356,19 @@ public static class Pages
         return Column(
             F.Title(p, "Form").Margin(new Thickness(0, 0, 8, 0)),
             F.Body(p, "Each label names its field, and each field says itself whether it is required and "
-                    + "what is wrong with it. The star and the red line are drawn by the page.")
+                    + "what is wrong with it. Send goes to the first field with an error.")
                 .TextColor(p.TextSecondary).Margin(new Thickness(0, 0, 16, 0)),
             F.Card(p).Padding(new Thickness(20, 20, 20, 20)).Children(
-                Flex.Column(gap: 16f).Children(
-                    Field(p, "Email address", app.EmailField, TextInput.New("").Width(280f), required: true),
-                    Field(p, "Postcode", app.PostcodeField,
-                        TextInput.New(app.FormPostcode).OnTextChanged(v => app.FormPostcode = v).Width(280f), error: postcode),
-                    Field(p, "Nickname", app.NicknameField, TextInput.New("").Width(280f)),
-                    Field(p, "Country", app.CountryField,
-                        Dropdown.New(["Denmark", "Norway", "Sweden"], app.FormCountry).Changed(i => app.FormCountry = i).Width(280f),
-                        required: true, error: country),
-                    Flex.Column(gap: 4f).Children(
-                        Flex.Row(gap: 4f).Children(
-                            Checkbox.New(app.FormTerms, "Terms").OnCheckedChanged(v => app.FormTerms = v)
-                                .AccessibleRequired().AccessibleError(terms),
-                            Star(p)),
-                        Wrong(p, terms)),
-                    Field(p, "Age", app.AgeField,
-                        TextInput.New(app.FormAge).OnTextChanged(v => app.FormAge = v).Width(280f), error: age))));
+                Flex.Column(gap: 16f).AlignItems(AlignItems.FlexStart).WithRef(app.FormFields).Children(
+                    Field.New("Email address", TextInput.New("").Width(280f)).Required(),
+                    Field.New("Postcode", TextInput.New(app.FormPostcode).OnTextChanged(v => app.FormPostcode = v).Width(280f)).Error(postcode),
+                    Field.New("Nickname", TextInput.New("").Width(280f)),
+                    Field.New("Country", Dropdown.New(["Denmark", "Norway", "Sweden"], app.FormCountry)
+                        .Changed(i => app.FormCountry = i).Width(280f)).Required().Error(country),
+                    Field.New(Checkbox.New(app.FormTerms, "Terms").OnCheckedChanged(v => app.FormTerms = v)).Required().Error(terms),
+                    Field.New("Age", TextInput.New(app.FormAge).OnTextChanged(v => app.FormAge = v).Width(280f)).Error(age),
+                    Button.New("Send").OnClick(_ => Field.FocusFirstError(app.FormFields.Current)))));
     }
-
-    /// <summary>A label over its field, and what is wrong with it below.</summary>
-    private static Element Field<T>(FluentPalette p, string label, Ref<T> at, T control, bool required = false, string? error = null)
-        where T : Element =>
-        Flex.Column(gap: 4f).AlignItems(AlignItems.FlexStart).Children(
-            Flex.Row(gap: 4f).Children(F.Body(p, label).LabelFor(at), required ? Star(p) : Box.New()),
-            control.AccessibleRequired(required).AccessibleError(error).WithRef(at),
-            Wrong(p, error));
-
-    /// <summary>The star of a required field. Hidden from readers, which hear it from the field.</summary>
-    private static Element Star(FluentPalette p)
-    {
-        var star = F.Body(p, "*").TextColor(p.Critical);
-        star.AccessibilityHidden = true;
-        return star;
-    }
-
-    /// <summary>The message under a field.</summary>
-    private static Element Wrong(FluentPalette p, string? error) =>
-        error is null ? Box.New() : F.Secondary(p, error).TextColor(p.Critical);
 
     // ──────────────────────────────────────────────────────────────────────
     // Rich text

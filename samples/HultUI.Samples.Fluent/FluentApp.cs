@@ -74,13 +74,12 @@ public sealed partial class FluentApp : Component
         ClickLabel.Current?.Announce($"Clicked {ClickCount} times");
     }
 
-    // Form: what its fields hold, and the refs their labels point at them through.
+    // Form: what its fields hold, and where they are.
     [Reactive] public partial string FormPostcode { get; set; }
     [Reactive] public partial string FormAge { get; set; }
     [Reactive] public partial int FormCountry { get; set; }
     [Reactive] public partial bool FormTerms { get; set; }
-    public readonly Ref<TextInputElement> EmailField = new(), PostcodeField = new(), NicknameField = new(), AgeField = new();
-    public readonly Ref<DropdownElement> CountryField = new();
+    public readonly Ref<BoxElement> FormFields = new();
 
     // Rich text
     [Reactive] public partial HultUI.Core.RichText.RichDocument Notes { get; set; }

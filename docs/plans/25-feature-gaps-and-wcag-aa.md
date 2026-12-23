@@ -553,6 +553,13 @@ worth doing). Sizes are in §7.
   - **One label per field**, the last text built for it. A label that is not in the window labels nothing. One
     hidden from readers still gives its words.
   - **Android gets the words and no `setLabeledBy`:** TalkBack would say them twice ("Age, …, for Age").
+- **As built (step 2.2):**
+  - **`Field` is an element** (`FieldElement`), themed by `Theme.Field`. It also takes a control with something beside it
+    (a ref says which), several controls (a group with the label as its name), and one that says its own label (a check box).
+  - **A press on any label focuses its field**, `Field`'s or `LabelFor`'s, and a click clicks a check box, a radio button or
+    a switch. It does not leave the field first, so nothing is checked in between.
+  - **The link stays the same over rebuilds.** A new one per build would tell readers of a changed label each time.
+  - **`GetByLabel` follows the link** before it goes by where a text stands.
 
 ### B7. Errors and required fields
 
@@ -587,6 +594,16 @@ worth doing). Sizes are in §7.
     HelpText of the focused field), and by TalkBack ("x. Invalid input Enter only digits."). Narrator says it when
     the focus comes back. HultUI announces nothing more.
   - **Not covered:** a field in a web page on Linux, where the bridge does not carry the two states.
+- **As built (step 2.2):**
+  - **`Error`, `Required` and `Hint` are calls on the field**, not on every element: a control alone has no place for a
+    message. For a layout of one's own there are `AccessibleError` and `AccessibleRequired`.
+  - **The outline is outside the control's border**, which goes on showing the focus. Text fields, dropdowns, number, date
+    and time fields have one; a check box, a slider and a group have the sign and the message.
+  - **A new error is announced** when the control had the focus before and has not now. On the focused one NVDA says the
+    changed text itself, and would say it twice.
+  - **`FocusFirstError` is on `Field`, not on a new `Form`** (A5, point 4): an app that uses HultUI.WinForms has
+    `System.Windows.Forms.Form` in scope too. It scrolls to the field and shows the focus ring.
+  - **No `error-message` relation in AT-SPI:** the description has the message already.
 
 ### B8. Headings and tables
 

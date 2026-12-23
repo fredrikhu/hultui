@@ -1,0 +1,389 @@
+using HultUI.Core.Accessibility;
+using HultUI.Core.Builders;
+using HultUI.Core.Components;
+using HultUI.Core.Elements;
+using HultUI.Core.Events;
+using HultUI.Core.Localization;
+using HultUI.Core.Primitives;
+using HultUI.Core.Reactivity;
+using HultUI.Core.Styling;
+using Xunit;
+using TextB = HultUI.Core.Builders.Text;
+
+namespace HultUI.Headless.Tests;
+
+/// <summary>A form's fields (plan 25, step 2.2): the label, the star, the error and the hint, what each says to
+/// a reader, a click on a label, and the first error of a form.</summary>
+public class FieldTests
+{
+    private static HeadlessSession Mount(Element root)
+    {
+        var session = HeadlessSession.Create(500, 400);
+        session.Window.SetRoot(Flex.Column(gap: 12f).Padding(20f).Children(root));
+        session.PumpFrame();
+        return session;
+    }
+
+    private static AccessibilityNode NodeOf(HeadlessSession session, Element element)
+    {
+        static AccessibilityNode? Find(AccessibilityNode node, ElementId id)
+        {
+            if (node.ElementId == id) return node;
+            foreach (var child in node.Children)
+                if (Find(child, id) is { } found) return found;
+            return null;
+        }
+        return Find(session.Window.AccessibilityTree, element.Id) ?? throw new InvalidOperationException("no node");
+    }
+
+    /// <summary>A form as an app builds one: everything new at each build.</summary>
+    private sealed class Form : Component
+    {
+        public string? EmailError, AgeError, Hint = "Used only to sign in";
+        public string Label = "Email address", Address = "";
+        public bool Required = true;
+        public readonly Ref<TextInputElement> Email = new(), Age = new();
+        public readonly Ref<FieldElement> Field = new();
+
+        public override Element Build() => Flex.Column(gap: 12f).Padding(20f).Width(300f).Children(
+            Core.Builders.Field.New(Label, TextInput.New(Address).OnTextChanged(v => Address = v).WithRef(Email)).Required(Required).Hint(Hint).Error(EmailError).WithRef(Field),
+            Core.Builders.Field.New("Age", TextInput.New("").WithRef(Age)).Error(AgeError),
+            Button.New("Send"));
+
+        public void Again(Action<Form> change) { change(this); MarkDirty(); }
+    }
+
+    private static HeadlessSession Mount(Form form)
+    {
+        var session = HeadlessSession.Create(500, 400, options: new HeadlessOptions { RecordDrawCalls = true });
+        session.Window.SetRoot(form.Mount());
+        session.PumpFrame();
+        return session;
+    }
+
+    // ── What is drawn, and what a reader is told ─────────────────────────
+
+    [Fact]
+    public void AField_DrawsItsLabelStarErrorAndHint_InThatOrder_AndSaysTheSame()
+    {
+        var form = new Form { EmailError = "Enter an address with an @." };
+        using var session = Mount(form);
+        var email = form.Email.Current!;
+
+        float Top(string text) => session.Window.GetByRole(AccessibilityRole.Label, text, exact: true).Resolve().Bounds.Y;
+        var control = email.Layout.AbsoluteBorderBox;
+        Assert.True(Top("Email address") < control.Y);
+        Assert.True(Top("Enter an address with an @.") >= control.Bottom);
+        Assert.True(Top("Used only to sign in") > Top("Enter an address with an @."));
+        Assert.Contains("\"*\"", session.Window.RenderLog.ToString());
+
+        var node = NodeOf(session, email);
+        Assert.Equal(("Email address", true, "Enter an address with an @.", "Used only to sign in"),
+            (node.Name, node.IsRequired, node.Error, node.Description));
+        Assert.NotEqual(default, node.LabelledBy);
+        // The star is for the eye: a reader hears "required".
+        Assert.Null(session.Window.FindByText("*"));
+    }
+
+    [Fact]
+    public void ARebuild_KeepsTheControl_AndMovesWhatIsShown()
+    {
+        var form = new Form();
+        using var session = Mount(form);
+        var email = form.Email.Current!;
+        email.Focus();
+        session.Window.TypeText("ada");
+
+        form.Again(f => { f.EmailError = "Enter an address with an @."; f.Hint = null; f.Required = false; f.Label = "Email"; });
+        session.PumpFrame();
+        Assert.Same(email, form.Email.Current);
+        Assert.Equal(("ada", true), (email.Text, email.IsFocused));
+        var node = NodeOf(session, email);
+        Assert.Equal(("Email", false, "Enter an address with an @.", (string?)null), (node.Name, node.IsRequired, node.Error, node.Description));
+        Assert.Null(session.Window.FindByText("Used only to sign in"));
+
+        form.Again(f => { f.EmailError = null; f.Hint = "Used only to sign in"; f.Required = true; });
+        session.PumpFrame();
+        node = NodeOf(session, email);
+        Assert.Equal(("Email", true, (string?)null, "Used only to sign in"), (node.Name, node.IsRequired, node.Error, node.Description));
+        Assert.Null(session.Window.FindByText("Enter an address with an @."));
+        Assert.Same(email, form.Email.Current);
+    }
+
+    [Fact]
+    public void AFieldOnScreen_IsChangedInPlace_AlsoAfterARebuild()
+    {
+        var form = new Form { EmailError = "Enter an address with an @." };
+        using var session = Mount(form);
+        var bridge = session.Window.InstallAccessibilityBridge();
+        form.Again(f => { f.EmailError = null; f.Hint = null; f.Required = false; });
+        session.PumpFrame();
+        form.Again(f => { f.EmailError = "Enter an address."; f.Hint = "Used only to sign in"; f.Required = true; });
+        session.PumpFrame();
+        var (email, field) = (form.Email.Current!, form.Field.Current!);
+        email.Focus();
+        form.Age.Current!.Focus();
+
+        field.Error("Enter an address with a dot.").Hint("For news").Required(false);
+        session.PumpFrame();
+        var node = NodeOf(session, email);
+        Assert.Equal((false, "Enter an address with a dot.", "For news"), (node.IsRequired, node.Error, node.Description));
+        Assert.Equal(["Email address: Enter an address with a dot."], bridge.Announcements.Select(a => a.Text));
+        Assert.Null(session.Window.FindByText("Enter an address."));
+        Assert.Null(session.Window.FindByText("Used only to sign in"));
+
+        field.Error(null).Hint(null).Required();
+        session.PumpFrame();
+        node = NodeOf(session, email);
+        Assert.Equal((true, (string?)null, (string?)null), (node.IsRequired, node.Error, node.Description));
+        Assert.Equal(2, field.Children.Count);   // the label's row and the control
+    }
+
+    [Fact]
+    public void AControlTheAppKeeps_IsTiedToTheFieldItIsInNow()
+    {
+        var kept = TextInput.New("ada");
+        using var session = Mount(Field.New("Name", kept));
+        for (int i = 0; i < 3; i++)
+        {
+            session.Window.SetRoot(Flex.Column().Padding(20f).Children(Field.New($"Name {i}", kept)));
+            session.PumpFrame();
+        }
+        Assert.Equal("Name 2", NodeOf(session, kept).Name);
+        Assert.Single(kept._refs!);
+        session.Window.GetByText("Name 2").Click();
+        Assert.True(kept.IsFocused);
+    }
+
+    [Fact]
+    public void ItsLook_FollowsTheTheme_AfterARebuildToo()
+    {
+        var form = new Form();
+        using var session = Mount(form);
+        form.Again(f => f.EmailError = "Enter an address with an @.");
+        session.PumpFrame();
+        var pink = new Color(250, 0, 200);
+        session.Application.Theme = new Theme { Field = new FieldTheme { Error = pink, MessageFontSize = 30f, Gap = 11f } };
+        session.PumpFrame();
+        var message = session.Window.GetByText("Enter an address with an @.").Bounds;
+        var control = form.Email.Current!.WindowBorderBox;
+        Assert.True(message.Height > 30f, $"{message.Height}");
+        Assert.True(message.Y >= control.Bottom + 11f, $"{message.Y} {control.Bottom}");
+        Assert.True(Count(session, new Rect(control.X - 1f, control.Y + 8f, 1f, control.Height - 16f), pink) > 5);
+        Assert.True(Count(session, message, pink) > 40);
+    }
+
+    [Fact]
+    public void ARebuildThatChangesNothing_TellsAReaderNothing()
+    {
+        var form = new Form { EmailError = "Enter an address with an @." };
+        using var session = Mount(form);
+        var bridge = session.Window.InstallAccessibilityBridge();
+        session.PumpFrame();
+        int trees = session.Window.AccessibilityTreesBuilt;
+        bridge.ClearDiffs();
+        for (int i = 0; i < 3; i++)
+        {
+            form.Again(_ => { });
+            session.PumpFrame();
+        }
+        Assert.DoesNotContain(bridge.Diffs, d => !d.IsEmpty);
+        Assert.Equal(trees, session.Window.AccessibilityTreesBuilt);
+    }
+
+    [Fact]
+    public void TheErrorsOutline_IsRoundTheControl_InTheErrorColour()
+    {
+        var form = new Form();
+        using var session = Mount(form);
+        var ring = session.Application.Theme.ErrorColor;
+        int Ringed() { session.PumpFrame(); var box = form.Email.Current!.WindowBorderBox; return Count(session, new Rect(box.X - 1f, box.Y + 8f, 1f, box.Height - 16f), ring); }
+        Assert.Equal(0, Ringed());
+        form.Again(f => f.EmailError = "Enter an address with an @.");
+        Assert.True(Ringed() > 5, $"{Ringed()} pixels");
+    }
+
+    private static int Count(HeadlessSession session, Rect box, Color color)
+    {
+        using var image = session.Window.CapturePixels();
+        using var pixels = image.PeekPixels();
+        int count = 0;
+        for (int y = (int)box.Y; y < box.Bottom; y++)
+            for (int x = (int)box.X; x < box.Right; x++)
+                if (pixels.GetPixelColor(x, y) is var p && Math.Abs(p.Red - color.R) + Math.Abs(p.Green - color.G) + Math.Abs(p.Blue - color.B) < 24) count++;
+        return count;
+    }
+
+    // ── What a control under the label is ────────────────────────────────
+
+    [Fact]
+    public void AControlWithSomethingBesideIt_IsTheOneTheLabelIsFor()
+    {
+        var folder = new Ref<TextInputElement>();
+        var field = Field.New("Folder", Flex.Row(gap: 8f).Children(TextInput.New("C:/").FlexGrow(1).WithRef(folder), Button.New("Browse")), folder)
+            .Required().Error("Choose a folder that exists.");
+        using var session = Mount(field);
+        var node = NodeOf(session, folder.Current!);
+        Assert.Equal(("Folder", true, "Choose a folder that exists."), (node.Name, node.IsRequired, node.Error));
+        Assert.Equal("Browse", session.Window.GetByRole(AccessibilityRole.Button).Resolve().Name);
+        Assert.Throws<ArgumentException>(() => Field.New("Folder", Box.New(), new Ref<TextInputElement>()));
+    }
+
+    [Fact]
+    public void RadioButtonsUnderALabel_AreAGroupWithItsName()
+    {
+        var sizes = Flex.Column(gap: 4f).Children(RadioButton.New("size", false, "Small"), RadioButton.New("size", false, "Large"));
+        using var session = Mount(Field.New("Size", sizes).Required().Error("Choose a size."));
+        var node = NodeOf(session, sizes);
+        Assert.Equal((AccessibilityRole.Group, "Size", true, "Choose a size."), (node.Role, node.Name, node.IsRequired, node.Error));
+        Assert.Equal(["Small", "Large"], node.Children.Select(c => c.Name));
+    }
+
+    [Fact]
+    public void ACheckBox_KeepsItsOwnText_WithoutALabelAboveIt()
+    {
+        var terms = Checkbox.New(false, "I accept the terms");
+        using var session = Mount(Field.New(terms).Required().Error("Accept the terms."));
+        var node = NodeOf(session, terms);
+        Assert.Equal((AccessibilityRole.Checkbox, "I accept the terms", true, "Accept the terms."), (node.Role, node.Name, node.IsRequired, node.Error));
+    }
+
+    [Fact]
+    public void AControlsOwnDescription_StaysOverTheHint()
+    {
+        var name = TextInput.New("").AccessibleDescription("As in your passport.");
+        using var session = Mount(Field.New("Name", name).Hint("First and last name"));
+        Assert.Equal("As in your passport.", NodeOf(session, name).Description);
+    }
+
+    // ── A click on a label ───────────────────────────────────────────────
+
+    [Fact]
+    public void APressOnALabel_FocusesItsField_WithoutLeavingItFirst()
+    {
+        var form = new Form();
+        using var session = Mount(form);
+        int left = 0;
+        form.Email.Current!.On<BlurEvent>(_ => left++);
+        session.Window.GetByText("Email address").Click();
+        Assert.True(form.Email.Current!.IsFocused);
+        session.Window.GetByText("Email address").Click();
+        Assert.True(form.Email.Current!.IsFocused);
+        Assert.Equal(0, left);
+        session.Window.GetByText("Age").Click();
+        Assert.True(form.Age.Current!.IsFocused);
+
+        form.Email.Current!.Enabled(false);
+        session.Window.GetByText("Email address").Click();
+        Assert.False(form.Email.Current!.IsFocused);
+    }
+
+    [Theory]
+    [InlineData("check box")]
+    [InlineData("switch")]
+    [InlineData("radio button")]
+    public void AClickOnTheLabelOfAnOnOffControl_ClicksIt(string kind)
+    {
+        var told = new List<bool>();
+        Element control = kind switch
+        {
+            "check box" => Checkbox.New(false).OnCheckedChanged(told.Add),
+            "switch" => ToggleSwitch.New(false).OnToggled(told.Add),
+            _ => RadioButton.New("g", false),
+        };
+        using var session = Mount(Field.New("Dark mode", control));
+        session.Window.GetByText("Dark mode").Click();
+        session.PumpFrame();
+        Assert.True(control.IsFocused);
+        if (control is RadioButtonElement radio) Assert.True(radio.IsChecked);
+        else Assert.Equal([true], told);
+
+        control.Enabled(false);
+        session.Window.GetByText("Dark mode").Click();
+        Assert.True(told.Count <= 1);
+    }
+
+    // ── New errors ───────────────────────────────────────────────────────
+
+    [Fact]
+    public void ANewError_IsAnnounced_OnAFieldThatWasLeft_AndNoOther()
+    {
+        var form = new Form();
+        using var session = Mount(form);
+        var bridge = session.Window.InstallAccessibilityBridge();
+        List<string> Said() => [.. bridge.Announcements.Select(a => a.Text)];
+
+        // Not one the user has not been in.
+        form.Again(f => f.EmailError = "Enter an address.");
+        session.PumpFrame();
+        Assert.Empty(Said());
+        // Not the focused one: the reader says that itself.
+        form.Email.Current!.Focus();
+        form.Again(f => f.EmailError = "Enter an address with an @.");
+        session.PumpFrame();
+        Assert.Empty(Said());
+
+        form.Age.Current!.Focus();
+        form.Again(f => f.EmailError = "Enter an address with a dot.");
+        session.PumpFrame();
+        Assert.Equal(["Email address: Enter an address with a dot."], Said());
+        // Once, and not as it goes.
+        form.Again(_ => { });
+        form.Again(f => f.EmailError = null);
+        session.PumpFrame();
+        Assert.Single(Said());
+        // Nor when the user is back in it.
+        form.Email.Current!.Focus();
+        form.Again(f => f.EmailError = "Enter an address.");
+        session.PumpFrame();
+        Assert.Single(Said());
+    }
+
+    [Fact]
+    public void FocusFirstError_GoesToTheFirstOne_OnceTheFormIsBuiltAgain()
+    {
+        var form = new Form();
+        using var session = Mount(form);
+        void Send(string? email, string? age)
+        {
+            form.Again(f => { f.EmailError = email; f.AgeError = age; });
+            Field.FocusFirstError(form.Field.Current!.Parent);
+            session.PumpFrame();
+        }
+        Send(null, null);
+        Assert.False(form.Email.Current!.IsFocused || form.Age.Current!.IsFocused);
+        Send(null, "Enter your age.");
+        Assert.True(form.Age.Current!.IsFocused);
+        Send("Enter an address.", "Enter your age.");
+        Assert.True(form.Email.Current!.IsFocused);
+        Field.FocusFirstError(null);
+    }
+
+    [Fact]
+    public void FocusFirstError_GoesIntoAGroup_PastADisabledField_AndScrollsToIt()
+    {
+        var small = RadioButton.New("size", false, "Small");
+        var off = TextInput.New("");
+        var page = ScrollView.New().Height(120f).Children(Flex.Column(gap: 12f).Children(
+            Field.New("Name", off).Error("Enter a name."),
+            Box.New().Height(600f).FlexShrink(0),
+            Field.New("Size", Flex.Column().Children(small, RadioButton.New("size", false, "Large"))).Error("Choose a size.")));
+        off.Enabled(false);
+        using var session = Mount(page);
+        Field.FocusFirstError(page);
+        session.PumpFrames(2);
+        Assert.True(small.IsFocused);
+        Assert.True(page.ScrollOffsetY > 300f, $"{page.ScrollOffsetY}");
+    }
+
+    // ── Tests that find a field by its label ─────────────────────────────
+
+    [Fact]
+    public void GetByLabel_FollowsTheLabel_AlsoToAFieldWithANameOfItsOwn()
+    {
+        var named = TextInput.New("").AccessibleName("Quantity, in boxes");
+        var other = TextInput.New("");
+        using var session = Mount(Flex.Column().Children(Field.New("Amount", named), other));
+        Assert.Same(named, session.Window.GetByLabel("Amount", exact: true).Resolve().Element);
+    }
+}

@@ -101,15 +101,17 @@ public sealed class Locator
             $"text=\"{text}\"{(exact ? " exact" : "")}");
 
     /// <summary>
-    /// The control labelled <paramref name="label"/>: a control whose own accessible name matches
-    /// (what <c>AccessibleName</c> gives it), or the first control after a label node that matches,
-    /// among that label's siblings and their descendants — the usual "label, then field" row.
+    /// The control labelled <paramref name="label"/>: the one whose label says so
+    /// (<c>Field.New(label, control)</c>, <c>LabelFor</c>), one whose own accessible name matches
+    /// (what <c>AccessibleName</c> gives it), or, for a control no label is tied to, the first control
+    /// after a label node that matches, among that label's siblings and their descendants — the usual
+    /// "label, then field" row.
     /// Only the nearest label before a control labels it, so a hint or an error line between a
     /// label and its field hides the field from that label. Buttons, and checkboxes, radios and
     /// switches with text of their own, match only by their own name.
     /// </summary>
     public Locator GetByLabel(string label, bool exact = false)
-        => Within(n => IsControl(n) && (Matches(n.Name, label, exact) || LabelledBySibling(n, label, exact)),
+        => Within(n => IsControl(n) && (Matches(n.Name, label, exact) || Labelled(n, label, exact)),
             $"label=\"{label}\"{(exact ? " exact" : "")}");
 
     /// <summary>The node whose AutomationId is <paramref name="automationId"/>.</summary>
@@ -384,6 +386,14 @@ public sealed class Locator
     private static bool IsControl(AccessibilityNode n) => n.Role is AccessibilityRole.TextInput or AccessibilityRole.Checkbox
         or AccessibilityRole.RadioButton or AccessibilityRole.Switch or AccessibilityRole.ComboBox or AccessibilityRole.Slider
         or AccessibilityRole.SpinButton or AccessibilityRole.Button;
+
+    private static bool Labelled(AccessibilityNode control, string label, bool exact)
+    {
+        if (control.LabelledBy is not { } id) return LabelledBySibling(control, label, exact);
+        var root = control;
+        while (root.Parent is { } parent) root = parent;
+        return Subtree(root).FirstOrDefault(n => n.ElementId == id) is { } text && Matches(text.Name, label, exact);
+    }
 
     private static bool LabelledBySibling(AccessibilityNode control, string label, bool exact)
     {

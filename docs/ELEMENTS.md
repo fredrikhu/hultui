@@ -413,8 +413,8 @@ The name stays once text is typed, and a new placeholder is told as a new name. 
 field does not name it by where it stands: point it at the field with `LabelFor`, below, above all
 when the placeholder is an example ("e.g. Ada") rather than what the field is for.
 
-**Labels, required fields and errors.** A form's field tells a screen reader what it is, that it has to be
-filled in, and what is wrong with it:
+**Labels, required fields and errors.** `Field.New(label, control)` (section 31) draws and says all of it. In a layout
+of your own, a form's field tells a screen reader what it is, that it has to be filled in, and what is wrong with it:
 
 ```csharp
 private readonly Ref<TextInputElement> _postcode = new();
@@ -432,12 +432,13 @@ Narrator says "Postcode, edit, 12, Enter five digits, required, invalid".
   differ. It works with every element that can have a ref: a dropdown (which then says its choice as its
   value), a slider, a picker. The label and the field may be built in either order and by different
   components. A name you give the field itself (`AccessibleName`) comes first. One label per field: the last
-  text built for it. The focus does not move to the field when the label is clicked.
+  text built for it. A press on the label focuses the field, and a click on it clicks a check box, a radio button or a
+  switch, as in a web page. A `Selectable` label keeps the press for itself.
 - **`AccessibleError(message)`** makes the field invalid to a reader, which then says the message, before the
   description. NVDA and TalkBack also say a new message while the user types in the field. Null or an empty text means
   that nothing is wrong. Say what to do ("Enter five digits."), not only that it is wrong.
 - **These draw nothing and check nothing.** Show the star, the message and an outline too, and do not mark an
-  error by colour alone. The Fluent sample's Form page does.
+  error by colour alone. `Field` does.
 - **Android** says a label's words as the field's name and the message as its error. "Required" is a property
   from Android 16, and part of the field's state before that; Android 10 has neither, so put it in the label
   there if it matters.
@@ -3656,3 +3657,51 @@ A `CompletionItem` has the `Text` that goes into the field, and may have a `Labe
 `Text` by default) and a `Detail` drawn muted at the row's end. Rows are drawn through the field's
 `AtomicRuns`, so an entry holding an undecodable byte shows its escape, never a lone surrogate.
 Each highlight is announced to a reader, as the focus stays in the field.
+
+## 31. Field
+
+A form's field: a label over a control, and under it what is wrong and a hint. What is drawn and what a screen reader is
+told come from the same call, so they cannot differ.
+
+```csharp
+Field.New("Email address", TextInput.New(Email).OnTextChanged(v => Email = v).MaxLength(254))
+    .Required()
+    .Hint("Used only to sign in")
+    .Error(emailError),             // "Enter an address with an @.", or null
+
+// With something beside the control: the row, and the ref to the control the label is for.
+Field.New("Folder", Flex.Row(gap: 8).Children(
+    TextInput.New(Folder).FlexGrow(1).WithRef(_folder), Button.New("Browse…")), _folder),
+
+// Several controls under one label are a group with that name.
+Field.New("Size", Flex.Column(gap: 8).Children(small, medium, large)).Required(),
+
+// A check box says its own label.
+Field.New(Checkbox.New(Terms, "I accept the terms").OnCheckedChanged(v => Terms = v)).Required().Error(termsError),
+```
+
+| Call | Drawn | Told to a screen reader |
+|---|---|---|
+| label | Over the control. A press on it focuses the control; a click on it clicks a check box, a radio button or a switch | The control's name |
+| `.Required(bool = true)` | A star after the label | "required" |
+| `.Error(string?)` | An outline round the control, a sign and the message. Null or empty: nothing | "invalid", and the message |
+| `.Hint(string?)` | Under the control, below an error | The control's description, unless it has one of its own (`AccessibleDescription`) |
+
+- **It checks nothing.** Your app decides what is wrong and when to say it: once a field has been left, or when the form
+  is sent, not at the first letter.
+- **A new error is announced** ("Email address: Enter an address with an @.") when the user has been in the control and
+  the focus is elsewhere. While the control has the focus the reader says it itself.
+- **`Field.FocusFirstError(root)`** is for a form that could not be sent: it focuses the first element in `root` with an
+  error, or the first in a group with one, and scrolls it into view. It looks at the start of the next frame, so a
+  handler can set its errors and call it at once.
+
+  ```csharp
+  Button.New("Send").OnClick(_ => { Check(); Field.FocusFirstError(_form.Current); })
+  ```
+
+- **The outline is outside the control's border**, 1.5 px, so the border still shows the focus. Leave as much room in a
+  scroll view that begins at the field's edge, or it is cut there. A check box, a slider and a group have no outline.
+- **The look** is `Theme.Field` (`FieldTheme`): sizes, the gap, the label's weight, the outline's width and the colours.
+  Null colours come from the palette; the error's is `Theme.ErrorColor`.
+- For a layout of your own use `LabelFor`, `AccessibleRequired` and `AccessibleError` (Common Properties,
+  "Accessibility"), and draw the rest yourself.

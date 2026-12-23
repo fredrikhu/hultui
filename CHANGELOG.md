@@ -214,6 +214,29 @@ the role `Label` should look for `Heading`.
 **Why.** Nothing in HultUI set a heading, and an app that did could not say which level. See
 `docs/ELEMENTS.md`, "Accessibility" (plan 25, step 1.5a).
 
+### A form's field in one call
+
+**New.**
+
+- **`Field.New(label, control)`** draws a label over a control, and with `.Required()`, `.Error(message)` and
+  `.Hint(text)` a star, an outline with a sign and the message, and a hint. A screen reader is told the same. The look is
+  `Theme.Field`.
+- **`Field.FocusFirstError(root)`** goes to the first field with an error, for a form that could not be sent.
+- **`HultUIStrings.FieldError`** is what is announced when a field the user has left turns out to be wrong.
+
+**Changed.**
+
+- **A press on a text with `LabelFor` focuses its field**, and a click on it clicks a check box, a radio button or a
+  switch.
+- **`GetByLabel` in tests finds a field by its label** when the field has another `AccessibleName` too. A control that
+  a label is tied to is no longer found by another text before it.
+
+**What to do.** Nothing breaks. Replace a label-and-field helper of your own with `Field`. If a label with `LabelFor`
+also had a click handler that focused the field, remove the handler. A `HultUIStrings` translation gets one new member.
+
+**Why.** Clicking a label did nothing, and each app drew its own star and message and had to remember to tell readers. See
+`docs/ELEMENTS.md`, section 31 (plan 25, step 2.2).
+
 ### Fields say their label, that they are required and what is wrong with them
 
 **New.**
