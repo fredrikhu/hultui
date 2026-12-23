@@ -104,6 +104,7 @@ internal sealed unsafe class WindowsCustomFrame : IDisposable
     private const uint SWP_NOACTIVATE = 0x0010;
     private const uint SWP_NOOWNERZORDER = 0x0200;
     private const uint SWP_FRAMECHANGED = 0x0020;
+    private const uint SWP_NOSENDCHANGING = 0x0400;
 
     /// <summary>The install's move, and full screen's over the monitor and back: activation left as
     /// it was (an active window stays active).</summary>
@@ -254,8 +255,10 @@ internal sealed unsafe class WindowsCustomFrame : IDisposable
         {
             IsFullscreen = false;
             var r = _rectBeforeFullscreen;
+            // Without WM_WINDOWPOSCHANGING, where Windows holds a window to its minimum size: SDL may
+            // still have the one for another scale of the display.
             SetWindowPos(_hwnd, IntPtr.Zero, r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top,
-                MoveFlags);
+                MoveFlags | SWP_NOSENDCHANGING);
             // The window was maximized when full screen took over, so put that back too.
             if (_zoomedBeforeFullscreen) ShowWindow(_hwnd, SW_MAXIMIZE);
         }
@@ -264,9 +267,18 @@ internal sealed unsafe class WindowsCustomFrame : IDisposable
         ExtendFrame();
     }
 
+    /// <summary>The client size to go back to, in pixels, now that the display has another scale.</summary>
+    public void ReturnTo(int width, int height, float scale)
+    {
+        var r = WindowsPlacement.WithClient(PlacementBeforeFullscreen, width, height, WindowsPlacement.StyleOf(_hwnd), customFrame: true, scale);
+        _rectBeforeFullscreen.Right = r.X + r.Width;
+        _rectBeforeFullscreen.Bottom = r.Y + r.Height;
+    }
+
     /// <summary>Puts the window over the monitor it is on; false when Windows has no answer for
-    /// that monitor, and the window stays where it is.</summary>
-    private bool CoverMonitor()
+    /// that monitor, and the window stays where it is. Also for a window that is full screen already:
+    /// Windows moves it when it is restored from minimized, and when the display changes.</summary>
+    public bool CoverMonitor()
     {
         var monitor = MonitorFromWindow(_hwnd, MONITOR_DEFAULTTONEAREST);
         var info = new MONITORINFO { cbSize = (uint)Marshal.SizeOf<MONITORINFO>() };
@@ -567,12 +579,8 @@ internal sealed unsafe class WindowsCustomFrame : IDisposable
 
     /// <summary>How far a standard frame reaches from each edge of its client area, in pixels:
     /// negative to the left and above. This frame has all of it but the part above.</summary>
-    private RECT StandardFrame(uint dpi)
-    {
-        var rect = new RECT();
-        uint style = unchecked((uint)GetWindowLongPtrW(_hwnd, GWL_STYLE).ToInt64());
-        return AdjustWindowRectExForDpi(ref rect, style, false, 0, dpi) ? rect : default;
-    }
+    private (int Left, int Top, int Right, int Bottom) StandardFrame(uint dpi) =>
+        WindowsPlacement.StandardFrame(WindowsPlacement.StyleOf(_hwnd), dpi);
 
     private void HandleNcCalcSize(IntPtr hwnd, UIntPtr wParam, IntPtr lParam)
     {
@@ -582,8 +590,10 @@ internal sealed unsafe class WindowsCustomFrame : IDisposable
 
         // Fullscreen: every pixel of the window is ours. Leaving the proposed rect
         // untouched is what makes the client area the whole window — no frame, no
-        // reclaimed caption, nothing inset from the screen edges.
-        if (IsFullscreen) return;
+        // reclaimed caption, nothing inset from the screen edges. A minimized window has no
+        // client area: SDL took the 160 by 28 pixels it has then for the window's size, and
+        // worked out the display's scale from them.
+        if (IsFullscreen && !IsIconic(hwnd)) return;
 
         // A maximized WS_THICKFRAME window is positioned slightly larger than the
         // monitor so its frame sits off-screen. Inset by the frame size so our
@@ -863,9 +873,6 @@ internal sealed unsafe class WindowsCustomFrame : IDisposable
 
     [DllImport("user32", EntryPoint = "SetWindowLongPtrW")]
     private static extern IntPtr SetWindowLongPtrW(IntPtr hWnd, int nIndex, IntPtr dwNewLong);
-
-    [DllImport("user32")]
-    private static extern bool AdjustWindowRectExForDpi(ref RECT rect, uint style, bool menu, uint exStyle, uint dpi);
 
     [DllImport("user32", EntryPoint = "GetWindowLongPtrW")]
     private static extern IntPtr GetWindowLongPtrW(IntPtr hWnd, int nIndex);

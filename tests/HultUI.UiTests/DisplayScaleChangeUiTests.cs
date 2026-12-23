@@ -42,10 +42,9 @@ public sealed class DisplayScaleChangeUiTests(ITestOutputHelper output)
         }
     }
 
-    /// <summary>The custom frame's alone: SDL holds a standard one at the minimum of the scale before, so
-    /// it grows in units when the scale goes down.</summary>
+    /// <summary>SDL holds a window at the minimum of the scale before until it is told another.</summary>
     [UiDisplayScaleTheory]
-    [InlineData(WindowStyle.Borderless)]
+    [MemberData(nameof(Styles))]
     public void AWindowAtItsMinimum_StaysAtIt(WindowStyle style)
     {
         using var guard = ForegroundGuard.Begin();
@@ -89,14 +88,50 @@ public sealed class DisplayScaleChangeUiTests(ITestOutputHelper output)
         if (style == WindowStyle.Borderless) Assert.Equal((int)area.Height, Client(window).H);
     }
 
-    /// <summary>A window that is not at its own size while the scale changes comes back at the pixel
-    /// size it had, with either frame: smaller in units, but of the same shape, with no caption added.</summary>
+    /// <summary>Where a window can be while it is not at its own size.</summary>
+    public enum Away { Maximized, Minimized, FullScreen, FullScreenFromMaximized, FullScreenThenMinimized }
+
+    public static TheoryData<WindowStyle, Away> StylesAndAways()
+    {
+        var data = new TheoryData<WindowStyle, Away>();
+        foreach (var style in new[] { WindowStyle.Borderless, WindowStyle.Default })
+            foreach (var away in Enum.GetValues<Away>()) data.Add(style, away);
+        return data;
+    }
+
+    /// <summary>The scale changes while the window is not at its own size, up and then down, and it
+    /// comes back at the size in units it had. Its minimum is as large, so that has to follow too.</summary>
     [UiDisplayScaleTheory]
-    [InlineData(WindowStyle.Borderless, true)]
-    [InlineData(WindowStyle.Borderless, false)]
-    [InlineData(WindowStyle.Default, true)]
-    [InlineData(WindowStyle.Default, false)]
-    public void AMaximizedOrMinimizedWindow_ComesBackInTheSameShape(WindowStyle style, bool maximized)
+    [MemberData(nameof(StylesAndAways))]
+    public void AWindowThatWasAway_ComesBackAtItsSizeInUnits(WindowStyle style, Away away)
+    {
+        using var guard = ForegroundGuard.Begin();
+        using var display = new DisplayScale();
+        display.Set(100);
+        using var app = Open(style);
+        var window = app.PrimaryWindow;
+        window.SetMinimumSize(400, 300);
+        Settle(app, 1f);
+
+        foreach (int percent in new[] { 150, 100 })
+        {
+            Go(app, away);
+            display.Set(percent);
+            Settle(app, percent / 100f);
+            Say($"{away} {percent} %", window);
+            var told = window.Placement!;
+            ComeBack(app, away);
+            Say($"back from {away} {percent} %", window);
+            Assert.Equal((400f, 300f), Units(window));
+            // What an app saves on its way out while the window is away.
+            Assert.Equal((window.Placement!.Width, window.Placement.Height), (told.Width, told.Height));
+        }
+    }
+
+    /// <summary>Bounds given to the window after the change are at the new scale already.</summary>
+    [UiDisplayScaleTheory]
+    [MemberData(nameof(StylesAndAways))]
+    public void APlacementGivenAfterTheChange_IsNotScaled(WindowStyle style, Away away)
     {
         using var guard = ForegroundGuard.Begin();
         using var display = new DisplayScale();
@@ -104,16 +139,61 @@ public sealed class DisplayScaleChangeUiTests(ITestOutputHelper output)
         using var app = Open(style);
         var window = app.PrimaryWindow;
         Settle(app, 1f);
-        if (maximized) window.Maximize(); else window.Minimize();
-        Settle(app, 1f);
-
+        Go(app, away);
         display.Set(150);
         Settle(app, 1.5f);
-        window.Restore();
+
+        window.Placement = new WindowPlacement(200, 150, 800, 600, false);
         Settle(app, 1.5f);
-        Say(maximized ? "back from maximized" : "back from minimized", window);
-        Assert.True(window.LayoutWidth >= 200, $"{Units(window)}");
-        Assert.Equal(300f / 400f, window.LayoutHeight / window.LayoutWidth, 3);
+        Say($"placed from {away}", window);
+        Assert.Equal((200, 150, 800, 600), Outer(window));
+    }
+
+    private static void Go(Application app, Away away)
+    {
+        var window = app.PrimaryWindow;
+        float scale = window.DisplayScale;
+        if (away is Away.Maximized or Away.FullScreenFromMaximized) { window.Maximize(); Settle(app, scale); }
+        if (away is Away.FullScreen or Away.FullScreenFromMaximized or Away.FullScreenThenMinimized) { window.SetFullscreen(true); Settle(app, scale); }
+        if (away is Away.Minimized or Away.FullScreenThenMinimized) { window.Minimize(); Settle(app, scale); }
+    }
+
+    private static void ComeBack(Application app, Away away)
+    {
+        var window = app.PrimaryWindow;
+        float scale = window.DisplayScale;
+        if (away is Away.Minimized or Away.FullScreenThenMinimized) { window.Restore(); Settle(app, scale); }
+        if (away is Away.FullScreen or Away.FullScreenFromMaximized or Away.FullScreenThenMinimized) { window.SetFullscreen(false); Settle(app, scale); }
+        if (away is Away.Maximized or Away.FullScreenFromMaximized) { Assert.True(window.IsMaximized); window.Restore(); Settle(app, scale); }
+    }
+
+    /// <summary>Also with no change of scale: SDL gives a restored window its caption and borders back.</summary>
+    [UiDisplayScaleTheory]
+    [InlineData(WindowStyle.Borderless, 100)]
+    [InlineData(WindowStyle.Borderless, 150)]
+    [InlineData(WindowStyle.Default, 100)]
+    [InlineData(WindowStyle.Default, 150)]
+    public void AFullScreenWindow_MinimizedMeanwhile_CoversTheDisplayAgain(WindowStyle style, int percent)
+    {
+        using var guard = ForegroundGuard.Begin();
+        using var display = new DisplayScale();
+        display.Set(100);
+        using var app = Open(style);
+        var window = app.PrimaryWindow;
+        Settle(app, 1f);
+        window.SetFullscreen(true);
+        Settle(app, 1f);
+        var covers = (Client(window), Outer(window));
+        window.Minimize();
+        Settle(app, 1f);
+
+        display.Set(percent);
+        Settle(app, percent / 100f);
+        Say($"minimized {percent} %", window);
+        window.Restore();
+        Settle(app, percent / 100f);
+        Say($"full screen again {percent} %", window);
+        Assert.Equal(covers, (Client(window), Outer(window)));
     }
 
     [UiDisplayScaleTheory]
@@ -129,12 +209,12 @@ public sealed class DisplayScaleChangeUiTests(ITestOutputHelper output)
         window.SetFullscreen(true);
         Settle(app, 1f);
         Say("full screen", window);
-        var covers = Client(window);
+        var covers = (Client(window), Outer(window));
 
         display.Set(150);
         Settle(app, 1.5f);
         Say("150 %", window);
-        Assert.Equal(covers, Client(window));
+        Assert.Equal(covers, (Client(window), Outer(window)));
     }
 
     /// <summary>A drag to a display at another scale: Windows asks first for the size the window will have

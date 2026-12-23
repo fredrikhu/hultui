@@ -43,6 +43,7 @@ internal sealed class WindowsPlainFullscreen(IntPtr hwnd)
     private const uint SWP_NOACTIVATE = 0x0010;
     private const uint SWP_NOOWNERZORDER = 0x0200;
     private const uint SWP_FRAMECHANGED = 0x0020;
+    private const uint SWP_NOSENDCHANGING = 0x0400;
 
     /// <summary>Covering the monitor and coming back move and size the window, and leave its
     /// activation as it was: an active window stays active, and one told not to activate (a
@@ -84,21 +85,9 @@ internal sealed class WindowsPlainFullscreen(IntPtr hwnd)
             if (_zoomedBeforeFullscreen) ShowWindow(_hwnd, SW_RESTORE);
             GetWindowRect(_hwnd, out _rectBeforeFullscreen);
 
-            var monitor = MonitorFromWindow(_hwnd, MONITOR_DEFAULTTONEAREST);
-            var info = new MONITORINFO { cbSize = (uint)Marshal.SizeOf<MONITORINFO>() };
-            if (!GetMonitorInfoW(monitor, ref info)) return;
-
             _styleBeforeFullscreen = (long)GetWindowLongPtrW(_hwnd, GWL_STYLE);
-            SetWindowLongPtrW(_hwnd, GWL_STYLE,
-                (IntPtr)(_styleBeforeFullscreen & ~(long)(WS_CAPTION | WS_THICKFRAME)));
-
             IsFullscreen = true;
-            var m = info.rcMonitor;
-            SetWindowPos(_hwnd, IntPtr.Zero,
-                m.Left - FullscreenOverscan, m.Top - FullscreenOverscan,
-                m.Right - m.Left + FullscreenOverscan * 2,
-                m.Bottom - m.Top + FullscreenOverscan * 2,
-                MoveFlags);
+            if (!CoverMonitor()) { IsFullscreen = false; return; }
         }
         else
         {
@@ -106,13 +95,46 @@ internal sealed class WindowsPlainFullscreen(IntPtr hwnd)
             SetWindowLongPtrW(_hwnd, GWL_STYLE, (IntPtr)_styleBeforeFullscreen);
 
             var r = _rectBeforeFullscreen;
+            // Without WM_WINDOWPOSCHANGING, where Windows holds a window to its minimum size: SDL may
+            // still have the one for another scale of the display.
             SetWindowPos(_hwnd, IntPtr.Zero, r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top,
-                MoveFlags);
+                MoveFlags | SWP_NOSENDCHANGING);
             // The window was maximized when full screen took over, so put that back too.
             if (_zoomedBeforeFullscreen) ShowWindow(_hwnd, SW_MAXIMIZE);
         }
 
         SetCompositionChrome(fullscreen);
+    }
+
+    /// <summary>
+    /// Puts the window over the monitor it is on, without its title bar and border; false when Windows
+    /// has no answer for that monitor, and the window stays as it is. Also for a window that is full
+    /// screen already: SDL gives one that was minimized its style back when it is restored, and a
+    /// change of the display's scale moves it.
+    /// </summary>
+    public bool CoverMonitor()
+    {
+        var monitor = MonitorFromWindow(_hwnd, MONITOR_DEFAULTTONEAREST);
+        var info = new MONITORINFO { cbSize = (uint)Marshal.SizeOf<MONITORINFO>() };
+        if (!GetMonitorInfoW(monitor, ref info)) return false;
+
+        SetWindowLongPtrW(_hwnd, GWL_STYLE,
+            (IntPtr)((long)GetWindowLongPtrW(_hwnd, GWL_STYLE) & ~(long)(WS_CAPTION | WS_THICKFRAME)));
+        var m = info.rcMonitor;
+        SetWindowPos(_hwnd, IntPtr.Zero,
+            m.Left - FullscreenOverscan, m.Top - FullscreenOverscan,
+            m.Right - m.Left + FullscreenOverscan * 2,
+            m.Bottom - m.Top + FullscreenOverscan * 2,
+            MoveFlags);
+        return true;
+    }
+
+    /// <summary>The client size to go back to, in pixels, now that the display has another scale.</summary>
+    public void ReturnTo(int width, int height, float scale)
+    {
+        var r = WindowsPlacement.WithClient(PlacementBeforeFullscreen, width, height, unchecked((uint)_styleBeforeFullscreen), customFrame: false, scale);
+        _rectBeforeFullscreen.Right = r.X + r.Width;
+        _rectBeforeFullscreen.Bottom = r.Y + r.Height;
     }
 
     /// <summary>

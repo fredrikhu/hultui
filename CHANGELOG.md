@@ -393,16 +393,32 @@ room to the content.
 ### Windows: an open window keeps its size when its display's scale changes
 
 **Fixed.** An open window with HultUI's own frame grew at each change of its display's scale: 400 x 300 units became
-400 x 375 at 150 % and 400 x 427 back at 100 %. It now stays 400 x 300. A window that was maximized or minimized
-meanwhile no longer comes back taller either.
+400 x 375 at 150 % and 400 x 427 back at 100 %. It now stays 400 x 300.
 
-**Fixed.** A full screen window, with either frame, grew past its display when the scale changed: 2883 x 1623 pixels
-on a 1920 x 1080 display at 150 %. It now covers the display, as before the change.
+**Fixed.** A window that was maximized, minimized or full screen while the scale changed came back at its old size in
+pixels, with either frame: 400 x 300 units were 267 x 200 after a change from 100 to 150 %. It now comes back at
+400 x 300. `Window.Placement` gives those bounds meanwhile, so an app that saves them on its way out opens at the right
+size next time.
+
+**Fixed.** A window with the standard frame at its minimum size grew when the scale went down: 400 x 300 units became
+600 x 450 from 150 to 100 %.
 
 **What to do.** Nothing.
 
 **Why.** SDL sizes the window again at the new scale, and HultUI once more to keep its layout units. Both made room for
-a standard title bar. HultUI did it for a full screen window as well, whose size is the display's.
+a standard title bar. Neither did anything for a window that was not at its own size, and SDL held the size to the
+minimum for the scale before.
+
+### Windows: a full screen window keeps covering its display
+
+**Fixed.** With either frame, a full screen window grew past its display when the display's scale changed: 2883 x 1623
+pixels on a 1920 x 1080 display at 150 %.
+
+**Fixed.** A full screen window that was minimized and restored did not cover its display as before, whether or not the
+scale had changed. With the standard frame it had its title bar and borders back; with HultUI's own it was 7 pixels too
+large on each side. HultUI's own frame also had `Window.DisplayScale` at 0.125 when the scale changed while it was minimized.
+
+**What to do.** Nothing.
 
 ### Headings with a level
 
