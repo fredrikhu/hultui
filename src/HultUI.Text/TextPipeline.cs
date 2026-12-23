@@ -1046,8 +1046,7 @@ public sealed class TextPipeline
         return from;
     }
 
-    // What a break pass lays out; on the BiDi path with the directions, on it and the styled one with the memo and
-    // the spans.
+    // What the plain or the BiDi break pass lays out; on the BiDi one with the directions, the memo and the spans.
     private readonly record struct Wrapping(string Text, List<int> Breaks, ResolvedInheritedStyle Style,
         byte[]? Levels = null, TextMemo? Memo = null, IReadOnlyList<Core.Rendering.TextSpan>? Spans = null);
 
@@ -1320,32 +1319,6 @@ public sealed class TextPipeline
         return width;
     }
 
-    // MeasureStyled, and that without the white space it ends in, as MeasureSegment gives them for plain text.
-    private float MeasureStyledSegment(string text, int from, int to,
-        ResolvedInheritedStyle style, IReadOnlyList<Core.Rendering.TextSpan> spans, out float ink)
-    {
-        // The white space is in the last piece, and the widths of those before it are part of both.
-        float width = 0;
-        int i = from;
-        while (true)
-        {
-            int first = FirstSpanEndingAfter(spans, i);
-            int b = NextStyleBoundary(spans, i, to, first);
-            var eff = EffectiveStyleAt(style, spans, i, first);
-            if (b >= to)
-            {
-                float last = MeasureSegment(text, i, to, eff, out float lastInk);
-                // All of the last piece, and more before it: measured on its own.
-                ink = i > from && char.IsWhiteSpace(text[i - 1]) && InkEnd(text, i, to) == i
-                    ? MeasureStyled(text, from, InkEnd(text, from, i), style, spans)
-                    : width + lastInk;
-                return width + last;
-            }
-            width += MeasureRange(text, i, b, eff);
-            i = b;
-        }
-    }
-
     private TextLine ShapeStyledLine(string text, int from, int to,
         ResolvedInheritedStyle style, IReadOnlyList<Core.Rendering.TextSpan> spans, TextMemo? memo,
         bool appendEllipsis = false)
@@ -1496,12 +1469,8 @@ public sealed class TextPipeline
 
         var lines = RentLines();
         int textOffset = 0;
-        // (No range is kept for a styled layout: what it notes is dropped, and another's, which it may be made in
-        // the middle of, put back.)
-        var outer = (_fitsFrom, _fitsBelow);
         float widest = WidestLine(maxWidth);
-        var wrapping = new Wrapping(text, allBreaks, style, Memo: memo, Spans: spans);
-        var line = new LineFill();
+        float lineWidth = 0;
 
         for (int s = 1; s < allBreaks.Count; s++)
         {
@@ -1511,28 +1480,44 @@ public sealed class TextPipeline
             if (segEnd - segStart == 1 && text[segStart] == '\n')
             {
                 lines.Add(StyledLine(text, textOffset, segStart, style, spans, memo));
-                line = default;
                 textOffset = segEnd;
+                lineWidth = 0;
                 if (maxLines.HasValue && lines.Count >= maxLines.Value) break;
                 continue;
             }
 
-            float segWidth = StyledSegmentWidth(text, allBreaks, s, style, spans, memo, out float segInk);
-            if (Takes(wrapping, widest, ref line, s, segWidth, segInk))
+            float segWidth = StyledSegmentWidth(text, allBreaks, s, style, spans, memo);
+            float with = lineWidth + segWidth;
+            if (with <= widest)
+            {
+                lineWidth = with;
                 continue;
+            }
 
-            if (line.Width > 0)
+            // Without room for the white space it ends in: as Takes and WithInk decide it. (No range is kept for a
+            // styled layout, so the width is all there is to a line here.)
+            int inkEnd = InkEnd(text, segStart, segEnd);
+            float segInk = StyledInkWidth(text, allBreaks, s, inkEnd, style, spans, memo);
+            if (inkEnd == segStart || lineWidth < 0f || lineWidth + segInk <= widest)
+            {
+                lineWidth = with;
+                continue;
+            }
+
+            if (lineWidth > 0)
             {
                 lines.Add(StyledLine(text, textOffset, segStart, style, spans, memo));
-                line = default;
                 textOffset = segStart;
+                lineWidth = 0;
                 if (maxLines.HasValue && lines.Count >= maxLines.Value) break;
-                if (Takes(wrapping, widest, ref line, s, segWidth, segInk))
+                if (Math.Min(segWidth, segInk) <= widest)
+                {
+                    lineWidth = segWidth;
                     continue;
+                }
             }
 
             // Unbreakable overlong segment: cut by character, span-aware.
-            int inkEnd = InkEnd(text, segStart, segEnd);
             while (textOffset < inkEnd && (!maxLines.HasValue || lines.Count < maxLines.Value))
             {
                 int fit = StyledFitPrefix(text, textOffset, inkEnd, style, spans, widest, memo);
@@ -1543,19 +1528,18 @@ public sealed class TextPipeline
                 textOffset = fit;
             }
             if (maxLines.HasValue && lines.Count >= maxLines.Value) break;
-            line = new LineFill { Width = MeasureStyled(text, textOffset, segEnd, style, spans, memo) };
+            lineWidth = MeasureStyled(text, textOffset, segEnd, style, spans, memo);
         }
-        (_fitsFrom, _fitsBelow) = outer;
 
         if (textOffset < text.Length && (!maxLines.HasValue || lines.Count < maxLines.Value))
             lines.Add(StyledLine(text, textOffset, text.Length, style, spans, memo));
 
         float totalHeight = 0, maxLineWidth = 0;
-        foreach (var placed in lines)
+        foreach (var line in lines)
         {
-            placed.OffsetY = totalHeight;
-            totalHeight += placed.Height;
-            maxLineWidth = Math.Max(maxLineWidth, placed.Width);
+            line.OffsetY = totalHeight;
+            totalHeight += line.Height;
+            maxLineWidth = Math.Max(maxLineWidth, line.Width);
         }
         if (overflow == TextOverflow.Ellipsis && TruncatedTail(text, lines, maxWidth, out int start, out int tailEnd))
             maxLineWidth = WithLastLine(lines, BuildStyledEllipsizedLine(text, start, tailEnd, style, spans, maxWidth, memo));
@@ -1987,16 +1971,14 @@ public sealed class TextPipeline
         return kept.Width;
     }
 
-    // MeasureBidi, and that without the white space it ends in: on the way for a left-to-right word (MeasureSegment),
-    // NaN for the rest, which is shaped for it where it is asked for (BidiInkWidth).
+    // MeasureBidi, and that without the white space it ends in: on the way for a left-to-right word of one style
+    // (MeasureSegment), NaN for the rest, which is measured for it where it is asked for (BidiInkWidth).
     private float MeasureBidiSegment(string text, int from, int to, ResolvedInheritedStyle style, byte[] levels,
         IReadOnlyList<Core.Rendering.TextSpan>? spans, out float ink)
     {
         byte level = levels[from];
-        if ((level & 1) == 0 && !levels.AsSpan(from, to - from).ContainsAnyExcept(level))
-            return spans is null
-                ? MeasureSegment(text, from, to, style, out ink)
-                : MeasureStyledSegment(text, from, to, style, spans, out ink);
+        if (spans is null && (level & 1) == 0 && !levels.AsSpan(from, to - from).ContainsAnyExcept(level))
+            return MeasureSegment(text, from, to, style, out ink);
         ink = float.NaN;
         return MeasureBidi(text, from, to, style, levels, spans);
     }
@@ -2023,16 +2005,25 @@ public sealed class TextPipeline
                 ShapeBidiLine(text, from, to, style, levels, spans, appendEllipsis, rtlParagraph));
     }
 
-    // The styled path's twins of the three above.
+    // The styled path's twins of those above.
     private float StyledSegmentWidth(string text, List<int> breaks, int s, ResolvedInheritedStyle style,
-        IReadOnlyList<Core.Rendering.TextSpan> spans, TextMemo? memo, out float ink)
+        IReadOnlyList<Core.Rendering.TextSpan> spans, TextMemo? memo)
     {
-        if (memo is null) return MeasureStyledSegment(text, breaks[s - 1], breaks[s], style, spans, out ink);
-        ref var kept = ref memo.Segments[s];
-        if (float.IsNaN(kept.Width))
-            kept.Width = MeasureStyledSegment(text, breaks[s - 1], breaks[s], style, spans, out kept.Ink);
-        ink = kept.Ink;
-        return kept.Width;
+        if (memo is null) return MeasureStyled(text, breaks[s - 1], breaks[s], style, spans);
+        float width = memo.Segments[s].Width;
+        if (float.IsNaN(width))
+            memo.Segments[s].Width = width = MeasureStyled(text, breaks[s - 1], breaks[s], style, spans);
+        return width;
+    }
+
+    private float StyledInkWidth(string text, List<int> breaks, int s, int inkEnd, ResolvedInheritedStyle style,
+        IReadOnlyList<Core.Rendering.TextSpan> spans, TextMemo? memo)
+    {
+        if (memo is null) return MeasureStyled(text, breaks[s - 1], inkEnd, style, spans);
+        float ink = memo.Segments[s].Ink;
+        if (float.IsNaN(ink))
+            memo.Segments[s].Ink = ink = MeasureStyled(text, breaks[s - 1], inkEnd, style, spans);
+        return ink;
     }
 
     private float MeasureStyled(string text, int from, int to, ResolvedInheritedStyle style,
