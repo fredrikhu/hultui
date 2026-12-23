@@ -1,7 +1,7 @@
 # Feature gaps and WCAG 2.2 AA
 
 **Status (2026-12-23): approved by the user, with the recommended answer to every question in §9.
-Phases 0 and 1 are merged, and so are steps 2.3 to 2.7 and 2.8a of phase 2.** Checked against
+Phases 0 and 1 are merged, and so are steps 2.3 to 2.8 of phase 2.** Checked against
 dc84d796, which was `origin/main` on 2026-12-22.
 
 Two goals: fill nine feature gaps (part A), and let an app built from HultUI's default controls and
