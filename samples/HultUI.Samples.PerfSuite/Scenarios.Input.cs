@@ -27,6 +27,25 @@ static partial class Scenarios
                 return new Op { Run = step => ctx.Window.MoveMouse(400, 20 + step * 63 % 700) };
             });
 
+        foreach (bool small in new[] { false, true })
+            yield return new Scenario(small ? "input/move beside 1,000 checkboxes" : "input/move over 1,000 plain rows",
+                "Move the pointer over the blank ground of 1,000 rows, " + (small
+                    ? "a checkbox in each: a hit test that looks for a small target near by, and finds none"
+                    : "a label in each, none of which does anything: a hit test and no more"),
+                ctx =>
+                {
+                    var body = Flex.Column().FlexShrink(0);
+                    var rows = new Element[1_000];
+                    for (int i = 0; i < rows.Length; i++)
+                    {
+                        string label = Ui.Label(ctx.Rng);
+                        rows[i] = Flex.Row(gap: 8).FlexShrink(0).Padding(new Thickness(4, 12)).Children(small ? Checkbox.New(false, label) : Text.New(label));
+                    }
+                    body.ReplaceChildren(rows);
+                    ctx.Mount(ScrollView.New().FlexGrow(1).Children(body));
+                    return new Op { Run = step => ctx.Window.MoveMouse(700, 20 + step * 63 % 700) };
+                });
+
         yield return new Scenario("input/click checkbox in 500 rows",
             "Click a checkbox in a 500-row settings list: hit test, press/release, toggle, repaint",
             ctx =>

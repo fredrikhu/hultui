@@ -281,6 +281,39 @@ public sealed class ChartsTwoTests : IDisposable
     }
 
     [Fact]
+    public void BesideANarrowFrame_OrARow_ThePointIsTheNearestFrames_UpTo24()
+    {
+        // Flush is the only frame of the last row under Write: beside it is blank.
+        var (_, flame) = ShowFlame();
+        var box = flame.WindowContentBox;
+        string? At(float x, float y)
+        {
+            W.MoveMouse(box.X + x, box.Y + y);
+            _session.PumpFrames(2);
+            return flame.HoveredPoint >= 0 ? flame.TooltipLabel?.Split(':')[0] : null;
+        }
+
+        float plot = box.Width - 16, bottom = 8 + 3 * 20;
+        float intern = 8 + plot * 35 / 80, end = 8 + plot * 45 / 80;   // Intern ends at 35, Parse at 45
+        Assert.Equal("Intern", At(intern - 2, bottom - 10));
+        // A row is 20 high, so its frames reach 2 px past the last one; a wide frame no further sideways.
+        Assert.Equal("Intern", At(intern - 2, bottom + 1.5f));
+        Assert.Null(At(intern - 2, bottom + 3));
+        Assert.Null(At(intern + 6, bottom - 10));
+        Assert.Equal("Parse", At(intern + 6, bottom - 20 + 1.5f));
+        Assert.Equal("Write", At(end + 4, 8 + 30));
+
+        // Find's root holds a frame of 1 in 100: under 6 px wide, and 24 to the pointer.
+        Show(Chart.Flame(new Frame("All", "app", 99, new Frame("Thin", "io", 1)), f => f.Children)
+            .Label(f => f.Name).Weight(f => f.Total, self: f => f.Self).ReducedMotion(true).Width(600));
+        flame = (FlameGraphElement<Frame>)List.Element;
+        box = flame.WindowContentBox;
+        float middle = 8 + (box.Width - 16) / 200;
+        Assert.Equal("Thin", At(middle + 11.5f, 8 + 30));
+        Assert.Null(At(middle + 12.5f, 8 + 30));
+    }
+
+    [Fact]
     public void AClick_SelectsAndZoomsToTheFrame_ItsCallersStayAcrossTheTop_AndBackspaceGoesOut()
     {
         var (page, flame) = ShowFlame();

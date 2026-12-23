@@ -70,13 +70,13 @@ public class ContextMenuScrollTests
     }
 
     [Fact]
-    public void TheRoomItsOwnerGives_CutsItShorter_ButARowAlwaysShows()
+    public void TheRoomItsOwnerGives_CutsItShorter_ButThreeRowsAlwaysShow()
     {
         Assert.Equal(180f, Menu(100, 300, _ => 180f).Layout.Height);
 
         var squeezed = Menu(100, 300, _ => 2f);
         var padding = new ContextMenuTheme().Padding;
-        Assert.Equal(padding.Top + Row(squeezed) + padding.Bottom, squeezed.Layout.Height, 0.01f);
+        Assert.Equal(padding.Top + 3 * Row(squeezed) + padding.Bottom, squeezed.Layout.Height, 0.01f);
     }
 
     [Fact]

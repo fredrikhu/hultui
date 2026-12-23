@@ -400,7 +400,7 @@ public sealed class FindBar
         field.WithRef(_field);
         bar.AddChild(field);
 
-        var status = TextElement.New(Status(search)).MaxLines(1);
+        var status = TextElement.New(Status(search)).MaxLines(1).TextOverflow(Layout.TextOverflow.Ellipsis);
         status.Flex.FlexShrink = 0;
         status.AutomationId = "find-status";
         // A move changes none of what makes the count look bad, so a step that rewrites the count
@@ -409,7 +409,9 @@ public sealed class FindBar
         bar.AddChild(status);
         _countVersion = search.Version;
 
-        bar.AddChild(Box.New().FlexGrow(1));
+        var spacer = Box.New().FlexGrow(1);
+        spacer.AutomationId = FindBarElement.SpacerId;
+        bar.AddChild(spacer);
 
         // Its letters too, for someone who says what they see to press it (WCAG 2.5.3).
         bar.AddChild(Toggle(s.FindMatchCaseLetters, $"{s.FindMatchCase} ({s.FindMatchCaseLetters})", new(KeyCode.C, KeyModifiers.Alt), "find-case", ToggleMatchCase));
@@ -417,6 +419,7 @@ public sealed class FindBar
         bar.AddChild(NavButton(FindBarIcon.Previous, "↑", s.FindPrevious, new(KeyCode.Enter, KeyModifiers.Shift), "find-prev", Previous));
         bar.AddChild(NavButton(FindBarIcon.Next, "↓", s.FindNext, new(KeyCode.Enter), "find-next", Next));
         bar.AddChild(NavButton(FindBarIcon.Close, "×", s.Close, new(KeyCode.Escape), "find-close", Close));
+        bar.WatchParts();
         return bar;
     }
 

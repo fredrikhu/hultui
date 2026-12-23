@@ -128,6 +128,7 @@ public class ToggleSwitchElement : Element
     public ToggleSwitchElement()
     {
         IsFocusable = true;
+        ExtendsHitArea = true;
         ShowsFocusVisual = false;   // draws its own
         Inherited.Cursor = CursorType.Pointer;
         OnOwn<ClickEvent>(_ => Toggle());

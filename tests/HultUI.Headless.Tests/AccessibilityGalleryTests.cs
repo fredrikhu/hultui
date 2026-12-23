@@ -32,8 +32,6 @@ public class AccessibilityGalleryTests
 
     private static readonly KnownFinding[] Known =
     [
-        new("tabs", AccessibilityRule.TargetSize, "Close First", "2.6"),
-        new("tabs", AccessibilityRule.TargetSize, "Close Second", "2.6"),
     ];
 
     /// <summary>What shows nothing round it, or in it, when Tab gets to it.</summary>
@@ -104,7 +102,7 @@ public class AccessibilityGalleryTests
         ["password field"] = Of(() => TextInput.New("abc").Password().AccessibleName("Password").Width(160)),
         ["text area"] = Of(() => TextArea.New("abc").AccessibleName("Notes").Width(160).Height(60)),
         ["combo box"] = Of(() => Combo()),
-        ["combo box, open"] = Open(() => Combo(), KeyCode.Down),
+        ["combo box, open"] = Open(() => Combo(), KeyCode.F4),
         ["dropdown"] = Of(() => Dropdown.New(["One", "Two"], 0).AccessibleName("Size")),
         ["dropdown, nothing chosen"] = Of(() => Dropdown.New(["One", "Two"]).AccessibleName("Size")),
         ["dropdown, open"] = Open(() => Dropdown.New(["One", "Two"], 0).AccessibleName("Size"), KeyCode.Enter),
@@ -147,12 +145,25 @@ public class AccessibilityGalleryTests
         ["list with the keyboard"] = Of(() => KeyboardList()),
         ["list, a row chosen"] = Open(() => KeyboardList(), KeyCode.Down),
         ["table"] = Of(() => new Table().Mount()),
+        ["table, a column's edge picked up"] = new(() => new Table().Mount(), (session, _) =>
+        {
+            session.Window.Click(LayoutProbe.Descendants<TableView<Entry>.GripElement>(session.Window.Window.Root!).Single());
+            session.PumpFrames(2);
+            Assert.True(LayoutProbe.Descendants<TableView<Entry>.GripElement>(session.Window.Window.Root!).Single().PickedUp);
+        }, States: false),
+        ["table, a header's menu"] = Open(() => new Table().Mount(), KeyCode.Tab, KeyCode.Menu, KeyCode.Down),
         ["tabs"] = Of(() => TabStrip()),
         ["expander"] = Of(() => Expander.New("Advanced", Text.New("More")).Width(200)),
         ["error boundary"] = Of(() => ErrorBoundary.New(() => Button.New("Save"), (error, _) => Text.New(error.Message))),
         ["menu bar"] = Of(() => new MenuBar([new("&File", MenuItems()), new("&Edit", MenuItems())]).Mount()),
         ["context menu"] = Open(() => { var b = Button.New("Edit"); b.ContextMenu(MenuItems()); return b; }, KeyCode.Menu, KeyCode.Down),
         ["splitter"] = Of(() => Flex.Row().Height(80).Width(200).Children(Box.New().Width(90), new SplitterHandleElement(), Box.New().FlexGrow(1))),
+        ["splitter, picked up"] = new(() => SplitPage(), (session, _) =>
+        {
+            session.Window.Click(LayoutProbe.Descendants<SplitterHandleElement>(session.Window.Window.Root!).Single());
+            session.PumpFrames(2);
+            Assert.True(LayoutProbe.Descendants<SplitterHandleElement>(session.Window.Window.Root!).Single().IsPickedUp);
+        }, States: false),
         ["key cap"] = Of(() => Kbd.New("Ctrl+K")),
         ["tooltip"] = Open(() => Button.New("Save").Tooltip("Save the file")) with { Then = (session, element) => { session.Window.MoveMouse(40, 40); session.PumpFrame(TimeSpan.FromSeconds(1)); Assert.NotEmpty(session.Window.OverlayContents); } },
         ["popover"] = Open(() => { var b = Button.New("Filter"); var p = new Popover(() => Flex.Column(gap: 8).Children(Text.New("Show"), Checkbox.New(true, "Hidden files"))); b.OnClick(_ => p.Open(b)); return b; }, KeyCode.Enter),
@@ -224,6 +235,20 @@ public class AccessibilityGalleryTests
         RichTextToolbar bar = new(editor, () => page.Refresh());
         page = new Page(_ => Flex.Column().Children(bar.Build(), RichTextEditor.New(Doc()).AccessibleName("Message").Height(60).WithRef(editor)));
         return page.Mount();
+    }
+
+    private static Element SplitPage()
+    {
+        PaneSplitter split = null!;
+        var page = new Page(p =>
+        {
+            split ??= new PaneSplitter(p.Refresh, null, 40, 160, 90);
+            return Flex.Row().AlignItems(AlignItems.Stretch).Height(80).Width(200).Children(
+                Box.New().Width(split.Size).FlexShrink(0), split.Handle(), Box.New().FlexGrow(1));
+        });
+        var host = page.Mount();
+        split.AttachDrag(host);
+        return host;
     }
 
     private sealed record Entry(string Name, int Size);

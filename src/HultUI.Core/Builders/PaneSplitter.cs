@@ -12,6 +12,9 @@ namespace HultUI.Core.Builders;
 /// <see cref="Handle()"/> beside it, and call <see cref="AttachDrag"/> once on an ancestor.
 /// </summary>
 /// <remarks>
+/// <para>A click on the handle without a drag picks the border up: it follows the pointer with no
+/// button held until the next click, wherever that lands, places it. Escape puts it back, and so does
+/// the window losing the foreground or the handle leaving it (<see cref="IsPickedUp"/>).</para>
 /// The grab is remembered as the pointer's position at the press plus the size it
 /// started from, rather than as "pointer minus the pane's edge". Those are the same
 /// figure only while the pane's edge stays put, and it does not: a splitter dragged past
@@ -27,7 +30,10 @@ public sealed class PaneSplitter
     private float _size;
     private float _grabAt;
     private float _grabSize;
+    // The size asked for when it was grabbed, for putting it back: Size may be cut short (SetMax).
+    private float _askedSize;
     private bool _dragMoved;
+    private readonly EdgeDrag _edge = new();
     // Made once, not per AttachDrag (owners call it on every build).
     private Func<bool>? _listening;
     // Where the pointer is along the axis, applied once per frame while dragging.
@@ -75,15 +81,23 @@ public sealed class PaneSplitter
     /// <summary>The smallest and largest size, for the handle's value.</summary>
     internal (float Min, float Max) Range => (_min, _max);
 
-    /// <summary>A screen reader set the size: moved and remembered, as by a key.</summary>
+    /// <summary>A key or a screen reader set the size: moved and remembered. A border that was picked
+    /// up is placed by it.</summary>
     internal void MoveTo(float size)
     {
         _follow?.Flush();
+        if (IsPickedUp) LetGo();
         if (Resize(size)) _onCommitted?.Invoke();
     }
 
-    /// <summary>True while a drag is in progress — the handle paints itself lit.</summary>
-    public bool IsDragging { get; private set; }
+    /// <summary>True while the border follows the pointer, dragged or picked up — the handle paints
+    /// itself lit.</summary>
+    public bool IsDragging => _edge.IsActive;
+
+    /// <summary>True from the click that picks the border up to the one that places it, or until it is
+    /// put back; <see cref="IsDragging"/> is true meanwhile. The handle draws a line along itself, and a
+    /// screen reader is told.</summary>
+    public bool IsPickedUp => _edge.IsPickedUp;
 
     /// <summary>Sets the size directly (restoring a remembered one). No callback: this is
     /// the owner telling the splitter, not the splitter telling the owner.</summary>
@@ -114,13 +128,31 @@ public sealed class PaneSplitter
     {
         handle.Splitter = this;
         handle.IsGrabbed = IsDragging;
+        handle.IsPickedUp = IsPickedUp;
         handle.OnOwn<PointerDownEvent>(e =>
         {
-            if (e.Button != 0) return;
-            IsDragging = true;
-            _grabAt = Axis == SplitterAxis.Horizontal ? e.Position.X : e.Position.Y;
+            if ((e.Button != 0 && !IsPickedUp) || !e.IsPrimary) return;
+            _follow?.Flush();
+            if (!_edge.Press(e.CurrentTarget, e))
+            {
+                // Picked up: the press that places it brings it along, which a finger's needs.
+                DragTo(Along(e.Position));
+                return;
+            }
+            _grabAt = Along(e.Position);
             _grabSize = Size;
+            _askedSize = _size;
             handle.IsGrabbed = true;
+            _onChanged();
+        });
+        // Escape while picked up, the window losing the foreground, or the system taking the press.
+        handle.OnOwn<PointerCancelEvent>(e =>
+        {
+            if (!IsDragging || !e.IsPrimary) return;
+            _follow?.Flush();
+            if (_edge.Cancel()) _size = _askedSize;
+            else if (_dragMoved) _onCommitted?.Invoke();
+            _dragMoved = false;
             _onChanged();
         });
         // A key acts after the moves before it, in order.
@@ -133,6 +165,30 @@ public sealed class PaneSplitter
         return handle;
     }
 
+    private float Along(Point p) => Axis == SplitterAxis.Horizontal ? p.X : p.Y;
+
+    /// <summary>The live handle left the window. Picked up, the border goes back: nothing is left on
+    /// screen that shows it, or that the next click could place.</summary>
+    internal void HandleLeft(SplitterHandleElement handle)
+    {
+        if (!_edge.HasPickedUp(handle)) return;
+        _follow?.Cancel();
+        _edge.End();
+        _size = _askedSize;
+        _dragMoved = false;
+        // Not from here, inside the build that took it away, where the owner's own is dropped.
+        if (handle.OverlayHost is { } host) host.RequestPostFrameCallback(_onChanged);
+    }
+
+    /// <summary>Leaves the border where it is, and remembers the size if it moved.</summary>
+    private void LetGo()
+    {
+        _edge.End();
+        _onChanged();
+        if (_dragMoved) _onCommitted?.Invoke();
+        _dragMoved = false;
+    }
+
     /// <summary>
     /// Hears the move and release on an ancestor, because a drag routinely ends with the
     /// pointer well off the handle — often outside the window's client area entirely.
@@ -143,24 +199,23 @@ public sealed class PaneSplitter
     {
         root.OnPassive<PointerMoveEvent>(e =>
         {
-            if (!IsDragging) return;
+            if (!IsDragging || !e.IsPrimary) return;
+            _edge.Move(e.Position);
             // Recorded, and applied once per frame that may be drawn: onChanged rebuilds the
             // owner, and a 1,000 Hz mouse rebuilt it about sixteen times for every frame drawn.
-            _pointer = Axis == SplitterAxis.Horizontal ? e.Position.X : e.Position.Y;
+            _pointer = Along(e.Position);
             (_follow ??= new PointerFollow(() => DragTo(_pointer))).Request(e.CurrentTarget);
         }, _listening ??= () => IsDragging);
-        root.OnPassive<PointerUpEvent>(_ =>
+        root.OnPassive<PointerUpEvent>(e =>
         {
-            if (!IsDragging) return;
+            if (!IsDragging || !e.IsPrimary) return;
             // The drag ends exactly where the pointer did, whether or not a frame came between.
             _follow?.Flush();
-            IsDragging = false;
-            _onChanged();
             // Remembered when the grab is let go rather than on every move, so one drag
             // writes the settings file once instead of sixty times a second — and not at
-            // all for a press that only focused the handle.
-            if (_dragMoved) _onCommitted?.Invoke();
-            _dragMoved = false;
+            // all for a press that moved nothing.
+            if (_edge.Release(e)) LetGo();
+            else _onChanged();   // a click picked it up: a build shows it so
         });
     }
 

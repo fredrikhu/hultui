@@ -143,6 +143,12 @@ public class HultUIStrings : StringTable
     public virtual string Loading => "Loading";
     /// <summary>Spoken name of the divider between two panes.</summary>
     public virtual string Resize => "Resize";
+    /// <summary>Spoken when a click picks up the divider between two panes, or a column's edge.</summary>
+    public virtual string EdgePickedUp => "Picked up. Click to place it, Escape to put it back";
+    /// <summary>Spoken when the next click placed it.</summary>
+    public virtual string EdgePlaced => "Placed";
+    /// <summary>Spoken when Escape, or another window coming to the front, put it back.</summary>
+    public virtual string EdgePutBack => "Put back";
     /// <summary>Spoken name of the mark on a toast that says something went well.</summary>
     public virtual string ToastSuccess => "Success";
     /// <summary>Spoken name of the mark on a toast that warns.</summary>
@@ -159,6 +165,20 @@ public class HultUIStrings : StringTable
 
     /// <summary>Spoken when a tab was moved with the keyboard on it: which, and where it is now, from 1.</summary>
     public virtual string TabMoved(string tab, int place, int count) => $"{tab}, tab {place} of {count}";
+    /// <summary>In the menu of a tab the user can move, in a strip along the top or bottom.</summary>
+    public virtual string MoveTabLeft => "Move left";
+    /// <summary>In the menu of a tab the user can move, in a strip along the top or bottom.</summary>
+    public virtual string MoveTabRight => "Move right";
+    /// <summary>In the menu of a tab the user can move, in a strip down the side.</summary>
+    public virtual string MoveTabUp => "Move up";
+    /// <summary>In the menu of a tab the user can move, in a strip down the side.</summary>
+    public virtual string MoveTabDown => "Move down";
+    /// <summary>In the menu of a tab the user can move to another strip, by that strip's name.</summary>
+    public virtual string MoveTabTo(string strip) => $"Move to {strip}";
+    /// <summary>The same for a strip with no name, by the tab that is open in it.</summary>
+    public virtual string MoveTabBeside(string tab) => $"Move to the tabs with {tab}";
+    /// <summary>The same for a strip with neither a name nor a tab.</summary>
+    public virtual string MoveTabToEmpty => "Move to the empty tabs";
     /// <summary>Spoken name of the "×" on a tab.</summary>
     public virtual string CloseTab(string tab) => $"Close {tab}";
     /// <summary>Spoken name of the "‹" beside a strip with more tabs than fit.</summary>
@@ -226,6 +246,15 @@ public class HultUIStrings : StringTable
     /// <paramref name="place"/>, from 1, of <paramref name="count"/>.</summary>
     public virtual string TableHeaderSorted(string header, SortDirection direction, int place, int count) =>
         $"{header}, sorted {Order(direction)}, sort key {place} of {count}";
+
+    /// <summary>In a column header's menu: makes the column wider.</summary>
+    public virtual string ColumnWider => "Wider";
+    /// <summary>In a column header's menu: makes the column narrower.</summary>
+    public virtual string ColumnNarrower => "Narrower";
+    /// <summary>In a column header's menu: makes the column as wide as what it shows.</summary>
+    public virtual string ColumnFit => "Fit to content";
+    /// <summary>Spoken when a key or the menu made a column wider or narrower: which, and its width now.</summary>
+    public virtual string ColumnWidth(string header, int width) => $"{header}, width {width}";
 
     private static string Order(SortDirection direction) => direction == SortDirection.Ascending ? "ascending" : "descending";
 

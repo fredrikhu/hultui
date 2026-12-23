@@ -173,6 +173,27 @@ modified" when a build failed and the listener's answer changed the tree around 
 **Why.** Going on after a failed build left the old content or an empty box, with nothing for the user to read or
 press (plan 25, step 1.4b).
 
+### Popups fit in a small window
+
+**Fixed.** No popup is larger than the window less a margin of 8. That goes for menus, dropdowns, combo box lists,
+popovers, dialogs, the command palette, the date picker, tooltips, the bar over a finger's selection, and the
+menus and dialogs of a web page. What has no room scrolls: by the wheel, a finger and the keys. A popup that is open
+when the window shrinks is fitted again.
+
+- `Dialog.Confirm` and `Dialog.Alert` keep their buttons in view and scroll the text.
+- A menu cuts its labels with "…", so shortcuts and submenu arrows stay visible.
+- `FindBar` and a toast with an action go on two rows in a window too narrow for one.
+
+**Changed.** Page Up and Page Down in the command palette move by the rows that are in view.
+
+**What to do.** Nothing where your popups already fit: they look as they did. For a dialog of your own, put what can grow
+in a `ScrollView` or a list and give the buttons `FlexShrink(0)`; they stay in view then. An overlay of your own that
+is larger than the window is now cut to it: scroll what is in it. A test that takes a date picker's overlay
+for a `CalendarElement` finds the calendar as its only child now. See `docs/ELEMENTS.md`, "Popups in a small window".
+
+**Why.** Text at 200 % halves the window (WCAG 1.4.4 and 1.4.10). `Dialog.Confirm` was always 400 wide, and in a small
+window both of its buttons were outside (plan 25, step 2.5).
+
 ### An app can go on after its code throws
 
 **New.** `Application.UnhandledException` gets every exception that comes out of the app's code: the
@@ -197,6 +218,26 @@ still never end the application.
 
 **Why.** One failing click handler ended the whole application, and the app could not tell what had failed
 or what state was left (plan 25, step 1.4a).
+
+### Small controls are easier to hit
+
+**Changed.** A press just outside a small control now hits it. These take the pointer on 24 × 24 px round their
+centre, and look and lay out as before: checkbox, radio button, switch, slider, `ScrollbarElement`, a splitter's
+handle, a tab's close button and a table column's edge. Hover, the cursor and the tooltip follow.
+Other things that take the pointer keep their own box.
+
+- A number field's step buttons and a combo box's arrow are at least 24 px wide to the pointer.
+- The thumb of a scroll view's bar can be grabbed up to 24 px in from the edge, where the content takes no press.
+- In a flame graph, a frame a few pixels wide is hit up to 12 px from its centre.
+
+**New.** `.ExtendsHitArea()` does the same for a small target of the app's own.
+
+**What to do.** Usually nothing. Keep checkboxes at least 24 px apart from centre to centre: closer ones share the
+ground between them, and `AuditAccessibility` reports them. An element of your own that draws something to press
+beside a small control must have a handler for a pointer event, or the control takes the press. A test that
+clicks just beside a small control to miss it must click further away.
+
+**Why.** WCAG 2.5.8 asks for targets of 24 × 24 px, and most of these were 6 to 20 (plan 25, step 2.6).
 
 ### Keys, numbers and times as the user writes them
 
@@ -238,6 +279,37 @@ An app built with `InvariantGlobalization` sees no change.
 
 **Why.** Swedish users saw "1.5" and could not tell whether "1,5" was allowed. Americans got a 24-hour clock,
 and a German app showed "Ctrl" where the keyboard says "Strg". See `docs/LOCALIZATION.md` (plan 25, step 1.3c).
+
+### Everything done by dragging can be done by clicks and by keys
+
+**Changed.**
+
+- **A click on a splitter or on a column's edge picks it up.** It follows the pointer with no button held,
+  and the next click, wherever it lands, places it. Escape puts it back, as do Android's Back, the window losing
+  the foreground and the edge leaving the window. The edge shows a line meanwhile, and a screen reader is told.
+  Dragging works as before. `PaneSplitter.IsDragging` is true while picked up too; `IsPickedUp` is new.
+- **A table's header menu** opens with the Menu key, Shift+F10 and a long press too, and has "Wider",
+  "Narrower" and "Fit to content" above the list of columns. Ctrl+Left and Ctrl+Right resize the focused
+  header's column. `TableView.FitWidth(id)` is new.
+- **Table headers that cannot sort are Tab stops** when they can be resized or have a menu.
+- **A tab that can be dragged has its moves in its context menu**, after the app's own items: "Move left", "Move
+  right", and "Move to …" for each other strip of its `DragGroup`. They call `OnTabMoved` and the
+  `DragGroup` handler, as a drop does.
+- **A diagram has buttons** in its bottom right corner that zoom, fit and pan it. `.Controls(false)` takes
+  them away.
+
+**What to do.**
+
+- Turn a diagram's buttons off only if the app has its own for all of it: zoom, fit and pan.
+- Give each strip of a `DragGroup` an `AccessibleName`, which "Move to …" says.
+- Take "Move left" and the like out of a tab's own `ContextMenu` if the app put them there.
+- Tests that count Tab stops in a table, click a splitter to focus it, or compare pictures of a diagram may
+  need a change. After such a click, a key places the splitter first, then moves it.
+- For what the app itself makes `Draggable()`, see the menu pattern in `docs/DRAG-AND-DROP.md`.
+
+**Why.** Some people cannot hold a button and move the pointer, and nobody can drag with a keyboard (WCAG 2.5.7
+and 2.1.1). A column's width, the columns shown and a move to another strip could be reached with a mouse only
+(plan 25, step 2.7).
 
 ### An accessibility audit for an app's tests
 

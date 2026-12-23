@@ -194,6 +194,7 @@ the bottom edge of Organizer's own-food editor, a dialog whose body is a scroll 
 | A press, mouse or finger | No: the user pressed what they can see, and a jump under the pointer surprises them. A browser's click does not scroll either |
 | `Field.FocusFirstError` | Yes, and the ring shows: the user did not choose the field, and it may be out of sight |
 | `Element.Focus()` from app code | No (a browser's `focus({ preventScroll: true })`): the app chose the element, and may have chosen the scroll too |
+| A popup that scrolls opening, or a window that shrinks round it | Yes, inside the popup: what has the focus stays in view (docs/ELEMENTS.md, "Popups in a small window") |
 | An overlay closing and giving the focus back | No: the user is back at the scroll they left, as with a browser's dialog |
 | A screen reader's focus request | No: it arrives as `Focus()`. A reader asks for the scroll itself (UIA's ScrollItem, TalkBack's show on screen), which `ScrollElementIntoView` makes |
 | Any focus move to a field while a soft keyboard is up | Yes, above the keyboard (docs/design/SOFT-KEYBOARD.md §3) |

@@ -4,6 +4,7 @@ using HultUI.Core.Events;
 using HultUI.Core.Layout;
 using HultUI.Core.Localization;
 using HultUI.Core.Primitives;
+using HultUI.Core.Rendering;
 using HultUI.Core.Styling;
 
 namespace HultUI.Core.Elements;
@@ -34,6 +35,10 @@ public enum ToastSeverity : byte
 /// (<see cref="Element.Announce"/>) as the toast appears. With an action it holds two
 /// buttons, the verb and a close button, both in the Tab order. The whole pill used to be the
 /// button, which no key reached. Without an action a click anywhere on it closes it.</para>
+///
+/// <para>In a window too narrow for the message beside the buttons (its longest word, or all of it in
+/// a few lines) the buttons go under it, and in one too low as well it has fewer lines. Its name says
+/// all of it.</para>
 /// </remarks>
 public class ToastElement : BoxElement
 {
@@ -62,6 +67,11 @@ public class ToastElement : BoxElement
 
     /// <summary>The most lines the message wraps to; a longer one ends in an ellipsis.</summary>
     private const int MessageLines = 4;
+    /// <summary>The width its parts need side by side, once they had less: the buttons are under the
+    /// message then. 0: they are beside it.</summary>
+    private float _rowNeeds;
+    /// <summary>The width the app gave it, while it has all there is.</summary>
+    private Dimension _ownWidth;
     /// <summary>The least a button of the toast is high, and the close button's width.</summary>
     private const float ButtonSize = 24f;
     /// <summary>The verb's padding at its sides, taken off <see cref="ToastTheme.ActionGap"/>, which
@@ -71,7 +81,7 @@ public class ToastElement : BoxElement
     public string Message
     {
         get => _message;
-        set { if (_message == value) return; _message = value; _text.Content = value; Describe(); }
+        set { if (_message == value) return; _message = value; _text.Content = value; Describe(); PutInRow(); }
     }
 
     /// <summary>The label of the button that acts, if the toast offers one.</summary>
@@ -157,6 +167,7 @@ public class ToastElement : BoxElement
             evt.StopPropagation = true;
             _onClose();
         });
+        OnOwn<LayoutChangedEvent>(_ => FitWindow());
         OnOwn<PointerEnterEvent>(_ => HeldChanged?.Invoke());
         OnOwn<PointerLeaveEvent>(_ => HeldChanged?.Invoke());
         foreach (var button in (ReadOnlySpan<ButtonElement>)[_action, _close])
@@ -237,6 +248,82 @@ public class ToastElement : BoxElement
         // The same parts with other words (one question after another) stay where they are, and the
         // focus with them.
         if (!children.SequenceEqual(Children)) ReplaceChildren([.. children]);
+        PutInRow();
+    }
+
+    /// <summary>Its box or the window's changed: the buttons under the message where they do not fit
+    /// beside it, and fewer lines where the toast would start over the window's top.</summary>
+    private void FitWindow()
+    {
+        if (Parent is not { } parent) return;
+        // Not its own box's: that is as wide as its parts, whatever the room is.
+        float room = parent.Layout.ContentBox.Width - Box.Margin.Horizontal - Box.Padding.Horizontal - Box.BorderWidth.Horizontal;
+        float line = TextMeasure.Measure("Ag", _text.ResolvedInherited).Height;
+        if (_rowNeeds > 0f && room >= _rowNeeds)
+        {
+            PutInRow();
+            return;
+        }
+        if (_actionLabel is not null && _rowNeeds == 0f)
+        {
+            float needs = Layout.ContentBox.Width;
+            // Or the message goes on past the lines it has.
+            bool cut = _text.Layout.Height > (MessageLines - 0.5f) * line
+                && TextMeasure.MeasureWrapped(_message, _text.ResolvedInherited, _text.Layout.Width).Height > (MessageLines + 0.5f) * line;
+            if (needs > room + 0.5f || cut)
+            {
+                _rowNeeds = Math.Max(needs, room + 1f);
+                Flex.Wrap = FlexWrap.Wrap;
+                Flex.JustifyContent = JustifyContent.FlexEnd;
+                // All the width there is, so that it hears of more.
+                _ownWidth = Box.Width;
+                Box.Width = Dimension.Percent(100);
+                MarkLayoutDirty();
+                return;
+            }
+        }
+        if (_rowNeeds > 0f)
+        {
+            // What is left of the first row beside the bar and the mark.
+            float before = 0f;
+            foreach (var part in Children)
+            {
+                if (part == _text) break;
+                before += part.Layout.Width + part.BoxRead.Margin.Horizontal;
+            }
+            var width = Dimension.Px(Math.Max(1f, room - before));
+            if (_text.Box.Width != width)
+            {
+                _text.Box.Width = width;
+                _text.MarkLayoutDirty();
+                return;
+            }
+        }
+        int lines = _text.MaxLines ?? MessageLines;
+        float over = Layout.AbsoluteBorderBox.Y;
+        if (line <= 0f) return;
+        int now = over < 0f ? Math.Max(1, (int)MathF.Round(_text.Layout.Height / line) - (int)MathF.Ceiling(-over / line))
+            : lines < MessageLines && over >= line ? Math.Min(MessageLines, lines + (int)(over / line))
+            : lines;
+        if (now == lines) return;
+        _text.MaxLines = now;
+        _text.MarkLayoutDirty();
+    }
+
+    /// <summary>All its parts in one row again, as it is until it is laid out in less room than that
+    /// takes.</summary>
+    private void PutInRow()
+    {
+        if (_rowNeeds == 0f && _text.MaxLines == MessageLines) return;
+        // A rebuild has written the app's own over it already.
+        if (_rowNeeds > 0f && Box.Width == Dimension.Percent(100)) Box.Width = _ownWidth;
+        _rowNeeds = 0f;
+        Flex.Wrap = FlexWrap.NoWrap;
+        Flex.JustifyContent = JustifyContent.FlexStart;
+        _text.Box.Width = Dimension.Auto;
+        _text.MaxLines = MessageLines;
+        _text.MarkLayoutDirty();
+        MarkLayoutDirty();
     }
 
     // The bar's, the mark's and the verb's look; which of them are in the row is Arrange's.
@@ -323,6 +410,7 @@ public class ToastElement : BoxElement
     {
         base.PatchFrom(source);
         if (source is not ToastElement t) return;
+        PutInRow();
         bool replaced = _message != t._message;
         OnAction = t.OnAction;
         OnClose = t._onClose;

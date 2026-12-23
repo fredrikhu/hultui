@@ -47,6 +47,9 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     // and the overlay offset its coordinates carry; moves and the release go to it directly.
     private Element? _pointerCaptureTarget;
     private Point _pointerCaptureOffset;
+    // Set while the captured element holds the pointer past its release (PointerUpEvent.HoldPointer):
+    // an edge that a click picked up. Asked whether it still does.
+    private Func<bool>? _pointerHold;
     private IScrollbarDraggable? _scrollbarDragTarget;
     private IScrollbarDraggable? _scrollbarHoverTarget;
 
@@ -899,6 +902,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         {
             _overlays[i].Content.MarkLayoutDirty();
             _overlays[i].WindowResized = true;
+            _overlays[i].RevealFocus = true;
         }
         if (safeAreaChanged) UnhandledExceptions.Call(SafeAreaChanged);
         if (keyboardChanged) UnhandledExceptions.Call(KeyboardInsetChanged);
@@ -1084,6 +1088,8 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     {
         // An Alt held as the window lost the foreground (Alt+Tab) is let go elsewhere.
         SetMnemonicCues(false);
+        // The click that would place it goes to another window now.
+        CancelPointerHold();
         if (!keepPopups) DismissPopups();
         UnhandledExceptions.Call(Deactivated);
     }
@@ -3173,6 +3179,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         {
             _overlays[i].Content.MarkLayoutDirty();
             _overlays[i].WindowResized = true;
+            _overlays[i].RevealFocus = true;
         }
         UnhandledExceptions.Call(Resized);
     }
@@ -3979,7 +3986,9 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
 
                 // An element that captured the pointer on its press gets every move,
                 // wherever the pointer is, and nothing else hears about the pointer
-                // (no hover changes, no drag start) until the release.
+                // (no hover changes, no drag start) until the release, or, for one that
+                // holds it past that, until it lets go.
+                if (_pointerHold is not null) HoldsPointer();
                 if (_pointerCaptureTarget is { } captured)
                 {
                     if (captured.Parent is null && !ReferenceEquals(captured, _root))
@@ -4059,6 +4068,19 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
                     SetMnemonicCues(false);
                 }
 
+                // Held past its release, the pointer's next press is the holder's too, wherever it
+                // lands, and so is that press's release (the capture's own path below). It focuses,
+                // closes and opens nothing.
+                if (button.IsDown && HoldsPointer())
+                {
+                    _focusFromKeyboard = false;
+                    var heldPos = new Point(pos.X - _pointerCaptureOffset.X, pos.Y - _pointerCaptureOffset.Y);
+                    EventDispatcher.Dispatch(
+                        _pointerState.HandlePointerDown(_pointerCaptureTarget!, heldPos, button.Button, button.Modifiers),
+                        _pointerCaptureTarget!);
+                    break;
+                }
+
                 // The release of a press that only closed an anchored overlay goes nowhere.
                 if (!button.IsDown && button.Button == _swallowedRelease)
                 {
@@ -4082,10 +4104,11 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
                 {
                     _pointerCaptureTarget = null;
                     var capturedPos = new Point(pos.X - _pointerCaptureOffset.X, pos.Y - _pointerCaptureOffset.Y);
-                    var (overlayHover, overlayHoverOffset) = HitTestOverlays(pos);
-                    var nowUnder = overlayHover ?? HitTester.HitTest(_root, pos);
+                    var (overlayHover, overlayHoverOffset) = HitTestOverlays(pos, pointer: true);
+                    var nowUnder = overlayHover ?? HitTester.PointerTarget(_root, pos);
                     var (capUp, capClick, capDbl) = _pointerState.HandlePointerUp(captured, capturedPos, button.Button, button.Modifiers);
                     DispatchRelease(capUp, captured);
+                    TakePointerHold(capUp, captured, _pointerCaptureOffset);
                     // A click needs the release over the element (or inside it), as it
                     // would without capture; letting go elsewhere is how a press is abandoned.
                     bool releasedOver = false;
@@ -4093,6 +4116,8 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
                         if (ReferenceEquals(el, captured)) { releasedOver = true; break; }
                     if (releasedOver && capClick is not null) EventDispatcher.Dispatch(capClick, captured);
                     if (releasedOver && capDbl is not null) EventDispatcher.Dispatch(capDbl, captured);
+                    // Held on past the release: hover stands still until it is let go.
+                    if (_pointerCaptureTarget is not null) break;
 
                     var hoverPos = overlayHover is not null
                         ? new Point(pos.X - overlayHoverOffset.X, pos.Y - overlayHoverOffset.Y) : pos;
@@ -4157,8 +4182,8 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
                 }
 
                 // Check overlays first, then main tree
-                var (overlayTarget, overlayOffset) = HitTestOverlays(pos);
-                var target = overlayTarget ?? HitTester.HitTest(_root, pos);
+                var (overlayTarget, overlayOffset) = HitTestOverlays(pos, pointer: true);
+                var target = overlayTarget ?? HitTester.PointerTarget(_root, pos);
                 // A cancelled press goes to the element that took it, wherever the finger is now,
                 // and so does the release of a finger that stayed within the touch slop
                 // (_releaseOnPressed): its tap is the pressed element's.
@@ -4185,7 +4210,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
                     if (_overlays.Count > 0)
                     {
                         int hitLevel = isOverlayHit ? OverlayIndexOf(overlayTarget!) : -1;
-                        bool onAnchor = PressIsOnAnchorAbove(pos, hitLevel);
+                        bool onAnchor = PressIsOnAnchorAbove(pos, target, hitLevel);
                         DismissOverlaysOnOutsideClick(hitLevel);
                         // A press on the anchor of the overlay it closed does nothing else: the
                         // button that opened the overlay would open it again on the click.
@@ -4342,6 +4367,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
                     else _touchPressFocus = null;
                     var (upEvt, clickEvt, dblClickEvt) = _pointerState.HandlePointerUp(target, effectiveBtnPos, button.Button, button.Modifiers);
                     DispatchRelease(upEvt, target);
+                    TakePointerHold(upEvt, null, isOverlayHit ? overlayOffset : default);
                     if (clickEvt is not null)
                     {
                         EventDispatcher.Dispatch(clickEvt, target);
@@ -4463,6 +4489,9 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
                         && (key.ModifierKeys & ModifierKeys.AltGr) == 0)
                         SetMnemonicCues(true);
                 }
+
+                // Escape (or Back) puts back what a click picked up, and does nothing else.
+                if (key.IsDown && key.KeyCode is KeyCode.Escape or KeyCode.Back && CancelPointerHold()) break;
 
                 // Escape closes an open tooltip and nothing else: a dialog or a menu under it takes
                 // the next one (WCAG 1.4.13, dismissible).
@@ -5168,8 +5197,8 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     /// </summary>
     private (Element? Target, Point At) HoverAt(Point pos, KeyModifiers modifiers, bool realize = false)
     {
-        var (overlayTarget, overlayOffset) = HitTestOverlays(pos, realize);
-        var target = overlayTarget ?? (realize ? HitTestRealizing(_root!, pos) : HitTester.HitTest(_root!, pos));
+        var (overlayTarget, overlayOffset) = HitTestOverlays(pos, pointer: true, realize);
+        var target = overlayTarget ?? (realize ? HitTestRealizing(_root!, pos) : HitTester.PointerTarget(_root!, pos));
         // The Windows custom frame owns the maximize button as non-client
         // (HTMAXBUTTON); keep the client pipeline out of it.
         if (overlayTarget is null && IsNonClientMaximizeButton(target)) target = null;
@@ -5196,6 +5225,13 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
                 break;
             }
         }
+        var onBar = at;
+        if (overScrollbar is null && !PointerContext.IsTouch && ScrollbarBeside(target, ref onBar) is { } beside)
+        {
+            cursor = CursorType.Default;
+            cursorImage = null;
+            overScrollbar = beside;
+        }
         // A finger changes no cursor and widens no scrollbar: neither shows under a finger
         // (docs/design/POINTER-IDENTITY.md §3).
         if (PointerContext.IsTouch) return FinishHover(target, at);
@@ -5203,7 +5239,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         _hoverCursor = cursor;
         _hoverCursorImage = cursorImage;
         _cursorFollowsHover = overScrollbar is null;
-        SetScrollbarHover(overScrollbar, at);
+        SetScrollbarHover(overScrollbar, onBar);
         return FinishHover(target, at);
     }
 
@@ -5303,7 +5339,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
 
     /// <summary>
     /// A hit test under <paramref name="top"/> (the root or an open overlay's content) that first
-    /// makes the rows of the lists the point is over (<see cref="HitTester.HitTestRealizing"/>), as
+    /// makes the rows of the lists the point is over (<see cref="HitTester.PointerTarget"/>), as
     /// drawing would next, and drops what that marks on the way up, as the end of the frame drops what
     /// drawing marks: the style and layout the lists have done themselves for their new rows, and their
     /// change of children unless the tree had one already (a build). Left set, the layout marks would
@@ -5313,14 +5349,62 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     private static Element? HitTestRealizing(Element top, Point point)
     {
         var children = top.DirtyFlags & DirtyFlags.Children;
-        var hit = HitTester.HitTestRealizing(top, point);
+        var hit = HitTester.PointerTarget(top, point, realize: true);
         ClearFlags(top, DirtyFlags.Style | DirtyFlags.StyleSubtree | DirtyFlags.Layout | (DirtyFlags.Children & ~children));
         return hit;
     }
 
     /// <summary>Whether a press holds the pointer: a button is down (a press, a capture, a drag, a
     /// selection, a scrollbar thumb, an autoscroll), or an OS drag is over the window.</summary>
-    private bool PointerHeld => _buttonsDown != 0 || _isDragging;
+    private bool PointerHeld => _buttonsDown != 0 || _isDragging || _pointerHold is not null;
+
+    /// <summary>After a release: the element that asks to hold the pointer past it
+    /// (<see cref="PointerUpEvent.HoldPointer"/>) captures it, and one that held it already keeps it for
+    /// as long as it says (the release of another button).</summary>
+    private void TakePointerHold(PointerUpEvent up, Element? holder, Point offset)
+    {
+        if (up.Holder is { } asked) (_pointerCaptureTarget, _pointerHold, _pointerCaptureOffset) = (asked, up.Holding, offset);
+        else if (_pointerHold is { } holding)
+        {
+            if (holder is not null && holding()) _pointerCaptureTarget = holder;
+            else _pointerHold = null;
+        }
+    }
+
+    /// <summary>Whether an element holds the pointer past its release. One that has let go by itself (a
+    /// key moved its edge, or it left the window) loses the capture here.</summary>
+    private bool HoldsPointer()
+    {
+        if (_pointerHold is not { } holding) return false;
+        if (_pointerCaptureTarget is not null && holding()) return true;
+        _pointerHold = null;
+        _pointerCaptureTarget = null;
+        return false;
+    }
+
+    /// <summary>Takes the pointer back from the element that holds it past its release, as the system
+    /// taking a press does: a <see cref="PointerCancelEvent"/>, on which it undoes what it began. False
+    /// when none held it.</summary>
+    private bool CancelPointerHold()
+    {
+        if (!HoldsPointer()) return false;
+        var holder = _pointerCaptureTarget!;
+        _pointerHold = null;
+        _pointerCaptureTarget = null;
+        _pointerState.CancelPress();
+        EventDispatcher.Dispatch(new PointerCancelEvent
+        {
+            Position = new Point(_pointerAt.X - _pointerCaptureOffset.X, _pointerAt.Y - _pointerCaptureOffset.Y),
+            Modifiers = _pointerModifiers,
+        }, holder);
+        // Hover stood still meanwhile; it catches up with the pointer once what was put back is laid out.
+        RequestPostFrameCallback(() =>
+        {
+            if (!PointerHeld && _pointerCaptureTarget is null && _lastHoveredElement is not null)
+                HoverAt(_pointerAt, _pointerModifiers);
+        });
+        return true;
+    }
 
     /// <summary>Where the pointer is, its modifiers and its buttons, from every pointer input, before
     /// anything (the DevTools picker) can swallow it.</summary>
@@ -5572,7 +5656,28 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
             }
             current = current.Parent;
         }
-        return false;
+        if (ScrollbarBeside(target, ref pos) is not { } beside || !beside.TryStartScrollbarDrag(pos)) return false;
+        if (beside.IsDraggingScrollbar) _scrollbarDragTarget = beside;
+        return true;
+    }
+
+    /// <summary>
+    /// The scroll view whose thumb the pointer is beside (<see cref="ScrollViewElement.BesideScrollbar"/>), over
+    /// content that has no use for it: a bar is 12 wide and lies on the content, so what takes the pointer
+    /// there keeps it. <paramref name="at"/> becomes the point on the bar.
+    /// </summary>
+    private static ScrollViewElement? ScrollbarBeside(Element? target, ref Point at)
+    {
+        for (var el = target; el is not null; el = el.Parent)
+        {
+            if (el is ScrollViewElement { TakesPointer: false } view && view.BesideScrollbar(at) is { } on)
+            {
+                at = on;
+                return view;
+            }
+            if (HitTester.Claims(el, at)) break;
+        }
+        return null;
     }
 
     // ──── Drag ghost rendering ────
@@ -6073,8 +6178,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         StyleResolver.Resolve(content, theme);
         entry.StyleResolved = true;
 
-        _layoutEngine.PerformLayout(content, PlatformWindow.LayoutWidth, OverlayAreaHeight, forceRootFill: false);
-        entry.LayoutDone = true;
+        LayOutOverlay(entry);
 
         if (entry.Place is not null)
             PlaceOverlay(entry);
@@ -6087,6 +6191,16 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         // A modal overlay takes the keys, and with them what text input is armed for.
         if (entry.IsModal) ResolveTextInput();
         return new OverlayHandle { Id = entry.Id };
+    }
+
+    /// <summary>Lays an overlay out, no larger than the window less a margin (<see cref="PopupFit"/>).
+    /// Every layout of every overlay is this one.</summary>
+    private void LayOutOverlay(OverlayEntry entry)
+    {
+        // Under a keyboard there is nothing left of the system's bar at the bottom.
+        var safe = _keyboardInset > 0 ? _safeArea with { Bottom = 0f } : _safeArea;
+        entry.Fit.LayOut(entry.Content, _layoutEngine, new Size(PlatformWindow.LayoutWidth, OverlayAreaHeight), safe);
+        entry.LayoutDone = true;
     }
 
     /// <summary>
@@ -6132,6 +6246,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
             : entry.FlipRightEdge is { } edge && edge - width >= 0 ? edge - width
             : Math.Max(0, vw - width);
         float y = entry.WantedY + content.Layout.Height > vh ? Math.Max(0, vh - content.Layout.Height) : entry.WantedY;
+        (x, y) = entry.Fit.Inset(x, y, new Size(width, content.Layout.Height));
         (x, y) = InsideSafeArea(x, y, width, content.Layout.Height);
         MoveOverlay(entry, x, y);
     }
@@ -6143,7 +6258,8 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         var content = entry.Content;
         var at = entry.Place!(new Size(content.Layout.Width, content.Layout.Height),
             new Size(PlatformWindow.LayoutWidth, OverlayAreaHeight));
-        var (x, y) = InsideSafeArea(at.X, at.Y, content.Layout.Width, content.Layout.Height);
+        var (x, y) = entry.Fit.Inset(at.X, at.Y, new Size(content.Layout.Width, content.Layout.Height));
+        (x, y) = InsideSafeArea(x, y, content.Layout.Width, content.Layout.Height);
         MoveOverlay(entry, x, y);
     }
 
@@ -6260,6 +6376,8 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
             {
                 _overlays[i].WantedX = x;
                 _overlays[i].WantedY = y;
+                var size = new Size(_overlays[i].Content.Layout.Width, _overlays[i].Content.Layout.Height);
+                (x, y) = _overlays[i].Fit.Inset(x, y, size);
                 MoveOverlay(_overlays[i], x, y);
                 _root?.MarkPaintDirty();
                 return;
@@ -6379,9 +6497,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
 
             if (!overlay.LayoutDone || (content.DirtyFlags & DirtyFlags.Layout) != 0)
             {
-                _layoutEngine.PerformLayout(content,
-                    PlatformWindow.LayoutWidth, OverlayAreaHeight, forceRootFill: false);
-                overlay.LayoutDone = true;
+                LayOutOverlay(overlay);
                 changes |= OverlayChanges.Work;
                 if (seen)
                 {
@@ -6404,6 +6520,16 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
                     changes |= OverlayChanges.Bounds;
                     overlay.A11yStale = true;
                 }
+            }
+
+            // The keyboard's place, where the popup scrolls: a dialog opens with its first control in
+            // view, and a window that shrank under it shows the control the user was on. Scrolled with
+            // the frame's other reveals (RevealMovedFocus).
+            if (overlay.RevealFocus)
+            {
+                overlay.RevealFocus = false;
+                if (_revealFocusOf is null && FocusedElement is { } focused && OverlayIndexOf(focused) == i)
+                    _revealFocusOf = focused;
             }
 
             // A virtual list realizes its rows as it is drawn, after the accessibility phase. In an
@@ -6457,9 +6583,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
 
             if (!overlay.LayoutDone || (content.DirtyFlags & DirtyFlags.Layout) != 0)
             {
-                _layoutEngine.PerformLayout(content,
-                    PlatformWindow.LayoutWidth, OverlayAreaHeight, forceRootFill: false);
-                overlay.LayoutDone = true;
+                LayOutOverlay(overlay);
             }
 
             // Again after the root is drawn: an anchor can be placed by its own drawing (a row
@@ -6474,7 +6598,9 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         }
     }
 
-    private (Element? element, Point offset) HitTestOverlays(Point pos, bool realize = false)
+    /// <param name="pointer">What a press or hover there goes to (<see cref="HitTester.PointerTarget"/>),
+    /// rather than what is drawn there.</param>
+    private (Element? element, Point offset) HitTestOverlays(Point pos, bool pointer = false, bool realize = false)
     {
         // Test back-to-front: last overlay = topmost, checked first
         for (int i = _overlays.Count - 1; i >= 0; i--)
@@ -6482,22 +6608,24 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
             var overlay = _overlays[i];
             if (!overlay.IsHitTestable) continue;
             var localPoint = new Point(pos.X - overlay.X, pos.Y - overlay.Y);
-            var hit = realize ? HitTestRealizing(overlay.Content, localPoint) : HitTester.HitTest(overlay.Content, localPoint);
+            var hit = realize ? HitTestRealizing(overlay.Content, localPoint)
+                : pointer ? HitTester.PointerTarget(overlay.Content, localPoint)
+                : HitTester.HitTest(overlay.Content, localPoint);
             if (hit is not null)
                 return (hit, new Point(overlay.X, overlay.Y));
         }
         return (null, default);
     }
 
-    /// <summary>Whether <paramref name="pos"/> is on the anchor of a light-dismiss overlay above
-    /// level <paramref name="above"/> (-1 for the main tree).</summary>
-    private bool PressIsOnAnchorAbove(Point pos, int above)
+    /// <summary>Whether <paramref name="pos"/>, a press on <paramref name="target"/>, is on the anchor of a
+    /// light-dismiss overlay above level <paramref name="above"/> (-1 for the main tree).</summary>
+    private bool PressIsOnAnchorAbove(Point pos, Element target, int above)
     {
         for (int i = _overlays.Count - 1; i > above; i--)
         {
             var overlay = _overlays[i];
             if (overlay.DismissOnOutsideClick && overlay.Anchor is { IsHosted: true } anchor
-                && anchor.WindowBorderBox.Contains(pos))
+                && (anchor.WindowBorderBox.Contains(pos) || ReferenceEquals(anchor, target)))
                 // A typed date picker's date: the press closes its calendar and puts the keyboard
                 // on the part under it (IOverlayAnchor).
                 return anchor is not IOverlayAnchor own || own.TakesPressWhileOpen(pos);
@@ -6649,17 +6777,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         var theme = Application.Theme;
         var tt = theme.Tooltip;
 
-        var tooltip = BoxElement.New()
-            .Background(tt.Background)
-            .CornerRadius(tt.CornerRadius)
-            .Padding(tt.Padding)
-            .BorderColor(tt.BorderColor ?? Color.Transparent)
-            .BorderWidth(tt.BorderColor is null ? 0f : tt.BorderWidth)
-            .Children(
-                TextElement.New(text)
-                    .FontSize(tt.FontSize)
-                    .TextColor(tt.TextColor)
-            );
+        var tooltip = new TooltipElement(text, tt);
 
         _tooltipContent = tooltip;
         _tooltipOverlay = ((IOverlayHost)this).ShowTooltip(tooltip, (tip, window) => PlaceTooltip(owner, tip, window));
@@ -7191,7 +7309,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     private bool IsWindowDragRegion(int x, int y)
     {
         if (_root is null) return false;
-        var hit = HitTester.HitTest(_root, new Point(x, y));
+        var hit = HitTester.PointerTarget(_root, new Point(x, y));
         return hit is not null && !hit.HasAnyEventHandlers && HasWindowDragAncestor(hit);
     }
 

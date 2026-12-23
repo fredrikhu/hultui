@@ -4,6 +4,7 @@ using HultUI.Core.Components;
 using HultUI.Core.Elements;
 using HultUI.Core.Events;
 using HultUI.Core.Localization;
+using HultUI.Core.Layout;
 using HultUI.Core.Primitives;
 using HultUI.Core.Reactivity;
 using HultUI.Core.Styling;
@@ -390,6 +391,23 @@ public class FieldTests
         control.Enabled(false);
         session.Window.GetByText("Dark mode").Click();
         Assert.True(told.Count <= 1);
+    }
+
+    /// <summary>A check box takes the pointer on 24 px, but not on the words of the next field's label.</summary>
+    [Fact]
+    public void AClickOnALabel_IsItsOwnFields_AlsoCloseUnderACheckBox()
+    {
+        var box = Checkbox.New(false);
+        var name = TextInput.New("");
+        using var session = Mount(Flex.Column(gap: 1f).AlignItems(AlignItems.FlexStart).Children(box, Field.New("Name", name)));
+        var small = box.WindowBorderBox;
+        var label = session.Window.GetByText("Name").Bounds;
+        float y = label.Y + 1;
+        Assert.True(y < small.Bottom + (24 - small.Height) / 2, "not in the check box's area: nothing to test");
+
+        session.Window.Click(label.X + 3, y);
+        session.PumpFrame();
+        Assert.Equal((false, true), (box.IsChecked, name.IsFocused));
     }
 
     // ── New errors ───────────────────────────────────────────────────────

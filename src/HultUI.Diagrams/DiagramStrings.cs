@@ -22,6 +22,24 @@ public class DiagramStrings : StringTable
     /// <summary>The diagram's own name when the app gives it none.</summary>
     public virtual string Diagram => "Diagram";
 
+    /// <summary>Spoken name of the buttons in the diagram's corner, as a group.</summary>
+    public virtual string ViewButtons => "Zoom and pan";
+
+    /// <summary>A button in the diagram's corner: its tooltip, before its key, and its spoken name.</summary>
+    public virtual string ZoomIn => "Zoom in";
+    /// <inheritdoc cref="ZoomIn"/>
+    public virtual string ZoomOut => "Zoom out";
+    /// <summary>The same for the one that shows the whole diagram.</summary>
+    public virtual string Fit => "Fit to view";
+    /// <summary>The same for the one that shows more of what is to the left.</summary>
+    public virtual string PanLeft => "Pan left";
+    /// <summary>The same to the right.</summary>
+    public virtual string PanRight => "Pan right";
+    /// <summary>The same above.</summary>
+    public virtual string PanUp => "Pan up";
+    /// <summary>The same below.</summary>
+    public virtual string PanDown => "Pan down";
+
     /// <summary>
     /// Part of a node's description: the nodes its edges go to, heaviest first. Each has its label, and
     /// after it the number of edges when there are several. <paramref name="more"/> is how many are left

@@ -104,8 +104,8 @@ public sealed partial class Window
         if (_root is null) return;
         // A press that captured the pointer owns the finger: no scroller can claim it.
         if (_pointerCaptureTarget is not null) return;
-        var (overlay, offset) = HitTestOverlays(at);
-        var target = overlay ?? HitTester.HitTest(_root, at);
+        var (overlay, offset) = HitTestOverlays(at, pointer: true);
+        var target = overlay ?? HitTester.PointerTarget(_root, at);
         if (target is null) return;
 
         var g = new TouchGesture
@@ -392,8 +392,8 @@ public sealed partial class Window
         var target = g.Target;
         if (!IsShownInWindow(target))
         {
-            var (overlay, offset) = HitTestOverlays(g.LastAt);
-            if ((overlay ?? HitTester.HitTest(_root, g.LastAt)) is not { } now) return;
+            var (overlay, offset) = HitTestOverlays(g.LastAt, pointer: true);
+            if ((overlay ?? HitTester.PointerTarget(_root, g.LastAt)) is not { } now) return;
             target = now;
             g.Offset = overlay is null ? default : offset;
         }

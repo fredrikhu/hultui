@@ -276,6 +276,26 @@ worth doing). Sizes are in §7.
   window. Fitting inside the window is needed on Android either way. If you want them later, start with a spike that has to open a menu in under 50 ms.
 - **Existing apps:** nothing changes where popups already fit. Code that names `DialogPresentation`
   stops compiling. No app in the repository does.
+- **As built (step 2.5), where it differs or says more:**
+  - **One cause, one place.** Overlays were laid out against the window's size, and nothing said that they may not
+    be larger. All three layouts of an overlay are one now (`Window.LayOutOverlay`), and `PopupFit` holds the
+    popup's own `MaxWidth` and `MaxHeight` to the window less 8, or less the safe area. The layout engine is unchanged.
+  - A popup with a say in how it fits is an `IFitsWindow` (internal): the scrim of a dialog, a popover's card, a
+    menu, a combo box's list, the calendar, a tooltip. One that is too tight is laid out again, up to eight passes. One
+    that fits takes one pass, as before.
+  - **Scrolling is a box that scrolls only when it must** (`PopupScrollElement`). It lays out as the plain box it
+    replaces, so a list in it shrinks first and a dialog's buttons stay in view. A dialog with nothing to shrink scrolls
+    as a whole.
+  - **The confirm dialog, the alert and a web page's dialogs** share one panel. Under 240 × 180 of room it has half the
+    padding, so that both buttons are on one row at 200 × 120.
+  - The keys scroll a popup from whatever has the focus in it, so what a dialog says scrolls with the focus on
+    its button.
+  - A menu that is cut has at least three rows, a combo box's list too, over the control if need be.
+  - **Also narrower than their parts, though not overlays:** the find bar lost its close button under about 490
+    wide, and a toast with an action ran out of the window under about 270. Both go on two rows there.
+  - **The time picker has no popup**, only a field.
+  - **Not covered:** a word longer than the popup is wide is cut or has to be scrolled to sideways. At 200 × 120 a long
+    toast and a long tooltip lose their last lines. A reader gets all of the text.
 
 ### A4. The user's OS preferences
 
@@ -568,6 +588,29 @@ tabs, terminal and diagram parts are steps 2.7 and 3.x, links 2.3.
 - **Rejected:** arrow buttons beside each splitter (permanent clutter for a rare need).
 - **Existing apps:** a stray click on a splitter now picks it up. The next click or Escape ends it.
   Lattice gets the diagram buttons unless it turns them off.
+- **As built (step 2.7), where it differs or says more:**
+  - **A press is a click when it moved less than 5 px**, however long it was held. A time limit would shut out the
+    slow hands this is for. The price: a deliberate drag of under 5 px now takes one more click.
+  - **The edge goes back**, rather than staying, on Escape, on Android's Back, when the window loses the foreground
+    and when the edge leaves the window. The click that would place it can no longer come, or would mean
+    something else. The app's `onCommitted` and `StateChanged` do not run.
+  - **The placing click belongs to the edge alone.** The window keeps the pointer for the edge past the
+    release, as a capture does during a press, so nothing under the click hears it. By touch there
+    are no moves between two taps: the second says where.
+  - **Shown and told:** a 2 px line along the edge in the focus ring's colour, and "Picked up. Click to place
+    it, Escape to put it back", "Placed" and "Put back".
+  - **A key on a picked-up edge** places it where it is and goes on from there.
+  - **Headers that cannot sort are Tab stops now**, when they can be resized or have a menu. Without that their
+    menu had no key. `HeadersTakeFocus = false` still takes all of them out, and the menu then names no keys.
+  - **"Fit to content" measures the rows on screen**, not all of them: a table may have a million. A cell whose
+    width depends on the column's does not count.
+  - **Hiding a column from its own header** hands the keyboard to the header now in its place. Header cells
+    have keys, so the focus also stays with its column when another is shown beside it.
+  - **"Move to …" is one item per strip**, with the strip's `AccessibleName`, else its open tab's label. Only
+    strips on screen that a drag could reach are listed. The tab goes last there, and the keyboard with it.
+  - **Diagrams: seven buttons in a row, one Tab stop** with the arrow keys between them; seven stops would stand
+    in the way of everybody who tabs past. A pan is a quarter of the view, against 60 px for the keys.
+  - **Lattice had only a "Fit" button** of its own, so it has the diagram's. Its own stays in its toolbar.
 
 ### B6. Labels
 
@@ -709,6 +752,30 @@ tabs, terminal and diagram parts are steps 2.7 and 3.x, links 2.3.
 - **Left to the app:** checkboxes stacked closer than 24 px centre to centre. The docs say so, and the audit reports it.
 - **Rejected:** making the controls themselves 24 px (every dense row in every app would grow).
 - **Existing apps:** presses just outside a small control now hit it.
+- **As built (step 2.6), where it differs or says more:**
+  - **An element asks for it:** `Element.ExtendsHitArea`, off by default and public, so an app's own small targets can
+    have it. The controls above set it. `HitTester.PointerTarget` is the hit test for presses, hover, the
+    cursor and tooltips. The wheel, drops and DevTools still go by what is drawn.
+  - **It looks twice.** First what is drawn under the point. Where nothing there takes the pointer, the
+    nearest element that asks and has the point in its 24 × 24. It must show at the place nearest to the point, so a clip,
+    a scroll view's edge, a popup or a cover ends it.
+  - **"Takes the pointer"** is a handler for a pointer event, a menu, a tooltip, a drag, a layer of its own
+    (absolute, or a `ZIndex`) or a scroll view's bar. Focus alone does not count, so a scroll view that the
+    keyboard can reach still gives way to the splitter beside it.
+  - **Readers' hit tests keep the drawn boxes** (UI Automation, TalkBack). A reader draws its frame round the
+    element it is told of, and acts on the element, not on the point.
+  - **A scroll view's own bars** are no elements. The thumb is grabbed up to 24 px in, over content that takes no
+    press. The track is not: a press on blank ground beside it would throw the page to another place. Text
+    areas keep 12.
+  - **A column's edge** grows over its own header only: 15 px in all. The next header is a target itself.
+    The header menu (step 2.7) is the equal route.
+  - **A time field** of `HH:mm:ss` is 71.7 px wide on Windows, so three parts of 24 do not fit without a wider field.
+    The middle one has 23.6. With an AM/PM after the seconds, minutes and seconds have 22.2 each. The arrow keys
+    move between the parts, and typed digits move on by themselves.
+  - **Flame graph rows stay 20.** A narrow frame, and the outer rows, are hit up to 24 × 24. The audit measures
+    drawn parts by their boxes and does not see that.
+  - **Speed:** nothing measurable where no element asks (1,000 rows: 3.9 µs a move before and after). With a
+    checkbox in each of 1,000 rows, a move over blank ground takes 8.4 µs. Nothing is allocated.
 
 ### B11. Remaining criteria
 

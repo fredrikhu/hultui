@@ -134,6 +134,7 @@ public sealed class FieldElement : BoxElement
 
     /// <summary>Announces an error that is new, unless the user is in the control, where a reader says it
     /// itself, or has not been there yet.</summary>
+    /// <param name="control">The live control.</param>
     /// <param name="named">What to name it by: at a rebuild the new build's control.</param>
     private void TellNewError(Element? control, Element named)
     {

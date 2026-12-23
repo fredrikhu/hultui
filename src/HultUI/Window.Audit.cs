@@ -1,5 +1,6 @@
 using HultUI.Core.DevTools;
 using HultUI.Core.Elements;
+using HultUI.Core.Events;
 using HultUI.Core.Primitives;
 using HultUI.Core.Rendering;
 
@@ -37,6 +38,7 @@ public sealed partial class Window
     /// nor the keyboard reaches it.</summary>
     internal bool IsUnderModal(Element element) => OverlayIndexOf(element) < TopmostModalIndex();
 
-    /// <summary>The element a press at <paramref name="pos"/> goes to.</summary>
-    internal Element? ElementAt(Point pos) => PickTargetAt(pos);
+    /// <summary>The element a press at <paramref name="pos"/> goes to, a small control's larger area included.</summary>
+    internal Element? ElementAt(Point pos) =>
+        HitTestOverlays(pos, pointer: true).element ?? (_root is null ? null : HitTester.PointerTarget(_root, pos));
 }
