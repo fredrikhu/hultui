@@ -94,16 +94,15 @@ internal static class AtSpiMarshal
     /// </summary>
     public static void WriteStateSet(ref MessageWriter writer, AtSpiAccessible node)
     {
-        // Every state we model lives in the low word; the high word stays 0.
-        writer.WriteArray(new[] { StateBits(node), 0u });
+        ulong bits = StateBits(node);
+        writer.WriteArray(new[] { (uint)bits, (uint)(bits >> 32) });
     }
 
-    /// <summary>The low word of an accessible's state set: one bit per <c>AtspiStateType</c>
-    /// below 32.</summary>
-    internal static uint StateBits(AtSpiAccessible node)
+    /// <summary>An accessible's state set: one bit per <c>AtspiStateType</c>.</summary>
+    internal static ulong StateBits(AtSpiAccessible node)
     {
-        uint low = 0;
-        void Set(int bit) => low |= 1u << bit;
+        ulong bits = 0;
+        void Set(int bit) => bits |= 1ul << bit;
 
         Set(AtSpiConstants.StateVisible);
         if (!node.Offscreen) Set(AtSpiConstants.StateShowing);
@@ -125,6 +124,9 @@ internal static class AtSpiMarshal
             if (expanded) Set(AtSpiConstants.StateExpanded);
         }
         if (node.IsRoot) Set(AtSpiConstants.StateActive);
-        return low;
+        var applied = node.Node;
+        if (applied is { IsRequired: true }) Set(AtSpiConstants.StateRequired);
+        if (applied?.Error is not null) Set(AtSpiConstants.StateInvalidEntry);
+        return bits;
     }
 }

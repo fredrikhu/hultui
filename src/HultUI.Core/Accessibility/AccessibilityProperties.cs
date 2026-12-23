@@ -25,6 +25,17 @@ public static class AccessibilityProperties
     /// <summary><see cref="AccessibilityNode.HeadingLevel"/> changed: UIA's HeadingLevel, AT-SPI's
     /// <c>level</c> attribute.</summary>
     public const string HeadingLevel = "HeadingLevel";
+    /// <summary><see cref="AccessibilityNode.IsRequired"/> changed: UIA's IsRequiredForForm, AT-SPI's
+    /// <c>required</c> state.</summary>
+    public const string IsRequired = "IsRequired";
+    /// <summary><see cref="AccessibilityNode.Error"/> changed: a field has something wrong with it, no
+    /// longer has, or has something else. The change carries the previous node, so a bridge can tell
+    /// which.</summary>
+    public const string Error = "Error";
+    /// <summary><see cref="AccessibilityNode.LabelledBy"/> or <see cref="AccessibilityNode.LabelFor"/>
+    /// changed: the node has another label, or labels another field. The words of a label are its field's
+    /// <see cref="Name"/>. An element that tells it may be the one or the other, and both nodes change.</summary>
+    public const string Label = "Label";
     public const string Value = "Value";
     public const string IsToggled = "IsToggled";
     public const string IsSelected = "IsSelected";

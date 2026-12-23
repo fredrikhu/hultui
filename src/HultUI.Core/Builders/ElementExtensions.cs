@@ -301,6 +301,12 @@ public static class ElementExtensions
     /// <summary>Enabled or not, as assistive technology reads it — a custom button drawn disabled;
     /// see <see cref="Element.AccessibleEnabled"/>. It changes only what a reader reads and can do.</summary>
     public static T AccessibleEnabled<T>(this T el, bool enabled) where T : Element { el.AccessibleEnabled = enabled; return el; }
+    /// <summary>A field that has to be filled in, as a screen reader says it; see
+    /// <see cref="Element.AccessibleRequired"/>. It checks nothing and draws nothing.</summary>
+    public static T AccessibleRequired<T>(this T el, bool required = true) where T : Element { el.AccessibleRequired = required; return el; }
+    /// <summary>What is wrong with what the field holds, as a screen reader says it, or null when nothing
+    /// is; see <see cref="Element.AccessibleError"/>. It draws nothing.</summary>
+    public static T AccessibleError<T>(this T el, string? error) where T : Element { el.AccessibleError = error; return el; }
 
     // ──── Events ────
     public static T OnClick<T>(this T el, Action<ClickEvent> handler) where T : Element { el.On(handler); return el; }

@@ -94,7 +94,7 @@ internal sealed class UiaFragment : INativeSimple, INativeFragment
     private void Snapshot(AccessibilityNode node)
     {
         _name = node.Name;
-        _description = node.Description;
+        _description = node.ErrorAndDescription;
         // A node that offers text has its value read on request (GetPropertyValue): a long
         // document's is made only when asked, and its changes are told as text changes.
         _value = node.TextSource is null ? node.Value : null;
@@ -282,6 +282,13 @@ internal sealed class UiaFragment : INativeSimple, INativeFragment
             UiaInterop.UIA_AccessKeyPropertyId when node.AccessKey is { } accessKey => UiaVariant.FromBStr(accessKey),
             UiaInterop.UIA_AutomationIdPropertyId when node.AutomationId is { } automationId => UiaVariant.FromBStr(automationId),
             UiaInterop.UIA_HelpTextPropertyId when _description is not null => UiaVariant.FromBStr(_description),
+            // Null when the tree has no node for the label (one hidden from readers): the name has its words.
+            UiaInterop.UIA_LabeledByPropertyId when _bridge.NativeFragmentSimple(node.LabelledBy) is var label && label != IntPtr.Zero
+                => UiaVariant.FromUnknown(label),
+            // Answered for every element, as WinUI's are. What is wrong is in the HelpText, which NVDA and
+            // Narrator read; NVDA reads nothing of DescribedBy (plan 24, 7.4).
+            UiaInterop.UIA_IsRequiredForFormPropertyId => UiaVariant.FromBool(node.IsRequired),
+            UiaInterop.UIA_IsDataValidForFormPropertyId => UiaVariant.FromBool(node.Error is null),
             UiaInterop.UIA_ControlTypePropertyId => UiaVariant.FromInt(MapControlType(node.Role)),
             // A heading is a text with a level, as WinUI's is; anything else says it has none, as there.
             UiaInterop.UIA_HeadingLevelPropertyId => UiaVariant.FromInt(UiaInterop.HeadingLevel_None + node.HeadingLevel),

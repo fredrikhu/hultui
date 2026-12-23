@@ -390,6 +390,14 @@ internal sealed class AndroidAccessibilityBridge : IAccessibilityBridge, ITreeDi
             case AccessibilityProperties.NativeContent:
                 Content(id, AndroidContentChange.Subtree);
                 break;
+            case AccessibilityProperties.IsRequired:
+                Content(id, AndroidContentChange.StateDescription);
+                break;
+            case AccessibilityProperties.Error:
+                Content(id, AndroidContentChange.Error);
+                break;
+            // Not the label (AccessibilityProperties.Label): its words are the field's name, which goes as
+            // its hint. Linked as well (setLabeledBy), TalkBack says them twice: "…, for Email address".
             case AccessibilityProperties.Role:
             case AccessibilityProperties.HeadingLevel:
             case AccessibilityProperties.IsPassword:

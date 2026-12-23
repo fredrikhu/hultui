@@ -39,6 +39,33 @@ public class SpokenStateTests
         Assert.False(h.Node(large).Has(AndroidNodeFlags.Selected));
     }
 
+    /// <summary>A form's field, as Android has one: the label's words as the hint, and not as a link too, which
+    /// TalkBack would say after them ("…, for Age"); required, which Android before 16 has no property for, in
+    /// the words of its state; and what is wrong as its error, which TalkBack says itself, not in the hint.</summary>
+    [Fact]
+    public void AField_SaysItsLabel_ThatItIsRequired_AndWhatIsWrong()
+    {
+        var age = new Core.Reactivity.Ref<TextInputElement>();
+        var terms = Checkbox.New(false, "Terms").AccessibleRequired();
+        var input = TextInput.New("12").AccessibleRequired().AccessibleError("Enter your age.").AccessibleDescription("In years.");
+        input.WithRef(age);
+        var plain = TextInput.New("");
+        using var h = Page(Text.New("Age").LabelFor(age), input, terms, plain);
+
+        var node = h.Node(input);
+        Assert.Equal(("Age, In years.", "Enter your age."), (node.HintText, node.Error));
+        Assert.True(node.Has(AndroidNodeFlags.Required | AndroidNodeFlags.Invalid));
+        Assert.Equal(("Required", (string?)null), (AndroidNodeMapper.StateWords(node, hasRequired: false), AndroidNodeMapper.StateWords(node, hasRequired: true)));
+
+        node = h.Node(terms);
+        Assert.Equal(("Not checked, Required", "Not checked"), (AndroidNodeMapper.StateWords(node, hasRequired: false), AndroidNodeMapper.StateWords(node, hasRequired: true)));
+        Assert.False(node.Has(AndroidNodeFlags.Invalid));
+
+        node = h.Node(plain);
+        Assert.False(node.Has(AndroidNodeFlags.Required) || node.Has(AndroidNodeFlags.Invalid));
+        Assert.Null(AndroidNodeMapper.StateWords(node, hasRequired: false));
+    }
+
     /// <summary>A column header has no role word of ours: TalkBack says "column header" for a
     /// collection's header item itself.</summary>
     [Fact]

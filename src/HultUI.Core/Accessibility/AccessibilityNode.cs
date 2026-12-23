@@ -470,6 +470,39 @@ public sealed class AccessibilityNode
 
     private const int DefaultHeadingLevel = 2;
 
+    /// <summary>Whether the field has to be filled in (<see cref="Element.AccessibleRequired"/>): UIA's
+    /// IsRequiredForForm, AT-SPI's <c>required</c> state.</summary>
+    public bool IsRequired => _extras?.Semantics is { Required: true };
+
+    /// <summary>What is wrong with what the field holds (<see cref="Element.AccessibleError"/>); null when
+    /// nothing is. A node with one is invalid: UIA's IsDataValidForForm is false, and AT-SPI has the
+    /// <c>invalid-entry</c> state.</summary>
+    public string? Error => _extras?.Semantics?.Error;
+
+    /// <summary>What a reader says after the name, for a platform with one text for it (UIA's HelpText,
+    /// AT-SPI's description): what is wrong, which is why a reader is back at the field, and then the
+    /// <see cref="Description"/>. The last alone when nothing is wrong.</summary>
+    internal string? ErrorAndDescription
+    {
+        get
+        {
+            if (Error is not { } error) return Description;
+            if (string.IsNullOrEmpty(Description) || Description == error) return error;
+            return char.IsPunctuation(error[^1]) ? $"{error} {Description}" : $"{error}. {Description}";
+        }
+    }
+
+    /// <summary>The node of the text that labels this one, whose words are its <see cref="Name"/>
+    /// (<see cref="TextElement.LabelFor{T}"/>): UIA's LabeledBy, AT-SPI's <c>labelled-by</c>. Null for none.
+    /// The tree may have no node with that id: a label can be hidden from it.</summary>
+    public ElementId? LabelledBy =>
+        _extras?.Semantics is { IsLabel: false, Related: var label } && label != default ? label : null;
+
+    /// <summary>The node of the field this text labels, the other way of <see cref="LabelledBy"/>:
+    /// AT-SPI's <c>label-for</c>.</summary>
+    public ElementId? LabelFor =>
+        _extras?.Semantics is { IsLabel: true, Related: var labelled } && labelled != default ? labelled : null;
+
     /// <summary>What the element says of itself beyond its role, its name and its states, the element's
     /// own object, which never changes; null for most. Set as the tree is built.</summary>
     internal AccessibleSemantics? Semantics

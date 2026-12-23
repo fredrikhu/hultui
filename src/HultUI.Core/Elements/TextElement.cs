@@ -3,6 +3,7 @@ using HultUI.Core.Events;
 using HultUI.Core.Layout;
 using HultUI.Core.Platform;
 using HultUI.Core.Primitives;
+using HultUI.Core.Reactivity;
 using HultUI.Core.Rendering;
 using HultUI.Core.Styling;
 
@@ -32,6 +33,31 @@ public class TextElement : Element
             // a11y-visible property change.
             NotifyAccessibilityPropertyChanged(AccessibilityProperties.Name);
         }
+    }
+
+    /// <summary>
+    /// Makes this text the label of the element <paramref name="field"/> points at. The field's accessible
+    /// name is then the text, read when a screen reader asks, so the two cannot differ, and a reader is told
+    /// that the one labels the other: UIA's LabeledBy, AT-SPI's <c>labelled-by</c> and <c>label-for</c>.
+    /// <example><code>
+    /// private readonly Ref&lt;TextInputElement&gt; _email = new();
+    /// …
+    /// Text.New("Email address").LabelFor(_email),
+    /// TextInput.New().WithRef(_email)
+    /// </code></example>
+    /// </summary>
+    /// <remarks>
+    /// <para>A name the app gives the field itself (<see cref="Element.AccessibleName"/>) comes before the
+    /// label's, and the label's before a placeholder, a check box's own text and any other name the framework
+    /// works out. The label's own <see cref="Element.AccessibleName"/>, when it has one, is said for its
+    /// text.</para>
+    /// <para>The two may be built in either order and by different components, as long as both use the same
+    /// ref. A label counts while it is in the window. A field has one label: the last text built for it.</para>
+    /// </remarks>
+    public TextElement LabelFor<T>(Ref<T> field) where T : Element
+    {
+        LabelForRef = field;
+        return this;
     }
 
     private TextOverflow _overflow = TextOverflow.Clip;

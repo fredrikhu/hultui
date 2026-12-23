@@ -1,6 +1,7 @@
 using HultUI.Core.Accessibility;
 using HultUI.Core.Builders;
 using HultUI.Core.Elements;
+using HultUI.Core.Reactivity;
 using HultUI.Core.RichText;
 using HultUI.Headless;
 using HultUI.Platform.Accessibility.Linux;
@@ -70,6 +71,25 @@ if (Environment.GetEnvironmentVariable("ATSPI_HEADINGS") == "1")
     {
         title.HeadingLevel = (step % 3) switch { 0 => 1, 1 => 3, _ => 0 };
         for (int t = 0; t < 20 && !hstop; t++) { session.PumpFrame(TimeSpan.FromMilliseconds(100)); Thread.Sleep(100); }
+    }
+    return;
+}
+
+// ── Form mode (ATSPI_FORM=1): a labelled, required field that turns invalid and valid again every 2 s, for
+//    atspi_form.py: the label's relation both ways, and what a caching client reads of the rest.
+if (Environment.GetEnvironmentVariable("ATSPI_FORM") == "1")
+{
+    var age = new Ref<TextInputElement>();
+    var field = TextInput.New("").AccessibleRequired();
+    field.AccessibleDescription = "In years.";
+    column.AddChild(Text.New("Age").LabelFor(age));
+    column.AddChild(field.WithRef(age));
+    bool fstop = false;
+    Console.CancelKeyPress += (_, e) => { e.Cancel = true; fstop = true; };
+    for (int step = 0; !fstop; step++)
+    {
+        field.AccessibleError = step % 2 == 0 ? null : "Enter your age.";
+        for (int t = 0; t < 20 && !fstop; t++) { session.PumpFrame(TimeSpan.FromMilliseconds(100)); Thread.Sleep(100); }
     }
     return;
 }

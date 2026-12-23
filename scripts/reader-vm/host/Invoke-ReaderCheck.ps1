@@ -68,6 +68,8 @@ $appDefs = @{
                   Args = @('-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', 'C:\harness\wpf-reference.ps1') }
     # The WinUI reference (guest\winui-reference): Windows' own XAML controls with heading levels.
     winui    = @{ Exe = $manifest.exe.winui; Env = @{}; Args = @() }
+    # Its form: labelled, required and invalid fields.
+    'winui-form' = @{ Exe = $manifest.exe.winui; Env = @{}; Args = @('--form') }
 }
 
 $script:QuietDb = -45    # quieter than this is silence (the transcript's gate too)

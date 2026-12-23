@@ -481,6 +481,41 @@ NVDA:
 - **Rich text:** HultUI's editor gives UIA's StyleId as Word does, which WinUI's `RichEditBox` does not.
 
 
+### 7.4 A form's fields, native and HultUI's (plan 25, step 1.5b)
+
+`checks/fields-native.json` asks what the readers do with a native field that has a label, is required, or is
+invalid with a message: `guest/winui-reference --form` (app `winui-form`), the same XAML as in 7.3. It has a
+message in each of the three places UI Automation has for one: HelpText, an element behind DescribedBy, and
+FullDescription. `checks/fields-fluent.json` makes the same moves on the Fluent sample's Form page. `dumpTree` now
+also prints LabeledBy, IsRequiredForForm, IsDataValidForForm, HelpText, FullDescription and DescribedBy.
+
+**What UIA has for the native ones.** Every element answers IsRequiredForForm (false) and IsDataValidForForm
+(true). A field with LabeledBy has the label's text as its Name. HultUI's tree is the same, field for field.
+
+**What was heard (2026-12-22; runs `fields-native-1`, `fields-fluent-1`).** Tab to each field, WinUI's:
+
+| Field | NVDA | Narrator |
+|---|---|---|
+| Required | "Email address edit required blank" | "Email address, edit, required" |
+| Invalid, message in HelpText | "Postcode edit invalid entry Enter five digits. 12" | "Postcode, edit, 12, enter five digits, invalid" |
+| Invalid, message behind DescribedBy | "Phone edit invalid entry abc": **no message** | "Phone, edit, abc, enter only digits, invalid" |
+| Invalid, message in FullDescription | "Reference edit invalid entry Enter the number on the letter. x" | "Reference, edit, x, enter the number on the letter, invalid" |
+| Dropdown, required and invalid | "Country combo box collapsed required invalid entry Choose a country." | "Country, combo box, collapsed, choose a country, required, invalid" |
+| Check box, required and invalid | "Terms check box not checked required invalid entry Accept the terms." | "Terms, checkbox, unchecked, accept the terms, required, invalid" |
+| Turns invalid as "x" is typed in it | "x", "Enter your age in years." | "x" |
+| Turns valid again on Backspace | "x" | "x" |
+
+**HultUI's fields are read in the same words**, by both readers, with one difference: Narrator says "Country, combo
+box, **read only**, collapsed". HultUI's dropdown gives its choice through the Value pattern, which is read-only;
+WinUI's has no such pattern. Every named dropdown was read so before this step.
+
+**What it means.**
+
+- **The message belongs in HelpText.** It is read by both, needs no element, and NVDA says a changed one while the
+  user types in the field. DescribedBy is lost on NVDA.
+- **Nobody says "invalid" at the moment a field turns so.** NVDA says the message, Narrator nothing until the
+  focus comes back. HultUI adds no announcement of its own to that.
+
 ## 8. Where the VM may differ from real hardware
 
 - **NVDA's modifier key.** The virtual keyboard sends Insert as a hardware key, which NVDA takes as its

@@ -130,6 +130,31 @@ internal static class HelloApp
     }
 
     /// <summary>
+    /// Plan 25 step 1.5b (scripts/talkback-fields-check.ps1): a form's fields. One with a label, required, that
+    /// turns wrong when a letter is typed in it; and a required check box that is wrong until it is checked.
+    /// </summary>
+    private static void RunFields(Stopwatch clock)
+    {
+        using var app = new Application("HultUI fields", 400, 800);
+        var age = new HultUI.Core.Reactivity.Ref<HultUI.Core.Elements.TextInputElement>();
+        var field = TextInput.New("").FlexShrink(0).AccessibleRequired();
+        field.AccessibleDescription = "In years.";
+        field.OnTextChanged(v =>
+        {
+            field.AccessibleError = v.All(char.IsAsciiDigit) ? null : "Enter only digits.";
+            Info($"field: {v}, error {field.AccessibleError ?? "none"}");
+        });
+        field.WithRef(age);
+        var terms = Checkbox.New(false, "Terms").AccessibleRequired().AccessibleError("Accept the terms.");
+        terms.OnCheckedChanged(on => terms.AccessibleError = on ? null : "Accept the terms.");
+        app.SetRoot(Flex.Column(gap: 12).Padding(16).Children(
+            Text.New("A form").FontSize(24f).FontWeight(FontWeight.Bold).FlexShrink(0),
+            Text.New("Age").LabelFor(age), field, terms));
+        Info($"fields sample made at {clock.ElapsedMilliseconds} ms");
+        app.Run();
+    }
+
+    /// <summary>
     /// Plan 20 phase 5: video through libmpv on GL ES (native/mpv/build-libmpv-android.sh),
     /// scripts/video-check.ps1. Plays <see cref="VideoFile"/> in HultUI's player and logs the first
     /// frame and the frames drawn. With no file it asks for mpv's lavfi test pattern, which the
@@ -259,6 +284,7 @@ internal static class HelloApp
             // SDL_SetMainReady is HultUIActivity's now, before RunApp.
             if (Sample == "fluent") RunFluent(clock);
             else if (Sample == "a11y") RunA11y(clock);
+            else if (Sample == "fields") RunFields(clock);
             else if (Sample == "video") RunVideo(clock);
             else if (Sample == "password") RunPassword(clock);
             else if (Sample == "credentials") TestCredentials();

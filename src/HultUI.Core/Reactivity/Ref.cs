@@ -1,3 +1,5 @@
+using HultUI.Core.Elements;
+
 namespace HultUI.Core.Reactivity;
 
 /// <summary>
@@ -6,6 +8,14 @@ namespace HultUI.Core.Reactivity;
 internal interface IRef
 {
     void SetTarget(object target);
+
+    /// <summary>What the ref points at now.</summary>
+    object? Target { get; }
+
+    /// <summary>The text that labels what the ref points at (<see cref="TextElement.LabelFor{T}"/>), the live
+    /// one after a patch; null for none. A field finds its label here, through its own refs. Only a
+    /// <see cref="Ref{T}"/> keeps one.</summary>
+    TextElement? Label { get => null; set { } }
 }
 
 /// <summary>
@@ -22,4 +32,6 @@ public class Ref<T> : IRef where T : class
     public T? Current { get; set; }
 
     void IRef.SetTarget(object target) => Current = (T)target;
+    object? IRef.Target => Current;
+    TextElement? IRef.Label { get; set; }
 }

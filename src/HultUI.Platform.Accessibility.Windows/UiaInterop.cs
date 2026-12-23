@@ -189,6 +189,10 @@ internal static partial class UiaInterop
     public const int UIA_AccessKeyPropertyId = 30007;
     public const int UIA_AutomationIdPropertyId = 30011;
     public const int UIA_HelpTextPropertyId = 30013;
+    /// <summary>The text that labels the element, as a provider: XAML's AutomationProperties.LabeledBy.</summary>
+    public const int UIA_LabeledByPropertyId = 30018;
+    public const int UIA_IsRequiredForFormPropertyId = 30025;
+    public const int UIA_IsDataValidForFormPropertyId = 30103;
     public const int UIA_BoundingRectanglePropertyId = 30001;
     public const int UIA_IsKeyboardFocusablePropertyId = 30009;
     public const int UIA_HasKeyboardFocusPropertyId = 30008;

@@ -231,12 +231,13 @@ Expect(session.GetByLabel("Email"), TimeSpan.FromSeconds(1)).ToHaveValue("a@b.c"
 - **Matching.** `GetByRole(role, name?, exact?)` and `GetByText(text, exact?)` match a name (or,
   for text, a value) as a case-insensitive, whitespace-normalised substring; `exact: true` is
   ordinal equality. `GetByLabel` finds a control (field, checkbox, combo, slider, button) whose
-  accessible name matches, or the first control after a matching label among its siblings —
-  HultUI has no label-for association, so the "label, then field" row is the convention.
+  accessible name matches, which is the label's text for a field its label points at
+  (`LabelFor`), or the first control after a matching label among its siblings, for the
+  "label, then field" row that does not. A screen reader does not hear that second kind.
   Only the **nearest** label before a control counts, matching or not: an error line such as
   "Enter the user name and the password." does not label the password field or the button
-  after it. A hint between a label and its field hides the field from that label; name the
-  field with `AccessibleName`. Buttons, and checkboxes, radios and switches with text of their
+  after it. A hint between a label and its field hides the field from that label; point the
+  label at the field with `LabelFor`. Buttons, and checkboxes, radios and switches with text of their
   own, match only by their own name, never by a label before them.
   `GetByTestId` is the `AutomationId`. The window's root node is searched too. On a
   `HeadlessWindow` the text form is `GetByText(text, exact)` — the one-argument

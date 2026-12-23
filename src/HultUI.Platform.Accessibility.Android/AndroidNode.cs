@@ -39,6 +39,8 @@ internal sealed class AndroidNode
     public string? ContentDescription { get; init; }
     public string? HintText { get; init; }
     public string? StateDescription { get; init; }
+    /// <summary>What is wrong with what the field holds, which TalkBack says ("Error: …"); null when nothing is.</summary>
+    public string? Error { get; init; }
 
     /// <summary>A dialog's title: <c>setPaneTitle</c>, spoken as it opens.</summary>
     public string? PaneTitle { get; init; }
@@ -115,6 +117,11 @@ internal enum AndroidNodeFlags
     MultiLine = 1 << 11,
     Scrollable = 1 << 12,
     VisibleToUser = 1 << 13,
+    /// <summary>A field that has to be filled in: Android 16's <c>setFieldRequired</c>, words in the state
+    /// before it (<see cref="AndroidNodeMapper.StateWords"/>).</summary>
+    Required = 1 << 14,
+    /// <summary><c>setContentInvalid</c>, with the <see cref="AndroidNode.Error"/>.</summary>
+    Invalid = 1 << 15,
 }
 
 /// <summary>The actions a virtual view offers, by Android's names (<c>AccessibilityAction</c>).</summary>
@@ -229,6 +236,9 @@ internal enum AndroidContentChange
     Checked = 1 << 8,
     /// <summary>Android 16's <c>CONTENT_CHANGE_TYPE_EXPANDED</c>; a state description's change before it.</summary>
     Expanded = 1 << 9,
+    /// <summary>Android 14's <c>CONTENT_CHANGE_TYPE_ERROR</c> and <c>CONTENT_CHANGE_TYPE_CONTENT_INVALID</c>, as
+    /// a TextView's setError sends them; undefined before it. TalkBack says the error for either.</summary>
+    Error = 1 << 10,
 }
 
 /// <summary>

@@ -1,4 +1,5 @@
 ﻿using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using HultUI.Core.Accessibility;
 using HultUI.Core.Events;
 using HultUI.Core.Layout;
@@ -1182,6 +1183,80 @@ public abstract class Element
         }
     }
 
+    /// <summary>
+    /// Whether the field has to be filled in, as a screen reader says it: UIA's IsRequiredForForm, AT-SPI's
+    /// <c>required</c> state, and in the state TalkBack says. It checks nothing and draws nothing, so show
+    /// it as well. A change is told.
+    /// </summary>
+    public bool AccessibleRequired
+    {
+        get => _semantics is { Required: true };
+        set
+        {
+            if (AccessibleRequired == value) return;
+            _semantics = (_semantics ?? new()) with { Required = value };
+            NotifyAccessibilityPropertyChanged(AccessibilityProperties.IsRequired);
+        }
+    }
+
+    /// <summary>
+    /// What is wrong with what the field holds, in words for its user ("Enter five digits."); null (or
+    /// empty) when nothing is. A screen reader says that the field is invalid, and then this, before
+    /// the <see cref="AccessibleDescription"/>: UIA's IsDataValidForForm and HelpText, AT-SPI's
+    /// <c>invalid-entry</c> state and description, Android's error. It draws nothing, so show the message
+    /// as well. A change is told.
+    /// </summary>
+    public string? AccessibleError
+    {
+        get => _semantics?.Error;
+        set
+        {
+            if (value is "") value = null;
+            if (AccessibleError == value) return;
+            _semantics = (_semantics ?? new()) with { Error = value };
+            NotifyAccessibilityPropertyChanged(AccessibilityProperties.Error);
+        }
+    }
+
+    /// <summary>
+    /// The text that labels this element (<see cref="TextElement.LabelFor{T}"/>), while it is in a tree; null
+    /// for none. Found through the refs the element was built with, so an element without one, as most
+    /// are, is asked nothing and no element is larger for it. A text that is a label has none itself.
+    /// </summary>
+    internal TextElement? LabelElement => _refs is null || _semantics?.LabelFor is not null ? null : FindLabel();
+
+    private TextElement? FindLabel()
+    {
+        foreach (var r in _refs!)
+            // The ref may be another element's by now: a later build gave it to one.
+            if (r.Label is { IsMounted: true } label && ReferenceEquals(r.Target, this)) return label;
+        return null;
+    }
+
+    /// <summary>The ref to the field this element labels: <see cref="TextElement.LabelFor{T}"/>.</summary>
+    private protected IRef? LabelForRef
+    {
+        get => _semantics?.LabelFor;
+        set
+        {
+            var was = LabelForRef;
+            if (ReferenceEquals(was, value)) return;
+            _semantics = (_semantics ?? new()) with { LabelFor = value };
+            Relabel(was, value);
+        }
+    }
+
+    /// <summary>Points the ref of the field this text labels at it, the live one after a patch, and takes
+    /// it off the one it labelled. Tells it when they are two: of itself, not of the fields, since a ref
+    /// points at the build's own copy of a field until the patch gets to it.</summary>
+    private void Relabel(IRef? was, IRef? now)
+    {
+        if (now is not null) now.Label = (TextElement)this;
+        if (ReferenceEquals(was, now)) return;
+        if (was is not null && ReferenceEquals(was.Label, this)) was.Label = null;
+        NotifyAccessibilityPropertyChanged(AccessibilityProperties.Label);
+    }
+
     /// <summary>The rarely set part of what the element tells assistive technology; null while none of
     /// it is set.</summary>
     internal AccessibleSemantics? Semantics => _semantics;
@@ -1223,8 +1298,14 @@ public abstract class Element
         _semantics = now;
         if (was?.Description != now?.Description)
             NotifyAccessibilityPropertyChanged(AccessibilityProperties.Description);
-        if (!AccessibleSemantics.Same(was, now))
+        if ((was?.HeadingLevel ?? 0) != (now?.HeadingLevel ?? 0))
             NotifyAccessibilityPropertyChanged(AccessibilityProperties.HeadingLevel);
+        if ((was?.Required ?? false) != (now?.Required ?? false))
+            NotifyAccessibilityPropertyChanged(AccessibilityProperties.IsRequired);
+        if (was?.Error != now?.Error)
+            NotifyAccessibilityPropertyChanged(AccessibilityProperties.Error);
+        if (was?.LabelFor is not null || now?.LabelFor is not null)
+            Relabel(was?.LabelFor, now?.LabelFor);
     }
 
     // ──── Refs ────
@@ -2276,6 +2357,10 @@ public abstract class Element
         {
             foreach (var r in source._refs)
                 r.SetTarget(this);
+            // The refs of the latest build are this element's: its label is found through them.
+            bool same = CollectionsMarshal.AsSpan(_refs).SequenceEqual(CollectionsMarshal.AsSpan(source._refs));
+            _refs = source._refs;
+            if (!same && LabelElement is not null) NotifyAccessibilityPropertyChanged(AccessibilityProperties.Label);
         }
 
         // A rebuilt component patches every element it keeps, and marking each one's layout dirty
