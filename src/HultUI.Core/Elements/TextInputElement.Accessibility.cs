@@ -338,6 +338,8 @@ public partial class TextInputElement
 
         public override string? Value => Characters;
 
+        protected override int[] FindSurrogatePairs() => [];   // bullets, not made to look
+
         // Made once (two threads may each make it; both make the same).
         public override string Characters => _bullets ??= new string(MaskGlyph, _length);
     }

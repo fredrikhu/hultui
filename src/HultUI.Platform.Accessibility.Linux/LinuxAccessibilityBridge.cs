@@ -946,16 +946,19 @@ public sealed class LinuxAccessibilityBridge : IAccessibilityBridge, ITreeDiffBo
                 // From the versions' characters where the text is made on request: a text area's
                 // version hands over its string, where making the text made the tables of its lines
                 // and paragraphs on every keystroke (the rich text editor's makes its text still).
-                var (deleted, inserted) = AtSpiText.Difference(CharactersOf(change.Previous) ?? "", CharactersOf(change.Node) ?? "");
+                var (deleted, inserted) = AtSpiText.Difference(CharactersOf(change.Previous) ?? "", CharactersOf(change.Node) ?? "",
+                    SurrogatePairsOf(change.Node));
                 if (deleted is { } d) _signals!.EmitTextChanged(path, insert: false, d.Offset, d.Text);
                 if (inserted is { } i) _signals!.EmitTextChanged(path, insert: true, i.Offset, i.Text);
+                // ":)" made an emoji: the caret is at 2 before and after, so no move of it is told, and a
+                // client that counts characters had it at 2 and has it at 1.
+                if (SelectionOf(change.Previous) == SelectionOf(change.Node)) EmitCaretMove(change, path);
                 return deleted is not null || inserted is not null;
             }
             case AccessibilityProperties.TextSelection:
             {
                 var (before, after) = (SelectionOf(change.Previous), SelectionOf(change.Node));
-                if (after is { Caret: >= 0 } now && before?.Caret != now.Caret)
-                    _signals!.EmitTextCaretMoved(path, now.Caret);
+                EmitCaretMove(change, path);
                 if (before?.Start != after?.Start || before?.End != after?.End)
                     _signals!.EmitTextSelectionChanged(path);
                 return true;
@@ -999,6 +1002,19 @@ public sealed class LinuxAccessibilityBridge : IAccessibilityBridge, ITreeDiffBo
         node?.TextVersion is { } version ? (version.Caret, version.SelectionStart, version.SelectionEnd)
         : node?.Text is { } text ? (text.Caret, text.SelectionStart, text.SelectionEnd)
         : null;
+
+    /// <summary>Says where the caret is when its character is another than before.</summary>
+    private void EmitCaretMove(PropertyChange change, string path)
+    {
+        if (CaretOf(change.Node) is >= 0 and var now && now != CaretOf(change.Previous))
+            _signals!.EmitTextCaretMoved(path, now);
+    }
+
+    private static int? CaretOf(AccessibilityNode? node) =>
+        SelectionOf(node) is { } selection ? AtSpiText.ToCharacter(SurrogatePairsOf(node), selection.Caret) : null;
+
+    private static int[] SurrogatePairsOf(AccessibilityNode? node) =>
+        node?.TextVersion is { } version ? version.SurrogatePairs : node?.Text?.SurrogatePairs ?? [];
 
     private static string? CharactersOf(AccessibilityNode? node) =>
         node?.TextVersion is { } version ? version.Characters : node?.Text?.Text;

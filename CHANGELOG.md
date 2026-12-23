@@ -5,29 +5,18 @@ update the app. Newest first. Internal work that changes nothing an app sees is 
 
 ## Unreleased
 
-### A part of the UI can fail while the rest goes on
+### Text offsets on Linux count characters
 
-**New.** `ErrorBoundary.New(content, fallback)` shows the content, and the fallback instead when something in
-it fails to build, mount or draw, now or later. The fallback gets the exception and a `retry`. It works with
-nobody listening to `Application.UnhandledException`: the error is then written to stderr. A listener is
-told, with `Handled` already true. `docs/ERRORS.md`, "A part that may fail".
+**Fixed.** The offsets, counts and text events a screen reader gets and gives over AT-SPI count characters
+(Unicode code points), as AT-SPI means them. They were UTF-16 units, so each emoji before an offset made it one
+too high, and a change of one emoji to another could be told as half a character. This is every text HultUI
+offers a reader: `TextInput`, `TextArea`, `RichTextEditor`, the terminal and a canvas with a text source.
 
-**Changed.** Two things for an app that catches what a build or an effect throws, or handles it in
-`UnhandledException`:
+**What to do.** Nothing in an app: `AccessibleText`, `CursorPosition` and the rest still count UTF-16 units. A
+script or a test that reads a HultUI app over AT-SPI (pyatspi) and corrected the offsets itself must stop.
 
-- The child components a failed `Build` had made are unmounted (`OnUnmount` runs). They went on building off
-  the screen at every change of what they read, once more for each failed build.
-- An `Effect` or a component whose first run throws out of its constructor or `Mount()` is let go. The effect ran
-  again at the next change although nobody could dispose of it, and the component's next `Mount()` returned
-  the empty host that had failed. It makes a new one now.
-
-**Fixed.** `Application.RebuildAll`, which a change of language or a hot reload runs too, ended in "Collection was
-modified" when a build failed and the listener's answer changed the tree around it.
-
-**What to do.** Nothing. Wrap a part that may fail when you want the rest to live on.
-
-**Why.** Going on after a failed build left the old content or an empty box, with nothing for the user to read or
-press (plan 25, step 1.4b).
+**Why.** Orca adds the lengths of Python strings to these offsets, so after an emoji its braille caret and its
+routing keys were beside the character.
 
 ### A screen reader on Linux can place the caret and select
 
@@ -60,6 +49,30 @@ tests that show one of the three change.
 
 **Why.** In a light window the thumb had under 3 to 1 on the page and under 2 on its track, and the ring was hard
 to see at all (plan 25, step 1.7).
+
+### A part of the UI can fail while the rest goes on
+
+**New.** `ErrorBoundary.New(content, fallback)` shows the content, and the fallback instead when something in
+it fails to build, mount or draw, now or later. The fallback gets the exception and a `retry`. It works with
+nobody listening to `Application.UnhandledException`: the error is then written to stderr. A listener is
+told, with `Handled` already true. `docs/ERRORS.md`, "A part that may fail".
+
+**Changed.** Two things for an app that catches what a build or an effect throws, or handles it in
+`UnhandledException`:
+
+- The child components a failed `Build` had made are unmounted (`OnUnmount` runs). They went on building off
+  the screen at every change of what they read, once more for each failed build.
+- An `Effect` or a component whose first run throws out of its constructor or `Mount()` is let go. The effect ran
+  again at the next change although nobody could dispose of it, and the component's next `Mount()` returned
+  the empty host that had failed. It makes a new one now.
+
+**Fixed.** `Application.RebuildAll`, which a change of language or a hot reload runs too, ended in "Collection was
+modified" when a build failed and the listener's answer changed the tree around it.
+
+**What to do.** Nothing. Wrap a part that may fail when you want the rest to live on.
+
+**Why.** Going on after a failed build left the old content or an empty box, with nothing for the user to read or
+press (plan 25, step 1.4b).
 
 ### An app can go on after its code throws
 

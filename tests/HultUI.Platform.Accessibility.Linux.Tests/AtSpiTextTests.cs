@@ -82,10 +82,10 @@ public class AtSpiTextTests
     [Fact]
     public void AChange_IsOneDeletionAndOneInsertion_WhereTheTextsDiffer()
     {
-        Assert.Equal((null, (4, "X")), AtSpiText.Difference("$ ls", "$ lsX"));
-        Assert.Equal(((2, "ls"), null), AtSpiText.Difference("$ ls", "$ "));
-        Assert.Equal(((2, "a"), (2, "bc")), AtSpiText.Difference("$ a!", "$ bc!"));
-        Assert.Equal((null, null), AtSpiText.Difference("same", "same"));
+        Assert.Equal((null, (4, "X")), AtSpiText.Difference("$ ls", "$ lsX", []));
+        Assert.Equal(((2, "ls"), null), AtSpiText.Difference("$ ls", "$ ", []));
+        Assert.Equal(((2, "a"), (2, "bc")), AtSpiText.Difference("$ a!", "$ bc!", []));
+        Assert.Equal((null, null), AtSpiText.Difference("same", "same", []));
     }
 
     [Fact]
