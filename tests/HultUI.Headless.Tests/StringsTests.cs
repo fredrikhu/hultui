@@ -188,6 +188,16 @@ public sealed partial class StringsTests
             scene.Session.PumpFrame(TimeSpan.FromSeconds(1.1));
             Assert.NotEmpty(scene.Bridge.Announcements);
         },
+        ["a new error in a field, said"] = scene =>
+        {
+            var field = Field.New(App("name"), TextInput.New(""));
+            scene.Show(Flex.Column().Children(field, Button.New(App("send"))));
+            scene.Key(KeyCode.Tab);
+            scene.Key(KeyCode.Tab);
+            field.Error(App("wrong"));
+            scene.Look();
+            Assert.NotEmpty(scene.Bridge.Announcements);
+        },
         ["a tab moved by the keyboard"] = scene =>
         {
             var names = new List<string> { App("a"), App("b"), App("c") };

@@ -44,13 +44,16 @@ public class FieldTests
         public bool Required = true;
         public readonly Ref<TextInputElement> Email = new(), Age = new();
         public readonly Ref<FieldElement> Field = new();
+        public Action? Send;
+        private readonly Signal<int> _changes = new(0);
 
-        public override Element Build() => Flex.Column(gap: 12f).Padding(20f).Width(300f).Children(
+        public override Element Build() => Flex.Column(gap: 12f + 0 * _changes.Value).Padding(20f).Width(300f).Children(
             Core.Builders.Field.New(Label, TextInput.New(Address).OnTextChanged(v => Address = v).WithRef(Email)).Required(Required).Hint(Hint).Error(EmailError).WithRef(Field),
             Core.Builders.Field.New("Age", TextInput.New("").WithRef(Age)).Error(AgeError),
-            Button.New("Send"));
+            Button.New("Send").OnClick(_ => Send?.Invoke()));
 
-        public void Again(Action<Form> change) { change(this); MarkDirty(); }
+        // By a signal, which a handler's changes wait in until it ends.
+        public void Again(Action<Form> change) { change(this); _changes.Value++; }
     }
 
     private static HeadlessSession Mount(Form form)
@@ -355,10 +358,16 @@ public class FieldTests
     {
         var form = new Form();
         using var session = Mount(form);
+        // From a handler, which ends before the form is built with its errors.
         void Send(string? email, string? age)
         {
-            form.Again(f => { f.EmailError = email; f.AgeError = age; });
-            Field.FocusFirstError(form.Field.Current!.Parent);
+            form.Send = () =>
+            {
+                form.Again(f => { f.EmailError = email; f.AgeError = age; });
+                Field.FocusFirstError(form.Field.Current!.Parent);
+                Assert.Null(form.Email.Current!.AccessibleError);
+            };
+            session.Window.GetByText("Send").Click();
             session.PumpFrame();
         }
         Send(null, null);
@@ -420,5 +429,16 @@ public class FieldTests
         var other = TextInput.New("");
         using var session = Mount(Flex.Column().Children(Field.New("Amount", named), other));
         Assert.Same(named, session.Window.GetByLabel("Amount", exact: true).Resolve().Element);
+    }
+
+    [Fact]
+    public void GetByLabel_FollowsTheLabel_WhereverItStands()
+    {
+        var at = new Ref<TextInputElement>();
+        var tied = TextInput.New("").AccessibleName("Quantity, in boxes").WithRef(at);
+        var after = TextInput.New("");
+        using var session = Mount(Flex.Column().Children(TextB.New("Price"), tied, TextB.New("Amount").LabelFor(at), after));
+        Assert.Same(tied, session.Window.GetByLabel("Amount", exact: true).First.Resolve().Element);
+        Assert.Empty(session.Window.GetByLabel("Price", exact: true).All());
     }
 }
