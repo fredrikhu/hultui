@@ -91,7 +91,8 @@ and comes with the theme's look: use `Pressable` for a card, a chip or a tile th
 The window draws the theme's two-ring visual (`Theme.FocusVisual`) around **whatever holds the
 focus**. `ShowsFocusVisual = false` turns it off for an element that shows its focus another way: a
 border that changes, a cursor of its own, a tint. The framework's fields, check boxes, sliders and
-other controls that do so have it off. Until plan 25's step 2.4 an element had to ask for the ring, and
+other controls that do so have it off; a read-only `TextArea` or `RichTextEditor`, which draws no caret,
+has it on. Until plan 25's step 2.4 an element had to ask for the ring, and
 a box, a list or a selectable text made focusable took the focus unseen.
 
 It is drawn over the element's own layer and under what is open above it, so a menu covers the ring of

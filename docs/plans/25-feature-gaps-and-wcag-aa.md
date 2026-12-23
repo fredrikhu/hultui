@@ -476,6 +476,7 @@ tabs, terminal and diagram parts are steps 2.7 and 3.x, links 2.3.
   with a cursor that the app's keys move is left out.
 - **The ring** was drawn above everything. With a ring on whole lists it ran across an open menu, so it is now drawn
   over the layer that has the focus. It goes round the part that shows, and inside at the window's edge.
+  A read-only `TextArea` or `RichTextEditor` has it as well (found by step 2.1): with no caret, only its border changed.
 - **`HULTUI004`** warned 149 times at first, among them for rows of lists. It now knows what `RenderWith` returns, also through
   other methods, and the roles of items and tabs. The apps get 113: Junction 46, Vesper Commander 45, Meridian 19, Tempo 2,
   Reel 1, Aperture and Lattice 0. Those are buttons that no key reaches; the apps are not brought to AA in this plan

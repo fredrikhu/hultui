@@ -219,7 +219,11 @@ public abstract class Element
     /// underline and a list draws its cursor's row, or it is said twice. The visual is drawn
     /// <i>outside</i> the element, over what is beside it: in a tight row leave it a few pixels.</para>
     /// </summary>
-    public bool ShowsFocusVisual { get; set; } = true;
+    public bool ShowsFocusVisual { get => _showsFocusVisual ?? NeedsFocusVisual; set => _showsFocusVisual = value; }
+    private bool? _showsFocusVisual;
+
+    /// <summary><see cref="ShowsFocusVisual"/> until it is set: false for an element that shows its focus itself.</summary>
+    private protected virtual bool NeedsFocusVisual => true;
 
     /// <summary>
     /// This element's border box in window coordinates — where it actually is on screen, with
@@ -2331,7 +2335,7 @@ public abstract class Element
         // With the two above: an element patched from a build that asks for the ring kept the
         // one it was made with. Aperture's first library button, patched from the rail's spacer
         // once the libraries loaded, took Tab with no ring (2026-11-21).
-        ShowsFocusVisual = source.ShowsFocusVisual;
+        _showsFocusVisual = source._showsFocusVisual;
         Draggable = source.Draggable;
         IsWindowDragRegion = source.IsWindowDragRegion;
         IsWindowMaximizeButton = source.IsWindowMaximizeButton;

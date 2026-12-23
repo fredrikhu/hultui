@@ -1,7 +1,9 @@
 using HultUI.Core.Builders;
+using HultUI.Core.Components;
 using HultUI.Core.Elements;
 using HultUI.Core.Events;
 using HultUI.Core.Primitives;
+using HultUI.Core.Reactivity;
 using HultUI.Core.Styling;
 using Xunit;
 
@@ -326,6 +328,59 @@ public class FocusVisualTests
             Assert.NotNull(session.Window.Window.FocusedElement);
             Assert.DoesNotContain(Band(session.Window.Window.FocusedElement.ScreenBorderBox, 3f), Frame(session));
         }
+    }
+
+    /// <summary>A viewer draws no caret, and its border changes too little to see. One the app says shows its
+    /// focus another way has no ring, also when that was said before it was made read-only.</summary>
+    [Fact]
+    public void AReadOnlyTextAreaAndEditorHaveIt_UnlessTheAppSaysOtherwise()
+    {
+        foreach (bool off in new[] { false, true })
+        {
+            var area = TextArea.New("Notes");
+            var editor = new RichTextEditorElement();
+            foreach (var viewer in new Element[] { area, editor })
+                if (off) viewer.ShowsFocusVisual = false;
+            area.ReadOnly = true;
+            editor.ReadOnly = true;
+            foreach (var viewer in new Element[] { area, editor })
+            {
+                using var session = Show(Box.New().Padding(20f).Children(viewer), 500, 500);
+                session.Window.PressKey(KeyCode.Tab);
+                session.PumpFrames(2);
+                Assert.Same(viewer, session.Window.Window.FocusedElement);
+                Assert.Equal(!off, Frame(session).Contains(Band(viewer.ScreenBorderBox, 3f)));
+            }
+        }
+    }
+
+    /// <summary>What a build says of the ring reaches the element on screen, which keeps the focus.</summary>
+    [Fact]
+    public void ARebuildCanTurnItOffAndOn()
+    {
+        var off = new Signal<bool>(false);
+        using var session = Show(new Rebuilt(() =>
+        {
+            var box = Box.New().Width(80f).Height(30f);
+            box.IsFocusable = true;
+            if (off.Value) box.ShowsFocusVisual = false;
+            return Box.New().Padding(20f).Children(box);
+        }).Mount());
+        session.Window.PressKey(KeyCode.Tab);
+        session.PumpFrames(2);
+        var focused = session.Window.Window.FocusedElement!;
+        foreach (bool ring in new[] { true, false, true })
+        {
+            off.Value = !ring;
+            session.PumpFrames(2);
+            Assert.Same(focused, session.Window.Window.FocusedElement);
+            Assert.Equal(ring, Frame(session).Contains(Band(focused.ScreenBorderBox, 3f)));
+        }
+    }
+
+    private sealed class Rebuilt(Func<Element> build) : Component
+    {
+        public override Element Build() => build();
     }
 
     /// <summary>The ring is drawn over everything, so of an element scrolled half away it goes round the

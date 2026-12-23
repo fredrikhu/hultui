@@ -69,7 +69,7 @@ to see at all (plan 25, step 1.7).
   PageDown do so.
 - **Every focusable element has the focus ring** while the keyboard is in use: `ShowsFocusVisual` is true
   unless the element says otherwise. The framework's fields, check boxes, sliders and other controls that show
-  their focus themselves have it off.
+  their focus themselves have it off. A read-only `TextArea` or `RichTextEditor` has it on, as it draws no caret.
 - **The ring** goes round the part of the element that shows, stays inside the window, and is under a menu or a
   dialog opened above it.
 
