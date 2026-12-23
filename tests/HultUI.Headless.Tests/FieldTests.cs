@@ -118,9 +118,19 @@ public class FieldTests
         var bridge = session.Window.InstallAccessibilityBridge();
         form.Again(f => { f.EmailError = null; f.Hint = null; f.Required = false; });
         session.PumpFrame();
+        var (email, field) = (form.Email.Current!, form.Field.Current!);
+        int Stars() => field.Children[0].Children.Count - 1;
+        Assert.Equal(0, Stars());
+
+        // Back to what the first build had.
+        field.Error("Enter an address with an @.").Hint("Used only to sign in").Required();
+        session.PumpFrame();
+        var first = NodeOf(session, email);
+        Assert.Equal((true, "Enter an address with an @.", "Used only to sign in"), (first.IsRequired, first.Error, first.Description));
+        Assert.Equal((1, 4), (Stars(), field.Children.Count));
+
         form.Again(f => { f.EmailError = "Enter an address."; f.Hint = "Used only to sign in"; f.Required = true; });
         session.PumpFrame();
-        var (email, field) = (form.Email.Current!, form.Field.Current!);
         email.Focus();
         form.Age.Current!.Focus();
 
@@ -128,6 +138,7 @@ public class FieldTests
         session.PumpFrame();
         var node = NodeOf(session, email);
         Assert.Equal((false, "Enter an address with a dot.", "For news"), (node.IsRequired, node.Error, node.Description));
+        Assert.Equal((0, 4), (Stars(), field.Children.Count));
         Assert.Equal(["Email address: Enter an address with a dot."], bridge.Announcements.Select(a => a.Text));
         Assert.Null(session.Window.FindByText("Enter an address."));
         Assert.Null(session.Window.FindByText("Used only to sign in"));
@@ -136,7 +147,7 @@ public class FieldTests
         session.PumpFrame();
         node = NodeOf(session, email);
         Assert.Equal((true, (string?)null, (string?)null), (node.IsRequired, node.Error, node.Description));
-        Assert.Equal(2, field.Children.Count);   // the label's row and the control
+        Assert.Equal((1, 2), (Stars(), field.Children.Count));   // the label's row and the control
     }
 
     [Fact]
@@ -357,6 +368,30 @@ public class FieldTests
         Send("Enter an address.", "Enter your age.");
         Assert.True(form.Email.Current!.IsFocused);
         Field.FocusFirstError(null);
+    }
+
+    [Fact]
+    public void AFormThatWasSent_AnnouncesNoErrors_TheReaderSaysTheFocusedOne()
+    {
+        var form = new Form();
+        using var session = Mount(form);
+        var bridge = session.Window.InstallAccessibilityBridge();
+        form.Email.Current!.Focus();
+        form.Age.Current!.Focus();
+        session.Window.GetByText("Send").Element.Focus();
+        session.PumpFrame();
+
+        form.Again(f => { f.EmailError = "Enter an address."; f.AgeError = "Enter your age."; });
+        form.Age.Current!.Announce("Not sent");   // the app's own words stay
+        Field.FocusFirstError(form.Field.Current!.Parent);
+        session.PumpFrames(2);
+        Assert.True(form.Email.Current!.IsFocused);
+        Assert.Equal(["Not sent"], bridge.Announcements.Select(a => a.Text));
+
+        // Without the move of the focus it is told.
+        form.Again(f => { f.EmailError = null; f.AgeError = "Enter a number."; });
+        session.PumpFrame();
+        Assert.Equal(["Not sent", "Age: Enter a number."], bridge.Announcements.Select(a => a.Text));
     }
 
     [Fact]

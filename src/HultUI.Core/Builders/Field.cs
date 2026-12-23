@@ -44,7 +44,8 @@ public static class Field
     /// <summary>
     /// Moves the focus to the first element in <paramref name="root"/> with an error
     /// (<see cref="FieldElement.Error"/> or <see cref="Element.AccessibleError"/>) and scrolls it into view: for
-    /// a form that could not be sent. A reader then says the field and what is wrong with it. It looks at the
+    /// a form that could not be sent. A reader then says that field and what is wrong with it, and the other
+    /// fields' new errors are not announced: it says each as the user gets there. It looks at the
     /// start of the next frame, so a handler can set its errors and call this at once. With no error, or with
     /// <paramref name="root"/> null or not in a window, nothing happens.
     /// </summary>

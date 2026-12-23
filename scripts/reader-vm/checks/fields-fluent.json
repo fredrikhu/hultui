@@ -22,6 +22,22 @@
         { "name": "report-focus", "readers": ["nvda"], "nvdaKeys": ["NVDA+Tab"], "expect": { "says": ["age", "invalid", "enter your age in years"] } },
         { "name": "leave-and-return", "keys": ["Shift+Tab", "Tab"], "keyGapMs": 3000, "expect": { "nvda": { "says": ["age", "invalid entry", "enter your age in years"] }, "narrator": { "says": ["age|page", "enter your age in years", "invalid"] } } }
       ]
+    },
+    {
+      "name": "fluent-form-new-errors",
+      "proves": "an error that is new on a field that was left is announced once, with the field's name, and a form that could not be sent has its first field with an error read, and no other field's error (plan 25, step 2.2)",
+      "app": "fluent",
+      "readers": ["nvda", "narrator"],
+      "steps": [
+        { "name": "alt-v-opens-view", "keys": ["Alt+V"], "expect": { "announced": true } },
+        { "name": "down-to-form", "keys": ["Down"], "repeatUntil": { "says": "form", "max": 8 } },
+        { "name": "enter-goes-there", "keys": ["Enter"], "waitMs": 2000 },
+        { "name": "tab-to-nickname", "keys": ["Tab"], "repeatUntil": { "says": "nickname", "max": 20 }, "expect": { "saysNot": ["invalid"] } },
+        { "name": "type-a-digit", "keys": ["7"], "waitMs": 2000, "expect": { "saysNot": ["letters only"] } },
+        { "name": "leave-tells-the-error", "keys": ["Tab"], "waitMs": 6000, "shot": true, "expect": { "says": ["country", "nickname", "use letters only"] } },
+        { "name": "tab-to-send", "keys": ["Tab"], "repeatUntil": { "says": "send", "max": 6 }, "expect": { "saysNot": ["nickname"] } },
+        { "name": "enter-goes-to-the-first-error", "keys": ["Enter"], "waitMs": 6000, "shot": true, "dumpTree": true, "expect": { "says": ["email address", "enter an address with an", "required", "invalid"], "saysNot": ["postcode", "nickname", "country"] } }
+      ]
     }
   ]
 }

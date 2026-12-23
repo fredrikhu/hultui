@@ -3687,13 +3687,14 @@ Field.New(Checkbox.New(Terms, "I accept the terms").OnCheckedChanged(v => Terms 
 | `.Error(string?)` | An outline round the control, a sign and the message. Null or empty: nothing | "invalid", and the message |
 | `.Hint(string?)` | Under the control, below an error | The control's description, unless it has one of its own (`AccessibleDescription`) |
 
-- **It checks nothing.** Your app decides what is wrong and when to say it: once a field has been left, or when the form
-  is sent, not at the first letter.
+- **It checks nothing.** Your app decides what is wrong and when to say it: once a field has been left
+  (`input.On<BlurEvent>(...)`), or when the form is sent, not at the first letter.
 - **A new error is announced** ("Email address: Enter an address with an @.") when the user has been in the control and
   the focus is elsewhere. While the control has the focus the reader says it itself.
 - **`Field.FocusFirstError(root)`** is for a form that could not be sent: it focuses the first element in `root` with an
-  error, or the first in a group with one, and scrolls it into view. It looks at the start of the next frame, so a
-  handler can set its errors and call it at once.
+  error, or the first in a group with one, and scrolls it into view. The reader says that field and its error, and the
+  others are not announced: it says each as the user gets there. It looks at the start of the next frame, so a handler
+  can set its errors and call it at once.
 
   ```csharp
   Button.New("Send").OnClick(_ => { Check(); Field.FocusFirstError(_form.Current); })

@@ -75,6 +75,11 @@ public sealed partial class FluentApp : Component
     }
 
     // Form: what its fields hold, and where they are.
+    [Reactive] public partial string FormEmail { get; set; }
+    [Reactive] public partial string FormNickname { get; set; }
+    /// <summary>The nickname is looked at when it is left, and the email address when the form is sent.</summary>
+    [Reactive] public partial string? FormNicknameError { get; set; }
+    [Reactive] public partial string? FormEmailError { get; set; }
     [Reactive] public partial string FormPostcode { get; set; }
     [Reactive] public partial string FormAge { get; set; }
     [Reactive] public partial int FormCountry { get; set; }
@@ -263,6 +268,8 @@ public sealed partial class FluentApp : Component
 
         Current = Page.Home;
         Notes = Pages.NotesSample();
+        FormEmail = "";
+        FormNickname = "";
         FormPostcode = "12";
         FormAge = "";
         FormCountry = -1;

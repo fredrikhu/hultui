@@ -12,8 +12,9 @@ internal interface IPreFrameHost
     /// sure there is one. Asking again with the same callback before then runs it once.</summary>
     void RunBeforeNextFrame(Action callback);
 
-    /// <summary>Focuses <paramref name="element"/> and scrolls it into view after the next layout, as
-    /// Tab does: for a move of the focus that the user did not aim.</summary>
+    /// <summary>Focuses <paramref name="element"/>, a form's first with an error, and scrolls it into view
+    /// after the next layout, as Tab does: the user did not aim there. Fields' errors not announced yet are
+    /// not announced.</summary>
     void FocusAndReveal(Elements.Element element);
 }
 

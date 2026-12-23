@@ -2927,6 +2927,9 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     /// </summary>
     void IPreFrameHost.FocusAndReveal(Element element)
     {
+        // A form that was sent: a reader says the field the focus goes to with its error, and the others' as
+        // the user gets to them. Announced too, the first was said twice and the rest in one go.
+        _announcements.RemoveAll(a => a.Source is FieldElement);
         element.Focus();
         // Shown as Tab's is, wherever the user pressed last: they did not choose this one.
         _focusFromKeyboard = true;

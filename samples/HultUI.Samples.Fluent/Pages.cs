@@ -352,6 +352,8 @@ public static class Pages
         string? country = app.FormCountry >= 0 ? null : "Choose a country.";
         string? terms = app.FormTerms ? null : "Accept the terms.";
         string? age = app.FormAge.Length == 0 || int.TryParse(app.FormAge, out _) ? null : "Enter your age in years.";
+        var nickname = TextInput.New(app.FormNickname).OnTextChanged(v => app.FormNickname = v).Width(280f);
+        nickname.On<BlurEvent>(_ => app.FormNicknameError = app.FormNickname.All(char.IsLetter) ? null : "Use letters only.");
 
         return Column(
             F.Title(p, "Form").Margin(new Thickness(0, 0, 8, 0)),
@@ -360,14 +362,19 @@ public static class Pages
                 .TextColor(p.TextSecondary).Margin(new Thickness(0, 0, 16, 0)),
             F.Card(p).Padding(new Thickness(20, 20, 20, 20)).Children(
                 Flex.Column(gap: 16f).AlignItems(AlignItems.FlexStart).WithRef(app.FormFields).Children(
-                    Field.New("Email address", TextInput.New("").Width(280f)).Required(),
+                    Field.New("Email address", TextInput.New(app.FormEmail).OnTextChanged(v => app.FormEmail = v).Width(280f))
+                        .Required().Error(app.FormEmailError),
                     Field.New("Postcode", TextInput.New(app.FormPostcode).OnTextChanged(v => app.FormPostcode = v).Width(280f)).Error(postcode),
-                    Field.New("Nickname", TextInput.New("").Width(280f)),
+                    Field.New("Nickname", nickname).Error(app.FormNicknameError),
                     Field.New("Country", Dropdown.New(["Denmark", "Norway", "Sweden"], app.FormCountry)
                         .Changed(i => app.FormCountry = i).Width(280f)).Required().Error(country),
                     Field.New(Checkbox.New(app.FormTerms, "Terms").OnCheckedChanged(v => app.FormTerms = v)).Required().Error(terms),
                     Field.New("Age", TextInput.New(app.FormAge).OnTextChanged(v => app.FormAge = v).Width(280f)).Error(age),
-                    Button.New("Send").OnClick(_ => Field.FocusFirstError(app.FormFields.Current)))));
+                    Button.New("Send").OnClick(_ =>
+                    {
+                        app.FormEmailError = app.FormEmail.Contains('@') ? null : "Enter an address with an @.";
+                        Field.FocusFirstError(app.FormFields.Current);
+                    }))));
     }
 
     // ──────────────────────────────────────────────────────────────────────
