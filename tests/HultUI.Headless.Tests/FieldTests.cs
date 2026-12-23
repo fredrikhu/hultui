@@ -184,7 +184,7 @@ public class FieldTests
         form.Again(f => f.EmailError = "Enter an address with an @.");
         session.PumpFrame();
         var pink = new Color(250, 0, 200);
-        session.Application.Theme = new Theme { Field = new FieldTheme { Error = pink, MessageFontSize = 30f, Gap = 11f } };
+        session.Application.Theme = new Theme { Field = new FieldTheme { Error = pink, MessageFontSize = 30f, LabelFontSize = 30f, Gap = 11f } };
         session.PumpFrame();
         var message = session.Window.GetByText("Enter an address with an @.").Bounds;
         var control = form.Email.Current!.WindowBorderBox;
@@ -192,6 +192,51 @@ public class FieldTests
         Assert.True(message.Y >= control.Bottom + 11f, $"{message.Y} {control.Bottom}");
         Assert.True(Count(session, new Rect(control.X - 1f, control.Y + 8f, 1f, control.Height - 16f), pink) > 5);
         Assert.True(Count(session, message, pink) > 40);
+
+        // A part that is new on a field on screen has it too.
+        form.Field.Current!.Error("Enter an address with a dot.").Required(false).Required();
+        session.PumpFrame();
+        message = session.Window.GetByText("Enter an address with a dot.").Bounds;
+        Assert.True(message.Height > 30f, $"{message.Height}");
+        Assert.True(Count(session, message, pink) > 40);
+        var label = session.Window.GetByRole(AccessibilityRole.Label, "Email address").Resolve().Bounds;
+        Assert.True(Count(session, new Rect(label.Right, label.Y, 20f, label.Height), pink) > 10);
+    }
+
+    [Fact]
+    public void ALongLabelAndMessage_WrapInsideTheField()
+    {
+        var words = string.Join(' ', Enumerable.Repeat("word", 14));
+        var field = Field.New(words, TextInput.New("")).Required().Error(words).Hint(words).Width(200f);
+        using var session = Mount(field);
+        var box = field.WindowBorderBox;
+        foreach (var node in session.Window.GetByRole(AccessibilityRole.Label, words).All())
+        {
+            Assert.True(node.Bounds.Right <= box.Right + 0.5f, $"{node.Bounds} in {box}");
+            Assert.True(node.Bounds.Height > 28f, $"{node.Bounds}");
+        }
+        Assert.Equal(box.Bottom, field.Children[^1].WindowBorderBox.Bottom, 0.5f);
+    }
+
+    [Fact]
+    public void AFingersTapOnALabel_FocusesItsField_AndClicksItsCheckBox()
+    {
+        var name = TextInput.New("");
+        var dark = Checkbox.New(false);
+        using var session = Mount(Flex.Column(gap: 12f).Children(Field.New("Name", name), Field.New("Dark mode", dark)));
+        void Tap(string label)
+        {
+            var at = session.Window.GetByRole(AccessibilityRole.Label, label).Resolve().Bounds;
+            session.Window.TouchDown(1, at.X + 5, at.Y + 5);
+            Assert.False(name.IsFocused);   // at the tap, not at the press
+            session.Window.TouchUp(1);
+            session.PumpFrame();
+        }
+        Tap("Name");
+        Assert.True(name.IsFocused);
+        session.Window.Window.SetFocus(null);
+        Tap("Dark mode");
+        Assert.Equal((true, true), (dark.IsFocused, dark.IsChecked));
     }
 
     [Fact]

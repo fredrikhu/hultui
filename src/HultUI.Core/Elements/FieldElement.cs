@@ -27,12 +27,7 @@ public sealed class FieldElement : BoxElement
     private readonly FieldLink _link = new();
     private readonly Element _control;
     private readonly TextElement? _label;
-    private readonly BoxElement _head = new();
-    private readonly TextElement _star = TextElement.New("*");
-    private readonly BoxElement _errorRow = new();
-    private readonly ToastMarkElement _errorMark = new();
-    private readonly TextElement _errorText = TextElement.New("");
-    private readonly TextElement _hintText = TextElement.New("");
+    private readonly BoxElement _head = new() { Key = "field-head" };
     private string? _error, _hint;
     private bool _required;
     private Color _errorColor = Theme.Light.ErrorColor;
@@ -53,10 +48,6 @@ public sealed class FieldElement : BoxElement
         Flex.Direction = FlexDirection.Column;
         _head.Flex.Direction = FlexDirection.Row;
         _head.Flex.ColumnGap = StarGap;
-        _head.Key = "field-head";
-        // A reader hears "required" from the control.
-        _star.AccessibilityHidden = true;
-        _star.Key = "field-star";
         if (label is null)
         {
             _head.Flex.AlignItems = AlignItems.Center;
@@ -70,14 +61,6 @@ public sealed class FieldElement : BoxElement
             AddChild(_head);
             AddChild(content);
         }
-
-        _errorRow.Flex.Direction = FlexDirection.Row;
-        _errorRow.Flex.ColumnGap = StarGap;
-        _errorRow.Key = "field-error";
-        _errorText.Flex.FlexShrink = 1;
-        _errorRow.AddChild(_errorMark);
-        _errorRow.AddChild(_errorText);
-        _hintText.Key = "field-hint";
     }
 
     private const float StarGap = 4f;
@@ -96,7 +79,9 @@ public sealed class FieldElement : BoxElement
         if (_required == required) return this;
         _required = required;
         Drop(_head, "field-star");
-        if (required) _head.AddChild(_star);
+        // Not for readers, who hear "required" from the control.
+        if (required) _head.AddChild(new TextElement { Content = "*", Key = "field-star", AccessibilityHidden = true });
+        MarkStyleDirty();
         return this;
     }
 
@@ -108,7 +93,6 @@ public sealed class FieldElement : BoxElement
         Control.AccessibleError = message;
         if (_error == message) return this;
         _error = message;
-        _errorText.Content = message ?? "";
         ArrangeBelow();
         TellNewError(Control, Control);
         return this;
@@ -122,7 +106,6 @@ public sealed class FieldElement : BoxElement
         if (Control.AccessibleDescription is null || Control.AccessibleDescription == _hint)
             Control.AccessibleDescription = text;
         _hint = text;
-        _hintText.Content = text ?? "";
         ArrangeBelow();
         return this;
     }
@@ -131,8 +114,17 @@ public sealed class FieldElement : BoxElement
     {
         Drop(this, "field-error");
         Drop(this, "field-hint");
-        if (_error is not null) AddChild(_errorRow);
-        if (_hint is not null) AddChild(_hintText);
+        if (_error is not null)
+        {
+            var row = new BoxElement { Key = "field-error" };
+            row.Flex.Direction = FlexDirection.Row;
+            row.Flex.ColumnGap = StarGap;
+            row.AddChild(new ToastMarkElement());
+            row.AddChild(TextElement.New(_error));
+            AddChild(row);
+        }
+        if (_hint is not null) AddChild(new TextElement { Content = _hint, Key = "field-hint" });
+        MarkStyleDirty();   // ApplyTheme gives the new parts their look
     }
 
     /// <summary>Takes a part away, which may be one a rebuild put there and not this one's own.</summary>
