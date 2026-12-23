@@ -407,6 +407,8 @@ public class PrefixCutsTests
                 probe = round % 2 == 0 ? Math.Clamp(predicted, lo + 1, hi) : (lo + hi + 1) / 2;
         }
         int breakAt = start + lo;
+        while (breakAt < hardEnd && char.IsWhiteSpace(text[breakAt])) breakAt++;
+        if (breakAt > start + lo) return breakAt;
         while (breakAt > start && !char.IsWhiteSpace(text[breakAt - 1]))
             breakAt--;
         return breakAt > start ? breakAt : start + lo;

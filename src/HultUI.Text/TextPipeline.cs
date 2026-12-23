@@ -63,8 +63,7 @@ public sealed class TextPipeline
     // line lost its last character to the clip, or its last word to a wrap: "SAME DAY" drew as
     // "SAME DA". Widths that are not binary fractions lose that bit (a letter spacing of 0.4, a font
     // size of 13.333); HarfBuzz's advances alone are exact. A line this much too wide overhangs its
-    // box by nothing that draws. Not on the styled or BiDi paths, whose fits are their own. A wrap kept
-    // for a range of widths (WrapRange) does not answer at these widths either.
+    // box by nothing that draws. The lines of a wrap fit by it too, on every path (WidestLine).
     internal const float OneLineFitTolerance = 1f / 256f;
 
     // ── How much the caches above may hold ──
@@ -630,11 +629,11 @@ public sealed class TextPipeline
         if (!shaped.HasNewline)
             fitsBelow = Math.Min(fitsBelow, shaped.TotalWidth);
         bool keepsRange = overflow == TextOverflow.Clip && KeepsWrapRanges && ReuseAcrossWidths
-            && fitsFrom <= maxWidth && maxWidth < fitsBelow;
+            && Holds(fitsFrom, fitsBelow, maxWidth);
         _cache.Put(key, keepsRange ? new WidthLayout(layout, fitsFrom, fitsBelow) : new WidthLayout(layout), bytes);
         if (keepsRange)
             _wrapRanges.Put(wrapKey.IsMade ? wrapKey : new WrapKey(text, style, maxLines),
-                new WrapRange(layout, fitsFrom, fitsBelow, shaped.HasNewline ? float.NaN : shaped.TotalWidth, layout.Size), bytes);
+                new WrapRange(layout, fitsFrom, fitsBelow, layout.Size), bytes);
         return layout;
     }
 
@@ -656,9 +655,9 @@ public sealed class TextPipeline
             style.LetterSpacing, 0, style.TextDirection);
         if (_cache.TryGet(bidiKey, out var cached, out int cachedBytes))
         {
-            if (sizeAsk && cached.From <= maxWidth && maxWidth < cached.Below)
+            if (sizeAsk && Holds(cached.From, cached.Below, maxWidth))
                 _wrapRanges.Put(wrapKey.IsMade ? wrapKey : new WrapKey(text, style, maxLines, style.TextDirection),
-                    new WrapRange(cached.Layout, cached.From, cached.Below, float.NaN, cached.Layout.Size), cachedBytes);
+                    new WrapRange(cached.Layout, cached.From, cached.Below, cached.Layout.Size), cachedBytes);
             return cached.Layout;
         }
         var layout = ComputeWrappedBidi(text, style, maxWidth, maxLines, overflow,
@@ -666,11 +665,11 @@ public sealed class TextPipeline
         (_laidOutMemo, _laidOutKey) = (null, default);
         int bytes = LayoutBytes(text, layout);
         bool keepsRange = overflow == TextOverflow.Clip && KeepsWrapRanges && ReuseAcrossWidths
-            && fitsFrom <= maxWidth && maxWidth < fitsBelow;
+            && Holds(fitsFrom, fitsBelow, maxWidth);
         _cache.Put(bidiKey, keepsRange ? new WidthLayout(layout, fitsFrom, fitsBelow) : new WidthLayout(layout), bytes);
         if (keepsRange)
             _wrapRanges.Put(wrapKey.IsMade ? wrapKey : new WrapKey(text, style, maxLines, style.TextDirection),
-                new WrapRange(layout, fitsFrom, fitsBelow, float.NaN, layout.Size), bytes);
+                new WrapRange(layout, fitsFrom, fitsBelow, layout.Size), bytes);
         return layout;
     }
 
@@ -726,10 +725,9 @@ public sealed class TextPipeline
             // A width laid out before, out of the range kept: the view is back at a width it was laid out at (the
             // one it opened at, after a drag). The layout's own range is put back, so the next width of a drag is
             // answered from it rather than broken again, as from the range of the far end of the last drag.
-            if (cached.From <= maxWidth && maxWidth < cached.Below)
+            if (Holds(cached.From, cached.Below, maxWidth))
                 _wrapRanges.Put(wrapKey.IsMade ? wrapKey : new WrapKey(text, style, null),
-                    new WrapRange(cached.Layout, cached.From, cached.Below,
-                        shaped.HasNewline ? float.NaN : shaped.TotalWidth, cached.Layout.Size), bytes);
+                    new WrapRange(cached.Layout, cached.From, cached.Below, cached.Layout.Size), bytes);
             return cached.Layout.Size;
         }
         // The layout is made now, as Layout makes it, where it is likely asked for next: for a paragraph not seen
@@ -753,10 +751,9 @@ public sealed class TextPipeline
 
         if (!shaped.HasNewline)
             fitsBelow = Math.Min(fitsBelow, shaped.TotalWidth);
-        if (fitsFrom <= maxWidth && maxWidth < fitsBelow)
+        if (Holds(fitsFrom, fitsBelow, maxWidth))
             _wrapRanges.Put(wrapKey.IsMade ? wrapKey : new WrapKey(text, style, null),
-                new WrapRange(null, fitsFrom, fitsBelow, shaped.HasNewline ? float.NaN : shaped.TotalWidth, size),
-                300 + 4 * text.Length);
+                new WrapRange(null, fitsFrom, fitsBelow, size), 300 + 4 * text.Length);
         return size;
     }
 
@@ -806,11 +803,12 @@ public sealed class TextPipeline
     // same way (BidiLayout): its break pass takes the same greedy decisions over logical order, on widths
     // that do not depend on the width asked (ComputeWrappedBidi), and its lines are shaped and reordered
     // from where they start and end alone.
-    // OneLine is the text's own width (NaN with a newline, and on the BiDi path, which has no one-line
-    // path): a width it fits within OneLineFitTolerance is the one-line fast path's, even below the text's
-    // own width, where the range still runs.
+    // From and Below are what the lines need, not widths asked for: a width is in the range by the most
+    // a line may take of it (Holds). On the plain path Below is no more than the text's own width, so a
+    // width it fits within OneLineFitTolerance is the one-line fast path's: asked before shaping, a kept
+    // wrap does not answer where the shaped text would not wrap.
     // Size is the layout's; a range kept by WrappedSize has the size alone, and no layout (null).
-    private readonly record struct WrapRange(TextLayout? Layout, float From, float Below, float OneLine, Size Size);
+    private readonly record struct WrapRange(TextLayout? Layout, float From, float Below, Size Size);
 
     // A layout in the width-keyed cache, with the range of widths it was kept for in _wrapRanges (NaN: none); the
     // entry's weight is the bytes it was counted for there (at most half the layout bound, an eighth of the wrap
@@ -859,12 +857,8 @@ public sealed class TextPipeline
             return null;
         if (!key.IsMade)
             key = new WrapKey(text, style, maxLines, direction);
-        if (!_wrapRanges.TryGet(key, out var kept) || !(kept.From <= maxWidth && maxWidth < kept.Below)
+        if (!_wrapRanges.TryGet(key, out var kept) || !Holds(kept.From, kept.Below, maxWidth)
             || (layout && kept.Layout is null))
-            return null;
-        // One line by the fast path's own test, written as it is so that float rounding cannot tell the
-        // two apart: asked before shaping, a kept wrap must not answer where the shaped text would not wrap.
-        if (kept.OneLine <= maxWidth + OneLineFitTolerance)
             return null;
         WrapRangeHits++;
         return kept;
@@ -881,14 +875,24 @@ public sealed class TextPipeline
     // How many layouts a kept wrap answered, for the tests.
     internal int WrapRangeHits { get; private set; }
 
-    // The widths the layout kept for text holds for, for the tests: false when none is kept.
+    // The widths the layout kept for text holds for, [from, below), for the tests: false when none is kept.
     internal bool KeptWrapRange(string text, ResolvedInheritedStyle style, int? maxLines, out float from,
         out float below)
     {
         bool found = _wrapRanges.TryGet(new WrapKey(text, style, maxLines,
             NeedsBidi(text, style, PlainPathForLtr) ? style.TextDirection : TextDirection.Ltr), out var kept);
-        (from, below) = (kept.From, kept.Below);
+        (from, below) = (NarrowestFor(kept.From), NarrowestFor(kept.Below));
         return found;
+
+        // The least width whose lines may take `line` (WidestLine), to the last bit.
+        static float NarrowestFor(float line)
+        {
+            if (!float.IsFinite(line)) return line;
+            float width = line - OneLineFitTolerance;
+            while (WidestLine(width) >= line) width = MathF.BitDecrement(width);
+            while (WidestLine(width) < line) width = MathF.BitIncrement(width);
+            return width;
+        }
     }
 
     /// <summary>
@@ -971,16 +975,29 @@ public sealed class TextPipeline
 
     // ── The widths a wrap holds for ──
     //
-    // Each decision the break pass (BreakIntoLines, SplitByCharacter, FitPrefix) takes on the width
-    // holds a width it measured against maxWidth: a line's segments so far, a segment alone, a prefix.
-    // Each is noted as it is taken, _fitsFrom the widest that fitted and _fitsBelow the narrowest that
-    // did not, so at any width in [_fitsFrom, _fitsBelow) every test comes out as it did, over the
-    // same widths (none depends on the width), and the pass breaks the text into the same lines
-    // (WrapRange). Only a width that fitted raises the first and only one that did not lowers the second:
-    // a pass that notes more than its own decisions only narrows the range. A NaN width measured
-    // makes it NaN, and a NaN range or maxWidth keeps nothing. ComputeWrapped and ComputeWrappedBidi (whose
-    // tests are its loop's and BidiFitPrefix's) start them over.
+    // Each decision the break pass (BreakIntoLines, Fits, SplitByCharacter, FitPrefix) takes on the width
+    // holds a width it measured against the most a line may take (WidestLine): a line's segments so far, a
+    // segment alone, a prefix. Each is noted, _fitsFrom the widest that fitted and _fitsBelow the narrowest
+    // that did not, so at any width whose lines may take from _fitsFrom up to below _fitsBelow (Holds) every
+    // test comes out as it did, over the same widths (none depends on the width), and the pass breaks the
+    // text into the same lines (WrapRange). Only a width that fitted raises the first and only one that did
+    // not lowers the second: a pass that notes more than its own decisions only narrows the range. A NaN
+    // width measured makes it NaN, and a NaN range or maxWidth keeps nothing. ComputeWrapped and
+    // ComputeWrappedBidi (whose tests are its loop's and BidiFitPrefix's) start them over.
     private float _fitsFrom = float.NegativeInfinity, _fitsBelow = float.PositiveInfinity;
+
+    // The most a wrapped line may take of maxWidth: as much over as one line may (OneLineFitTolerance). The
+    // segments of a line are measured apart, and their sum can differ from the line's own width in the last
+    // bits, so a paragraph laid out at the width it measured broke once more without it.
+    private static float WidestLine(float maxWidth) => maxWidth + OneLineFitTolerance;
+
+    // Whether lines that need from (the widest that fitted) up to below (the narrowest that did not) are
+    // maxWidth's.
+    private static bool Holds(float from, float below, float maxWidth)
+    {
+        float widest = WidestLine(maxWidth);
+        return from <= widest && widest < below;
+    }
 
     // width > maxWidth, noted.
     private bool Over(float width, float maxWidth)
@@ -1006,6 +1023,84 @@ public sealed class TextPipeline
         return false;
     }
 
+    // ── The white space a line ends in ──
+    //
+    // It hangs, as in CSS: it takes no room. A break segment is a word and the white space after it, and
+    // it fits where its word does; the white space stays on the line it follows and never starts the next
+    // one. A line's width leaves out the same white space (InkEnd, for the breaks and for the lines), so a
+    // paragraph fits the width it measured. Counted, it sent a word that fitted to the next line, cut a word
+    // that filled a line from its space ("Requestable" over " 3 (2013)"), and broke a label once more than
+    // the box sized to it had room for, over the control below.
+
+    // Where text[from..to) ends without the white space at its end; from, when it is nothing else.
+    private static int InkEnd(string text, int from, int to)
+    {
+        while (to > from && char.IsWhiteSpace(text[to - 1])) to--;
+        return to;
+    }
+
+    // The first place from `from` on, at most `to`, with no white space: where the line after a cut starts.
+    private static int AfterWhiteSpace(string text, int from, int to)
+    {
+        while (from < to && char.IsWhiteSpace(text[from])) from++;
+        return from;
+    }
+
+    // What a break pass that notes its decisions measures: the text, the breaks, the style, the most a line may
+    // take; on the plain path the segments' kept widths, on the BiDi path the directions, the memo and the spans.
+    private readonly record struct Wrapping(string Text, List<int> Breaks, ResolvedInheritedStyle Style, float Widest,
+        BreakSegments? Segments = null, byte[]? Levels = null, TextMemo? Memo = null,
+        IReadOnlyList<Core.Rendering.TextSpan>? Spans = null);
+
+    // A line as a break pass fills it.
+    private struct LineFill
+    {
+        /// <summary>The width of the segments on the line, all their white space counted: 0 at its start.</summary>
+        public float Width;
+
+        // The last segment taken, where it fitted with the white space after it (0: none), and the line's
+        // width before it and with it. What the line needed for it is noted when more comes after it (With)
+        // or the line ends (without the white space): right-to-left text is shaped to be measured, so that
+        // is measured for a segment or two a line, not for each.
+        public int Last;
+        public float Before, With;
+    }
+
+    // Whether segment s, `width` wide with its white space, fits after what is on the line.
+    private bool Fits(in Wrapping wrapping, ref LineFill line, int s, float width)
+    {
+        float with = line.Width + width;
+        bool withSpace = with <= wrapping.Widest;
+        if (!withSpace && Over(Math.Min(with, line.Width + InkWidth(wrapping, s, width)), wrapping.Widest))
+            return false;
+
+        if (line.Last > 0)
+            _fitsFrom = Math.Max(_fitsFrom, line.With);
+        (line.Last, line.Before, line.With) = (withSpace ? s : 0, line.Width, with);
+        return true;
+    }
+
+    // Notes what the line needed for its last segment, and starts the next line.
+    private void EndLine(in Wrapping wrapping, ref LineFill line)
+    {
+        if (line.Last > 0)
+            _fitsFrom = Math.Max(_fitsFrom,
+                Math.Min(line.With, line.Before + InkWidth(wrapping, line.Last, line.With - line.Before)));
+        line = default;
+    }
+
+    // The width of segment s without the white space it ends in; `width`, with it, when it ends in none.
+    private float InkWidth(in Wrapping wrapping, int s, float width)
+    {
+        if (wrapping.Segments is { } segments)
+            return segments.Inks[s];   // measured with the segment (SegmentWidth)
+        int from = wrapping.Breaks[s - 1], to = wrapping.Breaks[s], inkEnd = InkEnd(wrapping.Text, from, to);
+        return inkEnd == to ? width
+            : wrapping.Levels is { } levels
+                ? MeasureBidi(wrapping.Text, from, inkEnd, wrapping.Style, levels, wrapping.Memo, wrapping.Spans)
+                : MeasureRange(wrapping.Text, from, inkEnd, wrapping.Style);
+    }
+
     /// <summary>
     /// Cuts <c>text[from..to]</c> into lines at character boundaries, appending all but the
     /// final remainder to <paramref name="lines"/> and returning where that remainder starts.
@@ -1014,21 +1109,26 @@ public sealed class TextPipeline
     /// no separators — this is the only thing that can make it fit. Without it the run is
     /// emitted as a single line wider than the box, and simply runs out of it.</para>
     ///
+    /// <para><paramref name="to"/> is where the ink ends: the white space after it takes no room
+    /// (<see cref="InkEnd"/>) and stays with the remainder, as white space at a cut does with the
+    /// line before it.</para>
+    ///
     /// <para><paramref name="keptTable"/> says the kept lists hold the prefix widths of
     /// <c>text[from..to]</c>, for the first cut only.</para>
     /// </summary>
     private int SplitByCharacter(string text, int from, int to, ResolvedInheritedStyle style,
-        float maxWidth, List<TextLine> lines, int? maxLines, bool keptTable = false,
+        float widest, List<TextLine> lines, int? maxLines, bool keptTable = false,
         PrefixWidths? measureOnly = null, LineSizes? sizes = null)
     {
         while (from < to && (!maxLines.HasValue || lines.Count < maxLines.Value))
         {
-            int fit = FitPrefix(text, from, to, style, maxWidth, keptTable: keptTable);
+            int fit = FitPrefix(text, from, to, style, widest, keptTable: keptTable);
             keptTable = false;
             // A box too narrow for even one character would otherwise never advance. One
             // character per line is the sane floor, and what a browser does.
             if (fit <= from) fit = NextCodePoint(text, from);
             if (fit >= to) break;             // what is left fits a line of its own
+            fit = AfterWhiteSpace(text, fit, to);
             if (sizes is not null)
                 SizeLineText(text, from, fit, style, sizes);
             else
@@ -1183,7 +1283,7 @@ public sealed class TextPipeline
     {
         int sourceLength = to - from + (appendEllipsis ? 1 : 0);
         // Trailing whitespace is trimmed for width, as in ShapeLineText.
-        while (to > from && char.IsWhiteSpace(text[to - 1])) to--;
+        to = InkEnd(text, from, to);
 
         // A first layout with many spans makes its runs now (MostSpansCopied).
         var runs = ComposeRunsWhenRead && (memo is not null || spans.Count <= MostSpansCopied) ? null : new List<ShapedRun>();
@@ -1327,6 +1427,7 @@ public sealed class TextPipeline
 
         var lines = RentLines();
         int textOffset = 0;
+        float widest = WidestLine(maxWidth);
         float lineWidth = 0;
 
         for (int s = 1; s < allBreaks.Count; s++)
@@ -1344,8 +1445,17 @@ public sealed class TextPipeline
             }
 
             float segWidth = StyledSegmentWidth(text, allBreaks, s, style, spans, memo);
+            int inkEnd = InkEnd(text, segStart, segEnd);
+            if (inkEnd == segStart)
+            {
+                lineWidth += segWidth;   // white space alone breaks no line
+                continue;
+            }
 
-            if (lineWidth + segWidth > maxWidth && lineWidth > 0)
+            // The white space it ends in takes no room (InkEnd), and is left out only where that decides.
+            float Ink() => inkEnd == segEnd ? segWidth : MeasureStyled(text, segStart, inkEnd, style, spans, memo);
+
+            if (lineWidth > 0 && lineWidth + segWidth > widest && lineWidth + Ink() > widest)
             {
                 lines.Add(StyledLine(text, textOffset, segStart, style, spans, memo));
                 textOffset = segStart;
@@ -1353,14 +1463,15 @@ public sealed class TextPipeline
                 if (maxLines.HasValue && lines.Count >= maxLines.Value) break;
             }
 
-            if (lineWidth == 0 && segWidth > maxWidth)
+            if (lineWidth == 0 && segWidth > widest && Ink() > widest)
             {
                 // Unbreakable overlong segment: cut by character, span-aware.
-                while (textOffset < segEnd && (!maxLines.HasValue || lines.Count < maxLines.Value))
+                while (textOffset < inkEnd && (!maxLines.HasValue || lines.Count < maxLines.Value))
                 {
-                    int fit = StyledFitPrefix(text, textOffset, segEnd, style, spans, maxWidth, memo);
+                    int fit = StyledFitPrefix(text, textOffset, inkEnd, style, spans, widest, memo);
                     if (fit <= textOffset) fit = NextCodePoint(text, textOffset);
-                    if (fit >= segEnd) break;
+                    if (fit >= inkEnd) break;
+                    fit = AfterWhiteSpace(text, fit, inkEnd);
                     lines.Add(StyledLine(text, textOffset, fit, style, spans, memo));
                     textOffset = fit;
                 }
@@ -1909,7 +2020,7 @@ public sealed class TextPipeline
         IReadOnlyList<Core.Rendering.TextSpan>? spans, bool appendEllipsis = false, bool rtlParagraph = false)
     {
         int sourceLength = to - from + (appendEllipsis ? 1 : 0);
-        while (to > from && char.IsWhiteSpace(text[to - 1])) to--;
+        to = InkEnd(text, from, to);
 
         // Each segment's level, and where its runs start in the runs of the line, in logical
         // order: kept lists, as the segments are (nothing below fills them again).
@@ -2029,9 +2140,9 @@ public sealed class TextPipeline
     // decision compares maxWidth with a width measured in logical order — a line's segments so far, a segment alone, a
     // prefix of one — that does not depend on maxWidth, and a line is shaped, reordered and mirrored from where it
     // starts and ends alone (BidiLine). So at any width in the range the same lines come out, whatever their
-    // directions, numbers, emoji or marks: a line's visual width is not tested, and its trailing whitespace counts
-    // as the break pass measured it. The ellipsis of a truncated line reads the width again; its decisions are not
-    // noted, and no range is kept for one (BidiLayout keeps Clip only).
+    // directions, numbers, emoji or marks: a line's visual width is not tested, and the white space it ends in, at
+    // its left in a right-to-left paragraph, takes no room (InkEnd). The ellipsis of a truncated line reads the
+    // width again; its decisions are not noted, and no range is kept for one (BidiLayout keeps Clip only).
     private TextLayout ComputeWrappedBidi(string text, ResolvedInheritedStyle style, float maxWidth, int? maxLines,
         TextOverflow overflow, TextMemo? bidi, out float fitsFrom, out float fitsBelow,
         IReadOnlyList<Core.Rendering.TextSpan>? spans = null)
@@ -2053,7 +2164,8 @@ public sealed class TextPipeline
 
         var lines = RentLines();
         int textOffset = 0;
-        float lineWidth = 0;
+        var wrapping = new Wrapping(text, allBreaks, style, WidestLine(maxWidth), null, levels, bidi, spans);
+        var line = new LineFill();
         // A layout made in the middle of another's notes its own decisions, and the other's resume after.
         var outer = (_fitsFrom, _fitsBelow);
         (_fitsFrom, _fitsBelow) = (float.NegativeInfinity, float.PositiveInfinity);
@@ -2066,40 +2178,48 @@ public sealed class TextPipeline
             if (segEnd - segStart == 1 && text[segStart] == '\n')
             {
                 lines.Add(BidiLine(text, textOffset, segStart, style, levels, bidi, spans));
+                EndLine(wrapping, ref line);
                 textOffset = segEnd;
-                lineWidth = 0;
                 if (maxLines.HasValue && lines.Count >= maxLines.Value) break;
                 continue;
             }
 
             float segWidth = BidiSegmentWidth(text, allBreaks, s, style, levels, bidi, spans);
+            int inkEnd = InkEnd(text, segStart, segEnd);
+            if (inkEnd == segStart)
+            {
+                line.Width += segWidth;   // white space alone breaks no line
+                continue;
+            }
 
             // (The width is noted only where it decides: on a line with something on it.)
-            if (lineWidth > 0 && Over(lineWidth + segWidth, maxWidth))
+            if (line.Width > 0 && !Fits(wrapping, ref line, s, segWidth))
             {
                 lines.Add(BidiLine(text, textOffset, segStart, style, levels, bidi, spans));
+                EndLine(wrapping, ref line);
                 textOffset = segStart;
-                lineWidth = 0;
                 if (maxLines.HasValue && lines.Count >= maxLines.Value) break;
             }
 
-            if (lineWidth == 0 && Over(segWidth, maxWidth))
+            if (line.Width == 0 && !Fits(wrapping, ref line, s, segWidth))
             {
-                while (textOffset < segEnd && (!maxLines.HasValue || lines.Count < maxLines.Value))
+                while (textOffset < inkEnd && (!maxLines.HasValue || lines.Count < maxLines.Value))
                 {
-                    int fit = BidiFitPrefix(text, textOffset, segEnd, style, levels, maxWidth, bidi, spans);
+                    int fit = BidiFitPrefix(text, textOffset, inkEnd, style, levels, wrapping.Widest, bidi, spans);
                     if (fit <= textOffset) fit = NextCodePoint(text, textOffset);
-                    if (fit >= segEnd) break;
+                    if (fit >= inkEnd) break;
+                    fit = AfterWhiteSpace(text, fit, inkEnd);
                     lines.Add(BidiLine(text, textOffset, fit, style, levels, bidi, spans));
                     textOffset = fit;
                 }
                 if (maxLines.HasValue && lines.Count >= maxLines.Value) break;
-                lineWidth = MeasureBidi(text, textOffset, segEnd, style, levels, bidi, spans);
+                line = new LineFill { Width = MeasureBidi(text, textOffset, segEnd, style, levels, bidi, spans) };
                 continue;
             }
 
-            lineWidth += segWidth;
+            line.Width += segWidth;
         }
+        EndLine(wrapping, ref line);
         (fitsFrom, fitsBelow) = (_fitsFrom, _fitsBelow);
         (_fitsFrom, _fitsBelow) = outer;
 
@@ -2107,11 +2227,11 @@ public sealed class TextPipeline
             lines.Add(BidiLine(text, textOffset, text.Length, style, levels, bidi, spans));
 
         float totalHeight = 0, maxLineWidth = 0;
-        foreach (var line in lines)
+        foreach (var placed in lines)
         {
-            line.OffsetY = totalHeight;
-            totalHeight += line.Height;
-            maxLineWidth = Math.Max(maxLineWidth, line.Width);
+            placed.OffsetY = totalHeight;
+            totalHeight += placed.Height;
+            maxLineWidth = Math.Max(maxLineWidth, placed.Width);
         }
         if (overflow == TextOverflow.Ellipsis && TruncatedTail(text, lines, maxWidth, out int start, out int tailEnd))
             maxLineWidth = WithLastLine(lines,
@@ -2171,17 +2291,20 @@ public sealed class TextPipeline
     /// kept with its shaping: both depend on the text and its style, not on the width, so
     /// re-wrapping at a new width (a resize drag) needs neither ICU nor any measuring for
     /// them again. A width is filled the first time a pass reaches its segment — a pass
-    /// stopped by maxLines never measures the rest — and is NaN until then.
+    /// stopped by maxLines never measures the rest — and is NaN until then; with it, its width
+    /// without the white space it ends in (<see cref="Inks"/>).
     /// </summary>
     private sealed class BreakSegments
     {
         public readonly List<int> Offsets;
         public readonly float[] Widths;
+        public readonly float[] Inks;
 
         public BreakSegments(List<int> offsets)
         {
             Offsets = offsets;
             Widths = new float[offsets.Count];
+            Inks = new float[offsets.Count];
             Array.Fill(Widths, float.NaN);
         }
     }
@@ -2196,7 +2319,39 @@ public sealed class TextPipeline
         if (cached is null) return MeasureRange(text, offsets[s - 1], offsets[s], style);
         float width = cached.Widths[s];
         if (float.IsNaN(width))
-            cached.Widths[s] = width = MeasureRange(text, offsets[s - 1], offsets[s], style);
+            cached.Widths[s] = width = MeasureSegment(text, offsets[s - 1], offsets[s], style, out cached.Inks[s]);
+        return width;
+    }
+
+    // MeasureRange(text, from, to), and that of it without the white space it ends in, ink, both to the bit:
+    // the spaces after a word are segments of their own (MeasureRun), so the width up to them is on the way.
+    private float MeasureSegment(string text, int from, int to, ResolvedInheritedStyle style, out float ink)
+    {
+        int inkEnd = InkEnd(text, from, to);
+        if (inkEnd == from || inkEnd == to || text[inkEnd] != ' ')
+        {
+            float whole = MeasureRange(text, from, to, style);
+            ink = inkEnd == to ? whole : MeasureRange(text, from, inkEnd, style);
+            return whole;
+        }
+
+        var runs = Kept(_measuredRuns);
+        ItemizeRange(text, from, to, style, runs);
+        float width = ink = 0;
+        foreach (var (start, end, font) in runs)
+        {
+            float runWidth = 0;
+            int glyphs = 0;
+            int fontHash = WordCache.FontHash(font, style.FontSize);
+            if (start < inkEnd)
+            {
+                AddWords(text, start, Math.Min(end, inkEnd), font, style.FontSize, fontHash, ref runWidth, ref glyphs);
+                ink = width + WithSpacing(runWidth, glyphs, style.LetterSpacing);
+            }
+            AddWords(text, Math.Max(start, inkEnd), end, font, style.FontSize, fontHash, ref runWidth, ref glyphs);
+            width += WithSpacing(runWidth, glyphs, style.LetterSpacing);
+        }
+        runs.Clear();   // the runs' faces are not kept alive by the scratch list
         return width;
     }
 
@@ -2229,7 +2384,7 @@ public sealed class TextPipeline
         for (int i = 1; i < offsets.Count; i++)
         {
             int from = offsets[i - 1], to = offsets[i];
-            while (to > from && char.IsWhiteSpace(text[to - 1])) to--;
+            to = InkEnd(text, from, to);
             if (to <= from) continue;
             widest = Math.Max(widest, styled
                 ? MeasureStyled(text, from, to, style, spans!)
@@ -2954,7 +3109,8 @@ public sealed class TextPipeline
     //  - L is never the whole text. With L.Start 0, every line the pass emits ends short of
     //    the text's end (FitPrefix never answers the end of a text wider than the box), and
     //    the last resort of one character per line is short of it unless the text IS one
-    //    character. Checked: two or more.
+    //    character. Checked: two or more. Text ending in white space can be over for that
+    //    alone, and is all on L then (InkEnd). Checked: it ends in none.
     //  - L's height is known. L is a prefix of a one-run string, so it is that run cut
     //    short, or nothing (a line of spaces, trimmed), which has the primary font's
     //    height. Checked: the two heights are the same number.
@@ -2966,6 +3122,7 @@ public sealed class TextPipeline
 
         bool exact = prefixes is { Runs.Length: 1 }
             && text.Length >= 2
+            && !char.IsWhiteSpace(text[^1])
             && height == EmptyLineOfHeight(style).Size.Height
             && BreakSegmentSumsArePositive(text, style, BreakSegmentsOf(shaped, text)!);
         return new OneLineEllipsis(exact, prefixes, ellipsisWidth, height);
@@ -3318,19 +3475,28 @@ public sealed class TextPipeline
         {
             width = 0;
             glyphs = 0;
-            int fontHash = WordCache.FontHash(font, fontSize);
-            for (int i = from; i < to;)
-            {
-                bool isSpace = text[i] == ' ';
-                int start = i;
-                while (i < to && (text[i] == ' ') == isSpace) i++;
-                var seg = ShapeSegment(text, start, i - start, font, fontSize, fontHash);
-                width += seg.Width;
-                glyphs += seg.Glyphs;
-            }
+            AddWords(text, from, to, font, fontSize, WordCache.FontHash(font, fontSize), ref width, ref glyphs);
         }
-        return letterSpacing == 0f || glyphs == 0 ? width : width + letterSpacing * glyphs;
+        return WithSpacing(width, glyphs, letterSpacing);
     }
+
+    // Adds the space / non-space segments of text[from..to), one font's, to a run's width and glyphs, in order.
+    private void AddWords(string text, int from, int to, IResolvedFont font, float fontSize, int fontHash,
+        ref float width, ref int glyphs)
+    {
+        for (int i = from; i < to;)
+        {
+            bool isSpace = text[i] == ' ';
+            int start = i;
+            while (i < to && (text[i] == ' ') == isSpace) i++;
+            var seg = ShapeSegment(text, start, i - start, font, fontSize, fontHash);
+            width += seg.Width;
+            glyphs += seg.Glyphs;
+        }
+    }
+
+    private static float WithSpacing(float width, int glyphs, float letterSpacing) =>
+        letterSpacing == 0f || glyphs == 0 ? width : width + letterSpacing * glyphs;
 
     // Shapes a left-to-right run, then applies letter spacing (Spaced). Spacing moves every
     // glyph, so a spaced run needs its glyphs now.
@@ -3802,7 +3968,8 @@ public sealed class TextPipeline
         var allBreaks = segments?.Offsets ?? BreakOffsets(text);
 
         // Greedy line breaking
-        float lineWidth = 0;
+        var wrapping = new Wrapping(text, allBreaks, style, WidestLine(maxWidth), segments);
+        var line = new LineFill();
 
         for (int s = 1; s < allBreaks.Count; s++)
         {
@@ -3814,22 +3981,29 @@ public sealed class TextPipeline
             {
                 // Emit current line
                 AddLine(textOffset, allBreaks[s - 1]);
+                EndLine(wrapping, ref line);
                 textOffset = segEnd;
-                lineWidth = 0;
                 if (maxLines.HasValue && lines.Count >= maxLines.Value)
                     break;
                 continue;
             }
 
             float segWidth = SegmentWidth(text, allBreaks, segments, s, style);
+            int inkEnd = InkEnd(text, allBreaks[s - 1], segEnd);
+            if (inkEnd == allBreaks[s - 1])
+            {
+                // Nothing but white space takes no room where the line ends in it: it breaks no line.
+                line.Width += segWidth;
+                continue;
+            }
 
             // (The width is noted only where it decides: on a line with something on it.)
-            if (lineWidth > 0 && Over(lineWidth + segWidth, maxWidth))
+            if (line.Width > 0 && !Fits(wrapping, ref line, s, segWidth))
             {
                 // Break here — emit line up to previous segment
                 AddLine(textOffset, allBreaks[s - 1]);
+                EndLine(wrapping, ref line);
                 textOffset = allBreaks[s - 1];
-                lineWidth = 0;
                 if (maxLines.HasValue && lines.Count >= maxLines.Value)
                     break;
             }
@@ -3837,37 +4011,37 @@ public sealed class TextPipeline
             // A segment that overflows a line all by itself offers nowhere to break: cut it
             // by character rather than let it run out of the box. Only reachable at the start
             // of a line — anywhere else the block above has just broken.
-            if (lineWidth == 0 && Over(segWidth, maxWidth))
+            if (line.Width == 0 && !Fits(wrapping, ref line, s, segWidth))
             {
-                textOffset = SplitByCharacter(text, allBreaks[s - 1], segEnd, style, maxWidth, lines, maxLines,
+                textOffset = SplitByCharacter(text, allBreaks[s - 1], inkEnd, style, wrapping.Widest, lines, maxLines,
                     measureOnly: measureOnly, sizes: sizes);
                 if (maxLines.HasValue && lines.Count >= maxLines.Value)
                     break;
-                lineWidth = MeasureRange(text, textOffset, segEnd, style);
+                line = new LineFill { Width = MeasureRange(text, textOffset, segEnd, style) };
                 continue;
             }
 
-            lineWidth += segWidth;
+            line.Width += segWidth;
         }
+        EndLine(wrapping, ref line);
 
-        // Emit final line. A trailing run with nowhere to break needs the same character-level
-        // treatment as one in the middle: the loop above never sees the last segment overflow,
-        // because there is no following segment to trigger a break.
+        // Emit final line. Its segments fitted one by one, which is not to say the line does, shaped
+        // whole: it is held to the width once more, and cut by character where it is over.
         if (textOffset < text.Length && (!maxLines.HasValue || lines.Count < maxLines.Value))
         {
             // The last line usually fits, and then the search for its cut measures all of it,
             // several prefixes over: from the line's own segments, that is one measure, and
-            // the probes cost a word-cache lookup each. Not for a line that does not fit —
-            // possibly a 25,000-character token, which the gallop exists not to measure whole.
-            // The table is read for that one search, so it goes into the lists the pipeline keeps,
-            // itemized in the paragraph's own Han context as a string of the line would be: one
-            // of its own — the line cut out as a string, exact arrays of its runs and segments —
-            // was 7 % of what wrapping a paragraph allocated, and more once glyphs were made only
-            // where they are read (plan 17, round 5).
-            bool lastLineTable = segments is not null && Within(lineWidth, maxWidth);
+            // the probes cost a word-cache lookup each. (No long token comes here to be measured
+            // whole: the loop above has cut it.) The table is read for that one search, so it goes
+            // into the lists the pipeline keeps, itemized in the paragraph's own Han context as a
+            // string of the line would be: one of its own — the line cut out as a string, exact
+            // arrays of its runs and segments — was 7 % of what wrapping a paragraph allocated, and
+            // more once glyphs were made only where they are read (plan 17, round 5).
+            int inkEnd = InkEnd(text, textOffset, text.Length);
+            bool lastLineTable = segments is not null && inkEnd > textOffset;
             if (lastLineTable)
-                FillPrefixTable(text, textOffset, text.Length, style, _prefixRuns, _prefixSegments);
-            textOffset = SplitByCharacter(text, textOffset, text.Length, style, maxWidth, lines, maxLines, lastLineTable,
+                FillPrefixTable(text, textOffset, inkEnd, style, _prefixRuns, _prefixSegments);
+            textOffset = SplitByCharacter(text, textOffset, inkEnd, style, wrapping.Widest, lines, maxLines, lastLineTable,
                 measureOnly, sizes);
             if (lastLineTable)
                 ReleasePrefixScratch();
@@ -3881,11 +4055,11 @@ public sealed class TextPipeline
         // Position lines vertically
         float totalHeight = 0;
         float maxLineWidth = 0;
-        foreach (var line in lines)
+        foreach (var placed in lines)
         {
-            line.OffsetY = totalHeight;
-            totalHeight += line.Height;
-            maxLineWidth = Math.Max(maxLineWidth, line.Width);
+            placed.OffsetY = totalHeight;
+            totalHeight += placed.Height;
+            maxLineWidth = Math.Max(maxLineWidth, placed.Width);
         }
 
         return new Size(maxLineWidth, totalHeight);
@@ -3925,8 +4099,7 @@ public sealed class TextPipeline
     // the 450 lines a step (plan 17, round 6).
     private TextLine ShapeLineText(string text, int from, int to, ResolvedInheritedStyle style, int start)
     {
-        int end = to;
-        while (end > from && char.IsWhiteSpace(text[end - 1])) end--;
+        int end = InkEnd(text, from, to);
         var fontRuns = Kept(_lineRuns);
         ItemizeRange(text, from, end, style, fontRuns);
         var (ascent, descent, leading) = LineMetrics(fontRuns, style);
@@ -4128,8 +4301,7 @@ public sealed class TextPipeline
     // else added up from the font runs the metrics come from.
     private TextLine MeasureLineText(string text, int from, int to, ResolvedInheritedStyle style, PrefixWidths prefixes)
     {
-        int end = to;
-        while (end > from && char.IsWhiteSpace(text[end - 1])) end--;
+        int end = InkEnd(text, from, to);
         var fontRuns = Kept(_lineRuns);
         ItemizeRange(text, from, end, style, fontRuns);
         var (ascent, descent, leading) = LineMetrics(fontRuns, style);
@@ -4143,8 +4315,7 @@ public sealed class TextPipeline
     // font runs, measured the same way.
     private void SizeLineText(string text, int from, int to, ResolvedInheritedStyle style, LineSizes sizes)
     {
-        int end = to;
-        while (end > from && char.IsWhiteSpace(text[end - 1])) end--;
+        int end = InkEnd(text, from, to);
         var fontRuns = Kept(_lineRuns);
         ItemizeRange(text, from, end, style, fontRuns);
         var (ascent, descent, leading) = LineMetrics(fontRuns, style);

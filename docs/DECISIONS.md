@@ -251,6 +251,26 @@ the elements that forgot to ask took the focus unseen, which no test shows. Two 
 | **Right-to-left runs are kept whole, by their characters, face and size** (2026-11-19) | Right-to-left runs bypass the word cache (its space-split assumptions are unproven for them: docs/plans/14-bidi.md) and were shaped whole each time, so a resize shaped every right-to-left run of every line again at each width: 500–5,700 `hb_shape` calls a step on the BiDi rows. A second word cache now keeps them, keyed on the run's characters, the face and the size, which is all a run's shaping depends on (no language or features are passed): a run found is the shaper's to the bit, so it needs no proof, unlike splitting runs into words would. Measuring reads it by span; a line takes a run object of its own over the kept string and glyphs, since layout sets a run's offset and level. Bounds as the word cache's, 32,768 entries and 16 MB by weight, since right-to-left text never reaches that cache; nothing is kept for text without it. Calls a step on the BiDi rows 2,510 → 12 and 504, 5,678 and 989 → 0; Hebrew alone, whose line runs change wherever its breaks do (two rows added for it), 249 → 185 and 52 → 44. Windows JIT: BiDi ellipsis 10.2 → 2.6 ms, styled 15.8 → 3.2, the wraps −54 %, Hebrew ellipsis −15 %, Hebrew wrap flat; NativeAOT the same; Fedora −19 to −52 % on all six. `MemoizesRtlRuns = false` is the reference the tests hold it to (docs/plans/19-run-shaping.md, item 3) |
 | **The text pipeline counts its shaper calls, and the perf suite reports them a step** (2026-11-19) | Plan 19 found the regressed row's cause only by counting HarfBuzz calls and logging their strings in a scratch tree: the row shaped one word a label by an `int` overflow, and the BiDi rows' calls were right-to-left runs no cache held. `TextPipeline.ShaperCalls` (public, read through `HeadlessWindow.TextShaperCalls`) counts every string the pipeline hands its shaper, always on: a plain increment, measured at 0 slower and allocation unchanged on every text row. The perf suite reads it around each step (`shaped` in its table, captures, `--compare` and `step-ab.ps1`), so a row's shaping is known from any run, and a change to the text caches shows as an exact count, not a timing. `text/create 200 paragraphs of unseen words` keeps the case the label rows miss: cold words several to a paragraph (docs/plans/19-run-shaping.md, item 4) |
 
+### White space at a line's end hangs
+
+A break segment is a word and the white space after it. The break passes counted both; a line's width counts the word
+alone. So a word that fitted moved to the next line, and a label in a box of the width it had measured wrapped once
+more. Now a segment fits when its word does, on the plain, the styled and the BiDi path and in `TextArea`, which
+breaks its rows itself. The white space stays on the line it follows, so offsets, selections and a reader's ranges
+still cover every character.
+
+- **What hangs is what a line's width leaves out** (`char.IsWhiteSpace`), all of it. CSS keeps the no-break space and
+  a few others from hanging. Two rules in one pipeline are how the fault came about, so there is one (`InkEnd`).
+- **Every wrapped line may be 1/256 px too wide**, as a line that does not wrap already could. The parts of a line are
+  measured apart, and their sum can differ from the line's own width in the last bits. Without the tolerance, some
+  paragraphs still wrapped once more at the width they had measured.
+- **Rejected: count the space in the measured width too.** The two would agree, but a box round a wrapped text would be
+  a space wider than its text on one side, and a word that fits would still move.
+- **A `TextArea` draws the caret at its edge** when it stands after a space that hangs, as browsers do. Past the edge it
+  would be clipped. A reader gets the same place for those characters.
+- **Known limit:** a line of Japanese kana can measure narrower than its parts, by more than the tolerance, as the
+  font tightens it. Such a paragraph can still wrap once more at its own width. It has nothing to do with spaces.
+
 ---
 
 ## Rendering
