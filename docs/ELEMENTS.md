@@ -433,7 +433,8 @@ Narrator says "Postcode, edit, 12, Enter five digits, required, invalid".
   value), a slider, a picker. The label and the field may be built in either order and by different
   components. A name you give the field itself (`AccessibleName`) comes first. One label per field: the last
   text built for it. A press on the label focuses the field, and a click on it clicks a check box, a radio button or a
-  switch, as in a web page. A `Selectable` label keeps the press for itself.
+  switch, as in a web page. A click on a link in the label only follows the link. A `Selectable` label keeps the press
+  for itself.
 - **`AccessibleError(message)`** makes the field invalid to a reader, which then says the message, before the
   description. NVDA and TalkBack also say a new message while the user types in the field. Null or an empty text means
   that nothing is wrong. Say what to do ("Enter five digits."), not only that it is wrong.
