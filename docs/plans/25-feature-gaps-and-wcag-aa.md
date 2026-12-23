@@ -346,9 +346,9 @@ worth doing). Sizes are in §7.
     and down, font size 1.3). Each reached the running NativeAOT app (a Debug one on Android) at once. With animations off a
     0.4 s fade was drawn at none of the values between its ends, on it was at 25. Linux: faked portal answers on
     a D-Bus of its own; a GNOME desktop is left for the user to look at.
-  - **Found, not part of this step:** Android makes the activity again when the system's colours change, by a new
-    wallpaper colour or a contrast change, and SDL then ends the app. The manifest flag that prevents it
-    (`assetsPaths`) works, but .NET for Android's manifest generator leaves it out.
+  - **Found, not part of this step, fixed in #136:** Android made the activity again when the system's colours changed,
+    by a new wallpaper colour or a contrast change, and SDL then ended the app. .NET for Android's manifest generator
+    leaves out the flag that prevents it (`assetsPaths`), so a build step writes it.
   - **X11** has the text size in the window's scale already, so step 2.8b must leave it alone there. Read in
     GNOME's and SDL's sources, not yet seen on a desktop.
 
