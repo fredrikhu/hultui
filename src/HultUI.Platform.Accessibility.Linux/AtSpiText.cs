@@ -165,8 +165,8 @@ internal static class AtSpiText
         index == 0 && t.HasSelection ? (ToCharacter(t, t.SelectionStart), ToCharacter(t, t.SelectionEnd)) : (0, 0);
 
     // What a client's change of the selection asks for, from its anchor to its caret in the text's own
-    // offsets, or null where it is refused. One selection at a time, by GTK's rules: a second is not added, and an index that
-    // names none is refused. An end of -1 is the text's end, as in GetText.
+    // offsets, or null where it is refused. One selection at a time, by GTK's rules: a second is not
+    // added, and an index that names none is refused. An end of -1 is the text's end, as in GetText.
 
     public static (int Anchor, int Caret)? AddSelection(AccessibleText t, int start, int end) =>
         t.HasSelection ? null : (ToOffset(t, start), EndOffset(t, end));
