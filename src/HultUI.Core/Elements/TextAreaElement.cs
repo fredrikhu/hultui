@@ -289,6 +289,9 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
     // A read-only viewer types nothing: its letters are the app's shortcuts.
     internal override bool TakesTypedText => !_readOnly;
 
+    // The caret says where the focus is, and a viewer has none: its border alone changes too little to see.
+    private protected override bool NeedsFocusVisual => ReadOnly;
+
     /// <summary>Optional per-range text colors (syntax highlighting and similar), in
     /// whole-buffer UTF-16 offsets. Purely a paint concern — never affects wrapping or
     /// measurement. Each visible line slices the spans it overlaps.

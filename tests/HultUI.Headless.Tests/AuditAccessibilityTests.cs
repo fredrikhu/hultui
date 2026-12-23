@@ -339,17 +339,23 @@ public class AuditAccessibilityTests
     [Fact]
     public void AScrollViewTheKeyboardCannotScroll()
     {
-        Element Make(int lines, params Element[] more) => ScrollView.Vertical().Width(200).Height(60)
-            .Children([Text.New(string.Join('\n', Enumerable.Range(1, lines))), .. more]);
-        Finds(AccessibilityRule.Keyboard, Make(20), Make(2));
-        Assert.Empty(Audit(Make(20, Button.New("Save"))));
+        Element Make(int lines, int tabIndex, params Element[] more)
+        {
+            var view = ScrollView.Vertical().Width(200).Height(60).AccessibleName("Notes")
+                .Children([Text.New(string.Join('\n', Enumerable.Range(1, lines))), .. more]);
+            view.TabIndex = tabIndex;
+            return view;
+        }
+        Finds(AccessibilityRule.Keyboard, Make(20, -1), Make(20, 0));
+        Assert.Empty(Audit(Make(2, -1)));
+        Assert.Empty(Audit(Make(20, -1, Button.New("Save"))));
     }
 
     [Fact]
     public void ALinkInText()
     {
-        TextElement Make(IReadOnlyList<TextLink> links) { var text = Text.New("Read the terms"); text.Links = links; return text; }
-        Finds(AccessibilityRule.Keyboard, Make([new TextLink(9, 5, "https://a")]), Make([]));
+        TextElement Make(int tabIndex) { var text = Text.New("Read the terms"); text.Links = [new TextLink(9, 5, "https://a")]; text.TabIndex = tabIndex; return text; }
+        Finds(AccessibilityRule.Keyboard, Make(-1), Make(0));
     }
 
     [Fact]

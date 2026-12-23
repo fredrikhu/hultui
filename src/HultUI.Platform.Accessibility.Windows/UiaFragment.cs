@@ -453,7 +453,8 @@ internal sealed class UiaFragment : INativeSimple, INativeFragment
         if (node.Parent is not { } parent) return default;
         var siblings = parent.Children;
         if (parent.TracksCurrentRow && parent.TryRowPlace(node.ElementId, out var row)) return row;
-        if (parent.TracksCurrentItem)
+        // The links in a text have a current one too, and are no set: a reader would say "2 of 3" of each.
+        if (parent.TracksCurrentItem && node.Role != AccessibilityRole.Link)
         {
             int at = VirtualItemId.IsItem(node.ElementId) ? (int)(uint)(node.ElementId.Value & 0xFFFF_FFFFUL) : IndexOf(siblings, node);
             return at >= 0 && at < siblings.Count ? (at + 1, siblings.Count) : default;

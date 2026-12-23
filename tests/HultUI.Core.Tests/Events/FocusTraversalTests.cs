@@ -413,14 +413,14 @@ public class FocusTraversalTests
     public void PatchFrom_CarriesTheFocusRingWithTheFocusSettings()
     {
         var live = new BoxElement();
-        var incoming = new BoxElement { IsFocusable = true, TabIndex = 2, ShowsFocusVisual = true };
+        var incoming = new BoxElement { IsFocusable = true, TabIndex = 2, ShowsFocusVisual = false };
 
         live.PatchFrom(incoming);
         Assert.True(live.IsFocusable);
         Assert.Equal(2, live.TabIndex);
-        Assert.True(live.ShowsFocusVisual);
+        Assert.False(live.ShowsFocusVisual);
 
         live.PatchFrom(new BoxElement());
-        Assert.False(live.ShowsFocusVisual);
+        Assert.True(live.ShowsFocusVisual);
     }
 }

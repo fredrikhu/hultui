@@ -57,6 +57,7 @@ public class DatePickerElement : Element, IOverlayAnchor
     public DatePickerElement()
     {
         IsFocusable = true;
+        ShowsFocusVisual = false;   // draws its own
         Role = AccessibilityRole.ComboBox;
         AccessibleExpanded = false;
         Inherited.Cursor = CursorType.Pointer;

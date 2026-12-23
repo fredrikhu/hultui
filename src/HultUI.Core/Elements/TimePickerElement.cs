@@ -50,6 +50,7 @@ public class TimePickerElement : Element
     public TimePickerElement()
     {
         IsFocusable = true;
+        ShowsFocusVisual = false;   // draws its own
         // A spinner is a text field with structure, and TextInput is the role in this
         // model that carries a readable value. The segments are not separately exposed:
         // they are one value being edited, and the value is what a reader needs.

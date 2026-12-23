@@ -72,32 +72,6 @@ public static class F
         BodyStrong(p, s).Margin(new Thickness(8, 0, 0, 0)).FlexShrink(0).Heading(2);
 
     // ──────────────────────────────────────────────────────────────────────
-    // Keyboard
-    // ──────────────────────────────────────────────────────────────────────
-
-    /// <summary>
-    /// Makes a control composed out of boxes behave like a control: reachable with Tab, showing
-    /// the theme's focus visual once it is, and activating on Space or Enter.
-    ///
-    /// <para>A box is not focusable and does not answer to the keyboard, so every one of these
-    /// would otherwise be mouse-only — invisible to Tab and to a screen reader driving it. The
-    /// focus visual is opt-in per element precisely so a composed control can ask for it; this
-    /// is the one line that asks.</para>
-    /// </summary>
-    public static T Focusable<T>(T el, Action activate) where T : Element
-    {
-        el.IsFocusable = true;
-        el.ShowsFocusVisual = true;
-        el.OnKeyDown(e =>
-        {
-            if (e.Key is not (KeyCode.Space or KeyCode.Enter)) return;
-            activate();
-            e.StopPropagation = true;
-        });
-        return el;
-    }
-
-    // ──────────────────────────────────────────────────────────────────────
     // Surfaces
     // ──────────────────────────────────────────────────────────────────────
 
@@ -264,14 +238,14 @@ public static class F
             .Cursor(CursorType.Pointer)
             .OnHover(b => b.Background(on ? p.AccentHover : p.SubtleHover))
             .Transition(TransitionProperty.Background, 120f)
-            .OnClick(_ => onChanged(!on))
+            .Pressable(() => onChanged(!on))
             .AccessibleRole(AccessibilityRole.Switch)
             .AccessibleName(name)
             .Children(knob);
         // On or off, to a reader, and toggled by it (its toggle clicks a box that says it is on or
         // off). Without it TalkBack said "off" either way and its double tap did nothing (a Galaxy S25).
         track.AccessibleToggled = on;
-        return Focusable(track, () => onChanged(!on));
+        return track;
     }
 
     // ──────────────────────────────────────────────────────────────────────
@@ -392,7 +366,7 @@ public static class F
                 IconRenderer.Draw(icon, 16f, p.TextPrimary),
                 Body(p, label).MaxLines(1).TextOverflow(TextOverflow.Ellipsis));
 
-        return Focusable(Box.New().FlexShrink(0)
+        return Box.New().FlexShrink(0)
             .Height(36f)
             .CornerRadius(Fluent.ControlRadius)
             .Background(selected ? p.SubtleHover : Color.Transparent)
@@ -405,12 +379,12 @@ public static class F
             .OnHover(b => b.Background(selected ? p.SubtlePressed : p.SubtleHover))
             .OnPressed(b => b.Background(p.SubtlePressed))
             .Transition(TransitionProperty.Background, 90f)
-            .OnClick(_ => onClick())
+            .Pressable(onClick)
             .AccessibleRole(AccessibilityRole.ListItem)
             .AccessibleName(label)
             // A list item is a selection item to a reader, which reads "not selected" on one that
             // says nothing: NVDA said it on the page the window was showing.
             .AccessibleSelected(selected)
-            .Children(pill, row), onClick);
+            .Children(pill, row);
     }
 }

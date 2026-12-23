@@ -464,6 +464,28 @@ worth doing). Sizes are in §7.
   has the focus, each of its rows would become a Tab stop of its own.
 - **Existing apps:** some new Tab stops and focus rings, and analyzer warnings to work through.
 
+**As built (step 2.4): `Pressable`, `HULTUI004`, the ring by default, scroll views as Tab stops.** The table's menu,
+tabs, terminal and diagram parts are steps 2.7 and 3.x, links 2.3.
+
+- **The findings held.** N1: a scroll view of text could not be scrolled with keys. N6: a box with `OnClick` is
+  called a button and takes no key. N7: a box, a list and a selectable text took the focus with nothing to show it.
+- **Scroll views.** Tab works out whether a view is a stop as it walks the tree, so it costs no frame and no walk of its
+  own. A view that has the focus keeps it when a button turns up in it. The view's keys come before the app's handlers,
+  as an app's list would otherwise move when the user scrolls the text beside it. Not in the plan: a scroll key that
+  nothing used scrolls the view around the focus, or a page with one link at its top could not be read on. A list
+  with a cursor that the app's keys move is left out. A dialog and a popover open on their first control, not on a text above it
+  (found by step 2.5: they opened with the focus nowhere).
+- **The ring** was drawn above everything. With a ring on whole lists it ran across an open menu, so it is now drawn
+  over the layer that has the focus. It goes round the part that shows, and inside at the window's edge.
+  A read-only `TextArea` or `RichTextEditor` has it as well (found by step 2.1): with no caret, only its border changed.
+- **`HULTUI004`** warned 149 times at first, among them for rows of lists. It now knows what `RenderWith` returns, also through
+  other methods, and the roles of items and tabs. The apps get 113: Junction 46, Vesper Commander 45, Meridian 19, Tempo 2,
+  Reel 1, Aperture and Lattice 0. Those are buttons that no key reaches; the apps are not brought to AA in this plan
+  (decision 9). The framework and the samples have none. No warning is an error in the repository.
+- **Aperture** uses Core's `Pressable`; its own helper is gone. Junction's, Meridian's and Vesper's lists and panes that
+  show their cursor turn the ring off.
+- **Not done:** the audit does not check that something can be seen of a focus an element shows itself.
+
 ### B3. Links for screen readers
 
 - **Finding: holds (run).** A label with a link is one plain "Label" node. All three bridges already know
@@ -478,6 +500,23 @@ worth doing). Sizes are in §7.
 - **Limit:** rows of a plain `VirtualList` publish one node each, so links in them are reached when the row has
   the focus or `RowsAreComposite` is set.
 - **Existing apps:** labels with links become Tab stops.
+- **As built (step 2.3), where it differs or says more:**
+  - **One class serves the three**, `LinkNodes`, for a label, the rich text editor and the terminal. The element
+    keeps the focus and steps inside itself; the link the keyboard is on is told as a menu's highlighted entry is.
+    A text without links pays for one empty field.
+  - **A link that wraps** is one node with a box a line, so a reader's point beside its lines is the text's.
+  - **The read-only editor is a stop itself first**, then its links: the arrow keys scroll it, and Tab would
+    else jump to a link far down.
+  - **An editable editor's links** are nodes a reader opens, not Tab stops. Tab and Enter are the text's there.
+    The context menu opens a link by keyboard. The hand shows with Ctrl held.
+  - **The terminal** has the nodes only. Its way for the keyboard is 3.5's, which sets `KeyboardStops` and
+    gives a key that starts it.
+  - **A look of its own** is a colour or a decoration from any span over the link. A bold word in it is none, so
+    such a link is underlined too.
+  - **Rows of a list:** Junction's log would have got a Tab stop for each visible ticket. Its rows' links are
+    for the pointer now, and the keyboard has them in the commit's own view.
+  - **The audit** no longer asks 24 px of a link in a text (WCAG's own exception), and reports one that Tab does
+    not reach.
 
 ### B4. Tooltips
 

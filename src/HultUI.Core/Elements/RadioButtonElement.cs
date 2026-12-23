@@ -81,6 +81,7 @@ public class RadioButtonElement : Element
     {
         IsFocusable = true;
         ExtendsHitArea = true;
+        ShowsFocusVisual = false;   // draws its own
         Inherited.Cursor = CursorType.Pointer;
         OnOwn<ClickEvent>(OnClick);
         OnOwn<FocusEvent>(_ => { _focused = true; MarkPaintDirty(); });

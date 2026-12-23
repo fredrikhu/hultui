@@ -1430,6 +1430,13 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     {
         if (FocusScope() is not { } scope) return;
         var focused = _focusManager.FocusedElement;
+        // Through a text's links in the order they are read, as Android's own text does, then out of it.
+        if (LinkNodes.MoveWithin(scope, focused, forward: direction is FocusDirection.Down or FocusDirection.Right))
+        {
+            _focusFromKeyboard = true;
+            RevealInScrollViews(focused!);
+            return;
+        }
         var next = focused is not null && OverlayIndexOf(focused) != -2 && Encloses(scope, focused)
             ? FocusTraversal.FindInDirection(scope, focused, direction)
             : FocusTraversal.FindFirstReachable(scope);
@@ -1438,6 +1445,20 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
             ? FocusReason.Next : FocusReason.Previous);
         _focusFromKeyboard = true;
         RevealInScrollViews(next);
+    }
+
+    /// <summary>
+    /// A scroll key nothing used scrolls the view the focus is in, as in a browser: a page whose one link
+    /// or button is at the top is read on with the keys, though Tab has nowhere further to go. In a field
+    /// only the page keys do: the others are its caret's, also where the caret cannot move.
+    /// </summary>
+    private void ScrollByUnusedKey(KeyDownEvent down, Element? target)
+    {
+        if (down.StopPropagation || down.Handled || down.IsComposing || _contextMenuElement is not null
+            || target is null || !ReferenceEquals(target, _focusManager.FocusedElement) || !ScrollViewElement.IsScrollKey(down)
+            || (down.TargetTakesText && down.Key is not (KeyCode.PageUp or KeyCode.PageDown)))
+            return;
+        ScrollViewElement.ScrollFrom(target, down.Key);
     }
 
     private static bool Encloses(Element outer, Element inner)
@@ -1475,8 +1496,10 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     /// </summary>
     private static void RevealInScrollViews(Element element)
     {
-        // Where the element is drawn, in the layout space of the element the walk is at.
-        var box = element.Layout.AbsoluteBorderBox;
+        // Where the element is drawn, in the layout space of the element the walk is at: of a text with
+        // links, the one the keyboard is on.
+        var box = LinkNodes.Of(element) is { } links && links.BoxOf(links.Current) is { } link
+            ? link : element.Layout.AbsoluteBorderBox;
         bool heldX = false, heldY = false;
         for (Element? e = element; e is not null; e = e.Parent)
         {
@@ -1800,7 +1823,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     {
         // The ring is the window's own drawing, so no element of the tree asks for the frame that
         // moves it. Input brings one anyway; a focus moved from a callback or a timer does not.
-        if (_focusRingDrawn || element is { ShowsFocusVisual: true })
+        if (_focusRingDrawn || element is { ShowsFocusVisual: true } || LinkNodes.Of(element) is not null)
             _root?.MarkPaintDirty();
 
         // Where the focus is now, for KeepFocus should a rebuild take the element before the frame
@@ -1907,7 +1930,14 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         if (previous is not null && (ReferenceEquals(previous, focused) || !previous.IsFocused))
             previous = null;
         if (previous is not null) previous.IsFocused = false;
-        if (focused is not null) focused.IsFocused = true;
+        if (focused is not null)
+        {
+            focused.IsFocused = true;
+            // The focus is on one of a text's links as it arrives. The node says so before a bridge hears of
+            // the move, or TalkBack, told at once, reads the whole text and then the link.
+            if (focused.TracksCurrentItem && LinkNodes.Of(element) is { KeyboardStops: true } links)
+                focused.SetCurrentItem(links.Current);
+        }
         else if (element is not null) _a11yPendingFocusId = element.Id;
         return (previous, focused);
     }
@@ -2087,10 +2117,11 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
                                 _a11yMaxEager))
                             return false;
                         break;
-                    case A11yPatchKind.Selected when element is MenuBarElement bar:
-                        // The title the keyboard is on (← →, no menu open): the bar's current item.
+                    case A11yPatchKind.Selected when element is MenuBarElement || LinkNodes.Of(element) is not null:
+                        // The title the keyboard is on (← →, no menu open): the bar's current item. Or the
+                        // link it is on in a text.
                         if (!node.TracksCurrentItem) return false;
-                        if (AccessibilityTreeBuilder.CurrentItemOf(bar) is var title && title != node.CurrentItem)
+                        if (AccessibilityTreeBuilder.CurrentItemOf(element) is var title && title != node.CurrentItem)
                             currents.Add((node, title));
                         break;
                     case A11yPatchKind.Text:
@@ -3692,11 +3723,18 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         }
         _perf.EndRender();
 
+        // Over the tree that has the focus and under what is open above it: a list's ring ran across the
+        // menu opened from it.
+        _focusRingDrawn = false;
+        var focused = _focusManager.FocusedElement;
+        int focusLayer = focused is null ? -2 : OverlayIndexOf(focused);
+        if (focusLayer == -1) RenderFocusVisual(ctx, focused!);
+
         if (_autoScrollTarget is not null)
             RenderAutoScrollAnchor(ctx);
 
         // Overlay layer (tooltips, context menus, popups)
-        RenderOverlays(ctx);
+        RenderOverlays(ctx, focused, focusLayer);
 
         // A field's touch selection handles, above everything they could fall under.
         RenderTouchHandles(ctx);
@@ -3710,11 +3748,6 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         // kept them (GpuFrameSink.ReleaseWhileHidden). One read when none waits.
         if (GpuFrameSink.AnyToRelease && PlatformWindow.Surface is IExternalGLSurface external)
             GpuFrameSink.ReleaseHidden(external);
-
-        // After the overlays: a focused control can live inside one, and the ring belongs on
-        // top of everything either way — it is drawn outside the control's own bounds, so a
-        // sibling painted later would otherwise cover half of it.
-        RenderFocusVisual(ctx);
 
         // DevTools overlay (second pass). This is pure observer tax — the element
         // count is a full tree walk and the HUD records its own draw commands —
@@ -4179,7 +4212,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
                     // — a dialog's text input should focus, but a transient popup like
                     // a context menu opened on a TextInput must keep the underlying
                     // element's focus and selection.
-                    var focusTarget = FindFocusableAncestor(target);
+                    var focusTarget = FindFocusableAncestor(target, effectiveBtnPos);
                     // A finger's press may be a scroll starting, which keeps the focus and a phone's
                     // keyboard: its move waits for the release (Window.TouchText.cs).
                     _touchPressFocus = null;
@@ -4522,6 +4555,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
                     else if (_arrowKeysMoveFocus && !down.StopPropagation && !down.Handled
                         && _contextMenuElement is null && ArrowDirection(key) is { } direction)
                         MoveFocusInDirection(direction);
+                    else ScrollByUnusedKey(down, target);
                 }
                 else
                 {
@@ -4967,13 +5001,16 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     /// <summary>
     /// Walks from the hit target up through ancestors to find the nearest focusable element.
     /// Returns null if no focusable ancestor exists (clicking on non-interactive area clears focus).
+    /// <paramref name="at"/> is where the press is, in the target's tree: a text focusable for its links
+    /// alone takes the focus on one of them, and leaves a press beside them to what it is in, a list's
+    /// row say. Null when that is not known: not such a text, then.
     /// </summary>
-    private static Element? FindFocusableAncestor(Element? target)
+    private static Element? FindFocusableAncestor(Element? target, Point? at)
     {
         var current = target;
         while (current is not null)
         {
-            if (current.IsFocusable)
+            if (current.IsFocusable && (LinkNodes.Of(current) is not { OnlyStops: true } links || at is { } p && links.At(p) >= 0))
                 return current;
             current = current.Parent;
         }
@@ -5118,8 +5155,9 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         // track overrides to the default arrow, so a scrollable element's own
         // cursor (e.g. a TextArea's text caret) doesn't bleed onto its bar.
         // The bars are asked in their tree's space (at), as the press asks them.
-        var cursor = target?.ResolvedInherited.Cursor ?? CursorType.Default;
+        var cursor = CursorOf(target, at, modifiers);
         var cursorImage = CursorImageOf(target, cursor);
+        _hoverCursorAt = (at, modifiers);
         IScrollbarDraggable? overScrollbar = null;
         for (var el = target; el is not null; el = el.Parent)
         {
@@ -5427,13 +5465,22 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     {
         if (!_cursorFollowsHover || _lastHoveredElement is not { } hovered) return;
         if (_pointerCaptureTarget is not null || _isDragging || _autoScrollTarget is not null) return;
-        var cursor = hovered.ResolvedInherited.Cursor;
+        var cursor = CursorOf(hovered, _hoverCursorAt.At, _hoverCursorAt.Modifiers);
         var cursorImage = CursorImageOf(hovered, cursor);
         if (cursor == _hoverCursor && ReferenceEquals(cursorImage, _hoverCursorImage)) return;
         _hoverCursor = cursor;
         _hoverCursorImage = cursorImage;
         SetCursor(cursor, cursorImage);
     }
+
+    /// <summary>The cursor over <paramref name="element"/> at <paramref name="at"/>, in its tree's space: a
+    /// hand on a link in its text, else what its resolved style asks for.</summary>
+    private static CursorType CursorOf(Element? element, Point at, KeyModifiers modifiers) =>
+        LinkNodes.Of(element)?.CursorAt(at, modifiers) ?? element?.ResolvedInherited.Cursor ?? CursorType.Default;
+
+    /// <summary>Where the pointer was in the hovered element's tree when <see cref="HoverAt"/> last chose
+    /// a cursor, and the modifiers held.</summary>
+    private (Point At, KeyModifiers Modifiers) _hoverCursorAt;
 
     /// <summary>The cursor an element's resolved style asks for, or the default arrow for none.</summary>
     private void SetCursorOf(Element? element)
@@ -6210,7 +6257,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     }
 
     /// <summary>
-    /// The two-ring focus visual around whatever has focus, if it asked for one.
+    /// The two-ring focus visual around whatever has focus, unless it shows the focus its own way.
     ///
     /// <para>Drawn by the window rather than by the element, because it sits <i>outside</i> the
     /// element's bounds: an element painting it into its own subtree would have it clipped by
@@ -6221,20 +6268,44 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     /// the thick outer one around it. Skia centres a stroke on the path, so each rect is
     /// inflated to put the band where it belongs, and the corner radius is inflated with it so
     /// the rings stay concentric with the control instead of squaring off at the corners.</para>
+    ///
+    /// <para>It goes round the part of the element that shows: a long text scrolled half away is ringed at
+    /// the view's edge, not across the toolbar above it, and one scrolled right out has none. At the
+    /// window's edge, where there is no room outside, the rings are drawn inside.</para>
     /// </summary>
-    private void RenderFocusVisual(IRenderContext ctx)
+    private void RenderFocusVisual(IRenderContext ctx, Element focused)
     {
-        _focusRingDrawn = false;
-        if (_focusManager.FocusedElement is not { } focused || !focused.ShowsFocusVisual)
-            return;
-
         var fv = Application.Theme.FocusVisual;
         if (fv.KeyboardOnly && !_focusFromKeyboard) return;
 
-        var box = focused.WindowBorderBox;
-        if (box.Width <= 0 || box.Height <= 0) return;
+        // The link in a text the keyboard is on has the ring, whatever the text itself asks for.
+        if (LinkNodes.Of(focused) is { Current: >= 0 } links && RenderLinkRings(ctx, focused, links, fv)) return;
+        if (!focused.ShowsFocusVisual) return;
+        RenderFocusRings(ctx, focused, focused.WindowBorderBox, focused is BoxElement b ? b.CornerRadius.TopLeft : 0f, fv);
+    }
 
-        float radius = focused is BoxElement b ? b.CornerRadius.TopLeft : 0f;
+    /// <summary>The focus visual round each line of the link in <paramref name="focused"/> the keyboard is
+    /// on. False, drawing nothing, for one that is not drawn (past the end of a label cut short): the ring
+    /// goes round the whole text then, so where the keyboard is still shows.</summary>
+    private bool RenderLinkRings(IRenderContext ctx, Element focused, LinkNodes links, FocusVisualTheme fv)
+    {
+        _focusBoxes.Clear();
+        links.AddFocusBoxes(_focusBoxes);
+        foreach (var box in _focusBoxes) RenderFocusRings(ctx, focused, focused.LayoutToWindow(box), 0f, fv);
+        return _focusBoxes.Count > 0;
+    }
+
+    private readonly List<Rect> _focusBoxes = [];
+
+    /// <summary>The two rings of the focus visual round the part of <paramref name="box"/> that shows, in the
+    /// window: <paramref name="focused"/> or a link in it.</summary>
+    private void RenderFocusRings(IRenderContext ctx, Element focused, Rect box, float radius, FocusVisualTheme fv)
+    {
+        for (var e = focused.Parent; e is not null; e = e.Parent)
+            if (e is ScrollViewElement) box = box.Intersect(e.WindowBorderBox);
+        float reach = fv.Margin + fv.InnerThickness + fv.OuterThickness;
+        box = box.Intersect(new Rect(reach, reach, PlatformWindow.LayoutWidth - reach * 2, PlatformWindow.LayoutHeight - reach * 2));
+        if (box.Width <= 0 || box.Height <= 0) return;
 
         float innerMid = fv.Margin + fv.InnerThickness / 2f;
         float outerMid = fv.Margin + fv.InnerThickness + fv.OuterThickness / 2f;
@@ -6357,11 +6428,12 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
             UpdateScrollContent(children[i]);
     }
 
-    private void RenderOverlays(IRenderContext ctx)
+    private void RenderOverlays(IRenderContext ctx, Element? focused, int focusLayer)
     {
         var theme = Application.Theme;
-        foreach (var overlay in _overlays)
+        for (int i = 0; i < _overlays.Count; i++)
         {
+            var overlay = _overlays[i];
             var content = overlay.Content;
 
             // Done before the accessibility phase (PrepareOverlays); here for an overlay opened or
@@ -6387,6 +6459,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
             ctx.PushTranslate(overlay.X, overlay.Y);
             ElementRenderer.RenderTree(content, ctx);
             ctx.Pop();
+            if (i == focusLayer) RenderFocusVisual(ctx, focused!);
         }
     }
 
@@ -7363,6 +7436,12 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
             else if (propertyName == AccessibilityProperties.Label
                 || propertyName == AccessibilityProperties.Name && element.Semantics?.LabelFor is not null)
                 window._a11yWalkDue = true;
+            // A text's links, and the words of one that has any: its node has nodes under it, which the
+            // walk of the elements against the applied tree makes again with it.
+            else if (propertyName is AccessibilityProperties.Content or AccessibilityProperties.Name
+                    or AccessibilityProperties.Description
+                && LinkNodes.Of(element) is not null)
+                window._a11yWalkDue = true;
             // A leaf's own property: its node is made again and patched into the applied tree
             // (TryPatchA11y), unless it cannot be, and then the tree is rebuilt. A rebuild for it
             // built and diffed the whole tree for one node: a keystroke in a text input beside 200
@@ -7457,7 +7536,9 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
             // A menu bar's highlighted title moved (← →): its node's current item, which is the reader's
             // focus while the bar holds the keyboard focus. Marked on the bar's node in place and told as
             // a menu's entry's selected state is (TryPatchA11y), with no tree built.
-            else if (propertyName == AccessibilityProperties.CurrentItem && element is MenuBarElement)
+            // So is the link the keyboard is on in a text (Tab, Shift+Tab).
+            else if (propertyName == AccessibilityProperties.CurrentItem
+                && (element is MenuBarElement || LinkNodes.Of(element) is not null))
             {
                 if (!window._a11yOwnSelection.Contains(element)) window._a11yOwnSelection.Add(element);
             }

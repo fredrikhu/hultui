@@ -412,6 +412,7 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing, IInputMet
     public TextInputElement()
     {
         IsFocusable = true;
+        ShowsFocusVisual = false;   // draws its own
         Box.Padding = new Thickness(4, 8, 4, 8);
         // No font size of its own: ApplyTheme's `??=` fills it from the style or the theme,
         // and a builder .FontSize() set before that wins. A default here made the theme's

@@ -634,6 +634,8 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
     /// When true (and the list is focused), Up/Down scroll by one item, PageUp/PageDown
     /// by a viewport, and Home/End jump to the ends. Off by default so a list whose
     /// owner already drives selection from these keys doesn't get double handling.
+    /// A list that is not focusable and has no cursor needs it not: Tab stops at it, and the
+    /// same keys scroll it (docs/FOCUS.md, "Scrolling with the keys").
     /// </summary>
     /// <remarks>
     /// Chorded keys are deliberately left alone: a key held with Shift, Ctrl, Alt or
@@ -676,35 +678,57 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
 
     internal override bool PansOneAxisAtATime => PansSideways && _flow == ListFlow.Rows;
 
-    /// <summary>The modifiers that make a key a chord belonging to someone else.
-    /// Excludes the lock states, which say nothing about what is being held.</summary>
-    private const KeyModifiers ChordModifiers =
-        KeyModifiers.Shift | KeyModifiers.Ctrl | KeyModifiers.Alt | KeyModifiers.Super;
-
     public VirtualListElement()
     {
         // Column direction so children stack vertically
         Flex.Direction = FlexDirection.Column;
-        OnOwn<KeyDownEvent>(HandleKeyboardScroll);
     }
 
-    private void HandleKeyboardScroll(KeyDownEvent e)
+    /// <summary>
+    /// A list the app made focusable without <see cref="KeyboardScrollEnabled"/>, one whose ancestor takes
+    /// its keys, and one with a cursor (<see cref="CurrentIndex"/>, else <see cref="SelectedIndex"/>) under
+    /// a key handler, as a palette's rows under its field: the arrows move the cursor there, and the list
+    /// follows it.
+    /// </summary>
+    internal override bool AppHasKeys
+    {
+        get
+        {
+            if (KeyboardScrollEnabled) return false;
+            if (IsFocusable || TakesAncestorFocus) return true;
+            if (KeyboardIndex < 0) return false;
+            for (Element? e = this; e is not null; e = e.Parent)
+                if (e.HasAppHandler<KeyDownEvent>()) return true;
+            return false;
+        }
+    }
+
+    private protected override void OnKeyDown(KeyDownEvent e)
     {
         if (ScrollSidewaysByKey(e)) return;
-        if (!KeyboardScrollEnabled) return;
-        if ((e.Modifiers & ChordModifiers) != 0) return;   // someone else's shortcut
+        if (!KeyboardScrollEnabled) { base.OnKeyDown(e); return; }
+        if (!IsScrollKey(e)) return;   // not ours, or someone else's shortcut; let it bubble
+        bool across = e.Key is KeyCode.Left or KeyCode.Right;
+        if (across != (_flow == ListFlow.Columns) && (across || e.Key is KeyCode.Up or KeyCode.Down)) return;
         // On a D-pad (ArrowKeysMoveFocus) an arrow pressed on a focused row inside is the focus's: it
         // moves to the next row, which the window scrolls into view. docs/design/DPAD-FOCUS.md §4.
         if (e.Key is KeyCode.Up or KeyCode.Down or KeyCode.Left or KeyCode.Right
             && !ReferenceEquals(e.Target, this) && FocusManager is { ArrowKeysMoveFocus: true })
             return;
+        e.StopPropagation = true;
+        ScrollByKey(e.Key);
+    }
 
+    /// <summary>A row an arrow and a viewport less a row a page; in <see cref="ListFlow.Columns"/> the
+    /// same across, by columns, and Up and Down are not the list's.</summary>
+    private protected override bool ScrollByKey(KeyCode key)
+    {
         float beforeX = _scrollOffsetX, beforeY = _scrollOffsetY;
         if (_flow == ListFlow.Columns)
         {
-            // Sideways: a column per arrow, a viewport less a column per page; Up and Down are not ours.
+            // Sideways: a column per arrow, a viewport less a column per page.
             float pageX = Math.Max(_columnWidth, Layout.AbsoluteContentBox.Width - _columnWidth);
-            switch (e.Key)
+            switch (key)
             {
                 case KeyCode.Right: MoveOffsetX(beforeX + _columnWidth); break;
                 case KeyCode.Left: MoveOffsetX(beforeX - _columnWidth); break;
@@ -712,30 +736,31 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
                 case KeyCode.PageUp: MoveOffsetX(beforeX - pageX); break;
                 case KeyCode.Home: MoveOffsetX(0); break;
                 case KeyCode.End: MoveOffsetX(float.MaxValue); break;   // it clamps
-                default: return;
+                default: return false;
             }
-            e.StopPropagation = true;
-            NotifyUserScrolled(beforeX, beforeY);
-            return;
         }
-
-        // A page keeps one row of context, matching how editors page. With unequal rows the
-        // step follows whichever row is at the top, so a line-at-a-time key moves a line.
-        float step = _offsets is null ? _itemHeight : HeightOf(IndexAt(_scrollOffsetY));
-        float page = Math.Max(step, RowsViewHeight - step);
-        // The user's, so the list moves now (MoveOffsetY), as the wheel moves it.
-        switch (e.Key)
+        else
         {
-            case KeyCode.Down: MoveOffsetY(beforeY + step); break;
-            case KeyCode.Up: MoveOffsetY(beforeY - step); break;
-            case KeyCode.PageDown: MoveOffsetY(beforeY + page); break;
-            case KeyCode.PageUp: MoveOffsetY(beforeY - page); break;
-            case KeyCode.Home: MoveOffsetY(0); break;
-            case KeyCode.End: MoveOffsetY(_contentHeight); break;   // it clamps
-            default: return;                                        // not ours; let it bubble
+            // A page keeps one row of context, matching how editors page. With unequal rows the
+            // step follows whichever row is at the top, so a line-at-a-time key moves a line.
+            float step = _offsets is null ? _itemHeight : HeightOf(IndexAt(_scrollOffsetY));
+            float page = Math.Max(step, RowsViewHeight - step);
+            // The user's, so the list moves now (MoveOffsetY), as the wheel moves it.
+            switch (key)
+            {
+                case KeyCode.Down: MoveOffsetY(beforeY + step); break;
+                case KeyCode.Up: MoveOffsetY(beforeY - step); break;
+                case KeyCode.PageDown: MoveOffsetY(beforeY + page); break;
+                case KeyCode.PageUp: MoveOffsetY(beforeY - page); break;
+                case KeyCode.Home: MoveOffsetY(0); break;
+                case KeyCode.End: MoveOffsetY(_contentHeight); break;   // it clamps
+                // Rows wider than the list, unless the app chose the keys that move them across.
+                default: return SidewaysKeys == SidewaysKeys.None && base.ScrollByKey(key);
+            }
         }
-        e.StopPropagation = true;
+        bool moved = _scrollOffsetX != beforeX || _scrollOffsetY != beforeY;
         NotifyUserScrolled(beforeX, beforeY);
+        return moved;
     }
 
     /// <summary><see cref="SidewaysKeys"/>: whether the key moved the rows across, and is then

@@ -77,7 +77,7 @@ public sealed partial class Window
         _touchPressFocus = null;
         if (!ReferenceEquals(_focusManager.FocusedElement, held.Was)) return;
         var to = held.To;
-        if (to is not null && !IsShownInWindow(to) && (to = FindFocusableAncestor(releasedOn)) is null) return;
+        if (to is not null && !IsShownInWindow(to) && (to = FindFocusableAncestor(releasedOn, at: null)) is null) return;
         FocusForPress(to, PointerEvent.LeftButton);
     }
 
@@ -302,7 +302,7 @@ public sealed partial class Window
         var button = Box.New().Padding(new Thickness(10, 12)).CornerRadius(theme.CornerRadius)
             .AccessibleRole(AccessibilityRole.Button).AccessibleName(accessibleName ?? label)
             .Children(TextB.New(label).FontSize(theme.FontSize + 1).TextColor(theme.TextColor).MaxLines(1));
-        button.OnClick(_ => run());
+        button.On<ClickEvent>(_ => run());
         return button;
     }
 
