@@ -185,6 +185,36 @@ public class HangingSpaceTests
     }
 
     [Theory]
+    [MemberData(nameof(Passes))]
+    public void ALineNarrowerThanNothing_TakesTheNextWord_AndNoTextIsLost(Pass pass)
+    {
+        // Letter spacing of -12 makes "ab " -6 wide, a capital 28: a word too wide for the line comes after it on
+        // its line, and is not cut as the first of a line is, from where it starts.
+        const string text = "ab WWW ab WWW";
+        var pipeline = new TextPipeline(new StubFontCollection(10f), new WideCapitals());
+        var layout = Lay(pipeline, pass, text, 50f, letterSpacing: -12f);
+        Assert.Equal("ab WWW ", Rows(text, layout)[0]);
+        Assert.Equal(text, string.Concat(Rows(text, layout)));
+    }
+
+    // StubTextShaper, but a capital four characters wide.
+    private sealed class WideCapitals : ITextShaper
+    {
+        public ShapedRun Shape(string text, IResolvedFont font, float fontSize, bool rtl = false)
+        {
+            var glyphs = new GlyphPosition[text.Length];
+            float x = 0;
+            for (int i = 0; i < text.Length; i++)
+            {
+                float advance = char.IsUpper(text[i]) ? 40f : 10f;
+                glyphs[i] = new GlyphPosition(text[i], x, 0, advance);
+                x += advance;
+            }
+            return new ShapedRun(text, font, fontSize, x, glyphs);
+        }
+    }
+
+    [Theory]
     [InlineData(Pass.Plain)]
     [InlineData(Pass.Bidi)]
     public void AKeptWrap_HoldsFromItsWidestLine_ToTheNextWordWithoutItsSpace(Pass pass)
