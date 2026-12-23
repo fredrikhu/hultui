@@ -338,6 +338,7 @@ worth doing). Sizes are in §7.
   - **AT-SPI had no `editable` state on any field.** It has it now, beside `read-only`.
   - **Not covered:** a WebView2 page's own UIA tree, which belongs to the browser's window, does not say that a
     disabled view is disabled. The view itself does, and takes no input.
+- **As built (step 2.2), points 3 and 4:** see B6 and B7. The call is `Field.FocusFirstError`.
 
 ### A6. Exit animations
 
