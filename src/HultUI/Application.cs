@@ -250,10 +250,40 @@ public sealed class Application : IDisposable
 
     /// <summary>
     /// The size of text the user asked the desktop for: 1 is the usual, 1.5 half as large again. Up
-    /// to 2.25 on Windows, 2 on Android, and about 3 on GNOME. HultUI reports it and does not apply it
-    /// yet; an app can, with <see cref="Window.UserScale"/>, except on X11 (docs/THEMES.md).
+    /// to 2.25 on Windows, 2 on Android, and about 3 on GNOME. The windows follow it
+    /// (<see cref="FollowsDesktopTextScale"/>).
     /// </summary>
     public float DesktopTextScale => (_platform as IDesktopSettingsSource)?.TextScale ?? 1f;
+
+    private bool _followsDesktopTextScale = true;
+
+    /// <summary>
+    /// Whether windows are drawn larger by <see cref="DesktopTextScale"/>, everything in them and not
+    /// the text alone, as with <see cref="Window.UserScale"/>, which it multiplies. True by default.
+    /// Set it to false in an app that sizes its text by <see cref="DesktopTextScale"/> itself; set
+    /// before <see cref="Run"/>, its windows open at their usual size. On X11 the desktop has put the
+    /// text size into the display's scale already, for every program, and this changes nothing
+    /// (docs/THEMES.md).
+    /// </summary>
+    public bool FollowsDesktopTextScale
+    {
+        get => _followsDesktopTextScale;
+        set
+        {
+            UIThread.VerifyAccess("Application.FollowsDesktopTextScale");
+            if (_followsDesktopTextScale == value) return;
+            _followsDesktopTextScale = value;
+            FollowTextScale();
+        }
+    }
+
+    private void FollowTextScale()
+    {
+        foreach (var window in _windows) FollowTextScale(window.PlatformWindow);
+    }
+
+    private void FollowTextScale(IPlatformWindow window) =>
+        window.TextScale = _followsDesktopTextScale ? DesktopTextScale : 1f;
 
     /// <summary>Raised on the UI thread when a desktop setting changed: the colour scheme, less motion,
     /// the contrast or the text size. The properties already hold the new values.</summary>
@@ -262,6 +292,7 @@ public sealed class Application : IDisposable
     private void OnDesktopSettingsChanged()
     {
         _animations.ReducedMotion = DesktopReducedMotion;
+        FollowTextScale();
         UnhandledExceptions.Call(DesktopSettingsChanged);
     }
 
@@ -861,6 +892,7 @@ public sealed class Application : IDisposable
         WindowStyle style = WindowStyle.Default)
     {
         var platformWindow = _platform.CreateWindow(title, width, height, style);
+        FollowTextScale(platformWindow);
         var window = new Window(this, platformWindow) { Number = ++_windowsMade };
         platformWindow.LiveResizeFrame = () => RenderLiveResizeFrame(window);
         _windows.Add(window);

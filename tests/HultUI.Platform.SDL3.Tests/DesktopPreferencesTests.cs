@@ -65,9 +65,8 @@ public sealed class DesktopPreferencesTests : IDisposable
         int animations = 1;
         Assert.True(SystemParametersInfoW(0x1042, 0, ref animations, 0));
         Assert.Equal(animations == 0, preferences.ReducedMotion);
-        // The settings page writes the size here as a percentage, and nothing when it was never moved.
-        int percent = Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Accessibility", "TextScaleFactor", null) as int? ?? 100;
-        Assert.Equal(percent / 100f, preferences.TextScale, 0.001f);
+        // HultUI reads the registry, which is documented nowhere; this is what Windows says of itself.
+        Assert.Equal(UISettingsTextScale(), preferences.TextScale, 0.001f);
         Assert.Equal(preferences.Contrast.IsHigh, preferences.Contrast.Colors is not null);
     }
 
@@ -100,6 +99,32 @@ public sealed class DesktopPreferencesTests : IDisposable
         Assert.False(IsWindow(window));
     }
 
+    /// <summary><c>UISettings.TextScaleFactor</c>; the IID and the slot are from <c>Windows.UI.winmd</c>.</summary>
+    private static unsafe float UISettingsTextScale()
+    {
+        const string name = "Windows.UI.ViewManagement.UISettings";
+        nint className = 0, settings = 0, settings2 = 0;
+        try
+        {
+            Marshal.ThrowExceptionForHR(WindowsCreateString(name, name.Length, out className));
+            Marshal.ThrowExceptionForHR(RoActivateInstance(className, out settings));
+            var iid = new Guid("BAD82401-2721-44F9-BB91-2BB228BE442F");   // IUISettings2
+            Marshal.ThrowExceptionForHR(Marshal.QueryInterface(settings, in iid, out settings2));
+            double scale;
+            Marshal.ThrowExceptionForHR(((delegate* unmanaged[Stdcall]<nint, double*, int>)(*(nint**)settings2)[6])(settings2, &scale));
+            return (float)scale;
+        }
+        finally
+        {
+            if (settings2 != 0) Marshal.Release(settings2);
+            if (settings != 0) Marshal.Release(settings);
+            if (className != 0) WindowsDeleteString(className);
+        }
+    }
+
+    [DllImport("combase", CharSet = CharSet.Unicode)] private static extern int WindowsCreateString(string text, int length, out nint hstring);
+    [DllImport("combase")] private static extern int WindowsDeleteString(nint hstring);
+    [DllImport("combase")] private static extern int RoActivateInstance(nint className, out nint instance);
     [DllImport("user32")] private static extern bool SystemParametersInfoW(uint action, uint param, ref int value, uint update);
     [DllImport("user32")] private static extern nint SendMessageW(nint window, uint message, nint wParam, nint lParam);
     [DllImport("user32")] private static extern nint GetParent(nint window);

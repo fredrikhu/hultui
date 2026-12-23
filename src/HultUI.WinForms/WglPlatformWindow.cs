@@ -28,6 +28,7 @@ internal sealed class WglPlatformWindow : IPlatformWindow, IWin32WindowHandle, I
     private readonly IntPtr _dc;
 
     private float _userScale = 1f;
+    private float _textScale = 1f;
     private int _pixelWidth;
     private int _pixelHeight;
     private bool _disposed;
@@ -125,14 +126,14 @@ internal sealed class WglPlatformWindow : IPlatformWindow, IWin32WindowHandle, I
     public float LayoutHeight => _pixelHeight / DisplayScale;
 
     /// <summary>
-    /// The control's DPI, times the user's zoom. It comes from the control rather than
+    /// The control's DPI, times the user's zoom and the desktop's text size. It comes from the control rather than
     /// the monitor on purpose: WinForms already decided what this control's scale is,
     /// and disagreeing with it would put HultUI's content at a different size from the
     /// controls beside it. A host that is not PerMonitorV2 reports 96 here and the
     /// surface renders at 1× on a scaled display — that is WinForms' answer, not a bug
     /// to work around.
     /// </summary>
-    public float DisplayScale => _control.DeviceDpi / 96f * _userScale;
+    public float DisplayScale => _control.DeviceDpi / 96f * WindowZoom.Of(_userScale, _textScale);
     public float RefreshRate => 0f;   // WinForms owns the loop; nothing here paces frames
 
     /// <inheritdoc/>
@@ -141,9 +142,23 @@ internal sealed class WglPlatformWindow : IPlatformWindow, IWin32WindowHandle, I
         get => _userScale;
         set
         {
-            float clamped = Math.Clamp(value, 0.5f, 3f);
+            float clamped = Math.Clamp(value, WindowZoom.Min, WindowZoom.Max);
             if (Math.Abs(clamped - _userScale) < 0.0001f) return;
             _userScale = clamped;
+            SyncScale();
+        }
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>The control keeps its size: that is the form's. WinForms puts the text size into the
+    /// font its forms start with, so the controls beside this one follow it too.</remarks>
+    public float TextScale
+    {
+        get => _textScale;
+        set
+        {
+            if (Math.Abs(value - _textScale) < 0.0001f) return;
+            _textScale = value;
             SyncScale();
         }
     }
