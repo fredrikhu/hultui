@@ -1,3 +1,4 @@
+using HultUI.Core.Accessibility;
 using HultUI.Core.Platform;
 using HultUI.Core.Widgets;
 using HultUI.Headless;
@@ -333,6 +334,40 @@ public sealed class ChecklistTests : IDisposable
         session.PumpFrame();
         Assert.Null(view.ShownItem);
         Assert.Equal("Opened from the widget", view.Status);
+    }
+
+    /// <summary>A phone whose font size is 200 % leaves 206 units: Add and every row's Remove were off
+    /// the screen's edge. At 130 % an item still has one line, and Remove is never on a line alone.</summary>
+    [Theory]
+    [InlineData(1.3f, true)]
+    [InlineData(2f, false)]
+    public void OnAPhoneWithLargerText_EveryButtonIsOnTheScreen(float textScale, bool oneLine)
+    {
+        using var session = HeadlessSession.Create(412, 915, options: new HeadlessOptions
+        {
+            TextScale = textScale,
+            Monitors = HeadlessMonitors.Row((412, 915)),
+        });
+        session.Application.SetRoot(new ChecklistApp(Actions(new HeadlessNotifier(session)), canPin: true).Mount());
+        session.PumpFrame();
+        float width = session.Window.Window.LayoutWidth;
+        Assert.Equal(412f / textScale, width, 0.01f);
+
+        var buttons = new List<AccessibilityNode>();
+        void Collect(AccessibilityNode node)
+        {
+            if (node.Role == AccessibilityRole.Button) buttons.Add(node);
+            foreach (var child in node.Children) Collect(child);
+        }
+        Collect(session.Window.AccessibilityTree!);
+
+        Assert.Contains(buttons, b => b.Name == "Add");
+        Assert.All(buttons, b => Assert.True(b.BoundingRect.X >= 0 && b.BoundingRect.Right <= width, $"{b.Name}: {b.BoundingRect}"));
+        var remind = Assert.Single(buttons, b => b.Name == "Remind me now: Water the plants").BoundingRect;
+        var remove = Assert.Single(buttons, b => b.Name == "Remove Water the plants").BoundingRect;
+        Assert.Equal(remind.Y + remind.Height / 2, remove.Y + remove.Height / 2, 1f);
+        var item = session.Window.FindByAutomationId("checklist-item-1")!.Node.BoundingRect;
+        Assert.Equal(oneLine, Math.Abs(item.Y + item.Height / 2 - (remind.Y + remind.Height / 2)) < 2);
     }
 
     [Fact]

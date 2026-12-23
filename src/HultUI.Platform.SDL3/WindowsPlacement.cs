@@ -31,6 +31,7 @@ internal static unsafe class WindowsPlacement
     private const int SW_SHOWNOACTIVATE = 4;
     private const uint WPF_RESTORETOMAXIMIZED = 0x0002;
     private const uint MONITOR_DEFAULTTONEAREST = 2;
+    private const uint SWP_NOMOVE = 0x0002;
     private const uint SWP_NOZORDER = 0x0004;
     private const uint SWP_NOACTIVATE = 0x0010;
     private const uint SWP_NOOWNERZORDER = 0x0200;
@@ -54,6 +55,21 @@ internal static unsafe class WindowsPlacement
         }
         bool maximized = zoomed || (wp.flags & WPF_RESTORETOMAXIMIZED) != 0;
         return new(r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top, maximized);
+    }
+
+    /// <summary>Gives the window a client area of this size, in pixels, whatever its frame takes. Twice at
+    /// most: a caption's height changes with Windows' text size, and a window has the new one only once it
+    /// is given a size.</summary>
+    public static void SetClientSize(IntPtr hwnd, int width, int height)
+    {
+        for (int i = 0; i < 2; i++)
+        {
+            if (!GetWindowRect(hwnd, out var outer) || !GetClientRect(hwnd, out var client)) return;
+            int dw = width - client.Right, dh = height - client.Bottom;
+            if (dw == 0 && dh == 0) return;
+            SetWindowPos(hwnd, IntPtr.Zero, 0, 0, outer.Right - outer.Left + dw, outer.Bottom - outer.Top + dh,
+                SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+        }
     }
 
     /// <summary>The work area of every monitor, in screen coordinates.</summary>

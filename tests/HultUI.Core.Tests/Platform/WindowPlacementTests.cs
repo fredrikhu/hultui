@@ -41,6 +41,16 @@ public sealed class WindowPlacementTests
         Assert.Same(p, p.FitTo(Both));
     }
 
+    /// <summary>A window that grew by itself: <see cref="WindowPlacement.FitTo"/> would leave it, since
+    /// its title bar can be reached, with its close button off the screen.</summary>
+    [Theory]
+    [InlineData(200, 150, 1000, 700, 200, 150, 1000, 700)]          // all of it on the screen
+    [InlineData(3000, 1500, 1000, 700, 2840, 1388, 1000, 700)]      // over the right and bottom edges
+    [InlineData(-2600, 300, 1000, 700, -2560, 314, 1000, 700)]      // over the left monitor's corner
+    [InlineData(100, 100, 5000, 3000, 0, 0, 3840, 2088)]            // larger than the screen
+    public void Inside_PutsEveryEdgeOnTheMonitor(int x, int y, int w, int h, int toX, int toY, int toW, int toH) =>
+        Assert.Equal(new WindowPlacement(toX, toY, toW, toH, false), new WindowPlacement(x, y, w, h, false).Inside(Both));
+
     [Fact]
     public void AMonitorThatIsGone_CentresTheWindowOnTheNearestOne()
     {

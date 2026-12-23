@@ -1,7 +1,7 @@
 # Feature gaps and WCAG 2.2 AA
 
 **Status (2026-12-23): approved by the user, with the recommended answer to every question in §9.
-Phases 0 and 1 are merged, and so are steps 2.3 to 2.7 and 2.8a of phase 2.** Checked against
+Phases 0 and 1 are merged, and so are steps 2.3 to 2.8 of phase 2.** Checked against
 dc84d796, which was `origin/main` on 2026-12-22.
 
 Two goals: fill nine feature gaps (part A), and let an app built from HultUI's default controls and
@@ -351,6 +351,25 @@ worth doing). Sizes are in §7.
     leaves out the flag that prevents it (`assetsPaths`), so a build step writes it.
   - **X11** has the text size in the window's scale already, so step 2.8b must leave it alone there. Read in
     GNOME's and SDL's sources, not yet seen on a desktop.
+- **As built (step 2.8b), where it differs or says more.** `Application.FollowsDesktopTextScale` is the opt-out.
+  - **A factor beside `UserScale`, not in it.** Junction saves `UserScale` and reads it back. The two together stay
+    between 0.5 and 3.
+  - **A new window opens larger**, up to its screen. An open or placed one keeps its size.
+  - **The minimum size** follows the text size and is at most the screen. Without that, an app that asks for
+    900 x 600 has its edges outside a 1080p screen at 200 %. New for every app, at any text size.
+  - **HultUI's own frame on Windows:** SDL added the standard caption's height to the smallest size and to every
+    size set, a caption this frame does not have. Taken off, or a minimum as high as the screen was higher than it.
+  - **Windows' text size also changes the height of title bars** (31 to 43 pixels at 200 %), a moment after it says
+    so. Sizes are therefore set on the window itself, not through SDL, and the minimum is worked out once more.
+  - **Windows' value comes from the registry**, not `UISettings`: 0.02 ms against 0.5 to 2.5, before every first
+    window.
+  - **Seen on real systems:** Vesper Commander in the reader VM while the Settings app went 100, 150, 200 and back to
+    100 %, and started at 200 %; the window tests there, on both frames. The emulator (API 35) at font sizes 0.85 to 2.0,
+    changed while the app ran and before it started. X11 and Wayland with a window that is not shown.
+  - **The apps at 200 % on a 1080p screen** (960 x 520 units): Junction, Vesper, Aperture, Meridian, Reel and Tempo keep
+    everything in reach on their first page. **On a phone** 1.3 fits. At 2.0 (206 x 457 units) Aperture's Connect and
+    the Checklist's buttons were off the screen: their rows wrap now, and Aperture's sign-in page scrolls. Aperture's
+    shelves and pages at 2.0 are left.
 
 ### A5. Forms
 

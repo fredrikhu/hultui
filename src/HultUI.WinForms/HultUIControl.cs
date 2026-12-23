@@ -94,7 +94,8 @@ public class HultUIControl : Control
 
     /// <summary>
     /// The user's own zoom on top of the control's DPI. 1.0 is "as WinForms says";
-    /// larger draws the tree bigger and fits less in the control. Clamped to 0.5–3.
+    /// larger draws the tree bigger and fits less in the control. Clamped to 0.5–3. The desktop's
+    /// text size is multiplied onto it (<see cref="Application.FollowsDesktopTextScale"/>).
     /// </summary>
     [DefaultValue(1f)]
     public float UserScale

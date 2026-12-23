@@ -199,19 +199,25 @@ public sealed partial class ApertureApp
             .AlignItems(AlignItems.Center).JustifyContent(JustifyContent.Center)
             .Padding(new Thickness(0, Halide.S4))
             .Background(Halide.Bg);
+        // As tall as what is in it, and so centred, until the page is shorter: a phone at a font size of
+        // 200 %, or on its side. Then it scrolls, or Connect is below the screen's edge.
+        var scroll = ScrollView.Vertical().AlignSelf(AlignSelf.Stretch).FlexShrink(1).AutomationId("connect");
+        var form = Flex.Column(gap: 0).AlignItems(AlignItems.Center);
+        scroll.AddChild(form);
+        page.AddChild(scroll);
 
         // 420 wide, or what the page has inside its margins where that is less (a phone held
         // upright is 360 or so): a full-width row centres the card and lets it shrink.
         var cardRow = Flex.Row(gap: 0).AlignSelf(AlignSelf.Stretch).JustifyContent(JustifyContent.Center);
         var card = Flex.Column(gap: Halide.S4)
-            .Width(420).FlexShrink(1)
+            .Width(420).FlexShrink(1).MinWidth(0)   // 0: narrower than an empty text field on a phone at 200 %
             .Padding(new Thickness(Halide.Phone ? Halide.S4 : Halide.S6))
             .CornerRadius(Halide.Radius2)
             .Background(Halide.Surface)
             .BorderColor(Halide.Border).BorderWidth(1f)
             .AutomationId("connect-card");
 
-        card.AddChild(Ui.Wordmark(20f, Halide.Text));
+        card.AddChild(Ui.Wordmark(Halide.Phone ? 18f : 20f, Halide.Text));
         card.AddChild(Text.New("Sign in to your Jellyfin server.")
             .FontSize(12.5f).TextColor(Halide.TextMuted));
 
@@ -234,9 +240,9 @@ public sealed partial class ApertureApp
             card.AddChild(QuickConnectPanel());
             if (_connectFailure is { } stopped) card.AddChild(FailureNote(stopped));
             cardRow.AddChild(card);
-            page.AddChild(cardRow);
-            page.AddChild(Box.New().Height(Halide.S3));
-            page.AddChild(Text.New("The code is worth nothing on its own — approving it is what signs this window in.")
+            form.AddChild(cardRow);
+            form.AddChild(Box.New().Height(Halide.S3));
+            form.AddChild(Text.New("The code is worth nothing on its own — approving it is what signs this window in.")
                 .FontSize(11.5f).TextColor(Halide.TextFaint));
             return page;
         }
@@ -248,7 +254,8 @@ public sealed partial class ApertureApp
         if (_connectFailure is { } failure)
             card.AddChild(FailureNote(failure));
 
-        var actions = Flex.Row(gap: Halide.S2).AlignItems(AlignItems.Center);
+        // Wrapped, or Connect is off the screen's side on a phone whose font size is 200 %.
+        var actions = Flex.Row(gap: Halide.S2).AlignItems(AlignItems.Center).FlexWrap(FlexWrap.Wrap);
         var code = Ui.Button(ButtonVariant.Secondary, "Sign in with a code",
             busy ? null : BeginQuickConnect, "connect-quickconnect");
         code.IsEnabled = !busy;
@@ -261,12 +268,12 @@ public sealed partial class ApertureApp
         card.AddChild(actions);
 
         cardRow.AddChild(card);
-        page.AddChild(cardRow);
+        form.AddChild(cardRow);
 
         // The port note, under the card: this is the single most common first failure
         // against a stock install, and saying it up front costs one line.
-        page.AddChild(Box.New().Height(Halide.S3));
-        page.AddChild(Text.New("A bare hostname is tried on port 8096 as well as 80 and 443.")
+        form.AddChild(Box.New().Height(Halide.S3));
+        form.AddChild(Text.New("A bare hostname is tried on port 8096 as well as 80 and 443.")
             .FontSize(11.5f).TextColor(Halide.TextFaint));
         return page;
     }

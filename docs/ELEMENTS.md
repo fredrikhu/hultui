@@ -3238,7 +3238,7 @@ the popover is from the window's corner.
 
 No popup is larger than the window less 8 at each side, or less the system's bars where they take
 more. One that has room is laid out, drawn and placed as if there were no limit. Text at 200 %
-halves the window (`Window.UserScale`), so this is what WCAG 1.4.4 and 1.4.10 ask of a popup. A popup
+halves the window (the desktop's text size, or `Window.UserScale`), so this is what WCAG 1.4.4 and 1.4.10 ask of a popup. A popup
 that is open when the window changes size is fitted again, and gets its own size back when there is
 room.
 
