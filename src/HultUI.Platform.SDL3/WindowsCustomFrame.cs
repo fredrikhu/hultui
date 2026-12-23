@@ -34,6 +34,7 @@ internal sealed unsafe class WindowsCustomFrame : IDisposable
 
     private const uint WM_SIZE = 0x0005;
     private const uint WM_STYLECHANGING = 0x007C;
+    private const uint WM_GETMINMAXINFO = 0x0024;
     private const uint WM_NCCALCSIZE = 0x0083;
     private const uint WM_NCHITTEST = 0x0084;
     private const uint WM_MOUSEMOVE = 0x0200;
@@ -357,6 +358,19 @@ internal sealed unsafe class WindowsCustomFrame : IDisposable
                     frame.HandleNcCalcSize(hwnd, wParam, lParam);
                     return IntPtr.Zero;
 
+                // SDL's minimum size has the standard frame's caption in it, which is client area
+                // here: the window could not be made as small as the app asked for, and a minimum as
+                // high as the screen was higher. Asked for each time, as the caption's height follows
+                // the monitor's scale and Windows' text size.
+                case WM_GETMINMAXINFO:
+                {
+                    var limits = (MINMAXINFO*)lParam;
+                    int before = limits->MinTrackSize.Y;
+                    IntPtr res = CallWindowProcW(frame._originalProc, hwnd, msg, wParam, lParam);
+                    if (limits->MinTrackSize.Y != before) limits->MinTrackSize.Y -= frame.StandardCaption();
+                    return res;
+                }
+
                 case WM_NCHITTEST:
                     return (IntPtr)frame.HandleNcHitTest(hwnd, lParam);
 
@@ -473,6 +487,15 @@ internal sealed unsafe class WindowsCustomFrame : IDisposable
             Console.Error.WriteLine($"[HultUI] WindowsCustomFrame WndProc failed: {ex}");
             return DefWindowProcW(hwnd, msg, wParam, lParam);
         }
+    }
+
+    /// <summary>The height, in pixels, of what a standard frame has above its client area: what
+    /// <c>AdjustWindowRectEx</c> takes this window to have.</summary>
+    private int StandardCaption()
+    {
+        var rect = new RECT();
+        uint style = unchecked((uint)GetWindowLongPtrW(_hwnd, GWL_STYLE).ToInt64());
+        return AdjustWindowRectExForDpi(ref rect, style, false, 0, GetDpiForWindow(_hwnd)) ? -rect.Top : 0;
     }
 
     private void HandleNcCalcSize(IntPtr hwnd, UIntPtr wParam, IntPtr lParam)
@@ -731,6 +754,9 @@ internal sealed unsafe class WindowsCustomFrame : IDisposable
     private struct RECT { public int Left, Top, Right, Bottom; }
 
     [StructLayout(LayoutKind.Sequential)]
+    private struct MINMAXINFO { public POINT Reserved, MaxSize, MaxPosition, MinTrackSize, MaxTrackSize; }
+
+    [StructLayout(LayoutKind.Sequential)]
     private struct MONITORINFO
     {
         public uint cbSize;
@@ -758,6 +784,9 @@ internal sealed unsafe class WindowsCustomFrame : IDisposable
 
     [DllImport("user32", EntryPoint = "SetWindowLongPtrW")]
     private static extern IntPtr SetWindowLongPtrW(IntPtr hWnd, int nIndex, IntPtr dwNewLong);
+
+    [DllImport("user32")]
+    private static extern bool AdjustWindowRectExForDpi(ref RECT rect, uint style, bool menu, uint exStyle, uint dpi);
 
     [DllImport("user32", EntryPoint = "GetWindowLongPtrW")]
     private static extern IntPtr GetWindowLongPtrW(IntPtr hWnd, int nIndex);

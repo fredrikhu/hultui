@@ -167,13 +167,44 @@ anything above the standard counts. High-contrast text on older Androids is not 
 
 ## The desktop's text size
 
-`Application.DesktopTextScale` is the size of text the user asked the desktop for: 1 is the usual, 1.5
-half as large again. It is "Text size" on Windows, the font size on Android, and "Large text" or the
-scaling factor on GNOME. **HultUI reports it and does not apply it yet.** An app can, with
-`Window.UserScale`, which scales the whole window.
+A user who asked the desktop for larger text gets it in every HultUI app, with nothing for the app to do. It
+is "Text size" on Windows, the font size on Android, and "Large text" or the scaling factor on GNOME.
+`Application.DesktopTextScale` says what they asked for: 1 is the usual, 1.5 half as large again.
 
-**Not on X11:** GNOME puts the text size into the display's scale there, for apps that know nothing else,
-so a window already has it. `Window.UserScale` on top of that would apply it twice.
+**Everything grows, not the text alone:** rows, buttons, icons and spacing keep their proportions, so no text
+is cut by a row of a fixed height. It is the zoom of `Window.UserScale`, in a factor of its own.
+
+- **A window opens larger**, with as much in it as the app asked for, up to the size of its screen. One that
+  is placed (`Window.Placement`) keeps the size it was saved with.
+- **An open window keeps its size** when the setting changes, and has less room inside: 800 × 600 becomes
+  400 × 300 units at 200 %. `Window.Resized` is raised, as when the user drags its edge.
+- **`Window.SetMinimumSize` grows with the text**, and never past the screen. An open window smaller than its
+  new minimum grows to it.
+- **The app's own zoom is multiplied.** `Window.UserScale` holds what the app set, and never changes with the
+  desktop. The two together stay between 0.5 and 3.
+
+**Look at your app at 200 %.** On a 1080p screen that leaves about 960 × 520 units, on a phone 200 wide. A
+headless test opens it like that ([HEADLESS.md](HEADLESS.md)):
+
+```csharp
+using var session = HeadlessSession.Create(1200, 800, options: new HeadlessOptions
+{
+    TextScale = 2f,
+    Monitors = HeadlessMonitors.Row((1920, 1080)),
+});
+```
+
+**An app can say no**, for example until its layout can take it:
+
+```csharp
+app.FollowsDesktopTextScale = false;
+```
+
+Set it before the first frame, or the windows open at one size and draw at another. `DesktopTextScale` still
+says what the user asked for.
+
+**On X11 the factor stays 1:** GNOME puts the text size into the display's scale there, for all apps, so a
+window already has it. **A WinForms host** keeps its control's size, and what is in the control grows.
 
 ## Colouring code and diffs
 

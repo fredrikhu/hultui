@@ -760,7 +760,9 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     /// honest form of "bigger text" for an app laid out in fixed units — growing only the
     /// font leaves every row height, gutter and icon behind, and the result is cramped text
     /// in the same-sized furniture. Clamped by the platform to a usable range; the window
-    /// relayouts on the next frame, on the same path a resize takes.
+    /// relayouts on the next frame, on the same path a resize takes. The desktop's text size
+    /// (<see cref="Application.FollowsDesktopTextScale"/>) is multiplied onto it and does not
+    /// change this value; the two together stay within the same range.
     /// </summary>
     public float UserScale
     {
@@ -949,7 +951,8 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     /// <summary>
     /// Sets the smallest size the user may resize the window to, in
     /// density-independent (layout) units. Pass 0 for a dimension to leave it
-    /// unconstrained.
+    /// unconstrained. It grows with the desktop's text size, and is never larger than
+    /// the screen the window is on.
     /// </summary>
     public void SetMinimumSize(int width, int height) => PlatformWindow.SetMinimumSize(width, height);
 
