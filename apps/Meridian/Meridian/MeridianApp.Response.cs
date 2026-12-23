@@ -387,6 +387,7 @@ public partial class MeridianApp
         // tab's reveal hands the focus to its tab (RevealSent). Keys do what they did with nothing
         // focused (the tab takes none), and it draws no ring.
         b.IsFocusable = true;
+        b.ShowsFocusVisual = false;
         b.TabIndex = -1;
         if (active) b.WithRef(_respTabRef);
         b.OnClick(_ => { tab.RespTab = which; ResponseDirty(); });

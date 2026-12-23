@@ -516,6 +516,25 @@ WinUI's has no such pattern. Every named dropdown was read so before this step.
 - **Nobody says "invalid" at the moment a field turns so.** NVDA says the message, Narrator nothing until the
   focus comes back. HultUI adds no announcement of its own to that.
 
+### 7.5 Links in a text (plan 25, step 2.3)
+
+`checks/links-fluent.json` tabs through the two links of the label at the end of the Fluent sample's Form page, and to
+the link in the document of its Rich text page, with Read only on. Enter opens one of them, which the page announces.
+
+**What was heard (2026-12-23):**
+
+| Step | NVDA | Narrator |
+|---|---|---|
+| Tab to the first link of a label | the label's whole text, then "terms of use link" | "link, terms of use" |
+| Tab to the next | "privacy policy link" | "link, privacy policy" |
+| Enter | "Opened the privacy policy" | the same |
+| Shift+Tab from the first link | the field before the label | the same |
+| Shift+Tab to the read-only document's link | "a link to the docs link" | "link, a link to the docs" |
+| Shift+Tab once more | the document: "edit read only heading level 1 Meeting notes" | "edit, read only, meeting notes" |
+
+NVDA reads the text round a link as the focus comes into it, as it reads any named thing round the focus (a toolbar's
+"Formatting grouping"), and not again between its links.
+
 ## 8. Where the VM may differ from real hardware
 
 - **NVDA's modifier key.** The virtual keyboard sends Insert as a hardware key, which NVDA takes as its

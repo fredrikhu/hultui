@@ -123,7 +123,8 @@ element, call `MarkStyleDirty()`.
 
 | Fluent | Handler type |
 |---|---|
-| `.OnClick(handler)` | `Action<ClickEvent>` |
+| `.OnClick(handler)` | `Action<ClickEvent>`; on a box the mouse's alone |
+| `.Pressable(action)` | `Action` or `Action<ClickEvent>`; a box only: a button for the mouse, the keyboard and a screen reader ([FOCUS.md](FOCUS.md#a-box-that-is-a-button-pressable)) |
 | `.OnPointerDown(handler)` | `Action<PointerDownEvent>` |
 | `.OnPointerUp(handler)` | `Action<PointerUpEvent>` |
 | `.OnPointerEnter(handler)` | `Action<PointerEnterEvent>` |
@@ -431,7 +432,7 @@ what is inside those 3, and skip no level on the way down.
 **A `BoxElement` with a click handler is announced as a button.** When no role is set, the
 tree builder infers one from the element type, and the last rule is "a box with an
 `OnClick` is a `Button`", named from the text inside it. That is right for a clickable
-card and wrong for a row whose click merely selects it: give that an explicit
+card (make it one with `Pressable`, or the keyboard cannot reach it) and wrong for a row whose click merely selects it: give that an explicit
 `.AccessibleRole(...)`. An explicit role always wins over inference. A box's first click
 handler added after it is in a window, or the last one a rebuild drops, is told by the next
 frame (the window walks its accessibility tree in place, in a frame that draws nothing); it was
@@ -642,10 +643,18 @@ virtualized rows being recycled and copies lines that were never realized. Set t
 
 **Links:**
 
-`Links` marks ranges of `Content` as clickable; a click inside one calls `LinkActivated`
-with that range's target. Appearance is separate — give the same ranges a `TextSpan` to
-colour and underline them — so links stay part of the flowing, selectable text instead of
-becoming their own elements.
+`Links` marks ranges of `Content` as links; following one calls `LinkActivated` with that range's
+target. They stay part of the flowing, selectable text instead of becoming their own elements, and
+work for everyone:
+
+- **Pointer:** a hand over the link, and a click or a tap follows it. A press beside the links goes to
+  what is behind the label, such as a list's row.
+- **Keyboard:** Tab and Shift+Tab stop at each link, with the focus ring round it, and Enter follows it.
+  To keep links out of Tab's way, see "Links in text" in [FOCUS.md](FOCUS.md#links-in-text).
+- **Screen reader:** each link is a node of its own under the label, read as a link and opened from there.
+- **Look:** underlined, in the text's own colour. A `TextSpan` over the link that sets a colour or a
+  decoration takes the underline's place. Keep an underline in it: a colour alone is lost to who cannot
+  tell the two apart (WCAG 1.4.1).
 
 ```csharp
 Text.New(message)
@@ -1008,6 +1017,7 @@ the rows less the viewport at the layout).
 - Scrollbar thumb drag
 - Track click
 - Middle-click autoscroll (`ScrollBy(dx, dy)` from the frame loop; `CanAutoScroll` says whether there is anywhere to go)
+- The arrow, page, Home and End keys: with the focus in it, for a key nothing used, and as a Tab stop of its own when it has more than it shows and nothing in it takes the focus ([FOCUS.md](FOCUS.md#scrolling-with-the-keys))
 
 **Nesting.** A scroll view takes the wheel axes it can move on and hands the rest to the
 scroll views around it, so nested views work for both axes and a list at the end of its
@@ -1794,7 +1804,7 @@ var list = VirtualListElement<FileEntry>.New()
 | `.CurrentIndex(i)` | `CurrentIndex` | the current item, the keyboard's cursor (-1 for none); not the selection, and the list never moves it — see **Cursor** below |
 | — | `ScrollIndexIntoView(i, alignment)` | scrolls an item into view by its index: in rows, `Nearest` (the least scroll) by default, or with its top, middle or bottom at the viewport's (`ScrollAlignment`); in columns, its column by the least scroll sideways, whatever the alignment |
 | `.OnActivateItem(h)` | `OnItemActivate` | called when assistive technology invokes or selects a row through the accessibility bridge; pointer and keyboard activation are the row template's own `OnClick` / `On<KeyDownEvent>` handlers |
-| `.KeyboardScroll(bool)` | `KeyboardScrollEnabled` | arrows / PageUp / PageDown / Home / End (in columns: Left / Right a column, pages sideways) |
+| `.KeyboardScroll(bool)` | `KeyboardScrollEnabled` | arrows / PageUp / PageDown / Home / End (in columns: Left / Right a column, pages sideways) for a list you made focusable; one that takes no focus and has no cursor scrolls by them as any scroll view does ([FOCUS.md](FOCUS.md#scrolling-with-the-keys)) |
 | `.Flow(ListFlow.Columns, width)` | `Flow`, `ColumnWidth`, `RowsPerColumn` | items in columns that scroll sideways — see **Sideways: columns and wide rows** below |
 | `.RowWidth(w)` | `RowWidth` | rows at least `w` wide, scrolled sideways by the list itself |
 | `.Header(element)` | `Header`, `HeaderHeight` | a header the list owns: at the top of the viewport, as wide as a row, moved sideways with the rows (row flow only) — see **Sideways: columns and wide rows** below |
@@ -2655,7 +2665,7 @@ A push button. Extends `BoxElement`; focusable, activates on Enter or Space, set
 pointer cursor, and is a `Button` to assistive technology before anything subscribes to
 its click. Its whole look comes from the theme and is re-imposed on every style pass —
 **style the theme or give the element a `Style`, not its box**. Focus shows through the
-window's focus visual (`ShowsFocusVisual`), which the theme keeps to keyboard focus by
+window's focus visual, which the theme keeps to keyboard focus by
 default, so a click leaves no ring behind.
 
 **Builder:**

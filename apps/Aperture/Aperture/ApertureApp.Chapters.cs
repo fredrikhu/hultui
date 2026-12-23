@@ -211,8 +211,7 @@ public sealed partial class ApertureApp
                 .Cursor(CursorType.Pointer)
                 .AccessibleRole(AccessibilityRole.Button)
                 .AccessibleName(here ? $"{chapter.Name}, playing now" : chapter.Name)
-                .AutomationId($"chapter-{index}")
-                .Pressable();
+                .AutomationId($"chapter-{index}");
             if (here) row.Background(Halide.Tint(Halide.Accent));
 
             // The picture the server extracted for the mark, when it has one. A chapter
@@ -223,7 +222,7 @@ public sealed partial class ApertureApp
             text.AddChild(Ui.Line(chapter.Name, 12.5f, here ? Halide.Text : Halide.TextDim));
             text.AddChild(Ui.Mono(Ui.Clock(chapter.Start), 11f, here ? Halide.Accent300 : Halide.TextFaint));
             row.AddChild(text);
-            row.OnClick(_ => SeekToChapter(index));
+            row.Pressable(() => SeekToChapter(index));
             if (!here) row.HoverBg(Halide.Raised);
             list.AddChild(row);
         }

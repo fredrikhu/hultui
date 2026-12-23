@@ -134,8 +134,10 @@ public class SelectableLabelPaintTests
         byte[] expected;
         using (var before = HeadlessSession.Create(400, 640, scale, options: options))
         {
-            var (expectedRoot, _) = Scene((text, selection) =>
+            var (expectedRoot, drawn) = Scene((text, selection) =>
                 new DrawTextLabel { Content = text, Selectable = true, Selection = selection });
+            // As the label below underlines its link.
+            drawn[0].Spans = [new TextSpan(Link.Start, Link.Length, default, Decoration: TextDecoration.Underline)];
             before.Window.SetRoot(expectedRoot);
             before.PumpFrame();
             expected = Pixels(before);

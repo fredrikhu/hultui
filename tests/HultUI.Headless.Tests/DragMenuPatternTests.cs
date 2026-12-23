@@ -45,7 +45,6 @@ public class DragMenuPatternTests
                 .Children(Text.New(_items[index]));
             row.Key = _items[index];
             row.IsFocusable = true;
-            row.ShowsFocusVisual = true;
             return row;
         }
         // To here.

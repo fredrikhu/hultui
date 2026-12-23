@@ -132,6 +132,7 @@ public class CheckboxElement : Element
     public CheckboxElement()
     {
         IsFocusable = true;
+        ShowsFocusVisual = false;   // draws its own
         Inherited.Cursor = CursorType.Pointer;
         OnOwn<ClickEvent>(OnClick);
         OnOwn<FocusEvent>(_ => { _focused = true; MarkPaintDirty(); });

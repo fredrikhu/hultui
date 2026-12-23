@@ -544,7 +544,7 @@ public class FluentSampleTests
     /// visual, and Space works them.
     ///
     /// <para>They are boxes, and a box is neither focusable nor listening to the keyboard — so
-    /// without this every button, switch and nav item in the sample is mouse-only, invisible to
+    /// without <c>Pressable</c> every button, switch and nav item in the sample is mouse-only, invisible to
     /// Tab and to anything driving the app through the accessibility tree. It looks identical in
     /// a screenshot either way, which is exactly why it needs a test.</para>
     /// </summary>

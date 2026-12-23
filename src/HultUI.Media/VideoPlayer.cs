@@ -578,6 +578,7 @@ public sealed class VideoPlayer : Component
             .OnPointerEnter(_ => Reveal())
             .OnPointerLeave(_ => ScheduleHide());
         root.IsFocusable = true;
+        root.ShowsFocusVisual = false;   // it holds the keys, and is often the whole window: no frame round the picture
         // Explicit: a box with a click handler would otherwise be announced as a button.
         root.Role = AccessibilityRole.Group;
         root.On<PointerMoveEvent>(_ => Reveal());

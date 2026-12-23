@@ -81,6 +81,7 @@ public sealed partial class FluentApp : Component
     [Reactive] public partial bool FormTerms { get; set; }
     public readonly Ref<TextInputElement> EmailField = new(), PostcodeField = new(), NicknameField = new(), AgeField = new();
     public readonly Ref<DropdownElement> CountryField = new();
+    public readonly Ref<TextElement> FormLinks = new();
 
     // Rich text
     [Reactive] public partial HultUI.Core.RichText.RichDocument Notes { get; set; }
@@ -352,10 +353,11 @@ public sealed partial class FluentApp : Component
             .Background(Color.Transparent)
             .AlignItems(AlignItems.Center).JustifyContent(JustifyContent.Center)
             .OnHover(b => b.Background(hover))
-            .OnClick(_ => onClick())
             .AccessibleRole(AccessibilityRole.Button)
             .AccessibleName(name)
             .Children(glyph);
+        // The mouse's alone, as a native window's caption buttons are: Alt+F4 and Win+arrows do the same.
+        btn.On<ClickEvent>(_ => onClick());
 
         // Tells the Windows frame this is HTMAXBUTTON, which is what makes the Snap Layouts
         // flyout appear on hover. Nothing happens off Windows.

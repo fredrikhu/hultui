@@ -177,8 +177,7 @@ public sealed partial class ApertureApp
                 .Cursor(CursorType.Pointer)
                 .AccessibleRole(AccessibilityRole.Button)
                 .AccessibleName(playing ? $"{item.Name}, playing now" : item.Name)
-                .AutomationId($"queue-{index}")
-                .Pressable();
+                .AutomationId($"queue-{index}");
             if (playing) row.Background(Halide.Tint(Halide.Accent));
 
             row.AddChild(Artwork(item, ImageKind.Primary, 84f, 48f, Halide.Radius1));
@@ -190,7 +189,7 @@ public sealed partial class ApertureApp
             if (item.RunTime is { } run)
                 row.AddChild(Ui.Mono(Ui.Runtime(run), 11f, Halide.TextFaint).AccessibleName(Ui.SpokenRuntime(run)).FlexShrink(0));
 
-            row.OnClick(_ => PlayQueueAt(index));
+            row.Pressable(() => PlayQueueAt(index));
             if (!playing) row.HoverBg(Halide.Raised);
             list.AddChild(row);
         }

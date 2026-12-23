@@ -14,13 +14,14 @@ using HultUI.Core.Events;   // FocusEvent, BlurEvent, KeyDownEvent
 
 ## Making something focusable
 
-Nothing is focusable by default except the framework's own inputs.
+Nothing is focusable by default except the framework's own controls, and a scroll view that nothing
+in it can scroll ("Scrolling with the keys", below). A box that acts as a button takes one call
+(["A box that is a button"](#a-box-that-is-a-button-pressable)); for anything else:
 
 ```csharp
 var pane = Box.New();
 pane.IsFocusable = true;    // Tab can land here, click focuses it
 pane.TabIndex = 2;          // order among focusables; see below
-pane.ShowsFocusVisual = true;  // opt-in focus ring
 pane.On<FocusEvent>(_ => _active = Pane.Left);
 pane.On<BlurEvent>(_ => ...);
 ```
@@ -60,12 +61,46 @@ calls `FocusOnPress(evt)`, not `Focus()`, so a finger's press leaves the focus t
 
 ---
 
+## A box that is a button: `Pressable`
+
+```csharp
+Box.New().Pressable(Open).Children(poster, Text.New("Films"));
+chip.Pressable(e => _window.OpenContextMenu(e.CurrentTarget, e.Position));   // under the chip, from a key
+```
+
+A click, Enter or Space runs the action; Tab stops at the box; it wears the focus ring and, unless
+it has a cursor of its own, the hand; and a screen reader is told of a button, named by the text in
+it. A box with only a picture or a glyph needs an `AccessibleName`. `ButtonElement` does the same
+and comes with the theme's look: use `Pressable` for a card, a chip or a tile that look does not fit.
+
+- **`OnClick` on a box is the mouse's alone.** It takes no focus, and the analyzer `HULTUI004` warns
+  about it. A box that listens to clicks and is no button, as a dialog's backdrop, says so with
+  `.On<ClickEvent>(...)`, which the analyzer leaves alone.
+- **Not on a list's rows.** Each would be a Tab stop. Let the list have the focus and move a cursor
+  through its rows (`CurrentIndex` or `SelectedIndex`), or make the cursor's row the one Tab stop and
+  give the others `TabIndex = -1`. The analyzer says nothing of rows made in a list's `RenderWith`.
+- **Its own keys only.** Enter on a button inside the box presses that button. Enter with Ctrl, Alt,
+  Super or Shift is someone's shortcut and goes on.
+- **A key's click** has its `Position` just under the box's bottom left corner, and the key is spent
+  (`Handled`, and it stops there).
+
+---
+
 ## The focus ring
 
-`ShowsFocusVisual` asks the window to draw the theme's two-ring visual
-(`Theme.FocusVisual`) around the element while it holds focus. With `KeyboardOnly`, the
-default, the ring shows only while the keyboard is in use, the rule browsers use for
-`:focus-visible`:
+The window draws the theme's two-ring visual (`Theme.FocusVisual`) around **whatever holds the
+focus**. `ShowsFocusVisual = false` turns it off for an element that shows its focus another way: a
+border that changes, a cursor of its own, a tint. The framework's fields, check boxes, sliders and
+other controls that do so have it off; a read-only `TextArea` or `RichTextEditor`, which draws no caret,
+has it on. Until plan 25's step 2.4 an element had to ask for the ring, and
+a box, a list or a selectable text made focusable took the focus unseen.
+
+It is drawn over the element's own layer and under what is open above it, so a menu covers the ring of
+what it was opened from. Of an element half scrolled out of a scroll view it goes round the half that
+shows, and round an element at the window's edge it is drawn inside.
+
+With `KeyboardOnly`, the default, the ring shows only while the keyboard is in use, the rule
+browsers use for `:focus-visible`:
 
 - **A pointer press hides it**, so a clicked button does not wear a ring.
 - **Any key press shows it**, on whatever has focus and wherever a handler moves focus
@@ -76,6 +111,34 @@ default, the ring shows only while the keyboard is in use, the rule browsers use
   stays ringless. Shift counts (Shift+Tab, Shift+arrow).
 
 `KeyboardOnly = false` draws it however focus arrived.
+
+---
+
+## Links in text
+
+The links of a label (`Text.Links`) and of a read-only `RichTextEditor` are Tab stops, though they are
+ranges of text and not elements:
+
+- **Tab and Shift+Tab** go from link to link inside the element, in reading order, and out past the last
+  one that way. A read-only editor is a stop itself first, for the arrow keys to scroll it, and its links
+  come after. After a press in selectable text, Tab goes on from the caret, as in a browser.
+- **Enter** follows the link the keyboard is on. The key is then `Handled`.
+- **The ring** goes round the link, a box a line for one that wraps, and by the rule above: not after a click.
+- **A link out of sight is scrolled in**, in the scroll views round the element and in the editor's own.
+- **The element holds the focus** the whole time: `Window.FocusedElement` is the label, and no `FocusEvent`
+  comes for a step between two links. A reader is told the link has it (see "What a screen reader is told
+  has the focus").
+- **On a D-pad window** ↓ and → step to the next link, ↑ and ← to the one before, and past the ends the
+  focus moves on as usual.
+
+**In a list the arrows walk, keep the rows' links out of Tab's way**, or every visible row's link is a stop
+between the list and what follows it. Set `IsFocusable = false` on the label after its links: a click on
+the link still follows it, and leaves the focus with the list. Then offer the same link another way for
+the keyboard, as Junction does: its log's tickets are links in the commit's own view, which Enter opens.
+`TabIndex = -1` leaves the links to a click and `Focus()` alone, as it does any element.
+
+**An editable `RichTextEditor` and a terminal keep Tab and Enter for themselves.** Their links open by
+Ctrl+click, by a screen reader and, in the editor, from the context menu.
 
 ---
 
@@ -153,6 +216,35 @@ sticky shifts, as it did before.
 
 ---
 
+## Scrolling with the keys
+
+**A scroll view that nothing in it can scroll is a Tab stop**, as in browsers: one with more than it
+shows and no Tab stop inside. A virtual list is one too. While it has the focus, the arrows scroll by
+a wheel notch (`ScrollSpeed`; a list by a row), PageUp and PageDown by a page less that, Home and End
+to the ends. A view that scrolls only sideways goes across with the page keys too.
+
+- **They are the view's keys, before your handler's**: the user put the focus there to scroll. At its
+  end the view around it goes on, as with the wheel.
+- **It comes and goes with the content.** A view that gets a button, or room for all it has, is no
+  stop any more; one that has the focus then keeps it until the focus moves. `IsFocusable` stays false.
+- **`TabIndex = -1` keeps a view out**, for one that something else scrolls. Give one that stays a
+  stop an `AccessibleName`: a screen reader says it.
+- **A list whose cursor your keys move is no stop**: one with a `CurrentIndex` or `SelectedIndex` and a
+  key handler on it or above it, as a palette's rows under their field, and one with
+  `TakesAncestorFocus`. Nor does the framework scroll a list that you made focusable, unless you
+  turned `KeyboardScroll` on.
+- **A click does not focus it.** Tab does, and `Focus()` from code. A dialog or a popover opens on its
+  first control, not on such a view.
+
+**A scroll key that nothing used scrolls the view the focus is in**, once every handler has had it and
+none set `Handled` or `StopPropagation`: an article with one link at its top reads on with PageDown.
+In a field only PageUp and PageDown do so, and the arrows, Home and End stay the caret's. Set `Handled`
+on a key you act on, or the view scrolls as well.
+
+It costs nothing in a frame. Tab, which walks the tree anyway, finds the views as it passes them.
+
+---
+
 ## The D-pad: `Window.ArrowKeysMoveFocus`
 
 On a TV remote there is no Tab. With `Window.ArrowKeysMoveFocus` on, a bare arrow that nothing
@@ -173,7 +265,8 @@ is not in.
 
 A control keeps the arrows it uses by marking them, as every framework control does. On a D-pad a
 slider leaves Up and Down, a closed dropdown or date picker leaves Down (Enter opens it), and a
-virtual list with keyboard scrolling leaves the arrows of a focused row inside it to the focus.
+virtual list with keyboard scrolling leaves the arrows of a focused row inside it to the focus. A
+scroll view that has the focus itself scrolls to its end, and there the arrow moves the focus on.
 Design and the rule's details: `docs/design/DPAD-FOCUS.md`.
 
 ---
@@ -357,7 +450,7 @@ idle timeout listens to `Window.InputActivity`, raised for every key, text, poin
 input before it is routed, which nothing stops.
 
 A dialog takes the keyboard when it opens: its first control, or the dialog itself when it
-has none — the panel, which a screen reader is told has the focus as a dialog named by its
+has none, also where a long text above the control is a Tab stop — the panel, which a screen reader is told has the focus as a dialog named by its
 title (until 2026-10-27 the scrim took it, a pane with no name to a reader); it is not a Tab
 stop. Content that wants a particular field focuses it after `Dialog.Show` returns and
 wins. **Escape closes it** with the default result (`DialogOptions.DismissOnEscape`, on by
@@ -398,7 +491,8 @@ tree (not a window overlay) leaves the focus where it was, so a list that held i
 still holds it: the app's key handler stops the Menu key and Shift+F10 on it while a panel is open,
 or a row's menu would open over the panel for a row behind it. The rows of a plain scroll view
 (Junction's Remotes, Reflog, Submodules, Worktrees and merge-request panels) and the blame lines (a
-list with no cursor) have no keyboard row, so their menus are still the pointer's. Junction's
+list with no cursor) have no keyboard row, so their menus are still the pointer's: the view is a Tab
+stop, which scrolls it. Junction's
 sidebar, a plain scroll view too, gives the focus to its rows instead: each is focusable, the
 cursor's is the one Tab stop (the others have `TabIndex` -1), its arrows move the focus from row to
 row, and the keys open the focused row's own menu under it, as for any focused element.
@@ -488,6 +582,7 @@ box's item has the keyboard focus:
 |---|---|
 | A list (or table) over a `VirtualListElement`, item nodes or served on demand | its `SelectedIndex` item (a multi-select list's cursor); the list itself while that is -1 |
 | An open context menu or menu bar's menu (it takes the keys; the element focus stays where it was) | its highlighted entry; a submenu's once an entry of its own is highlighted; the menu itself while none is |
+| A label or a read-only rich text editor with the keyboard on one of its links | that link; the element itself while it is on none |
 | A `MenuBar` with the keys (F10, Alt), no menu open | the title ← and → are on |
 | A focusable element above a list built with `.TakesAncestorFocus()` (a pane that walks the list's cursor) | that list's `SelectedIndex` item |
 | An element inside a row of a list (the open row) | that element, as everywhere else |

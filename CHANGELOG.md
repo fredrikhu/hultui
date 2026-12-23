@@ -31,6 +31,34 @@ Windows and Android.
 reading a whole text did not take the caret along, and its cut and copy from braille copied nothing. See
 `docs/ACCESSIBILITY-PLAN.md`, "Text and announcements".
 
+### Links in text work by keyboard and by screen reader
+
+**Changed.** A link in a label (`Text.Links`) and in a read-only `RichTextEditor` opened by a click only.
+
+- **Tab** stops at each link, inside the text, with the focus ring round it. **Enter** opens it. A link out of
+  sight is scrolled in. A D-pad's arrows step through them too.
+- **Screen readers** find each link as a link, on Windows, Linux and Android, and open it. This goes for an
+  editable `RichTextEditor` and the links a program prints in a terminal as well. There, Tab and Enter stay the
+  text's and the program's.
+- **The pointer** is a hand over a link, in a rich text editor too (with Ctrl held in an editable one).
+- **A label's link is underlined** in the text's own colour, unless one of the label's `Spans` gives it a colour
+  or a decoration.
+- **The accessibility audit** in `HultUI.Headless` reports a link that Tab does not reach, not every link, and
+  asks no 24 px of a link in a text.
+
+**What to do.** Look at labels with links in your app:
+
+- **In the rows of a list** that the arrows walk, set `IsFocusable = false` on the label after its links, or each
+  visible link is a Tab stop. A click still opens the link. Offer the same link outside the list for the
+  keyboard. Junction does this in its log.
+- **A link that differs by its colour only** needs an underline as well, in the same `TextSpan`: not everyone sees
+  the difference.
+- **For a link that shall have no underline**, give it a `TextSpan` with a colour.
+- Pictures in an app's own tests that show a link without a look of its own change.
+
+**Why.** A label with a link was one plain text to a reader, and the keyboard could not reach the link at all (WCAG
+2.1.1, 4.1.2 and 1.4.1; plan 25, step 2.3). See "Links in text" in `docs/FOCUS.md`.
+
 ### Scrollbars, a calendar's focus and the toolbar's link button stand out
 
 **Changed.** Three things the accessibility audit found too faint (WCAG 1.4.11 and 2.4.7):
@@ -49,6 +77,45 @@ tests that show one of the three change.
 
 **Why.** In a light window the thumb had under 3 to 1 on the page and under 2 on its track, and the ring was hard
 to see at all (plan 25, step 1.7).
+
+### The keyboard reaches more: scroll views, a focus ring by default, `Pressable`
+
+**New.**
+
+- `Pressable(action)` makes a box a button: a click, Enter or Space runs the action, Tab stops at it, it has
+  the focus ring and the hand cursor, and a screen reader is told of a button. `docs/FOCUS.md`, "A box that is
+  a button".
+- The analyzer `HULTUI004` warns about `OnClick` on a box that the keyboard cannot press. It says nothing of
+  a virtual list's rows, of list items, tree items, menu items and tabs, of a box made focusable in the same
+  method, or of a handler that only stops the click.
+
+**Changed.**
+
+- **A scroll view with more than it shows and nothing in it to Tab to is a Tab stop.** The arrows, PageUp,
+  PageDown, Home and End scroll it. So is a `VirtualList`, unless your own keys move a cursor in it.
+  `Focus()` works on it. A dialog and a popover still open on their first control.
+- **A scroll key that nothing used** scrolls the view that the focus is in. In a field only PageUp and
+  PageDown do so.
+- **Every focusable element has the focus ring** while the keyboard is in use: `ShowsFocusVisual` is true
+  unless the element says otherwise. The framework's fields, check boxes, sliders and other controls that show
+  their focus themselves have it off. A read-only `TextArea` or `RichTextEditor` has it on, as it draws no caret.
+- **The ring** goes round the part of the element that shows, stays inside the window, and is under a menu or a
+  dialog opened above it.
+
+**What to do.**
+
+- Set `ShowsFocusVisual = false` on an element of yours that shows its focus another way, or it has two marks.
+- Set `Handled` on every key event you act on, or a scroll view around the element scrolls as well.
+- Name a scroll view that has become a Tab stop (`AccessibleName`), or keep it out with `TabIndex = -1` when
+  something else scrolls it.
+- Work through the `HULTUI004` warnings: `Pressable` for a button, `On<ClickEvent>` for a box that is none. A
+  build that turns warnings into errors stops at them until then; `NoWarn` for `HULTUI004` puts it off.
+- Replace a helper of your own that made a box focusable and pressed it with Enter and Space, or leave it: a
+  box with both it and `Pressable` runs its action twice.
+- A test that counts Tab presses, or a picture with a focused element, may change.
+
+**Why.** Text that only a wheel could scroll, boxes that only a mouse could press, and elements that took the
+focus with nothing to show it failed WCAG 2.1.1 and 2.4.7 (plan 25, step 2.4).
 
 ### A part of the UI can fail while the rest goes on
 

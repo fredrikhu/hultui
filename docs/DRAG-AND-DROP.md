@@ -115,7 +115,6 @@ Element Row(int index)
         .Children(Text.New(_items[index]));
     row.Key = _items[index];      // the focus follows the item when it moves
     row.IsFocusable = true;       // or the keys cannot open the menu
-    row.ShowsFocusVisual = true;
     return row;
 }
 ```

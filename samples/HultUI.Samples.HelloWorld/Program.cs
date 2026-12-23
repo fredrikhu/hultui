@@ -101,7 +101,7 @@ toggleBtn.OnPointerEnter(_ =>
         (byte)(c.R * 0.85f), (byte)(c.G * 0.85f), (byte)(c.B * 0.85f), c.A);
 });
 toggleBtn.OnPointerLeave(_ => toggleBtn.BackgroundColor = isDark ? darkToggle : lightToggle);
-toggleBtn.OnClick(_ =>
+toggleBtn.Pressable(() =>
 {
     isDark = !isDark;
     var theme = isDark ? Theme.Dark : Theme.Light;
@@ -152,7 +152,7 @@ static Element[] MakeScrollableList()
 
         item.OnPointerEnter(_ => item.BackgroundColor = hoverColor);
         item.OnPointerLeave(_ => item.BackgroundColor = idx % 2 == 0 ? Color.Transparent : Color.FromHex("#F1F5F9"));
-        item.OnClick(_ => Console.WriteLine($"List item clicked: {idx + 1}"));
+        item.Pressable(() => Console.WriteLine($"List item clicked: {idx + 1}"));
 
         items[i] = item;
     }
@@ -202,7 +202,7 @@ static BoxElement MakeHeaderButton(string hex, string label)
 
     btn.OnPointerEnter(_ => btn.BackgroundColor = hoverColor);
     btn.OnPointerLeave(_ => btn.BackgroundColor = baseColor);
-    btn.OnClick(_ => Console.WriteLine($"Header button clicked: {label}"));
+    btn.Pressable(() => Console.WriteLine($"Header button clicked: {label}"));
 
     return btn;
 }
@@ -222,7 +222,7 @@ BoxElement MakeSidebarItem(string lightHex, string darkHex, string label)
 
     item.OnPointerEnter(_ => item.BackgroundColor = hoverColor);
     item.OnPointerLeave(_ => item.BackgroundColor = Color.FromHex(isDark ? darkHex : lightHex));
-    item.OnClick(_ => Console.WriteLine($"Sidebar clicked: {label}"));
+    item.Pressable(() => Console.WriteLine($"Sidebar clicked: {label}"));
 
     return item;
 }
@@ -349,7 +349,7 @@ partial class CounterComponent : Component
         btn.OnPointerLeave(_ => btn.BackgroundColor = baseColor);
         btn.OnPointerDown(_ => btn.BackgroundColor = pressColor);
         btn.OnPointerUp(_ => btn.BackgroundColor = hoverColor);
-        btn.OnClick(onClick);
+        btn.Pressable(onClick);
 
         return btn;
     }
