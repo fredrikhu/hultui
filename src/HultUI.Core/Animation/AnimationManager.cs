@@ -17,6 +17,13 @@ public static class AnimationManager
     // Whether a tween was added since the last step (or during it): it has its first step to take.
     private static bool _freshAdded;
 
+    /// <summary>Whether tweens jump to their end (<see cref="Animate.ReducedMotion"/>); set by the
+    /// application, whose tweens these are.</summary>
+    internal static bool ReducedMotion => _set.ReducedMotion;
+
+    /// <summary>Whether the completion of a tween that jumped is running.</summary>
+    internal static bool CompletingJump { get; set; }
+
     /// <summary>Whether a tween has not had its first step yet: the frame loop steps it with the
     /// next frame it may draw, whatever else it waits for.</summary>
     internal static bool HasFreshTweens => _freshAdded || _pendingAdd.Count > 0;
@@ -76,6 +83,7 @@ public static class AnimationManager
         _pendingAdd.Clear();
         _ticking = false;
         _freshAdded = false;
+        _set.ReducedMotion = false;
     }
 
     /// <summary>The set the static state belongs to now: the one application's, in a process
@@ -183,4 +191,6 @@ internal sealed class AnimationSet
     internal readonly List<ITween> Active = [];
     internal readonly List<ITween> PendingAdd = [];
     internal bool Ticking, FreshAdded;
+    /// <summary>What the application's desktop says (<c>Application.DesktopReducedMotion</c>).</summary>
+    internal bool ReducedMotion;
 }

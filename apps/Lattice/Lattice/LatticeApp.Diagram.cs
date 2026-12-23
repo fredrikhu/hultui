@@ -45,7 +45,7 @@ public sealed partial class LatticeApp
             .OnDrill(DrillInto)
             .OnDrillOut(DrillOut)
             .DrillPath(_drill)
-            .ReducedMotion(_settings.Data.ReducedMotion)
+            .ReducedMotion(_settings.Data.ReducedMotion ? true : null)   // off: as the desktop says
             // What is placed afresh (something included or left out) is fitted again; a collapse or
             // an expand moves in place, and the camera shows what it became.
             .FitOnReshape()

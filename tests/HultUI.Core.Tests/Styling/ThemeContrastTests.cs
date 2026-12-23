@@ -1,6 +1,8 @@
 using System.Reflection;
+using HultUI.Core.Platform;
 using HultUI.Core.Primitives;
 using HultUI.Core.Styling;
+using HultUI.Testing;
 using HultUI.Themes;
 using Xunit;
 
@@ -97,13 +99,13 @@ public class ThemeContrastTests
         ["Tooltip.Background"] = "a ground",
     };
 
-    public static TheoryData<string> BuiltIn => ["Light", "Dark", .. ThemeCatalog.All.Select(t => t.Id)];
+    public static TheoryData<string> BuiltIn => ["Light", "Dark", .. ContrastThemes.Names, .. ThemeCatalog.All.Select(t => t.Id)];
 
     private static Theme Named(string name) => name switch
     {
         "Light" => Theme.Light,
         "Dark" => Theme.Dark,
-        _ => ThemeCatalog.ById(name).ToTheme(),
+        _ => ContrastThemes.Named(name) ?? ThemeCatalog.ById(name).ToTheme(),
     };
 
     [Theory, MemberData(nameof(BuiltIn))]
@@ -115,6 +117,39 @@ public class ThemeContrastTests
                 if (ColorContrast.Ratio(p.Drawn, on) is var ratio && ratio < p.Needs)
                     failures.Add($"{p.Colour} {Hex(p.Drawn)} on {Hex(on)} is {ratio:0.00}, needs {p.Needs}");
         Assert.True(failures.Count == 0, string.Join('\n', failures));
+    }
+
+    /// <summary>What a user gets who asked for more contrast: 7 to 1 for text, WCAG's AAA (1.4.6), and
+    /// outlines and dividers that can be seen, not only the ones that say what a control is.</summary>
+    [Theory, InlineData("High contrast light"), InlineData("High contrast dark")]
+    public void AHighContrastTheme_HasSevenToOne(string name)
+    {
+        var theme = Named(name);
+        var failures = new List<string>();
+        foreach (var p in Pairs(theme).Append(new("Border", Graphic, theme.Border, theme.Background, theme.Surface, theme.SurfaceVariant)))
+            foreach (var on in p.On)
+                if (ColorContrast.Ratio(p.Drawn, on) is var ratio && ratio < (p.Needs == Text ? 7 : p.Needs))
+                    failures.Add($"{p.Colour} {Hex(p.Drawn)} on {Hex(on)} is {ratio:0.00}");
+        Assert.True(failures.Count == 0, string.Join('\n', failures));
+    }
+
+    [Fact]
+    public void For_GivesTheThemeTheDesktopAsksFor()
+    {
+        var aquatic = ContrastThemes.Windows["Windows Aquatic"];
+
+        Assert.Same(Theme.Light, Theme.For(ColorScheme.Light));
+        Assert.Same(Theme.Light, Theme.For(ColorScheme.NoPreference));
+        Assert.Same(Theme.Dark, Theme.For(ColorScheme.Dark));
+        Assert.Same(Theme.HighContrastLight, Theme.For(ColorScheme.NoPreference, new(true)));
+        Assert.Same(Theme.HighContrastDark, Theme.For(ColorScheme.Dark, new(true)));
+        // The user's own colours, light or dark, whatever the scheme says beside them.
+        var own = Theme.For(ColorScheme.Light, new(true, aquatic));
+        Assert.Equal((aquatic.Background, aquatic.Text, aquatic.Hyperlink), (own.Background, own.TextColor, own.LinkColor));
+        Assert.Equal((aquatic.SelectedBackground, aquatic.SelectedText), (own.Primary, own.PrimaryText));
+        Assert.Equal((aquatic.ButtonBackground, aquatic.ButtonText), (own.Button.Secondary.Background, own.Button.Secondary.Text));
+        // Not high: the colours that come with it, if any, are not asked for.
+        Assert.Same(Theme.Dark, Theme.For(ColorScheme.Dark, new(false, aquatic)));
     }
 
     [Theory, MemberData(nameof(BuiltIn))]

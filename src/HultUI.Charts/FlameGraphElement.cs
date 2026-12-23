@@ -43,7 +43,7 @@ public sealed class FlameGraphElement<T> : ChartElement
     private T? _selected;
     private bool _hasSelected;
     private Action<T>? _onSelect;
-    private bool _reducedMotion;
+    private bool? _reducedMotion;   // null: the desktop's
 
     // The tree, flattened in preorder, so a level's frames are in x order.
     private int _version;
@@ -123,8 +123,9 @@ public sealed class FlameGraphElement<T> : ChartElement
     /// <summary>Called with the frame a click or Enter selects.</summary>
     public FlameGraphElement<T> OnSelect(Action<T> onSelect) { _onSelect = onSelect; return this; }
 
-    /// <summary>Whether zooming jumps instead of tweening.</summary>
-    public FlameGraphElement<T> ReducedMotion(bool reduced = true) { _reducedMotion = reduced; return this; }
+    /// <summary>Whether zooming jumps instead of tweening. Null, as when it is not called, does what the
+    /// user asked the desktop for (<see cref="Animate.ReducedMotion"/>); false tweens for everyone.</summary>
+    public FlameGraphElement<T> ReducedMotion(bool? reduced = true) { _reducedMotion = reduced; return this; }
 
     /// <summary>This chart's own look over the theme's.</summary>
     public FlameGraphElement<T> WithStyle(ChartStyle? style) { Style = style; return this; }
@@ -303,7 +304,7 @@ public sealed class FlameGraphElement<T> : ChartElement
         _zoom = index;
         double toStart = _start[index], toEnd = _start[index] + _width[index];
         _tween.Cancel();
-        if (!animate || _reducedMotion || !IsMounted)
+        if (!animate || (_reducedMotion ?? Animate.ReducedMotion) || !IsMounted)
         {
             _viewStart = toStart;
             _viewEnd = toEnd;
@@ -316,7 +317,7 @@ public sealed class FlameGraphElement<T> : ChartElement
             _viewStart = fromStart + (toStart - fromStart) * t;
             _viewEnd = fromEnd + (toEnd - fromEnd) * t;
             MarkPaintDirty();
-        }).Duration(0.25f).Ease(Easing.EaseOutCubic).Start();
+        }).Duration(0.25f).Ease(Easing.EaseOutCubic).Essential().Start();   // asked above
     }
 
     protected override void OnMounted()

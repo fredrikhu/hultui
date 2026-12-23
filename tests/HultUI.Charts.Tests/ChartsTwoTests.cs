@@ -202,7 +202,7 @@ public sealed class ChartsTwoTests : IDisposable
     {
         public Frame? Selected;
         public string? Find;
-        public bool Reduced = true;
+        public bool? Reduced = true;
 
         public void Refresh() => MarkDirty();
 
@@ -317,6 +317,23 @@ public sealed class ChartsTwoTests : IDisposable
         _session.PumpFrames(30); // half a second of the session's clock
         Assert.Equal(45 / Tree.Total, flame.View.Start, 9);
         Assert.Equal(80 / Tree.Total, flame.View.End, 9);
+    }
+
+    /// <summary>Told nothing, a flame chart does what the user asked the desktop for, also when that
+    /// changes; told, what it is told.</summary>
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData(false, false)]
+    public void Zooming_FollowsTheDesktop_UnlessTold(bool? told, bool jumps)
+    {
+        var (_, flame) = ShowFlame(p => p.Reduced = told);
+        _session.SetReducedMotion();
+        _session.PumpFrame();
+        var box = flame.WindowContentBox;
+        W.Click(box.X + box.Width - 60, box.Y + 8 + 30); // Write
+        _session.PumpFrame();
+
+        Assert.Equal(jumps, Math.Abs(flame.View.Start - 45 / Tree.Total) < 1e-9);
     }
 
     [Fact]

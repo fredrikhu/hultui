@@ -44,8 +44,9 @@ public sealed class ZoomPanController
     /// <summary>How long <see cref="ZoomTo"/> and the keys' zooms take, in seconds.</summary>
     public float Duration { get; set; } = 0.35f;
 
-    /// <summary>Jump instead of animating.</summary>
-    public bool ReducedMotion { get; set; }
+    /// <summary>Jump instead of animating. Null does what the user asked the desktop for
+    /// (<see cref="Animate.ReducedMotion"/>); false animates for everyone.</summary>
+    public bool? ReducedMotion { get; set; }
 
     public float Scale { get; private set; } = 1f;
 
@@ -220,7 +221,7 @@ public sealed class ZoomPanController
     {
         _tween.Cancel();
         offset = Clamp(scale, offset);
-        if (!animate || ReducedMotion || Duration <= 0)
+        if (!animate || (ReducedMotion ?? Animate.ReducedMotion) || Duration <= 0)
         {
             Apply(scale, offset);
             return;
@@ -238,7 +239,7 @@ public sealed class ZoomPanController
             float s = MathF.Exp(l0 + (l1 - l0) * t);
             var c = new Point(c0.X + (c1.X - c0.X) * t, c0.Y + (c1.Y - c0.Y) * t);
             Apply(s, new Point(mid.X - c.X * s, mid.Y - c.Y * s), clamp: false);
-        }).Duration(Duration).Ease(Easing.EaseInOutCubic).OnComplete(() => Apply(scale, offset)).Start();
+        }).Duration(Duration).Ease(Easing.EaseInOutCubic).OnComplete(() => Apply(scale, offset)).Essential().Start();   // asked above
     }
 
     private Point Clamp(float scale, Point offset)
