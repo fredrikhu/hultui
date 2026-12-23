@@ -115,6 +115,18 @@ public sealed class ZoomPanController
         Apply(Scale, new Point(Offset.X + dx, Offset.Y + dy));
     }
 
+    /// <summary>One step of the keys' and the buttons' zoom: in for 1, out for -1.</summary>
+    internal void Zoom(int direction) => ZoomBy(direction > 0 ? 1.25f : 1 / 1.25f, animate: true);
+
+    /// <summary>A button's pan: shows a quarter of the view more, to the left for an
+    /// <paramref name="x"/> of -1, the right for 1, and the same up and down. From where a move under
+    /// way is going, so presses add up.</summary>
+    internal void PanView(int x, int y)
+    {
+        var from = IsAnimating ? _targetOffset : Offset;
+        MoveTo(TargetScale, new Point(from.X - x * Viewport.Width / 4, from.Y - y * Viewport.Height / 4), animate: true);
+    }
+
     /// <summary>Shows all the content, centred, no larger than <paramref name="maxScale"/>.</summary>
     public void Fit(float padding = 24, float maxScale = 1, bool animate = false) =>
         ZoomTo(new Rect(0, 0, Content.Width, Content.Height), padding, maxScale, animate);
@@ -170,8 +182,8 @@ public sealed class ZoomPanController
     /// <summary>+, −, 0 and Ctrl with an arrow. True when the key was one of them.</summary>
     public bool Key(KeyDownEvent e)
     {
-        if (ZoomIn.Matches(e)) { ZoomBy(1.25f, animate: true); return true; }
-        if (ZoomOut.Matches(e)) { ZoomBy(1 / 1.25f, animate: true); return true; }
+        if (ZoomIn.Matches(e)) { Zoom(1); return true; }
+        if (ZoomOut.Matches(e)) { Zoom(-1); return true; }
         if (FitAll.Matches(e)) { Fit(animate: true); return true; }
         if (!KeyChord.IsPrimaryHeld(e.Modifiers) || (e.Modifiers & (KeyModifiers.Alt | KeyModifiers.Shift)) != 0) return false;
         const float step = 60;
@@ -185,9 +197,12 @@ public sealed class ZoomPanController
         }
     }
 
-    private static readonly KeyChord ZoomIn = KeyChord.Of('+');
-    private static readonly KeyChord ZoomOut = KeyChord.Of('-');
-    private static readonly KeyChord FitAll = KeyChord.Of('0');
+    internal static readonly KeyChord ZoomIn = KeyChord.Of('+');
+    internal static readonly KeyChord ZoomOut = KeyChord.Of('-');
+    internal static readonly KeyChord FitAll = KeyChord.Of('0');
+
+    /// <summary>The key that pans towards an arrow.</summary>
+    internal static KeyChord PanKey(KeyCode arrow) => new(arrow, KeyModifiers.Ctrl);
 
     /// <summary>A drag starts at <paramref name="at"/> (in the viewport).</summary>
     public void BeginDrag(Point at)

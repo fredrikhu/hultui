@@ -111,7 +111,7 @@ public sealed class TableViewTests
     }
 
     [Fact]
-    public void TabReachesTheSortableHeaders_AndEnterSorts()
+    public void TabReachesTheHeaders_AndEnterSorts()
     {
         using var f = new Fixture();
         f.Session.Window.PressKey(KeyCode.Tab);
@@ -120,7 +120,9 @@ public sealed class TableViewTests
         f.Session.PumpFrames(2);
         Assert.Equal("name", f.Page.Table.SortColumn);
         f.Session.Window.PressKey(KeyCode.Tab);
-        Assert.True(f.Column("size").IsFocused);   // "kind" cannot sort, so it is no stop
+        Assert.True(f.Column("size").IsFocused);
+        f.Session.Window.PressKey(KeyCode.Tab);
+        Assert.True(f.Column("kind").IsFocused);   // it cannot sort; it can be resized, and has a menu
 
         f.Page.Table.HeadersTakeFocus = false;
         f.Page.Refresh();

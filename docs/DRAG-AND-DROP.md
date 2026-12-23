@@ -81,6 +81,52 @@ target.On<DragOverEvent>(e =>
 
 ---
 
+## Without Dragging: the Menu Pattern
+
+**Give every drag another way**, by clicks and by keys. Some people cannot hold a button and move the pointer
+at the same time, and nobody can drag with a keyboard or a screen reader (WCAG 2.5.7 and 2.1.1). A finger cannot either:
+a touch that moves scrolls. HultUI's own drags have it built in (splitters, a table's columns, tabs, diagrams).
+What the app makes `Draggable()` is the app's to do.
+
+Put what a drop does in one method, and call it from the drop and from the item's context menu:
+
+```csharp
+void MoveTo(int from, int to)
+{
+    if (to < 0 || to >= _items.Count || to == from) return;
+    var item = _items[from];
+    _items.RemoveAt(from);
+    _items.Insert(to, item);
+    MarkDirty();
+}
+
+Element Row(int index)
+{
+    var row = Box.New()
+        .Draggable()
+        .OnDragStart(e => e.DragData.Set("row", index))
+        .OnDragOver(e => e.Accepted = e.DragData.Has("row"))
+        .OnDrop(e => { if (e.DragData.TryGet<int>("row", out var from)) MoveTo(from, index); })
+        .ContextMenu(() =>
+        [
+            new ContextMenuItem { Label = "Move up", IsDisabled = index == 0, Action = () => MoveTo(index, index - 1) },
+            new ContextMenuItem { Label = "Move down", IsDisabled = index == _items.Count - 1, Action = () => MoveTo(index, index + 1) },
+        ])
+        .Children(Text.New(_items[index]));
+    row.Key = _items[index];      // the focus follows the item when it moves
+    row.IsFocusable = true;       // or the keys cannot open the menu
+    return row;
+}
+```
+
+- **`ContextMenu` opens in every way at once:** a right click, a long press, and the Menu key or Shift+F10 on the
+  focused element. The element, or something in it, has to be focusable for the keys.
+- **Between lists, one item per target:** "Move to Done", "Move to Archive". Name the place, not "Move…".
+- **Say where it went** when the eye would see it and a reader would not: `row.Announce("Report, 2 of 5")`.
+- **A frequent move deserves keys of its own** too, shown beside the item with `Chord`.
+
+---
+
 ## DragData
 
 `DragData` is a type-safe keyed container carried by all drag events:

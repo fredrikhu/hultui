@@ -47,6 +47,9 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     // and the overlay offset its coordinates carry; moves and the release go to it directly.
     private Element? _pointerCaptureTarget;
     private Point _pointerCaptureOffset;
+    // Set while the captured element holds the pointer past its release (PointerUpEvent.HoldPointer):
+    // an edge that a click picked up. Asked whether it still does.
+    private Func<bool>? _pointerHold;
     private IScrollbarDraggable? _scrollbarDragTarget;
     private IScrollbarDraggable? _scrollbarHoverTarget;
 
@@ -1085,6 +1088,8 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     {
         // An Alt held as the window lost the foreground (Alt+Tab) is let go elsewhere.
         SetMnemonicCues(false);
+        // The click that would place it goes to another window now.
+        CancelPointerHold();
         if (!keepPopups) DismissPopups();
         UnhandledExceptions.Call(Deactivated);
     }
@@ -3965,7 +3970,9 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
 
                 // An element that captured the pointer on its press gets every move,
                 // wherever the pointer is, and nothing else hears about the pointer
-                // (no hover changes, no drag start) until the release.
+                // (no hover changes, no drag start) until the release, or, for one that
+                // holds it past that, until it lets go.
+                if (_pointerHold is not null) HoldsPointer();
                 if (_pointerCaptureTarget is { } captured)
                 {
                     if (captured.Parent is null && !ReferenceEquals(captured, _root))
@@ -4045,6 +4052,19 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
                     SetMnemonicCues(false);
                 }
 
+                // Held past its release, the pointer's next press is the holder's too, wherever it
+                // lands, and so is that press's release (the capture's own path below). It focuses,
+                // closes and opens nothing.
+                if (button.IsDown && HoldsPointer())
+                {
+                    _focusFromKeyboard = false;
+                    var heldPos = new Point(pos.X - _pointerCaptureOffset.X, pos.Y - _pointerCaptureOffset.Y);
+                    EventDispatcher.Dispatch(
+                        _pointerState.HandlePointerDown(_pointerCaptureTarget!, heldPos, button.Button, button.Modifiers),
+                        _pointerCaptureTarget!);
+                    break;
+                }
+
                 // The release of a press that only closed an anchored overlay goes nowhere.
                 if (!button.IsDown && button.Button == _swallowedRelease)
                 {
@@ -4072,6 +4092,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
                     var nowUnder = overlayHover ?? HitTester.PointerTarget(_root, pos);
                     var (capUp, capClick, capDbl) = _pointerState.HandlePointerUp(captured, capturedPos, button.Button, button.Modifiers);
                     DispatchRelease(capUp, captured);
+                    TakePointerHold(capUp, captured, _pointerCaptureOffset);
                     // A click needs the release over the element (or inside it), as it
                     // would without capture; letting go elsewhere is how a press is abandoned.
                     bool releasedOver = false;
@@ -4079,6 +4100,8 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
                         if (ReferenceEquals(el, captured)) { releasedOver = true; break; }
                     if (releasedOver && capClick is not null) EventDispatcher.Dispatch(capClick, captured);
                     if (releasedOver && capDbl is not null) EventDispatcher.Dispatch(capDbl, captured);
+                    // Held on past the release: hover stands still until it is let go.
+                    if (_pointerCaptureTarget is not null) break;
 
                     var hoverPos = overlayHover is not null
                         ? new Point(pos.X - overlayHoverOffset.X, pos.Y - overlayHoverOffset.Y) : pos;
@@ -4328,6 +4351,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
                     else _touchPressFocus = null;
                     var (upEvt, clickEvt, dblClickEvt) = _pointerState.HandlePointerUp(target, effectiveBtnPos, button.Button, button.Modifiers);
                     DispatchRelease(upEvt, target);
+                    TakePointerHold(upEvt, null, isOverlayHit ? overlayOffset : default);
                     if (clickEvt is not null)
                         EventDispatcher.Dispatch(clickEvt, target);
                     if (dblClickEvt is not null)
@@ -4441,6 +4465,9 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
                         && (key.ModifierKeys & ModifierKeys.AltGr) == 0)
                         SetMnemonicCues(true);
                 }
+
+                // Escape (or Back) puts back what a click picked up, and does nothing else.
+                if (key.IsDown && key.KeyCode is KeyCode.Escape or KeyCode.Back && CancelPointerHold()) break;
 
                 // Escape closes an open tooltip and nothing else: a dialog or a menu under it takes
                 // the next one (WCAG 1.4.13, dismissible).
@@ -5302,7 +5329,55 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
 
     /// <summary>Whether a press holds the pointer: a button is down (a press, a capture, a drag, a
     /// selection, a scrollbar thumb, an autoscroll), or an OS drag is over the window.</summary>
-    private bool PointerHeld => _buttonsDown != 0 || _isDragging;
+    private bool PointerHeld => _buttonsDown != 0 || _isDragging || _pointerHold is not null;
+
+    /// <summary>After a release: the element that asks to hold the pointer past it
+    /// (<see cref="PointerUpEvent.HoldPointer"/>) captures it, and one that held it already keeps it for
+    /// as long as it says (the release of another button).</summary>
+    private void TakePointerHold(PointerUpEvent up, Element? holder, Point offset)
+    {
+        if (up.Holder is { } asked) (_pointerCaptureTarget, _pointerHold, _pointerCaptureOffset) = (asked, up.Holding, offset);
+        else if (_pointerHold is { } holding)
+        {
+            if (holder is not null && holding()) _pointerCaptureTarget = holder;
+            else _pointerHold = null;
+        }
+    }
+
+    /// <summary>Whether an element holds the pointer past its release. One that has let go by itself (a
+    /// key moved its edge, or it left the window) loses the capture here.</summary>
+    private bool HoldsPointer()
+    {
+        if (_pointerHold is not { } holding) return false;
+        if (_pointerCaptureTarget is not null && holding()) return true;
+        _pointerHold = null;
+        _pointerCaptureTarget = null;
+        return false;
+    }
+
+    /// <summary>Takes the pointer back from the element that holds it past its release, as the system
+    /// taking a press does: a <see cref="PointerCancelEvent"/>, on which it undoes what it began. False
+    /// when none held it.</summary>
+    private bool CancelPointerHold()
+    {
+        if (!HoldsPointer()) return false;
+        var holder = _pointerCaptureTarget!;
+        _pointerHold = null;
+        _pointerCaptureTarget = null;
+        _pointerState.CancelPress();
+        EventDispatcher.Dispatch(new PointerCancelEvent
+        {
+            Position = new Point(_pointerAt.X - _pointerCaptureOffset.X, _pointerAt.Y - _pointerCaptureOffset.Y),
+            Modifiers = _pointerModifiers,
+        }, holder);
+        // Hover stood still meanwhile; it catches up with the pointer once what was put back is laid out.
+        RequestPostFrameCallback(() =>
+        {
+            if (!PointerHeld && _pointerCaptureTarget is null && _lastHoveredElement is not null)
+                HoverAt(_pointerAt, _pointerModifiers);
+        });
+        return true;
+    }
 
     /// <summary>Where the pointer is, its modifiers and its buttons, from every pointer input, before
     /// anything (the DevTools picker) can swallow it.</summary>

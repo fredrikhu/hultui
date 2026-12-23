@@ -248,6 +248,37 @@ An app built with `InvariantGlobalization` sees no change.
 **Why.** Swedish users saw "1.5" and could not tell whether "1,5" was allowed. Americans got a 24-hour clock,
 and a German app showed "Ctrl" where the keyboard says "Strg". See `docs/LOCALIZATION.md` (plan 25, step 1.3c).
 
+### Everything done by dragging can be done by clicks and by keys
+
+**Changed.**
+
+- **A click on a splitter or on a column's edge picks it up.** It follows the pointer with no button held,
+  and the next click, wherever it lands, places it. Escape puts it back, as do Android's Back, the window losing
+  the foreground and the edge leaving the window. The edge shows a line meanwhile, and a screen reader is told.
+  Dragging works as before. `PaneSplitter.IsDragging` is true while picked up too; `IsPickedUp` is new.
+- **A table's header menu** opens with the Menu key, Shift+F10 and a long press too, and has "Wider",
+  "Narrower" and "Fit to content" above the list of columns. Ctrl+Left and Ctrl+Right resize the focused
+  header's column. `TableView.FitWidth(id)` is new.
+- **Table headers that cannot sort are Tab stops** when they can be resized or have a menu.
+- **A tab that can be dragged has its moves in its context menu**, after the app's own items: "Move left", "Move
+  right", and "Move to …" for each other strip of its `DragGroup`. They call `OnTabMoved` and the
+  `DragGroup` handler, as a drop does.
+- **A diagram has buttons** in its bottom right corner that zoom, fit and pan it. `.Controls(false)` takes
+  them away.
+
+**What to do.**
+
+- Turn a diagram's buttons off only if the app has its own for all of it: zoom, fit and pan.
+- Give each strip of a `DragGroup` an `AccessibleName`, which "Move to …" says.
+- Take "Move left" and the like out of a tab's own `ContextMenu` if the app put them there.
+- Tests that count Tab stops in a table, click a splitter to focus it, or compare pictures of a diagram may
+  need a change. After such a click, a key places the splitter first, then moves it.
+- For what the app itself makes `Draggable()`, see the menu pattern in `docs/DRAG-AND-DROP.md`.
+
+**Why.** Some people cannot hold a button and move the pointer, and nobody can drag with a keyboard (WCAG 2.5.7
+and 2.1.1). A column's width, the columns shown and a move to another strip could be reached with a mouse only
+(plan 25, step 2.7).
+
 ### An accessibility audit for an app's tests
 
 **New.** `AuditAccessibility()` on a headless window lists what fails the parts of WCAG 2.2 AA that can be

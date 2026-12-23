@@ -571,6 +571,29 @@ tabs, terminal and diagram parts are steps 2.7 and 3.x, links 2.3.
 - **Rejected:** arrow buttons beside each splitter (permanent clutter for a rare need).
 - **Existing apps:** a stray click on a splitter now picks it up. The next click or Escape ends it.
   Lattice gets the diagram buttons unless it turns them off.
+- **As built (step 2.7), where it differs or says more:**
+  - **A press is a click when it moved less than 5 px**, however long it was held. A time limit would shut out the
+    slow hands this is for. The price: a deliberate drag of under 5 px now takes one more click.
+  - **The edge goes back**, rather than staying, on Escape, on Android's Back, when the window loses the foreground
+    and when the edge leaves the window. The click that would place it can no longer come, or would mean
+    something else. The app's `onCommitted` and `StateChanged` do not run.
+  - **The placing click belongs to the edge alone.** The window keeps the pointer for the edge past the
+    release, as a capture does during a press, so nothing under the click hears it. By touch there
+    are no moves between two taps: the second says where.
+  - **Shown and told:** a 2 px line along the edge in the focus ring's colour, and "Picked up. Click to place
+    it, Escape to put it back", "Placed" and "Put back".
+  - **A key on a picked-up edge** places it where it is and goes on from there.
+  - **Headers that cannot sort are Tab stops now**, when they can be resized or have a menu. Without that their
+    menu had no key. `HeadersTakeFocus = false` still takes all of them out, and the menu then names no keys.
+  - **"Fit to content" measures the rows on screen**, not all of them: a table may have a million. A cell whose
+    width depends on the column's does not count.
+  - **Hiding a column from its own header** hands the keyboard to the header now in its place. Header cells
+    have keys, so the focus also stays with its column when another is shown beside it.
+  - **"Move to …" is one item per strip**, with the strip's `AccessibleName`, else its open tab's label. Only
+    strips on screen that a drag could reach are listed. The tab goes last there, and the keyboard with it.
+  - **Diagrams: seven buttons in a row, one Tab stop** with the arrow keys between them; seven stops would stand
+    in the way of everybody who tabs past. A pan is a quarter of the view, against 60 px for the keys.
+  - **Lattice had only a "Fit" button** of its own, so it has the diagram's. Its own stays in its toolbar.
 
 ### B6. Labels
 

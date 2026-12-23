@@ -1658,7 +1658,8 @@ Flex.Row().AlignItems(AlignItems.Stretch).Children(
 | `Handle()` / `Handle(hover, grabbed)` | the grip, themed or with explicit tints |
 | `AttachDrag(root)` | hears the move and release on an ancestor; passive, so an idle window does not repaint per pointer move, and asks for moves only while dragging, so an idle one makes no move event either |
 | `Restore(size)` | set from remembered settings; no callback |
-| `IsDragging` | true while grabbed |
+| `IsDragging` | true while the border follows the pointer, dragged or picked up |
+| `IsPickedUp` | true from the click that picks the border up to the one that places it |
 | `SplitterAxis.Vertical` (constructor) | stacked panes: the handle is a horizontal strip dragged up and down |
 
 `onChanged` follows a drag once per frame that may be drawn, at the pointer's latest
@@ -1667,6 +1668,17 @@ REACTIVITY.md); `onCommitted` runs once per drag (and per key step), so a
 settings file is written once rather than sixty times a second. The grab is
 remembered as pointer-at-press plus size-at-press, so a splitter dragged past its
 minimum does not jump when the pointer comes back.
+
+**A click picks the border up, and the next click places it**, for who cannot hold a button and move
+(WCAG 2.5.7); it needs nothing of the app. Between the two the border follows the pointer with no
+button held, the handle draws a line along itself, and a screen reader is told. By touch the second
+tap says where. A press is a click when it moved less than 5 px, however long it was held.
+
+- **Escape puts the border back**, and so does Android's Back, the window losing the foreground, and
+  the handle leaving the window. `onCommitted` does not run then.
+- **The placing click does nothing else**: no control under it is pressed, no menu opens, and the
+  keyboard focus stays where it is.
+- **A key moves on from there**: an arrow key places the border where it is, then moves it a step.
 
 **A pane that is costly to build can follow the drag with no build.** `onChanged` runs on
 the press, on each move and on the release; only the moves change the size while
@@ -1698,8 +1710,9 @@ response pane and Junction's two file lists do this (plan 17 round 10 step 13; a
 **`SplitterHandleElement`** is the grip on screen: the resize cursor, a tint under
 the pointer and a stronger one while grabbed, a focus ring, and the keyboard —
 arrow keys along the axis move by `SplitterTheme.KeyStep` (Shift: five steps),
-Home/End go to the bounds. It draws no line of its own; the pane beside it already
-borders that edge. Theme: `Theme.Splitter` (`SplitterTheme`: `Thickness` 6,
+Home/End go to the bounds. It draws no line of its own but the one while it is picked up
+(`Grabbed` made solid when the app set one, else the focus ring's colour); the pane beside it
+already borders that edge. Theme: `Theme.Splitter` (`SplitterTheme`: `Thickness` 6,
 `Hover`/`Grabbed` tints defaulting to the primary colour at 18 % and 40 %, `KeyStep`).
 
 **Accessibility:** the handle reads as a **separator** named "Resize"; set
@@ -3286,17 +3299,23 @@ where they are.
       MarkDirty();
   }
   ```
-- **Widths:** drag the grip at a column's edge; a double click puts its own width back. Columns
+- **Widths:** drag the grip at a column's edge, or click it to pick the edge up and click again to
+  place it (Escape puts it back, as for a splitter, §13); a double click puts its own width back.
+  Ctrl+Left and Ctrl+Right on the focused header make its column 20 px narrower or wider, and a
+  screen reader hears the width. `SetWidth` and `FitWidth` do it from code. Columns
   before the fill resize from their end edge, columns after it from their start edge — the fixed
   columns after a fill are pinned to the table's end, so their end edge cannot follow a drag.
-- **Columns shown:** a right press on the header lists the columns that can be hidden, checked
-  when shown.
+- **A header's context menu** (right click, long press, Menu or Shift+F10): "Wider", "Narrower" and
+  "Fit to content" for a fixed column that is `Resizable`, then the columns that can be hidden,
+  checked when shown. "Fit to content" is as wide as the header and the cells on screen need, within
+  `MinWidth` and `MaxWidth`.
 - **State:** `State` (sort, dragged widths, hidden and shown columns) for a settings file;
   `Restore` puts it back and skips columns that no longer exist; `StateChanged` runs when a click
   or a drag settles, not on every move.
-- **Keyboard:** sortable headers are Tab stops unless `HeadersTakeFocus` is off — off for a list
-  that owns Tab itself. Enter or Space on a header sorts by it; in External mode Shift+Enter or
-  Shift+Space asks for it as the next key.
+- **Keyboard:** the headers that sort, resize or have a menu are Tab stops unless `HeadersTakeFocus`
+  is off — off for a list that owns Tab itself, which then offers sorting, widths and hiding another
+  way. Enter or Space on a header sorts by it; in External mode Shift+Enter or Shift+Space asks for
+  it as the next key.
 - **Accessibility:** headers have the new `ColumnHeader` role (UIA header item, AT-SPI table column
   header), invokable, named with their sort ("Size, sorted descending"; with several keys "Name,
   sorted ascending, sort key 1 of 2"). The pressed header announces the new sort ("Sorted by Size,
@@ -3346,7 +3365,8 @@ Tabs.New().Selected(_tab).OnTabChanged(i => _tab = i)
   embolden the label (a name the user gave the tab; the tab to stand out); `AccessibleName` is
   what a reader says instead of the label and badge (say there what an icon means);
   `ContextMenu` is the tab's own menu, opened by a right-click on its header, or by the
-  context-menu keys while it has the keyboard, and asked for when it opens.
+  context-menu keys while it has the keyboard, and asked for when it opens. Where tabs can be
+  moved, the moves come after its items.
 - **Closing:** a closable tab (`OnClose`) closes on its "×", on Delete and on a middle click (a
   middle press and release over its header, not dragged). `ShowCloseButtons(false)` leaves the
   "×" off; Delete and the middle click still close.
@@ -3362,6 +3382,12 @@ Tabs.New().Selected(_tab).OnTabChanged(i => _tab = i)
   header, the kept panel, the selection and the keyboard go with it. `DragGroup(group, drop => …)`
   lets keyed tabs be dragged between strips naming the same group: a tab dropped here arrives as
   a `TabDrop(Key, FromIndex, ToIndex)`, and the app moves it from one list to the other.
+- **Moving without a drag:** every move a drag can make is in the tab's context menu too, and calls
+  the same handlers. "Move left" and "Move right" ("Move up" and "Move down" for a strip at the
+  side) with `OnTabMoved`; one "Move to …" for each other strip of the group on screen, which puts
+  the tab last there and takes the keyboard along. **Give each strip of a group an
+  `AccessibleName`**: the item says "Move to Archive". Without one it says "Move to the tabs with"
+  and that strip's open tab.
 - **More tabs than fit:** `StripOverflow(TabStripOverflow.Scroll)` shrinks the tabs to their
   label's minimum, then scrolls the strip: the wheel, and while it overflows ‹ › (a sideways
   strip) step it by a tab and ▾ lists every tab; a tab dragged near either end scrolls it. The

@@ -1662,7 +1662,7 @@ public sealed partial class LayoutEngine
     /// view, a grid, a leaf whose content does not say: <see cref="Element.MeasureMaxContentWidth"/>),
     /// which keeps the measurement made before.
     /// </summary>
-    private float MaxContentWidth(Element e)
+    internal float MaxContentWidth(Element e)
     {
         if (e.MeasureCache.TryGetMaxContentWidth(out var known)) return known;
         float width = ComputeMaxContentWidth(e);

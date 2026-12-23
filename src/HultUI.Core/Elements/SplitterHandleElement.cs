@@ -21,9 +21,9 @@ public enum SplitterAxis : byte
 /// The grip between two panes. It holds no size of its own — that is the
 /// <see cref="Builders.PaneSplitter"/>'s, which builds one of these each time the owner
 /// rebuilds — but it is the thing on screen: the resize cursor, the tint under the
-/// pointer and while grabbed, a focus ring, and the arrow keys, which move the split
-/// without a mouse. Reads as a separator, with the sized pane's size as its value, which a
-/// screen reader can set.
+/// pointer and while grabbed, a line along it while a click has picked it up, a focus ring, and
+/// the arrow keys, which move the split without a mouse. Reads as a separator, with the sized
+/// pane's size as its value, which a screen reader can set.
 /// </summary>
 public class SplitterHandleElement : Element, IRangeValueElement
 {
@@ -53,8 +53,13 @@ public class SplitterHandleElement : Element, IRangeValueElement
     /// <summary>How many steps an arrow key moves with Shift held.</summary>
     private const float LargeStep = 5f;
 
-    /// <summary>Set by the splitter while a drag is in progress.</summary>
+    /// <summary>Set by the splitter while it follows the pointer, dragged or picked up.</summary>
     public bool IsGrabbed { get; set; }
+
+    /// <summary>Set by the splitter while a click has picked it up
+    /// (<see cref="Builders.PaneSplitter.IsPickedUp"/>): it draws a line along itself, in
+    /// <see cref="GrabbedColor"/> made solid, else the theme's focus ring's colour.</summary>
+    public bool IsPickedUp { get; set; }
 
     /// <summary>Explicit colours, which win over the theme's. For an app whose palette the
     /// theme does not describe.</summary>
@@ -99,6 +104,12 @@ public class SplitterHandleElement : Element, IRangeValueElement
         });
     }
 
+    protected override void OnUnmounted()
+    {
+        base.OnUnmounted();
+        Splitter?.HandleLeft(this);
+    }
+
     protected internal override void ApplyTheme(Theme theme)
     {
         var t = theme.Splitter;
@@ -126,6 +137,14 @@ public class SplitterHandleElement : Element, IRangeValueElement
             ctx.DrawRect(box, GrabbedColor ?? _grabbedColor);
         else if (_hover)
             ctx.DrawRect(box, HoverColor ?? _hoverColor);
+        if (IsPickedUp)
+        {
+            const float line = 2f;
+            var along = Axis == SplitterAxis.Horizontal
+                ? new Rect(box.X + (box.Width - line) / 2f, box.Y, line, box.Height)
+                : new Rect(box.X, box.Y + (box.Height - line) / 2f, box.Width, line);
+            ctx.DrawRect(along, GrabbedColor is { } given ? WithAlpha(given, 255) : _focusRingColor);
+        }
         if (_focused)
             ctx.DrawRoundedRect(box, new CornerRadius(2f), Color.Transparent, _focusRingColor, new Thickness(1.5f));
     }
@@ -140,6 +159,7 @@ public class SplitterHandleElement : Element, IRangeValueElement
         if (source is not SplitterHandleElement h) return;
         Splitter = h.Splitter;
         IsGrabbed = h.IsGrabbed;
+        IsPickedUp = h.IsPickedUp;
         HoverColor = h.HoverColor;
         GrabbedColor = h.GrabbedColor;
         OnKeyStep = h.OnKeyStep;
