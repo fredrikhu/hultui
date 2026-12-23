@@ -121,7 +121,7 @@ partial class ColorPicker : Component
             var swatch = Box.New()
                 .Width(52).Height(52)
                 .Background(color).CornerRadius(8f)
-                .Cursor(CursorType.Pointer);
+                .AccessibleName(hex);
 
             if (isSelected)
             {
@@ -131,7 +131,7 @@ partial class ColorPicker : Component
 
             swatch.OnPointerEnter(_ => HoveredHex = hex);
             swatch.OnPointerLeave(_ => { if (HoveredHex == hex) HoveredHex = null; });
-            swatch.OnClick(_ =>
+            swatch.Pressable(() =>
             {
                 _color.Value = color;
                 _hex.Value = hex;

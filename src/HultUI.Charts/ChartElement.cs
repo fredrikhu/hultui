@@ -27,6 +27,7 @@ public abstract class ChartElement : Element, IAccessibleItemSource
     private protected ChartElement()
     {
         IsFocusable = true;
+        ShowsFocusVisual = false;   // the ring is on the point
         OnOwn<PointerMoveEvent>(e => SetHovered(PointAt(e.LocalPosition), fromKeyboard: false));
         OnOwn<PointerLeaveEvent>(_ => SetHovered(-1, fromKeyboard: false));
         OnOwn<PointerDownEvent>(OnPointerDown);

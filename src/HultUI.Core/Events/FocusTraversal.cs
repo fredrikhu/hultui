@@ -207,12 +207,26 @@ internal static class FocusTraversal
         // A list's header is met before the list, as in CollectRecursive.
         var header = ListHeaderHost.Of(element);
         if (header is not null) CollectReachable(header, result);
+        int before = result.Count;
         if (element.IsFocusable && element.TabIndex >= 0)
             result.Add(element);
         var children = element.Children;
         for (int i = 0; i < children.Count; i++)
             if (!ReferenceEquals(children[i], header)) CollectReachable(children[i], result);
+        AddScrollStop(element, result, before);
     }
+
+    /// <summary>A scroll view that nothing in it scrolls, before what it holds
+    /// (<see cref="ScrollViewElement.IsScrollStop"/>). <paramref name="before"/> is how many stops there
+    /// were as the walk came to it.</summary>
+    private static void AddScrollStop(Element element, List<Element> result, int before)
+    {
+        if (element is ScrollViewElement view && view.IsScrollStop(holdsStop: result.Count > before))
+            result.Insert(before, view);
+    }
+
+    /// <summary>Everything Tab stops at in <paramref name="root"/>, for the accessibility audit.</summary>
+    internal static List<Element> Stops(Element root) => CollectFocusable(root, []);
 
     private static bool Encloses(Element outer, Element inner)
     {
@@ -341,6 +355,7 @@ internal static class FocusTraversal
         // column heads to the rows, as it did when the header was the list's sibling above it.
         var header = ListHeaderHost.Of(element);
         if (header is not null) CollectRecursive(header, result);
+        int before = result.Count;
         if (element.IsFocusable && element.TabIndex >= 0)
             result.Add(element);
 
@@ -349,5 +364,6 @@ internal static class FocusTraversal
         var children = element.Children;
         for (int i = 0; i < children.Count; i++)
             if (!ReferenceEquals(children[i], header)) CollectRecursive(children[i], result);
+        AddScrollStop(element, result, before);
     }
 }

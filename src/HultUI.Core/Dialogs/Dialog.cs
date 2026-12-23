@@ -59,7 +59,7 @@ public static class Dialog
         // Last in line: the panel and everything in it see Escape first, and one that stops it
         // — a dropdown closing its list, a panel that answers on Escape — keeps it.
         if (options.DismissOnEscape)
-            scrim.On<KeyDownEvent>(e =>
+            scrim.OnOwn<KeyDownEvent>(e =>
             {
                 if (e.Key != KeyCode.Escape) return;
                 e.StopPropagation = true;
@@ -71,6 +71,7 @@ public static class Dialog
         // stop. (A dialog with nothing focusable takes the keyboard itself; see below.)
         scrim.IsFocusable = true;
         scrim.TabIndex = -1;
+        scrim.ShowsFocusVisual = false;   // it is the whole window
 
         // Modal: Tab stays inside, and keys reach nothing behind the dialog.
         // Closed by the window (Window.CloseOverlays), it resolves as a dismissal does.

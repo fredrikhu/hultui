@@ -288,6 +288,7 @@ public partial class ScrollViewElement : BoxElement, IScrollbarDraggable, IAutoS
         Box.OverflowY = Overflow.Scroll;
 
         OnOwn<ScrollEvent>(OnScroll);
+        OnOwn<KeyDownEvent>(OnKeyDown);
     }
 
     public new static ScrollViewElement New([OriginFile] string? file = null, [OriginLine] int line = 0) =>

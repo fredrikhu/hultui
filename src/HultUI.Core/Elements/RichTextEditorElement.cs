@@ -46,6 +46,7 @@ public partial class RichTextEditorElement : BoxElement, IScrollbarDraggable, IA
         _state.SelectionChanged += OnStateSelectionChanged;
 
         IsFocusable = true;
+        ShowsFocusVisual = false;   // draws its own
         Role = AccessibilityRole.TextInput;
         Box.Padding = new Thickness(6, 10, 6, 10);
         Inherited.Cursor = CursorType.Text;

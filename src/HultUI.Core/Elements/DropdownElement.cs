@@ -125,6 +125,7 @@ public class DropdownElement : Element
     public DropdownElement()
     {
         IsFocusable = true;
+        ShowsFocusVisual = false;   // draws its own
         Role = AccessibilityRole.ComboBox;
         AccessibleExpanded = false;
         Inherited.Cursor = CursorType.Pointer;

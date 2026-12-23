@@ -113,7 +113,7 @@ public sealed class Popover
         _closing = false;
         _view = new View(this);
         _host = _view.Mount();
-        _host.On<KeyDownEvent>(OnKeyDown);
+        _host.OnOwn<KeyDownEvent>(OnKeyDown);
         _handle = overlayHost.ShowAnchoredOverlay(_host, anchor, Place, dismissOnOutsideClick: true, onDismissed: OnDismissed);
 
         anchor.AccessibleExpanded = true;

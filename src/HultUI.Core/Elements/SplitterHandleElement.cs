@@ -72,6 +72,7 @@ public class SplitterHandleElement : Element, IRangeValueElement
     {
         Axis = axis;
         IsFocusable = true;
+        ShowsFocusVisual = false;   // draws its own
         Role = AccessibilityRole.Separator;
         Inherited.Cursor = axis == SplitterAxis.Horizontal ? CursorType.ResizeEW : CursorType.ResizeNS;
         OnOwn<PointerEnterEvent>(_ => { _hover = true; MarkPaintDirty(); });

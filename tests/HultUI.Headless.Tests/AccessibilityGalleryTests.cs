@@ -33,8 +33,6 @@ public class AccessibilityGalleryTests
     private static readonly KnownFinding[] Known =
     [
         new("link", AccessibilityRule.Keyboard, "TextElement", "2.3"),
-        new("scroll view", AccessibilityRule.Keyboard, "ScrollViewElement", "2.4"),
-        new("list", AccessibilityRule.Keyboard, "Rows", "2.4"),
         new("tabs", AccessibilityRule.TargetSize, "Close First", "2.6"),
         new("tabs", AccessibilityRule.TargetSize, "Close Second", "2.6"),
     ];
@@ -42,9 +40,6 @@ public class AccessibilityGalleryTests
     /// <summary>What shows nothing round it, or in it, when Tab gets to it.</summary>
     private static readonly (string Scene, string Element, string Step)[] KnownUnseenFocus =
     [
-        ("selectable text", "TextElement", "2.4"),
-        ("focusable box", "BoxElement", "2.4"),
-        ("list with the keyboard", "Rows", "2.4"),
     ];
 
     /// <summary>Public elements that are not a control of their own.</summary>
@@ -128,7 +123,7 @@ public class AccessibilityGalleryTests
         ["progress bar"] = Of(() => ProgressBar.New(0.4).AccessibleName("Copying").Width(160)),
         ["spinner"] = Of(() => Spinner.New()),
         ["scrollbar"] = Of(() => Scrollbar.Vertical(0, 1000, 100).AccessibleName("Rows").Height(100)),
-        ["scroll view"] = Of(() => ScrollView.Vertical().Width(200).Height(60).Children(Text.New(string.Join('\n', Enumerable.Range(0, 20))))),
+        ["scroll view"] = Of(() => ScrollView.Vertical().Width(200).Height(60).AccessibleName("Notes").Children(Text.New(string.Join('\n', Enumerable.Range(0, 20))))),
         ["list"] = Of(() => List()),
         ["list with the keyboard"] = Of(() => KeyboardList()),
         ["list, a row chosen"] = Open(() => KeyboardList(), KeyCode.Down),

@@ -440,6 +440,7 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
     public TextAreaElement()
     {
         IsFocusable = true;
+        ShowsFocusVisual = false;   // draws its own
         Box.Padding = new Thickness(4, 8, 4, 8);
         // No font size of its own — see TextInputElement: a default here made the theme's
         // FontSize dead, because ApplyTheme's `??=` never saw a null.

@@ -44,10 +44,12 @@ internal sealed class AccessibilityAudit(HeadlessWindow headless, AuditPixels pi
     private readonly Window _window = headless.Window;
     private readonly List<Item> _items = [];
     private readonly List<AccessibilityFinding> _found = [];
+    private readonly HashSet<Element> _stops = [];   // what Tab stops at, as Tab itself collects it
 
     public List<AccessibilityFinding> Run()
     {
         Collect(headless.AccessibilityTree, null, null);
+        foreach (var layer in _items.Select(i => TopOf(i.Element)).Distinct()) _stops.UnionWith(FocusTraversal.Stops(layer));
         if (string.IsNullOrWhiteSpace(_window.Title) || _window.Title == "HultUI Application")
             Add(AccessibilityRule.WindowTitle, _items[0].Element, $"The window's title is \"{_window.Title}\". Give it one that says what it shows.");
         foreach (var item in _items)
@@ -112,7 +114,8 @@ internal sealed class AccessibilityAudit(HeadlessWindow headless, AuditPixels pi
     {
         // What only catches the focus, as the ground of a dialog does, is met by nobody until it has it.
         // A menu bar is there once in a window, and what is read in it are its menus.
-        bool met = item.Node.IsFocusable && (!item.Own || item.Element.TabIndex >= 0 || item.Node.IsFocused) && item.Role != AccessibilityRole.MenuBar;
+        bool met = (item.Node.IsFocusable && (!item.Own || item.Element.TabIndex >= 0 || item.Node.IsFocused) && item.Role != AccessibilityRole.MenuBar)
+            || (item.Own && IsTabStop(item.Element));
         if (!met && !IsControl(item.Role)
             && item.Role is not (AccessibilityRole.Image or AccessibilityRole.Dialog or AccessibilityRole.ProgressBar)) return;
         // A picture in a control is its icon, and the control has the name.
@@ -159,7 +162,9 @@ internal sealed class AccessibilityAudit(HeadlessWindow headless, AuditPixels pi
 
     // ── The keyboard ──
 
-    private static bool IsTabStop(Element e) => e.IsFocusable && e.TabIndex >= 0;
+    private bool IsTabStop(Element e) => _stops.Contains(e);
+
+    private static Element TopOf(Element e) => e.Parent is { } parent ? TopOf(parent) : e;
 
     private static bool Any(Element element, Func<Element, bool> test) => element.Children.Any(c => test(c) || Any(c, test));
 
@@ -180,7 +185,7 @@ internal sealed class AccessibilityAudit(HeadlessWindow headless, AuditPixels pi
     {
         if (list is not IAccessibleItemSource || !_items.Any(i => i.Node.IsSelected == true && Holds(list, i.Element))) return false;
         for (var e = list.Parent; e is not null; e = e.Parent)
-            if (e.HasEventHandler<KeyDownEvent>()) return true;
+            if (e.HasAppHandler<KeyDownEvent>()) return true;
         return false;
     }
 
@@ -213,12 +218,12 @@ internal sealed class AccessibilityAudit(HeadlessWindow headless, AuditPixels pi
         else if (element is ScrollViewElement view && !IsTabStop(view) && !Any(view, IsTabStop) && !IsInComposite(view) && !IsMovedThrough(view)
             && view.Layout.AbsoluteContentBox is var port && (view.ContentHeight > port.Height + 1 || view.ContentWidth > port.Width + 1))
             Add(AccessibilityRule.Keyboard, element, $"{Describe(item)} has more than it shows and nothing in it takes the focus, so the "
-                + "keyboard cannot scroll it.");
+                + "keyboard cannot scroll it. Tab would stop at it but for its negative TabIndex.");
         else if (TakesPress(item) && !IsTabStop(element) && !IsInComposite(element) && !IsRowMovedThrough(item)
             // One of a set shares the set's Tab stop: the arrow keys go to the others.
             && !(element.IsFocusable && element.Parent!.Children.Any(IsTabStop)))
             Add(AccessibilityRule.Keyboard, element, $"{Describe(item)} takes a click but not the keyboard focus. "
-                + "Use a Button, or set IsFocusable and handle Enter and Space.");
+                + "Use a Button, or Pressable(...) in place of OnClick.");
     }
 
     // ── Contrast ──
