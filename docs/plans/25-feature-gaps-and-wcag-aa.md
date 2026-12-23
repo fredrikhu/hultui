@@ -742,6 +742,9 @@ tabs, terminal and diagram parts are steps 2.7 and 3.x, links 2.3.
     drawn parts by their boxes and does not see that.
   - **Speed:** nothing measurable where no element asks (1,000 rows: 3.9 µs a move before and after). With a
     checkbox in each of 1,000 rows, a move over blank ground takes 8.4 µs. Nothing is allocated.
+  - **By finger on a Galaxy S25 (2026-12-23):** every control on the spike's page (`-e sample targets`) took a press from
+    outside its box: 1.2 px beside a checkbox, 3.6 beside a tab's ×, 8 beside a splitter. Of 106 presses none in
+    a control's 24 × 24 was lost. The button beside a checkbox kept its 15. On the emulator: `targets-check.ps1`.
 
 ### B11. Remaining criteria
 
