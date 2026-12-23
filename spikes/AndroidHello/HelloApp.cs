@@ -302,6 +302,7 @@ internal static class HelloApp
             else if (Sample == "a11y") RunA11y(clock);
             else if (Sample == "fields") RunFields(clock);
             else if (Sample == "links") RunLinks(clock);
+            else if (Sample == "targets") TargetsPage.Run(clock);
             else if (Sample == "video") RunVideo(clock);
             else if (Sample == "password") RunPassword(clock);
             else if (Sample == "credentials") TestCredentials();
