@@ -91,7 +91,6 @@ public sealed partial class ApertureApp
             .AccessibleRole(AccessibilityRole.ComboBox)
             .AccessibleName($"Download quality: {label}")
             .AutomationId("settings-download-quality")
-            .Pressable()
             .ContextMenu(() => (IReadOnlyList<ContextMenuItem>)
             [
                 .. new[] { DownloadQuality.Original }.Concat(DownloadQualities.Copies).Select(q => new ContextMenuItem
@@ -102,7 +101,7 @@ public sealed partial class ApertureApp
                 }),
             ])
             .Children(Ui.Line(label, 11.5f, Halide.TextDim));
-        chip.OnClick(e => _window.OpenContextMenu(e.CurrentTarget, e.Position));
+        chip.Pressable(e => _window.OpenContextMenu(e.CurrentTarget, e.Position));
         return chip.HoverBg(Halide.Raised);
     }
 
@@ -292,8 +291,7 @@ public sealed partial class ApertureApp
                 .AccessibleRole(AccessibilityRole.RadioButton)
                 .AccessibleName(size is { } s && s != "…" ? $"{label}, {what}, {s}" : $"{label}, {what}")
                 .AccessibleSelected(chosen)
-                .AutomationId("download-quality-" + quality.ToString().ToLowerInvariant())
-                .Pressable();
+                .AutomationId("download-quality-" + quality.ToString().ToLowerInvariant());
             if (chosen) row.Background(Halide.Raised);
             row.AddChild(dot);
             var words = Flex.Column(gap: 2).FlexGrow(1).FlexShrink(1).MinWidth(Dimension.Px(0));
@@ -301,7 +299,7 @@ public sealed partial class ApertureApp
             words.AddChild(Ui.Line(what, 11.5f, Halide.TextMuted));
             row.AddChild(words);
             if (size is not null) row.AddChild(Ui.Line(size, 12f, Halide.TextDim).FlexShrink(0));
-            row.OnClick(_ => Choose(quality));
+            row.Pressable(() => Choose(quality));
             return row.HoverBg(Halide.Raised);
         }
 

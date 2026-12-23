@@ -465,6 +465,46 @@ public class LinksInTextTests
         Assert.True(Assert.Single(NodeOf(session, label).Children).IsOffscreen);
     }
 
+    /// <summary>A link scrolled half away has the ring round the half that shows, and none out of view.</summary>
+    [Fact]
+    public void ALinkScrolledHalfAway_HasTheRingRoundWhatShowsOfIt()
+    {
+        var label = TextB.New(Terms).Links([ToTerms], _ => { });
+        var view = ScrollView.Vertical().Width(500).Height(200).Children(Box.New().Height(20), label, Box.New().Height(900));
+        using var session = Show(Box.New().Padding(40).Children(view), record: true);
+        Tab(session);
+        var box = Assert.Single(Boxes(label, ToTerms));
+        Same([box], Rings(session));
+        view.ScrollOffsetY = 20 + box.Height / 2;
+        session.PumpFrame();
+        float top = view.WindowBorderBox.Y;
+        Same([new Rect(box.X, top, box.Width, box.Height / 2)], Rings(session));
+        view.ScrollOffsetY = 300;
+        session.PumpFrame();
+        Assert.Empty(Rings(session));
+    }
+
+    /// <summary>In a read-only document the ring goes round the document when the link the keyboard is on
+    /// is scrolled out of it.</summary>
+    [Fact]
+    public void ADocumentsLinkOutOfView_HasTheRingRoundTheDocument()
+    {
+        var blocks = Enumerable.Range(0, 60).Select(i => i == 1
+            ? Core.RichText.RichBlock.Paragraph("to it", new Core.RichText.RichSpan(0, 5, new Core.RichText.RichMarks(Link: "it")))
+            : Core.RichText.RichBlock.Paragraph($"line {i}"));
+        var editor = RichTextEditor.New(new Core.RichText.RichDocument([.. blocks])).Width(400).Height(120);
+        editor.ReadOnly = true;
+        using var session = Show(Box.New().Padding(40).Children(editor), record: true);
+        Tab(session);
+        Same([editor.WindowBorderBox], Rings(session));
+        Tab(session);
+        var ring = Assert.Single(Rings(session));
+        Assert.True(ring.Height < 60);
+        editor.ScrollOffsetY = 600;
+        session.PumpFrame();
+        Same([editor.WindowBorderBox], Rings(session));
+    }
+
     [Fact]
     public void TheRing_IsWhereTheLinkIsDrawn_InAScrolledAndScaledView()
     {

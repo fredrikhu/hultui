@@ -325,15 +325,15 @@ worth doing). Sizes are in §7.
 - **As built (step 2.1), points 1 and 2, where it differs or says more:**
   - **Where it is stopped:** in the dispatcher, focus, hover, the cursor, menus, drags and readers' actions, once for
     all elements. A click on something disabled does nothing at all. Presses and keys go on to the enabled elements above.
-    The wheel, a finger and tooltips still work.
+    The wheel, a finger and tooltips still work, and so do step 2.4's scroll keys: a disabled view with more than it shows is
+    a Tab stop.
   - **A focused element that is disabled keeps the focus** and takes no keys, for a form that is disabled while it saves.
     Tab goes on from its place; it began again at the window's first control, for a disabled button too.
   - **What was under way ends** before the next input or frame: a press, a drag, a composition, and a popup anchored to
     the element.
   - **Dimmed once,** at the outermost disabled element, so nested ones do not fade twice.
   - **`ReadOnly` is on seven fields:** text, area, rich text, combo, number, date and time. A read-only text field keeps
-    its caret, which is also how it shows the focus. A read-only text area has none, so its focus is only a faint border
-    until step 2.4 (listed in the gallery).
+    its caret, which is also how it shows the focus. A read-only text area has none, and has the focus ring (step 2.4).
   - **`MaxLength` is on `TextInput` and `TextArea`.** The rich text editor has none: its content is not one string.
   - **AT-SPI had no `editable` state on any field.** It has it now, beside `read-only`.
   - **Not covered:** a WebView2 page's own UIA tree, which belongs to the browser's window, does not say that a
@@ -479,6 +479,28 @@ worth doing). Sizes are in §7.
 - **Rejected:** making every `Box.OnClick` focusable. The apps have 225 `.OnClick(` lines. Where a list
   has the focus, each of its rows would become a Tab stop of its own.
 - **Existing apps:** some new Tab stops and focus rings, and analyzer warnings to work through.
+
+**As built (step 2.4): `Pressable`, `HULTUI004`, the ring by default, scroll views as Tab stops.** The table's menu,
+tabs, terminal and diagram parts are steps 2.7 and 3.x, links 2.3.
+
+- **The findings held.** N1: a scroll view of text could not be scrolled with keys. N6: a box with `OnClick` is
+  called a button and takes no key. N7: a box, a list and a selectable text took the focus with nothing to show it.
+- **Scroll views.** Tab works out whether a view is a stop as it walks the tree, so it costs no frame and no walk of its
+  own. A view that has the focus keeps it when a button turns up in it. The view's keys come before the app's handlers,
+  as an app's list would otherwise move when the user scrolls the text beside it. Not in the plan: a scroll key that
+  nothing used scrolls the view around the focus, or a page with one link at its top could not be read on. A list
+  with a cursor that the app's keys move is left out. A dialog and a popover open on their first control, not on a text above it
+  (found by step 2.5: they opened with the focus nowhere).
+- **The ring** was drawn above everything. With a ring on whole lists it ran across an open menu, so it is now drawn
+  over the layer that has the focus. It goes round the part that shows, and inside at the window's edge.
+  A read-only `TextArea` or `RichTextEditor` has it as well (found by step 2.1): with no caret, only its border changed.
+- **`HULTUI004`** warned 149 times at first, among them for rows of lists. It now knows what `RenderWith` returns, also through
+  other methods, and the roles of items and tabs. The apps get 113: Junction 46, Vesper Commander 45, Meridian 19, Tempo 2,
+  Reel 1, Aperture and Lattice 0. Those are buttons that no key reaches; the apps are not brought to AA in this plan
+  (decision 9). The framework and the samples have none. No warning is an error in the repository.
+- **Aperture** uses Core's `Pressable`; its own helper is gone. Junction's, Meridian's and Vesper's lists and panes that
+  show their cursor turn the ring off.
+- **Not done:** the audit does not check that something can be seen of a focus an element shows itself.
 
 ### B3. Links for screen readers
 

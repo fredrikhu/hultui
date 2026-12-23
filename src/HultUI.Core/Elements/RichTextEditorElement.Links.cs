@@ -127,7 +127,6 @@ public partial class RichTextEditorElement
         internal override int Count => Items.Length;
         internal override bool KeyboardStops => editor.ReadOnly;
         protected override bool OwnerIsStop => true;
-        internal override bool RingsOwner => false;   // the field shows its focus itself
         protected override string TargetOf(int link) => Items[link].Target;
 
         protected override string NameOf(int link)

@@ -63,10 +63,6 @@ internal abstract class LinkNodes(Element owner) : IAccessibleContentSource
     /// <summary>Brings link <paramref name="link"/> into view inside the element, when it scrolls itself.</summary>
     internal virtual void Reveal(int link) { }
 
-    /// <summary>Whether the focus ring goes round the element when the link the keyboard is on is not drawn
-    /// (cut off by an ellipsis). Not round one that shows its focus itself.</summary>
-    internal virtual bool RingsOwner => true;
-
     // ──── The keyboard ────
 
     /// <summary>The link the keyboard is on, or was on when the element last had the focus; -1 for none.</summary>

@@ -123,7 +123,8 @@ element, call `MarkStyleDirty()`.
 
 | Fluent | Handler type |
 |---|---|
-| `.OnClick(handler)` | `Action<ClickEvent>` |
+| `.OnClick(handler)` | `Action<ClickEvent>`; on a box the mouse's alone |
+| `.Pressable(action)` | `Action` or `Action<ClickEvent>`; a box only: a button for the mouse, the keyboard and a screen reader ([FOCUS.md](FOCUS.md#a-box-that-is-a-button-pressable)) |
 | `.OnPointerDown(handler)` | `Action<PointerDownEvent>` |
 | `.OnPointerUp(handler)` | `Action<PointerUpEvent>` |
 | `.OnPointerEnter(handler)` | `Action<PointerEnterEvent>` |
@@ -346,7 +347,9 @@ Flex.Column(gap: 8).Enabled(!_saving).Children(
   can be typed in again as soon as it is enabled, and Tab goes on from its place.
 - **Look:** drawn at the theme's `Button.DisabledOpacity`, 0.45, over the app's own `Opacity`. What is
   disabled inside something disabled is not dimmed twice. It has no hover or pressed look and no hand cursor.
-- **What still works:** its tooltip, so it can say why. The wheel, a finger and the scrollbar scroll what scrolls in it.
+- **What still works:** its tooltip, so it can say why. The wheel, a finger, the scrollbar and the
+  [scroll keys](FOCUS.md#scrolling-with-the-keys) scroll what scrolls in it: a scroll view with more than it
+  shows is a Tab stop while everything in it is disabled, also when it is disabled itself.
 - **Readers** are told that each control in it is unavailable, and their actions on it are refused.
 
 `IsEffectivelyEnabled` is false in all of it; `IsEnabled` is only what was set on the element itself. An element an
@@ -459,7 +462,7 @@ what is inside those 3, and skip no level on the way down.
 **A `BoxElement` with a click handler is announced as a button.** When no role is set, the
 tree builder infers one from the element type, and the last rule is "a box with an
 `OnClick` is a `Button`", named from the text inside it. That is right for a clickable
-card and wrong for a row whose click merely selects it: give that an explicit
+card (make it one with `Pressable`, or the keyboard cannot reach it) and wrong for a row whose click merely selects it: give that an explicit
 `.AccessibleRole(...)`. An explicit role always wins over inference. A box's first click
 handler added after it is in a window, or the last one a rebuild drops, is told by the next
 frame (the window walks its accessibility tree in place, in a frame that draws nothing); it was
@@ -1059,6 +1062,7 @@ the rows less the viewport at the layout).
 - Scrollbar thumb drag
 - Track click
 - Middle-click autoscroll (`ScrollBy(dx, dy)` from the frame loop; `CanAutoScroll` says whether there is anywhere to go)
+- The arrow, page, Home and End keys: with the focus in it, for a key nothing used, and as a Tab stop of its own when it has more than it shows and nothing in it takes the focus ([FOCUS.md](FOCUS.md#scrolling-with-the-keys))
 
 **Nesting.** A scroll view takes the wheel axes it can move on and hands the rest to the
 scroll views around it, so nested views work for both axes and a list at the end of its
@@ -1831,7 +1835,7 @@ var list = VirtualListElement<FileEntry>.New()
 | `.CurrentIndex(i)` | `CurrentIndex` | the current item, the keyboard's cursor (-1 for none); not the selection, and the list never moves it — see **Cursor** below |
 | — | `ScrollIndexIntoView(i, alignment)` | scrolls an item into view by its index: in rows, `Nearest` (the least scroll) by default, or with its top, middle or bottom at the viewport's (`ScrollAlignment`); in columns, its column by the least scroll sideways, whatever the alignment |
 | `.OnActivateItem(h)` | `OnItemActivate` | called when assistive technology invokes or selects a row through the accessibility bridge; pointer and keyboard activation are the row template's own `OnClick` / `On<KeyDownEvent>` handlers |
-| `.KeyboardScroll(bool)` | `KeyboardScrollEnabled` | arrows / PageUp / PageDown / Home / End (in columns: Left / Right a column, pages sideways) |
+| `.KeyboardScroll(bool)` | `KeyboardScrollEnabled` | arrows / PageUp / PageDown / Home / End (in columns: Left / Right a column, pages sideways) for a list you made focusable; one that takes no focus and has no cursor scrolls by them as any scroll view does ([FOCUS.md](FOCUS.md#scrolling-with-the-keys)) |
 | `.Flow(ListFlow.Columns, width)` | `Flow`, `ColumnWidth`, `RowsPerColumn` | items in columns that scroll sideways — see **Sideways: columns and wide rows** below |
 | `.RowWidth(w)` | `RowWidth` | rows at least `w` wide, scrolled sideways by the list itself |
 | `.Header(element)` | `Header`, `HeaderHeight` | a header the list owns: at the top of the viewport, as wide as a row, moved sideways with the rows (row flow only) — see **Sideways: columns and wide rows** below |
@@ -2693,7 +2697,7 @@ A push button. Extends `BoxElement`; focusable, activates on Enter or Space, set
 pointer cursor, and is a `Button` to assistive technology before anything subscribes to
 its click. Its whole look comes from the theme and is re-imposed on every style pass —
 **style the theme or give the element a `Style`, not its box**. Focus shows through the
-window's focus visual (`ShowsFocusVisual`), which the theme keeps to keyboard focus by
+window's focus visual, which the theme keeps to keyboard focus by
 default, so a click leaves no ring behind.
 
 **Builder:**

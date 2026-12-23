@@ -166,7 +166,9 @@ Text properties like `FontSize`, `FontWeight`, and `TextColor` are inherited by 
 
 ## Handling Events
 
-Attach event handlers with `.OnClick()`, `.OnPointerEnter()`, and `.OnPointerLeave()`.
+Attach event handlers with `.Pressable()`, `.OnPointerEnter()`, and `.OnPointerLeave()`. `Pressable` makes a box a button:
+a click, Enter or Space presses it, Tab reaches it, and a screen reader is told what it is. `Button.New("Save").OnClick(...)`
+is a button with the theme's look.
 
 ```csharp
 using HultUI;
@@ -183,12 +185,11 @@ var button = Box.New()
     .CornerRadius(8f)
     .TextColor(Color.White)
     .FontWeight(FontWeight.Bold)
-    .Cursor(CursorType.Pointer)
     .Children(Text.New("Hover me"));
 
 button.OnPointerEnter(_ => button.BackgroundColor = hoverColor);
 button.OnPointerLeave(_ => button.BackgroundColor = baseColor);
-button.OnClick(_ => Console.WriteLine("Clicked!"));
+button.Pressable(() => Console.WriteLine("Clicked!"));
 
 var root = Flex.Column(gap: 16).Padding(24).Children(button);
 
@@ -231,7 +232,6 @@ var toggle = Box.New()
     .CornerRadius(8f)
     .TextColor(Color.White)
     .FontWeight(FontWeight.Bold)
-    .Cursor(CursorType.Pointer)
     .Children(label);
 
 var root = Flex.Column(gap: 16).Padding(24).Children(
@@ -242,7 +242,7 @@ var root = Flex.Column(gap: 16).Padding(24).Children(
 using var app = new Application("Theme Demo", 800, 600);
 app.SetRoot(root);
 
-toggle.OnClick(_ =>
+toggle.Pressable(() =>
 {
     isDark = !isDark;
     app.Theme = isDark ? Theme.Dark : Theme.Light;

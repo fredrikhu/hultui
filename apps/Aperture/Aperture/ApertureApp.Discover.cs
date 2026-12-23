@@ -261,14 +261,7 @@ public sealed partial class ApertureApp
             .AutomationId($"genre-{(genre.Kind == DiscoverKind.Movie ? "movie" : "tv")}-{genre.Id}");
         card.Box.OverflowX = Overflow.Hidden;
         card.Box.OverflowY = Overflow.Hidden;
-        card.IsFocusable = true;
-        if (cursorIndex >= 0)
-        {
-            TrackCursor(card, cursorIndex);
-            if (RingsCard(cursorIndex)) card.Outline = CursorRing;
-        }
-        // A card no list walks is a button of its own: Enter and Space open it.
-        else card.Pressable();
+        MarkCursor(card, cursorIndex, () => OpenGenre(genre));
 
         if (picture is not null)
         {
@@ -288,7 +281,6 @@ public sealed partial class ApertureApp
         card.AddChild(Text.New(genre.Name).FontSize(17f).FontWeight(FontWeight.SemiBold).TextColor(Halide.Text)
             .MaxLines(2).TextOverflow(TextOverflow.Ellipsis));
 
-        card.OnClick(_ => OpenGenre(genre));
         card.HoverBg(Halide.Raised);
         return card;
     }
@@ -390,14 +382,7 @@ public sealed partial class ApertureApp
             .AccessibleRole(AccessibilityRole.Button)
             .AccessibleName($"{company.Name} {kind}")
             .AutomationId($"company-{company.Key.Replace(':', '-')}");
-        card.IsFocusable = true;
-        if (cursorIndex >= 0)
-        {
-            TrackCursor(card, cursorIndex);
-            if (RingsCard(cursorIndex)) card.Outline = CursorRing;
-        }
-        // A card no list walks is a button of its own: Enter and Space open it.
-        else card.Pressable();
+        MarkCursor(card, cursorIndex, () => OpenCompany(company));
 
         if (picture is not null)
         {
@@ -411,7 +396,6 @@ public sealed partial class ApertureApp
                 .MaxLines(2).TextOverflow(TextOverflow.Ellipsis));
         }
 
-        card.OnClick(_ => OpenCompany(company));
         card.HoverBg(Halide.Raised);
         return card;
     }
@@ -656,15 +640,8 @@ public sealed partial class ApertureApp
             .AccessibleName(DiscoverAccessibleName(item))
             .AutomationId("discover-card-" + item.Key)
             .Tooltip(item.Title);
-        card.IsFocusable = true;
         card.ContextMenu(() => DiscoverMenu(item));
-        if (cursorIndex >= 0)
-        {
-            TrackCursor(card, cursorIndex);
-            if (RingsCard(cursorIndex)) card.Outline = CursorRing;
-        }
-        // A card no list walks is a button of its own: Enter and Space open it.
-        else card.Pressable();
+        MarkCursor(card, cursorIndex, () => OpenDiscover(item));
 
         var art = Box.New()
             .Width(width).Height(height).FlexShrink(0)
@@ -697,7 +674,6 @@ public sealed partial class ApertureApp
             card.AddChild(caption);
         }
 
-        card.OnClick(_ => OpenDiscover(item));
         return card;
     }
 
@@ -1288,10 +1264,9 @@ public sealed partial class ApertureApp
             .Cursor(CursorType.Pointer)
             .AccessibleRole(AccessibilityRole.Button)
             .AccessibleName(person.Role is { Length: > 0 } r ? $"{person.Name} as {r}" : person.Name)
-            .AutomationId($"cast-{person.TmdbId}")
-            .Pressable();
+            .AutomationId($"cast-{person.TmdbId}");
         // A name opens everything they are in — the library's cast row does the same.
-        card.OnClick(_ => Navigate(new Route(ApertureView.DiscoverPerson,
+        card.Pressable(() => Navigate(new Route(ApertureView.DiscoverPerson,
             person.TmdbId.ToString(System.Globalization.CultureInfo.InvariantCulture), person.Name)));
         var art = Box.New().Width(width).Height(width * 1.4f).FlexShrink(0)
             .CornerRadius(Halide.Radius2).Background(Halide.Raised)

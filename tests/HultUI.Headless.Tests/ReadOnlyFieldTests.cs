@@ -255,6 +255,10 @@ public class ReadOnlyFieldTests
         session.Window.TypeText("7");
         session.Window.PressKey(KeyCode.Enter);
         router.SetRangeValue(count.Id, 9);
+        session.PumpFrame();
+        Assert.True(page.ScrollOffsetY > 0, "End was kept from the page");
+        page.ScrollOffsetY = 0;
+        session.PumpFrame();
         var box = count.Layout.AbsoluteBorderBox;
         session.Window.Click(box.Right - 5, box.Y + 5);
         session.Window.Click(box.Right - 5, box.Bottom - 5);

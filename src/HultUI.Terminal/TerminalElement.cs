@@ -47,6 +47,7 @@ public sealed partial class TerminalElement : Element
     public TerminalElement()
     {
         IsFocusable = true;
+        ShowsFocusVisual = false;   // its cursor is solid with the focus, hollow without
         Role = AccessibilityRole.Document;
         Inherited.Cursor = CursorType.Text;
         OnOwn<KeyDownEvent>(OnKeyDown);

@@ -21,12 +21,18 @@ internal static class FocusTraversal
     /// host learns that Tab should leave the HultUI region and carry on into whatever
     /// is next in its own tab order.
     /// </param>
-    public static Element? FindNext(Element root, Element? current, bool wrap = true)
+    /// <param name="controlsOnly">
+    /// Passes a scroll view that is a stop for its keys only (<see cref="ScrollViewElement.IsScrollStop"/>):
+    /// a popup opens on its first control and not on the text above it, and arrow keys that walk the controls
+    /// would end in the view, which spends them.
+    /// </param>
+    public static Element? FindNext(Element root, Element? current, bool wrap = true, bool controlsOnly = false)
     {
         var scratch = RentList();
         try
         {
             var focusable = CollectFocusable(root, scratch, current);
+            if (controlsOnly) focusable.RemoveAll(IsScrollStopOnly);
             if (focusable.Count == 0) return null;
 
             if (current is null)
@@ -48,12 +54,13 @@ internal static class FocusTraversal
     }
 
     /// <inheritdoc cref="FindNext"/>
-    public static Element? FindPrevious(Element root, Element? current, bool wrap = true)
+    public static Element? FindPrevious(Element root, Element? current, bool wrap = true, bool controlsOnly = false)
     {
         var scratch = RentList();
         try
         {
             var focusable = CollectFocusable(root, scratch, current);
+            if (controlsOnly) focusable.RemoveAll(IsScrollStopOnly);
             if (focusable.Count == 0) return null;
 
             if (current is null)
@@ -213,12 +220,28 @@ internal static class FocusTraversal
         // A list's header is met before the list, as in CollectRecursive.
         var header = ListHeaderHost.Of(element);
         if (header is not null) CollectReachable(header, result);
+        int before = result.Count;
         if (element.IsFocusable && element.TabIndex >= 0)
             result.Add(element);
         var children = element.Children;
         for (int i = 0; i < children.Count; i++)
             if (!ReferenceEquals(children[i], header)) CollectReachable(children[i], result);
+        AddScrollStop(element, result, before);
     }
+
+    /// <summary>A scroll view that nothing in it scrolls, before what it holds
+    /// (<see cref="ScrollViewElement.IsScrollStop"/>). <paramref name="before"/> is how many stops there
+    /// were as the walk came to it.</summary>
+    private static void AddScrollStop(Element element, List<Element> result, int before)
+    {
+        if (element is ScrollViewElement view && view.IsScrollStop(holdsStop: result.Count > before))
+            result.Insert(before, view);
+    }
+
+    private static readonly Predicate<Element> IsScrollStopOnly = static e => e is ScrollViewElement { IsFocusable: false };
+
+    /// <summary>Everything Tab stops at in <paramref name="root"/>, itself included.</summary>
+    internal static List<Element> Stops(Element root) => CollectFocusable(root, [], null);
 
     private static bool Encloses(Element outer, Element inner)
     {
@@ -322,15 +345,16 @@ internal static class FocusTraversal
     }
 
     /// <summary>False for a disabled element the focus is on: its place is where Tab goes on from
-    /// (<see cref="CollectFocusable"/>), and it is no stop itself.</summary>
-    private static bool CanStop(Element element) => element.IsFocusable;
+    /// (<see cref="CollectFocusable"/>), and it is no stop itself. A scroll view among the stops is one
+    /// (<see cref="AddScrollStop"/>), a disabled one too: the keys scroll it, as the wheel does.</summary>
+    private static bool CanStop(Element element) => element.IsFocusable || element is ScrollViewElement;
 
     /// <summary>Tab's stops, and <paramref name="current"/> where it stands though it is disabled now, so
     /// Tab goes on from there: a button that disables itself as it is pressed sent the next Tab to the
     /// window's first control.</summary>
     private static List<Element> CollectFocusable(Element root, List<Element> inDocOrder, Element? current)
     {
-        CollectRecursive(root, inDocOrder, current is { IsEffectivelyEnabled: false } ? current : null);
+        CollectRecursive(root, inDocOrder, current is { IsEffectivelyEnabled: false } and not ScrollViewElement ? current : null);
 
         // Positive values are rare. Without one, every element collected has TabIndex 0, the
         // sort below keeps document order, and sorting it only cost a key array, a map and a
@@ -354,6 +378,7 @@ internal static class FocusTraversal
         // column heads to the rows, as it did when the header was the list's sibling above it.
         var header = ListHeaderHost.Of(element);
         if (header is not null) CollectRecursive(header, result, off);
+        int before = result.Count;
         if ((element.IsFocusable || ReferenceEquals(element, off)) && element.TabIndex >= 0)
             result.Add(element);
 
@@ -362,5 +387,6 @@ internal static class FocusTraversal
         var children = element.Children;
         for (int i = 0; i < children.Count; i++)
             if (!ReferenceEquals(children[i], header)) CollectRecursive(children[i], result, off);
+        AddScrollStop(element, result, before);
     }
 }

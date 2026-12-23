@@ -143,6 +143,9 @@ public partial class RichTextEditorElement : BoxElement, IScrollbarDraggable, IA
         TextInputHost?.ClearComposition();
     }
 
+    // As a TextArea's: the caret shows the focus, and a viewer has none.
+    private protected override bool NeedsFocusVisual => ReadOnly;
+
     /// <summary>The text shown in the empty field. When the app gives the field no other name, it is
     /// the field's accessible name too, and a change of it is told as one.</summary>
     public string Placeholder
