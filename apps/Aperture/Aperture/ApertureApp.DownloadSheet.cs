@@ -41,6 +41,7 @@ public sealed partial class ApertureApp
     {
         if (_downloads is null || !CanOfferDownloads || _library is not { } library || _sheet is not null) return;
         if (_mayDownload is not { Any: true } permission || items.Count == 0) return;
+        MeasureDialogRoom();
         var sheet = new DownloadSheet(this, items, title, subtitle, full && items.Count == 1, permission, library);
         _sheet = sheet;
         var shown = Dialog.Show<bool>(_window, controller =>
@@ -237,16 +238,11 @@ public sealed partial class ApertureApp
 
         public override Element Build()
         {
-            var card = Flex.Column(gap: Halide.S3)
-                .Padding(new Thickness(Halide.S5))
-                .CornerRadius(Halide.Radius3)
-                .Background(Halide.Float)
-                .BorderColor(Halide.BorderStrong).BorderWidth(1f)
-                .Width(Dimension.Percent(92)).MaxWidth(Dimension.Px(460));
+            var sheet = DialogCard(_app._dialogRoom.Value, out var card);
             card.AddChild(Text.New($"Download {_title}").FontSize(16f).FontWeight(FontWeight.SemiBold)
                 .TextColor(Halide.Text).AccessibleRole(AccessibilityRole.Heading));
             if (_subtitle is { Length: > 0 } subtitle)
-                card.AddChild(Ui.Line(subtitle, 12f, Halide.TextMuted));
+                card.AddChild(Ui.Line(subtitle, 12f, Halide.TextMuted).MaxLines(Halide.Narrow ? 2 : 1));
 
             var kinds = Flex.Column(gap: Halide.S1).AccessibleRole(AccessibilityRole.Group).AccessibleName("Quality");
             foreach (var quality in Offered) kinds.AddChild(KindRow(quality));
@@ -259,14 +255,13 @@ public sealed partial class ApertureApp
 
             card.AddChild(StatusLine());
 
-            var actions = Flex.Row(gap: Halide.S2).AlignItems(AlignItems.Center);
-            actions.AddChild(Box.New().FlexGrow(1));
+            var actions = FootVerbs();
             actions.AddChild(Ui.Button(ButtonVariant.Secondary, "Cancel", Cancel, "download-sheet-cancel"));
             var download = Ui.Button(ButtonVariant.Primary, "Download", Confirm, "download-sheet-confirm", Icons.Download);
             download.Enabled(Offered.Count > 0 && !TooBig);
             actions.AddChild(download);
-            card.AddChild(actions);
-            return card;
+            sheet.AddChild(actions);
+            return sheet;
         }
 
         /// <summary>One kind with its size: "720p · about 2.1 GB".</summary>
@@ -298,7 +293,8 @@ public sealed partial class ApertureApp
             words.AddChild(Ui.Line(label, 13f, Halide.Text));
             words.AddChild(Ui.Line(what, 11.5f, Halide.TextMuted));
             row.AddChild(words);
-            if (size is not null) row.AddChild(Ui.Line(size, 12f, Halide.TextDim).FlexShrink(0));
+            if (size is not null)
+                (Halide.Narrow ? words : row).AddChild(Ui.Line(size, 12f, Halide.TextDim).FlexShrink(0));
             row.Pressable(() => Choose(quality));
             return row.HoverBg(Halide.Raised);
         }

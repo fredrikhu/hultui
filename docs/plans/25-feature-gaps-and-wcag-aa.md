@@ -368,8 +368,11 @@ worth doing). Sizes are in §7.
     changed while the app ran and before it started. X11 and Wayland with a window that is not shown.
   - **The apps at 200 % on a 1080p screen** (960 x 520 units): Junction, Vesper, Aperture, Meridian, Reel and Tempo keep
     everything in reach on their first page. **On a phone** 1.3 fits. At 2.0 (206 x 457 units) Aperture's Connect and
-    the Checklist's buttons were off the screen: their rows wrap now, and Aperture's sign-in page scrolls. Aperture's
-    shelves and pages at 2.0 are left.
+    the Checklist's buttons were off the screen: their rows wrap now, and Aperture's sign-in page scrolls.
+  - **Aperture's other pages at 1.5 and 2.0** came after, as work of their own: every control on every page, dialog
+    and player panel is on the screen or can be scrolled to at 411 x 914, 360 x 780, 274 x 610 and 206 x 457 units,
+    and a test walks them. `VideoPlayer` has a third row under 350 units for it. Not covered: a phone turned on its
+    side at 2.0 (457 x 206), where some cards are taller than the screen.
 
 ### A5. Forms
 

@@ -293,10 +293,13 @@ public sealed partial class ApertureApp
         return line;
     }
 
+    /// <summary>A season's card on its series' page, a little wider than a phone's poster.</summary>
+    private static float SeasonCardWidth => Halide.Poster(130f);
+
     /// <summary>A season's card on its series' page, marked "New" while it is on a notice.</summary>
     private Element SeasonCard(MediaItem season, string seriesId)
     {
-        const float width = 130f;
+        float width = SeasonCardWidth;
         if (NoticeForSeries(seriesId) is not { } notice || season.IndexNumber is not { } number
             || !notice.Seasons.Contains(number))
             return PosterCard(season, width);

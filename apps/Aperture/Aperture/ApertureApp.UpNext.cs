@@ -189,21 +189,25 @@ public sealed partial class ApertureApp
     /// </summary>
     private Element BuildUpNextCard(MediaItem next)
     {
-        var card = Flex.Row(gap: Halide.S4)
-            .Padding(new Thickness(Halide.S4))
+        // In a narrow window the words and the buttons stand over each other.
+        var card = (Halide.Narrow ? Flex.Column(gap: Halide.S2).Width(_window.LayoutWidth - Halide.S3 * 2)
+                : Flex.Row(gap: Halide.S4).AlignItems(AlignItems.Center))
+            .Padding(new Thickness(Halide.Narrow ? Halide.S3 : Halide.S4))
             .CornerRadius(Halide.Radius2)
             .Background(Halide.Alpha(Halide.Surface, 0.96))
             .BorderColor(Halide.Border).BorderWidth(1f)
-            .AlignItems(AlignItems.Center)
             .AccessibleRole(AccessibilityRole.Dialog)
             .AccessibleName(UpNextIsAsking ? "Still watching?" : "Up next")
             .AutomationId("up-next");
         card.Position.Type = PositionType.Absolute;
-        card.Position.Right = Dimension.Px(Halide.S5);
-        card.Position.Bottom = Dimension.Px(Halide.S6 + Halide.S5);
+        card.Position.Right = Dimension.Px(Halide.Narrow ? Halide.S3 : Halide.S5);
+        // Over the player's controls, which are two or three rows on a phone: the card lay on them.
+        card.Position.Bottom = Dimension.Px(MathF.Max(Halide.S6 + Halide.S5,
+            (_videoPlayer?.ControlsHeight ?? 0f) + Halide.S1));
         card.ZIndex(10);
 
-        card.AddChild(Artwork(next, ImageKind.Primary, 142f, 80f, Halide.Radius1));
+        // The still only where it fits: a phone held upright showed the right half of it.
+        if (!Halide.Phone || _window.LayoutWidth >= 480f) card.AddChild(Artwork(next, ImageKind.Primary, 142f, 80f, Halide.Radius1));
 
         var text = Flex.Column(gap: Halide.S1).FlexShrink(1);
         text.AddChild(Ui.Line(UpNextIsAsking ? "Still watching?" : "Up next", 11.5f, Halide.Accent300));

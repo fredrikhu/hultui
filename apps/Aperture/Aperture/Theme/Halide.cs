@@ -55,7 +55,18 @@ public static class Halide
     public const float S6 = 32f;
 
     public const float TitleBarHeight = 40f;
-    public const float RailWidth = 64f;
+    /// <summary>The rail beside every page; thinner in a narrow window (<see cref="Narrow"/>).</summary>
+    public static float RailWidth { get; private set; } = 64f;
+    /// <summary>The space at either side of a page; less in a narrow window (<see cref="Narrow"/>).</summary>
+    public static float PageSide { get; private set; } = S5;
+
+    /// <summary>The space to the right of a page's scroller. In a narrow window its scrollbar lies in the
+    /// page's side, not on the edge of the last poster, which goes as far as the page does.</summary>
+    public static float ScrollerSide => Narrow ? S1 : PageSide;
+
+    /// <summary>The space at the sides of what sits closer to a phone's edges: a title's page, the
+    /// library, Settings.</summary>
+    public static float CloseSide => Narrow ? PageSide : Phone ? S4 : S5;
 
     /// <summary>Poster tile: 2:3 artwork, the shape every film and series library uses. Smaller on a
     /// phone (<see cref="UsePhoneSizes"/>).</summary>
@@ -85,6 +96,7 @@ public static class Halide
         PosterHeight = 180f;
         StillWidth = 240f;
         StillHeight = 135f;
+        ForgetFit();
     }
 
     /// <summary>Back to the desktop's sizes: for tests, which share the process.</summary>
@@ -95,6 +107,82 @@ public static class Halide
         PosterHeight = 252f;
         StillWidth = 300f;
         StillHeight = 169f;
+        ForgetFit();
+    }
+
+    // ── A phone at a large font size ─────────────────────────────────────
+
+    /// <summary>
+    /// The window is a phone's and narrower than <see cref="NarrowBelow"/>. A window is as many units
+    /// wide as the font size leaves it: a phone 411 wide has 274 at a font size of 1.5 and 206 at 2.0.
+    /// The rail and the space beside the pages are thinner then, the cards as wide as fits, and what
+    /// stands side by side in a wider window stands one above the other.
+    /// </summary>
+    public static bool Narrow { get; private set; }
+
+    /// <summary>No phone is this narrow at the font size it came with: the small ones are 320.</summary>
+    public const float NarrowBelow = 320f;
+
+    /// <summary>
+    /// The window is a phone's and under 400 wide: a small phone (a Galaxy S25 is 360), or one a step up
+    /// in font size. An episode's name had no width at all there between its still and its runtime, nor a
+    /// season's beside its state; they go under each other. At 400 and over they stay in one row.
+    /// </summary>
+    public static bool Slim { get; private set; }
+
+    /// <summary>How wide a page is between the spaces at its sides, on a phone; no limit elsewhere.</summary>
+    public static float ContentWidth { get; private set; } = float.PositiveInfinity;
+
+    /// <summary>The window's width that the sizes were last fitted to.</summary>
+    private static float _fittedTo = float.NaN;
+
+    /// <summary>A card's or a panel's width, or the page's where the page has less.</summary>
+    public static float Fit(float width) => MathF.Min(width, ContentWidth);
+
+    /// <summary>The width of a poster on a page that draws them <paramref name="width"/> wide: a narrow
+    /// window's own, which goes a whole number of times across it.</summary>
+    public static float Poster(float width) => Narrow ? PosterWidth : width;
+
+    /// <summary>Fits a phone's sizes to a window <paramref name="windowWidth"/> wide: true when it is
+    /// another width than before, so whatever was made for that one is to be made again. A font size
+    /// changed in Android's settings, a phone turned and a split screen all do it while the app runs.
+    /// Nothing outside a phone.</summary>
+    internal static bool FitTo(float windowWidth)
+    {
+        if (!Phone || windowWidth == _fittedTo) return false;
+        ForgetFit();
+        _fittedTo = windowWidth;
+        Narrow = windowWidth < NarrowBelow;
+        Slim = windowWidth < 400f;
+        if (Narrow)
+        {
+            RailWidth = 44f;
+            PageSide = S3;
+        }
+        ContentWidth = MathF.Max(1f, windowWidth - RailWidth - PageSide * 2);
+
+        // As many posters across as come nearest to a phone's size, sharing the width between them.
+        float poster = 120f;
+        if (Narrow)
+        {
+            float across = MathF.Max(1f, MathF.Round((ContentWidth + PosterGap) / (poster + PosterGap)));
+            poster = MathF.Min(poster, MathF.Floor((ContentWidth + PosterGap) / across - PosterGap));
+        }
+        PosterWidth = poster;
+        PosterHeight = MathF.Round(poster * 1.5f);
+        StillWidth = MathF.Floor(Fit(240f));
+        StillHeight = MathF.Round(StillWidth * 9f / 16f);
+        return true;
+    }
+
+    private static void ForgetFit()
+    {
+        _fittedTo = float.NaN;
+        Narrow = false;
+        Slim = false;
+        RailWidth = 64f;
+        PageSide = S5;
+        ContentWidth = float.PositiveInfinity;
     }
 
     /// <summary>The wordmark's letter tracking: 0.32em.</summary>

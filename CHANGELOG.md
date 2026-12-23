@@ -374,6 +374,21 @@ size on Android, "Large text" on GNOME. All of it grows, not the text alone, so 
 **Why.** A user who needs larger text sets it once, and HultUI apps were the ones that did not listen
 (WCAG 1.4.4). See `docs/THEMES.md` "The desktop's text size" (plan 25, step 2.8).
 
+### `VideoPlayer`'s bar fits a phone at a large font size
+
+**Fixed.** Under 350 units wide, a phone at a font size of 1.5 or more, the bar's buttons lay over each other. The
+bar now has three rows there: the time and the scrubber, what moves the film, then its speed, its tracks and the
+full screen. The scrubber gives way down to 48 units, so the film's length stays on the screen. The preview card and
+the strip for the subtitles' timing are never wider than the player.
+
+**New.** `VideoPlayer.ControlsHeight` is how much of the player's foot the bar takes: 52, 92 or 132 units in the
+default theme.
+
+**What to do.** If your app lays something over the foot of the picture, place it by `ControlsHeight` and not by a
+number of its own. A player 350 units or wider looks as before.
+
+**Why.** Windows follow the text size now, so a phone 411 units wide has 274 at 1.5 and 206 at 2.0 (WCAG 1.4.10).
+
 ### Headings with a level
 
 **New.** `Text.New("Sales").Heading(2)` makes the text a heading of level 2 to a screen reader, which says
