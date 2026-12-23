@@ -81,7 +81,6 @@ public sealed class FieldElement : BoxElement
         Drop(_head, "field-star");
         // Not for readers, who hear "required" from the control.
         if (required) _head.AddChild(new TextElement { Content = "*", Key = "field-star", AccessibilityHidden = true });
-        MarkStyleDirty();
         return this;
     }
 
@@ -124,7 +123,6 @@ public sealed class FieldElement : BoxElement
             AddChild(row);
         }
         if (_hint is not null) AddChild(new TextElement { Content = _hint, Key = "field-hint" });
-        MarkStyleDirty();   // ApplyTheme gives the new parts their look
     }
 
     /// <summary>Takes a part away, which may be one a rebuild put there and not this one's own.</summary>
@@ -172,6 +170,8 @@ public sealed class FieldElement : BoxElement
 
         static void Style(Element text, Color color, float size, FontWeight weight)
         {
+            var now = text.InheritedRead;
+            if (now.TextColor == color && now.FontSize == size && now.FontWeight == weight) return;
             text.Inherited.TextColor = color;
             text.Inherited.FontSize = size;
             text.Inherited.FontWeight = weight;

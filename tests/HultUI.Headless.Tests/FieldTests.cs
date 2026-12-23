@@ -194,13 +194,15 @@ public class FieldTests
         Assert.True(Count(session, message, pink) > 40);
 
         // A part that is new on a field on screen has it too.
-        form.Field.Current!.Error("Enter an address with a dot.").Required(false).Required();
+        form.Field.Current!.Required(false).Required();
+        session.PumpFrame();
+        var label = session.Window.GetByRole(AccessibilityRole.Label, "Email address").Resolve().Bounds;
+        Assert.True(Count(session, new Rect(label.Right, label.Y, 20f, label.Height), pink) > 10);
+        form.Field.Current!.Error("Enter an address with a dot.");
         session.PumpFrame();
         message = session.Window.GetByText("Enter an address with a dot.").Bounds;
         Assert.True(message.Height > 30f, $"{message.Height}");
         Assert.True(Count(session, message, pink) > 40);
-        var label = session.Window.GetByRole(AccessibilityRole.Label, "Email address").Resolve().Bounds;
-        Assert.True(Count(session, new Rect(label.Right, label.Y, 20f, label.Height), pink) > 10);
     }
 
     [Fact]
