@@ -1492,14 +1492,34 @@ often made only when it opens, so there is nothing there to listen. `ShortcutMap
   exception filter in the renderer, which runs only when something throws, and the frame is drawn again
   without that element: half of it is on the surface by then, with its clips and transforms still pushed.
 
-**With nobody listening, nothing is caught.** Every place that runs app code has a filter
-(`UnhandledExceptions.Catches`) that is false then, so a debugger and a crash dump show the throw itself, as
+**With nobody listening, nothing is caught**, but for what an `ErrorBoundary` takes. Every place that runs app
+code has a filter (`UnhandledExceptions.Catches`) that is false then, so a debugger and a crash dump show the throw itself, as
 they did before. The event dispatcher has its catch in a method of its own, called with a listener only: the
 JIT does not inline a method that has one, and in the dispatcher itself it made every event slower.
 
 **The app is told when its answer can take effect**, not always where the exception was caught. A write from
 inside a build is ignored by that build, and what is marked during a frame is wiped with the frame's own
 marks. So an error from inside either is held until it is over.
+
+### An error boundary replaces its content, also content that had worked (plan 25, step 1.4b)
+
+`ErrorBoundary` ([ERRORS.md](ERRORS.md#a-part-that-may-fail)) shows its fallback when a rebuild inside it
+fails, not only when the first build does. Declined:
+
+- **Keeping the old content after a failed rebuild.** It looks right and may be wrong, and the user gets no error and
+  nothing to press. Typed text and scroll positions in that part are the price.
+- **Staying on the fallback until `retry` or a new key**, as React does. The parent's build has the new
+  input, such as another report's id, and an app that forgot the key would show the old error under the new title.
+- **Telling the listener at every attempt.** A listener that shows a toast builds the component around the boundary,
+  which tries the content again, which fails: without end. The same error is told once until `retry`.
+
+**Its content is part of the parent's build**, not a component of its own. The functions capture what that build
+has, and what they read is what it builds again for. After a failure or a retry on its own the boundary follows what
+they read by itself, until the parent builds next.
+
+**Which boundary an error is for is looked up when something throws**, not kept in each element. A component builds
+before it is in any tree, so its parents cannot say. Each thread keeps a short list of what is being made instead
+(`Making`), and that is all a boundary costs an app that has none.
 
 ### Right-to-left *text* is done; right-to-left *UI* is a separate project
 

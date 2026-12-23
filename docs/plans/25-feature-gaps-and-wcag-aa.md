@@ -157,6 +157,24 @@ worth doing). Sizes are in §7.
     had stopped them.
   - **Not covered:** the style and layout passes, the accessibility tree and the graphics device leave `Run()`
     as before.
+- **As built (step 1.4b), where it differs or says more:**
+  - `ErrorBoundary.New(content, fallback)` is an element, and `Error` says why its fallback shows. The content is
+    a function, so `new ReportView(id).Mount()` in §5's sketch.
+  - **A failed rebuild shows the fallback too**, as the text above says and its table did not. The user chose this
+    over keeping the old content, on 2026-12-22.
+  - It also takes a list's row, and a tab's page or an expander's body that fails when it is opened by a click.
+  - **With nobody listening** the application goes on, and the error is written to stderr.
+  - **The parent's build tries the content again**, not only `retry`: it may have another report to show.
+  - **The same error is told once until `retry`.** A listener that shows a toast builds the parent, and so the part that
+    fails, without end.
+  - A fallback that fails goes to the next boundary out, or to the application.
+  - What a first build throws goes up to the boundary through the builds it breaks off. The components they had
+    made are unmounted; that holds for every failed build now. They went on building off the screen.
+  - **Found on the way and fixed:** `RebuildAll` (a change of language, a hot reload) could end in "Collection was
+    modified" when a build failed. Step 1.4a's guard against answers without end counted rounds: a listener's signal
+    write that made two components fail doubled them each round, and the application hung. It counts errors now.
+  - **Not covered:** overlays, which are trees of their own, and a diagram's node template when it runs after an
+    animated drill.
 
 ### A2. Localization of built-in text
 

@@ -798,9 +798,10 @@ public sealed class TabsElement : BoxElement
         if (_panel is not null && _panelKey == key) return;
 
         var tab = _tabs[_selectedIndex];
+        using var asking = Making.AskedBy(this);
         if (!tab.KeepAlive || !_aliveContent.TryGetValue(key, out var panel))
         {
-            panel = tab.Content();
+            panel = asking.For(tab.Content);
             if (tab.KeepAlive) _aliveContent[key] = panel;
         }
         SetPanel(panel, key);
@@ -813,7 +814,8 @@ public sealed class TabsElement : BoxElement
         if (_panel is null || _tabs.Count == 0 || KeyOf(_selectedIndex) != _panelKey) return;
 
         var tab = _tabs[_selectedIndex];
-        var incoming = tab.Content();
+        using var asking = Making.AskedBy(this);
+        var incoming = asking.For(tab.Content);
         var next = TreeDiffer.TryPatch(_panel, incoming) ? _panel : incoming;
         if (ReferenceEquals(next, _panel)) return;
         if (tab.KeepAlive) _aliveContent[_panelKey] = next;

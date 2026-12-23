@@ -1,4 +1,5 @@
 using System.Runtime.ExceptionServices;
+using HultUI.Core.Components;
 using HultUI.Core.Elements;
 using HultUI.Core.Reactivity;
 using HultUI.Core.Threading;
@@ -15,7 +16,7 @@ namespace HultUI.Core.Events;
 ///     if (!UnhandledExceptions.Handle(e, source, element)) throw;
 /// }
 /// </code>
-/// UI thread only, but for <see cref="Catches"/> and <see cref="Release"/>, which do nothing on another.
+/// UI thread only, but for <see cref="Catches(Exception)"/> and <see cref="Release"/>, which do nothing on another.
 /// </summary>
 /// <remarks>
 /// <para><b>Held until it is safe to answer.</b> The app answers by changing something: a signal a
@@ -27,10 +28,14 @@ namespace HultUI.Core.Events;
 ///
 /// <para>One that the answer itself brings about waits for the answer to end in the same way: a page
 /// that shows the error builds its broken part again, which fails again.</para>
+///
+/// <para><b>An <see cref="ErrorBoundary"/></b> takes what fails to build, mount or draw inside it,
+/// with nobody listening too. Its fallback goes in when the exception is told, for the same reasons.</para>
 /// </remarks>
 internal static class UnhandledExceptions
 {
-    private readonly record struct Held(Exception Exception, UnhandledExceptionSource Source, Element? Element);
+    private readonly record struct Held(Exception Exception, UnhandledExceptionSource Source, Element? Element,
+        ErrorBoundary? Boundary, bool Shown);
 
     /// <summary>Tells the current application's listeners and says whether one handled it; null while
     /// it has none (<c>Application</c> keeps it so).</summary>
@@ -40,8 +45,9 @@ internal static class UnhandledExceptions
     /// cleared when it is drawn.</summary>
     internal static bool InFrame;
 
-    // How many times what one answer brought about is told before it counts as a loop.
-    private const int MaxRounds = 100;
+    // How many that the answers brought about are told before it counts as a loop. Not how many times
+    // over: with two for each answer, a hundred times over never ends.
+    private const int MaxBrought = 1000;
 
     private static bool _telling;
     private static List<Held>? _held;
@@ -51,8 +57,30 @@ internal static class UnhandledExceptions
 
     /// <summary>For a catch's filter: whether <paramref name="e"/> is to be caught here and told. Not
     /// with nobody listening, nor one that was told and is on its way out.</summary>
-    internal static bool Catches(Exception e) =>
-        Listener is not null && !ReferenceEquals(e, _leaving) && UIThread.IsCurrent;
+    internal static bool Catches(Exception e) => Listener is not null && MayCatch(e);
+
+    /// <summary>The same where a boundary may take it: around <paramref name="element"/>, with nobody
+    /// listening too. Not while that boundary is still making the content the element is for; the
+    /// exception then goes on up to there.</summary>
+    internal static bool Catches(Exception e, Element? element, UnhandledExceptionSource source)
+    {
+        if (!MayCatch(e)) return false;
+        if (element is null || BoundaryOf(element, source) is not { } boundary) return Listener is not null;
+        return HasLeft(element, source) || !boundary.IsMaking(e, source, element);
+    }
+
+    /// <summary>Whether it may be caught at all: not off the UI thread, nor once it was told and is on
+    /// its way out.</summary>
+    internal static bool MayCatch(Exception e) => !ReferenceEquals(e, _leaving) && UIThread.IsCurrent;
+
+    private static ErrorBoundary? BoundaryOf(Element element, UnhandledExceptionSource source) =>
+        source is UnhandledExceptionSource.Build or UnhandledExceptionSource.Mount or UnhandledExceptionSource.Draw
+            ? ErrorBoundary.Of(element, HasLeft(element, source))
+            : null;
+
+    // Its OnUnmount threw: there is nothing to put a fallback in the place of.
+    private static bool HasLeft(Element element, UnhandledExceptionSource source) =>
+        source == UnhandledExceptionSource.Mount && !element.IsMounted;
 
     /// <summary>Tells the application, now or when it is safe to. True: go on. False: throw it on.</summary>
     internal static bool Handle(Exception e, UnhandledExceptionSource source, Element? element = null)
@@ -66,9 +94,12 @@ internal static class UnhandledExceptions
     }
 
     /// <summary>Takes it as handled, and tells it when the build, the frame or the pass is over: for a
-    /// place in the middle of something the application's answer may change.</summary>
-    internal static void Hold(Exception e, UnhandledExceptionSource source, Element? element = null) =>
-        (_held ??= []).Add(new Held(e, source, element));
+    /// place in the middle of something the application's answer may change. A <paramref name="boundary"/>
+    /// is one that shows its fallback for it already.</summary>
+    internal static void Hold(Exception e, UnhandledExceptionSource source, Element? element = null,
+        ErrorBoundary? boundary = null) =>
+        (_held ??= []).Add(new Held(e, source, element,
+            boundary ?? (element is null ? null : BoundaryOf(element, source)), Shown: boundary is not null));
 
     /// <summary>What a build or a frame held is told, now that it is over. Throws the first of them
     /// the application did not handle.</summary>
@@ -114,7 +145,7 @@ internal static class UnhandledExceptions
     }
 
     /// <summary>What a pass of the frame loop began inside of (<see cref="PassBegins"/>).</summary>
-    internal readonly record struct Outside(bool Telling, bool InFrame, int Running);
+    internal readonly record struct Outside(bool Telling, bool InFrame, int Running, int Making);
 
     /// <summary>A pass of the frame loop begins: whatever left the last one has left. It may be inside a
     /// loop of its own that a listener, a frame's callback or a build runs (a message box under a
@@ -122,7 +153,7 @@ internal static class UnhandledExceptions
     /// <see cref="PassEnds"/>.</summary>
     internal static Outside PassBegins()
     {
-        var outside = new Outside(_telling, InFrame, Effect.Running);
+        var outside = new Outside(_telling, InFrame, Effect.Running, Making.SetAside());
         _leaving = null;
         _telling = InFrame = false;
         Effect.Running = 0;
@@ -130,8 +161,11 @@ internal static class UnhandledExceptions
     }
 
     /// <summary>The pass is over, however it ended.</summary>
-    internal static void PassEnds(Outside outside) =>
+    internal static void PassEnds(Outside outside)
+    {
         (_telling, InFrame, Effect.Running) = (outside.Telling, outside.InFrame, outside.Running);
+        Making.Restore(outside.Making);
+    }
 
     /// <summary>The application is gone, and what it had yet to be told of with it.</summary>
     internal static void Reset()
@@ -141,30 +175,62 @@ internal static class UnhandledExceptions
         _leaving = null;
     }
 
-    private static bool MustHold => InFrame || _telling || Effect.Running > 0;
+    private static bool MustHold => InFrame || _telling || Effect.Running > 0 || Making.Any;
 
     /// <summary>Tells everything held, in the order it was thrown, and then what the answers brought
     /// about; the first not handled, or null.</summary>
     private static Exception? Tell()
     {
         Exception? unhandled = null;
-        for (int round = 0; _held is { } held; round++)
+        int brought = 0;
+        for (bool first = true; _held is { } held; first = false)
         {
             _held = null;
-            // An answer that makes the same thing fail for ever: it leaves, or this never ends.
-            if (round == MaxRounds)
+            foreach (var one in held)
             {
-                unhandled ??= held[0].Exception;
-                break;
-            }
-            foreach (var (exception, source, element) in held)
-            {
-                if (TellOne(new UnhandledExceptionReport(exception, source, element))) continue;
-                unhandled ??= exception;
+                // An answer that makes the same thing fail for ever: it leaves, or this never ends. One a
+                // boundary took is not told from then on, which ends it as well.
+                bool forEver = !first && ++brought > MaxBrought;
+                if (one.Boundary is not null) unhandled ??= TellTaken(one, tell: !forEver);
+                else if (forEver || !TellOne(new UnhandledExceptionReport(one.Exception, one.Source, one.Element)))
+                    unhandled ??= one.Exception;
             }
         }
         if (unhandled is not null) _leaving = unhandled;
         return unhandled;
+    }
+
+    /// <summary>One that a boundary took: told as handled, and then the fallback goes in. Told first,
+    /// so that a listener still finds the element where it failed. Returns what the fallback threw,
+    /// when there is no boundary and nobody listening to take that.</summary>
+    private static Exception? TellTaken(in Held one, bool tell)
+    {
+        var boundary = one.Boundary!.Live;
+        var element = (one.Element as ErrorBoundary)?.Live ?? one.Element;
+        if (tell && boundary.IsNews(one.Exception))
+        {
+            if (Listener is null)
+                Console.Error.WriteLine($"[HultUI] Taken by an ErrorBoundary: {one.Exception}");
+            else
+                TellOne(new UnhandledExceptionReport(one.Exception, one.Source, element) { Handled = true });
+        }
+        // Its fallback is in already, or a retry has helped since.
+        if (element is null || one.Shown) return null;
+        bool outer = _telling;
+        _telling = true;
+        try
+        {
+            boundary.Fail(one.Exception, element);
+            return null;
+        }
+        catch (Exception e)
+        {
+            return e;
+        }
+        finally
+        {
+            _telling = outer;
+        }
     }
 
     private static bool TellOne(UnhandledExceptionReport report)

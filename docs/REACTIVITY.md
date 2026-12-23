@@ -96,7 +96,8 @@ effect.Dispose(); // stop watching -- the effect will not run again
 
 The exception goes to whoever asked: the read of a `Computed`, the signal write that ran an effect,
 the `MarkDirty()` that ran a build. If the application listens to `UnhandledException`, what an effect
-or a build throws goes there instead ([ERRORS.md](ERRORS.md)). What is left recovers with the next change
+or a build throws goes there instead ([ERRORS.md](ERRORS.md)), and what a build throws inside an
+`ErrorBoundary` goes to that. What is left recovers with the next change
 (2026-12-22):
 
 - **A `Computed`** stays subscribed to what it read before it threw. Every read tries again and throws

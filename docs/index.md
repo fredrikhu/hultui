@@ -16,8 +16,8 @@ applications built on it, and nothing about its API is stable yet.
 - **[Layout](LAYOUT.md)** and **[Grid](GRID.md)** — how boxes get their sizes.
 - **[Reactivity](REACTIVITY.md)** — signals, computeds, effects, and what
   re-runs when.
-- **[Errors](ERRORS.md)** — going on after your code throws, and what is left
-  when you do.
+- **[Errors](ERRORS.md)** — going on after your code throws, what is left when
+  you do, and a fallback for a part that fails.
 - **[Focus and keyboard](FOCUS.md)** — Tab order, where keys go, and the ways
   focus silently goes wrong.
 - **[Localization](LOCALIZATION.md)** — the text HultUI shows by itself, in your app's

@@ -30,7 +30,8 @@ public static class ElementRenderer
     /// first. Always false: nothing is caught there.</summary>
     private static bool NoteFailure(Exception e, Element element)
     {
-        if (UnhandledExceptions.Listener is not null && !ReferenceEquals(e, s_failure))
+        if (!ReferenceEquals(e, s_failure)
+            && UnhandledExceptions.Catches(e, element, UnhandledExceptionSource.Draw))
         {
             s_failure = e;
             s_failed = element;
@@ -40,6 +41,9 @@ public static class ElementRenderer
 
     /// <summary>Whether <paramref name="e"/> came out of an element's drawing.</summary>
     internal static bool IsDrawFailure(Exception e) => ReferenceEquals(e, s_failure);
+
+    /// <summary>The element that <see cref="IsDrawFailure">came</see> out of.</summary>
+    internal static Element? Failed => s_failed;
 
     /// <summary>Leaves the element the last exception came out of out of the picture, and returns it.</summary>
     internal static Element LeaveOutFailed()

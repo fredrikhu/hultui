@@ -747,6 +747,10 @@ public abstract class Element
     /// </summary>
     internal virtual bool ManagesOwnChildren => false;
 
+    /// <summary>What <see cref="Components.TreeDiffer.DeferRebuild"/> put off, for the elements that
+    /// build what is in them.</summary>
+    internal virtual void RunDeferredRebuild() { }
+
     /// <summary>
     /// Whether the platform's text input (the IME, and on SDL the text-input events at
     /// all) should be armed while this element has focus. Text boxes say yes; so does any
@@ -1852,7 +1856,7 @@ public abstract class Element
     /// host stops rebuilding before the elements it built hear about it. The walk covers
     /// the whole subtree: the removal already cost a build of at least that size.
     /// </summary>
-    private void Unmount()
+    private protected void Unmount()
     {
         if (_mounted)
         {

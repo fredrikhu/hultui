@@ -195,9 +195,13 @@ public class ExpanderElement : BoxElement
         _expanded = open;
         _header.AccessibleExpanded = open;
         _header.NotifyAccessibilityPropertyChanged(AccessibilityProperties.IsExpanded);
-        if (open) EnsureContent();
-        else LeaveBody();
-        MoveTo(open ? 1f : 0f);
+        // The body is in the tree once it is arranged (MoveTo), and a boundary can see it from then on.
+        using (Making.AskedBy(this))
+        {
+            if (open) EnsureContent();
+            else LeaveBody();
+            MoveTo(open ? 1f : 0f);
+        }
         if (notify) _onExpandedChanged?.Invoke(open);
     }
 
@@ -257,7 +261,8 @@ public class ExpanderElement : BoxElement
     private void EnsureContent()
     {
         if (_factory is null || _content is not null) return;
-        _content = _factory();
+        using var asking = Making.AskedBy(this);
+        _content = asking.For(_factory);
         _inner.ReplaceChildren(_content);
     }
 
@@ -463,7 +468,11 @@ public class ExpanderElement : BoxElement
         {
             _factory = s._factory;
             // A twin built open has already asked the function once; use what it got.
-            if (BodyShown) PatchContent(s._content ?? _factory());
+            if (BodyShown)
+            {
+                using var asking = Making.AskedBy(this);
+                PatchContent(s._content ?? asking.For(_factory));
+            }
             else if (_content is not null) { _content = null; _inner.ReplaceChildren(); }
         }
         else

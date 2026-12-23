@@ -1,4 +1,5 @@
 using HultUI.Core.Components;
+using HultUI.Core.Elements;
 using HultUI.Core.Events;
 
 namespace HultUI.Core.Reactivity;
@@ -25,7 +26,17 @@ public sealed class Effect : IReactiveNode, IDependencyTracker, IDisposable
     public Effect(Action run)
     {
         _run = run;
-        Execute();
+        bool made = false;
+        try
+        {
+            Execute();
+            made = true;
+        }
+        finally
+        {
+            // Nobody has it to dispose of, and it would run at every change of what it read.
+            if (!made) Dispose();
+        }
     }
 
     /// <summary>
@@ -117,18 +128,21 @@ public sealed class Effect : IReactiveNode, IDependencyTracker, IDisposable
                 }
             }
         }
-        catch (Exception e) when (UnhandledExceptions.Catches(e))
+        catch (Exception e) when (UnhandledExceptions.Catches(e, Builder, UnhandledExceptionSource.Build))
         {
             // Out here it is over: subscribed to what it read before it threw, and free to run again
             // when the app's answer to this writes to one of those. A component's build is an effect.
-            var host = _run.Target as ComponentHost;
+            var builder = Builder;
             if (!UnhandledExceptions.Handle(e,
-                    host is null ? UnhandledExceptionSource.Effect : UnhandledExceptionSource.Build, host))
+                    builder is null ? UnhandledExceptionSource.Effect : UnhandledExceptionSource.Build, builder))
                 throw;
         }
         // What went wrong further in, in a child's first build or an event this one raised.
         UnhandledExceptions.Release();
     }
+
+    // The element this effect builds the content of.
+    private Element? Builder => _run.Target is ComponentHost or ErrorBoundary ? (Element)_run.Target : null;
 
     void IReactiveNode.NotifyDirty()
     {

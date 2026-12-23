@@ -135,6 +135,7 @@ public class AccessibilityGalleryTests
         ["table"] = Of(() => new Table().Mount()),
         ["tabs"] = Of(() => TabStrip()),
         ["expander"] = Of(() => Expander.New("Advanced", Text.New("More")).Width(200)),
+        ["error boundary"] = Of(() => ErrorBoundary.New(() => Button.New("Save"), (error, _) => Text.New(error.Message))),
         ["menu bar"] = Of(() => new MenuBar([new("&File", MenuItems()), new("&Edit", MenuItems())]).Mount()),
         ["context menu"] = Open(() => { var b = Button.New("Edit"); b.ContextMenu(MenuItems()); return b; }, KeyCode.Menu, KeyCode.Down),
         ["splitter"] = Of(() => Flex.Row().Height(80).Width(200).Children(Box.New().Width(90), new SplitterHandleElement(), Box.New().FlexGrow(1))),

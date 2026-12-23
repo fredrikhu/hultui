@@ -200,7 +200,8 @@ app.Run();
 When you mutate an element's property (like `BackgroundColor`), the framework automatically marks it dirty and re-renders only what changed.
 
 A handler that throws ends the application, unless you listen to `app.UnhandledException` and go on: see
-[When your code throws](ERRORS.md).
+[When your code throws](ERRORS.md). To let one part fail while the rest goes on, wrap it in an
+[`ErrorBoundary`](ERRORS.md#a-part-that-may-fail).
 
 ## Theme Switching
 
