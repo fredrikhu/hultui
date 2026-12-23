@@ -488,20 +488,38 @@ public sealed class FlameGraphElement<T> : ChartElement
         var size = ContentSize;
         float plotW = PlotWidth(size);
         if (_nodes.Length == 0 || local.X < PlotLeft || local.X >= PlotLeft + plotW) return -1;
-        int d = (int)MathF.Floor((local.Y - Theme.Padding) / RowHeight);
-        if (d < 0 || d > _maxDepth) return -1;
-        double at = _viewStart + (local.X - PlotLeft) / plotW * (_viewEnd - _viewStart);
-        var level = _byDepth[d];
-        int lo = 0, hi = level.Length - 1;
-        while (lo <= hi)
+        // The frame under the point, or the nearest whose target the point is in: a narrow frame's, or one
+        // in the row above or below, where the point's own row has none.
+        const float reach = HitTester.MinTarget / 2;
+        float pixel = DevicePixel, distance = float.MaxValue;
+        int nearest = -1;
+        double from = _viewStart + (local.X - reach - PlotLeft) / plotW * (_viewEnd - _viewStart);
+        int first = Math.Max(0, (int)MathF.Floor((local.Y - reach - Theme.Padding) / RowHeight));
+        int last = Math.Min(_maxDepth, (int)MathF.Floor((local.Y + reach - Theme.Padding) / RowHeight));
+        for (int d = first; d <= last; d++)
         {
-            int mid = (lo + hi) >>> 1;
-            int i = level[mid];
-            if (_start[i] + _width[i] <= at) lo = mid + 1;
-            else if (_start[i] > at) hi = mid - 1;
-            else return FrameRect(i, size).Width >= DevicePixel ? i : -1;
+            var level = _byDepth[d];
+            int lo = 0, hi = level.Length;
+            while (lo < hi)
+            {
+                int mid = (lo + hi) >>> 1;
+                if (_start[level[mid]] + _width[level[mid]] <= from) lo = mid + 1;
+                else hi = mid;
+            }
+            for (; lo < level.Length; lo++)
+            {
+                var box = FrameRect(level[lo], size);
+                if (box.X > local.X + reach) break;
+                if (box.Width < pixel || !HitTester.Widened(box).Contains(local)) continue;
+                float dx = Math.Max(0, Math.Max(box.X - local.X, local.X - box.Right));
+                float dy = Math.Max(0, Math.Max(box.Y - local.Y, local.Y - box.Bottom));
+                // A point on the edge two frames share is the later one's, as its left and top edges are its own.
+                if (dx * dx + dy * dy > distance) continue;
+                nearest = level[lo];
+                distance = dx * dx + dy * dy;
+            }
         }
-        return -1;
+        return nearest;
     }
 
     private protected override int Step(int current, KeyCode key)

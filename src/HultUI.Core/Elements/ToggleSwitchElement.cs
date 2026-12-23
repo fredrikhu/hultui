@@ -148,6 +148,8 @@ public class ToggleSwitchElement : Element
     public ToggleSwitchElement()
     {
         IsFocusable = true;
+        ExtendsHitArea = true;
+        ShowsFocusVisual = false;   // draws its own
         Inherited.Cursor = CursorType.Pointer;
         // Registered before any app handler, so a disabled switch's click stops here, as a
         // disabled button's does: nothing behind it sees the click either.

@@ -212,14 +212,18 @@ public abstract class Element
     }
 
     /// <summary>
-    /// Draw the theme's two-ring focus visual around this element while it has focus.
+    /// Draw the theme's two-ring focus visual around this element while it has focus. On, so that
+    /// whatever takes the focus shows it (WCAG 2.4.7).
     ///
-    /// <para>Opt-in, because the visual is drawn <i>outside</i> the element: in a tight row it
-    /// needs a pixel or two of clearance that only the app knows it has, and a control that
-    /// already shows focus its own way (a text box lighting its underline) would end up saying
-    /// it twice.</para>
+    /// <para>Turn it off where the element shows the focus its own way, as a text box lights its
+    /// underline and a list draws its cursor's row, or it is said twice. The visual is drawn
+    /// <i>outside</i> the element, over what is beside it: in a tight row leave it a few pixels.</para>
     /// </summary>
-    public bool ShowsFocusVisual { get; set; }
+    public bool ShowsFocusVisual { get => _showsFocusVisual ?? NeedsFocusVisual; set => _showsFocusVisual = value; }
+    private bool? _showsFocusVisual;
+
+    /// <summary><see cref="ShowsFocusVisual"/> until it is set: false for an element that shows its focus itself.</summary>
+    private protected virtual bool NeedsFocusVisual => true;
 
     /// <summary>
     /// This element's border box in window coordinates — where it actually is on screen, with
@@ -290,6 +294,18 @@ public abstract class Element
         }
     }
 
+    /// <summary><paramref name="box"/>, in the unscrolled layout space of
+    /// <see cref="LayoutResult.AbsoluteBorderBox"/>, where it is in the window: a part of this element, as
+    /// <see cref="WindowBorderBox"/> is the whole.</summary>
+    internal Rect LayoutToWindow(Rect box)
+    {
+        var origin = TreeOrigin;
+        if (ScreenTransform is { } m) return MapRect(box, m).Translate(origin.X, origin.Y);
+        var offset = AncestorScrollOffset;
+        var stuck = StickyShiftWithAncestors;
+        return box.Translate(origin.X - offset.X + stuck.X, origin.Y - offset.Y + stuck.Y);
+    }
+
     /// <summary>
     /// A point where this element's pointer events arrive (the window's space, or its overlay's)
     /// taken back into the unscrolled layout space of <see cref="LayoutResult.AbsoluteBorderBox"/>:
@@ -311,6 +327,20 @@ public abstract class Element
         var offset = AncestorScrollOffset;
         var stuck = StickyShiftWithAncestors;
         return new Point(pointer.X + offset.X - stuck.X, pointer.Y + offset.Y - stuck.Y);
+    }
+
+    /// <summary><see cref="PointerToLayout"/> the other way: where a point of this element's layout space is
+    /// drawn, in the space its pointer events arrive in.</summary>
+    internal Point LayoutToPointer(Point layout)
+    {
+        if (ScreenTransform is { } m)
+        {
+            var v = System.Numerics.Vector2.Transform(new System.Numerics.Vector2(layout.X, layout.Y), m);
+            return new Point(v.X, v.Y);
+        }
+        var offset = AncestorScrollOffset;
+        var stuck = StickyShiftWithAncestors;
+        return new Point(layout.X - offset.X + stuck.X, layout.Y - offset.Y + stuck.Y);
     }
 
     /// <summary>Where the overlay this element is the root of sits in the window, kept by the
@@ -809,6 +839,13 @@ public abstract class Element
     internal virtual Accessibility.IAccessibleTextSource? AccessibleTextSource => null;
 
     /// <summary>
+    /// What describes the content of this element with data (<see cref="Accessibility.IAccessibleContentSource"/>):
+    /// the element itself when it is one (a web view), or the links in its text
+    /// (<see cref="LinkNodes"/>). Null for none, and then its element children are walked.
+    /// </summary>
+    internal virtual Accessibility.IAccessibleContentSource? ContentSource => this as Accessibility.IAccessibleContentSource;
+
+    /// <summary>
     /// Has a screen reader speak <paramref name="text"/>, without moving its focus: a status, a
     /// toast, a program's new output. Spoken only while one listens (nothing is queued for a
     /// reader that starts later), on Windows as a UI Automation notification and on Linux as an
@@ -940,7 +977,9 @@ public abstract class Element
     ///     <item><c>== 0</c> (default): visited after all positives, in document order.</item>
     ///     <item><c>&lt; 0</c>: focusable programmatically via <see cref="Focus"/> but skipped by Tab.</item>
     ///   </list>
-    /// Has no effect unless <see cref="IsFocusable"/> is true.
+    /// Has no effect unless <see cref="IsFocusable"/> is true, but on a scroll view: one with nothing to
+    /// focus in it is a Tab stop, and a negative value keeps it out (docs/FOCUS.md, "Scrolling with the
+    /// keys").
     /// </summary>
     public int TabIndex { get; set; }
 
@@ -997,8 +1036,8 @@ public abstract class Element
     internal FocusManager? FocusManager { get; set; }
 
     /// <summary>
-    /// Programmatically focuses this element. The element must be focusable
-    /// and attached to a tree that has a <see cref="Events.FocusManager"/>.
+    /// Programmatically focuses this element. The element must be focusable, or a scroll view that Tab
+    /// stops at, and attached to a tree that has a <see cref="Events.FocusManager"/>.
     /// <para>It scrolls nothing into view on a desktop window, as a browser's
     /// <c>focus({ preventScroll: true })</c>: Tab does, a press and this do not. On a D-pad window
     /// (<c>Window.ArrowKeysMoveFocus</c>), or to a field while a soft keyboard is up, the window
@@ -1006,7 +1045,7 @@ public abstract class Element
     /// </summary>
     public void Focus()
     {
-        if (!IsFocusable) return;
+        if (!TakesFocus) return;
 
         // FocusManager may not have been propagated yet (e.g. element was
         // just added to the tree and style resolution hasn't run). Walk up
@@ -1022,6 +1061,9 @@ public abstract class Element
 
         fm?.SetFocus(this);
     }
+
+    /// <summary>Whether <see cref="Focus"/> moves the focus here.</summary>
+    private protected virtual bool TakesFocus => IsFocusable;
 
     /// <summary>A control's own focus on a press: the mouse's at once. A finger's press may be a scroll
     /// starting, which must leave the focus where it is, and a phone's keyboard with it: the window
@@ -1491,6 +1533,16 @@ public abstract class Element
 
     internal bool HasAnyEventHandlers => _handlers is not null;
 
+    /// <summary><see cref="HasEventHandler{TEvent}"/>, but for the framework's own (<see cref="OnOwn{TEvent}"/>):
+    /// whether the app does something with the event here.</summary>
+    internal bool HasAppHandler<TEvent>() where TEvent : ElementEvent
+    {
+        if (_handlers is { } items)
+            for (int i = 0; i < items.Length && items[i].Kind is { } kind; i++)
+                if (!items[i].Owned && kind.Type == typeof(TEvent)) return true;
+        return false;
+    }
+
     /// <summary>Whether <paramref name="items"/> holds a handler for <paramref name="eventType"/>.</summary>
     private static bool Listens(EventHandlerEntry[]? items, Type eventType)
     {
@@ -1773,6 +1825,7 @@ public abstract class Element
     /// </summary>
     private void NoteChildJoined(Element child)
     {
+        if (child._extendsHitArea || child.HasExtendedHitAreaBelow) NoteExtendedHitAreaBelow();
         // A child marked for style — one moved here from another parent (MovedUnder), or one
         // marked before it joined — is resolved only if the pass can reach it.
         if ((child.DirtyFlags & DirtyFlags.Style) != 0 && (DirtyFlags & DirtyFlags.Style) == 0)
@@ -2316,10 +2369,11 @@ public abstract class Element
         // Like focusability: an element built out of the pointer's reach once (a field shown off
         // until its checkbox is ticked) kept that for good, every later build asking for it back.
         IsHitTestVisible = source.IsHitTestVisible;
+        ExtendsHitArea = source.ExtendsHitArea;
         // With the two above: an element patched from a build that asks for the ring kept the
         // one it was made with. Aperture's first library button, patched from the rail's spacer
         // once the libraries loaded, took Tab with no ring (2026-11-21).
-        ShowsFocusVisual = source.ShowsFocusVisual;
+        _showsFocusVisual = source._showsFocusVisual;
         Draggable = source.Draggable;
         IsWindowDragRegion = source.IsWindowDragRegion;
         IsWindowMaximizeButton = source.IsWindowMaximizeButton;
@@ -2530,6 +2584,52 @@ public abstract class Element
     /// </summary>
     public bool IsHitTestVisible { get; set; } = true;
 
+    /// <summary>
+    /// Whether the element, where it is smaller than 24 × 24, takes the pointer up to that round its
+    /// centre: a press, hover, the cursor and its tooltip, but not the wheel or a drop. What is
+    /// drawn and laid out stays as it is. Something else that takes the pointer keeps its own box, and
+    /// so does what lies over the rest (a popup, a positioned element); a clip cuts the area
+    /// off; between two such elements the nearer one takes it. The small built-in controls set it
+    /// (a checkbox, a radio button, a switch, a slider, a tab's close button, a splitter);
+    /// set it on a small target of your own, for WCAG 2.5.8. docs/ELEMENTS.md, "Small targets".
+    /// </summary>
+    public bool ExtendsHitArea
+    {
+        get => _extendsHitArea;
+        set
+        {
+            _extendsHitArea = value;
+            if (value) Parent?.NoteExtendedHitAreaBelow();
+        }
+    }
+    private bool _extendsHitArea;
+
+    /// <summary>Whether an element under this one <see cref="ExtendsHitArea"/>, or has: the hit tester
+    /// looks for one only where this says so. Never taken back, which costs a look and no more.</summary>
+    internal bool HasExtendedHitAreaBelow { get; private set; }
+
+    private void NoteExtendedHitAreaBelow()
+    {
+        for (var e = this; e is { HasExtendedHitAreaBelow: false }; e = e.Parent) e.HasExtendedHitAreaBelow = true;
+    }
+
+    /// <summary>Whether the pointer does something here, so a small neighbour's larger area gives way to
+    /// it (<see cref="HitTester.PointerTarget"/>): a handler for a pointer event, a menu, a tooltip or a
+    /// drag. The focus alone does not count: a page or a scroll view may take it.</summary>
+    internal bool TakesPointer
+    {
+        get
+        {
+            if (Draggable || _tooltipText is not null) return true;
+            // The app's menu. An element's own is a text field's or a selectable label's, which have handlers.
+            if (_contextMenuItems is { } menu && !ReferenceEquals(menu, NoContextMenu)) return true;
+            if (_handlers is not { } items) return false;
+            for (int i = 0; i < items.Length && items[i].Kind is { } kind; i++)
+                if (kind.IsPointer) return true;
+            return false;
+        }
+    }
+
     // ──── Measurement (overridden by leaf elements) ────
     /// <summary>The shape this element's content has of its own — a picture's width over its
     /// height — or 0 for none. The layout keeps it when the app gives one side and leaves the
@@ -2629,6 +2729,9 @@ internal readonly record struct EventHandlerEntry(
 internal abstract class EventKind(Type type)
 {
     public readonly Type Type = type;
+
+    /// <summary>A press, a click, a hover, a finger's gesture: not the wheel, a key or a drop.</summary>
+    public readonly bool IsPointer = type.IsSubclassOf(typeof(PointerEvent));
 
     /// <summary>Runs <paramref name="handler"/>, an <see cref="Action{T}"/> of this kind's type, with
     /// <paramref name="evt"/>, an event of exactly that type.</summary>

@@ -24,6 +24,9 @@ public interface IOverlayHost
     /// <param name="modal">Whether the overlay holds the keyboard while it is open: Tab and
     /// Shift+Tab stay inside it, and keys go to it even when the focus is somewhere it does not
     /// reach — so nothing behind a dialog acts on a key pressed while the dialog is up.</param>
+    /// <remarks>An overlay larger than the window is held to the window less a margin, by its
+    /// <c>MaxWidth</c> and <c>MaxHeight</c>, on opening and at each new size: put what may not fit in
+    /// a <see cref="ScrollViewElement"/>.</remarks>
     OverlayHandle ShowOverlay(Element content, float x, float y, bool dismissOnOutsideClick = true, bool hitTestable = true, Action? onDismissed = null, bool modal = false);
     /// <summary>
     /// Puts <paramref name="content"/> on top of the window where <paramref name="place"/> says

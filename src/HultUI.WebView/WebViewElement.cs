@@ -40,6 +40,7 @@ public partial class WebViewElement : Element, IAccessibleContentSource, IAutoSc
     public WebViewElement()
     {
         IsFocusable = true;
+        ShowsFocusVisual = false;   // the page draws its own
         Role = AccessibilityRole.Group;
         OnOwn<PointerMoveEvent>(OnPointerMove);
         OnOwn<PointerDownEvent>(OnPointerDown);

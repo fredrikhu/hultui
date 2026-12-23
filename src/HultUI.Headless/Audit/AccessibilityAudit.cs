@@ -44,10 +44,12 @@ internal sealed class AccessibilityAudit(HeadlessWindow headless, AuditPixels pi
     private readonly Window _window = headless.Window;
     private readonly List<Item> _items = [];
     private readonly List<AccessibilityFinding> _found = [];
+    private readonly HashSet<Element> _stops = [];   // what Tab stops at, as Tab itself collects it
 
     public List<AccessibilityFinding> Run()
     {
         Collect(headless.AccessibilityTree, null, null);
+        foreach (var layer in _items.Select(i => TopOf(i.Element)).Distinct()) _stops.UnionWith(FocusTraversal.Stops(layer));
         if (string.IsNullOrWhiteSpace(_window.Title) || _window.Title == "HultUI Application")
             Add(AccessibilityRule.WindowTitle, _items[0].Element, $"The window's title is \"{_window.Title}\". Give it one that says what it shows.");
         foreach (var item in _items)
@@ -112,7 +114,8 @@ internal sealed class AccessibilityAudit(HeadlessWindow headless, AuditPixels pi
     {
         // What only catches the focus, as the ground of a dialog does, is met by nobody until it has it.
         // A menu bar is there once in a window, and what is read in it are its menus.
-        bool met = item.Node.IsFocusable && (!item.Own || item.Element.TabIndex >= 0 || item.Node.IsFocused) && item.Role != AccessibilityRole.MenuBar;
+        bool met = (item.Node.IsFocusable && (!item.Own || item.Element.TabIndex >= 0 || item.Node.IsFocused) && item.Role != AccessibilityRole.MenuBar)
+            || (item.Own && IsTabStop(item.Element));
         if (!met && !IsControl(item.Role)
             && item.Role is not (AccessibilityRole.Image or AccessibilityRole.Dialog or AccessibilityRole.ProgressBar)) return;
         // A picture in a control is its icon, and the control has the name.
@@ -122,7 +125,7 @@ internal sealed class AccessibilityAudit(HeadlessWindow headless, AuditPixels pi
                 + "Set AccessibleName" + (item.Role == AccessibilityRole.Image ? ", or AccessibilityHidden if it only decorates."
                     : ", or LabelFor on the text that labels it."));
         else if (item.Own && AccessibilityTreeBuilder.GivenName(item.Element) is null
-            && item.Element is DropdownElement or DatePickerElement or TimePickerElement or CalendarElement { Parent: not null })   // or a picker's own popup
+            && item.Element is DropdownElement or DatePickerElement or TimePickerElement or CalendarElement { Parent: not CalendarPopupElement })
             Add(AccessibilityRule.Name, item.Element, $"{Describe(item)} is named by what is chosen in it. "
                 + "Set AccessibleName to what the choice is for, or LabelFor on the text that labels it.");
     }
@@ -159,7 +162,9 @@ internal sealed class AccessibilityAudit(HeadlessWindow headless, AuditPixels pi
 
     // ── The keyboard ──
 
-    private static bool IsTabStop(Element e) => e.IsFocusable && e.TabIndex >= 0;
+    private bool IsTabStop(Element e) => _stops.Contains(e);
+
+    private static Element TopOf(Element e) => e.Parent is { } parent ? TopOf(parent) : e;
 
     private static bool Any(Element element, Func<Element, bool> test) => element.Children.Any(c => test(c) || Any(c, test));
 
@@ -180,7 +185,7 @@ internal sealed class AccessibilityAudit(HeadlessWindow headless, AuditPixels pi
     {
         if (list is not IAccessibleItemSource || !_items.Any(i => i.Node.IsSelected == true && Holds(list, i.Element))) return false;
         for (var e = list.Parent; e is not null; e = e.Parent)
-            if (e.HasEventHandler<KeyDownEvent>()) return true;
+            if (e.HasAppHandler<KeyDownEvent>()) return true;
         return false;
     }
 
@@ -208,17 +213,17 @@ internal sealed class AccessibilityAudit(HeadlessWindow headless, AuditPixels pi
         if (_window.TouchEditBar is { } bar && Holds(bar, element)) return;
         // The buttons of a title bar the app draws: the system's menu and shortcuts do the same.
         if (element.Parent?.Children.Any(c => c.IsWindowMaximizeButton) == true) return;
-        if (element is TextElement { Links.Count: > 0 } && !item.Node.Children.Any(c => c is { Role: AccessibilityRole.Link, IsFocusable: true }))
+        if (element is TextElement { Links.Count: > 0 } && !IsTabStop(element) && !IsInComposite(element))
             Add(AccessibilityRule.Keyboard, element, $"The links in {Describe(item)} open only by the mouse.");
         else if (element is ScrollViewElement view && !IsTabStop(view) && !Any(view, IsTabStop) && !IsInComposite(view) && !IsMovedThrough(view)
             && view.Layout.AbsoluteContentBox is var port && (view.ContentHeight > port.Height + 1 || view.ContentWidth > port.Width + 1))
             Add(AccessibilityRule.Keyboard, element, $"{Describe(item)} has more than it shows and nothing in it takes the focus, so the "
-                + "keyboard cannot scroll it.");
+                + "keyboard cannot scroll it. Tab would stop at it but for its negative TabIndex.");
         else if (TakesPress(item) && !IsTabStop(element) && !IsInComposite(element) && !IsRowMovedThrough(item)
             // One of a set shares the set's Tab stop: the arrow keys go to the others.
             && !(element.IsFocusable && element.Parent!.Children.Any(IsTabStop)))
             Add(AccessibilityRule.Keyboard, element, $"{Describe(item)} takes a click but not the keyboard focus. "
-                + "Use a Button, or set IsFocusable and handle Enter and Space.");
+                + "Use a Button, or Pressable(...) in place of OnClick.");
     }
 
     // ── Contrast ──
@@ -318,7 +323,7 @@ internal sealed class AccessibilityAudit(HeadlessWindow headless, AuditPixels pi
     private void TargetSize()
     {
         // A splitter has no click but is dragged; a scroll bar too.
-        var targets = _items.Where(i => i.Enabled && i.Shown && (TakesPress(i) || i.Role == AccessibilityRole.ScrollBar
+        var targets = _items.Where(i => i.Enabled && i.Shown && !IsInText(i) && (TakesPress(i) || i.Role == AccessibilityRole.ScrollBar
             || i.Role == AccessibilityRole.ListItem && !i.Own || i.Role == AccessibilityRole.Separator && i.Node.IsFocusable)).ToList();
         var owners = targets.Where(t => t.Own).Select(t => t.Element).ToHashSet();
         var small = new List<(Item Item, float Side)>();
@@ -343,6 +348,10 @@ internal sealed class AccessibilityAudit(HeadlessWindow headless, AuditPixels pi
                 side, MinTarget);
         }
     }
+
+    /// <summary>WCAG's other exception: a link in a text, which is as tall as its line.</summary>
+    private static bool IsInText(Item item) =>
+        item is { Own: false, Role: AccessibilityRole.Link } && LinkNodes.Of(item.Element) is not null;
 
     /// <summary>The shorter side of where a press goes to the target, by asking the window: a control may
     /// take presses round it. <see cref="MinTarget"/> for one that is covered.</summary>

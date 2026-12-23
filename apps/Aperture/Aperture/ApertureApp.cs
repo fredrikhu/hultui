@@ -369,11 +369,10 @@ public sealed partial class ApertureApp : Component, IDisposable
                 .Tooltip($"Signed in as {signedIn.Name} — settings")
                 .AccessibleRole(AccessibilityRole.Button)
                 .AccessibleName($"Signed in as {signedIn.Name}")
-                .AutomationId("titlebar-user")
-                .Pressable();
+                .AutomationId("titlebar-user");
             who.AddChild(Ui.Icon(Icons.User, 14f, Halide.TextMuted));
             who.AddChild(Ui.Line(signedIn.Name, 12f, Halide.TextDim));
-            who.OnClick(_ => Navigate(new Route(ApertureView.Settings)));
+            who.Pressable(() => Navigate(new Route(ApertureView.Settings)));
             who.HoverBg(Halide.Raised);
             right.AddChild(who);
             right.AddChild(Box.New().Width(Halide.S3));
@@ -407,7 +406,7 @@ public sealed partial class ApertureApp : Component, IDisposable
             .Tooltip(tooltip)
             .AccessibleRole(AccessibilityRole.Button).AccessibleName(tooltip);
         b.AddChild(Ui.Icon(glyph, 13f, Halide.Alpha(Halide.Text, 0.75)));
-        b.OnClick(_ => onClick());
+        b.On<ClickEvent>(_ => onClick());
         return b.HoverBg(hoverBg);
     }
 
@@ -589,8 +588,7 @@ public sealed partial class ApertureApp : Component, IDisposable
             .Tooltip(name)
             .AccessibleRole(AccessibilityRole.Button)
             .AccessibleName(name)
-            .AutomationId("rail-" + label.ToLowerInvariant().Replace(' ', '-'))
-            .Pressable();
+            .AutomationId("rail-" + label.ToLowerInvariant().Replace(' ', '-'));
         if (active) b.Background(Halide.Tint(Halide.Accent));
         // One of a set, the lit one said as selected: TalkBack read every door the same, and which
         // view is open was only drawn.
@@ -611,7 +609,7 @@ public sealed partial class ApertureApp : Component, IDisposable
             dot.Position.Top = Dimension.Px(4);
             b.AddChild(dot);
         }
-        b.OnClick(_ => onClick());
+        b.Pressable(onClick);
         if (!active) b.HoverBg(Halide.Raised);
         return b;
     }

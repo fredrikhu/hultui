@@ -317,6 +317,7 @@ public partial class JunctionApp
         // History's list does: a reader is told the caret's branch has it, and the Menu key and
         // Shift+F10 open its menu. It takes no key itself, so the window's handler walks it as before.
         list.IsFocusable = true;
+        list.ShowsFocusVisual = false;
         list.AccessibleName = "Branches";
         return list;
     }

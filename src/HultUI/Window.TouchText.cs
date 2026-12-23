@@ -3,6 +3,7 @@ using HultUI.Core.Animation;
 using HultUI.Core.Builders;
 using HultUI.Core.Elements;
 using HultUI.Core.Events;
+using HultUI.Core.Layout;
 using HultUI.Core.Localization;
 using HultUI.Core.Primitives;
 using HultUI.Core.Rendering;
@@ -77,7 +78,7 @@ public sealed partial class Window
         _touchPressFocus = null;
         if (!ReferenceEquals(_focusManager.FocusedElement, held.Was)) return;
         var to = held.To;
-        if (to is not null && !IsShownInWindow(to) && (to = FindFocusableAncestor(releasedOn)) is null) return;
+        if (to is not null && !IsShownInWindow(to) && (to = FindFocusableAncestor(releasedOn, at: null)) is null) return;
         FocusForPress(to, PointerEvent.LeftButton);
     }
 
@@ -278,6 +279,8 @@ public sealed partial class Window
         var bar = Flex.Row().Padding(new Thickness(2, 4)).Background(theme.Background)
             .Border(new Thickness(theme.BorderWidth), theme.BorderColor).CornerRadius(theme.CornerRadius + 2)
             .AccessibleRole(AccessibilityRole.Group);
+        // On more rows than one in a window narrower than its items.
+        bar.Flex.Wrap = FlexWrap.Wrap;
         var menu = text.TouchEditItems();
         var buttons = new List<Element>();
         // Android shows what can be done now: a disabled Paste is left out, not greyed.
@@ -302,7 +305,7 @@ public sealed partial class Window
         var button = Box.New().Padding(new Thickness(10, 12)).CornerRadius(theme.CornerRadius)
             .AccessibleRole(AccessibilityRole.Button).AccessibleName(accessibleName ?? label)
             .Children(TextB.New(label).FontSize(theme.FontSize + 1).TextColor(theme.TextColor).MaxLines(1));
-        button.OnClick(_ => run());
+        button.On<ClickEvent>(_ => run());
         return button;
     }
 
@@ -322,7 +325,7 @@ public sealed partial class Window
     }
 
     /// <summary>Above the selection, centred on it, or below its handles where there is no room
-    /// above; inside the window either way.</summary>
+    /// above; inside the window either way, over the selection where neither has room.</summary>
     private Point PlaceEditBar(Size bar, Size window)
     {
         if (TouchCaretsInWindow() is not var (start, end)) return new Point(-10000, -10000);
@@ -330,7 +333,7 @@ public sealed partial class Window
         float middle = start.Y == end.Y ? (start.X + end.Right) / 2 : (top == start.Y ? start.X : end.X);
         float x = Math.Clamp(middle - bar.Width / 2, 4, Math.Max(4, window.Width - bar.Width - 4));
         float y = top - bar.Height - 8;
-        if (y < SafeArea.Top + 4) y = bottom + TouchHandleRadius * 2 + 8;
+        if (y < SafeArea.Top + 4) y = Math.Max(SafeArea.Top + 4, Math.Min(bottom + TouchHandleRadius * 2 + 8, window.Height - bar.Height - 4));
         return new Point(x, y);
     }
 

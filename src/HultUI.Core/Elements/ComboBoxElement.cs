@@ -200,8 +200,7 @@ public class ComboBoxElement : TextInputElement, IWindowClaimant
     private void OnComboPointerDown(PointerDownEvent evt)
     {
         _chevronTap = false;
-        if (evt.Button != 0 || TrailingReserve <= 0) return;
-        if (PointerToLayout(evt.Position).X < TextBox.Right) return;
+        if (evt.Button != 0 || !OnTrailingSlot(evt)) return;
         // A finger opens the list at its tap, so a scroll that starts on the chevron leaves it shut
         // (SOFT-KEYBOARD.md §15).
         if (evt.PointerType == PointerType.Touch)
@@ -684,9 +683,15 @@ public class ComboBoxElement : TextInputElement, IWindowClaimant
             }
             return _lastAt;
         }
-        var (at, _) = Popover.Position(WindowBorderBox, size, window, PopoverPlacement.Below, PopoverAlignment.Start, _popupGap, 8f);
+        _list?.RoomIsNow(RoomForList(window.Height));
+        var (at, _) = Popover.Position(WindowBorderBox, size, window, PopoverPlacement.Below, PopoverAlignment.Start, _popupGap, PopupFit.Margin);
         return _lastAt = at;
     }
+
+    /// <summary>The room for the list under the field or above it, whichever is more, clear of the
+    /// window's edge.</summary>
+    internal float RoomForList(float windowHeight) =>
+        IsHosted ? Math.Max(0f, PopupPlace.Room(WindowBorderBox, windowHeight, _popupGap) - PopupFit.Margin) : windowHeight;
 
     private void SetHighlight(int index)
     {

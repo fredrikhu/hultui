@@ -34,7 +34,8 @@ namespace HultUI.Diagrams;
 /// nodes they do not join; so has the edge under the pointer.</para>
 /// <para><b>The camera</b> (<see cref="Camera"/>): Ctrl and the wheel zoom at the pointer, the
 /// wheel pans, dragging the background (or anything, with the middle button) pans, + and − zoom,
-/// 0 fits, Ctrl and an arrow pans. The first placement fits the view, at most at full size. Tab or
+/// 0 fits, Ctrl and an arrow pans, and the buttons in the bottom right corner do all of it by
+/// clicks (<see cref="Controls"/>). The first placement fits the view, at most at full size. Tab or
 /// a screen reader reaching a node out of view pans to it.</para>
 /// <para><b>Elements.</b> The surface owns its children (<see cref="ManagesOwnChildren"/>): a
 /// rebuild patches each node's element with what the template makes for it now.</para>
@@ -57,8 +58,10 @@ public sealed partial class DiagramSurfaceElement : Element, IRevealHost
     private IDiagramPlacement _placement = DefaultPlacement;
     private bool? _reducedMotion;   // null: the desktop's
     private bool _fitOnReshape;
+    private bool _controls = true;
 
     // What it shows.
+    private ViewButtons? _buttons;
     private readonly Element _content;
     private readonly EdgeLayerElement _edges;
     private readonly EdgeLayerElement _labels;
@@ -114,6 +117,7 @@ public sealed partial class DiagramSurfaceElement : Element, IRevealHost
         OnOwn<PointerMoveEvent>(e =>
         {
             if (Camera.IsDragging) Camera.DragTo(e.LocalPosition);
+            else if (OnButtons(e.Target)) SetHover(null, null);
             else Hover(e);
         });
         OnOwn<PointerLeaveEvent>(_ => SetHover(null, null));
@@ -226,6 +230,15 @@ public sealed partial class DiagramSurfaceElement : Element, IRevealHost
 
     private bool Jumps => _reducedMotion ?? Animate.ReducedMotion;
 
+    /// <summary>The buttons over the bottom right corner that zoom in and out, show the whole diagram
+    /// and pan: what the wheel and a drag do, for who can use neither. There by default; turn them off
+    /// in an app with its own, which call <see cref="Camera"/>.</summary>
+    public DiagramSurfaceElement Controls(bool show = true)
+    {
+        _controls = show;
+        return this;
+    }
+
     internal EdgeLook EdgeLookOf(DiagramEdge edge) => _edgeStyle?.Invoke(edge) ?? EdgeLook.Solid;
 
     // ── Queries ──
@@ -278,6 +291,7 @@ public sealed partial class DiagramSurfaceElement : Element, IRevealHost
         _reducedMotion = s._reducedMotion;
         Camera.ReducedMotion = s._reducedMotion;
         _fitOnReshape = s._fitOnReshape;
+        _controls = s._controls;
         _onToggle = s._onToggle;
         _onDrill = s._onDrill;
         _onDrillOut = s._onDrillOut;
@@ -358,6 +372,7 @@ public sealed partial class DiagramSurfaceElement : Element, IRevealHost
         // The counts, the ring and the tick last, the tick after everything: its layout event
         // comes after every host's.
         KeepLast(_labels, _ring, _tick);
+        ShowButtons(_controls && view.Nodes.Count > 0);
 
         if (!view.SameShape(_placedView))
         {
@@ -368,6 +383,28 @@ public sealed partial class DiagramSurfaceElement : Element, IRevealHost
             BeginMeasure();
         }
         PlaceRing();
+    }
+
+    /// <summary>The buttons, over the content, which the camera moves and they stay out of.</summary>
+    private void ShowButtons(bool show)
+    {
+        if (show == _buttons is not null) return;
+        if (show)
+        {
+            AddChild(_buttons = new ViewButtons(Camera));
+            return;
+        }
+        bool focused = OnButtons(FocusedWithin());
+        RemoveChild(_buttons!);
+        _buttons = null;
+        if (focused) Focus();
+    }
+
+    private bool OnButtons(Element? e)
+    {
+        for (; e is not null && !ReferenceEquals(e, this); e = e.Parent)
+            if (e is ViewButtons) return true;
+        return false;
     }
 
     /// <summary>Makes <paramref name="tail"/> the content's last children, in order, moving them only
@@ -659,6 +696,8 @@ public sealed partial class DiagramSurfaceElement : Element, IRevealHost
 
     bool IRevealHost.Reveal(Element target, Rect box)
     {
+        // They stand still in their corner.
+        if (OnButtons(target)) return true;
         var view = Layout.AbsoluteContentBox;
         const float edge = 16;
         float dx = 0, dy = 0;
@@ -674,6 +713,7 @@ public sealed partial class DiagramSurfaceElement : Element, IRevealHost
 
     private void OnPointerDown(PointerDownEvent e)
     {
+        if (OnButtons(e.Target)) return;
         if (e.Button == PointerEvent.MiddleButton || (e.Button == PointerEvent.LeftButton && HostOf(e.Target) is null))
         {
             Camera.BeginDrag(e.LocalPosition);

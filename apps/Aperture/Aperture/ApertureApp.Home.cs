@@ -4,6 +4,7 @@ using Aperture.Theme;
 using HultUI.Core.Builders;
 using HultUI.Core.Components;
 using HultUI.Core.Elements;
+using HultUI.Core.Events;
 using HultUI.Core.Layout;
 using HultUI.Core.Primitives;
 using HultUI.Core.Reactivity;
@@ -564,7 +565,8 @@ public sealed partial class ApertureApp
         var button = Ui.IconButton(Icons.More, $"Customise “{row.Title}”", () => { }, 14f,
             Halide.TextMuted, "row-" + row.Key + "-menu");
         button.ContextMenu(() => RowMenu(row, all));
-        button.OnClick(e => _window.OpenContextMenu(e.CurrentTarget, e.Position));
+        // Pressable as it is (Ui.IconButton): this is what a press does, at the click.
+        button.On<ClickEvent>(e => _window.OpenContextMenu(e.CurrentTarget, e.Position));
         return button;
     }
 

@@ -160,6 +160,30 @@ public sealed class AccessibilityNode
     /// </summary>
     public int CurrentItem => _extras?.Scroll?.CurrentItem ?? -1;
 
+    /// <summary>
+    /// The boxes of a node that is not one rectangle, in layout units from the corner of its own
+    /// (<see cref="AccessibleContentNode.Parts"/>): a link that wraps. Null for any other, and for one whose
+    /// box is cut by what hides overflow above it. Set as the node is made.
+    /// </summary>
+    internal Rect[]? Parts => _extras?.Scroll?.Parts;
+
+    internal void SetParts(Rect[]? parts)
+    {
+        if (parts is not null) Scroll.Parts = parts;
+    }
+
+    /// <summary>Whether <paramref name="point"/>, in layout units, is on the node: in its box, and in one of
+    /// its <see cref="Parts"/> when it has them. Any thread.</summary>
+    internal bool Covers(Point point)
+    {
+        if (!BoundingRect.Contains(point)) return false;
+        if (Parts is not { } parts) return true;
+        var inside = new Point(point.X - BoundingRect.X, point.Y - BoundingRect.Y);
+        foreach (var part in parts)
+            if (part.Contains(inside)) return true;
+        return false;
+    }
+
     /// <summary>Whether the node is a container that has a <see cref="CurrentItem"/>, -1 or not.</summary>
     internal bool TracksCurrentItem => (_flags & CurrentItemsBit) != 0;
 
@@ -409,7 +433,12 @@ public sealed class AccessibilityNode
     /// (<see cref="Text"/> makes one).</summary>
     internal AccessibleText? BuiltText => _extras?.Text;
 
-    public bool IsFocusable => (_flags & FocusableBit) != 0;
+    /// <summary>Whether it can take the keyboard focus, or has it: a scroll view that Tab stops at to scroll
+    /// it is no other time a thing to focus (<see cref="ScrollViewElement"/>).</summary>
+    public bool IsFocusable => (_flags & (FocusableBit | FocusedBit)) != 0;
+
+    /// <summary>Whether its element was focusable when the node was made.</summary>
+    internal bool WasMadeFocusable => (_flags & FocusableBit) != 0;
 
     /// <summary>
     /// Whether the node's element has the keyboard focus. One of the two properties that change
@@ -716,6 +745,9 @@ public sealed class AccessibilityNode
         // and which item each row is (RowPlaces).
         public int CurrentRow = -1;
         public AccessibleRowPlaces? RowPlaces;
+        // A link that wraps: its boxes, from the corner of the node's (Parts). As rare as a list, and
+        // no node is both.
+        public Rect[]? Parts;
 
         public ScrollFields Copy() => (ScrollFields)MemberwiseClone();
     }

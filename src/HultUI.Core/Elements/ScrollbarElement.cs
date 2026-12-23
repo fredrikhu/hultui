@@ -207,6 +207,7 @@ public class ScrollbarElement : Element, IRangeValueElement
 
     public ScrollbarElement()
     {
+        ExtendsHitArea = true;
         Inherited.Cursor = CursorType.Default;
         OnOwn<PointerEnterEvent>(_ => _bar.SetHover(true, this));
         OnOwn<PointerLeaveEvent>(_ => { if (!_dragging) _bar.SetHover(false, this); });
@@ -232,7 +233,7 @@ public class ScrollbarElement : Element, IRangeValueElement
             _dragging = false;
             var box = Layout.AbsoluteContentBox;
             var local = e.LocalPosition;
-            if (!Layout.AbsoluteBorderBox.Contains(new Point(box.X + local.X, box.Y + local.Y)))
+            if (!HitTester.PointerArea(this).Contains(new Point(box.X + local.X, box.Y + local.Y)))
                 _bar.SetHover(false, this);
         });
         OnOwn<ScrollEvent>(OnWheel);

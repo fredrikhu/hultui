@@ -63,8 +63,9 @@ public sealed partial class Window
                 using var scope = PointerContext.Enter(id, PointerType.Touch, primary: true);
                 bool stoppedFling = StopFlingUnder(at);
                 // The finger is over what it lands on: its hover starts there (PointerEnter, a
-                // :hover look), with no move, as the web's touch has it.
-                HoverAt(at, touch.Modifiers);
+                // :hover look), with no move, as the web's touch has it. Not one that places what an
+                // earlier tap picked up: it presses nothing it lands on.
+                if (_pointerHold is null) HoverAt(at, touch.Modifiers);
                 HandleInputEvent(new InputEvent.MouseButtonInput(at.X, at.Y, PointerEvent.LeftButton, true, touch.Modifiers));
                 // What the finger may become: a scroll, a pan, a long press (Window.Gestures.cs).
                 BeginGesture(touch.FingerId, id, at, touch.Modifiers, stoppedFling);

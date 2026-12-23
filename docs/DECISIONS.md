@@ -171,8 +171,44 @@ firing on those would be noise, and warning noise is the failure these rules exi
 |----------|-----------|
 | Capture → Target → Bubble | Matches DOM event model. Well-understood, flexible |
 | Hit testing: depth-first, reverse child order | Front-to-back testing. Respects visual stacking order |
+| **Small targets: a second look, not larger boxes** (2026-12-23) | A press goes to what is drawn there. Only where that has no use for the pointer is the nearest small element that asks (`ExtendsHitArea`) looked for. Larger boxes in the hit test itself would take presses from neighbours by the order they are drawn in. An element asks, rather than every small one with a click: apps have small parts that must not reach out (a link in text, a swatch in a grid). A tree with none skips the look by one field; 1,000 rows with a checkbox each cost 4.5 µs more a move. Readers' hit tests stay on the drawn boxes: a reader must be told of an element whose rectangle has the point |
 | Focus management built in | Tab/shift-tab traversal, focus/blur events, FocusManager |
 | **Handler storage: one small array per element** (2026-10-26; was `Dictionary<Type, List>`) | Each entry holds the handler as the app typed it; one `EventKind` per event type runs it, so there is no list per kind and no closure per handler. Builds make their elements' handlers again on every key, which cost 18–28 KB a key in Junction, Vesper and Meridian: −11…−20 % bytes a key, dispatch no slower — see "Handler storage rebuilt" under Rendering. The bitmask stays declined (≤5 ns per event, "Allocation items P4/P5") |
+
+### A click picks an edge up, and the window keeps the pointer for it (plan 25, step 2.7)
+
+A splitter and a column's edge can be moved without holding a button (WCAG 2.5.7): one click picks the edge up,
+the next places it. The window does this as a capture that outlasts the release, with an internal request on
+`PointerUpEvent`, until the edge lets go.
+
+- **Not arrow buttons beside each splitter:** permanent clutter for a rare need (plan 25, B5).
+- **Not handlers on the root alone**, which the splitter has already: the placing click would also press the
+  button, open the menu or focus the field under it. An invisible overlay over the window would stop that,
+  but take hover, the cursor and accessibility hit tests with it.
+- **Distance tells a click from a drag, not time.** A hand that shakes moves a few pixels in any click, and a slow
+  one holds the button long. 5 px is the window's threshold for a drag everywhere else.
+- **It ends by putting the edge back**, not by leaving it, whenever the placing click cannot come. An edge left
+  where the pointer happened to be is a change nobody asked for.
+- **Internal for now.** An app's own "pick up and place" would be a public API with one user. The menu pattern
+  in DRAG-AND-DROP.md covers what apps make draggable.
+
+### Who has the keyboard: a box is not focusable by itself, a scroll view can be (plan 25, step 2.4)
+
+**`OnClick` does not make a box focusable.** It would fix every mouse-only button at once, but a list that has the
+focus and moves a cursor would get a Tab stop for each row. A box says that it is a button with `Pressable`, and
+`HULTUI004` finds the ones that do not. The rule is quiet where the keys are the list's (rows, items, tabs), as a
+warning that is often wrong gets turned off. It does not follow an element out of the member that makes it.
+
+**A scroll view is a stop only while nothing in it is one**, as in Chrome and Firefox. Always a stop would be two stops for
+each list of buttons. Whether it is one is worked out as Tab walks the tree and not kept: a kept answer would have
+to follow every change of the content, its size and its Tab stops. `IsFocusable` therefore stays false, and a
+screen reader is told that the view can take the focus only while it has it.
+
+**Its keys come before the app's handlers above it, and a key from inside it after them.** In the first case the user went
+to the view to scroll it. In the second the key may be anyone's, so only one that nothing used scrolls.
+
+**The focus ring is on for every element, and one with a look of its own turns it off.** It was the other way round, and
+the elements that forgot to ask took the focus unseen, which no test shows. Two marks on one element are seen at once.
 
 ---
 
@@ -1541,6 +1577,44 @@ they read by itself, until the parent builds next.
 **Which boundary an error is for is looked up when something throws**, not kept in each element. A component builds
 before it is in any tree, so its parents cannot say. Each thread keeps a short list of what is being made instead
 (`Making`), and that is all a boundary costs an app that has none.
+
+### A popup is held to its window by its own maximum size, not by the layout engine (plan 25, step 2.5)
+
+No popup may be larger than its window less a margin. There were three places to say so.
+
+- **A flag in `LayoutEngine`** (the root's constraint is a limit, not an offer) was rejected. It is asked of every
+  element in every layout, and it does not help: the engine shrinks boxes to nothing before anything overflows, so
+  what is to scroll, and what is to stay in view, still has to be said for each kind of popup.
+- **Each popup by itself** was rejected. There are a dozen of them, and an app's own overlay would have been forgotten.
+- **Chosen: `PopupFit`, one per overlay.** It writes the popup's `MaxWidth` and `MaxHeight` before the layout and gives
+  the app's own back when the window grows. A popup that wants more than that implements `IFitsWindow`. Popups that
+  fit pay one comparison and a walk over their elements.
+
+**A popup scrolls with `overflow: auto` semantics**, which `ScrollView` does not have. A `ScrollView` lays its content
+out with no limit down, so a list in a dialog would keep its height and push the buttons out. `PopupScrollElement`
+lays out as a box with its overflow hidden, and scrolls what is left over. It is internal: an app's page has `ScrollView`.
+
+**An app's own overlay is held only when it is larger than the window**, not when it is within the margin: one made
+as large as the window on purpose stays so.
+
+### A link in a text is a place inside the text's element, and each is a Tab stop (plan 25, step 2.3)
+
+A link ([FOCUS.md](FOCUS.md#links-in-text)) is a range of a label's or a document's text. The element keeps the
+keyboard focus and knows which link the keyboard is on (`LinkNodes`), and a reader is told of that link as it is
+told of a menu's highlighted entry. Declined:
+
+- **An element per link**, to hold the focus. The text would no longer flow, wrap and select as one, which is why
+  links are ranges in the first place. A hidden element per link would be laid out, hit-tested and
+  walked for nothing.
+- **One Tab stop per text, with arrows between its links.** Browsers stop at each link, and the arrows
+  scroll a document and move a caret already.
+- **AT-SPI's Hypertext and Android's clickable spans.** A child node works in all three bridges. Add the
+  others if a reader needs them.
+- **A theme's link colour as the default look.** It has to stand out from the text around it and from what is
+  behind both, whatever colours the app gave them. An underline in the text's own colour always does.
+
+**An editable document's links are no Tab stops.** Tab indents and goes to the next cell there, and Enter breaks
+the line. The editor's context menu has "Open link" for the keyboard.
 
 ### Right-to-left *text* is done; right-to-left *UI* is a separate project
 

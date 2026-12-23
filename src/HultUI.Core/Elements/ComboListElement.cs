@@ -13,7 +13,9 @@ namespace HultUI.Core.Elements;
 /// virtual list of the rows, the highlighted one its selection, so a reader sees the selected
 /// item. Nothing in it takes the focus: a press in it leaves the field focused.
 /// </summary>
-internal sealed class ComboListElement : BoxElement
+/// <remarks>With no room for it on either side of the field it is cut to the larger of the two and
+/// scrolls, so the field being typed in stays in sight; to three rows at least, over the field then.</remarks>
+internal sealed class ComboListElement : BoxElement, IFitsWindow
 {
     /// <summary>A row: its place in the list, its label (shown through the field's atomic runs)
     /// and a muted detail at its end. A value, so a row whose label changes is made again.</summary>
@@ -24,6 +26,11 @@ internal sealed class ComboListElement : BoxElement
     private readonly VirtualListElement<Row> _list;
     private readonly float _itemHeight;
     private Row[] _rows = [];
+    private float _wholeHeight, _wholeWidth;
+    /// <summary>The room beside the field when it was last laid out, and whether the list was cut to
+    /// it.</summary>
+    private float _room;
+    private bool _cut, _revealAgain;
 
     public ComboListElement(ComboBoxElement owner, ContextMenuTheme theme, Theme? palette = null)
     {
@@ -60,8 +67,39 @@ internal sealed class ComboListElement : BoxElement
         for (int i = 0; i < made.Length; i++) made[i] = new Row(i, rows[i].Label, rows[i].Detail);
         _rows = made;
         _list.Items = made;
-        _list.Box.Height = Dimension.Px(Math.Min(made.Length, Math.Max(1, maxRows)) * _itemHeight);
-        Box.Width = Dimension.Px(Math.Max(width, 1f));
+        _wholeHeight = Math.Min(made.Length, Math.Max(1, maxRows)) * _itemHeight;
+        _wholeWidth = Math.Max(width, 1f);
+        _list.Box.Height = Dimension.Px(_wholeHeight);
+        Box.Width = Dimension.Px(_wholeWidth);
+        _cut = false;
+    }
+
+    void IFitsWindow.FitTo(PopupFit fit)
+    {
+        fit.Hold(this, _wholeWidth > fit.Window.Width ? fit.Room.Width : float.PositiveInfinity, float.PositiveInfinity);
+        float frame = Box.Padding.Vertical + Box.BorderWidth.Vertical;
+        _room = _owner.RoomForList(fit.Window.Height);
+        float most = Math.Max(_room, Math.Min(3 * _itemHeight + frame, fit.Room.Height)) - frame;
+        _cut = _wholeHeight > most;
+        var height = Dimension.Px(Math.Max(_itemHeight, Math.Min(_wholeHeight, most)));
+        if (_list.Box.Height == height) return;
+        _list.Box.Height = height;
+        _list.MarkLayoutDirty();
+        _revealAgain = true;
+    }
+
+    bool IFitsWindow.Refit(PopupFit fit, int pass)
+    {
+        if (_revealAgain && _list.SelectedIndex >= 0) _list.ScrollRangeIntoView(_list.SelectedIndex * _itemHeight, _itemHeight);
+        _revealAgain = false;
+        return false;
+    }
+
+    /// <summary>Told every frame it is open how much room there is beside the field now: another
+    /// amount than it was cut to has it laid out again.</summary>
+    internal void RoomIsNow(float room)
+    {
+        if (room != _room && (_cut || _wholeHeight + Box.Padding.Vertical + Box.BorderWidth.Vertical > room)) MarkLayoutDirty();
     }
 
     /// <summary>Highlights row <paramref name="index"/> and scrolls it into view.</summary>

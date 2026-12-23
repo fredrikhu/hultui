@@ -113,6 +113,11 @@ public partial class ScrollViewElement : BoxElement, IScrollbarDraggable, IAutoS
         OffsetsMoved();
     }
 
+    /// <summary>Puts the view back where it was scrolled to, as far as the content reaches now: after
+    /// a layout of several passes, one of which left it less to scroll through
+    /// (<see cref="PopupFit"/>).</summary>
+    internal void RestoreOffsets(float x, float y) => SetOffsets(ClampX(x), ClampY(y));
+
     /// <summary>Called after either offset moved, by any path: the user's input, code, a reveal, a
     /// clamp or a held offset applied by the layout pass. <see cref="VirtualListElement{T}"/> keeps
     /// its header at the top of the viewport here. Runs inside the layout pass too, so it moves
@@ -288,6 +293,7 @@ public partial class ScrollViewElement : BoxElement, IScrollbarDraggable, IAutoS
         Box.OverflowY = Overflow.Scroll;
 
         OnOwn<ScrollEvent>(OnScroll);
+        OnOwn<KeyDownEvent>(OnKeyDown);
     }
 
     public new static ScrollViewElement New([OriginFile] string? file = null, [OriginLine] int line = 0) =>
@@ -398,6 +404,13 @@ public partial class ScrollViewElement : BoxElement, IScrollbarDraggable, IAutoS
     /// that cannot happen from inside the layout pass it would re-enter.
     /// </summary>
     internal virtual void UpdateContentSize() => UpdateScrollExtent();
+
+    /// <summary>
+    /// What the content is seen through, in layout coordinates: the viewport. Null cuts nothing off,
+    /// for a popup's part while it has nothing to scroll (<see cref="PopupScrollElement"/>). The
+    /// renderer and the hit tester read it.
+    /// </summary>
+    internal virtual Rect? ContentClip => Layout.AbsoluteContentBox;
 
     /// <summary>
     /// Whether a parent measuring this view measures it as a leaf: its own size, padding and
@@ -541,6 +554,9 @@ public partial class ScrollViewElement : BoxElement, IScrollbarDraggable, IAutoS
     /// or scrolls only sideways (<see cref="ListFlow.Columns"/>).</summary>
     private protected virtual bool FingerPansAcross => Box.OverflowX == Overflow.Scroll;
 
+    /// <summary>Whether a finger moves this view down and up: its overflow down is Scroll.</summary>
+    private protected virtual bool FingerPansDown => Box.OverflowY == Overflow.Scroll;
+
     /// <summary>Whether a swipe on this view, where it could move both ways, moves it only the way the
     /// swipe starts (docs/design/GESTURES.md §3): a table's rows go down or across, and a swipe
     /// down them does not drift sideways. False: a two-way view follows the finger both ways.</summary>
@@ -548,7 +564,7 @@ public partial class ScrollViewElement : BoxElement, IScrollbarDraggable, IAutoS
 
     bool IPanScrollable.CanPan(PanAxis axis, int direction) => axis switch
     {
-        PanAxis.Vertical => Box.OverflowY == Overflow.Scroll
+        PanAxis.Vertical => FingerPansDown
             && Math.Abs(ClampY(_scrollOffsetY + direction) - _scrollOffsetY) > 0.01f,
         PanAxis.Horizontal => SidewaysScroller switch
         {
@@ -780,7 +796,7 @@ public partial class ScrollViewElement : BoxElement, IScrollbarDraggable, IAutoS
     {
         var contentBox = Layout.AbsoluteContentBox;
         if ((ShowScrollbarY && !_vBar.PaintsInside(VerticalBarBox(contentBox), vertical: true))
-            || (ShowScrollbarX && !_hBar.PaintsInside(contentBox, vertical: false)))
+            || (ShowScrollbarX && !_hBar.PaintsInside(HorizontalBarBox(contentBox), vertical: false)))
             return null;
         return base.PaintBounds(ctx);
     }
@@ -792,7 +808,7 @@ public partial class ScrollViewElement : BoxElement, IScrollbarDraggable, IAutoS
         if (ShowScrollbarY)
             _vBar.Paint(ctx, VerticalBarBox(contentBox), VerticalBarLength, _scrollOffsetY, vertical: true);
         if (ShowScrollbarX)
-            _hBar.Paint(ctx, contentBox, _contentWidth, _scrollOffsetX, vertical: false);
+            _hBar.Paint(ctx, HorizontalBarBox(contentBox), _contentWidth, _scrollOffsetX, vertical: false);
     }
 
     // What it copies below is scrolling behaviour and the scrollbars' looks; layout reads none of it.

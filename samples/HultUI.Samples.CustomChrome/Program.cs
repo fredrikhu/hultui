@@ -113,8 +113,7 @@ partial class CustomChromeDemo : Component
                             .Padding(new Thickness(10, 20, 10, 20))
                             .Background(new Color(99, 102, 241))
                             .CornerRadius(8f)
-                            .Cursor(CursorType.Pointer)
-                            .OnClick(_ => ClickCount++)
+                            .Pressable(() => ClickCount++)
                             .Children(Text.New("Click Me").FontSize(13f).FontWeight(FontWeight.SemiBold)),
                         Text.New($"Clicked {count} time(s)")
                             .FontSize(13f).TextColor(new Color(160, 160, 180))

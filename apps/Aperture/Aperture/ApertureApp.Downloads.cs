@@ -938,7 +938,8 @@ public sealed partial class ApertureApp
                 : "On mobile data or a phone's hotspot, downloads wait for Wi-Fi.")
             .FontSize(11.5f).TextColor(Halide.TextFaint));
         row.AddChild(words);
-        row.OnClick(_ => SetDownloadOnMobileData(!_settings.Data.DownloadOnMobileData));
+        // The words press the switch; the keyboard has the switch itself.
+        row.On<ClickEvent>(_ => SetDownloadOnMobileData(!_settings.Data.DownloadOnMobileData));
         return row;
     }
 

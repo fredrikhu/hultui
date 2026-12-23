@@ -43,6 +43,11 @@ public enum PopoverAlignment : byte
 /// so it follows its anchor when the page scrolls or the window changes size. If the anchor
 /// leaves the window — a rebuild that dropped it — the popover closes.</para>
 ///
+/// <para><b>Size.</b> At most the window less the theme's margin. Content with no room there
+/// scrolls in the card: by the wheel, a finger, the arrows, Page Up and Page Down, and to the
+/// control the keyboard moves to. A list or a scroll view in the content shrinks first, and what is
+/// round it stays in view.</para>
+///
 /// <para><b>Closing.</b> A press anywhere outside closes it, and goes on to whatever was
 /// pressed; a press on its own anchor only closes it, so the toggle does not reopen it. Esc
 /// closes it. So does <see cref="Close"/>, which a row in it calls once it has done its work.
@@ -113,14 +118,14 @@ public sealed class Popover
         _closing = false;
         _view = new View(this);
         _host = _view.Mount();
-        _host.On<KeyDownEvent>(OnKeyDown);
+        _host.OnOwn<KeyDownEvent>(OnKeyDown);
         _handle = overlayHost.ShowAnchoredOverlay(_host, anchor, Place, dismissOnOutsideClick: true, onDismissed: OnDismissed);
 
         anchor.AccessibleExpanded = true;
         anchor.NotifyAccessibilityPropertyChanged(AccessibilityProperties.IsExpanded);
 
         // The keyboard goes in: to the first control, or to the card so Esc reaches it.
-        if (FocusTraversal.FindNext(_host, null, wrap: false) is { } first)
+        if (FocusTraversal.FindNext(_host, null, wrap: false, controlsOnly: true) is { } first)
             first.Focus();
         else if (Card is { } card)
         {
@@ -183,8 +188,8 @@ public sealed class Popover
         {
             var current = host.FocusManager?.FocusedElement;
             var next = e.Key == KeyCode.Down
-                ? FocusTraversal.FindNext(host, current)
-                : FocusTraversal.FindPrevious(host, current);
+                ? FocusTraversal.FindNext(host, current, controlsOnly: true)
+                : FocusTraversal.FindPrevious(host, current, controlsOnly: true);
             next?.Focus();
             e.StopPropagation = true;
         }
@@ -295,6 +300,7 @@ public sealed class Popover
                 Role = AccessibilityRole.Dialog,
                 AccessibleName = popover.Name(),
                 AutomationId = popover.AutomationId,
+                ArrowsWalk = popover.ArrowKeys,
             };
             card.AddChild(popover._content());
             return card;
@@ -302,15 +308,48 @@ public sealed class Popover
     }
 
     /// <summary>The card: the theme's fill, border, corners, padding and shadow, and the gap and
-    /// margin the placement keeps.</summary>
-    internal sealed class CardElement : BoxElement
+    /// margin the placement keeps. It scrolls its content when the window has no room for it.</summary>
+    internal sealed class CardElement : PopupScrollElement, IFitsWindow
     {
         public float Gap = 6f;
         public float WindowMargin = 8f;
+        /// <summary>The arrows move the focus (<see cref="Popover.ArrowKeys"/>), and scroll nothing.</summary>
+        public bool ArrowsWalk;
+        private Size _room;
 
         public CardElement()
         {
             Flex.Direction = FlexDirection.Column;
+        }
+
+        void IFitsWindow.FitTo(PopupFit fit)
+        {
+            ScrollsWhole = false;
+            var clear = fit.Clear;
+            _room = new Size(
+                Math.Max(0f, fit.Window.Width - Math.Max(clear.Left, WindowMargin) - Math.Max(clear.Right, WindowMargin)),
+                Math.Max(0f, fit.Window.Height - Math.Max(clear.Top, WindowMargin) - Math.Max(clear.Bottom, WindowMargin)));
+            fit.Hold(this, _room.Width, _room.Height);
+            // Content with a width of its own is no wider than the card has room for.
+            float inside = Math.Max(0f, _room.Width - Box.Padding.Horizontal - Box.BorderWidth.Horizontal);
+            foreach (var child in Children) fit.HoldThrough(child, new Size(inside, float.PositiveInfinity));
+        }
+
+        bool IFitsWindow.Refit(PopupFit fit, int pass)
+        {
+            if ((Scrolls || Layout.Width >= _room.Width - 0.5f) && fit.NarrowWideParts(this)) return true;
+            if (ScrollsWhole || !IsSqueezed(this, _room.Height)) return false;
+            ScrollsWhole = true;
+            return true;
+        }
+
+        internal override bool ScrollByKey(KeyDownEvent e) =>
+            !(ArrowsWalk && e.Key is KeyCode.Up or KeyCode.Down) && base.ScrollByKey(e);
+
+        internal override void PatchFrom(Element source)
+        {
+            base.PatchFrom(source);
+            if (source is CardElement card) ArrowsWalk = card.ArrowsWalk;
         }
 
         protected internal override void ApplyTheme(Theme theme)

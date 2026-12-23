@@ -141,6 +141,9 @@ public static class ElementExtensions
         el.Inherited.CursorImage = image;
         return el;
     }
+    /// <summary>Lets a small target take the pointer up to 24 × 24 round its centre, drawn and laid out as it
+    /// is. See <see cref="Element.ExtendsHitArea"/>.</summary>
+    public static T ExtendsHitArea<T>(this T el, bool value = true) where T : Element { el.ExtendsHitArea = value; return el; }
 
     // ──── Text properties ────
     public static T TextOverflow<T>(this T el, TextOverflow overflow) where T : TextElement { el.Overflow = overflow; return el; }
@@ -160,8 +163,9 @@ public static class ElementExtensions
     /// <summary>Per-range text colors (syntax highlighting); see <see cref="TextElement.Spans"/>.</summary>
     public static T Spans<T>(this T el, IReadOnlyList<Rendering.TextSpan>? spans) where T : TextElement { el.Spans = spans; return el; }
 
-    /// <summary>Clickable ranges within the text, and what to do when one is clicked.
-    /// Style them separately with <see cref="TextElement.Spans"/>; see <see cref="TextElement.Links"/>.</summary>
+    /// <summary>The links in the text, and what to do when one is followed: by a click, by Enter with the
+    /// keyboard on it, or by a screen reader. Underlined, unless <see cref="TextElement.Spans"/> gives them
+    /// a look; see <see cref="TextElement.Links"/>.</summary>
     public static T Links<T>(this T el, IReadOnlyList<TextLink>? links, Action<string> onActivate) where T : TextElement
     { el.Links = links; el.LinkActivated = onActivate; return el; }
 
@@ -309,7 +313,48 @@ public static class ElementExtensions
     public static T AccessibleError<T>(this T el, string? error) where T : Element { el.AccessibleError = error; return el; }
 
     // ──── Events ────
+    /// <summary>Hears the clicks that reach this element, its descendants' too. On a box it is the mouse's
+    /// alone, though a screen reader is told of a button: for a box that acts as one use
+    /// <see cref="Pressable{T}(T, Action)"/>.</summary>
     public static T OnClick<T>(this T el, Action<ClickEvent> handler) where T : Element { el.On(handler); return el; }
+
+    /// <summary>
+    /// Makes a box a button: a click, Enter or Space on it runs <paramref name="action"/>, Tab stops at
+    /// it, it wears the focus ring and the hand cursor, and a screen reader is told it is a button, named
+    /// by the text in it. For a card, a chip or a row that <see cref="ButtonElement"/>'s look does not
+    /// fit; with nothing but a glyph in it, give it an <c>AccessibleName</c>.
+    /// <para>In a list that takes the arrow keys itself, leave the rows to <c>OnClick</c>, or each is a Tab
+    /// stop of its own. docs/FOCUS.md, "A box that is a button".</para>
+    /// </summary>
+    public static T Pressable<T>(this T el, Action action) where T : BoxElement => el.Pressable(_ => action());
+
+    /// <summary><see cref="Pressable{T}(T, Action)"/>, with the click: its modifiers, and its place, which for a key is
+    /// just under the box's bottom left corner, where a menu it opens belongs.</summary>
+    public static T Pressable<T>(this T el, Action<ClickEvent> action) where T : BoxElement
+    {
+        el.On(action);
+        el.IsFocusable = true;
+        el.Inherited.Cursor ??= CursorType.Pointer;
+        el.OnPassive(PressOnKey);
+        return el;
+    }
+
+    /// <summary>One handler for every pressable box, which reads the box it is on from the event: one that
+    /// closed over the box would press the build's copy, not the one on screen. Passive, as an arrow on a
+    /// focused chip that moves nothing would draw a frame of the same pixels.</summary>
+    private static readonly Action<KeyDownEvent> PressOnKey = static e =>
+    {
+        // Its own keys: one pressed on a button inside it is that button's.
+        if (e.Handled || !ReferenceEquals(e.Target, e.CurrentTarget) || e.CurrentTarget is not BoxElement box
+            || e.Key is not (KeyCode.Enter or KeyCode.NumpadEnter or KeyCode.Space)
+            || (e.Modifiers & (KeyModifiers.Shift | KeyModifiers.Ctrl | KeyModifiers.Alt | KeyModifiers.Super)) != 0) return;
+        var bounds = box.WindowBorderBox;
+        EventDispatcher.DispatchDirect(new ClickEvent { Position = new Point(bounds.X, bounds.Bottom) }, box);
+        e.Handled = true;
+        e.StopPropagation = true;
+        // The frame that a handler's click gets, which may have changed something without marking it.
+        box.MarkPaintDirty();
+    };
     public static T OnPointerDown<T>(this T el, Action<PointerDownEvent> handler) where T : Element { el.On(handler); return el; }
     public static T OnPointerUp<T>(this T el, Action<PointerUpEvent> handler) where T : Element { el.On(handler); return el; }
     /// <summary>The press ended without a release (the system took the touch, or a gesture

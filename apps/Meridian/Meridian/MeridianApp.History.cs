@@ -336,6 +336,7 @@ public partial class MeridianApp
         // and is a Tab stop; it takes no key itself (no keyboard scroll), so the keys are as they
         // were, and it draws no ring (the selection is the cursor).
         list.IsFocusable = true;
+        list.ShowsFocusVisual = false;
         list.AccessibleName = "History";
         list.WithRef(_historyListRef);
         col.AddChild(list);

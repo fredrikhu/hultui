@@ -155,6 +155,22 @@ internal static class HelloApp
     }
 
     /// <summary>
+    /// Plan 25 step 2.3 (scripts/talkback-links-check.ps1): a label with two links, the second of which wraps.
+    /// </summary>
+    private static void RunLinks(Stopwatch clock)
+    {
+        using var app = new Application("HultUI links", 400, 800);
+        const string text = "You accept the terms of use, and what we wrote in the privacy policy, by signing up.";
+        HultUI.Core.Elements.TextLink To(string words) => new(text.IndexOf(words, StringComparison.Ordinal), words.Length, words);
+        var label = Text.New(text).FontSize(22f).Links([To("terms of use"), To("what we wrote in the privacy policy")],
+            words => Info($"opened {words}"));
+        app.SetRoot(Flex.Column(gap: 24).Padding(16).Children(
+            Text.New("Links").FontSize(24f).FontWeight(FontWeight.Bold).FlexShrink(0), label, HultUI.Core.Builders.Button.New("Next")));
+        Info($"links sample made at {clock.ElapsedMilliseconds} ms");
+        app.Run();
+    }
+
+    /// <summary>
     /// Plan 20 phase 5: video through libmpv on GL ES (native/mpv/build-libmpv-android.sh),
     /// scripts/video-check.ps1. Plays <see cref="VideoFile"/> in HultUI's player and logs the first
     /// frame and the frames drawn. With no file it asks for mpv's lavfi test pattern, which the
@@ -285,6 +301,7 @@ internal static class HelloApp
             if (Sample == "fluent") RunFluent(clock);
             else if (Sample == "a11y") RunA11y(clock);
             else if (Sample == "fields") RunFields(clock);
+            else if (Sample == "links") RunLinks(clock);
             else if (Sample == "video") RunVideo(clock);
             else if (Sample == "password") RunPassword(clock);
             else if (Sample == "credentials") TestCredentials();

@@ -176,7 +176,7 @@ public static class Pages
             // thing selecting a swatch did was shrink its colour from 38px to 34px. Measured.
             // An outline also keeps both states the same size, and the row's 8px gap has room
             // for the 4px it reaches, since only one swatch is ever selected.
-            swatches.Add(F.Focusable(Box.New().FlexShrink(0)
+            swatches.Add(Box.New().FlexShrink(0)
                 .Width(40f).Height(40f)
                 .CornerRadius(Fluent.ControlRadius)
                 .Background(color)
@@ -185,7 +185,7 @@ public static class Pages
                 .Cursor(CursorType.Pointer)
                 .Opacity(selected ? 1f : 0.9f)
                 .OnHover(b => b.Opacity(1f))
-                .OnClick(_ => app.SetAccent(index))
+                .Pressable(() => app.SetAccent(index))
                 .AccessibleRole(AccessibilityRole.Button)
                 .AccessibleName(preset.Name)
                 // One of a set to pick from: a reader says which is chosen (TalkBack said nothing
@@ -193,7 +193,7 @@ public static class Pages
                 .AccessibleSelected(selected)
                 .Children(selected
                     ? IconRenderer.Draw(Icons.Success, 16f, p.TextOnAccent)
-                    : Box.New()), () => app.SetAccent(index)));
+                    : Box.New()));
         }
 
         return F.Card(p)
@@ -209,13 +209,13 @@ public static class Pages
     }
 
     private static Element LinkCard(FluentPalette p, Icon icon, string title, string description) =>
-        F.Focusable(F.Card(p)
+        F.Card(p)
             .MinHeight(60f)
             .Padding(new Thickness(10, 16, 10, 16))
             .FlexDirection(FlexDirection.Row)
             .Gap(16f)
             .AlignItems(AlignItems.Center)
-            .Cursor(CursorType.Pointer)
+            .Pressable(() => { })
             .OnHover(b => b.Background(p.CardHover))
             .AccessibleRole(AccessibilityRole.Button)
             .AccessibleName(title)
@@ -227,7 +227,7 @@ public static class Pages
                 Flex.Column(gap: 2f).FlexGrow(1).Children(
                     F.Body(p, title),
                     F.Secondary(p, description)),
-                IconRenderer.Draw(Icons.ChevronRight, 12f, p.TextSecondary)), () => { });
+                IconRenderer.Draw(Icons.ChevronRight, 12f, p.TextSecondary));
 
     // ──────────────────────────────────────────────────────────────────────
     // Controls gallery
@@ -374,7 +374,18 @@ public static class Pages
                             Star(p)),
                         Wrong(p, terms)),
                     Field(p, "Age", app.AgeField,
-                        TextInput.New(app.FormAge).OnTextChanged(v => app.FormAge = v).Width(280f), error: age))));
+                        TextInput.New(app.FormAge).OnTextChanged(v => app.FormAge = v).Width(280f), error: age),
+                    Agreement(app, p))));
+    }
+
+    /// <summary>Links in a text: Tab stops at each, Enter opens it, and a reader finds each as a link.</summary>
+    private static Element Agreement(FluentApp app, FluentPalette p)
+    {
+        const string text = "By signing up you accept the terms of use and the privacy policy.";
+        TextLink To(string words) => new(text.IndexOf(words, StringComparison.Ordinal), words.Length, words);
+        return F.Body(p, text)
+            .Links([To("terms of use"), To("privacy policy")], words => app.FormLinks.Current?.Announce($"Opened the {words}"))
+            .Width(280f).WithRef(app.FormLinks);
     }
 
     /// <summary>A label over its field, and what is wrong with it below.</summary>

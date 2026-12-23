@@ -50,6 +50,7 @@ public class TimePickerElement : Element
     public TimePickerElement()
     {
         IsFocusable = true;
+        ShowsFocusVisual = false;   // draws its own
         // A spinner is a text field with structure, and TextInput is the role in this
         // model that carries a readable value. The segments are not separately exposed:
         // they are one value being edited, and the value is what a reader needs.
@@ -494,6 +495,10 @@ public class TimePickerElement : Element
             {
                 if (localX >= x && localX < right) return part.Segment;
                 float distance = localX < x ? x - localX : localX - right;
+                // One between two others has no end of the field to grow into: of what is between them it
+                // takes what makes it a target's width.
+                if (IndexOf(part.Segment.Value) is > 0 and var i && i < SegmentCount - 1)
+                    distance -= Math.Max(0, (HitTester.MinTarget - part.Width) / 2);
                 if (distance < bestDistance)
                 {
                     bestDistance = distance;

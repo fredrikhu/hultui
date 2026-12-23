@@ -123,7 +123,8 @@ element, call `MarkStyleDirty()`.
 
 | Fluent | Handler type |
 |---|---|
-| `.OnClick(handler)` | `Action<ClickEvent>` |
+| `.OnClick(handler)` | `Action<ClickEvent>`; on a box the mouse's alone |
+| `.Pressable(action)` | `Action` or `Action<ClickEvent>`; a box only: a button for the mouse, the keyboard and a screen reader ([FOCUS.md](FOCUS.md#a-box-that-is-a-button-pressable)) |
 | `.OnPointerDown(handler)` | `Action<PointerDownEvent>` |
 | `.OnPointerUp(handler)` | `Action<PointerUpEvent>` |
 | `.OnPointerEnter(handler)` | `Action<PointerEnterEvent>` |
@@ -326,6 +327,27 @@ A list that serves its items to readers on demand (more than 2,000) places them 
 offsets, so under a scale those items' boxes are off; the list's own node and its realized rows
 are right. Design and limits: docs/design/ELEMENT-TRANSFORM.md.
 
+**Small targets.** `.ExtendsHitArea()` lets an element under 24 × 24 px take the pointer up to that round
+its centre (WCAG 2.5.8), with nothing drawn or laid out differently. A press, hover, the cursor and a tooltip
+follow it; the wheel, a drop and a screen reader's hit test go by what is drawn. These have it already:
+`Checkbox`, `RadioButton`, `ToggleSwitch`, `Slider`, `ScrollbarElement`, `SplitterHandleElement`, a tab's close
+button and a table column's edge. Set it on small targets of your own, such as a 16 px icon with a click.
+
+- **What else takes the pointer keeps its own box:** an element with a handler for a pointer event, a menu,
+  a tooltip or a drag, one with an absolute position or a `ZIndex`, and a scroll view's bar.
+- **What it is in gives way to it:** a close button takes the press from its tab, a checkbox from its row.
+- **Two small targets share the ground between them,** each up to the middle. Checkboxes stacked closer than
+  24 px from centre to centre therefore have less than 24 each. Keep them that far apart: the accessibility audit
+  reports them (HEADLESS.md, `TargetSize`).
+- **It ends** at a clip, at a scroll view's edge and at the edge of the popup it is in. A transform scales it
+  with the element. What is covered or scrolled away takes nothing.
+
+Some controls do it inside their own box. A number field's step buttons and a combo box's arrow are at least
+24 wide to the pointer; the step buttons stay half the field high, where typing does the same. Each part of a
+time field has the ground up to the next one, colons included: 24 px at the ends. In the default
+font on Windows the middle of `HH:mm:ss` has 23.6, and minutes and seconds before an AM/PM have 22.2 each. A scroll view's bar is 12 wide, and its thumb can be grabbed up to 24 px in from the
+edge where the content there takes no press. Text areas keep 12, because their text takes the press.
+
 Handlers are replaced by each rebuild's versions during reconciliation, so closures stay in sync with what the element displays. One rule: never capture the element variable itself — for hover/press/focus styling use the declarative `.OnHover`/`.OnPressed`/`.OnFocus` overrides (they survive rebuilds and restore the base look automatically), use `e.CurrentTarget` for other self-references (e.g. reading `.Layout`), and `Ref<T>` for cross-element reach. See "Event handlers follow the latest build" in REACTIVITY.md.
 
 ### Identity
@@ -431,7 +453,7 @@ what is inside those 3, and skip no level on the way down.
 **A `BoxElement` with a click handler is announced as a button.** When no role is set, the
 tree builder infers one from the element type, and the last rule is "a box with an
 `OnClick` is a `Button`", named from the text inside it. That is right for a clickable
-card and wrong for a row whose click merely selects it: give that an explicit
+card (make it one with `Pressable`, or the keyboard cannot reach it) and wrong for a row whose click merely selects it: give that an explicit
 `.AccessibleRole(...)`. An explicit role always wins over inference. A box's first click
 handler added after it is in a window, or the last one a rebuild drops, is told by the next
 frame (the window walks its accessibility tree in place, in a frame that draws nothing); it was
@@ -642,10 +664,18 @@ virtualized rows being recycled and copies lines that were never realized. Set t
 
 **Links:**
 
-`Links` marks ranges of `Content` as clickable; a click inside one calls `LinkActivated`
-with that range's target. Appearance is separate — give the same ranges a `TextSpan` to
-colour and underline them — so links stay part of the flowing, selectable text instead of
-becoming their own elements.
+`Links` marks ranges of `Content` as links; following one calls `LinkActivated` with that range's
+target. They stay part of the flowing, selectable text instead of becoming their own elements, and
+work for everyone:
+
+- **Pointer:** a hand over the link, and a click or a tap follows it. A press beside the links goes to
+  what is behind the label, such as a list's row.
+- **Keyboard:** Tab and Shift+Tab stop at each link, with the focus ring round it, and Enter follows it.
+  To keep links out of Tab's way, see "Links in text" in [FOCUS.md](FOCUS.md#links-in-text).
+- **Screen reader:** each link is a node of its own under the label, read as a link and opened from there.
+- **Look:** underlined, in the text's own colour. A `TextSpan` over the link that sets a colour or a
+  decoration takes the underline's place. Keep an underline in it: a colour alone is lost to who cannot
+  tell the two apart (WCAG 1.4.1).
 
 ```csharp
 Text.New(message)
@@ -1008,6 +1038,7 @@ the rows less the viewport at the layout).
 - Scrollbar thumb drag
 - Track click
 - Middle-click autoscroll (`ScrollBy(dx, dy)` from the frame loop; `CanAutoScroll` says whether there is anywhere to go)
+- The arrow, page, Home and End keys: with the focus in it, for a key nothing used, and as a Tab stop of its own when it has more than it shows and nothing in it takes the focus ([FOCUS.md](FOCUS.md#scrolling-with-the-keys))
 
 **Nesting.** A scroll view takes the wheel axes it can move on and hands the rest to the
 scroll views around it, so nested views work for both axes and a list at the end of its
@@ -1633,7 +1664,8 @@ Flex.Row().AlignItems(AlignItems.Stretch).Children(
 | `Handle()` / `Handle(hover, grabbed)` | the grip, themed or with explicit tints |
 | `AttachDrag(root)` | hears the move and release on an ancestor; passive, so an idle window does not repaint per pointer move, and asks for moves only while dragging, so an idle one makes no move event either |
 | `Restore(size)` | set from remembered settings; no callback |
-| `IsDragging` | true while grabbed |
+| `IsDragging` | true while the border follows the pointer, dragged or picked up |
+| `IsPickedUp` | true from the click that picks the border up to the one that places it |
 | `SplitterAxis.Vertical` (constructor) | stacked panes: the handle is a horizontal strip dragged up and down |
 
 `onChanged` follows a drag once per frame that may be drawn, at the pointer's latest
@@ -1642,6 +1674,17 @@ REACTIVITY.md); `onCommitted` runs once per drag (and per key step), so a
 settings file is written once rather than sixty times a second. The grab is
 remembered as pointer-at-press plus size-at-press, so a splitter dragged past its
 minimum does not jump when the pointer comes back.
+
+**A click picks the border up, and the next click places it**, for who cannot hold a button and move
+(WCAG 2.5.7); it needs nothing of the app. Between the two the border follows the pointer with no
+button held, the handle draws a line along itself, and a screen reader is told. By touch the second
+tap says where. A press is a click when it moved less than 5 px, however long it was held.
+
+- **Escape puts the border back**, and so does Android's Back, the window losing the foreground, and
+  the handle leaving the window. `onCommitted` does not run then.
+- **The placing click does nothing else**: no control under it is pressed, no menu opens, and the
+  keyboard focus stays where it is.
+- **A key moves on from there**: an arrow key places the border where it is, then moves it a step.
 
 **A pane that is costly to build can follow the drag with no build.** `onChanged` runs on
 the press, on each move and on the release; only the moves change the size while
@@ -1673,8 +1716,9 @@ response pane and Junction's two file lists do this (plan 17 round 10 step 13; a
 **`SplitterHandleElement`** is the grip on screen: the resize cursor, a tint under
 the pointer and a stronger one while grabbed, a focus ring, and the keyboard —
 arrow keys along the axis move by `SplitterTheme.KeyStep` (Shift: five steps),
-Home/End go to the bounds. It draws no line of its own; the pane beside it already
-borders that edge. Theme: `Theme.Splitter` (`SplitterTheme`: `Thickness` 6,
+Home/End go to the bounds. It draws no line of its own but the one while it is picked up
+(`Grabbed` made solid when the app set one, else the focus ring's colour); the pane beside it
+already borders that edge. Theme: `Theme.Splitter` (`SplitterTheme`: `Thickness` 6,
 `Hover`/`Grabbed` tints defaulting to the primary colour at 18 % and 40 %, `KeyStep`).
 
 **Accessibility:** the handle reads as a **separator** named "Resize"; set
@@ -1747,7 +1791,9 @@ message: a tick in a disc, an exclamation mark in a triangle, a cross in a disc,
 not told by colour alone. The colours the app does not set are made to stand out from the pill,
 whatever its `Background`; `MarkSize = 0` draws no mark. A message too long for
 the window wraps, up to four lines, then ends in "…". The pill stays at least 16 DIP inside
-the window's side edges, and the verb stays whole on one line beside the message. A single
+the window's side edges, and the verb stays whole on one line beside the message. In a window too
+narrow for that (a long word, or a message that would be cut at four lines) the buttons go under the
+message, and in one too low for all four lines there are fewer. A single
 word wider than the window, such as a long URL, is not broken and can still run past the edge.
 
 **Accessibility:** a toast is an **alert** named by its message, which is announced as the toast
@@ -1787,7 +1833,7 @@ var list = VirtualListElement<FileEntry>.New()
 | `.CurrentIndex(i)` | `CurrentIndex` | the current item, the keyboard's cursor (-1 for none); not the selection, and the list never moves it — see **Cursor** below |
 | — | `ScrollIndexIntoView(i, alignment)` | scrolls an item into view by its index: in rows, `Nearest` (the least scroll) by default, or with its top, middle or bottom at the viewport's (`ScrollAlignment`); in columns, its column by the least scroll sideways, whatever the alignment |
 | `.OnActivateItem(h)` | `OnItemActivate` | called when assistive technology invokes or selects a row through the accessibility bridge; pointer and keyboard activation are the row template's own `OnClick` / `On<KeyDownEvent>` handlers |
-| `.KeyboardScroll(bool)` | `KeyboardScrollEnabled` | arrows / PageUp / PageDown / Home / End (in columns: Left / Right a column, pages sideways) |
+| `.KeyboardScroll(bool)` | `KeyboardScrollEnabled` | arrows / PageUp / PageDown / Home / End (in columns: Left / Right a column, pages sideways) for a list you made focusable; one that takes no focus and has no cursor scrolls by them as any scroll view does ([FOCUS.md](FOCUS.md#scrolling-with-the-keys)) |
 | `.Flow(ListFlow.Columns, width)` | `Flow`, `ColumnWidth`, `RowsPerColumn` | items in columns that scroll sideways — see **Sideways: columns and wide rows** below |
 | `.RowWidth(w)` | `RowWidth` | rows at least `w` wide, scrolled sideways by the list itself |
 | `.Header(element)` | `Header`, `HeaderHeight` | a header the list owns: at the top of the viewport, as wide as a row, moved sideways with the rows (row flow only) — see **Sideways: columns and wide rows** below |
@@ -2648,7 +2694,7 @@ A push button. Extends `BoxElement`; focusable, activates on Enter or Space, set
 pointer cursor, and is a `Button` to assistive technology before anything subscribes to
 its click. Its whole look comes from the theme and is re-imposed on every style pass —
 **style the theme or give the element a `Style`, not its box**. Focus shows through the
-window's focus visual (`ShowsFocusVisual`), which the theme keeps to keyboard focus by
+window's focus visual, which the theme keeps to keyboard focus by
 default, so a click leaves no ring behind.
 
 **Builder:**
@@ -2921,6 +2967,7 @@ unmounted body, and a reveal spent on that is lost.
 `StatusErrorColor`), the chips' `ButtonStyle` off and on, and the buttons' `ButtonStyle`. Null
 colours come from the palette. `Icon` draws the magnifier and the three button glyphs from the
 app's icon set; unset, or null for a glyph, the buttons show ↑ ↓ × and there is no magnifier.
+In a window too narrow for one row, with the field at its least, the buttons go on a row under the field.
 `FindBarElement` is the row: it applies the theme to its parts each style pass, finding them by
 their automation ids — `find-input`, `find-status`, `find-case`, `find-regex`, `find-prev`,
 `find-next`, `find-close` — which tests can use too.
@@ -3120,8 +3167,10 @@ Button.New("Filters").OnClick(e => _filters.Toggle(e.CurrentTarget)).AccessibleE
   none), Tab stays inside, and closing with the keyboard inside hands it back to the anchor.
   `ArrowKeys = true` lets ↑ ↓ walk the controls, for a list of rows. With nothing focusable in
   it, the card holds the keyboard, so a key handler on the content never sees a key.
+- **Size:** at most the window less the theme's margin. Content with no room there scrolls in the card
+  ("Popups in a small window", below).
 - **Accessibility:** the card is a dialog named by `AccessibleName`, else by its anchor; the
-  anchor reports expanded while it is open.
+  anchor reports expanded while it is open. While it scrolls it is a scroll view to a reader too.
 
 **Looks** come from `Theme.Popover` (`PopoverTheme`): fill, border, corner radius, padding,
 shadows, the gap to the anchor and the margin kept from the window's edges.
@@ -3138,6 +3187,45 @@ element is in the window, overlay or not — what anything placed in the window 
 element's own pointer events arrive in, which inside an overlay is the overlay's; dropdowns, date
 pickers and tooltips used it to place their popups, so inside a popover they opened as far off as
 the popover is from the window's corner.
+
+### Popups in a small window
+
+No popup is larger than the window less 8 at each side, or less the system's bars where they take
+more. One that has room is laid out, drawn and placed as if there were no limit. Text at 200 %
+halves the window (`Window.UserScale`), so this is what WCAG 1.4.4 and 1.4.10 ask of a popup. A popup
+that is open when the window changes size is fitted again, and gets its own size back when there is
+room.
+
+| Popup | In a window too small for it |
+|---|---|
+| Menu, submenu, dropdown | Scrolls. Labels end in "…" before the shortcut or the arrow |
+| Combo box, completions | The list is cut to the room beside the field, so the field stays in sight, down to three rows |
+| `Popover` | Scrolls in its card |
+| `Dialog.Confirm`, `Dialog.Alert`, a web page's dialogs | The text scrolls, the buttons stay in view |
+| `Dialog.Show` | See below |
+| `CommandPalette` | Moves up, then shows fewer rows. Under 260 wide a row leaves its group out |
+| Date picker | Narrower days, then it scrolls. The day the keyboard is on stays in view |
+| Tooltip | Wraps, and ends in "…" where all of its lines do not fit |
+| Bar over a finger's selection | Goes on more rows than one |
+| An app's own overlay (`ShowOverlay`, `ShowAnchoredOverlay`) | Its `MaxWidth` and `MaxHeight` are held to the room |
+
+**In a dialog of your own**, a `ScrollView`, a list or a text area shrinks first, so what is round it stays in
+view. Put what can grow in one, and give the rest `FlexShrink(0)`:
+
+```csharp
+Flex.Column(gap: 12).Padding(20).Children(
+    Text.New("Changes").FlexShrink(0),
+    ScrollView.Vertical().Height(240).Children(changes),   // shrinks first, and scrolls
+    buttons.FlexShrink(0));                                 // always in view
+```
+
+A dialog with nothing in it that scrolls keeps its height, and scrolls as a whole, its buttons with it. So does
+one whose list would have less than 32 left. A part with a `Width` of its own that is wider than the
+dialog is made as narrow as it.
+
+**Reaching the rest.** The wheel and a finger scroll a popup. So do the arrows, Page Up, Page Down, Home and End
+when the control with the focus has no use for them: with the focus on a dialog's button, Down scrolls the text
+above it. What the keyboard moves to is scrolled into view, also when the popup opens and when the window shrinks.
 
 ## 25. TableView (columns over a virtual list)
 
@@ -3217,17 +3305,23 @@ where they are.
       MarkDirty();
   }
   ```
-- **Widths:** drag the grip at a column's edge; a double click puts its own width back. Columns
+- **Widths:** drag the grip at a column's edge, or click it to pick the edge up and click again to
+  place it (Escape puts it back, as for a splitter, §13); a double click puts its own width back.
+  Ctrl+Left and Ctrl+Right on the focused header make its column 20 px narrower or wider, and a
+  screen reader hears the width. `SetWidth` and `FitWidth` do it from code. Columns
   before the fill resize from their end edge, columns after it from their start edge — the fixed
   columns after a fill are pinned to the table's end, so their end edge cannot follow a drag.
-- **Columns shown:** a right press on the header lists the columns that can be hidden, checked
-  when shown.
+- **A header's context menu** (right click, long press, Menu or Shift+F10): "Wider", "Narrower" and
+  "Fit to content" for a fixed column that is `Resizable`, then the columns that can be hidden,
+  checked when shown. "Fit to content" is as wide as the header and the cells on screen need, within
+  `MinWidth` and `MaxWidth`.
 - **State:** `State` (sort, dragged widths, hidden and shown columns) for a settings file;
   `Restore` puts it back and skips columns that no longer exist; `StateChanged` runs when a click
   or a drag settles, not on every move.
-- **Keyboard:** sortable headers are Tab stops unless `HeadersTakeFocus` is off — off for a list
-  that owns Tab itself. Enter or Space on a header sorts by it; in External mode Shift+Enter or
-  Shift+Space asks for it as the next key.
+- **Keyboard:** the headers that sort, resize or have a menu are Tab stops unless `HeadersTakeFocus`
+  is off — off for a list that owns Tab itself, which then offers sorting, widths and hiding another
+  way. Enter or Space on a header sorts by it; in External mode Shift+Enter or Shift+Space asks for
+  it as the next key.
 - **Accessibility:** headers have the new `ColumnHeader` role (UIA header item, AT-SPI table column
   header), invokable, named with their sort ("Size, sorted descending"; with several keys "Name,
   sorted ascending, sort key 1 of 2"). The pressed header announces the new sort ("Sorted by Size,
@@ -3277,7 +3371,8 @@ Tabs.New().Selected(_tab).OnTabChanged(i => _tab = i)
   embolden the label (a name the user gave the tab; the tab to stand out); `AccessibleName` is
   what a reader says instead of the label and badge (say there what an icon means);
   `ContextMenu` is the tab's own menu, opened by a right-click on its header, or by the
-  context-menu keys while it has the keyboard, and asked for when it opens.
+  context-menu keys while it has the keyboard, and asked for when it opens. Where tabs can be
+  moved, the moves come after its items.
 - **Closing:** a closable tab (`OnClose`) closes on its "×", on Delete and on a middle click (a
   middle press and release over its header, not dragged). `ShowCloseButtons(false)` leaves the
   "×" off; Delete and the middle click still close.
@@ -3293,6 +3388,12 @@ Tabs.New().Selected(_tab).OnTabChanged(i => _tab = i)
   header, the kept panel, the selection and the keyboard go with it. `DragGroup(group, drop => …)`
   lets keyed tabs be dragged between strips naming the same group: a tab dropped here arrives as
   a `TabDrop(Key, FromIndex, ToIndex)`, and the app moves it from one list to the other.
+- **Moving without a drag:** every move a drag can make is in the tab's context menu too, and calls
+  the same handlers. "Move left" and "Move right" ("Move up" and "Move down" for a strip at the
+  side) with `OnTabMoved`; one "Move to …" for each other strip of the group on screen, which puts
+  the tab last there and takes the keyboard along. **Give each strip of a group an
+  `AccessibleName`**: the item says "Move to Archive". Without one it says "Move to the tabs with"
+  and that strip's open tab.
 - **More tabs than fit:** `StripOverflow(TabStripOverflow.Scroll)` shrinks the tabs to their
   label's minimum, then scrolls the strip: the wheel, and while it overflows ‹ › (a sideways
   strip) step it by a tab and ▾ lists every tab; a tab dragged near either end scrolls it. The

@@ -366,13 +366,13 @@ TextContrast: The text "Draft" in Label "Draft" at (24, 24, 34 x 21.3) has 2.84 
 | `LabelInName` | A control whose `AccessibleName` leaves out the text it shows | 2.5.3 |
 | `TextContrast` | Text under 4.5 to 1, or 3 to 1 from 24 px (18.66 px in bold) | 1.4.3 |
 | `ControlContrast` | A field's outline or fill, the box and tick of a checkbox, a slider's track, an icon alone in a button: under 3 to 1 | 1.4.11 |
-| `TargetSize` | A target under 24 × 24 px with another target too close: a 24 px circle on its centre touches the other's box, or the circle of another small one | 2.5.8 |
-| `Keyboard` | A click handler that takes no focus, a link in text, a scroll view the keyboard cannot scroll | 2.1.1 |
+| `TargetSize` | A target under 24 × 24 px with another target too close: a 24 px circle on its centre touches the other's box, or the circle of another small one. Not a link in a text, which is as tall as its line | 2.5.8 |
+| `Keyboard` | A click handler that takes no focus, a link in text that Tab does not reach (`IsFocusable = false` on its label), a scroll view with a negative `TabIndex` and nothing in it to focus | 2.1.1 |
 | `WindowTitle` | No title, or the framework's own | 2.4.2 |
 
 **It looks at one state.** Open the menu, move the mouse over the row or focus the field first, and audit again. Try each theme the app has.
 
-**Contrast is measured on pixels.** The audit draws the window again on a surface of its own, with and without its text. Opacity, gradients, pictures and highlights count as they show. Soft edges do not: a letter is compared in its full colour, as WCAG defines it. Pressing is measured the same way, by asking the window what a press beside the control would hit, so an enlarged pointer area counts.
+**Contrast is measured on pixels.** The audit draws the window again on a surface of its own, with and without its text. Opacity, gradients, pictures and highlights count as they show. Soft edges do not: a letter is compared in its full colour, as WCAG defines it. Pressing is measured the same way, by asking the window what a press beside the control would hit, so an enlarged pointer area counts (ELEMENTS.md, "Small targets").
 
 **What is left out.** While a modal dialog is open, only the dialog is checked. Disabled controls need a name and nothing else. So does whatever a popup covers.
 

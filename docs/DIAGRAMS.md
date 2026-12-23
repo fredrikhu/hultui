@@ -181,7 +181,12 @@ void FitAll() => _surface.Current?.Camera.Fit(animate: true);
 | `+`, `−` | Zoom at the middle, by the characters, on any keyboard layout |
 | `0` | Fits the whole view |
 | Ctrl + arrows | Pan |
+| The buttons in the bottom right corner | Zoom in and out, fit, and pan a quarter of the view |
 
+- **The buttons are there by default**, for who can neither drag nor turn a wheel (WCAG 2.5.7).
+  `.Controls(false)` takes them away: do so only in an app whose own buttons zoom, fit and pan, with
+  `Camera`'s `ZoomBy(1.25f, animate: true)`, `Fit(animate: true)` and `PanBy(dx, dy)`. They are one Tab stop, after the
+  nodes, with the arrow keys between them. A diagram with no nodes has none.
 - **Scale stays between `MinScale` and `MaxScale`** (0.1 and 4), and panning always leaves part
   of the content in view (`KeepInView`).
 - **From code:** `Fit(...)`, `ZoomTo(rect)` (animated by default, over `Duration`, 0.35 s),

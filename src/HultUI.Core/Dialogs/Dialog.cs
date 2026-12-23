@@ -36,14 +36,9 @@ public static class Dialog
         var tcs = new TaskCompletionSource<TResult?>();
         var controller = new DialogController<TResult>(tcs);
 
-        var scrim = Box.New()
-            .Width(Dimension.Percent(100)).Height(Dimension.Percent(100))
-            .JustifyContent(JustifyContent.Center)
-            .AlignItems(AlignItems.Center);
+        var scrim = new DialogScrimElement(options.TopOffset);
         if (options.ShowScrim)
             scrim.Background(options.ScrimColor ?? DefaultScrim);
-        if (options.TopOffset is { } top)
-            scrim.JustifyContent(JustifyContent.FlexStart).Padding(new Thickness(top, 0, 0, 0));
 
         var panel = content(controller);
         // Clicks inside the panel must not fall through to the scrim's dismiss.
@@ -59,7 +54,7 @@ public static class Dialog
         // Last in line: the panel and everything in it see Escape first, and one that stops it
         // — a dropdown closing its list, a panel that answers on Escape — keeps it.
         if (options.DismissOnEscape)
-            scrim.On<KeyDownEvent>(e =>
+            scrim.OnOwn<KeyDownEvent>(e =>
             {
                 if (e.Key != KeyCode.Escape) return;
                 e.StopPropagation = true;
@@ -71,6 +66,7 @@ public static class Dialog
         // stop. (A dialog with nothing focusable takes the keyboard itself; see below.)
         scrim.IsFocusable = true;
         scrim.TabIndex = -1;
+        scrim.ShowsFocusVisual = false;   // it is the whole window
 
         // Modal: Tab stays inside, and keys reach nothing behind the dialog.
         // Closed by the window (Window.CloseOverlays), it resolves as a dismissal does.
@@ -85,7 +81,7 @@ public static class Dialog
         // the focus gets it back when the dialog closes.
         if (!Contains(scrim, scrim.FocusManager?.FocusedElement))
         {
-            var first = FocusTraversal.FindNext(panel, null);
+            var first = FocusTraversal.FindNext(panel, null, controlsOnly: true);
             if (first is null && !panel.IsFocusable)
             {
                 panel.IsFocusable = true;
@@ -163,24 +159,13 @@ public static class Dialog
         }, options);
     }
 
-    private static Element MessagePanel(Theme theme, string title, string message, params Element[] buttons)
-    {
-        var actions = Flex.Row(gap: 8).JustifyContent(JustifyContent.FlexEnd).AlignItems(AlignItems.Center);
-        actions.ReplaceChildren(buttons);
-
-        var panel = Box.New()
-            .Width(400).Padding(new Thickness(20, 24, 20, 24)).CornerRadius(12f)
-            .Background(theme.Surface).BorderColor(theme.Border).BorderWidth(1f)
-            .BoxShadow(0, 18, 48, new Color(0, 0, 0, 90));
-        panel.AccessibleName = title;
-        // The focus goes to a button, so without it a reader says the title and never the question.
-        panel.AccessibleDescription = message;
-        return panel
-            .Children(Flex.Column(gap: 16).Children(
-                Text.New(title).Heading(2).FontSize(16f).FontWeight(FontWeight.Bold).TextColor(theme.TextColor),
-                Text.New(message).FontSize(13f).TextColor(theme.Secondary).LineHeight(19f),
-                actions));
-    }
+    private static Element MessagePanel(Theme theme, string title, string message, params Element[] buttons) =>
+        // The focus goes to a button, so without the description a reader says the title and never the question.
+        new MessagePanelElement(theme, 400,
+        [
+            Text.New(title).Heading(2).FontSize(16f).FontWeight(FontWeight.Bold).TextColor(theme.TextColor),
+            Text.New(message).FontSize(13f).TextColor(theme.Secondary).LineHeight(19f),
+        ], buttons) { AccessibleName = title, AccessibleDescription = message };
 
     /// <summary>
     /// The framework's own button, so a dialog's actions look like the app's and take the

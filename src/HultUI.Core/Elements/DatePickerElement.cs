@@ -57,6 +57,7 @@ public class DatePickerElement : Element, IOverlayAnchor
     public DatePickerElement()
     {
         IsFocusable = true;
+        ShowsFocusVisual = false;   // draws its own
         Role = AccessibilityRole.ComboBox;
         AccessibleExpanded = false;
         Inherited.Cursor = CursorType.Pointer;
@@ -256,7 +257,7 @@ public class DatePickerElement : Element, IOverlayAnchor
         // the page under it scrolls.
         _popupHost = OverlayHost;
         _closingDetached = false;
-        _popupHandle = OverlayHost.ShowAnchoredOverlay(calendar, this, PlacePopup,
+        _popupHandle = OverlayHost.ShowAnchoredOverlay(new CalendarPopupElement(calendar), this, PlacePopup,
             dismissOnOutsideClick: true, onDismissed: OnPopupDismissed);
         _calendar = calendar;
         _open = true;

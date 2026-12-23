@@ -158,7 +158,6 @@ public sealed partial class ApertureApp
             .AccessibleRole(AccessibilityRole.ComboBox)
             .AccessibleName($"Storage: {Label(current)}")
             .AutomationId("settings-download-storage")
-            .Pressable()
             .ContextMenu(() => (IReadOnlyList<ContextMenuItem>)
             [
                 .. storages.Select((s, i) => new ContextMenuItem
@@ -169,7 +168,7 @@ public sealed partial class ApertureApp
                 }),
             ])
             .Children(Ui.Line(Label(current), 11.5f, Halide.TextDim));
-        chip.OnClick(e => _window.OpenContextMenu(e.CurrentTarget, e.Position));
+        chip.Pressable(e => _window.OpenContextMenu(e.CurrentTarget, e.Position));
         return chip.HoverBg(Halide.Raised);
     }
 

@@ -27,6 +27,7 @@ public abstract class ChartElement : Element, IAccessibleItemSource
     private protected ChartElement()
     {
         IsFocusable = true;
+        ShowsFocusVisual = false;   // the ring is on the point
         OnOwn<PointerMoveEvent>(e => SetHovered(PointAt(e.LocalPosition), fromKeyboard: false));
         OnOwn<PointerLeaveEvent>(_ => SetHovered(-1, fromKeyboard: false));
         OnOwn<PointerDownEvent>(OnPointerDown);
@@ -314,13 +315,7 @@ public abstract class ChartElement : Element, IAccessibleItemSource
         if (OverlayHost is not { } host || index < 0 || index >= PointCount) return;
         HideTooltip();
         var tt = TooltipTheme;
-        var tip = BoxElement.New()
-            .Background(tt.Background)
-            .CornerRadius(tt.CornerRadius)
-            .Padding(tt.Padding)
-            .BorderColor(tt.BorderColor ?? Color.Transparent)
-            .BorderWidth(tt.BorderColor is null ? 0f : tt.BorderWidth)
-            .Children(TextElement.New(PointLabel(index)).FontSize(tt.FontSize).TextColor(tt.TextColor));
+        var tip = new TooltipElement(PointLabel(index), tt);
         var at = TooltipAnchor(index);
         var content = WindowContentBox;
         float x = content.X + at.X;

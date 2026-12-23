@@ -787,10 +787,10 @@
   as something stuck. The window drives it because the visual sits *outside* the element's
   bounds — drawn from inside the subtree it would be clipped by any scroll view and painted over
   by later siblings — and because only the window sees whether focus arrived from Tab or from a
-  press. Opt-in per element for the same reason it is drawn outside: it needs clearance the app
-  knows about, and a control already showing focus its own way would say it twice.
+  press. On for every focusable element since plan 25's step 2.4 (opt-in before); a control that
+  shows its focus its own way turns it off, or it would say it twice.
   The sample's composed controls take it, and had to become controls first: a box is neither
-  focusable nor listening to the keyboard, so `F.Focusable` gives them Tab, the ring, and
+  focusable nor listening to the keyboard, so `Pressable` gives them Tab, the ring, and
   Space/Enter. That is a real accessibility gap closed, not decoration — the whole gallery was
   mouse-only, which looks identical in a screenshot, which is why it has a test.
   7 headless tests + 1 in the sample, each verified by putting the fault back.

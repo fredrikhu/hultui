@@ -895,6 +895,7 @@ public partial class JunctionApp
         // History's list does: the Menu key and Shift+F10 open the caret's row's menu. It takes no
         // key itself, and a focused field (the commit message) keeps the focus.
         list.IsFocusable = true;
+        list.ShowsFocusVisual = false;
         list.AccessibleName = "Changes";
         list.WithRef(_changeScrollRef);
         // Keyed, as the banner is, so the composer's kept host goes back where it was unmarked.

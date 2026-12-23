@@ -784,6 +784,7 @@ public partial class JunctionApp
         // History's list does. Its rows have no menu, so the Menu key and Shift+F10 open nothing,
         // as a right-click there opens nothing. It takes no key itself.
         list.IsFocusable = true;
+        list.ShowsFocusVisual = false;
         list.AccessibleName = "Files changed";
         list.WithRef(_fileScrollRef);
         // When the diff pane is hidden the list fills the view; otherwise it's a fixed-width
