@@ -1324,12 +1324,26 @@ public sealed class TextPipeline
     private float MeasureStyledSegment(string text, int from, int to,
         ResolvedInheritedStyle style, IReadOnlyList<Core.Rendering.TextSpan> spans, out float ink)
     {
-        // One style for all of it, as nearly every segment has.
-        int first = FirstSpanEndingAfter(spans, from);
-        if (NextStyleBoundary(spans, from, to, first) == to)
-            return MeasureSegment(text, from, to, EffectiveStyleAt(style, spans, from, first), out ink);
-        ink = MeasureStyled(text, from, InkEnd(text, from, to), style, spans);
-        return MeasureStyled(text, from, to, style, spans);
+        // The white space is in the last piece, and the widths of those before it are part of both.
+        float width = 0;
+        int i = from;
+        while (true)
+        {
+            int first = FirstSpanEndingAfter(spans, i);
+            int b = NextStyleBoundary(spans, i, to, first);
+            var eff = EffectiveStyleAt(style, spans, i, first);
+            if (b >= to)
+            {
+                float last = MeasureSegment(text, i, to, eff, out float lastInk);
+                // All of the last piece, and more before it: measured on its own.
+                ink = i > from && char.IsWhiteSpace(text[i - 1]) && InkEnd(text, i, to) == i
+                    ? MeasureStyled(text, from, InkEnd(text, from, i), style, spans)
+                    : width + lastInk;
+                return width + last;
+            }
+            width += MeasureRange(text, i, b, eff);
+            i = b;
+        }
     }
 
     private TextLine ShapeStyledLine(string text, int from, int to,

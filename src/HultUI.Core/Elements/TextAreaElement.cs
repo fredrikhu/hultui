@@ -1607,18 +1607,20 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
     /// proof's 1/4096 of one a character, so the longest run that fits is floor(width / advance)
     /// characters, and the break is where the search would put it (<see cref="RowEnd"/>). Only
     /// when the characters that settle it — through the first sure not to fit — are all printable
-    /// ASCII, and the width is not under one advance (the search's one-character floor) nor NaN. A 1 MB minified script wrapped at 703 px built a prefix table and shaped
-    /// the words its probes cut for every one of its 12,525 rows: 63.6 MB to open.
+    /// ASCII, and the width is not under one advance (the search's one-character floor) nor NaN.
+    /// A 1 MB minified script wrapped at 703 px built a prefix table and shaped the words its
+    /// probes cut for every one of its 12,525 rows: 63.6 MB to open.
     /// <para>Within that rounding of a multiple m of the advance — (m + 1) × advance / 4096 and a
     /// thousandth of a pixel for float noise, either side — the search stops at m - 1 or m
     /// characters, which the count cannot tell apart; the break is the count's when the two end
     /// the row at the same place. Otherwise one prefix of m characters, measured as the search
-    /// measures them, says which: m where it fits, m - 1 where not. Searching every row there instead cost a drag at 150 %, which steps 2/3 of
-    /// a pixel and lands near a multiple every few steps: Meridian's 602,000-character response at
-    /// 621.33 px, 0.05 from 94 advances, searched 3,426 rows of ASCII and shaped 7,145 words with
-    /// their cuts, 144.2 KB a step over a 40-step drag (plan 17, round 20); searching only the rows
-    /// the two counts break apart still cost that first drag 72.7 KB a step in a real window,
-    /// where one prefix each costs 63.3 (round 21).</para>
+    /// measures them, says which: m where it fits, m - 1 where not. Searching every row there
+    /// instead cost a drag at 150 %, which steps 2/3 of a pixel and lands near a multiple every few
+    /// steps: Meridian's 602,000-character response at 621.33 px, 0.05 from 94 advances, searched
+    /// 3,426 rows of ASCII and shaped 7,145 words with their cuts, 144.2 KB a step over a 40-step
+    /// drag (plan 17, round 20); searching only the rows the two counts break apart still cost that
+    /// first drag 72.7 KB a step in a real window, where one prefix each costs 63.3 (round
+    /// 21).</para>
     /// <para>A row broken here narrows [<paramref name="lower"/>, <paramref name="upper"/>) to the
     /// widths at which it breaks at the same place: from the count through its last word, up to
     /// the one that reaches the end of the next, each clear of its multiple's rounding

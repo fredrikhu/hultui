@@ -185,6 +185,22 @@ public class HangingSpaceTests
     }
 
     [Theory]
+    [InlineData(TextDirection.Ltr)]
+    [InlineData(TextDirection.Rtl)]
+    public void AStyleThatStartsAnywhere_InAWordOrInTheWhiteSpaceAfterIt_BreaksNoLineElsewhere(TextDirection direction)
+    {
+        const string text = "wide   word  fits";
+        for (int start = 0; start < text.Length; start++)
+        for (int length = 1; start + length <= text.Length; length++)
+        {
+            var layout = NewPipeline().Layout(text, Style with { TextDirection = direction }, 40f, null, TextOverflow.Clip,
+                [new TextSpan(start, length, Color.Black, Weight: FontWeight.Bold)]);
+            Assert.Equal(["wide   ", "word  ", "fits"], Rows(text, layout));
+            Assert.All(layout.Lines, l => Assert.Equal(40f, l.Width));
+        }
+    }
+
+    [Theory]
     [MemberData(nameof(Passes))]
     public void ALineNarrowerThanNothing_TakesTheNextWord_AndNoTextIsLost(Pass pass)
     {
