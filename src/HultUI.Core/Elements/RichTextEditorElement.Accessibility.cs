@@ -103,6 +103,8 @@ public partial class RichTextEditorElement
             // Only the caret or the selection moved since a version whose text was made: this
             // one's is made from that one's (EditorTextVersion.MakeFromLayout).
             ShareFrom = version?.MadeOrSharing is { } made && made.Key.DiffersOnlyInSelection(key) ? made : null,
+            SurrogatePairsFrom = ReferenceEquals(version?.Key.Document, key.Document) && version.Key.Picture == key.Picture
+                ? version : null,
         };
         // A reader read the last one: make this one's now, while the layout is this one's.
         if (_readerAsked)
@@ -246,6 +248,20 @@ public partial class RichTextEditorElement
                 // Another document with the same text, as a formatting change makes: only then is
                 // the text made and compared, as every text was before.
                 || (_length == o._length && string.Equals(PlainText, o.PlainText, StringComparison.Ordinal)));
+
+        // Block by block, as the offsets are counted: the text is not made for it.
+        protected override int[] FindSurrogatePairs()
+        {
+            List<int>? pairs = null;
+            int at = 0;
+            foreach (var block in Key.Document.Blocks)
+            {
+                string text = block.Kind == BlockKind.Image ? PictureWords(block.Image, Key.Picture) : block.Text;
+                AccessibleText.AddSurrogatePairs(text, at, ref pairs);
+                at += text.Length + 1;
+            }
+            return pairs?.ToArray() ?? [];
+        }
 
         /// <summary>The document's plain text, the editor's value; any thread.</summary>
         public override string? Value => Key.Document.ToPlainText();

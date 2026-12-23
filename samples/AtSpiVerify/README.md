@@ -46,4 +46,5 @@ editor's `paragraph-style` runs, and exits with 1 if one is wrong.
 
 With `ATSPI_FIELDS=1` the harness shows text fields, and `atspi_selection.py` places the caret and selects in
 them as Orca does, reads each back at once, and checks that a password, a disabled field and a canvas refuse.
-It exits with 1 if one is wrong.
+In fields with emoji it checks that every offset, in answers, setters and events, counts characters as Python's
+strings do. It exits with 1 if one is wrong.

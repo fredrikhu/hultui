@@ -117,7 +117,13 @@ if (Environment.GetEnvironmentVariable("ATSPI_FIELDS") == "1")
     disabled.AccessibleEnabled = false;
     var screen = Canvas.New().AccessibleRole(AccessibilityRole.Document).AccessibleName("Screen").Width(300).Height(20);
     screen.TextSource = new Words();   // a text that is only read, as a terminal's
+    const string emoji = "a😀b 👍🏽c";   // 7 characters, 10 UTF-16 units: a client counts the first
+    var typed = TextArea.New(emoji).AccessibleName("Emoji area").Width(300).Height(40);
     column.Children(
+        TextInput.New(emoji).AccessibleName("Emoji input").Width(300),
+        typed,
+        RichTextEditor.New(RichDocument.FromPlainText(emoji)).AccessibleName("Emoji editor").Width(300).Height(40),
+        Button.New("Change").OnClick(_ => typed.Text = "a😀😁xb 👍🏽c"),
         TextInput.New(words).AccessibleName("Input").Width(300),
         TextArea.New(words).AccessibleName("Area").Width(300).Height(40),
         TextArea.New(words).ReadOnly().AccessibleName("Read-only area").Width(300).Height(40),

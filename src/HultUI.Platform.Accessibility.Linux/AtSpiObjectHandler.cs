@@ -160,7 +160,7 @@ internal sealed class AtSpiObjectHandler : IPathMethodHandler
         else if (iface == AtSpiConstants.TextInterface && prop is "CharacterCount" or "CaretOffset")
         {
             var text = node.CurrentText;
-            w.WriteVariantInt32(text is null ? 0 : prop == "CharacterCount" ? text.Length : text.Caret);
+            w.WriteVariantInt32(text is null ? 0 : prop == "CharacterCount" ? AtSpiText.CharacterCount(text) : AtSpiText.CaretOffset(text));
             return;
         }
         else if (iface == AtSpiConstants.ValueInterface && node.Range is { } range)
@@ -205,8 +205,8 @@ internal sealed class AtSpiObjectHandler : IPathMethodHandler
         }
         else if (iface == AtSpiConstants.TextInterface && node.CurrentText is { } text)
         {
-            WriteInt32Entry(ref w, "CharacterCount", text.Length);
-            WriteInt32Entry(ref w, "CaretOffset", text.Caret);
+            WriteInt32Entry(ref w, "CharacterCount", AtSpiText.CharacterCount(text));
+            WriteInt32Entry(ref w, "CaretOffset", AtSpiText.CaretOffset(text));
         }
         else if (iface == AtSpiConstants.ValueInterface && node.Range is { } range)
         {
@@ -582,11 +582,8 @@ internal sealed class AtSpiObjectHandler : IPathMethodHandler
                 });
                 break;
             case "SetCaretOffset":
-            {
-                int offset = reader.ReadInt32();
-                Select(context, node, (offset, offset));
+                Select(context, node, AtSpiText.SetCaretOffset(text, reader.ReadInt32()));
                 break;
-            }
             case "AddSelection":
             {
                 int start = reader.ReadInt32(), end = reader.ReadInt32();

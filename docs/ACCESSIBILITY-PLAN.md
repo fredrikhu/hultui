@@ -1265,9 +1265,12 @@ providers), a UIA `ItemContainer` on virtualized lists.
     from braille copies the selection it just made, and flat review says whether the caret
     moved. Orca's source has it call all four (`ax_text.py`), for braille routing, cut and
     panning, say all, flat review and its own selection commands. Checked with a pyatspi
-    client (`samples/AtSpiVerify/atspi_selection.py`), not with Orca itself. Offsets are
-    UTF-16 units here as in every answer of this interface, where AT-SPI means characters:
-    each emoji before an offset makes it one too high for a client.
+    client (`samples/AtSpiVerify/atspi_selection.py`), not with Orca itself. Offsets are in
+    characters (code points), as AT-SPI means them, in every answer, setter and signal
+    (2026-12-23); the text and the rest of the framework count UTF-16 units, and `AtSpiText`
+    turns one into the other from a list of the text's surrogate pairs
+    (`AccessibleText.SurrogatePairs`), empty for most texts, found once a text and kept while
+    only the caret or the selection moves.
   - **Who offers it:** the terminal, and the rich text editor (docs/plans/16, stage 5):
     its blocks as paragraphs, its drawn lines as lines, a picture as its words, a table's
     cells in reading order, made on the UI thread from its layout. Its boxes follow

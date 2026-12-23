@@ -105,6 +105,7 @@ public partial class TextAreaElement
         _textVersion = version = new AreaTextVersion(this, key)
         {
             ShareFrom = version?.MadeOrSharing is { } made && made.Key.DiffersOnlyInSelection(key) ? made : null,
+            SurrogatePairsFrom = ReferenceEquals(version?.Key.Text, key.Text) ? version : null,
         };
         if (_readerAsked)
         {

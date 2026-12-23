@@ -325,9 +325,10 @@ internal sealed class AtSpiBus : IAtSpiSignals, IAtSpiStatus, IDisposable
         EmitEvent("StateChanged", path, state, active ? 1 : 0, 0,
             static (ref MessageWriter w) => w.WriteVariantInt32(0));
 
-    /// <summary>Text removed or added (<paramref name="insert"/>) at an offset, with the text.</summary>
+    /// <summary>Text removed or added (<paramref name="insert"/>) at an offset, with its number of characters
+    /// and the text.</summary>
     public void EmitTextChanged(string path, bool insert, int offset, string text) =>
-        EmitEvent("TextChanged", path, insert ? "insert" : "delete", offset, text.Length,
+        EmitEvent("TextChanged", path, insert ? "insert" : "delete", offset, AtSpiText.CharacterCount(text),
             (ref MessageWriter w) => w.WriteVariantString(text));
 
     public void EmitTextCaretMoved(string path, int offset) =>

@@ -5,6 +5,19 @@ update the app. Newest first. Internal work that changes nothing an app sees is 
 
 ## Unreleased
 
+### Text offsets on Linux count characters
+
+**Fixed.** The offsets, counts and text events a screen reader gets and gives over AT-SPI count characters
+(Unicode code points), as AT-SPI means them. They were UTF-16 units, so each emoji before an offset made it one
+too high, and a change of one emoji to another could be told as half a character. This is every text HultUI
+offers a reader: `TextInput`, `TextArea`, `RichTextEditor`, the terminal and a canvas with a text source.
+
+**What to do.** Nothing in an app: `AccessibleText`, `CursorPosition` and the rest still count UTF-16 units. A
+script or a test that reads a HultUI app over AT-SPI (pyatspi) and corrected the offsets itself must stop.
+
+**Why.** Orca adds the lengths of Python strings to these offsets, so after an emoji its braille caret and its
+routing keys were beside the character.
+
 ### A screen reader on Linux can place the caret and select
 
 **New.** Orca and other AT-SPI clients can place the caret and select text in a `TextInput`, a `TextArea` and a
