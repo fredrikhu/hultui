@@ -411,3 +411,25 @@ keyboard view: the emulator never lost that race.
 | The same, checked | "Checked, Required. Terms. Check box" |
 
 Not heard: `setFieldRequired`, which needs an Android 16 image.
+
+## Links in a text (2026-12-23, plan 25 step 2.3)
+
+- **Each link is a virtual view** under its text's, with a click, the class of a plain view and the role
+  description "Link". A text with links is not focusable to TalkBack, which would else read text and links
+  as one stop.
+- **A finger is on a link where its words are.** A link that wraps has a box a line, and what is beside them is
+  the text's (`AccessibilityNode.Covers`).
+- **The keyboard's Tab** sends `TYPE_VIEW_FOCUSED` from the link. The bridge tells a move at once, before the
+  frame that patches the tree, so the window writes the link into the text's node first. Without that
+  TalkBack read the whole text, then the link.
+
+**Heard** on the API 35 emulator with `spikes/AndroidHello/scripts/talkback-links-check.ps1` (`-e sample links`):
+
+| | TalkBack says |
+|---|---|
+| A finger on a link | "terms of use. Link. Double-tap to activate" |
+| On the second line of one that wraps | "what we wrote in the privacy policy. Link" |
+| Beside its first line | "You accept the terms of use, and what we wrote in the privacy policy, by signing up." |
+| Tab, from link to link | "terms of use. Link", "what we wrote in the privacy policy. Link" |
+
+A double tap opens the link, and so does Enter.

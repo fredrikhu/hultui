@@ -32,7 +32,6 @@ public class AccessibilityGalleryTests
 
     private static readonly KnownFinding[] Known =
     [
-        new("link", AccessibilityRule.Keyboard, "TextElement", "2.3"),
         new("tabs", AccessibilityRule.TargetSize, "Close First", "2.6"),
         new("tabs", AccessibilityRule.TargetSize, "Close Second", "2.6"),
     ];

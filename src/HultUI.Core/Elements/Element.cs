@@ -294,6 +294,18 @@ public abstract class Element
         }
     }
 
+    /// <summary><paramref name="box"/>, in the unscrolled layout space of
+    /// <see cref="LayoutResult.AbsoluteBorderBox"/>, where it is in the window: a part of this element, as
+    /// <see cref="WindowBorderBox"/> is the whole.</summary>
+    internal Rect LayoutToWindow(Rect box)
+    {
+        var origin = TreeOrigin;
+        if (ScreenTransform is { } m) return MapRect(box, m).Translate(origin.X, origin.Y);
+        var offset = AncestorScrollOffset;
+        var stuck = StickyShiftWithAncestors;
+        return box.Translate(origin.X - offset.X + stuck.X, origin.Y - offset.Y + stuck.Y);
+    }
+
     /// <summary>
     /// A point where this element's pointer events arrive (the window's space, or its overlay's)
     /// taken back into the unscrolled layout space of <see cref="LayoutResult.AbsoluteBorderBox"/>:
@@ -811,6 +823,13 @@ public abstract class Element
     /// and the difference told. Null (the default) is none.
     /// </summary>
     internal virtual Accessibility.IAccessibleTextSource? AccessibleTextSource => null;
+
+    /// <summary>
+    /// What describes the content of this element with data (<see cref="Accessibility.IAccessibleContentSource"/>):
+    /// the element itself when it is one (a web view), or the links in its text
+    /// (<see cref="LinkNodes"/>). Null for none, and then its element children are walked.
+    /// </summary>
+    internal virtual Accessibility.IAccessibleContentSource? ContentSource => this as Accessibility.IAccessibleContentSource;
 
     /// <summary>
     /// Has a screen reader speak <paramref name="text"/>, without moving its focus: a status, a

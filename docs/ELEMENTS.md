@@ -643,10 +643,18 @@ virtualized rows being recycled and copies lines that were never realized. Set t
 
 **Links:**
 
-`Links` marks ranges of `Content` as clickable; a click inside one calls `LinkActivated`
-with that range's target. Appearance is separate — give the same ranges a `TextSpan` to
-colour and underline them — so links stay part of the flowing, selectable text instead of
-becoming their own elements.
+`Links` marks ranges of `Content` as links; following one calls `LinkActivated` with that range's
+target. They stay part of the flowing, selectable text instead of becoming their own elements, and
+work for everyone:
+
+- **Pointer:** a hand over the link, and a click or a tap follows it. A press beside the links goes to
+  what is behind the label, such as a list's row.
+- **Keyboard:** Tab and Shift+Tab stop at each link, with the focus ring round it, and Enter follows it.
+  To keep links out of Tab's way, see "Links in text" in [FOCUS.md](FOCUS.md#links-in-text).
+- **Screen reader:** each link is a node of its own under the label, read as a link and opened from there.
+- **Look:** underlined, in the text's own colour. A `TextSpan` over the link that sets a colour or a
+  decoration takes the underline's place. Keep an underline in it: a colour alone is lost to who cannot
+  tell the two apart (WCAG 1.4.1).
 
 ```csharp
 Text.New(message)

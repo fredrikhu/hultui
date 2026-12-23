@@ -254,6 +254,7 @@ public partial class RichTextEditorElement
         if (sameFrame && ReferenceEquals(doc, _laidOutDocument)) return;
 
         _renderCtx = ctx;
+        _layouts++;
         if (sameFrame && _laidOutDocument is { } old && old.BlockCount == _blocks.Count)
             Relayout(ctx, old, doc, width, body);
         else

@@ -77,7 +77,7 @@ public sealed partial class Window
         _touchPressFocus = null;
         if (!ReferenceEquals(_focusManager.FocusedElement, held.Was)) return;
         var to = held.To;
-        if (to is not null && !IsShownInWindow(to) && (to = FindFocusableAncestor(releasedOn)) is null) return;
+        if (to is not null && !IsShownInWindow(to) && (to = FindFocusableAncestor(releasedOn, at: null)) is null) return;
         FocusForPress(to, PointerEvent.LeftButton);
     }
 

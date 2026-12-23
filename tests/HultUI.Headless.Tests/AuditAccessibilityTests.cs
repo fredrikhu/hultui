@@ -354,8 +354,8 @@ public class AuditAccessibilityTests
     [Fact]
     public void ALinkInText()
     {
-        TextElement Make(IReadOnlyList<TextLink> links) { var text = Text.New("Read the terms"); text.Links = links; return text; }
-        Finds(AccessibilityRule.Keyboard, Make([new TextLink(9, 5, "https://a")]), Make([]));
+        TextElement Make(int tabIndex) { var text = Text.New("Read the terms"); text.Links = [new TextLink(9, 5, "https://a")]; text.TabIndex = tabIndex; return text; }
+        Finds(AccessibilityRule.Keyboard, Make(-1), Make(0));
     }
 
     [Fact]

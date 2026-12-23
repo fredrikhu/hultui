@@ -374,7 +374,18 @@ public static class Pages
                             Star(p)),
                         Wrong(p, terms)),
                     Field(p, "Age", app.AgeField,
-                        TextInput.New(app.FormAge).OnTextChanged(v => app.FormAge = v).Width(280f), error: age))));
+                        TextInput.New(app.FormAge).OnTextChanged(v => app.FormAge = v).Width(280f), error: age),
+                    Agreement(app, p))));
+    }
+
+    /// <summary>Links in a text: Tab stops at each, Enter opens it, and a reader finds each as a link.</summary>
+    private static Element Agreement(FluentApp app, FluentPalette p)
+    {
+        const string text = "By signing up you accept the terms of use and the privacy policy.";
+        TextLink To(string words) => new(text.IndexOf(words, StringComparison.Ordinal), words.Length, words);
+        return F.Body(p, text)
+            .Links([To("terms of use"), To("privacy policy")], words => app.FormLinks.Current?.Announce($"Opened the {words}"))
+            .Width(280f).WithRef(app.FormLinks);
     }
 
     /// <summary>A label over its field, and what is wrong with it below.</summary>

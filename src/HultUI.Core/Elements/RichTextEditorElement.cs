@@ -103,8 +103,9 @@ public partial class RichTextEditorElement : BoxElement, IScrollbarDraggable, IA
     /// should look again.</summary>
     public Action? SelectionChanged { get; set; }
 
-    /// <summary>Runs with a link's target when it is followed: a click in a read-only editor,
-    /// Ctrl+click in an editable one, or the context menu's Open link.</summary>
+    /// <summary>Runs with a link's target when it is followed: a click in a read-only editor, or Enter
+    /// with the keyboard on it (Tab goes from link to link there), Ctrl+click in an editable one, and in
+    /// either the context menu's Open link or a screen reader.</summary>
     public Action<string>? LinkActivated { get; set; }
 
     /// <summary>What a person may make here; see <see cref="RichTextFeatures"/>.</summary>
@@ -129,6 +130,11 @@ public partial class RichTextEditorElement : BoxElement, IScrollbarDraggable, IA
             if (_readOnly == value) return;
             _readOnly = value;
             MarkPaintDirty();
+            if (LinksNow() is { } links)
+            {
+                links.Leave();
+                NotifyAccessibilityPropertyChanged(AccessibilityProperties.Content);   // stops now, or none
+            }
             // The text a reader reads says whether it may be changed (UIA's IsReadOnly text
             // attribute): its version holds it, and the window puts the new version on the applied
             // tree, as for a caret move, telling nothing. This marked paint only, so a reader was
@@ -250,6 +256,8 @@ public partial class RichTextEditorElement : BoxElement, IScrollbarDraggable, IA
         _needsScrollToCaret = true;
         _preferredX = -1;
         _upstream = false;
+        _pressedLink = -1;
+        if (_links is { Current: >= 0 }) FindLinks(_state.Document);   // the keyboard stays on its link
         if (_autoHeight is not null) MarkLayoutDirty();
         MarkPaintDirty();
         NotifyAccessibilityPropertyChanged(AccessibilityProperties.Value);
@@ -260,6 +268,7 @@ public partial class RichTextEditorElement : BoxElement, IScrollbarDraggable, IA
     private void OnStateSelectionChanged()
     {
         _needsScrollToCaret = true;
+        if (!_loading) _links?.Leave();
         MarkPaintDirty();
         // A reader follows the caret: the window puts the text's new version on the applied tree,
         // and the bridge tells it moved. No tree is built for it (plan 17, round 4).
