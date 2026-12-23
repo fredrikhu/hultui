@@ -26,9 +26,9 @@ using Text = HultUI.Core.Builders.Text;
 /// </summary>
 public class AccessibilityGalleryTests
 {
-    /// <summary>A finding that is known, in every state of a scene and in every theme unless it names some.</summary>
+    /// <summary>A finding that is known, in every state of a scene and in every theme.</summary>
     /// <param name="Step">The step of docs/plans/25-feature-gaps-and-wcag-aa.md that removes it.</param>
-    private sealed record KnownFinding(string Scene, AccessibilityRule Rule, string Element, string Step, string[]? Themes = null);
+    private sealed record KnownFinding(string Scene, AccessibilityRule Rule, string Element, string Step);
 
     private static readonly KnownFinding[] Known =
     [
@@ -37,8 +37,6 @@ public class AccessibilityGalleryTests
         new("list", AccessibilityRule.Keyboard, "Rows", "2.4"),
         new("tabs", AccessibilityRule.TargetSize, "Close First", "2.6"),
         new("tabs", AccessibilityRule.TargetSize, "Close Second", "2.6"),
-        new("scrollbar", AccessibilityRule.ControlContrast, "Rows", "none yet",
-            ["Light", "solarized-dark", "dracula", "gruvbox-light", "solarized-light", "everforest", "nord"]),
     ];
 
     /// <summary>What shows nothing round it, or in it, when Tab gets to it.</summary>
@@ -46,8 +44,6 @@ public class AccessibilityGalleryTests
     [
         ("selectable text", "TextElement", "2.4"),
         ("focusable box", "BoxElement", "2.4"),
-        // The ring of the chosen day is in the day's own fill, 1.54 to 1 from it in Light.
-        ("calendar", "From", "none yet"),
         ("list with the keyboard", "Rows", "2.4"),
     ];
 
@@ -264,17 +260,16 @@ public class AccessibilityGalleryTests
     [Theory, MemberData(nameof(Themes))]
     public void EveryControl_InEveryState_HasOnlyTheKnownFindings(string theme)
     {
-        var known = Known.Where(k => k.Themes is null || k.Themes.Contains(theme)).ToList();
         var problems = new List<string>();
         foreach (var (name, scene) in Scenes)
             foreach (string state in scene.States ? AtRestAndTouched : AsItIs)
             {
                 var (session, _) = Show(scene, state, theme);
                 using var _s = session;
-                var gone = known.Where(k => k.Scene == name).ToList();
+                var gone = Known.Where(k => k.Scene == name).ToList();
                 foreach (var finding in session.Window.AuditAccessibility())
                 {
-                    var match = known.Find(k => k.Scene == name && k.Rule == finding.Rule
+                    var match = Array.Find(Known, k => k.Scene == name && k.Rule == finding.Rule
                         && k.Element == (finding.Element.AccessibleName ?? finding.Element.GetType().Name));
                     if (match is null) problems.Add($"new: {name}, {state}: {finding}");
                     else gone.Remove(match);

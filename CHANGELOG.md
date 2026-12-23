@@ -29,6 +29,25 @@ modified" when a build failed and the listener's answer changed the tree around 
 **Why.** Going on after a failed build left the old content or an empty box, with nothing for the user to read or
 press (plan 25, step 1.4b).
 
+### Scrollbars, a calendar's focus and the toolbar's link button stand out
+
+**Changed.** Three things the accessibility audit found too faint (WCAG 1.4.11 and 2.4.7):
+
+- **A scrollbar's thumb** takes its colour from the theme: `ControlBorder`, darker (lighter on a dark theme)
+  until it has 3 to 1 on the page and on its own track. It was the same see-through grey in every theme. It
+  is the bar of `ScrollView`, `VirtualList`, `TextArea`, `RichTextEditor`, `Scrollbar` and a long menu.
+- **In a calendar**, the ring on the chosen day is inside the day's fill, in the colour of its text. It was
+  blue on indigo, 1.54 to 1 in `Theme.Light`.
+- **The link button of `RichTextToolbar`** says "Link" (`HultUIStrings.Link`), where the app gives no icon.
+  It was the emoji 🔗, which has its font's colours and not the theme's. The button is a little wider.
+
+**What to do.** Nothing. To keep the old thumb, set `ScrollbarThumbColor` (`ThumbColor` on a `Scrollbar`) to
+`new Color(128, 128, 128, 180)`. A colour the app sets is drawn as it is. Pictures in an app's own
+tests that show one of the three change.
+
+**Why.** In a light window the thumb had under 3 to 1 on the page and under 2 on its track, and the ring was hard
+to see at all (plan 25, step 1.7).
+
 ### An app can go on after its code throws
 
 **New.** `Application.UnhandledException` gets every exception that comes out of the app's code: the
@@ -104,8 +123,8 @@ and a window without a title. `Assert.Empty(session.Window.AuditAccessibility())
 `AuditExemption` leaves out a rule or an element, with the reason.
 
 **What to do.** Nothing: no app changes until its tests call it. Expect findings the first time. Some
-are HultUI's own until later steps: links in text and scroll views the keyboard cannot reach, the close
-buttons of tabs, and the scrollbar's thumb in seven of the 13 themes.
+are HultUI's own until later steps: links in text and scroll views the keyboard cannot reach, and the
+close buttons of tabs.
 
 **Why.** What an app chooses itself, its colours, names and spacing, only its own tests can watch over. See
 `docs/HEADLESS.md` (plan 25, step 1.6).

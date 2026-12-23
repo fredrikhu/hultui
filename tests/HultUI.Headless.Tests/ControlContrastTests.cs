@@ -4,6 +4,7 @@ using HultUI.Core.Elements;
 using HultUI.Core.Events;
 using HultUI.Core.Layout;
 using HultUI.Core.Primitives;
+using HultUI.Core.RichText;
 using HultUI.Core.Styling;
 using HultUI.Themes;
 using SkiaSharp;
@@ -11,6 +12,7 @@ using Xunit;
 
 namespace HultUI.Headless.Tests;
 
+using Scrollbar = HultUI.Core.Builders.Scrollbar;
 using Text = HultUI.Core.Builders.Text;
 
 /// <summary>
@@ -125,6 +127,145 @@ public class ControlContrastTests
         int x = (int)(box.X + 80);
 
         Assert.Equal(8, Enumerable.Range((int)box.Y - 2, 12).Count(y => Contrast(bitmap, x, y, Color.White) >= 3));
+    }
+
+    // ── Scrollbars ──
+
+    private static readonly string Lines = string.Join('\n', Enumerable.Range(0, 40));
+
+    private static readonly Dictionary<string, Func<Element>> Scrolling = new()
+    {
+        ["scrollbar"] = () => Scrollbar.Vertical(0, 1000, 100).Height(100f),
+        ["scroll view"] = () => ScrollView.Vertical().Width(160f).Height(100f).Children(Text.New(Lines)),
+        ["list"] = () => VirtualListElement<int>.New().ItemHeight(24).Items([.. Enumerable.Range(0, 40)]).RenderWith(i => Text.New($"{i}")).Width(160f).Height(100f),
+        ["text area"] = () => TextArea.New(Lines).Width(160f).Height(100f),
+        ["rich text editor"] = () => RichTextEditor.New(RichDocument.FromPlainText(Lines)).Width(160f).Height(100f),
+    };
+
+    public static TheoryData<string, string> ScrollingCases()
+    {
+        var data = new TheoryData<string, string>();
+        foreach (string name in Scrolling.Keys)
+            foreach (string theme in Themes) data.Add(name, theme);
+        return data;
+    }
+
+    /// <summary>A scroll view's own bars are not in the accessibility tree, so the audit does not see
+    /// them. Under the pointer the track is all round the thumb.</summary>
+    [Theory, MemberData(nameof(ScrollingCases))]
+    public void AScrollbarsThumb_StandsOut_FromThePageAndFromItsTrack(string name, string themeName)
+    {
+        var theme = Named(themeName);
+        foreach (var ground in new[] { theme.Background, theme.Surface })
+        {
+            var control = Scrolling[name]();
+            using var session = Show(theme, ground, control);
+            ThumbStandsOut(session, control.Layout.AbsoluteContentBox);
+        }
+    }
+
+    [Theory, MemberData(nameof(Themes))]
+    public void AMenusScrollbar_StandsOutToo(string themeName)
+    {
+        using var session = Show(Named(themeName), Named(themeName).Background, Text.New("page"));
+        session.Window.Window.OpenContextMenu([.. Enumerable.Range(0, 40).Select(i => new ContextMenuItem { Label = $"{i}" })], new Point(20, 20));
+        session.PumpFrames(3);
+        var menu = session.Window.OverlayContents.Single().WindowBorderBox;
+        ThumbStandsOut(session, new Rect(menu.X + 3, menu.Y + 6, menu.Width - 6, menu.Height - 12));
+    }
+
+    /// <param name="box">What scrolls, with the bar along its right edge and the thumb at the top.</param>
+    private static void ThumbStandsOut(HeadlessSession session, Rect box)
+    {
+        Check("at rest");
+        session.Window.MoveMouse(box.Right - 3, box.Bottom - 20);
+        session.PumpFrame(TimeSpan.FromSeconds(1));
+        session.PumpFrame();
+        Check("under the pointer");
+
+        void Check(string when)
+        {
+            using var bitmap = Capture(session);
+            int top = (int)box.Y + 10, bottom = (int)box.Bottom - 8;
+            var page = At((int)box.Right - 16, bottom);
+            int x = Enumerable.Range((int)box.Right - 12, 12).MaxBy(x => ColorContrast.Ratio(At(x, top), page));
+            Assert.NotEqual(page, At(x, bottom));   // the track is there
+            Assert.True(ColorContrast.Ratio(At(x, top), page) >= 3, $"{when}: {At(x, top)} on the page {page}");
+            Assert.True(ColorContrast.Ratio(At(x, top), At(x, bottom)) >= 3, $"{when}: {At(x, top)} on the track {At(x, bottom)}");
+
+            Color At(int px, int py) => bitmap.GetPixel(px, py) is var c ? new(c.Red, c.Green, c.Blue) : default;
+        }
+    }
+
+    [Fact]
+    public void AScrollbarsThumb_FollowsTheTheme_UnlessTheAppGaveItAColour()
+    {
+        var view = ScrollView.Vertical();
+        var own = ScrollView.Vertical();
+        own.ScrollbarThumbColor = Color.Black;
+        using var session = Show(Theme.Light, Color.White, Flex.Column().Children(view, own));
+        var light = view.ScrollbarThumbColor;
+
+        session.Application.Theme = Theme.Dark;
+        session.PumpFrames(2);
+        Assert.NotEqual(light, view.ScrollbarThumbColor);
+        Assert.Equal(Color.Black, own.ScrollbarThumbColor);
+
+        // A build that says nothing about the colour goes back to the theme's.
+        own.PatchFrom(ScrollView.Vertical());
+        session.PumpFrames(2);
+        Assert.Equal(view.ScrollbarThumbColor, own.ScrollbarThumbColor);
+
+        // An app without outlines on its controls still has a thumb.
+        session.Application.Theme = new Theme { ControlBorder = Color.Transparent };
+        session.PumpFrames(2);
+        Assert.True(ColorContrast.Ratio(view.ScrollbarThumbColor, Color.White) >= 3, $"{view.ScrollbarThumbColor}");
+    }
+
+    // ── The keyboard's day in a calendar ──
+
+    /// <summary>The chosen day has a fill much like the ring's blue, so the ring there is the text's
+    /// colour.</summary>
+    [Theory, MemberData(nameof(Themes))]
+    public void ACalendarsRing_Shows_OnTheChosenDayAndOnAnother(string themeName)
+    {
+        var theme = Named(themeName);
+        var calendar = MonthCalendar.New(new DateOnly(2026, 12, 22));
+        using var session = Show(theme, theme.Background, calendar);
+        using var rest = Capture(session);
+        calendar.Focus();
+        session.PumpFrames(2);
+        var ring = Changed();
+        Assert.True(ring.Count >= 60, $"the chosen day: {ring.Count} pixels");
+        // The fill is on both sides of it: at the fill's rim it would only make the day look smaller.
+        int left = ring.Min(p => p.X), middle = (ring.Min(p => p.Y) + ring.Max(p => p.Y)) / 2;
+        using (var now = Capture(session))
+        {
+            Assert.Equal(now.GetPixel(left + 4, middle), now.GetPixel(left - 1, middle));
+            Assert.NotEqual(now.GetPixel(left - 6, middle), now.GetPixel(left - 1, middle));
+        }
+
+        session.Window.PressKey(KeyCode.Left);
+        session.PumpFrames(2);
+        Assert.True(Changed().Count >= 60, $"the day before: {Changed().Count} pixels");
+
+        List<(int X, int Y)> Changed()
+        {
+            using var now = Capture(session);
+            return [.. Enumerable.Range(0, now.Width * now.Height).Select(i => (X: i % now.Width, Y: i / now.Width))
+                .Where(p => now.GetPixel(p.X, p.Y) is var c && Contrast(rest, p.X, p.Y, new Color(c.Red, c.Green, c.Blue)) >= 3)];
+        }
+    }
+
+    // ── The rich text toolbar ──
+
+    /// <summary>An emoji is drawn in its font's own colours: the link button's had 2.28 to 1 in Light.
+    /// Which font that is differs by system, so this looks at the characters.</summary>
+    [Fact]
+    public void ARichTextToolbarsLabels_AreInTheThemesColour()
+    {
+        foreach (var command in Enum.GetValues<RichTextCommand>())
+            Assert.DoesNotContain(RichTextToolbar.LabelOf(command).EnumerateRunes(), rune => rune.Value >= 0x1F000);
     }
 
     // ── Text on a fill of the control's own ──

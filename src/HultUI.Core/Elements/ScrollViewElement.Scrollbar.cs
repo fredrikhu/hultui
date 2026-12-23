@@ -1,4 +1,5 @@
 using HultUI.Core.Primitives;
+using HultUI.Core.Styling;
 
 namespace HultUI.Core.Elements;
 
@@ -19,6 +20,9 @@ public partial class ScrollViewElement
     private DragAxis _dragAxis;
     private float _dragGrabOffset;
 
+    protected internal override void ApplyTheme(Theme theme) =>
+        _vBar.ThemeThumb = _hBar.ThemeThumb = theme.ScrollThumb;
+
     // ──── Appearance ────
     //
     // Facades over both bars: apps set these per element (Junction and Vesper both do), and a
@@ -31,6 +35,7 @@ public partial class ScrollViewElement
         set { _vBar.TrackColor = value; _hBar.TrackColor = value; }
     }
 
+    /// <summary>When not set: from the theme, 3 to 1 on its page and on the track.</summary>
     public Color ScrollbarThumbColor
     {
         get => _vBar.ThumbColor;

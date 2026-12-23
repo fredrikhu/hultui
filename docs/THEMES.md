@@ -202,7 +202,7 @@ unless it sets them. A colour the app sets is drawn as it is, whatever its contr
 
 | `Theme` | For | When not set |
 |---|---|---|
-| `ControlBorder` | the outline of a text field, dropdown, check box, radio button or secondary button; the unfilled part of a slider or progress bar | `Border`, moved toward `Secondary` until it has 3 to 1 on `Background`, `Surface` and `SurfaceVariant` |
+| `ControlBorder` | the outline of a text field, dropdown, check box, radio button or secondary button; the unfilled part of a slider or progress bar; and a scrollbar's thumb, moved on until it has 3 to 1 on its track too | `Border`, moved toward `Secondary` until it has 3 to 1 on `Background`, `Surface` and `SurfaceVariant` |
 | `LinkColor` | text that acts: links, ghost buttons, the active tab and its line | `Primary`, moved toward black or white until it has 4.5 to 1 there |
 | `ErrorColor` | text that says what is wrong, a menu's destructive item | `Danger`, likewise |
 | `FocusRing` | the ring on the row of a menu, list or palette the keyboard is on | blue, with 3 to 1 there |
