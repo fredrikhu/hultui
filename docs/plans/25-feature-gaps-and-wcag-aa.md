@@ -367,8 +367,9 @@ worth doing). Sizes are in §7.
     100 %, and started at 200 %; the window tests there, on both frames. The emulator (API 35) at font sizes 0.85 to 2.0,
     changed while the app ran and before it started. X11 and Wayland with a window that is not shown.
   - **The apps at 200 % on a 1080p screen** (960 x 520 units): Junction, Vesper, Aperture, Meridian, Reel and Tempo keep
-    everything in reach on their first page. **On a phone** 1.3 fits. At 2.0 (206 units) Aperture's Connect and the
-    Checklist's buttons were off the screen: their rows wrap now. Aperture's shelves and pages at 2.0 are left.
+    everything in reach on their first page. **On a phone** 1.3 fits. At 2.0 (206 x 457 units) Aperture's Connect and
+    the Checklist's buttons were off the screen: their rows wrap now, and Aperture's sign-in page scrolls. Aperture's
+    shelves and pages at 2.0 are left.
 
 ### A5. Forms
 

@@ -161,13 +161,15 @@ public sealed class ChecklistApp : Component
             rows[i] = row.Children(
                 Checkbox.New(item.Done, item.Text)
                     .OnCheckedChanged(isDone => _actions.SetDone(item.Id, isDone, "the app"))
-                    .FlexGrow(1).FlexBasis(110).AutomationId($"checklist-item-{item.Id}"),
+                    .FlexGrow(1).FlexBasis(80).AutomationId($"checklist-item-{item.Id}"),
                 Text.New(item.Time is { } t ? t.ToString("HH:mm", CultureInfo.InvariantCulture) : "")
                     .FontSize(13f).TextColor(Color.FromHex("#64748B")),
-                Button.New("Remind", ButtonVariant.Ghost).OnClick(_ => _actions.Remind(item.Id))
-                    .AccessibleName($"Remind me now: {item.Text}"),
-                Button.New("×", ButtonVariant.Ghost).OnClick(_ => _actions.Remove(item.Id))
-                    .AccessibleName($"Remove {item.Text}"));
+                // The two together, so that neither is on a line of its own.
+                Flex.Row(gap: 4).AlignItems(AlignItems.Center).Children(
+                    Button.New("Remind", ButtonVariant.Ghost).OnClick(_ => _actions.Remind(item.Id))
+                        .AccessibleName($"Remind me now: {item.Text}"),
+                    Button.New("×", ButtonVariant.Ghost).OnClick(_ => _actions.Remove(item.Id))
+                        .AccessibleName($"Remove {item.Text}")));
         }
         return rows;
     }

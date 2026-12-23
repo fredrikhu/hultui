@@ -52,13 +52,13 @@ public partial class ApertureAppHostTests
     }
 
     /// <summary>The sign-in card at a Galaxy S25's 360 DIP and a Pixel's 411: it was 420 wide, and
-    /// its Connect button half off the screen's edge. At 205, the Pixel at a font size of 200 %, the
-    /// two buttons do not fit side by side; there it is enough that everything is on the screen.</summary>
+    /// its Connect button half off the screen's edge. And at 206 x 457, the Pixel at a font size of
+    /// 200 %, where the card is taller than the screen too: it scrolls to Connect.</summary>
     [Theory]
-    [InlineData(205)]
-    [InlineData(360)]
-    [InlineData(411)]
-    public void AtAPhonesSize_TheSignInCard_FitsTheScreen(int width)
+    [InlineData(206, 457)]
+    [InlineData(360, 780)]
+    [InlineData(411, 780)]
+    public void AtAPhonesSize_TheSignInCard_FitsTheScreen(int width, int height)
     {
         Halide.UsePhoneSizes();
         try
@@ -76,11 +76,16 @@ public partial class ApertureAppHostTests
                         ?? throw new Xunit.Sdk.XunitException($"no {id}: {session.Window.DumpAccessibilityTree()}");
                     // Inside the card's padding, inside the page's margin: the card itself is not
                     // against the screen's edges (16 + 16).
-                    float margin = width < 300 ? 0 : 2 * Halide.S4;
-                    Assert.True(box.X >= margin - 0.5f && box.Right <= width - margin + 0.5f,
+                    Assert.True(box.X >= 2 * Halide.S4 - 0.5f && box.Right <= width - 2 * Halide.S4 + 0.5f,
                         $"{id} spans {box.X}..{box.Right} on a screen {width} wide");
                 }
-            }, width: width, height: 780);
+
+                var scroll = (ScrollViewElement)session.Window.FindByAutomationId("connect")!.Element!;
+                scroll.ScrollBy(0, 1000);
+                for (int i = 0; i < 30; i++) session.PumpFrame();
+                var connect = session.Window.FindByAutomationId("connect-submit")!.Node.BoundingRect;
+                Assert.True(connect.Bottom <= height, $"Connect ends at {connect.Bottom} on a screen {height} high");
+            }, width: width, height: height);
         }
         finally { Halide.UseDesktopSizes(); }
     }
