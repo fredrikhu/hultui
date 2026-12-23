@@ -13,7 +13,8 @@ Two clients:
   has proxies of its own for Win32 controls, so where the two differ, the core one is what Narrator gets.
 
 -Tree prints instead every element in the control view of the focused element's window (core client): its
-control type, name and heading level, and for one with the Text pattern the style (StyleId) of each paragraph.
+control type, name and heading level, what a form says of it (its label, required, valid, its help text and what
+describes it) where it says any, and for one with the Text pattern the style (StyleId) of each paragraph.
 #>
 param([int]$MaxLevels = 8, [switch]$Tree)
 $ErrorActionPreference = 'Stop'
@@ -44,6 +45,8 @@ namespace ReaderUia {
         void GetCachedPropertyValue(); void GetCachedPropertyValueEx(); void GetCurrentPatternAs(); void GetCachedPatternAs();
         [return: MarshalAs(UnmanagedType.IUnknown)] object GetCurrentPattern(int patternId);
     }
+    [ComImport, Guid("14314595-b4bc-4055-95f2-58f2e42c9855"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    public interface IUIAutomationElementArray { int GetLength(); IUIAutomationElement GetElement(int index); }
     [ComImport, Guid("4042c624-389c-4afc-a630-9df854a541fc"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     public interface IUIAutomationTreeWalker {
         IUIAutomationElement GetParentElement(IUIAutomationElement element);
@@ -114,10 +117,32 @@ namespace ReaderUia {
             sb.Append(' ', depth * 2).Append(Show(e, 30003)).Append(' ').Append(Show(e, 30005))
                 .Append(" HeadingLevel ").Append(Show(e, 30173)).Append(" Level ").Append(Show(e, 30154))
                 .Append(" LocalizedControlType ").AppendLine(Show(e, 30004));
+            Form(e, depth + 1, sb);
             object text = null;
             try { text = e.GetCurrentPattern(10014); } catch { }
             if (text is IUIAutomationTextPattern) Styles((IUIAutomationTextPattern)text, depth + 1, sb);
             for (var c = walker.GetFirstChildElement(e); c != null; c = walker.GetNextSiblingElement(c)) Tree(walker, c, depth + 1, sb);
+        }
+
+        static void Form(IUIAutomationElement e, int depth, StringBuilder sb) {
+            int[] ids = { 30018, 30025, 30103, 30013, 30159, 30105 };
+            string[] names = { "LabeledBy", "IsRequiredForForm", "IsDataValidForForm", "HelpText", "FullDescription", "DescribedBy" };
+            var said = new List<string>();
+            for (int i = 0; i < ids.Length; i++) {
+                object v;
+                try { v = e.GetCurrentPropertyValueEx(ids[i], true); } catch (Exception x) { v = "(error 0x" + x.HResult.ToString("X8") + ")"; }
+                if (v == null || v is string && (string)v == "") continue;
+                if (v is IUIAutomationElement) v = "[" + Show((IUIAutomationElement)v, 30005) + "]";
+                else if (v is IUIAutomationElementArray) {
+                    var all = (IUIAutomationElementArray)v;
+                    var each = new List<string>();
+                    for (int k = 0; k < all.GetLength(); k++) each.Add(Show(all.GetElement(k), 30005));
+                    v = "[" + string.Join(", ", each) + "]";
+                }
+                else if (Marshal.IsComObject(v)) continue;   // not supported
+                said.Add(names[i] + " " + v);
+            }
+            if (said.Count > 0) sb.Append(' ', depth * 2).AppendLine(string.Join(" | ", said));
         }
 
         static void Styles(IUIAutomationTextPattern pattern, int depth, StringBuilder sb) {

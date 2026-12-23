@@ -309,9 +309,20 @@ internal sealed class AtSpiObjectHandler : IPathMethodHandler
                 Reply(context, "as", (ref MessageWriter w) => w.WriteArray(node.Interfaces));
                 break;
             case "GetRelationSet":
-                Reply(context, "a(ua(so))", static (ref MessageWriter w) =>
+                // Only to an object there is: a label may be hidden from readers.
+                var relation = node.Node is { } related ? AtSpiAccessible.RelationOf(related) : null;
+                string? target = relation is { } r && _tree.Find(AtSpiAccessible.PathFor(r.Target)) is { } other ? other.Path : null;
+                Reply(context, "a(ua(so))", (ref MessageWriter w) =>
                 {
                     var arr = w.WriteArrayStart(DBusType.Struct);
+                    if (target is not null)
+                    {
+                        w.WriteStructureStart();
+                        w.WriteUInt32(relation!.Value.Type);
+                        var targets = w.WriteArrayStart(DBusType.Struct);
+                        AtSpiMarshal.WriteObjectRef(ref w, _tree.BusName, target);
+                        w.WriteArrayEnd(targets);
+                    }
                     w.WriteArrayEnd(arr);
                 });
                 break;

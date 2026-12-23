@@ -7325,6 +7325,12 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
                 if (ranges.Count >= MaxPatchedLeaves) window._a11yPropertyDirty = true;
                 else if (!ranges.Contains(element)) ranges.Add(element);
             }
+            // A label and its field, or the words of a label, which are its field's name: two nodes, and
+            // the field is found when the frame's rebuilds are done (Element.Relabel). The frame walks the
+            // elements in place, which looks at both.
+            else if (propertyName == AccessibilityProperties.Label
+                || propertyName == AccessibilityProperties.Name && element.Semantics?.LabelFor is not null)
+                window._a11yWalkDue = true;
             // A leaf's own property: its node is made again and patched into the applied tree
             // (TryPatchA11y), unless it cannot be, and then the tree is rebuilt. A rebuild for it
             // built and diffed the whole tree for one node: a keystroke in a text input beside 200
@@ -7333,8 +7339,10 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
             // keystroke changes the text): that is below when the text is made on request, and a
             // rebuild otherwise. Its name is its own: a text input named by its placeholder, whose
             // change built the whole tree, is made again with its text as a build takes it.
+            // So are its error and whether it is required. Not a label's name, which is above.
             else if ((propertyName is AccessibilityProperties.Name or AccessibilityProperties.Description
                         or AccessibilityProperties.IsExpanded or AccessibilityProperties.IsToggled
+                        or AccessibilityProperties.Error or AccessibilityProperties.IsRequired
                     || propertyName == AccessibilityProperties.Value && element.AccessibleTextSource is null)
                 && element.Children.Count == 0)
             {
@@ -7351,7 +7359,8 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
             // And its expanded state: a popover's anchor, a button with its label, says it is open as the
             // popover opens, in the frame its part comes in, which a rebuild for it built whole.
             else if (propertyName is AccessibilityProperties.Name or AccessibilityProperties.Description
-                    or AccessibilityProperties.IsExpanded
+                    or AccessibilityProperties.IsExpanded or AccessibilityProperties.Error
+                    or AccessibilityProperties.IsRequired
                 && element.Children.Count != 0 && element.AccessibleTextSource is null)
                 window._a11yWalkDue = true;
             // A list's selection moved, or its current item (VirtualListElement.CurrentIndex): two

@@ -381,7 +381,7 @@ internal sealed class AtSpiAccessible
             Role = role,
             // The root is the application, named as one; the window's content is its children.
             Name = isRoot ? ApplicationName : node.Name ?? "",
-            Description = node.Description ?? "",
+            Description = node.ErrorAndDescription ?? "",
             // A node that offers text is read through its source when asked: its text and value
             // are made only then (a long document's are 1.5 MB), and its changes are text changes.
             // A one-line field keeps its value, which is short and told as its value too
@@ -425,7 +425,7 @@ internal sealed class AtSpiAccessible
         if (_role != role) Role = role;
         string name = IsRoot ? ApplicationName : node.Name ?? "";
         if (!string.Equals(_name, name)) Name = name;
-        string description = node.Description ?? "";
+        string description = node.ErrorAndDescription ?? "";
         if (!string.Equals(_description, description)) Description = description;
         var textSource = node.TextSource;
         // The value before the range: the range's setter keeps the value it finds.
@@ -467,6 +467,13 @@ internal sealed class AtSpiAccessible
     /// its own on AT-SPI, where UIA has a flag on an edit control.</summary>
     public static uint RoleOf(AccessibilityNode node) =>
         node.IsPassword ? AtSpiConstants.RolePasswordText : AtSpiConstants.MapRole(node.Role);
+
+    /// <summary>What the node is related to: its label, or the field it labels, each the other's; null for
+    /// neither. What is wrong with a field is in its description: <c>error-message</c> wants an object to
+    /// point at, and the message need not be one.</summary>
+    public static (uint Type, ElementId Target)? RelationOf(AccessibilityNode node) =>
+        node.LabelledBy is { } label ? (AtSpiConstants.RelationLabelledBy, label)
+        : node.LabelFor is { } field ? (AtSpiConstants.RelationLabelFor, field) : null;
 
     /// <summary>The <c>level</c> attribute: a heading's level; null for a node that is none.</summary>
     public static string? LevelOf(AccessibilityNode node) =>

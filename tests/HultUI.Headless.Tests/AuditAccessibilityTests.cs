@@ -4,6 +4,7 @@ using HultUI.Core.Elements;
 using HultUI.Core.Events;
 using HultUI.Core.Layout;
 using HultUI.Core.Primitives;
+using HultUI.Core.Reactivity;
 using HultUI.Core.Rendering;
 using HultUI.Core.Styling;
 using Xunit;
@@ -64,7 +65,7 @@ public class AuditAccessibilityTests
         ButtonElement Make() => Button.New(ButtonVariant.Secondary).Children(Icon(Color.Black));
         var found = Finds(AccessibilityRule.Name, Make(), Make().AccessibleName("Pin"));
         Assert.StartsWith("Name: Button at (24, 24, ", found.ToString());
-        Assert.Contains("Set AccessibleName.", found.Message);
+        Assert.Contains("Set AccessibleName, or LabelFor", found.Message);
         Assert.IsAssignableFrom<ButtonElement>(found.Element);
     }
 
@@ -82,6 +83,13 @@ public class AuditAccessibilityTests
         // A button's icon has the button's name, or the button has none.
         ButtonElement Pinned() => Button.New(ButtonVariant.Secondary).Children(Image.New().Width(20).Height(20), Text.New("Pin"));
         Assert.Empty(Audit(Pinned()));
+    }
+
+    [Fact]
+    public void AChoiceWithALabel_IsNamedByIt()
+    {
+        var paper = new Ref<DropdownElement>();
+        Assert.Empty(Audit(Flex.Row().Children(Text.New("Paper").LabelFor(paper), Dropdown.New(["A4", "A5"], 0).WithRef(paper))));
     }
 
     [Fact]

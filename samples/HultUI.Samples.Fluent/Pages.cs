@@ -5,6 +5,7 @@ using HultUI.Core.Elements;
 using HultUI.Core.Events;
 using HultUI.Core.Layout;
 using HultUI.Core.Primitives;
+using HultUI.Core.Reactivity;
 using HultUI.Core.Rendering;
 using HultUI.Core.Styling;
 using HultUI.Rendering.Skia;
@@ -18,7 +19,7 @@ namespace HultUI.Samples.Fluent;
 using Text = HultUI.Core.Builders.Text;
 
 /// <summary>
-/// The four pages. They are ordinary functions returning elements — there is no page type, no
+/// The pages. They are ordinary functions returning elements — there is no page type, no
 /// registration and no frame: <see cref="FluentApp"/> switches on an enum and builds one.
 /// </summary>
 public static class Pages
@@ -337,6 +338,64 @@ public static class Pages
         Flex.Row(gap: 12f).FlexShrink(0).AlignItems(AlignItems.Center).Children(
             F.ToggleSwitch(p, on, onChanged, label),
             F.Body(p, label));
+
+    // ──────────────────────────────────────────────────────────────────────
+    // Form
+    // ──────────────────────────────────────────────────────────────────────
+
+    /// <summary>Fields that say their label, that they are required and what is wrong with them to a screen
+    /// reader. The same as the reader VM's native form (scripts/reader-vm/guest/winui-reference --form),
+    /// which they are compared with.</summary>
+    public static Element Form(FluentApp app, FluentPalette p)
+    {
+        string? postcode = app.FormPostcode.Length == 5 && app.FormPostcode.All(char.IsAsciiDigit) ? null : "Enter five digits.";
+        string? country = app.FormCountry >= 0 ? null : "Choose a country.";
+        string? terms = app.FormTerms ? null : "Accept the terms.";
+        string? age = app.FormAge.Length == 0 || int.TryParse(app.FormAge, out _) ? null : "Enter your age in years.";
+
+        return Column(
+            F.Title(p, "Form").Margin(new Thickness(0, 0, 8, 0)),
+            F.Body(p, "Each label names its field, and each field says itself whether it is required and "
+                    + "what is wrong with it. The star and the red line are drawn by the page.")
+                .TextColor(p.TextSecondary).Margin(new Thickness(0, 0, 16, 0)),
+            F.Card(p).Padding(new Thickness(20, 20, 20, 20)).Children(
+                Flex.Column(gap: 16f).Children(
+                    Field(p, "Email address", app.EmailField, TextInput.New("").Width(280f), required: true),
+                    Field(p, "Postcode", app.PostcodeField,
+                        TextInput.New(app.FormPostcode).OnTextChanged(v => app.FormPostcode = v).Width(280f), error: postcode),
+                    Field(p, "Nickname", app.NicknameField, TextInput.New("").Width(280f)),
+                    Field(p, "Country", app.CountryField,
+                        Dropdown.New(["Denmark", "Norway", "Sweden"], app.FormCountry).Changed(i => app.FormCountry = i).Width(280f),
+                        required: true, error: country),
+                    Flex.Column(gap: 4f).Children(
+                        Flex.Row(gap: 4f).Children(
+                            Checkbox.New(app.FormTerms, "Terms").OnCheckedChanged(v => app.FormTerms = v)
+                                .AccessibleRequired().AccessibleError(terms),
+                            Star(p)),
+                        Wrong(p, terms)),
+                    Field(p, "Age", app.AgeField,
+                        TextInput.New(app.FormAge).OnTextChanged(v => app.FormAge = v).Width(280f), error: age))));
+    }
+
+    /// <summary>A label over its field, and what is wrong with it below.</summary>
+    private static Element Field<T>(FluentPalette p, string label, Ref<T> at, T control, bool required = false, string? error = null)
+        where T : Element =>
+        Flex.Column(gap: 4f).AlignItems(AlignItems.FlexStart).Children(
+            Flex.Row(gap: 4f).Children(F.Body(p, label).LabelFor(at), required ? Star(p) : Box.New()),
+            control.AccessibleRequired(required).AccessibleError(error).WithRef(at),
+            Wrong(p, error));
+
+    /// <summary>The star of a required field. Hidden from readers, which hear it from the field.</summary>
+    private static Element Star(FluentPalette p)
+    {
+        var star = F.Body(p, "*").TextColor(p.Critical);
+        star.AccessibilityHidden = true;
+        return star;
+    }
+
+    /// <summary>The message under a field.</summary>
+    private static Element Wrong(FluentPalette p, string? error) =>
+        error is null ? Box.New() : F.Secondary(p, error).TextColor(p.Critical);
 
     // ──────────────────────────────────────────────────────────────────────
     // Rich text

@@ -13,7 +13,7 @@ namespace HultUI.Platform.Accessibility.Linux.Tests;
 /// </summary>
 public class AtSpiStateTests
 {
-    private static uint Bits(Element element)
+    private static ulong Bits(Element element)
     {
         var root = BoxElement.New();
         root.AddChild(element);
@@ -22,7 +22,7 @@ public class AtSpiStateTests
         return AtSpiMarshal.StateBits(AtSpiAccessible.From(node, isRoot: false, AtSpiConstants.RootPath, 0, 1f));
     }
 
-    private static bool Has(uint bits, int state) => (bits & (1u << state)) != 0;
+    private static bool Has(ulong bits, int state) => (bits & (1ul << state)) != 0;
 
     [Fact]
     public void AClosedExpanderIsExpandable_AndAnOpenOneExpandedToo()
@@ -34,6 +34,20 @@ public class AtSpiStateTests
         var open = Bits(Expander.New("Details", TextElement.New("More")).DefaultExpanded());
         Assert.True(Has(open, AtSpiConstants.StateExpandable));
         Assert.True(Has(open, AtSpiConstants.StateExpanded));
+    }
+
+    /// <summary>A form's field: the first states of ours in the set's second word.</summary>
+    [Fact]
+    public void AFieldIsRequired_AndInvalidWhenSomethingIsWrongWithIt()
+    {
+        var plain = Bits(TextInputElement.New(""));
+        Assert.False(Has(plain, AtSpiConstants.StateRequired) || Has(plain, AtSpiConstants.StateInvalidEntry));
+        var required = Bits(TextInputElement.New("").AccessibleRequired());
+        Assert.True(Has(required, AtSpiConstants.StateRequired));
+        Assert.False(Has(required, AtSpiConstants.StateInvalidEntry));
+        var wrong = Bits(TextInputElement.New("").AccessibleError("Enter your age."));
+        Assert.True(Has(wrong, AtSpiConstants.StateInvalidEntry));
+        Assert.Equal(plain, wrong & ~(1ul << AtSpiConstants.StateInvalidEntry));
     }
 
     [Fact]

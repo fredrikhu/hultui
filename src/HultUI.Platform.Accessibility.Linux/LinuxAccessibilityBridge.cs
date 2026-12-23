@@ -810,7 +810,8 @@ public sealed class LinuxAccessibilityBridge : IAccessibilityBridge, ITreeDiffBo
                     // text too (a text input named by its placeholder): its name is its own, as any leaf's.
                     AccessibilityProperties.Name or AccessibilityProperties.Description
                         or AccessibilityProperties.RangeValue or AccessibilityProperties.IsToggled
-                        or AccessibilityProperties.IsExpanded => change.Node.Parent is not null,
+                        or AccessibilityProperties.IsExpanded or AccessibilityProperties.IsRequired
+                        or AccessibilityProperties.Error or AccessibilityProperties.Label => change.Node.Parent is not null,
                     // Not the value of a node that offers text, which is its text (a document's, made when asked).
                     AccessibilityProperties.Value => change.Node.Parent is not null && change.Node.TextSource is null,
                     // Read from the node: nothing to set, and nothing a diff sends.
@@ -844,7 +845,9 @@ public sealed class LinuxAccessibilityBridge : IAccessibilityBridge, ITreeDiffBo
             {
                 case AccessibilityProperties.IsSelected: acc.Selected = AtSpiAccessible.SelectedOf(node); break;
                 case AccessibilityProperties.Name: acc.Name = node.Name ?? ""; break;
-                case AccessibilityProperties.Description: acc.Description = node.Description ?? ""; break;
+                case AccessibilityProperties.Description or AccessibilityProperties.Error:
+                    acc.Description = node.ErrorAndDescription ?? "";
+                    break;
                 // As the snapshot takes them (AtSpiAccessible.From): a password's bullets, never its text.
                 case AccessibilityProperties.Value: acc.Value = node.Value; break;
                 case AccessibilityProperties.RangeValue: acc.Range = node.Range; break;
@@ -878,7 +881,17 @@ public sealed class LinuxAccessibilityBridge : IAccessibilityBridge, ITreeDiffBo
                 _signals!.EmitPropertyChange(path, AtSpiConstants.PropAccessibleName, change.Node.Name ?? "");
                 return true;
             case AccessibilityProperties.Description:
-                _signals!.EmitPropertyChange(path, AtSpiConstants.PropAccessibleDescription, change.Node.Description ?? "");
+                _signals!.EmitPropertyChange(path, AtSpiConstants.PropAccessibleDescription, change.Node.ErrorAndDescription ?? "");
+                return true;
+            case AccessibilityProperties.IsRequired:
+                _signals!.EmitStateChanged(path, "required", change.Node.IsRequired);
+                return true;
+            case AccessibilityProperties.Error:
+                if ((change.Previous?.Error is null) != (change.Node.Error is null))
+                    _signals!.EmitStateChanged(path, "invalid-entry", change.Node.Error is not null);
+                // What is wrong is in the description, whose own change, when there was one, told both.
+                if (change.Previous?.Description == change.Node.Description)
+                    _signals!.EmitPropertyChange(path, AtSpiConstants.PropAccessibleDescription, change.Node.ErrorAndDescription ?? "");
                 return true;
             case AccessibilityProperties.HeadingLevel:
                 _signals!.EmitAttributeChange(path, AtSpiConstants.AttributeLevel, AtSpiAccessible.LevelOf(change.Node) ?? "0");

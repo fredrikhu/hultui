@@ -389,3 +389,25 @@ refresh of a hidden subtree, `MatchChild`, has none that reaches it). On the emu
 TalkBack 15 says "Off. Favourites. Switch", then "On" after a double tap, and "Editing. Edit box.
 Search" as Search opens, and typing still reaches the field. The phone is the only check for the
 keyboard view: the emulator never lost that race.
+
+## A form's fields (2026-12-22, plan 25 step 1.5b)
+
+- **The error** is the node's `setError` with `setContentInvalid`, and a change of it an event with
+  `CONTENT_CHANGE_TYPE_ERROR` and `CONTENT_CHANGE_TYPE_CONTENT_INVALID` (API 34; undefined before).
+- **Required** is `setFieldRequired` from API 36, which TalkBack adds to the state. Before, "Required" is the
+  last word of our state description. Android 10 has no state description: nothing is said there.
+- **The label's words are the field's hint**, as its name was before, and the label is not set with
+  `setLabeledBy`: TalkBack would add "for Age" to a field it has just called "Age" (its public source,
+  github.com/google/talkback, of 2026-03-18).
+
+**Heard** on the API 35 emulator with `spikes/AndroidHello/scripts/talkback-fields-check.ps1` (`-e sample fields`):
+
+| | TalkBack says |
+|---|---|
+| A required field with a label and a description | "Required. Edit box. Age, In years." |
+| A letter typed in it makes it wrong | "x. Invalid input Enter only digits." |
+| Back at the field | "Required. Editing. x. Edit box. Error: Enter only digits.. Age, In years." |
+| A required check box, wrong until checked | "Not checked, Required. Terms. Check box. Error: Accept the terms." |
+| The same, checked | "Checked, Required. Terms. Check box" |
+
+Not heard: `setFieldRequired`, which needs an Android 16 image.

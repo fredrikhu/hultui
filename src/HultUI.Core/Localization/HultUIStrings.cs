@@ -381,6 +381,8 @@ public class HultUIStrings : StringTable
     public virtual string StateCollapsed => "Collapsed";
     /// <summary>On Android: what the reader is on was picked.</summary>
     public virtual string StateSelected => "Selected";
+    /// <summary>On Android before 16: a field that has to be filled in. TalkBack has its own word from 16.</summary>
+    public virtual string StateRequired => "Required";
 
     /// <summary>On Android, after a name: what it is. TalkBack has its own words for a button, a check box
     /// and the other kinds Android knows.</summary>

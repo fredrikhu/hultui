@@ -525,6 +525,18 @@ worth doing). Sizes are in §7.
 - **Rejected:** guessing the label from its position (wrong guesses are silent, and today's test locator
   shows it: a test passes where a reader hears nothing).
 - **Existing apps:** none until used. The audit lists unnamed fields.
+- **As built (step 1.5b):**
+  - **`Text.New(...).LabelFor(ref)`** is there, with the name and the relation. Its click, `Field.New` and
+    `GetByLabel`'s use of the link are step 2.2's.
+  - **The ref carries the link**, in both directions: the text knows its ref, and the ref its label. An element
+    built without a ref, as most are, is asked nothing, and no element or node is larger. The semantics object, which only
+    an element with a description, a level or one of these has, is 56 bytes (was 32). Label and field may
+    be built in either order and by different components.
+  - **The order of names:** the field's `AccessibleName`, the label, then what the framework works out (a
+    placeholder, a check box's own text). A dropdown with a label says its choice as its value.
+  - **One label per field**, the last text built for it. A label that is not in the window labels nothing. One
+    hidden from readers still gives its words.
+  - **Android gets the words and no `setLabeledBy`:** TalkBack would say them twice ("Age, …, for Age").
 
 ### B7. Errors and required fields
 
@@ -543,6 +555,22 @@ worth doing). Sizes are in §7.
 
 - **Rejected:** a red border alone, set by the app (1.4.1, and this is how the two drift apart).
 - **Existing apps:** none.
+- **As built (step 1.5b), what readers are told; the look, and `Error(text)` and `Required()` that drive both,
+  are step 2.2's:**
+  - **`AccessibleRequired` and `AccessibleError(text)`**, on every element. One property says that a field is
+    invalid and why, so it cannot be invalid without a reason. An empty text is no error.
+  - **The message goes out as UIA's HelpText, and not behind `DescribedBy`**, where it differs from the table.
+    NVDA reads the first and not the second in WinUI's own fields; Narrator reads both ([24](24-reader-vm.md),
+    7.4). HelpText needs no element with the message in it.
+  - **The message is in AT-SPI's description**, with no `error-message` relation: that one has to point at an
+    object, and an app may show its message anywhere or in a summary. 2.2's `Field` has one and can add it.
+  - **The message comes before the description**, where a platform has one text for both.
+  - **Required on Android** is `setFieldRequired` from API 36 and "Required" in the state description from
+    API 30. Android 10 has neither, and nothing is said there.
+  - **A new error while the user types** is said by NVDA, for WinUI's fields and HultUI's (it reads out a changed
+    HelpText of the focused field), and by TalkBack ("x. Invalid input Enter only digits."). Narrator says it when
+    the focus comes back. HultUI announces nothing more.
+  - **Not covered:** a field in a web page on Linux, where the bridge does not carry the two states.
 
 ### B8. Headings and tables
 

@@ -1,0 +1,27 @@
+{
+  "about": "HultUI's own form beside the native one of fields-native.json (plan 25, step 1.5b; plan 24, 7.4): the Fluent sample's Form page, with the same fields. The words expected are the ones both readers say for WinUI's: NVDA has the message after \"invalid entry\", Narrator before \"required, invalid\". The transcript of Narrator has \"page\" for \"age\" in both.",
+  "checks": [
+    {
+      "name": "fluent-form",
+      "proves": "a field's label is its name, and a reader says that it is required, that it is invalid and what is wrong with it, as for a WinUI field: when the focus reaches it, and when it turns invalid while it has the focus",
+      "app": "fluent",
+      "readers": ["nvda", "narrator"],
+      "steps": [
+        { "name": "alt-v-opens-view", "keys": ["Alt+V"], "expect": { "announced": true } },
+        { "name": "down-to-form", "keys": ["Down"], "repeatUntil": { "says": "form", "max": 8 } },
+        { "name": "enter-goes-there", "keys": ["Enter"], "waitMs": 2000, "shot": true, "dumpTree": true },
+        { "name": "tab-required", "keys": ["Tab"], "repeatUntil": { "says": "email address", "max": 20 }, "expect": { "says": ["email address", "required"], "saysNot": ["invalid"] } },
+        { "name": "tab-invalid", "keys": ["Tab"], "expect": { "nvda": { "says": ["postcode", "invalid entry", "enter five digits", "12"] }, "narrator": { "says": ["postcode", "12", "enter 5 digits|enter five digits", "invalid"] } } },
+        { "name": "tab-label-only", "keys": ["Tab"], "expect": { "says": ["nickname"], "saysNot": ["invalid", "required"] } },
+        { "name": "tab-combo-box", "keys": ["Tab"], "expect": { "nvda": { "says": ["country", "combo box", "required", "invalid entry", "choose a country"] }, "narrator": { "says": ["country", "combo box", "choose a country", "required", "invalid"] } } },
+        { "name": "tab-check-box", "keys": ["Tab"], "expect": { "nvda": { "says": ["terms", "required", "invalid entry", "accept the terms"] }, "narrator": { "says": ["terms", "accept the terms", "required", "invalid"] } } },
+        { "name": "tab-valid-until-typed-in", "keys": ["Tab"], "expect": { "says": ["age|page"], "saysNot": ["invalid"] } },
+        { "name": "type-turns-it-invalid", "keys": ["x"], "waitMs": 3000, "expect": { "nvda": { "says": ["enter your age in years"] } } },
+        { "name": "backspace-makes-it-valid", "keys": ["Backspace"], "waitMs": 3000, "expect": { "saysNot": ["enter your age"] } },
+        { "name": "x-again", "keys": ["x"], "waitMs": 3000, "shot": true, "expect": { "nvda": { "says": ["enter your age in years"] } } },
+        { "name": "report-focus", "readers": ["nvda"], "nvdaKeys": ["NVDA+Tab"], "expect": { "says": ["age", "invalid", "enter your age in years"] } },
+        { "name": "leave-and-return", "keys": ["Shift+Tab", "Tab"], "keyGapMs": 3000, "expect": { "nvda": { "says": ["age", "invalid entry", "enter your age in years"] }, "narrator": { "says": ["age|page", "enter your age in years", "invalid"] } } }
+      ]
+    }
+  ]
+}

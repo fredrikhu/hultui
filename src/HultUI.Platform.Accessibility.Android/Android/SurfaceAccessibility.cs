@@ -110,7 +110,11 @@ internal sealed class SurfaceAccessibility : Java.Lang.Object, View.IOnHoverList
         info.ContentDescription = node.ContentDescription;
         info.HintText = node.HintText;
         // From Android 11; before it TalkBack says a checkable's state from its checked flag.
-        if (OperatingSystem.IsAndroidVersionAtLeast(30)) info.StateDescription = node.StateDescription;
+        if (OperatingSystem.IsAndroidVersionAtLeast(30))
+            info.StateDescription = AndroidNodeMapper.StateWords(node, hasRequired: OperatingSystem.IsAndroidVersionAtLeast(36));
+        if (OperatingSystem.IsAndroidVersionAtLeast(36)) info.FieldRequired = node.Has(AndroidNodeFlags.Required);
+        info.ContentInvalid = node.Has(AndroidNodeFlags.Invalid);
+        info.Error = node.Error;
         if (node.PaneTitle is { } pane) info.PaneTitle = pane;
         if (node.ContainerTitle is { } title && OperatingSystem.IsAndroidVersionAtLeast(34)) info.ContainerTitle = title;
         // AndroidX's setRoleDescription, which TalkBack reads: the platform has no setter for it.
@@ -331,7 +335,7 @@ internal sealed class SurfaceAccessibility : Java.Lang.Object, View.IOnHoverList
         _ => EventTypes.WindowContentChanged,
     };
 
-    /// <summary>The change's kinds, each where Android has it: enabled from 14, checked and expanded
+    /// <summary>The change's kinds, each where Android has it: enabled and an error from 14, checked and expanded
     /// from 16; the state description's change says them before.</summary>
     private static ContentChangeTypes ChangesOf(AndroidContentChange changes)
     {
@@ -344,6 +348,7 @@ internal sealed class SurfaceAccessibility : Java.Lang.Object, View.IOnHoverList
         if ((changes & AndroidContentChange.PaneAppeared) != 0) types |= ContentChangeTypes.PaneAppeared;
         if ((changes & AndroidContentChange.PaneDisappeared) != 0) types |= ContentChangeTypes.PaneDisappeared;
         if ((changes & AndroidContentChange.Enabled) != 0 && OperatingSystem.IsAndroidVersionAtLeast(34)) types |= ContentChangeTypes.Enabled;
+        if ((changes & AndroidContentChange.Error) != 0 && OperatingSystem.IsAndroidVersionAtLeast(34)) types |= ContentChangeTypes.Error | ContentChangeTypes.ContentInvalid;
         if ((changes & AndroidContentChange.Checked) != 0 && OperatingSystem.IsAndroidVersionAtLeast(36)) types |= ContentChangeTypes.Checked;
         if ((changes & AndroidContentChange.Expanded) != 0 && OperatingSystem.IsAndroidVersionAtLeast(36)) types |= ContentChangeTypes.Expanded;
         return types;

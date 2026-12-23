@@ -90,6 +90,24 @@ public class EventTests
     }
 
     [Fact]
+    public void AFieldThatTurnsWrong_OrRequired_IsToldAsThat()
+    {
+        var input = TextInput.New("").AccessibleName("Age");
+        using var h = Page(input);
+        int id = h.Id(input);
+
+        input.AccessibleError = "Enter your age.";
+        h.Apply();
+        Assert.Equal([Content(id, AndroidContentChange.Error)], Told(h));
+        Assert.Equal("Enter your age.", h.Bridge.Node(id)!.Error);
+
+        h.Sink.Clear();
+        input.AccessibleRequired = true;
+        h.Apply();
+        Assert.Equal([Content(id, AndroidContentChange.StateDescription)], Told(h));
+    }
+
+    [Fact]
     public void AChildAdded_IsToldAsTheParentsSubtreeChange()
     {
         var list = Box.New().Children(Text.New("one"));

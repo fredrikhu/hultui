@@ -6,6 +6,17 @@
 //   under it; the first button has the focus at start;
 // - a RichEditBox whose paragraphs are Heading 1, Heading 2 and body text;
 // - "Open dialog": a ContentDialog with a title.
+//
+// With --form, "what do they do with a native field": each has a TextBlock as its label (LabeledBy) and
+//   Email address  required
+//   Postcode       invalid, its message as HelpText
+//   Phone          invalid, its message a TextBlock it is DescribedBy
+//   Reference      invalid, its message as FullDescription
+//   Nickname       nothing more
+//   Country        a ComboBox, required and invalid with a HelpText
+//   Terms          a CheckBox, the same
+//   Age            valid until something is typed: then invalid with a HelpText, told as changes
+// and its first button, Start, has the focus at start.
 
 using System.Runtime.InteropServices;
 using Windows.UI.Text;
@@ -24,7 +35,7 @@ internal static unsafe partial class Program
     private static IntPtr s_islandWindow;
 
     [STAThread]
-    private static void Main()
+    private static void Main(string[] args)
     {
         using var manager = WindowsXamlManager.InitializeForCurrentThread();
         fixed (char* name = "WinUiReference")
@@ -38,7 +49,8 @@ internal static unsafe partial class Program
         s_island = source.As<IDesktopWindowXamlSourceNative2>();
         s_island.AttachToWindow(window);
         s_island.GetWindowHandle(out s_islandWindow);
-        var first = Content(out var page);
+        FrameworkElement page;
+        var first = args.Contains("--form") ? Form(out page) : Content(out page);
         source.Content = page;
         Fit(window);
         ShowWindow(s_islandWindow, 5);
@@ -87,6 +99,72 @@ internal static unsafe partial class Program
 
         page = new ScrollViewer { Content = stack };
         return first;
+    }
+
+    private static Button Form(out FrameworkElement page)
+    {
+        var stack = new StackPanel { Padding = new Thickness(24), Spacing = 6 };
+        var first = new Button { Content = "Start" };
+        stack.Children.Add(first);
+
+        AutomationProperties.SetIsRequiredForForm(Field(stack, "Email address", new TextBox()), true);
+        Invalid(Field(stack, "Postcode", new TextBox { Text = "12" }), "Enter five digits.");
+
+        var phone = Field(stack, "Phone", new TextBox { Text = "abc" });
+        AutomationProperties.SetIsDataValidForForm(phone, false);
+        var message = new TextBlock { Text = "Enter only digits." };
+        stack.Children.Add(message);
+        AutomationProperties.GetDescribedBy(phone).Add(message);
+
+        var reference = Field(stack, "Reference", new TextBox { Text = "x" });
+        AutomationProperties.SetIsDataValidForForm(reference, false);
+        AutomationProperties.SetFullDescription(reference, "Enter the number on the letter.");
+
+        Field(stack, "Nickname", new TextBox());
+
+        var country = Field(stack, "Country", new ComboBox { Items = { "Norway", "Sweden" } });
+        AutomationProperties.SetIsRequiredForForm(country, true);
+        Invalid(country, "Choose a country.");
+
+        var terms = new CheckBox { Content = "Terms" };
+        AutomationProperties.SetIsRequiredForForm(terms, true);
+        Invalid(terms, "Accept the terms.");
+        stack.Children.Add(terms);
+
+        var age = Field(stack, "Age", new TextBox());
+        age.TextChanged += (_, _) =>
+        {
+            bool was = AutomationProperties.GetIsDataValidForForm(age), valid = age.Text.Length == 0;
+            if (was == valid) return;
+            string help = AutomationProperties.GetHelpText(age), now = valid ? "" : "Enter your age in years.";
+            AutomationProperties.SetIsDataValidForForm(age, valid);
+            AutomationProperties.SetHelpText(age, now);
+            var peer = FrameworkElementAutomationPeer.FromElement(age);
+            peer?.RaisePropertyChangedEvent(AutomationElementIdentifiers.IsDataValidForFormProperty, was, valid);
+            peer?.RaisePropertyChangedEvent(AutomationElementIdentifiers.HelpTextProperty, help, now);
+        };
+        var last = new Button { Content = "Send" };
+        stack.Children.Add(last);
+
+        page = new ScrollViewer { Content = stack };
+        return first;
+    }
+
+    private static T Field<T>(StackPanel stack, string label, T field) where T : FrameworkElement
+    {
+        var text = new TextBlock { Text = label };
+        AutomationProperties.SetLabeledBy(field, text);
+        field.Width = 300;
+        field.HorizontalAlignment = HorizontalAlignment.Left;
+        stack.Children.Add(text);
+        stack.Children.Add(field);
+        return field;
+    }
+
+    private static void Invalid(DependencyObject field, string message)
+    {
+        AutomationProperties.SetIsDataValidForForm(field, false);
+        AutomationProperties.SetHelpText(field, message);
     }
 
     private static Button Section(StackPanel stack, string title, AutomationHeadingLevel level, string body, string button)
