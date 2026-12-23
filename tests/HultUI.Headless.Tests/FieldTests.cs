@@ -479,6 +479,20 @@ public class FieldTests
     }
 
     [Fact]
+    public void FocusFirstError_PassesALongTextInAGroup_WhichIsAStopForItsKeysAlone()
+    {
+        var terms = ScrollView.Vertical().Height(60f).Children(TextB.New(string.Join('\n', Enumerable.Range(1, 40))));
+        var agree = Checkbox.New(false, "I agree");
+        var form = Flex.Column(gap: 12f).Children(Field.New("Terms", Flex.Column(gap: 8f).Children(terms, agree)).Error("Agree to the terms."));
+        using var session = Mount(form);
+        Field.FocusFirstError(form);
+        session.PumpFrame();
+        Assert.True(agree.IsFocused);
+        session.Window.PressKey(KeyCode.Tab, KeyModifiers.Shift);
+        Assert.True(terms.IsFocused);
+    }
+
+    [Fact]
     public void FocusFirstError_GoesIntoAGroup_PastADisabledField_AndScrollsToIt()
     {
         var small = RadioButton.New("size", false, "Small");

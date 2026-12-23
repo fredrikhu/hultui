@@ -56,6 +56,7 @@ public class CalendarElement : Element
     public CalendarElement()
     {
         IsFocusable = true;
+        ShowsFocusVisual = false;   // draws its own
         // No grid role exists in this accessibility model, and inventing one would have to
         // be carried through both platform bridges to mean anything. A group whose value is
         // the focused date is what an assistive client can actually use today: the value

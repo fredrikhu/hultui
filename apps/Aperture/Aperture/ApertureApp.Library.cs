@@ -328,14 +328,13 @@ public sealed partial class ApertureApp
             .AccessibleRole(HultUI.Core.Accessibility.AccessibilityRole.ComboBox)
             .AccessibleName(active ? $"Genre: {GridGenre!.Name}" : "Any genre")
             .AutomationId("filter-genre")
-            .Pressable()
             .ContextMenu(GenreMenu)
             .Children(Ui.Line(active ? GridGenre!.Name : "Genre", 11.5f,
                 active ? Halide.Accent300 : Halide.TextMuted));
 
         // Left click opens the same menu the right button would — a chip that only
         // answers to a right click is a chip nobody finds.
-        chip.OnClick(e =>
+        chip.Pressable(e =>
         {
             if (Genres.Count == 0) return;
             if (e.CurrentTarget.OverlayHost is HultUI.Window window)
@@ -360,10 +359,9 @@ public sealed partial class ApertureApp
             .AccessibleRole(HultUI.Core.Accessibility.AccessibilityRole.ComboBox)
             .AccessibleName(list ? "View: list" : "View: grid")
             .AutomationId("library-view")
-            .Pressable()
             .ContextMenu(ViewMenu)
             .Children(Ui.Line(list ? "List" : "Grid", 11.5f, Halide.TextMuted));
-        chip.OnClick(e => _window.OpenContextMenu(e.CurrentTarget, e.Position));
+        chip.Pressable(e => _window.OpenContextMenu(e.CurrentTarget, e.Position));
         chip.HoverBg(Halide.Raised);
         chip.Key = "library-view";
         return chip;
@@ -456,10 +454,9 @@ public sealed partial class ApertureApp
             .AccessibleRole(HultUI.Core.Accessibility.AccessibilityRole.Button)
             .AccessibleName(label)
             .AutomationId(automationId)
-            .Pressable()
             .Children(Ui.Line(label, 11.5f, active ? Halide.Accent300 : Halide.TextMuted));
         chip.Key = automationId;
-        chip.OnClick(_ => onClick());
+        chip.Pressable(onClick);
         if (!active) chip.HoverBg(Halide.Raised);
         return chip;
     }
@@ -665,7 +662,7 @@ public sealed partial class ApertureApp
             .AccessibleRole(HultUI.Core.Accessibility.AccessibilityRole.Button)
             .AccessibleName(AccessibleNameFor(item))
             .AutomationId("card-" + item.Id);
-        MarkCursor(row, cursorIndex, item);
+        MarkCursor(row, cursorIndex, () => Open(item), item);
 
         row.AddChild(Artwork(item, ImageKind.Primary, 38f, 56f, Halide.Radius1));
 
@@ -693,7 +690,6 @@ public sealed partial class ApertureApp
             ? Ui.Icon(Icons.Watched, 14f, Halide.StatusOk)
             : Box.New().Width(14).Height(14));
 
-        row.OnClick(_ => Open(item));
         if (!IsCursor(cursorIndex)) row.HoverBg(Halide.Raised);
         return row;
     }

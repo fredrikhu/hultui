@@ -64,8 +64,8 @@ partial class Counter : Component
     {
         return Flex.Row(gap: 12).AlignItems(AlignItems.Center).Children(
             Box.New().Padding(12).Background(Color.FromHex("#4F46E5")).CornerRadius(8f)
-                .TextColor(Color.White).Cursor(CursorType.Pointer)
-                .OnClick(_ => Count++)
+                .TextColor(Color.White)
+                .Pressable(() => Count++)
                 .Children(Text.New("Increment")),
             Text.New($"Count: {Count}").FontSize(18f)
         );

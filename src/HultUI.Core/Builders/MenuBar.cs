@@ -306,6 +306,7 @@ public sealed class MenuBar : Component
         bar.Flex.Direction = FlexDirection.Row;
         bar.Flex.AlignItems = AlignItems.Center;
         bar.IsFocusable = true;
+        bar.ShowsFocusVisual = false;   // the ring is on the title
         bar.TabIndex = -1;   // reached with F10 or Alt, not Tab
         // No name of its own: a name that says the role again was read twice ("Menu bar menu bar"). UI
         // Automation names it as a Win32 menu bar is named ("Application"); AT-SPI, as GTK's, leaves it none.

@@ -14,7 +14,7 @@ namespace Aperture.Tests;
 /// <summary>
 /// A key draws a frame only when it changes something (plan 17 round 21). The root hears keys
 /// passively and asks for the frame itself, but not for a cursor key that leaves the cursor where it
-/// was; a pressable box (Ui.Pressable) and the rail hear keys passively and mark only what they act
+/// was; a pressable box and the rail hear keys passively and mark only what they act
 /// on. An arrow at a grid's end drew a frame of the same pixels for every key: 50 Downs, 50 frames.
 /// A key that moves the cursor, presses a card or opens a menu still draws its frame, and that frame
 /// is what a full build draws.

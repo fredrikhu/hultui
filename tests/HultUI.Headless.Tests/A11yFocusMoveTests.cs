@@ -408,6 +408,7 @@ public class A11yFocusMoveTests
         for (int d = 0; d < 6; d++) deep = Flex.Column().Children(deep);
         session.Window.SetRoot(Flex.Row().Children(ScrollView.New().Children(Rows(2_000)), deep));
         session.PumpFrames(2);
+        session.Window.PressKey(KeyCode.Tab);   // the scroll view of rows, which nothing in it scrolls
         session.Window.PressKey(KeyCode.Tab);
         session.PumpFrame();
         var window = session.Window.Window;

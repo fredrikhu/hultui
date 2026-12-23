@@ -61,7 +61,7 @@ public static class Field
         {
             // The control itself, or the first one in a group.
             if (element.IsFocusable) return element;
-            if (FocusTraversal.FindNext(element, null) is { } inside) return inside;
+            if (FocusTraversal.FindNext(element, null, controlsOnly: true) is { } inside) return inside;
         }
         var children = element.Children;
         for (int i = 0; i < children.Count; i++)

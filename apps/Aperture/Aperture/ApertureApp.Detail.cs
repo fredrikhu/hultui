@@ -281,10 +281,9 @@ public sealed partial class ApertureApp
             .Cursor(CursorType.Pointer)
             .Tooltip(label)
             .AccessibleRole(AccessibilityRole.Button).AccessibleName(label)
-            .AutomationId(automationId)
-            .Pressable();
+            .AutomationId(automationId);
         b.AddChild(Ui.Icon(glyph, 15f, on ? Halide.Accent : Halide.TextDim));
-        b.OnClick(_ => onClick());
+        b.Pressable(onClick);
         return b;
     }
 
@@ -330,8 +329,7 @@ public sealed partial class ApertureApp
             .Cursor(CursorType.Pointer)
             .AccessibleRole(AccessibilityRole.Button)
             .AccessibleName(CardName(episode, AccessibleNameFor(episode)))
-            .AutomationId("episode-" + episode.Id)
-            .Pressable();
+            .AutomationId("episode-" + episode.Id);
 
         row.AddChild(Artwork(episode, ImageKind.Primary, 160f, 90f, Halide.Radius1));
 
@@ -355,7 +353,7 @@ public sealed partial class ApertureApp
 
         // Starting from an episode queues the rest of them: clicking the fourth of twelve
         // means "from here", not "this one only".
-        row.OnClick(_ =>
+        row.Pressable(() =>
         {
             var season = Children.Where(c => c.IsPlayable).ToList();
             int at = season.FindIndex(c => c.Id == episode.Id);
@@ -420,8 +418,7 @@ public sealed partial class ApertureApp
             .AccessibleRole(AccessibilityRole.Button)
             .AccessibleName(person.Role is { Length: > 0 } role ? $"{person.Name} as {role}" : person.Name)
             .AutomationId("person-" + person.Id)
-            .Tooltip(person.Role is { Length: > 0 } r ? $"{person.Name} — {r}" : person.Name)
-            .Pressable();
+            .Tooltip(person.Role is { Length: > 0 } r ? $"{person.Name} — {r}" : person.Name);
 
         // Round, so a face reads as a person and not as another poster on the shelf.
         var portrait = Box.New()
@@ -448,7 +445,7 @@ public sealed partial class ApertureApp
             caption.AddChild(Ui.Line(role2, 11f, Halide.TextMuted).TextAlign(TextAlign.Center));
         card.AddChild(caption);
 
-        card.OnClick(_ => Navigate(new Route(ApertureView.Person, person.Id, person.Name)));
+        card.Pressable(() => Navigate(new Route(ApertureView.Person, person.Id, person.Name)));
         return card;
     }
 
