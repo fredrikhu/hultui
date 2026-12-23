@@ -107,7 +107,23 @@ public sealed class PointerDownEvent : PointerEvent
     /// <summary>The element that asked to capture the pointer, or null.</summary>
     public Element? CaptureTarget { get; private set; }
 }
-public sealed class PointerUpEvent : PointerEvent;
+public sealed class PointerUpEvent : PointerEvent
+{
+    /// <summary>
+    /// Keeps the pointer for <paramref name="holder"/> past this release: it gets every move and the
+    /// next press with its release, wherever they land, as a capture does
+    /// (<see cref="PointerDownEvent.CapturePointer"/>), for as long as <paramref name="holding"/> says.
+    /// How a click picks an edge up and the next one places it (<see cref="EdgeDrag"/>). Escape, Back and the window
+    /// losing the foreground end it with a <see cref="PointerCancelEvent"/>.
+    /// </summary>
+    internal void HoldPointer(Element holder, Func<bool> holding) => (Holder, Holding) = (holder, holding);
+
+    /// <summary>The element that asked to hold the pointer, or null.</summary>
+    internal Element? Holder { get; private set; }
+
+    /// <summary>Whether it still does.</summary>
+    internal Func<bool>? Holding { get; private set; }
+}
 
 public sealed class PointerMoveEvent : PointerEvent
 {

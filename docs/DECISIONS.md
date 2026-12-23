@@ -153,6 +153,23 @@ firing on those would be noise, and warning noise is the failure these rules exi
 | Focus management built in | Tab/shift-tab traversal, focus/blur events, FocusManager |
 | **Handler storage: one small array per element** (2026-10-26; was `Dictionary<Type, List>`) | Each entry holds the handler as the app typed it; one `EventKind` per event type runs it, so there is no list per kind and no closure per handler. Builds make their elements' handlers again on every key, which cost 18–28 KB a key in Junction, Vesper and Meridian: −11…−20 % bytes a key, dispatch no slower — see "Handler storage rebuilt" under Rendering. The bitmask stays declined (≤5 ns per event, "Allocation items P4/P5") |
 
+### A click picks an edge up, and the window keeps the pointer for it (plan 25, step 2.7)
+
+A splitter and a column's edge can be moved without holding a button (WCAG 2.5.7): one click picks the edge up,
+the next places it. The window does this as a capture that outlasts the release, with an internal request on
+`PointerUpEvent`, until the edge lets go.
+
+- **Not arrow buttons beside each splitter:** permanent clutter for a rare need (plan 25, B5).
+- **Not handlers on the root alone**, which the splitter has already: the placing click would also press the
+  button, open the menu or focus the field under it. An invisible overlay over the window would stop that,
+  but take hover, the cursor and accessibility hit tests with it.
+- **Distance tells a click from a drag, not time.** A hand that shakes moves a few pixels in any click, and a slow
+  one holds the button long. 5 px is the window's threshold for a drag everywhere else.
+- **It ends by putting the edge back**, not by leaving it, whenever the placing click cannot come. An edge left
+  where the pointer happened to be is a change nobody asked for.
+- **Internal for now.** An app's own "pick up and place" would be a public API with one user. The menu pattern
+  in DRAG-AND-DROP.md covers what apps make draggable.
+
 ---
 
 ## Threading

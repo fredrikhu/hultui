@@ -13,29 +13,46 @@ namespace HultUI.Core.Builders;
 
 public sealed partial class TableView<T>
 {
-    // The grip being dragged: which column, where the pointer was and how wide the column was
-    // when it was grabbed. Held here rather than on the grip, which a rebuild may patch.
+    // The edge being moved, by a drag or picked up by a click: which column's, where the pointer was,
+    // how wide the column was and the width it had been given (none: its own) when it was grabbed, and
+    // which way makes it wider. Held here rather than on the grip, which a rebuild may patch into
+    // another column's.
+    private readonly EdgeDrag _edge = new();
     private string? _dragColumn;
     private float _dragFrom;
     private float _dragWidth;
+    private float? _dragGiven;
+    private float _dragSign;
+    private Action<Element>? _gripLeft;
+
+    /// <summary>How much a key or a choice in the header's menu widens or narrows a column.</summary>
+    private const float WidthStep = 20f;
+
+    private static readonly KeyChord WiderKey = new(KeyCode.Right, KeyModifiers.Ctrl);
+    private static readonly KeyChord NarrowerKey = new(KeyCode.Left, KeyModifiers.Ctrl);
 
     // The live header row, for announcing the app's answer to a press from the pressed column's cell.
     private readonly Ref<Element> _headerRef = new();
 
-    /// <summary>Whether Tab stops on the sortable headers. On by default — Enter or Space on one
-    /// sorts it. Off for a list that owns Tab itself (a two-pane file manager switches panes).</summary>
+    /// <summary>Whether Tab stops on the headers that do something: sort (Enter or Space), resize
+    /// (Ctrl+Left and Ctrl+Right), or open a menu (the Menu key or Shift+F10). On by default. Off for a
+    /// list that owns Tab itself (a two-pane file manager switches panes): it offers the same another
+    /// way, with <see cref="SortBy"/>, <see cref="SetWidth"/>, <see cref="FitWidth"/> and
+    /// <see cref="SetVisible"/>.</summary>
     public bool HeadersTakeFocus { get; set; } = true;
 
     /// <summary>
     /// The header row: each visible column's name on the table's grid, the sorted one with its
     /// mark. A press on a sortable header sorts by it (again: the other way; in
     /// <see cref="TableSortMode.External"/> mode, asks the app: <see cref="SortRequested"/>); dragging the grip
-    /// at a fixed column's end resizes it, and a double click on the grip puts its own width back;
-    /// a right press lists the columns to show or hide.
+    /// at a fixed column's end resizes it, a click on the grip picks the edge up until the next click
+    /// places it (Escape puts it back), and a double click puts the column's own width back. A header's
+    /// context menu makes its column wider, narrower or as wide as what it shows, and lists the columns
+    /// to show or hide; Ctrl+Left and Ctrl+Right on the focused header resize too.
     /// </summary>
     public Element Header()
     {
-        var header = new HeaderElement { Columns = Tracks() };
+        var header = new HeaderElement { Columns = Tracks(), Table = this };
         var visible = VisibleColumns;
         bool pastFill = false;
         float frozenAt = 0f;
@@ -55,12 +72,27 @@ public sealed partial class TableView<T>
     /// once it has answered), from the pressed column's header cell (the row, when that column is hidden now).</summary>
     private void AnnounceSort(string columnId)
     {
-        if (_headerRef.Current is not { IsDetached: false } row) return;
-        Element source = row;
+        if (_headerRef.Current is { IsDetached: false } row)
+            (HeaderOf(columnId) ?? row).Announce(SortSummary());
+    }
+
+    /// <summary>The live header cell of a column; null when it is not shown.</summary>
+    private Element? HeaderOf(string columnId)
+    {
+        if (_headerRef.Current is not { IsDetached: false } row) return null;
         string automationId = "column-" + columnId;
         foreach (var child in row.Children)
-            if (child.AutomationId == automationId) { source = child; break; }
-        source.Announce(SortSummary());
+            if (child.AutomationId == automationId) return child;
+        return null;
+    }
+
+    /// <summary>A column's place among the ones shown, which its cells have in every row; -1 for one hidden.</summary>
+    private int PlaceOf(string columnId)
+    {
+        var visible = VisibleColumns;
+        for (int i = 0; i < visible.Count; i++)
+            if (visible[i].Id == columnId) return i;
+        return -1;
     }
 
     /// <summary>The rows' height, for <see cref="Body"/>.</summary>
@@ -113,7 +145,7 @@ public sealed partial class TableView<T>
     /// </summary>
     public Element Row(T item)
     {
-        var row = new RowElement { Columns = Tracks() };
+        var row = new RowElement { Columns = Tracks(), Table = this };
         var visible = VisibleColumns;
         float frozenAt = 0f;
         for (int i = 0; i < visible.Count; i++)
@@ -199,6 +231,8 @@ public sealed partial class TableView<T>
             : _sortKeys.Length == 1 ? HultUIStrings.Current.TableHeaderSorted(column.Header, _sortKeys[rank].Direction)
             : HultUIStrings.Current.TableHeaderSorted(column.Header, _sortKeys[rank].Direction, rank + 1, _sortKeys.Length);
         cell.AutomationId = "column-" + column.Id;
+        // Its own from build to build: the keyboard stays with a column when another is shown beside it.
+        cell.Key = cell.AutomationId;
 
         var label = CellText(column.Header, column.Align);
         // The name, not the mark, gives way when the column is narrow.
@@ -214,19 +248,35 @@ public sealed partial class TableView<T>
         if (column.Align == ColumnAlign.End) cell.ReplaceChildren(mark, label);
         else cell.ReplaceChildren(label, mark);
 
-        if (sortable)
+        bool resizable = column.Resizable && !column.IsFill;
+        bool menu = resizable || _columns.Exists(c => c.CanHide);
+        if (menu) cell.ContextMenuItems = () => HeaderMenu(column);
+        if (sortable || menu)
         {
             cell.IsFocusable = HeadersTakeFocus;
             cell.ShowsFocusVisual = HeadersTakeFocus;
+        }
+        if (sortable)
+        {
             cell.On<ClickEvent>(e =>
             {
                 if (e.Target is GripElement) return;
                 Activate(column, e.Modifiers);
             });
+        }
+        if (sortable || resizable)
+        {
             cell.On<KeyDownEvent>(e =>
             {
                 if (!ReferenceEquals(e.Target, e.CurrentTarget)) return;
-                if (e.Key is not (KeyCode.Enter or KeyCode.Space)) return;
+                bool wider = WiderKey.Matches(e);
+                if (resizable && (wider || NarrowerKey.Matches(e)))
+                {
+                    ResizeFrom(e.CurrentTarget, column, WidthOf(column) + (wider ? WidthStep : -WidthStep));
+                    e.StopPropagation = true;
+                    return;
+                }
+                if (!sortable || e.Key is not (KeyCode.Enter or KeyCode.Space)) return;
                 // No modifiers; Shift too where the app sorts, for its next key.
                 var held = e.Modifiers & (KeyModifiers.Ctrl | KeyModifiers.Alt | KeyModifiers.Super | KeyModifiers.Shift);
                 if (held != KeyModifiers.None && !(held == KeyModifiers.Shift && _sortMode == TableSortMode.External)) return;
@@ -234,19 +284,8 @@ public sealed partial class TableView<T>
                 e.StopPropagation = true;
             });
         }
-        cell.On<PointerDownEvent>(e =>
-        {
-            if (e.Button != PointerEvent.RightButton) return;
-            if (cell.OverlayHost is not { } host || !_columns.Exists(c => c.CanHide)) return;
-            // The menu goes where the press was, in the window's space.
-            var offset = cell.WindowBorderBox.X - cell.ScreenBorderBox.X;
-            var offsetY = cell.WindowBorderBox.Y - cell.ScreenBorderBox.Y;
-            host.OpenMenu(ColumnMenu(), new Point(e.Position.X + offset, e.Position.Y + offsetY));
-            e.StopPropagation = true;
-        });
 
-        if (column.Resizable && !column.IsFill)
-            cell.AddChild(Grip(column, atStart: pastFill));
+        if (resizable) cell.AddChild(Grip(column, atStart: pastFill));
         return cell;
     }
 
@@ -262,56 +301,203 @@ public sealed partial class TableView<T>
         else Request(column, null, modifiers, fromHeader: true);
     }
 
-    /// <summary>Every column that can be hidden, checked when shown.</summary>
-    private List<ContextMenuItem> ColumnMenu()
+    /// <summary>The menu of <paramref name="column"/>'s header: its width, when it can be resized, and
+    /// every column that can be hidden, checked when shown.</summary>
+    private List<ContextMenuItem> HeaderMenu(TableColumn<T> column)
     {
         var items = new List<ContextMenuItem>();
-        foreach (var column in _columns)
+        if (column.Resizable && !column.IsFill)
         {
-            if (!column.CanHide) continue;
-            string id = column.Id;
-            bool visible = IsVisible(column);
+            var words = HultUIStrings.Current;
+            float width = WidthOf(column);
+            ContextMenuItem Resize(string label, KeyChord? chord, bool disabled, Func<float?> to) => new()
+            {
+                Label = label,
+                // Only where the keys work: on a header that takes the focus.
+                Chord = HeadersTakeFocus ? chord : null,
+                IsDisabled = disabled,
+                Action = () => { if (to() is { } next) ResizeFrom(HeaderOf(column.Id), column, next); },
+            };
+            items.Add(Resize(words.ColumnWider, WiderKey, width >= column.MaxWidth, () => WidthOf(column) + WidthStep));
+            items.Add(Resize(words.ColumnNarrower, NarrowerKey, width <= column.MinWidth, () => WidthOf(column) - WidthStep));
+            items.Add(Resize(words.ColumnFit, null, false, () => ContentWidth(column)));
+        }
+        bool first = items.Count > 0;
+        foreach (var shown in _columns)
+        {
+            if (!shown.CanHide) continue;
+            if (first) items.Add(ContextMenuItem.Separator());
+            first = false;
+            string id = shown.Id;
+            bool visible = IsVisible(shown);
             items.Add(new ContextMenuItem
             {
-                Label = column.Header,
+                Label = shown.Header,
                 IsChecked = visible,
-                Action = () => SetVisible(id, !visible),
+                Action = () => SetVisibleFromMenu(id, !visible),
             });
         }
         return items;
     }
 
+    /// <summary>Resizes a column from its header, by a key or the menu, and says its width now: a column
+    /// is no range to a reader, which would tell of it by itself.</summary>
+    private void ResizeFrom(Element? header, TableColumn<T> column, float width)
+    {
+        // An edge that a click picked up is placed first, where it is.
+        if (_dragColumn is not null) PlaceEdge();
+        float before = WidthOf(column);
+        if (Math.Clamp(width, column.MinWidth, column.MaxWidth) != before) SetWidth(column.Id, width);
+        header?.Announce(HultUIStrings.Current.ColumnWidth(column.Header, (int)MathF.Round(WidthOf(column))));
+    }
+
+    /// <summary>Shows or hides a column. When its own header had the keyboard, the one now in its place
+    /// takes it.</summary>
+    private void SetVisibleFromMenu(string id, bool visible)
+    {
+        int place = PlaceOf(id);
+        var host = HeaderOf(id) is { IsFocused: true } header ? header.OverlayHost : null;
+        SetVisible(id, visible);
+        host?.RequestPostFrameCallback(() =>
+        {
+            if (_headerRef.Current is { IsHosted: true, Children: { Count: > 0 } cells })
+                cells[Math.Min(place, cells.Count - 1)].Focus();
+        });
+    }
+
+    /// <summary>How wide a column has to be for its header and its cells in the rows on screen, padding
+    /// included; null when nothing says.</summary>
+    private float? ContentWidth(TableColumn<T> column)
+    {
+        int at = PlaceOf(column.Id);
+        if (at < 0 || _headerRef.Current is not { IsHosted: true } header || TextMeasure.Context is not { } context) return null;
+        var engine = new LayoutEngine(context);
+        float width = 0f;
+        void Take(RowElement row)
+        {
+            if (at < row.Children.Count && engine.MaxContentWidth(row.Children[at]) is var w && float.IsFinite(w))
+                width = Math.Max(width, w);
+        }
+        Take((RowElement)header);
+        // The rows are the list's, which the table does not hold: the nearest elements around the header
+        // with rows of this table in them, for a header inside its list and for one above it.
+        bool found = false;
+        void Look(Element e, Element? but)
+        {
+            if (e is RowElement row)
+            {
+                if (!ReferenceEquals(row.Table, this) || row is HeaderElement) return;
+                found = true;
+                Take(row);
+                return;
+            }
+            for (int i = 0; i < e.Children.Count; i++)
+                if (!ReferenceEquals(e.Children[i], but)) Look(e.Children[i], null);
+        }
+        Element from = header;
+        for (var e = header.Parent; e is not null && !found; e = e.Parent)
+        {
+            Look(e, from);
+            from = e;
+        }
+        // Up to a whole unit: a label a fraction too narrow is cut with an ellipsis.
+        return width > 0f ? MathF.Ceiling(width) : null;
+    }
+
+    private void MoveEdge(Point to)
+    {
+        _edge.Move(to);
+        SetWidth(_dragColumn!, WidthAt(to), settled: false);
+    }
+
+    private float WidthAt(Point at) => _dragWidth + _dragSign * (at.X - _dragFrom);
+
+    /// <summary>Leaves a picked-up edge where it is.</summary>
+    private void PlaceEdge()
+    {
+        _edge.End();
+        _dragColumn = null;
+        Changed(settled: true);
+    }
+
+    /// <summary>Puts a picked-up edge back where the click found it.</summary>
+    private void PutEdgeBack()
+    {
+        if (_dragColumn is not { } id) return;
+        _edge.End();
+        _dragColumn = null;
+        if (_dragGiven is { } given) _widths[id] = given;
+        else _widths.Remove(id);
+    }
+
+    /// <summary>A grip left the window: the edge goes back when it was the one picked up.</summary>
+    private void GripLeft(Element grip)
+    {
+        if (!_edge.HasPickedUp(grip)) return;
+        PutEdgeBack();
+        // Not from here, inside the build that took it away, where the owner's own is dropped.
+        grip.OverlayHost?.RequestPostFrameCallback(_onChanged);
+    }
+
     private GripElement Grip(TableColumn<T> column, bool atStart)
     {
-        var grip = new GripElement { AtStart = atStart };
         string id = column.Id;
-        // At the start edge, moving right makes the column narrower.
-        float sign = atStart ? -1f : 1f;
+        var grip = new GripElement
+        {
+            AtStart = atStart,
+            PickedUp = _dragColumn == id && _edge.IsPickedUp,
+            Left = _gripLeft ??= GripLeft,
+        };
+        // The moves and the release are the held column's, whichever this one is by then.
         grip.On<PointerDownEvent>(e =>
         {
             // A second finger reaches the capture holder too (docs/design/POINTER-IDENTITY.md §2):
             // the edge follows the first.
-            if (e.Button != PointerEvent.LeftButton || !e.IsPrimary) return;
-            e.CapturePointer();
+            if ((e.Button != PointerEvent.LeftButton && !_edge.IsPickedUp) || !e.IsPrimary) return;
             e.StopPropagation = true;
+            if (!_edge.Press(e.CurrentTarget, e))
+            {
+                // Picked up: the press that places it brings it along, which a finger's needs.
+                MoveEdge(e.Position);
+                return;
+            }
+            e.CapturePointer();
             _dragColumn = id;
             _dragFrom = e.Position.X;
             _dragWidth = WidthOf(column);
+            _dragGiven = _widths.TryGetValue(id, out float given) ? given : null;
+            // At the start edge, moving right makes the column narrower.
+            _dragSign = atStart ? -1f : 1f;
         });
         grip.On<PointerMoveEvent>(e =>
         {
-            if (_dragColumn != id || !e.IsPrimary) return;
-            SetWidth(id, _dragWidth + sign * (e.Position.X - _dragFrom), settled: false);
+            if (_dragColumn is not null && e.IsPrimary) MoveEdge(e.Position);
         });
-        // A cancel (the system took the press) settles the width it reached, as a release does.
-        void Settle(PointerEvent e)
+        grip.On<PointerUpEvent>(e =>
         {
-            if (_dragColumn != id || !e.IsPrimary) return;
+            if (_dragColumn is not { } dragged || !e.IsPrimary) return;
+            if (!_edge.Release(e))
+            {
+                _onChanged();   // a click picked it up: a build shows it so
+                return;
+            }
             _dragColumn = null;
-            SetWidth(id, _dragWidth + sign * (e.Position.X - _dragFrom), settled: true);
-        }
-        grip.On<PointerUpEvent>(Settle);
-        grip.On<PointerCancelEvent>(Settle);
+            SetWidth(dragged, WidthAt(e.Position), settled: true);
+        });
+        // Escape puts a picked-up edge back. One the system took from a drag settles where it is, as a
+        // release does.
+        grip.On<PointerCancelEvent>(e =>
+        {
+            if (_dragColumn is not { } dragged || !e.IsPrimary) return;
+            if (_edge.Cancel())
+            {
+                PutEdgeBack();
+                _onChanged();
+                return;
+            }
+            _dragColumn = null;
+            SetWidth(dragged, WidthAt(e.Position), settled: true);
+        });
         grip.On<DoubleClickEvent>(e =>
         {
             _widths.Remove(id);
@@ -326,6 +512,9 @@ public sealed partial class TableView<T>
     /// <summary>A row of cells on the table's grid tracks.</summary>
     internal class RowElement : BoxElement
     {
+        /// <summary>Whose row it is, for finding the rows on screen (<see cref="ContentWidth"/>).</summary>
+        public TableView<T>? Table;
+
         public GridTrack[] Columns
         {
             set
@@ -340,8 +529,14 @@ public sealed partial class TableView<T>
             Flex.FlexShrink = 0;
         }
 
-        // Its tracks are grid styles, compared by the base; it copies nothing else.
+        // Its tracks are grid styles, compared by the base; whose it is lays nothing out.
         private protected override bool PatchMarksOwnLayout => GetType() == typeof(RowElement);
+
+        internal override void PatchFrom(Element source)
+        {
+            base.PatchFrom(source);
+            if (source is RowElement row) Table = row.Table;
+        }
     }
 
     /// <summary>The header row: the grid, its rule underneath, its fill and its text style.</summary>
@@ -550,6 +745,9 @@ public sealed partial class TableView<T>
             return new Size(8 + 2 + t.Width, Math.Max(8, t.Height));
         }
 
+        internal override float MeasureMaxContentWidth(IMeasureContext ctx) =>
+            MeasureContent(LayoutSpace.Unbounded, LayoutSpace.Unbounded, ctx).Width;
+
         public override void Render(IRenderContext ctx)
         {
             if (Direction is not { } direction) return;
@@ -578,6 +776,11 @@ public sealed partial class TableView<T>
     internal sealed class GripElement : BoxElement
     {
         public bool AtStart;
+        /// <summary>A click picked the edge up: a line along it, in the focus ring's colour.</summary>
+        public bool PickedUp;
+        /// <summary>Told when it leaves the window.</summary>
+        public Action<Element>? Left;
+        private Color _line;
 
         public GripElement()
         {
@@ -596,11 +799,30 @@ public sealed partial class TableView<T>
         internal override void PatchFrom(Element source)
         {
             base.PatchFrom(source);
-            if (source is GripElement grip) AtStart = grip.AtStart;
+            if (source is not GripElement grip) return;
+            AtStart = grip.AtStart;
+            PickedUp = grip.PickedUp;
+            Left = grip.Left;
+        }
+
+        protected override void OnUnmounted()
+        {
+            base.OnUnmounted();
+            Left?.Invoke(this);
+        }
+
+        public override void Render(IRenderContext ctx)
+        {
+            base.Render(ctx);
+            if (!PickedUp) return;
+            const float width = 2f;
+            var box = Layout.AbsoluteBorderBox;
+            ctx.DrawRect(new Rect(AtStart ? box.X : box.Right - width, box.Y, width, box.Height), _line);
         }
 
         protected internal override void ApplyTheme(Theme theme)
         {
+            _line = theme.FocusRing;
             var t = theme.Table;
             var width = Dimension.Px(t.ResizeGrip);
             var pos = PositionRead;

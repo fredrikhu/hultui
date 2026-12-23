@@ -106,6 +106,8 @@ public sealed partial class TableView<T>
     {
         if (Column(id) is not { } column || IsVisible(column) == visible) return;
         if (!visible && !column.CanHide) return;
+        // Its edge goes with it: one a click picked up goes back first.
+        if (!visible && _dragColumn == id) PutEdgeBack();
         if (column.HiddenByDefault)
         {
             if (visible) _shown.Add(id); else _shown.Remove(id);
@@ -371,6 +373,17 @@ public sealed partial class TableView<T>
         if (Math.Abs(width - WidthOf(column)) < 0.5f && !settled) return;
         _widths[id] = width;
         Changed(settled);
+    }
+
+    /// <summary>
+    /// Makes a fixed column as wide as what it shows needs: its header, and its cells in the rows on
+    /// screen, within its range. A cell whose own width depends on the column's (one that fills it)
+    /// does not count. The header has to be on screen; nothing for a fill column.
+    /// </summary>
+    public void FitWidth(string id)
+    {
+        if (Column(id) is not { IsFill: false } column || ContentWidth(column) is not { } width) return;
+        SetWidth(id, width);
     }
 
     /// <summary>The grid columns the header and every row are laid on.</summary>
