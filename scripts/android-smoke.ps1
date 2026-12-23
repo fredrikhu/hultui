@@ -10,6 +10,8 @@
 #   3. video (-e sample video -e file): the APK's libmpv plays -Clip, and frames keep coming
 #   4. Aperture's made-up library (-e demo 1, no server) draws, and a launch by another intent
 #      brings back the same process (one activity per task, HultUIActivity.LaunchMode)
+#   5. Aperture keeps its process through a new theme colour (Android 12) and contrast level
+#      (Android 14), which HultUI.Platform.Android.targets puts in the manifest
 # The clip is a file because the trimmed libmpv has no lavfi, so the sample's own default
 # (av://lavfi:testsrc2) fails. A short H.264 test pattern does:
 #   ffmpeg -f lavfi -i testsrc2=size=1280x720:rate=30:duration=10 -c:v libx264 -pix_fmt yuv420p -an smoke.mp4
@@ -60,6 +62,28 @@ function Launch([string] $activity, [string[]] $extras) {
     if (-not ($result | Select-String 'Status: ok')) { throw "start of $activity failed: $result" }
 }
 function ProcessId([string] $package) { "$(Adb shell pidof $package)".Trim() }
+# How often Android has told the running app about a change (onConfigurationChanged), or made its
+# activity anew instead, which ends the process.
+function ActivityChanges { @(Adb logcat -d -s SDL:V | Where-Object { $_ -match 'onConfigurationChanged\(\)|onDestroy\(\)' }).Count }
+# Changes one of the system's secure settings under Aperture, expects the change to reach it and
+# its process to stay, and puts the setting back.
+function CheckSetting([string] $what, [string] $setting, [string] $value) {
+    $old = "$(Adb shell settings get secure $setting)".Trim()
+    if (-not (ProcessId $aperture)) { Launch $apertureActivity @('-e', 'demo', '1'); Start-Sleep -Seconds 5 } # closed by the check before
+    $before = ProcessId $aperture
+    $seen = ActivityChanges
+    try {
+        Adb shell "settings put secure $setting '$value'"
+        $told = WaitFor { (ActivityChanges) -gt $seen } 'True' 20
+        Start-Sleep -Seconds 3
+        $after = ProcessId $aperture
+        Check "aperture: $what leaves it running" ($told -and $before -and $before -eq $after) "pid $before -> $after$(if (-not $told) { ', but the change never reached the app' })"
+    }
+    finally {
+        if ($old -eq 'null') { Adb shell settings delete secure $setting | Out-Null } else { Adb shell "settings put secure $setting '$old'" }
+        Start-Sleep -Seconds 3
+    }
+}
 # Where to tap the Wait of a system "<app> isn't responding" dialog in a uiautomator dump: nothing
 # when there is no such dialog, no X when it has no Wait.
 function SystemDialogWait([string] $xml) {
@@ -171,6 +195,13 @@ try {
     $after = ProcessId $aperture
     $exited = Adb logcat -d -s SDL:V | Select-String 'activity finished'
     Check 'aperture: a launch by another intent resumes it' ($before -and $before -eq $after -and -not $exited) "pid $before -> $after"
+
+    # 5. The system's colours change under the open app.
+    $api = [int]"$(Adb shell getprop ro.build.version.sdk)".Trim()
+    if ($api -ge 31) {
+        CheckSetting 'a new theme colour' 'theme_customization_overlay_packages' '{"android.theme.customization.system_palette":"B3261E","android.theme.customization.color_source":"preset","android.theme.customization.theme_style":"TONAL_SPOT"}'
+    }
+    if ($api -ge 34) { CheckSetting 'a new contrast level' 'contrast_level' '1.0' }
 }
 finally {
     Adb logcat -d -v threadtime | Set-Content -Path (Join-Path $Out 'logcat.txt')

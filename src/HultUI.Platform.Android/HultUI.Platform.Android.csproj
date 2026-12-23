@@ -38,4 +38,9 @@
                       AdditionalProperties="HultUIAndroid=true" />
   </ItemGroup>
 
+  <!-- The build step an app needs (the file says why), brought along by the package. -->
+  <ItemGroup>
+    <None Include="HultUI.Platform.Android.targets" Pack="true" PackagePath="buildTransitive\" />
+  </ItemGroup>
+
 </Project>
