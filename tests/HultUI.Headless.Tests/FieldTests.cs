@@ -151,6 +151,13 @@ public class FieldTests
         node = NodeOf(session, email);
         Assert.Equal((true, (string?)null, (string?)null), (node.IsRequired, node.Error, node.Description));
         Assert.Equal((1, 2), (Stars(), field.Children.Count));   // the label's row and the control
+
+        // A star that a rebuild brought.
+        form.Again(f => f.Required = false);
+        form.Again(f => f.Required = true);
+        Assert.Equal(1, Stars());
+        field.Required(false);
+        Assert.Equal(0, Stars());
     }
 
     [Fact]
