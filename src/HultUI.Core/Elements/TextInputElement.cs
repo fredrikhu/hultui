@@ -769,7 +769,7 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing, IInputMet
         if (evt.Button != 0) return;
         _touchPress = null;
         // A press in a subclass's trailing strip is the subclass's: no caret moves, no drag starts.
-        if (TrailingReserve > 0 && PointerToLayout(evt.Position).X >= TextBox.Right) return;
+        if (OnTrailingSlot(evt)) return;
 
         // A finger's press may be a scroll starting, which must leave the caret where it is, and the
         // keyboard's copy of it with it, as Android's does: the caret goes to the tap, at its release
@@ -1112,6 +1112,11 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing, IInputMet
     /// <summary>A strip at the content box's right that the text, its hit test and the measure
     /// leave free, for a subclass to draw in (a combo box's drop button).</summary>
     internal virtual float TrailingReserve => 0f;
+
+    /// <summary>Whether a press is on what stands in <see cref="TrailingReserve"/>: from there to the field's
+    /// edge, and at least a target's width of the field (<see cref="HitTester.MinTarget"/>).</summary>
+    private protected bool OnTrailingSlot(PointerEvent evt) => TrailingReserve > 0
+        && PointerToLayout(evt.Position).X >= Math.Min(TextBox.Right, Layout.AbsoluteBorderBox.Right - HitTester.MinTarget);
 
     /// <summary>The content box less <see cref="TrailingReserve"/>: where the text goes.</summary>
     private protected Rect TextBox => Layout.AbsoluteContentBox with { Width = Math.Max(0, Layout.AbsoluteContentBox.Width - TrailingReserve) };

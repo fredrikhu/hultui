@@ -189,7 +189,7 @@ public sealed partial class LatticeApp
                     "Click a node to see its references. Double-click a collapsed namespace or assembly to open it, " +
                     "and a frame to show it on its own; the buttons on a frame's title do the same and collapse it. " +
                     "In the diagram, arrows move between nodes, Space opens or collapses, Enter drills in and Backspace " +
-                    "backs out. Drag to pan, Ctrl+wheel to zoom, 0 to fit.")
+                    "backs out. Drag to pan, Ctrl+wheel to zoom, 0 to fit, or use the buttons in the corner.")
                 .TextColor(theme.Secondary));
             return scroll;
         }

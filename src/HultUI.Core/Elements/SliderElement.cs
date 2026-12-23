@@ -93,6 +93,7 @@ public class SliderElement : Element, IRangeValueElement
     public SliderElement()
     {
         IsFocusable = true;
+        ExtendsHitArea = true;
         ShowsFocusVisual = false;   // draws its own
         Inherited.Cursor = CursorType.Pointer;
         // Each handler is static and finds its slider as the event's current target: one delegate

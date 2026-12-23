@@ -125,7 +125,7 @@ internal sealed class AccessibilityAudit(HeadlessWindow headless, AuditPixels pi
                 + "Set AccessibleName" + (item.Role == AccessibilityRole.Image ? ", or AccessibilityHidden if it only decorates."
                     : ", or LabelFor on the text that labels it."));
         else if (item.Own && AccessibilityTreeBuilder.GivenName(item.Element) is null
-            && item.Element is DropdownElement or DatePickerElement or TimePickerElement or CalendarElement { Parent: not null })   // or a picker's own popup
+            && item.Element is DropdownElement or DatePickerElement or TimePickerElement or CalendarElement { Parent: not CalendarPopupElement })
             Add(AccessibilityRule.Name, item.Element, $"{Describe(item)} is named by what is chosen in it. "
                 + "Set AccessibleName to what the choice is for, or LabelFor on the text that labels it.");
     }

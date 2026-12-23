@@ -20,7 +20,8 @@ public sealed partial class Window
         _enabledChanged = false;
 
         var held = _pointerCaptureTarget ?? (_pointerState.PressedEnabled ? _pointerState.PressedElement : null);
-        if (held is { IsEffectivelyEnabled: false })
+        // A border that a click picked up holds the pointer past the release, and goes back.
+        if (held is { IsEffectivelyEnabled: false } && !CancelPointerHold())
         {
             _pointerCaptureTarget = null;
             EventDispatcher.Dispatch(_pointerState.TakeCancelledPress(), held);

@@ -85,8 +85,12 @@ internal sealed class Scrollbar
     {
         if (hovered == _hovered) return;
         _hovered = hovered;
-        if (!ExpandOnHover) return;
+        if (ExpandOnHover) Expand(hovered, owner);
+    }
 
+    // Apart from SetHover, which every pointer move over a bar calls: the closure is made on entry.
+    private void Expand(bool hovered, Element owner)
+    {
         float target = hovered ? 1f : 0f;
         _tween.Cancel();
 

@@ -141,6 +141,9 @@ public static class ElementExtensions
         el.Inherited.CursorImage = image;
         return el;
     }
+    /// <summary>Lets a small target take the pointer up to 24 × 24 round its centre, drawn and laid out as it
+    /// is. See <see cref="Element.ExtendsHitArea"/>.</summary>
+    public static T ExtendsHitArea<T>(this T el, bool value = true) where T : Element { el.ExtendsHitArea = value; return el; }
 
     // ──── Text properties ────
     public static T TextOverflow<T>(this T el, TextOverflow overflow) where T : TextElement { el.Overflow = overflow; return el; }

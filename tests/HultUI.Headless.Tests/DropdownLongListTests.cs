@@ -361,8 +361,9 @@ public class DropdownLongListTests
         var menu = session.Window.OverlayContents.OfType<ContextMenuElement>().Single();
 
         Assert.True(menu.Scrolls);
-        Assert.Equal(0f, menu.WindowBorderBox.Y, 0.01f);
-        Assert.Equal(300f, menu.WindowBorderBox.Bottom, 0.01f);
+        // The window less a margin at both ends (PopupFit).
+        Assert.Equal(8f, menu.WindowBorderBox.Y, 0.01f);
+        Assert.Equal(292f, menu.WindowBorderBox.Bottom, 0.01f);
 
         session.Window.PressKey(KeyCode.End);
         session.PumpFrames(2);

@@ -15,8 +15,9 @@ namespace HultUI.Core.Elements;
 /// </summary>
 /// <remarks>A menu taller than the window is as tall as the window (or the room its owner gives it,
 /// <see cref="RoomFor"/>) and scrolls: by the wheel, a finger, its scrollbar, and to the item a key
-/// moves to. One that fits is laid out and drawn as before.</remarks>
-internal sealed class ContextMenuElement : Element, Accessibility.IAccessibleItemSource, IPanScrollable, IScrollbarDraggable
+/// moves to. One wider than the window is as wide as the window less a margin, and its labels are cut
+/// short, not its shortcuts and arrows. One that fits is laid out and drawn as before.</remarks>
+internal sealed class ContextMenuElement : Element, Accessibility.IAccessibleItemSource, IPanScrollable, IScrollbarDraggable, IFitsWindow
 {
     private const string SubmenuArrow = "▸";
 
@@ -75,6 +76,26 @@ internal sealed class ContextMenuElement : Element, Accessibility.IAccessibleIte
     /// context menu, a menu bar's menu) is the window's height.
     /// </summary>
     internal Func<float, float>? RoomFor { get; set; }
+
+    /// <summary>What the window clears above and below a menu taller than it (<see cref="PopupFit"/>);
+    /// 0 for one laid out on its own.</summary>
+    private float _clearHeight;
+
+    /// <summary>The width its labels and shortcuts ask for, as last measured.</summary>
+    private float _wholeWidth;
+
+    void IFitsWindow.FitTo(PopupFit fit)
+    {
+        fit.Hold(this, float.PositiveInfinity, float.PositiveInfinity);
+        if (_clearHeight == fit.Clear.Vertical) return;
+        _clearHeight = fit.Clear.Vertical;
+        MarkLayoutDirty();
+    }
+
+    /// <summary>Held to the room when it is wider than the window, a dropdown's as wide as its control
+    /// (<see cref="BoxStyle.MinWidth"/>) too.</summary>
+    bool IFitsWindow.Refit(PopupFit fit, int pass) =>
+        pass == 0 && Math.Max(_wholeWidth, Layout.Width) > fit.Window.Width + 0.5f && fit.Hold(this, fit.Room.Width, float.PositiveInfinity);
 
     /// <summary>Whether the menu is cut short of its rows and scrolls.</summary>
     internal bool Scrolls => _contentHeight > _viewHeight && _viewHeight > 0f;
@@ -733,6 +754,8 @@ internal sealed class ContextMenuElement : Element, Accessibility.IAccessibleIte
         float width = Math.Max(_theme.MinWidth,
             _theme.ItemPadding.Left + iconCol + maxLabelWidth + shortcutExtra + _theme.ItemPadding.Right);
 
+        _wholeWidth = width;
+
         // Taller than the window (the height on offer, an overlay's): as tall as the window, or the
         // room the owner gives it, with a row showing at least, and it scrolls. One that fits is
         // as tall as its rows, as it always was.
@@ -743,7 +766,11 @@ internal sealed class ContextMenuElement : Element, Accessibility.IAccessibleIte
             float limit = availableHeight;
             if (RoomFor is { } room) limit = Math.Min(limit, room(availableHeight));
             _limitUsed = limit;
+            limit = Math.Min(limit, availableHeight - _clearHeight);
             float least = ClipTop + ClipBottom + RowHeight();
+            // Three rows, where the window has them, rather than the sliver there may be beside a
+            // control in the middle of a low window: over the control, then.
+            if (RoomFor is not null) least = Math.Max(least, Math.Min(least + 2 * RowHeight(), availableHeight - _clearHeight));
             height = Math.Min(totalHeight, Math.Max(limit, least));
         }
         bool scrolled = Scrolls;
@@ -879,23 +906,28 @@ internal sealed class ContextMenuElement : Element, Accessibility.IAccessibleIte
                     ctx.DrawText(glyph, glyphRect, labelStyle, TextOverflow.Clip, 1);
             }
 
-            // Label
+            // Shortcut hint or submenu arrow (right-aligned)
+            var trailing = item.HasChildren ? SubmenuArrow : item.ShortcutHint;
+            var trailingStyle = item.IsDisabled ? disabledStyle
+                : item.HasChildren ? labelStyle
+                : shortcutStyle;
+            var hintSize = trailing is null ? default : ctx.MeasureText(trailing, trailingStyle);
+
+            // Label. In a menu cut to the window it ends before the shortcut or the arrow.
             var labelRect = new Rect(
                 box.X + _theme.ItemPadding.Left + iconCol,
                 top + y + _theme.ItemPadding.Top,
                 contentWidth - _theme.ItemPadding.Left - iconCol - _theme.ItemPadding.Right,
                 textHeight);
+            bool cut = contentWidth < _wholeWidth - 0.5f;
+            if (cut && trailing is not null)
+                labelRect = labelRect with { Width = Math.Max(0f, labelRect.Width - hintSize.Width - Math.Min(_theme.ShortcutGap, 8f)) };
 
-            ctx.DrawText(item.DisplayLabel, labelRect, labelStyle, TextOverflow.Clip, 1, ShowMnemonics ? item.MnemonicSpans : null);
+            ctx.DrawText(item.DisplayLabel, labelRect, labelStyle, cut ? TextOverflow.Ellipsis : TextOverflow.Clip, 1,
+                ShowMnemonics ? item.MnemonicSpans : null);
 
-            // Shortcut hint or submenu arrow (right-aligned)
-            var trailing = item.HasChildren ? SubmenuArrow : item.ShortcutHint;
             if (trailing is not null)
             {
-                var trailingStyle = item.IsDisabled ? disabledStyle
-                    : item.HasChildren ? labelStyle
-                    : shortcutStyle;
-                var hintSize = ctx.MeasureText(trailing, trailingStyle);
                 var hintRect = new Rect(
                     box.X + contentWidth - _theme.ItemPadding.Right - hintSize.Width,
                     top + y + _theme.ItemPadding.Top + (textHeight - hintSize.Height) / 2,

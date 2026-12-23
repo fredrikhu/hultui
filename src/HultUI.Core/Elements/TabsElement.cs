@@ -77,7 +77,9 @@ public sealed class TabItem
     /// panel's current tab).</summary>
     public bool IsBold { get; init; }
     /// <summary>The tab's own menu, on a right-click on its header (and the context-menu keys
-    /// while it has the keyboard). Asked for when it opens.</summary>
+    /// while it has the keyboard). Asked for when it opens. In a strip whose tabs can be dragged,
+    /// the moves a drag makes come after these items (<see cref="TabsElement.OnTabMoved"/>,
+    /// <see cref="TabsElement.DragGroup"/>).</summary>
     public Func<IReadOnlyList<ContextMenuItem>>? ContextMenu { get; init; }
 }
 
@@ -93,6 +95,12 @@ public sealed class TabItem
 /// a tab that has focus without being open; Delete and a middle click close a closable one;
 /// Ctrl+Shift+PageUp and Ctrl+Shift+PageDown move it when the strip has
 /// <see cref="OnTabMoved"/>.</para>
+///
+/// <para><b>Moving without a drag.</b> Every move a drag can make is in the tab's context menu too
+/// (right click, a long press, the Menu key), after the app's own items: "Move left" and "Move right"
+/// with <see cref="OnTabMoved"/>, and "Move to …" for each other strip on screen of its
+/// <see cref="DragGroup"/>, named by that strip's <see cref="Element.AccessibleName"/>, else by its
+/// open tab.</para>
 ///
 /// <para><b>Elements.</b> The element owns its children (<see cref="ManagesOwnChildren"/>) and
 /// keeps them: the strip, a header for each tab, and the panel's host. A switch restyles two
@@ -243,16 +251,17 @@ public sealed class TabsElement : BoxElement
         host.OpenMenu(items, new Point(box.X, box.Bottom), new MenuRequest { HighlightFirst = fromKeyboard });
     }
 
-    /// <summary>Lets the user move tabs: by dragging a header along the strip, and with
-    /// Ctrl+Shift+PageUp and Ctrl+Shift+PageDown on the tab that has the keyboard. The handler is
-    /// asked to move the tab at <c>from</c> so that it ends up at index <c>to</c>; the app moves it
+    /// <summary>Lets the user move tabs: by dragging a header along the strip, with
+    /// Ctrl+Shift+PageUp and Ctrl+Shift+PageDown on the tab that has the keyboard, and from the tab's
+    /// context menu. The handler is asked to move the tab at <c>from</c> so that it ends up at index <c>to</c>; the app moves it
     /// in its list and rebuilds, as it does for <see cref="TabItem.OnClose"/>.</summary>
     public TabsElement OnTabMoved(Action<int, int> handler) { _onTabMoved = handler; if (_built) Sync(); return this; }
 
-    /// <summary>Lets tabs be dragged between strips that name the same group. A tab dropped here
-    /// from another strip of the group arrives at <paramref name="onDropped"/>; the app moves it
-    /// from one list to the other and rebuilds both. Only tabs with a <see cref="TabItem.Key"/>
-    /// can cross.</summary>
+    /// <summary>Lets tabs be moved between strips that name the same group, by a drag or from the
+    /// tab's context menu, which puts it last. A tab dropped here from another strip of the group
+    /// arrives at <paramref name="onDropped"/>; the app moves it from one list to the other and
+    /// rebuilds both. Only tabs with a <see cref="TabItem.Key"/> can cross. Name each strip with
+    /// <see cref="Element.AccessibleName"/>: the menu says "Move to" and that name.</summary>
     /// <exception cref="ArgumentException"><paramref name="group"/> is empty.</exception>
     public TabsElement DragGroup(string group, Action<TabDrop> onDropped)
     {
@@ -851,6 +860,77 @@ public sealed class TabsElement : BoxElement
 
     private bool Reorderable => _onTabMoved is not null || _dragGroup is not null;
 
+    /// <summary>The menu of a tab that can be dragged: the app's own items, then the moves a drag
+    /// makes, through the same handlers (WCAG 2.5.7).</summary>
+    private IReadOnlyList<ContextMenuItem> MenuOf(TabHeaderElement header)
+    {
+        var tab = _tabs[header.Index];
+        var words = HultUIStrings.Current;
+        var items = new List<ContextMenuItem>();
+        if (tab.ContextMenu is { } own) items.AddRange(own());
+        int owned = items.Count;
+        if (_onTabMoved is not null && _tabs.Count > 1)
+        {
+            items.Add(Move(Horizontal ? words.MoveTabLeft : words.MoveTabUp, TabHeaderElement.MoveBack, -1));
+            items.Add(Move(Horizontal ? words.MoveTabRight : words.MoveTabDown, TabHeaderElement.MoveOn, 1));
+        }
+        var drag = new TabDrag(this, header.Index, tab.Key, _dragGroup);
+        Element root = this;
+        while (root.Parent is { } parent) root = parent;
+        OtherStrips(root);
+        if (owned > 0 && items.Count > owned) items.Insert(owned, ContextMenuItem.Separator());
+        if (items.Count > 0 || tab.ContextMenu is not null) return items;
+        // Nowhere to go, and nothing of its own: the menu around the strip, as for a tab that stays put.
+        for (var e = header.Parent; e is not null; e = e.Parent)
+            if (e.ContextMenuItems is { } around) return around();
+        return items;
+
+        ContextMenuItem Move(string label, KeyChord key, int by) => new()
+        {
+            Label = label,
+            Chord = key,
+            IsDisabled = header.Index + by < 0 || header.Index + by >= _tabs.Count,
+            Action = () =>
+            {
+                int to = header.Index + by;
+                if (header.IsHosted && to >= 0 && to < _tabs.Count) _onTabMoved?.Invoke(header.Index, to);
+            },
+        };
+
+        // The strips on screen a drag could drop the tab on. Not one in the tab's own panel.
+        void OtherStrips(Element e)
+        {
+            if (e is TabsElement strip && !ReferenceEquals(strip, this) && strip.AcceptsFrom(drag)
+                && strip.StripShown && strip.StripPart.WindowBorderBox is { Width: > 0, Height: > 0 })
+            {
+                string name = strip.AccessibleName is { Length: > 0 } given ? words.MoveTabTo(given)
+                    : strip._tabs.Count == 0 ? words.MoveTabToEmpty
+                    : words.MoveTabBeside(strip._tabs[strip._selectedIndex].Label);
+                items.Add(new ContextMenuItem { Label = name, Action = () => MoveTo(strip, header) });
+            }
+            if (ReferenceEquals(e, _panelHost) && header.Index == _selectedIndex) return;
+            foreach (var child in e.Children) OtherStrips(child);
+        }
+    }
+
+    /// <summary>Moves a tab to the end of another strip, as a drop there does. The keyboard goes with
+    /// it when the tab had it, and a reader hears where the tab is now.</summary>
+    private void MoveTo(TabsElement strip, TabHeaderElement header)
+    {
+        if (!header.IsHosted || !strip.IsHosted || !strip.IsEffectivelyEnabled || _tabs[header.Index].Key is not { } key) return;
+        bool keyboard = header.IsFocused;
+        strip._onTabDropped?.Invoke(new TabDrop(key, header.Index, strip._tabs.Count));
+        // Once the app has rebuilt both.
+        strip.OverlayHost?.RequestPostFrameCallback(() =>
+        {
+            int at = strip._tabs.FindIndex(t => t.Key == key);
+            if (at < 0 || strip._headers[at] is not { IsHosted: true } now) return;
+            if (keyboard) now.Focus();
+            var tab = strip._tabs[at];
+            now.Announce(HultUIStrings.Current.TabMoved(tab.AccessibleName ?? tab.Label, at + 1, strip._tabs.Count));
+        });
+    }
+
     /// <summary>Over a header the strip hears a drag first; over the rest of the bar (the "+")
     /// the bar does. The over and drop handlers stop the event once they handle it, so neither
     /// acts twice.</summary>
@@ -897,7 +977,7 @@ public sealed class TabsElement : BoxElement
     }
 
     private bool AcceptsFrom(TabDrag drag) =>
-        _onTabDropped is not null && _dragGroup is not null && drag.Group == _dragGroup && drag.Key is not null;
+        IsEffectivelyEnabled && _onTabDropped is not null && _dragGroup is not null && drag.Group == _dragGroup && drag.Key is not null;
 
     /// <summary>Where a tab taken from <paramref name="from"/> ends up when dropped before
     /// <paramref name="gap"/>.</summary>
@@ -1085,8 +1165,8 @@ public sealed class TabsElement : BoxElement
     private sealed class TabHeaderElement : BoxElement
     {
         private const KeyModifiers Chord = KeyModifiers.Ctrl | KeyModifiers.Alt | KeyModifiers.Super;
-        private static readonly KeyChord MoveBack = new(KeyCode.PageUp, KeyModifiers.Ctrl | KeyModifiers.Shift);
-        private static readonly KeyChord MoveOn = new(KeyCode.PageDown, KeyModifiers.Ctrl | KeyModifiers.Shift);
+        public static readonly KeyChord MoveBack = new(KeyCode.PageUp, KeyModifiers.Ctrl | KeyModifiers.Shift);
+        public static readonly KeyChord MoveOn = new(KeyCode.PageDown, KeyModifiers.Ctrl | KeyModifiers.Shift);
 
         private readonly TabsElement _owner;
         private readonly TextElement _label = TextElement.New("");
@@ -1100,6 +1180,7 @@ public sealed class TabsElement : BoxElement
         /// dragged, closes the tab.</summary>
         private bool _middleDown;
         private Point _middleAt;
+        private Func<IReadOnlyList<ContextMenuItem>>? _menu;
 
         /// <summary>Which tab this header is, by position.</summary>
         public int Index { get; private set; }
@@ -1170,7 +1251,7 @@ public sealed class TabsElement : BoxElement
             AccessibleName = tab.AccessibleName
                 ?? (closeShown || tab.Icon is not null ? (tab.Badge is { } count ? $"{tab.Label} {count}" : tab.Label) : null);
             TooltipText = tab.Tooltip;
-            ContextMenuItems = tab.ContextMenu;
+            ContextMenuItems = _owner.Reorderable ? _menu ??= () => _owner.MenuOf(this) : tab.ContextMenu;
             Draggable = _owner.Reorderable;
 
             _label.Content = tab.Label;
@@ -1303,6 +1384,7 @@ public sealed class TabsElement : BoxElement
                 .Cursor(CursorType.Pointer)
                 .OnHover(c => c.Background(_owner._theme.SurfaceVariant))
                 .Children(_closeText);
+            _close.ExtendsHitArea = true;
             _close.OnOwn<ClickEvent>(e => { e.StopPropagation = true; _owner.Close(Index); });
         }
     }

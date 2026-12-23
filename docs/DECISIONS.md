@@ -150,8 +150,26 @@ firing on those would be noise, and warning noise is the failure these rules exi
 |----------|-----------|
 | Capture → Target → Bubble | Matches DOM event model. Well-understood, flexible |
 | Hit testing: depth-first, reverse child order | Front-to-back testing. Respects visual stacking order |
+| **Small targets: a second look, not larger boxes** (2026-12-23) | A press goes to what is drawn there. Only where that has no use for the pointer is the nearest small element that asks (`ExtendsHitArea`) looked for. Larger boxes in the hit test itself would take presses from neighbours by the order they are drawn in. An element asks, rather than every small one with a click: apps have small parts that must not reach out (a link in text, a swatch in a grid). A tree with none skips the look by one field; 1,000 rows with a checkbox each cost 4.5 µs more a move. Readers' hit tests stay on the drawn boxes: a reader must be told of an element whose rectangle has the point |
 | Focus management built in | Tab/shift-tab traversal, focus/blur events, FocusManager |
 | **Handler storage: one small array per element** (2026-10-26; was `Dictionary<Type, List>`) | Each entry holds the handler as the app typed it; one `EventKind` per event type runs it, so there is no list per kind and no closure per handler. Builds make their elements' handlers again on every key, which cost 18–28 KB a key in Junction, Vesper and Meridian: −11…−20 % bytes a key, dispatch no slower — see "Handler storage rebuilt" under Rendering. The bitmask stays declined (≤5 ns per event, "Allocation items P4/P5") |
+
+### A click picks an edge up, and the window keeps the pointer for it (plan 25, step 2.7)
+
+A splitter and a column's edge can be moved without holding a button (WCAG 2.5.7): one click picks the edge up,
+the next places it. The window does this as a capture that outlasts the release, with an internal request on
+`PointerUpEvent`, until the edge lets go.
+
+- **Not arrow buttons beside each splitter:** permanent clutter for a rare need (plan 25, B5).
+- **Not handlers on the root alone**, which the splitter has already: the placing click would also press the
+  button, open the menu or focus the field under it. An invisible overlay over the window would stop that,
+  but take hover, the cursor and accessibility hit tests with it.
+- **Distance tells a click from a drag, not time.** A hand that shakes moves a few pixels in any click, and a slow
+  one holds the button long. 5 px is the window's threshold for a drag everywhere else.
+- **It ends by putting the edge back**, not by leaving it, whenever the placing click cannot come. An edge left
+  where the pointer happened to be is a change nobody asked for.
+- **Internal for now.** An app's own "pick up and place" would be a public API with one user. The menu pattern
+  in DRAG-AND-DROP.md covers what apps make draggable.
 
 ### Who has the keyboard: a box is not focusable by itself, a scroll view can be (plan 25, step 2.4)
 
@@ -1559,6 +1577,25 @@ setting above changes. Walking up at each question would have cost every press, 
 **`ReadOnly` and `MaxLength` sit where a field's edits go in** (`Replace`), so typing, paste, an input method, undo and
 a reader are all covered. An input filter was declined: `NumericUpDown` and `MaxLength` cover the ordinary cases,
 and a filter that refuses characters stops input methods and confuses readers.
+
+### A popup is held to its window by its own maximum size, not by the layout engine (plan 25, step 2.5)
+
+No popup may be larger than its window less a margin. There were three places to say so.
+
+- **A flag in `LayoutEngine`** (the root's constraint is a limit, not an offer) was rejected. It is asked of every
+  element in every layout, and it does not help: the engine shrinks boxes to nothing before anything overflows, so
+  what is to scroll, and what is to stay in view, still has to be said for each kind of popup.
+- **Each popup by itself** was rejected. There are a dozen of them, and an app's own overlay would have been forgotten.
+- **Chosen: `PopupFit`, one per overlay.** It writes the popup's `MaxWidth` and `MaxHeight` before the layout and gives
+  the app's own back when the window grows. A popup that wants more than that implements `IFitsWindow`. Popups that
+  fit pay one comparison and a walk over their elements.
+
+**A popup scrolls with `overflow: auto` semantics**, which `ScrollView` does not have. A `ScrollView` lays its content
+out with no limit down, so a list in a dialog would keep its height and push the buttons out. `PopupScrollElement`
+lays out as a box with its overflow hidden, and scrolls what is left over. It is internal: an app's page has `ScrollView`.
+
+**An app's own overlay is held only when it is larger than the window**, not when it is within the margin: one made
+as large as the window on purpose stays so.
 
 ### A link in a text is a place inside the text's element, and each is a Tab stop (plan 25, step 2.3)
 

@@ -3,6 +3,7 @@ using HultUI.Core.Builders;
 using HultUI.Core.Events;
 using HultUI.Core.Primitives;
 using HultUI.Headless;
+using HultUI.Testing;
 using HultUI.WebView.Testing;
 using Xunit;
 
@@ -49,9 +50,9 @@ public class WebViewPageUiTests
     }
 
     /// <summary>A 40-unit toolbar over the page, which fills the rest of a 400×300 window.</summary>
-    private static Page Show(float scale = 1f, WebViewOptions? options = null, bool showElement = true)
+    private static Page Show(float scale = 1f, WebViewOptions? options = null, bool showElement = true, int width = 400, int height = 300)
     {
-        var session = HeadlessSession.Create(400, 300, scale);
+        var session = HeadlessSession.Create(width, height, scale);
         var engine = new FakeWebEngine();
         engine.Pages[A] = new FakePage("A page", Color.White);
         var web = new WebViewController(engine, options);
@@ -283,6 +284,34 @@ public class WebViewPageUiTests
         page.Session.PumpFrames(2);
 
         Assert.Equal((true, "Annika"), Assert.Single(page.View.ScriptDialogAnswers));
+    }
+
+    public static TheoryData<int, int, By> SmallWindows()
+    {
+        var data = new TheoryData<int, int, By>();
+        foreach (var (width, height) in PopupReach.Windows)
+            foreach (var by in Enum.GetValues<By>()) data.Add(width, height, by);
+        return data;
+    }
+
+    [Theory, MemberData(nameof(SmallWindows))]
+    public void ThePagesMenuAndDialogs_AreInASmallWindow_OrScrolledTo(int width, int height, By by)
+    {
+        const string message = "The page asks for the name that the others in the meeting are to see, and keeps it until you leave.";
+        foreach (var kind in Enum.GetValues<WebScriptDialogKind>())
+        {
+            using var page = Show(width: width, height: height);
+            page.View.RaiseScriptDialog(kind, message, kind == WebScriptDialogKind.Prompt ? "Ann" : null);
+            for (int i = 0; i < 4; i++) page.Session.PumpFrame(TimeSpan.FromMilliseconds(100));
+            string missing = PopupReach.Missing(page.Session, by);
+            Assert.True(missing.Length == 0, $"{kind}: {missing}");
+        }
+
+        using var menu = Show(width: width, height: height);
+        menu.View.RaiseContextMenu(20, 20);
+        menu.Session.PumpFrames(2);
+        string left = PopupReach.Missing(menu.Session, by);
+        Assert.True(left.Length == 0, left);
     }
 
     [Fact]

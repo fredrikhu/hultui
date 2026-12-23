@@ -172,7 +172,9 @@ public static class ElementRenderer
             {
                 scrollView.UpdateContentSize();
 
-                var clipRect = element.Layout.AbsoluteContentBox;
+                // None for a popup's part with nothing to scroll: it is drawn as the box it was.
+                var seenThrough = scrollView.ContentClip;
+                var clipRect = seenThrough ?? element.Layout.AbsoluteContentBox;
                 // A list's header stands over the top of the viewport, and the rows are cut off below
                 // it, so one whose fill is see-through never shows a row behind it.
                 var header = ListHeaderHost.Of(element);
@@ -182,7 +184,7 @@ public static class ElementRenderer
                     float band = Math.Min(header.Layout.Height, clipRect.Height);
                     rowsClip = new Rect(clipRect.X, clipRect.Y + band, clipRect.Width, clipRect.Height - band);
                 }
-                ctx.PushClip(rowsClip);
+                if (seenThrough is not null) ctx.PushClip(rowsClip);
                 ctx.PushTranslate(-scrollView.ScrollOffsetX, -scrollView.ScrollOffsetY);
                 // Under the children, where they are: a virtual list's own selection highlight.
                 scrollView.RenderUnderContent(ctx);
@@ -191,7 +193,7 @@ public static class ElementRenderer
                 // effect when it was pushed). Children are drawn under an extra scroll
                 // translate, so they carry the reduced offset below.
                 var viewport = clipRect.Translate(offsetX, offsetY);
-                Rect childCull = cull is Rect outer ? outer.Intersect(viewport) : viewport;
+                Rect? childCull = seenThrough is null ? cull : cull is Rect outer ? outer.Intersect(viewport) : viewport;
                 float childOffsetX = offsetX - scrollView.ScrollOffsetX;
                 float childOffsetY = offsetY - scrollView.ScrollOffsetY;
 
@@ -201,7 +203,7 @@ public static class ElementRenderer
                         RenderElement(scrollChildren[i], ctx, tracer, childOffsetX, childOffsetY, childCull);
 
                 ctx.Pop(); // translate
-                ctx.Pop(); // clip
+                if (seenThrough is not null) ctx.Pop(); // clip
 
                 if (header is not null)
                 {
@@ -326,8 +328,8 @@ public static class ElementRenderer
             return null;
 
         // A clipping element cuts its children to its content box, whatever they paint.
-        if (element is ScrollViewElement
-            || element.BoxRead.OverflowX == Overflow.Hidden || element.BoxRead.OverflowY == Overflow.Hidden)
+        if (element is ScrollViewElement { ContentClip: not null }
+            || element is not ScrollViewElement && (element.BoxRead.OverflowX == Overflow.Hidden || element.BoxRead.OverflowY == Overflow.Hidden))
             return bounds.Union(element.Layout.AbsoluteContentBox);
 
         var children = element.Children;

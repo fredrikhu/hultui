@@ -7,6 +7,7 @@ using HultUI.Core.Components;
 using HultUI.Core.Dialogs;
 using HultUI.Core.Elements;
 using HultUI.Core.Events;
+using HultUI.Core.Layout;
 using HultUI.Core.Localization;
 using HultUI.Core.Platform;
 using HultUI.Core.Primitives;
@@ -201,6 +202,54 @@ public sealed partial class StringsTests
             scene.Key(KeyCode.Tab);
             scene.Key(KeyCode.PageDown, KeyModifiers.Ctrl | KeyModifiers.Shift);
             Assert.NotEmpty(scene.Bridge.Announcements);
+        },
+        ["a tab's moves"] = scene =>
+        {
+            Element Strip(string? name, TabPlacement placement, params string[] tabs)
+            {
+                var strip = tabs.Aggregate(Tabs.New().Placement(placement).OnTabMoved((_, _) => { }).DragGroup("g", _ => { }),
+                    (s, tab) => s.Tab(new TabItem { Key = tab, Label = tab, Content = () => Box.New() }));
+                strip.AccessibleName = name;
+                return strip.Width(180).Height(120);
+            }
+            // One with a name, one with only a tab, and one with neither, where "+" keeps the strip there.
+            var empty = (TabsElement)Strip(null, TabPlacement.Top);
+            scene.Show(Flex.Row().Children(Strip(App("work"), TabPlacement.Top, App("a"), App("b")),
+                Strip(null, TabPlacement.Left, App("c"), App("d")), empty.OnNewTab(() => { })));
+            scene.Key(KeyCode.Tab);
+            scene.Key(KeyCode.Menu);
+            scene.Key(KeyCode.Escape);
+            scene.Key(KeyCode.Tab);
+            scene.Key(KeyCode.Menu);
+        },
+        ["a column resized from its header"] = scene =>
+        {
+            scene.Show(Sorted().Mount());
+            scene.Key(KeyCode.Tab);
+            scene.Key(KeyCode.Tab);
+            scene.Key(KeyCode.Right, KeyModifiers.Ctrl);
+            scene.Key(KeyCode.Menu);
+            Assert.NotEmpty(scene.Bridge.Announcements);
+        },
+        ["an edge picked up, placed and put back"] = scene =>
+        {
+            PaneSplitter split = null!;
+            var page = new Page(p =>
+            {
+                split ??= new PaneSplitter(p.Refresh, null, 40, 300, 100);
+                return Flex.Row().AlignItems(AlignItems.Stretch).Height(100).Children(
+                    Box.New().Width(split.Size).FlexShrink(0), split.Handle(), Box.New().FlexGrow(1));
+            });
+            var host = page.Mount();
+            scene.Show(host);
+            split.AttachDrag(host);
+            scene.Window.Click(103, 50);
+            scene.Look();
+            scene.Window.Click(103, 50);
+            scene.Look();
+            scene.Window.Click(103, 50);
+            scene.Key(KeyCode.Escape);
+            Assert.Equal(4, scene.Bridge.Announcements.Count);
         },
         ["the find bar's counts"] = scene =>
         {
