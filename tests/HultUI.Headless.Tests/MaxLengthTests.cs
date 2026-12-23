@@ -107,6 +107,12 @@ public class MaxLengthTests
         session.Window.InputMethodEdit(0, 4, "wxyz", 4, 4);
         session.PumpFrame();
         Assert.Equal("wxyz", field.Text);
+        // Cut before the end of the text, the caret is after what went in, not where the keyboard has it.
+        session.Window.InputMethodEdit(2, 4, "", 2, 2);
+        session.Window.InputMethodEdit(0, 0, "cdef", 4, 4);
+        session.PumpFrame();
+        Assert.Equal(("cdwx", 2), (field.Text, field.CursorPosition));
+        Assert.Equal(new TextInputSync("cdwx", 2, 2), host.LastSync);
     }
 
     [Fact]

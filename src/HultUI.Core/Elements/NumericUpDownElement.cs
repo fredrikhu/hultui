@@ -207,7 +207,6 @@ public class NumericUpDownElement : Element, IRangeValueElement
     // A user gesture both sets the value and reports it.
     private void ApplyUserValue(double v)
     {
-        if (ReadOnly) return;
         double before = _value;
         Value = v;
         if (_value != before) OnChanged?.Invoke(_value);
