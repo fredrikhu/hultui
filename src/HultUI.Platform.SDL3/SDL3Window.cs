@@ -2083,7 +2083,7 @@ public sealed unsafe class SDL3Window : IPlatformWindow, IWindowChrome, INativeD
 
     private void ApplyMinimumSizeLater()
     {
-        if (_minimumSize is not null) _minimumWaits = s_minimumsWait = true;
+        if (_minimumSize is not null && !OperatingSystem.IsAndroid()) _minimumWaits = s_minimumsWait = true;
     }
 
     private static void ApplyWaitingMinimums()
@@ -2106,7 +2106,8 @@ public sealed unsafe class SDL3Window : IPlatformWindow, IWindowChrome, INativeD
     /// </summary>
     private void ApplyMinimumSize()
     {
-        if (_window == null || _minimumSize is not var (width, height)) return;
+        // On Android the window is the screen, or the part of it the user gave the app.
+        if (_window == null || OperatingSystem.IsAndroid() || _minimumSize is not var (width, height)) return;
         _minimumWaits = !HasItsOwnSize;
         if (_minimumWaits) { s_minimumsWait = true; return; }
         float scale = InputScale;
@@ -3366,6 +3367,7 @@ public sealed unsafe class SDL3Window : IPlatformWindow, IWindowChrome, INativeD
     {
         if (!_sdlInitialized) return;
         _sdlInitialized = false;
+        s_videoDriver = null;   // the next start may choose another
         WaylandActivation.Close();
         WaylandFileDrag.Close();
         SDL_Quit();
