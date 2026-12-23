@@ -831,9 +831,9 @@ public sealed unsafe class SDL3Window : IPlatformWindow, IWindowChrome, INativeD
             _sizeMoveWatch = WindowsSizeMoveWatch.Install(GetWin32Hwnd(), OnSizeMoveStarted, OnSizeMoveEnded, OnLiveFrameMessage);
 
         // The DIP-to-pixel correction already happened, before the renderer was built. This
-        // re-sync stays because installing a custom frame changes the non-client area, and so
-        // the client pixel size, after that point. It normally finds nothing: `UpdateSize`
-        // returns false and no swapchain is rebuilt.
+        // re-sync stays for a size the system changed after that point; the custom frame leaves
+        // the client area as it was (WindowsCustomFrame.Install). It normally finds nothing:
+        // `UpdateSize` returns false and no swapchain is rebuilt.
         SDL_SyncWindow(_window);
         UpdateSize();
         NoteNormalBounds();
@@ -941,6 +941,13 @@ public sealed unsafe class SDL3Window : IPlatformWindow, IWindowChrome, INativeD
         int centred = SDL_WINDOWPOS_CENTERED_DISPLAY(display);
         SDL_SetWindowPosition(_window, centred, centred);
         SDL_SyncWindow(_window);
+        // As in SetClientSize: SDL left room for a standard caption above the client area.
+        if (OperatingSystem.IsWindows() && _customFrame is { } frame)
+        {
+            var hwnd = GetWin32Hwnd();
+            var now = WindowsPlacement.Read(hwnd);
+            WindowsPlacement.Move(hwnd, now with { Y = now.Y + frame.StandardCaption() });
+        }
     }
 
     /// <summary>

@@ -95,19 +95,13 @@ internal sealed unsafe class WindowsCustomFrame : IDisposable
     private const int SM_CYFRAME = 33;
     private const int SM_CXPADDEDBORDER = 92;
 
-    private const uint SWP_NOSIZE = 0x0001;
-    private const uint SWP_NOMOVE = 0x0002;
     private const uint SWP_NOZORDER = 0x0004;
     private const uint SWP_NOACTIVATE = 0x0010;
     private const uint SWP_NOOWNERZORDER = 0x0200;
     private const uint SWP_FRAMECHANGED = 0x0020;
 
-    /// <summary>The install's frame-changed nudge: nothing moved, sized, reordered or activated.</summary>
-    private const uint InstallFlags =
-        SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_FRAMECHANGED;
-
-    /// <summary>Full screen's moves, over the monitor and back: activation left as it was, as
-    /// for the install (an active window stays active).</summary>
+    /// <summary>The install's move, and full screen's over the monitor and back: activation left as
+    /// it was (an active window stays active).</summary>
     private const uint MoveFlags = SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_FRAMECHANGED;
 
     private const uint TME_LEAVE = 0x0002;
@@ -172,6 +166,11 @@ internal sealed unsafe class WindowsCustomFrame : IDisposable
     {
         if (hwnd == IntPtr.Zero) return null;
 
+        // The standard frame, while the window still has it: its caption is between the two tops.
+        var client = new POINT();
+        GetWindowRect(hwnd, out var outer);
+        ClientToScreen(hwnd, ref client);
+
         var frame = new WindowsCustomFrame(window, hwnd);
         _frames[hwnd] = frame;
 
@@ -197,12 +196,16 @@ internal sealed unsafe class WindowsCustomFrame : IDisposable
 
         frame.ExtendFrame();
 
-        // Force a WM_NCCALCSIZE so the title bar is dropped immediately. Without
+        // The title bar goes, by the WM_NCCALCSIZE this forces, and the window gets that much
+        // less high from the top. SDL made it with a standard caption above the client area it
+        // was asked for; left at that size, the client area took the caption's height as well, and
+        // every window opened a title bar taller than the app asked. This way the client area
+        // stays exactly where SDL put it: the size asked for, and centred if it was. Without
         // SWP_NOACTIVATE this also activated the window — hidden, inside the Application
         // constructor — so an app told not to (SDL_HINT_WINDOW_ACTIVATE_WHEN_SHOWN=0: a probe,
         // a test) took the foreground all the same. Activating is for the show, which SDL does
         // as the hint says.
-        SetWindowPos(hwnd, IntPtr.Zero, 0, 0, 0, 0, InstallFlags);
+        SetWindowPos(hwnd, IntPtr.Zero, outer.Left, client.Y, outer.Right - outer.Left, outer.Bottom - client.Y, MoveFlags);
 
         return frame;
     }
@@ -491,7 +494,7 @@ internal sealed unsafe class WindowsCustomFrame : IDisposable
 
     /// <summary>The height, in pixels, of what a standard frame has above its client area: what
     /// <c>AdjustWindowRectEx</c> takes this window to have.</summary>
-    private int StandardCaption()
+    public int StandardCaption()
     {
         var rect = new RECT();
         uint style = unchecked((uint)GetWindowLongPtrW(_hwnd, GWL_STYLE).ToInt64());

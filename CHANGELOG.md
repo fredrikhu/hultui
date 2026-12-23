@@ -374,6 +374,22 @@ size on Android, "Large text" on GNOME. All of it grows, not the text alone, so 
 **Why.** A user who needs larger text sets it once, and HultUI apps were the ones that did not listen
 (WCAG 1.4.4). See `docs/THEMES.md` "The desktop's text size" (plan 25, step 2.8).
 
+### Windows: a window with HultUI's own frame opens at the size asked for
+
+**Fixed.** A window with HultUI's own frame (`WindowStyle.Borderless`) opened a standard title bar's height taller
+than the app asked: 400 x 300 opened as 400 x 331 at 100 %. It now opens with 300. So these windows open that
+much smaller than before, and their top edge is that much lower. Linux, and windows with the standard frame, are
+as they were.
+
+**What to do.**
+
+- Look at the first size of such a window. If its content was fitted to the taller one, ask for about 31 units more
+  height.
+- Nothing for an app that restores `Window.Placement`: a saved size stays as it was saved.
+
+**Why.** SDL makes room for a standard title bar above the size it is given. This frame has none, and gave that
+room to the content.
+
 ### Headings with a level
 
 **New.** `Text.New("Sales").Heading(2)` makes the text a heading of level 2 to a screen reader, which says
