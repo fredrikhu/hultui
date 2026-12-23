@@ -39,7 +39,11 @@ public sealed class FocusManager
     public void SetFocus(Element? element, FocusReason reason = FocusReason.Programmatic)
     {
         if (ReferenceEquals(FocusedElement, element))
+        {
+            // Tab came round to the only stop there is: at its first link again, or its last.
+            if (reason is FocusReason.Next or FocusReason.Previous) LinkNodes.Of(element)?.Arrive(reason);
             return;
+        }
 
         var previous = FocusedElement;
         FocusedElement = element;
@@ -53,6 +57,7 @@ public sealed class FocusManager
         if (element is not null)
         {
             element.SetInteractionFocused(true);
+            LinkNodes.Of(element)?.Arrive(reason);   // before anyone hears of it: they see the link it is on
             EventDispatcher.DispatchDirect(new FocusEvent { Reason = reason, Previous = previous }, element);
         }
 
@@ -62,7 +67,8 @@ public sealed class FocusManager
     public void ClearFocus() => SetFocus(null);
 
     /// <summary>
-    /// Move focus to the next focusable element in document order (Tab). Returns false
+    /// Move focus to the next focusable element in document order (Tab), or, in a text with links
+    /// (<see cref="TextElement.Links"/>), to its next link. Returns false
     /// when focus did not move: there was nothing focusable, or the end was reached and
     /// <paramref name="wrap"/> is false.
     /// </summary>
@@ -73,6 +79,7 @@ public sealed class FocusManager
     /// </param>
     public bool MoveFocusNext(Element root, bool wrap = true)
     {
+        if (LinkNodes.MoveWithin(root, FocusedElement, forward: true)) return true;
         var next = FocusTraversal.FindNext(root, FocusedElement, wrap);
         if (next is null) return false;
         SetFocus(next, FocusReason.Next);
@@ -80,11 +87,13 @@ public sealed class FocusManager
     }
 
     /// <summary>
-    /// Move focus to the previous focusable element in document order (Shift+Tab).
+    /// Move focus to the previous focusable element in document order (Shift+Tab), or to the link before
+    /// in a text with links.
     /// </summary>
     /// <inheritdoc cref="MoveFocusNext"/>
     public bool MoveFocusPrevious(Element root, bool wrap = true)
     {
+        if (LinkNodes.MoveWithin(root, FocusedElement, forward: false)) return true;
         var prev = FocusTraversal.FindPrevious(root, FocusedElement, wrap);
         if (prev is null) return false;
         SetFocus(prev, FocusReason.Previous);

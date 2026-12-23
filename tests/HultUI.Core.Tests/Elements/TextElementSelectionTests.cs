@@ -226,7 +226,7 @@ public class TextElementSelectionTests
         double perLabel = Allocations.PerCall(calls, () => labels[next++].Selectable = true, goal: 200);
 
         Assert.True(perLabel <= 200, $"making a label selectable allocated {perLabel:0} B");
-        // A label that has links first wired its click handler then: the same six slots.
+        // A label that has links first wired its click and key handlers then: the same six slots.
         var linked = TextElement.New("see the docs");
         linked.Links = [new TextLink(8, 4, "docs")];
         linked.Selectable = true;

@@ -183,7 +183,7 @@ public static partial class AccessibilityTreeBuilder
         int own = parts.Count - overlays.Count;
         // A root whose children are its content or its items has them all, and no part after them, in
         // the walk's eyes.
-        if (own < 0 || (overlays.Count > 0 && root is IAccessibleContentSource or IAccessibleItemSource { PublishesItemNodes: true }))
+        if (own < 0 || (overlays.Count > 0 && (root.ContentSource is not null || root is IAccessibleItemSource { PublishesItemNodes: true })))
             return refresh.Fail("an overlay's part");
         // As Build: no cut above the root (t_cut) and no frame (t_frame); each part starts with none, and
         // what was in force before is put back however the walk ends.
@@ -283,7 +283,7 @@ public static partial class AccessibilityTreeBuilder
                 // What a build would make, compared as a diff compares it.
                 var made = CreateNode(element, focusManager, unscrolled, place);
                 if (!isRoot) made.IsOffscreen = offscreen;
-                if (element is IAccessibleItemSource { PublishesItemNodes: true } items && element is not IAccessibleContentSource)
+                if (element is IAccessibleItemSource { PublishesItemNodes: true } items && element.ContentSource is null)
                 {
                     int count = items.ItemCount;
                     MarkItemSource(made, element, items, count);
@@ -377,7 +377,7 @@ public static partial class AccessibilityTreeBuilder
     /// <summary>The list whose rows <paramref name="element"/>'s node has as they are (composite rows),
     /// or null: as a build marks it (<see cref="MarkRowSource"/>).</summary>
     private static IAccessibleItemSource? RowSourceOf(Element element) =>
-        element is IAccessibleItemSource { PublishesItemNodes: false } rows && element is not IAccessibleContentSource ? rows : null;
+        element is IAccessibleItemSource { PublishesItemNodes: false } rows && element.ContentSource is null ? rows : null;
 
     /// <summary>The children <paramref name="node"/> has once the refresh is applied: the ones the walk
     /// found it a build makes otherwise (<see cref="LayoutRefresh.Restructured"/>, from
@@ -400,7 +400,7 @@ public static partial class AccessibilityTreeBuilder
         Place place, Rect clip, Point prevAbove, Point currAbove, LayoutRefresh refresh, ref int childrenMatched,
         AccessibilityNode? was = null)
     {
-        if (element is IAccessibleContentSource content)
+        if (element.ContentSource is { } content)
         {
             if (node.ItemSource is not null) return refresh.Fail("a list's items");
             var box = element.Layout.AbsoluteContentBox;
@@ -695,17 +695,20 @@ public static partial class AccessibilityTreeBuilder
             var b = item.Bounds;
             float x = b.X / scaleX, y = b.Y / scaleY, width = b.Width / scaleX, height = b.Height / scaleY;
             var rect = ContentBox(unscrolled, x, y, width, height, cut);
-            bool offscreen = !RectsIntersect(clip, new Rect(onScreen.X + x, onScreen.Y + y, width, height));
+            bool offscreen = item.Parts is { Count: 0 }
+                || !RectsIntersect(clip, new Rect(onScreen.X + x, onScreen.Y + y, width, height));
             if (node.Role != item.Role || node.Name != item.Name || node.Description != item.Description
                 || node.IsFocusable != item.IsFocusable || node.IsFocused != item.IsFocused
                 || node.IsEnabled != item.IsEnabled || node.IsToggled != item.IsToggled
                 || node.BuiltValue != item.Value || node.Expanded != item.Expanded
                 || (node.Semantics?.HeadingLevel ?? 0) != item.HeadingLevel
-                || node.IsSelected != ContentSelected(item))
+                || node.IsSelected != ContentSelected(item)
+                || !SameParts(node, item, rect, scaleX, scaleY))
             {
                 if (node.IsFocusable != item.IsFocusable) return refresh.Fail("a change no diff tells");
                 if (node.Children.Count != 0 || item.Children.Count != 0) return refresh.Fail("a node with children changed");
                 var made = MakeContentNode(ownerSlot, item, rect, offscreen);
+                if (item.Parts is not null) made.SetParts(PartsOf(item, rect, scaleX, scaleY));
                 AccessibilityTreeDiffer.CompareNodes(refresh.Changes, node, made, prevAbove, currAbove);
                 refresh.Remade.Add((parent, i, made));
                 continue;
