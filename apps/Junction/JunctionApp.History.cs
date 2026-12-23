@@ -1129,6 +1129,7 @@ public partial class JunctionApp
         // told the caret's commit has it, at each key. It takes no key itself (no keyboard scroll), so
         // the keys are as they were, and draws no ring: the caret's tint is the cursor.
         list.IsFocusable = true;
+        list.ShowsFocusVisual = false;
         list.AccessibleName = "History";
         return list;
     }

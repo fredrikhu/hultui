@@ -634,6 +634,8 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
     /// When true (and the list is focused), Up/Down scroll by one item, PageUp/PageDown
     /// by a viewport, and Home/End jump to the ends. Off by default so a list whose
     /// owner already drives selection from these keys doesn't get double handling.
+    /// A list that is not focusable and has no cursor needs it not: Tab stops at it, and the
+    /// same keys scroll it (docs/FOCUS.md, "Scrolling with the keys").
     /// </summary>
     /// <remarks>
     /// Chorded keys are deliberately left alone: a key held with Shift, Ctrl, Alt or

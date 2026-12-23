@@ -153,6 +153,24 @@ firing on those would be noise, and warning noise is the failure these rules exi
 | Focus management built in | Tab/shift-tab traversal, focus/blur events, FocusManager |
 | **Handler storage: one small array per element** (2026-10-26; was `Dictionary<Type, List>`) | Each entry holds the handler as the app typed it; one `EventKind` per event type runs it, so there is no list per kind and no closure per handler. Builds make their elements' handlers again on every key, which cost 18–28 KB a key in Junction, Vesper and Meridian: −11…−20 % bytes a key, dispatch no slower — see "Handler storage rebuilt" under Rendering. The bitmask stays declined (≤5 ns per event, "Allocation items P4/P5") |
 
+### Who has the keyboard: a box is not focusable by itself, a scroll view can be (plan 25, step 2.4)
+
+**`OnClick` does not make a box focusable.** It would fix every mouse-only button at once, but a list that has the
+focus and moves a cursor would get a Tab stop for each row. A box says that it is a button with `Pressable`, and
+`HULTUI004` finds the ones that do not. The rule is quiet where the keys are the list's (rows, items, tabs), as a
+warning that is often wrong gets turned off. It does not follow an element out of the member that makes it.
+
+**A scroll view is a stop only while nothing in it is one**, as in Chrome and Firefox. Always a stop would be two stops for
+each list of buttons. Whether it is one is worked out as Tab walks the tree and not kept: a kept answer would have
+to follow every change of the content, its size and its Tab stops. `IsFocusable` therefore stays false, and a
+screen reader is told that the view can take the focus only while it has it.
+
+**Its keys come before the app's handlers above it, and a key from inside it after them.** In the first case the user went
+to the view to scroll it. In the second the key may be anyone's, so only one that nothing used scrolls.
+
+**The focus ring is on for every element, and one with a look of its own turns it off.** It was the other way round, and
+the elements that forgot to ask took the focus unseen, which no test shows. Two marks on one element are seen at once.
+
 ---
 
 ## Threading

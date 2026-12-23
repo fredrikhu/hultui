@@ -50,6 +50,44 @@ tests that show one of the three change.
 **Why.** In a light window the thumb had under 3 to 1 on the page and under 2 on its track, and the ring was hard
 to see at all (plan 25, step 1.7).
 
+### The keyboard reaches more: scroll views, a focus ring by default, `Pressable`
+
+**New.**
+
+- `Pressable(action)` makes a box a button: a click, Enter or Space runs the action, Tab stops at it, it has
+  the focus ring and the hand cursor, and a screen reader is told of a button. `docs/FOCUS.md`, "A box that is
+  a button".
+- The analyzer `HULTUI004` warns about `OnClick` on a box that the keyboard cannot press. It says nothing of
+  a virtual list's rows, of list items, tree items, menu items and tabs, of a box made focusable in the same
+  method, or of a handler that only stops the click.
+
+**Changed.**
+
+- **A scroll view with more than it shows and nothing in it to Tab to is a Tab stop.** The arrows, PageUp,
+  PageDown, Home and End scroll it. So is a `VirtualList`, unless your own keys move a cursor in it.
+- **A scroll key that nothing used** scrolls the view that the focus is in. In a field only PageUp and
+  PageDown do so.
+- **Every focusable element has the focus ring** while the keyboard is in use: `ShowsFocusVisual` is true
+  unless the element says otherwise. The framework's fields, check boxes, sliders and other controls that show
+  their focus themselves have it off.
+- **The ring** goes round the part of the element that shows, stays inside the window, and is under a menu or a
+  dialog opened above it.
+
+**What to do.**
+
+- Set `ShowsFocusVisual = false` on an element of yours that shows its focus another way, or it has two marks.
+- Set `Handled` on every key event you act on, or a scroll view around the element scrolls as well.
+- Name a scroll view that has become a Tab stop (`AccessibleName`), or keep it out with `TabIndex = -1` when
+  something else scrolls it.
+- Work through the `HULTUI004` warnings: `Pressable` for a button, `On<ClickEvent>` for a box that is none. A
+  build that turns warnings into errors stops at them until then; `NoWarn` for `HULTUI004` puts it off.
+- Replace a helper of your own that made a box focusable and pressed it with Enter and Space, or leave it: a
+  box with both it and `Pressable` runs its action twice.
+- A test that counts Tab presses, or a picture with a focused element, may change.
+
+**Why.** Text that only a wheel could scroll, boxes that only a mouse could press, and elements that took the
+focus with nothing to show it failed WCAG 2.1.1 and 2.4.7 (plan 25, step 2.4).
+
 ### A part of the UI can fail while the rest goes on
 
 **New.** `ErrorBoundary.New(content, fallback)` shows the content, and the fallback instead when something in

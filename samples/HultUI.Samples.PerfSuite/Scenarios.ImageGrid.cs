@@ -277,6 +277,7 @@ sealed class ImageGridPane(List<ImageGridFilm> films, bool keepCards = false, bo
             .AutomationId("card-" + film.Id)
             .Tooltip(film.Title);
         card.IsFocusable = true;
+        card.ShowsFocusVisual = false;   // the outline on the cursor's card says it
         card.ContextMenu(() => [new ContextMenuItem { Label = "Open" }]);
         if (cursor)
         {
