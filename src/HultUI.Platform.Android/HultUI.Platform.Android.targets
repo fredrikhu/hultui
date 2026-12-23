@@ -1,0 +1,62 @@
+<Project>
+  <!--
+    The changes of HultUIActivity.ConfigurationChanges that .NET for Android leaves out of the
+    manifest. Its generator writes [Activity(ConfigurationChanges = ...)] with the names it knows,
+    and drops the newer ones without a word (seen in 36.1.118 and 37.2.31). For a change that is
+    not in the manifest Android makes the activity anew, and SDL then quits the process:
+
+      assetsPaths            the system's colours: a wallpaper, a theme colour, a contrast level
+      fontWeightAdjustment   Settings' bold text
+      grammaticalGender      an app that asks Android for a grammatical gender
+
+    So they are written into the merged manifest before it is packaged, in every activity that
+    has the rest of the list. AfterGenerateAndroidManifest is .NET for Android's own hook for
+    that (its build-properties page); it runs after the manifests are merged. An SDK that writes
+    the names itself leaves nothing to do here.
+
+    In the package this is buildTransitive/HultUI.Platform.Android.targets. A project reference
+    does not bring it along, so the apps in this repository import it.
+  -->
+  <PropertyGroup>
+    <AfterGenerateAndroidManifest>$(AfterGenerateAndroidManifest);HultUICompleteConfigurationChanges</AfterGenerateAndroidManifest>
+  </PropertyGroup>
+
+  <Target Name="HultUICompleteConfigurationChanges" Condition="'$(AndroidApplication)' == 'true'">
+    <PropertyGroup>
+      <_HultUIManifest>$(IntermediateOutputPath)android/AndroidManifest.xml</_HultUIManifest>
+      <_HultUIManifestNamespaces>&lt;Namespace Prefix="android" Uri="http://schemas.android.com/apk/res/android" /&gt;</_HultUIManifestNamespaces>
+      <!-- HultUIActivity.ConfigurationChanges without the three, as the generator names them. -->
+      <_HultUIListedChanges>orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|locale|layoutDirection</_HultUIListedChanges>
+      <!-- An XPath condition: the attribute holds each of them, in any order, beside any others. -->
+      <_HultUIHasListedChanges>contains(concat('|', ., '|'), '|$(_HultUIListedChanges.Replace(`|`, `|') and contains(concat('|', ., '|'), '|`))|')</_HultUIHasListedChanges>
+    </PropertyGroup>
+
+    <XmlPeek XmlInputPath="$(_HultUIManifest)" Namespaces="$(_HultUIManifestNamespaces)"
+             Query="//activity/@android:configChanges[$(_HultUIHasListedChanges)]"
+             Condition="Exists('$(_HultUIManifest)')">
+      <Output TaskParameter="Result" ItemName="_HultUIConfigChanges" />
+    </XmlPeek>
+    <Warning Code="HULTUI101" Condition="'@(_HultUIConfigChanges)' == ''"
+             Text="No activity in $(_HultUIManifest) has HultUI's list of configuration changes, so the app closes when the system's colours change. Set ConfigurationChanges = HultUIActivity.ConfigurationChanges on the [Activity] of the app's HultUIActivity." />
+
+    <ItemGroup>
+      <_HultUIConfigChanges>
+        <Completed>%(Identity)</Completed>
+      </_HultUIConfigChanges>
+      <_HultUIConfigChanges Condition="!$([System.String]::Copy('|%(Identity)|').Contains('|fontWeightAdjustment|'))">
+        <Completed>%(Completed)|fontWeightAdjustment</Completed>
+      </_HultUIConfigChanges>
+      <_HultUIConfigChanges Condition="!$([System.String]::Copy('|%(Identity)|').Contains('|grammaticalGender|'))">
+        <Completed>%(Completed)|grammaticalGender</Completed>
+      </_HultUIConfigChanges>
+      <_HultUIConfigChanges Condition="!$([System.String]::Copy('|%(Identity)|').Contains('|assetsPaths|'))">
+        <Completed>%(Completed)|assetsPaths</Completed>
+      </_HultUIConfigChanges>
+    </ItemGroup>
+    <!-- Only when something is missing: a manifest written again is packaged again. -->
+    <XmlPoke XmlInputPath="$(_HultUIManifest)" Namespaces="$(_HultUIManifestNamespaces)"
+             Query="//activity/@android:configChanges[. = '%(_HultUIConfigChanges.Identity)']"
+             Value="%(_HultUIConfigChanges.Completed)"
+             Condition="'%(_HultUIConfigChanges.Identity)' != '%(_HultUIConfigChanges.Completed)'" />
+  </Target>
+</Project>

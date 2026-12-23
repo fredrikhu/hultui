@@ -5,6 +5,22 @@ update the app. Newest first. Internal work that changes nothing an app sees is 
 
 ## Unreleased
 
+### Android: a new wallpaper, theme colour, contrast level or bold text no longer closes the app
+
+**Fixed.** An open app closed when the system's colours changed (a new wallpaper or theme colour, or a contrast
+level in Settings), when Settings' bold text was switched, and when the app asked Android for a grammatical
+gender. It now keeps running. On Android 10 and 11 a new accent colour or icon shape still closes it: there
+Android makes every activity anew, whatever the manifest says.
+
+**What to do.** Nothing for an app that references the `HultUI.Platform.Android` package and has
+`ConfigurationChanges = HultUIActivity.ConfigurationChanges`: build it again. The package now has a build step that
+completes the manifest, and warning `HULTUI101` says when no activity has the list. An app built against HultUI's
+source imports `src/HultUI.Platform.Android/HultUI.Platform.Android.targets` in its project.
+
+**Why.** Android makes the activity anew for a change its manifest does not list, and SDL then quits the process.
+.NET for Android leaves `assetsPaths`, `fontWeightAdjustment` and `grammaticalGender` out of the manifest without
+a warning, because its generator does not know the names. See `docs/ANDROID.md`.
+
 ### Text offsets on Linux count characters
 
 **Fixed.** The offsets, counts and text events a screen reader gets and gives over AT-SPI count characters
