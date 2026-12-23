@@ -42,4 +42,12 @@ internal interface IAtSpiTree
     /// <summary>Sets a range's value (Value.CurrentValue), through the action host. False when the
     /// node has no range, it is read-only, or nothing routes the request.</summary>
     bool SetCurrentValue(AtSpiAccessible node, double value);
+
+    /// <summary>
+    /// Selects the node's text from <paramref name="anchor"/> to <paramref name="caret"/>, through the
+    /// action host; equal offsets place the caret. <paramref name="done"/> runs on the UI thread, once
+    /// the node's text has the selection. False, and no <paramref name="done"/>, for anything but an
+    /// enabled field, read-only or not: a password's, a terminal's and a canvas's text is only read.
+    /// </summary>
+    bool SetSelection(AtSpiAccessible node, int anchor, int caret, Action done);
 }

@@ -5,9 +5,9 @@ namespace HultUI.Core.Accessibility;
 /// <summary>
 /// The actions a bridge routes beyond <see cref="IAccessibilityActionHost"/>'s, for a bridge whose
 /// platform asks for them and that cannot reach the windowing layer itself: TalkBack's
-/// (<c>HultUI.Platform.Accessibility.Android</c>), which HultUI cannot reference. The window's action
-/// router implements them on the same queue, onto the UI thread. Internal, so they add no API; the
-/// Windows bridge reaches the same router through its own host.
+/// (<c>HultUI.Platform.Accessibility.Android</c>), which HultUI cannot reference, and AT-SPI's. The
+/// window's action router implements them on the same queue, onto the UI thread. Internal, so they add no
+/// API; the Windows bridge reaches the same router through its own host.
 /// </summary>
 internal interface IAccessibilityEditActions
 {
@@ -27,9 +27,12 @@ internal interface IAccessibilityEditActions
     /// Selects a field's text from <paramref name="anchor"/> to <paramref name="caret"/>, offsets in
     /// the text it offers a reader (<see cref="AccessibilityNode.CurrentText"/>); equal offsets place
     /// the caret. As a click there would: no edit, the caret scrolled into view (Android's
-    /// <c>ACTION_SET_SELECTION</c>, and its moves by character, word and line in a field).
+    /// <c>ACTION_SET_SELECTION</c>, and its moves by character, word and line in a field; AT-SPI's
+    /// caret and selection setters).
     /// </summary>
-    void SetSelection(ElementId id, int anchor, int caret);
+    /// <param name="done">Runs on the UI thread afterwards, also when nothing was selected. A bridge's
+    /// thread that reads the text from then on reads it with the selection, before the frame's tree has it.</param>
+    void SetSelection(ElementId id, int anchor, int caret, Action? done = null);
 
     /// <summary>
     /// A long press on the element, or on a list's item (<see cref="VirtualItemId"/>), as a finger's
