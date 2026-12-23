@@ -2920,11 +2920,6 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         UIThread.WakeIfParked();
     }
 
-    /// <summary>
-    /// Runs <paramref name="callback"/> at the start of the next frame, before style and layout,
-    /// and asks for that frame. A callback already waiting is not added twice: a drag asks on every
-    /// pointer move and is applied once per frame (<see cref="PointerFollow"/>).
-    /// </summary>
     void IPreFrameHost.FocusAndReveal(Element element)
     {
         // A form that was sent: a reader says the field the focus goes to with its error, and the others' as
@@ -2936,6 +2931,11 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         _revealFocusOf = _focusManager.FocusedElement;
     }
 
+    /// <summary>
+    /// Runs <paramref name="callback"/> at the start of the next frame, before style and layout,
+    /// and asks for that frame. A callback already waiting is not added twice: a drag asks on every
+    /// pointer move and is applied once per frame (<see cref="PointerFollow"/>).
+    /// </summary>
     void IPreFrameHost.RunBeforeNextFrame(Action callback)
     {
         foreach (var waiting in _preFrameCallbacks)
