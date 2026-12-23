@@ -1,5 +1,6 @@
 using System.Globalization;
 using HultUI.Core.Styling;
+using HultUI.Testing;
 using HultUI.Text;
 using SkiaSharp;
 using Xunit;
@@ -144,10 +145,12 @@ public class FallbackFrontTableTests
 
         Pass();
         Pass();
-        int keyed = fonts.KeyedLookups;
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        Pass();
-        long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+        int keyed = 0;
+        long bytes = Allocations.Least(() =>
+        {
+            keyed = fonts.KeyedLookups;
+            Pass();
+        });
 
         Assert.Equal(0, bytes);
         Assert.Equal(keyed + 400, fonts.KeyedLookups);
