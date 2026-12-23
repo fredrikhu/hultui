@@ -1,7 +1,7 @@
 # Feature gaps and WCAG 2.2 AA
 
 **Status (2026-12-23): approved by the user, with the recommended answer to every question in §9.
-Phases 0 and 1 are merged, and phase 2 is being built.** Checked against
+Phases 0 and 1 are merged, and so are steps 2.3 to 2.7 of phase 2.** Checked against
 dc84d796, which was `origin/main` on 2026-12-22.
 
 Two goals: fill nine feature gaps (part A), and let an app built from HultUI's default controls and
@@ -76,10 +76,10 @@ contrast, control contrast, target size, keyboard and window title (`docs/HEADLE
 
   | Finding | Themes | Step |
   |---|---|---|
-  | A link in text opens only by the mouse (B3) | all | 2.3 |
-  | A scroll view, and a list that takes no focus, cannot be scrolled from the keyboard (N1) | all | 2.4 |
-  | Selectable text, a focusable box and a focusable list show no focus (N7) | Light, Dark (the two it is checked in) | 2.4 |
-  | A tab's close button is 16 px and inside the tab, which is a target too (B10) | all | 2.6 |
+  | A link in text opens only by the mouse (B3) | all | 2.3, done |
+  | A scroll view, and a list that takes no focus, cannot be scrolled from the keyboard (N1) | all | 2.4, done |
+  | Selectable text, a focusable box and a focusable list show no focus (N7) | Light, Dark (the two it is checked in) | 2.4, done |
+  | A tab's close button is 16 px and inside the tab, which is a target too (B10) | all | 2.6, done |
   | A scrollbar's thumb has 2.57 to 2.96 against the page. Its colour is fixed, not the theme's | Light and six named | 1.7, done |
   | On the chosen day of a calendar the focus is a 1.5 px ring inside the day's own fill, 1.54 (Light) and 1.86 (Dark) from it | Light, Dark | 1.7, done |
   | The link button of the rich text toolbar is the emoji 🔗, of which under a quarter reaches 3. On Windows, 2.28 in Light. Not in the gallery, whose fonts are the same on every system | Light | 1.7, done |
