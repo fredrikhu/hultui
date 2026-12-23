@@ -281,6 +281,47 @@ on it.
 
 ---
 
+## Less motion
+
+Some people get dizzy or ill from things that move, and ask the desktop for less: "Animation effects" off
+on Windows, "Reduce animation" on GNOME, "Remove animations" on Android. HultUI follows it, also when it
+changes while the app runs. An app does nothing for it.
+
+| What | For a user who asked for less motion |
+|---|---|
+| a tween | goes to its end at once, with no frame between, and calls `OnComplete` |
+| one with a `Delay` | waits it out first, so a timer keeps its time |
+| a tween under way when the user asks | goes to its end with the next frame |
+| a repeated one | goes to where its last cycle ends |
+| an endless one of an element's property (`Animate.Opacity(…).Loop()`) | rests at the value it goes to |
+| an endless `Animate.Value` that names no element | goes on: it may be a clock, and it has no end to go to |
+| a spinner, an indeterminate progress bar, a combo box's busy ring | stands still and fades slowly down and up |
+| a flame graph's zoom, a diagram's camera and moves | jump, unless told otherwise with `ReducedMotion(false)` |
+
+What follows the user's own hand is not a tween and stays: scrolling, dragging, a fling after the finger
+has left. So does the text cursor's blink.
+
+**`.Essential()` keeps a tween.** Use it where the steps are what the user is there to see, or where the
+tween counts time rather than moves something:
+
+```csharp
+// A hold-to-confirm button's ring shows how long there is left.
+Animate.Value(0f, 1f, v => _held = v).Duration(1.5f).OnComplete(Confirm).Essential().Start();
+```
+
+- **A timer is a delay** (see above). One written as a `Duration` with a setter that does nothing ends
+  at once for these users, unless it is `.Essential()`.
+- **An animation of your own**, not made with a tween, asks `Animate.ReducedMotion`. So does one that
+  should show something else instead of only jumping.
+- **Two tweens that start each other in `OnComplete`** to pulse keep their pace: each still completes
+  when it would have. Jumping to and fro at every frame would be a flicker. `Loop().Yoyo()` is the
+  better way to pulse.
+- **`Application.DesktopReducedMotion`** is the same answer, for an app that offers a setting of its own.
+- **In tests:** `HeadlessOptions.ReducedMotion` and `HeadlessSession.SetReducedMotion()`
+  ([HEADLESS.md](HEADLESS.md)). A headless session does not ask the computer it runs on.
+
+---
+
 ## Chaining Animations
 
 Use `OnComplete` to sequence animations:

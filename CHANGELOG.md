@@ -310,6 +310,43 @@ close buttons of tabs.
 **Why.** What an app chooses itself, its colours, names and spacing, only its own tests can watch over. See
 `docs/HEADLESS.md` (plan 25, step 1.6).
 
+### The desktop's reduced motion and contrast
+
+**New.**
+
+- **Less motion.** For a user who asked the desktop for less motion, tweens go to their end at once, with no
+  frame between, and `OnComplete` still runs. Delays keep their time. Spinners and indeterminate progress bars
+  stand still and fade slowly. It is read on Windows ("Animation effects"), Linux ("Reduce animation") and
+  Android ("Remove animations"), also when it changes while the app runs.
+- **`.Essential()`** on a tween keeps its steps for these users too, and `Animate.ReducedMotion` tells an
+  animation that is not a tween.
+- **More contrast.** `Theme.HighContrastLight` and `Theme.HighContrastDark` are two new themes, and
+  `Theme.For(scheme, contrast)` gives the theme the desktop asks for. For a Windows contrast theme it makes one
+  from the user's own colours.
+- **`Application.DesktopReducedMotion`, `DesktopContrast` and `DesktopTextScale`** hold what the desktop says.
+  `DesktopSettingsChanged` is raised for them too, now also in the WinForms host.
+- Headless: `HeadlessOptions.ReducedMotion`, `Contrast` and `TextScale`, and `SetReducedMotion()`,
+  `SetContrast(…)` and `SetTextScale(…)` on the session.
+
+**Changed.**
+
+- An app's own tweens follow the setting too. Remote desktops and servers often have Windows' animations off.
+- `ReducedMotion()` on a flame graph and a diagram takes `bool?`. Not set, they follow the desktop;
+  `ReducedMotion(false)` animates for everyone. Code that calls it must be compiled again.
+- On Linux an idle app hears of a new light or dark setting at once, not at its window's next event.
+
+**What to do.**
+
+- Write `app.Theme = Theme.For(app.DesktopColorScheme, app.DesktopContrast)`, at the start and in
+  `DesktopSettingsChanged`. HultUI never changes the theme itself.
+- Look for tweens used as clocks: a `Duration` with a setter that does nothing. Make the wait a `Delay`, or
+  add `.Essential()`; it ends at once for these users otherwise.
+- Nothing for the text size yet: HultUI reports it and does not apply it.
+
+**Why.** Motion makes some people ill, and others can read only with strong contrast. They have told their
+desktop so, and HultUI did not listen (WCAG 2.3.3 and 1.4.6). See `docs/ANIMATIONS.md` "Less motion" and
+`docs/THEMES.md` (plan 25, step 2.8).
+
 ### Headings with a level
 
 **New.** `Text.New("Sales").Heading(2)` makes the text a heading of level 2 to a screen reader, which says

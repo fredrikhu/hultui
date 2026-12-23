@@ -80,9 +80,12 @@
   `org.freedesktop.appearance` `color-scheme`), and `Application.DesktopSettingsChanged` is raised
   from the event pump when it changes; HultUI never switches `Application.Theme` itself. A platform
   offers it by implementing `IDesktopSettingsSource`, as `IMonitorSource` offers monitors (the
-  WinForms host does not: `NoPreference`). Headless: `HeadlessOptions.ColorScheme` and
-  `HeadlessSession.SetColorScheme`. On Linux an idle app is told with its window's next event: SDL
-  pumps D-Bus only as it pumps events. See `docs/THEMES.md`.
+  WinForms host offers the other preferences, not this one: `NoPreference`). Headless:
+  `HeadlessOptions.ColorScheme` and `HeadlessSession.SetColorScheme`. See `docs/THEMES.md`.
+- **The desktop's reduced motion, contrast and text size** (plan 25, step 2.8a) —
+  `Application.DesktopReducedMotion` (tweens jump to their end; `.Essential()` keeps one),
+  `DesktopContrast` with `Theme.For(scheme, contrast)`, and `DesktopTextScale`, reported and not yet
+  applied (step 2.8b). See `docs/ANIMATIONS.md` "Less motion" and `docs/THEMES.md`.
 - **Virtual lists that flow into columns** — `VirtualListElement.Flow = ListFlow.Columns` (with
   `ColumnWidth`) lays items out in columns that scroll sideways, a file manager's Brief view:
   rows per column follow the height (less the horizontal bar's room when the columns overflow),

@@ -87,6 +87,27 @@ HultUI (meta-package)
 | Theme extension by key, not by selector | A control shipped outside the framework needs a themable slot. `theme.Get<T>()` over a keyed store, defaults from `IThemeExtension<T>.CreateDefault(theme)`, overridden with `theme.With(...)`. One dictionary lookup at style time — no cascade, no specificity, and the theme object stays inspectable. The built-in control themes are facades over the same store, so the framework's own controls are not a privileged case |
 | Style resolution is O(1) with caching | Resolved value cached on element. Invalidated only when ancestor changes |
 
+### Reduced motion is applied by the tweens, contrast by the app (plan 25, step 2.8)
+
+For a user who asked for less motion a tween jumps to its end, in the framework and in the app alike. The
+theme is the app's to change ([THEMES.md](THEMES.md#following-the-desktops-contrast-setting)). Declined:
+
+- **A flag each control and app must read.** Most would not. A jump is right for nearly every tween, and the few
+  that count time say `.Essential()`.
+- **Skipping tweens, with their `OnComplete`.** Code waits in there: a dialog closes, the next step starts.
+- **Short fades instead of jumps**, as some systems do. It needs a second animation for each first one. A jump
+  is what CSS's `prefers-reduced-motion` styles mostly come to.
+- **Changing `Application.Theme` to a high-contrast one.** An app with colours of its own would get half of each.
+- **A contrast theme from the app's own palette**, its colours pushed apart. The user chose Windows' colours by
+  name, and pushed colours are nobody's choice.
+
+**An endless `Animate.Value` goes on.** It has no end to go to, and the framework cannot know what it draws. One
+that drives a property of an element rests at the value it goes to.
+
+**Linux is read over D-Bus from the settings portal only**, not from GNOME's settings library: the portal passes
+GNOME's own keys on, works in a sandbox, and needs no native library. **Windows is read with a hidden window**
+that hears the broadcasts, because SDL passes on only the colour scheme.
+
 ---
 
 ## Reactivity

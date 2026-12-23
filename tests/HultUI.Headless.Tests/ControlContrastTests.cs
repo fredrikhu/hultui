@@ -6,6 +6,7 @@ using HultUI.Core.Layout;
 using HultUI.Core.Primitives;
 using HultUI.Core.RichText;
 using HultUI.Core.Styling;
+using HultUI.Testing;
 using HultUI.Themes;
 using SkiaSharp;
 using Xunit;
@@ -46,13 +47,13 @@ public class ControlContrastTests
     };
 
     /// <summary>The built-in themes and the named schemes.</summary>
-    public static TheoryData<string> Themes => ["Light", "Dark", .. ThemeCatalog.All.Select(t => t.Id)];
+    public static TheoryData<string> Themes => ["Light", "Dark", .. ContrastThemes.Names, .. ThemeCatalog.All.Select(t => t.Id)];
 
     private static Theme Named(string name) => name switch
     {
         "Light" => Theme.Light,
         "Dark" => Theme.Dark,
-        _ => ThemeCatalog.ById(name).ToTheme(),
+        _ => ContrastThemes.Named(name) ?? ThemeCatalog.ById(name).ToTheme(),
     };
 
     public static TheoryData<string, string, bool> Cases()

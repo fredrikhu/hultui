@@ -66,6 +66,24 @@ public sealed class HeadlessOptions
     public Core.Platform.ColorScheme ColorScheme { get; set; }
 
     /// <summary>
+    /// Whether the desktop asks for less motion when the session starts; it does not by default.
+    /// <see cref="HeadlessSession.SetReducedMotion"/> changes it.
+    /// </summary>
+    public bool ReducedMotion { get; set; }
+
+    /// <summary>
+    /// The contrast the desktop asks for when the session starts; the usual one by default.
+    /// <see cref="HeadlessSession.SetContrast"/> changes it.
+    /// </summary>
+    public Core.Platform.ContrastPreference Contrast { get; set; }
+
+    /// <summary>
+    /// The desktop's text size when the session starts, 1 by default.
+    /// <see cref="HeadlessSession.SetTextScale"/> changes it.
+    /// </summary>
+    public float TextScale { get; set; } = 1f;
+
+    /// <summary>
     /// Recording enabled with cross-platform deterministic text measurement:
     /// the configuration for snapshot baselines committed to a repo that CI
     /// runs on a different OS.

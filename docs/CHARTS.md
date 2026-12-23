@@ -157,7 +157,8 @@ Chart.Flame(profile.Root, n => n.Children)
 
 - **Selecting a frame zooms to it** in about 250 ms. Its callers stay across the top, faded,
   as a breadcrumb: a click on one zooms out to it, and Backspace goes out one level.
-  `ReducedMotion()` jumps instead.
+  It jumps instead for a user who asked the desktop for less motion; `ReducedMotion()` makes it jump
+  for everyone, and `ReducedMotion(false)` for no one.
 - **Keys:** Up the caller, Down the heaviest callee, Left and Right the next frame at the same
   level, Home the root, End down the heaviest path to its end.
 - **The tree is read once per tree.** A rebuild with the same root keeps the zoom; a new root
