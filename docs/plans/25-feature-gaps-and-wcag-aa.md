@@ -653,8 +653,9 @@ worth doing). Sizes are in §7.
     areas keep 12.
   - **A column's edge** grows over its own header only: 15 px in all. The next header is a target itself.
     The header menu (step 2.7) is the equal route.
-  - **A time field** of `HH:mm:ss` is 71.7 px wide, so three parts of 24 do not fit without a wider field. The
-    middle one has 23.6.
+  - **A time field** of `HH:mm:ss` is 71.7 px wide on Windows, so three parts of 24 do not fit without a wider field.
+    The middle one has 23.6. With an AM/PM after the seconds, minutes and seconds have 22.2 each. The arrow keys
+    move between the parts, and typed digits move on by themselves.
   - **Flame graph rows stay 20.** A narrow frame, and the outer rows, are hit up to 24 × 24. The audit measures
     drawn parts by their boxes and does not see that.
   - **Speed:** nothing measurable where no element asks (1,000 rows: 3.9 µs a move before and after). With a

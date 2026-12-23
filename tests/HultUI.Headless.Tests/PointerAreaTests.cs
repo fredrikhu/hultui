@@ -1,3 +1,4 @@
+using System.Globalization;
 using HultUI.Core.Accessibility;
 using HultUI.Core.Builders;
 using HultUI.Core.Elements;
@@ -18,9 +19,9 @@ using Text = HultUI.Core.Builders.Text;
 /// </summary>
 public class PointerAreaTests
 {
-    private static HeadlessSession Show(Element content, float scale = 1)
+    private static HeadlessSession Show(Element content, bool pinned = false)
     {
-        var session = HeadlessSession.Create(400, 300, scale);
+        var session = HeadlessSession.Create(400, 300, options: pinned ? HeadlessOptions.Golden() : null);
         session.Window.SetRoot(Box.New().Padding(40).Width(400).Height(300).AlignItems(AlignItems.FlexStart).Children(content));
         session.PumpFrames(3);
         return session;
@@ -162,12 +163,19 @@ public class PointerAreaTests
         Assert.Equal(6, number.Value);
     }
 
+    /// <summary>In a font whose digits and colons leave the part in the middle under 24 when it shares the colons
+    /// with its neighbours, and just 24 when it does not.</summary>
     [Fact]
-    public void EachPartOfATime_IsAsWideAsTheFieldHasRoomFor()
+    public void EachPartOfATime_Is24Wide()
     {
-        foreach (var picker in new[] { Time(p => p.ShowSeconds = true), Time(p => p.Use12Hour = true) })
+        foreach (bool twelve in new[] { false, true })
         {
-            using var session = Show(picker);
+            var picker = TimePicker.New(new TimeOnly(11, 11, 11));
+            picker.Culture = CultureInfo.InvariantCulture;
+            picker.Use12Hour = twelve;
+            picker.ShowSeconds = !twelve;
+            picker.Style = new DropdownStyle { FontSize = 11 };
+            using var session = Show(picker, pinned: true);
             var box = picker.WindowBorderBox;
             var wide = new Dictionary<TimePickerElement.Segment, float>();
             for (float x = box.X + 0.25f; x < box.Right; x += 0.5f)
@@ -176,17 +184,8 @@ public class PointerAreaTests
                 wide[picker.ActiveSegment] = wide.GetValueOrDefault(picker.ActiveSegment) + 0.5f;
             }
             Assert.Equal(3, wide.Count);
-            // The field is 71.7 px wide with this font, 0.3 short of three: the one in the middle has all there is
-            // between its neighbours, colons included.
-            Assert.All(wide, w => Assert.True(w.Value >= 23.5f, $"{w.Key} is {w.Value} wide"));
+            Assert.All(wide, w => Assert.True(w.Value >= 24, $"{w.Key} is {w.Value} wide"));
         }
-    }
-
-    private static TimePickerElement Time(Action<TimePickerElement> show)
-    {
-        var picker = TimePicker.New(new TimeOnly(11, 11, 11));
-        show(picker);
-        return picker;
     }
 
     [Fact]
