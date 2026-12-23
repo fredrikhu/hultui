@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Check a form's field on the AT-SPI bus as Orca reads it: the label's relation both ways, the `required` and
-`invalid-entry` states and the description, which change. Run the harness with ATSPI_FIELDS=1 first."""
+`invalid-entry` states and the description, which change. Run the harness with ATSPI_FORM=1 first."""
 import sys
 import gi
 gi.require_version("Atspi", "2.0")

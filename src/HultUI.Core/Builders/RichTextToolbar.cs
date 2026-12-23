@@ -483,7 +483,7 @@ public sealed class RichTextToolbar
         RichTextCommand.Underline => HultUIStrings.Current.UnderlineLetter,
         RichTextCommand.Strike => HultUIStrings.Current.StrikethroughLetter,
         RichTextCommand.Code => "<>",
-        RichTextCommand.Link => "🔗",
+        RichTextCommand.Link => HultUIStrings.Current.Link,   // no emoji: it has its own colours, not the theme's
         RichTextCommand.ClearFormatting => HultUIStrings.Current.ClearFormattingLetters,
         RichTextCommand.Paragraph => "¶",
         RichTextCommand.Heading1 => HultUIStrings.Current.HeadingLetters(1),

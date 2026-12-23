@@ -1,5 +1,6 @@
 using HultUI.Core.Layout;
 using HultUI.Core.Styling;
+using HultUI.Testing;
 using HultUI.Text;
 using HultUI.Text.Tests;
 using Xunit;
@@ -68,17 +69,17 @@ public class BidiWrapRangeTests
 
             // A drag a quarter pixel at a time, as long as the lines stay, twice: no layout is made, nothing is
             // allocated the second time; the one kept is the answer.
-            for (int pass = 0; pass < 2; pass++)
+            int asks = 0, hits = pipeline.WrapRangeHits;
+            void Drag()
             {
-                int hits = pipeline.WrapRangeHits, steps = 0;
-                long before = GC.GetAllocatedBytesForCurrentThread();
-                for (float w = 300f - 0.25f; w >= from; w -= 0.25f, steps++)
+                for (float w = 300f - 0.25f; w >= from; w -= 0.25f, asks++)
                     Assert.Same(first, pipeline.Layout(paragraph, style, w, null));
                 Assert.Same(first, pipeline.Layout(paragraph, style, MathF.BitDecrement(below), null));
-                long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
-                Assert.Equal(hits + steps + 1, pipeline.WrapRangeHits);
-                if (pass == 1) Assert.Equal(0, bytes);
+                asks++;
             }
+            Drag();
+            Assert.Equal(0, Allocations.Least(Drag));
+            Assert.Equal(hits + asks, pipeline.WrapRangeHits);
             Assert.Equal(layouts, pipeline.LayoutCacheUse.Entries);
 
             // Past it the text is broken again, and that layout is kept for its own range.

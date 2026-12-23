@@ -75,9 +75,9 @@ if (Environment.GetEnvironmentVariable("ATSPI_HEADINGS") == "1")
     return;
 }
 
-// ── Fields mode (ATSPI_FIELDS=1): a labelled, required field that turns invalid and valid again every 2 s, for
-//    atspi_fields.py: the label's relation both ways, and what a caching client reads of the rest.
-if (Environment.GetEnvironmentVariable("ATSPI_FIELDS") == "1")
+// ── Form mode (ATSPI_FORM=1): a labelled, required field that turns invalid and valid again every 2 s, for
+//    atspi_form.py: the label's relation both ways, and what a caching client reads of the rest.
+if (Environment.GetEnvironmentVariable("ATSPI_FORM") == "1")
 {
     var age = new Ref<TextInputElement>();
     var field = TextInput.New("").AccessibleRequired();
@@ -128,6 +128,30 @@ if (Environment.GetEnvironmentVariable("ATSPI_BULK") == "1")
     return;
 }
 
+// ── Fields mode (ATSPI_FIELDS=1): fields that take a client's caret and selection, and texts that do not,
+//    for atspi_selection.py.
+if (Environment.GetEnvironmentVariable("ATSPI_FIELDS") == "1")
+{
+    const string words = "hello world";
+    var disabled = TextInput.New(words).AccessibleName("Disabled").Width(300);
+    disabled.AccessibleEnabled = false;
+    var screen = Canvas.New().AccessibleRole(AccessibilityRole.Document).AccessibleName("Screen").Width(300).Height(20);
+    screen.TextSource = new Words();   // a text that is only read, as a terminal's
+    column.Children(
+        TextInput.New(words).AccessibleName("Input").Width(300),
+        TextArea.New(words).AccessibleName("Area").Width(300).Height(40),
+        TextArea.New(words).ReadOnly().AccessibleName("Read-only area").Width(300).Height(40),
+        RichTextEditor.New(RichDocument.FromPlainText(words)).AccessibleName("Editor").Width(300).Height(40),
+        RichTextEditor.New(RichDocument.FromPlainText(words)).ReadOnly().AccessibleName("Read-only editor").Width(300).Height(40),
+        TextInput.New(words).Password().AccessibleName("Password").Width(300),
+        disabled,
+        screen);
+    bool fstop = false;
+    Console.CancelKeyPress += (_, e) => { e.Cancel = true; fstop = true; };
+    while (!fstop) { session.PumpFrame(TimeSpan.FromMilliseconds(10)); Thread.Sleep(10); }
+    return;
+}
+
 Console.WriteLine("[harness] Running. Ctrl+C to stop. Emitting a state change every 2s.");
 
 // Keep the process alive and generate periodic change signals so an AT client
@@ -165,3 +189,8 @@ while (!stop)
 }
 
 Console.WriteLine("[harness] Stopped.");
+
+sealed class Words : IAccessibleTextSource
+{
+    public AccessibleText? AccessibleText { get; } = new("hello world", caret: 0);
+}

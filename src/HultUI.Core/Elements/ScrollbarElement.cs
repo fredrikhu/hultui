@@ -154,6 +154,7 @@ public class ScrollbarElement : Element, IRangeValueElement
         set { _bar.TrackColor = value; MarkPaintDirty(); }
     }
 
+    /// <summary>When not set: from the theme, 3 to 1 on its page and on the track.</summary>
     public Color ThumbColor
     {
         get => _bar.ThumbColor;
@@ -239,6 +240,8 @@ public class ScrollbarElement : Element, IRangeValueElement
         OnOwn<BlurEvent>(_ => _focused = false);
         OnOwn<KeyDownEvent>(OnKey);
     }
+
+    protected internal override void ApplyTheme(Theme theme) => _bar.ThemeThumb = theme.ScrollThumb;
 
     private void CancelDrag()
     {

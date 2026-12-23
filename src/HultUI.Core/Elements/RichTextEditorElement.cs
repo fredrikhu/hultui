@@ -209,6 +209,7 @@ public partial class RichTextEditorElement : BoxElement, IScrollbarDraggable, IA
 
     protected internal override void ApplyTheme(Theme theme)
     {
+        _bar.ThemeThumb = theme.ScrollThumb;
         var ti = theme.TextInput;
         var s = _style;
         CornerRadius = s?.CornerRadius ?? ti.CornerRadius;

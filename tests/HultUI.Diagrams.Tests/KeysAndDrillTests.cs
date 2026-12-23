@@ -1,6 +1,7 @@
 using HultUI.Core.Accessibility;
 using HultUI.Core.Events;
 using HultUI.Core.Primitives;
+using HultUI.Headless;
 using Xunit;
 
 namespace HultUI.Diagrams.Tests;
@@ -112,6 +113,14 @@ public sealed class KeysAndDrillTests
         null,
         [new("layout.Flex", "layout.Engine", 5), new("layout.Engine", "core", 30)]);
 
+    /// <summary>Pumps until the drill is over, about 32 frames. It runs on the session's clock alone, so the
+    /// limit is in frames and not in real time: a machine that stalls is no failure.</summary>
+    private static void FinishDrill(HeadlessSession session, DiagramSurfaceElement surface)
+    {
+        for (int i = 0; i < 120 && (surface.IsDrilling || surface.Camera.IsAnimating); i++) session.PumpFrame();
+        Assert.False(surface.IsDrilling || surface.Camera.IsAnimating, "the drill is not over after 120 frames");
+    }
+
     [Fact]
     public void DrillingIn_ZoomsOntoTheContainer_ThenShowsWhatIsInside()
     {
@@ -133,7 +142,7 @@ public sealed class KeysAndDrillTests
         var centre = surface.Camera.ToContent(new Point(surface.Camera.Viewport.Width / 2, surface.Camera.Viewport.Height / 2));
         Assert.True(MathF.Abs(centre.X - (frame.X + 24 + frame.Width / 2)) < frame.Width, $"towards Layout: {centre}");
 
-        session.PumpUntil(() => !surface.IsDrilling, TimeSpan.FromSeconds(5));
+        FinishDrill(session, surface);
         Assert.Equal(["layout"], surface.ShownPath);
         Assert.True(surface.Placed!.Nodes.ContainsKey("core"));
         Assert.False(surface.Placed!.Containers.ContainsKey("app"));
@@ -153,13 +162,13 @@ public sealed class KeysAndDrillTests
         scene.Path = ["layout"];
         scene.View = Inside();
         scene.Rebuild();
-        session.PumpUntil(() => !surface.IsDrilling, TimeSpan.FromSeconds(5));
+        FinishDrill(session, surface);
         scene.Path = [];
         scene.View = full;
         scene.Rebuild();
         session.PumpFrames(1);
         Assert.True(surface.IsDrilling);
-        session.PumpUntil(() => !surface.IsDrilling && !surface.Camera.IsAnimating, TimeSpan.FromSeconds(5));
+        FinishDrill(session, surface);
 
         Assert.Empty(surface.ShownPath);
         Assert.Same(placed, surface.Placed);

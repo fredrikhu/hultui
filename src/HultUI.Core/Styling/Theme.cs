@@ -92,6 +92,9 @@ public sealed class Theme
     internal Color Selection => Worked.Selection;
     /// <summary>Behind the chosen row of the command palette, whose detail is <see cref="Secondary"/>.</summary>
     internal Color ChosenRow => Worked.ChosenRow;
+    /// <summary>A scrollbar's thumb: <see cref="ControlBorder"/>, moved on until it also stands out from
+    /// the bar's own track, which is all round it under the pointer.</summary>
+    internal Color ScrollThumb => Worked.ScrollThumb;
     /// <summary>What a button with no fill is washed with under the pointer and pressed, at the
     /// strengths <see cref="ButtonTheme"/> says: its label's own colour.</summary>
     internal Color WashFor(Color label) =>
@@ -106,7 +109,7 @@ public sealed class Theme
     private sealed class FromPalette
     {
         public readonly Color PrimaryText, SecondaryText, DangerText, ControlBorder, LinkColor, ErrorColor, FocusRing;
-        public readonly Color Selection, ChosenRow, TextWash, LinkWash;
+        public readonly Color Selection, ChosenRow, TextWash, LinkWash, ScrollThumb;
 
         public FromPalette(Theme t)
         {
@@ -120,6 +123,10 @@ public sealed class Theme
             FocusRing = ColorContrast.Readable(new Color(59, 130, 246), ColorContrast.Graphic, grounds);   // blue-500
 
             var still = grounds[..2];   // what stands on a hovered row has no selection and no wash of its own
+            // Laid over the page first: an app without outlines still has a thumb. The 0.05 is for the
+            // renderer, which rounds each channel of the see-through track.
+            ScrollThumb = ColorContrast.Readable(ColorContrast.Over(t._controlBorder ?? ControlBorder, grounds[0]), ColorContrast.Graphic + 0.05,
+                [.. grounds, ColorContrast.Over(Elements.Scrollbar.DefaultTrack, still[0]), ColorContrast.Over(Elements.Scrollbar.DefaultTrack, still[1])]);
             Selection = ColorContrast.Under(t.TextColor, t.Primary with { A = 80 }, alone: true, still);
             ChosenRow = ColorContrast.Under(t.Secondary, ColorContrast.Under(t.TextColor, t.Primary with { A = 36 }, alone: false, grounds[1]), alone: false, grounds[1]);   // it has a ring
             // Not t.Button, which fills a cache: a second thread may be reading these colours.

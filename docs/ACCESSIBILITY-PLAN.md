@@ -1274,7 +1274,19 @@ providers), a UIA `ItemContainer` on virtualized lists.
   - **Linux:** `org.a11y.atspi.Text`, its answers in `AtSpiText` (plain functions,
     tested without a bus), and `TextChanged` insert/delete, `TextCaretMoved` and
     `TextSelectionChanged` signals. A sentence is a line; a paragraph granularity is a
-    paragraph. Not run against a real AT-SPI client yet.
+    paragraph. A client sets the caret and the selection too (2026-12-22): `SetCaretOffset`,
+    `AddSelection`, `SetSelection` and `RemoveSelection`, in an enabled field, read-only or
+    not, through the router as TalkBack's does (`IAccessibilityEditActions.SetSelection`); a
+    password, a disabled field, a terminal and a canvas answer false. One selection at a time,
+    by GTK's rules: a second is not added, and an index that names none is refused; removing
+    it leaves the caret where it is. The answer waits until the UI thread has selected (one
+    frame; the bus thread does not wait), because Orca reads the text back at once: its cut
+    from braille copies the selection it just made, and flat review says whether the caret
+    moved. Orca's source has it call all four (`ax_text.py`), for braille routing, cut and
+    panning, say all, flat review and its own selection commands. Checked with a pyatspi
+    client (`samples/AtSpiVerify/atspi_selection.py`), not with Orca itself. Offsets are
+    UTF-16 units here as in every answer of this interface, where AT-SPI means characters:
+    each emoji before an offset makes it one too high for a client.
   - **Who offers it:** the terminal, and the rich text editor (docs/plans/16, stage 5):
     its blocks as paragraphs, its drawn lines as lines, a picture as its words, a table's
     cells in reading order, made on the UI thread from its layout. Its boxes follow

@@ -366,6 +366,7 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
     private readonly Scrollbar _bar = new();
 
     public Color ScrollbarColor { get => _bar.TrackColor; set => _bar.TrackColor = value; }
+    /// <summary>See <see cref="ScrollViewElement.ScrollbarThumbColor"/>.</summary>
     public Color ScrollbarThumbColor { get => _bar.ThumbColor; set => _bar.ThumbColor = value; }
     public float ScrollbarWidth { get => _bar.Width; set => _bar.Width = value; }
 
@@ -405,6 +406,7 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
 
     protected internal override void ApplyTheme(Theme theme)
     {
+        _bar.ThemeThumb = theme.ScrollThumb;
         var ti = theme.TextInput;
         var s = _style;
         CornerRadius = s?.CornerRadius ?? ti.CornerRadius;
