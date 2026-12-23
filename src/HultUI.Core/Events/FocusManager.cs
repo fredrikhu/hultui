@@ -34,6 +34,13 @@ public sealed class FocusManager
 
     internal void NotifyTextInputChanged() => TextInputChanged?.Invoke();
 
+    /// <summary>Called when an element was enabled or disabled (<see cref="Element.IsEffectivelyEnabled"/>).
+    /// The Window subscribes and, before its next input or frame, ends what was going on in one that
+    /// no longer takes input.</summary>
+    internal Action? EnabledChanged { get; set; }
+
+    internal void NotifyEnabledChanged() => EnabledChanged?.Invoke();
+
     /// <param name="element">The element to focus; null clears focus.</param>
     /// <param name="reason">Why, carried on the <see cref="FocusEvent"/> the element gets.</param>
     public void SetFocus(Element? element, FocusReason reason = FocusReason.Programmatic)

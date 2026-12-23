@@ -1,4 +1,5 @@
 using System.Runtime.Versioning;
+using HultUI.Core.Accessibility;
 using Tmds.DBus.Protocol;
 
 namespace HultUI.Platform.Accessibility.Linux;
@@ -126,6 +127,9 @@ internal static class AtSpiMarshal
         if (node.IsRoot) Set(AtSpiConstants.StateActive);
         var applied = node.Node;
         if (applied is { IsRequired: true }) Set(AtSpiConstants.StateRequired);
+        // Both, as Chromium gives them: Orca takes a text that is not editable for a read-only one.
+        if (applied is { IsReadOnly: true }) Set(AtSpiConstants.StateReadOnly);
+        else if (applied is { Role: AccessibilityRole.TextInput }) Set(AtSpiConstants.StateEditable);
         if (applied?.Error is not null) Set(AtSpiConstants.StateInvalidEntry);
         return bits;
     }

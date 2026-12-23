@@ -231,7 +231,7 @@ public class ComboBoxElement : TextInputElement, IWindowClaimant
 
     private void OnComboKeyDown(KeyDownEvent e)
     {
-        if (!IsFocused || IsComposing || e.IsComposing) return;
+        if (!IsFocused || ReadOnly || IsComposing || e.IsComposing) return;
 
         bool openKey = false;
         foreach (var chord in OpenKeys)
@@ -338,7 +338,7 @@ public class ComboBoxElement : TextInputElement, IWindowClaimant
     /// </summary>
     public Task CompleteAsync()
     {
-        if (_source is null) return Task.CompletedTask;
+        if (_source is null || !TakesEdits) return Task.CompletedTask;
         string text = Text;
         int caret = CursorPosition;
         if (_left is { } left && _leftText == text && _leftCaret == caret)
@@ -541,6 +541,14 @@ public class ComboBoxElement : TextInputElement, IWindowClaimant
         MarkPaintDirty();
     }
 
+    private protected override void OnTakesEditsChanged()
+    {
+        base.OnTakesEditsChanged();
+        if (TakesEdits) return;
+        CancelCompletion();
+        Close();
+    }
+
     internal override void OnValueChanged()
     {
         CancelCompletion();
@@ -578,10 +586,11 @@ public class ComboBoxElement : TextInputElement, IWindowClaimant
     /// <summary>
     /// Opens the history list, filtered by <see cref="HistoryFilter"/> against the value, with the
     /// first entry highlighted. An empty or wholly selected value shows every entry. Returns false,
-    /// and opens nothing, when no entry matches.
+    /// and opens nothing, when no entry matches or the field is read-only or disabled.
     /// </summary>
     public bool OpenHistory()
     {
+        if (!TakesEdits) return false;
         var rows = FilterHistory();
         if (rows.Count == 0) return false;
         _historyRows = rows;

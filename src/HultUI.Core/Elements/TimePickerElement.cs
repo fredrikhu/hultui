@@ -175,6 +175,15 @@ public class TimePickerElement : Element
     /// <summary>Whether Delete and Backspace empty the field.</summary>
     public bool AllowClear { get; set; } = true;
 
+    /// <summary>The time can be read, and the user cannot change it. The field keeps the focus and its
+    /// place in Tab's order. As <see cref="TextInputElement.ReadOnly"/>.</summary>
+    public bool ReadOnly { get => IsReadOnlyField; set => IsReadOnlyField = value; }
+
+    private protected override void OnTakesEditsChanged()
+    {
+        if (!TakesEdits) ResetTyping();
+    }
+
     /// <summary>Runs when the user changes the time — arrows, typing, wheel or clearing.
     /// Never raised by assigning <see cref="Value"/>.</summary>
     public Action<TimeOnly?>? OnValueChanged { get; set; }
@@ -245,6 +254,7 @@ public class TimePickerElement : Element
     /// point is a guess, and midnight is the one the user can see is a starting point.</summary>
     private void Edit(Func<TimeOnly, TimeOnly> change)
     {
+        if (ReadOnly) return;
         var before = Value;
         var next = Truncate(change(_value ?? new TimeOnly(0, 0)));
         _value = next;
@@ -276,10 +286,10 @@ public class TimePickerElement : Element
     private static TimeOnly WrapSeconds(TimeOnly t, int delta) =>
         new(t.Hour, t.Minute, ((t.Second + delta) % 60 + 60) % 60);
 
-    /// <summary>Empties the field.</summary>
+    /// <summary>Empties the field, unless it is read-only.</summary>
     public void Clear()
     {
-        if (_value is null) return;
+        if (ReadOnly || _value is null) return;
         _value = null;
         ResetTyping();
         NotifyValueChanged();
@@ -374,6 +384,7 @@ public class TimePickerElement : Element
     // shows its keyboard only then: without it a time field on Android took a tap and nothing else
     // (2026-12-13). The digits still arrive as keys (SDL sends a key for each typed digit).
     protected internal override bool WantsTextInput => true;
+    internal override bool TakesTypedText => !ReadOnly;
 
     /// <summary>The digits keyboard: hours and minutes are typed as digits, and AM/PM is a tap
     /// (<see cref="OnPointerDown"/>).</summary>
@@ -381,7 +392,7 @@ public class TimePickerElement : Element
 
     private void OnPointerDown(PointerDownEvent evt)
     {
-        if (evt.Button != 0) return;
+        if (evt.Button != 0 || ReadOnly) return;
         FocusOnPress(evt);
         var segment = SegmentUnder(evt.LocalPosition.X);
         // A finger's press may be a scroll starting, which must leave the field alone, as Android's
@@ -425,7 +436,7 @@ public class TimePickerElement : Element
     {
         // Not while a page is scrolled past it, and not on a sideways swipe — see
         // NumericUpDownElement.OnScroll.
-        if (!evt.IsFor(this) || evt.RemainingDeltaY == 0) return;
+        if (ReadOnly || !evt.IsFor(this) || evt.RemainingDeltaY == 0) return;
         if (SegmentUnder(evt.LocalPosition.X) is { } segment && segment != ActiveSegment)
         {
             _segment = segment;
@@ -438,7 +449,7 @@ public class TimePickerElement : Element
 
     private void OnKeyDown(KeyDownEvent evt)
     {
-        if (!_focused) return;
+        if (!_focused || ReadOnly) return;
 
         if (evt.Digit is { } digit)
         {
@@ -664,7 +675,7 @@ public class TimePickerElement : Element
         foreach (var part in Parts())
         {
             var rect = new Rect(x, top, part.Width, height);
-            bool active = _focused && part.Segment == on;
+            bool active = _focused && !ReadOnly && part.Segment == on;
             bool separator = part.Segment is null;
 
             if (active)

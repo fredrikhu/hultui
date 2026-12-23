@@ -26,7 +26,7 @@ internal static class FocusTraversal
         var scratch = RentList();
         try
         {
-            var focusable = CollectFocusable(root, scratch);
+            var focusable = CollectFocusable(root, scratch, current);
             if (focusable.Count == 0) return null;
 
             if (current is null)
@@ -38,8 +38,11 @@ internal static class FocusTraversal
 
             int next = index + 1;
             if (next >= focusable.Count)
-                return wrap ? focusable[0] : null;
-            return focusable[next];
+            {
+                if (!wrap) return null;
+                next = 0;
+            }
+            return CanStop(focusable[next]) ? focusable[next] : null;
         }
         finally { ReturnList(scratch); }
     }
@@ -50,7 +53,7 @@ internal static class FocusTraversal
         var scratch = RentList();
         try
         {
-            var focusable = CollectFocusable(root, scratch);
+            var focusable = CollectFocusable(root, scratch, current);
             if (focusable.Count == 0) return null;
 
             if (current is null)
@@ -62,8 +65,11 @@ internal static class FocusTraversal
 
             int previous = index - 1;
             if (previous < 0)
-                return wrap ? focusable[^1] : null;
-            return focusable[previous];
+            {
+                if (!wrap) return null;
+                previous = focusable.Count - 1;
+            }
+            return CanStop(focusable[previous]) ? focusable[previous] : null;
         }
         finally { ReturnList(scratch); }
     }
@@ -315,9 +321,16 @@ internal static class FocusTraversal
         _scratch = list;
     }
 
-    private static List<Element> CollectFocusable(Element root, List<Element> inDocOrder)
+    /// <summary>False for a disabled element the focus is on: its place is where Tab goes on from
+    /// (<see cref="CollectFocusable"/>), and it is no stop itself.</summary>
+    private static bool CanStop(Element element) => element.IsFocusable;
+
+    /// <summary>Tab's stops, and <paramref name="current"/> where it stands though it is disabled now, so
+    /// Tab goes on from there: a button that disables itself as it is pressed sent the next Tab to the
+    /// window's first control.</summary>
+    private static List<Element> CollectFocusable(Element root, List<Element> inDocOrder, Element? current)
     {
-        CollectRecursive(root, inDocOrder);
+        CollectRecursive(root, inDocOrder, current is { IsEffectivelyEnabled: false } ? current : null);
 
         // Positive values are rare. Without one, every element collected has TabIndex 0, the
         // sort below keeps document order, and sorting it only cost a key array, a map and a
@@ -335,19 +348,19 @@ internal static class FocusTraversal
         return inDocOrder;
     }
 
-    private static void CollectRecursive(Element element, List<Element> result)
+    private static void CollectRecursive(Element element, List<Element> result, Element? off)
     {
         // A list's header is met before the list: it stands above the rows, and Tab goes from the
         // column heads to the rows, as it did when the header was the list's sibling above it.
         var header = ListHeaderHost.Of(element);
-        if (header is not null) CollectRecursive(header, result);
-        if (element.IsFocusable && element.TabIndex >= 0)
+        if (header is not null) CollectRecursive(header, result, off);
+        if ((element.IsFocusable || ReferenceEquals(element, off)) && element.TabIndex >= 0)
             result.Add(element);
 
         // By index: foreach over the Children interface boxes an enumerator per container,
         // and this walks the whole tree on every Tab.
         var children = element.Children;
         for (int i = 0; i < children.Count; i++)
-            if (!ReferenceEquals(children[i], header)) CollectRecursive(children[i], result);
+            if (!ReferenceEquals(children[i], header)) CollectRecursive(children[i], result, off);
     }
 }

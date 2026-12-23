@@ -154,10 +154,11 @@ internal sealed class AtSpiServedItems
     }
 
     /// <summary>Whether the item can be used (the enabled and sensitive states), from the list, read
-    /// now: a menu's disabled entry is not.</summary>
+    /// now: a menu's disabled entry is not, nor any item of a disabled list.</summary>
     public bool EnabledOf(int index)
     {
-        try { return List.Node?.ItemSource?.ItemIsEnabled(index) ?? true; }
+        if (List.Node is not { } list) return true;
+        try { return list.IsEnabled && (list.ItemSource?.ItemIsEnabled(index) ?? true); }
         catch { return true; }
     }
 

@@ -122,7 +122,7 @@ public class SplitterHandleElement : Element, IRangeValueElement
         var box = Layout.AbsoluteBorderBox;
         if (IsGrabbed)
             ctx.DrawRect(box, GrabbedColor ?? _grabbedColor);
-        else if (_hover)
+        else if (_hover && IsEffectivelyEnabled)
             ctx.DrawRect(box, HoverColor ?? _hoverColor);
         if (_focused)
             ctx.DrawRoundedRect(box, new CornerRadius(2f), Color.Transparent, _focusRingColor, new Thickness(1.5f));

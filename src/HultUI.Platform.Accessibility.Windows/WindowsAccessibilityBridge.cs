@@ -606,12 +606,13 @@ public sealed unsafe class WindowsAccessibilityBridge : IAccessibilityBridge, IT
         catch { return null; }
     }
 
-    /// <summary>Whether an on-demand item can be used, as its list answers it now
+    /// <summary>Whether an on-demand item can be used: its list can, and answers so for it now
     /// (<see cref="IAccessibleItemSource.ItemIsEnabled"/>), read as its label is: what an item node
     /// carries for UIA's IsEnabled.</summary>
     internal bool GetVirtualItemEnabled(ElementId listId, int index)
     {
-        try { return ItemsOf(listId)?.ItemIsEnabled(index) ?? true; }
+        if (NodeOf(listId) is not { } list) return true;
+        try { return list.IsEnabled && (list.ItemSource?.ItemIsEnabled(index) ?? true); }
         catch { return true; }
     }
 
@@ -1662,6 +1663,7 @@ public sealed unsafe class WindowsAccessibilityBridge : IAccessibilityBridge, IT
             AccessibilityProperties.Description => UiaInterop.UIA_HelpTextPropertyId,
             AccessibilityProperties.HeadingLevel => UiaInterop.UIA_HeadingLevelPropertyId,
             AccessibilityProperties.IsRequired => UiaInterop.UIA_IsRequiredForFormPropertyId,
+            AccessibilityProperties.IsReadOnly => UiaInterop.UIA_ValueIsReadOnlyPropertyId,
             AccessibilityProperties.Value => UiaInterop.UIA_ValueValuePropertyId,
             AccessibilityProperties.IsPassword => UiaInterop.UIA_IsPasswordPropertyId,
             AccessibilityProperties.IsSelected => UiaInterop.UIA_SelectionItemIsSelectedPropertyId,
@@ -1830,9 +1832,10 @@ public sealed unsafe class WindowsAccessibilityBridge : IAccessibilityBridge, IT
         NodeOf(id) is { Role: AccessibilityRole.TextInput, IsEnabled: true, IsPassword: false };
     internal void ExpandCollapse(ElementId id, bool expand) => _host.ExpandCollapseElement(id, expand);
     internal void ScrollElementIntoView(ElementId id) => _host.ScrollElementIntoView(id);
-    /// <summary>Whether a node's value may not be written: a text area's or a rich text editor's,
-    /// as the text it offers says (read from the node, on any thread, as its text pattern is).</summary>
-    internal bool IsValueReadOnly(ElementId id) => GetText(id) is { IsReadOnly: true };
+    /// <summary>Whether a node's value may not be written: a read-only field's
+    /// (<see cref="AccessibilityNode.IsReadOnly"/>), or one whose text says so (read from the node, on
+    /// any thread, as its text pattern is).</summary>
+    internal bool IsValueReadOnly(ElementId id) => NodeOf(id) is { IsReadOnly: true } || GetText(id) is { IsReadOnly: true };
     /// <summary>
     /// A node's value for the Value pattern, from its node, as its ValueValue property answers
     /// (<see cref="UiaFragment.GetPropertyValue"/>): for a node that offers text, the version its

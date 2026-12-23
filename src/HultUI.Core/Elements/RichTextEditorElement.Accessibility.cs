@@ -135,7 +135,7 @@ public partial class RichTextEditorElement
         return key == KeyNow();
     }
 
-    private TextKey KeyNow() => new(_state.Document, _state.Selection, _laidOutWidth, _laidOutStamp, _scrollY, _readOnly,
+    private TextKey KeyNow() => new(_state.Document, _state.Selection, _laidOutWidth, _laidOutStamp, _scrollY, ReadOnly,
         HultUIStrings.Current.Picture);
 
     /// <param name="Picture">What a picture with no words of its own is read as. Kept with the version, whose
@@ -407,7 +407,7 @@ public partial class RichTextEditorElement
         }
 
         return new AccessibleText(text, Offset(s.Focus), Offset(s.Anchor), Offset(s.Focus), geometry,
-            visibleStart, visibleEnd, isReadOnly: _readOnly, lineStarts: lineStarts)
+            visibleStart, visibleEnd, isReadOnly: ReadOnly, lineStarts: lineStarts)
         {
             RichText = doc,
         };
@@ -520,7 +520,7 @@ public partial class RichTextEditorElement
     /// </summary>
     internal void SetValueFromAssistiveTool(string value)
     {
-        if (_readOnly) return;
+        if (ReadOnly) return;
         _state.ReplaceDocument(RichDocument.FromPlainText(value));
     }
 

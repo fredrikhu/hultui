@@ -414,10 +414,11 @@ public static partial class AccessibilityTreeBuilder
     internal static volatile bool MarksLongPress;
 
     /// <summary>Whether a finger's long press on <paramref name="element"/> would do something: a
-    /// long-press handler or a context menu on it or above it (Window's long press looks the same way).</summary>
+    /// long-press handler or a context menu on it or above it, disabled elements passed over (Window's long
+    /// press looks the same way).</summary>
     internal static bool OffersLongPress(Element element)
     {
-        for (var e = element; e is not null; e = e.Parent)
+        for (var e = element.NearestEnabled; e is not null; e = e.Parent)
             if (e.ContextMenuItems is not null || e.HasEventHandler<Events.LongPressEvent>()) return true;
         return false;
     }
@@ -543,13 +544,14 @@ public static partial class AccessibilityTreeBuilder
         var (scaleX, scaleY) = ContentScale(source.AccessibleContentScale > 0 ? source.AccessibleContentScale : 1f);
         var roots = source.AccessibleContent;
         if (roots.Count > 0)
-            node.SetChildren(BuildContent(AccessibleOwnerSlots.SlotOf(element.Id), roots,
+            node.SetChildren(BuildContent(AccessibleOwnerSlots.SlotOf(element.Id), roots, element.IsEnabledForAccessibility,
                 place.Unscrolled(content), place.OnScreen(content), scaleX, scaleY, clip, t_cut));
         return true;
     }
 
     /// <summary>One node per item of <paramref name="data"/>, each with its own under it. The
     /// owner's slot comes in looked up: it is the same for every node.</summary>
+    /// <param name="enabled">Whether the source is: nothing in a disabled one can be used.</param>
     /// <param name="unscrolled">The source's content box in its scroll views' content: what the
     /// nodes' boxes are placed in.</param>
     /// <param name="onScreen">The same on screen: what decides what is clipped out of view.</param>
@@ -557,7 +559,7 @@ public static partial class AccessibilityTreeBuilder
     /// (<see cref="ContentScale"/>).</param>
     /// <param name="scaleY">The same down.</param>
     /// <param name="cut">What the boxes above that hide their overflow leave (<see cref="t_cut"/>).</param>
-    private static AccessibilityNode[] BuildContent(uint ownerSlot, IReadOnlyList<AccessibleContentNode> data,
+    private static AccessibilityNode[] BuildContent(uint ownerSlot, IReadOnlyList<AccessibleContentNode> data, bool enabled,
         Rect unscrolled, Rect onScreen, float scaleX, float scaleY, Rect clip, Rect? cut)
     {
         var nodes = new AccessibilityNode[data.Count];
@@ -566,11 +568,11 @@ public static partial class AccessibilityTreeBuilder
             var item = data[i];
             var b = item.Bounds;
             float x = b.X / scaleX, y = b.Y / scaleY, width = b.Width / scaleX, height = b.Height / scaleY;
-            var node = MakeContentNode(ownerSlot, item, ContentBox(unscrolled, x, y, width, height, cut),
+            var node = MakeContentNode(ownerSlot, item, enabled, ContentBox(unscrolled, x, y, width, height, cut),
                 !RectsIntersect(clip, new Rect(onScreen.X + x, onScreen.Y + y, width, height)));
             var children = item.Children;
             if (children.Count > 0)
-                node.SetChildren(BuildContent(ownerSlot, children, unscrolled, onScreen, scaleX, scaleY, clip, cut));
+                node.SetChildren(BuildContent(ownerSlot, children, enabled, unscrolled, onScreen, scaleX, scaleY, clip, cut));
             nodes[i] = node;
         }
         return nodes;
@@ -586,7 +588,7 @@ public static partial class AccessibilityTreeBuilder
 
     /// <summary>The node of <paramref name="item"/>, described content of the source holding
     /// <paramref name="ownerSlot"/>, without its children.</summary>
-    private static AccessibilityNode MakeContentNode(uint ownerSlot, AccessibleContentNode item, Rect unscrolled,
+    private static AccessibilityNode MakeContentNode(uint ownerSlot, AccessibleContentNode item, bool enabled, Rect unscrolled,
         bool offscreen) =>
         new(ContentNodeId.ForSlot(ownerSlot, item.Key),
             item.Role,
@@ -595,7 +597,7 @@ public static partial class AccessibilityTreeBuilder
             unscrolled,
             isFocusable: item.IsFocusable,
             isFocused: item.IsFocused,
-            isEnabled: item.IsEnabled,
+            isEnabled: enabled && item.IsEnabled,
             isToggled: item.IsToggled,
             value: item.Value,
             expanded: item.Expanded,
@@ -1017,11 +1019,12 @@ public static partial class AccessibilityTreeBuilder
         var items = new AccessibilityNode[count];
         // A long press on a row finds what the list's does.
         bool longPress = listNode.OffersLongPress;
+        bool enabled = list.IsEnabledForAccessibility;
         for (int i = 0; i < count; i++)
         {
             var box = ItemBox(source, i, content, itemHeight);
             items[i] = MakeItemNode(slot, i, role, source.GetItemLabel(i), place.Kept(box), source.ItemIsToggled(i),
-                source.ItemIsExpanded(i), source.IsItemSelected(i), source.ItemIsEnabled(i),
+                source.ItemIsExpanded(i), source.IsItemSelected(i), enabled && source.ItemIsEnabled(i),
                 !RectsIntersect(clip, place.OnScreen(box)));
             if (longPress) items[i].OffersLongPress = true;
         }
@@ -1220,7 +1223,8 @@ public static partial class AccessibilityTreeBuilder
                     break;
                 case AccessibilityProperties.Value or AccessibilityProperties.RangeValue or AccessibilityProperties.IsToggled
                     or AccessibilityProperties.Text or AccessibilityProperties.TextSelection
-                    or AccessibilityProperties.IsRequired or AccessibilityProperties.Error or AccessibilityProperties.Label:
+                    or AccessibilityProperties.IsRequired or AccessibilityProperties.IsReadOnly
+                    or AccessibilityProperties.Error or AccessibilityProperties.Label:
                     break;
                 default:
                     changes.RemoveRange(start, changes.Count - start);

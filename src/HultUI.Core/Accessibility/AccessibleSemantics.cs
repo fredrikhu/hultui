@@ -29,6 +29,9 @@ internal sealed record AccessibleSemantics
     /// <summary><see cref="Element.AccessibleRequired"/>.</summary>
     public bool Required { get; init; }
 
+    /// <summary>A field's <c>ReadOnly</c> (<see cref="Element.IsReadOnlyField"/>).</summary>
+    public bool ReadOnly { get; init; }
+
     /// <summary><see cref="Element.AccessibleError"/>: never empty.</summary>
     public string? Error { get; init; }
 
@@ -50,5 +53,6 @@ internal sealed record AccessibleSemantics
         ReferenceEquals(a, b)
         || (a?.HeadingLevel ?? 0) == (b?.HeadingLevel ?? 0)
         && (a?.Required ?? false) == (b?.Required ?? false)
+        && (a?.ReadOnly ?? false) == (b?.ReadOnly ?? false)
         && a?.Error == b?.Error;
 }

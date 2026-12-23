@@ -110,7 +110,7 @@ public partial class RichTextEditorElement
                 Math.Max(0, content.Width - bl.TextX), content.Height), style, TextOverflow.Clip, null);
         }
 
-        if (_focused && !_readOnly)
+        if (_focused && TakesEdits)
             DrawCaret(ctx, originX, originY);
 
         ctx.Pop();

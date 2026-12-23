@@ -54,11 +54,7 @@ public partial class RichTextEditorElement : BoxElement, IScrollbarDraggable, IA
         OnOwn<BlurEvent>(_ =>
         {
             _focused = false;
-            if (_composition.IsActive)
-            {
-                _composition.Clear();
-                TextInputHost?.ClearComposition();
-            }
+            CancelComposition();
             MarkPaintDirty();
         });
         OnOwn<TextInputEvent>(OnTextInput);
@@ -121,25 +117,22 @@ public partial class RichTextEditorElement : BoxElement, IScrollbarDraggable, IA
 
     /// <summary>The viewer: the document can be selected and copied, links open on a plain
     /// click, nothing can change it.</summary>
-    public bool ReadOnly
-    {
-        get => _readOnly;
-        set
-        {
-            if (_readOnly == value) return;
-            _readOnly = value;
-            MarkPaintDirty();
-            // The text a reader reads says whether it may be changed (UIA's IsReadOnly text
-            // attribute): its version holds it, and the window puts the new version on the applied
-            // tree, as for a caret move, telling nothing. This marked paint only, so a reader was
-            // answered the old state until something else rebuilt the tree.
-            NotifyAccessibilityPropertyChanged(AccessibilityProperties.TextSelection);
-        }
-    }
+    public bool ReadOnly { get => IsReadOnlyField; set => IsReadOnlyField = value; }
 
     // A read-only viewer types nothing: its letters are the app's shortcuts.
     internal override bool TakesTypedText => !ReadOnly;
-    private bool _readOnly;
+
+    private protected override void OnTakesEditsChanged()
+    {
+        if (!TakesEdits) CancelComposition();
+    }
+
+    private void CancelComposition()
+    {
+        if (!_composition.IsActive) return;
+        _composition.Clear();
+        TextInputHost?.ClearComposition();
+    }
 
     /// <summary>The text shown in the empty field. When the app gives the field no other name, it is
     /// the field's accessible name too, and a change of it is told as one.</summary>
@@ -285,7 +278,6 @@ public partial class RichTextEditorElement : BoxElement, IScrollbarDraggable, IA
         Placeholder = e.Placeholder;
         Style = e.Style;
         Features = e.Features;
-        ReadOnly = e.ReadOnly;
         AutoHeight = e.AutoHeight;
         DocumentChanged = e.DocumentChanged;
         SelectionChanged = e.SelectionChanged;

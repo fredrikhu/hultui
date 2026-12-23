@@ -166,6 +166,8 @@ public static class AccessibilityTreeDiffer
         {
             if (prev.IsRequired != curr.IsRequired)
                 changes.Add(new PropertyChange(curr, AccessibilityProperties.IsRequired));
+            if (prev.IsReadOnly != curr.IsReadOnly)
+                changes.Add(new PropertyChange(curr, AccessibilityProperties.IsReadOnly));
             if (prev.Error != curr.Error)
                 changes.Add(new PropertyChange(curr, AccessibilityProperties.Error, prev));
             if (prev.LabelledBy != curr.LabelledBy || prev.LabelFor != curr.LabelFor)

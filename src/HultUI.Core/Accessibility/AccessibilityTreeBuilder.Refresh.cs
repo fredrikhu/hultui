@@ -407,7 +407,7 @@ public static partial class AccessibilityTreeBuilder
             var (scaleX, scaleY) = ContentScale(content.AccessibleContentScale > 0 ? content.AccessibleContentScale : 1f);
             var roots = content.AccessibleContent;
             if (roots.Count == 0) return node.Children.Count == 0 || refresh.Fail("content");
-            return MatchContent(AccessibleOwnerSlots.SlotOf(element.Id), roots, node, place.Unscrolled(box),
+            return MatchContent(AccessibleOwnerSlots.SlotOf(element.Id), roots, element.IsEnabledForAccessibility, node, place.Unscrolled(box),
                 place.OnScreen(box), scaleX, scaleY, clip, t_cut, prevAbove, currAbove, refresh);
         }
         if (element is IAccessibleItemSource { PublishesItemNodes: true } items)
@@ -682,7 +682,7 @@ public static partial class AccessibilityTreeBuilder
 
     /// <summary>As <see cref="BuildContent"/>: one node per item of <paramref name="data"/>, each
     /// with its own under it.</summary>
-    private static bool MatchContent(uint ownerSlot, IReadOnlyList<AccessibleContentNode> data, AccessibilityNode parent,
+    private static bool MatchContent(uint ownerSlot, IReadOnlyList<AccessibleContentNode> data, bool enabled, AccessibilityNode parent,
         Rect unscrolled, Rect onScreen, float scaleX, float scaleY, Rect clip, Rect? cut, Point prevAbove, Point currAbove, LayoutRefresh refresh)
     {
         var nodes = parent.Children;
@@ -698,14 +698,14 @@ public static partial class AccessibilityTreeBuilder
             bool offscreen = !RectsIntersect(clip, new Rect(onScreen.X + x, onScreen.Y + y, width, height));
             if (node.Role != item.Role || node.Name != item.Name || node.Description != item.Description
                 || node.IsFocusable != item.IsFocusable || node.IsFocused != item.IsFocused
-                || node.IsEnabled != item.IsEnabled || node.IsToggled != item.IsToggled
+                || node.IsEnabled != (enabled && item.IsEnabled) || node.IsToggled != item.IsToggled
                 || node.BuiltValue != item.Value || node.Expanded != item.Expanded
                 || (node.Semantics?.HeadingLevel ?? 0) != item.HeadingLevel
                 || node.IsSelected != ContentSelected(item))
             {
                 if (node.IsFocusable != item.IsFocusable) return refresh.Fail("a change no diff tells");
                 if (node.Children.Count != 0 || item.Children.Count != 0) return refresh.Fail("a node with children changed");
-                var made = MakeContentNode(ownerSlot, item, rect, offscreen);
+                var made = MakeContentNode(ownerSlot, item, enabled, rect, offscreen);
                 AccessibilityTreeDiffer.CompareNodes(refresh.Changes, node, made, prevAbove, currAbove);
                 refresh.Remade.Add((parent, i, made));
                 continue;
@@ -714,7 +714,7 @@ public static partial class AccessibilityTreeBuilder
             if (item.Children.Count != 0 || node.Children.Count != 0)
             {
                 // Content nodes do not scroll: their children are in the same content.
-                if (!MatchContent(ownerSlot, item.Children, node, unscrolled, onScreen, scaleX, scaleY, clip, cut, prevAbove, currAbove, refresh))
+                if (!MatchContent(ownerSlot, item.Children, enabled, node, unscrolled, onScreen, scaleX, scaleY, clip, cut, prevAbove, currAbove, refresh))
                     return false;
             }
         }
@@ -738,6 +738,7 @@ public static partial class AccessibilityTreeBuilder
         var content = list.Layout.AbsoluteContentBox;
         uint slot = AccessibleOwnerSlots.SlotOf(list.Id);
         var role = ItemRoleOf(listNode.Role);
+        bool listEnabled = list.IsEnabledForAccessibility;
         for (int i = 0; i < kept; i++)
         {
             var node = nodes[i];
@@ -750,7 +751,7 @@ public static partial class AccessibilityTreeBuilder
             bool? toggled = source.ItemIsToggled(i);
             bool? expanded = source.ItemIsExpanded(i);
             bool selected = source.IsItemSelected(i);
-            bool enabled = source.ItemIsEnabled(i);
+            bool enabled = listEnabled && source.ItemIsEnabled(i);
             // Only an item with nothing under it, in either tree, is one node to make again.
             bool holdsRow = i == open.Item || node.Children.Count != 0;
             if (node.Name != label || node.IsToggled != toggled || node.Expanded != expanded || node.IsSelected != selected
@@ -781,7 +782,7 @@ public static partial class AccessibilityTreeBuilder
         {
             var box = ItemBox(source, i, content, itemHeight);
             var item = MakeItemNode(slot, i, role, source.GetItemLabel(i), place.Kept(box), source.ItemIsToggled(i),
-                source.ItemIsExpanded(i), source.IsItemSelected(i), source.ItemIsEnabled(i),
+                source.ItemIsExpanded(i), source.IsItemSelected(i), listEnabled && source.ItemIsEnabled(i),
                 !RectsIntersect(clip, place.OnScreen(box)));
             if (listNode.OffersLongPress) item.OffersLongPress = true;
             if (i == open.Item)

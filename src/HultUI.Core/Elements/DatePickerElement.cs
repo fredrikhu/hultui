@@ -139,6 +139,18 @@ public class DatePickerElement : Element, IOverlayAnchor
     /// required, so the control cannot be put into a state a form will reject.</summary>
     public bool AllowClear { get; set; } = true;
 
+    /// <summary>The date can be read, and the user cannot change it: the calendar does not open, and
+    /// nothing types into the date or clears it. The field keeps the focus and its place in Tab's order.
+    /// As <see cref="TextInputElement.ReadOnly"/>.</summary>
+    public bool ReadOnly { get => IsReadOnlyField; set => IsReadOnlyField = value; }
+
+    private protected override void OnTakesEditsChanged()
+    {
+        if (TakesEdits) return;
+        ResetTyping();
+        ClosePopup();
+    }
+
     /// <summary>Runs when the user picks or clears a date — never when
     /// <see cref="Value"/> is assigned from code.</summary>
     public Action<DateOnly?>? OnValueChanged { get; set; }
@@ -171,7 +183,7 @@ public class DatePickerElement : Element, IOverlayAnchor
 
     private void OnPointerDown(PointerDownEvent evt)
     {
-        if (evt.Button != 0) return;
+        if (evt.Button != 0 || ReadOnly) return;
         // Typed into, the date is where a press puts the keyboard; only the chevron opens the
         // calendar. A press that closed the calendar lands on the date as well.
         float x = evt.LocalPosition.X + Layout.AbsoluteContentBox.X - Layout.AbsoluteBorderBox.X;
@@ -226,10 +238,10 @@ public class DatePickerElement : Element, IOverlayAnchor
         else OpenPopup();
     }
 
-    /// <summary>Opens the calendar under the field.</summary>
+    /// <summary>Opens the calendar under the field, unless it is read-only or disabled.</summary>
     public void OpenPopup()
     {
-        if (_open || OverlayHost is null) return;
+        if (_open || !TakesEdits || OverlayHost is null) return;
         CommitPendingYear();
 
         var calendar = new CalendarElement
@@ -319,7 +331,7 @@ public class DatePickerElement : Element, IOverlayAnchor
 
     private void Commit(DateOnly? date)
     {
-        if (_value == date) return;
+        if (ReadOnly || _value == date) return;
         _value = date;
         NotifyValueChanged();
         MarkLayoutDirty();
@@ -330,7 +342,7 @@ public class DatePickerElement : Element, IOverlayAnchor
 
     private void OnKeyDown(KeyDownEvent evt)
     {
-        if (!_focused) return;
+        if (!_focused || ReadOnly) return;
 
         if (!_open)
         {
@@ -799,7 +811,7 @@ public class DatePickerElement : Element, IOverlayAnchor
             foreach (var part in TypingParts())
             {
                 var rect = new Rect(x, top, part.Width, height);
-                bool active = _focused && !_open && part.Segment == _segment;
+                bool active = _focused && !_open && !ReadOnly && part.Segment == _segment;
                 if (active)
                     ctx.DrawRoundedRect(rect, new CornerRadius(_segmentTheme.SegmentCornerRadius),
                         _segmentTheme.ActiveSegmentBackground, Color.Transparent, default);

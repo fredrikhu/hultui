@@ -142,8 +142,22 @@ public class NumericUpDownElement : Element, IRangeValueElement
     /// <summary>Fluent registration of <see cref="OnChanged"/>.</summary>
     public NumericUpDownElement Changed(Action<double> handler) { OnChanged = handler; return this; }
 
+    /// <summary>The value can be read, and the user cannot change it, by its buttons, keys, the wheel,
+    /// typing or a reader. The field keeps the focus and its place in Tab's order. As
+    /// <see cref="TextInputElement.ReadOnly"/>.</summary>
+    public bool ReadOnly { get => IsReadOnlyField; set => IsReadOnlyField = value; }
+
+    private protected override void OnTakesEditsChanged()
+    {
+        RangeChanged();   // whose node says it too
+        if (TakesEdits) return;
+        CancelPress();
+        Revert();
+    }
+
     // Typed characters only arrive while the platform's text input is armed.
     protected internal override bool WantsTextInput => true;
+    internal override bool TakesTypedText => !ReadOnly;
 
     /// <summary>Digits on a phone's keyboard; with the point and minus when the step has a
     /// fraction or the range goes below zero.</summary>
@@ -193,6 +207,7 @@ public class NumericUpDownElement : Element, IRangeValueElement
     // A user gesture both sets the value and reports it.
     private void ApplyUserValue(double v)
     {
+        if (ReadOnly) return;
         double before = _value;
         Value = v;
         if (_value != before) OnChanged?.Invoke(_value);
@@ -232,7 +247,7 @@ public class NumericUpDownElement : Element, IRangeValueElement
 
     private void OnPointerDown(PointerDownEvent evt)
     {
-        if (evt.Button != 0) return;
+        if (evt.Button != 0 || ReadOnly) return;
         FocusOnPress(evt);
         int button = ButtonAt(evt.LocalPosition);
         _tapStep = 0;
@@ -319,14 +334,14 @@ public class NumericUpDownElement : Element, IRangeValueElement
     /// used to read as "down".</summary>
     private void OnScroll(ScrollEvent evt)
     {
-        if (!evt.IsFor(this) || evt.RemainingDeltaY == 0) return;
+        if (ReadOnly || !evt.IsFor(this) || evt.RemainingDeltaY == 0) return;
         StepBy(evt.RemainingDeltaY > 0 ? _step : -_step);
         evt.Consume(this, movedX: false, movedY: true);
     }
 
     private void OnKeyDown(KeyDownEvent evt)
     {
-        if (!_focused) return;
+        if (!_focused || ReadOnly) return;
         double large = LargeStep ?? _step * 10;
         switch (evt.Key)
         {
@@ -349,7 +364,7 @@ public class NumericUpDownElement : Element, IRangeValueElement
 
     private void OnTextInput(TextInputEvent evt)
     {
-        if (!_focused) return;
+        if (!_focused || ReadOnly) return;
         var numbers = Culture.NumberFormat;
         foreach (var ch in evt.Text)
         {
@@ -531,7 +546,7 @@ public class NumericUpDownElement : Element, IRangeValueElement
     double IRangeValueElement.Maximum => _max;
     double IRangeValueElement.SmallChange => _step;
     double IRangeValueElement.LargeChange => LargeStep ?? _step * 10;
-    bool IRangeValueElement.IsReadOnly => false;
+    bool IRangeValueElement.IsReadOnly => ReadOnly;
     void IRangeValueElement.SetAccessibleValue(double value) => ApplyUserValue(value);
 
     protected override void OnUnmounted()

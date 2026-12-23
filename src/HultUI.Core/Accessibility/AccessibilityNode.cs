@@ -474,6 +474,11 @@ public sealed class AccessibilityNode
     /// IsRequiredForForm, AT-SPI's <c>required</c> state.</summary>
     public bool IsRequired => _extras?.Semantics is { Required: true };
 
+    /// <summary>Whether the user can read the field's value but not change it (its <c>ReadOnly</c>, such as
+    /// <see cref="TextInputElement.ReadOnly"/>): UIA's Value and RangeValue IsReadOnly, AT-SPI's
+    /// <c>read-only</c> state.</summary>
+    public bool IsReadOnly => _extras?.Semantics is { ReadOnly: true };
+
     /// <summary>What is wrong with what the field holds (<see cref="Element.AccessibleError"/>); null when
     /// nothing is. A node with one is invalid: UIA's IsDataValidForForm is false, and AT-SPI has the
     /// <c>invalid-entry</c> state.</summary>
