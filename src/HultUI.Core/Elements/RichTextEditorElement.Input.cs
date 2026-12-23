@@ -13,7 +13,7 @@ public partial class RichTextEditorElement
     private bool _dragging;
     private SelectionUnit _dragUnit;
     private (RichPosition Start, RichPosition End) _dragAnchor;
-    private string? _pressedLink;
+    private int _pressedLink = -1;
     private Point _pressPoint;
 
     /// <summary>Runs on Ctrl+K: an app shows its link editor (a popover with the address) and
@@ -73,6 +73,7 @@ public partial class RichTextEditorElement
     private void OnKeyDown(KeyDownEvent evt)
     {
         if (!_focused) return;
+        if (_readOnly && LinksNow() is { } links && links.OnKeyDown(evt)) { evt.StopPropagation = true; return; }
         bool shift = evt.Modifiers.HasFlag(KeyModifiers.Shift);
         bool ctrl = evt.Modifiers.HasFlag(KeyModifiers.Ctrl);
         bool alt = evt.Modifiers.HasFlag(KeyModifiers.Alt);
@@ -296,7 +297,7 @@ public partial class RichTextEditorElement
         if (evt.PointerType == PointerType.Touch)
         {
             _dragging = false;
-            _pressedLink = null;
+            _pressedLink = -1;
             _touchPress = TouchPress.Of(evt);
             return;
         }
@@ -323,8 +324,8 @@ public partial class RichTextEditorElement
         }
 
         var (pos, upstream) = PositionAt(at.X, at.Y);
-        bool follows = _readOnly || modifiers.HasFlag(KeyModifiers.Ctrl);
-        _pressedLink = follows ? LinkUnder(at, pos) : null;
+        _pressedLink = FollowsLinks(modifiers) && LinksNow() is { } links ? links.At(position) : -1;
+        _links?.Leave();
         _pressPoint = position;
 
         _dragUnit = DragSelection.UnitFor(clickCount);
@@ -344,7 +345,7 @@ public partial class RichTextEditorElement
     private void OnPointerMove(PointerMoveEvent evt)
     {
         if (!_dragging || !evt.IsPrimary || !EnsureFreshLayout()) return;
-        if (_pressedLink is not null && Distance(evt.Position, _pressPoint) > 4f) _pressedLink = null;
+        if (_pressedLink >= 0 && Distance(evt.Position, _pressPoint) > 4f) _pressedLink = -1;
         // A finger's drag does not select, as on a phone: a sideways one moves the caret and an
         // upright one scrolls (the window's gestures), and a long press selects.
         if (evt.PointerType == PointerType.Touch) return;
@@ -373,9 +374,9 @@ public partial class RichTextEditorElement
         }
         else if (!_dragging) return;
         _dragging = false;
-        if (_pressedLink is { } link && _state.Selection.IsCollapsed)
-            LinkActivated?.Invoke(link);
-        _pressedLink = null;
+        int link = _pressedLink;
+        _pressedLink = -1;
+        if (link >= 0 && _state.Selection.IsCollapsed) LinksNow()?.Follow(link);
     }
 
     /// <summary>The system took the press: the selection it made stays, and no link opens. A finger's
@@ -384,7 +385,7 @@ public partial class RichTextEditorElement
     {
         if (!evt.IsPrimary) return;
         _dragging = false;
-        _pressedLink = null;
+        _pressedLink = -1;
         _touchPress = null;
     }
 
@@ -405,23 +406,6 @@ public partial class RichTextEditorElement
             default:
                 return (pos, pos);
         }
-    }
-
-    // The link of the character under the point: the one after the caret position, or the one
-    // before it when the point is left of the caret.
-    private string? LinkUnder(Point at, RichPosition pos)
-    {
-        var block = _state.Document[pos.Block];
-        if (block.Image is { Link: { } pictureLink })
-        {
-            var bl = _blocks[pos.Block];
-            var r = bl.PictureRect;
-            return new Rect(r.X, bl.Top, r.Width, r.Height).Contains(at) ? pictureLink : null;
-        }
-        if (block.Text.Length == 0) return null;
-        int offset = at.X >= CaretRect(pos, false).X ? pos.Offset : pos.Offset - 1;
-        if (offset < 0 || offset >= block.Text.Length) return null;
-        return block.MarksAt(offset).Link;
     }
 
     /// <summary>The task whose box is under document point <paramref name="at"/>.</summary>
@@ -597,13 +581,14 @@ public partial class RichTextEditorElement
     private IReadOnlyList<ContextMenuItem> BuildContextMenuItems()
     {
         bool hasSelection = !_state.Selection.IsCollapsed;
-        var link = _state.LinkRangeAt(_state.Selection.Focus);
+        // The link the keyboard is on in the viewer, else the one the caret is in.
+        string? link = LinksNow()?.CurrentTarget ?? _state.LinkRangeAt(_state.Selection.Focus)?.Target;
         var items = new List<ContextMenuItem>();
         var s = HultUIStrings.Current;
 
-        if (link is { } l && LinkActivated is not null)
+        if (link is not null && LinkActivated is not null)
         {
-            items.Add(new ContextMenuItem { Label = s.OpenLink, Action = () => LinkActivated?.Invoke(l.Target) });
+            items.Add(new ContextMenuItem { Label = s.OpenLink, Action = () => LinkActivated?.Invoke(link) });
             if (!_readOnly && _state.Features.Allows(RichTextFeatures.Links))
                 items.Add(new ContextMenuItem { Label = s.RemoveLink, Action = () => _state.SetLink(null) });
             items.Add(ContextMenuItem.Separator());

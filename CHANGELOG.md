@@ -31,6 +31,34 @@ Windows and Android.
 reading a whole text did not take the caret along, and its cut and copy from braille copied nothing. See
 `docs/ACCESSIBILITY-PLAN.md`, "Text and announcements".
 
+### Links in text work by keyboard and by screen reader
+
+**Changed.** A link in a label (`Text.Links`) and in a read-only `RichTextEditor` opened by a click only.
+
+- **Tab** stops at each link, inside the text, with the focus ring round it. **Enter** opens it. A link out of
+  sight is scrolled in. A D-pad's arrows step through them too.
+- **Screen readers** find each link as a link, on Windows, Linux and Android, and open it. This goes for an
+  editable `RichTextEditor` and the links a program prints in a terminal as well. There, Tab and Enter stay the
+  text's and the program's.
+- **The pointer** is a hand over a link, in a rich text editor too (with Ctrl held in an editable one).
+- **A label's link is underlined** in the text's own colour, unless one of the label's `Spans` gives it a colour
+  or a decoration.
+- **The accessibility audit** in `HultUI.Headless` reports a link that Tab does not reach, not every link, and
+  asks no 24 px of a link in a text.
+
+**What to do.** Look at labels with links in your app:
+
+- **In the rows of a list** that the arrows walk, set `IsFocusable = false` on the label after its links, or each
+  visible link is a Tab stop. A click still opens the link. Offer the same link outside the list for the
+  keyboard. Junction does this in its log.
+- **A link that differs by its colour only** needs an underline as well, in the same `TextSpan`: not everyone sees
+  the difference.
+- **For a link that shall have no underline**, give it a `TextSpan` with a colour.
+- Pictures in an app's own tests that show a link without a look of its own change.
+
+**Why.** A label with a link was one plain text to a reader, and the keyboard could not reach the link at all (WCAG
+2.1.1, 4.1.2 and 1.4.1; plan 25, step 2.3). See "Links in text" in `docs/FOCUS.md`.
+
 ### Scrollbars, a calendar's focus and the toolbar's link button stand out
 
 **Changed.** Three things the accessibility audit found too faint (WCAG 1.4.11 and 2.4.7):

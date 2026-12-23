@@ -79,6 +79,34 @@ default, the ring shows only while the keyboard is in use, the rule browsers use
 
 ---
 
+## Links in text
+
+The links of a label (`Text.Links`) and of a read-only `RichTextEditor` are Tab stops, though they are
+ranges of text and not elements:
+
+- **Tab and Shift+Tab** go from link to link inside the element, in reading order, and out past the last
+  one that way. A read-only editor is a stop itself first, for the arrow keys to scroll it, and its links
+  come after. After a press in selectable text, Tab goes on from the caret, as in a browser.
+- **Enter** follows the link the keyboard is on. The key is then `Handled`.
+- **The ring** goes round the link, a box a line for one that wraps, and by the rule above: not after a click.
+- **A link out of sight is scrolled in**, in the scroll views round the element and in the editor's own.
+- **The element holds the focus** the whole time: `Window.FocusedElement` is the label, and no `FocusEvent`
+  comes for a step between two links. A reader is told the link has it (see "What a screen reader is told
+  has the focus").
+- **On a D-pad window** ↓ and → step to the next link, ↑ and ← to the one before, and past the ends the
+  focus moves on as usual.
+
+**In a list the arrows walk, keep the rows' links out of Tab's way**, or every visible row's link is a stop
+between the list and what follows it. Set `IsFocusable = false` on the label after its links: a click on
+the link still follows it, and leaves the focus with the list. Then offer the same link another way for
+the keyboard, as Junction does: its log's tickets are links in the commit's own view, which Enter opens.
+`TabIndex = -1` leaves the links to a click and `Focus()` alone, as it does any element.
+
+**An editable `RichTextEditor` and a terminal keep Tab and Enter for themselves.** Their links open by
+Ctrl+click, by a screen reader and, in the editor, from the context menu.
+
+---
+
 ## Tab reaches your handler first
 
 On Tab the window dispatches an ordinary bubbling `KeyDownEvent` to the focused
@@ -488,6 +516,7 @@ box's item has the keyboard focus:
 |---|---|
 | A list (or table) over a `VirtualListElement`, item nodes or served on demand | its `SelectedIndex` item (a multi-select list's cursor); the list itself while that is -1 |
 | An open context menu or menu bar's menu (it takes the keys; the element focus stays where it was) | its highlighted entry; a submenu's once an entry of its own is highlighted; the menu itself while none is |
+| A label or a read-only rich text editor with the keyboard on one of its links | that link; the element itself while it is on none |
 | A `MenuBar` with the keys (F10, Alt), no menu open | the title ← and → are on |
 | A focusable element above a list built with `.TakesAncestorFocus()` (a pane that walks the list's cursor) | that list's `SelectedIndex` item |
 | An element inside a row of a list (the open row) | that element, as everywhere else |
