@@ -122,13 +122,14 @@ public sealed class ChecklistApp : Component
                     .Children(Text.New($"From your reminder: {item.Label}").FontSize(14f).AutomationId("checklist-shown"))
                 : Box.New(),
 
-            // The row that adds an item.
-            Flex.Row(gap: 8).Padding(12).FlexShrink(0).AlignItems(AlignItems.Center).Children(
+            // The row that adds an item. It wraps, and so do the items: a phone at a font size of 200 %
+            // is about 200 wide.
+            Flex.Row(gap: 8).Padding(12).FlexShrink(0).AlignItems(AlignItems.Center).FlexWrap(FlexWrap.Wrap).Children(
                 TextInput.New(_newText)
                     .PlaceholderText("New item")
                     .OnTextChanged(text => _newText = text)
                     .OnKeyDown(e => { if (e.Key == KeyCode.Enter) AddItem(); })
-                    .FlexGrow(1).Height(36).AutomationId("checklist-new-text"),
+                    .FlexGrow(1).FlexBasis(140).Height(36).AutomationId("checklist-new-text"),
                 TextInput.New(_newTime)
                     .PlaceholderText("09:30")
                     .OnTextChanged(text => _newTime = text)
@@ -154,13 +155,13 @@ public sealed class ChecklistApp : Component
         for (int i = 0; i < items.Count; i++)
         {
             var item = items[i];
-            var row = Flex.Row(gap: 12).Padding(new Thickness(8, 16, 8, 12)).AlignItems(AlignItems.Center)
+            var row = Flex.Row(gap: 12).Padding(new Thickness(8, 16, 8, 12)).AlignItems(AlignItems.Center).FlexWrap(FlexWrap.Wrap)
                 .Background(item.Id == shown ? Color.FromHex("#F0FDFA") : Color.Transparent);
             row.Key = $"item-{item.Id}";
             rows[i] = row.Children(
                 Checkbox.New(item.Done, item.Text)
                     .OnCheckedChanged(isDone => _actions.SetDone(item.Id, isDone, "the app"))
-                    .FlexGrow(1).AutomationId($"checklist-item-{item.Id}"),
+                    .FlexGrow(1).FlexBasis(110).AutomationId($"checklist-item-{item.Id}"),
                 Text.New(item.Time is { } t ? t.ToString("HH:mm", CultureInfo.InvariantCulture) : "")
                     .FontSize(13f).TextColor(Color.FromHex("#64748B")),
                 Button.New("Remind", ButtonVariant.Ghost).OnClick(_ => _actions.Remind(item.Id))

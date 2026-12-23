@@ -84,8 +84,8 @@
   `HeadlessOptions.ColorScheme` and `HeadlessSession.SetColorScheme`. See `docs/THEMES.md`.
 - **The desktop's reduced motion, contrast and text size** (plan 25, step 2.8a) —
   `Application.DesktopReducedMotion` (tweens jump to their end; `.Essential()` keeps one),
-  `DesktopContrast` with `Theme.For(scheme, contrast)`, and `DesktopTextScale`, reported and not yet
-  applied (step 2.8b). See `docs/ANIMATIONS.md` "Less motion" and `docs/THEMES.md`.
+  `DesktopContrast` with `Theme.For(scheme, contrast)`, and `DesktopTextScale`, which draws every
+  window larger unless `FollowsDesktopTextScale` is false (step 2.8b). See `docs/ANIMATIONS.md` "Less motion" and `docs/THEMES.md`.
 - **Virtual lists that flow into columns** — `VirtualListElement.Flow = ListFlow.Columns` (with
   `ColumnWidth`) lays items out in columns that scroll sideways, a file manager's Brief view:
   rows per column follow the height (less the horizontal bar's room when the columns overflow),

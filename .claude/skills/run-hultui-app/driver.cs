@@ -29,11 +29,14 @@
 
 using HultUI.Core.Elements;
 using HultUI.Core.Events;
+using HultUI.Core.Platform;
 using HultUI.Headless;
 
 string app = "junction", outDir = "shots", repo = "", dir = "", dir2 = "";
 int width = 1400, height = 900;
 float scale = 1f;
+float textSize = 1f;
+MonitorInfo[] screens = [];
 bool fluentDark = true;
 int fluentAccent = 0;
 string? mediaPath = null;
@@ -80,6 +83,14 @@ for (int i = 0; i < args.Length; i++)
         // Windows runs most machines at 125% or 150%, and a frame captured at 1.0 cannot show
         // what a hairline does on the pixel grid there — which is where borders go soft.
         case "--scale": scale = float.Parse(args[++i], System.Globalization.CultureInfo.InvariantCulture); break;
+        // The desktop's text size in per cent, and the work area it opens in: the window grows with the
+        // first and stops at the second, as the real one does.
+        case "--text-size": textSize = int.Parse(args[++i]) / 100f; break;
+        case "--screen":
+            var area = args[++i].Split('x');
+            var bounds = new HultUI.Core.Primitives.Rect(0, 0, int.Parse(area[0]), int.Parse(area[1]));
+            screens = [new MonitorInfo("screen", "screen", bounds, bounds, scale, IsPrimary: true)];
+            break;
         case "--gitlab": gitlab = true; break;
         case "--theme": theme = args[++i]; break;
         default: steps.Add(args[i]); break;
@@ -98,7 +109,7 @@ Directory.CreateDirectory(scratchConfig);
 Environment.SetEnvironmentVariable("XDG_CONFIG_HOME", scratchConfig);      // Junction
 Environment.SetEnvironmentVariable("VESPER_CONFIG_DIR", scratchConfig);    // Vesper Commander
 
-using var session = HeadlessSession.Create(width, height, scale);
+using var session = HeadlessSession.Create(width, height, scale, options: new HeadlessOptions { TextScale = textSize, Monitors = screens });
 IDisposable? instance = null;
 try
 {

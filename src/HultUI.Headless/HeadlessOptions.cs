@@ -78,7 +78,9 @@ public sealed class HeadlessOptions
     public Core.Platform.ContrastPreference Contrast { get; set; }
 
     /// <summary>
-    /// The desktop's text size when the session starts, 1 by default.
+    /// The desktop's text size when the session starts, 1 by default. A window opens as much
+    /// larger, as a real one does, so it starts with the layout size asked for (and no larger than
+    /// the simulated monitor's work area, when there are <see cref="Monitors"/>).
     /// <see cref="HeadlessSession.SetTextScale"/> changes it.
     /// </summary>
     public float TextScale { get; set; } = 1f;

@@ -184,7 +184,9 @@ public sealed partial class HeadlessSession : IDisposable
 
     /// <summary>
     /// Changes the simulated desktop's text size (1 is the usual), announced as
-    /// <see cref="SetColorScheme"/> is.
+    /// <see cref="SetColorScheme"/> is. The windows follow it unless the app has said no
+    /// (<c>Application.FollowsDesktopTextScale</c>): one that has drawn a frame keeps its size in
+    /// pixels, so at 2 a window of 800 x 600 has 400 x 300 layout units.
     /// </summary>
     public void SetTextScale(float scale)
     {

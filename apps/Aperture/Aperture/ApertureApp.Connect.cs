@@ -248,7 +248,8 @@ public sealed partial class ApertureApp
         if (_connectFailure is { } failure)
             card.AddChild(FailureNote(failure));
 
-        var actions = Flex.Row(gap: Halide.S2).AlignItems(AlignItems.Center);
+        // Wrapped, or Connect is off the screen on a phone whose font size is 200 %.
+        var actions = Flex.Row(gap: Halide.S2).AlignItems(AlignItems.Center).FlexWrap(FlexWrap.Wrap);
         var code = Ui.Button(ButtonVariant.Secondary, "Sign in with a code",
             busy ? null : BeginQuickConnect, "connect-quickconnect");
         code.IsEnabled = !busy;

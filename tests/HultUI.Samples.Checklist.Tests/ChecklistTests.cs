@@ -1,3 +1,4 @@
+using HultUI.Core.Accessibility;
 using HultUI.Core.Platform;
 using HultUI.Core.Widgets;
 using HultUI.Headless;
@@ -333,6 +334,33 @@ public sealed class ChecklistTests : IDisposable
         session.PumpFrame();
         Assert.Null(view.ShownItem);
         Assert.Equal("Opened from the widget", view.Status);
+    }
+
+    /// <summary>A phone whose font size is 200 % leaves 206 units: Add and every row's Remove were off
+    /// the screen's edge.</summary>
+    [Fact]
+    public void OnAPhoneWithTextAt200Percent_EveryButtonIsOnTheScreen()
+    {
+        using var session = HeadlessSession.Create(412, 915, options: new HeadlessOptions
+        {
+            TextScale = 2f,
+            Monitors = HeadlessMonitors.Row((412, 915)),
+        });
+        session.Application.SetRoot(new ChecklistApp(Actions(new HeadlessNotifier(session)), canPin: true).Mount());
+        session.PumpFrame();
+        Assert.Equal(206f, session.Window.Window.LayoutWidth);
+
+        var buttons = new List<AccessibilityNode>();
+        void Collect(AccessibilityNode node)
+        {
+            if (node.Role == AccessibilityRole.Button) buttons.Add(node);
+            foreach (var child in node.Children) Collect(child);
+        }
+        Collect(session.Window.AccessibilityTree!);
+
+        Assert.Contains(buttons, b => b.Name == "Add");
+        Assert.Contains(buttons, b => b.Name == "Remove Water the plants");
+        Assert.All(buttons, b => Assert.True(b.BoundingRect.X >= 0 && b.BoundingRect.Right <= 206, $"{b.Name}: {b.BoundingRect}"));
     }
 
     [Fact]
