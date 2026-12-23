@@ -698,14 +698,14 @@ public static partial class AccessibilityTreeBuilder
             bool offscreen = item.Parts is { Count: 0 }
                 || !RectsIntersect(clip, new Rect(onScreen.X + x, onScreen.Y + y, width, height));
             if (node.Role != item.Role || node.Name != item.Name || node.Description != item.Description
-                || node.IsFocusable != item.IsFocusable || node.IsFocused != item.IsFocused
+                || node.WasMadeFocusable != item.IsFocusable || node.IsFocused != item.IsFocused
                 || node.IsEnabled != item.IsEnabled || node.IsToggled != item.IsToggled
                 || node.BuiltValue != item.Value || node.Expanded != item.Expanded
                 || (node.Semantics?.HeadingLevel ?? 0) != item.HeadingLevel
                 || node.IsSelected != ContentSelected(item)
                 || !SameParts(node, item, rect, scaleX, scaleY))
             {
-                if (node.IsFocusable != item.IsFocusable) return refresh.Fail("a change no diff tells");
+                if (node.WasMadeFocusable != item.IsFocusable) return refresh.Fail("a change no diff tells");
                 if (node.Children.Count != 0 || item.Children.Count != 0) return refresh.Fail("a node with children changed");
                 var made = MakeContentNode(ownerSlot, item, rect, offscreen);
                 if (item.Parts is not null) made.SetParts(PartsOf(item, rect, scaleX, scaleY));
@@ -840,7 +840,7 @@ public static partial class AccessibilityTreeBuilder
     /// </summary>
     private static Sameness Compare(Element element, AccessibilityNode node, FocusManager? focusManager)
     {
-        if (node.IsFocusable != element.IsFocusable) return Sameness.Untellable;
+        if (node.WasMadeFocusable != element.IsFocusable) return Sameness.Untellable;
         if (MarksLongPress && node.OffersLongPress != OffersLongPress(element)) return Sameness.Untellable;
         // Whose focus a list's current item stands for: no diff tells it, and a bridge reads it from
         // the node.

@@ -1447,6 +1447,20 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         RevealInScrollViews(next);
     }
 
+    /// <summary>
+    /// A scroll key nothing used scrolls the view the focus is in, as in a browser: a page whose one link
+    /// or button is at the top is read on with the keys, though Tab has nowhere further to go. In a field
+    /// only the page keys do: the others are its caret's, also where the caret cannot move.
+    /// </summary>
+    private void ScrollByUnusedKey(KeyDownEvent down, Element? target)
+    {
+        if (down.StopPropagation || down.Handled || down.IsComposing || _contextMenuElement is not null
+            || target is null || !ReferenceEquals(target, _focusManager.FocusedElement) || !ScrollViewElement.IsScrollKey(down)
+            || (down.TargetTakesText && down.Key is not (KeyCode.PageUp or KeyCode.PageDown)))
+            return;
+        ScrollViewElement.ScrollFrom(target, down.Key);
+    }
+
     private static bool Encloses(Element outer, Element inner)
     {
         for (Element? e = inner; e is not null; e = e.Parent)
@@ -3709,11 +3723,18 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         }
         _perf.EndRender();
 
+        // Over the tree that has the focus and under what is open above it: a list's ring ran across the
+        // menu opened from it.
+        _focusRingDrawn = false;
+        var focused = _focusManager.FocusedElement;
+        int focusLayer = focused is null ? -2 : OverlayIndexOf(focused);
+        if (focusLayer == -1) RenderFocusVisual(ctx, focused!);
+
         if (_autoScrollTarget is not null)
             RenderAutoScrollAnchor(ctx);
 
         // Overlay layer (tooltips, context menus, popups)
-        RenderOverlays(ctx);
+        RenderOverlays(ctx, focused, focusLayer);
 
         // A field's touch selection handles, above everything they could fall under.
         RenderTouchHandles(ctx);
@@ -3727,11 +3748,6 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         // kept them (GpuFrameSink.ReleaseWhileHidden). One read when none waits.
         if (GpuFrameSink.AnyToRelease && PlatformWindow.Surface is IExternalGLSurface external)
             GpuFrameSink.ReleaseHidden(external);
-
-        // After the overlays: a focused control can live inside one, and the ring belongs on
-        // top of everything either way — it is drawn outside the control's own bounds, so a
-        // sibling painted later would otherwise cover half of it.
-        RenderFocusVisual(ctx);
 
         // DevTools overlay (second pass). This is pure observer tax — the element
         // count is a full tree walk and the HUD records its own draw commands —
@@ -4539,6 +4555,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
                     else if (_arrowKeysMoveFocus && !down.StopPropagation && !down.Handled
                         && _contextMenuElement is null && ArrowDirection(key) is { } direction)
                         MoveFocusInDirection(direction);
+                    else ScrollByUnusedKey(down, target);
                 }
                 else
                 {
@@ -6212,7 +6229,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     }
 
     /// <summary>
-    /// The two-ring focus visual around whatever has focus, if it asked for one.
+    /// The two-ring focus visual around whatever has focus, unless it shows the focus its own way.
     ///
     /// <para>Drawn by the window rather than by the element, because it sits <i>outside</i> the
     /// element's bounds: an element painting it into its own subtree would have it clipped by
@@ -6223,20 +6240,20 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     /// the thick outer one around it. Skia centres a stroke on the path, so each rect is
     /// inflated to put the band where it belongs, and the corner radius is inflated with it so
     /// the rings stay concentric with the control instead of squaring off at the corners.</para>
+    ///
+    /// <para>It goes round the part of the element that shows: a long text scrolled half away is ringed at
+    /// the view's edge, not across the toolbar above it, and one scrolled right out has none. At the
+    /// window's edge, where there is no room outside, the rings are drawn inside.</para>
     /// </summary>
-    private void RenderFocusVisual(IRenderContext ctx)
+    private void RenderFocusVisual(IRenderContext ctx, Element focused)
     {
-        _focusRingDrawn = false;
-        if (_focusManager.FocusedElement is not { } focused) return;
-        // The link in a text the keyboard is on has the ring, whatever the text itself asks for.
-        var links = LinkNodes.Of(focused) is { Current: >= 0 } l ? l : null;
-        if (links is null && !focused.ShowsFocusVisual) return;
-
         var fv = Application.Theme.FocusVisual;
         if (fv.KeyboardOnly && !_focusFromKeyboard) return;
 
-        if (links is not null && (RenderLinkRings(ctx, focused, links, fv) || !links.RingsOwner)) return;
-        RenderFocusRings(ctx, focused.WindowBorderBox, focused is BoxElement b ? b.CornerRadius.TopLeft : 0f, fv);
+        // The link in a text the keyboard is on has the ring, whatever the text itself asks for.
+        if (LinkNodes.Of(focused) is { Current: >= 0 } links && RenderLinkRings(ctx, focused, links, fv)) return;
+        if (!focused.ShowsFocusVisual) return;
+        RenderFocusRings(ctx, focused, focused.WindowBorderBox, focused is BoxElement b ? b.CornerRadius.TopLeft : 0f, fv);
     }
 
     /// <summary>The focus visual round each line of the link in <paramref name="focused"/> the keyboard is
@@ -6246,15 +6263,20 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     {
         _focusBoxes.Clear();
         links.AddFocusBoxes(_focusBoxes);
-        foreach (var box in _focusBoxes) RenderFocusRings(ctx, focused.LayoutToWindow(box), 0f, fv);
+        foreach (var box in _focusBoxes) RenderFocusRings(ctx, focused, focused.LayoutToWindow(box), 0f, fv);
         return _focusBoxes.Count > 0;
     }
 
     private readonly List<Rect> _focusBoxes = [];
 
-    /// <summary>The two rings of the focus visual round <paramref name="box"/>, in the window.</summary>
-    private void RenderFocusRings(IRenderContext ctx, Rect box, float radius, FocusVisualTheme fv)
+    /// <summary>The two rings of the focus visual round the part of <paramref name="box"/> that shows, in the
+    /// window: <paramref name="focused"/> or a link in it.</summary>
+    private void RenderFocusRings(IRenderContext ctx, Element focused, Rect box, float radius, FocusVisualTheme fv)
     {
+        for (var e = focused.Parent; e is not null; e = e.Parent)
+            if (e is ScrollViewElement) box = box.Intersect(e.WindowBorderBox);
+        float reach = fv.Margin + fv.InnerThickness + fv.OuterThickness;
+        box = box.Intersect(new Rect(reach, reach, PlatformWindow.LayoutWidth - reach * 2, PlatformWindow.LayoutHeight - reach * 2));
         if (box.Width <= 0 || box.Height <= 0) return;
 
         float innerMid = fv.Margin + fv.InnerThickness / 2f;
@@ -6378,11 +6400,12 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
             UpdateScrollContent(children[i]);
     }
 
-    private void RenderOverlays(IRenderContext ctx)
+    private void RenderOverlays(IRenderContext ctx, Element? focused, int focusLayer)
     {
         var theme = Application.Theme;
-        foreach (var overlay in _overlays)
+        for (int i = 0; i < _overlays.Count; i++)
         {
+            var overlay = _overlays[i];
             var content = overlay.Content;
 
             // Done before the accessibility phase (PrepareOverlays); here for an overlay opened or
@@ -6408,6 +6431,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
             ctx.PushTranslate(overlay.X, overlay.Y);
             ElementRenderer.RenderTree(content, ctx);
             ctx.Pop();
+            if (i == focusLayer) RenderFocusVisual(ctx, focused!);
         }
     }
 

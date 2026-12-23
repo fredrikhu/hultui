@@ -433,7 +433,12 @@ public sealed class AccessibilityNode
     /// (<see cref="Text"/> makes one).</summary>
     internal AccessibleText? BuiltText => _extras?.Text;
 
-    public bool IsFocusable => (_flags & FocusableBit) != 0;
+    /// <summary>Whether it can take the keyboard focus, or has it: a scroll view that Tab stops at to scroll
+    /// it is no other time a thing to focus (<see cref="ScrollViewElement"/>).</summary>
+    public bool IsFocusable => (_flags & (FocusableBit | FocusedBit)) != 0;
+
+    /// <summary>Whether its element was focusable when the node was made.</summary>
+    internal bool WasMadeFocusable => (_flags & FocusableBit) != 0;
 
     /// <summary>
     /// Whether the node's element has the keyboard focus. One of the two properties that change

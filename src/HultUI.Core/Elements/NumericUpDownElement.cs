@@ -44,6 +44,7 @@ public class NumericUpDownElement : Element, IRangeValueElement
     public NumericUpDownElement()
     {
         IsFocusable = true;
+        ShowsFocusVisual = false;   // draws its own
         Role = AccessibilityRole.SpinButton;
         Inherited.Cursor = CursorType.Pointer;
         // Each handler is static and finds its stepper as the event's current target: one delegate

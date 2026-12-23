@@ -1,7 +1,9 @@
 using HultUI.Core.Builders;
+using HultUI.Core.Components;
 using HultUI.Core.Elements;
 using HultUI.Core.Events;
 using HultUI.Core.Primitives;
+using HultUI.Core.Reactivity;
 using HultUI.Core.Styling;
 using Xunit;
 
@@ -284,6 +286,153 @@ public class FocusVisualTests
 
         Assert.True(session.PumpFrame(), "No frame came after the focus moved.");
         Assert.DoesNotContain(Hex(Outer), session.Window.RenderLog.ToString());
+    }
+
+    // ── Every focusable element ──────────────────────────────────────────
+
+    private static HeadlessSession Show(Element root, int width = 300, int height = 300)
+    {
+        var session = HeadlessSession.Create(width, height, options: new HeadlessOptions { RecordDrawCalls = true });
+        session.Application.Theme = Loud;
+        session.Application.SetRoot(root);
+        session.PumpFrames(2);
+        return session;
+    }
+
+    /// <summary>It was asked for by each control, so a box an app made focusable took the focus unseen.</summary>
+    [Fact]
+    public void ABoxMadeFocusableHasOneUnasked()
+    {
+        var box = Box.New().Width(80f).Height(30f);
+        box.IsFocusable = true;
+        using var session = Show(Box.New().Padding(20f).Children(box));
+        session.Window.PressKey(KeyCode.Tab);
+        session.PumpFrames(2);
+        Assert.Contains(Band(box.ScreenBorderBox, 3f), Frame(session));
+    }
+
+    /// <summary>These change their own border or thumb: the window's ring as well would be two.</summary>
+    [Fact]
+    public void AControlThatShowsItsFocusItself_HasNoneOfTheWindows()
+    {
+        Element[] controls =
+        [
+            Checkbox.New(false, "A"), RadioButton.New("g", false, "B"), ToggleSwitch.New(), Slider.New(), TextInput.New("c"), TextArea.New("d"), Dropdown.New(["e", "f"]),
+            ComboBox.New(), NumericUpDown.New(), DatePicker.New(), TimePicker.New(), MonthCalendar.New(), new RichTextEditorElement(),
+        ];
+        foreach (var control in controls)
+        {
+            using var session = Show(Box.New().Padding(20f).Children(control), 500, 500);
+            session.Window.PressKey(KeyCode.Tab);
+            session.PumpFrames(2);
+            Assert.NotNull(session.Window.Window.FocusedElement);
+            Assert.DoesNotContain(Band(session.Window.Window.FocusedElement.ScreenBorderBox, 3f), Frame(session));
+        }
+    }
+
+    /// <summary>A viewer draws no caret, and its border changes too little to see. One the app says shows its
+    /// focus another way has no ring, also when that was said before it was made read-only.</summary>
+    [Fact]
+    public void AReadOnlyTextAreaAndEditorHaveIt_UnlessTheAppSaysOtherwise()
+    {
+        foreach (bool off in new[] { false, true })
+        {
+            var area = TextArea.New("Notes");
+            var editor = new RichTextEditorElement();
+            foreach (var viewer in new Element[] { area, editor })
+                if (off) viewer.ShowsFocusVisual = false;
+            area.ReadOnly = true;
+            editor.ReadOnly = true;
+            foreach (var viewer in new Element[] { area, editor })
+            {
+                using var session = Show(Box.New().Padding(20f).Children(viewer), 500, 500);
+                session.Window.PressKey(KeyCode.Tab);
+                session.PumpFrames(2);
+                Assert.Same(viewer, session.Window.Window.FocusedElement);
+                Assert.Equal(!off, Frame(session).Contains(Band(viewer.ScreenBorderBox, 3f)));
+            }
+        }
+    }
+
+    /// <summary>What a build says of the ring reaches the element on screen, which keeps the focus.</summary>
+    [Fact]
+    public void ARebuildCanTurnItOffAndOn()
+    {
+        var off = new Signal<bool>(false);
+        using var session = Show(new Rebuilt(() =>
+        {
+            var box = Box.New().Width(80f).Height(30f);
+            box.IsFocusable = true;
+            if (off.Value) box.ShowsFocusVisual = false;
+            return Box.New().Padding(20f).Children(box);
+        }).Mount());
+        session.Window.PressKey(KeyCode.Tab);
+        session.PumpFrames(2);
+        var focused = session.Window.Window.FocusedElement!;
+        foreach (bool ring in new[] { true, false, true })
+        {
+            off.Value = !ring;
+            session.PumpFrames(2);
+            Assert.Same(focused, session.Window.Window.FocusedElement);
+            Assert.Equal(ring, Frame(session).Contains(Band(focused.ScreenBorderBox, 3f)));
+        }
+    }
+
+    private sealed class Rebuilt(Func<Element> build) : Component
+    {
+        public override Element Build() => build();
+    }
+
+    /// <summary>The ring is drawn over everything, so of an element scrolled half away it goes round the
+    /// half that shows, and there is none of one scrolled right out.</summary>
+    [Fact]
+    public void ItStaysInTheScrollViewTheElementIsIn()
+    {
+        var box = Box.New().Width(80f).Height(100f).FlexShrink(0);
+        box.IsFocusable = true;
+        var view = ScrollView.Vertical().Width(200f).Height(150f).Children(box, Box.New().Height(900f).FlexShrink(0));
+        using var session = Show(Box.New().Padding(20f).Children(view));
+        session.Window.PressKey(KeyCode.Tab);
+        session.PumpFrames(2);
+        Assert.Contains(Band(new Rect(20, 20, 80, 100), 3f), Frame(session));
+
+        view.ScrollOffsetY = 40;
+        session.PumpFrames(2);
+        Assert.Contains(Band(new Rect(20, 20, 80, 60), 3f), Frame(session));
+
+        view.ScrollOffsetY = 400;
+        session.PumpFrames(2);
+        Assert.DoesNotContain(Hex(Outer), Frame(session));
+    }
+
+    /// <summary>Round a view that fills the window it was drawn where there is no window.</summary>
+    [Fact]
+    public void AtTheWindowsEdgeItIsDrawnInside()
+    {
+        var view = ScrollView.Vertical().Width(300f).Height(300f).Children(Box.New().Height(900f).FlexShrink(0));
+        using var session = Show(view);
+        session.Window.PressKey(KeyCode.Tab);
+        session.PumpFrames(2);
+        Assert.Same(view, session.Window.Window.FocusedElement);
+        Assert.Contains(Band(new Rect(4, 4, 292, 292), 3f), Frame(session));
+    }
+
+    /// <summary>A menu over the focused element covers its ring, as it covers the element.</summary>
+    [Fact]
+    public void WhatIsOpenAboveTheElementCoversIt()
+    {
+        var box = Box.New().Width(200f).Height(200f).ContextMenu(() => [new ContextMenuItem { Label = "Open" }]);
+        box.IsFocusable = true;
+        using var session = Show(Box.New().Padding(20f).Children(box));
+        session.Window.PressKey(KeyCode.Tab);
+        session.Window.PressKey(KeyCode.F10, KeyModifiers.Shift);
+        session.PumpFrames(30);
+        Assert.Single(session.Window.OverlayContents);
+
+        var frame = Frame(session);
+        int ring = frame.IndexOf(Band(box.ScreenBorderBox, 3f), StringComparison.Ordinal);
+        Assert.True(ring >= 0, "The ring went when the menu opened.");
+        Assert.True(ring < frame.IndexOf("Open", StringComparison.Ordinal), "The ring was drawn over the menu.");
     }
 
     private static (HeadlessSession Session, BoxElement First, BoxElement Second) StartTwo(

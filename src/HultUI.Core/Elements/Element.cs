@@ -212,14 +212,18 @@ public abstract class Element
     }
 
     /// <summary>
-    /// Draw the theme's two-ring focus visual around this element while it has focus.
+    /// Draw the theme's two-ring focus visual around this element while it has focus. On, so that
+    /// whatever takes the focus shows it (WCAG 2.4.7).
     ///
-    /// <para>Opt-in, because the visual is drawn <i>outside</i> the element: in a tight row it
-    /// needs a pixel or two of clearance that only the app knows it has, and a control that
-    /// already shows focus its own way (a text box lighting its underline) would end up saying
-    /// it twice.</para>
+    /// <para>Turn it off where the element shows the focus its own way, as a text box lights its
+    /// underline and a list draws its cursor's row, or it is said twice. The visual is drawn
+    /// <i>outside</i> the element, over what is beside it: in a tight row leave it a few pixels.</para>
     /// </summary>
-    public bool ShowsFocusVisual { get; set; }
+    public bool ShowsFocusVisual { get => _showsFocusVisual ?? NeedsFocusVisual; set => _showsFocusVisual = value; }
+    private bool? _showsFocusVisual;
+
+    /// <summary><see cref="ShowsFocusVisual"/> until it is set: false for an element that shows its focus itself.</summary>
+    private protected virtual bool NeedsFocusVisual => true;
 
     /// <summary>
     /// This element's border box in window coordinates — where it actually is on screen, with
@@ -959,7 +963,9 @@ public abstract class Element
     ///     <item><c>== 0</c> (default): visited after all positives, in document order.</item>
     ///     <item><c>&lt; 0</c>: focusable programmatically via <see cref="Focus"/> but skipped by Tab.</item>
     ///   </list>
-    /// Has no effect unless <see cref="IsFocusable"/> is true.
+    /// Has no effect unless <see cref="IsFocusable"/> is true, but on a scroll view: one with nothing to
+    /// focus in it is a Tab stop, and a negative value keeps it out (docs/FOCUS.md, "Scrolling with the
+    /// keys").
     /// </summary>
     public int TabIndex { get; set; }
 
@@ -1016,8 +1022,8 @@ public abstract class Element
     internal FocusManager? FocusManager { get; set; }
 
     /// <summary>
-    /// Programmatically focuses this element. The element must be focusable
-    /// and attached to a tree that has a <see cref="Events.FocusManager"/>.
+    /// Programmatically focuses this element. The element must be focusable, or a scroll view that Tab
+    /// stops at, and attached to a tree that has a <see cref="Events.FocusManager"/>.
     /// <para>It scrolls nothing into view on a desktop window, as a browser's
     /// <c>focus({ preventScroll: true })</c>: Tab does, a press and this do not. On a D-pad window
     /// (<c>Window.ArrowKeysMoveFocus</c>), or to a field while a soft keyboard is up, the window
@@ -1025,7 +1031,7 @@ public abstract class Element
     /// </summary>
     public void Focus()
     {
-        if (!IsFocusable) return;
+        if (!TakesFocus) return;
 
         // FocusManager may not have been propagated yet (e.g. element was
         // just added to the tree and style resolution hasn't run). Walk up
@@ -1041,6 +1047,9 @@ public abstract class Element
 
         fm?.SetFocus(this);
     }
+
+    /// <summary>Whether <see cref="Focus"/> moves the focus here.</summary>
+    private protected virtual bool TakesFocus => IsFocusable;
 
     /// <summary>A control's own focus on a press: the mouse's at once. A finger's press may be a scroll
     /// starting, which must leave the focus where it is, and a phone's keyboard with it: the window
@@ -1509,6 +1518,16 @@ public abstract class Element
     internal bool HasEventHandler<TEvent>() where TEvent : ElementEvent => Listens(_handlers, typeof(TEvent));
 
     internal bool HasAnyEventHandlers => _handlers is not null;
+
+    /// <summary><see cref="HasEventHandler{TEvent}"/>, but for the framework's own (<see cref="OnOwn{TEvent}"/>):
+    /// whether the app does something with the event here.</summary>
+    internal bool HasAppHandler<TEvent>() where TEvent : ElementEvent
+    {
+        if (_handlers is { } items)
+            for (int i = 0; i < items.Length && items[i].Kind is { } kind; i++)
+                if (!items[i].Owned && kind.Type == typeof(TEvent)) return true;
+        return false;
+    }
 
     /// <summary>Whether <paramref name="items"/> holds a handler for <paramref name="eventType"/>.</summary>
     private static bool Listens(EventHandlerEntry[]? items, Type eventType)
@@ -2338,7 +2357,7 @@ public abstract class Element
         // With the two above: an element patched from a build that asks for the ring kept the
         // one it was made with. Aperture's first library button, patched from the rail's spacer
         // once the libraries loaded, took Tab with no ring (2026-11-21).
-        ShowsFocusVisual = source.ShowsFocusVisual;
+        _showsFocusVisual = source._showsFocusVisual;
         Draggable = source.Draggable;
         IsWindowDragRegion = source.IsWindowDragRegion;
         IsWindowMaximizeButton = source.IsWindowMaximizeButton;

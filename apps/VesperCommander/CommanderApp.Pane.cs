@@ -176,6 +176,7 @@ public partial class CommanderApp
         // rebuild there re-enters the differ. The repaint is on the live elements where it
         // can be (ShowActivePane).
         pane.IsFocusable = true;
+        pane.ShowsFocusVisual = false;   // the active pane's border says it
         // What holds the focus has to be a node for a reader to be told of it: a box with no role
         // or name is none, so every Tab and click told a reader "focus on nothing". A group named
         // after its side and its folder, as the tab and the window title name the folder.
@@ -1340,6 +1341,7 @@ public partial class CommanderApp
                 body.On<FocusEvent>(_ => { _previewFocused = true; _app.Post(MarkViewDirty); });
                 body.On<BlurEvent>(_ => { _previewFocused = false; _app.Post(MarkViewDirty); });
                 body.IsFocusable = true;
+                body.ShowsFocusVisual = false;   // the preview draws its own
                 body.TabIndex = 0;
                 wrap.AddChild(body);
                 col.AddChild(wrap);

@@ -398,7 +398,7 @@ public sealed partial class ApertureApp
             .AccessibleName($"{series}: {line.Replace(" · ", ", ")}, new, {added}")
             .AutomationId("new-season-" + notice.SeriesId)
             .Tooltip($"{series} — {SeasonsPhrase(notice.Seasons)} is new");
-        MarkCursor(card, cursorIndex, item);
+        MarkCursor(card, cursorIndex, () => Open(item), item);
 
         var art = Artwork(item, width, height, Halide.Radius2, picture);
         art.AddChild(NewSeasonMark(notice.Seasons.Count == 1 ? "New season" : "New seasons"));
@@ -412,7 +412,6 @@ public sealed partial class ApertureApp
             caption.AddChild(Ui.Line(added, 11.5f, Halide.TextFaint));
             card.AddChild(caption);
         }
-        card.OnClick(_ => Open(item));
         return card;
     }
 

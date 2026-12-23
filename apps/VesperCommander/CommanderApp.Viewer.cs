@@ -771,6 +771,7 @@ public partial class CommanderApp
         // keyboard. Out of the Tab cycle: the view has one thing to focus, so traversal
         // would be a no-op that looks like a broken Tab.
         list.IsFocusable = true;
+        list.ShowsFocusVisual = false;
         list.TabIndex = -1;
         // The list's content is exactly as wide as its viewport, so it cannot scroll sideways
         // itself: it is told who does, and the wheel's sideways motion (a trackpad swipe, or

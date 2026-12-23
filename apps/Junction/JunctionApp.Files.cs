@@ -271,6 +271,7 @@ public partial class JunctionApp
         // History's list does: the Menu key and Shift+F10 open the cursor's row's menu. It takes no
         // key itself, so the window's handler walks it as before.
         list.IsFocusable = true;
+        list.ShowsFocusVisual = false;
         list.AccessibleName = "Files";
         list.WithRef(_filesTreeScrollRef);
         return list;

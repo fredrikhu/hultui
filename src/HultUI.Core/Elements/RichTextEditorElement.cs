@@ -145,6 +145,9 @@ public partial class RichTextEditorElement : BoxElement, IScrollbarDraggable, IA
 
     // A read-only viewer types nothing: its letters are the app's shortcuts.
     internal override bool TakesTypedText => !ReadOnly;
+
+    // As a TextArea's: the caret shows the focus, and a viewer has none.
+    private protected override bool NeedsFocusVisual => ReadOnly;
     private bool _readOnly;
 
     /// <summary>The text shown in the empty field. When the app gives the field no other name, it is
