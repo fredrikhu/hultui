@@ -32,8 +32,6 @@ public class AccessibilityGalleryTests
 
     private static readonly KnownFinding[] Known =
     [
-        new("tabs", AccessibilityRule.TargetSize, "Close First", "2.6"),
-        new("tabs", AccessibilityRule.TargetSize, "Close Second", "2.6"),
     ];
 
     /// <summary>What shows nothing round it, or in it, when Tab gets to it.</summary>

@@ -1303,6 +1303,7 @@ public sealed class TabsElement : BoxElement
                 .Cursor(CursorType.Pointer)
                 .OnHover(c => c.Background(_owner._theme.SurfaceVariant))
                 .Children(_closeText);
+            _close.ExtendsHitArea = true;
             _close.OnOwn<ClickEvent>(e => { e.StopPropagation = true; _owner.Close(Index); });
         }
     }

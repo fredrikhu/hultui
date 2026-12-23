@@ -187,6 +187,26 @@ still never end the application.
 **Why.** One failing click handler ended the whole application, and the app could not tell what had failed
 or what state was left (plan 25, step 1.4a).
 
+### Small controls are easier to hit
+
+**Changed.** A press just outside a small control now hits it. These take the pointer on 24 × 24 px round their
+centre, and look and lay out as before: checkbox, radio button, switch, slider, `ScrollbarElement`, a splitter's
+handle, a tab's close button and a table column's edge. Hover, the cursor and the tooltip follow.
+Other things that take the pointer keep their own box.
+
+- A number field's step buttons and a combo box's arrow are at least 24 px wide to the pointer.
+- The thumb of a scroll view's bar can be grabbed up to 24 px in from the edge, where the content takes no press.
+- In a flame graph, a frame a few pixels wide is hit up to 12 px from its centre.
+
+**New.** `.ExtendsHitArea()` does the same for a small target of the app's own.
+
+**What to do.** Usually nothing. Keep checkboxes at least 24 px apart from centre to centre: closer ones share the
+ground between them, and `AuditAccessibility` reports them. An element of your own that draws something to press
+beside a small control must have a handler for a pointer event, or the control takes the press. A test that
+clicks just beside a small control to miss it must click further away.
+
+**Why.** WCAG 2.5.8 asks for targets of 24 × 24 px, and most of these were 6 to 20 (plan 25, step 2.6).
+
 ### Keys, numbers and times as the user writes them
 
 **New.**

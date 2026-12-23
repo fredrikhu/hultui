@@ -329,6 +329,20 @@ public abstract class Element
         return new Point(pointer.X + offset.X - stuck.X, pointer.Y + offset.Y - stuck.Y);
     }
 
+    /// <summary><see cref="PointerToLayout"/> the other way: where a point of this element's layout space is
+    /// drawn, in the space its pointer events arrive in.</summary>
+    internal Point LayoutToPointer(Point layout)
+    {
+        if (ScreenTransform is { } m)
+        {
+            var v = System.Numerics.Vector2.Transform(new System.Numerics.Vector2(layout.X, layout.Y), m);
+            return new Point(v.X, v.Y);
+        }
+        var offset = AncestorScrollOffset;
+        var stuck = StickyShiftWithAncestors;
+        return new Point(layout.X - offset.X + stuck.X, layout.Y - offset.Y + stuck.Y);
+    }
+
     /// <summary>Where the overlay this element is the root of sits in the window, kept by the
     /// host; zero for the main tree.</summary>
     internal Point OverlayOrigin { get; set; }
@@ -1811,6 +1825,7 @@ public abstract class Element
     /// </summary>
     private void NoteChildJoined(Element child)
     {
+        if (child._extendsHitArea || child.HasExtendedHitAreaBelow) NoteExtendedHitAreaBelow();
         // A child marked for style — one moved here from another parent (MovedUnder), or one
         // marked before it joined — is resolved only if the pass can reach it.
         if ((child.DirtyFlags & DirtyFlags.Style) != 0 && (DirtyFlags & DirtyFlags.Style) == 0)
@@ -2354,6 +2369,7 @@ public abstract class Element
         // Like focusability: an element built out of the pointer's reach once (a field shown off
         // until its checkbox is ticked) kept that for good, every later build asking for it back.
         IsHitTestVisible = source.IsHitTestVisible;
+        ExtendsHitArea = source.ExtendsHitArea;
         // With the two above: an element patched from a build that asks for the ring kept the
         // one it was made with. Aperture's first library button, patched from the rail's spacer
         // once the libraries loaded, took Tab with no ring (2026-11-21).
@@ -2568,6 +2584,52 @@ public abstract class Element
     /// </summary>
     public bool IsHitTestVisible { get; set; } = true;
 
+    /// <summary>
+    /// Whether the element, where it is smaller than 24 × 24, takes the pointer up to that round its
+    /// centre: a press, hover, the cursor and its tooltip, but not the wheel or a drop. What is
+    /// drawn and laid out stays as it is. Something else that takes the pointer keeps its own box, and
+    /// so does what lies over the rest (a popup, a positioned element); a clip cuts the area
+    /// off; between two such elements the nearer one takes it. The small built-in controls set it
+    /// (a checkbox, a radio button, a switch, a slider, a tab's close button, a splitter);
+    /// set it on a small target of your own, for WCAG 2.5.8. docs/ELEMENTS.md, "Small targets".
+    /// </summary>
+    public bool ExtendsHitArea
+    {
+        get => _extendsHitArea;
+        set
+        {
+            _extendsHitArea = value;
+            if (value) Parent?.NoteExtendedHitAreaBelow();
+        }
+    }
+    private bool _extendsHitArea;
+
+    /// <summary>Whether an element under this one <see cref="ExtendsHitArea"/>, or has: the hit tester
+    /// looks for one only where this says so. Never taken back, which costs a look and no more.</summary>
+    internal bool HasExtendedHitAreaBelow { get; private set; }
+
+    private void NoteExtendedHitAreaBelow()
+    {
+        for (var e = this; e is { HasExtendedHitAreaBelow: false }; e = e.Parent) e.HasExtendedHitAreaBelow = true;
+    }
+
+    /// <summary>Whether the pointer does something here, so a small neighbour's larger area gives way to
+    /// it (<see cref="HitTester.PointerTarget"/>): a handler for a pointer event, a menu, a tooltip or a
+    /// drag. The focus alone does not count: a page or a scroll view may take it.</summary>
+    internal bool TakesPointer
+    {
+        get
+        {
+            if (Draggable || _tooltipText is not null) return true;
+            // The app's menu. An element's own is a text field's or a selectable label's, which have handlers.
+            if (_contextMenuItems is { } menu && !ReferenceEquals(menu, NoContextMenu)) return true;
+            if (_handlers is not { } items) return false;
+            for (int i = 0; i < items.Length && items[i].Kind is { } kind; i++)
+                if (kind.IsPointer) return true;
+            return false;
+        }
+    }
+
     // ──── Measurement (overridden by leaf elements) ────
     /// <summary>The shape this element's content has of its own — a picture's width over its
     /// height — or 0 for none. The layout keeps it when the app gives one side and leaves the
@@ -2667,6 +2729,9 @@ internal readonly record struct EventHandlerEntry(
 internal abstract class EventKind(Type type)
 {
     public readonly Type Type = type;
+
+    /// <summary>A press, a click, a hover, a finger's gesture: not the wheel, a key or a drop.</summary>
+    public readonly bool IsPointer = type.IsSubclassOf(typeof(PointerEvent));
 
     /// <summary>Runs <paramref name="handler"/>, an <see cref="Action{T}"/> of this kind's type, with
     /// <paramref name="evt"/>, an event of exactly that type.</summary>

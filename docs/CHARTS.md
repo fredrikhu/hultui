@@ -167,6 +167,9 @@ Chart.Flame(profile.Root, n => n.Children)
   a "12 frames, 34 %" line beside the search box.
 - **Height:** one `FlameRowHeight` (20 px) per level. A deep tree belongs in a `ScrollView`; the
   flame graph draws only the rows inside the clip.
+- **Pointer:** where no frame is drawn under it, the nearest one is taken, up to 24 × 24 px round a frame's centre,
+  so a frame a few pixels wide can be hit. Rows lie on each other, so a frame between two others has its 20 px.
+  The arrow keys reach every frame, and `FlameRowHeight` makes the rows higher.
 
 ## Sparklines
 
