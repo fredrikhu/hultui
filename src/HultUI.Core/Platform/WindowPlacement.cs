@@ -70,18 +70,30 @@ public sealed record WindowPlacement(int X, int Y, int Width, int Height, bool M
         bool shrunk = w != Width || h != Height;
         if (!shrunk && InReach(x, y, w, workAreas)) return this;
 
-        if (Overlap(new Rect(x, y, w, h), area) > 0)
-        {
-            // Slide inside: the least movement that puts the whole window on its monitor.
-            x = Math.Clamp(x, (int)area.X, (int)(area.X + area.Width) - w);
-            y = Math.Clamp(y, (int)area.Y, (int)(area.Y + area.Height) - h);
-        }
-        else
-        {
-            x = (int)(area.X + (area.Width - w) / 2);
-            y = (int)(area.Y + (area.Height - h) / 2);
-        }
+        if (Overlap(new Rect(x, y, w, h), area) > 0) return Inside(workAreas);
+        x = (int)(area.X + (area.Width - w) / 2);
+        y = (int)(area.Y + (area.Height - h) / 2);
         return this with { X = x, Y = y, Width = w, Height = h };
+    }
+
+    /// <summary>
+    /// These bounds with every edge on the work area they belong to: shrunk to it, and slid the least
+    /// that takes. <see cref="FitTo"/> leaves a window its title bar can be reached on where it is;
+    /// this is for one that grew without being asked, and took its right or bottom edge off the screen.
+    /// </summary>
+    internal WindowPlacement Inside(IReadOnlyList<Rect> workAreas)
+    {
+        if (workAreas.Count == 0) return this;
+        var area = HomeArea(workAreas);
+        int w = Math.Min(Width, (int)area.Width);
+        int h = Math.Min(Height, (int)area.Height);
+        return this with
+        {
+            X = Math.Clamp(X, (int)area.X, (int)(area.X + area.Width) - w),
+            Y = Math.Clamp(Y, (int)area.Y, (int)(area.Y + area.Height) - h),
+            Width = w,
+            Height = h,
+        };
     }
 
     private Rect HomeArea(IReadOnlyList<Rect> workAreas)

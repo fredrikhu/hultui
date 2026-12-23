@@ -56,6 +56,8 @@ dotnet run .claude/skills/run-hultui-app/driver.cs -- --app junction --repo /tmp
 | `--dir <path>` / `--dir2 <path>` | Vesper: the left and right panes' folders. Meridian: `--dir` opens a collection — without one it is an empty shell with nothing to drive. |
 | `--out <dir>` | Where PNGs land. Created if missing. Default `shots`. |
 | `--size 1400x900` | Window size in layout units. |
+| `--text-size 200` | The desktop's text size, in per cent. The window opens that much larger, with as much in it. |
+| `--screen 1920x1040` | The work area of the screen it opens on, in pixels. With `--text-size`, the window stops there, and what is in it has less room: 200 % on a 1080p screen leaves 960 × 520 units. |
 | `--dark true\|false` | Fluent sample only: which mode to open in. Default dark. |
 | `--accent 0-5` | Fluent sample only: which Windows accent preset. 0 blue, 1 purple, 2 teal, 3 green, 4 orange, 5 red. |
 | `--server <url>` | Aperture: the Jellyfin to browse, e.g. `http://jellyfin.home:8096`. Without it the app mounts a fixture library — every surface renders, but the artwork is placeholders. |

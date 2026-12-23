@@ -108,6 +108,29 @@ that drives a property of an element rests at the value it goes to.
 GNOME's own keys on, works in a sandbox, and needs no native library. **Windows is read with a hidden window**
 that hears the broadcasts, because SDL passes on only the colour scheme.
 
+### The desktop's text size zooms the whole window (plan 25, step 2.8)
+
+A window's scale is the display's, times `UserScale`, times the text size
+([THEMES.md](THEMES.md#the-desktops-text-size)). On by default, since the user has already asked. Declined:
+
+- **Larger fonts only**, as Android and Windows' own apps do. Control themes hold sizes in pixels and rows have
+  fixed heights, in the framework and in every app: text would be cut.
+- **Writing it into `UserScale`.** Junction saves that as its own setting and reads it back. The desktop's size
+  would be saved with it, and count twice at the next start.
+- **Leaving a new window's size alone.** At 200 % an app would open with a quarter of what it was designed to show.
+  An open window does keep its size: the user chose it, or has other windows beside it.
+- **Growing a window with a saved placement.** What was saved was the size at that text size already, but for the
+  one start after the user changes it.
+- **A lower limit on phones**, where 200 % leaves about 200 units of width. It is what the user asked for, and
+  which app can take it is the app's to know: `FollowsDesktopTextScale`.
+
+**A minimum size is at most the screen**, less the window's frame. Apps ask for up to 900 x 600 units, which at
+200 % is larger than a 1080p screen, and Windows would then put the close button outside it.
+
+**Windows' text size is read from the registry**, where the settings page keeps it, not from
+`UISettings.TextScaleFactor`. Every first window needs it now, and `UISettings` takes 0.5 to 2.5 ms the first time
+against 0.02. WinForms reads the registry too.
+
 ---
 
 ## Reactivity

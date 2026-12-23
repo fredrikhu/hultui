@@ -52,11 +52,13 @@ public partial class ApertureAppHostTests
     }
 
     /// <summary>The sign-in card at a Galaxy S25's 360 DIP and a Pixel's 411: it was 420 wide, and
-    /// its Connect button half off the screen's edge.</summary>
+    /// its Connect button half off the screen's edge. And at 206 x 457, the Pixel at a font size of
+    /// 200 %, where the card is taller than the screen too: it scrolls to Connect.</summary>
     [Theory]
-    [InlineData(360)]
-    [InlineData(411)]
-    public void AtAPhonesSize_TheSignInCard_FitsTheScreen(int width)
+    [InlineData(206, 457)]
+    [InlineData(360, 780)]
+    [InlineData(411, 780)]
+    public void AtAPhonesSize_TheSignInCard_FitsTheScreen(int width, int height)
     {
         Halide.UsePhoneSizes();
         try
@@ -77,7 +79,13 @@ public partial class ApertureAppHostTests
                     Assert.True(box.X >= 2 * Halide.S4 - 0.5f && box.Right <= width - 2 * Halide.S4 + 0.5f,
                         $"{id} spans {box.X}..{box.Right} on a screen {width} wide");
                 }
-            }, width: width, height: 780);
+
+                var scroll = (ScrollViewElement)session.Window.FindByAutomationId("connect")!.Element!;
+                scroll.ScrollBy(0, 1000);
+                for (int i = 0; i < 30; i++) session.PumpFrame();
+                var connect = session.Window.FindByAutomationId("connect-submit")!.Node.BoundingRect;
+                Assert.True(connect.Bottom <= height, $"Connect ends at {connect.Bottom} on a screen {height} high");
+            }, width: width, height: height);
         }
         finally { Halide.UseDesktopSizes(); }
     }

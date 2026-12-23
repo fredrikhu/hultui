@@ -20,7 +20,6 @@ internal sealed unsafe class WindowsDesktopPreferences(Action changed) : IDeskto
 {
     private bool? _reducedMotion;
     private ContrastPreference? _contrast;
-    // Read only once asked for: the first UISettings of a process takes about 2 ms.
     private float? _textScale;
     private bool _stale;
     private nint _window;
@@ -81,32 +80,16 @@ internal sealed unsafe class WindowsDesktopPreferences(Action changed) : IDeskto
         return new((byte)bgr, (byte)(bgr >> 8), (byte)(bgr >> 16));
     }
 
-    /// <summary><c>UISettings.TextScaleFactor</c>, 1 to 2.25, through hand-rolled COM as
-    /// <see cref="WindowsDisplayInformation"/> is, and for its reasons. The IID and the slot are from
-    /// <c>Windows.UI.winmd</c>. 1 where anything fails.</summary>
+    /// <summary>The percentage the settings page keeps in the registry, none before it was first moved,
+    /// held to the page's own range. Windows' call for it (<c>UISettings.TextScaleFactor</c>) says the
+    /// same and takes 0.5 to 2.5 ms the first time, before every first window; this takes 0.02. WinForms
+    /// reads it here too.</summary>
     private static float ReadTextScale()
     {
-        const string name = "Windows.UI.ViewManagement.UISettings";
-        nint className = 0, settings = 0, settings2 = 0;
-        try
-        {
-            if (WindowsCreateString(name, name.Length, out className) < 0
-                || RoActivateInstance(className, out settings) < 0) return 1f;
-            var iid = IID_IUISettings2;
-            if (((delegate* unmanaged[Stdcall]<nint, Guid*, nint*, int>)Slot(settings, 0))(settings, &iid, &settings2) < 0) return 1f;
-            double scale;
-            return ((delegate* unmanaged[Stdcall]<nint, double*, int>)Slot(settings2, SlotGetTextScaleFactor))(settings2, &scale) >= 0
-                && scale > 0 ? (float)scale : 1f;
-        }
-        finally
-        {
-            if (settings2 != 0) Marshal.Release(settings2);
-            if (settings != 0) Marshal.Release(settings);
-            if (className != 0) WindowsDeleteString(className);
-        }
+        uint percent, size = sizeof(uint);
+        return RegGetValueW(HKEY_CURRENT_USER, @"Software\Microsoft\Accessibility", "TextScaleFactor", RRF_RT_REG_DWORD, null, &percent, &size) == 0
+            ? Math.Clamp(percent / 100f, 1f, 2.25f) : 1f;
     }
-
-    private static nint Slot(nint com, int slot) => (*(nint**)com)[slot];
 
     // ──── Following ────
 
@@ -156,8 +139,8 @@ internal sealed unsafe class WindowsDesktopPreferences(Action changed) : IDeskto
     private const uint WS_POPUP = 0x80000000;
     private const nuint SubclassId = 0x48554C50; // "HULP"
 
-    private static readonly Guid IID_IUISettings2 = new("BAD82401-2721-44F9-BB91-2BB228BE442F");
-    private const int SlotGetTextScaleFactor = 6;
+    private const uint RRF_RT_REG_DWORD = 0x10;
+    private static readonly nint HKEY_CURRENT_USER = unchecked((int)0x80000001);
 
     [StructLayout(LayoutKind.Sequential)]
     private struct HIGHCONTRASTW
@@ -195,12 +178,6 @@ internal sealed unsafe class WindowsDesktopPreferences(Action changed) : IDeskto
     [DllImport("comctl32", ExactSpelling = true)]
     private static extern nint DefSubclassProc(nint hwnd, uint message, nint wParam, nint lParam);
 
-    [DllImport("combase", ExactSpelling = true, CharSet = CharSet.Unicode)]
-    private static extern int WindowsCreateString(string text, int length, out nint hstring);
-
-    [DllImport("combase", ExactSpelling = true)]
-    private static extern int WindowsDeleteString(nint hstring);
-
-    [DllImport("combase", ExactSpelling = true)]
-    private static extern int RoActivateInstance(nint className, out nint instance);
+    [DllImport("advapi32", ExactSpelling = true, CharSet = CharSet.Unicode)]
+    private static extern int RegGetValueW(nint key, string subKey, string value, uint flags, uint* type, void* data, uint* size);
 }
