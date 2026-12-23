@@ -162,6 +162,38 @@ public sealed partial class HeadlessSession : IDisposable
     }
 
     /// <summary>
+    /// Has the simulated desktop ask for less motion, or stop asking, announced as
+    /// <see cref="SetColorScheme"/> is. Tweens running when the frame takes it go to their end.
+    /// </summary>
+    public void SetReducedMotion(bool reduced = true)
+    {
+        ThrowIfDisposed();
+        _platform.SetReducedMotion(reduced);
+    }
+
+    /// <summary>
+    /// Has the simulated desktop ask for more contrast, or stop asking, announced as
+    /// <see cref="SetColorScheme"/> is: <c>new(true)</c> as on Linux and Android, with
+    /// <see cref="Core.Platform.ContrastColors"/> as a Windows contrast theme.
+    /// </summary>
+    public void SetContrast(Core.Platform.ContrastPreference contrast)
+    {
+        ThrowIfDisposed();
+        _platform.SetContrast(contrast);
+    }
+
+    /// <summary>
+    /// Changes the simulated desktop's text size (1 is the usual), announced as
+    /// <see cref="SetColorScheme"/> is.
+    /// </summary>
+    public void SetTextScale(float scale)
+    {
+        ThrowIfDisposed();
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(scale);
+        _platform.SetTextScale(scale);
+    }
+
+    /// <summary>
     /// Sends the app to the background, as Home or the screen lock does on Android:
     /// <c>Application.EnteringBackground</c> is raised at once, on this thread, and
     /// <c>Application.LifecycleState</c> reads Background. Until <see cref="EnterForeground"/> the

@@ -1,3 +1,4 @@
+using HultUI.Core.Platform;
 using HultUI.Core.Primitives;
 
 namespace HultUI.Core.Styling;
@@ -265,6 +266,97 @@ public sealed class Theme
         Danger = new Color(220, 38, 38),                 // red-600
         FocusRing = new Color(129, 140, 248),            // indigo-400
     };
+
+    // ──── High contrast ────
+    //
+    // Every outline and divider is drawn in full, quieter text is not quieter, and text has 7 to 1 (WCAG's
+    // AAA) on every ground. The accents are the ones Windows' own high-contrast themes long had, which is
+    // what people who use one know.
+
+    /// <summary><see cref="Light"/> for a user who asked for more contrast: black on white.</summary>
+    public static Theme HighContrastLight { get; } = new()
+    {
+        SurfaceVariant = new Color(235, 235, 235),
+        Surface = Color.White,
+        Primary = new Color(55, 0, 110),
+        Secondary = Color.Black,
+        Border = Color.Black,
+        ControlBorder = Color.Black,
+        Danger = new Color(139, 0, 0),
+        LinkColor = new Color(0, 0, 159),
+        ErrorColor = new Color(139, 0, 0),
+        FocusRing = new Color(0, 0, 159),
+    };
+
+    /// <summary><see cref="Dark"/> for a user who asked for more contrast: white on black.</summary>
+    public static Theme HighContrastDark { get; } = new()
+    {
+        TextColor = Color.White,
+        Background = Color.Black,
+        Surface = Color.Black,
+        SurfaceVariant = new Color(38, 38, 38),
+        Primary = new Color(26, 235, 255),
+        Secondary = Color.White,
+        Border = Color.White,
+        ControlBorder = Color.White,
+        Danger = new Color(255, 158, 158),
+        LinkColor = new Color(255, 255, 0),
+        ErrorColor = new Color(255, 158, 158),
+        FocusRing = new Color(255, 255, 0),
+    };
+
+    /// <summary>
+    /// The built-in theme for what the desktop says, <c>Application.DesktopColorScheme</c> and
+    /// <c>Application.DesktopContrast</c>: <see cref="Light"/> or <see cref="Dark"/>, or for a user who
+    /// asked for more contrast <see cref="HighContrastLight"/>, <see cref="HighContrastDark"/> or, on
+    /// Windows, one made from the colours of their contrast theme, whatever the scheme.
+    /// </summary>
+    /// <example><code>
+    /// void Follow() => app.Theme = Theme.For(app.DesktopColorScheme, app.DesktopContrast);
+    /// Follow();
+    /// app.DesktopSettingsChanged += Follow;
+    /// </code></example>
+    public static Theme For(ColorScheme scheme, ContrastPreference contrast = default) =>
+        !contrast.IsHigh ? scheme == ColorScheme.Dark ? Dark : Light
+        : contrast.Colors is { } colors ? From(colors)
+        : scheme == ColorScheme.Dark ? HighContrastDark : HighContrastLight;
+
+    /// <summary>A theme with no colour of its own: the user's, as they are, and between two of them only
+    /// the fill of what is under the pointer.</summary>
+    private static Theme From(ContrastColors c) => new()
+    {
+        TextColor = c.Text,
+        Background = c.Background,
+        Surface = c.Background,
+        SurfaceVariant = ColorContrast.Mix(c.Background, c.Text, Lifted),
+        Primary = c.SelectedBackground,
+        PrimaryText = c.SelectedText,
+        Secondary = c.Text,
+        SecondaryText = c.Background,
+        Border = c.Text,
+        ControlBorder = c.Text,
+        // A contrast theme has no red. What is wrong or destroys something is said in words as well.
+        Danger = c.SelectedBackground,
+        DangerText = c.SelectedText,
+        ErrorColor = c.Text,
+        LinkColor = c.Hyperlink,
+        // Not the colour of the text and the outlines, beside which it would not show.
+        FocusRing = ColorContrast.Readable(c.SelectedBackground, ColorContrast.Graphic,
+            c.Background, ColorContrast.Mix(c.Background, c.Text, Lifted)),
+        Button = new ButtonTheme
+        {
+            Secondary = new ButtonStyle
+            {
+                Background = c.ButtonBackground,
+                HoverBackground = ColorContrast.Mix(c.ButtonBackground, c.ButtonText, Lifted),
+                PressedBackground = ColorContrast.Mix(c.ButtonBackground, c.ButtonText, 2 * Lifted),
+                Border = c.ButtonText,
+                Text = c.ButtonText,
+            },
+        },
+    };
+
+    private const double Lifted = 0.12;
 
     /// <summary>Whether the page is dark, so what is raised from it is lighter.</summary>
     internal bool IsDark => ColorContrast.TextOn(Ground(Background)) == Color.White;

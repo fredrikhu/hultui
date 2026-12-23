@@ -105,7 +105,8 @@ Chart.Flame(profile.Root)
 - **Flame graph zoom:** selecting a frame tweens the x range to that frame (about 250 ms,
   `Animate.Value`); Backspace or the breadcrumb goes back out. A search (the Core `FindBar`)
   highlights matching frames and dims the rest.
-- **Reduced motion:** a chart option that skips tweens (plan 23 §2).
+- **Reduced motion:** a chart option that skips tweens (plan 23 §2). Not set, it follows the desktop
+  (plan 25, step 2.8).
 
 ## 6. Accessibility
 

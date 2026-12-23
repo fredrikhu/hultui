@@ -37,6 +37,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="..\Shared\ContrastThemes.cs" Link="Shared\ContrastThemes.cs" />
     <Compile Include="..\Shared\OtherThread.cs" Link="Shared\OtherThread.cs" />
     <Compile Include="..\Shared\PrivateBus.cs" Link="Shared\PrivateBus.cs" />
   </ItemGroup>

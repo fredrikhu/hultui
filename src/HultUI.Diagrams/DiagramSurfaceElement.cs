@@ -1,4 +1,5 @@
 using HultUI.Core.Accessibility;
+using HultUI.Core.Animation;
 using HultUI.Core.Builders;
 using HultUI.Core.Elements;
 using HultUI.Core.Events;
@@ -55,7 +56,7 @@ public sealed partial class DiagramSurfaceElement : Element, IRevealHost
     private string? _selected;
     private Action<DiagramNode>? _onSelect;
     private IDiagramPlacement _placement = DefaultPlacement;
-    private bool _reducedMotion;
+    private bool? _reducedMotion;   // null: the desktop's
     private bool _fitOnReshape;
     private bool _controls = true;
 
@@ -206,8 +207,10 @@ public sealed partial class DiagramSurfaceElement : Element, IRevealHost
         return this;
     }
 
-    /// <summary>Jump instead of animating the camera.</summary>
-    public DiagramSurfaceElement ReducedMotion(bool reduced = true)
+    /// <summary>Jump instead of animating: the camera, a change of the picture, and drilling. Null, as
+    /// when it is not called, does what the user asked the desktop for
+    /// (<see cref="Animate.ReducedMotion"/>); false animates for everyone.</summary>
+    public DiagramSurfaceElement ReducedMotion(bool? reduced = true)
     {
         _reducedMotion = reduced;
         Camera.ReducedMotion = reduced;
@@ -224,6 +227,8 @@ public sealed partial class DiagramSurfaceElement : Element, IRevealHost
         _fitOnReshape = fit;
         return this;
     }
+
+    private bool Jumps => _reducedMotion ?? Animate.ReducedMotion;
 
     /// <summary>The buttons over the bottom right corner that zoom in and out, show the whole diagram
     /// and pan: what the wheel and a drag do, for who can use neither. There by default; turn them off

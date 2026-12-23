@@ -26,6 +26,7 @@ public class ProgressBarElement : Element, IRangeValueElement, IWindowClaimant
     private double _max = 1;
     private bool _indeterminate;
     private bool _sweeping;
+    private bool _pulsing;
     private float _sweep;
     private TweenHandle _sweepTween;
     // The window asked to say when the bar leaves it while it sweeps.
@@ -52,7 +53,9 @@ public class ProgressBarElement : Element, IRangeValueElement, IWindowClaimant
     private void RangeChanged() => NotifyAccessibilityPropertyChanged(AccessibilityProperties.RangeValue);
 
     /// <summary>Show activity without a known fraction. The fill is replaced by a
-    /// segment that sweeps the track for as long as this stays set.</summary>
+    /// segment that sweeps the track for as long as this stays set, or, for a user who asked the
+    /// desktop for less motion (<see cref="Animate.ReducedMotion"/>), stands in the middle of it and
+    /// fades slowly down and up.</summary>
     public bool IsIndeterminate
     {
         get => _indeterminate;
@@ -95,7 +98,8 @@ public class ProgressBarElement : Element, IRangeValueElement, IWindowClaimant
     public float IndeterminateFraction { get; set; } = 0.35f;
 
     /// <summary>Where the indeterminate segment is, 0 (about to enter from the left)
-    /// to 1 (has left on the right). For tests; the bar reads it when it paints.</summary>
+    /// to 1 (has left on the right), or how far a pulse has come. For tests; the bar reads it when it
+    /// paints.</summary>
     public float SweepPosition => _sweep;
 
     protected internal override void ApplyTheme(Theme theme)
@@ -129,22 +133,30 @@ public class ProgressBarElement : Element, IRangeValueElement, IWindowClaimant
     {
         if (_sweeping || IndeterminateSeconds <= 0f) return;
         _sweeping = true;
-        _sweepTween = Animate.Value(0f, 1f, v =>
-            {
-                if (!IsHosted) { StopSweep(); return; }
-                _sweep = v;
-                MarkPaintDirty();
-            })
-            .Duration(IndeterminateSeconds)
-            .Ease(Easing.Linear)
-            .Loop()
-            .Start();
+        Sweep();
         // A closed overlay and a closed window keep their host, so the tick never sees those go.
         if (RootHost is IWindowClaimHost host)
         {
             _goneHost = host;
             host.TellWhenGone(this, true);
         }
+    }
+
+    private void Sweep()
+    {
+        _sweepTween.Cancel();
+        _pulsing = Animate.ReducedMotion;
+        _sweepTween = Animate.Value(0f, 1f, v =>
+            {
+                if (!IsHosted) { StopSweep(); return; }
+                if (_pulsing != Animate.ReducedMotion) { Sweep(); v = 0f; }
+                _sweep = v;
+                MarkPaintDirty();
+            })
+            .Duration(_pulsing ? BusyPulse.Seconds : IndeterminateSeconds)
+            .Ease(Easing.Linear)
+            .Loop()
+            .Start();
     }
 
     private void StopSweep()
@@ -202,8 +214,11 @@ public class ProgressBarElement : Element, IRangeValueElement, IWindowClaimant
             // Enters from beyond the left edge and leaves beyond the right, so the
             // sweep never appears or vanishes mid-track.
             float x = box.X - segment + (box.Width + segment) * _sweep;
+            var fill = FillColor;
+            // Less motion: it stands in the middle, where no value's fill would, and pulses.
+            if (_pulsing) (x, fill) = (box.X + (box.Width - segment) / 2, BusyPulse.At(_sweep, fill));
             ctx.PushRoundedClip(track, radius);
-            ctx.DrawRoundedRect(new Rect(x, y, segment, Height), radius, FillColor, Color.Transparent, default);
+            ctx.DrawRoundedRect(new Rect(x, y, segment, Height), radius, fill, Color.Transparent, default);
             ctx.Pop();
             return;
         }

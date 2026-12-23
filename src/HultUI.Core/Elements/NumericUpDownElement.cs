@@ -328,6 +328,7 @@ public class NumericUpDownElement : Element, IRangeValueElement
             .Delay(_theme.RepeatDelaySeconds)
             .Duration(LongestHoldSeconds)
             .Ease(Easing.Linear)
+            .Essential()   // it counts time
             .Start();
     }
 

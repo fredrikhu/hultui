@@ -23,6 +23,8 @@ public sealed class SurfaceTests
         public int Builds { get; private set; }
         public bool FitOnReshape { get; set; }
         public bool Motion { get; set; }
+        /// <summary>What the surface is told when there is <see cref="Motion"/>.</summary>
+        public bool? Reduced { get; set; } = false;
         /// <summary>Nodes as buttons (each a Tab stop of its own), or the surface's default cards.</summary>
         public bool Buttons { get; set; } = true;
         /// <summary>Titles with a button after the name, as Lattice's: wider than the node a
@@ -54,7 +56,7 @@ public sealed class SurfaceTests
                         Selected = n.Id;
                         MarkDirty();
                     })
-                    .ReducedMotion(!Motion)
+                    .ReducedMotion(Motion ? Reduced : true)
                     .FitOnReshape(FitOnReshape)
                     .FlexGrow(1));
         }

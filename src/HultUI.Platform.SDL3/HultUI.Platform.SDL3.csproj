@@ -17,6 +17,8 @@
     <!-- The Android activity hands SDL3Window the insets content should clear (SetContentInsets):
          Android's bars and cutout, without the gesture zones SDL's own safe area takes out. -->
     <InternalsVisibleTo Include="HultUI.Platform.Android" />
+    <!-- HultUIControl reads Windows' preferences with the same reader (WindowsDesktopPreferences). -->
+    <InternalsVisibleTo Include="HultUI.WinForms" />
   </ItemGroup>
 
   <ItemGroup>
@@ -26,6 +28,8 @@
 
   <ItemGroup>
     <PackageReference Include="ppy.SDL3-CS" Version="2026.1002.1" />
+    <!-- The settings portal (LinuxDesktopPreferences). HultUI has it already, for notifications. -->
+    <PackageReference Include="Tmds.DBus.Protocol" Version="0.95.2" />
     <!-- Phase 1 of docs/design/HDR.md. Structs and enums only: the commands are loaded
          through vkGetDeviceProcAddr in VulkanCommands.cs, because this package generates
          the types but exposes only the global bootstrap calls as methods. -->

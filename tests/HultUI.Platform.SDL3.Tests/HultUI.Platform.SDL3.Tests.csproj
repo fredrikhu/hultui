@@ -36,6 +36,7 @@
   <ItemGroup>
     <!-- The measure every "allocates nothing" test uses: the least of a few rounds. -->
     <Compile Include="..\Shared\Allocations.cs" Link="Shared\Allocations.cs" />
+    <Compile Include="..\Shared\PrivateBus.cs" Link="Shared\PrivateBus.cs" />
   </ItemGroup>
 
 </Project>

@@ -233,11 +233,37 @@ public sealed class Application : IDisposable
     /// </summary>
     public ColorScheme DesktopColorScheme => (_platform as IDesktopSettingsSource)?.ColorScheme ?? ColorScheme.NoPreference;
 
-    /// <summary>Raised on the UI thread when a desktop setting changed (today the colour scheme).
-    /// The properties already hold the new values. On Linux SDL hears of the change only while it
-    /// pumps events, so an idle app is told with its window's next event (a hover, focus, a key),
-    /// not at the moment the desktop changed.</summary>
+    /// <summary>
+    /// Whether the user asked the desktop for less motion: "Animation effects" off on Windows,
+    /// "Reduce animation" on GNOME, "Remove animations" on Android. HultUI follows it: tweens go to
+    /// their end at once unless they are <see cref="TweenBuilder{T}.Essential"/>, and busy marks pulse
+    /// where they are (docs/ANIMATIONS.md). Elements read it as <see cref="Animate.ReducedMotion"/>.
+    /// </summary>
+    public bool DesktopReducedMotion => _platform is IDesktopSettingsSource { ReducedMotion: true };
+
+    /// <summary>
+    /// Whether the user asked the desktop for more contrast, and on Windows the colours of their
+    /// contrast theme. HultUI reports it and never changes <see cref="Theme"/> itself:
+    /// <see cref="Theme.For"/> gives the theme for it.
+    /// </summary>
+    public ContrastPreference DesktopContrast => (_platform as IDesktopSettingsSource)?.Contrast ?? default;
+
+    /// <summary>
+    /// The size of text the user asked the desktop for: 1 is the usual, 1.5 half as large again. Up
+    /// to 2.25 on Windows, 2 on Android, and about 3 on GNOME. HultUI reports it and does not apply it
+    /// yet; an app can, with <see cref="Window.UserScale"/>, except on X11 (docs/THEMES.md).
+    /// </summary>
+    public float DesktopTextScale => (_platform as IDesktopSettingsSource)?.TextScale ?? 1f;
+
+    /// <summary>Raised on the UI thread when a desktop setting changed: the colour scheme, less motion,
+    /// the contrast or the text size. The properties already hold the new values.</summary>
     public event Action? DesktopSettingsChanged;
+
+    private void OnDesktopSettingsChanged()
+    {
+        _animations.ReducedMotion = DesktopReducedMotion;
+        UnhandledExceptions.Call(DesktopSettingsChanged);
+    }
 
     // ──── Unhandled exceptions ────
 
@@ -690,7 +716,7 @@ public sealed class Application : IDisposable
         // The one application steps the tweens that were current already, as it always has.
         _animations = s_live.Count == 1 ? AnimationManager.CurrentSet : new AnimationSet();
         if (_platform is IMonitorSource monitors) monitors.MonitorsChanged += () => UnhandledExceptions.Call(MonitorsChanged);
-        if (_platform is IDesktopSettingsSource desktop) desktop.Changed += () => UnhandledExceptions.Call(DesktopSettingsChanged);
+        if (_platform is IDesktopSettingsSource desktop) desktop.Changed += OnDesktopSettingsChanged;
         if (_platform is IAppLifecycleSource lifecycle)
         {
             lifecycle.EnteringBackground += OnEnteringBackground;
@@ -723,6 +749,9 @@ public sealed class Application : IDisposable
         AccessibilityClients.ActiveChanged += _onAccessibilityClients = _ => WakeIfParked(WakeSource.A11yClient);
 
         Strings.Changed += OnStringsChanged;
+
+        // Read here, after the first window: that one may have set the platform up.
+        _animations.ReducedMotion = DesktopReducedMotion;
 
         // A tool's requests for a frame (Window.SaveFrame), when it asked for the hook.
         _frameRequests = FrameRequests.Start(this, Environment.GetEnvironmentVariable(FrameRequests.Variable));

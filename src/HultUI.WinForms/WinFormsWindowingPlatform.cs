@@ -1,5 +1,6 @@
 using HultUI.Core.Platform;
 using HultUI.Core.Styling;
+using HultUI.Platform.SDL3;
 using HultUI.Rendering.Skia;
 using HultUI.WinForms.Interop;
 
@@ -11,7 +12,7 @@ namespace HultUI.WinForms;
 /// control events — so pumping is a no-op and every window it makes is bound to the
 /// control that asked for it.
 /// </summary>
-internal sealed class WinFormsWindowingPlatform : IWindowingPlatform, IAppFonts
+internal sealed class WinFormsWindowingPlatform : IWindowingPlatform, IDesktopSettingsSource, IAppFonts
 {
     /// <summary>
     /// The control the next <see cref="CreateWindow"/> call mounts into.
@@ -80,16 +81,42 @@ internal sealed class WinFormsWindowingPlatform : IWindowingPlatform, IAppFonts
                 "calling Application.CreateWindow directly.");
         PendingControl = null;
         _lastCreated = new WglPlatformWindow(control, title, style, TextServices);
+        _preferences.Start();
         return _lastCreated;
     }
 
+    // ──── The desktop's settings ────
+
+    private readonly WindowsDesktopPreferences _preferences;
+
+    public WinFormsWindowingPlatform() => _preferences = new(Wake);
+
+    /// <summary>Not read here: a host form has its own colours to follow.</summary>
+    public ColorScheme ColorScheme => ColorScheme.NoPreference;
+
+    /// <inheritdoc/>
+    public bool ReducedMotion => _preferences.ReducedMotion;
+
+    /// <inheritdoc/>
+    public ContrastPreference Contrast => _preferences.Contrast;
+
+    /// <inheritdoc/>
+    public float TextScale => _preferences.TextScale;
+
+    /// <inheritdoc/>
+    public event Action? Changed;
+
     /// <summary>
-    /// Nothing to pump: the host's message loop already dispatched to the controls,
-    /// which raised their input as it happened. Returns true because there is no such
+    /// Nothing to pump but a change of the desktop's settings: the host's message loop already
+    /// dispatched to the controls, which raised their input as it happened. Returns true because there is no such
     /// thing as the platform asking this application to quit — that is the host form's
     /// decision, not ours.
     /// </summary>
-    public bool PumpEvents(Action<IPlatformWindow>? onWindowClose) => true;
+    public bool PumpEvents(Action<IPlatformWindow>? onWindowClose)
+    {
+        if (_preferences.Update()) Changed?.Invoke();
+        return true;
+    }
 
     /// <summary>No-op. Parking the thread belongs to the host's own idle handling; a
     /// wait here would stall the form.</summary>
@@ -106,6 +133,7 @@ internal sealed class WinFormsWindowingPlatform : IWindowingPlatform, IAppFonts
 
     public void Dispose()
     {
+        _preferences.Dispose();
         _text?.Dispose();
         _text = null;
     }

@@ -189,7 +189,7 @@ public class ComboBoxElement : TextInputElement, IWindowClaimant
         var slot = new Rect(text.Right, text.Y, reserve, text.Height);
         if (_busy)
             SpinnerRingPainter.Draw(ctx, slot.X + slot.Width / 2, slot.Y + slot.Height / 2,
-                reserve * 0.8f, _ringColor, _ringDots, _ringPhase, _ringTail);
+                reserve * 0.8f, _ringColor, _ringDots, _ringPhase, _ringTail, _ringPulsing);
         else if (ShowsButton)
         {
             var style = ResolvedInherited with { TextColor = _chevronColor };
@@ -307,6 +307,7 @@ public class ComboBoxElement : TextInputElement, IWindowClaimant
     private TweenHandle _ring;
     private bool _busy;
     private float _ringPhase;
+    private bool _ringPulsing;
 
     private void TabComplete(KeyDownEvent e)
     {
@@ -527,17 +528,25 @@ public class ComboBoxElement : TextInputElement, IWindowClaimant
         }
         _busy = true;
         _ringPhase = 0f;
+        TurnRing();
+        MarkPaintDirty();
+    }
+
+    private void TurnRing()
+    {
+        _ring.Cancel();
+        _ringPulsing = Animate.ReducedMotion;
         _ring = Animate.Value(0f, 1f, v =>
             {
                 if (!IsHosted) { CancelCompletion(); return; }   // docs/ANIMATIONS.md: check every tick
+                if (_ringPulsing != Animate.ReducedMotion) { TurnRing(); v = 0f; }
                 _ringPhase = v;
                 MarkPaintDirty();
             })
-            .Duration(_ringPeriod > 0 ? _ringPeriod : 1f)
+            .Duration(_ringPulsing ? BusyPulse.Seconds : _ringPeriod > 0 ? _ringPeriod : 1f)
             .Ease(Easing.Linear)
             .Loop()
             .Start();
-        MarkPaintDirty();
     }
 
     private protected override void OnTakesEditsChanged()

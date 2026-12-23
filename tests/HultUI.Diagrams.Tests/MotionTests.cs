@@ -217,6 +217,27 @@ public sealed class MotionTests
         Assert.Equal(surface.Placed!.Nodes["core.Element"], surface.DrawnNode("core.Element")!.Value);
     }
 
+    /// <summary>Told nothing, a diagram does what the user asked the desktop for, also when that changes;
+    /// told, what it is told.</summary>
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData(false, false)]
+    public void Nodes_FollowTheDesktop_UnlessTold(bool? told, bool jumps)
+    {
+        var (session, scene, surface) = SurfaceTests.Host(motion: true);
+        using var _ = session;
+        scene.Reduced = told;
+        scene.Rebuild();
+        session.SetReducedMotion();
+        session.PumpFrame();
+        scene.View = StableUpdateTests.Collapse(scene.View, "layout");
+        scene.Rebuild();
+        session.PumpFrames(1);
+
+        Assert.Equal(jumps, !surface.IsMoving);
+        Assert.Equal(jumps, surface.LeavingCount == 0);
+    }
+
     [Fact]
     public void TheNodeUnderThePointer_HasItsEdgesDrawnOverTheRest()
     {
