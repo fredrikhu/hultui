@@ -372,7 +372,7 @@ TextContrast: The text "Draft" in Label "Draft" at (24, 24, 34 x 21.3) has 2.84 
 
 **It looks at one state.** Open the menu, move the mouse over the row or focus the field first, and audit again. Try each theme the app has.
 
-**Contrast is measured on pixels.** The audit draws the window again on a surface of its own, with and without its text. Opacity, gradients, pictures and highlights count as they show. Soft edges do not: a letter is compared in its full colour, as WCAG defines it. Pressing is measured the same way, by asking the window what a press beside the control would hit, so an enlarged pointer area counts.
+**Contrast is measured on pixels.** The audit draws the window again on a surface of its own, with and without its text. Opacity, gradients, pictures and highlights count as they show. Soft edges do not: a letter is compared in its full colour, as WCAG defines it. Pressing is measured the same way, by asking the window what a press beside the control would hit, so an enlarged pointer area counts (ELEMENTS.md, "Small targets").
 
 **What is left out.** While a modal dialog is open, only the dialog is checked. Disabled controls need a name and nothing else. So does whatever a popup covers.
 

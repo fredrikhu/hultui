@@ -132,6 +132,7 @@ public class CheckboxElement : Element
     public CheckboxElement()
     {
         IsFocusable = true;
+        ExtendsHitArea = true;
         Inherited.Cursor = CursorType.Pointer;
         OnOwn<ClickEvent>(OnClick);
         OnOwn<FocusEvent>(_ => { _focused = true; MarkPaintDirty(); });

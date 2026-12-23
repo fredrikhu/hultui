@@ -636,6 +636,29 @@ worth doing). Sizes are in §7.
 - **Left to the app:** checkboxes stacked closer than 24 px centre to centre. The docs say so, and the audit reports it.
 - **Rejected:** making the controls themselves 24 px (every dense row in every app would grow).
 - **Existing apps:** presses just outside a small control now hit it.
+- **As built (step 2.6), where it differs or says more:**
+  - **An element asks for it:** `Element.ExtendsHitArea`, off by default and public, so an app's own small targets can
+    have it. The controls above set it. `HitTester.PointerTarget` is the hit test for presses, hover, the
+    cursor and tooltips. The wheel, drops and DevTools still go by what is drawn.
+  - **It looks twice.** First what is drawn under the point. Where nothing there takes the pointer, the
+    nearest element that asks and has the point in its 24 × 24. It must show at the place nearest to the point, so a clip,
+    a scroll view's edge, a popup or a cover ends it.
+  - **"Takes the pointer"** is a handler for a pointer event, a menu, a tooltip, a drag, a layer of its own
+    (absolute, or a `ZIndex`) or a scroll view's bar. Focus alone does not count, so a scroll view that the
+    keyboard can reach still gives way to the splitter beside it.
+  - **Readers' hit tests keep the drawn boxes** (UI Automation, TalkBack). A reader draws its frame round the
+    element it is told of, and acts on the element, not on the point.
+  - **A scroll view's own bars** are no elements. The thumb is grabbed up to 24 px in, over content that takes no
+    press. The track is not: a press on blank ground beside it would throw the page to another place. Text
+    areas keep 12.
+  - **A column's edge** grows over its own header only: 15 px in all. The next header is a target itself.
+    The header menu (step 2.7) is the equal route.
+  - **A time field** of `HH:mm:ss` is 71.7 px wide, so three parts of 24 do not fit without a wider field. The
+    middle one has 23.6.
+  - **Flame graph rows stay 20.** A narrow frame, and the outer rows, are hit up to 24 × 24. The audit measures
+    drawn parts by their boxes and does not see that.
+  - **Speed:** nothing measurable where no element asks (1,000 rows: 3.9 µs a move before and after). With a
+    checkbox in each of 1,000 rows, a move over blank ground takes 8.4 µs. Nothing is allocated.
 
 ### B11. Remaining criteria
 

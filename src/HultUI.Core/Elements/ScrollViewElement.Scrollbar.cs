@@ -1,3 +1,4 @@
+using HultUI.Core.Events;
 using HultUI.Core.Primitives;
 using HultUI.Core.Styling;
 
@@ -186,6 +187,30 @@ public partial class ScrollViewElement
         var box = ScreenContentBox;
         return (ShowScrollbarY && _vBar.Contains(VerticalBarBox(box), VerticalBarLength, position, vertical: true))
             || (ShowScrollbarX && _hBar.Contains(box, _contentWidth, position, vertical: false));
+    }
+
+    /// <summary>
+    /// The point on a bar's thumb that a mouse at <paramref name="position"/> stands for when it is beside
+    /// the thumb, up to <see cref="HitTester.MinTarget"/> in from this view's edge; null anywhere else. Not
+    /// beside the track, where a press would throw the content to another place. The window asks where the
+    /// content there takes no press.
+    /// </summary>
+    internal Point? BesideScrollbar(Point position)
+    {
+        var box = ScreenContentBox;
+        if (ShowScrollbarY && position.X >= box.Right - HitTester.MinTarget && position.X <= box.Right)
+        {
+            var on = position with { X = box.Right };
+            if (_vBar.HitTest(VerticalBarBox(box), VerticalBarLength, _scrollOffsetY, on, vertical: true, out _, out _)
+                == ScrollbarHit.Thumb) return on;
+        }
+        if (ShowScrollbarX && position.Y >= box.Bottom - HitTester.MinTarget && position.Y <= box.Bottom)
+        {
+            var on = position with { Y = box.Bottom };
+            if (_hBar.HitTest(box, _contentWidth, _scrollOffsetX, on, vertical: false, out _, out _)
+                == ScrollbarHit.Thumb) return on;
+        }
+        return null;
     }
 
     /// <summary>

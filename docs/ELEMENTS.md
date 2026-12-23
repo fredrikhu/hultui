@@ -326,6 +326,27 @@ A list that serves its items to readers on demand (more than 2,000) places them 
 offsets, so under a scale those items' boxes are off; the list's own node and its realized rows
 are right. Design and limits: docs/design/ELEMENT-TRANSFORM.md.
 
+**Small targets.** `.ExtendsHitArea()` lets an element under 24 × 24 px take the pointer up to that round
+its centre (WCAG 2.5.8), with nothing drawn or laid out differently. A press, hover, the cursor and a tooltip
+follow it; the wheel, a drop and a screen reader's hit test go by what is drawn. These have it already:
+`Checkbox`, `RadioButton`, `ToggleSwitch`, `Slider`, `ScrollbarElement`, `SplitterHandleElement`, a tab's close
+button and a table column's edge. Set it on small targets of your own, such as a 16 px icon with a click.
+
+- **What else takes the pointer keeps its own box:** an element with a handler for a pointer event, a menu,
+  a tooltip or a drag, one with an absolute position or a `ZIndex`, and a scroll view's bar.
+- **What it is in gives way to it:** a close button takes the press from its tab, a checkbox from its row.
+- **Two small targets share the ground between them,** each up to the middle. Checkboxes stacked closer than
+  24 px from centre to centre therefore have less than 24 each. Keep them that far apart: the accessibility audit
+  reports them (HEADLESS.md, `TargetSize`).
+- **It ends** at a clip, at a scroll view's edge and at the edge of the popup it is in. A transform scales it
+  with the element. What is covered or scrolled away takes nothing.
+
+Some controls do it inside their own box. A number field's step buttons and a combo box's arrow are at least
+24 wide to the pointer; the step buttons stay half the field high, where typing does the same. Each part of a
+time field has the ground up to the next one, colons included: 24 px at the ends, and 23.6 in the middle of
+`HH:mm:ss` with the default font. A scroll view's bar is 12 wide, and its thumb can be grabbed up to 24 px in from the
+edge where the content there takes no press. Text areas keep 12, because their text takes the press.
+
 Handlers are replaced by each rebuild's versions during reconciliation, so closures stay in sync with what the element displays. One rule: never capture the element variable itself — for hover/press/focus styling use the declarative `.OnHover`/`.OnPressed`/`.OnFocus` overrides (they survive rebuilds and restore the base look automatically), use `e.CurrentTarget` for other self-references (e.g. reading `.Layout`), and `Ref<T>` for cross-element reach. See "Event handlers follow the latest build" in REACTIVITY.md.
 
 ### Identity

@@ -226,7 +226,9 @@ public class NumericUpDownElement : Element, IRangeValueElement
     private int ButtonAt(Point local)
     {
         var content = Layout.AbsoluteContentBox;
-        if (local.X < content.Width - _theme.ButtonWidth) return 0;
+        // 24 wide to the pointer, whatever is drawn. Not high: two buttons share the field's height, and
+        // typing in it does the same.
+        if (local.X < content.Width - Math.Max(_theme.ButtonWidth, HitTester.MinTarget)) return 0;
         return local.Y < content.Height / 2 ? 1 : -1;
     }
 

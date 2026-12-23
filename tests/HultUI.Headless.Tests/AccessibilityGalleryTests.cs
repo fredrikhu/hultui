@@ -35,8 +35,6 @@ public class AccessibilityGalleryTests
         new("link", AccessibilityRule.Keyboard, "TextElement", "2.3"),
         new("scroll view", AccessibilityRule.Keyboard, "ScrollViewElement", "2.4"),
         new("list", AccessibilityRule.Keyboard, "Rows", "2.4"),
-        new("tabs", AccessibilityRule.TargetSize, "Close First", "2.6"),
-        new("tabs", AccessibilityRule.TargetSize, "Close Second", "2.6"),
     ];
 
     /// <summary>What shows nothing round it, or in it, when Tab gets to it.</summary>

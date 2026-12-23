@@ -585,6 +585,7 @@ public sealed partial class TableView<T>
             Position.Top = Dimension.Px(0);
             // Top and bottom together do not stretch an absolute box; the height does.
             Box.Height = Dimension.Percent(100);
+            ExtendsHitArea = true;
             Inherited.Cursor = CursorType.ColResize;
         }
 
