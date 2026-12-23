@@ -899,6 +899,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         {
             _overlays[i].Content.MarkLayoutDirty();
             _overlays[i].WindowResized = true;
+            _overlays[i].RevealFocus = true;
         }
         if (safeAreaChanged) UnhandledExceptions.Call(SafeAreaChanged);
         if (keyboardChanged) UnhandledExceptions.Call(KeyboardInsetChanged);
@@ -3159,6 +3160,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         {
             _overlays[i].Content.MarkLayoutDirty();
             _overlays[i].WindowResized = true;
+            _overlays[i].RevealFocus = true;
         }
         UnhandledExceptions.Call(Resized);
     }
@@ -6034,8 +6036,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         StyleResolver.Resolve(content, theme);
         entry.StyleResolved = true;
 
-        _layoutEngine.PerformLayout(content, PlatformWindow.LayoutWidth, OverlayAreaHeight, forceRootFill: false);
-        entry.LayoutDone = true;
+        LayOutOverlay(entry);
 
         if (entry.Place is not null)
             PlaceOverlay(entry);
@@ -6048,6 +6049,16 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         // A modal overlay takes the keys, and with them what text input is armed for.
         if (entry.IsModal) ResolveTextInput();
         return new OverlayHandle { Id = entry.Id };
+    }
+
+    /// <summary>Lays an overlay out, no larger than the window less a margin (<see cref="PopupFit"/>).
+    /// Every layout of every overlay is this one.</summary>
+    private void LayOutOverlay(OverlayEntry entry)
+    {
+        // Under a keyboard there is nothing left of the system's bar at the bottom.
+        var safe = _keyboardInset > 0 ? _safeArea with { Bottom = 0f } : _safeArea;
+        entry.Fit.LayOut(entry.Content, _layoutEngine, new Size(PlatformWindow.LayoutWidth, OverlayAreaHeight), safe);
+        entry.LayoutDone = true;
     }
 
     /// <summary>
@@ -6093,6 +6104,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
             : entry.FlipRightEdge is { } edge && edge - width >= 0 ? edge - width
             : Math.Max(0, vw - width);
         float y = entry.WantedY + content.Layout.Height > vh ? Math.Max(0, vh - content.Layout.Height) : entry.WantedY;
+        (x, y) = entry.Fit.Inset(x, y, new Size(width, content.Layout.Height));
         (x, y) = InsideSafeArea(x, y, width, content.Layout.Height);
         MoveOverlay(entry, x, y);
     }
@@ -6104,7 +6116,8 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         var content = entry.Content;
         var at = entry.Place!(new Size(content.Layout.Width, content.Layout.Height),
             new Size(PlatformWindow.LayoutWidth, OverlayAreaHeight));
-        var (x, y) = InsideSafeArea(at.X, at.Y, content.Layout.Width, content.Layout.Height);
+        var (x, y) = entry.Fit.Inset(at.X, at.Y, new Size(content.Layout.Width, content.Layout.Height));
+        (x, y) = InsideSafeArea(x, y, content.Layout.Width, content.Layout.Height);
         MoveOverlay(entry, x, y);
     }
 
@@ -6221,6 +6234,8 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
             {
                 _overlays[i].WantedX = x;
                 _overlays[i].WantedY = y;
+                var size = new Size(_overlays[i].Content.Layout.Width, _overlays[i].Content.Layout.Height);
+                (x, y) = _overlays[i].Fit.Inset(x, y, size);
                 MoveOverlay(_overlays[i], x, y);
                 _root?.MarkPaintDirty();
                 return;
@@ -6340,9 +6355,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
 
             if (!overlay.LayoutDone || (content.DirtyFlags & DirtyFlags.Layout) != 0)
             {
-                _layoutEngine.PerformLayout(content,
-                    PlatformWindow.LayoutWidth, OverlayAreaHeight, forceRootFill: false);
-                overlay.LayoutDone = true;
+                LayOutOverlay(overlay);
                 changes |= OverlayChanges.Work;
                 if (seen)
                 {
@@ -6365,6 +6378,16 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
                     changes |= OverlayChanges.Bounds;
                     overlay.A11yStale = true;
                 }
+            }
+
+            // The keyboard's place, where the popup scrolls: a dialog opens with its first control in
+            // view, and a window that shrank under it shows the control the user was on. Scrolled with
+            // the frame's other reveals (RevealMovedFocus).
+            if (overlay.RevealFocus)
+            {
+                overlay.RevealFocus = false;
+                if (_revealFocusOf is null && FocusedElement is { } focused && OverlayIndexOf(focused) == i)
+                    _revealFocusOf = focused;
             }
 
             // A virtual list realizes its rows as it is drawn, after the accessibility phase. In an
@@ -6418,9 +6441,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
 
             if (!overlay.LayoutDone || (content.DirtyFlags & DirtyFlags.Layout) != 0)
             {
-                _layoutEngine.PerformLayout(content,
-                    PlatformWindow.LayoutWidth, OverlayAreaHeight, forceRootFill: false);
-                overlay.LayoutDone = true;
+                LayOutOverlay(overlay);
             }
 
             // Again after the root is drawn: an anchor can be placed by its own drawing (a row
@@ -6610,17 +6631,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         var theme = Application.Theme;
         var tt = theme.Tooltip;
 
-        var tooltip = BoxElement.New()
-            .Background(tt.Background)
-            .CornerRadius(tt.CornerRadius)
-            .Padding(tt.Padding)
-            .BorderColor(tt.BorderColor ?? Color.Transparent)
-            .BorderWidth(tt.BorderColor is null ? 0f : tt.BorderWidth)
-            .Children(
-                TextElement.New(text)
-                    .FontSize(tt.FontSize)
-                    .TextColor(tt.TextColor)
-            );
+        var tooltip = new TooltipElement(text, tt);
 
         _tooltipContent = tooltip;
         _tooltipOverlay = ((IOverlayHost)this).ShowTooltip(tooltip, (tip, window) => PlaceTooltip(owner, tip, window));

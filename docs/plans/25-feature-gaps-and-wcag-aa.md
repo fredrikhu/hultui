@@ -276,6 +276,26 @@ worth doing). Sizes are in §7.
   window. Fitting inside the window is needed on Android either way. If you want them later, start with a spike that has to open a menu in under 50 ms.
 - **Existing apps:** nothing changes where popups already fit. Code that names `DialogPresentation`
   stops compiling. No app in the repository does.
+- **As built (step 2.5), where it differs or says more:**
+  - **One cause, one place.** Overlays were laid out against the window's size, and nothing said that they may not
+    be larger. All three layouts of an overlay are one now (`Window.LayOutOverlay`), and `PopupFit` holds the
+    popup's own `MaxWidth` and `MaxHeight` to the window less 8, or less the safe area. The layout engine is unchanged.
+  - A popup with a say in how it fits is an `IFitsWindow` (internal): the scrim of a dialog, a popover's card, a
+    menu, a combo box's list, the calendar, a tooltip. One that is too tight is laid out again, up to eight passes. One
+    that fits takes one pass, as before.
+  - **Scrolling is a box that scrolls only when it must** (`PopupScrollElement`). It lays out as the plain box it
+    replaces, so a list in it shrinks first and a dialog's buttons stay in view. A dialog with nothing to shrink scrolls
+    as a whole.
+  - **The confirm dialog, the alert and a web page's dialogs** share one panel. Under 240 × 180 of room it has half the
+    padding, so that both buttons are on one row at 200 × 120.
+  - The keys scroll a popup from whatever has the focus in it, so what a dialog says scrolls with the focus on
+    its button.
+  - A menu that is cut has at least three rows, a combo box's list too, over the control if need be.
+  - **Also narrower than their parts, though not overlays:** the find bar lost its close button under about 490
+    wide, and a toast with an action ran out of the window under about 270. Both go on two rows there.
+  - **The time picker has no popup**, only a field.
+  - **Not covered:** a word longer than the popup is wide is cut or has to be scrolled to sideways. At 200 × 120 a long
+    toast and a long tooltip lose their last lines. A reader gets all of the text.
 
 ### A4. The user's OS preferences
 

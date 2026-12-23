@@ -69,13 +69,15 @@ public static class HitTester
             // Both point and clip rect must be transformed into content-space
             // so that child AbsoluteX/Y (which don't account for scroll) can be
             // compared correctly against the scroll-adjusted point.
-            var contentBox = element.Layout.AbsoluteContentBox;
-            var screenClip = clipRect.HasValue ? Intersect(clipRect.Value, contentBox) : contentBox;
-            childClip = new Rect(
-                screenClip.X + scrollView.ScrollOffsetX,
-                screenClip.Y + scrollView.ScrollOffsetY,
-                screenClip.Width,
-                screenClip.Height);
+            if (scrollView.ContentClip is { } seenThrough)
+            {
+                var screenClip = clipRect.HasValue ? Intersect(clipRect.Value, seenThrough) : seenThrough;
+                childClip = new Rect(
+                    screenClip.X + scrollView.ScrollOffsetX,
+                    screenClip.Y + scrollView.ScrollOffsetY,
+                    screenClip.Width,
+                    screenClip.Height);
+            }
             childPoint = new Point(
                 point.X + scrollView.ScrollOffsetX,
                 point.Y + scrollView.ScrollOffsetY);

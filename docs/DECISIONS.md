@@ -1539,6 +1539,25 @@ they read by itself, until the parent builds next.
 before it is in any tree, so its parents cannot say. Each thread keeps a short list of what is being made instead
 (`Making`), and that is all a boundary costs an app that has none.
 
+### A popup is held to its window by its own maximum size, not by the layout engine (plan 25, step 2.5)
+
+No popup may be larger than its window less a margin. There were three places to say so.
+
+- **A flag in `LayoutEngine`** (the root's constraint is a limit, not an offer) was rejected. It is asked of every
+  element in every layout, and it does not help: the engine shrinks boxes to nothing before anything overflows, so
+  what is to scroll, and what is to stay in view, still has to be said for each kind of popup.
+- **Each popup by itself** was rejected. There are a dozen of them, and an app's own overlay would have been forgotten.
+- **Chosen: `PopupFit`, one per overlay.** It writes the popup's `MaxWidth` and `MaxHeight` before the layout and gives
+  the app's own back when the window grows. A popup that wants more than that implements `IFitsWindow`. Popups that
+  fit pay one comparison and a walk over their elements.
+
+**A popup scrolls with `overflow: auto` semantics**, which `ScrollView` does not have. A `ScrollView` lays its content
+out with no limit down, so a list in a dialog would keep its height and push the buttons out. `PopupScrollElement`
+lays out as a box with its overflow hidden, and scrolls what is left over. It is internal: an app's page has `ScrollView`.
+
+**An app's own overlay is held only when it is larger than the window**, not when it is within the margin: one made
+as large as the window on purpose stays so.
+
 ### A link in a text is a place inside the text's element, and each is a Tab stop (plan 25, step 2.3)
 
 A link ([FOCUS.md](FOCUS.md#links-in-text)) is a range of a label's or a document's text. The element keeps the

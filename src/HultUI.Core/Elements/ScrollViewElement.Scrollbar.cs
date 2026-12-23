@@ -112,7 +112,7 @@ public partial class ScrollViewElement
         bool onVertical = ShowScrollbarY && position is { } p
             && _vBar.Contains(VerticalBarBox(box), VerticalBarLength, p, vertical: true);
         bool onHorizontal = ShowScrollbarX && position is { } q
-            && _hBar.Contains(box, _contentWidth, q, vertical: false);
+            && _hBar.Contains(HorizontalBarBox(box), _contentWidth, q, vertical: false);
 
         _vBar.SetHover(onVertical, this);
         _hBar.SetHover(onHorizontal, this);
@@ -157,7 +157,7 @@ public partial class ScrollViewElement
 
         if (ShowScrollbarX)
         {
-            var hit = _hBar.HitTest(box, _contentWidth, _scrollOffsetX, position, vertical: false,
+            var hit = _hBar.HitTest(HorizontalBarBox(box), _contentWidth, _scrollOffsetX, position, vertical: false,
                 out float grab, out float trackOffset);
             if (hit != ScrollbarHit.None)
             {
@@ -185,7 +185,7 @@ public partial class ScrollViewElement
     {
         var box = ScreenContentBox;
         return (ShowScrollbarY && _vBar.Contains(VerticalBarBox(box), VerticalBarLength, position, vertical: true))
-            || (ShowScrollbarX && _hBar.Contains(box, _contentWidth, position, vertical: false));
+            || (ShowScrollbarX && _hBar.Contains(HorizontalBarBox(box), _contentWidth, position, vertical: false));
     }
 
     /// <summary>
@@ -200,7 +200,7 @@ public partial class ScrollViewElement
         if (_dragAxis == DragAxis.Vertical)
             MoveOffsetY(_vBar.OffsetFromDrag(VerticalBarBox(box), VerticalBarLength, position, _dragGrabOffset, vertical: true));
         else if (_dragAxis == DragAxis.Horizontal)
-            MoveOffsetX(_hBar.OffsetFromDrag(box, _contentWidth, position, _dragGrabOffset, vertical: false));
+            MoveOffsetX(_hBar.OffsetFromDrag(HorizontalBarBox(box), _contentWidth, position, _dragGrabOffset, vertical: false));
 
         MarkPaintDirty();
         NotifyUserScrolled(beforeX, beforeY);
@@ -220,11 +220,21 @@ public partial class ScrollViewElement
     /// down to the bottom. The content below the band is what it scrolls.</summary>
     private Rect VerticalBarBox(Rect contentBox)
     {
+        if (BarOutset.Right is not 0f and var right)
+            contentBox = new Rect(contentBox.X, contentBox.Y, contentBox.Width + right, contentBox.Height);
         float inset = ViewportTopInset;
         if (inset <= 0f) return contentBox;
         inset = Math.Min(inset, contentBox.Height);
         return new Rect(contentBox.X, contentBox.Y + inset, contentBox.Width, contentBox.Height - inset);
     }
+
+    private Rect HorizontalBarBox(Rect contentBox) => BarOutset.Bottom is not 0f and var bottom
+        ? new Rect(contentBox.X, contentBox.Y, contentBox.Width, contentBox.Height + bottom) : contentBox;
+
+    /// <summary>How far past the viewport's right edge the vertical bar runs, and past its bottom edge
+    /// the horizontal one: in the padding of a popup's part (<see cref="PopupScrollElement"/>), whose
+    /// content is not laid out to leave room for a bar. None for a scroll view.</summary>
+    private protected virtual Thickness BarOutset => default;
 
     /// <summary>The content the vertical bar scrolls through: all of it below the band at the top.
     /// With <see cref="VerticalBarBox"/> its thumb ends where the offset does.</summary>

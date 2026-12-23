@@ -102,7 +102,7 @@ public class AccessibilityGalleryTests
         ["password field"] = Of(() => TextInput.New("abc").Password().AccessibleName("Password").Width(160)),
         ["text area"] = Of(() => TextArea.New("abc").AccessibleName("Notes").Width(160).Height(60)),
         ["combo box"] = Of(() => Combo()),
-        ["combo box, open"] = Open(() => Combo(), KeyCode.Down),
+        ["combo box, open"] = Open(() => Combo(), KeyCode.F4),
         ["dropdown"] = Of(() => Dropdown.New(["One", "Two"], 0).AccessibleName("Size")),
         ["dropdown, nothing chosen"] = Of(() => Dropdown.New(["One", "Two"]).AccessibleName("Size")),
         ["dropdown, open"] = Open(() => Dropdown.New(["One", "Two"], 0).AccessibleName("Size"), KeyCode.Enter),
