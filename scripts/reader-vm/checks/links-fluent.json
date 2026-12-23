@@ -1,0 +1,38 @@
+{
+  "about": "Links in a text (plan 25, step 2.3): the Fluent sample's Form page has a label with two links, and its Rich text page a document with one, which is a viewer while Read only is on. Narrator says \"link\" before the words, NVDA after them. Its transcript has \"H\" for \"age\".",
+  "checks": [
+    {
+      "name": "links-in-a-label",
+      "proves": "Tab goes from link to link inside a label, and a reader says each as a link; Enter opens the one the keyboard is on",
+      "app": "fluent",
+      "readers": ["nvda", "narrator"],
+      "steps": [
+        { "name": "alt-v-opens-view", "keys": ["Alt+V"], "expect": { "announced": true } },
+        { "name": "down-to-form", "keys": ["Down"], "repeatUntil": { "says": "form", "max": 8 } },
+        { "name": "enter-goes-there", "keys": ["Enter"], "waitMs": 2000 },
+        { "name": "tab-first-link", "keys": ["Tab"], "repeatUntil": { "says": "terms of use", "max": 24 }, "shot": true, "dumpTree": true, "expect": { "nvda": { "says": ["terms of use", "link"] }, "narrator": { "says": ["link", "terms of use"] } } },
+        { "name": "tab-second-link", "keys": ["Tab"], "shot": true, "expect": { "nvda": { "says": ["privacy policy", "link"], "saysNot": ["terms of use"] }, "narrator": { "says": ["link", "privacy policy"], "saysNot": ["terms of use"] } } },
+        { "name": "report-focus", "readers": ["nvda"], "nvdaKeys": ["NVDA+Tab"], "expect": { "says": ["privacy policy", "link"] } },
+        { "name": "enter-opens-it", "keys": ["Enter"], "waitMs": 2000, "expect": { "says": ["opened|open", "the privacy policy"] } },
+        { "name": "back-to-the-first", "keys": ["Shift+Tab"], "expect": { "nvda": { "says": ["terms of use", "link"], "saysNot": ["privacy policy"] }, "narrator": { "says": ["link", "terms of use"], "saysNot": ["privacy policy"] } } },
+        { "name": "back-to-the-field", "keys": ["Shift+Tab"], "expect": { "nvda": { "says": ["age", "edit"], "saysNot": ["link"] }, "narrator": { "says": ["edit"], "saysNot": ["link"] } } }
+      ]
+    },
+    {
+      "name": "links-in-a-document",
+      "proves": "in a read-only document Tab stops at the document, then at its link; a reader says the link, and Enter opens it",
+      "app": "fluent",
+      "readers": ["nvda", "narrator"],
+      "steps": [
+        { "name": "alt-v-opens-view", "keys": ["Alt+V"], "expect": { "announced": true } },
+        { "name": "down-to-rich-text", "keys": ["Down"], "repeatUntil": { "says": "rich text", "max": 9 } },
+        { "name": "enter-goes-there", "keys": ["Enter"], "waitMs": 2000 },
+        { "name": "tab-to-read-only", "keys": ["Tab"], "repeatUntil": { "says": "read only", "max": 60 }, "expect": { "says": ["read only"] } },
+        { "name": "space-turns-it-on", "keys": ["Space"], "waitMs": 2000, "expect": { "says": ["checked"] } },
+        { "name": "back-to-the-link", "keys": ["Shift+Tab"], "shot": true, "dumpTree": true, "expect": { "nvda": { "says": ["a link to the docs", "link"] }, "narrator": { "says": ["link", "a link to the docs"] } } },
+        { "name": "back-to-the-document", "keys": ["Shift+Tab"], "maxWaitMs": 8000 },
+        { "name": "tab-to-the-link", "keys": ["Tab"], "expect": { "nvda": { "says": ["a link to the docs", "link"] }, "narrator": { "says": ["link", "a link to the docs"] } } }
+      ]
+    }
+  ]
+}

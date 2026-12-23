@@ -64,8 +64,14 @@ public partial class RichTextEditorElement
             _needsScrollToCaret = false;
             ScrollCaretIntoView(content.Height);
         }
+        if (_needsScrollToLink)
+        {
+            _needsScrollToLink = false;
+            if (_links is { Current: >= 0 and var link } links) links.Reveal(link);
+        }
         _scrollY = Math.Clamp(_scrollY, 0, MaxScrollY());
         NoteViewFrame();
+        NoteLinks();
 
         ctx.PushClip(content);
         float originX = content.X, originY = content.Y - _scrollY;

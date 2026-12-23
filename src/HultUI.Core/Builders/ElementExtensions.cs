@@ -160,8 +160,9 @@ public static class ElementExtensions
     /// <summary>Per-range text colors (syntax highlighting); see <see cref="TextElement.Spans"/>.</summary>
     public static T Spans<T>(this T el, IReadOnlyList<Rendering.TextSpan>? spans) where T : TextElement { el.Spans = spans; return el; }
 
-    /// <summary>Clickable ranges within the text, and what to do when one is clicked.
-    /// Style them separately with <see cref="TextElement.Spans"/>; see <see cref="TextElement.Links"/>.</summary>
+    /// <summary>The links in the text, and what to do when one is followed: by a click, by Enter with the
+    /// keyboard on it, or by a screen reader. Underlined, unless <see cref="TextElement.Spans"/> gives them
+    /// a look; see <see cref="TextElement.Links"/>.</summary>
     public static T Links<T>(this T el, IReadOnlyList<TextLink>? links, Action<string> onActivate) where T : TextElement
     { el.Links = links; el.LinkActivated = onActivate; return el; }
 

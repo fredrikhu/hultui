@@ -266,6 +266,14 @@ The rule now, as a WPF list box's item has the keyboard focus:
   title the keyboard is on, open menu or not). No diff carries it: the builder sets it, and the
   selection patch, the in-place refresh and the menu bar's patch (`MenuBarElement` tells
   `AccessibilityProperties.CurrentItem`) write it on the applied node in place.
+- **A link in a text** is told the same way (2026-12-23, plan 25 step 2.3): a label, a rich text editor and a
+  terminal publish a `Link` node for each link through `IAccessibleContentSource`, named by its text, with an
+  Invoke (UI Automation), an action (AT-SPI) or a click (TalkBack) that follows it. A link that wraps has a box
+  a line (`AccessibilityNode.Parts`), so a point beside its lines is the text's. The element holds the
+  keyboard focus, and the link the keyboard is on is its current item (docs/FOCUS.md, "Links in text").
+  **Limit:** a row of a plain `VirtualList` is one node with no children, so a reader comes to the links in it
+  only when the row's label has the focus. Rows it should find links in need `RowsAreComposite`, or the
+  link offered outside the list.
 - The reader's **focus target** (`AccessibilityFocus.TargetOf`) is the holder's current item when it
   has one; else the current item of a list that takes the holder's focus
   (`VirtualListElement.TakesAncestorFocus`: the nearest focusable element above the list, named on

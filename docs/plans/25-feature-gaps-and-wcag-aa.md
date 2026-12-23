@@ -494,6 +494,23 @@ worth doing). Sizes are in §7.
 - **Limit:** rows of a plain `VirtualList` publish one node each, so links in them are reached when the row has
   the focus or `RowsAreComposite` is set.
 - **Existing apps:** labels with links become Tab stops.
+- **As built (step 2.3), where it differs or says more:**
+  - **One class serves the three**, `LinkNodes`, for a label, the rich text editor and the terminal. The element
+    keeps the focus and steps inside itself; the link the keyboard is on is told as a menu's highlighted entry is.
+    A text without links pays for one empty field.
+  - **A link that wraps** is one node with a box a line, so a reader's point beside its lines is the text's.
+  - **The read-only editor is a stop itself first**, then its links: the arrow keys scroll it, and Tab would
+    else jump to a link far down.
+  - **An editable editor's links** are nodes a reader opens, not Tab stops. Tab and Enter are the text's there.
+    The context menu opens a link by keyboard. The hand shows with Ctrl held.
+  - **The terminal** has the nodes only. Its way for the keyboard is 3.5's, which sets `KeyboardStops` and
+    gives a key that starts it.
+  - **A look of its own** is a colour or a decoration from any span over the link. A bold word in it is none, so
+    such a link is underlined too.
+  - **Rows of a list:** Junction's log would have got a Tab stop for each visible ticket. Its rows' links are
+    for the pointer now, and the keyboard has them in the commit's own view.
+  - **The audit** no longer asks 24 px of a link in a text (WCAG's own exception), and reports one that Tab does
+    not reach.
 
 ### B4. Tooltips
 

@@ -301,6 +301,18 @@ public abstract class Element
         }
     }
 
+    /// <summary><paramref name="box"/>, in the unscrolled layout space of
+    /// <see cref="LayoutResult.AbsoluteBorderBox"/>, where it is in the window: a part of this element, as
+    /// <see cref="WindowBorderBox"/> is the whole.</summary>
+    internal Rect LayoutToWindow(Rect box)
+    {
+        var origin = TreeOrigin;
+        if (ScreenTransform is { } m) return MapRect(box, m).Translate(origin.X, origin.Y);
+        var offset = AncestorScrollOffset;
+        var stuck = StickyShiftWithAncestors;
+        return box.Translate(origin.X - offset.X + stuck.X, origin.Y - offset.Y + stuck.Y);
+    }
+
     /// <summary>
     /// A point where this element's pointer events arrive (the window's space, or its overlay's)
     /// taken back into the unscrolled layout space of <see cref="LayoutResult.AbsoluteBorderBox"/>:
@@ -628,11 +640,11 @@ public abstract class Element
         {
             if (IsReadOnlyField == value) return;
             _semantics = (_semantics ?? new()) with { ReadOnly = value };
-            ReadOnlyChanged();
+            OnReadOnlyChanged();
         }
     }
 
-    private void ReadOnlyChanged()
+    private protected virtual void OnReadOnlyChanged()
     {
         NotifyAccessibilityPropertyChanged(AccessibilityProperties.IsReadOnly);
         MarkPaintDirty();   // its caret, or the part the keys are on
@@ -928,6 +940,13 @@ public abstract class Element
     internal virtual Accessibility.IAccessibleTextSource? AccessibleTextSource => null;
 
     /// <summary>
+    /// What describes the content of this element with data (<see cref="Accessibility.IAccessibleContentSource"/>):
+    /// the element itself when it is one (a web view), or the links in its text
+    /// (<see cref="LinkNodes"/>). Null for none, and then its element children are walked.
+    /// </summary>
+    internal virtual Accessibility.IAccessibleContentSource? ContentSource => this as Accessibility.IAccessibleContentSource;
+
+    /// <summary>
     /// Has a screen reader speak <paramref name="text"/>, without moving its focus: a status, a
     /// toast, a program's new output. Spoken only while one listens (nothing is queued for a
     /// reader that starts later), on Windows as a UI Automation notification and on Linux as an
@@ -1058,6 +1077,10 @@ public abstract class Element
         set => _focusable = value;
     }
     private bool _focusable;
+
+    /// <summary>Takes over what was set on <paramref name="source"/>: its <see cref="IsFocusable"/> is false
+    /// while it is disabled, and would stay so here once this is enabled.</summary>
+    private protected void TakeFocusable(Element source) => _focusable = source._focusable;
 
     /// <summary>
     /// Controls Tab traversal order, following HTML <c>tabindex</c> semantics:
@@ -1435,7 +1458,7 @@ public abstract class Element
         if (was?.Error != now?.Error)
             NotifyAccessibilityPropertyChanged(AccessibilityProperties.Error);
         if ((was?.ReadOnly ?? false) != (now?.ReadOnly ?? false))
-            ReadOnlyChanged();
+            OnReadOnlyChanged();
         if (was?.LabelFor is not null || now?.LabelFor is not null)
             Relabel(was?.LabelFor, now?.LabelFor);
     }
@@ -2438,7 +2461,7 @@ public abstract class Element
         if (source._inherited is not null) Inherited.CopyFrom(source._inherited);
         else _inherited?.CopyFrom(InheritedStyle.Default);
         IsEnabled = source.IsEnabled;
-        _focusable = source._focusable;
+        TakeFocusable(source);
         TabIndex = source.TabIndex;
         AcceptsTextInput = source.AcceptsTextInput;
         TextInputArea = source.TextInputArea;

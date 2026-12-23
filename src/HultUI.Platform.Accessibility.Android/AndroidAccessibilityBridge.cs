@@ -846,7 +846,7 @@ internal sealed class AndroidAccessibilityBridge : IAccessibilityBridge, ITreeDi
         {
             var child = children[i];
             if (child.Role == AccessibilityRole.ScrollBar || child.IsOffscreen) continue;
-            if (!VisibleBox(child).Contains(point)) continue;
+            if (!VisibleBox(child).Contains(point) || !child.Covers(point)) continue;
             return Deepest(child, point) ?? child;
         }
         return null;

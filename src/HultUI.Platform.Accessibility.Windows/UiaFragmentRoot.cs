@@ -156,7 +156,7 @@ internal sealed class UiaFragmentRoot(WindowsAccessibilityBridge bridge)
 
     private static AccessibilityNode? HitTest(AccessibilityNode node, Point localPoint)
     {
-        if (!node.BoundingRect.Contains(localPoint)) return null;
+        if (!node.Covers(localPoint)) return null;
         for (int i = node.Children.Count - 1; i >= 0; i--)
         {
             var inner = HitTest(node.Children[i], localPoint);
