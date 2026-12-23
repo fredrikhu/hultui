@@ -29,6 +29,19 @@ modified" when a build failed and the listener's answer changed the tree around 
 **Why.** Going on after a failed build left the old content or an empty box, with nothing for the user to read or
 press (plan 25, step 1.4b).
 
+### A screen reader on Linux can place the caret and select
+
+**New.** Orca and other AT-SPI clients can place the caret and select text in a `TextInput`, a `TextArea` and a
+`RichTextEditor`, read-only ones too: `SetCaretOffset`, `AddSelection`, `SetSelection` and `RemoveSelection`
+work. A password field, a disabled field, a terminal and a canvas still refuse them.
+
+**What to do.** Nothing. A caret or a selection can now move without a key or the pointer on Linux, as on
+Windows and Android.
+
+**Why.** HultUI answered no to all four, so in Orca a braille display's routing keys did not move the caret,
+reading a whole text did not take the caret along, and its cut and copy from braille copied nothing. See
+`docs/ACCESSIBILITY-PLAN.md`, "Text and announcements".
+
 ### Scrollbars, a calendar's focus and the toolbar's link button stand out
 
 **Changed.** Three things the accessibility audit found too faint (WCAG 1.4.11 and 2.4.7):
