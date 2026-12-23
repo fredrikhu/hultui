@@ -374,6 +374,52 @@ size on Android, "Large text" on GNOME. All of it grows, not the text alone, so 
 **Why.** A user who needs larger text sets it once, and HultUI apps were the ones that did not listen
 (WCAG 1.4.4). See `docs/THEMES.md` "The desktop's text size" (plan 25, step 2.8).
 
+### Windows: a window with HultUI's own frame opens at the size asked for
+
+**Fixed.** A window with HultUI's own frame (`WindowStyle.Borderless`) opened a standard title bar's height taller
+than the app asked: 400 x 300 opened as 400 x 331 at 100 %. It now opens with 300. So these windows open that
+much smaller than before, and their top edge is that much lower. Linux, and windows with the standard frame, are
+as they were.
+
+**What to do.**
+
+- Look at the first size of such a window. If its content was fitted to the taller one, ask for about 31 units more
+  height.
+- Nothing for an app that restores `Window.Placement`: a saved size stays as it was saved.
+
+**Why.** SDL makes room for a standard title bar above the size it is given. This frame has none, and gave that
+room to the content.
+
+### Windows: an open window keeps its size when its display's scale changes
+
+**Fixed.** An open window with HultUI's own frame grew at each change of its display's scale: 400 x 300 units became
+400 x 375 at 150 % and 400 x 427 back at 100 %. It now stays 400 x 300.
+
+**Fixed.** A window that was maximized, minimized or full screen while the scale changed came back at its old size in
+pixels, with either frame: 400 x 300 units were 267 x 200 after a change from 100 to 150 %. It now comes back at
+400 x 300. `Window.Placement` gives those bounds meanwhile, so an app that saves them on its way out opens at the right
+size next time.
+
+**Fixed.** A window with the standard frame at its minimum size grew when the scale went down: 400 x 300 units became
+600 x 450 from 150 to 100 %.
+
+**What to do.** Nothing.
+
+**Why.** SDL sizes the window again at the new scale, and HultUI once more to keep its layout units. Both made room for
+a standard title bar. Neither did anything for a window that was not at its own size, and SDL held the size to the
+minimum for the scale before.
+
+### Windows: a full screen window keeps covering its display
+
+**Fixed.** With either frame, a full screen window grew past its display when the display's scale changed: 2883 x 1623
+pixels on a 1920 x 1080 display at 150 %.
+
+**Fixed.** A full screen window that was minimized and restored did not cover its display as before, whether or not the
+scale had changed. With the standard frame it had its title bar and borders back; with HultUI's own it was 7 pixels too
+large on each side. HultUI's own frame also had `Window.DisplayScale` at 0.125 when the scale changed while it was minimized.
+
+**What to do.** Nothing.
+
 ### Headings with a level
 
 **New.** `Text.New("Sales").Heading(2)` makes the text a heading of level 2 to a screen reader, which says

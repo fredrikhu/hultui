@@ -302,9 +302,11 @@ public sealed class DownloadQueueTests : IDisposable
             queue.Enqueue(library.Item("m1")!);
             await Until(() => queue.Catalog.Find("m1")?.Bytes >= 100_000, "the first bytes");
 
+            var folder = queue.Catalog.ItemFolder("m1");
+            Assert.True(Directory.Exists(folder));
             queue.Remove("m1");
-            await Until(() => queue.Catalog.Find("m1") is null && queue.RunningId is null, "the removal");
-            Assert.False(Directory.Exists(queue.Catalog.ItemFolder("m1")));
+            // The folder goes after the record does.
+            await Until(() => queue.Catalog.Find("m1") is null && queue.RunningId is null && !Directory.Exists(folder), "the removal");
             files.Release();
         }
     }

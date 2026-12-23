@@ -831,9 +831,9 @@ public sealed unsafe class SDL3Window : IPlatformWindow, IWindowChrome, INativeD
             _sizeMoveWatch = WindowsSizeMoveWatch.Install(GetWin32Hwnd(), OnSizeMoveStarted, OnSizeMoveEnded, OnLiveFrameMessage);
 
         // The DIP-to-pixel correction already happened, before the renderer was built. This
-        // re-sync stays because installing a custom frame changes the non-client area, and so
-        // the client pixel size, after that point. It normally finds nothing: `UpdateSize`
-        // returns false and no swapchain is rebuilt.
+        // re-sync stays for a size the system changed after that point; the custom frame leaves
+        // the client area as it was (WindowsCustomFrame.Install). It normally finds nothing:
+        // `UpdateSize` returns false and no swapchain is rebuilt.
         SDL_SyncWindow(_window);
         UpdateSize();
         NoteNormalBounds();
@@ -941,6 +941,13 @@ public sealed unsafe class SDL3Window : IPlatformWindow, IWindowChrome, INativeD
         int centred = SDL_WINDOWPOS_CENTERED_DISPLAY(display);
         SDL_SetWindowPosition(_window, centred, centred);
         SDL_SyncWindow(_window);
+        // As in SetClientSize: SDL left room for a standard caption above the client area.
+        if (OperatingSystem.IsWindows() && _customFrame is { } frame)
+        {
+            var hwnd = GetWin32Hwnd();
+            var now = WindowsPlacement.Read(hwnd);
+            WindowsPlacement.Move(hwnd, now with { Y = now.Y + frame.StandardCaption() });
+        }
     }
 
     /// <summary>
@@ -1513,7 +1520,15 @@ public sealed unsafe class SDL3Window : IPlatformWindow, IWindowChrome, INativeD
                     // alone changes the safe area's layout units with no event of its own.
                     if (resizeWin is not null) resizeWin.RefreshSafeArea();
                     if (evt.type == (uint)SDL_EventType.SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED)
+                    {
                         resizeWin?.ApplyMinimumSizeLater();
+                        resizeWin?.CoverMonitorAgain();
+                    }
+                    break;
+
+                case (uint)SDL_EventType.SDL_EVENT_WINDOW_RESTORED:
+                    if (_registry.TryGetValue(evt.window.windowID, out var restoredWin))
+                        restoredWin.CoverMonitorAgain();
                     break;
 
                 case (uint)SDL_EventType.SDL_EVENT_WINDOW_SAFE_AREA_CHANGED:
@@ -1535,7 +1550,7 @@ public sealed unsafe class SDL3Window : IPlatformWindow, IWindowChrome, INativeD
         }
 
         if (OperatingSystem.IsWindows()) PollDisplayColor();
-        if (s_minimumsWait) ApplyWaitingMinimums();
+        if (s_sizesWait) ApplyWaitingSizes();
         WaylandActivation.Current?.DispatchPending();
         WaylandFileDrag.Current?.DispatchPending();
         PurgeRestedSurfaces();
@@ -1798,7 +1813,7 @@ public sealed unsafe class SDL3Window : IPlatformWindow, IWindowChrome, INativeD
             if (fullscreen) _edgesBeforeFullscreen = ResizableEdges;
             ResizableEdges = fullscreen ? ResizeEdges.None : _edgesBeforeFullscreen;
             frame.SetFullscreen(fullscreen);
-            ResizePending = true;
+            FullscreenChanged(fullscreen);
             return;
         }
 
@@ -1811,7 +1826,7 @@ public sealed unsafe class SDL3Window : IPlatformWindow, IWindowChrome, INativeD
             if (fullscreen) _edgesBeforeFullscreen = ResizableEdges;
             ResizableEdges = fullscreen ? ResizeEdges.None : _edgesBeforeFullscreen;
             plain.SetFullscreen(fullscreen);
-            ResizePending = true;
+            FullscreenChanged(fullscreen);
             return;
         }
 
@@ -1838,6 +1853,40 @@ public sealed unsafe class SDL3Window : IPlatformWindow, IWindowChrome, INativeD
         if (!fullscreen && _sizeBeforeFullscreen is { Width: > 0, Height: > 0 } size)
             SetClientSize(size.Width, size.Height);
 
+        ResizePending = true;
+    }
+
+    /// <summary>Windows: the window has gone full screen or come back. Its own size may be waiting for a
+    /// scale that changed before.</summary>
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    private void FullscreenChanged(bool fullscreen)
+    {
+        if (fullscreen && _ownSizeWaits)
+        {
+            _ownSizeWaits = false;
+            SetFullscreenReturn();
+        }
+        // Maximized again: the minimum size may still be the one for another scale, and hold the window
+        // to it when it is restored.
+        if (!fullscreen && IsMaximized) _ownSizeWaits = s_sizesWait = true;
+        ResizePending = true;
+    }
+
+    /// <summary>Has full screen go back to the window's own size at the scale there is now.</summary>
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    private void SetFullscreenReturn()
+    {
+        var (width, height) = OwnSizeNow;
+        _customFrame?.ReturnTo(width, height, _osDisplayScale);
+        _plainFullscreen?.ReturnTo(width, height, _osDisplayScale);
+    }
+
+    /// <summary>A full screen window that Windows or SDL has moved, or given its frame back.</summary>
+    private void CoverMonitorAgain()
+    {
+        if (!OperatingSystem.IsWindows() || !IsFullscreen || IsMinimized) return;
+        _customFrame?.CoverMonitor();
+        _plainFullscreen?.CoverMonitor();
         ResizePending = true;
     }
 
@@ -1870,7 +1919,11 @@ public sealed unsafe class SDL3Window : IPlatformWindow, IWindowChrome, INativeD
             {
                 if (_customFrame is { IsFullscreen: true } frame) return frame.PlacementBeforeFullscreen;
                 if (_plainFullscreen is { IsFullscreen: true } plain) return plain.PlacementBeforeFullscreen;
-                return WindowsPlacement.Read(GetWin32Hwnd());
+                var hwnd = GetWin32Hwnd();
+                var bounds = WindowsPlacement.Read(hwnd);
+                if (!_ownSizeWaits) return bounds;
+                var (width, height) = OwnSizeNow;
+                return WindowsPlacement.WithClient(bounds, width, height, WindowsPlacement.StyleOf(hwnd), _customFrame is not null, _osDisplayScale);
             }
             var b = _normalBounds;
             return new WindowPlacement(b.X, b.Y, b.Width, b.Height, IsMaximized);
@@ -1896,8 +1949,8 @@ public sealed unsafe class SDL3Window : IPlatformWindow, IWindowChrome, INativeD
             if (_window == null) return null;
             if (!OperatingSystem.IsWindows()) return Placement;
             var hwnd = GetWin32Hwnd();
-            // Full screen: the bounds it goes back to, by what will be seen of them.
-            if (IsFullscreen && Placement is { } before) return WindowsPlacement.Inset(before, hwnd);
+            // The bounds it goes back to, by what will be seen of them.
+            if ((IsFullscreen || _ownSizeWaits) && Placement is { } before) return WindowsPlacement.Inset(before, hwnd);
             return WindowsPlacement.ReadVisible(hwnd, _customFrame is not null);
         }
         set
@@ -1932,6 +1985,7 @@ public sealed unsafe class SDL3Window : IPlatformWindow, IWindowChrome, INativeD
         try
         {
             _placed = true;
+            _ownSizeWaits = false;   // these bounds are for the scale there is now
             if (IsFullscreen) SetFullscreen(false);
             if (OperatingSystem.IsWindows()) PlaceWin32(value, fit);
             else PlaceSdl(value);
@@ -2058,6 +2112,18 @@ public sealed unsafe class SDL3Window : IPlatformWindow, IWindowChrome, INativeD
         if (w > 0 && h > 0) _normalBounds = (x, y, w, h);
     }
 
+    /// <summary>The size SDL has for the window, in its window coordinates: while the window is
+    /// minimized, the one from before.</summary>
+    internal (int Width, int Height) SizeInSdl
+    {
+        get
+        {
+            int w, h;
+            SDL_GetWindowSize(_window, &w, &h);
+            return (w, h);
+        }
+    }
+
     /// <summary>
     /// Constrains how small the user can resize the window, in density-independent
     /// (layout) units. SDL takes the limit in window coordinates, so convert via
@@ -2077,24 +2143,63 @@ public sealed unsafe class SDL3Window : IPlatformWindow, IWindowChrome, INativeD
     /// display, or a scale, where it is another. Or it changed while the window was maximized, minimized or
     /// full screen, where it has another size than its own, and waits for it to be back.</summary>
     private bool _minimumWaits;
-    private static bool s_minimumsWait;
+
+    /// <summary>A window has its minimum or its own size to be given by <see cref="ApplyWaitingSizes"/>.</summary>
+    private static bool s_sizesWait;
 
     private bool HasItsOwnSize => !IsMaximized && !IsFullscreen && !IsMinimized;
 
-    private void ApplyMinimumSizeLater()
+    /// <summary>The client size, in pixels, the window had when it last had its own, and the display's scale
+    /// then. Windows only.</summary>
+    private (int Width, int Height, float Scale) _ownSize;
+
+    /// <summary>The display's scale changed while the window was maximized or minimized. Windows and SDL
+    /// bring it back with the pixels it had, so it is given its size at the new scale once it is back. (A
+    /// full screen window's bounds are HultUI's own: <see cref="SetFullscreenReturn"/>.)</summary>
+    private bool _ownSizeWaits;
+
+    /// <summary><see cref="_ownSize"/> at the scale there is now.</summary>
+    private (int Width, int Height) OwnSizeNow => (
+        (int)MathF.Round(_ownSize.Width * _osDisplayScale / _ownSize.Scale),
+        (int)MathF.Round(_ownSize.Height * _osDisplayScale / _ownSize.Scale));
+
+    private void ApplyOwnSize()
     {
-        if (_minimumSize is not null && !OperatingSystem.IsAndroid()) _minimumWaits = s_minimumsWait = true;
+        _ownSizeWaits = false;
+        int w, h, leastW, leastH;
+        SDL_GetWindowSize(_window, &w, &h);
+        SDL_GetWindowMinimumSize(_window, &leastW, &leastH);
+        var (width, height) = OwnSizeNow;
+        // Another size than it had is one the user gave it on the way back, by snapping it to half the screen.
+        bool asItWas = w == Math.Max(_ownSize.Width, leastW) && h == Math.Max(_ownSize.Height, leastH);
+        ApplyMinimumSize();   // first: the limit is still the one for the scale before
+        if (!asItWas) return;
+        var live = LiveResizeFrame;   // as in Place
+        LiveResizeFrame = null;
+        try
+        {
+            SetClientSize(width, height);
+            UpdateSize();
+            ResizePending = true;
+        }
+        finally { LiveResizeFrame = live; }
     }
 
-    private static void ApplyWaitingMinimums()
+    private void ApplyMinimumSizeLater()
     {
-        s_minimumsWait = false;
+        if (_minimumSize is not null && !OperatingSystem.IsAndroid()) _minimumWaits = s_sizesWait = true;
+    }
+
+    private static void ApplyWaitingSizes()
+    {
+        s_sizesWait = false;
         foreach (var window in _registry.Values)
         {
-            if (!window._minimumWaits) continue;
-            s_minimumsWait = true;
+            if (!window._minimumWaits && !window._ownSizeWaits) continue;
+            s_sizesWait = true;
             if (!window.HasItsOwnSize) continue;
-            window.ApplyMinimumSize();
+            if (window._ownSizeWaits) window.ApplyOwnSize();
+            else window.ApplyMinimumSize();
             return;   // the next pass takes the next one: this one's messages may have changed the list
         }
     }
@@ -2109,7 +2214,7 @@ public sealed unsafe class SDL3Window : IPlatformWindow, IWindowChrome, INativeD
         // On Android the window is the screen, or the part of it the user gave the app.
         if (_window == null || OperatingSystem.IsAndroid() || _minimumSize is not var (width, height)) return;
         _minimumWaits = !HasItsOwnSize;
-        if (_minimumWaits) { s_minimumsWait = true; return; }
+        if (_minimumWaits) { s_sizesWait = true; return; }
         float scale = InputScale;
         if (scale <= 0f) scale = 1f;
         var (mostWidth, mostHeight) = LargestSize();
@@ -3144,8 +3249,10 @@ public sealed unsafe class SDL3Window : IPlatformWindow, IWindowChrome, INativeD
         // DIP size constant, the standard DPI-change behavior. We only correct
         // this when the pixel size was left untouched; if the platform already
         // resized the window for the new scale, the DIP size is preserved and
-        // there's nothing to do. Skipped while maximized (the OS owns the size)
-        // and on the first sync (PixelWidth == 0, handled by the constructor).
+        // there's nothing to do. Skipped while maximized (the OS owns the size), while
+        // full screen (the display does) and on the first sync (PixelWidth == 0, handled
+        // by the constructor). On Windows also while minimized: it takes no size then, and
+        // gets it once it is back, as from maximized (_ownSizeWaits).
         // Never on Wayland, where the compositor owns this and we make it worse.
         //
         // A window on a mixed-scale desktop arrives as two events, not one: SDL creates it
@@ -3159,8 +3266,9 @@ public sealed unsafe class SDL3Window : IPlatformWindow, IWindowChrome, INativeD
         // Wayland window coordinates are logical already, so the compositor preserves the
         // logical size across an output change without being asked. There is nothing here
         // for this branch to fix and one thing for it to break.
-        bool scaleOnlyChange = pw == PixelWidth && ph == PixelHeight
-            && displayScale != _osDisplayScale && PixelWidth > 0 && !IsMaximized
+        bool rescaled = displayScale != _osDisplayScale && PixelWidth > 0;
+        bool scaleOnlyChange = rescaled && pw == PixelWidth && ph == PixelHeight
+            && (OperatingSystem.IsWindows() ? HasItsOwnSize : !IsMaximized && !IsFullscreen)
             && !string.Equals(SDL_GetCurrentVideoDriver(), "wayland", StringComparison.Ordinal);
         float prevLayoutW = LayoutWidth;
         float prevLayoutH = LayoutHeight;
@@ -3178,12 +3286,41 @@ public sealed unsafe class SDL3Window : IPlatformWindow, IWindowChrome, INativeD
             // window coordinates (pixels / density); the resulting resize event
             // re-enters with the new pixel size (scale now unchanged, so no
             // further resize). Re-query so the surface below matches this pass.
-            SDL_SetWindowSize(_window,
-                (int)MathF.Round(prevLayoutW / InputScale),
-                (int)MathF.Round(prevLayoutH / InputScale));
+            int w = (int)MathF.Round(prevLayoutW / InputScale), h = (int)MathF.Round(prevLayoutH / InputScale);
+            if (OperatingSystem.IsWindows() && _customFrame is { } frame)
+            {
+                frame.ClientSizeFromSdl = (w, h);
+                SDL_SetWindowSize(_window, w, h);
+                frame.ClientSizeFromSdl = null;
+            }
+            else
+            {
+                // SDL keeps to the minimum size, which is still the one for the scale before.
+                int leastW, leastH;
+                SDL_GetWindowMinimumSize(_window, &leastW, &leastH);
+                if (leastW > w || leastH > h)
+                {
+                    SDL_SetWindowMinimumSize(_window, Math.Min(leastW, w), Math.Min(leastH, h));
+                    ApplyMinimumSizeLater();
+                }
+                SDL_SetWindowSize(_window, w, h);
+            }
             SDL_GetWindowSizeInPixels(_window, &pw, &ph);
             PixelWidth = pw;
             PixelHeight = ph;
+        }
+
+        if (OperatingSystem.IsWindows())
+        {
+            if (HasItsOwnSize)
+            {
+                if (!_ownSizeWaits) _ownSize = (pw, ph, displayScale);
+            }
+            else if (rescaled && _ownSize.Scale > 0f)
+            {
+                if (IsFullscreen) SetFullscreenReturn();
+                else _ownSizeWaits = s_sizesWait = true;
+            }
         }
 
         ActiveSurface?.Resize(pw, ph, DisplayScale);

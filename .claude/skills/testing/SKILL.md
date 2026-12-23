@@ -73,6 +73,10 @@ page; `HWND_TOPMOST` hit tests) and WebView2Tests' two DevTools tests (the brows
 DevTools window; F12 needs keyboard focus). They use `[UiForegroundFact]` and skip, saying why,
 unless both variables are set. Never set it on a machine someone is using.
 
+**`HULTUI_UITESTS_DISPLAY_SCALE=1` is the third gate**, for `DisplayScaleChangeUiTests`: they
+change the scale of the first display (`DisplayScale`, put back on dispose), and every window on
+it changes with it. Only in a virtual machine.
+
 - `dotnet build`/`dotnet test` take **one** project per invocation (MSB1008) — run them separately or use the solution.
 - MSB3027 "file locked" usually means a previously launched sample app still holds its exe — find and `Stop-Process` it.
 - Reference CI: `.github/workflows/ci.yml` (`test` on hosted windows-2025 runs the whole slnx and lets the UiTests skip themselves; `test-linux` on hosted ubuntu-24.04 with the slnf). GitHub-hosted runners only, never self-hosted: `docs/CI.md`.
