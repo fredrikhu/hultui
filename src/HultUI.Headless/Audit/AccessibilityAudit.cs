@@ -208,7 +208,7 @@ internal sealed class AccessibilityAudit(HeadlessWindow headless, AuditPixels pi
         if (_window.TouchEditBar is { } bar && Holds(bar, element)) return;
         // The buttons of a title bar the app draws: the system's menu and shortcuts do the same.
         if (element.Parent?.Children.Any(c => c.IsWindowMaximizeButton) == true) return;
-        if (element is TextElement { Links.Count: > 0 } && !item.Node.Children.Any(c => c is { Role: AccessibilityRole.Link, IsFocusable: true }))
+        if (element is TextElement { Links.Count: > 0 } && !IsTabStop(element) && !IsInComposite(element))
             Add(AccessibilityRule.Keyboard, element, $"The links in {Describe(item)} open only by the mouse.");
         else if (element is ScrollViewElement view && !IsTabStop(view) && !Any(view, IsTabStop) && !IsInComposite(view) && !IsMovedThrough(view)
             && view.Layout.AbsoluteContentBox is var port && (view.ContentHeight > port.Height + 1 || view.ContentWidth > port.Width + 1))
@@ -318,7 +318,7 @@ internal sealed class AccessibilityAudit(HeadlessWindow headless, AuditPixels pi
     private void TargetSize()
     {
         // A splitter has no click but is dragged; a scroll bar too.
-        var targets = _items.Where(i => i.Enabled && i.Shown && (TakesPress(i) || i.Role == AccessibilityRole.ScrollBar
+        var targets = _items.Where(i => i.Enabled && i.Shown && !IsInText(i) && (TakesPress(i) || i.Role == AccessibilityRole.ScrollBar
             || i.Role == AccessibilityRole.ListItem && !i.Own || i.Role == AccessibilityRole.Separator && i.Node.IsFocusable)).ToList();
         var owners = targets.Where(t => t.Own).Select(t => t.Element).ToHashSet();
         var small = new List<(Item Item, float Side)>();
@@ -343,6 +343,10 @@ internal sealed class AccessibilityAudit(HeadlessWindow headless, AuditPixels pi
                 side, MinTarget);
         }
     }
+
+    /// <summary>WCAG's other exception: a link in a text, which is as tall as its line.</summary>
+    private static bool IsInText(Item item) =>
+        item is { Own: false, Role: AccessibilityRole.Link } && LinkNodes.Of(item.Element) is not null;
 
     /// <summary>The shorter side of where a press goes to the target, by asking the window: a control may
     /// take presses round it. <see cref="MinTarget"/> for one that is covered.</summary>

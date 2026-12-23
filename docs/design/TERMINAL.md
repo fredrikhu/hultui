@@ -519,7 +519,9 @@ Windows itself would have made.
   even while the program tracks the mouse; a plain click selects. Nothing opens a link unless
   the application does, and it should check the scheme: a `file:` link to a program would run
   it. The sample opens `http` and `https` only. Links the program did not mark (a URL in plain
-  text) are not detected.
+  text) are not detected. A screen reader finds each link on the screen as a node of its own under the
+  document, named by its text, and opens it as Ctrl+click does; the nodes are told with the screen, once
+  it settles (plan 25, step 2.3). No key reaches a link yet: Tab and Enter are the program's (step 3.5).
 
 **Clipboard.**
 

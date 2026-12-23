@@ -314,6 +314,42 @@ public class PopupsFitTests
         Assert.Equal(at, scrim.ScrollOffsetY, 0.01f);
     }
 
+    /// <summary>The keyboard's place is the link, not the text around it (<see cref="LinkNodes"/>): Tab
+    /// scrolls the popup to it, and a window that shrinks keeps it in view.</summary>
+    [Fact]
+    public void ALinkInAPopupThatScrolls_IsInSight_AsTabGetsToIt_AndInAWindowThatShrinks()
+    {
+        const string first = "first link", last = "last link";
+        string text = string.Join('\n', Enumerable.Range(1, 40).Select(i => i is 2 ? first : i is 40 ? last : $"Line {i}"));
+        var label = Text.New(text).Links(
+            [new TextLink(text.IndexOf(first), first.Length, first), new TextLink(text.IndexOf(last), last.Length, last)], _ => { });
+        var button = Button.New("Open");
+        using var session = Show(400, 300, Flex.Column().AlignItems(AlignItems.FlexStart).Children(button));
+        new Popover(() => label).Open(button);
+        session.PumpFrames(2);
+        Assert.Equal(first, LinkNodes.Of(label)!.CurrentTarget);
+        Assert.True(InSight(300), "the first link, as it opens");
+
+        session.Window.PressKey(KeyCode.Tab);
+        session.PumpFrames(2);
+        Assert.Equal(last, LinkNodes.Of(label)!.CurrentTarget);
+        Assert.True(InSight(300), "the last link, after Tab");
+
+        session.Window.SetClientSize(200, 120);
+        session.PumpFrames(2);
+        Assert.Equal(last, LinkNodes.Of(label)!.CurrentTarget);
+        Assert.True(InSight(120), "the last link, after the window shrank");
+
+        bool InSight(float height)
+        {
+            var links = LinkNodes.Of(label)!;
+            var link = links.BoxOf(links.Current)!.Value;
+            // Where the popup's scrolling put it; the popup ends 8 from the edge of the window.
+            float top = link.Y - label.Layout.AbsoluteBorderBox.Y + label.WindowBorderBox.Y;
+            return top >= 8f && top + link.Height <= height - 8f;
+        }
+    }
+
     // ── What does not scroll ──
 
     private static HeadlessSession Show(int width, int height, Element page)
