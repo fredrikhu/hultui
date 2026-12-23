@@ -1521,6 +1521,27 @@ they read by itself, until the parent builds next.
 before it is in any tree, so its parents cannot say. Each thread keeps a short list of what is being made instead
 (`Making`), and that is all a boundary costs an app that has none.
 
+### Disabling is one setting on any element, and covers what is inside it (plan 25, step 2.1)
+
+`Enabled(false)` ([ELEMENTS.md](ELEMENTS.md#enabled)) is kept in `Element` and answered where input is handed
+out: the dispatcher, focus, hover, the cursor, menus, drags and readers' actions. Declined:
+
+- **A setting per control**, as `ButtonElement` and `ToggleSwitchElement` had. Every other control would
+  have to stop every kind of input itself, and a form of them would need each one set.
+- **Moving the focus away** when the focused element is disabled. A form disabled while it saves would lose the
+  user's place, and a reader would announce the move.
+- **Taking a disabled element out of the hit test**, as CSS's `pointer-events: none`. The click would go to the row
+  behind it, and its tooltip could not say why it is off.
+- **A disabled colour for each control.** One opacity works for an app's own controls too. It is applied
+  at the outermost disabled element only, as one group.
+
+**Each element knows whether something above it is disabled** (`_disabledAbove`), kept as its parent or the
+setting above changes. Walking up at each question would have cost every press, pointer move and Tab.
+
+**`ReadOnly` and `MaxLength` sit where a field's edits go in** (`Replace`), so typing, paste, an input method, undo and
+a reader are all covered. An input filter was declined: `NumericUpDown` and `MaxLength` cover the ordinary cases,
+and a filter that refuses characters stops input methods and confuses readers.
+
 ### Right-to-left *text* is done; right-to-left *UI* is a separate project
 
 BiDi (docs/plans/14-bidi.md) is finished as a **text** feature: mixed-direction

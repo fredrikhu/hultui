@@ -1,8 +1,8 @@
 # Feature gaps and WCAG 2.2 AA
 
-**Status (2026-12-22): approved by the user, with the recommended answer to every question in §9.
-Phase 0 is being built.** Checked against
-dc84d796, which is `origin/main` today.
+**Status (2026-12-23): approved by the user, with the recommended answer to every question in §9.
+Phases 0 and 1 are merged, and phase 2 is being built.** Checked against
+dc84d796, which was `origin/main` on 2026-12-22.
 
 Two goals: fill nine feature gaps (part A), and let an app built from HultUI's default controls and
 themes meet WCAG 2.2 level AA with no workarounds (part B).
@@ -322,6 +322,22 @@ worth doing). Sizes are in §7.
 - **Rejected:** a validation framework (rules belong to the app); input filters (`NumericUpDown`
   and `MaxLength` cover the ordinary cases).
 - **Existing apps:** none. The helpers in Aperture, Meridian, Junction, Vesper and Tempo can move to `Field` later.
+- **As built (step 2.1), points 1 and 2, where it differs or says more:**
+  - **Where it is stopped:** in the dispatcher, focus, hover, the cursor, menus, drags and readers' actions, once for
+    all elements. A click on something disabled does nothing at all. Presses and keys go on to the enabled elements above.
+    The wheel, a finger and tooltips still work.
+  - **A focused element that is disabled keeps the focus** and takes no keys, for a form that is disabled while it saves.
+    Tab goes on from its place; it began again at the window's first control, for a disabled button too.
+  - **What was under way ends** before the next input or frame: a press, a drag, a composition, and a popup anchored to
+    the element.
+  - **Dimmed once,** at the outermost disabled element, so nested ones do not fade twice.
+  - **`ReadOnly` is on seven fields:** text, area, rich text, combo, number, date and time. A read-only text field keeps
+    its caret, which is also how it shows the focus. A read-only text area has none, so its focus is only a faint border
+    until step 2.4 (listed in the gallery).
+  - **`MaxLength` is on `TextInput` and `TextArea`.** The rich text editor has none: its content is not one string.
+  - **AT-SPI had no `editable` state on any field.** It has it now, beside `read-only`.
+  - **Not covered:** a WebView2 page's own UIA tree, which belongs to the browser's window, does not say that a
+    disabled view is disabled. The view itself does, and takes no input.
 
 ### A6. Exit animations
 
