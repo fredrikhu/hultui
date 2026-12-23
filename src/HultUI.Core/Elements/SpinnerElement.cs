@@ -21,6 +21,8 @@ namespace HultUI.Core.Elements;
 /// nothing to service and a build that stops asking for the spinner stops the tween.
 /// Dots rather than a rotated arc because the render context draws rounded rectangles
 /// and nothing rotates them: eight circles need no transform and no arc primitive.
+/// <para>For a user who asked the desktop for less motion (<see cref="Animate.ReducedMotion"/>) it does not
+/// turn: the whole ring fades slowly down and up.</para>
 /// <para>It is named "Loading" to a screen reader until the app says what is loading
 /// (<see cref="Element.AccessibleName"/>), and the name is spoken once it has turned for a second:
 /// a wait shorter than that is over before the words would be.</para>
@@ -28,6 +30,7 @@ namespace HultUI.Core.Elements;
 public class SpinnerElement : Element, IRangeValueElement, IWindowClaimant
 {
     private bool _spinning;
+    private bool _pulsing;
     private float _phase;
     private TweenHandle _tween;
     private TweenHandle _say;
@@ -45,7 +48,7 @@ public class SpinnerElement : Element, IRangeValueElement, IWindowClaimant
     /// <summary>Alpha of the dot furthest behind the leading one, 0..1.</summary>
     public float TailAlpha { get; set; } = 0.15f;
 
-    /// <summary>Where the leading dot is, 0..1 of a turn. For tests.</summary>
+    /// <summary>Where the leading dot is, 0..1 of a turn, or of a pulse. For tests.</summary>
     public float Phase => _phase;
 
     public SpinnerElement()
@@ -76,16 +79,7 @@ public class SpinnerElement : Element, IRangeValueElement, IWindowClaimant
     {
         if (_spinning || PeriodSeconds <= 0f) return;
         _spinning = true;
-        _tween = Animate.Value(0f, 1f, v =>
-            {
-                if (!IsHosted) { Stop(); return; }
-                _phase = v;
-                MarkPaintDirty();
-            })
-            .Duration(PeriodSeconds)
-            .Ease(Easing.Linear)
-            .Loop()
-            .Start();
+        Turn();
         _say = Animate.After(SaySeconds, () => { if (_spinning && IsHosted) Announce(AccessibleName ?? DefaultAccessibleName!); });
         // A closed overlay and a closed window keep their host, so the tick never sees those go.
         if (RootHost is IWindowClaimHost host)
@@ -93,6 +87,23 @@ public class SpinnerElement : Element, IRangeValueElement, IWindowClaimant
             _goneHost = host;
             host.TellWhenGone(this, true);
         }
+    }
+
+    private void Turn()
+    {
+        _tween.Cancel();
+        _pulsing = Animate.ReducedMotion;
+        _tween = Animate.Value(0f, 1f, v =>
+            {
+                if (!IsHosted) { Stop(); return; }
+                if (_pulsing != Animate.ReducedMotion) { Turn(); v = 0f; }
+                _phase = v;
+                MarkPaintDirty();
+            })
+            .Duration(_pulsing ? BusyPulse.Seconds : PeriodSeconds)
+            .Ease(Easing.Linear)
+            .Loop()
+            .Start();
     }
 
     private void Stop()
@@ -132,7 +143,7 @@ public class SpinnerElement : Element, IRangeValueElement, IWindowClaimant
     {
         Start();
         var box = Layout.AbsoluteContentBox;
-        SpinnerRingPainter.Draw(ctx, box.X + box.Width / 2, box.Y + box.Height / 2, Size, Color, DotCount, _phase, TailAlpha);
+        SpinnerRingPainter.Draw(ctx, box.X + box.Width / 2, box.Y + box.Height / 2, Size, Color, DotCount, _phase, TailAlpha, _pulsing);
     }
 
     // ── IRangeValueElement: an indeterminate progress bar reports no value ──

@@ -11,7 +11,7 @@ namespace HultUI.Headless;
 /// input arrives only through explicit injection, so <see cref="PumpEvents"/>
 /// never requests quit; what it delivers is a change to the simulated monitors
 /// (<see cref="SetMonitors"/>), as a real platform delivers a hot-plug, and to the
-/// desktop's colour scheme (<see cref="SetColorScheme"/>).
+/// desktop's settings (<see cref="SetColorScheme"/> and the ones beside it).
 /// </summary>
 internal sealed class HeadlessWindowingPlatform : IWindowingPlatform, IMonitorSource, IDesktopSettingsSource, ISideBySidePlatform,
     IAppLifecycleSource, IAppFonts, IPermissionSource
@@ -26,6 +26,9 @@ internal sealed class HeadlessWindowingPlatform : IWindowingPlatform, IMonitorSo
     private IReadOnlyList<MonitorInfo> _monitors = [];
     private bool _monitorsChangedPending;
     private ColorScheme _colorScheme;
+    private bool _reducedMotion;
+    private ContrastPreference _contrast;
+    private float _textScale = 1f;
     private bool _desktopSettingsChangedPending;
 
     // One set of text services for every window, as on the real platforms: built with the
@@ -55,6 +58,9 @@ internal sealed class HeadlessWindowingPlatform : IWindowingPlatform, IMonitorSo
             _options = value;
             _monitors = value?.Monitors is { Count: > 0 } m ? [.. m] : [];
             _colorScheme = value?.ColorScheme ?? ColorScheme.NoPreference;
+            _reducedMotion = value?.ReducedMotion ?? false;
+            _contrast = value?.Contrast ?? default;
+            _textScale = value?.TextScale ?? 1f;
         }
     }
     private HeadlessOptions? _options;
@@ -71,14 +77,34 @@ internal sealed class HeadlessWindowingPlatform : IWindowingPlatform, IMonitorSo
     public ColorScheme ColorScheme => _colorScheme;
 
     /// <inheritdoc/>
+    public bool ReducedMotion => _reducedMotion;
+
+    /// <inheritdoc/>
+    public ContrastPreference Contrast => _contrast;
+
+    /// <inheritdoc/>
+    public float TextScale => _textScale;
+
+    /// <inheritdoc/>
     public event Action? Changed;
 
     /// <summary>Changes the simulated desktop's light or dark preference, announced from the next
     /// <see cref="PumpEvents"/> as SDL's theme event is; the value it already has announces nothing.</summary>
-    internal void SetColorScheme(ColorScheme scheme)
+    internal void SetColorScheme(ColorScheme scheme) => Set(ref _colorScheme, scheme);
+
+    /// <summary>As <see cref="SetColorScheme"/>, for less motion.</summary>
+    internal void SetReducedMotion(bool reduced) => Set(ref _reducedMotion, reduced);
+
+    /// <summary>As <see cref="SetColorScheme"/>, for more contrast.</summary>
+    internal void SetContrast(ContrastPreference contrast) => Set(ref _contrast, contrast);
+
+    /// <summary>As <see cref="SetColorScheme"/>, for the text size.</summary>
+    internal void SetTextScale(float scale) => Set(ref _textScale, scale);
+
+    private void Set<T>(ref T setting, T value)
     {
-        if (scheme == _colorScheme) return;
-        _colorScheme = scheme;
+        if (EqualityComparer<T>.Default.Equals(setting, value)) return;
+        setting = value;
         _desktopSettingsChangedPending = true;
     }
 

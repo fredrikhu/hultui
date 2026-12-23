@@ -9,7 +9,7 @@ namespace HultUI.Diagrams;
 // picture fades out and the new view, placed afresh, fades in. Going back up, the level the user
 // left comes back as they left it (its placement and camera), zoomed onto the container they came
 // out of, and the camera moves out to where it was. One picture at a time: it fades through rather
-// than cross-fading two.
+// than cross-fading two. Reduced motion is asked first (Jumps), so the tweens are essential.
 public sealed partial class DiagramSurfaceElement
 {
     /// <summary>How long each half of the fade between levels takes, in seconds (§7: about 150 ms for both).</summary>
@@ -98,7 +98,7 @@ public sealed partial class DiagramSurfaceElement
         _drill = drill;
         FinishMove();
 
-        if (_reducedMotion || !IsMounted || _layout is null)
+        if (Jumps || !IsMounted || _layout is null)
         {
             Swap();
             return;
@@ -107,7 +107,7 @@ public sealed partial class DiagramSurfaceElement
         {
             drill.Phase = DrillPhase.Zooming;
             Camera.ZoomTo(new Rect(box.X + Margin, box.Y + Margin, box.Width, box.Height), padding: 24, animate: true);
-            drill.Tween = Animate.Value(0f, 1f, _ => { }).Duration(Camera.Duration).OnComplete(() => FadeOut(drill)).Start();
+            drill.Tween = Animate.Value(0f, 1f, _ => { }).Duration(Camera.Duration).OnComplete(() => FadeOut(drill)).Essential().Start();
         }
         else FadeOut(drill);
     }
@@ -120,7 +120,7 @@ public sealed partial class DiagramSurfaceElement
         drill.Tween = Animate.Value(from, 0f, v => _content.Opacity = v).Duration(DrillFade * from).OnComplete(() =>
         {
             if (ReferenceEquals(drill, _drill)) Swap();
-        }).Start();
+        }).Essential().Start();
     }
 
     /// <summary>Puts the new level's view in, at once: the old level's elements go, the new one is
@@ -174,7 +174,7 @@ public sealed partial class DiagramSurfaceElement
         else if (restore is not null) Camera.Set(restore.Scale, restore.Offset);
         else Camera.Fit();
 
-        if (_reducedMotion || !IsMounted)
+        if (Jumps || !IsMounted)
         {
             if (back) ZoomBack(restore, animate: false);
             _content.Opacity = 1;
@@ -191,7 +191,7 @@ public sealed partial class DiagramSurfaceElement
                 ZoomBack(restore, animate: true);
             }
             _drill = null;
-        }).Start();
+        }).Essential().Start();
     }
 
     /// <summary>Back to where the camera was on the level the user left, or the whole of it.</summary>

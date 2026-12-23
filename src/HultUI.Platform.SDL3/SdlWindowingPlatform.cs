@@ -79,7 +79,10 @@ public sealed unsafe class SdlWindowingPlatform : IWindowingPlatform, IMonitorSo
     /// <param name="timerResolutionClock">What the timer resolution's hold is counted on (see
     /// <see cref="SdlTimerResolution"/>): a test's own clock, so that whether the hold is out at a
     /// wait is the test's to say. The waits themselves are SDL's, in real time.</param>
-    internal SdlWindowingPlatform(RendererKind renderer, bool displayColorEvents, TimeProvider timerResolutionClock)
+    /// <param name="preferences">Makes the reader of the desktop's preferences, given what it wakes the
+    /// loop with: the system's when null, or a test's.</param>
+    internal SdlWindowingPlatform(RendererKind renderer, bool displayColorEvents, TimeProvider timerResolutionClock,
+        Func<Action, IDesktopPreferences?>? preferences = null)
     {
         _timerResolution = new SdlTimerResolution(timerResolutionClock);
         SDL3Window.RequestRenderer(renderer);
@@ -88,12 +91,16 @@ public sealed unsafe class SdlWindowingPlatform : IWindowingPlatform, IMonitorSo
         // No SDL_Init needed: registering a type only claims a number.
         if (_wakeEventType == 0)
             _wakeEventType = SDL_RegisterEvents(1);
+
+        _preferences = (preferences ?? IDesktopPreferences.Create)(Wake);
     }
 
     public TimeProvider TimeProvider => TimeProvider.System;
 
     public IPlatformWindow CreateWindow(string title, int width, int height, WindowStyle style)
     {
+        // The portal answers while the window is made.
+        if (OperatingSystem.IsLinux()) _preferences?.Start();
         var window = new SDL3Window(title, width, height, style,
             _text ??= WithAppFonts(SDL3Window.TakePreloadedText() ?? new SkiaTextServices()));
         // After the first window, which is what initializes SDL.
@@ -101,6 +108,7 @@ public sealed unsafe class SdlWindowingPlatform : IWindowingPlatform, IMonitorSo
         {
             _self = GCHandle.Alloc(this);
             SDL_AddEventWatch(&LifecycleWatch, GCHandle.ToIntPtr(_self));
+            _preferences?.Start();
         }
         return window;
     }
@@ -254,7 +262,7 @@ public sealed unsafe class SdlWindowingPlatform : IWindowingPlatform, IMonitorSo
                 _monitors = null;
                 MonitorsChanged?.Invoke();
             }
-            if (SDL3Window.DesktopSettingsChanged)
+            if ((_preferences?.Update() ?? false) | SDL3Window.DesktopSettingsChanged)
             {
                 SDL3Window.DesktopSettingsChanged = false;
                 Changed?.Invoke();
@@ -291,10 +299,25 @@ public sealed unsafe class SdlWindowingPlatform : IWindowingPlatform, IMonitorSo
     /// portal's <c>org.freedesktop.appearance</c> <c>color-scheme</c>).</remarks>
     public ColorScheme ColorScheme => SDL3Window.ToColorScheme(SDL_GetSystemTheme());
 
+    // What SDL does not read. Null on a system without a reader.
+    private readonly IDesktopPreferences? _preferences;
+
+    /// <summary>For tests, which make no window to start it.</summary>
+    internal IDesktopPreferences? Preferences => _preferences;
+
+    /// <inheritdoc/>
+    public bool ReducedMotion => _preferences?.ReducedMotion ?? false;
+
+    /// <inheritdoc/>
+    public ContrastPreference Contrast => _preferences?.Contrast ?? default;
+
+    /// <inheritdoc/>
+    public float TextScale => _preferences?.TextScale ?? 1f;
+
     /// <inheritdoc/>
     /// <remarks>On Linux SDL reads the portal's change signal only as it pumps events, and
-    /// <see cref="WaitForEvents"/> waits on the display connection alone: an idle app is told with
-    /// the window's next event.</remarks>
+    /// <see cref="WaitForEvents"/> waits on the display connection alone: a change of the colour
+    /// scheme wakes the loop through <see cref="LinuxDesktopPreferences"/>, which hears it too.</remarks>
     public event Action? Changed;
 
     /// <summary>
@@ -377,6 +400,7 @@ public sealed unsafe class SdlWindowingPlatform : IWindowingPlatform, IMonitorSo
             SDL_RemoveEventWatch(&LifecycleWatch, GCHandle.ToIntPtr(_self));
             _self.Free();
         }
+        _preferences?.Dispose();
         _text?.Dispose();
         _text = null;
         SDL3Window.ShutdownSDL();

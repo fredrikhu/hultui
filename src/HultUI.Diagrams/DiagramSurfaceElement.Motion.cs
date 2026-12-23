@@ -11,7 +11,8 @@ namespace HultUI.Diagrams;
 internal sealed record EdgeSet(DiagramView View, RoutedEdge[] Routes, IReadOnlyList<bool> Skeleton);
 
 // A change of the picture moving (DIAGRAMS.md §7): every box from where it is drawn to where the new
-// placement puts it, what leaves fading out, what arrives fading in, the edges out and back.
+// placement puts it, what leaves fading out, what arrives fading in, the edges out and back. Whether it
+// moves at all is asked first (Animates), so its tweens are essential: they follow that answer.
 public sealed partial class DiagramSurfaceElement
 {
     /// <summary>How long the edges take to fade out when a change starts moving, and back in after.</summary>
@@ -52,7 +53,7 @@ public sealed partial class DiagramSurfaceElement
     internal Element ContentElement => _content;
 
     /// <summary>Whether a change now would move rather than jump.</summary>
-    private bool Animates => !_reducedMotion && MoveDuration > 0 && _layout is not null && IsMounted;
+    private bool Animates => !Jumps && MoveDuration > 0 && _layout is not null && IsMounted;
 
     /// <summary>Takes an item the view no longer has away: at once, or (<paramref name="fade"/>) left
     /// where it is to fade out with the next move, out of reach of the pointer and readers.</summary>
@@ -141,7 +142,7 @@ public sealed partial class DiagramSurfaceElement
         HoldSizes();
         FadeEdgesOut();
         Step(0);
-        _move = Animate.Value(0f, 1f, Step).Duration(MoveDuration).Ease(Easing.EaseInOutCubic).OnComplete(EndMove).Start();
+        _move = Animate.Value(0f, 1f, Step).Duration(MoveDuration).Ease(Easing.EaseInOutCubic).OnComplete(EndMove).Essential().Start();
     }
 
     private static Rect Shift(Rect r, Point d) => new(r.X + d.X, r.Y + d.Y, r.Width, r.Height);
@@ -261,7 +262,7 @@ public sealed partial class DiagramSurfaceElement
         _edgeFade.Cancel();
         _edgesWaiting = false;
         float from = _edges.Opacity;
-        _edgeFade = Animate.Value(from, 0f, SetEdgeOpacity).Duration(EdgesOut * from).Start();
+        _edgeFade = Animate.Value(from, 0f, SetEdgeOpacity).Duration(EdgesOut * from).Essential().Start();
     }
 
     /// <summary>Fades the edges in, after <paramref name="delay"/> seconds: what routing has when the
@@ -275,7 +276,7 @@ public sealed partial class DiagramSurfaceElement
         {
             _edgesWaiting = false;
             SetEdgeOpacity(v);
-        }).Delay(delay).Duration(EdgesIn * (1 - from)).Start();
+        }).Delay(delay).Duration(EdgesIn * (1 - from)).Essential().Start();
     }
 
     private void SetEdgeOpacity(float v)

@@ -33,11 +33,14 @@ public sealed class Tween<T> : ITween
     private readonly Action? _markDirty;
     private readonly int _cycles;      // <= 0: forever
     private readonly bool _yoyo;
+    private readonly bool _jumps;      // under reduced motion (AnimationManager.ReducedMotion)
+    private readonly float _hold;      // seconds a jump waits at the end before it completes
 
     private float _elapsed;
     private int _cycle;                // how many cycles have finished
     private bool _complete;
     private bool _started;
+    private bool _jumped;
 
     public bool IsComplete => _complete;
 
@@ -45,7 +48,10 @@ public sealed class Tween<T> : ITween
 
     float ITween.Delay => _delay;
 
-    float ITween.NextChangeIn => _started && _elapsed < _delay ? _delay - _elapsed : 0f;
+    float ITween.NextChangeIn =>
+        _started && _elapsed < _delay ? _delay - _elapsed
+        : _jumped ? _delay + _hold - _elapsed
+        : 0f;
 
     internal Tween(
         T from, T to,
@@ -56,7 +62,9 @@ public sealed class Tween<T> : ITween
         Action? onComplete,
         Action? markDirty,
         int cycles = 1,
-        bool yoyo = false)
+        bool yoyo = false,
+        bool jumps = false,
+        float hold = 0f)
     {
         _from = from;
         _to = to;
@@ -69,6 +77,8 @@ public sealed class Tween<T> : ITween
         _markDirty = markDirty;
         _cycles = cycles;
         _yoyo = yoyo;
+        _jumps = jumps;
+        _hold = hold;
     }
 
     public void Tick(float deltaSeconds)
@@ -82,6 +92,23 @@ public sealed class Tween<T> : ITween
             return;
 
         float activeTime = _elapsed - _delay;
+
+        // Asked of every step, so that a tween already running goes to its end too when the user
+        // turns motion off.
+        if (_jumped || (_jumps && AnimationManager.ReducedMotion))
+        {
+            if (!_jumped) SetEnd();
+            _jumped = true;
+            if (activeTime < _hold) return;
+            _complete = true;
+            // A tween its completion starts is told that it follows a jump (TweenBuilder.Start). Not
+            // one a timer starts: that has waited its time.
+            bool outer = AnimationManager.CompletingJump;
+            AnimationManager.CompletingJump = _duration > 0f;
+            try { _onComplete?.Invoke(); }
+            finally { AnimationManager.CompletingJump = outer; }
+            return;
+        }
 
         // Which cycle we are in, and how far through it, derived from the elapsed time
         // rather than accumulated per cycle. That is what keeps a repeat on period: a
@@ -116,6 +143,16 @@ public sealed class Tween<T> : ITween
         if (!last) return;
         _complete = true;
         _onComplete?.Invoke();
+    }
+
+    /// <summary>
+    /// The value it would have finished with. One that runs forever has none, and rests at the value
+    /// it goes to.
+    /// </summary>
+    internal void SetEnd()
+    {
+        _setter(_lerp(_from, _to, _easing(_yoyo && _cycles > 0 && (_cycles & 1) == 0 ? 0f : 1f)));
+        _markDirty?.Invoke();
     }
 
     public void Cancel()

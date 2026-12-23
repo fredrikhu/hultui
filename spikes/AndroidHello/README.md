@@ -47,6 +47,8 @@ and what breaks first?
 - `-e sample password` is a sign-in form, an address field and a masked token field, which logs
   each field's value as it changes and every key and text event SDL queues
   (`scripts/password-burst-check.ps1`).
+- `-e sample targets` is a page of small controls to press just outside their drawn box (plan 25 step 2.6): it
+  says how far outside each press landed and what took it (`scripts/targets-check.ps1`).
 - Intent extras for experiments: `-e renderer software`, `-e rebind 0|1`, `-e redraw <ms>`,
   `-e block 0` (SDL's `BLOCK_ON_PAUSE` off), `-e ticker 0` (no 1 s ticker, whose frame each
   second would hide a lost one; with it off and no `redraw`, the app changes nothing on return).

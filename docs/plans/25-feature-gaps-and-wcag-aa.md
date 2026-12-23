@@ -324,6 +324,33 @@ worth doing). Sizes are in §7.
 - **Risk:** on X11, GNOME's text size may already be in the display scale. It must not count twice.
 - **Existing apps:** users who asked for less motion or larger text get it in every app. Apps with
   layouts that break when narrow will show it (question 2).
+- **As built (step 2.8a), where it differs or says more.** Text size is read and reported; step 2.8b applies it.
+  - **Reduced motion sits in the tween, not in `TweenBuilder.Start()`.** A tween under way when the user changes the
+    setting ends then too. The delay is kept, so a timer written as a delay needs no mark. Only the stepper's
+    repeat, which counts time in a `Duration`, is `.Essential()`.
+  - **Two tweens that start each other in `OnComplete`** would have run without end inside one frame. One started
+    from the end of another jumps too, but completes when it would have.
+  - **Endless tweens:** one of an element's property rests at its end value. One of a value alone goes on: it may be
+    a clock.
+  - **Spinners** pulse once in 2 s, drawn by the same looping tween (`BusyPulse`). The bar and the combo box's
+    ring as well.
+  - **Themes: three, not two.** `HighContrastLight` and `HighContrastDark` for desktops that name no colours, and
+    `Theme.For` makes one from Windows' own. They and Windows' four are in `ThemeContrastTests`,
+    `ControlContrastTests` and the audit's gallery, with no new exemption.
+  - **Windows** passes the settings on by broadcasts, which reach only a top-level window: a hidden one listens, for
+    the SDL and the WinForms host. SDL has no event for them.
+  - **Linux** asks only the settings portal, which passes GNOME's keys on too. No portal, no preferences.
+  - **Android** reads contrast from API 34 on; above 0 counts as more.
+  - **Seen on real systems:** the reader VM (the Settings app: animation effects off and on, text size 150 %, the
+    themes Aquatic, Desert and Dusk, and back to none) and the emulator (API 35: animations off and on, contrast up
+    and down, font size 1.3). Each reached the running NativeAOT app (a Debug one on Android) at once. With animations off a
+    0.4 s fade was drawn at none of the values between its ends, on it was at 25. Linux: faked portal answers on
+    a D-Bus of its own; a GNOME desktop is left for the user to look at.
+  - **Found, not part of this step, fixed in #136:** Android made the activity again when the system's colours changed,
+    by a new wallpaper colour or a contrast change, and SDL then ended the app. .NET for Android's manifest generator
+    leaves out the flag that prevents it (`assetsPaths`), so a build step writes it.
+  - **X11** has the text size in the window's scale already, so step 2.8b must leave it alone there. Read in
+    GNOME's and SDL's sources, not yet seen on a desktop.
 
 ### A5. Forms
 
@@ -776,6 +803,9 @@ tabs, terminal and diagram parts are steps 2.7 and 3.x, links 2.3.
     drawn parts by their boxes and does not see that.
   - **Speed:** nothing measurable where no element asks (1,000 rows: 3.9 µs a move before and after). With a
     checkbox in each of 1,000 rows, a move over blank ground takes 8.4 µs. Nothing is allocated.
+  - **By finger on a Galaxy S25 (2026-12-23):** every control on the spike's page (`-e sample targets`) took a press from
+    outside its box: 1.2 px beside a checkbox, 3.6 beside a tab's ×, 8 beside a splitter. Of 106 presses none in
+    a control's 24 × 24 was lost. The button beside a checkbox kept its 15. On the emulator: `targets-check.ps1`.
 
 ### B11. Remaining criteria
 
