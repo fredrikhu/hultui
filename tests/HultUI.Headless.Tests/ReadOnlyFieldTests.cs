@@ -282,10 +282,35 @@ public class ReadOnlyFieldTests
         using var session = Mount(count);
         count.Focus();
         session.Window.TypeText("42");
+        Assert.Equal((true, "42"), (count.IsEditing, count.DisplayText));
         count.ReadOnly = true;
         session.PumpFrame();
+        Assert.Equal((false, "5"), (count.IsEditing, count.DisplayText));
         session.Window.PressKey(KeyCode.Tab);
         Assert.Equal(5, count.Value);
+    }
+
+    [Theory]
+    [InlineData("number")]
+    [InlineData("date")]
+    [InlineData("typed date")]
+    [InlineData("time")]
+    public void TheEditingKeys_OfAReadOnlyField_GoOnToTheApp(string kind)
+    {
+        var field = kind == "typed date" ? DatePicker.New(new DateOnly(2026, 12, 23)) : Make(kind);
+        if (field is DatePickerElement date) date.AllowTyping = kind == "typed date";
+        var heard = new List<KeyCode>();
+        var page = Box.New().Children(field);
+        page.On<KeyDownEvent>(e => heard.Add(e.Key));
+        using var session = Mount(page);
+        field.Focus();
+        session.Window.PressKey(KeyCode.Backspace);
+        Assert.Empty(heard);
+
+        SetReadOnly(field, true);
+        KeyCode[] keys = [KeyCode.Backspace, KeyCode.Up, KeyCode.Down];
+        foreach (var key in keys) session.Window.PressKey(key);
+        Assert.Equal(keys, heard);
     }
 
     [Theory]
@@ -310,7 +335,11 @@ public class ReadOnlyFieldTests
         Assert.False(due.IsOpen);
         Assert.Empty(session.Window.OverlayContents);
         due.OpenPopup();
+        Assert.False(due.IsOpen);
+        due.Step(1);
+        due.TypeDigit(4);
         session.Window.Click(due);
+        Assert.False(due.IsOpen);
         var box = due.Layout.AbsoluteBorderBox;
         session.Window.Click(box.Right - 6, box.Y + box.Height / 2);
         foreach (var key in (KeyCode[])[KeyCode.Down, KeyCode.Up, KeyCode.Space, KeyCode.Enter, KeyCode.Delete, KeyCode.Backspace])
@@ -342,6 +371,8 @@ public class ReadOnlyFieldTests
         session.Window.TypeText("12");
         var box = start.Layout.AbsoluteBorderBox;
         session.Window.Wheel(box.X + 5, box.Y + 5, 0, 1);
+        start.Step(1);
+        start.TypeDigit(4);
         start.Clear();
         session.PumpFrame();
         Assert.Equal(at, start.Value);

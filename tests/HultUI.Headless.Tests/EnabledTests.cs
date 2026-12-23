@@ -275,6 +275,20 @@ public class EnabledTests
     }
 
     [Fact]
+    public void InputSentToADisabledElementAlone_DoesNotReachIt()
+    {
+        int clicks = 0, left = 0;
+        var card = Box.New().Width(100f).Height(40f);
+        card.On<ClickEvent>(_ => clicks++);
+        card.On<PointerLeaveEvent>(_ => left++);
+        EventDispatcher.DispatchDirect(new ClickEvent(), card);
+        card.Enabled(false);
+        EventDispatcher.DispatchDirect(new ClickEvent(), card);
+        EventDispatcher.DispatchDirect(new PointerLeaveEvent(), card);
+        Assert.Equal((1, 1), (clicks, left));
+    }
+
+    [Fact]
     public void ADisabledDropTarget_LeavesTheDropToWhatHoldsIt()
     {
         var drops = new List<string>();
