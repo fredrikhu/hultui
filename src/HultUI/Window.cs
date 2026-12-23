@@ -900,8 +900,8 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
             _overlays[i].Content.MarkLayoutDirty();
             _overlays[i].WindowResized = true;
         }
-        if (safeAreaChanged) SafeAreaChanged?.Invoke();
-        if (keyboardChanged) KeyboardInsetChanged?.Invoke();
+        if (safeAreaChanged) UnhandledExceptions.Call(SafeAreaChanged);
+        if (keyboardChanged) UnhandledExceptions.Call(KeyboardInsetChanged);
     }
 
     /// <summary>
@@ -1074,9 +1074,9 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     /// </summary>
     public event Action? DisplayChanged;
 
-    internal void RaiseMoved() => Moved?.Invoke();
+    internal void RaiseMoved() => UnhandledExceptions.Call(Moved);
 
-    internal void RaiseDisplayChanged() => DisplayChanged?.Invoke();
+    internal void RaiseDisplayChanged() => UnhandledExceptions.Call(DisplayChanged);
 
     /// <summary>The window lost the foreground: its popups close, unless the DevTools inspector
     /// took it (<paramref name="keepPopups"/>), so a menu can be inspected while it is open.</summary>
@@ -1085,7 +1085,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         // An Alt held as the window lost the foreground (Alt+Tab) is let go elsewhere.
         SetMnemonicCues(false);
         if (!keepPopups) DismissPopups();
-        Deactivated?.Invoke();
+        UnhandledExceptions.Call(Deactivated);
     }
 
     /// <summary>Shows or hides the keyboard's cues, the mnemonics' underlines
@@ -1115,7 +1115,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         // An input method ends a composition when the window loses the keyboard, and no key reaches
         // an inactive window: whatever it was composing then is gone.
         _composing = false;
-        Activated?.Invoke();
+        UnhandledExceptions.Call(Activated);
     }
 
     // ──── Env-driven tracing (HULTUI_TRACE=<path>) ────
@@ -2942,7 +2942,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         try
         {
             for (int i = 0; i < _preFrameRunning.Count; i++)
-                _preFrameRunning[i]();
+                UnhandledExceptions.Call(_preFrameRunning[i]);
         }
         finally
         {
@@ -3129,7 +3129,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
             _overlays[i].Content.MarkLayoutDirty();
             _overlays[i].WindowResized = true;
         }
-        Resized?.Invoke();
+        UnhandledExceptions.Call(Resized);
     }
 
     /// <summary>The display scale the tree was last told of (<see cref="Element.OnDisplayScaleChanged"/>).</summary>
@@ -3209,8 +3209,14 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     private readonly struct DrawingFrame : IDisposable
     {
         private readonly Window _window;
+        private readonly bool _outer = UnhandledExceptions.InFrame;
         public DrawingFrame(Window window) { _window = window; Set(window, true); }
-        public void Dispose() => Set(_window, false);
+
+        public void Dispose()
+        {
+            UnhandledExceptions.InFrame = _outer;
+            Set(_window, false);
+        }
 
         // The SDL window too: its event watcher must not resize the surface under the frame.
         private static void Set(Window window, bool drawing)
@@ -3273,6 +3279,11 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         bool draws = evenIfMinimized || drawClean || NeedsDraw;
 
         var theme = Application.Theme;
+
+        // From here on what is marked is laid out and drawn, and its mark cleared, by this frame: an
+        // exception from inside it is told when it is over (Application.UnhandledException).
+        UnhandledExceptions.InFrame = true;
+        ElementRenderer.RetryChanged();
 
         // Capture the layout-dirty state now: the layout pass below clears
         // DirtyFlags.Layout per element, so by the accessibility phase it's gone.
@@ -3592,49 +3603,22 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         if (!PlatformWindow.Surface.BeginFrame()) return false;
 
         var ctx = PlatformWindow.Surface.RenderContext;
-        // Set again by each label with a mnemonic this frame draws, the overlays' too (SetMnemonicCues).
-        _focusManager.MnemonicsDrawn = false;
-        _perf.BeginRender();
-        using (_tracer.Begin("Phase", "Render"))
+        ElementRenderer.RetryChanged();
+        for (bool drawn = false; !drawn;)
         {
-            ctx.BeginFrame(PlatformWindow.LayoutWidth, PlatformWindow.LayoutHeight, PlatformWindow.DisplayScale, theme.Background);
-            ElementRenderer.RenderTree(_root, ctx, _tracer);
+            try
+            {
+                DrawContent(_root, ctx, theme);
+                drawn = true;
+            }
+            catch (Exception e) when (ElementRenderer.IsDrawFailure(e) && UnhandledExceptions.Catches(e))
+            {
+                // From the start, without the element that threw: half of it is on the surface, with
+                // its clips and transforms still pushed.
+                if (!UnhandledExceptions.Handle(e, UnhandledExceptionSource.Draw, ElementRenderer.LeaveOutFailed()))
+                    throw;
+            }
         }
-        _perf.EndRender();
-
-        if (_autoScrollTarget is not null)
-            RenderAutoScrollAnchor(ctx);
-
-        // Overlay layer (tooltips, context menus, popups)
-        RenderOverlays(ctx);
-
-        // A field's touch selection handles, above everything they could fall under.
-        RenderTouchHandles(ctx);
-
-        // The drag ghost follows the pointer above everything, a dialog's own drag included.
-        if (_isDragging && !_isExternalDrag)
-            RenderDragGhost(ctx);
-
-        // A GPU source that left the screen gives its GL objects back here, inside a frame of the
-        // window it was drawn in, with that window's context current; one drawn in this frame has
-        // kept them (GpuFrameSink.ReleaseWhileHidden). One read when none waits.
-        if (GpuFrameSink.AnyToRelease && PlatformWindow.Surface is IExternalGLSurface external)
-            GpuFrameSink.ReleaseHidden(external);
-
-        // After the overlays: a focused control can live inside one, and the ring belongs on
-        // top of everything either way — it is drawn outside the control's own bounds, so a
-        // sibling painted later would otherwise cover half of it.
-        RenderFocusVisual(ctx);
-
-        // DevTools overlay (second pass). This is pure observer tax — the element
-        // count is a full tree walk and the HUD records its own draw commands —
-        // so time it as "Overlay" to quantify how much the measurement perturbs
-        // the frame. Non-zero only while the HUD is up (see PerformanceCounters).
-        _perf.BeginOverlay();
-        if (_devTools.IsEnabled)
-            _perf.ElementCount = PerformanceCounters.CountElements(_root);
-        _devTools.Render(ctx, _root, PlatformWindow.LayoutWidth, PlatformWindow.LayoutHeight);
-        _perf.EndOverlay();
 
         // Flush the recorded draw commands to the GPU. Under GPU contention
         // (another 3D app, compositor pressure) this call can stall for tens of
@@ -3686,11 +3670,60 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
             var due = _postFrameCallbacks.ToArray();
             _postFrameCallbacks.Clear();
             foreach (var cb in due)
-                cb();
+                UnhandledExceptions.Call(cb, UnhandledExceptionSource.PostedWork);
         }
 
-        FrameRendered?.Invoke();
+        UnhandledExceptions.Call(FrameRendered);
         return true;
+    }
+
+    /// <summary>Records everything the window shows, <paramref name="root"/> and what lies over it,
+    /// into <paramref name="ctx"/>.</summary>
+    private void DrawContent(Element root, IRenderContext ctx, Theme theme)
+    {
+        // Set again by each label with a mnemonic this frame draws, the overlays' too (SetMnemonicCues).
+        _focusManager.MnemonicsDrawn = false;
+        _perf.BeginRender();
+        using (_tracer.Begin("Phase", "Render"))
+        {
+            ctx.BeginFrame(PlatformWindow.LayoutWidth, PlatformWindow.LayoutHeight, PlatformWindow.DisplayScale, theme.Background);
+            ElementRenderer.RenderTree(root, ctx, _tracer);
+        }
+        _perf.EndRender();
+
+        if (_autoScrollTarget is not null)
+            RenderAutoScrollAnchor(ctx);
+
+        // Overlay layer (tooltips, context menus, popups)
+        RenderOverlays(ctx);
+
+        // A field's touch selection handles, above everything they could fall under.
+        RenderTouchHandles(ctx);
+
+        // The drag ghost follows the pointer above everything, a dialog's own drag included.
+        if (_isDragging && !_isExternalDrag)
+            RenderDragGhost(ctx);
+
+        // A GPU source that left the screen gives its GL objects back here, inside a frame of the
+        // window it was drawn in, with that window's context current; one drawn in this frame has
+        // kept them (GpuFrameSink.ReleaseWhileHidden). One read when none waits.
+        if (GpuFrameSink.AnyToRelease && PlatformWindow.Surface is IExternalGLSurface external)
+            GpuFrameSink.ReleaseHidden(external);
+
+        // After the overlays: a focused control can live inside one, and the ring belongs on
+        // top of everything either way — it is drawn outside the control's own bounds, so a
+        // sibling painted later would otherwise cover half of it.
+        RenderFocusVisual(ctx);
+
+        // DevTools overlay (second pass). This is pure observer tax — the element
+        // count is a full tree walk and the HUD records its own draw commands —
+        // so time it as "Overlay" to quantify how much the measurement perturbs
+        // the frame. Non-zero only while the HUD is up (see PerformanceCounters).
+        _perf.BeginOverlay();
+        if (_devTools.IsEnabled)
+            _perf.ElementCount = PerformanceCounters.CountElements(root);
+        _devTools.Render(ctx, root, PlatformWindow.LayoutWidth, PlatformWindow.LayoutHeight);
+        _perf.EndOverlay();
     }
 
     /// <summary>
@@ -3834,11 +3867,27 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         Application.FrameTimes?.Input(this, evt, System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds, bytes);
     }
 
+    /// <summary>Routes one input. What an element's handler throws is told where the event is
+    /// dispatched; this is for the callbacks that are no element's, a context menu item's action.</summary>
     private void HandleInputEvent(InputEvent evt)
+    {
+        try
+        {
+            RouteInputEvent(evt);
+        }
+        catch (Exception e) when (UnhandledExceptions.Catches(e))
+        {
+            // What it wrote before it threw shows, as it does after a handler.
+            _root?.MarkPaintDirty();
+            if (!UnhandledExceptions.Handle(e, UnhandledExceptionSource.EventHandler)) throw;
+        }
+    }
+
+    private void RouteInputEvent(InputEvent evt)
     {
         if (_root is null) return;
 
-        InputActivity?.Invoke();
+        UnhandledExceptions.Call(InputActivity);
         NotePointer(evt);
         if (TryHandleDevToolsInput(evt)) return;
         if (_touchText is not null) HideTouchTextFor(evt);
@@ -5451,6 +5500,8 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
                 StyleResolver.Resolve(_dragVisual, Application.Theme);
                 _layoutEngine.PerformLayout(_dragVisual, PlatformWindow.LayoutWidth, PlatformWindow.LayoutHeight, forceRootFill: false);
                 _dragVisualLayoutDone = true;
+                // No frame clears its marks, and one left out of it for failing to draw waits for a new one.
+                ClearAllFlags(_dragVisual);
             }
 
             float offsetX = _lastDragPos.X - _dragVisual.Layout.Width / 2;
@@ -5828,7 +5879,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         foreach (var owned in _owned.ToArray())
             if (owned.IsOpen) owned.Close();
         PlatformWindow.Close();
-        Closed?.Invoke();
+        UnhandledExceptions.Call(Closed);
         // Out of its owner's list; the native window is gone, so nothing to tell it.
         _owner?._owned.Remove(this);
         _owner = null;
@@ -5858,6 +5909,12 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         var request = new WindowCloseRequest();
         _closeRequesting = true;
         try { CloseRequested?.Invoke(request); }
+        catch (Exception e) when (UnhandledExceptions.Catches(e))
+        {
+            // Not asked to the end, so not closed: what it was to ask about may be unsaved work.
+            request.Cancel();
+            if (!UnhandledExceptions.Handle(e, UnhandledExceptionSource.EventHandler)) throw;
+        }
         finally { _closeRequesting = false; }
         // A handler may have closed the window itself.
         if (!request.IsCancelled && IsOpen) Close();
@@ -6370,7 +6427,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
                 var dismissed = _overlays[i].OnDismissed;
                 RemoveOverlayAt(i);
                 _root?.MarkPaintDirty();
-                dismissed?.Invoke();
+                UnhandledExceptions.Call(dismissed);
             }
         }
     }
@@ -6449,7 +6506,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
             }
             RemoveOverlayAt(i);
             _root?.MarkPaintDirty();
-            dismissed?.Invoke();
+            UnhandledExceptions.Call(dismissed);
             return true;
         }
         return false;
@@ -6804,7 +6861,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
             if (entry.IsModal && !includeDialogs) continue;
             RemoveOverlayAt(i);
             _root?.MarkPaintDirty();
-            entry.OnDismissed?.Invoke();
+            UnhandledExceptions.Call(entry.OnDismissed);
         }
     }
 

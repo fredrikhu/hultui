@@ -145,6 +145,9 @@ internal sealed class EdgeLayerElement : Element
         MarkPaintDirty();
     }
 
+    /// <summary>The counts are written once per route: written again in the new culture.</summary>
+    internal override void OnStringsChanged() => Array.Clear(_counts);
+
     public override Rect? PaintBounds(IRenderContext ctx) => Layout.AbsoluteBorderBox;
 
     public override void Render(IRenderContext ctx)
@@ -196,7 +199,7 @@ internal sealed class EdgeLayerElement : Element
                     }
                     else if ((lit == true || (strong && lit is null)) && edge.Count > 1 && route.Path.Length > 72)
                     {
-                        string text = _counts[i] ??= edge.Count.ToString("N0", CultureInfo.InvariantCulture);
+                        string text = _counts[i] ??= edge.Count.ToString("N0", CultureInfo.CurrentCulture);
                         var size = ctx.MeasureText(text, label);
                         var at = route.Path.PointAt(0.5f);
                         var pill = new Rect(at.X - size.Width / 2 - 4, at.Y - size.Height / 2 - 1, size.Width + 8, size.Height + 2);

@@ -38,7 +38,12 @@ internal sealed class AccessibilityActionRouter : IAccessibilityActionHost, IAcc
         while (_pendingActions.TryDequeue(out var action))
         {
             try { action(); }
-            catch { /* never let an AT client crash the UI loop */ }
+            catch (Exception e)
+            {
+                // Never let an AT client crash the UI loop.
+                UnhandledExceptions.ReportOnly(e, UnhandledExceptionSource.AccessibilityAction,
+                    "An action assistive technology asked for");
+            }
         }
     }
 

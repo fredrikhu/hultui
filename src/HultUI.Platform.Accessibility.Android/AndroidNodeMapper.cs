@@ -96,7 +96,7 @@ internal static class AndroidNodeMapper
         if (accessibilityFocused) flags |= AndroidNodeFlags.AccessibilityFocused;
         if (visible) flags |= AndroidNodeFlags.VisibleToUser;
         if (node.IsPassword) flags |= AndroidNodeFlags.Password;
-        if (role == AccessibilityRole.Heading) flags |= AndroidNodeFlags.Heading;
+        if (node.HeadingLevel > 0) flags |= AndroidNodeFlags.Heading;   // Android has no levels
         // Not for a menu item or a radio button (SelectedIsChecked): their selected state is told as
         // checked, or not at all.
         bool selected = node.IsSelected == true && !SelectedIsChecked(role);

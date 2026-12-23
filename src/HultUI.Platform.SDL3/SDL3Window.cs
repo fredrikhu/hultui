@@ -1035,7 +1035,7 @@ public sealed unsafe class SDL3Window : IPlatformWindow, IWindowChrome, INativeD
         }
         catch (Exception ex)
         {
-            Console.Error.WriteLine($"[HultUI] EventWatchCallback failed: {ex}");
+            UnhandledExceptions.ReportOnly(ex, UnhandledExceptionSource.LiveResize, "EventWatchCallback");
         }
 
         return true;

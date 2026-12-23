@@ -283,6 +283,8 @@ internal sealed class UiaFragment : INativeSimple, INativeFragment
             UiaInterop.UIA_AutomationIdPropertyId when node.AutomationId is { } automationId => UiaVariant.FromBStr(automationId),
             UiaInterop.UIA_HelpTextPropertyId when _description is not null => UiaVariant.FromBStr(_description),
             UiaInterop.UIA_ControlTypePropertyId => UiaVariant.FromInt(MapControlType(node.Role)),
+            // A heading is a text with a level, as WinUI's is; anything else says it has none, as there.
+            UiaInterop.UIA_HeadingLevelPropertyId => UiaVariant.FromInt(UiaInterop.HeadingLevel_None + node.HeadingLevel),
             // A list's or a menu's item can have the reader's focus (its container's current item), as
             // a WPF list box's item can; and so can whatever has it now (a menu bar's title).
             // Not the node that holds the focus while an item of its own stands for it: the items' container

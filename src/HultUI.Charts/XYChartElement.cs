@@ -677,6 +677,12 @@ public abstract class XYChartElement<TChart, T> : ChartElement where TChart : XY
         MarkPaintDirty();
     }
 
+    internal override void OnStringsChanged()
+    {
+        _version++;   // the axes' and labels' text is made once per data: in the new language and culture now
+        base.OnStringsChanged();
+    }
+
     internal override void PatchFrom(Element source)
     {
         base.PatchFrom(source);

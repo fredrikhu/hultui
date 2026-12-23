@@ -113,7 +113,26 @@ public class NumericUpDownElement : Element, IRangeValueElement
     /// <summary>How far PageUp/PageDown move; null is ten steps.</summary>
     public double? LargeStep { get; set; }
 
-    /// <summary>How the value is written; null shows as many decimals as the step has.</summary>
+    /// <summary>
+    /// How the number is written and read: with this culture's decimal separator and minus. The current
+    /// culture, unless the app gives one. A point or a comma typed is the separator in every culture,
+    /// since a keypad has only one of them. <see cref="Value"/> is a plain number either way.
+    /// </summary>
+    public CultureInfo Culture
+    {
+        get => _culture ?? CultureInfo.CurrentCulture;
+        set { if (ReferenceEquals(_culture, value)) return; _culture = value; CultureChanged(); }
+    }
+    private CultureInfo? _culture;
+
+    private void CultureChanged()
+    {
+        MarkLayoutDirty();
+        NotifyAccessibilityPropertyChanged(AccessibilityProperties.Value);
+    }
+
+    /// <summary>How the value is written; null shows as many decimals as the step has, in
+    /// <see cref="Culture"/>.</summary>
     public Func<double, string>? Formatter { get; set; }
 
     /// <summary>Runs when the user changes the value — buttons, keys, wheel or typing.
@@ -142,22 +161,25 @@ public class NumericUpDownElement : Element, IRangeValueElement
         if (Formatter is not null) return Formatter(v);
 
         // The field measures and draws its text on every frame it paints, so the default
-        // format is kept for the value and step it was last asked for. Otherwise each paint
+        // format is kept for the value, step and culture it was last asked for. Otherwise each paint
         // formatted the value twice, each time into a new string with a new format string
         // ("F0"): ~120 bytes a frame per field. An app's Formatter is called every time, as
         // before, since it may read state of its own.
-        if (_formatted is not null && v.Equals(_formattedValue) && _step.Equals(_formattedStep))
+        var culture = Culture;
+        if (_formatted is not null && v.Equals(_formattedValue) && _step.Equals(_formattedStep) && ReferenceEquals(culture, _formattedCulture))
             return _formatted;
         int decimals = 0;
         for (double s = _step; s > 0 && decimals < 6 && Math.Abs(s - Math.Round(s)) > 1e-9; s *= 10) decimals++;
         _formattedValue = v;
         _formattedStep = _step;
-        return _formatted = v.ToString("F" + decimals, CultureInfo.InvariantCulture);
+        _formattedCulture = culture;
+        return _formatted = v.ToString("F" + decimals, culture);
     }
 
     private string? _formatted;
     private double _formattedValue;
     private double _formattedStep;
+    private CultureInfo? _formattedCulture;
 
     private double Clamp(double v)
     {
@@ -178,8 +200,10 @@ public class NumericUpDownElement : Element, IRangeValueElement
 
     private void StepBy(double delta) => ApplyUserValue((_typed is not null ? ParseTyped() ?? _value : _value) + delta);
 
+    // In the field's culture, or with a point: an app's Formatter may have written the text the edit began with.
     private double? ParseTyped() =>
-        _typed is not null && double.TryParse(_typed, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v : null;
+        _typed is not null && (double.TryParse(_typed, NumberStyles.Float, Culture, out var v)
+            || double.TryParse(_typed, NumberStyles.Float, CultureInfo.InvariantCulture, out v)) ? v : null;
 
     /// <summary>Applies the typed text; an unparseable edit is dropped and the value stands.</summary>
     private void Commit()
@@ -315,7 +339,7 @@ public class NumericUpDownElement : Element, IRangeValueElement
             case KeyCode.Enter: Commit(); break;
             case KeyCode.Escape when _typed is not null: Revert(); break;
             case KeyCode.Backspace:
-                _typed = (_typed ?? FormatValue(_value)) is { Length: > 0 } t ? t[..^1] : "";
+                _typed = WithoutLast(_typed ?? FormatValue(_value));
                 MarkPaintDirty();
                 break;
             default: return;
@@ -326,15 +350,30 @@ public class NumericUpDownElement : Element, IRangeValueElement
     private void OnTextInput(TextInputEvent evt)
     {
         if (!_focused) return;
+        var numbers = Culture.NumberFormat;
         foreach (var ch in evt.Text)
         {
-            if (!(char.IsDigit(ch) || ch is '-' or '.' or ',')) continue;
+            // Any script's digit, as the plain one .NET reads and writes, and what was typed for a
+            // decimal separator or a minus as this culture writes it.
+            string? typed = char.IsDigit(ch) ? ((char)('0' + CharUnicodeInfo.GetDecimalDigitValue(ch))).ToString()
+                : ch is '.' or ',' || numbers.NumberDecimalSeparator.Contains(ch) ? numbers.NumberDecimalSeparator
+                : ch is '-' or '\u2212' ? numbers.NegativeSign
+                : null;
+            if (typed is null) continue;
             // The first keystroke replaces the shown value rather than appending to it,
             // which is what a field that was not visibly in edit mode should do.
-            _typed = (_typed ?? "") + (ch == ',' ? '.' : ch);
+            _typed = (_typed ?? "") + typed;
         }
         MarkPaintDirty();
         evt.StopPropagation = true;
+    }
+
+    /// <summary>The text with its last character gone. A minus can be more than one: in Hebrew and Arabic
+    /// a direction mark, which nobody sees, goes with it.</summary>
+    private string WithoutLast(string text)
+    {
+        string minus = Culture.NumberFormat.NegativeSign;
+        return text.EndsWith(minus, StringComparison.Ordinal) ? text[..^minus.Length] : text.Length > 0 ? text[..^1] : text;
     }
 
     // ── Theme / measure / render ─────────────────────────────────────────
@@ -512,6 +551,7 @@ public class NumericUpDownElement : Element, IRangeValueElement
         _step = n._step;
         LargeStep = n.LargeStep;
         Formatter = n.Formatter;
+        if (!ReferenceEquals(_culture, n._culture)) { _culture = n._culture; CultureChanged(); }
         Style = n.Style;
         OnChanged = n.OnChanged;
         // A rebuild while the user is typing keeps the edit; the value under it moves.

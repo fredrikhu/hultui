@@ -344,6 +344,7 @@ Handlers are replaced by each rebuild's versions during reconciliation, so closu
 | `.AccessibleRole(role)` | `AccessibilityRole` |
 | `.AccessibleName("label")` | `string` |
 | `.AccessibleDescription("desc")` | `string` |
+| `.Heading(level)` | `int`: 1 for the page's title, down to 9; 0 = no heading |
 | `.AccessibleExpanded(open)` | `bool?` — `null` = cannot open |
 | `.AccessibleSelected(selected)` | `bool?` — `null` = not one of a set |
 
@@ -380,6 +381,20 @@ A text field (`TextInput`, `TextArea`, the rich text editor) with neither is nam
 The name stays once text is typed, and a new placeholder is told as a new name. A label beside the
 field does not name it (there is no label-for association), so a field whose placeholder is an
 example ("e.g. Ada") rather than what it is for still wants an `AccessibleName`.
+
+**Headings.** `Text.New("Sales").Heading(2)` makes the text a heading of level 2. A screen reader says
+"Sales, heading level 2" and jumps from heading to heading (Narrator's scan mode, H and 1 to 9). It changes
+nothing that is drawn: size and weight stay the app's to set. Give the page's title level 1, its sections 2,
+what is inside those 3, and skip no level on the way down.
+
+- It works on any element. A box with a level (an icon and a text in a row) is named by the texts in it and
+  read as one. An explicit `.AccessibleRole(...)` stays, so a clickable header can be a button with a level.
+- A dialog's title (`Dialog.Confirm`, `Dialog.Alert`) is level 2 by itself, and so are headings in a
+  `RichTextEditor`, each at its own level.
+- `.AccessibleRole(AccessibilityRole.Heading)` without a level is told as level 2, as a browser tells
+  `role="heading"`. Android has headings but no levels.
+- **NVDA has no heading keys in a native window**, and says no level there: only the text. That is so for
+  WinUI's headings too (docs/plans/24-reader-vm.md, 7.3). It does say the headings in a rich text editor.
 
 **A `BoxElement` with a click handler is announced as a button.** When no role is set, the
 tree builder infers one from the element type, and the last rule is "a box with an
@@ -932,7 +947,7 @@ ScrollView.Horizontal()   // Horizontal scroll (row direction, X scrollbar shown
 | `ShowScrollbarX` | -- | `bool` | `false` |
 | `ShowScrollbarY` | -- | `bool` | `true` |
 | `ScrollbarColor` | -- | `Color` | `rgba(128,128,128,100)` |
-| `ScrollbarThumbColor` | -- | `Color` | `rgba(128,128,128,180)` |
+| `ScrollbarThumbColor` | -- | `Color` | from the theme: 3 to 1 on its page and on the track |
 | `ScrollbarWidth` | -- | `float` | `6f` |
 | `UserScrolled` | -- | `Action?` | `null` |
 | `ContentWidth` | -- | `float` | (read-only) |
@@ -1501,6 +1516,10 @@ NumericUpDown.New(1.5, 0, 10, step: 0.5)               // shows one decimal
 NumericUpDown.New(12).Format(v => $"{v:0.#} pt")       // custom display; typing parses a plain number
 ```
 
+**The number is written as the user's culture writes it**: "1,5" in Sweden. A point or a comma typed is
+the decimal separator in every culture, since a keypad has only one of them. `Culture` pins one for a
+field whose number belongs to a format, such as a scale in a config file. A `Formatter` decides for itself.
+
 **Properties (in addition to common):**
 
 | Property | Fluent | Type | Default |
@@ -1510,6 +1529,7 @@ NumericUpDown.New(12).Format(v => $"{v:0.#} pt")       // custom display; typing
 | `Step` | `.Step(s)` | `double` | `1` |
 | `LargeStep` | `.LargeStep(s)` | `double?` | ten steps |
 | `Formatter` | `.Format(fn)` | `Func<double, string>?` | as many decimals as the step |
+| `Culture` | `.Culture(c)` | `CultureInfo` | the current culture |
 | `OnChanged` | `.OnValueChanged(h)` / `.Changed(h)` | `Action<double>?` | `null` |
 | `DisplayText` / `IsEditing` | -- | read-only | what the field shows; whether a typed edit is pending |
 
@@ -2310,6 +2330,11 @@ means the item is not a choice. A label that begins `"• "` is read out as punc
 the spaces its unchecked siblings need in order to line up are read out with them; a checked
 state is announced as a state and exposed through UIA's Toggle pattern and AT-SPI's `checked`.
 
+**The shortcut at an item's right.** `ContextMenuItem.Chord` takes the shortcut itself
+(`Chord = new(KeyCode.S, KeyModifiers.Ctrl)`) and shows it in the app's language. `ShortcutHint` is
+text of your own and wins over it. Both are only shown, and read out after the label: the app's key
+handler does the work, best from the same `KeyChord` ([Shortcuts](FOCUS.md#shortcuts-keychord-and-shortcutmap)).
+
 **Menus from the keyboard.** The Menu key and Shift+F10 open the focused element's context menu
 (its own, or its nearest ancestor's) when no handler took the key, under
 `Element.ContextMenuAnchor` — the element's box, or a list's keyboard row — with the first item
@@ -2557,9 +2582,13 @@ Design calls that are settled:
 - **The time picker keeps its value to the second whatever it shows**, and drops the
   seconds only as `Value` is read: `New(14:30:15)` then `ShowSeconds = true` shows
   14:30:15, in whichever order a build sets them.
-- **`Today` and `Culture` are properties**, not reads of the ambient clock and locale.
-  That is what makes a rendered picker comparable against a baseline that does not
-  expire and does not depend on the developer's country.
+- **`Today` and `Culture` can be pinned.** Left alone they are the clock's day and the current
+  culture. Pinned, a rendered picker can be compared with a baseline that does not expire and does
+  not depend on the developer's country.
+- **The culture decides the time field's form**: 12 or 24 hours, "." or ":" between them, and AM/PM
+  before the hour in Korean. `Use12Hour` set by the app wins. Typing starts at the hour wherever
+  AM/PM is.
+- **`FirstDayOfWeek` is that of the control's `Culture`** unless the app sets it.
 
 **Themes.** `Theme.Calendar` (`CalendarTheme`) themes the month grid only. Both fields
 borrow **`Theme.Dropdown`** for their box, so a form does not grow three differently
@@ -2928,7 +2957,8 @@ under the top edge rather than in the middle.
 
 `Kbd.New("Ctrl+P")` is a key chip — the keys in a small outlined box — for anywhere a key is
 named. Its look is `Theme.Kbd` (`KbdTheme`): fill (transparent for an outline only), outline,
-text colour and face, size, padding and radius; null colours come from the palette.
+text colour and face, size, padding and radius; null colours come from the palette. For a
+`KeyChord`, give its `ToDisplayString()`, which names the keys in the app's language.
 
 ## 22. MenuBar
 

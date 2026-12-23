@@ -54,6 +54,26 @@ if (!bridge.IsActive)
 
 Console.WriteLine("[harness] Exported to the a11y bus. Toolkit name = 'HultUI'.");
 
+// ── Headings mode (ATSPI_HEADINGS=1): a title whose level goes 1 → 3 → none → 1 every 2 s, and a rich text
+//    editor with headings, for atspi_headings.py: what a caching client reads of both.
+if (Environment.GetEnvironmentVariable("ATSPI_HEADINGS") == "1")
+{
+    var title = Text.New("Reports").Heading(1);
+    column.AddChild(title);
+    column.AddChild(RichTextEditor.New(new RichDocument(
+    [
+        RichBlock.Heading(1, "Meeting"), RichBlock.Paragraph("Body"), RichBlock.Heading(2, "Next"),
+    ])).AccessibleName("Notes").Width(300).Height(120));
+    bool hstop = false;
+    Console.CancelKeyPress += (_, e) => { e.Cancel = true; hstop = true; };
+    for (int step = 0; !hstop; step++)
+    {
+        title.HeadingLevel = (step % 3) switch { 0 => 1, 1 => 3, _ => 0 };
+        for (int t = 0; t < 20 && !hstop; t++) { session.PumpFrame(TimeSpan.FromMilliseconds(100)); Thread.Sleep(100); }
+    }
+    return;
+}
+
 // ── Bulk mode (ATSPI_BULK=1): cycle the named List through empty → N children →
 //    empty so a *live* pyatspi client (see atspi_bulk_verify.py) can confirm it
 //    observes the correct child count after the coalesced children-changed

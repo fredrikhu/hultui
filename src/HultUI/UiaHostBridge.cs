@@ -46,6 +46,7 @@ internal sealed class UiaHostBridge : IUiaHostBridge, IDisposable
     public void ToggleElement(ElementId id) => _router.ToggleElement(id);
     public void SelectElement(ElementId id) => _router.SelectElement(id);
     public void SetValue(ElementId id, string value) => _router.SetValue(id, value);
+    public void SetSelection(ElementId id, int anchor, int caret) => _router.SetSelection(id, anchor, caret);
     public void RequestFocus(ElementId id) => _router.RequestFocus(id);
     public void ExpandCollapseElement(ElementId id, bool expand) => _router.ExpandCollapseElement(id, expand);
     public void ScrollElementIntoView(ElementId id) => _router.ScrollElementIntoView(id);

@@ -76,6 +76,20 @@ public class EventTests
     }
 
     [Fact]
+    public void AHeadingsChange_IsToldAsTheNodesOwn()
+    {
+        var title = Button.New("Sales").AccessibleRole(AccessibilityRole.Button);
+        using var h = Page(title);
+        int id = h.Id(title);
+
+        title.HeadingLevel = 2;
+        h.Apply();
+
+        Assert.Equal([Content(id, AndroidContentChange.Undefined)], Told(h));
+        Assert.True(h.Bridge.Node(id)!.Has(AndroidNodeFlags.Heading));
+    }
+
+    [Fact]
     public void AChildAdded_IsToldAsTheParentsSubtreeChange()
     {
         var list = Box.New().Children(Text.New("one"));

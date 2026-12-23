@@ -5,6 +5,7 @@ using HultUI.Core.Animation;
 using HultUI.Core.Components;
 using HultUI.Core.DevTools;
 using HultUI.Core.Elements;
+using HultUI.Core.Events;
 using HultUI.Core.Localization;
 using HultUI.Core.Platform;
 using HultUI.Core.Reactivity;
@@ -187,7 +188,7 @@ public sealed class Application : IDisposable
     /// <summary>The background gate: nothing is drawn, presented or uploaded while it holds.</summary>
     internal bool InBackground => LifecycleState == AppLifecycleState.Background;
 
-    private void OnEnteringBackground() => EnteringBackground?.Invoke();
+    private void OnEnteringBackground() => UnhandledExceptions.Call(EnteringBackground);
 
     private void OnEnteredForeground()
     {
@@ -195,12 +196,12 @@ public sealed class Application : IDisposable
         // first frame drawn into it does not show: each window draws everything twice.
         foreach (var window in _windows)
             if (window.IsOpen) window.SettleRedraw();
-        EnteredForeground?.Invoke();
+        UnhandledExceptions.Call(EnteredForeground);
     }
 
     private void OnLowMemory()
     {
-        LowMemory?.Invoke();
+        UnhandledExceptions.Call(LowMemory);
         // What the platform's caches and the app's handlers let go of, given back to the system.
         System.Runtime.GCSettings.LargeObjectHeapCompactionMode = System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce;
         GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
@@ -237,6 +238,63 @@ public sealed class Application : IDisposable
     /// pumps events, so an idle app is told with its window's next event (a hover, focus, a key),
     /// not at the moment the desktop changed.</summary>
     public event Action? DesktopSettingsChanged;
+
+    // ──── Unhandled exceptions ────
+
+    private Action<UnhandledExceptionReport>? _unhandledException;
+    private Func<UnhandledExceptionReport, bool>? _tellUnhandledException;
+
+    /// <summary>
+    /// An exception came out of the app's code and nobody caught it: an event handler, a build, an
+    /// effect, posted work or the rest of an <c>async void</c> method, an animation, an element's
+    /// drawing. Set <see cref="UnhandledExceptionReport.Handled"/> to go on;
+    /// <see cref="UnhandledExceptionSource"/> says what is left after each. Not handled, and with
+    /// nobody listening, it leaves <see cref="Run"/>.
+    /// <code>
+    /// app.UnhandledException += e =>
+    /// {
+    ///     log.Error(e.Source, e.Exception);
+    ///     toasts.Flash("Something went wrong.");
+    ///     e.Handled = true;
+    /// };
+    /// </code>
+    /// </summary>
+    /// <remarks>
+    /// <para>On the UI thread. One thrown while a component builds or a frame is made is told when
+    /// that is over, so what the handler writes, shows or opens takes effect.</para>
+    ///
+    /// <para>Three kinds never end the application, handled or not: what a screen reader asked for,
+    /// a drag from another program, and a frame drawn during a resize. With nobody listening they
+    /// are written to stderr.</para>
+    ///
+    /// <para>Not told: a <see cref="Task"/> that failed and that nobody awaits
+    /// (<see cref="TaskScheduler.UnobservedTaskException"/> has those), an exception on another
+    /// thread, and one from the layout pass, a theme or the graphics device, which leave
+    /// <see cref="Run"/> as ever.</para>
+    /// </remarks>
+    public event Action<UnhandledExceptionReport>? UnhandledException
+    {
+        add
+        {
+            _unhandledException += value;
+            FollowUnhandledExceptions();
+        }
+        remove
+        {
+            _unhandledException -= value;
+            FollowUnhandledExceptions();
+        }
+    }
+
+    /// <summary>With a listener the places that run app code catch, and tell this; with none they do
+    /// not catch at all (<see cref="UnhandledExceptions"/>).</summary>
+    private void FollowUnhandledExceptions()
+    {
+        _tellUnhandledException = _unhandledException is { } listeners
+            ? report => { listeners(report); return report.Handled; }
+            : null;
+        if (_current == this) UnhandledExceptions.Listener = _tellUnhandledException;
+    }
 
     /// <summary>
     /// Schedules an action to run on the main (UI) thread during the next
@@ -334,6 +392,7 @@ public sealed class Application : IDisposable
         if (_syncContext is not null && SynchronizationContext.Current != _syncContext)
             SynchronizationContext.SetSynchronizationContext(_syncContext);
         AnimationManager.Use(_animations);
+        UnhandledExceptions.Listener = _tellUnhandledException;
         AsyncWork.SetScheduler(AsyncScheduler);
         if (UIThread.BoundThreadId != _threadId) UIThread.Bind();
     }
@@ -353,6 +412,7 @@ public sealed class Application : IDisposable
         }
         if (s_ambient.Value == this) s_ambient.Value = null;
         if (_current != this) return;
+        UnhandledExceptions.Reset();
         if (next is not null && next._threadId == Environment.CurrentManagedThreadId)
         {
             next.Switch();
@@ -626,14 +686,14 @@ public sealed class Application : IDisposable
         FrameTimes = FrameTimes.FromEnvironment(_platform.TimeProvider, _createdAt);
         // The one application steps the tweens that were current already, as it always has.
         _animations = s_live.Count == 1 ? AnimationManager.CurrentSet : new AnimationSet();
-        if (_platform is IMonitorSource monitors) monitors.MonitorsChanged += () => MonitorsChanged?.Invoke();
-        if (_platform is IDesktopSettingsSource desktop) desktop.Changed += () => DesktopSettingsChanged?.Invoke();
+        if (_platform is IMonitorSource monitors) monitors.MonitorsChanged += () => UnhandledExceptions.Call(MonitorsChanged);
+        if (_platform is IDesktopSettingsSource desktop) desktop.Changed += () => UnhandledExceptions.Call(DesktopSettingsChanged);
         if (_platform is IAppLifecycleSource lifecycle)
         {
             lifecycle.EnteringBackground += OnEnteringBackground;
             lifecycle.EnteredForeground += OnEnteredForeground;
             lifecycle.LowMemory += OnLowMemory;
-            lifecycle.Terminating += () => Terminating?.Invoke();
+            lifecycle.Terminating += () => UnhandledExceptions.Call(Terminating);
         }
         SystemBarsFollow?.Invoke(_theme);
         // Claim this thread before any window (and therefore any element) exists, so
@@ -931,6 +991,7 @@ public sealed class Application : IDisposable
             else return;
             // Any frame drawn shows whatever the posts waiting so far had to show.
             _liveFrameQueued = queued;
+            UnhandledExceptions.Release();
         }
         finally
         {
@@ -1005,6 +1066,7 @@ public sealed class Application : IDisposable
         // dialog's frames would show none of them, the pass's own included: it is set aside for the
         // pass, what it held so far flushed first.
         int outer = ReactiveRuntime.SetAsideBatches();
+        var outside = UnhandledExceptions.PassBegins();
         try
         {
             if (outer > 0) ReactiveRuntime.FlushNow();
@@ -1018,6 +1080,7 @@ public sealed class Application : IDisposable
         }
         finally
         {
+            UnhandledExceptions.PassEnds(outside);
             ReactiveRuntime.RestoreBatches(outer);
         }
     }
@@ -1079,6 +1142,9 @@ public sealed class Application : IDisposable
 
         // Clean up closed windows
         CleanupClosedWindows();
+
+        // What the frames held, now that no list of windows is being walked: the app may open one.
+        UnhandledExceptions.Release();
 
         return anyRendered;
     }
@@ -1478,8 +1544,10 @@ public sealed class Application : IDisposable
     /// <summary>Relayouts windows whose platform reported a resize, honoring the throttle.</summary>
     private void ProcessPendingResizes()
     {
-        foreach (var window in _windows)
+        // By index, here and in the two below: a handler may open a window.
+        for (int i = 0; i < _windows.Count; i++)
         {
+            var window = _windows[i];
             if (window.PlatformWindow.ResizePending)
             {
                 long now = Environment.TickCount64;
@@ -1501,8 +1569,9 @@ public sealed class Application : IDisposable
     /// work gets it picked up in the same frame rather than the next one.</summary>
     private void ProcessPendingActivations()
     {
-        foreach (var window in _windows)
+        for (int i = 0; i < _windows.Count; i++)
         {
+            var window = _windows[i];
             var platform = window.PlatformWindow;
             // A loss before a gain: a window that lost the foreground and got it back in one pump
             // is the foreground one after both.
@@ -1545,7 +1614,8 @@ public sealed class Application : IDisposable
     /// work posted faster than the UI thread ran it held the thread here: no input was handled and
     /// no frame drawn until the stream stopped (a framework user's list, rebuilt on each of a
     /// loader's posts, drew one frame of 10.6 s for a burst of 500). An action that throws leaves
-    /// the rest queued, as before.
+    /// the rest queued, unless the application handles it (<see cref="UnhandledException"/>): then the
+    /// rest runs, in order.
     ///
     /// <para>The actions run in one reactive batch (while <see cref="ReactiveRuntime.AutoBatch"/>
     /// is on, as an event's handlers do), flushed when the pass's work is done, before animations,
@@ -1575,7 +1645,17 @@ public sealed class Application : IDisposable
                 bool ran = false;
                 try
                 {
-                    do action();
+                    do
+                    {
+                        try
+                        {
+                            action();
+                        }
+                        catch (Exception e) when (UnhandledExceptions.Catches(e))
+                        {
+                            if (!UnhandledExceptions.Handle(e, UnhandledExceptionSource.PostedWork)) throw;
+                        }
+                    }
                     while (clock.GetTimestamp() - start < budget && _mainThreadQueue.TryDequeue(out action));
                     ran = true;
                 }
@@ -1621,8 +1701,9 @@ public sealed class Application : IDisposable
     internal bool RenderDirtyWindows(bool force)
     {
         bool anyRendered = false;
-        foreach (var window in _windows)
+        for (int i = 0; i < _windows.Count; i++)
         {
+            var window = _windows[i];
             if (!window.IsOpen || (!force && !window.NeedsRender)) continue;
             // A minimized window's frame stops before drawing (see Window.RenderFrame). It is
             // neither timed nor counted as rendered, so a dirty one leaves Run waiting as if

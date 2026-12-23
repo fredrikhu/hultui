@@ -430,6 +430,57 @@ Where HultUI differs from every native control: the menu bar's Name, AutomationI
 and MSAA state; the menu item's AccessKey and the Invoke pattern (WPF has no Invoke either); HelpText,
 ClassName and FrameworkId not supported anywhere; and the password field's Value, which is "" where Win32
 and Windows Forms say "not supported" and WPF fails the call.
+### 7.3 Headings, native and HultUI's (plan 25, step 1.5a)
+
+`checks/headings-native.json` asks what the readers do with a heading in a native window before HultUI gives
+any. The window is `guest/winui-reference`: Windows' own XAML (`Windows.UI.Xaml`, the controls WinUI 2 has)
+in an unpackaged program, with TextBlocks that have `AutomationProperties.HeadingLevel` 1, 2, 3 and 2, a
+`RichEditBox` with Heading 1 and Heading 2 paragraphs, and a `ContentDialog` with a title. It is built only
+when asked for: `Publish-GuestApps.ps1 -Apps winui`. A step with `"dumpTree": true` saves the window's whole
+UIA tree with each element's HeadingLevel. `checks/headings-fluent.json` makes the same moves on the Fluent
+sample's Rich text page.
+
+**What UIA has for the native ones.** A heading is a Text control with HeadingLevel 80051 to 80053; every
+other element answers 80050 (none). The dialog's title has 80050 too. The `RichEditBox` supports no StyleId
+or StyleName, so nothing in its text says what is a heading.
+
+**What was heard (2026-12-22; runs `headings-native-1` and `headings-fluent-1` to `-3`).** Narrator:
+
+| Move | WinUI | HultUI |
+|---|---|---|
+| Scan mode, `h` (next heading) | "Sales, heading level 2" | "Editor, heading level 2" |
+| `h` again | "By region, heading level 3" | Into the editor: "Meeting notes, heading level 1, press space to edit", then its three others, then out to "As Markdown, heading level 2" |
+| `1` or Shift+`1` (a heading of level 1) | "Reports, heading level 1" | "Rich text, heading level 1" |
+| Up from the text below to the heading | "Heading level 1, reports" | not asked |
+| Narrator+F6 (the list of headings) | "Reports, heading level 1, 1 of 4" | "Rich text, heading level 1, 1 of 7": the page's three and the editor's four |
+| The caret onto a level 2 heading in the rich text | "Decisions" | "Heading level 2, decisions" |
+| The dialog opens | "Delete the report. Window, cancel, button. It cannot be undone. Delete, button" | not asked |
+
+NVDA:
+
+| Move | WinUI | HultUI |
+|---|---|---|
+| Object navigation onto a heading | "Reports" | not asked |
+| Report the current object (numpad 5) | "Reports text read only" | not asked |
+| `h` | nothing | nothing |
+| Ctrl+Home onto a level 1 heading in the rich text | "Meeting" | "heading level 1 Meeting notes" |
+| The caret onto a level 2 heading there | "Decisions" | "heading level 2 Decisions" |
+| The dialog opens | "Delete the report? dialog Delete the report? It cannot be undone.", "Cancel button" | not asked |
+
+**What it means.**
+
+- **NVDA has no headings in a native window**: no keys for them (they are its browse mode's, for documents),
+  and no level in what it says. HultUI can only match that. Its users hear levels in the rich text editor.
+- **Narrator has both**, from HeadingLevel alone. A Text control with that property is all WinUI gives, so it
+  is all HultUI gives.
+- **Its heading key needs more in an editor.** It finds a heading in the text by StyleId, focuses the editor
+  and places the caret at the heading with TextRange.Select. HultUI refused Select, so the key was silent
+  there and stayed in place: "As Markdown", after the editor, could not be reached. A traced build showed the
+  refused Select as Narrator's last call (run `trace-15a-2`); with Select answered the key goes through all
+  four headings and on, and Shift+`h` back. Check `fluent-heading-walk` keeps it so.
+- **Rich text:** HultUI's editor gives UIA's StyleId as Word does, which WinUI's `RichEditBox` does not.
+
+
 ## 8. Where the VM may differ from real hardware
 
 - **NVDA's modifier key.** The virtual keyboard sends Insert as a hardware key, which NVDA takes as its

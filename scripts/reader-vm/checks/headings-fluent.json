@@ -1,0 +1,58 @@
+{
+  "about": "HultUI's own headings beside the native ones of headings-native.json (plan 25, step 1.5a; plan 24, 7.3): the Fluent sample's Rich text page, whose title is level 1 and whose section headers are level 2, and the editor on it, whose document has a level 1 and level 2 headings. The words expected are the ones Narrator says for WinUI's headings; for the editor, where WinUI says nothing, the ones a reader says for a heading in Word.",
+  "checks": [
+    {
+      "name": "fluent-headings",
+      "proves": "a heading's level is said and the heading keys go to it, as for a WinUI TextBlock with a HeadingLevel",
+      "app": "fluent",
+      "readers": ["nvda", "narrator"],
+      "steps": [
+        { "name": "alt-v-opens-view", "keys": ["Alt+V"], "expect": { "announced": true } },
+        { "name": "down-to-rich-text", "keys": ["Down"], "repeatUntil": { "says": "rich text", "max": 8 } },
+        { "name": "enter-goes-there", "keys": ["Enter"], "waitMs": 2000, "shot": true, "dumpTree": true },
+        { "name": "letter-h", "readers": ["nvda"], "nvdaKeys": ["h"], "expect": { "saysNot": ["heading"] } },
+        { "name": "scan-mode-on", "readers": ["narrator"], "narratorKeys": ["Narrator+Space"], "expect": { "announced": true } },
+        { "name": "level-1", "readers": ["narrator"], "narratorKeys": ["1"], "expect": { "says": ["rich text", "heading level 1"] } },
+        { "name": "h-next-heading", "readers": ["narrator"], "narratorKeys": ["h"], "expect": { "says": ["editor", "heading level 2"] } },
+        { "name": "headings-list", "readers": ["narrator"], "narratorKeys": ["Narrator+F6"], "shot": true, "expect": { "says": ["heading level 1"] } }
+      ]
+    },
+    {
+      "name": "fluent-heading-walk",
+      "proves": "the heading key goes through the headings inside the editor and on to the page's next one: nobody is stuck in the editor",
+      "app": "fluent",
+      "readers": ["nvda", "narrator"],
+      "steps": [
+        { "name": "alt-v-opens-view", "keys": ["Alt+V"], "expect": { "announced": true } },
+        { "name": "down-to-rich-text", "keys": ["Down"], "repeatUntil": { "says": "rich text", "max": 8 } },
+        { "name": "enter-goes-there", "keys": ["Enter"], "waitMs": 2000 },
+        { "name": "scan-mode-on", "readers": ["narrator"], "narratorKeys": ["Narrator+Space"], "expect": { "announced": true } },
+        { "name": "level-1", "readers": ["narrator"], "narratorKeys": ["1"], "waitMs": 2500, "expect": { "says": ["rich text", "heading level 1"] } },
+        { "name": "h-to-editor", "readers": ["narrator"], "narratorKeys": ["h"], "waitMs": 4500, "expect": { "says": ["editor", "heading level 2"] } },
+        { "name": "h-to-meeting-notes", "readers": ["narrator"], "narratorKeys": ["h"], "waitMs": 4500, "expect": { "says": ["meeting notes"] } },
+        { "name": "h-to-decisions", "readers": ["narrator"], "narratorKeys": ["h"], "waitMs": 4500, "expect": { "says": ["decisions"] } },
+        { "name": "h-to-to-do", "readers": ["narrator"], "narratorKeys": ["h"], "waitMs": 4500, "expect": { "says": ["to do"] } },
+        { "name": "h-to-who-does-what", "readers": ["narrator"], "narratorKeys": ["h"], "waitMs": 4500, "expect": { "says": ["who does what"] } },
+        { "name": "h-past-the-editor", "readers": ["narrator"], "narratorKeys": ["h"], "waitMs": 4500, "expect": { "says": ["as markdown", "heading level 2"] } },
+        { "name": "shift-h-back", "readers": ["narrator"], "narratorKeys": ["Shift+h"], "waitMs": 4500, "shot": true, "expect": { "says": ["who does what"] } }
+      ]
+    },
+    {
+      "name": "fluent-rich-text",
+      "proves": "a heading in the rich text editor is said as one when the caret comes to its line, as in Word (WinUI's RichEditBox says none)",
+      "app": "fluent",
+      "readers": ["nvda", "narrator"],
+      "steps": [
+        { "name": "alt-v-opens-view", "keys": ["Alt+V"], "expect": { "announced": true } },
+        { "name": "down-to-rich-text", "keys": ["Down"], "repeatUntil": { "says": "rich text", "max": 8 } },
+        { "name": "enter-goes-there", "keys": ["Enter"], "waitMs": 2000 },
+        { "name": "click-in-the-notes", "click": { "x": 700, "y": 560, "of": "window" }, "shot": true, "dump": true, "expect": { "announced": true } },
+        { "name": "ctrl-home", "keys": ["Ctrl+Home"], "shot": true, "expect": { "nvda": { "says": ["heading level 1", "meeting notes"] } } },
+        { "name": "down-to-body", "keys": ["Down"], "expect": { "says": ["text can be bold"], "saysNot": ["heading level"] } },
+        { "name": "down-to-heading-2", "keys": ["Down"], "repeatUntil": { "says": "decisions", "max": 3 }, "expect": { "nvda": { "says": ["heading level 2", "decisions"] } } },
+        { "name": "down-to-the-list", "keys": ["Down"], "expect": { "says": ["ship the editor"] } },
+        { "name": "up-to-heading-2", "keys": ["Up"], "expect": { "nvda": { "says": ["heading level 2", "decisions"] } } }
+      ]
+    }
+  ]
+}

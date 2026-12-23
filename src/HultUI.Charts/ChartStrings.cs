@@ -1,4 +1,3 @@
-using System.Globalization;
 using HultUI.Core.Localization;
 
 namespace HultUI.Charts;
@@ -67,8 +66,7 @@ public class ChartStrings : StringTable
     /// no unit.</summary>
     public virtual string FlameGraph(int frames, int levels, string? total)
     {
-        string what = string.Create(CultureInfo.InvariantCulture,
-            $"Flame graph of {frames:N0} {(frames == 1 ? "frame" : "frames")}, {levels} {(levels == 1 ? "level" : "levels")}");
+        string what = $"Flame graph of {frames:N0} {(frames == 1 ? "frame" : "frames")}, {levels} {(levels == 1 ? "level" : "levels")}";
         return total is null ? what : $"{what}, {total} in all";
     }
 

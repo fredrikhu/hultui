@@ -391,6 +391,7 @@ internal sealed class AndroidAccessibilityBridge : IAccessibilityBridge, ITreeDi
                 Content(id, AndroidContentChange.Subtree);
                 break;
             case AccessibilityProperties.Role:
+            case AccessibilityProperties.HeadingLevel:
             case AccessibilityProperties.IsPassword:
             case AccessibilityProperties.Description:
                 Content(id, AndroidContentChange.Undefined);

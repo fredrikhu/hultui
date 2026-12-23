@@ -163,13 +163,22 @@ public class CalendarElement : Element
         set { _max = value; MarkPaintDirty(); }
     }
 
-    /// <summary>Which day the week starts on. Defaults to the culture's own answer, which
+    /// <summary>Which day the week starts on. Defaults to the answer of <see cref="Culture"/>, which
     /// is the only one that is right in more than one country.</summary>
-    public DayOfWeek FirstDayOfWeek { get; set; } = CultureInfo.CurrentCulture.DateTimeFormat.FirstDayOfWeek;
+    public DayOfWeek FirstDayOfWeek
+    {
+        get => _firstDay ?? Culture.DateTimeFormat.FirstDayOfWeek;
+        set { if (_firstDay == value) return; _firstDay = value; MarkPaintDirty(); }
+    }
+    private DayOfWeek? _firstDay;
 
-    /// <summary>Names the months and the weekdays. Explicit rather than read from the
-    /// ambient culture at draw time, so a caller can pin it.</summary>
-    public CultureInfo Culture { get; set; } = CultureInfo.CurrentCulture;
+    /// <summary>Names the months and the weekdays. The current culture, unless a caller pins one.</summary>
+    public CultureInfo Culture
+    {
+        get => _culture ?? CultureInfo.CurrentCulture;
+        set { if (ReferenceEquals(_culture, value)) return; _culture = value; MarkPaintDirty(); }
+    }
+    private CultureInfo? _culture;
 
     /// <summary>Format of the header's month name.</summary>
     public string MonthFormat { get; set; } = "MMMM yyyy";
@@ -522,8 +531,17 @@ public class CalendarElement : Element
             if (date == _today && !selected)
                 ctx.DrawRoundedRect(pill, radius, Color.Transparent, _theme.TodayColor, new Thickness(1f));
 
+            // On the chosen day the ring is inside the fill and in the colour of its text: the theme's
+            // ring is a blue much like the fill.
             if (_focused && date == _focusDate)
-                ctx.DrawRoundedRect(pill, radius, Color.Transparent, _theme.FocusRingColor, new Thickness(1.5f));
+            {
+                const float inset = 2f;
+                if (selected)
+                    ctx.DrawRoundedRect(new Rect(pill.X + inset, pill.Y + inset, pill.Width - 2 * inset, pill.Height - 2 * inset),
+                        new CornerRadius(Math.Max(0f, _theme.CellCornerRadius - inset)), Color.Transparent, _theme.SelectedTextColor, new Thickness(1.5f));
+                else
+                    ctx.DrawRoundedRect(pill, radius, Color.Transparent, _theme.FocusRingColor, new Thickness(1.5f));
+            }
 
             var color = !enabled ? _theme.DisabledTextColor
                 : selected ? _theme.SelectedTextColor
@@ -541,8 +559,8 @@ public class CalendarElement : Element
         _today = c._today;
         _min = c._min;
         _max = c._max;
-        FirstDayOfWeek = c.FirstDayOfWeek;
-        Culture = c.Culture;
+        _firstDay = c._firstDay;
+        _culture = c._culture;
         MonthFormat = c.MonthFormat;
         OnDateSelected = c.OnDateSelected;
         // Selection last: it moves the displayed month and the focus cell, and the

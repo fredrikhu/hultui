@@ -379,6 +379,7 @@ public static partial class AccessibilityTreeBuilder
             isSelected: ResolveIsSelected(element));
         node.NativeContent = element.NativeAccessibleContent;
         node.AccessKey = element.AccessibleAccessKey;
+        node.Semantics = element.Semantics;
         if (MarksLongPress && OffersLongPress(element)) node.OffersLongPress = true;
         if (element is IRangeValueElement range)
             node.Range = AccessibleRange.Of(range);
@@ -602,6 +603,7 @@ public static partial class AccessibilityTreeBuilder
             isSelected: ContentSelected(item))
         {
             IsOffscreen = offscreen,
+            Semantics = item.HeadingLevel == 0 ? null : new() { HeadingLevel = (byte)item.HeadingLevel },
         };
 
     private static bool? ContentSelected(AccessibleContentNode item) =>
@@ -1280,6 +1282,8 @@ public static partial class AccessibilityTreeBuilder
     /// </summary>
     internal static AccessibilityRole InferRole(Element element) => element switch
     {
+        // Given a level, whatever it is made of (Element.HeadingLevel).
+        { HeadingLevel: > 0 } => AccessibilityRole.Heading,
         TextInputElement => AccessibilityRole.TextInput,
         TextAreaElement => AccessibilityRole.TextInput,
         SliderElement => AccessibilityRole.Slider,
@@ -1468,10 +1472,11 @@ public static partial class AccessibilityTreeBuilder
     /// <summary>
     /// Roles whose accessible name is derived from descendant text when no
     /// explicit <see cref="Element.AccessibleName"/> is set (as in the UIA/HTML
-    /// "name from content" rule). Currently buttons and tabs, which ARIA names from content too.
+    /// "name from content" rule). Currently buttons, tabs and headings (a row of an icon and a text),
+    /// which ARIA names from content too.
     /// </summary>
     private static bool IsNameFromContentRole(AccessibilityRole role)
-        => role is AccessibilityRole.Button or AccessibilityRole.Tab;
+        => role is AccessibilityRole.Button or AccessibilityRole.Tab or AccessibilityRole.Heading;
 
     /// <summary>
     /// Concatenates the text of an element's descendant <see cref="TextElement"/>s

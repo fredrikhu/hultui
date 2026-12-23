@@ -323,7 +323,7 @@ public class UiaTextPatternTests
     private delegate int GetTextFn(IntPtr self, int maxLength, out IntPtr text);
 
     [WindowsFact]
-    public void Selecting_IsRefused_ReadingIsTheOffer()
+    public void Selecting_IsRefused_InTextThatIsNoField()
     {
         using var rig = new Rig(Screen);
         Assert.Equal(0, rig.Provider().GetDocumentRange(out var native));

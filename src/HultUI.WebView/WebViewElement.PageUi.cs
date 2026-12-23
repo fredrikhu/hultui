@@ -163,7 +163,7 @@ public partial class WebViewElement
         actions.ReplaceChildren(cancel is null ? [okButton] : [DialogButton(cancel, ButtonVariant.Secondary, Cancel), okButton]);
 
         var body = FlexBuilder.Column(gap: 16).Children(
-            TextBuilder.New(title).FontSize(16f).FontWeight(FontWeight.Bold).TextColor(theme.TextColor),
+            TextBuilder.New(title).Heading(2).FontSize(16f).FontWeight(FontWeight.Bold).TextColor(theme.TextColor),
             TextBuilder.New(message).FontSize(13f).TextColor(theme.Secondary).LineHeight(19f));
         if (input is not null) body.AddChild(input);
         body.AddChild(actions);

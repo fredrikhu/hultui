@@ -98,6 +98,7 @@ internal sealed class ContextMenuElement : Element, Accessibility.IAccessibleIte
         _items = items;
         _theme = theme;
         _ring = theme.Ring(palette);
+        if (palette is not null) _bar.ThemeThumb = palette.ScrollThumb;
         _closeMenu = closeMenu;
         // A choice reserves the icon column whether or not it is the one in force, so
         // turning one on does not shift every label sideways.

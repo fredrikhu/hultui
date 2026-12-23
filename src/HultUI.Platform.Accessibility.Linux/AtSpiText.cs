@@ -1,5 +1,6 @@
 using System.Runtime.Versioning;
 using HultUI.Core.Accessibility;
+using HultUI.Core.Localization;
 using HultUI.Core.Primitives;
 
 namespace HultUI.Platform.Accessibility.Linux;
@@ -25,6 +26,16 @@ internal static class AtSpiText
         start = Math.Clamp(start, 0, t.Length);
         end = end < 0 ? t.Length : Math.Clamp(end, start, t.Length);
         return t.Text[start..end];
+    }
+
+    /// <summary>The run of one paragraph style at <paramref name="offset"/>: a heading, with the name its
+    /// style has in the app's language ("Heading 2"), or the text up to the next one, which has none.
+    /// The whole text where it has no kinds of paragraph.</summary>
+    public static (string? Style, int Start, int End) GetStyleRun(AccessibleText t, int offset)
+    {
+        if (t.Headings is not { } headings) return (null, 0, t.Length);
+        var (start, end, level) = headings.PartAt(Math.Clamp(offset, 0, t.Length));
+        return (level > 0 ? HultUIStrings.Current.Heading(level) : null, start, end);
     }
 
     /// <summary>The unit of <paramref name="granularity"/> holding <paramref name="offset"/>.</summary>

@@ -66,6 +66,8 @@ $appDefs = @{
     # The WPF reference (guest\wpf-reference.ps1): WPF's own UIA providers, a TextBox with the Text pattern.
     wpf      = @{ Exe = 'C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe'; Env = @{}
                   Args = @('-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', 'C:\harness\wpf-reference.ps1') }
+    # The WinUI reference (guest\winui-reference): Windows' own XAML controls with heading levels.
+    winui    = @{ Exe = $manifest.exe.winui; Env = @{}; Args = @() }
 }
 
 $script:QuietDb = -45    # quieter than this is silence (the transcript's gate too)
@@ -263,6 +265,12 @@ function Invoke-OneCheck {
                 $r = Invoke-GuestDesktop -TimeoutSec 90 -ScriptText '& C:\harness\uia-dump.ps1'
                 ($r.Out, $r.Err | Where-Object { $_ }) -join "
 " | Set-Content (Join-Path $dir ('step{0:d2}-{1}-uia.txt' -f $i, $step.name))
+            }
+            # The whole window's control view: each element's type, name, heading level and text styles.
+            if (Get-Field $step 'dumpTree' $false) {
+                $r = Invoke-GuestDesktop -TimeoutSec 90 -ScriptText '& C:\harness\uia-dump.ps1 -Tree'
+                ($r.Out, $r.Err | Where-Object { $_ }) -join "
+" | Set-Content (Join-Path $dir ('step{0:d2}-{1}-tree.txt' -f $i, $step.name))
             }
         }
         $null = Write-GuestMark 'end'

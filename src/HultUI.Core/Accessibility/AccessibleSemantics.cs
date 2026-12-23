@@ -1,0 +1,31 @@
+using HultUI.Core.Elements;
+
+namespace HultUI.Core.Accessibility;
+
+/// <summary>
+/// What an element says of itself to assistive technology beyond its role, its name and its states:
+/// the few things most elements never set. One object, made with the first of them that is set, so an
+/// element that sets none carries one empty reference, the one its description took.
+/// </summary>
+/// <remarks>
+/// <para>It never changes once made: a setter puts another in its place. So the node of a tree built from
+/// the element holds the same object, read on the bridges' threads, and a build copies nothing.</para>
+/// <para>For something new to say (plan 25: a label's element, required, invalid, a language, a cell's
+/// place), add it here and to <see cref="Same"/>, then give <see cref="AccessibilityNode"/> what the
+/// bridges read of it and <see cref="AccessibilityTreeDiffer"/> its comparison. The builder and both
+/// in-place refreshes carry the object whole.</para>
+/// </remarks>
+internal sealed record AccessibleSemantics
+{
+    /// <summary><see cref="Element.AccessibleDescription"/>. A node has its own
+    /// (<see cref="AccessibilityNode.Description"/>), which may come from a tooltip.</summary>
+    public string? Description { get; init; }
+
+    /// <summary><see cref="Element.HeadingLevel"/>: 1 to 9, or 0 for none.</summary>
+    public byte HeadingLevel { get; init; }
+
+    /// <summary>Whether a node made with <paramref name="a"/> tells what one made with
+    /// <paramref name="b"/> does. Not of the description, which a node resolves for itself.</summary>
+    public static bool Same(AccessibleSemantics? a, AccessibleSemantics? b) =>
+        ReferenceEquals(a, b) || (a?.HeadingLevel ?? 0) == (b?.HeadingLevel ?? 0);
+}

@@ -3,6 +3,7 @@ using HultUI.Core.Components;
 using HultUI.Core.Elements;
 using HultUI.Core.Events;
 using HultUI.Core.Layout;
+using HultUI.Core.Localization;
 using HultUI.Core.Primitives;
 using HultUI.Core.Rendering;
 using HultUI.Core.Styling;
@@ -91,14 +92,17 @@ public sealed class MenuBar : Component
         set { _menus = value ?? throw new ArgumentNullException(nameof(value)); _accessKeys = null; Close(); MarkDirty(); }
     }
 
-    /// <summary>Each title's AccessKey ("Alt+f", or "" for none), made once for a set of menus: the bar is
-    /// built on every open and close, and a title's mnemonic is a parse of its title.</summary>
+    /// <summary>Each title's AccessKey ("Alt+f", or "" for none), made once for a set of menus and the
+    /// app's word for Alt: the bar is built on every open and close, and a title's mnemonic is a parse of
+    /// its title.</summary>
     private string?[]? _accessKeys;
+    private string _alt = "";
 
     private string? AccessKeyOf(int index)
     {
-        if (_accessKeys is null || _accessKeys.Length != _menus.Count) _accessKeys = new string?[_menus.Count];
-        var key = _accessKeys[index] ??= _menus[index].Mnemonic is var m and not '\0' ? "Alt+" + m : "";
+        string alt = HultUIStrings.Current.KeyAlt;
+        if (_accessKeys is null || _accessKeys.Length != _menus.Count || _alt != alt) (_accessKeys, _alt) = (new string?[_menus.Count], alt);
+        var key = _accessKeys[index] ??= _menus[index].Mnemonic is var m and not '\0' ? $"{alt}+{m}" : "";
         return key.Length > 0 ? key : null;
     }
 
@@ -376,7 +380,7 @@ public sealed class MenuBarElement : BoxElement
     internal int CurrentTitle { get; set; } = -1;
 
     /// <summary>Alt (or F10) goes to the bar, as a Win32 menu bar's AccessKey says.</summary>
-    internal override string? AccessibleAccessKey => "Alt";
+    internal override string? AccessibleAccessKey => HultUIStrings.Current.KeyAlt;
 
     internal override void PatchFrom(Element source)
     {

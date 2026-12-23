@@ -10,8 +10,8 @@ using HultUI.Core.Styling;
 namespace HultUI.Core.Elements;
 
 /// <summary>
-/// A time of day, as a segmented field: <c>14:30</c>, or <c>02:30 PM</c> in twelve-hour
-/// form, with seconds when asked for. Each part is its own segment — click one, or step
+/// A time of day, as a segmented field: <c>14:30</c>, or <c>02:30 PM</c> where the culture has a
+/// twelve-hour clock, with seconds when asked for. Each part is its own segment — click one, or step
 /// between them with Left and Right; Up and Down change the one you are on, digits type
 /// into it, and the wheel over it nudges it.
 ///
@@ -34,9 +34,10 @@ public class TimePickerElement : Element
 
     private TimeOnly? _value;
     private bool _focused;
-    private int _segment;
-    // The segment a finger's press found, which its tap picks (OnTap); -1 for none.
-    private int _tapSegment = -1;
+    // The one the keyboard was put on. The format may show it no longer: ActiveSegment is the one in use.
+    private Segment _segment;
+    // The segment a finger's press found, which its tap picks (OnTap).
+    private Segment? _tapSegment;
     // Digits typed into the current segment since it was entered. Cleared by moving
     // segments, by any non-typing edit, and once the segment is full.
     private int _typed;
@@ -103,7 +104,6 @@ public class TimePickerElement : Element
         {
             if (_showSeconds == value) return;
             _showSeconds = value;
-            _segment = Math.Min(_segment, SegmentCount - 1);
             // The value reads differently now (see Value): the seconds come or go.
             NotifyValueChanged();
             MarkLayoutDirty();
@@ -111,22 +111,66 @@ public class TimePickerElement : Element
     }
     private bool _showSeconds;
 
-    /// <summary>Twelve-hour form with an AM/PM segment. The stored
-    /// <see cref="Value"/> is always a plain time of day either way.</summary>
+    /// <summary>Twelve-hour form with an AM/PM segment: what <see cref="Culture"/> has, unless the app
+    /// says which. The stored <see cref="Value"/> is always a plain time of day either way.</summary>
     public bool Use12Hour
     {
-        get => _use12Hour;
-        set { if (_use12Hour == value) return; _use12Hour = value; _segment = Math.Min(_segment, SegmentCount - 1); MarkLayoutDirty(); }
+        get => _use12Hour ?? Clock.Of(Culture).TwelveHours;
+        set { if (_use12Hour == value) return; _use12Hour = value; FormatChanged(); }
     }
-    private bool _use12Hour;
+    private bool? _use12Hour;
 
     /// <summary>How far Up and Down move the minute segment. Fifteen makes a field that
     /// only ever wants quarter hours reachable in four presses; the default of one leaves
     /// every minute typeable.</summary>
     public int MinuteStep { get; set; } = 1;
 
-    /// <summary>Names AM and PM.</summary>
-    public CultureInfo Culture { get; set; } = CultureInfo.CurrentCulture;
+    /// <summary>
+    /// Says whether the clock has twelve hours or twenty-four (<see cref="Use12Hour"/>), what is between
+    /// the hour and the minute, what AM and PM are called and which side of the time they go. The
+    /// current culture, unless the app gives one.
+    /// </summary>
+    public CultureInfo Culture
+    {
+        get => _culture ?? CultureInfo.CurrentCulture;
+        set { if (ReferenceEquals(_culture, value)) return; _culture = value; FormatChanged(); }
+    }
+    private CultureInfo? _culture;
+
+    private void FormatChanged()
+    {
+        NotifyValueChanged();
+        MarkLayoutDirty();
+    }
+
+    /// <summary>What a culture's short time says of its clock, read once for each culture in turn: a field
+    /// asks for it several times on every frame it paints.</summary>
+    private sealed record Clock(CultureInfo Culture, bool TwelveHours, bool MeridiemFirst, string Separator)
+    {
+        private static Clock? s_last;
+
+        public static Clock Of(CultureInfo culture)
+        {
+            var last = s_last;
+            if (last is not null && ReferenceEquals(last.Culture, culture)) return last;
+
+            var format = culture.DateTimeFormat;
+            string pattern = format.ShortTimePattern;
+            int hour = -1, meridiem = -1;
+            char quote = '\0';
+            for (int i = 0; i < pattern.Length; i++)
+            {
+                char c = pattern[i];
+                // Words are quoted, and may hold these letters: a time in French Canada is "HH 'h' mm".
+                if (quote != '\0') { if (c == quote) quote = '\0'; }
+                else if (c is '\'' or '"') quote = c;
+                else if (c == '\\') i++;
+                else if (c == 'h' && hour < 0) hour = i;
+                else if (c == 't' && meridiem < 0) meridiem = i;
+            }
+            return s_last = new Clock(culture, hour >= 0, meridiem >= 0 && meridiem < hour, format.TimeSeparator);
+        }
+    }
 
     /// <summary>Whether Delete and Backspace empty the field.</summary>
     public bool AllowClear { get; set; } = true;
@@ -143,19 +187,38 @@ public class TimePickerElement : Element
     }
 
     /// <summary>Which segment the keyboard is on.</summary>
-    public Segment ActiveSegment => SegmentAt(_segment);
+    public Segment ActiveSegment => IndexOf(_segment) >= 0 ? _segment : SegmentAt(SegmentCount - 1);
 
     /// <summary>What the field reads, with <c>--</c> for the parts that are unset.</summary>
     public string DisplayText => string.Concat(Parts().Select(p => p.Text));
 
-    private int SegmentCount => 2 + (_showSeconds ? 1 : 0) + (_use12Hour ? 1 : 0);
+    private int SegmentCount => 2 + (_showSeconds ? 1 : 0) + (Use12Hour ? 1 : 0);
 
+    /// <summary>The segments in the order they are shown.</summary>
     private Segment SegmentAt(int index)
     {
-        if (index == 0) return Segment.Hour;
-        if (index == 1) return Segment.Minute;
-        if (_showSeconds && index == 2) return Segment.Second;
-        return Segment.Meridiem;
+        if (MeridiemFirst)
+        {
+            if (index == 0) return Segment.Meridiem;
+            index--;
+        }
+        return index switch
+        {
+            0 => Segment.Hour,
+            1 => Segment.Minute,
+            2 when _showSeconds => Segment.Second,
+            _ => Segment.Meridiem,
+        };
+    }
+
+    private bool MeridiemFirst => Use12Hour && Clock.Of(Culture).MeridiemFirst;
+
+    /// <summary>Where a segment is, or -1 when it is not shown.</summary>
+    private int IndexOf(Segment segment)
+    {
+        for (int i = SegmentCount - 1; i >= 0; i--)
+            if (SegmentAt(i) == segment) return i;
+        return -1;
     }
 
     private TimeOnly Truncate(TimeOnly t) =>
@@ -228,8 +291,9 @@ public class TimePickerElement : Element
     /// Right at the last segment should leave Tab free to move on.</summary>
     public void MoveSegment(int delta)
     {
-        int next = Math.Clamp(_segment + delta, 0, SegmentCount - 1);
-        if (next == _segment) return;
+        var active = ActiveSegment;
+        var next = SegmentAt(Math.Clamp(IndexOf(active) + delta, 0, SegmentCount - 1));
+        if (next == active) return;
         _segment = next;
         ResetTyping();
         MarkPaintDirty();
@@ -238,15 +302,8 @@ public class TimePickerElement : Element
     /// <summary>Puts the keyboard on a segment (ignored when it is not shown).</summary>
     public void FocusSegment(Segment segment)
     {
-        int index = segment switch
-        {
-            Segment.Hour => 0,
-            Segment.Minute => 1,
-            Segment.Second => _showSeconds ? 2 : -1,
-            _ => _use12Hour ? SegmentCount - 1 : -1,
-        };
-        if (index < 0 || index == _segment) return;
-        _segment = index;
+        if (IndexOf(segment) < 0 || segment == ActiveSegment) return;
+        _segment = segment;
         ResetTyping();
         MarkPaintDirty();
     }
@@ -269,10 +326,10 @@ public class TimePickerElement : Element
         int candidate = _typedCount == 0 ? digit : _typed * 10 + digit;
         int max = segment switch
         {
-            Segment.Hour => _use12Hour ? 12 : 23,
+            Segment.Hour => Use12Hour ? 12 : 23,
             _ => 59,
         };
-        int min = segment == Segment.Hour && _use12Hour ? 1 : 0;
+        int min = segment == Segment.Hour && Use12Hour ? 1 : 0;
 
         // A second digit that would overshoot starts a fresh number instead of being
         // dropped: typing 9 then 9 into the minutes means 09 and then 09, not 09 and a
@@ -299,7 +356,7 @@ public class TimePickerElement : Element
     {
         Edit(t => segment switch
         {
-            Segment.Hour => new TimeOnly(_use12Hour ? To24Hour(number, t.Hour >= 12) : number, t.Minute, t.Second),
+            Segment.Hour => new TimeOnly(Use12Hour ? To24Hour(number, t.Hour >= 12) : number, t.Minute, t.Second),
             Segment.Minute => new TimeOnly(t.Hour, number, t.Second),
             _ => new TimeOnly(t.Hour, t.Minute, number),
         });
@@ -326,42 +383,41 @@ public class TimePickerElement : Element
     {
         if (evt.Button != 0) return;
         FocusOnPress(evt);
-        var index = SegmentIndexAt(evt.LocalPosition.X);
+        var segment = SegmentUnder(evt.LocalPosition.X);
         // A finger's press may be a scroll starting, which must leave the field alone, as Android's
         // does: the segment it found is picked, or AM/PM swung, at its tap (OnTap). A scroll that
         // takes the finger cancels the press. A swipe from the AM/PM segment swung it.
         if (evt.PointerType == PointerType.Touch)
         {
-            _tapSegment = index ?? -1;
+            _tapSegment = segment;
             evt.StopPropagation = true;
             return;
         }
-        if (index is { } i) PressSegment(i, swings: evt.PointerType != PointerType.Mouse);
+        if (segment is { } s) PressSegment(s, swings: evt.PointerType != PointerType.Mouse);
         MarkPaintDirty();
         evt.StopPropagation = true;
     }
 
     private void OnTap(ClickEvent evt)
     {
-        if (evt.PointerType != PointerType.Touch || _tapSegment < 0) return;
-        int index = _tapSegment;
-        _tapSegment = -1;
-        if (index >= SegmentCount) return;   // the format lost a segment meanwhile
-        PressSegment(index, swings: true);
+        if (evt.PointerType != PointerType.Touch || _tapSegment is not { } segment) return;
+        _tapSegment = null;
+        if (IndexOf(segment) < 0) return;   // the format lost the segment meanwhile
+        PressSegment(segment, swings: true);
         MarkPaintDirty();
     }
 
-    /// <summary>A press of segment <paramref name="index"/>: it is picked, and a press of the AM/PM
+    /// <summary>A press of a segment: it is picked, and a press of the AM/PM
     /// segment it is on already swings it where <paramref name="swings"/>. A finger has no Up, Down,
     /// A or P (a phone's digits keyboard has no letters); a mouse keeps the keys.</summary>
-    private void PressSegment(int index, bool swings)
+    private void PressSegment(Segment segment, bool swings)
     {
-        if (index != _segment)
+        if (segment != ActiveSegment)
         {
-            _segment = index;
+            _segment = segment;
             ResetTyping();
         }
-        else if (swings && SegmentAt(index) == Segment.Meridiem)
+        else if (swings && segment == Segment.Meridiem)
             SetMeridiem(pm: _value is not { Hour: >= 12 });
     }
 
@@ -370,9 +426,9 @@ public class TimePickerElement : Element
         // Not while a page is scrolled past it, and not on a sideways swipe — see
         // NumericUpDownElement.OnScroll.
         if (!evt.IsFor(this) || evt.RemainingDeltaY == 0) return;
-        if (SegmentIndexAt(evt.LocalPosition.X) is { } index && index != _segment)
+        if (SegmentUnder(evt.LocalPosition.X) is { } segment && segment != ActiveSegment)
         {
-            _segment = index;
+            _segment = segment;
             ResetTyping();
         }
         // Wheel up is away from the user, which reads as "later".
@@ -401,8 +457,8 @@ public class TimePickerElement : Element
             case KeyCode.End: Edit(_ => _showSeconds ? new TimeOnly(23, 59, 59) : new TimeOnly(23, 59)); ResetTyping(); break;
             // A for AM and P for PM, which is what the segment's own letters suggest and
             // what every native time field accepts.
-            case KeyCode.A when _use12Hour: SetMeridiem(pm: false); break;
-            case KeyCode.P when _use12Hour: SetMeridiem(pm: true); break;
+            case KeyCode.A when Use12Hour: SetMeridiem(pm: false); break;
+            case KeyCode.P when Use12Hour: SetMeridiem(pm: true); break;
             case KeyCode.Delete or KeyCode.Backspace when AllowClear: Clear(); break;
             default: return;
         }
@@ -423,9 +479,9 @@ public class TimePickerElement : Element
     /// broken. Every point in the field picks the segment closest to it, which is also
     /// what makes the two ends of the field big targets.</para>
     /// </summary>
-    private int? SegmentIndexAt(float localX)
+    private Segment? SegmentUnder(float localX)
     {
-        int? best = null;
+        Segment? best = null;
         float bestDistance = float.MaxValue;
         // The same lead the render uses, so the segment under the pointer is the one that
         // was drawn there. Nearest-segment would paper over a mismatch, which is exactly why
@@ -434,14 +490,14 @@ public class TimePickerElement : Element
         foreach (var part in Parts())
         {
             float right = x + part.Width;
-            if (part.SegmentIndex >= 0)
+            if (part.Segment is not null)
             {
-                if (localX >= x && localX < right) return part.SegmentIndex;
+                if (localX >= x && localX < right) return part.Segment;
                 float distance = localX < x ? x - localX : localX - right;
                 if (distance < bestDistance)
                 {
                     bestDistance = distance;
-                    best = part.SegmentIndex;
+                    best = part.Segment;
                 }
             }
             x = right;
@@ -463,10 +519,10 @@ public class TimePickerElement : Element
     private float PartsLeadX(float contentWidth) =>
         Math.Max(0f, (contentWidth - Parts().Sum(p => p.Width)) / 2f);
 
-    /// <summary>One drawn run of the field: a segment or a separator, its text, and how
+    /// <summary>One drawn run of the field: a segment, or a separator (null), its text, and how
     /// much room it takes. Widths are in character cells rather than measured text, so the
     /// digits do not shuffle sideways as they change.</summary>
-    private readonly record struct Part(string Text, int SegmentIndex, float Width);
+    private readonly record struct Part(string Text, Segment? Segment, float Width);
 
     // Every part's width comes off these, set at measure time from the font.
     private float _digitWidth = 8f;
@@ -480,26 +536,32 @@ public class TimePickerElement : Element
         float pad = _theme.SegmentPaddingX * 2;
         float twoDigits = _digitWidth * 2 + pad;
 
-        int index = 0;
-        yield return new Part(HourText(), index++, twoDigits);
-        yield return new Part(":", -1, _separatorWidth);
-        yield return new Part(TwoDigits(_value?.Minute), index++, twoDigits);
+        bool twelve = Use12Hour, first = MeridiemFirst;
+        string separator = Clock.Of(Culture).Separator;
+        if (first)
+        {
+            yield return new Part(MeridiemText(), Segment.Meridiem, _meridiemWidth + pad);
+            yield return new Part(" ", null, _separatorWidth);
+        }
+        yield return new Part(HourText(), Segment.Hour, twoDigits);
+        yield return new Part(separator, null, _separatorWidth);
+        yield return new Part(TwoDigits(_value?.Minute), Segment.Minute, twoDigits);
         if (_showSeconds)
         {
-            yield return new Part(":", -1, _separatorWidth);
-            yield return new Part(TwoDigits(_value?.Second), index++, twoDigits);
+            yield return new Part(separator, null, _separatorWidth);
+            yield return new Part(TwoDigits(_value?.Second), Segment.Second, twoDigits);
         }
-        if (_use12Hour)
+        if (twelve && !first)
         {
-            yield return new Part(" ", -1, _separatorWidth);
-            yield return new Part(MeridiemText(), index, _meridiemWidth + pad);
+            yield return new Part(" ", null, _separatorWidth);
+            yield return new Part(MeridiemText(), Segment.Meridiem, _meridiemWidth + pad);
         }
     }
 
     private string HourText()
     {
         if (_value is not { } t) return Empty;
-        int hour = _use12Hour ? (t.Hour % 12 == 0 ? 12 : t.Hour % 12) : t.Hour;
+        int hour = Use12Hour ? (t.Hour % 12 == 0 ? 12 : t.Hour % 12) : t.Hour;
         return hour.ToString("00", CultureInfo.InvariantCulture);
     }
 
@@ -556,7 +618,7 @@ public class TimePickerElement : Element
         // field twitches as the time changes.
         var digit = ctx.MeasureText("0", style, float.MaxValue, 1);
         _digitWidth = digit.Width;
-        _separatorWidth = ctx.MeasureText(":", style, float.MaxValue, 1).Width;
+        _separatorWidth = ctx.MeasureText(Clock.Of(Culture).Separator, style, float.MaxValue, 1).Width;
         _meridiemWidth = Math.Max(
             Math.Max(ctx.MeasureText(Designator(am: true), style, float.MaxValue, 1).Width,
                      ctx.MeasureText(Designator(am: false), style, float.MaxValue, 1).Width),
@@ -594,6 +656,7 @@ public class TimePickerElement : Element
             TextAlign = TextAlign.Center,
         };
 
+        var on = ActiveSegment;
         float x = content.X + PartsLeadX(content.Width);
         float top = box.Y + _boxTheme.Padding.Top;
         float height = box.Height - _boxTheme.Padding.Top - _boxTheme.Padding.Bottom;
@@ -601,8 +664,8 @@ public class TimePickerElement : Element
         foreach (var part in Parts())
         {
             var rect = new Rect(x, top, part.Width, height);
-            bool active = _focused && part.SegmentIndex == _segment;
-            bool separator = part.SegmentIndex < 0;
+            bool active = _focused && part.Segment == on;
+            bool separator = part.Segment is null;
 
             if (active)
                 ctx.DrawRoundedRect(rect, new CornerRadius(_theme.SegmentCornerRadius),
@@ -623,11 +686,14 @@ public class TimePickerElement : Element
         if (source is not TimePickerElement p) return;
         MinuteStep = p.MinuteStep;
         Style = p.Style;
-        Culture = p.Culture;
+        if (!ReferenceEquals(_culture, p._culture) || _use12Hour != p._use12Hour)
+        {
+            (_culture, _use12Hour) = (p._culture, p._use12Hour);
+            MarkLayoutDirty();
+        }
         AllowClear = p.AllowClear;
         OnValueChanged = p.OnValueChanged;
         ShowSeconds = p._showSeconds;
-        Use12Hour = p._use12Hour;
         Value = p._value;
         // Seconds, twelve hours or a culture print the same time differently: what a reader
         // reads changes with it (the value setter tells only a new time).

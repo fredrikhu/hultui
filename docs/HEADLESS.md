@@ -331,6 +331,8 @@ window.RenderLog.Ops;                         // RenderOp { Name, Args, Depth }
 
 **Determinism.** `DeterministicRecording()` also swaps in `FixedMetricsMeasureContext`, which derives text geometry from font size alone (0.5× width, 1.2× height) instead of real font data. Baselines then match across operating systems — at the cost of positions no longer reflecting real rendering. Use it for layout/paint regression baselines committed to a repo that CI runs on another OS. Use plain `new HeadlessOptions { RecordDrawCalls = true }` to keep real metrics when a test is pinned to one platform.
 
+**Numbers, dates and times follow the machine's culture**, as they do in the app: a number field shows "1.5" on one computer and "1,5" on another, and a time field has AM/PM or not. A test that says what one shows sets `CultureInfo.CurrentCulture` first and puts it back after. HultUI's own use `[UseCulture("")]` (`tests/Shared/UseCultureAttribute.cs`), where `""` is the invariant culture: a decimal point and 24 hours. Give a golden image's controls a `Culture`.
+
 **Element attribution is not implemented** — ops carry no element identity, so "what did *this* element draw?" means matching on coordinates or text.
 
 **A selectable or linked label logs as `DrawParagraph`, not `DrawText`.** It keeps the paragraph it hit-tests clicks against and draws from it, so its op reads `DrawParagraph "text" at x,y width=w …` with the content box's corner and width. A query for a selectable label's text asks for both: `Named("DrawText").Concat(Named("DrawParagraph"))`.
@@ -344,6 +346,51 @@ using var image = window.CapturePixels();   // SKImage, layout size × scale
 The image is in Skia's native byte order, **BGRA** on Windows, Linux and macOS (`SkiaRasterRenderSurface.PixelColorType`), because Skia's CPU rasterizer is only fast into that order (into RGBA a frame cost two to eight times as much; docs/DECISIONS.md, 2026-11-17). Read a colour with `image.PeekPixels().GetPixelColor(x, y)`, or `ReadPixels` into an RGBA bitmap; don't index its bytes as RGBA. Comparing two frames' bytes for equality is fine in either order.
 
 Sessions support DPI testing: `HeadlessSession.Create(scale: 2f)` or `window.SetScale(1.5f)`.
+
+## Accessibility Audit
+
+```csharp
+Assert.Empty(session.Window.AuditAccessibility());
+```
+
+`AuditAccessibility()` checks what the window shows now against the parts of WCAG 2.2 AA a program can measure. A finding names the element, what was measured, the limit and what to do:
+
+```text
+TextContrast: The text "Draft" in Label "Draft" at (24, 24, 34 x 21.3) has 2.84 to 1 (#999999 on #FFFFFF). At 16 px it needs 4.5 to 1.
+```
+
+| Rule | Finds | WCAG |
+|---|---|---|
+| `Name` | A control or picture with no name, and a dropdown or picker named only by what is chosen in it | 4.1.2, 1.1.1 |
+| `LabelInName` | A control whose `AccessibleName` leaves out the text it shows | 2.5.3 |
+| `TextContrast` | Text under 4.5 to 1, or 3 to 1 from 24 px (18.66 px in bold) | 1.4.3 |
+| `ControlContrast` | A field's outline or fill, the box and tick of a checkbox, a slider's track, an icon alone in a button: under 3 to 1 | 1.4.11 |
+| `TargetSize` | A target under 24 × 24 px with another target too close: a 24 px circle on its centre touches the other's box, or the circle of another small one | 2.5.8 |
+| `Keyboard` | A click handler that takes no focus, a link in text, a scroll view the keyboard cannot scroll | 2.1.1 |
+| `WindowTitle` | No title, or the framework's own | 2.4.2 |
+
+**It looks at one state.** Open the menu, move the mouse over the row or focus the field first, and audit again. Try each theme the app has.
+
+**Contrast is measured on pixels.** The audit draws the window again on a surface of its own, with and without its text. Opacity, gradients, pictures and highlights count as they show. Soft edges do not: a letter is compared in its full colour, as WCAG defines it. Pressing is measured the same way, by asking the window what a press beside the control would hit, so an enlarged pointer area counts.
+
+**What is left out.** While a modal dialog is open, only the dialog is checked. Disabled controls need a name and nothing else. So does whatever a popup covers.
+
+**Leaving something out yourself.** Give the reason. An exemption names a rule, an element with all that is in it, or both:
+
+```csharp
+session.Window.AuditAccessibility(
+    new AuditExemption("a logo: WCAG leaves logotypes out")
+    { Rule = AccessibilityRule.TextContrast, Element = e => e.AutomationId == "logo" });
+```
+
+**What it cannot tell you:**
+
+- Whether a name is a good one, the order of the focus is sensible, or a click handler's keyboard twin works.
+- Whether the focus shows, which takes two frames to see. `AccessibilityGalleryTests` has a test of that to copy.
+- The contrast and size of what a control paints itself and does not tell a screen reader about: a number field's arrows, a time picker's parts, a scroll view's own scrollbars.
+- That a list's rows can be reached, where the focus is in a field and a key handler above the list moves its `SelectedIndex`. The audit takes the handler's word for it.
+
+An audit takes 2 to 4 ms for a 480 × 360 window, and 20 to 40 ms for an app's at 1400 × 900. HultUI's own controls are audited in every state and theme by `AccessibilityGalleryTests`. It lists what is still wrong with them, and the step of the plan that puts it right.
 
 ## Simulated Monitors
 

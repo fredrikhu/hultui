@@ -298,11 +298,8 @@ internal sealed class AtSpiObjectHandler : IPathMethodHandler
                 Reply(context, "au", (ref MessageWriter w) => AtSpiMarshal.WriteStateSet(ref w, node));
                 break;
             case "GetAttributes":
-                Reply(context, "a{ss}", static (ref MessageWriter w) =>
-                {
-                    var d = w.WriteDictionaryStart();
-                    w.WriteDictionaryEnd(d);
-                });
+                string? level = node.Node is { } applied ? AtSpiAccessible.LevelOf(applied) : null;
+                Reply(context, "a{ss}", (ref MessageWriter w) => WriteAttribute(ref w, AtSpiConstants.AttributeLevel, level));
                 break;
             case "GetApplication":
                 Reply(context, "(so)", (ref MessageWriter w) =>
@@ -461,6 +458,19 @@ internal sealed class AtSpiObjectHandler : IPathMethodHandler
         }
     }
 
+    /// <summary>A dictionary of attributes: one, or none where it has no value.</summary>
+    private static void WriteAttribute(ref MessageWriter w, string name, string? value)
+    {
+        var attributes = w.WriteDictionaryStart();
+        if (value is not null)
+        {
+            w.WriteDictionaryEntryStart();
+            w.WriteString(name);
+            w.WriteString(value);
+        }
+        w.WriteDictionaryEnd(attributes);
+    }
+
     // ───────────────────────────────────────────────── org.a11y.atspi.Text
 
     private void HandleText(MethodContext context, string member, AtSpiAccessible node)
@@ -539,14 +549,12 @@ internal sealed class AtSpiObjectHandler : IPathMethodHandler
             case "GetAttributes":
             case "GetAttributeRun":
             {
-                // No attributes: one run, the whole text.
-                int length = text.Length;
+                var (style, start, end) = AtSpiText.GetStyleRun(text, reader.ReadInt32());
                 Reply(context, "a{ss}ii", (ref MessageWriter w) =>
                 {
-                    var d = w.WriteDictionaryStart();
-                    w.WriteDictionaryEnd(d);
-                    w.WriteInt32(0);
-                    w.WriteInt32(length);
+                    WriteAttribute(ref w, AtSpiConstants.AttributeParagraphStyle, style);
+                    w.WriteInt32(start);
+                    w.WriteInt32(end);
                 });
                 break;
             }
@@ -559,8 +567,13 @@ internal sealed class AtSpiObjectHandler : IPathMethodHandler
                 });
                 break;
             case "GetAttributeValue":
-                Reply(context, "s", static (ref MessageWriter w) => w.WriteString(""));
+            {
+                int offset = reader.ReadInt32();
+                string? value = reader.ReadString() == AtSpiConstants.AttributeParagraphStyle
+                    ? AtSpiText.GetStyleRun(text, offset).Style : null;
+                Reply(context, "s", (ref MessageWriter w) => w.WriteString(value ?? ""));
                 break;
+            }
             case "GetBoundedRanges":
                 Reply(context, "a(iisv)", static (ref MessageWriter w) =>
                 {

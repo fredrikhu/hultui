@@ -49,6 +49,73 @@ public class HultUIStrings : StringTable
     /// <summary>Spoken name of the "⋯" on the bar over a finger's selection, which opens the whole menu.</summary>
     public virtual string More => "More";
 
+    // ── The keys of a shortcut, in a menu, a tooltip or a key chip: KeyChord.ToDisplayString ──
+    // A Mac shows ⌥, ⇧ and ⌘ for the first three, in every language.
+
+    /// <summary>A modifier key: "Strg" on a German keyboard.</summary>
+    public virtual string KeyCtrl => "Ctrl";
+    /// <summary>A modifier key. Also what a screen reader says opens the menu bar.</summary>
+    public virtual string KeyAlt => "Alt";
+    /// <summary>A modifier key: "Umschalt" on a German keyboard.</summary>
+    public virtual string KeyShift => "Shift";
+    /// <summary>The key with the Windows logo, or a Linux desktop's Super.</summary>
+    public virtual string KeySuper => "Super";
+    /// <summary>A key.</summary>
+    public virtual string KeyEnter => "Enter";
+    /// <summary>A key.</summary>
+    public virtual string KeyEscape => "Esc";
+    /// <summary>A key.</summary>
+    public virtual string KeyTab => "Tab";
+    /// <summary>A key.</summary>
+    public virtual string KeySpace => "Space";
+    /// <summary>A key.</summary>
+    public virtual string KeyBackspace => "Backspace";
+    /// <summary>A key: "Entf" on a German keyboard.</summary>
+    public virtual string KeyDelete => "Delete";
+    /// <summary>A key: "Einfg" on a German keyboard.</summary>
+    public virtual string KeyInsert => "Insert";
+    /// <summary>A key: "Pos1" on a German keyboard.</summary>
+    public virtual string KeyHome => "Home";
+    /// <summary>A key: "Ende" on a German keyboard.</summary>
+    public virtual string KeyEnd => "End";
+    /// <summary>A key: "Bild auf" on a German keyboard.</summary>
+    public virtual string KeyPageUp => "PgUp";
+    /// <summary>A key: "Bild ab" on a German keyboard.</summary>
+    public virtual string KeyPageDown => "PgDn";
+    /// <summary>A key.</summary>
+    public virtual string KeyCapsLock => "CapsLock";
+    /// <summary>A key.</summary>
+    public virtual string KeyNumLock => "NumLock";
+    /// <summary>A key.</summary>
+    public virtual string KeyScrollLock => "ScrollLock";
+    /// <summary>A key.</summary>
+    public virtual string KeyPrintScreen => "PrintScreen";
+    /// <summary>A key.</summary>
+    public virtual string KeyPause => "Pause";
+    /// <summary>The key that opens the context menu.</summary>
+    public virtual string KeyMenu => "Menu";
+    /// <summary>A keyboard's browser-back key, and Android's Back.</summary>
+    public virtual string KeyBack => "Back";
+    /// <summary>A key of the numeric keypad, <paramref name="key"/> being what is on it: "Num 5", "Num +",
+    /// "Num Enter".</summary>
+    public virtual string KeyNumpad(string key) => $"Num {key}";
+    /// <summary>A keyboard's or a remote's key.</summary>
+    public virtual string KeyMediaPlayPause => "Play/Pause";
+    /// <summary>A keyboard's or a remote's key.</summary>
+    public virtual string KeyMediaPlay => "Media Play";
+    /// <summary>A keyboard's or a remote's key.</summary>
+    public virtual string KeyMediaPause => "Media Pause";
+    /// <summary>A keyboard's or a remote's key.</summary>
+    public virtual string KeyMediaStop => "Media Stop";
+    /// <summary>A keyboard's or a remote's key.</summary>
+    public virtual string KeyMediaNext => "Next Track";
+    /// <summary>A keyboard's or a remote's key.</summary>
+    public virtual string KeyMediaPrevious => "Previous Track";
+    /// <summary>A keyboard's or a remote's key.</summary>
+    public virtual string KeyMediaFastForward => "Fast Forward";
+    /// <summary>A keyboard's or a remote's key.</summary>
+    public virtual string KeyMediaRewind => "Rewind";
+
     // ── Buttons several controls have ──
 
     /// <summary>A dialog's button when the app gives no other word.</summary>
@@ -183,7 +250,8 @@ public class HultUIStrings : StringTable
     public virtual string ClearFormatting => "Clear formatting";
     /// <summary>Ordinary text, as against a heading or a list.</summary>
     public virtual string Paragraph => "Paragraph";
-    /// <summary>Toolbar button; also spoken when the keyboard makes one. <paramref name="level"/> is 1 to 6.</summary>
+    /// <summary>Toolbar button; also spoken when the keyboard makes one, and on Linux the name of the
+    /// paragraph's style, which a screen reader says. <paramref name="level"/> is 1 to 6.</summary>
     public virtual string Heading(int level) => $"Heading {level}";
     /// <summary>Toolbar button; also spoken when the keyboard makes one.</summary>
     public virtual string BulletedList => "Bulleted list";

@@ -63,6 +63,42 @@ the ratios in the task's table came out the same. No real screen reader was used
 | **F5 Popups that fit** | Text at 200 % halves the window: 800 × 600 becomes 400 × 300 units. So A3 is also 1.4.4 and 1.4.10, and must land **before** the desktop's text size is followed | A3, A4, B4, B11 |
 | **F6 Accessibility audit** | A call in `HultUI.Headless` that lists unnamed controls, low contrast, small targets and mouse-only controls. It is HultUI's regression net and the tool for what the criteria leave to the app | B1, B6, B10, B11 |
 
+**F6, as built (step 1.6):** `session.Window.AuditAccessibility()`, with seven rules: name, label in name, text
+contrast, control contrast, target size, keyboard and window title (`docs/HEADLESS.md`).
+
+- **Contrast** is read from the window drawn three times: without its text, with it in solid colour, and with
+  each text in a colour of its own, which says whose a pixel is. Measuring the finished frame would have read
+  every thin letter as its blend with the ground.
+- **The gallery** has every public element of Core, at rest, hovered, pressed, focused, disabled, chosen and open: 212
+  audits in each of the 13 themes, 6 s in all in Release. It lists what it knows is wrong, by step, and
+  fails on anything new and on anything listed that is gone.
+- **What it found**, with the step that removes it:
+
+  | Finding | Themes | Step |
+  |---|---|---|
+  | A link in text opens only by the mouse (B3) | all | 2.3 |
+  | A scroll view, and a list that takes no focus, cannot be scrolled from the keyboard (N1) | all | 2.4 |
+  | Selectable text, a focusable box and a focusable list show no focus (N7) | Light, Dark (the two it is checked in) | 2.4 |
+  | A tab's close button is 16 px and inside the tab, which is a target too (B10) | all | 2.6 |
+  | A scrollbar's thumb has 2.57 to 2.96 against the page. Its colour is fixed, not the theme's | Light and six named | 1.7, done |
+  | On the chosen day of a calendar the focus is a 1.5 px ring inside the day's own fill, 1.54 (Light) and 1.86 (Dark) from it | Light, Dark | 1.7, done |
+  | The link button of the rich text toolbar is the emoji 🔗, of which under a quarter reaches 3. On Windows, 2.28 in Light. Not in the gallery, whose fonts are the same on every system | Light | 1.7, done |
+
+- **Not in the gallery:** `Box.OnClick` without focus (N6). It stays possible after 2.4, and the audit reports it.
+- **1.5b removes nothing here:** every built-in control can be named today. What it changes is what an app has to write.
+- **Steps 2.6 and 1.1 can rely on it:** a press is measured by asking the window, so larger pointer areas will count, and a
+  colour that drops under its limit in any state fails the gallery.
+
+**As built (step 1.7):** the three findings above that had no step.
+
+- **Thumb:** `ControlBorder`, moved on until it has 3 to 1 on the bar's track as well. The audit asked only for the
+  page, where `ControlBorder` alone passes, but it has 2.0 to 2.7 on the track, which is all round the thumb under
+  the pointer. The audit cannot see a scroll view's own bars, so `ControlContrastTests` measures all six kinds.
+- **Calendar:** the ring on the chosen day is 2 px inside the fill, in the day's text colour. At the fill's rim it
+  would only have made the day look smaller.
+- **Link button:** the word, as "Pic" and "Tbl" beside it. An emoji cannot take the theme's colour, and which font
+  draws it differs by system.
+
 ## 3. Part A: feature gaps
 
 Classes: **docs** (already possible), **sugar** (convenience over what exists), **new**, **no** (not
@@ -102,6 +138,25 @@ worth doing). Sizes are in §7.
   a `try` for every element (cost on hot paths).
 - **Existing apps:** no change until they subscribe, apart from the lines on stderr.
   `StackOverflowException` and access violations still end the process.
+- **As built (step 1.4a), where it differs or says more:**
+  - `event Action<UnhandledExceptionReport>`, with `Exception`, `Source`, `Element` and `Handled`. The sources
+    are the table's, plus `AccessibilityAction`, `DragAndDrop` and `LiveResize` for the hidden paths. The
+    innermost source wins: a click handler that a reader set off is `EventHandler`, and still never ends the app.
+  - With nobody listening nothing is caught at all: each place has an exception filter that is false then.
+  - **The app is told when its answer can take effect.** An error inside a build or a frame is held until that
+    is over. Told at once, a write to a signal the running build reads was lost, and so was a toast shown while
+    a frame was drawn.
+  - One element that fails to draw: the frame is drawn again from the start without it. It is tried again when
+    it, or something in it, is marked, or its size changes.
+  - `OnMount` that throws: an empty box that builds no more until it is put in the tree again.
+  - A list's row template counts as a build: that row is empty, and a rebuild tries it again.
+  - `CloseRequested` that throws keeps the window open, since it may have been about to ask about unsaved work.
+  - An answer that makes the same thing fail for ever leaves `Run()` after 100 rounds.
+  - **Found on the way and fixed:** opening a window from `Activated`, or from anything that runs inside a frame,
+    ended the app ("Collection was modified"). Effects in an endless loop never ran again once the loop guard
+    had stopped them.
+  - **Not covered:** the style and layout passes, the accessibility tree and the graphics device leave `Run()`
+    as before.
 
 ### A2. Localization of built-in text
 
@@ -162,6 +217,24 @@ worth doing). Sizes are in §7.
   - The marked language of the tests moved to `tests/Shared`, and each package has a test like Core's. It found one
     string that could never show (an empty flame graph's), now removed.
   - Left to 1.3c, with the names of keys: units, speeds ("0.5×") and how numbers are written.
+- **As built (step 1.3c), where it differs or says more:**
+  - 31 strings for keys. On a Mac the modifiers are its signs in every language, so they are not strings.
+  - **`Chord` is only shown.** `ShortcutHint` stays for a command with several keys and wins over it. The
+    framework's own hints (text menus, find bar, formatting toolbar, palette) are chords now, and a test presses
+    each one and compares with a click on its button.
+  - **Controls ask for the current culture each time** (number, time and date field, calendar). The date field
+    and the calendar kept the one they were made with, so they did not follow a change.
+  - **The time field needed more than 12 or 24 hours.** 15 cultures put AM/PM first and 12 write "14.30". A
+    French Canadian time is "14 h 30": its "h" is a word, and does not mean twelve hours.
+  - **A number field needed more than a separator.** The minus is U+2212 in Swedish, and in Hebrew and Arabic
+    it follows a direction mark that nobody sees, without which .NET does not read "-5" back.
+  - Numbers in the player, flame graphs and diagrams follow the culture. Units stay the
+    international symbols.
+  - **Found on the way:** bar, line and histogram charts kept their axis and label text when the language changed.
+    They write it again now. And RTF export wrote a Swedish minus in its codes for emoji and Chinese
+    characters, which a word processor does not read.
+  - `FirstDayOfWeek` follows the control's `Culture`. It followed the machine's, so a calendar pinned to
+    Swedish began on Sunday on an American computer.
 
 ### A3. Popups larger than the window allows
 
@@ -467,6 +540,27 @@ worth doing). Sizes are in §7.
   match that. NVDA's heading keys may work only in documents.
 - **Rejected:** a node for every cell (a million-row table must stay as fast as it is).
 - **Existing apps:** apps that use `TableView` are read by cell. The accessible row label stays.
+- **As built (step 1.5a), where it differs or says more:**
+  - **The block** is `AccessibleSemantics`, an object that never changes once made. It took the place of the
+    element's description field, so an element is no larger. One that sets a description or a level has one
+    such object (32 bytes). A node holds the element's own object, so a build copies nothing. 1.5b, 3.2 and
+    3.4 add their fields there, to its `Same`, and to the differ and the bridges.
+  - **`Heading(level)` is on every element**, 1 to 9 (UI Automation's range), not on texts only: a heading is
+    often an icon and a text in a row. Such a box is named by its texts.
+  - **A heading without a level is level 2**, ARIA's default. Aperture's 13 headings, which have the role
+    alone, are that now.
+  - **A dialog's title is level 2**, as in the W3C's own example of a modal dialog. WinUI gives nothing to
+    match: the title of its `ContentDialog` is no heading.
+  - **Rich text goes further than WinUI.** Its `RichEditBox` tells no headings, and both readers read
+    "Decisions" as plain text. HultUI tells them as Word does (`StyleId`) and as LibreOffice does
+    (`paragraph-style`), the attributes NVDA's and Orca's sources read.
+  - **A reader can now place the caret on Windows** (UI Automation's `Select`, in the three text fields).
+    Narrator's heading key goes to a heading in the editor by placing the caret there. While that was refused,
+    the key was silent at the editor and the page's headings after it could not be reached.
+  - **NVDA has no heading keys in a native window**, WinUI's included, and says no level there. Narrator has
+    both. What was heard is in [24](24-reader-vm.md), 7.3.
+  - **Not covered:** headings in the editor on Android, where the whole editor is one node. Lists and quotes in
+    the editor say "Normal", as any other paragraph.
 
 ### B9. Timing
 
@@ -657,6 +751,7 @@ PR, except 2.8. The few words phase 0 adds ("Close") move to the strings table i
 | 1.5a | Semantics block, heading levels in all three bridges | B8 | – | M |
 | 1.5b | Label relation, required, invalid, message in all three bridges | B6, B7 | 1.5a | M |
 | 1.6 | `AuditAccessibility()`, run over a gallery of every control and state | F6 | 1.1 | M |
+| 1.7 | The scrollbar's thumb, the focus on a calendar's chosen day, the toolbar's link button | F6 | 1.6 | S |
 
 ### Phase 2: behaviour on the foundations
 
