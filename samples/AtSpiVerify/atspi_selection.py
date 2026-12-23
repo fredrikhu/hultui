@@ -109,8 +109,11 @@ for name in ("Emoji input", "Emoji area", "Emoji editor"):
     wait(100)
     boxes = [T.get_character_extents(node, i, Atspi.CoordType.WINDOW) for i in (0, 1, 2, 3, 6)]
     check(f"{name}: characters side by side", True, all(a.x + a.width <= b.x + 1 for a, b in zip(boxes, boxes[1:])) and boxes[0].width > 0)
-    check(f"{name}: the character at each box", [0, 1, 2, 3, 6],
-          [T.get_offset_at_point(node, b.x + b.width // 2, b.y + b.height // 2, Atspi.CoordType.WINDOW) for b in boxes])
+    # The editor answers the nearest place between two characters, so: near a character's left edge, and none
+    # after two emoji drawn as one.
+    points = boxes[:4] if name == "Emoji editor" else boxes
+    check(f"{name}: the character at each box", [0, 1, 2, 3, 6][:len(points)],
+          [T.get_offset_at_point(node, b.x + b.width // 4, b.y + b.height // 2, Atspi.CoordType.WINDOW) for b in points])
 
 T.set_caret_offset(found["Emoji area"], 3)
 wait(300)

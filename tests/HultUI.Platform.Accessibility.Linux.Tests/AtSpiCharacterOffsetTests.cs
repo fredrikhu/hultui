@@ -157,6 +157,7 @@ public class AtSpiCharacterOffsetTests
         Assert.Equal(("Heading 1", 6, 11), AtSpiText.GetStyleRun(text, 6));
         Assert.Equal(("Heading 1", 6, 11), AtSpiText.GetStyleRun(text, 10));
         Assert.Equal((null, 11, 15), AtSpiText.GetStyleRun(text, 11));
+        Assert.Equal((null, 0, Characters.Length), AtSpiText.GetStyleRun(Text(), 2));   // no kinds of paragraph: one run
     }
 
     /// <summary>Two emoji can share their first unit (😀 and 😁) or their second (😀 and 🨀): a change of one to
