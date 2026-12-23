@@ -390,6 +390,20 @@ as they were.
 **Why.** SDL makes room for a standard title bar above the size it is given. This frame has none, and gave that
 room to the content.
 
+### Windows: an open window keeps its size when its display's scale changes
+
+**Fixed.** An open window with HultUI's own frame grew at each change of its display's scale: 400 x 300 units became
+400 x 375 at 150 % and 400 x 427 back at 100 %. It now stays 400 x 300. A window that was maximized or minimized
+meanwhile no longer comes back taller either.
+
+**Fixed.** A full screen window, with either frame, grew past its display when the scale changed: 2883 x 1623 pixels
+on a 1920 x 1080 display at 150 %. It now covers the display, as before the change.
+
+**What to do.** Nothing.
+
+**Why.** SDL sizes the window again at the new scale, and HultUI once more to keep its layout units. Both made room for
+a standard title bar. HultUI did it for a full screen window as well, whose size is the display's.
+
 ### Headings with a level
 
 **New.** `Text.New("Sales").Heading(2)` makes the text a heading of level 2 to a screen reader, which says

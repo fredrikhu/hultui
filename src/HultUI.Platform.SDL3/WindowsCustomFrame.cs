@@ -34,10 +34,14 @@ internal sealed unsafe class WindowsCustomFrame : IDisposable
 
     private const uint WM_SIZE = 0x0005;
     private const uint WM_STYLECHANGING = 0x007C;
+    private const uint WM_DISPLAYCHANGE = 0x007E;
     private const uint WM_GETMINMAXINFO = 0x0024;
+    private const uint WM_WINDOWPOSCHANGING = 0x0046;
     private const uint WM_NCCALCSIZE = 0x0083;
     private const uint WM_NCHITTEST = 0x0084;
     private const uint WM_MOUSEMOVE = 0x0200;
+    private const uint WM_DPICHANGED = 0x02E0;
+    private const uint WM_GETDPISCALEDSIZE = 0x02E4;
     private const uint WM_NCMOUSEMOVE = 0x00A0;
     private const uint WM_NCLBUTTONDOWN = 0x00A1;
     private const uint WM_NCLBUTTONUP = 0x00A2;
@@ -95,6 +99,7 @@ internal sealed unsafe class WindowsCustomFrame : IDisposable
     private const int SM_CYFRAME = 33;
     private const int SM_CXPADDEDBORDER = 92;
 
+    private const uint SWP_NOSIZE = 0x0001;
     private const uint SWP_NOZORDER = 0x0004;
     private const uint SWP_NOACTIVATE = 0x0010;
     private const uint SWP_NOOWNERZORDER = 0x0200;
@@ -123,6 +128,15 @@ internal sealed unsafe class WindowsCustomFrame : IDisposable
     private bool _maxLeaveTracked; // WM_NCMOUSELEAVE is armed for the current NC hover
     private bool _wasZoomed;       // maximized state at the last WM_SIZE (see ExtendFrame)
     private bool _lendingSysMenu;  // ShowSystemMenu has WS_SYSMENU on for its menu (see WM_STYLECHANGING)
+
+    /// <summary>
+    /// The client size, in pixels, that SDL's next move of the window is to give it. SDL works out
+    /// the window's own size with a standard caption, so <c>WM_WINDOWPOSCHANGING</c> puts the size
+    /// this frame needs in its place. Set round a call that lets SDL size the window.
+    /// <see cref="WindowsPlacement.SetClientSize"/> does not do there: the scale can change in the
+    /// middle of a drag, and SDL lets the drag's next step undo a size it did not set itself.
+    /// </summary>
+    public (int Width, int Height)? ClientSizeFromSdl { get; set; }
 
     // ──── Windowed fullscreen ────
     private RECT _rectBeforeFullscreen;   // window rect to come back to
@@ -233,17 +247,8 @@ internal sealed unsafe class WindowsCustomFrame : IDisposable
             if (_zoomedBeforeFullscreen) ShowWindow(_hwnd, SW_RESTORE);
             GetWindowRect(_hwnd, out _rectBeforeFullscreen);
 
-            var monitor = MonitorFromWindow(_hwnd, MONITOR_DEFAULTTONEAREST);
-            var info = new MONITORINFO { cbSize = (uint)Marshal.SizeOf<MONITORINFO>() };
-            if (!GetMonitorInfoW(monitor, ref info)) return;
-
             IsFullscreen = true;
-            var m = info.rcMonitor;
-            SetWindowPos(_hwnd, IntPtr.Zero,
-                m.Left - FullscreenOverscan, m.Top - FullscreenOverscan,
-                m.Right - m.Left + FullscreenOverscan * 2,
-                m.Bottom - m.Top + FullscreenOverscan * 2,
-                MoveFlags);
+            if (!CoverMonitor()) { IsFullscreen = false; return; }
         }
         else
         {
@@ -257,6 +262,23 @@ internal sealed unsafe class WindowsCustomFrame : IDisposable
 
         SetCompositionChrome(fullscreen);
         ExtendFrame();
+    }
+
+    /// <summary>Puts the window over the monitor it is on; false when Windows has no answer for
+    /// that monitor, and the window stays where it is.</summary>
+    private bool CoverMonitor()
+    {
+        var monitor = MonitorFromWindow(_hwnd, MONITOR_DEFAULTTONEAREST);
+        var info = new MONITORINFO { cbSize = (uint)Marshal.SizeOf<MONITORINFO>() };
+        if (!GetMonitorInfoW(monitor, ref info)) return false;
+
+        var m = info.rcMonitor;
+        SetWindowPos(_hwnd, IntPtr.Zero,
+            m.Left - FullscreenOverscan, m.Top - FullscreenOverscan,
+            m.Right - m.Left + FullscreenOverscan * 2,
+            m.Bottom - m.Top + FullscreenOverscan * 2,
+            MoveFlags);
+        return true;
     }
 
     /// <summary>
@@ -371,6 +393,53 @@ internal sealed unsafe class WindowsCustomFrame : IDisposable
                     int before = limits->MinTrackSize.Y;
                     IntPtr res = CallWindowProcW(frame._originalProc, hwnd, msg, wParam, lParam);
                     if (limits->MinTrackSize.Y != before) limits->MinTrackSize.Y -= frame.StandardCaption();
+                    return res;
+                }
+
+                // Taken before the call: what a new size causes may let SDL size the window again.
+                case WM_WINDOWPOSCHANGING when frame.ClientSizeFromSdl is var (width, height)
+                                               && (((WINDOWPOS*)lParam)->Flags & SWP_NOSIZE) == 0:
+                {
+                    frame.ClientSizeFromSdl = null;
+                    IntPtr res = CallWindowProcW(frame._originalProc, hwnd, msg, wParam, lParam);
+                    var standard = frame.StandardFrame(GetDpiForWindow(hwnd));
+                    ((WINDOWPOS*)lParam)->Width = width + standard.Right - standard.Left;
+                    ((WINDOWPOS*)lParam)->Height = height + standard.Bottom;
+                    return res;
+                }
+
+                // Another scale: the window came to another monitor, or its own has a new one. A full
+                // screen window covers its monitor still; SDL would add a standard frame to it.
+                case WM_DPICHANGED when frame.IsFullscreen:
+                    frame.CoverMonitor();
+                    return IntPtr.Zero;
+
+                // A display's scale or resolution changed. Windows has by now put a full screen window
+                // with a resize border where it puts a maximized one, a border's width past each edge.
+                case WM_DISPLAYCHANGE when frame.IsFullscreen && !IsIconic(hwnd):
+                {
+                    IntPtr res = CallWindowProcW(frame._originalProc, hwnd, msg, wParam, lParam);
+                    frame.CoverMonitor();
+                    return res;
+                }
+
+                // SDL keeps the client area's pixels, and SDL3Window.UpdateSize then its layout units.
+                // The size is the one SDL has: a window coming back from minimized gets this message
+                // before it has a client area.
+                case WM_DPICHANGED when !IsZoomed(hwnd):
+                {
+                    frame.ClientSizeFromSdl = frame._window.SizeInSdl;
+                    try { return CallWindowProcW(frame._originalProc, hwnd, msg, wParam, lParam); }
+                    finally { frame.ClientSizeFromSdl = null; }
+                }
+
+                // Windows asks, during a drag to a monitor at another scale, for the size the window
+                // will have there. SDL takes the standard frame's height off and puts the other
+                // scale's on, captions included.
+                case WM_GETDPISCALEDSIZE:
+                {
+                    IntPtr res = CallWindowProcW(frame._originalProc, hwnd, msg, wParam, lParam);
+                    ((POINT*)lParam)->Y += frame.StandardFrame((uint)wParam).Top - frame.StandardFrame(GetDpiForWindow(hwnd)).Top;
                     return res;
                 }
 
@@ -494,11 +563,15 @@ internal sealed unsafe class WindowsCustomFrame : IDisposable
 
     /// <summary>The height, in pixels, of what a standard frame has above its client area: what
     /// <c>AdjustWindowRectEx</c> takes this window to have.</summary>
-    public int StandardCaption()
+    public int StandardCaption() => -StandardFrame(GetDpiForWindow(_hwnd)).Top;
+
+    /// <summary>How far a standard frame reaches from each edge of its client area, in pixels:
+    /// negative to the left and above. This frame has all of it but the part above.</summary>
+    private RECT StandardFrame(uint dpi)
     {
         var rect = new RECT();
         uint style = unchecked((uint)GetWindowLongPtrW(_hwnd, GWL_STYLE).ToInt64());
-        return AdjustWindowRectExForDpi(ref rect, style, false, 0, GetDpiForWindow(_hwnd)) ? -rect.Top : 0;
+        return AdjustWindowRectExForDpi(ref rect, style, false, 0, dpi) ? rect : default;
     }
 
     private void HandleNcCalcSize(IntPtr hwnd, UIntPtr wParam, IntPtr lParam)
@@ -757,6 +830,9 @@ internal sealed unsafe class WindowsCustomFrame : IDisposable
     private struct RECT { public int Left, Top, Right, Bottom; }
 
     [StructLayout(LayoutKind.Sequential)]
+    private struct WINDOWPOS { public IntPtr Hwnd, InsertAfter; public int X, Y, Width, Height; public uint Flags; }
+
+    [StructLayout(LayoutKind.Sequential)]
     private struct MINMAXINFO { public POINT Reserved, MaxSize, MaxPosition, MinTrackSize, MaxTrackSize; }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -823,6 +899,10 @@ internal sealed unsafe class WindowsCustomFrame : IDisposable
 
     [DllImport("user32")]
     private static extern bool IsZoomed(IntPtr hWnd);
+
+    [DllImport("user32")]
+    private static extern bool IsIconic(IntPtr hWnd);
+
     [DllImport("user32")]
     private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
     [DllImport("user32")]

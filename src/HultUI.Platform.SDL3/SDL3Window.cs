@@ -2065,6 +2065,18 @@ public sealed unsafe class SDL3Window : IPlatformWindow, IWindowChrome, INativeD
         if (w > 0 && h > 0) _normalBounds = (x, y, w, h);
     }
 
+    /// <summary>The size SDL has for the window, in its window coordinates: while the window is
+    /// minimized, the one from before.</summary>
+    internal (int Width, int Height) SizeInSdl
+    {
+        get
+        {
+            int w, h;
+            SDL_GetWindowSize(_window, &w, &h);
+            return (w, h);
+        }
+    }
+
     /// <summary>
     /// Constrains how small the user can resize the window, in density-independent
     /// (layout) units. SDL takes the limit in window coordinates, so convert via
@@ -3151,8 +3163,9 @@ public sealed unsafe class SDL3Window : IPlatformWindow, IWindowChrome, INativeD
         // DIP size constant, the standard DPI-change behavior. We only correct
         // this when the pixel size was left untouched; if the platform already
         // resized the window for the new scale, the DIP size is preserved and
-        // there's nothing to do. Skipped while maximized (the OS owns the size)
-        // and on the first sync (PixelWidth == 0, handled by the constructor).
+        // there's nothing to do. Skipped while maximized (the OS owns the size), while
+        // full screen (the display does) and on the first sync (PixelWidth == 0, handled
+        // by the constructor).
         // Never on Wayland, where the compositor owns this and we make it worse.
         //
         // A window on a mixed-scale desktop arrives as two events, not one: SDL creates it
@@ -3167,7 +3180,7 @@ public sealed unsafe class SDL3Window : IPlatformWindow, IWindowChrome, INativeD
         // logical size across an output change without being asked. There is nothing here
         // for this branch to fix and one thing for it to break.
         bool scaleOnlyChange = pw == PixelWidth && ph == PixelHeight
-            && displayScale != _osDisplayScale && PixelWidth > 0 && !IsMaximized
+            && displayScale != _osDisplayScale && PixelWidth > 0 && !IsMaximized && !IsFullscreen
             && !string.Equals(SDL_GetCurrentVideoDriver(), "wayland", StringComparison.Ordinal);
         float prevLayoutW = LayoutWidth;
         float prevLayoutH = LayoutHeight;
@@ -3185,9 +3198,14 @@ public sealed unsafe class SDL3Window : IPlatformWindow, IWindowChrome, INativeD
             // window coordinates (pixels / density); the resulting resize event
             // re-enters with the new pixel size (scale now unchanged, so no
             // further resize). Re-query so the surface below matches this pass.
-            SDL_SetWindowSize(_window,
-                (int)MathF.Round(prevLayoutW / InputScale),
-                (int)MathF.Round(prevLayoutH / InputScale));
+            int w = (int)MathF.Round(prevLayoutW / InputScale), h = (int)MathF.Round(prevLayoutH / InputScale);
+            if (OperatingSystem.IsWindows() && _customFrame is { } frame)
+            {
+                frame.ClientSizeFromSdl = (w, h);
+                SDL_SetWindowSize(_window, w, h);
+                frame.ClientSizeFromSdl = null;
+            }
+            else SDL_SetWindowSize(_window, w, h);
             SDL_GetWindowSizeInPixels(_window, &pw, &ph);
             PixelWidth = pw;
             PixelHeight = ph;
