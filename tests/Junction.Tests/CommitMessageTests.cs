@@ -63,6 +63,12 @@ public class CommitMessageTests
             Assert.Equal("ABCD-4291", Subject.Substring(link.Start, link.Length));
             // And it is painted as one, rather than only being clickable.
             Assert.Contains(subject.Spans!, s => s.Start == link.Start && s.Length == link.Length);
+            // And Tab reaches it, which leaves out the log's (HistoryIssueLinkTests).
+            subject.Focus();
+            session.Window.PressKey(KeyCode.Tab, KeyModifiers.Shift);
+            Assert.NotSame(subject, session.Window.Window.FocusedElement);
+            session.Window.PressKey(KeyCode.Tab);
+            Assert.Same(subject, session.Window.Window.FocusedElement);
         });
     }
 

@@ -370,11 +370,22 @@ public static class Pages
                         .Changed(i => app.FormCountry = i).Width(280f)).Required().Error(country),
                     Field.New(Checkbox.New(app.FormTerms, "Terms").OnCheckedChanged(v => app.FormTerms = v)).Required().Error(terms),
                     Field.New("Age", TextInput.New(app.FormAge).OnTextChanged(v => app.FormAge = v).Width(280f)).Error(age),
+                    Agreement(app, p),
                     Button.New("Send").OnClick(_ =>
                     {
                         app.FormEmailError = app.FormEmail.Contains('@') ? null : "Enter an address with an @.";
                         Field.FocusFirstError(app.FormFields.Current);
                     }))));
+    }
+
+    /// <summary>Links in a text: Tab stops at each, Enter opens it, and a reader finds each as a link.</summary>
+    private static Element Agreement(FluentApp app, FluentPalette p)
+    {
+        const string text = "By signing up you accept the terms of use and the privacy policy.";
+        TextLink To(string words) => new(text.IndexOf(words, StringComparison.Ordinal), words.Length, words);
+        return F.Body(p, text)
+            .Links([To("terms of use"), To("privacy policy")], words => app.FormLinks.Current?.Announce($"Opened the {words}"))
+            .Width(280f).WithRef(app.FormLinks);
     }
 
     // ──────────────────────────────────────────────────────────────────────

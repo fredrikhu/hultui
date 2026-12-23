@@ -85,6 +85,7 @@ public sealed partial class FluentApp : Component
     [Reactive] public partial int FormCountry { get; set; }
     [Reactive] public partial bool FormTerms { get; set; }
     public readonly Ref<BoxElement> FormFields = new();
+    public readonly Ref<TextElement> FormLinks = new();
 
     // Rich text
     [Reactive] public partial HultUI.Core.RichText.RichDocument Notes { get; set; }

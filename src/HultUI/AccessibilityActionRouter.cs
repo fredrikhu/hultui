@@ -2,6 +2,7 @@
 using HultUI.Core.Accessibility;
 using HultUI.Core.Elements;
 using HultUI.Core.Events;
+using HultUI.Core.Primitives;
 
 namespace HultUI;
 
@@ -99,7 +100,7 @@ internal sealed class AccessibilityActionRouter : IAccessibilityActionHost, IAcc
     private bool ToContent(ElementId id, AccessibleContentAction action, string? value = null)
     {
         if (!ContentNodeId.TryDecode(id, out var owner, out var key)) return false;
-        if (EnabledElement(owner) is IAccessibleContentSource source) source.PerformAccessibleAction(key, action, value);
+        EnabledElement(owner)?.ContentSource?.PerformAccessibleAction(key, action, value);
         return true;
     }
 
@@ -214,17 +215,26 @@ internal sealed class AccessibilityActionRouter : IAccessibilityActionHost, IAcc
     private static ClickEvent ClickOn(Element element)
     {
         var box = element.WindowBorderBox;
-        return new ClickEvent { Position = new Core.Primitives.Point(box.X + box.Width / 2, box.Y + box.Height / 2) };
+        return new ClickEvent { Position = new Point(box.X + box.Width / 2, box.Y + box.Height / 2) };
     }
 
     /// <summary>
     /// Scrolls the element into view in every scroll view that holds it, innermost first. A list
-    /// item is scrolled into its list first (it may have no element); a described node brings its
-    /// owner into view.
+    /// item is scrolled into its list first (it may have no element); a link in a text brings the lines it
+    /// is on into view, and any other described node its owner.
     /// </summary>
     public void ScrollElementIntoView(ElementId id) => Enqueue(() =>
     {
-        if (ContentNodeId.TryDecode(id, out var owner, out _)) id = owner;
+        Rect? part = null;
+        if (ContentNodeId.TryDecode(id, out var owner, out var key))
+        {
+            id = owner;
+            if (LinkNodes.Of(FindElement(owner)) is { } links)
+            {
+                links.Reveal(key);
+                part = links.BoxOf(key);
+            }
+        }
         else if (VirtualItemId.TryDecode(id, out var listId, out var index))
         {
             if (FindElement(listId) is ScrollViewElement list and IAccessibleItemSource source
@@ -246,7 +256,7 @@ internal sealed class AccessibilityActionRouter : IAccessibilityActionHost, IAcc
             id = listId;
         }
         if (FindElement(id) is not { } element) return;
-        RevealInScrollViews(element);
+        RevealInScrollViews(element, part ?? element.Layout.AbsoluteBorderBox);
     });
 
     /// <summary>
@@ -258,15 +268,15 @@ internal sealed class AccessibilityActionRouter : IAccessibilityActionHost, IAcc
     /// screen. An <see cref="IRevealHost"/> on the way brings it into view its own way, and the walk
     /// goes on for the host.
     /// </summary>
-    private static void RevealInScrollViews(Element element)
+    /// <param name="box">What of the element to bring into view, in its layout space: all of it, or a link.</param>
+    private static void RevealInScrollViews(Element element, Rect box)
     {
-        var box = element.Layout.AbsoluteBorderBox;
         if (element.HasTransform) box = Element.MapRect(box, element.TransformMatrix);
         for (var parent = element.Parent; parent is not null; parent = parent.Parent)
         {
             if (parent is IRevealHost host && host.Reveal(element, box))
             {
-                RevealInScrollViews(parent);
+                RevealInScrollViews(parent, parent.Layout.AbsoluteBorderBox);
                 return;
             }
             if (parent is ScrollViewElement view)

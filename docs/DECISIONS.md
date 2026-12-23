@@ -1553,6 +1553,25 @@ call each. There is no validation framework: rules, and when to show that one is
 - **An error is announced only after the control was left.** Told earlier it interrupts, and on the focused control
   a reader says it already.
 
+### A link in a text is a place inside the text's element, and each is a Tab stop (plan 25, step 2.3)
+
+A link ([FOCUS.md](FOCUS.md#links-in-text)) is a range of a label's or a document's text. The element keeps the
+keyboard focus and knows which link the keyboard is on (`LinkNodes`), and a reader is told of that link as it is
+told of a menu's highlighted entry. Declined:
+
+- **An element per link**, to hold the focus. The text would no longer flow, wrap and select as one, which is why
+  links are ranges in the first place. A hidden element per link would be laid out, hit-tested and
+  walked for nothing.
+- **One Tab stop per text, with arrows between its links.** Browsers stop at each link, and the arrows
+  scroll a document and move a caret already.
+- **AT-SPI's Hypertext and Android's clickable spans.** A child node works in all three bridges. Add the
+  others if a reader needs them.
+- **A theme's link colour as the default look.** It has to stand out from the text around it and from what is
+  behind both, whatever colours the app gave them. An underline in the text's own colour always does.
+
+**An editable document's links are no Tab stops.** Tab indents and goes to the next cell there, and Enter breaks
+the line. The editor's context menu has "Open link" for the keyboard.
+
 ### Right-to-left *text* is done; right-to-left *UI* is a separate project
 
 BiDi (docs/plans/14-bidi.md) is finished as a **text** feature: mixed-direction

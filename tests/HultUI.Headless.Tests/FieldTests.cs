@@ -221,6 +221,27 @@ public class FieldTests
     }
 
     [Fact]
+    public void AClickOnALinkInACheckBoxsLabel_OpensTheLink_AndLeavesTheBox()
+    {
+        const string words = "I accept the terms of use";
+        List<string> opened = [];
+        var box = new Ref<CheckboxElement>();
+        var label = TextElement.New(words).Links([new TextLink(words.IndexOf("terms", StringComparison.Ordinal), 12, "terms")], opened.Add).LabelFor(box);
+        using var session = Mount(Flex.Row(gap: 8f).Children(Checkbox.New(false).WithRef(box), label));
+        var link = session.Window.GetByRole(AccessibilityRole.Link, "terms of use").Resolve().Bounds;
+        session.Window.Click(link.X + 5, link.Y + 5);
+        session.PumpFrame();
+        Assert.Equal(["terms"], opened);
+        Assert.Equal((false, true), (box.Current!.IsChecked, label.IsFocused));
+
+        var at = label.WindowBorderBox;   // beside the link it is the box's
+        session.Window.Click(at.X + 5, at.Y + 5);
+        session.PumpFrame();
+        Assert.Single(opened);
+        Assert.Equal((true, true), (box.Current!.IsChecked, box.Current!.IsFocused));
+    }
+
+    [Fact]
     public void AFingersTapOnALabel_FocusesItsField_AndClicksItsCheckBox()
     {
         var name = TextInput.New("");

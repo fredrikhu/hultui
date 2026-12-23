@@ -387,6 +387,9 @@ public static partial class AccessibilityTreeBuilder
         // given with its items (MarkItemSource).
         if (element is Builders.MenuBarElement bar)
             node.SetCurrentItem(CurrentTitleOf(bar));
+        // A text's links are its children, and the one the keyboard is on its current item.
+        else if (LinkNodes.Of(element) is { KeyboardStops: true } links)
+            node.SetCurrentItem(links.Current);
         // What Inside subtracts from everything under it, and what UI Automation's Scroll
         // pattern answers from: it read the live scroll view through a walk of the element tree on
         // the client's thread.
@@ -539,7 +542,7 @@ public static partial class AccessibilityTreeBuilder
     /// </summary>
     private static bool TryBuildContent(Element element, AccessibilityNode node, Place place, Rect clip)
     {
-        if (element is not IAccessibleContentSource source) return false;
+        if (element.ContentSource is not { } source) return false;
         var content = element.Layout.AbsoluteContentBox;
         var (scaleX, scaleY) = ContentScale(source.AccessibleContentScale > 0 ? source.AccessibleContentScale : 1f);
         var roots = source.AccessibleContent;
@@ -568,8 +571,10 @@ public static partial class AccessibilityTreeBuilder
             var item = data[i];
             var b = item.Bounds;
             float x = b.X / scaleX, y = b.Y / scaleY, width = b.Width / scaleX, height = b.Height / scaleY;
-            var node = MakeContentNode(ownerSlot, item, enabled, ContentBox(unscrolled, x, y, width, height, cut),
-                !RectsIntersect(clip, new Rect(onScreen.X + x, onScreen.Y + y, width, height)));
+            var box = ContentBox(unscrolled, x, y, width, height, cut);
+            var node = MakeContentNode(ownerSlot, item, enabled, box,
+                item.Parts is { Count: 0 } || !RectsIntersect(clip, new Rect(onScreen.X + x, onScreen.Y + y, width, height)));
+            if (item.Parts is not null) node.SetParts(PartsOf(item, box, scaleX, scaleY));
             var children = item.Children;
             if (children.Count > 0)
                 node.SetChildren(BuildContent(ownerSlot, children, enabled, unscrolled, onScreen, scaleX, scaleY, clip, cut));
@@ -584,6 +589,36 @@ public static partial class AccessibilityTreeBuilder
     {
         var box = new Rect(unscrolled.X + x, unscrolled.Y + y, width, height);
         return cut is { } c ? CutTo(box, c) : box;
+    }
+
+    /// <summary>The parts of <paramref name="item"/> (<see cref="AccessibleContentNode.Parts"/>) in layout
+    /// units from the corner of its node's box, <paramref name="box"/>; null for one box, or one that is
+    /// cut, whose parts are not told apart.</summary>
+    private static Rect[]? PartsOf(AccessibleContentNode item, Rect box, float scaleX, float scaleY)
+    {
+        if (item.Parts is not { Count: > 1 } data
+            || box.Width != item.Bounds.Width / scaleX || box.Height != item.Bounds.Height / scaleY)
+            return null;
+        var parts = new Rect[data.Count];
+        for (int i = 0; i < parts.Length; i++) parts[i] = PartOf(item, data[i], scaleX, scaleY);
+        return parts;
+    }
+
+    private static Rect PartOf(AccessibleContentNode item, Rect part, float scaleX, float scaleY) =>
+        new((part.X - item.Bounds.X) / scaleX, (part.Y - item.Bounds.Y) / scaleY, part.Width / scaleX, part.Height / scaleY);
+
+    /// <summary>Whether <paramref name="node"/> has the parts <paramref name="item"/> has in
+    /// <paramref name="box"/> now (<see cref="PartsOf"/>), without making them.</summary>
+    private static bool SameParts(AccessibilityNode node, AccessibleContentNode item, Rect box, float scaleX, float scaleY)
+    {
+        if (node.Parts is not { } parts)
+            return item.Parts is not { Count: > 1 } || PartsOf(item, box, scaleX, scaleY) is null;
+        if (item.Parts is not { } data || data.Count != parts.Length
+            || box.Width != item.Bounds.Width / scaleX || box.Height != item.Bounds.Height / scaleY)
+            return false;
+        for (int i = 0; i < parts.Length; i++)
+            if (parts[i] != PartOf(item, data[i], scaleX, scaleY)) return false;
+        return true;
     }
 
     /// <summary>The node of <paramref name="item"/>, described content of the source holding
@@ -753,13 +788,13 @@ public static partial class AccessibilityTreeBuilder
     /// <summary>
     /// A container's current item as a build would give its node now
     /// (<see cref="AccessibilityNode.CurrentItem"/>): a list's or a menu's that publishes item nodes, a
-    /// menu bar's highlighted title; -1 for anything else.
+    /// menu bar's highlighted title, the link in a text the keyboard is on; -1 for anything else.
     /// </summary>
     internal static int CurrentItemOf(Element element) => element switch
     {
         Builders.MenuBarElement bar => CurrentTitleOf(bar),
         IAccessibleItemSource { PublishesItemNodes: true } source => CurrentOf(source, source.ItemCount),
-        _ => -1,
+        _ => LinkNodes.Of(element) is { KeyboardStops: true } links ? links.Current : -1,
     };
 
     /// <summary>A menu bar's highlighted title among its titles, whose nodes are its node's children in
@@ -1198,7 +1233,7 @@ public static partial class AccessibilityTreeBuilder
         if (applied.Parent is null || applied.Children.Count != 0 || element.Children.Count != 0
             || applied.ScrollExtent is not null || applied.ItemSource is not null
             || applied.IsVirtualItemContainer || !applied.NativeContent.IsEmpty
-            || element is ScrollViewElement or IAccessibleContentSource or IAccessibleItemSource
+            || element is ScrollViewElement or IAccessibleItemSource || element.ContentSource is not null
             || !element.NativeAccessibleContent.IsEmpty
             || !IsSemantic(element))
             return false;
@@ -1563,7 +1598,8 @@ public static partial class AccessibilityTreeBuilder
         {
             var child = children[i];
             if (child.AccessibilityHidden) continue;
-            if (IsSemantic(child) && ResolveRole(child) != AccessibilityRole.Label)
+            // A label with links has a node for each, which a control's name cannot stand for.
+            if (IsSemantic(child) && (ResolveRole(child) != AccessibilityRole.Label || child.ContentSource is not null))
                 return false;
             if (!HasOnlyTextDescendants(child))
                 return false;
