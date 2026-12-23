@@ -1,5 +1,6 @@
 using HultUI.Core.Accessibility;
 using HultUI.Core.Builders;
+using HultUI.Core.Dialogs;
 using HultUI.Core.Elements;
 using HultUI.Core.Events;
 using Xunit;
@@ -47,6 +48,111 @@ public class ScrollStopTests
     }
 
     private static Element? Focused(HeadlessSession session) => session.Window.Window.FocusedElement;
+
+    /// <summary>It took no focus from code, so a dialog or a popover with a long text above its buttons opened with
+    /// the focus nowhere. They open on the first control, as before a text was a stop, and Tab goes to the text.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void APopupOpensOnItsFirstControl_NotOnTheTextAboveIt(bool popover)
+    {
+        var anchor = Button.New("Anchor");
+        using var session = Show(anchor);
+        var view = View(Lines(100));
+        var button = Button.New("OK");
+        Open(session, anchor, popover, Flex.Column().Children(view, button));
+        Assert.Same(button, Focused(session));
+        Assert.Same(view, Tab(session));
+        Assert.Same(button, Tab(session));
+    }
+
+    /// <summary>With no control, on the dialog or the card, as one with a text that fits: a reader says what opened.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void APopupWithNothingButALongText_HasTheFocusItself(bool popover)
+    {
+        var anchor = Button.New("Anchor");
+        using var session = Show(anchor);
+        var view = View(Lines(100));
+        Open(session, anchor, popover, Flex.Column().Children(view));
+        var opened = Focused(session);
+        Assert.NotNull(opened);
+        Assert.NotSame(anchor, opened);
+        Assert.NotSame(view, opened);
+        Assert.Same(view, Tab(session));
+        Press(session, KeyCode.Down);
+        Assert.Equal(Notch, view.ScrollOffsetY);
+    }
+
+    [Fact]
+    public void ADialogThatIsAScrollView_ScrollsAtOnce()
+    {
+        var anchor = Button.New("Anchor");
+        using var session = Show(anchor);
+        var view = View(Lines(100));
+        Open(session, anchor, popover: false, view);
+        Assert.Same(view, Focused(session));
+        Press(session, KeyCode.Down);
+        Assert.Equal(Notch, view.ScrollOffsetY);
+    }
+
+    private static void Open(HeadlessSession session, Element anchor, bool popover, Element content)
+    {
+        if (popover) new Popover(() => content).Open(anchor);
+        else _ = Dialog.Show<bool>(session.Window.Window, _ => content);
+        session.PumpFrames(2);
+    }
+
+    [Fact]
+    public void APopoversArrowKeys_PassAScrollView()
+    {
+        var anchor = Button.New("Anchor");
+        using var session = Show(anchor);
+        var first = Button.New("First");
+        var last = Button.New("Last");
+        new Popover(() => Flex.Column().Children(first, View(Lines(100)), last)) { ArrowKeys = true }.Open(anchor);
+        session.PumpFrames(2);
+        Assert.Same(first, Focused(session));
+        Press(session, KeyCode.Down);
+        Assert.Same(last, Focused(session));
+        Press(session, KeyCode.Up);
+        Assert.Same(first, Focused(session));
+    }
+
+    /// <summary>What had the focus gets it back from code (a menu bar, a toast), also when that is a view.</summary>
+    [Fact]
+    public void CodeCanFocusAViewThatIsAStop_AndNoOther()
+    {
+        var text = View(Lines(100));
+        var fits = View(Lines(2));
+        var holds = View(Button.New("In it"), Lines(100));
+        var keptOut = View(Lines(100));
+        keptOut.TabIndex = -1;
+        using var session = Show(Flex.Column().Children(text, fits, holds, keptOut), height: 900);
+        foreach (var view in new[] { fits, holds, keptOut })
+        {
+            view.Focus();
+            Assert.Null(Focused(session));
+        }
+        text.Focus();
+        Assert.Same(text, Focused(session));
+    }
+
+    [Fact]
+    public void AMenuBarGivesTheFocusBackToAView()
+    {
+        var bar = new MenuBar([new("File", [new ContextMenuItem { Label = "Open", Action = () => { } }])]);
+        var view = View(Lines(100));
+        var root = Flex.Column().Children(bar.Mount(), view);
+        root.On<KeyDownEvent>(e => { if (bar.HandleKey(e)) e.StopPropagation = true; });
+        using var session = Show(root);
+        Assert.Same(view, Tab(session));
+        Press(session, KeyCode.F10);
+        Assert.NotSame(view, Focused(session));
+        Press(session, KeyCode.Escape);
+        Assert.Same(view, Focused(session));
+    }
 
     [Fact]
     public void TabStopsAtAViewWithNothingToFocusInIt_AndTheKeysScrollIt()

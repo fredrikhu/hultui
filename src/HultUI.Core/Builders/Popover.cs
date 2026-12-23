@@ -120,7 +120,7 @@ public sealed class Popover
         anchor.NotifyAccessibilityPropertyChanged(AccessibilityProperties.IsExpanded);
 
         // The keyboard goes in: to the first control, or to the card so Esc reaches it.
-        if (FocusTraversal.FindNext(_host, null, wrap: false) is { } first)
+        if (FocusTraversal.FindNext(_host, null, wrap: false, controlsOnly: true) is { } first)
             first.Focus();
         else if (Card is { } card)
         {
@@ -183,8 +183,8 @@ public sealed class Popover
         {
             var current = host.FocusManager?.FocusedElement;
             var next = e.Key == KeyCode.Down
-                ? FocusTraversal.FindNext(host, current)
-                : FocusTraversal.FindPrevious(host, current);
+                ? FocusTraversal.FindNext(host, current, controlsOnly: true)
+                : FocusTraversal.FindPrevious(host, current, controlsOnly: true);
             next?.Focus();
             e.StopPropagation = true;
         }

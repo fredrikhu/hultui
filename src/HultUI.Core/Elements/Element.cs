@@ -1003,8 +1003,8 @@ public abstract class Element
     internal FocusManager? FocusManager { get; set; }
 
     /// <summary>
-    /// Programmatically focuses this element. The element must be focusable
-    /// and attached to a tree that has a <see cref="Events.FocusManager"/>.
+    /// Programmatically focuses this element. The element must be focusable, or a scroll view that Tab
+    /// stops at, and attached to a tree that has a <see cref="Events.FocusManager"/>.
     /// <para>It scrolls nothing into view on a desktop window, as a browser's
     /// <c>focus({ preventScroll: true })</c>: Tab does, a press and this do not. On a D-pad window
     /// (<c>Window.ArrowKeysMoveFocus</c>), or to a field while a soft keyboard is up, the window
@@ -1012,7 +1012,7 @@ public abstract class Element
     /// </summary>
     public void Focus()
     {
-        if (!IsFocusable) return;
+        if (!TakesFocus) return;
 
         // FocusManager may not have been propagated yet (e.g. element was
         // just added to the tree and style resolution hasn't run). Walk up
@@ -1028,6 +1028,9 @@ public abstract class Element
 
         fm?.SetFocus(this);
     }
+
+    /// <summary>Whether <see cref="Focus"/> moves the focus here.</summary>
+    private protected virtual bool TakesFocus => IsFocusable;
 
     /// <summary>A control's own focus on a press: the mouse's at once. A finger's press may be a scroll
     /// starting, which must leave the focus where it is, and a phone's keyboard with it: the window

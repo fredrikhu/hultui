@@ -21,12 +21,18 @@ internal static class FocusTraversal
     /// host learns that Tab should leave the HultUI region and carry on into whatever
     /// is next in its own tab order.
     /// </param>
-    public static Element? FindNext(Element root, Element? current, bool wrap = true)
+    /// <param name="controlsOnly">
+    /// Passes a scroll view that is a stop for its keys only (<see cref="ScrollViewElement.IsScrollStop"/>):
+    /// a popup opens on its first control and not on the text above it, and arrow keys that walk the controls
+    /// would end in the view, which spends them.
+    /// </param>
+    public static Element? FindNext(Element root, Element? current, bool wrap = true, bool controlsOnly = false)
     {
         var scratch = RentList();
         try
         {
             var focusable = CollectFocusable(root, scratch);
+            if (controlsOnly) focusable.RemoveAll(IsScrollStopOnly);
             if (focusable.Count == 0) return null;
 
             if (current is null)
@@ -45,12 +51,13 @@ internal static class FocusTraversal
     }
 
     /// <inheritdoc cref="FindNext"/>
-    public static Element? FindPrevious(Element root, Element? current, bool wrap = true)
+    public static Element? FindPrevious(Element root, Element? current, bool wrap = true, bool controlsOnly = false)
     {
         var scratch = RentList();
         try
         {
             var focusable = CollectFocusable(root, scratch);
+            if (controlsOnly) focusable.RemoveAll(IsScrollStopOnly);
             if (focusable.Count == 0) return null;
 
             if (current is null)
@@ -225,7 +232,9 @@ internal static class FocusTraversal
             result.Insert(before, view);
     }
 
-    /// <summary>Everything Tab stops at in <paramref name="root"/>, for the accessibility audit.</summary>
+    private static readonly Predicate<Element> IsScrollStopOnly = static e => e is ScrollViewElement { IsFocusable: false };
+
+    /// <summary>Everything Tab stops at in <paramref name="root"/>, itself included.</summary>
     internal static List<Element> Stops(Element root) => CollectFocusable(root, []);
 
     private static bool Encloses(Element outer, Element inner)

@@ -86,7 +86,7 @@ public static class Dialog
         // the focus gets it back when the dialog closes.
         if (!Contains(scrim, scrim.FocusManager?.FocusedElement))
         {
-            var first = FocusTraversal.FindNext(panel, null);
+            var first = FocusTraversal.FindNext(panel, null, controlsOnly: true);
             if (first is null && !panel.IsFocusable)
             {
                 panel.IsFocusable = true;

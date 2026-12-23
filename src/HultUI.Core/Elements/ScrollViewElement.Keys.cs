@@ -18,6 +18,10 @@ public partial class ScrollViewElement
     internal bool IsScrollStop(bool holdsStop) =>
         !IsFocusable && TabIndex >= 0 && (IsFocused || (!holdsStop && CanAutoScroll && !AppHasKeys));
 
+    /// <summary>A Tab stop takes the focus from code too: a menu bar or a toast gives it back to the text
+    /// that was being read.</summary>
+    private protected override bool TakesFocus => base.TakesFocus || FocusTraversal.Stops(this).Contains(this);
+
     /// <summary>Whether the app moves something in this view by the keys that would scroll it, so that
     /// they are not taken for a scroll: a list with a cursor (<see cref="VirtualListElement{T}"/>).</summary>
     internal virtual bool AppHasKeys => false;

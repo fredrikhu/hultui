@@ -473,7 +473,8 @@ tabs, terminal and diagram parts are steps 2.7 and 3.x, links 2.3.
   own. A view that has the focus keeps it when a button turns up in it. The view's keys come before the app's handlers,
   as an app's list would otherwise move when the user scrolls the text beside it. Not in the plan: a scroll key that
   nothing used scrolls the view around the focus, or a page with one link at its top could not be read on. A list
-  with a cursor that the app's keys move is left out.
+  with a cursor that the app's keys move is left out. A dialog and a popover open on their first control, not on a text above it
+  (found by step 2.5: they opened with the focus nowhere).
 - **The ring** was drawn above everything. With a ring on whole lists it ran across an open menu, so it is now drawn
   over the layer that has the focus. It goes round the part that shows, and inside at the window's edge.
   A read-only `TextArea` or `RichTextEditor` has it as well (found by step 2.1): with no caret, only its border changed.

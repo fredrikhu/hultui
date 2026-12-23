@@ -205,7 +205,8 @@ to the ends. A view that scrolls only sideways goes across with the page keys to
   key handler on it or above it, as a palette's rows under their field, and one with
   `TakesAncestorFocus`. Nor does the framework scroll a list that you made focusable, unless you
   turned `KeyboardScroll` on.
-- **A click does not focus it.** Tab does.
+- **A click does not focus it.** Tab does, and `Focus()` from code. A dialog or a popover opens on its
+  first control, not on such a view.
 
 **A scroll key that nothing used scrolls the view the focus is in**, once every handler has had it and
 none set `Handled` or `StopPropagation`: an article with one link at its top reads on with PageDown.
@@ -421,7 +422,7 @@ idle timeout listens to `Window.InputActivity`, raised for every key, text, poin
 input before it is routed, which nothing stops.
 
 A dialog takes the keyboard when it opens: its first control, or the dialog itself when it
-has none — the panel, which a screen reader is told has the focus as a dialog named by its
+has none, also where a long text above the control is a Tab stop — the panel, which a screen reader is told has the focus as a dialog named by its
 title (until 2026-10-27 the scrim took it, a pane with no name to a reader); it is not a Tab
 stop. Content that wants a particular field focuses it after `Dialog.Show` returns and
 wins. **Escape closes it** with the default result (`DialogOptions.DismissOnEscape`, on by

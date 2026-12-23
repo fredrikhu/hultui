@@ -65,6 +65,7 @@ to see at all (plan 25, step 1.7).
 
 - **A scroll view with more than it shows and nothing in it to Tab to is a Tab stop.** The arrows, PageUp,
   PageDown, Home and End scroll it. So is a `VirtualList`, unless your own keys move a cursor in it.
+  `Focus()` works on it. A dialog and a popover still open on their first control.
 - **A scroll key that nothing used** scrolls the view that the focus is in. In a field only PageUp and
   PageDown do so.
 - **Every focusable element has the focus ring** while the keyboard is in use: `ShowsFocusVisual` is true
