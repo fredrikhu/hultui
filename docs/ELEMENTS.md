@@ -1471,7 +1471,9 @@ element or in the theme, is as thick as the bar; `ProgressBarTheme.TrackHeight` 
 
 The indeterminate sweep is a looping tween that runs only while the element is
 mounted and stops the moment it leaves the tree or `IsIndeterminate` clears, so an
-idle window with a finished bar renders nothing.
+idle window with a finished bar renders nothing. For a user who asked the desktop for
+less motion the segment stands in the middle of the track and fades slowly down and up
+([ANIMATIONS.md](ANIMATIONS.md#less-motion)).
 
 **Accessibility:** reads as a **progress bar** with a read-only range value; set
 `AccessibleName` to say what is progressing.
@@ -1508,7 +1510,7 @@ Spinner.New(24f)       // a fixed size
 | `DotCount` | `int` | `8` |
 | `PeriodSeconds` | `float` | `0.9` |
 | `TailAlpha` | `float` | `0.15` |
-| `Phase` | `float` (read-only) | where the leading dot is, 0..1 of a turn |
+| `Phase` | `float` (read-only) | where the leading dot is, 0..1 of a turn, or of a pulse |
 
 All of these come from `Theme.Spinner` (`SpinnerTheme`); a size passed to the
 builder wins over the theme's.
@@ -1517,6 +1519,10 @@ The turn is a looping tween that starts from the element's first paint and stops
 itself as soon as the element is no longer hanging off a hosted root, so a rebuild
 that stops asking for the spinner stops the tween and nothing has to be serviced
 after a build. `Element.IsHosted` is the check it uses.
+
+For a user who asked the desktop for less motion it does not turn: the whole ring fades slowly
+down and up, once in two seconds whatever `PeriodSeconds` says
+([ANIMATIONS.md](ANIMATIONS.md#less-motion)).
 
 **Accessibility:** reads as an indeterminate **progress bar** named "Loading"; set
 `AccessibleName` to say what is being waited for. The name is announced once the spinner has

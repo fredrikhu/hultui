@@ -151,7 +151,8 @@ surface.
 - **Collapse and expand:** nodes and frames tween from the old placement to the new (about 250
   ms); edges fade out at the start and back in on their new routes once routing finishes. A toggle
   while a tween runs cancels it and starts from where things are.
-- **Reduced motion:** a surface option that jumps with no tweens.
+- **Reduced motion:** a surface option that jumps with no tweens. Not set, it follows the desktop (plan
+  25, step 2.8).
 
 ## 8. Keyboard and screen reader
 

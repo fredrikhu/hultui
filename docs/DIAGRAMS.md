@@ -188,8 +188,10 @@ void FitAll() => _surface.Current?.Camera.Fit(animate: true);
   `ZoomAt`, `ZoomBy`, `PanBy`, `Set(scale, offset)`. `Visible`, `ToContent` and `ToViewport`
   convert between the viewport and the content. `Changed` is raised whenever the camera moves.
 - **Tab and screen readers moving to a node out of view pan the camera to it.**
-- **`.ReducedMotion()`** makes the camera, the moves and the drill-down jump instead of animating.
-  Offer it as a setting: Lattice does.
+- **Less motion:** for a user who asked the desktop for less motion the camera, the moves and the
+  drill-down jump instead of animating. **`.ReducedMotion()`** makes them jump for everyone, and
+  `.ReducedMotion(false)` for no one; null, the default, follows the desktop. Lattice offers it as a
+  setting.
 
 ## Keyboard and screen readers
 

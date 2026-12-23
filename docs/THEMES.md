@@ -122,17 +122,58 @@ Then rebuild.
 first frame, so the app starts in the right theme, and follow the event:
 
 ```csharp
-void FollowDesktop() => app.Theme = app.DesktopColorScheme == ColorScheme.Dark ? Theme.Dark : Theme.Light;
+void FollowDesktop() => app.Theme = Theme.For(app.DesktopColorScheme, app.DesktopContrast);
 FollowDesktop();
 app.DesktopSettingsChanged += FollowDesktop;
 ```
 
 HultUI reports the preference and never changes `Application.Theme` itself; NoPreference means the
-desktop says nothing (no portal, no session bus). On Linux SDL hears of a change only while it pumps
-events, and an idle loop waits on the display connection alone, so an idle app is told with its
-window's next event — the pointer over it, focus coming back, a key — rather than at the moment the
-desktop changed. An app with its own palettes does the three steps
+desktop says nothing (no portal, no session bus). An app with its own palettes does the three steps
 of "Switching at runtime" in the handler.
+
+## Following the desktop's contrast setting
+
+`Application.DesktopContrast` says whether the user asked the desktop for more contrast (`IsHigh`),
+and on Windows with which colours (`Colors`). `Theme.For(scheme, contrast)` gives the theme for both
+answers:
+
+| The desktop says | `Theme.For` gives |
+|---|---|
+| the usual contrast | `Theme.Light` or `Theme.Dark` |
+| more contrast, and no colours (GNOME, Android 14 and later) | `Theme.HighContrastLight` or `Theme.HighContrastDark` |
+| a Windows contrast theme | a theme made from the user's own colours, whatever the scheme |
+
+- **The two high-contrast themes** have 7 to 1 for text on every ground (WCAG's AAA), and draw every
+  outline and divider in full.
+- **A Windows contrast theme** is colours the user chose, and often made. The theme uses them for what
+  Windows' settings page says they are for: background, text, hyperlinks, selected text, button text.
+  Two more follow from them. What the pointer is over is a mix of the background and the text. The focus
+  ring is the selection's colour, moved until it stands out from the background. It has no red: a
+  dangerous button has the selection's colours, and an error's text has the text's.
+- **An app with a scheme of its own** uses it at the usual contrast only:
+
+  ```csharp
+  app.Theme = app.DesktopContrast.IsHigh
+      ? Theme.For(app.DesktopColorScheme, app.DesktopContrast)
+      : ThemeCatalog.Nord.ToTheme();
+  ```
+
+- **Colours an app draws itself** come from `app.Theme` too, or they stay as they were. A user who
+  asked for more contrast needs them most.
+
+Where it is read: Windows' contrast theme; on Linux the settings portal's `contrast`, or GNOME's
+`high-contrast`, which comes through the same portal; on Android 14 and later the contrast setting, where
+anything above the standard counts. High-contrast text on older Androids is not read.
+
+## The desktop's text size
+
+`Application.DesktopTextScale` is the size of text the user asked the desktop for: 1 is the usual, 1.5
+half as large again. It is "Text size" on Windows, the font size on Android, and "Large text" or the
+scaling factor on GNOME. **HultUI reports it and does not apply it yet.** An app can, with
+`Window.UserScale`, which scales the whole window.
+
+**Not on X11:** GNOME puts the text size into the display's scale there, for apps that know nothing else,
+so a window already has it. `Window.UserScale` on top of that would apply it twice.
 
 ## Colouring code and diffs
 

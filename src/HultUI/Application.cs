@@ -256,9 +256,7 @@ public sealed class Application : IDisposable
     public float DesktopTextScale => (_platform as IDesktopSettingsSource)?.TextScale ?? 1f;
 
     /// <summary>Raised on the UI thread when a desktop setting changed: the colour scheme, less motion,
-    /// the contrast or the text size. The properties already hold the new values. On Linux SDL hears of
-    /// the colour scheme only while it pumps events, so an idle app is told of that one with its
-    /// window's next event (a hover, focus, a key), not at the moment the desktop changed.</summary>
+    /// the contrast or the text size. The properties already hold the new values.</summary>
     public event Action? DesktopSettingsChanged;
 
     private void OnDesktopSettingsChanged()
