@@ -68,6 +68,7 @@ for name, rows in (("Files", 40), ("Many files", 5000)):
     check(f"{name}: says its place", (7, 1), (r, c))
     check(f"{name}: and its table", name, Cell.get_table(cell).get_name())
     check(f"{name}: spans one", (1, 1), (Cell.get_row_span(cell), Cell.get_column_span(cell)))
+    check(f"{name}: its place and span in one", [7, 1, 1, 1], list(Cell.get_row_column_span(cell))[-4:])
     check(f"{name}: its header", ["Size"], [h.get_name() for h in Cell.get_column_header_cells(cell)])
     check(f"{name}: the first header", ("table column header", True),
           (Table.get_column_header(table, 0).get_role_name(), Table.get_column_header(table, 0).get_name().startswith("Name")))

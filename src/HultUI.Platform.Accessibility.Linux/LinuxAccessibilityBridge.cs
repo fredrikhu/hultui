@@ -261,6 +261,10 @@ public sealed class LinuxAccessibilityBridge : IAccessibilityBridge, ITreeDiffBo
     // the UI thread when they are gone (LetGoOfCells).
     private readonly ConcurrentDictionary<string, AtSpiAccessible> _cells = new(concurrencyLevel: 1, capacity: 31);
 
+    // Whether a client has asked for a cell. Asked for each row a sort renames: the dictionary's own IsEmpty
+    // takes its locks.
+    private volatile bool _cellsAsked;
+
     /// <summary>The object of a cell of a table's row that has no node (<see cref="AtSpiTableCells"/>), made
     /// the first time a client asks for its path; null when it is no such cell's, or the cell is gone.</summary>
     private AtSpiAccessible? CellAt(string path)
@@ -272,6 +276,7 @@ public sealed class LinuxAccessibilityBridge : IAccessibilityBridge, ITreeDiffBo
             || !VirtualItemId.TryDecode(rowId, out var tableId, out int row)
             || !_objects.TryGetValue(tableId, out var table)
             || AtSpiTableCells.Make(table, rowId, row, key) is not { } cell || cell.Path != path) return null;
+        _cellsAsked = true;
         // Not in place of one that is gone and not told so yet: that is still to be told.
         _cells.TryAdd(path, cell);
         return cell;
@@ -289,7 +294,7 @@ public sealed class LinuxAccessibilityBridge : IAccessibilityBridge, ITreeDiffBo
     /// </summary>
     private void LetGoOfCells()
     {
-        if (_cells.IsEmpty) return;
+        if (!_cellsAsked) return;
         foreach (var (path, cell) in _cells)
         {
             if (IsThere(cell) || !_cells.TryRemove(path, out _)) continue;
@@ -307,7 +312,7 @@ public sealed class LinuxAccessibilityBridge : IAccessibilityBridge, ITreeDiffBo
     /// which it keeps (libatspi).</summary>
     private void TellCellNames(AtSpiAccessible row)
     {
-        if (_cells.IsEmpty || row.Cells is not { } columns) return;
+        if (!_cellsAsked || row.Cells is not { } columns) return;
         for (int i = 0; i < columns.Count; i++)
         {
             if (!_cells.TryGetValue(AtSpiTableCells.PathFor(row.Path, columns.KeyOf(i)), out var cell)) continue;

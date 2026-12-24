@@ -669,10 +669,10 @@ internal sealed class AtSpiObjectHandler : IPathMethodHandler
         }
         switch (member)
         {
+            // The published TableCell.xml has a boolean first. libatspi refuses that: it expects the four only.
             case "GetRowColumnSpan":
-                Reply(context, "biiii", (ref MessageWriter w) =>
+                Reply(context, "iiii", (ref MessageWriter w) =>
                 {
-                    w.WriteBool(true);
                     w.WriteInt32(place.Row);
                     w.WriteInt32(place.Column);
                     w.WriteInt32(1);
