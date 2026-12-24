@@ -255,6 +255,8 @@ public class TerminalAccessibilityTests
             gate.AskForRoot();
             t.Session.PumpFrame();
             Assert.True(AccessibilityClients.Active);
+            Assert.Empty(said);
+            t.Session.PumpFrame(TerminalElement.ReaderArrives);
             Assert.Equal(TheKeys, Assert.Single(said));   // the focus is in the terminal, and nothing told them
             said.Clear();
 
@@ -291,10 +293,12 @@ public class TerminalAccessibilityTests
             AccessibilityClients.Force = true;
             t.Emit("$ ");
             Settle(t);
+            Assert.Empty(bridge.Announcements);   // not yet: NVDA would drop it, its focus still on its way here
+            t.Session.PumpFrame(TerminalElement.ReaderArrives);
             var said = Assert.Single(bridge.Announcements);
             Assert.Equal((TheKeys, AccessibilityRole.Document), (said.Text, said.Source!.Role));
             Assert.Null(t.Window.FindByRole(AccessibilityRole.Document)!.Node.Description);
-            t.Session.PumpFrames(2);
+            t.Session.PumpFrame(TerminalElement.ReaderArrives);
             Assert.Single(bridge.Announcements);
 
             t.Window.PressKey(KeyCode.L, KeyModifiers.Ctrl | KeyModifiers.Shift);
@@ -308,19 +312,47 @@ public class TerminalAccessibilityTests
         finally { AccessibilityClients.Force = null; }
     }
 
-    /// <summary>One that the focus is not in has nothing to tell a reader that comes.</summary>
+    /// <summary>The focus that leaves and comes again while the reader settles brings them once.</summary>
     [Fact]
-    public void TheWayOut_IsNotAnnounced_WhenTheFocusLeftBeforeTheReaderCame()
+    public void TheWayOut_IsAnnouncedOnce_WhenTheFocusComesAgainMeanwhile()
     {
         try
         {
             AccessibilityClients.Force = false;
             using var t = Term.Shown(around: e => Flex.Column().Children(e, Button.New("After")));
             var bridge = t.Window.InstallAccessibilityBridge();
-            t.Window.PressKey(KeyCode.L, KeyModifiers.Ctrl | KeyModifiers.Shift);
             AccessibilityClients.Force = true;
             t.Emit("$ ");
             Settle(t);
+            t.Window.PressKey(KeyCode.L, KeyModifiers.Ctrl | KeyModifiers.Shift);
+            t.Session.PumpFrame();
+            Assert.Empty(bridge.Announcements);
+            t.Window.PressKey(KeyCode.Tab, KeyModifiers.Shift);
+            t.Session.PumpFrame();
+            t.Session.PumpFrame(TerminalElement.ReaderArrives);
+            Assert.Equal(TheKeys, Assert.Single(bridge.Announcements).Text);
+        }
+        finally { AccessibilityClients.Force = null; }
+    }
+
+    /// <summary>One that the focus is not in has nothing to tell a reader that comes, nor has one it left while
+    /// the reader settled.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void TheWayOut_IsNotAnnounced_WhenTheFocusLeft(bool beforeTheReaderCame)
+    {
+        try
+        {
+            AccessibilityClients.Force = false;
+            using var t = Term.Shown(around: e => Flex.Column().Children(e, Button.New("After")));
+            var bridge = t.Window.InstallAccessibilityBridge();
+            if (beforeTheReaderCame) t.Window.PressKey(KeyCode.L, KeyModifiers.Ctrl | KeyModifiers.Shift);
+            AccessibilityClients.Force = true;
+            t.Emit("$ ");
+            Settle(t);
+            if (!beforeTheReaderCame) t.Window.PressKey(KeyCode.L, KeyModifiers.Ctrl | KeyModifiers.Shift);
+            t.Session.PumpFrame(TerminalElement.ReaderArrives);
             Assert.Empty(bridge.Announcements);
         }
         finally { AccessibilityClients.Force = null; }

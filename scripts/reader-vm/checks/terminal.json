@@ -3,7 +3,8 @@
   "checks": [
     {
       "name": "terminal-selection-mode",
-      "proves": "a reader says that the mode starts and which keys it has, the text the place moves to, what is selected, and that the mode ended",
+      "launchExpect": { "says": ["leave the terminal", "selection mode"] },
+      "proves": "a reader says how to leave the terminal as the app starts there and as the focus comes back, that the mode starts and which keys it has, the text the place moves to, what is selected, and that the mode ended",
       "app": "terminal",
       "readers": ["nvda", "narrator"],
       "steps": [
@@ -13,7 +14,7 @@
         { "name": "up-a-row", "keys": ["Up"], "expect": { "says": ["columns", "rows"] } },
         { "name": "to-its-start", "keys": ["Home"], "expect": { "announced": true } },
         { "name": "a-word-on", "keys": ["Ctrl+Right"], "expect": { "says": ["columns"] } },
-        { "name": "select-a-word", "keys": ["Ctrl+Shift+Right"], "shot": true, "expect": { "says": ["column", "selected"] } },
+        { "name": "select-a-word", "keys": ["Ctrl+Shift+Right"], "shot": true, "expect": { "says": ["columns|column", "selected"] } },
         { "name": "end-the-mode", "keys": ["Escape"], "expect": { "says": ["selection mode off"] } },
         { "name": "leave-the-terminal", "keys": ["Ctrl+Shift+L"], "shot": true, "expect": { "announced": true } },
         { "name": "back-into-it", "keys": ["Shift+Tab"], "repeatUntil": { "says": "leave the terminal", "max": 5 }, "expect": { "says": ["leave the terminal", "selection mode"] } }

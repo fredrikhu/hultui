@@ -688,7 +688,8 @@ it what Windows Terminal has: text a reader moves through, and announcements of 
   - **Geometry** is the cell grid, from where the element last drew: a character's columns times
     the cell width, a wide one two cells wide.
 - **The way out is announced** as the focus comes, for Tab does not leave: "Leave the terminal: Ctrl+Shift+L,
-  Selection mode: Ctrl+Shift+M" (plan 25, step 3.5). A reader that starts while the focus is there is told then.
+  Selection mode: Ctrl+Shift+M" (plan 25, step 3.5). A reader that comes while the focus is there, as in an app that
+  starts in its terminal, is told a second later: NVDA drops what is announced before its own focus has come.
   It was the element's description first. NVDA read that, and Narrator, which was heard in the reader VM, reads
   no description of a document, neither as HelpText nor as FullDescription.
 - **When** (steps 5 and 7). A change is told once the output has paused for 150 ms, or after 2 s

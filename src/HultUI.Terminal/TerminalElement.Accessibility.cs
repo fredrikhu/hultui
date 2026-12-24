@@ -32,6 +32,10 @@ public sealed partial class TerminalElement
     internal static readonly TimeSpan ScreenSettle = TimeSpan.FromMilliseconds(150);
     internal static readonly TimeSpan ScreenSettleLimit = TimeSpan.FromSeconds(2);
 
+    /// <summary>How long after a reader came to the terminal it is told the keys: it takes in first where the
+    /// focus is, and NVDA drops what an app says before that.</summary>
+    internal static readonly TimeSpan ReaderArrives = TimeSpan.FromSeconds(1);
+
     // Two clocks: one restarted by every change, which runs out once the output pauses, and one
     // started by a burst's first change, which runs out after the limit however it continues.
     private TweenHandle _settleTimer, _limitTimer;
@@ -59,7 +63,14 @@ public sealed partial class TerminalElement
             // took it, and with a reader that came later that was the first output it heard nothing of.
             if (_announcedTo is null && _controller is not null && AccessibilityClients.Active && IsHosted)
                 AnnounceNewOutput();
-            if (_keysUntold && AccessibilityClients.Active && IsHosted && IsFocused) AnnounceKeys();
+            if (_keysUntold && AccessibilityClients.Active && IsHosted && IsFocused)
+            {
+                (_keysUntold, _keysWait) = (false, true);
+                Animate.After((float)ReaderArrives.TotalSeconds, () =>
+                {
+                    if (_keysWait && IsHosted && IsFocused) AnnounceKeys();
+                });
+            }
             return _textSource ??= new ScreenTextSource(this);
         }
     }
@@ -263,9 +274,13 @@ public sealed partial class TerminalElement
     /// (an app that starts in its terminal has the focus there first).</summary>
     private bool _keysUntold;
 
+    /// <summary>That reader came, and is told once it has settled (<see cref="ReaderArrives"/>).</summary>
+    private bool _keysWait;
+
     /// <summary>Says how to leave the terminal, and how to select in it.</summary>
     private void AnnounceKeys()
     {
+        _keysWait = false;   // the focus left and came again before that
         _keysUntold = !AccessibilityClients.Active;
         if (_keysUntold) return;
         Announce(string.Join(", ", from id in (string[])["leave", "select"]

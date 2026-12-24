@@ -87,6 +87,7 @@ public class TerminalMenuTests
             AccessibilityClients.Force = true;
             var bridge = t.Window.InstallAccessibilityBridge();
             t.Session.PumpFrame();
+            t.Session.PumpFrame(TerminalElement.ReaderArrives);
             Assert.Equal("Leave the terminal: F6, Selection mode: Ctrl+Shift+M", Assert.Single(bridge.Announcements).Text);
             Assert.Equal("F6", Item(t, "Leave the terminal").ShortcutHint);
 
@@ -305,7 +306,8 @@ public class TerminalMenuTests
 
             Assert.All(t.Element.ContextMenuItems!().Where(i => !i.IsSeparator), i => Assert.StartsWith("«", i.Label));
             Assert.All(TerminalElement.Shortcuts.All, s => Assert.StartsWith("«", s.Title));
-            Assert.StartsWith("«", bridge.Announcements[0].Text);   // the keys, as the reader came
+            t.Session.PumpFrame(TerminalElement.ReaderArrives);
+            Assert.StartsWith("«", bridge.Announcements[^1].Text);   // the keys
             bridge.ClearAnnouncements();
             t.Element.SelectionMode = true;
             t.Window.RenderLog.Clear();
