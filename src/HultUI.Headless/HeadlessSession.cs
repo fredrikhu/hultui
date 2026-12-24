@@ -132,6 +132,15 @@ public sealed partial class HeadlessSession : IDisposable
     /// </summary>
     public HeadlessPermissions Permissions => _platform.Permissions;
 
+    /// <summary>The icons the app has in the simulated tray (<see cref="TrayIcon"/>), oldest first: each
+    /// can be read, clicked and its menu pressed. Empty while <see cref="TrayIsSupported"/> is false.</summary>
+    public IReadOnlyList<HeadlessTrayIcon> TrayIcons => _platform.TrayIcons;
+
+    /// <summary>Whether the simulated desktop shows tray icons (<see cref="TrayIcon.IsSupported"/>), true
+    /// unless set. False is GNOME without an extension: the app can make an icon and nobody sees it. Set
+    /// back to true, the icons appear, as when a Linux panel starts.</summary>
+    public bool TrayIsSupported { get => _platform.IsTraySupported; set => _platform.IsTraySupported = value; }
+
     /// <summary>The simulated monitors (<see cref="HeadlessOptions.Monitors"/>); empty when the
     /// session has no desktop.</summary>
     public IReadOnlyList<Core.Platform.MonitorInfo> Monitors => _platform.Monitors;

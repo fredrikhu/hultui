@@ -514,13 +514,6 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     public void Minimize() => PlatformWindow.Minimize();
     public void Maximize() => PlatformWindow.Maximize();
     public void Restore() => PlatformWindow.Restore();
-    /// <summary>Bring the window to the front (e.g. when a second launch is folded in).</summary>
-    public void Raise() => PlatformWindow.Raise();
-
-    /// <summary>Bring the window to the front with a token from another program's launch — a second
-    /// launch's <see cref="SecondLaunch.ActivationToken"/>. On Wayland it is the only way a window the
-    /// person is not using may come forward; null, or elsewhere, it is <see cref="Raise()"/>.</summary>
-    public void Raise(string? activationToken) => PlatformWindow.Raise(activationToken);
 
     /// <summary>
     /// A token that lets a program this window starts come to the front. Desktops that refuse focus
@@ -577,7 +570,10 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
             _owner?._owned.Remove(this);
             _owner = value;
             value?._owned.Add(this);
-            if (!_disposed) PlatformWindow.SetOwner(value?.PlatformWindow);
+            if (_disposed) return;
+            bool hidden = IsHidden;
+            PlatformWindow.SetOwner(value?.PlatformWindow);
+            if (hidden && !IsHidden) _root?.MarkPaintDirty();   // it was hidden with the owner it had
         }
     }
 
@@ -585,10 +581,11 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     public IReadOnlyList<Window> OwnedWindows => _owned;
 
     /// <summary>
-    /// Whether the window's first show leaves the keyboard with the window that has it: a
+    /// Whether showing the window leaves the keyboard with the window that has it: a
     /// window that follows another's selection opens beside it without taking the keys away
-    /// from it. Read when the window first shows, which is after its first frame; set it
-    /// before then. It can be activated as any other window afterwards — a click does.
+    /// from it. Read when the window first shows, which is after its first frame, and at each
+    /// <see cref="Show()"/> after a <see cref="Hide"/>; set it before then. It can be activated as
+    /// any other window afterwards — a click does.
     /// </summary>
     public bool ShowWithoutActivation
     {
@@ -3634,7 +3631,8 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         // after the restore draws it. A video still has to be served (ServiceUndrawnSources).
         // An app in the background stops here too, forced or not (docs/design/APP-LIFECYCLE.md):
         // on Android the surface is gone, and iOS ends an app that does GPU work off screen.
-        if ((!evenIfMinimized && PlatformWindow.IsMinimized) || Application.InBackground)
+        // So does a hidden one (Window.Hide), which draws again when it is shown.
+        if ((!evenIfMinimized && IsOutOfSight) || Application.InBackground)
         {
             // A change that was only structure, style or layout has no paint dirt of its own,
             // and none of it is on screen: the root takes some for the restore. The structural

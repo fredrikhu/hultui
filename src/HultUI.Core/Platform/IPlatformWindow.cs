@@ -78,6 +78,27 @@ public interface IPlatformWindow : IDisposable
     bool IsMinimized => false;
 
     /// <summary>
+    /// True from <see cref="Hide"/> until the <see cref="Show"/> after it, and while the window's
+    /// owner is hidden. The frame loop does not draw a hidden window (a forced frame aside). False for
+    /// a new window that waits for its first frame: that frame is what shows it.
+    /// </summary>
+    bool IsHidden => false;
+
+    /// <summary>Takes the window off the screen and the task bar until <see cref="Show"/>, with the
+    /// windows it owns; before the first frame, that frame does not come. A platform whose windows
+    /// cannot be hidden does nothing, and <see cref="IsHidden"/> stays false.</summary>
+    void Hide() { }
+
+    /// <summary>Undoes <see cref="Hide"/>: the window is drawn again, and <see cref="EnsureShown"/>
+    /// after that frame shows it as it was, in front and with the keyboard unless
+    /// <see cref="ShowWithoutActivation"/>. A minimized one is restored.</summary>
+    void Show() { }
+
+    /// <summary>How far along a long piece of work is, from 0 to 1, for the window's task bar button;
+    /// null for none. A platform without one ignores it.</summary>
+    void SetProgress(double? value) { }
+
+    /// <summary>
     /// The native window title — what the OS shows in the task bar, the Alt+Tab
     /// switcher and (for a decorated window) the caption. Settable after creation
     /// so an app can reflect its current document; a borderless window still has

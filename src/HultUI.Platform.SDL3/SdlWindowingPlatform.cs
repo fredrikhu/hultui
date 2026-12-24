@@ -16,7 +16,7 @@ namespace HultUI.Platform.SDL3;
 /// surfaces, driven by SDL's event queue.
 /// </summary>
 public sealed unsafe class SdlWindowingPlatform : IWindowingPlatform, IMonitorSource, IDesktopSettingsSource, IAppLifecycleSource,
-    IAppFonts
+    IAppFonts, ITrayPlatform
 {
     // The event type Wake pushes. SDL hands types out from a counter it never
     // rewinds, so this is registered once per process and shared by every
@@ -103,6 +103,11 @@ public sealed unsafe class SdlWindowingPlatform : IWindowingPlatform, IMonitorSo
         if (OperatingSystem.IsLinux()) _preferences?.Start();
         var window = new SDL3Window(title, width, height, style,
             _text ??= WithAppFonts(SDL3Window.TakePreloadedText() ?? new SkiaTextServices()));
+        if (_waitWindow != null)
+        {
+            SDL_DestroyWindow(_waitWindow);
+            _waitWindow = null;
+        }
         // After the first window, which is what initializes SDL.
         if (!_self.IsAllocated)
         {
@@ -125,6 +130,40 @@ public sealed unsafe class SdlWindowingPlatform : IWindowingPlatform, IMonitorSo
     {
         foreach (var face in _appFonts) text.Register(face);
         return text;
+    }
+
+    // ──── The tray (docs/design/DESKTOP-INTEGRATION.md §4) ────
+
+    private readonly List<SdlTray> _trays = [];
+    private LinuxTrayPanel? _panel;
+
+    /// <summary>For tests: the bus the Linux panel is looked for on, as <see cref="LinuxTrayPanel"/> takes it.</summary>
+    internal string? TrayBus { get; init; }
+
+    /// <inheritdoc/>
+    public bool IsTraySupported => OperatingSystem.IsWindows()
+        || OperatingSystem.IsLinux() && (_panel ??= new LinuxTrayPanel(Wake, TrayBus)).IsThere;
+
+    ITrayIcon ITrayPlatform.CreateTrayIcon(ITrayIconSource source)
+    {
+        var tray = new SdlTray(this, source);
+        _trays.Add(tray);
+        Wake();   // the next pump makes it
+        return tray;
+    }
+
+    internal void Remove(SdlTray tray) => _trays.Remove(tray);
+
+    private void UpdateTrays(bool displaysChanged)
+    {
+        if (_trays.Count == 0) return;
+        bool panelChanged = _panel?.Update() ?? false;
+        foreach (var tray in _trays)
+        {
+            if (panelChanged) tray.PanelChanged();
+            if (displaysChanged) tray.DisplaysChanged();
+            tray.Update();
+        }
     }
 
     // ──── App lifecycle (docs/design/APP-LIFECYCLE.md) ────
@@ -254,6 +293,7 @@ public sealed unsafe class SdlWindowingPlatform : IWindowingPlatform, IMonitorSo
             // a new closure and delegate on every pass of the loop, idle ones included: 88 B
             // (72 B on NativeAOT), 5.7 KB/s in an idle window and 3–4 MB/s while animating.
             bool running = SDL3Window.PollAllEvents(onWindowClose);
+            UpdateTrays(SDL3Window.DisplaysChanged);
             if (SDL3Window.DisplaysChanged)
             {
                 // A plug, unplug, rotation or scale change usually arrives as several events in one
@@ -353,6 +393,13 @@ public sealed unsafe class SdlWindowingPlatform : IWindowingPlatform, IMonitorSo
     /// </remarks>
     public void WaitForEvents(int timeoutMs)
     {
+        // An application of a tray icon alone (ExitMode.OnQuit). SDL waits for the system's messages with a
+        // window, hidden or not; with none it looks once a millisecond.
+        if (_waitWindow == null && !SDL3Window.Any)
+        {
+            SDL3Window.EnsureSDLInitialized();
+            _waitWindow = SDL_CreateWindow((byte*)null, 1, 1, SDL_WindowFlags.SDL_WINDOW_HIDDEN);
+        }
         if (OperatingSystem.IsWindows())
         {
             int releaseIn = _timerResolution.BeforeWait(timeoutMs);
@@ -372,6 +419,8 @@ public sealed unsafe class SdlWindowingPlatform : IWindowingPlatform, IMonitorSo
         }
         SDL_WaitEventTimeout(null, timeoutMs);
     }
+
+    private SDL_Window* _waitWindow;
 
     // Windows' timer resolution: 1 ms while the loop paces frames, the default while it rests.
     private readonly SdlTimerResolution _timerResolution;
@@ -401,6 +450,7 @@ public sealed unsafe class SdlWindowingPlatform : IWindowingPlatform, IMonitorSo
             _self.Free();
         }
         _preferences?.Dispose();
+        _panel?.Dispose();
         _text?.Dispose();
         _text = null;
         SDL3Window.ShutdownSDL();

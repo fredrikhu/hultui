@@ -120,8 +120,40 @@ internal sealed class HeadlessPlatformWindow : IPlatformWindow, ISafeAreaSource,
     /// </summary>
     public bool IsFullscreen { get; private set; }
 
-    /// <summary>True after the first presented frame revealed the window (mirrors the real platform's hidden-until-first-frame behavior).</summary>
+    /// <summary>True after the first presented frame revealed the window (mirrors the real platform's hidden-until-first-frame behavior),
+    /// and again after the frame that follows a <see cref="Show"/>.</summary>
     public bool IsShown { get; private set; }
+
+    private bool _hidden;
+    private bool _raiseWhenShown;
+
+    /// <inheritdoc/>
+    public bool IsHidden => _hidden || Owner is { IsHidden: true };
+
+    /// <inheritdoc/>
+    public void Hide()
+    {
+        if (_hidden) return;
+        // The keyboard goes to another window, as a real one's does; nothing had it before the first show.
+        if (IsShown) DeactivatedPending = true;
+        _hidden = true;
+        IsShown = _raiseWhenShown = false;
+    }
+
+    /// <inheritdoc/>
+    public void Show()
+    {
+        if (!_hidden) return;
+        _hidden = false;
+        IsMinimized = false;
+        _raiseWhenShown = !ShowWithoutActivation;
+    }
+
+    /// <summary>The task bar progress the framework last gave the window.</summary>
+    public double? Progress { get; private set; }
+
+    /// <inheritdoc/>
+    public void SetProgress(double? value) => Progress = value;
 
     /// <summary>The last cursor the framework asked for — assertable in tests (e.g. the text I-beam over an input).</summary>
     public CursorType LastCursor { get; private set; } = CursorType.Default;
@@ -244,7 +276,13 @@ internal sealed class HeadlessPlatformWindow : IPlatformWindow, ISafeAreaSource,
 
     public void MakeCurrent() { }
 
-    public void EnsureShown() => IsShown = true;
+    public void EnsureShown()
+    {
+        IsShown = true;
+        if (!_raiseWhenShown) return;
+        _raiseWhenShown = false;
+        ActivatedPending = true;
+    }
 
     public void SwapBuffers() { }
 
