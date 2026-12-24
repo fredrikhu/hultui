@@ -585,10 +585,8 @@ public sealed class TerminalController : IDisposable
     /// go straight to the writer; the rest wait for the UI thread.</summary>
     private void OnEmulatorEvent(TerminalEvent e)
     {
-        if (e is TerminalEvent.Reply reply) { Send(reply.Text); return; }
-        // The other screen's lines are others: held at its bottom, where the switch puts it.
-        if (e is TerminalEvent.ScreenSwitched && _heldTop is not null) _heldTop = long.MaxValue;
-        _uiEvents.Enqueue(e);
+        if (e is TerminalEvent.Reply reply) Send(reply.Text);
+        else _uiEvents.Enqueue(e);
     }
 
     /// <summary>

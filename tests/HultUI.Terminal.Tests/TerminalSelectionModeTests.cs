@@ -191,6 +191,52 @@ public class TerminalSelectionModeTests
     }
 
     [Fact]
+    public void APasteAndAnInputMethod_EndTheMode_AndGoToTheProgram()
+    {
+        using var t = InMode("one two");
+        t.Window.Window.Clipboard.SetText("pasted");
+        t.Window.PressKey(KeyCode.V, CtrlShift);
+        Assert.False(t.Element!.SelectionMode);
+        Assert.Equal("pasted", t.Expect("pasted"));
+
+        t.Element.SelectionMode = true;
+        t.Window.Compose("にほ");
+        Assert.False(t.Element.SelectionMode);
+        t.Window.TypeText("日本");
+        Assert.Equal("日本", t.Expect("日本"));
+    }
+
+    /// <summary>The focus gone, the selection stays for an application's own Copy button; and the program's
+    /// output scrolls the view again.</summary>
+    [Fact]
+    public void WhenTheFocusLeaves_TheModeEnds_AndTheSelectionStays()
+    {
+        Core.Elements.ButtonElement? after = null;
+        using var t = Term.Shown(around: e => Flex.Column().Children(e, after = Button.New("After")));
+        t.Emit("one two");
+        t.Window.PressKey(KeyCode.M, CtrlShift);
+        Keys(t, (KeyCode.Left, CtrlShift));
+        after!.Focus();
+        t.Session.PumpFrame();
+        Assert.Equal((false, "two"), (t.Element!.SelectionMode, t.Element.SelectedText));
+        t.Emit("\r\n" + Lines(50));
+        Assert.Contains("line 50", t.Screen());
+    }
+
+    [Fact]
+    public void AnotherController_StartsWithoutTheMode()
+    {
+        using var t = InMode(Lines(50) + "one two");
+        using var other = new TerminalController(new Testing.FakeConnection());
+        var first = t.Controller;
+        t.Element!.Controller = other;
+        Assert.False(t.Element.SelectionMode);
+        t.Element.Controller = first;
+        t.Emit("\r\n" + Lines(50, 51));   // the first one no longer holds its view
+        Assert.Contains("line 100", t.Screen());
+    }
+
+    [Fact]
     public void ThePlace_StartsAtTheTop_OfWhatTheUserScrolledUpTo()
     {
         using var t = Term.Shown();
@@ -450,13 +496,13 @@ public class TerminalSelectionModeTests
     }
 
     /// <summary>The links are made again with the screen: the current one is found by its place, for several
-    /// can go to one address.</summary>
+    /// can go to one address, and one above it comes and goes with the size.</summary>
     [Fact]
     public void TheCurrentLink_StaysTheSame_ThroughOutputAScrollAndAResize()
     {
         using var t = Term.Shown(width: 500);
         using var reader = new Reader(t);
-        t.Emit(Lines(100) + Link("https://a.test/", "first") + " " + Link("https://a.test/", "second") + " "
+        t.Emit(Lines(100) + Link("https://a.test/", "above") + "\r\n" + Lines(8) + Link("https://a.test/", "first") + " " + Link("https://a.test/", "second") + " "
             + Link("https://a.test/", "third") + "\r\n$ ");
         t.Window.PressKey(KeyCode.M, CtrlShift);
         t.Window.PressKey(KeyCode.Tab, Shift);
@@ -470,9 +516,9 @@ public class TerminalSelectionModeTests
         Assert.Equal("Terminal", reader.On);   // off the screen
         t.Window.Wheel(x, y, 0, -1);
         Assert.Equal("second", reader.On);
-        foreach (int width in new[] { 100, 300, 500 })
+        foreach (var (width, height) in new[] { (500, 120), (500, 300), (100, 300), (300, 300), (500, 300) })
         {
-            t.Window.SetClientSize(width, 300);
+            t.Window.SetClientSize(width, height);
             t.Session.PumpFrames(4);
             Assert.Equal("second", reader.On);
         }
