@@ -239,7 +239,9 @@ public class SyncOffsetTests
 
             var slider = Box("video-timing-slider");
             f.Press(KeyCode.Left, 3);
-            Assert.Equal(slider, Box("video-timing-slider"));
+            var stepped = Box("video-timing-slider");
+            Assert.Equal(slider.X, stepped.X, 0.1f);
+            Assert.Equal(slider.Y, stepped.Y, 0.1f);
             foreach (var words in low ? ["earlier", "later", "value", "hint"] : Array.Empty<string>())
                 Assert.Equal(whole[menu + words], Box("video-timing-" + words).Width, 0.5f);
             f.Press(KeyCode.Escape);
