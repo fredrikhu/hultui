@@ -2,6 +2,7 @@ using System.Globalization;
 using HultUI.Core.Accessibility;
 using HultUI.Core.Builders;
 using HultUI.Core.Elements;
+using HultUI.Core.Events;
 using HultUI.Core.Localization;
 using HultUI.Testing;
 using Xunit;
@@ -24,16 +25,36 @@ public sealed class DiagramStringsTests
     private static void Show(MarkedScene scene) =>
         scene.Show(Flex.Column().Children(Diagram.Surface(Star()).ReducedMotion().FlexGrow(1)));
 
+    /// <summary>The same with the keys going through the hub's edges, the last of which comes to it, and on
+    /// to a node without any.</summary>
+    private static void ShowAndStep(MarkedScene scene)
+    {
+        var star = Star();
+        var surface = Diagram.Surface(new DiagramView([.. star.Nodes, new("alone", App("Alone"))], [], star.Edges)).ReducedMotion().FlexGrow(1);
+        scene.Show(Flex.Column().Children(surface));
+        surface.NodeElement("alone")!.Parent!.Focus();
+        scene.Window.PressKey(KeyCode.Right, KeyModifiers.Shift);
+        surface.NodeElement("hub")!.Parent!.Focus();
+        scene.Window.PressKey(KeyCode.Right, KeyModifiers.Shift);
+        scene.Look();
+        scene.Window.PressKey(KeyCode.Left, KeyModifiers.Shift);
+        scene.Look();
+    }
+
     [Fact]
     public void EverythingADiagramSays_IsInTheAppsLanguage()
     {
         using var _ = MarkedStrings.Use<DiagramStrings>();
-        Assert.Empty(Foreign(MarkedScene.Play(Show)));
+        Assert.Empty(Foreign(MarkedScene.Play(ShowAndStep)));
         Assert.Equal("", string.Join(", ", MarkedStrings.NotAsked<DiagramStrings>()));
     }
 
     [Fact]
     public void ADiagramOnScreen_ChangesLanguage() => ChangesLanguage(Show, MarkedStrings.Use<DiagramStrings>);
+
+    /// <summary>With the keys on an edge, which says its own name.</summary>
+    [Fact]
+    public void AnEdgeWithTheFocus_ChangesLanguage() => ChangesLanguage(ShowAndStep, MarkedStrings.Use<DiagramStrings>);
 
     /// <summary>The app's own name and descriptions stay, before and after a change of language.</summary>
     [Fact]

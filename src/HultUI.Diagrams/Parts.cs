@@ -77,7 +77,7 @@ internal sealed class ItemHost : Element
         var current = Content;
         if (current is not null && HultUI.Core.Components.TreeDiffer.TryPatch(current, incoming)) return;
         if (current is not null) RemoveChild(current);
-        AddChild(incoming);
+        InsertChild(0, incoming);   // before the stop of an edge the keys are on
     }
 }
 
@@ -124,9 +124,13 @@ internal sealed class FrameElement : Element
 /// the surface finds the edge under it (<see cref="DiagramSurfaceElement.EdgeAt"/>).</summary>
 internal sealed class EdgeLayerElement : Element
 {
+    /// <summary>How wide the ring is on each side of the edge that has the focus.</summary>
+    private const float RingWidth = 2;
+
     private readonly DiagramSurfaceElement _surface;
     private readonly bool _labels;
     private DiagramTheme _theme = new();
+    private Color _ring;
     private CanvasPath?[] _arrows = [];
     private RoutedEdge[]? _arrowsFor;
     private string?[] _counts = [];
@@ -142,6 +146,7 @@ internal sealed class EdgeLayerElement : Element
     protected internal override void ApplyTheme(Theme theme)
     {
         _theme = theme.Get<DiagramTheme>();
+        _ring = theme.FocusRing;
         MarkPaintDirty();
     }
 
@@ -174,6 +179,7 @@ internal sealed class EdgeLayerElement : Element
                 FontWeight = FontWeight.Regular,
                 TextAlign = TextAlign.Start,
             };
+            var focused = _surface.FocusedEdge;
             // The faded ones first, then the skeleton's over them, then the highlighted over all.
             for (int pass = 0; pass < 3; pass++)
                 for (int i = 0; i < routes.Length; i++)
@@ -194,6 +200,9 @@ internal sealed class EdgeLayerElement : Element
                             EdgeLook.Dotted => StrokeStyle.Dotted(width) with { Join = LineJoin.Round },
                             _ => new StrokeStyle(width) { Cap = LineCap.Round, Join = LineJoin.Round },
                         };
+                        // The focus ring of a line runs along it.
+                        if (focused is { } f && edge.From == f.From && edge.To == f.To)
+                            c.StrokePath(route.Path, _ring, new StrokeStyle(width + 2 * RingWidth) { Cap = LineCap.Round, Join = LineJoin.Round });
                         c.StrokePath(route.Path, color, stroke);
                         c.FillPath(_arrows[i] ??= Arrow(route, width), color);
                     }
