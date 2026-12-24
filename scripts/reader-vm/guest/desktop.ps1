@@ -75,8 +75,9 @@ function Start-GuestApp {
     .SYNOPSIS
     Starts an app in this desktop session, waits for its window and brings it to the front.
     Prints one JSON line: pid, window title, rectangle, and whether it is in front.
+    -WindowOf: the window is another process's, of that name (wt.exe starts Windows Terminal and ends).
     #>
-    param([string]$Exe, [string[]]$ArgumentList = @(), [hashtable]$Environment = @{}, [string]$WorkingDirectory)
+    param([string]$Exe, [string[]]$ArgumentList = @(), [hashtable]$Environment = @{}, [string]$WorkingDirectory, [string]$WindowOf)
     foreach ($k in $Environment.Keys) { [Environment]::SetEnvironmentVariable($k, $Environment[$k], 'Process') }
     # CreateNoWindow: a console-subsystem app (the Fluent sample) gets no console window, which a reader
     # would read and which would take the focus; a windowed app is not affected.
@@ -86,6 +87,12 @@ function Start-GuestApp {
     if ($ArgumentList.Count) { $psi.Arguments = ($ArgumentList | ForEach-Object { if ($_ -match '\s') { '"' + $_ + '"' } else { $_ } }) -join ' ' }
     $psi.WorkingDirectory = if ($WorkingDirectory) { $WorkingDirectory } else { Split-Path $Exe }
     $p = [Diagnostics.Process]::Start($psi)
+    if ($WindowOf) {
+        $deadline = (Get-Date).AddSeconds(60)
+        while (-not ($own = Get-Process -Name $WindowOf -ErrorAction SilentlyContinue | Select-Object -First 1) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 200 }
+        if (-not $own) { throw "no process $WindowOf" }
+        $p = $own
+    }
     $h = Wait-MainWindow -ProcessId $p.Id
     Start-Sleep -Milliseconds 500
     $front = [ReaderGuest.Win]::Activate($h)

@@ -77,6 +77,11 @@ $appDefs = @{
                        Args = @('-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', 'C:\harness\table-reference.ps1', 'grid') }
     'table-files' = @{ Exe = 'C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe'; Env = @{}
                        Args = @('-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', 'C:\harness\table-reference.ps1', 'files') }
+    # The terminal references (guest\console-reference.ps1): one small shell in the console host's window and in Windows Terminal's.
+    conhost  = @{ Exe = 'C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe'; Env = @{}
+                  Args = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'C:\harness\console-reference.ps1', 'console') }
+    wt       = @{ Exe = 'C:\Users\reader\AppData\Local\Microsoft\WindowsApps\wt.exe'; Env = @{}; WindowOf = 'WindowsTerminal'
+                  Args = @('powershell.exe', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'C:\harness\console-reference.ps1', 'shell') }
     # The WinUI reference (guest\winui-reference): Windows' own XAML controls with heading levels.
     winui    = @{ Exe = $manifest.exe.winui; Env = @{}; Args = @() }
     # Its form: labelled, required and invalid fields.
@@ -248,7 +253,7 @@ function Invoke-OneCheck {
         $envText = ($envAll.GetEnumerator() | ForEach-Object { "$($_.Key) = $(Q $_.Value)" }) -join '; '
         $argText = ($app.Args | ForEach-Object { Q $_ }) -join ', '
         $exe = if ([IO.Path]::IsPathRooted($app.Exe)) { $app.Exe } else { "C:\apps\$Build\$($app.Exe)" }
-        $r = Invoke-GuestDesktop -TimeoutSec 120 -ScriptText ". C:\harness\desktop.ps1; Start-GuestApp -Exe $(Q $exe) -ArgumentList @($argText) -Environment @{ $envText }"
+        $r = Invoke-GuestDesktop -TimeoutSec 120 -ScriptText ". C:\harness\desktop.ps1; Start-GuestApp -Exe $(Q $exe) -ArgumentList @($argText) -Environment @{ $envText } -WindowOf $(Q ([string]$app.WindowOf))"
         if ($r.ExitCode -ne 0) { throw "app start failed: $($r.Err)" }
         $appInfo = $r.Out.Trim() | ConvertFrom-Json
         $started += [int]$appInfo.pid
@@ -338,7 +343,7 @@ function Initialize-GuestRun {
 
     $s = Get-ReaderSession
     # The guest scripts as committed, over the checkpoint's copies (the agent itself stays as it is).
-    foreach ($g in 'desktop.ps1', 'fixtures.ps1', 'native-reference.ps1', 'win32-reference.ps1', 'wpf-reference.ps1', 'table-reference.ps1', 'uia-dump.ps1') {
+    foreach ($g in 'desktop.ps1', 'fixtures.ps1', 'native-reference.ps1', 'win32-reference.ps1', 'wpf-reference.ps1', 'console-reference.ps1', 'table-reference.ps1', 'uia-dump.ps1') {
         Copy-Item -ToSession $s -Path (Join-Path $PSScriptRoot "..\guest\$g") -Destination "C:\harness\$g" -Force
     }
     Copy-Item -ToSession $s -Path $pack -Destination "C:\harness\apps-$Build.tar" -Force

@@ -171,7 +171,10 @@ public sealed partial class TerminalElement
         if (place is { } at) caret = OffsetOf(at);
 
         var geometry = frame is null ? null : new GridGeometry(frame, [.. columns], [.. widths]);
-        return new AccessibleText(text.ToString(), caret, selectionStart, selectionEnd, geometry, isReadOnly: true);
+        // Not read-only, as Windows Terminal's is not: the user types in it. Where a text says it is, Narrator
+        // takes the next Tab after the caret has gone to another line, as in a web page, and the program
+        // never gets it (plan 24, 7.8).
+        return new AccessibleText(text.ToString(), caret, selectionStart, selectionEnd, geometry, isReadOnly: false);
 
         void Add(char c, int column, byte width)
         {

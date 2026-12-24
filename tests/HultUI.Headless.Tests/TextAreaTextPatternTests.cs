@@ -198,6 +198,32 @@ public sealed class TextAreaTextPatternTests : IDisposable
         }
     }
 
+    /// <summary>What Narrator goes by to take Tab for itself in a text (plan 24, 7.8).</summary>
+    [WindowsFact]
+    [SupportedOSPlatform("windows")]
+    public void UIA_ATextsRanges_SayWhetherItIsReadOnly()
+    {
+        using var rig = new UiaRig();
+        var (area, _) = Mount(rig.Session, "hello");
+        Assert.False(ReadOnly());
+        area.ReadOnly = true;
+        rig.Session.PumpFrame();
+        Assert.True(ReadOnly());
+
+        bool ReadOnly()
+        {
+            var range = UiaTextRange.Create(rig.Bridge, area.Id, 0, 5);
+            try
+            {
+                var logic = Assert.IsType<UiaTextRange>(NativeProvider.LogicOf(range));
+                Assert.Equal(0, logic.GetAttributeValue(UiaInterop.UIA_IsReadOnlyAttributeId, out var value));
+                Assert.Equal(UiaVariant.VT_BOOL, value.Vt);
+                return value.ShortValue != 0;
+            }
+            finally { Marshal.Release(range); }
+        }
+    }
+
     [WindowsFact]
     [SupportedOSPlatform("windows")]
     public void UIA_AKeystroke_RaisesTextChanged_NoValueValue_AndACaretMoveTextSelectionChanged()

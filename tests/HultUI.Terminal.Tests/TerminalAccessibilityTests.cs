@@ -125,7 +125,20 @@ public class TerminalAccessibilityTests
         Assert.Equal(3, text.LineCount);
         // The cursor is past the prompt's blank, beyond the row's text: the row's end.
         Assert.Equal(text.Length, text.Caret);
-        Assert.True(text.IsReadOnly);
+    }
+
+    /// <summary>The user types in a terminal, so its text does not say it is read-only, not in the selection mode
+    /// either, where Tab goes from link to link. Narrator takes the first Tab after new output for itself in a text
+    /// that says so, and the program never gets it (plan 24, 7.8).</summary>
+    [Fact]
+    public void TheText_IsNotReadOnly()
+    {
+        using var t = Term.Shown();
+        t.Emit("hello\r\n$ ");
+        Assert.False(TextOf(t).IsReadOnly);
+        t.Element!.SelectionMode = true;
+        t.Session.PumpFrames(2);
+        Assert.False(TextOf(t).IsReadOnly);
     }
 
     [Fact]
