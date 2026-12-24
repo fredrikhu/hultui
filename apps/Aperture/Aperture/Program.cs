@@ -2,6 +2,7 @@ using Aperture;
 using Aperture.Core;
 using Aperture.Theme;
 using HultUI;
+using HultUI.Core.Localization;
 using HultUI.Core.Platform;
 using HultUI.Core.Rendering;
 using HultUI.Core.Styling;
@@ -49,6 +50,7 @@ internal static class ApertureProgram
         using var app = new Application("Aperture", 1440, 900, WindowStyle.Borderless,
             renderer: RendererKind.Vulkan, displayColorEvents: true);
         app.Theme = Halide.ToHultTheme();
+        Strings.Language = "en";   // what the app is written in, for a screen reader's voice
 
 #if !DEBUG
         // No developer surfaces in a shipped build (inspector, perf HUD, trace hotkeys)

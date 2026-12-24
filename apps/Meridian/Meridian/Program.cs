@@ -1,4 +1,5 @@
 using HultUI;
+using HultUI.Core.Localization;
 using HultUI.Core.Styling;
 using Meridian;
 using Meridian.Theme;
@@ -18,6 +19,7 @@ internal static class Program
         // synchronously, on the main thread.
         using var app = new Application("Meridian", 1440, 900, WindowStyle.Borderless);
         app.Theme = Azimuth.ToHultTheme();
+        Strings.Language = "en";   // what the app is written in, for a screen reader's voice
 
 #if !DEBUG
         // No developer surfaces in a shipped build (inspector, perf HUD, trace hotkeys), unless

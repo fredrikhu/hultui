@@ -1,4 +1,5 @@
 using HultUI;
+using HultUI.Core.Localization;
 using HultUI.Core.Primitives;
 using HultUI.Core.Styling;
 using Junction;
@@ -60,6 +61,7 @@ internal static class JunctionProgram
         // synchronously, on the main thread, concurrently with the settings worker.
         using var app = new Application("Junction", 1440, 900, WindowStyle.Borderless);
         app.Theme = Nocturne.ToHultTheme();
+        Strings.Language = "en";   // what the app is written in, for a screen reader's voice
         // Opening a file, a folder or a merge request starts another program: on Wayland its window
         // comes to the front only on a token made from the click that started it, which takes
         // listening for them.
