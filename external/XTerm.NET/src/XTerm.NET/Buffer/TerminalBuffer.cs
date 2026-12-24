@@ -943,11 +943,16 @@ public class TerminalBuffer
             for (int i = 0; i < _lines.Length; i++)
             {
                 var line = _lines[i];
-                if (line is null || !line.HasImages)
+                if (line is null)
                     continue;
 
                 var next = i + 1 < _lines.Length ? _lines[i + 1] : null;
-                if (line.IsWrapped || next is { IsWrapped: true })
+                // The cell a wide character left at the row's end is a blank once that character is
+                // gone. It has to be told now: at the new width it is no longer in the last column.
+                if (line.HadWrapGap && line.Length == _cols && !BufferReflow.EndsInWrapGap(line, next, _cols))
+                    line.BlankWrapGap(_cols - 1);
+
+                if (line.HasImages && (line.IsWrapped || next is { IsWrapped: true }))
                     line.ClearImages();
             }
         }
@@ -1292,7 +1297,11 @@ public class TerminalBuffer
             {
                 if (destLineLengths[i] < newCols)
                 {
-                    wrappedLines[i].ReplaceCells(destLineLengths[i], newCols, nullCell);
+                    // Every row but the last is short only for a wide character with no room there.
+                    var leavesGap = i < destLineLengths.Length - 1;
+                    wrappedLines[i].ReplaceCells(destLineLengths[i], newCols,
+                        leavesGap ? BufferReflow.WrapGap(nullCell) : nullCell);
+                    wrappedLines[i].HadWrapGap |= leavesGap;
                 }
             }
             if (metadata is not null)

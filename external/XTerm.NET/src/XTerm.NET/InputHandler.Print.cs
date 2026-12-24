@@ -430,7 +430,10 @@ public partial class InputHandler
         // the last column it was stored there with no room for its spacer, leaving a width-2 cell
         // in one column and the cursor one past the pending-wrap position.
         if (width == 2 && _buffer.X == wrapLimit && _terminal.Options.Wraparound)
+        {
+            LeaveWrapGap();
             _buffer.SetCursorRaw(wrapLimit + 1, _buffer.Y);
+        }
 
         // Whether the cursor moved to another row, which is the only thing that can make the limit
         // computed above stale -- WrapLimit asks where the cursor is, and a wrap is the one event
@@ -578,6 +581,40 @@ public partial class InputHandler
             _buffer.SetCursorRaw(_buffer.X + width, _buffer.Y);
 
         RememberForRepeat(cell.CodePoint, cell.ClusterId);
+    }
+
+    /// <summary>
+    /// Empties the last cell of the row, where the cursor is, for a wide character that has no room
+    /// there and goes to the next row.
+    /// </summary>
+    /// <remarks>
+    /// <para>Empty rather than a space, so that whoever reads the line can tell it from a space the
+    /// program wrote there (<see cref="BufferCell.IsWrapGap"/>). Written rather than left alone, as
+    /// xterm.js does, because what was in the cell before is no part of the line being written.</para>
+    /// <para>Only for a wrap that marks the next row as a continuation, which is
+    /// <see cref="ResolveAutowrap"/>'s test: a wrap inside the margins joins no lines. And not in a
+    /// cell of an OSC 66 block, which the character does not reach.</para>
+    /// </remarks>
+    private void LeaveWrapGap()
+    {
+        var column = _buffer.X;
+        if (column != _terminal.Cols - 1 || WrapHome() != 0)
+            return;
+
+        var row = _buffer.Y + _buffer.YBase;
+        var line = _buffer.Lines[row];
+        if (line is null || line.TryGetSizedRunAt(column, out _)
+            || (_buffer.HasMultiRowSizedRuns && _buffer.TryGetSizedRunCovering(row, column, out _, out _)))
+            return;
+
+        if (line.GetWidth(column) == 0)
+            RepairSplitWideCell(line, 0);
+
+        var gap = new BufferCell(0, 1, _curAttr);
+        line.SetCell(column, ref gap);
+        line.HadWrapGap = true;
+        if (line.HasLinks)
+            line.NoteLinkRun(column, 1, null, null);
     }
 
     /// <summary>

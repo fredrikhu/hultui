@@ -71,6 +71,10 @@ internal sealed class TerminalSnapshot
     public ref TerminalCell At(int column, int row) => ref Cells[row * Columns + column];
 
     public ReadOnlySpan<TerminalCell> Row(int row) => Cells.AsSpan(row * Columns, Columns);
+
+    /// <summary>The column a row's text can reach: its end, or before the cell a wide character left there
+    /// (<see cref="CellFlags.WrapGap"/>).</summary>
+    public int TextEnd(int row) => (At(Columns - 1, row).Flags & CellFlags.WrapGap) != 0 ? Columns - 1 : Columns;
 }
 
 /// <summary>
@@ -108,7 +112,7 @@ internal struct TerminalCell
 
     /// <summary>How many UTF-16 units of the search's text (<see cref="LogicalLine"/>) the cell
     /// stands for: its cluster, its code point, or one space.</summary>
-    public readonly int TextLength => Width == 0 ? 0
+    public readonly int TextLength => Width == 0 || (Flags & CellFlags.WrapGap) != 0 ? 0
         : Cluster is { } cluster ? cluster.Length
         : CodePoint > 0xFFFF ? 2 : 1;
 }
@@ -127,6 +131,9 @@ internal enum CellFlags : ushort
     DefaultBackground = 1 << 6,
     /// <summary>Part of an OSC 8 hyperlink.</summary>
     Link = 1 << 7,
+    /// <summary>The last cell of a row, left empty by a wide character that had no room there and begins
+    /// the next row. Drawn as a blank, and no part of the text.</summary>
+    WrapGap = 1 << 8,
 }
 
 internal enum TerminalUnderline : byte { None, Single, Double, Curly, Dotted, Dashed }
@@ -156,8 +163,9 @@ internal enum TerminalModes : ushort
 /// had (see <see cref="TerminalSnapshot.LinesDropped"/>) and a column.</summary>
 /// <summary>
 /// One logical line of the buffer, its wrapped rows joined, as the search reads it: each cell's
-/// text in turn (a cluster, a code point, a space for a blank or hidden cell), trailing blanks
-/// dropped at the end. <paramref name="RowStarts"/> holds where each row begins in
+/// text in turn (a cluster, a code point, a space for a blank or hidden cell, nothing for a
+/// <see cref="CellFlags.WrapGap"/>), trailing blanks dropped at the end.
+/// <paramref name="RowStarts"/> holds where each row begins in
 /// <paramref name="Text"/>; within a row, the cells' texts are consecutive, so an offset maps
 /// back to a column by walking the row (<c>TerminalCell.TextLength</c>).
 /// </summary>
@@ -340,7 +348,9 @@ internal interface ITerminalEmulator : IDisposable
     TextLine ReadLine(long line);
 
     /// <summary>The text from <paramref name="start"/> to <paramref name="end"/> (exclusive), wrapped
-    /// rows joined, other lines ending in "\n", trailing blanks dropped.</summary>
+    /// rows joined, other lines ending in "\n", trailing blanks dropped. Here and in every other text of
+    /// this interface, the cell a wide character leaves at a row's end (<see cref="CellFlags.WrapGap"/>)
+    /// is none of it.</summary>
     string GetText(TerminalPosition start, TerminalPosition end);
 
     /// <summary>The word around <paramref name="at"/>, for a double click.</summary>
