@@ -124,7 +124,8 @@ internal sealed class FrameElement : Element
 /// the surface finds the edge under it (<see cref="DiagramSurfaceElement.EdgeAt"/>).</summary>
 internal sealed class EdgeLayerElement : Element
 {
-    /// <summary>How wide the ring is on each side of the edge that has the focus.</summary>
+    /// <summary>How wide the ring is on each side of the edge that has the focus, in the window's units
+    /// when the diagram is zoomed out: scaled with it, the ring of a large diagram would not be seen.</summary>
     private const float RingWidth = 2;
 
     private readonly DiagramSurfaceElement _surface;
@@ -180,6 +181,7 @@ internal sealed class EdgeLayerElement : Element
                 TextAlign = TextAlign.Start,
             };
             var focused = _surface.FocusedEdge;
+            float ring = RingWidth / MathF.Min(1, _surface.Camera.Scale);
             // The faded ones first, then the skeleton's over them, then the highlighted over all.
             for (int pass = 0; pass < 3; pass++)
                 for (int i = 0; i < routes.Length; i++)
@@ -204,8 +206,8 @@ internal sealed class EdgeLayerElement : Element
                         // The focus ring of an edge runs along its line and round its arrowhead.
                         if (focused is { } f && edge.From == f.From && edge.To == f.To)
                         {
-                            c.StrokePath(route.Path, _ring, new StrokeStyle(width + 2 * RingWidth) { Cap = LineCap.Round, Join = LineJoin.Round });
-                            c.StrokePath(arrow, _ring, new StrokeStyle(2 * RingWidth) { Join = LineJoin.Round });
+                            c.StrokePath(route.Path, _ring, new StrokeStyle(width + 2 * ring) { Cap = LineCap.Round, Join = LineJoin.Round });
+                            c.StrokePath(arrow, _ring, new StrokeStyle(2 * ring) { Join = LineJoin.Round });
                         }
                         c.StrokePath(route.Path, color, stroke);
                         c.FillPath(arrow, color);

@@ -135,37 +135,44 @@ public sealed class EdgeKeysTests
     }
 
     /// <summary>A node with one edge has it lit already: the ring along the line is what says the focus is
-    /// on it now (WCAG 2.4.7).</summary>
-    [Fact]
-    public void TheFocus_IsSeenOnTheLine()
+    /// on it now (WCAG 2.4.7), in a diagram zoomed far out to fit as well.</summary>
+    [Theory]
+    [InlineData(900, 600)]
+    [InlineData(420, 300)]
+    [InlineData(300, 220)]
+    public void TheFocus_IsSeenOnTheLine(int width, int height)
     {
-        using var f = new Fixture("app.Main");
+        using var f = new Fixture("app.Main", width: width, height: height);
         var ring = f.Session.Application.Theme.FocusRing;
+        // Of the points along the line, how many have the ring's colour beside them. The nodes' sizes, and
+        // so the zoom, go by the machine's fonts.
         int Rings()
         {
             using var shot = SkiaSharp.SKBitmap.FromImage(f.Session.Window.CapturePixels());
             var line = f.Surface.Routes![f.Surface.View.Edges.ToList().FindIndex(e => e.From == "app.Main")];
             var view = f.Surface.Layout.AbsoluteContentBox;
             int found = 0;
-            for (float t = 0.2f; t <= 0.8f; t += 0.1f)
+            for (int step = 2; step <= 8; step++)
             {
+                float t = step / 10f;
+                bool here = false;
                 var on = line.Path.PointAt(t);
                 var at = f.Surface.Camera.ToViewport(new Point(on.X + 24, on.Y + 24));
                 for (int dx = -5; dx <= 5; dx++)
                     for (int dy = -5; dy <= 5; dy++)
                     {
                         var c = shot.GetPixel((int)(view.X + at.X) + dx, (int)(view.Y + at.Y) + dy);
-                        if (Math.Abs(c.Red - ring.R) + Math.Abs(c.Green - ring.G) + Math.Abs(c.Blue - ring.B) < 12) found++;
+                        if (Math.Abs(c.Red - ring.R) + Math.Abs(c.Green - ring.G) + Math.Abs(c.Blue - ring.B) < 30) here = true;
                     }
+                if (here) found++;
             }
             return found;
         }
         Assert.Equal(("app.Main", "app.Window"), (f.Surface.View.Edges[^1].From, f.Surface.View.Edges[^1].To));
-        int before = Rings();
+        Assert.Equal(0, Rings());
         f.Next();
         Assert.Equal("Link To Window | Edge 1 of 1.", f.At);
-        int on = Rings();
-        Assert.True(on > before + 20, $"{before} pixels of the ring's colour before, {on} on the edge");
+        Assert.Equal(7, Rings());
         f.Next();
         Assert.Equal("Link To Window | Edge 1 of 1.", f.At);
     }
