@@ -185,8 +185,9 @@ public sealed class TerminalController : IDisposable
 
     /// <summary>
     /// The user opened an OSC 8 link the program wrote: Ctrl+click, the context menu, or Enter in the
-    /// selection mode. Nothing opens it unless the application does, and the menu offers it only then: the link is whatever the program said, so check its scheme before
-    /// handing it to the system (a <c>file:</c> link to a program would run it).
+    /// selection mode. Nothing opens it unless the application does, and the menu offers it only then. The
+    /// link is whatever the program said, so check its scheme before handing it to the system (a
+    /// <c>file:</c> link to a program would run it).
     /// </summary>
     public event Action<TerminalLink>? LinkActivated;
 
