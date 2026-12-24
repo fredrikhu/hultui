@@ -213,6 +213,44 @@ public class AtSpiTableTests
         Assert.Null(scene.Tree.Find(row + "_0"));
     }
 
+    /// <summary>The window patches the number of a long list's items into the tree in place.</summary>
+    [Fact]
+    public void ACellIsGoneWithItsRow_WhenTheNumberOfRowsIsPatched()
+    {
+        var scene = new Scene(3_000);
+        scene.Walk(2_999);
+        scene.List.Items = Scene.Rows(2_999);
+        var tree = AccessibilityTreeBuilder.Build(scene.Root);
+        var patch = new TreeDiff();
+        patch.PropertyChanged.Add(new PropertyChange(tree.Children[1], AccessibilityProperties.ItemCount) { Previous = scene.Now.Children[1] });
+        scene.Recorder.Lines.Clear();
+        scene.Bridge.ApplyPatchedProperties(patch, tree);
+        Assert.Equal(3, scene.Recorder.Lines.Count(s => s.StartsWith($"cache-remove {Short(scene.RowPath(2_999))}_", StringComparison.Ordinal)));
+    }
+
+    /// <summary>A client asks on the bus thread, in the middle of a change too. The cell it held is told gone
+    /// all the same, once, and its row is published after it.</summary>
+    [Fact]
+    public void ACellAskedForInTheMiddleOfAChange_IsStillToldGone()
+    {
+        var scene = new Scene(4);
+        scene.Walk(2);
+        var before = scene.Tree.Find(scene.CellPath(2, 2));
+        scene.List.AccessibleColumns = new Columns(0, 2);
+        scene.Root.RemoveChild(scene.Title);   // told first
+        scene.Client.CacheRemoved = () => scene.Tree.Find(scene.CellPath(2, 2));
+        var signals = scene.Apply();
+        scene.Client.CacheRemoved = null;
+
+        int gone = signals.IndexOf($"cache-remove {Short(scene.CellPath(2, 2))}");
+        Assert.True(gone >= 0 && gone < signals.FindIndex(s => s.StartsWith($"cache-add {Short(scene.RowPath(2))} ", StringComparison.Ordinal)));
+        Assert.Single(signals, signals[gone]);
+        var after = scene.Tree.Find(scene.CellPath(2, 2))!;
+        Assert.NotSame(before, after);
+        Assert.Equal(1, after.IndexInParent);
+        Assert.Equal([scene.CellPath(2, 0), scene.CellPath(2, 2)], scene.Walk(2));
+    }
+
     /// <summary>A client keeps the names it read: a row that says something else tells its cells' too.</summary>
     [Fact]
     public void ARowRenamed_TellsTheNamesOfTheCellsAClientHolds()

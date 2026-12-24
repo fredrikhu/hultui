@@ -45,7 +45,7 @@ public sealed partial class WindowsAccessibilityBridge
     {
         if (TableOf(tableId) is not { } table || (uint)row >= (uint)table.RowCount
             || (uint)column >= (uint)table.Columns!.Count) return IntPtr.Zero;
-        if (!table.IsVirtualItemContainer && CellNode(table.Children[row], column) is { } node)
+        if (table.RowAt(row)?.CellNodeAt(column) is { } node)
             return ElementRef(node.ElementId, which);
         IntPtr primary = NativeProvider.Create(new UiaTableCell(this, tableId, row, table.Columns.KeyOf(column)));
         IntPtr tearoff = NativeProvider.Tearoff(primary, which);
@@ -53,23 +53,12 @@ public sealed partial class WindowsAccessibilityBridge
         return tearoff;
     }
 
-    /// <summary>The node of a cell under its row's, which only the row that holds the focus has.</summary>
-    private static AccessibilityNode? CellNode(AccessibilityNode under, int column)
-    {
-        var children = under.Children;
-        for (int i = 0; i < children.Count; i++)
-        {
-            if (children[i].Column == column) return children[i];
-            if (CellNode(children[i], column) is { } found) return found;
-        }
-        return null;
-    }
-
     /// <summary>A cell's row as IRawElementProviderFragment*: its item's node, or the item a long table serves.</summary>
     internal IntPtr NativeRow(ElementId tableId, int row)
     {
         if (TableOf(tableId) is not { } table || (uint)row >= (uint)table.RowCount) return IntPtr.Zero;
-        return table.IsVirtualItemContainer ? NativeVirtualItem(tableId, row) : NativeFragment(table.Children[row].ElementId);
+        return table.IsVirtualItemContainer ? NativeVirtualItem(tableId, row)
+            : table.RowAt(row) is { } node ? NativeFragment(node.ElementId) : IntPtr.Zero;
     }
 
     /// <summary>The header cells of <paramref name="count"/> columns from <paramref name="first"/> as a

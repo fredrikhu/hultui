@@ -259,7 +259,7 @@ public sealed class LinuxAccessibilityBridge : IAccessibilityBridge, ITreeDiffBo
 
     // The cells of tables' rows a client may hold, by path: made on the bus thread when it asks, let go on
     // the UI thread when they are gone (LetGoOfCells).
-    private readonly ConcurrentDictionary<string, AtSpiAccessible> _cells = new();
+    private readonly ConcurrentDictionary<string, AtSpiAccessible> _cells = new(concurrencyLevel: 1, capacity: 31);
 
     /// <summary>The object of a cell of a table's row that has no node (<see cref="AtSpiTableCells"/>), made
     /// the first time a client asks for its path; null when it is no such cell's, or the cell is gone.</summary>
@@ -272,7 +272,8 @@ public sealed class LinuxAccessibilityBridge : IAccessibilityBridge, ITreeDiffBo
             || !VirtualItemId.TryDecode(rowId, out var tableId, out int row)
             || !_objects.TryGetValue(tableId, out var table)
             || AtSpiTableCells.Make(table, rowId, row, key) is not { } cell || cell.Path != path) return null;
-        _cells[path] = cell;
+        // Not in place of one that is gone and not told so yet: that is still to be told.
+        _cells.TryAdd(path, cell);
         return cell;
     }
 
@@ -281,7 +282,10 @@ public sealed class LinuxAccessibilityBridge : IAccessibilityBridge, ITreeDiffBo
     /// <summary>
     /// Tells a client that the cells it may hold are gone, those that are (a cache-remove, which libatspi
     /// disposes them on): with their table or their row, with the columns they were made among, or because
-    /// the row holds the focus now and has nodes for its cells.
+    /// the row holds the focus now and has nodes for its cells. libatspi takes a disposed object out of its
+    /// parent's children only when it knows the parent, and a child it got by its index does not: where the
+    /// row stays, a children-changed:remove takes the cell out of it first, or the client would read a dead
+    /// one there.
     /// </summary>
     private void LetGoOfCells()
     {
@@ -289,6 +293,11 @@ public sealed class LinuxAccessibilityBridge : IAccessibilityBridge, ITreeDiffBo
         foreach (var (path, cell) in _cells)
         {
             if (IsThere(cell) || !_cells.TryRemove(path, out _)) continue;
+            if (_objects.ContainsKey(cell.ElementId) || Serves(cell.ElementId))
+            {
+                _signals!.EmitChildrenChanged(cell.ParentPath, path, cell.IndexInParent, isAdd: false);
+                DebugSignalsEmitted++;
+            }
             _signals!.EmitCacheRemove(path);
             DebugSignalsEmitted++;
         }
@@ -928,6 +937,7 @@ public sealed class LinuxAccessibilityBridge : IAccessibilityBridge, ITreeDiffBo
             return;
         }
         _leavingPath = LeavingPath();
+        bool rowsWent = false;
         foreach (var change in patch.PropertyChanged)
         {
             var acc = ObjectOf(change.Node)!;
@@ -938,6 +948,7 @@ public sealed class LinuxAccessibilityBridge : IAccessibilityBridge, ITreeDiffBo
             if (change.PropertyName == AccessibilityProperties.ItemCount)
             {
                 TellServedCount(acc, acc.Served!, node.Served.Count, change.Previous?.Served.Count ?? 0, retire: false);
+                rowsWent = true;
                 continue;
             }
             (bool, bool?) expandedBefore = (true, acc.Expanded);
@@ -956,7 +967,8 @@ public sealed class LinuxAccessibilityBridge : IAccessibilityBridge, ITreeDiffBo
             }
             if (EmitPropertyChange(change, path, expandedBefore)) DebugSignalsEmitted++;
         }
-        LetGoOfCells();
+        // Of what is patched in place, only a list's number of items takes cells away.
+        if (rowsWent) LetGoOfCells();
     }
 
     /// <summary>Sets a published object's focused state, or a served item's; true when it changed.</summary>

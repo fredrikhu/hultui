@@ -3378,7 +3378,9 @@ where they are.
   reader can walk the cells of a row: Narrator's Ctrl+Alt+arrows, NVDA's object keys, Orca's table keys. A cell says its
   column's `Text`, its header, and its place. A column with only a `Cell` says the texts in the cell,
   and only for a row on screen, so give it a `Text` too: it is not drawn when there is a `Cell`. The cells are made when a reader
-  asks, so a long table costs no more for them. The keyboard still moves by row, as you make it. TalkBack hears the
+  asks, so a long table costs no more for them. A row label of your own (`AccessibleItemLabel` on the list) should name every
+  column whose text changes while it is shown: on Linux a cell's new text is told as its row's name changes.
+  The keyboard still moves by row, as you make it. TalkBack hears the
   number of rows and columns, and each row as one stop. Give the list an `AccessibleName` ("Files"). Setting
   `.AccessibleRole(AccessibilityRole.List)` makes it a plain list again, and so does `RowsAreComposite`.
 

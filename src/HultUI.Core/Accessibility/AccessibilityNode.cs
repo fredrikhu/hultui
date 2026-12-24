@@ -349,6 +349,27 @@ public sealed class AccessibilityNode
     /// <summary>How many rows a table has: its item nodes, or the items it serves on demand.</summary>
     internal int RowCount => IsVirtualItemContainer ? Served.Count : _children.Length;
 
+    /// <summary>The node of a row of this table; null for one the table serves on demand, or does not have. Its
+    /// children are read once: the UI thread may take rows away while a reader asks.</summary>
+    internal AccessibilityNode? RowAt(int row)
+    {
+        if (IsVirtualItemContainer) return null;
+        var rows = _children;
+        return (uint)row < (uint)rows.Length ? rows[row] : null;
+    }
+
+    /// <summary>The node of the cell of <paramref name="column"/> under this row's, which only the row that
+    /// holds the focus has; null for none.</summary>
+    internal AccessibilityNode? CellNodeAt(int column)
+    {
+        foreach (var child in _children)
+        {
+            if (child.Column == column) return child;
+            if (child.CellNodeAt(column) is { } found) return found;
+        }
+        return null;
+    }
+
     /// <summary>
     /// Where a cell of this table is, when a reader asks: its box on screen in layout units, in its row as
     /// <see cref="TryGetServedItemBox"/> places one, whether the row has a node or not, and whether it is out

@@ -47,7 +47,7 @@ internal sealed class AtSpiTableCells(AtSpiAccessible table, AccessibleColumns c
 
     /// <summary>Whether a table's row has its cells from here, and not as nodes of its own.</summary>
     private static bool HasServedCells(AccessibilityNode table, int row) =>
-        (uint)row < (uint)table.RowCount && (table.IsVirtualItemContainer || table.Children[row].Children.Count == 0);
+        table.IsVirtualItemContainer ? (uint)row < (uint)table.RowCount : table.RowAt(row) is { Children.Count: 0 };
 
     public static string PathFor(string rowPath, int key) =>
         string.Concat(rowPath, "_", key.ToString(CultureInfo.InvariantCulture));
@@ -117,22 +117,10 @@ internal static class AtSpiTable
     {
         if (table.Node is not { Columns: { } columns } node || (uint)row >= (uint)node.RowCount
             || (uint)column >= (uint)columns.Count) return null;
-        var line = node.IsVirtualItemContainer ? null : node.Children[row];
-        if (line is { Children.Count: > 0 })
-            return CellNode(line, column) is { } cell ? AtSpiAccessible.PathFor(cell.ElementId) : null;
+        if (node.RowAt(row) is { Children.Count: > 0 } line)
+            return line.CellNodeAt(column) is { } cell ? AtSpiAccessible.PathFor(cell.ElementId) : null;
         // An item's id is its place, whether the item has a node or not.
         return AtSpiTableCells.PathFor(AtSpiAccessible.PathFor(VirtualItemId.For(table.ElementId, row)), columns.KeyOf(column));
-    }
-
-    private static AccessibilityNode? CellNode(AccessibilityNode under, int column)
-    {
-        var children = under.Children;
-        for (int i = 0; i < children.Count; i++)
-        {
-            if (children[i].Column == column) return children[i];
-            if (CellNode(children[i], column) is { } found) return found;
-        }
-        return null;
     }
 
     /// <summary>The path of a column's header cell; null when none is shown.</summary>
@@ -147,12 +135,13 @@ internal static class AtSpiTable
     }
 
     public static bool IsRowSelected(AccessibilityNode table, int row) =>
-        (uint)row < (uint)table.RowCount
-        && (table.IsVirtualItemContainer ? table.Served.IsSelected(row) : table.Children[row].IsSelected == true);
+        table.IsVirtualItemContainer ? (uint)row < (uint)table.RowCount && table.Served.IsSelected(row)
+            : table.RowAt(row)?.IsSelected == true;
 
     /// <summary>The rows that are selected, in order.</summary>
-    public static List<int> SelectedRows(AccessibilityNode table)
+    public static IReadOnlyList<int> SelectedRows(AccessibilityNode table)
     {
+        if (table.IsVirtualItemContainer) return table.Served.SelectedArray;
         var rows = new List<int>();
         for (int i = 0, count = table.RowCount; i < count; i++)
             if (IsRowSelected(table, i)) rows.Add(i);
