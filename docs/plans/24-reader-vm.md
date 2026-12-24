@@ -516,6 +516,16 @@ WinUI's has no such pattern. Every named dropdown was read so before this step.
 - **Nobody says "invalid" at the moment a field turns so.** NVDA says the message, Narrator nothing until the
   focus comes back. HultUI adds no announcement of its own to that.
 
+**With `Field` (plan 25, step 2.2; run `fields-2.2-4`, 2026-12-24)** the page is read in the same words. Two moves are new,
+in the check `fluent-form-new-errors`:
+
+| Move | NVDA | Narrator |
+|---|---|---|
+| Leave a field whose value is then found wrong | the next field, then "Nickname: Use letters only." | the same |
+| Send a form that has errors | "Email address edit required invalid entry Enter an address with an @. blank" | "Email address, edit, enter an address with an @., required, invalid" |
+
+NVDA said the first message twice before the Windows bridge stopped telling the words of a field the focus is leaving.
+
 ### 7.5 Links in a text (plan 25, step 2.3)
 
 `checks/links-fluent.json` tabs through the two links of the label at the end of the Fluent sample's Form page, and to
