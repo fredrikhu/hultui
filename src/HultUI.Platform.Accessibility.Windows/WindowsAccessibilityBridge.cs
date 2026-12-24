@@ -834,16 +834,19 @@ public sealed unsafe class WindowsAccessibilityBridge : IAccessibilityBridge, IT
         // The node a reader has the focus on, when this frame takes the focus off it: what else changed
         // of it is not told. A folder entered in Vesper relabels the list's items in place (an item's id
         // is its place), and NVDA read the item at the cursor's old place by its new name ("inbox
-        // folder") before the move to the new cursor ("Parent folder"). Its name only: the state a move
-        // changes (its selected state) is told, as it is of any item the move leaves.
+        // folder") before the move to the new cursor ("Parent folder"). A field checked as it is left had
+        // its error read so too, with no word of which field, and then again as the field announced it.
+        // Its words only, the name and the HelpText: a state (selected, valid) is told, as it is of any
+        // item the move leaves.
         long told = Volatile.Read(ref _targetIdRaw);
         long leaving = told != 0 && ResolveFocusTarget() != told ? told : 0;
         foreach (var change in changes)
         {
+            long raw = unchecked((long)change.Node.ElementId.Value);
+            bool left = leaving != 0 && raw == leaving;
+            if (left && change.PropertyName is AccessibilityProperties.Name or AccessibilityProperties.Description) continue;
             if (change.PropertyName == AccessibilityProperties.Name)
             {
-                long raw = unchecked((long)change.Node.ElementId.Value);
-                if (leaving != 0 && raw == leaving) continue;
                 // The reader's focus is told whatever it holds: it may have been given the item served on
                 // demand with the same runtime id, before the list had item nodes.
                 if (raw != told && NeverGiven(change.Node.ElementId)) continue;
@@ -859,7 +862,7 @@ public sealed unsafe class WindowsAccessibilityBridge : IAccessibilityBridge, IT
             else if (change.PropertyName == AccessibilityProperties.ItemSelection)
                 RaiseServedSelection(change.Previous, change.Node);
             else if (change.PropertyName == AccessibilityProperties.Error)
-                RaiseError(wrapper, change.Previous, change.Node);
+                RaiseError(wrapper, change.Previous, change.Node, tellWords: !left);
             else
                 RaisePropertyChanged(wrapper, change.PropertyName);
         }
@@ -1684,12 +1687,13 @@ public sealed unsafe class WindowsAccessibilityBridge : IAccessibilityBridge, IT
     /// valid, when that changed, and the HelpText, which says what is wrong and which NVDA reads out as it
     /// changes on the focused field. Not twice when its description changed with it, whose own change told
     /// the HelpText.</summary>
-    private void RaiseError(UiaFragment wrapper, AccessibilityNode? previous, AccessibilityNode node)
+    /// <param name="tellWords">Whether the HelpText is told: not of the field the focus is leaving.</param>
+    private void RaiseError(UiaFragment wrapper, AccessibilityNode? previous, AccessibilityNode node, bool tellWords)
     {
         if (!RaiseEvents) return;
         if ((previous?.Error is null) != (node.Error is null))
             RaiseProperty(wrapper, UiaInterop.UIA_IsDataValidForFormPropertyId, UiaVariant.FromBool(node.Error is null));
-        if (previous?.Description == node.Description)
+        if (tellWords && previous?.Description == node.Description)
             RaisePropertyChanged(wrapper, AccessibilityProperties.Description);
     }
 
