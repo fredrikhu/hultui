@@ -1,10 +1,10 @@
 {
-  "about": "The terminal by keyboard (plan 25, step 3.5): the terminal sample on its demo shell (--demo), which has the focus from the start. NVDA says a selection's text and then \"selected\"; Narrator the same, or \"selected\" first. The last line of the demo's styles is a link. Narrator keeps the first Tab after new output for itself, so it gets one more.",
+  "about": "The terminal by keyboard (plan 25, step 3.5): the terminal sample on its demo shell (--demo), which has the focus from the start. NVDA says a selection's text and then \"selected\"; Narrator the same, or \"selected\" first. The last line of the demo's styles is a link. Tab on an empty line lists the shell's commands.",
   "checks": [
     {
       "name": "terminal-selection-mode",
       "launchExpect": { "says": ["leave the terminal", "selection mode"] },
-      "proves": "a reader says how to leave the terminal as the app starts there and as the focus comes back, that the mode starts and which keys it has, the text the place moves to, what is selected, and that the mode ended",
+      "proves": "a reader says how to leave the terminal as the app starts there and as the focus comes back, that the mode starts and which keys it has, the text the place moves to, what is selected, and that the mode ended; and the program gets the first Tab after its output, which Narrator took while the text said it was read-only",
       "app": "terminal",
       "readers": ["nvda", "narrator"],
       "steps": [
@@ -17,7 +17,10 @@
         { "name": "select-a-word", "keys": ["Ctrl+Shift+Right"], "shot": true, "expect": { "says": ["columns|column", "selected"] } },
         { "name": "end-the-mode", "keys": ["Escape"], "expect": { "says": ["selection mode off"] } },
         { "name": "leave-the-terminal", "keys": ["Ctrl+Shift+L"], "shot": true, "expect": { "announced": true } },
-        { "name": "back-into-it", "keys": ["Shift+Tab"], "repeatUntil": { "says": "leave the terminal", "max": 5 }, "expect": { "says": ["leave the terminal", "selection mode"] } }
+        { "name": "back-into-it", "keys": ["Shift+Tab"], "repeatUntil": { "says": "leave the terminal", "max": 5 }, "expect": { "says": ["leave the terminal", "selection mode"] } },
+        { "name": "type-it-again", "type": "size", "typeGapMs": 150 },
+        { "name": "run-it-again", "keys": ["Enter"], "waitMs": 2500, "expect": { "says": ["columns"] } },
+        { "name": "tab-after-output", "keys": ["Tab"], "waitMs": 2500, "shot": true, "expect": { "says": ["colors|colours", "styles", "boxes"] } }
       ]
     },
     {
@@ -31,7 +34,6 @@
         { "name": "start-the-mode", "keys": ["Ctrl+Shift+M"], "waitMs": 2500, "expect": { "says": ["selection mode"] } },
         { "name": "up-to-its-row", "keys": ["Up"] },
         { "name": "to-its-start", "keys": ["Home"] },
-        { "name": "narrators-own-tab", "readers": ["narrator"], "keys": ["Tab"] },
         { "name": "tab-to-the-link", "keys": ["Tab"], "shot": true, "dumpTree": true, "expect": { "nvda": { "says": ["hyperlink", "link"] }, "narrator": { "says": ["link", "hyperlink|hyper link"] } } },
         { "name": "end-the-mode", "keys": ["Escape"], "expect": { "says": ["selection mode off"] } },
         { "name": "menu-key", "keys": ["ContextMenu"], "shot": true, "expect": { "says": ["open link"] } }
