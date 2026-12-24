@@ -190,7 +190,8 @@ public sealed partial class ApertureApp
         var ids = records.Select(r => r.ItemId).ToList();
         var catalog = queue.Catalog;
         string what = records.Count == 1 ? $"1 download ({Size(bytes)}) stays" : $"{records.Count} downloads ({Size(bytes)}) stay";
-        _ = Dialog.Show<int>(_window, close => SignOutPanel(close, library.Server.Name, what))
+        MeasureDialogRoom();
+        _ = Dialog.Show<int>(_window, close => SignOutPanel(close, library.Server.Name, what, _dialogRoom.Peek()))
             .ContinueWith(answer =>
             {
                 if (answer.Status != TaskStatus.RanToCompletion || answer.Result == 0) return;
@@ -211,20 +212,15 @@ public sealed partial class ApertureApp
             }, TaskScheduler.Default);
     }
 
-    private static Element SignOutPanel(IDialogController<int> close, string server, string what)
+    private static Element SignOutPanel(IDialogController<int> close, string server, string what, float room)
     {
-        var panel = Flex.Column(gap: Halide.S4)
-            .Padding(new Thickness(Halide.S5))
-            .CornerRadius(Halide.Radius3)
-            .Background(Halide.Float)
-            .BorderColor(Halide.BorderStrong).BorderWidth(1f)
-            .Width(Dimension.Percent(92)).MaxWidth(Dimension.Px(460))
-            .AccessibleRole(AccessibilityRole.Dialog)
+        var panel = DialogCard(room, out var words, gap: Halide.S4);
+        panel.AccessibleRole(AccessibilityRole.Dialog)
             .AccessibleName($"Sign out of {server}?")
             .AutomationId("signout-question");
-        panel.AddChild(Text.New($"Sign out of {server}?").FontSize(16f).FontWeight(FontWeight.SemiBold)
+        words.AddChild(Text.New($"Sign out of {server}?").FontSize(16f).FontWeight(FontWeight.SemiBold)
             .TextColor(Halide.Text).AccessibleRole(AccessibilityRole.Heading));
-        panel.AddChild(Text.New($"{what} on this device, hidden until you sign in again.")
+        words.AddChild(Text.New($"{what} on this device, hidden until you sign in again.")
             .FontSize(13f).TextColor(Halide.TextDim));
         var actions = Flex.Row(gap: Halide.S2).AlignItems(AlignItems.Center).JustifyContent(JustifyContent.FlexEnd);
         actions.Flex.Wrap = FlexWrap.Wrap;

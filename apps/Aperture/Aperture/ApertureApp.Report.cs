@@ -121,18 +121,10 @@ public sealed partial class ApertureApp
 
     private Element BuildReportPanel()
     {
-        var panel = Flex.Column(gap: 0)
-            .Width(360)
-            .Background(Halide.Surface)
-            .BorderColor(Halide.Border).BorderWidth(new Thickness(0, 0, 0, 1))
+        var panel = PlayerPanel(360)
             .AccessibleRole(AccessibilityRole.Dialog)
             .AccessibleName("Report a problem")
             .AutomationId("report");
-        panel.Position.Type = PositionType.Absolute;
-        panel.Position.Right = Dimension.Px(0);
-        panel.Position.Top = Dimension.Px(0);
-        panel.Box.Height = Dimension.Percent(100);
-        panel.ZIndex(12);
 
         var head = Flex.Row(gap: Halide.S2).AlignItems(AlignItems.Center).FlexShrink(0)
             .Height(56).Padding(new Thickness(0, Halide.S4, 0, Halide.S4))
@@ -199,8 +191,7 @@ public sealed partial class ApertureApp
             body.AddChild(message);
 
             bool ready = _reportType is not null && _reportMessage.Trim().Length > 0;
-            var actions = Flex.Row(gap: Halide.S2).AlignItems(AlignItems.Center);
-            actions.AddChild(Box.New().FlexGrow(1));
+            var actions = FootVerbs();
             var send = Ui.Button(ButtonVariant.Primary, "Send report", ready ? () => SendReport(target) : null,
                 "report-send", Icons.Report);
             send.IsEnabled = ready;
@@ -209,7 +200,8 @@ public sealed partial class ApertureApp
             body.AddChild(Text.New($"It goes to {RequestServerTitle}, where whoever looks after the library sees it.")
                 .FontSize(11f).TextColor(Halide.TextFaint));
         }
-        panel.AddChild(body);
+        // On a phone the window can be lower than the form, a keyboard over its foot or not.
+        panel.AddChild(Halide.Phone ? ScrollView.Vertical().FlexGrow(1).Children(body) : body);
 
         panel.On<KeyDownEvent>(e =>
         {

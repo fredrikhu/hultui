@@ -91,7 +91,22 @@ public static class Ui
         b.AccessibleName = label;
         if (glyph != null)
             b.AddChild(Icon(glyph, 15f, variant == ButtonVariant.Primary ? new Color(35, 23, 4) : Halide.Text));
-        b.AddChild(Text.New(label));
+        var words = Text.New(label);
+        b.AddChild(words);
+        if (Halide.Narrow)
+        {
+            // In a narrow window a long label goes on to a second line, rather than off the screen. Its
+            // button is then as wide as there is room for, and the label takes what the picture leaves:
+            // as wide as its own longest line, the label broke once more than it was measured with, and
+            // its last line lay on the next button. About 8 units a letter, which is more than any
+            // label's: one that would have fitted is a wide button, no worse.
+            b.MaxWidth(Dimension.Px(Halide.ContentWidth));
+            if (label.Length * 8f + (glyph is null ? 30f : 53f) > Halide.ContentWidth)
+            {
+                b.Width(Dimension.Percent(100));
+                words.FlexGrow(1).FlexShrink(1).TextAlign(TextAlign.Center);
+            }
+        }
         if (automationId != null) b.AutomationId(automationId);
         if (onClick != null) b.OnClick(_ => onClick());
         return b;

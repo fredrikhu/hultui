@@ -715,7 +715,8 @@ public sealed partial class ApertureApp
 
     private static float HeroWidthAt(float windowWidth) => MathF.Max(1f, windowWidth - Halide.RailWidth);
 
-    private static float HeroHeightAt(float windowHeight) => Math.Clamp(windowHeight * 0.44f, 280f, HeroTallest);
+    private static float HeroHeightAt(float windowHeight) =>
+        Math.Clamp(windowHeight * 0.44f, Halide.Narrow ? 180f : 280f, HeroTallest);
 
     /// <summary>The tallest a hero's box gets, in layout units, whatever the window's height.</summary>
     internal const float HeroTallest = 420f;
@@ -988,6 +989,14 @@ public sealed partial class ApertureApp
         int pages = Math.Max(1, (count + perPage - 1) / perPage);
 
         var heading = Flex.Row(gap: Halide.S2).AlignItems(AlignItems.Center);
+        // What turns the page and what the shelf adds, at the heading's right end. In a narrow window
+        // they do not fit beside the title: they go on to a line of their own under it.
+        var ends = heading;
+        if (Halide.Narrow)
+        {
+            heading.Flex.Wrap = FlexWrap.Wrap;
+            ends = Flex.Row(gap: Halide.S2).AlignItems(AlignItems.Center).JustifyContent(JustifyContent.FlexEnd).FlexGrow(1);
+        }
         // A heading for a reader, which TalkBack moves between by headings and says as one.
         heading.AddChild(Text.New(title).FontSize(15f).FontWeight(FontWeight.SemiBold).TextColor(Halide.Text)
             .AccessibleRole(AccessibilityRole.Heading));
@@ -996,16 +1005,17 @@ public sealed partial class ApertureApp
             heading.AddChild(Box.New().Width(Halide.S2));
             heading.AddChild(Ui.Line(trailing, 12f, Halide.TextFaint));
         }
-        heading.AddChild(Box.New().FlexGrow(1));
+        if (ends == heading) heading.AddChild(Box.New().FlexGrow(1));
         if (pages > 1)
         {
             // Not on a phone, where the title wrapped for it ("Latest in / Films"): the arrows say
             // there is more.
             if (!Halide.Phone) heading.AddChild(Ui.Mono($"{page + 1}/{pages}", 11f, Halide.TextFaint));
-            heading.AddChild(PageButton(Icons.Previous, "Previous", automationId, page - 1, page > 0));
-            heading.AddChild(PageButton(Icons.Next, "Next", automationId, page + 1, page < pages - 1));
+            ends.AddChild(PageButton(Icons.Previous, "Previous", automationId, page - 1, page > 0));
+            ends.AddChild(PageButton(Icons.Next, "Next", automationId, page + 1, page < pages - 1));
         }
-        if (headingExtra is not null) heading.AddChild(headingExtra);
+        if (headingExtra is not null) ends.AddChild(headingExtra);
+        if (ends != heading && ends.Children.Count > 0) heading.AddChild(ends);
         // On a D-pad the heading sits between its shelf and the one above (ApertureApp.ShelfHeadings.cs).
         if (_window.ArrowKeysMoveFocus) heading.On<KeyDownEvent>(e => OnShelfHeadingKey(e, automationId));
         column.AddChild(heading);

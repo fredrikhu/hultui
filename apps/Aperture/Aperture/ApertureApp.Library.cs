@@ -157,7 +157,7 @@ public sealed partial class ApertureApp
             .Items(new GridRowItems(rowCount, GridHasMore, perRow, CursorIndex))
             .RenderWith((r, _) => GridRowFor(r, items, perRow, asList))
             .WithRef(_gridList)
-            .Padding(new Thickness(0, Halide.S5, Halide.S5, Halide.S5))
+            .Padding(new Thickness(0, Halide.ScrollerSide, Halide.PageSide, Halide.PageSide))
             .AutomationId("library-grid")
             .FlexGrow(1));
         return column;
@@ -234,23 +234,17 @@ public sealed partial class ApertureApp
     {
         EnsureGenres(libraryId);
 
-        var bar = Flex.Row(gap: Halide.S3).FlexShrink(0)
-            .Height(56)
-            .AlignItems(AlignItems.Center)
-            .Padding(new Thickness(0, Halide.S5, 0, Halide.S5))
-            .BorderColor(Halide.Border).BorderWidth(new Thickness(0, 0, 1, 0));
-
-        bar.AddChild(Text.New(title).FontSize(18f).FontWeight(FontWeight.SemiBold).TextColor(Halide.Text)
-            .MaxLines(1).TextOverflow(TextOverflow.Ellipsis).AccessibleRole(AccessibilityRole.Heading));
+        var bar = PageBar();
         // With a filter on, the count is of what the filter leaves — say so, or "12 of 16"
         // reads as a paging bug. One line, never squeezed: "18 of 18" broke after its first number.
         var count = GridTotal > 0
             ? GridHasFilters ? $"{GridItems.Count} of {GridTotal} matching"
                              : $"{GridItems.Count} of {GridTotal}"
             : GridIsLoading ? "…" : "";
-        if (count.Length > 0) bar.AddChild(Ui.Mono(count, 11.5f, Halide.TextFaint).MaxLines(1).FlexShrink(0));
+        AddBarTitle(bar, title, count.Length > 0
+            ? Ui.Mono(count, 11.5f, Halide.TextFaint).MaxLines(1).FlexShrink(0) : null, oneLine: true);
 
-        bar.AddChild(Box.New().FlexGrow(1));
+        if (!Halide.Narrow) bar.AddChild(Box.New().FlexGrow(1));
 
         // Where the bar's row is too narrow for them, the chips are a strip of their own under the
         // title, swiped sideways: in the bar beside it they ran off a phone's screen, a tablet's
@@ -258,7 +252,7 @@ public sealed partial class ApertureApp
         // was squeezed to two lines.
         bool strip = LibraryChipsInAStrip(_window.LayoutWidth);
         _fitLibraryStrip = strip;
-        var chips = strip ? Flex.Row(gap: Halide.S3).AlignItems(AlignItems.Center).FlexShrink(0) : bar;
+        var chips = strip ? ChipStripRow() : bar;
 
         // Clear comes and goes with the filters, on the side of them away from where the chips are
         // held, so the chip just turned on or off stays where it was: the bar holds them at its
@@ -292,14 +286,9 @@ public sealed partial class ApertureApp
         bar.AddChild(refresh);
         if (!strip) return bar;
 
-        float side = Halide.Phone ? Halide.S4 : Halide.S5;
-        bar.Padding(new Thickness(0, side, 0, side)).BorderWidth(0f);
-        var chipStrip = ScrollView.Horizontal().FlexShrink(0).Height(44)
-            .Padding(new Thickness(0, side, 0, side))
-            .Children(chips);
-        return Flex.Column(gap: 0).FlexShrink(0)
-            .BorderColor(Halide.Border).BorderWidth(new Thickness(0, 0, 1, 0))
-            .Children(bar, chipStrip);
+        float side = Halide.CloseSide;
+        if (!Halide.Narrow) bar.Padding(new Thickness(0, side, 0, side));
+        return BarOverChips(bar, chips, side);
     }
 
     /// <summary>The content width the bar's one row needs: about 765 DIP in the tests' fonts for a
@@ -309,7 +298,7 @@ public sealed partial class ApertureApp
     /// <summary>Whether the library's chips go in a strip of their own under the title, for a window
     /// this wide: on a phone always, elsewhere where the bar's one row would squeeze them.</summary>
     private static bool LibraryChipsInAStrip(float windowWidth) =>
-        Halide.Phone || windowWidth - Halide.RailWidth - Halide.S5 * 2 < LibraryBarRowWidth;
+        Halide.Phone || windowWidth - Halide.RailWidth - Halide.PageSide * 2 < LibraryBarRowWidth;
 
     /// <summary>
     /// The genre filter: a chip that opens the library's own genres. A menu rather than a
@@ -654,7 +643,7 @@ public sealed partial class ApertureApp
     /// </summary>
     private Element ListRow(MediaItem item, int cursorIndex)
     {
-        var row = Flex.Row(gap: Halide.S4).AlignItems(AlignItems.Center)
+        var row = Flex.Row(gap: Halide.Narrow ? Halide.S2 : Halide.S4).AlignItems(AlignItems.Center)
             .Height(ListRowHeight)
             .Padding(new Thickness(Halide.S1, Halide.S2, Halide.S1, Halide.S2))
             .CornerRadius(Halide.Radius1)
@@ -668,9 +657,18 @@ public sealed partial class ApertureApp
 
         var title = Flex.Column(gap: 2).FlexGrow(1).FlexShrink(1);
         title.AddChild(Ui.Line(item.Name, 13.5f, Halide.Text));
-        if (item.Genres.Count > 0)
+        if (item.Genres.Count > 0 && !Halide.Narrow)
             title.AddChild(Ui.Line(string.Join(" · ", item.Genres.Take(3)), 11.5f, Halide.TextFaint));
         row.AddChild(title);
+        // A narrow window has room for the title alone: the item's page has the rest, and the card's
+        // name says it to a reader.
+        if (Halide.Narrow)
+        {
+            if (item.ProductionYear is { } made) title.AddChild(Ui.Mono(made.ToString(), 11.5f, Halide.TextFaint));
+            if (item.Played) row.AddChild(Ui.Icon(Icons.Watched, 14f, Halide.StatusOk));
+            if (!IsCursor(cursorIndex)) row.HoverBg(Halide.Raised);
+            return row;
+        }
 
         if (item.CommunityRating is { } score)
         {

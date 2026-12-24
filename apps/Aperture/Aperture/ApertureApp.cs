@@ -190,6 +190,7 @@ public sealed partial class ApertureApp : Component, IDisposable
     // build would read something else off the window's size (ApertureApp.WindowFit.cs).
     private void OnWindowResize()
     {
+        MeasureDialogRoom();
         float scale = _window.DisplayScale;
         bool artwork = SyncArtworkScale();
         if (artwork || MathF.Abs(Ui.DisplayScale - scale) >= 0.001f)
@@ -343,21 +344,23 @@ public sealed partial class ApertureApp : Component, IDisposable
             .Background(Halide.Surface)
             .BorderColor(Halide.Border).BorderWidth(new Thickness(0, 0, 1, 0));
 
-        var left = Flex.Row(gap: Halide.S3).FlexShrink(0).AlignItems(AlignItems.Center)
+        // On a phone the server's name gives way to who is signed in, the door to Settings; a narrow
+        // window has no room for it at all.
+        var left = Flex.Row(gap: Halide.S3).FlexShrink(Halide.Phone ? 1 : 0).AlignItems(AlignItems.Center)
             .Padding(new Thickness(0, 0, 0, Halide.S4));
-        left.AddChild(Ui.Wordmark(12f, Halide.TextMuted));
-        if (shows.Server is { } server)
+        left.AddChild(Ui.Wordmark(12f, Halide.TextMuted).FlexShrink(0));
+        if (shows.Server is { } server && !Halide.Narrow)
         {
             // Decoration: TalkBack said "middle dot" between the app's name and the server's.
             var dot = Text.New("·").FontSize(12f).TextColor(Halide.TextFaint);
             dot.AccessibilityHidden = true;
             left.AddChild(dot);
-            left.AddChild(Ui.Line(server.Name, 12f, Halide.TextDim));
+            left.AddChild(Ui.Line(server.Name, 12f, Halide.TextDim).FlexShrink(1));
         }
         left.WindowDrag();
         bar.AddChild(left);
 
-        var right = Flex.Row(gap: 0).FlexGrow(1).AlignItems(AlignItems.Center);
+        var right = Flex.Row(gap: 0).FlexGrow(1).FlexShrink(Halide.Narrow ? 1 : 0).AlignItems(AlignItems.Center);
         right.AddChild(Flex.Row(gap: 0).FlexGrow(1).AlignSelf(AlignSelf.Stretch).WindowDrag());
 
         if (shows.User is { } signedIn)
@@ -371,7 +374,7 @@ public sealed partial class ApertureApp : Component, IDisposable
                 .AccessibleName($"Signed in as {signedIn.Name}")
                 .AutomationId("titlebar-user");
             who.AddChild(Ui.Icon(Icons.User, 14f, Halide.TextMuted));
-            who.AddChild(Ui.Line(signedIn.Name, 12f, Halide.TextDim));
+            who.AddChild(Ui.Line(signedIn.Name, 12f, Halide.TextDim).FlexShrink(1));
             who.Pressable(() => Navigate(new Route(ApertureView.Settings)));
             who.HoverBg(Halide.Raised);
             right.AddChild(who);
@@ -379,8 +382,8 @@ public sealed partial class ApertureApp : Component, IDisposable
         }
 
         // The window's own buttons, where the app has a window to minimise and close: not on
-        // Android, where the system's Home, Back and recents do it.
-        if (!OperatingSystem.IsAndroid())
+        // Android, where the system's Home, Back and recents do it, nor in a phone's look elsewhere.
+        if (!OperatingSystem.IsAndroid() && !Halide.Phone)
         {
             var controls = Flex.Row(gap: 0).AlignItems(AlignItems.Stretch);
             controls.AddChild(WinButton(Icons.WinMinimize, "Minimize", () => _window.Minimize(), Halide.Raised));
@@ -428,52 +431,76 @@ public sealed partial class ApertureApp : Component, IDisposable
             .AlignItems(AlignItems.Center)
             .Background(Halide.Surface)
             .BorderColor(Halide.Border).BorderWidth(new Thickness(0, 1, 0, 0));
+        // The doors at the top and the ones at the foot. A phone's window can be lower than all of them
+        // together (turned, or at a large font size), where the last ones were off the screen: each
+        // group scrolls there, the foot only once the top is down to two doors.
+        Element top = rail, foot = rail;
+        if (Halide.Phone)
+        {
+            rail.AlignItems(AlignItems.Stretch);
+            top = DoorsThatScroll(rail, "doors-top", out var above);
+            above.FlexGrow(1).FlexShrink(1000).MinHeight(Dimension.Px(100));
+            foot = DoorsThatScroll(rail, "doors-foot", out var below);
+            below.FlexShrink(1);
+        }
 
         StartDoors();
         // Offline there is no Home, no library and nothing to search: the downloads and Settings.
         if (!shows.Offline)
-            rail.AddChild(PlaceDoor(ref _homeDoor, RailDoor.Home,
+            top.AddChild(PlaceDoor(ref _homeDoor, RailDoor.Home,
                 door => RailButton(Icons.Home, "Home", "1", active: IsLit(door), onClick: () => GoHome())).FlexShrink(0));
 
         for (int i = 0; i < shows.Libraries.Count; i++)
-            rail.AddChild(PlaceDoor(LibraryDoor(i), new RailLight(RailDoor.Library, shows.Libraries[i].Id)).FlexShrink(0));
+            top.AddChild(PlaceDoor(LibraryDoor(i), new RailLight(RailDoor.Library, shows.Libraries[i].Id)).FlexShrink(0));
 
         // The request server's two doors, under the libraries they fill — and only when one
         // is connected: a rail button that leads to "connect something first" is furniture.
         if (shows.Requests is { } user)
         {
-            rail.AddChild(Box.New().Height(Halide.S2));
-            rail.AddChild(PlaceDoor(ref _discoverDoor, RailDoor.Discover, door => RailButton(Icons.Discover, "Discover", "",
+            top.AddChild(Box.New().Height(Halide.S2));
+            top.AddChild(PlaceDoor(ref _discoverDoor, RailDoor.Discover, door => RailButton(Icons.Discover, "Discover", "",
                 active: IsLit(door),
                 onClick: () => Navigate(new Route(ApertureView.Discover)))).FlexShrink(0));
-            rail.AddChild(PlaceDoor(ref _requestsDoor, RailDoor.Requests, BuildRequestsDoor).FlexShrink(0));
+            top.AddChild(PlaceDoor(ref _requestsDoor, RailDoor.Requests, BuildRequestsDoor).FlexShrink(0));
             if (user.CanSeeIssues || CanReport(user))
-                rail.AddChild(PlaceDoor(ref _issuesDoor, RailDoor.Issues, BuildIssuesDoor).FlexShrink(0));
+                top.AddChild(PlaceDoor(ref _issuesDoor, RailDoor.Issues, BuildIssuesDoor).FlexShrink(0));
         }
 
-        rail.AddChild(Box.New().FlexGrow(1));
+        if (!Halide.Phone) rail.AddChild(Box.New().FlexGrow(1));
         // Once anything is downloaded or on its way (ApertureApp.Downloads.cs).
         if (shows.Downloads)
-            rail.AddChild(PlaceDoor(ref _downloadsDoor, RailDoor.Downloads, door => RailButton(Icons.DownloadsDoor, "Downloads", "",
+            foot.AddChild(PlaceDoor(ref _downloadsDoor, RailDoor.Downloads, door => RailButton(Icons.DownloadsDoor, "Downloads", "",
                 active: IsLit(door),
                 onClick: () => Navigate(new Route(ApertureView.Downloads)))).FlexShrink(0));
         if (!shows.Offline)
         {
-            rail.AddChild(PlaceDoor(ref _favouritesDoor, RailDoor.Favourites, door => RailButton(Icons.FavoriteOn, "Favourites", "0",
+            foot.AddChild(PlaceDoor(ref _favouritesDoor, RailDoor.Favourites, door => RailButton(Icons.FavoriteOn, "Favourites", "0",
                 active: IsLit(door),
                 onClick: () => Navigate(new Route(ApertureView.Favourites)))).FlexShrink(0));
-            rail.AddChild(PlaceDoor(ref _searchDoor, RailDoor.Search, door => RailButton(Icons.Search, "Search", "/",
+            foot.AddChild(PlaceDoor(ref _searchDoor, RailDoor.Search, door => RailButton(Icons.Search, "Search", "/",
                 active: IsLit(door),
                 onClick: () => Navigate(new Route(ApertureView.Search)))).FlexShrink(0));
         }
-        rail.AddChild(PlaceDoor(ref _settingsDoor, RailDoor.Settings, door => RailButton(Icons.Settings, "Settings", "",
+        foot.AddChild(PlaceDoor(ref _settingsDoor, RailDoor.Settings, door => RailButton(Icons.Settings, "Settings", "",
             active: IsLit(door),
             onClick: () => Navigate(new Route(ApertureView.Settings)))).FlexShrink(0));
-        rail.AddChild(Box.New().Height(Halide.S2));
+        foot.AddChild(Box.New().Height(Halide.S2));
         // Passive: it acts on a D-pad only, and only by moving the focus, which draws (the window's own
         // rule); as an ordinary handler every key in the rail drew a frame, an arrow at the grid's end too.
         rail.OnPassive(_railKey ??= OnRailKey);
         return rail;
+    }
+
+    /// <summary>A group of the rail's doors that scrolls when the rail is lower than its doors: the
+    /// column the doors go into.</summary>
+    private static Element DoorsThatScroll(Element rail, string key, out ScrollViewElement scroll)
+    {
+        scroll = ScrollView.Vertical();
+        scroll.Key = key;
+        var doors = Flex.Column(gap: Halide.S1).AlignItems(AlignItems.Center);
+        scroll.AddChild(doors);
+        rail.AddChild(scroll);
+        return doors;
     }
 
     /// <summary>A library's door, from the library in its slot as the rail last built. A slot the
@@ -577,7 +604,7 @@ public sealed partial class ApertureApp : Component, IDisposable
         var name = key.Length > 0 ? $"{label} ({key})" : label;
         if (badge > 0) name += $", {badge} {badgeWord}";
         var b = Flex.Column(gap: 2)
-            .Width(48).Height(48).FlexShrink(0)
+            .Width(Halide.Narrow ? 40 : 48).Height(Halide.Narrow ? 40 : 48).FlexShrink(0)
             .AlignItems(AlignItems.Center).JustifyContent(JustifyContent.Center)
             .CornerRadius(Halide.Radius1)
             // The edge is reserved (transparent) when inactive so activation never shifts

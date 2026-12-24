@@ -23,18 +23,18 @@ public class VideoPreviewTests
         public VideoPlayer VideoPlayer { get; }
         public List<TimeSpan> Asked { get; } = [];
 
-        public Fixture(VideoPreviewFrame? frame) : this(_ => frame) { }
+        public Fixture(VideoPreviewFrame? frame, int width = 640) : this(_ => frame, width) { }
 
-        public Fixture(Func<TimeSpan, VideoPreviewFrame?> frames)
+        public Fixture(Func<TimeSpan, VideoPreviewFrame?> frames, int width = 640)
         {
-            Session = HeadlessSession.Create(640, 400);
+            Session = HeadlessSession.Create(width, 400);
             Player = new MediaPlayer(Backend);
             VideoPlayer = new VideoPlayer(Player)
             {
                 AutoHideControls = false,
                 PreviewFrame = at => { Asked.Add(at); return frames(at); },
             };
-            Session.Application.SetRoot(Box.New().Children(VideoPlayer.Mount().Width(640f).Height(400f)));
+            Session.Application.SetRoot(Box.New().Children(VideoPlayer.Mount().Width((float)width).Height(400f)));
             Player.Open(MediaSource.FromFile("clip.mp4"));
             Session.PumpFrames(2);
         }
@@ -59,6 +59,20 @@ public class VideoPreviewTests
         public Size IntrinsicSize => size;
         public bool IsLoaded => true;
         public string? AlternateText => null;
+    }
+
+    /// <summary>A player narrower than the card (a phone at a large font size): the still is as wide as
+    /// there is room for, when it comes and as it is moved along the track.</summary>
+    [Fact]
+    public void InANarrowPlayer_TheCard_StaysInsideIt()
+    {
+        using var f = new Fixture(new VideoPreviewFrame(new StubImage(new Size(320, 180)), null, TimeSpan.FromMinutes(3)), width: 170);
+        foreach (double at in new[] { 0.1, 0.9 })
+        {
+            f.HoverScrubber(at);
+            var card = f.Card!.Element.WindowBorderBox;
+            Assert.True(card.X >= 0f && card.Right <= 170f, $"the card is at {card.X}..{card.Right} of 170");
+        }
     }
 
     [Fact]

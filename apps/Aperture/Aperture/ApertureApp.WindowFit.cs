@@ -39,6 +39,7 @@ public sealed partial class ApertureApp
 
     private void StartWindowFit()
     {
+        if (Halide.FitTo(_window.LayoutWidth)) ForgetWhatIsKept();
         _fitWidth = _window.LayoutWidth;
         _fitHeight = _window.LayoutHeight;
         _fitFullscreen = _window.IsFullscreen;
@@ -55,11 +56,32 @@ public sealed partial class ApertureApp
     {
         float width = _window.LayoutWidth, height = _window.LayoutHeight;
         if (_window.IsFullscreen != _fitFullscreen) return true;
+        // A phone's cards and margins are fitted to the width (Halide.FitTo), and its window takes
+        // another width by a turn, a split screen or a font size, not by a drag.
+        if (Halide.Phone && width != _fitWidth) return true;
         if (_fitLibraryStrip is bool strip && LibraryChipsInAStrip(width) != strip) return true;
         foreach (float cardWidth in _fitCardWidths)
             if (CardsAcross(cardWidth, width) != CardsAcross(cardWidth, _fitWidth)) return true;
         return _fitHero && (HeroHeightAt(height) != HeroHeightAt(_fitHeight)
             || HeroAsk(_fitHeroAspect, width, height) != HeroAsk(_fitHeroAspect, _fitWidth, _fitHeight));
+    }
+
+    /// <summary>The phone's sizes moved: every part builds again, and every card kept from build to
+    /// build is let go of, as it was made as wide as fitted before.</summary>
+    private void ForgetWhatIsKept()
+    {
+        _parts.Invalidate();
+        _homeShelfGroup.Invalidate();
+        foreach (var shelf in _homeShelfParts.Values)
+        {
+            shelf.Cards.Clear();
+            shelf.Extra.Clear();
+        }
+        foreach (var cards in _discoverCards.Values) cards.Clear();
+        _downloadCards.Clear();
+        _gridCards.Clear();
+        _gridList.Current?.InvalidateRows();
+        DropKeptPage();
     }
 
     /// <summary>What a build of the library does for a window that changed under the cursor.</summary>
@@ -70,7 +92,7 @@ public sealed partial class ApertureApp
 
     private static int CardsAcross(float cardWidth, float windowWidth)
     {
-        float content = windowWidth - Halide.RailWidth - Halide.S5 * 2;
+        float content = windowWidth - Halide.RailWidth - Halide.PageSide * 2;
         return Math.Max(1, (int)((content + Halide.PosterGap) / (cardWidth + Halide.PosterGap)));
     }
 }

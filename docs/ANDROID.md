@@ -359,7 +359,9 @@ What differs from the desktop:
 - **Backgrounding** pauses a playing video (see the lifecycle above).
 
 `VideoPlayer` lays its bar out in two rows below 560 DIP wide, a phone held upright: the time and
-the scrubber over the buttons, and no volume slider, since the phone has volume buttons.
+the scrubber over the buttons, and no volume slider, since the phone has volume buttons. Below 350, a
+phone at a large font size, it is three: the speed, the tracks and the full screen have the last one.
+`VideoPlayer.ControlsHeight` says how high it is, for what an app lays over the picture.
 
 ## Not yet
 
