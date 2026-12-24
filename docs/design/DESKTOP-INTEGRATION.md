@@ -32,7 +32,7 @@ badge, balloon tips (`Notifications` has those), and global hotkeys (section 6).
   next show. When every window is hidden, animations wait as they do in the background, so a looping spinner
   does not wake the app 60 times a second. While another window shows, they step for that one.
 - **Hiding** closes what a click outside would close (menus, lists, tooltips), in the windows it owns too. A
-  dialog stays.
+  dialog stays. What is fading away (`Exit`) goes at once, and what left meanwhile is not seen at the next show.
 - **`Show()`** draws first and reveals after, as the first show does, so an old picture never flashes. The
   window comes back as it was, maximized or full screen, in front and with the keyboard. One that is minimized
   comes back open. On a window that is not hidden it does what `Raise()` does, so `Activated = window.Show` is
@@ -74,7 +74,7 @@ headless platform has a fake one (`HeadlessSession.TrayIcons`) that runs the sam
 
 | | Hide and show | Tray | Progress |
 |---|---|---|---|
-| Windows 11 | Seen, with both frames: from normal, maximized, full screen and minimized (`HiddenWindowUiTests`). Hidden, with an animation that never ends: no frame and no processor time in 5 s | Seen: the icon, the menu with a submenu, a check mark and a disabled item, a click, and the icon back after Explorer restarted (`TrayIconUiTests`) | Seen at 40 % and 80 %. It is there again after a hide |
+| Windows 11 | Seen, with both frames: from normal, maximized, full screen and minimized (`HiddenWindowUiTests`). Hidden, with an animation that never ends: no frame and no processor time in 5 s | Seen: the icon, the menu with a submenu, a check mark and a disabled item, a click, the same by keyboard (Win+B, then Enter or Shift+F10), and the icon back after Explorer restarted (`TrayIconUiTests`) | Seen at 40 % and 80 %. It is there again after a hide |
 | Linux | SDL's own hide and show. Not looked at on a real desktop | Checked against a panel of the tests' own on a private D-Bus (`LinuxTrayTests`). Not looked at on a real desktop | Sent as Unity's launcher signal. Not looked at |
 | Android | `Hide` does nothing | `IsSupported` is false | Kept, shown nowhere |
 | WinForms host | `Hide` does nothing | `IsSupported` is false: a form has `NotifyIcon` | Kept, shown nowhere |

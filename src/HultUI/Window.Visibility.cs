@@ -108,6 +108,8 @@ public sealed partial class Window
     // The windows it owns come back with it, each with a frame of its own.
     private void DrawAgain()
     {
+        // What left while nobody saw it does not fade away now.
+        EndPictures(static (_, _) => true);
         _root?.MarkPaintDirty();
         foreach (var owned in _owned)
             if (owned.IsOpen && !owned.IsHidden) owned.DrawAgain();
@@ -117,6 +119,8 @@ public sealed partial class Window
     {
         HideTooltip();
         DismissPopups();
+        // Animations wait while every window is hidden: what is fading away would wait with them.
+        EndPictures(static (_, _) => true);
         foreach (var owned in _owned.ToArray())
             if (owned.IsOpen) owned.CloseLightPopups();
     }

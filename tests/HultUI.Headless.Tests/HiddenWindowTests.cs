@@ -291,6 +291,28 @@ public sealed class HiddenWindowTests
         Assert.False(answer.IsCompleted);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void WhatHasLeft_IsNotSeenAgain(bool whileHidden)
+    {
+        using var rig = new Rig();
+        var gone = Box.New().Width(Dimension.Px(20)).Height(Dimension.Px(20)).Exit(Motion.Fade(0.5f));
+        rig.Box.AddChild(gone);
+        rig.Session.PumpFrame();
+
+        if (whileHidden) rig.Window.Hide();
+        rig.Box.RemoveChild(gone);
+        Assert.Equal(1, rig.Window.LeavingPictures);
+        if (!whileHidden)
+        {
+            rig.Window.Hide();
+            Assert.Equal(0, rig.Window.LeavingPictures);
+        }
+        rig.Window.Show();
+        Assert.Equal(0, rig.Window.LeavingPictures);
+    }
+
     [Fact]
     public void AnOwnedWindow_IsHiddenWithItsOwner_AndComesBackWithIt()
     {
