@@ -164,6 +164,10 @@ surface.
 - **Screen reader:** containers are groups named by their title; nodes are the app's elements.
   A node's description lists its edges ("references 4 types in HultUI.Text, referenced by 2 in
   Junction.Git"), since screen readers have no common way to read relations between items.
+- **One edge at a time** (plan 25, step 3.5b): Shift and an arrow go through the focused node's edges, Enter
+  follows one, Escape goes back. The edge is a focused link in its node, made for the step: one element at
+  most, however many edges there are. Why these keys: "Shift and an arrow go through a node's edges" in
+  `docs/DECISIONS.md`.
 
 ## 9. Package and tests
 
