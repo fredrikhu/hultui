@@ -400,11 +400,17 @@ bar now has three rows there: the time and the scrubber, what moves the film, th
 full screen. The scrubber gives way down to 48 units, so the film's length stays on the screen. The preview card and
 the strip for the subtitles' timing are never wider than the player.
 
+**Fixed.** With the phone on its side at 2.0, the slider that moves the sound or the subtitles in time was off the top
+of the screen. A player with less than 230 units over its bar now has a lower strip: the offset beside the title, and
+Reset beside the slider. With less than 86 the strip leaves its hint out.
+
 **New.** `VideoPlayer.ControlsHeight` is how much of the player's foot the bar takes: 52, 92 or 132 units in the
-default theme.
+default theme. `VideoPlayer.IsTimingOpen` says whether that strip is open over the bar.
 
 **What to do.** If your app lays something over the foot of the picture, place it by `ControlsHeight` and not by a
-number of its own. A player 350 units or wider looks as before.
+number of its own. If it lays a title over the head of the picture, a low window may have no room for both: put the
+title away while `IsTimingOpen` is true, as Aperture does. A player at least 350 units wide, with 230 or more over
+its bar, looks as before.
 
 **Why.** Windows follow the text size now, so a phone 411 units wide has 274 at 1.5 and 206 at 2.0 (WCAG 1.4.10).
 

@@ -27,15 +27,15 @@ public class SyncOffsetTests
         public VideoPlayer VideoPlayer { get; }
         public List<KeyCode> ReachedHost { get; } = [];
 
-        public Fixture(bool dpad = false, int audioTracks = 1, bool subtitles = true)
+        public Fixture(bool dpad = false, int audioTracks = 1, bool subtitles = true, int width = 960, int height = 540)
         {
-            Session = HeadlessSession.Create(960, 540);
+            Session = HeadlessSession.Create(width, height);
             Session.Window.Window.ArrowKeysMoveFocus = dpad;
             Player = new MediaPlayer(Backend);
             VideoPlayer = new VideoPlayer(Player);
             for (int i = 1; i <= audioTracks; i++) Backend.AudioTracks.Add(new MediaTrack(i, $"Sound {i}"));
             if (subtitles) Backend.SubtitleTracks.Add(new MediaTrack(7, "English", "en"));
-            var host = Box.New().Children(VideoPlayer.Mount().Width(960f).Height(540f));
+            var host = Box.New().Children(VideoPlayer.Mount().Width((float)width).Height((float)height));
             host.OnKeyDown(e => ReachedHost.Add(e.Key));
             Session.Application.SetRoot(host);
             Player.Open(Clip);
@@ -198,6 +198,71 @@ public class SyncOffsetTests
         f.Press(KeyCode.Back);
         Assert.False(f.VideoPlayer.ControlsVisible);
         Assert.DoesNotContain(KeyCode.Back, f.ReachedHost);
+    }
+
+    /// <summary>A low player, a phone on its side at a large font size, has the strip in three rows: at 206
+    /// high its slider was off the top. All of it is on the player there, clear of the bar, with no words
+    /// cut and the slider where it was as the offset's words get longer. A higher player has five, and one
+    /// lower still has two, without the hint.</summary>
+    [Theory]
+    [InlineData(358, 156, true)]
+    [InlineData(390, 180, true)]
+    [InlineData(457, 206, true)]
+    [InlineData(610, 274, true)]
+    [InlineData(610, 282, false)]
+    [InlineData(457, 322, false)]
+    [InlineData(960, 540, false)]
+    [InlineData(206, 457, false)]
+    public void TheStrip_FitsOverTheBar_InALowPlayer(int width, int height, bool low)
+    {
+        // How wide the words are where there is room for them.
+        var whole = new Dictionary<string, float>();
+        using (var wide = new Fixture())
+            foreach (var menu in new[] { "video-subtitles", "video-audio" })
+            {
+                wide.PickLast(menu);
+                wide.Press(KeyCode.Left, 3);
+                foreach (var words in new[] { "earlier", "later", "value", "hint" })
+                    whole[menu + words] = wide.Window.FindByAutomationId("video-timing-" + words)!.Element.WindowBorderBox.Width;
+                wide.Press(KeyCode.Escape);
+            }
+
+        using var f = new Fixture(width: width, height: height);
+        bool lowest = height - f.VideoPlayer.ControlsHeight < VideoPlayer.LowestHeight;
+        HultUI.Core.Primitives.Rect Box(string id) => f.Window.FindByAutomationId(id)!.Element.WindowBorderBox;
+        foreach (var menu in new[] { "video-subtitles", "video-audio" })
+        {
+            f.PickLast(menu);
+            var strip = Box("video-timing-strip");
+            Assert.True(strip.Y >= 0f && strip.X >= 0f && strip.Right <= width, $"{menu}: the strip is at {strip}");
+            Assert.Equal(height - f.VideoPlayer.ControlsHeight - (lowest ? 4f : 8f), strip.Bottom, 0.5f);
+            Assert.Equal(low, Box("video-timing-reset").Y < Box("video-timing-slider").Bottom);
+            Assert.Equal(!lowest, f.Window.FindByAutomationId("video-timing-hint") is not null);
+            if (lowest) Assert.InRange(strip.Height, 45f, 60f);
+            else if (low) Assert.InRange(strip.Height, 60f, 86f - 8f);   // what IsTimingOpen promises an app
+            else Assert.InRange(strip.Height, 100f, height > 400 ? 300f : 172f - 8f);
+
+            var slider = Box("video-timing-slider");
+            f.Press(KeyCode.Left, 3);
+            var stepped = Box("video-timing-slider");
+            Assert.Equal(slider.X, stepped.X, 0.1f);
+            Assert.Equal(slider.Y, stepped.Y, 0.1f);
+            foreach (var words in lowest ? ["earlier", "later", "value"] : low ? ["earlier", "later", "value", "hint"] : Array.Empty<string>())
+                Assert.Equal(whole[menu + words], Box("video-timing-" + words).Width, 0.5f);
+            f.Press(KeyCode.Escape);
+        }
+    }
+
+    /// <summary>An app can put its title away while the strip is open, and gets told in its build.</summary>
+    [Fact]
+    public void IsTimingOpen_FollowsTheStrip()
+    {
+        using var f = new Fixture();
+        var seen = new List<bool>();
+        using var watch = new HultUI.Core.Reactivity.Effect(() => seen.Add(f.VideoPlayer.IsTimingOpen));
+        f.PickLast("video-audio");
+        f.Press(KeyCode.Escape);
+        Assert.Equal([false, true, false], seen);
     }
 
     /// <summary>The sound's strip steps in 0.05 s and says the sound's words; Escape closes it on a
