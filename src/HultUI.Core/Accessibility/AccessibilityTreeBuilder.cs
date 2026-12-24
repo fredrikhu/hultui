@@ -1034,8 +1034,8 @@ public static partial class AccessibilityTreeBuilder
 
     /// <summary>
     /// Emits one <see cref="AccessibilityRole.ListItem"/> node per item of a
-    /// virtualized list (a <see cref="AccessibilityRole.MenuItem"/> per item of a menu,
-    /// <see cref="ItemRoleOf"/>) — including the off-screen items the list hasn't realized
+    /// virtualized list (a <see cref="AccessibilityRole.MenuItem"/> per item of a menu, a
+    /// <see cref="AccessibilityRole.Row"/> of a table, <see cref="ItemRoleOf"/>) — including the off-screen items the list hasn't realized
     /// as elements. Item positions are derived from the fixed item height and the
     /// list's content box, scroll-adjusted like any other node so bounds and
     /// hit-testing stay correct as the list scrolls.

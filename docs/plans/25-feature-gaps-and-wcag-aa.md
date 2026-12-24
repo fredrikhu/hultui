@@ -778,6 +778,22 @@ tabs, terminal and diagram parts are steps 2.7 and 3.x, links 2.3.
     both. What was heard is in [24](24-reader-vm.md), 7.3.
   - **Not covered:** headings in the editor on Android, where the whole editor is one node. Lists and quotes in
     the editor say "Normal", as any other paragraph.
+- **As built (step 3.2), where it differs or says more:**
+  - **No WinUI table was heard, as Windows has none.** The one in the Community Toolkit is a package. WPF's `ListView` with
+    columns and its `DataGrid` were heard, and the tree of Explorer's file list read. The words are in
+    [24](24-reader-vm.md), 7.6.
+  - **HultUI follows WPF's `ListView`:** the keyboard, the focus and the selection move by row, and the reader's own
+    cursor by cell.
+  - **A cell is never a node,** also not in a row on screen. A bridge makes it from the row's item and the column when
+    it is asked for. The one exception is the row that holds the focus, whose elements have nodes already.
+  - **The columns are one object** on the list's semantics block, the same until others are shown or hidden. A resize is
+    no change to a reader.
+  - **Three public roles,** `Table`, `Row` and `Cell`. The rest is internal: on an element that is not a `TableView`'s list they
+    are the name alone.
+  - **`RowsAreComposite`, or a role set by the app, gives a plain list,** with no cells.
+  - **NVDA has no table keys here,** as in any native table that is not WPF's. Its object keys read the cells.
+  - **Not covered:** a table built by hand from boxes, cells as stops of their own in TalkBack, and
+    Orca, whose table was read with pyatspi.
 
 ### B9. Timing
 

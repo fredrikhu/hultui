@@ -542,6 +542,28 @@ also had a click handler that focused the field, remove the handler. A `HultUISt
 **Why.** Clicking a label did nothing, and each app drew its own star and message and had to remember to tell readers. See
 `docs/ELEMENTS.md`, section 31 (plan 25, step 2.2).
 
+### Tables are read by row, column and cell
+
+**New.** The list that `TableView.Body` and `TableView.List` make is a table to screen readers. They say how many rows
+and columns it has, and read a row's cells one by one with the column's header and the place.
+`AccessibilityRole` has `Table`, `Row` and `Cell` for it.
+
+**Changed.**
+
+- That list has the role `Table`, not `List`, and its rows are `Row`, not `ListItem`. On Windows they are a data grid and data
+  items, on Linux a table and table rows, on Android a grid.
+- A row says what it said before, its `RowLabel`, and the keyboard and the selection still move by row.
+- A row wider than its list, when a screen reader brings it into view, no longer scrolls the list from one end to the
+  other.
+
+**What to do.** A test or a UI Automation script that looks for a table's rows by the role `ListItem`, or for the table
+by `List`, should look for `Row` and `Table`. Give a column that has only a `Cell` a `Text` too, so that its
+cell can be read when it is not on screen. Give the list an `AccessibleName`. If a table must stay a list,
+set `.AccessibleRole(AccessibilityRole.List)`.
+
+**Why.** A row was one long item, and nobody could ask for one column of it. See `docs/ELEMENTS.md`, section 25 (plan 25,
+step 3.2).
+
 ### Fields say their label, that they are required and what is wrong with them
 
 **New.**

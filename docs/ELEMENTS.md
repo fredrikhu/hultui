@@ -3373,8 +3373,14 @@ where they are.
   header), invokable, named with their sort ("Size, sorted descending"; with several keys "Name,
   sorted ascending, sort key 1 of 2"). The pressed header announces the new sort ("Sorted by Size,
   descending"), in External mode once the app has answered. `Body` names each row by
-  `RowLabel` ("a.txt, Size 100 B"), which a virtual list needs: its rows reach a screen reader by
-  that label alone.
+  `RowLabel` ("a.txt, Size 100 B"), which is what a reader says as the keyboard moves.
+- **Rows and cells to a screen reader:** the list `Body` and `List` give is a `Table` of `Row`s, and a
+  reader can walk the cells of a row: Narrator's Ctrl+Alt+arrows, NVDA's object keys, Orca's table keys. A cell says its
+  column's `Text`, its header, and its place. A column with only a `Cell` says the texts in the cell,
+  and only for a row on screen, so give it a `Text` too: it is not drawn when there is a `Cell`. The cells are made when a reader
+  asks, so a long table costs no more for them. The keyboard still moves by row, as you make it. TalkBack hears the
+  number of rows and columns, and each row as one stop. Give the list an `AccessibleName` ("Files"). Setting
+  `.AccessibleRole(AccessibilityRole.List)` makes it a plain list again, and so does `RowsAreComposite`.
 
 **Looks** come from `Theme.Table` (`TableTheme`): header height, fill, hover, text colour, size,
 weight and letter spacing; the divider; cell padding (header and rows alike, so they line up);

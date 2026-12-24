@@ -8,6 +8,8 @@ import gi
 gi.require_version("Atspi", "2.0")
 from gi.repository import Atspi, GLib
 
+# Called by the interface: a cell has a table and a position of other kinds too.
+Table, Cell = Atspi.Table, Atspi.TableCell
 failed = []
 
 
@@ -38,10 +40,9 @@ def names(row):
 
 def wait_for(columns, table):
     """Until the table has just come to show this many columns: there are nearly two seconds then."""
-    grid = table.get_table_iface()
     for want in (5 - columns, columns):
         until = time.time() + 6
-        while grid.get_n_columns() != want:
+        while Table.get_n_columns(table) != want:
             if time.time() > until:
                 sys.exit(f"the table never showed {want} columns")
             time.sleep(0.02)
@@ -56,29 +57,27 @@ for name, rows in (("Files", 40), ("Many files", 5000)):
     # Read from the application, not from what the client keeps.
     Atspi.Accessible.set_cache_mask(app, Atspi.Cache.NONE)
     wait_for(3, table)
-    grid = table.get_table_iface()
-    check(f"{name}: rows and columns", (rows, 3), (grid.get_n_rows(), grid.get_n_columns()))
+    check(f"{name}: rows and columns", (rows, 3), (Table.get_n_rows(table), Table.get_n_columns(table)))
     row = table.get_child_at_index(rows - 3)
     check(f"{name}: a row", ("table row", 3, rows - 3), (row.get_role_name(), row.get_child_count(), row.get_index_in_parent()))
     check(f"{name}: its cells", [f"file {rows - 3}", f"{rows - 3} KB", "Text"], names(row))
-    cell = grid.get_accessible_at(7, 1)
+    cell = Table.get_accessible_at(table, 7, 1)
     check(f"{name}: the cell at 7, 1", ("table cell", "7 KB", 1), (cell.get_role_name(), cell.get_name(), cell.get_index_in_parent()))
     check(f"{name}: is in the row", table.get_child_at_index(7).get_name(), cell.get_parent().get_name())
-    at = cell.get_table_cell()
-    ok, r, c = at.get_position()
-    check(f"{name}: says its place", (True, 7, 1), (ok, r, c))
-    check(f"{name}: and its table", name, at.get_table().get_name())
-    check(f"{name}: spans one", (1, 1), (at.get_row_span(), at.get_column_span()))
-    check(f"{name}: its header", ["Size"], [h.get_name() for h in at.get_column_header_cells()])
+    _, r, c = Cell.get_position(cell)
+    check(f"{name}: says its place", (7, 1), (r, c))
+    check(f"{name}: and its table", name, Cell.get_table(cell).get_name())
+    check(f"{name}: spans one", (1, 1), (Cell.get_row_span(cell), Cell.get_column_span(cell)))
+    check(f"{name}: its header", ["Size"], [h.get_name() for h in Cell.get_column_header_cells(cell)])
     check(f"{name}: the first header", ("table column header", True),
-          (grid.get_column_header(0).get_role_name(), grid.get_column_header(0).get_name().startswith("Name")))
-    index = grid.get_index_at(7, 1)
-    check(f"{name}: its index, and back", (7, 1), (grid.get_row_at_index(index), grid.get_column_at_index(index)))
-    check(f"{name}: a column's words", ["Name", "Size", "Kind"], [grid.get_column_description(k) for k in range(3)])
-    check(f"{name}: the chosen row", ([1], True, False), (list(grid.get_selected_rows()), grid.is_row_selected(1), grid.is_row_selected(2)))
-    check(f"{name}: no cell past the end", None, grid.get_accessible_at(rows, 0))
-    first = grid.get_accessible_at(0, 0).get_component_iface().get_extents(Atspi.CoordType.SCREEN)
-    second = grid.get_accessible_at(0, 1).get_component_iface().get_extents(Atspi.CoordType.SCREEN)
+          (Table.get_column_header(table, 0).get_role_name(), Table.get_column_header(table, 0).get_name().startswith("Name")))
+    index = Table.get_index_at(table, 7, 1)
+    check(f"{name}: its index, and back", (7, 1), (Table.get_row_at_index(table, index), Table.get_column_at_index(table, index)))
+    check(f"{name}: a column's words", ["Name", "Size", "Kind"], [Table.get_column_description(table, k) for k in range(3)])
+    check(f"{name}: the chosen row", ([1], True, False), (list(Table.get_selected_rows(table)), Table.is_row_selected(table, 1), Table.is_row_selected(table, 2)))
+    check(f"{name}: no cell past the end", None, Table.get_accessible_at(table, rows, 0))
+    first = Table.get_accessible_at(table, 0, 0).get_component_iface().get_extents(Atspi.CoordType.SCREEN)
+    second = Table.get_accessible_at(table, 0, 1).get_component_iface().get_extents(Atspi.CoordType.SCREEN)
     check(f"{name}: a cell's box", (120, 100, first.x + first.width), (first.width, second.width, second.x))
 
 # What a client keeps of a row, as the column goes and comes.

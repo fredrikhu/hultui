@@ -49,6 +49,14 @@ static partial class Scenarios
             "Wheel 3 notches through 1,000 rows with the AT-SPI bridge, each frame 120 ms apart so each refreshes the tree's boxes",
             ctx => WheelRows(ctx, AtSpiRig.Install(ctx.Window)));
 
+        yield return new Scenario("a11y/table 1,500 rows sort, AT-SPI",
+            "table/TableView sort over 1,500 rows of four columns with the AT-SPI bridge: every place's row is another",
+            ctx => TableSort(ctx, AtSpiRig.Install(ctx.Window)));
+
+        yield return new Scenario("a11y/table 1M rows wheel, AT-SPI",
+            "Wheel 3 notches through a 1,000,000-row TableView with the AT-SPI bridge, each frame 120 ms apart so each refreshes what a reader has: rows served on demand, and no cell among them",
+            ctx => TableWheel(ctx, AtSpiRig.Install(ctx.Window)));
+
         yield return new Scenario("a11y/selection walk 1,000 rows, AT-SPI",
             "virtual/selection walk with the AT-SPI bridge: every Down over the list's 1,000 item nodes, the bridge's upkeep and signals",
             ctx => SelectionWalk(ctx, Applied(AtSpiRig.Install(ctx.Window))));
