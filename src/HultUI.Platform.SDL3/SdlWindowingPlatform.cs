@@ -153,14 +153,15 @@ public sealed unsafe class SdlWindowingPlatform : IWindowingPlatform, IMonitorSo
     private void UpdateTrays(bool displaysChanged)
     {
         if (_trays.Count == 0) return;
-        bool panelChanged = _panel?.Update() ?? false;
+        bool supported = IsTraySupported, panelChanged = false;
+        if (_panel is { } panel) (supported, panelChanged) = panel.Update();
         // By index: on Linux an icon asks the app for its menu as it is made, and that may add or dispose one.
         for (int i = 0; i < _trays.Count; i++)
         {
             var tray = _trays[i];
             if (panelChanged) tray.PanelChanged();
             if (displaysChanged) tray.DisplaysChanged();
-            tray.Update();
+            if (supported) tray.Update();
         }
     }
 
