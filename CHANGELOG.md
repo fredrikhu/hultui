@@ -745,6 +745,18 @@ use it.
 **Why.** A tooltip was for the mouse alone, and the guides tell apps to explain a disabled button with
 one (plan 25, B4).
 
+### A button's tooltip no longer opens over the menu it opened
+
+**Fixed.** With a button's tooltip open or about to open, opening its menu, dropdown, popover or dialog left the
+tooltip on top. The first Escape closed only the tooltip, and a second one was needed for the menu. Now a popup
+that opens closes the tooltip, and the button has none until the popup has closed. This holds for the keyboard and
+for the pointer. While a menu is open, no element shows its tooltip.
+
+**What to do.** Nothing in an app. A test that presses Escape twice to close such a menu needs one press.
+
+**Why.** Tab to `VideoPlayer`'s speed button and Enter showed "Playback speed" over the list of speeds half a second
+later.
+
 ### Toasts with an action wait for an answer
 
 **Changed.** A toast with an action (`ToastHost.Flash(..., action: ...)`):
