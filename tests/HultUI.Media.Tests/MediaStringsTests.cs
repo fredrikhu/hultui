@@ -35,6 +35,7 @@ public sealed class MediaStringsTests
         scene.Click(button);
         scene.Key(KeyCode.End);
         scene.Key(KeyCode.Enter);
+        scene.Session.PumpFrames(10);   // the menu has closed, and is drawn until it has faded
     }
 
     /// <summary>What stays on screen as it is: these also change language while they are shown.</summary>

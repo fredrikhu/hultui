@@ -562,6 +562,9 @@ window's life (18 MB at 2160×1350, 32 MB maximized on a 4K screen). Fade the ba
 the panel's own opacity instead, as `Dialog.Show` does (plan 17 round 16: the first command
 palette's video memory +18 → +8 MB).
 
+To fade something as it comes or goes, use `.Enter(Motion.Fade(…))` and `.Exit(Motion.Fade(…))`, not a tween of
+`Opacity`: see [ANIMATIONS.md](ANIMATIONS.md#enter-and-exit).
+
 `PaintBounds` is the border box unless the element says otherwise. `BoxElement` adds its
 shadows and outline, `TextElement` the ink of text longer than its box. **A custom element
 whose `Render` paints outside its border box must override `PaintBounds`** — whatever falls
