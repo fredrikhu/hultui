@@ -566,6 +566,7 @@ worth doing). Sizes are in §7.
   `NoEdges`. Lattice uses the first to say the kinds of reference, which its lines show only as dashes.
 - **Speed.** A step costs what moving between two nodes costs, the repaint, in a diagram of 300 nodes and 3,900
   edges, with a reader's tree on as well. A diagram at rest costs nothing more.
+- **Heard** in NVDA and Narrator, in Lattice: plan 24, 7.6.
 
 **As built (step 2.4): `Pressable`, `HULTUI004`, the ring by default, scroll views as Tab stops.** The table's menu,
 tabs, terminal and diagram parts are steps 2.7 and 3.x, links 2.3.

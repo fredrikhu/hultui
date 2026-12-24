@@ -1,5 +1,5 @@
 {
-  "about": "One diagram edge at a time by key (plan 25, step 3.5b), in Lattice: the namespaces of an assembly every Windows has, Microsoft.Activities.Build.dll. Expressions, the first node, goes to Utilities, Validation, SR and FxTrace. Shift+Tab from the start is the short way to the diagram: the details' splitter, the buttons in the corner, the node.",
+  "about": "One diagram edge at a time by key (plan 25, step 3.5b), in Lattice: the namespaces of an assembly every Windows has, Microsoft.Activities.Build.dll. Expressions, the first node, goes to Utilities, Validation, SR and FxTrace. Shift+Tab from the start is the short way to the diagram: the details' splitter, the buttons in the corner, the node. Narrator says a link's kind before its name, and never a list item's description, which has a node's edges.",
   "checks": [
     {
       "name": "lattice-edges",
@@ -8,14 +8,14 @@
       "readers": ["nvda", "narrator"],
       "settleMs": 8000,
       "steps": [
-        { "name": "shift-tab-to-the-node", "keys": ["Shift+Tab"], "repeatUntil": { "says": "expressions", "max": 6 }, "shot": true, "expect": { "says": ["expressions", "utilities"] } },
-        { "name": "next-edge", "keys": ["Shift+Right"], "waitMs": 4000, "shot": true, "dumpTree": true, "expect": { "says": ["to utilities|2 utilities", "link", "edge 1 of 4|edge one of four", "calls"] } },
-        { "name": "next-edge-again", "keys": ["Shift+Right"], "waitMs": 4000, "expect": { "says": ["validation", "link", "edge 2 of 4|edge two of four", "calls"], "saysNot": ["utilities"] } },
-        { "name": "previous-edge", "keys": ["Shift+Left"], "waitMs": 4000, "expect": { "says": ["utilities", "link", "edge 1 of 4|edge one of four"], "saysNot": ["validation"] } },
-        { "name": "next-once-more", "keys": ["Shift+Down"], "waitMs": 4000, "expect": { "says": ["validation", "link"] } },
-        { "name": "enter-follows-it", "keys": ["Enter"], "waitMs": 6000, "shot": true, "expect": { "says": ["validation", "namespace"], "saysNot": ["link"] } },
-        { "name": "the-way-back", "keys": ["Shift+Right"], "waitMs": 4000, "expect": { "says": ["from expressions", "link", "edge 4 of 4|edge four of four"] } },
-        { "name": "escape-to-the-node", "keys": ["Escape"], "waitMs": 6000, "shot": true, "expect": { "says": ["validation", "namespace"], "saysNot": ["link"] } }
+        {"name": "shift-tab-to-the-node", "keys": ["Shift+Tab"], "repeatUntil": {"says": "expressions", "max": 6}, "shot": true, "expect": {"nvda": {"says": ["expressions", "utilities"]}, "narrator": {"says": ["expressions", "namespace"]}}},
+        {"name": "next-edge", "keys": ["Shift+Right"], "waitMs": 4000, "shot": true, "dumpTree": true, "expect": {"nvda": {"says": ["to utilities", "link", "edge 1 of 4|edge one of four", "calls"]}, "narrator": {"says": ["link", "to utilities", "edge 1 of 4|edge one of four", "calls"]}}},
+        {"name": "next-edge-again", "keys": ["Shift+Right"], "waitMs": 4000, "expect": {"saysNot": ["utilities"], "nvda": {"says": ["to validation", "link", "edge 2 of 4|edge two of four", "calls"]}, "narrator": {"says": ["link", "to validation", "edge 2 of 4|edge two of four", "calls"]}}},
+        {"name": "previous-edge", "keys": ["Shift+Left"], "waitMs": 4000, "expect": {"saysNot": ["validation"], "nvda": {"says": ["to utilities", "link", "edge 1 of 4|edge one of four"]}, "narrator": {"says": ["link", "to utilities", "edge 1 of 4|edge one of four"]}}},
+        {"name": "next-once-more", "keys": ["Shift+Down"], "waitMs": 4000, "expect": {"nvda": {"says": ["to validation", "link", "edge 2 of 4|edge two of four"]}, "narrator": {"says": ["link", "to validation", "edge 2 of 4|edge two of four"]}}},
+        {"name": "enter-follows-it", "keys": ["Enter"], "waitMs": 6000, "shot": true, "expect": {"says": ["validation", "namespace"], "saysNot": ["link"]}},
+        {"name": "the-way-back", "keys": ["Shift+Right"], "waitMs": 4000, "expect": {"nvda": {"says": ["from expressions", "link", "edge 4 of 4|edge four of four"]}, "narrator": {"says": ["link", "from expressions", "edge 4 of 4|edge four of four"]}}},
+        {"name": "escape-to-the-node", "keys": ["Escape"], "waitMs": 6000, "shot": true, "expect": {"says": ["validation", "namespace"], "saysNot": ["link"]}}
       ]
     }
   ]

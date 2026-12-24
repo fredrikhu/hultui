@@ -545,6 +545,24 @@ the link in the document of its Rich text page, with Read only on. Enter opens o
 NVDA reads the text round a link as the focus comes into it, as it reads any named thing round the focus (a toolbar's
 "Formatting grouping"), and not again between its links.
 
+### 7.6 A diagram's edges (plan 25, step 3.5b)
+
+`checks/edges-lattice.json` steps through the edges of a node in Lattice, on an assembly every Windows has
+(`Microsoft.Activities.Build.dll`). Lattice is built only when asked for: `Publish-GuestApps.ps1 -Apps lattice`.
+
+**What was heard (2026-12-24):**
+
+| Step | NVDA | Narrator |
+|---|---|---|
+| Shift+Tab to a node | "Expressions, namespace, 1 type, not selected, To: Utilities, 4; Validation, 3; SR, 3; FxTrace. 2 of 8" | "expressions, namespace, one type, two of eight" |
+| Shift+Right | "To Utilities, 4 link Edge 1 of 4. calls" | "link, to utilities, four, edge one of four, calls" |
+| Shift+Right | "To Validation, 3 link Edge 2 of 4. calls, uses" | "link, to validation, 3, edge 2 of 4, calls, uses" |
+| Enter | "Validation, namespace, 3 types", its edges, "3 of 8" | "validation, namespace, three types, three of eight, selected" |
+| Shift+Right | "From Expressions, 3 link Edge 4 of 4. calls, uses" | "link, from expressions, three, edge four of four, calls, uses" |
+| Escape | the node again | the node again |
+
+Narrator does not say a list item's description, where a node's edges are, so the steps are how its user hears them.
+
 ## 8. Where the VM may differ from real hardware
 
 - **NVDA's modifier key.** The virtual keyboard sends Insert as a hardware key, which NVDA takes as its
