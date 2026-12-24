@@ -26,11 +26,11 @@ subscription made inside an event handler counts from the next event.
 
 | `Source` | What threw | What is left |
 |---|---|---|
-| `EventHandler` | A handler of an element, a window or the application, or a callback such as a menu item's action | What it wrote before it threw. The rest of that event's route is skipped |
+| `EventHandler` | A handler of an element, a window or the application, or a callback such as a menu item's action or `TrayIcon.Menu` | What it wrote before it threw. The rest of that event's route is skipped |
 | `Build` | `Build`, `OnBeforeBuild`, `OnAfterBuild`, or a list's row template | The previous content, child components included. With no previous content, and for a row, an empty box. The next change tries again |
 | `Mount` | `OnMount`, `OnUnmount` | After `OnMount`, an empty box that no longer builds, until it is taken out of the tree and put in again. After `OnUnmount`, it is gone all the same |
 | `Effect` | An `Effect`, or a `Computed` it reads | It is still subscribed. The next change runs it again |
-| `PostedWork` | `InvokeOnMainThread`, `Post`, a post-frame callback, the rest of an `async void` method | That item is dropped. The rest runs, in order |
+| `PostedWork` | `InvokeOnMainThread`, `Post`, a post-frame callback, the rest of an `async void` method, a click on a `TrayIcon` or an item of its menu | That item is dropped. The rest runs, in order |
 | `Animation` | A tween's setter or its completion | That tween ends. The others take their step |
 | `Draw` | An element drawing itself, such as a canvas's callback | The element, with what is in it, is left out of the picture until it or something in it changes, or it gets another size |
 | `AccessibilityAction` | What a screen reader asked for, outside any event handler | The rest of that action is skipped |
@@ -43,7 +43,7 @@ subscription made inside an event handler counts from the next event.
 it true.
 
 **The last three never end the application**, handled or not, and neither does an event handler that a
-screen reader or a drag from another program set off. Not handled, or with nobody listening, the error is
+screen reader or a drag from another program set off, nor `TrayIcon.Menu`, whose last menu shows. Not handled, or with nobody listening, the error is
 written to stderr.
 
 **A `CloseRequested` handler that throws keeps the window open.** It may have been about to ask about unsaved
