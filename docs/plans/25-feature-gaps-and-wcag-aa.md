@@ -796,7 +796,7 @@ tabs, terminal and diagram parts are steps 2.7 and 3.x, links 2.3.
 - **As built (step 3.2), where it differs or says more:**
   - **No WinUI table was heard, as Windows has none.** The one in the Community Toolkit is a package. WPF's `ListView` with
     columns and its `DataGrid` were heard, and the tree of Explorer's file list read. The words are in
-    [24](24-reader-vm.md), 7.6.
+    [24](24-reader-vm.md), 7.7.
   - **HultUI follows WPF's `ListView`:** the keyboard, the focus and the selection move by row, and the reader's own
     cursor by cell.
   - **A cell is never a node,** also not in a row on screen. A bridge makes it from the row's item and the column when

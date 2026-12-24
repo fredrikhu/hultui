@@ -1,5 +1,5 @@
 {
-  "about": "What Narrator and NVDA do with native tables (plan 25, step 3.2; plan 24, 7.6): guest/table-reference.ps1, a WPF ListView with columns and the Open dialog's list of files (Explorer's), where the keyboard moves by row, and a WPF DataGrid, where it moves by cell. No HultUI. The expectations only record that something was said: the words are the reference. 'dumpTree' saves the window's control view with what each table, row and cell says of itself.",
+  "about": "What Narrator and NVDA do with native tables (plan 25, step 3.2; plan 24, 7.7): guest/table-reference.ps1, a WPF ListView with columns and the Open dialog's list of files (Explorer's), where the keyboard moves by row, and a WPF DataGrid, where it moves by cell. No HultUI. The expectations only record that something was said: the words are the reference. 'dumpTree' saves the window's control view with what each table, row and cell says of itself.",
   "checks": [
     {
       "name": "native-table-list",
