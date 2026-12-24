@@ -26,8 +26,9 @@ public sealed class FakeMediaLibrary : IMediaLibrary
     public ServerInfo Server { get; }
     public SignedInUser User { get; }
 
-    /// <summary>Every call made, in order, for a test to assert on.</summary>
-    public List<string> Calls { get; } = [];
+    /// <summary>Every call made, in order, for a test to assert on. The app's loads ask from several
+    /// threads at once.</summary>
+    public CallLog Calls { get; } = [];
 
     /// <summary>When set, the next call fails with this and clears it.</summary>
     public ApertureFailure? FailWith { get; set; }
@@ -450,8 +451,8 @@ public sealed class FakeMediaLibrary : IMediaLibrary
     /// <summary>The size each download reports, by item id; unset reports none.</summary>
     public Dictionary<string, long> DownloadSizes { get; } = new(StringComparer.OrdinalIgnoreCase);
 
-    // Neither is recorded in Calls: the download queue asks from its own thread, and Calls is the UI
-    // thread's list.
+    // Neither is recorded in Calls: the download queue asks when it gets to it, so its calls would come
+    // at any place among those a test looks at.
     public Task<ApertureResult<bool>> CanDownloadAsync(CancellationToken ct = default) =>
         Task.FromResult(ApertureResult<bool>.Success(AllowDownloads));
 
