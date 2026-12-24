@@ -14,7 +14,8 @@ Two clients:
 
 -Tree prints instead every element in the control view of the focused element's window (core client): its
 control type, name and heading level, what a form says of it (its label, required, valid, its help text and what
-describes it) where it says any, and for one with the Text pattern the style (StyleId) of each paragraph.
+describes it) where it says any, what a table, a row or a cell says (its patterns, counts, place and headers), and for
+one with the Text pattern the style (StyleId) of each paragraph.
 #>
 param([int]$MaxLevels = 8, [switch]$Tree)
 $ErrorActionPreference = 'Stop'
@@ -85,7 +86,7 @@ namespace ReaderUia {
         static readonly Dictionary<int, string> Types = new Dictionary<int, string> {
             {50000,"Button"},{50002,"CheckBox"},{50003,"ComboBox"},{50004,"Edit"},{50007,"ListItem"},{50008,"List"},{50009,"Menu"},
             {50010,"MenuBar"},{50011,"MenuItem"},{50018,"Tab"},{50019,"TabItem"},{50020,"Text"},{50021,"ToolBar"},{50023,"Tree"},
-            {50024,"TreeItem"},{50025,"Custom"},{50026,"Group"},{50030,"Document"},{50032,"Window"},{50033,"Pane"},{50037,"TitleBar"} };
+            {50024,"TreeItem"},{50025,"Custom"},{50026,"Group"},{50028,"DataGrid"},{50029,"DataItem"},{50030,"Document"},{50031,"SplitButton"},{50034,"Header"},{50035,"HeaderItem"},{50036,"Table"},{50032,"Window"},{50033,"Pane"},{50037,"TitleBar"} };
 
         static string Show(IUIAutomationElement e, int id) {
             object v;
@@ -118,6 +119,7 @@ namespace ReaderUia {
                 .Append(" HeadingLevel ").Append(Show(e, 30173)).Append(" Level ").Append(Show(e, 30154))
                 .Append(" LocalizedControlType ").AppendLine(Show(e, 30004));
             Form(e, depth + 1, sb);
+            Table(e, depth + 1, sb);
             object text = null;
             try { text = e.GetCurrentPattern(10014); } catch { }
             if (text is IUIAutomationTextPattern) Styles((IUIAutomationTextPattern)text, depth + 1, sb);
@@ -143,6 +145,40 @@ namespace ReaderUia {
                 said.Add(names[i] + " " + v);
             }
             if (said.Count > 0) sb.Append(' ', depth * 2).AppendLine(string.Join(" | ", said));
+        }
+
+        // What a table, a row or a cell says of itself: nothing for an element with none of a table's patterns.
+        static void Table(IUIAutomationElement e, int depth, StringBuilder sb) {
+            int[] has = { 30030, 30038, 30029, 30039 };
+            int type = 0;
+            try { object c = e.GetCurrentPropertyValue(30003); if (c is int) type = (int)c; } catch { }
+            bool any = type == 50028 || type == 50029 || type == 50034 || type == 50035;   // DataGrid, DataItem, Header, HeaderItem
+            foreach (int id in has) { object v = null; try { v = e.GetCurrentPropertyValue(id); } catch { } any |= v is bool && (bool)v; }
+            if (!any) return;
+            int[] ids = { 30012, 30024, 30062, 30063, 30083, 30082, 30081, 30064, 30065, 30066, 30067, 30068, 30085, 30084, 30045, 30079, 30026, 30013, 30009, 30022, 30152, 30153 };
+            string[] names = { "ClassName", "FrameworkId", "RowCount", "ColumnCount", "RowOrColumnMajor", "ColumnHeaders", "RowHeaders", "Row", "Column",
+                "RowSpan", "ColumnSpan", "ContainingGrid", "ColumnHeaderItems", "RowHeaderItems", "Value", "IsSelected", "ItemStatus", "HelpText", "IsKeyboardFocusable", "IsOffscreen",
+                "PositionInSet", "SizeOfSet" };
+            var said = new List<string>();
+            for (int i = 0; i < ids.Length; i++) {
+                object v;
+                try { v = e.GetCurrentPropertyValueEx(ids[i], true); } catch (Exception x) { v = "(error 0x" + x.HResult.ToString("X8") + ")"; }
+                if (v == null) continue;
+                if (v is IUIAutomationElement) v = "[" + Show((IUIAutomationElement)v, 30005) + "]";
+                else if (v is IUIAutomationElementArray) {
+                    var all = (IUIAutomationElementArray)v;
+                    var each = new List<string>();
+                    for (int k = 0; k < all.GetLength(); k++) each.Add(Show(all.GetElement(k), 30005));
+                    v = "[" + string.Join(", ", each) + "]";
+                }
+                else if (Marshal.IsComObject(v)) continue;   // not supported
+                said.Add(names[i] + " " + v);
+            }
+            var pats = new List<string>();
+            int[] patIds = { 30030, 30038, 30029, 30039, 30036, 30037, 30035, 30031, 30043, 30109, 30108 };
+            string[] patNames = { "Grid", "Table", "GridItem", "TableItem", "SelectionItem", "Selection", "ScrollItem", "Invoke", "Value", "VirtualizedItem", "ItemContainer" };
+            for (int i = 0; i < patIds.Length; i++) { object v = null; try { v = e.GetCurrentPropertyValue(patIds[i]); } catch { } if (v is bool && (bool)v) pats.Add(patNames[i]); }
+            sb.Append(' ', depth * 2).Append(string.Join(" | ", said)).Append(" | Patterns ").AppendLine(string.Join(", ", pats));
         }
 
         static void Styles(IUIAutomationTextPattern pattern, int depth, StringBuilder sb) {

@@ -1,0 +1,58 @@
+{
+  "about": "HultUI's own table beside the native ones of tables-native.json (plan 25, step 3.2; plan 24, 7.7): the table on the Fluent sample's Controls gallery page, a TableView whose keyboard moves by row. The moves are the ones made in WPF's ListView, and the words expected are the ones both readers say there: the row as the keyboard moves, its cells with their column's header and their place as the reader's own cursor does.",
+  "checks": [
+    {
+      "name": "fluent-table",
+      "proves": "a table whose keyboard moves by row is read by row, and its cells by the reader's own table keys, with their header, row and column, as in WPF's ListView",
+      "app": "fluent",
+      "readers": ["nvda", "narrator"],
+      "steps": [
+        { "name": "alt-v-opens-view", "keys": ["Alt+V"], "expect": { "announced": true } },
+        { "name": "down-to-gallery", "keys": ["Down"], "repeatUntil": { "says": "gallery", "max": 8 } },
+        { "name": "enter-goes-there", "keys": ["Enter"], "waitMs": 2000 },
+        { "name": "tab-into-the-table", "keys": ["Tab"], "repeatUntil": { "says": "downloads", "max": 40 }, "shot": true, "expect": { "nvda": { "says": ["downloads", "data grid|table"] }, "narrator": { "says": ["downloads", "table|data grid|grid"] } } },
+        { "name": "down", "keys": ["Down"], "dumpTree": true, "expect": { "says": ["quarterly report|quarterlyreport", "pdf document"] } },
+        { "name": "down-again", "keys": ["Down"], "expect": { "says": ["holiday photos|holidayphotos", "compressed folder"] } },
+        { "name": "down-to-the-third", "keys": ["Down"], "expect": { "says": ["windows installer"] } },
+        { "name": "report-focus", "readers": ["nvda"], "nvdaKeys": ["NVDA+Tab"], "expect": { "says": ["windows installer"] } },
+        { "name": "cell-right-1", "keys": ["Ctrl+Alt+Right"], "expect": { "narrator": { "says": ["windows installer", "type", "column 2"] } } },
+        { "name": "cell-right-2", "keys": ["Ctrl+Alt+Right"], "expect": { "narrator": { "says": ["mb|megabytes", "size", "column 3"] } } },
+        { "name": "cell-down", "keys": ["Ctrl+Alt+Down"], "expect": { "narrator": { "says": ["kb|kilobytes", "row 4"] } } },
+        { "name": "cell-left", "keys": ["Ctrl+Alt+Left"], "expect": { "narrator": { "says": ["excel workbook", "type", "column 2"] } } },
+        { "name": "column-header", "readers": ["narrator"], "narratorKeys": ["Ctrl+Shift+Alt+Up"], "expect": { "says": ["type"] } },
+        { "name": "where-in-the-table", "readers": ["narrator"], "narratorKeys": ["Ctrl+Shift+Alt+slash"], "expect": { "says": ["row 4 of 8|row four of eight", "column 2 of 4|column two of four"] } },
+        { "name": "current-row", "readers": ["narrator"], "narratorKeys": ["Ctrl+Shift+Alt+Right"], "expect": { "says": ["budget|budget2027", "excel workbook"] } },
+        { "name": "current-column", "readers": ["narrator"], "narratorKeys": ["Ctrl+Shift+Alt+Down"], "expect": { "says": ["pdf document", "word document"] } },
+        { "name": "last-cell", "readers": ["narrator"], "narratorKeys": ["Ctrl+Alt+End"], "expect": { "says": ["row 8 of 8|row eight of eight", "column 4 of 4|column four of four"] } },
+        { "name": "down-from-there", "keys": ["Down"], "expect": { "says": ["budget|budget2027", "excel workbook"] } },
+        { "name": "first-child-object", "readers": ["nvda"], "nvdaKeys": ["NVDA+numpad2"], "expect": { "says": ["budget|budget2027"] } },
+        { "name": "next-object", "readers": ["nvda"], "nvdaKeys": ["NVDA+numpad6"], "expect": { "says": ["excel workbook", "type", "column 2"] } },
+        { "name": "parent-objects", "readers": ["nvda"], "nvdaKeys": ["NVDA+numpad8", "NVDA+numpad8"], "keyGapMs": 2500, "expect": { "says": ["downloads"] } },
+        { "name": "scan-mode-on", "readers": ["narrator"], "narratorKeys": ["Narrator+Space"] },
+        { "name": "scan-t-next-table", "readers": ["narrator"], "narratorKeys": ["Shift+t"] },
+        { "name": "scan-down-1", "readers": ["narrator"], "narratorKeys": ["Down"] },
+        { "name": "scan-down-2", "readers": ["narrator"], "narratorKeys": ["Down"] },
+        { "name": "scan-cell-right", "readers": ["narrator"], "narratorKeys": ["Ctrl+Alt+Right"], "shot": true }
+      ]
+    },
+    {
+      "name": "fluent-table-sorted",
+      "proves": "a header of the table is said with its sort, and a table sorted anew is read in its new order",
+      "app": "fluent",
+      "readers": ["nvda", "narrator"],
+      "steps": [
+        { "name": "alt-v-opens-view", "keys": ["Alt+V"], "expect": { "announced": true } },
+        { "name": "down-to-gallery", "keys": ["Down"], "repeatUntil": { "says": "gallery", "max": 8 } },
+        { "name": "enter-goes-there", "keys": ["Enter"], "waitMs": 2000 },
+        { "name": "tab-into-the-table", "keys": ["Tab"], "repeatUntil": { "says": "downloads", "max": 40 } },
+        { "name": "down-to-the-first-row", "keys": ["Down"], "expect": { "says": ["quarterly report|quarterlyreport"] } },
+        { "name": "back-to-size", "keys": ["Shift+Tab", "Shift+Tab"], "keyGapMs": 2500, "expect": { "says": ["size"] } },
+        { "name": "enter-sorts", "keys": ["Enter"], "expect": { "says": ["size", "descending"] } },
+        { "name": "tab-back-to-the-row", "keys": ["Tab", "Tab"], "keyGapMs": 2500, "expect": { "says": ["quarterly report|quarterlyreport"] } },
+        { "name": "home", "keys": ["Home"], "expect": { "says": ["holiday photos|holidayphotos"] } },
+        { "name": "cell-right-1", "keys": ["Ctrl+Alt+Right"], "expect": { "narrator": { "says": ["compressed folder", "row 1", "column 2"] } } },
+        { "name": "cell-right-2", "keys": ["Ctrl+Alt+Right"], "dumpTree": true, "expect": { "narrator": { "says": ["size", "column 3"] } } }
+      ]
+    }
+  ]
+}

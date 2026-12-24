@@ -562,6 +562,9 @@ window's life (18 MB at 2160×1350, 32 MB maximized on a 4K screen). Fade the ba
 the panel's own opacity instead, as `Dialog.Show` does (plan 17 round 16: the first command
 palette's video memory +18 → +8 MB).
 
+To fade something as it comes or goes, use `.Enter(Motion.Fade(…))` and `.Exit(Motion.Fade(…))`, not a tween of
+`Opacity`: see [ANIMATIONS.md](ANIMATIONS.md#enter-and-exit).
+
 `PaintBounds` is the border box unless the element says otherwise. `BoxElement` adds its
 shadows and outline, `TextElement` the ink of text longer than its box. **A custom element
 whose `Render` paints outside its border box must override `PaintBounds`** — whatever falls
@@ -2806,6 +2809,9 @@ stays under the pointer, so a tooltip can say why, and a reader says the tooltip
 - **It stays** while the pointer or that focus does, and while the pointer is on the tooltip itself,
   which it can reach across the gap. Clicks go through it to what is underneath.
 - **Escape closes it**, and only it: a dialog or a menu takes the next Escape.
+- **A popup closes it.** A menu, a dropdown's list, a popover or a dialog that opens closes the tooltip
+  that is open or about to open. While it shows, the element it was opened from has no tooltip, and while
+  a menu shows nothing has. So the first Escape is the popup's.
 - **A screen reader says it** as the element's description, unless `AccessibleDescription` is set or it
   only repeats the name. An element with no name at all is named by it.
 
@@ -3373,8 +3379,16 @@ where they are.
   header), invokable, named with their sort ("Size, sorted descending"; with several keys "Name,
   sorted ascending, sort key 1 of 2"). The pressed header announces the new sort ("Sorted by Size,
   descending"), in External mode once the app has answered. `Body` names each row by
-  `RowLabel` ("a.txt, Size 100 B"), which a virtual list needs: its rows reach a screen reader by
-  that label alone.
+  `RowLabel` ("a.txt, Size 100 B"), which is what a reader says as the keyboard moves.
+- **Rows and cells to a screen reader:** the list `Body` and `List` give is a `Table` of `Row`s, and a
+  reader can walk the cells of a row: Narrator's Ctrl+Alt+arrows, NVDA's object keys, Orca's table keys. A cell says its
+  column's `Text`, its header, and its place. A column with only a `Cell` says the texts in the cell,
+  and only for a row on screen, so give it a `Text` too: it is not drawn when there is a `Cell`. The cells are made when a reader
+  asks, so a long table costs no more for them. A row label of your own (`AccessibleItemLabel` on the list) should name every
+  column whose text changes while it is shown: on Linux a cell's new text is told as its row's name changes.
+  The keyboard still moves by row, as you make it. TalkBack hears the
+  number of rows and columns, and each row as one stop. Give the list an `AccessibleName` ("Files"). Setting
+  `.AccessibleRole(AccessibilityRole.List)` makes it a plain list again, and so does `RowsAreComposite`.
 
 **Looks** come from `Theme.Table` (`TableTheme`): header height, fill, hover, text colour, size,
 weight and letter spacing; the divider; cell padding (header and rows alike, so they line up);

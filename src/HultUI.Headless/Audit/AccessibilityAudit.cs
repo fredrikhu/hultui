@@ -324,7 +324,7 @@ internal sealed class AccessibilityAudit(HeadlessWindow headless, AuditPixels pi
     {
         // A splitter has no click but is dragged; a scroll bar too.
         var targets = _items.Where(i => i.Enabled && i.Shown && !IsInText(i) && (TakesPress(i) || i.Role == AccessibilityRole.ScrollBar
-            || i.Role == AccessibilityRole.ListItem && !i.Own || i.Role == AccessibilityRole.Separator && i.Node.IsFocusable)).ToList();
+            || i.Role is AccessibilityRole.ListItem or AccessibilityRole.Row && !i.Own || i.Role == AccessibilityRole.Separator && i.Node.IsFocusable)).ToList();
         var owners = targets.Where(t => t.Own).Select(t => t.Element).ToHashSet();
         var small = new List<(Item Item, float Side)>();
         foreach (var t in targets)

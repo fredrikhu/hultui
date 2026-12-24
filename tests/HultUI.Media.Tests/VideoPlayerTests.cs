@@ -1,4 +1,5 @@
 using HultUI.Core.Accessibility;
+using HultUI.Core.Animation;
 using HultUI.Core.Builders;
 using HultUI.Core.Elements;
 using HultUI.Core.Events;
@@ -622,8 +623,7 @@ public class VideoPlayerTests
         f.Session.PumpFrame();
         Assert.Contains("1.5×", MenuItems(w));
         ElapseAHide(f);
-        w.PressKey(KeyCode.Escape);     // the button's tooltip, open by now
-        w.PressKey(KeyCode.Escape);     // the menu's
+        w.PressKey(KeyCode.Escape);     // the menu's: its button's tooltip is not over it
         f.Session.PumpFrame();
         Assert.Empty(MenuItems(w));
         ElapseAHide(f);
@@ -772,9 +772,12 @@ public class VideoPlayerTests
     }
 
     /// <summary>An overlay's content is never added to a parent, so closing it unmounts nothing: a film
-    /// in it is told by the window, as one whose root is replaced is.</summary>
-    [Fact]
-    public void AFilmInAClosedOverlay_TakesBackItsFrameRateAndTheDisplay()
+    /// in it is told by the window, as one whose root is replaced is. Also when the overlay fades: it is
+    /// drawn a while longer, and the paint that starts a film must not take the display again.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AFilmInAClosedOverlay_TakesBackItsFrameRateAndTheDisplay(bool fades)
     {
         var backend = new FakeMediaBackend { FrameRate = 24000.0 / 1001 };
         using var session = HeadlessSession.Create(640, 400);
@@ -782,7 +785,8 @@ public class VideoPlayerTests
         session.Application.SetRoot(Box.New().Width(640f).Height(400f));
         var overlay = session.Window.Window.ShowOverlay(
             Box.New().Width(640f).Height(400f).Children(
-                Video.New(player).Width(Dimension.Percent(100)).Height(Dimension.Percent(100))),
+                Video.New(player).Width(Dimension.Percent(100)).Height(Dimension.Percent(100)))
+                .Exit(fades ? Motion.Fade(0.5f) : default),
             0, 0, dismissOnOutsideClick: false);
         player.Open(Clip, autoPlay: true);
         session.PumpFrames(3);
@@ -793,6 +797,7 @@ public class VideoPlayerTests
         Assert.False(session.Window.DisplayKeptAwake);
         Assert.Null(session.Window.FilmFrameRate);
         session.PumpFrames(3);   // still playing: its frames must not hand either back
+        Assert.Equal(fades ? 1 : 0, session.Window.Window.LeavingPictures);
         Assert.False(session.Window.DisplayKeptAwake);
         Assert.Null(session.Window.FilmFrameRate);
         player.Dispose();

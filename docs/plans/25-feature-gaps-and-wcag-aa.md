@@ -426,6 +426,19 @@ worth doing). Sizes are in §7.
   (surprising, and an app can animate the height itself).
 - **Existing apps:** none until they use it. The framework's dialogs, popovers and menus get a short exit, which
   reduced motion turns off.
+- **As built (step 3.1), where it differs or says more** ([design note](../design/ENTER-EXIT.md)):
+  - **Only the element that itself joins or leaves plays**, not what is inside it. Rows of a list and the other
+    children a control makes itself play none.
+  - **A key that comes back** ends its old picture, and its enter goes on from there.
+  - **Tooltips have no exit**, and a menu that opens ends the fade of the last one, so a menu bar never shows two.
+  - **A closed popup's components build nothing until it has faded.** Closing an overlay unmounts nothing, and a choice
+    in a popover would have changed the popover as it went.
+  - **`IsHosted` is false for a closed overlay's content while it fades.** A film in it began to listen again with each
+    paint, and would have kept the display awake for good.
+  - **Toasts, expanders and diagram nodes** keep their own ways: each animates more than a fade.
+  - **Speed:** nothing measurable in 35 scenarios against `main` (median +0.1 %, 8 turns each), the same allocations and
+    the same size of an element. Opening a popover takes 0.01 ms longer. The perf suite's popup scenarios now wait for
+    the last popup to fade, or they would time its picture too: 2 ms a frame for a dialog on the CPU surface.
 
 ### A7. Content crushed below its own size
 
@@ -812,6 +825,25 @@ tabs, terminal and diagram parts are steps 2.7 and 3.x, links 2.3.
     both. What was heard is in [24](24-reader-vm.md), 7.3.
   - **Not covered:** headings in the editor on Android, where the whole editor is one node. Lists and quotes in
     the editor say "Normal", as any other paragraph.
+- **As built (step 3.2), where it differs or says more:**
+  - **No WinUI table was heard, as Windows has none.** The one in the Community Toolkit is a package. WPF's `ListView` with
+    columns and its `DataGrid` were heard, and the tree of Explorer's file list read. The words are in
+    [24](24-reader-vm.md), 7.7.
+  - **HultUI follows WPF's `ListView`:** the keyboard, the focus and the selection move by row, and the reader's own
+    cursor by cell.
+  - **A cell is never a node,** also not in a row on screen. A bridge makes it from the row's item and the column when
+    it is asked for. The one exception is the row that holds the focus, whose elements have nodes already.
+  - **The columns are one object** on the list's semantics block, the same until others are shown or hidden. A resize is
+    no change to a reader.
+  - **Three public roles,** `Table`, `Row` and `Cell`. The rest is internal: on an element that is not a `TableView`'s list they
+    are the name alone.
+  - **`RowsAreComposite`, or a role set by the app, gives a plain list,** with no cells.
+  - **NVDA has no table keys here,** as in any native table that is not WPF's. Its object keys read the cells.
+  - **Speed is that of `main`:** all 276 scenarios of the perf suite, and four new ones for tables with a reader on (a sort of
+    1,500 rows and the wheel over a million, on both bridges).
+  - **`MenuBar` changed too:** Alt let go after Ctrl+Shift+Alt opened it, which took Narrator out of the table.
+  - **Not covered:** a table built by hand from boxes, cells as stops of their own in TalkBack, and
+    Orca, whose table was read with pyatspi.
 
 ### B9. Timing
 

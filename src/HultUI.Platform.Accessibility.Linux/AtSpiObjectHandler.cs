@@ -1,4 +1,5 @@
 using System.Runtime.Versioning;
+using HultUI.Core.Accessibility;
 using Tmds.DBus.Protocol;
 
 namespace HultUI.Platform.Accessibility.Linux;
@@ -54,6 +55,8 @@ internal sealed class AtSpiObjectHandler : IPathMethodHandler
             case AtSpiConstants.ApplicationInterface: HandleApplication(context, member, node); break;
             case AtSpiConstants.ActionInterface: HandleAction(context, member, node); break;
             case AtSpiConstants.TextInterface: HandleText(context, member, node); break;
+            case AtSpiConstants.TableInterface: HandleTable(context, member, node); break;
+            case AtSpiConstants.TableCellInterface: HandleTableCell(context, member, node); break;
             default: context.ReplyUnknownMethodError(); break;
         }
         return default;
@@ -163,6 +166,26 @@ internal sealed class AtSpiObjectHandler : IPathMethodHandler
             w.WriteVariantInt32(text is null ? 0 : prop == "CharacterCount" ? AtSpiText.CharacterCount(text) : AtSpiText.CaretOffset(text));
             return;
         }
+        else if (iface == AtSpiConstants.TableInterface && node.Node is { Columns: { } columns } table)
+        {
+            switch (prop)
+            {
+                case "NRows": w.WriteVariantInt32(table.RowCount); return;
+                case "NColumns": w.WriteVariantInt32(columns.Count); return;
+                case "Caption" or "Summary": WriteVariantRef(ref w, null); return;
+                case "NSelectedRows": w.WriteVariantInt32(AtSpiTable.SelectedRows(table).Count); return;
+                case "NSelectedColumns": w.WriteVariantInt32(0); return;
+            }
+        }
+        else if (iface == AtSpiConstants.TableCellInterface && AtSpiTable.PlaceOf(node, _tree.Find) is { } place)
+        {
+            switch (prop)
+            {
+                case "ColumnSpan" or "RowSpan": w.WriteVariantInt32(1); return;
+                case "Position": WriteVariantPosition(ref w, place.Row, place.Column); return;
+                case "Table": WriteVariantRef(ref w, place.Path); return;
+            }
+        }
         else if (iface == AtSpiConstants.ValueInterface && node.Range is { } range)
         {
             switch (prop)
@@ -208,6 +231,30 @@ internal sealed class AtSpiObjectHandler : IPathMethodHandler
             WriteInt32Entry(ref w, "CharacterCount", AtSpiText.CharacterCount(text));
             WriteInt32Entry(ref w, "CaretOffset", AtSpiText.CaretOffset(text));
         }
+        else if (iface == AtSpiConstants.TableInterface && node.Node is { Columns: { } columns } table)
+        {
+            WriteInt32Entry(ref w, "NRows", table.RowCount);
+            WriteInt32Entry(ref w, "NColumns", columns.Count);
+            WriteInt32Entry(ref w, "NSelectedRows", AtSpiTable.SelectedRows(table).Count);
+            WriteInt32Entry(ref w, "NSelectedColumns", 0);
+            w.WriteDictionaryEntryStart();
+            w.WriteString("Caption");
+            WriteVariantRef(ref w, null);
+            w.WriteDictionaryEntryStart();
+            w.WriteString("Summary");
+            WriteVariantRef(ref w, null);
+        }
+        else if (iface == AtSpiConstants.TableCellInterface && AtSpiTable.PlaceOf(node, _tree.Find) is { } place)
+        {
+            WriteInt32Entry(ref w, "ColumnSpan", 1);
+            WriteInt32Entry(ref w, "RowSpan", 1);
+            w.WriteDictionaryEntryStart();
+            w.WriteString("Position");
+            WriteVariantPosition(ref w, place.Row, place.Column);
+            w.WriteDictionaryEntryStart();
+            w.WriteString("Table");
+            WriteVariantRef(ref w, place.Path);
+        }
         else if (iface == AtSpiConstants.ValueInterface && node.Range is { } range)
         {
             WriteDoubleEntry(ref w, "MinimumValue", range.Minimum);
@@ -224,6 +271,34 @@ internal sealed class AtSpiObjectHandler : IPathMethodHandler
         w.WriteSignature("d");
         w.WriteDouble(value);
     }
+
+    private static void WriteVariantPosition(ref MessageWriter w, int row, int column)
+    {
+        w.WriteSignature("(ii)");
+        w.WriteStructureStart();
+        w.WriteInt32(row);
+        w.WriteInt32(column);
+    }
+
+    private void WriteVariantRef(ref MessageWriter w, string? path)
+    {
+        w.WriteSignature("(so)");
+        WriteRef(ref w, path);
+    }
+
+    /// <summary>An object by its path, or the null reference for none.</summary>
+    private void WriteRef(ref MessageWriter w, string? path)
+    {
+        if (path is null) AtSpiMarshal.WriteNullRef(ref w);
+        else AtSpiMarshal.WriteObjectRef(ref w, _tree.BusName, path);
+    }
+
+    private void ReplyRef(MethodContext context, string? path) =>
+        Reply(context, "(so)", (ref MessageWriter w) => WriteRef(ref w, path));
+
+    /// <summary>The path as it goes to a client. A table's cell with no node is <paramref name="made"/> now,
+    /// so that the client is told when it is gone.</summary>
+    private string? HandOut(string? path, bool made) => path is not null && made ? _tree.Find(path)?.Path : path;
 
     private static void WriteDoubleEntry(ref MessageWriter w, string key, double value)
     {
@@ -257,12 +332,7 @@ internal sealed class AtSpiObjectHandler : IPathMethodHandler
                 var reader = context.Request.GetBodyReader();
                 int index = reader.ReadInt32();
                 // An item of a list served on demand is made here, the first time it is asked for.
-                string? childPath = node.ChildPathAt(index);
-                Reply(context, "(so)", (ref MessageWriter w) =>
-                {
-                    if (childPath is null) AtSpiMarshal.WriteNullRef(ref w);
-                    else AtSpiMarshal.WriteObjectRef(ref w, _tree.BusName, childPath);
-                });
+                ReplyRef(context, HandOut(node.ChildPathAt(index), node.Cells is not null));
                 break;
             }
             case "GetChildren":
@@ -277,6 +347,9 @@ internal sealed class AtSpiObjectHandler : IPathMethodHandler
                         for (int i = 0, count = served.Count; i < count; i++)
                             AtSpiMarshal.WriteObjectRef(ref w, _tree.BusName, served.PathOf(i));
                     }
+                    else if (node.Cells is { } cells)
+                        for (int i = 0; i < cells.Count; i++)
+                            WriteRef(ref w, HandOut(node.ChildPathAt(i), made: true));
                     else
                         foreach (var childPath in node.ChildPaths)
                             AtSpiMarshal.WriteObjectRef(ref w, _tree.BusName, childPath);
@@ -481,6 +554,158 @@ internal sealed class AtSpiObjectHandler : IPathMethodHandler
         }
         w.WriteDictionaryEnd(attributes);
     }
+
+    // ──────────────────────────── org.a11y.atspi.Table and .TableCell
+
+    private void HandleTable(MethodContext context, string member, AtSpiAccessible node)
+    {
+        if (node.Node is not { Columns: { } columns } table)
+        {
+            context.ReplyUnknownMethodError();
+            return;
+        }
+        var reader = context.Request.GetBodyReader();
+        int across = columns.Count;
+        switch (member)
+        {
+            case "GetAccessibleAt":
+            {
+                int row = reader.ReadInt32(), column = reader.ReadInt32();
+                ReplyRef(context, HandOut(AtSpiTable.CellPath(node, row, column), made: true));
+                break;
+            }
+            // A cell's index is its place row by row.
+            case "GetIndexAt":
+            {
+                int row = reader.ReadInt32(), column = reader.ReadInt32();
+                ReplyInt(context, Has(row, column) ? row * across + column : -1);
+                break;
+            }
+            case "GetRowAtIndex":
+            {
+                int index = reader.ReadInt32();
+                ReplyInt(context, across > 0 && index >= 0 && index / across < table.RowCount ? index / across : -1);
+                break;
+            }
+            case "GetColumnAtIndex":
+            {
+                int index = reader.ReadInt32();
+                ReplyInt(context, across > 0 && index >= 0 && index / across < table.RowCount ? index % across : -1);
+                break;
+            }
+            case "GetRowColumnExtentsAtIndex":
+            {
+                int index = reader.ReadInt32();
+                bool there = across > 0 && index >= 0 && index / across < table.RowCount;
+                var (row, column) = there ? (index / across, index % across) : (-1, -1);
+                int extent = there ? 1 : 0;
+                bool selected = AtSpiTable.IsRowSelected(table, row);
+                Reply(context, "biiiib", (ref MessageWriter w) =>
+                {
+                    w.WriteBool(there);
+                    w.WriteInt32(row);
+                    w.WriteInt32(column);
+                    w.WriteInt32(extent);
+                    w.WriteInt32(extent);
+                    w.WriteBool(selected);
+                });
+                break;
+            }
+            case "GetRowExtentAt" or "GetColumnExtentAt":
+            {
+                int row = reader.ReadInt32(), column = reader.ReadInt32();
+                ReplyInt(context, Has(row, column) ? 1 : 0);
+                break;
+            }
+            // A row has no header, and no words beside its name.
+            case "GetRowDescription":
+                Reply(context, "s", static (ref MessageWriter w) => w.WriteString(""));
+                break;
+            case "GetRowHeader":
+                ReplyRef(context, null);
+                break;
+            case "GetColumnDescription":
+            {
+                int column = reader.ReadInt32();
+                string words = (uint)column < (uint)across ? columns.HeaderOf(column) : "";
+                Reply(context, "s", (ref MessageWriter w) => w.WriteString(words));
+                break;
+            }
+            case "GetColumnHeader":
+                ReplyRef(context, Header(table, reader.ReadInt32()));
+                break;
+            case "GetSelectedRows":
+                var selectedRows = AtSpiTable.SelectedRows(table).ToArray();
+                Reply(context, "ai", (ref MessageWriter w) => w.WriteArray(selectedRows));
+                break;
+            case "GetSelectedColumns":
+                Reply(context, "ai", static (ref MessageWriter w) => w.WriteArray(Array.Empty<int>()));
+                break;
+            case "IsRowSelected" or "IsSelected":
+            {
+                // A cell is selected with its row.
+                bool selected = AtSpiTable.IsRowSelected(table, reader.ReadInt32());
+                Reply(context, "b", (ref MessageWriter w) => w.WriteBool(selected));
+                break;
+            }
+            // Rows are selected by their own action, which is what the table's app hears.
+            case "IsColumnSelected" or "AddRowSelection" or "AddColumnSelection" or "RemoveRowSelection" or "RemoveColumnSelection":
+                Reply(context, "b", static (ref MessageWriter w) => w.WriteBool(false));
+                break;
+            default:
+                context.ReplyUnknownMethodError();
+                break;
+        }
+
+        bool Has(int row, int column) => (uint)row < (uint)table.RowCount && (uint)column < (uint)across;
+    }
+
+    private void HandleTableCell(MethodContext context, string member, AtSpiAccessible node)
+    {
+        if (AtSpiTable.PlaceOf(node, _tree.Find) is not { } place)
+        {
+            context.ReplyUnknownMethodError();
+            return;
+        }
+        switch (member)
+        {
+            // The published TableCell.xml has a boolean first. libatspi refuses that: it expects the four only.
+            case "GetRowColumnSpan":
+                Reply(context, "iiii", (ref MessageWriter w) =>
+                {
+                    w.WriteInt32(place.Row);
+                    w.WriteInt32(place.Column);
+                    w.WriteInt32(1);
+                    w.WriteInt32(1);
+                });
+                break;
+            case "GetRowHeaderCells":
+                ReplyRefs(context, null);
+                break;
+            case "GetColumnHeaderCells":
+                ReplyRefs(context, Header(place.Table, place.Column));
+                break;
+            default:
+                context.ReplyUnknownMethodError();
+                break;
+        }
+    }
+
+    /// <summary>A column's header cell, when it is published: a header may be hidden from readers.</summary>
+    private string? Header(AccessibilityNode table, int column) =>
+        AtSpiTable.HeaderPath(table, column) is { } path ? _tree.Find(path)?.Path : null;
+
+    /// <summary>A list of one object, or of none.</summary>
+    private void ReplyRefs(MethodContext context, string? path) =>
+        Reply(context, "a(so)", (ref MessageWriter w) =>
+        {
+            var array = w.WriteArrayStart(DBusType.Struct);
+            if (path is not null) WriteRef(ref w, path);
+            w.WriteArrayEnd(array);
+        });
+
+    private static void ReplyInt(MethodContext context, int value) =>
+        Reply(context, "i", (ref MessageWriter w) => w.WriteInt32(value));
 
     // ───────────────────────────────────────────────── org.a11y.atspi.Text
 
@@ -689,5 +914,7 @@ internal sealed class AtSpiObjectHandler : IPathMethodHandler
         "  <interface name=\"org.a11y.atspi.Component\"/>\n" +
         "  <interface name=\"org.a11y.atspi.Text\"/>\n" +
         "  <interface name=\"org.a11y.atspi.Value\"/>\n" +
+        "  <interface name=\"org.a11y.atspi.Table\"/>\n" +
+        "  <interface name=\"org.a11y.atspi.TableCell\"/>\n" +
         "</node>";
 }

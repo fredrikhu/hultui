@@ -56,12 +56,12 @@ internal sealed class AtSpiAccessible
     }
     private string _name = "";
 
-    /// <summary>For an item of a list served on demand, which has no node: the list's items, which
-    /// it reads its name, states and box from when asked (<see cref="AtSpiServedItems"/>); null for
-    /// every other object.</summary>
-    public AtSpiServedItems? ItemOf { get; init; }
+    /// <summary>For an item of a list served on demand (<see cref="AtSpiServedItems"/>) or a cell of a
+    /// table's row (<see cref="AtSpiTableCells"/>), which has no node: what it reads its name, states and
+    /// box from when asked; null for every other object.</summary>
+    public AtSpiOnDemand? ItemOf { get; init; }
 
-    /// <summary>The item's index in its list, with <see cref="ItemOf"/>.</summary>
+    /// <summary>The item's index in its list, or the cell's row, with <see cref="ItemOf"/>.</summary>
     public int ItemIndex { get; init; }
 
     /// <summary>For a list whose items are served on demand: its items, which its children are (it
@@ -266,14 +266,21 @@ internal sealed class AtSpiAccessible
     }
     private byte _action;
 
-    /// <summary>How many children: a list served on demand's items, however many, or the children
-    /// the snapshot has.</summary>
-    public int ChildCount => Served is { } served ? served.Count : ChildPaths.Count;
+    /// <summary>For a table's row that has no nodes for its cells: the table's columns, one child each,
+    /// made when a client asks (<see cref="AtSpiTableCells"/>); null for every other object.</summary>
+    internal AccessibleColumns? Cells =>
+        ItemOf is { } items ? (items as AtSpiServedItems)?.List.Node?.Columns
+        : Node is { Role: AccessibilityRole.Row, Children.Count: 0, Parent.Columns: { } columns } ? columns : null;
+
+    /// <summary>How many children: a list served on demand's items, however many, a table's row's cells,
+    /// or the children the snapshot has.</summary>
+    public int ChildCount => Served is { } served ? served.Count : Cells is { } cells ? cells.Count : ChildPaths.Count;
 
     /// <summary>The path of child <paramref name="index"/>, or null past the end: an item of a list
     /// served on demand is made when it is first asked for (<see cref="AtSpiServedItems.Item"/>).</summary>
     public string? ChildPathAt(int index) =>
         Served is { } served ? served.Item(index)?.Path
+        : Cells is { } cells ? (uint)index < (uint)cells.Count ? AtSpiTableCells.PathFor(Path, cells.KeyOf(index)) : null
         : (uint)index < (uint)ChildPaths.Count ? ChildPaths[index] : null;
     public bool HasAction => Action is not null;
 
@@ -313,6 +320,8 @@ internal sealed class AtSpiAccessible
             // A number in a range, as Chromium and GTK advertise it for a slider, a progress bar and
             // a spin button.
             if (Range is not null) list.Add(AtSpiConstants.ValueInterface);
+            if (AtSpiTable.IsTable(this)) list.Add(AtSpiConstants.TableInterface);
+            if (ItemOf is AtSpiTableCells || Node is { Column: >= 0 }) list.Add(AtSpiConstants.TableCellInterface);
             return [.. list];
         }
     }
@@ -457,7 +466,7 @@ internal sealed class AtSpiAccessible
     /// an item.</summary>
     private static bool SelectableOf(AccessibilityNode node) =>
         node.Role != AccessibilityRole.MenuItem && (node.IsSelected is not null || node.Role is AccessibilityRole.RadioButton
-            or AccessibilityRole.Tab or AccessibilityRole.ListItem or AccessibilityRole.TreeItem);
+            or AccessibilityRole.Tab or AccessibilityRole.ListItem or AccessibilityRole.Row or AccessibilityRole.TreeItem);
 
     /// <summary>Selected, from the node's state: not a menu's entry, which is no choice of a set to a
     /// reader (as a Win32 or a WinUI menu's is not): the entry the keyboard is on has the focus.</summary>
@@ -484,7 +493,8 @@ internal sealed class AtSpiAccessible
         AccessibilityRole.Button or AccessibilityRole.Link or AccessibilityRole.ColumnHeader => AtSpiActionKind.Click,
         AccessibilityRole.Checkbox or AccessibilityRole.Switch => AtSpiActionKind.Toggle,
         AccessibilityRole.RadioButton => AtSpiActionKind.Select,
-        AccessibilityRole.Tab or AccessibilityRole.ListItem or AccessibilityRole.TreeItem or AccessibilityRole.MenuItem => AtSpiActionKind.Click,
+        AccessibilityRole.Tab or AccessibilityRole.ListItem or AccessibilityRole.Row or AccessibilityRole.TreeItem
+            or AccessibilityRole.MenuItem => AtSpiActionKind.Click,
         _ => null,
     };
 }

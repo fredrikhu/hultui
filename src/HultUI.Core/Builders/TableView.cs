@@ -38,6 +38,7 @@ public sealed partial class TableView<T>
     private readonly HashSet<string> _hidden = new(StringComparer.Ordinal);
     private readonly HashSet<string> _shown = new(StringComparer.Ordinal);
     private List<TableColumn<T>>? _visible;
+    private ToldColumns? _told;
 
     private string? _sortColumn;
     private SortDirection _sortDirection;
@@ -117,6 +118,7 @@ public sealed partial class TableView<T>
             if (visible) _hidden.Remove(id); else _hidden.Add(id);
         }
         _visible = null;
+        _told = null;
         Changed(settled: true);
     }
 
@@ -432,6 +434,7 @@ public sealed partial class TableView<T>
             SetPrimary(state.SortColumn is { } sort && Column(sort) is { } sorted && CanSortBy(sorted) ? sort : null,
                 state.SortDirection);
         _visible = null;
+        _told = null;
         _onChanged();
     }
 

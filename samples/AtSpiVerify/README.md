@@ -40,6 +40,10 @@ With `ATSPI_FORM=1` it shows a labelled, required field that turns invalid and v
 `atspi_form.py` then checks the label's relation both ways, the `required` and `invalid-entry` states and the
 description, from the cache of a client that keeps them, and exits with 1 if one is wrong.
 
+With `ATSPI_TABLE=1` it shows a short table and one of 5,000 rows, whose Size column is hidden and shown again
+every two seconds; `atspi_table.py` then checks their rows, columns, cells and headers, both ways round, and that a
+client which keeps a row's cells follows the column, and exits with 1 if one is wrong.
+
 ## What "good" looks like
 
 `atspi_inspect.py` should print the app with toolkit `HultUI`, a root

@@ -1682,6 +1682,24 @@ call each. There is no validation framework: rules, and when to show that one is
 - **An error is announced only after the control was left.** Told earlier it interrupts, and on the focused control
   a reader says it already.
 
+### An element that leaves is out of the tree at once, and only its picture fades (plan 25, step 3.1)
+
+`.Exit(Motion.Fade(…))` draws a removed subtree a while longer ([design/ENTER-EXIT.md](design/ENTER-EXIT.md)). The parent keeps
+it beside its children, and only the renderer looks there. Declined:
+
+- **Keeping the element in the tree, marked as leaving.** Focus, hit testing, Tab, the accessibility tree, the differ and
+  every app that walks `Children` would each have to know. A modal dialog would keep the keys while it fades.
+- **Siblings that wait for the space.** The page would move twice, or late. An app that wants it animates the height.
+- **A bitmap of the element as it was.** It costs a render target the size of the element, is blurred at another scale,
+  and cannot be made in the frame the element leaves, which has nothing to draw into yet.
+- **The app's `Opacity`** as what fades. A rebuild writes it and a hover style gives it back, both in the middle
+  of a fade. The fade has a level of its own.
+- **An exit for rows of a `VirtualList`.** A scroll takes rows away all the time, and nothing tells that from a row
+  that was deleted.
+
+**A closed popup's components wait with their builds until it has faded.** Closing an overlay unmounts nothing, and a
+choice in a popover usually changes what the popover shows. It would change in front of the user as it goes.
+
 ### A popup is held to its window by its own maximum size, not by the layout engine (plan 25, step 2.5)
 
 No popup may be larger than its window less a margin. There were three places to say so.
@@ -1700,6 +1718,27 @@ lays out as a box with its overflow hidden, and scrolls what is left over. It is
 
 **An app's own overlay is held only when it is larger than the window**, not when it is within the margin: one made
 as large as the window on purpose stays so.
+
+### A table's cells are made when a reader asks, and its keyboard still moves by row (plan 25, step 3.2)
+
+A `TableView` tells its rows as it did, and its columns as one object on the list. Each bridge makes a cell from
+the two when a client asks for it.
+
+- **Not a node for every cell.** 200 rows of six columns would be 1,200 nodes more to build, compare and tell on
+  every change, for cells nobody may ask about. A sort or a scroll costs what it did.
+- **Not cells only for rows on screen, as nodes.** Every scrolled row would come and go in the tree with all its cells,
+  and a reader could not read down a column past the edge.
+- **The keyboard does not move by cell.** WPF's `ListView` with columns and Explorer's list move by row and are read by cell
+  with the reader's own keys, and so is ours. A keyboard that moves by cell belongs to a grid that is edited, which
+  `TableView` is not, and would change the keys of every app that has one.
+- **A cell is a text to UI Automation, not a custom control.** Narrator says "custom" before every cell of WPF's
+  `DataGrid`, which says so, and nothing before those of its `ListView`, which are texts. A cell with a control in it, in the
+  row that holds the focus, is a custom one, as WPF's is.
+- **We do not say that we are WPF.** NVDA's Ctrl+Alt+arrows work in a native table only where the class is
+  `ListViewItem` and the framework `WPF`. Saying so would bring NVDA's other rules for WPF with it. Its object keys
+  reach every cell.
+- **The sort is in the header's name** ("Size, sorted descending"), as before. Neither native table we heard tells it any other
+  way that a reader says.
 
 ### A link in a text is a place inside the text's element, and each is a Tab stop (plan 25, step 2.3)
 

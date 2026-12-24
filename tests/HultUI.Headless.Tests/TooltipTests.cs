@@ -238,6 +238,178 @@ public sealed class TooltipTests
         Assert.True(TipBox(session).Y >= 0);
     }
 
+    // ── With a popup open ──
+
+    private static List<string> Tips(HeadlessSession session) =>
+        session.Window.OverlayContents.OfType<TooltipElement>().SelectMany(t => t.Children).OfType<TextElement>().Select(t => t.Content).ToList();
+
+    private static int Popups(HeadlessSession session) => session.Window.OverlayContents.Count(o => o is not TooltipElement);
+
+    private static readonly ContextMenuItem[] Items = [new() { Label = "Slow" }, new() { Label = "Fast" }];
+
+    /// <summary>A control with a tooltip that opens a popup of <paramref name="kind"/> on Enter and on a click.</summary>
+    private static Element Opener(string kind)
+    {
+        if (kind == "dropdown") return Dropdown.New(["Slow", "Fast"], 0).Width(120).Tooltip("about Speed");
+        var button = Button.New("Speed").Tooltip("about Speed");
+        var popover = new Popover(() => Flex.Column().Children(Button.New("Fast")));
+        return button.ContextMenu(() => Items).OnClick(e =>
+        {
+            var window = (Window)e.CurrentTarget.OverlayHost!;
+            if (kind == "menu") window.OpenContextMenu(e.CurrentTarget);
+            else if (kind == "popover") popover.Toggle(e.CurrentTarget);
+            else _ = Dialog.Confirm(window, "Fast?", "It is fast.");
+        });
+    }
+
+    /// <summary>Tab to a button, Enter for its menu: the tooltip opened over the menu a moment later,
+    /// and the first Escape closed only that.</summary>
+    [Theory]
+    [InlineData("menu", false)]
+    [InlineData("menu", true)]
+    [InlineData("dropdown", false)]
+    [InlineData("dropdown", true)]
+    public void APopupOpenedByKey_ClosesTheTooltipOfItsOpener_AndTakesTheFirstEscape(string kind, bool tooltipOpen)
+    {
+        using var session = Show(Flex.Column().Children(Opener(kind)));
+        session.Window.PressKey(KeyCode.Tab);
+        session.PumpFrame(tooltipOpen ? Delay : TimeSpan.FromMilliseconds(100));
+        Assert.Equal(tooltipOpen ? ["about Speed"] : [], Tips(session));
+
+        session.Window.PressKey(KeyCode.Enter);
+        session.PumpFrame();
+        Assert.Equal(1, Popups(session));
+        Assert.Empty(Tips(session));
+        session.PumpFrame(Delay);
+        Assert.Empty(Tips(session));
+
+        session.Window.PressKey(KeyCode.Escape);
+        session.PumpFrame();
+        Assert.Equal(0, Popups(session));
+        // Escape gave the focus back to its opener, or left it there: no news, so no tooltip.
+        session.PumpFrame(Delay);
+        Assert.Empty(Tips(session));
+    }
+
+    [Fact]
+    public void AfterItsMenuHasClosed_AKeyThatComesBackToTheButton_OpensItsTooltip()
+    {
+        using var session = Show(Flex.Column().Children(Opener("menu"), Button.New("Next")));
+        session.Window.PressKey(KeyCode.Tab);
+        session.Window.PressKey(KeyCode.Enter);
+        session.PumpFrame(Delay);
+        session.Window.PressKey(KeyCode.Escape);
+        session.PumpFrame();
+
+        session.Window.PressKey(KeyCode.Tab);
+        session.Window.PressKey(KeyCode.Tab, KeyModifiers.Shift);
+        session.PumpFrame(Delay);
+        Assert.Equal(["about Speed"], Tips(session));
+        session.Window.PressKey(KeyCode.Escape);
+        session.PumpFrame();
+        Assert.Empty(Tips(session));
+    }
+
+    [Theory]
+    [InlineData("menu")]
+    [InlineData("dropdown")]
+    [InlineData("popover")]
+    public void ThePointerOnTheOpenerOfAPopup_OpensNoTooltipOverIt(string kind)
+    {
+        var opener = Opener(kind);
+        using var session = Show(Flex.Column().AlignItems(Core.Layout.AlignItems.FlexStart).Children(opener));
+        var at = opener.WindowBorderBox;
+        session.Window.Click(at.X + 5, at.Y + 5);
+        session.PumpFrame();
+        Assert.Equal(1, Popups(session));
+
+        session.Window.MoveMouse(at.X + 8, at.Y + 5);
+        session.PumpFrame(Delay);
+        Assert.Empty(Tips(session));
+
+        session.Window.PressKey(KeyCode.Escape);
+        session.PumpFrame();
+        Assert.Equal(0, Popups(session));
+
+        session.Window.MoveMouse(at.X + 5, at.Y + 5);
+        session.PumpFrame(Delay);
+        Assert.Equal(["about Speed"], Tips(session));
+    }
+
+    [Theory]
+    [InlineData("menu")]
+    [InlineData("dropdown")]
+    [InlineData("popover")]
+    [InlineData("dialog")]
+    public void ThePointersOpenTooltip_ClosesWhenAKeyOpensAPopup(string kind)
+    {
+        var opener = Opener(kind);
+        using var session = Show(Flex.Column().Children(opener));
+        opener.Focus();
+        session.Window.MoveMouse(opener.WindowBorderBox.X + 5, opener.WindowBorderBox.Y + 5);
+        session.PumpFrame(Delay);
+        Assert.Equal(["about Speed"], Tips(session));
+
+        session.Window.PressKey(KeyCode.Enter);
+        session.PumpFrame(Delay);
+        Assert.Empty(Tips(session));
+        session.Window.PressKey(KeyCode.Escape);
+        session.PumpFrame();
+        Assert.Equal(0, Popups(session));
+    }
+
+    /// <summary>A menu has every key while it is open, so no tooltip opens beside it: not that of the row
+    /// it was opened on, nor of another the pointer crosses.</summary>
+    [Fact]
+    public void ThePointerOnARowBehindAContextMenu_OpensNoTooltip()
+    {
+        var one = Box.New().Width(300).Height(40).Tooltip("row one").ContextMenu(() => Items);
+        var two = Box.New().Width(300).Height(40).Tooltip("row two").ContextMenu(() => Items);
+        using var session = Show(Flex.Column().Children(one, two));
+        session.Window.RightClick(100, 20);
+        session.PumpFrame();
+        Assert.Equal(1, Popups(session));
+
+        foreach (float y in new[] { 20f, 60f })
+        {
+            session.Window.MoveMouse(50, y);
+            session.PumpFrame(Delay);
+            Assert.Empty(Tips(session));
+        }
+        session.Window.PressKey(KeyCode.Escape);
+        session.PumpFrame();
+        Assert.Equal(0, Popups(session));
+    }
+
+    /// <summary>Only the opener's tooltip stays closed: one in the popup opens, and so does one beside it
+    /// while the keys still go to the page.</summary>
+    [Fact]
+    public void WithAPopupOpen_OtherTooltipsStillOpen()
+    {
+        var opener = Button.New("Speed").Tooltip("about Speed");
+        var next = Button.New("Next").Tooltip("about Next");
+        var inside = Button.New("Fast").Tooltip("about Fast");
+        using var session = Show(Flex.Column().Children(opener, next));
+        session.Window.PressKey(KeyCode.Tab);
+        opener.OverlayHost!.ShowOverlay(Box.New().Children(inside), 200, 150);
+        session.PumpFrame(Delay);
+        Assert.Empty(Tips(session));
+
+        session.Window.PressKey(KeyCode.Tab);
+        session.PumpFrame(Delay);
+        Assert.Equal(["about Next"], Tips(session));
+
+        session.Window.PressKey(KeyCode.Tab, KeyModifiers.Shift);
+        session.PumpFrame(Delay);
+        Assert.Same(opener, session.Window.Window.FocusedElement);
+        Assert.Empty(Tips(session));
+
+        var at = inside.WindowBorderBox;
+        session.Window.MoveMouse(at.X + 5, at.Y + 5);
+        session.PumpFrame(Delay);
+        Assert.Equal(["about Fast"], Tips(session));
+    }
+
     // ── Screen readers ──
 
     [Fact]

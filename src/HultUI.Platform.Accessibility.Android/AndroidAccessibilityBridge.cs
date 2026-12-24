@@ -388,6 +388,7 @@ internal sealed class AndroidAccessibilityBridge : IAccessibilityBridge, ITreeDi
                 break;
             case AccessibilityProperties.ItemSelection:
             case AccessibilityProperties.NativeContent:
+            case AccessibilityProperties.Columns:
                 Content(id, AndroidContentChange.Subtree);
                 break;
             case AccessibilityProperties.IsRequired:
@@ -414,7 +415,7 @@ internal sealed class AndroidAccessibilityBridge : IAccessibilityBridge, ITreeDi
         AccessibilityRole.Image or AccessibilityRole.Slider or AccessibilityRole.ProgressBar
             or AccessibilityRole.SpinButton => AndroidContentChange.ContentDescription | AndroidContentChange.StateDescription,
         AccessibilityRole.Dialog => AndroidContentChange.PaneTitle,
-        AccessibilityRole.List or AccessibilityRole.Tree or AccessibilityRole.Menu or AccessibilityRole.MenuBar
+        AccessibilityRole.List or AccessibilityRole.Table or AccessibilityRole.Tree or AccessibilityRole.Menu or AccessibilityRole.MenuBar
             or AccessibilityRole.TabList or AccessibilityRole.TabPanel or AccessibilityRole.Group
             or AccessibilityRole.ScrollView or AccessibilityRole.Document or AccessibilityRole.Application => AndroidContentChange.Undefined,
         _ => AndroidContentChange.Text,
@@ -690,7 +691,7 @@ internal sealed class AndroidAccessibilityBridge : IAccessibilityBridge, ITreeDi
         {
             var box = ServedVisibleBox(item.List, node.BoundingRect);
             return AndroidNodeMapper.Map(node, id, ShownSelfOrAncestor(item.List) is { } shown ? IdOf(shown.ElementId) : AndroidIds.Host,
-                [], Pixels(box, originX, originY), id == AccessibilityFocusedId, servedIndex: item.Index);
+                [], Pixels(box, originX, originY), id == AccessibilityFocusedId, servedIndex: item.Index, servedBy: item.List);
         }
         var bounds = ScreenBounds(node, originX, originY);
         if (id == AndroidIds.Host)

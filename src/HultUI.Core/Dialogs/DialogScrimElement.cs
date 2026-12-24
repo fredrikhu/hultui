@@ -1,6 +1,8 @@
+using HultUI.Core.Animation;
 using HultUI.Core.Elements;
 using HultUI.Core.Layout;
 using HultUI.Core.Primitives;
+using HultUI.Core.Rendering;
 
 namespace HultUI.Core.Dialogs;
 
@@ -31,11 +33,29 @@ internal sealed class DialogScrimElement : PopupScrollElement, IFitsWindow
     public DialogScrimElement(float? topOffset)
     {
         _topOffset = topOffset;
+        Exit = Motion.Popup;
         Box.Width = Dimension.Percent(100);
         Box.Height = Dimension.Percent(100);
         Flex.JustifyContent = topOffset is null ? JustifyContent.Center : JustifyContent.FlexStart;
         Flex.AlignItems = AlignItems.Center;
         if (topOffset is { } top) Box.Padding = new Thickness(top, 0, 0, 0);
+    }
+
+    /// <summary>It leaves in parts, as it comes (<see cref="Dialog"/>'s fade in): the scrim in a fainter colour
+    /// and the panel as a group of its own size. One group would be the size of the window.</summary>
+    internal override void ShowAt(float level)
+    {
+        _level = level;
+        if (Children.Count > 0) Children[0].ShowAt(level);
+        MarkPaintDirty();
+    }
+    private float _level = 1f;
+
+    public override void Render(IRenderContext ctx)
+    {
+        if (_level >= 1f) base.Render(ctx);
+        else if (BackgroundColor.A > 0)
+            ctx.DrawRect(Layout.AbsoluteBorderBox, BackgroundColor with { A = (byte)MathF.Round(BackgroundColor.A * _level) });
     }
 
     void IFitsWindow.FitTo(PopupFit fit)
