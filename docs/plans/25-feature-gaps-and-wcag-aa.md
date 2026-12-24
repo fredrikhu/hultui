@@ -734,6 +734,9 @@ tabs, terminal and diagram parts are steps 2.7 and 3.x, links 2.3.
     and time fields have one; a check box, a slider and a group have the sign and the message.
   - **A new error is announced** when the control had the focus before and has not now. On the focused one NVDA says the
     changed text itself, and would say it twice.
+  - **NVDA did say it twice for a field checked as it is left** (heard in the reader VM): the error came in the frame that
+    moves the focus, before the focus event, so NVDA took it for the focused field's. The Windows bridge no longer tells
+    the words of what the focus is leaving. Orca was not heard; its bridge still tells them.
   - **`FocusFirstError` is on `Field`, not on a new `Form`** (A5, point 4): an app that uses HultUI.WinForms has
     `System.Windows.Forms.Form` in scope too. It scrolls to the field and shows the focus ring.
   - **No `error-message` relation in AT-SPI:** the description has the message already.

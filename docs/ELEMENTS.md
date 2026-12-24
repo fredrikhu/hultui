@@ -461,8 +461,9 @@ Narrator says "Postcode, edit, 12, Enter five digits, required, invalid".
   switch, as in a web page. A click on a link in the label only follows the link. A `Selectable` label keeps the press
   for itself.
 - **`AccessibleError(message)`** makes the field invalid to a reader, which then says the message, before the
-  description. NVDA and TalkBack also say a new message while the user types in the field. Null or an empty text means
-  that nothing is wrong. Say what to do ("Enter five digits."), not only that it is wrong.
+  description. NVDA and TalkBack also say a new message while the user types in the field. One that comes as the user
+  leaves the field, or later, is not said: announce it with the field's name (`Announce`), as `Field` does. Null or an
+  empty text means that nothing is wrong. Say what to do ("Enter five digits."), not only that it is wrong.
 - **These draw nothing and check nothing.** Show the star, the message and an outline too, and do not mark an
   error by colour alone. `Field` does.
 - **Android** says a label's words as the field's name and the message as its error. "Required" is a property
