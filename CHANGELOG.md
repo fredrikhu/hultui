@@ -5,6 +5,25 @@ update the app. Newest first. Internal work that changes nothing an app sees is 
 
 ## Unreleased
 
+### A toast no longer hides the control that has the focus
+
+**Fixed.** A toast with an action stays until it is answered. Tab went on to controls under it that nobody could
+see. The toasts now move up while one of them would hide half or more of the focused control, and back afterwards.
+
+**What to do.** Nothing. A test that looks for a toast at a fixed place should not focus a control under it.
+
+**Why.** WCAG 2.2 AA, 2.4.11 (Focus not obscured).
+
+### The pointer can go onto a chart's tooltip
+
+**Fixed.** A chart's tooltip went away, or changed to the next bar's, as the pointer came to it. It now stays while the
+pointer is on it. It opens beside the pointer over bars and flame graphs, and above a point that the pointer is just
+below, so it is not in the way of going from one point to the next.
+
+**What to do.** Nothing.
+
+**Why.** WCAG 2.2 AA, 1.4.13 (Content on hover or focus): someone with a magnifier moves the pointer to read all of it.
+
 ### White space at the end of a line takes no room
 
 **Fixed.** The space after a word no longer counts when HultUI decides whether the word fits on a line. This is

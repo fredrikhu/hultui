@@ -1829,6 +1829,10 @@ sits there; the pill inside it is still clickable.
   with an action that is still up.
 - **A new toast with an action** takes the place of whatever is up.
 
+**Clear of the focus** (WCAG 2.4.11). A toast that would hide half or more of the control that has the
+focus moves up until it is clear of it, and back down once the focus is elsewhere. It stays where it is
+while the focus is in the toast.
+
 **Closing it.** A toast with an action has a close button, and Escape closes it while the focus is in
 it. Both buttons are in the Tab order, last in the window. A focus that was in a toast that goes
 returns to what had it before. A click or a tap closes a plain toast.

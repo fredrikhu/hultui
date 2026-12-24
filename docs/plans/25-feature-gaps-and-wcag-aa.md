@@ -656,8 +656,9 @@ tabs, terminal and diagram parts are steps 2.7 and 3.x, links 2.3.
 - **Solution:** Escape hides it, before a dialog or menu sees the key. The pointer can move onto it and across
   the gap. It opens on keyboard focus after the same delay. Its text is the control's accessible
   description, or its name when it has none. A chart's tooltip closes on Escape too.
-- **Left (found while building 0.3):** the pointer cannot move onto a chart's tooltip, which lies over the
-  next bar and would hide it. 1.4.13 asks for it, so step 3.6 has to settle it.
+- **Settled in 3.6 (left by 0.3):** the pointer can move onto a chart's tooltip, which lies over the next bar.
+  It holds the pointer that comes onto it, and it opens out of the way of one that goes from point to point: beside
+  the pointer over rows (bars, a flame graph), above or below the point elsewhere.
 - **Rejected:** a separate reader node for the tip (it would be read twice, as ACCESSIBILITY-PLAN.md notes).
 - **Existing apps:** 168 tooltips in the apps start being read. Where one repeats the name, it is left out.
   A tooltip also shows where the keyboard or a TV remote rests, such as an Aperture poster's title.

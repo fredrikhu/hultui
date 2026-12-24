@@ -840,6 +840,12 @@ public abstract partial class Element
     /// looks with nothing marked dirty. See <c>PointerState.DrawnHoverChanges</c>.</summary>
     internal virtual bool DrawsChildHover => false;
 
+    /// <summary>Whether the pointer, now at <paramref name="window"/>, is still this hovered element's although
+    /// it is over something else: on a tooltip the element shows itself (<see cref="IOverlayHost.ShowTooltip"/>),
+    /// or on its way there. The window leaves the hover as it was then, so the tooltip can be read with a
+    /// magnifier that follows the pointer (WCAG 1.4.13). A press still goes to what is under it.</summary>
+    internal virtual bool HoldsHover(Point window) => false;
+
     internal void AddHoverStyle(Action<Element> style) => Interaction.OnHover += style;
     internal void AddPressedStyle(Action<Element> style) => Interaction.OnPressed += style;
     internal void AddFocusStyle(Action<Element> style) => Interaction.OnFocus += style;

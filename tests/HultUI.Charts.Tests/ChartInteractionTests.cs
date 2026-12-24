@@ -152,6 +152,75 @@ public sealed class ChartInteractionTests : IDisposable
         Assert.Equal(2, Bars.TooltipPoint);
     }
 
+    /// <summary>WCAG 1.4.13: a reader with a magnifier moves the pointer onto the tooltip to see all of it. It
+    /// lies over the next bar, which must not take its place, also where it goes on past the chart.</summary>
+    [Fact]
+    public void ThePointerCanGoOntoTheTooltip_AndItStays()
+    {
+        Show();
+        var (x, y) = RowCentre(1);
+        W.MoveMouse(x, y);
+        _session.PumpFrames(2);
+        var tip = Assert.Single(W.OverlayContents).WindowBorderBox;
+        // Along its own bar, and then down onto it.
+        for (float at = x; at < tip.X + 10; at += 4) W.MoveMouse(at, y);
+        for (float down = y; down < tip.Bottom - 1; down += 2)
+        {
+            W.MoveMouse(tip.X + 10, down);
+            _session.PumpFrames(1);
+            Assert.Equal(1, Bars.TooltipPoint);
+        }
+        W.MoveMouse(tip.Right - 2, tip.Bottom - 2);
+        _session.PumpFrames(2);
+        Assert.Equal((1, 1), (Bars.TooltipPoint, Bars.HoveredPoint));
+        Assert.Equal(tip, Assert.Single(W.OverlayContents).WindowBorderBox);
+
+        W.MoveMouse(tip.Right + 30, 5);
+        _session.PumpFrames(2);
+        Assert.Equal((-1, -1), (Bars.TooltipPoint, Bars.HoveredPoint));
+        Assert.Empty(W.OverlayContents);
+    }
+
+    /// <summary>The tooltip holds the pointer that comes onto it, so it must not open in the way of one that goes
+    /// down the bars: each bar shows its own.</summary>
+    [Theory]
+    [InlineData(20)]
+    [InlineData(120)]
+    [InlineData(200)]
+    [InlineData(390)]
+    public void APointerGoingDownTheBars_ShowsEachBarsTooltip(float across)
+    {
+        Show();
+        float x = Bars.WindowContentBox.X + across, top = RowCentre(0).Y - 10;
+        var shown = new List<int>();
+        for (float y = top; y < top + 3 * 24 - 4; y += 3)
+        {
+            W.MoveMouse(x, y);
+            _session.PumpFrames(1);
+            if (shown.Count == 0 || shown[^1] != Bars.TooltipPoint) shown.Add(Bars.TooltipPoint);
+        }
+        Assert.Equal([0, 1, 2], shown);
+    }
+
+    /// <summary>A press goes through the tooltip to the bar under it, whose tooltip then shows.</summary>
+    [Fact]
+    public void AClickOnTheTooltip_IsForTheBarUnderIt()
+    {
+        Show();
+        var (x, y) = RowCentre(0);
+        W.MoveMouse(x, y);
+        _session.PumpFrames(2);
+        var tip = Assert.Single(W.OverlayContents).WindowBorderBox;
+        W.MoveMouse(tip.X + 5, y);
+        W.MoveMouse(tip.X + 5, RowCentre(1).Y);
+        _session.PumpFrames(1);
+        Assert.Equal(0, Bars.TooltipPoint);
+        W.Click(tip.X + 5, RowCentre(1).Y);
+        _session.PumpFrames(2);
+        Assert.Same(Rows[1], _page.Selected);
+        Assert.Equal(1, Bars.TooltipPoint);
+    }
+
     private int Popups => W.OverlayContents.Count - (Bars.TooltipPoint >= 0 ? 1 : 0);
 
     /// <summary>The tooltip lay over the chart's menu, and the first Escape closed only the tooltip.</summary>

@@ -4054,6 +4054,9 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
                     }
                 }
 
+                // On a tooltip of the hovered control's own (a chart's): the pointer has not left the control.
+                if (!PointerContext.IsTouch && _lastHoveredElement?.HoldsHover(pos) == true) break;
+
                 _pointerOnTooltip = PointerIsOnTooltip();
                 var (target, effectivePos) = HoverAt(pos, move.Modifiers);
 
