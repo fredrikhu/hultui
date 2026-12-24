@@ -1,5 +1,5 @@
 {
-  "about": "The terminal by keyboard (plan 25, step 3.5): the terminal sample on its demo shell (--demo), which has the focus from the start. NVDA says a selection's text and then \"selected\"; Narrator the same, or \"selected\" first. The last line of the demo's styles is a link.",
+  "about": "The terminal by keyboard (plan 25, step 3.5): the terminal sample on its demo shell (--demo), which has the focus from the start. NVDA says a selection's text and then \"selected\"; Narrator the same, or \"selected\" first. The last line of the demo's styles is a link. Narrator keeps the first Tab after new output for itself, so it gets one more.",
   "checks": [
     {
       "name": "terminal-selection-mode",
@@ -28,7 +28,10 @@
         { "name": "type-a-command", "type": "styles", "typeGapMs": 150 },
         { "name": "run-it", "keys": ["Enter"], "waitMs": 3500 },
         { "name": "start-the-mode", "keys": ["Ctrl+Shift+M"], "waitMs": 2500, "expect": { "says": ["selection mode"] } },
-        { "name": "shift-tab-to-the-link", "keys": ["Shift+Tab"], "shot": true, "dumpTree": true, "expect": { "nvda": { "says": ["hyperlink", "link"] }, "narrator": { "says": ["link", "hyperlink|hyper link"] } } },
+        { "name": "up-to-its-row", "keys": ["Up"] },
+        { "name": "to-its-start", "keys": ["Home"] },
+        { "name": "narrators-own-tab", "readers": ["narrator"], "keys": ["Tab"] },
+        { "name": "tab-to-the-link", "keys": ["Tab"], "shot": true, "dumpTree": true, "expect": { "nvda": { "says": ["hyperlink", "link"] }, "narrator": { "says": ["link", "hyperlink|hyper link"] } } },
         { "name": "end-the-mode", "keys": ["Escape"], "expect": { "says": ["selection mode off"] } },
         { "name": "menu-key", "keys": ["ContextMenu"], "shot": true, "expect": { "says": ["open link"] } }
       ]
