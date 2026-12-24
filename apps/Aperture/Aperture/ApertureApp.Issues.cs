@@ -199,22 +199,20 @@ public sealed partial class ApertureApp
         EnsureIssueList();
 
         var column = Flex.Column(gap: 0).FlexGrow(1).AutomationId("issues-view");
-        var bar = Flex.Row(gap: Halide.S3).FlexShrink(0)
-            .Height(56).AlignItems(AlignItems.Center)
-            .Padding(new Thickness(0, Halide.S5, 0, Halide.S5))
-            .BorderColor(Halide.Border).BorderWidth(new Thickness(0, 0, 1, 0));
+        var bar = PageBar();
         bool own = IsReporterOnly;
-        bar.AddChild(Text.New(own ? "Your reports" : "Issues").FontSize(18f).FontWeight(FontWeight.SemiBold)
-            .TextColor(Halide.Text));
-        if (IssueListTotal > 0) bar.AddChild(Ui.Mono(IssueListTotal.ToString(), 11.5f, Halide.TextFaint));
-        bar.AddChild(Box.New().Width(Halide.S3));
+        AddBarTitle(bar, own ? "Your reports" : "Issues",
+            IssueListTotal > 0 ? Ui.Mono(IssueListTotal.ToString(), 11.5f, Halide.TextFaint) : null);
+        // Three filters fit beside the title on a phone; under it in a narrow window.
+        if (!Halide.Narrow) bar.AddChild(Box.New().Width(Halide.S3));
+        var chips = Halide.Narrow ? ChipStripRow() : bar;
         foreach (var (filter, label) in IssueFilters)
         {
             var f = filter;
-            bar.AddChild(FilterChip(label, IssueListFilter == f, () => SetIssueListFilter(f),
+            chips.AddChild(FilterChip(label, IssueListFilter == f, () => SetIssueListFilter(f),
                 "issues-filter-" + f.ToString().ToLowerInvariant()));
         }
-        column.AddChild(bar);
+        column.AddChild(Halide.Narrow ? BarOverChips(bar, chips, Halide.PageSide) : bar);
 
         var items = IssueList;
         if (items.Count == 0)
@@ -234,7 +232,7 @@ public sealed partial class ApertureApp
         }
 
         var scroll = ScrollView.Vertical().FlexGrow(1);
-        var list = Flex.Column(gap: Halide.S1).Padding(new Thickness(Halide.S3, Halide.S5, Halide.S5, Halide.S5));
+        var list = Flex.Column(gap: Halide.S1).Padding(new Thickness(Halide.S3, Halide.PageSide, Halide.PageSide, Halide.PageSide));
         SetCursorList($"issues:{IssueListFilter}", items.Cast<object>().ToList(), 1);
         for (int i = 0; i < items.Count; i++) list.AddChild(IssueRow(items[i], i));
 
@@ -256,7 +254,7 @@ public sealed partial class ApertureApp
     /// report; Resolve is a button of its own.</summary>
     private Element IssueRow(MediaIssue issue, int index)
     {
-        var row = Flex.Row(gap: Halide.S3).AlignItems(AlignItems.Center)
+        var row = ListRowBox(Halide.Narrow, out var about, out var ends)
             .Padding(new Thickness(Halide.S2))
             .CornerRadius(Halide.Radius2)
             .Cursor(CursorType.Pointer)
@@ -268,37 +266,37 @@ public sealed partial class ApertureApp
         if (IsCursor(index)) row.Outline(2f, Halide.Accent, offset: 1f);
         row.HoverBg(Halide.Raised);
 
-        row.AddChild(IssuePoster(issue, 46, 69));
+        about.AddChild(IssuePoster(issue, 46, 69));
 
         bool news = HasNews(issue);
         var text = Flex.Column(gap: 3).FlexGrow(1).FlexShrink(1);
         var titleLine = Flex.Row(gap: Halide.S2).AlignItems(AlignItems.Center);
         if (news)
             titleLine.AddChild(Box.New().Width(7).Height(7).FlexShrink(0).CornerRadius(3.5f).Background(Halide.Accent));
-        titleLine.AddChild(Ui.Line(IssueTitle(issue), 13f, Halide.Text).FlexShrink(1));
+        titleLine.AddChild(Ui.Line(IssueTitle(issue), 13f, Halide.Text).FlexGrow(1).FlexShrink(1).MaxLines(Halide.Narrow ? 3 : 1));
         text.AddChild(titleLine);
         var what = new List<string> { IssueTypeLabel(issue.Type) };
         if (issue.Where is { Length: > 0 } where) what.Add(where);
         // A reporter's list is all their own: their name on every row says nothing.
         if (!IsReporterOnly) what.Add(issue.ReportedBy);
         what.Add(Ui.Ago(issue.CreatedAt));
-        text.AddChild(Ui.Line(string.Join(" · ", what), 11.5f, Halide.TextMuted));
+        text.AddChild(Ui.Line(string.Join(" · ", what), 11.5f, Halide.TextMuted).MaxLines(Halide.Narrow ? 3 : 1));
         if (issue.Comments.FirstOrDefault() is { } first)
             text.AddChild(Ui.Line(first.Message.ReplaceLineEndings(" "), 12f, Halide.TextDim));
-        row.AddChild(text);
+        about.AddChild(text);
 
         int replies = Math.Max(0, issue.Comments.Count - 1);
         if (replies > 0)
-            row.AddChild(Ui.Line(replies == 1 ? "1 reply" : $"{replies} replies", 11f,
+            ends.AddChild(Ui.Line(replies == 1 ? "1 reply" : $"{replies} replies", 11f,
                 news ? Halide.Accent : Halide.TextFaint).FlexShrink(0));
-        row.AddChild(IssueStatusChip(issue));
+        ends.AddChild(IssueStatusChip(issue));
 
         var verbs = Flex.Row(gap: Halide.S1).AlignItems(AlignItems.Center).FlexShrink(0);
         if (issue.Status == IssueStatus.Open && _requestServer?.User.CanManageIssues == true)
             verbs.AddChild(Ui.IconButton(Icons.Approve, "Resolve", () => AnswerIssue(issue, "", IssueStatus.Resolved),
                 15f, Halide.StatusOk, $"issue-{issue.Id}-resolve"));
         verbs.OnClick(e => e.StopPropagation = true);
-        row.AddChild(verbs);
+        if (verbs.Children.Count > 0) ends.AddChild(verbs);
 
         row.OnClick(_ => OpenIssue(issue));
         return row;
@@ -339,13 +337,15 @@ public sealed partial class ApertureApp
         SetCursorList("issue:" + id, [], 1);
 
         var scroll = ScrollView.Vertical().FlexGrow(1);
-        var page = Flex.Column(gap: Halide.S5).Padding(new Thickness(Halide.S5)).MaxWidth(Dimension.Px(860));
+        var page = Flex.Column(gap: Halide.S5).Padding(new Thickness(Halide.PageSide)).MaxWidth(Dimension.Px(860));
 
         // The title, what is wrong, where it stands.
-        var head = Flex.Row(gap: Halide.S4).AlignItems(AlignItems.FlexStart);
+        var head = Halide.Narrow ? Flex.Column(gap: Halide.S3)
+            : Flex.Row(gap: Halide.S4).AlignItems(AlignItems.FlexStart);
         head.AddChild(IssuePoster(issue, 80, 120));
-        var facts = Flex.Column(gap: Halide.S2).FlexGrow(1).FlexShrink(1);
-        var chips = Flex.Row(gap: Halide.S2).AlignItems(AlignItems.Center);
+        var facts = Flex.Column(gap: Halide.S2);
+        if (!Halide.Narrow) facts.FlexGrow(1).FlexShrink(1);
+        var chips = WrapsOnPhone(Flex.Row(gap: Halide.S2).AlignItems(AlignItems.Center));
         chips.AddChild(IssueStatusChip(issue));
         chips.AddChild(Ui.Chip(IssueTypeLabel(issue.Type)));
         if (issue.Where is { Length: > 0 } where) chips.AddChild(Ui.Chip(where));
@@ -354,7 +354,7 @@ public sealed partial class ApertureApp
         facts.AddChild(Text.New($"{(yours ? "You reported this" : "Reported by " + issue.ReportedBy)} · {Ui.Ago(issue.CreatedAt)}")
             .FontSize(12.5f).TextColor(Halide.TextMuted));
 
-        var open = Flex.Row(gap: Halide.S2).AlignItems(AlignItems.Center);
+        var open = WrapsOnPhone(Flex.Row(gap: Halide.S2).AlignItems(AlignItems.Center));
         var item = IssueAsItem(issue);
         if (item.JellyfinItemId is { Length: > 0 } && _library is not null)
             open.AddChild(Ui.Button(ButtonVariant.Secondary, "Open in your library",
@@ -393,7 +393,7 @@ public sealed partial class ApertureApp
             .AccessibleRole(AccessibilityRole.Group)
             .AccessibleName($"{comment.Author}, {Ui.Ago(comment.CreatedAt)}: {comment.Message}")
             .AutomationId("issue-comment-" + comment.Id);
-        var who = Flex.Row(gap: Halide.S2).AlignItems(AlignItems.Center);
+        var who = WrapsOnPhone(Flex.Row(gap: Halide.S2).AlignItems(AlignItems.Center));
         who.AddChild(Ui.Line(mine ? $"{comment.Author} (you)" : comment.Author, 12.5f, Halide.Text)
             .FontWeight(FontWeight.SemiBold));
         if (reporter) who.AddChild(Ui.Chip("Reporter"));
@@ -422,14 +422,13 @@ public sealed partial class ApertureApp
                 _issueReply = v;
                 if (said != (v.Trim().Length > 0)) MarkViewDirty();
             })
-            .Height(Dimension.Px(90)).TextColor(Halide.Text);
+            .Height(Dimension.Px(90)).FlexShrink(0).TextColor(Halide.Text);
         message.AutomationId = "issue-reply";
         message.AccessibleName = "Reply";
         reply.AddChild(message);
 
         bool said = _issueReply.Trim().Length > 0;
-        var actions = Flex.Row(gap: Halide.S2).AlignItems(AlignItems.Center);
-        actions.AddChild(Box.New().FlexGrow(1));
+        var actions = FootVerbs();
         var (flipLabel, flipTo) = issue.Status == IssueStatus.Open
             ? (said ? "Reply and resolve" : "Resolve", IssueStatus.Resolved)
             : (said ? "Reply and reopen" : "Reopen", IssueStatus.Open);

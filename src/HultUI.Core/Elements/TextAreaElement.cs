@@ -547,10 +547,10 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
     /// <summary>
     /// The widths [Lo, Hi) at which a hard line breaks into the rows it has; the default holds
     /// none. Each row narrows it to the widths at which it breaks at the same place: the longest
-    /// prefix that fits walks back to the same space — from the prefix through that space to the
-    /// one that reaches the next — or, with no space, is the same (<see cref="FindLineBreak"/>,
-    /// <see cref="BreakByCount"/>). The rows after one start where it ends, so at any width inside
-    /// them all, the line breaks where it did.
+    /// prefix that fits ends the row after the same word — from the prefix through that word to the
+    /// one that reaches the end of the next — or, inside a word alone on its row, is the same
+    /// (<see cref="RowEnd"/>, <see cref="FindLineBreak"/>, <see cref="BreakByCount"/>). The rows
+    /// after one start where it ends, so at any width inside them all, the line breaks where it did.
     /// </summary>
     private readonly record struct WrapRange(float Lo, float Hi)
     {
@@ -1335,9 +1335,43 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
     }
 
     /// <summary>
+    /// Where the row from <paramref name="start"/> ends, whose longest prefix that fits ends at
+    /// <paramref name="fitEnd"/>. White space hangs past the edge, as it does at the end of the text
+    /// pipeline's lines and in CSS: a word that fits stays, and takes the white space after it, however
+    /// much there is, so no row starts with it. Inside a word, the row ends after the white space before
+    /// it; with none, between characters where the prefix ends.
+    /// </summary>
+    private int RowEnd(int start, int fitEnd, int hardEnd)
+    {
+        int end = fitEnd;
+        if (end < hardEnd && char.IsWhiteSpace(_text[end]))
+        {
+            do end++;
+            while (end < hardEnd && char.IsWhiteSpace(_text[end]));
+            return end;
+        }
+        while (end > start && !char.IsWhiteSpace(_text[end - 1])) end--;
+        return end > start ? end : fitEnd;
+    }
+
+    // The prefixes of the row from `start` that end it at `rowEnd` as the one to fitEnd does (RowEnd): from the one
+    // through its last word, to `inkEnd` (start, when the row is white space alone), up to the one that reaches the
+    // end of the word after it, `nextEnd` (-1: not found within 64 chars). False for a row cut between characters.
+    private bool SameRowEnd(int start, int fitEnd, int rowEnd, int hardEnd, out int inkEnd, out int nextEnd)
+    {
+        (inkEnd, nextEnd) = (rowEnd, -1);
+        if (!char.IsWhiteSpace(_text[rowEnd - 1])) return false;
+        while (inkEnd > start && char.IsWhiteSpace(_text[inkEnd - 1])) inkEnd--;
+        int at = Math.Max(fitEnd, rowEnd), reach = Math.Min(hardEnd, at + 64);
+        while (at < reach && !char.IsWhiteSpace(_text[at])) at++;
+        if (at < reach) nextEnd = at;
+        return true;
+    }
+
+    /// <summary>
     /// Given a segment [start..hardEnd), find where to break the first line
     /// to fit within wrapWidth. Returns the char index where the next line starts.
-    /// If the whole segment fits, returns hardEnd.
+    /// If the whole segment fits, or all but the white space it ends in, returns hardEnd.
     ///
     /// <para>The longest run of whole user-perceived characters that fits, at least one —
     /// cut anywhere else, a prefix can measure wider than the whole: half an emoji
@@ -1349,9 +1383,9 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
     /// to open. More of a line never measures narrower, so a prefix that does not fit
     /// settles that the rest does not either.</para>
     /// <para>The search ends having measured the lo clusters that fit and the lo + 1 that do
-    /// not (or the rest, which fits), and the walk back to a space reads only where the first
-    /// ends: so the row is the same at any width at which lo is a count that walks back to the
-    /// same space — from the one through it to the one before the next space — and
+    /// not (or the rest, which fits), and where the row ends (<see cref="RowEnd"/>) reads only where
+    /// the first ends: so the row is the same at any width at which lo is a count that ends it there
+    /// — from the one through its last word to the one short of the end of the next — and
     /// [<paramref name="lower"/>, <paramref name="upper"/>) is narrowed to their widths (from no
     /// width up for one cluster, which is the floor). That holds while a longer prefix never
     /// measures narrower, which shaping does not promise (Arabic joining forms, kerning): where it
@@ -1451,22 +1485,17 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
         }
 
         int fitEnd = End(lo);
+        int breakAt = RowEnd(start, fitEnd, hardEnd);
 
-        // Try to break at a word boundary (walk back to last space)
-        int breakAt = fitEnd;
-        while (breakAt > start && !char.IsWhiteSpace(_text[breakAt - 1]))
-            breakAt--;
-
-        // The widths at which this row breaks where it does. Where the walk back found a space,
-        // lo can be any count from the clusters through that space (kLow) to those just short of
-        // the next space after fitEnd, which would move the break (kHigh, at most 64 chars on, and
-        // inside the prefix table): a longer prefix that does not reach that space walks back to
-        // the same one. Breaking between characters, only lo itself (kHigh lo + 1). From kLow's
+        // The widths at which this row breaks where it does. Where it ends after a word, lo can be
+        // any count from the clusters through that word (kLow) to those just short of the end of the
+        // next, which would move the break (kHigh, at most 64 chars on, and inside the prefix
+        // table): SameRowEnd. Breaking between characters, only lo itself (kHigh lo + 1). From kLow's
         // width (none under it for one cluster: the floor takes it at any width) up to kHigh's,
         // and where a shorter prefix is wider than kLow's, measured or near it, from that one's,
         // and where a longer one is narrower than kHigh's, up to that one's: at any width between,
         // every prefix shorter than kLow fits and none from kHigh on does, so a search from any
-        // guess stops at a count that walks back to the same space.
+        // guess stops at a count that ends the row there.
         // A row with no prefix table (BiDi text: right to left, emoji, Thai, marks), each prefix
         // measured on its own, keeps none: Arabic's joining forms make prefixes narrower near
         // most breaks, and the window's prefixes, each laid out anew, cost what taking the rows
@@ -1478,17 +1507,16 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
             bool floor = lo > hi;   // no prefix fitted: hi is 0, lo the one-cluster floor
             int kLow = lo, kHigh = hi + 1;
             float wLow = loWidth, wHigh = hiWidth;
-            if (!floor && breakAt > start)
+            if (!floor && SameRowEnd(start, fitEnd, breakAt, hardEnd, out int inkEnd, out int nextEnd))
             {
-                int k = ClustersTo(breakAt, lo);
+                // White space alone, at the line's start, is taken whole whatever fits.
+                int k = inkEnd > start ? ClustersTo(inkEnd, lo) : 1;
                 if (k > 0 && k < lo)
-                    (kLow, wLow) = (k, Measure(breakAt - start));
-                int space = fitEnd, reach = Math.Min(hardEnd, fitEnd + 64);
-                while (space < reach && !char.IsWhiteSpace(_text[space])) space++;
-                if (space < reach)
+                    (kLow, wLow) = (k, k > 1 ? Measure(inkEnd - start) : 0f);
+                if (nextEnd >= 0)
                 {
                     int kh = lo + 1;
-                    while (AtMost(kh) == kh && End(kh) <= space) kh++;
+                    while (AtMost(kh) == kh && End(kh) < nextEnd) kh++;
                     if (kh > lo + 1 && AtMost(kh) == kh && (prefixes is null || End(kh) - start <= prefixes.Length))
                         (kHigh, wHigh) = (kh, Measure(End(kh) - start));
                 }
@@ -1506,7 +1534,7 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
                 lower = float.PositiveInfinity;
         }
 
-        return breakAt > start ? breakAt : fitEnd;
+        return breakAt;
 
         // The count of clusters that ends at `pos`, at most lo, or 0 if none does (a space a mark
         // joins to).
@@ -1585,25 +1613,25 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
     /// monospace for printable ASCII (<paramref name="advance"/>); -1 for the search
     /// (<see cref="FindLineBreak"/>). k of those characters measure k advances to within the
     /// proof's 1/4096 of one a character, so the longest run that fits is floor(width / advance)
-    /// characters, and the break is where the search would put it: walked back to the last
-    /// space. Only when the characters that settle it — through the first sure not to fit — are
-    /// all printable ASCII, and the width is not under one advance (the search's one-character
-    /// floor) nor NaN. A 1 MB minified script wrapped at 703 px built a prefix table and shaped
-    /// the words its probes cut for every one of its 12,525 rows: 63.6 MB to open.
+    /// characters, and the break is where the search would put it (<see cref="RowEnd"/>). Only
+    /// when the characters that settle it — through the first sure not to fit — are all printable
+    /// ASCII, and the width is not under one advance (the search's one-character floor) nor NaN.
+    /// A 1 MB minified script wrapped at 703 px built a prefix table and shaped the words its
+    /// probes cut for every one of its 12,525 rows: 63.6 MB to open.
     /// <para>Within that rounding of a multiple m of the advance — (m + 1) × advance / 4096 and a
     /// thousandth of a pixel for float noise, either side — the search stops at m - 1 or m
-    /// characters, which the count cannot tell apart; the break is the count's when the two walk
-    /// back to the same space (the m-th character is not one, and one is before it). Otherwise one
-    /// prefix of m characters, measured as the search measures them, says which: m where it fits,
-    /// m - 1 where not. Searching every row there instead cost a drag at 150 %, which steps 2/3 of
-    /// a pixel and lands near a multiple every few steps: Meridian's 602,000-character response at
-    /// 621.33 px, 0.05 from 94 advances, searched 3,426 rows of ASCII and shaped 7,145 words with
-    /// their cuts, 144.2 KB a step over a 40-step drag (plan 17, round 20); searching only the rows
-    /// the two counts break apart still cost that first drag 72.7 KB a step in a real window,
-    /// where one prefix each costs 63.3 (round 21).</para>
+    /// characters, which the count cannot tell apart; the break is the count's when the two end
+    /// the row at the same place. Otherwise one prefix of m characters, measured as the search
+    /// measures them, says which: m where it fits, m - 1 where not. Searching every row there
+    /// instead cost a drag at 150 %, which steps 2/3 of a pixel and lands near a multiple every few
+    /// steps: Meridian's 602,000-character response at 621.33 px, 0.05 from 94 advances, searched
+    /// 3,426 rows of ASCII and shaped 7,145 words with their cuts, 144.2 KB a step over a 40-step
+    /// drag (plan 17, round 20); searching only the rows the two counts break apart still cost that
+    /// first drag 72.7 KB a step in a real window, where one prefix each costs 63.3 (round
+    /// 21).</para>
     /// <para>A row broken here narrows [<paramref name="lower"/>, <paramref name="upper"/>) to the
-    /// widths at which it breaks at the same place: from the count through the space it walked
-    /// back to, up to the one that reaches the next space, each clear of its multiple's rounding
+    /// widths at which it breaks at the same place: from the count through its last word, up to
+    /// the one that reaches the end of the next, each clear of its multiple's rounding
     /// by twice the slack (between characters, the count n alone; from n advances up, for the
     /// rest of the line). One the prefix of m settled: from that prefix's width up to clear of
     /// m + 1's rounding where it fits, and from clear of m - 1's up to that width where not.</para>
@@ -1634,36 +1662,28 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
             || (most + 1) * advance <= wrapWidth + Slack(most + 1, advance)
             || !IsPrintableAscii(_text.AsSpan(start, most + 1)))
             return -1;
-        int fitEnd = start + fits, breakAt = fitEnd;
-        while (breakAt > start && !char.IsWhiteSpace(_text[breakAt - 1]))
-            breakAt--;
-        // Two counts walk back to the same space unless the character the longer one adds is a
-        // space, or there is none (the break is between characters, where each count puts it).
-        // Then the search stops at the longer where its prefix fits, and its prefix says so: a
-        // table of that one entry, read as the search reads its own (a width measured on its own
-        // would keep a string-keyed entry in the width cache for each).
-        if (most > fits && (breakAt == start || char.IsWhiteSpace(_text[fitEnd])))
+        int fitEnd = start + fits, breakAt = RowEnd(start, fitEnd, hardEnd);
+        // Two counts end the row at the same place unless the character the longer one adds ends a
+        // word, or the break is between characters, where each count puts it. Then the search stops
+        // at the longer where its prefix fits, and its prefix says so: a table of that one entry,
+        // read as the search reads its own (a width measured on its own would keep a string-keyed
+        // entry in the width cache for each).
+        if (most > fits && RowEnd(start, start + most, hardEnd) is var longerBreak && longerBreak != breakAt)
         {
             if (_renderCtx?.MeasureTextPrefixes(_text, start, most, style) is not { } prefix)
                 return -1;
             float widthMost = prefix.Width(most);
             bool longer = widthMost <= wrapWidth;
-            if (longer)
-            {
-                // After the space it adds, or with none before it, between characters at its end.
-                breakAt = char.IsWhiteSpace(_text[fitEnd]) ? fitEnd + 1 : start;
-                fitEnd++;
-            }
             if (lower < upper)
             {
                 lower = Math.Max(lower, longer ? widthMost : fits * advance + 2 * Slack(fits + 1, advance));
                 upper = Math.Min(upper, longer ? (most + 1) * advance - 2 * Slack(most + 1, advance) : widthMost);
             }
-            return breakAt > start ? breakAt : fitEnd;
+            return longer ? longerBreak : breakAt;
         }
 
-        // The counts that break here too: from the one through that space (nLow) to the one that
-        // stops at the next space after fitEnd (nHigh), 64 chars on at most, its n + 1 characters
+        // The counts that break here too (SameRowEnd): from the one through the row's last word
+        // (nLow) to the one a character short of the end of the next (nHigh), its n + 1 characters
         // printable ASCII; between characters, n alone. At a width on the rounding of a multiple
         // m of the advance between them, the count stops at m - 1 or m, as the search would: the
         // same break. Only in a pass that keeps ranges: reading on to the next space for each row
@@ -1671,18 +1691,16 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
         if (lower < upper)
         {
             int nLow = fits, nHigh = most;
-            if (breakAt > start)
+            if (SameRowEnd(start, fitEnd, breakAt, hardEnd, out int inkEnd, out int nextEnd))
             {
-                nLow = breakAt - start;
-                int space = fitEnd, reach = Math.Min(hardEnd, fitEnd + 64);
-                while (space < reach && !char.IsWhiteSpace(_text[space])) space++;
-                if (space < reach && IsPrintableAscii(_text.AsSpan(fitEnd, space + 1 - fitEnd)))
-                    nHigh = space - start;
+                nLow = inkEnd - start;
+                if (nextEnd >= 0 && IsPrintableAscii(_text.AsSpan(fitEnd, nextEnd - fitEnd)))
+                    nHigh = nextEnd - start - 1;
             }
             lower = Math.Max(lower, nLow * advance + 2 * Slack(nLow + 1, advance));
             upper = Math.Min(upper, (nHigh + 1) * advance - 2 * Slack(nHigh + 1, advance));
         }
-        return breakAt > start ? breakAt : fitEnd;
+        return breakAt;
 
         // How far k characters' width can be from k advances by the proof, with the float noise.
         static float Slack(int k, float advance) => k * advance * (1f / 4096) + 1e-3f;
@@ -2303,7 +2321,7 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
         index = Math.Clamp(index, 0, _text.Length);
         var (line, _) = CursorToLineCol(index, wrapWidth, style);
         var (lineStart, lineEnd) = VisualLineRange(starts, line);
-        float x = contentBox.X + CaretXOnLine(lineStart, lineEnd, index, style);
+        float x = CaretLeft(contentBox, CaretXOnLine(lineStart, lineEnd, index, style));
         return new Rect(x, contentBox.Y + line * lh - _scrollOffsetY, CursorWidth, lh);
     }
 
@@ -2640,6 +2658,12 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
             ? MeasureSubstring(lineStart, pos - lineStart, style)
             : _renderCtx.TextCaretX(LineText(line, lineStart, lineEnd), style, pos - lineStart);
 
+    // Where the caret is drawn for an x on its row: inside the box, at its edge after white space that hangs
+    // past it (RowEnd), as browsers draw it. Outside, it would be clipped, and gone after a space typed at
+    // the end of a full row.
+    private float CaretLeft(Rect contentBox, float x) =>
+        contentBox.X + Math.Max(0f, Math.Min(x, contentBox.Width - CursorWidth));
+
     /// <summary>Visual x-ranges covering <c>[from, to)</c> on one visual line.</summary>
     private IReadOnlyList<TextRangeBox> SelectionRangesOnLine(
         int line, int lineStart, int lineEnd, int from, int to, ResolvedInheritedStyle style)
@@ -2768,7 +2792,8 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
             if (cursorLine < 0)
                 (cursorLine, _) = CursorToLineCol(_cursorPos, wrapWidth, style);
             var (cursorLineStart, cursorLineEnd) = VisualLineRange(starts, cursorLine);
-            float cursorBaseX = contentBox.X + CaretXOnLine(cursorLine, cursorLineStart, cursorLineEnd, _cursorPos, style);
+            float cursorBaseX = CaretLeft(contentBox,
+                CaretXOnLine(cursorLine, cursorLineStart, cursorLineEnd, _cursorPos, style));
             float cy = contentBox.Y + cursorLine * lh - _scrollOffsetY;
 
             float caretX = cursorBaseX;

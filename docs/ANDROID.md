@@ -359,7 +359,15 @@ What differs from the desktop:
 - **Backgrounding** pauses a playing video (see the lifecycle above).
 
 `VideoPlayer` lays its bar out in two rows below 560 DIP wide, a phone held upright: the time and
-the scrubber over the buttons, and no volume slider, since the phone has volume buttons.
+the scrubber over the buttons, and no volume slider, since the phone has volume buttons. Below 350, a
+phone at a large font size, it is three: the speed, the tracks and the full screen have the last one.
+`VideoPlayer.ControlsHeight` says how high it is, for what an app lays over the picture.
+
+On its side at a font size of 2.0 a phone leaves the film 206 units of height or less, and the bar takes 92.
+With less than 230 over the bar, the strip that moves the sound or the subtitles in time is three rows and not
+five, and two with less than 86. The status and navigation bars take some of the height as well, so go by the
+player's own height and not by the window's. An app's own title over the picture may still have no room beside it: `VideoPlayer.IsTimingOpen` says when to
+put it away. Aperture does so where the window cannot hold both, and its "up next" card is two lines high there.
 
 ## Not yet
 

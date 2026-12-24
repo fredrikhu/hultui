@@ -88,7 +88,7 @@ public sealed partial class ApertureApp
     {
         var line = Flex.Row(gap: 6).AlignItems(AlignItems.Center);
         line.AddChild(Ui.Icon(glyph, 14f, colour));
-        line.AddChild(Ui.Line(text, 12.5f, Halide.TextDim));
+        line.AddChild(Ui.Line(text, 12.5f, Halide.TextDim).FlexGrow(1).FlexShrink(1).MaxLines(Halide.Narrow ? 3 : 1));
         return line;
     }
 }

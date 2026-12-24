@@ -11,7 +11,8 @@ namespace HultUI.Headless.Tests;
 
 /// <summary>
 /// A TextArea wraps each line after the longest run of whole user-perceived characters that
-/// fits, then back to the last space. The search for that run starts from a guess at a line's
+/// fits: with the white space after it, which hangs, where that ends a word, and back to the last
+/// space where it does not. The search for that run starts from a guess at a line's
 /// length instead of measuring the whole rest of the line and bisecting all of it — which made
 /// a 900-line document take 30 ms to open. These hold it to the definition, measured one
 /// cluster at a time, with real fonts over many documents and widths.
@@ -59,7 +60,8 @@ public class TextAreaWrapTests
     }
 
     // The definition: every whole-cluster prefix measured, the longest that fits kept (one
-    // cluster at least), then back to the last space if there is one.
+    // cluster at least), then on over the white space that follows it, or back to the last space if
+    // there is one.
     private static List<int> Reference(string text, float wrapWidth, Func<string, float> measure)
     {
         var starts = new List<int> { 0 };
@@ -96,6 +98,8 @@ public class TextAreaWrapTests
                 else break;
             if (fitEnd == hardEnd) return hardEnd;
             int breakAt = fitEnd;
+            while (breakAt < hardEnd && char.IsWhiteSpace(text[breakAt])) breakAt++;
+            if (breakAt > fitEnd) return breakAt;
             while (breakAt > start && !char.IsWhiteSpace(text[breakAt - 1])) breakAt--;
             return breakAt > start ? breakAt : fitEnd;
         }

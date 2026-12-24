@@ -35,7 +35,8 @@ public sealed partial class ApertureApp
     {
         EnsureSearch();
 
-        var column = Flex.Column(gap: Halide.S4).FlexGrow(1).Padding(new Thickness(Halide.S5));
+        var column = Flex.Column(gap: Halide.S4).FlexGrow(1)
+            .Padding(new Thickness(Halide.PageSide, Halide.ScrollerSide, Halide.PageSide, Halide.PageSide));
 
         var field = TextInput.New(_searchTerm)
             .PlaceholderText("Search films, series and episodes")
@@ -44,6 +45,8 @@ public sealed partial class ApertureApp
             .TextColor(Halide.Text)
             .AutomationId("search-input")
             .WithRef(_searchField);
+        // Not as far to the right as the results' scrollbar.
+        if (Halide.Narrow) field.Width(Dimension.Px(Halide.ContentWidth));
         field.AccessibleName = "Search";
         field.On<KeyDownEvent>(e =>
         {
@@ -82,7 +85,7 @@ public sealed partial class ApertureApp
         var walk = new List<object>(library.Count + elsewhere.Count);
         walk.AddRange(library);
         walk.AddRange(elsewhere);
-        SetCursorList($"search:{term}:{library.Count}:{elsewhere.Count}", walk, VisibleCards(140f));
+        SetCursorList($"search:{term}:{library.Count}:{elsewhere.Count}", walk, VisibleCards(Halide.Poster(140f)));
 
         var scroll = ScrollView.Vertical().FlexGrow(1);
         var sections = Flex.Column(gap: Halide.S5);
@@ -100,7 +103,7 @@ public sealed partial class ApertureApp
             sections.AddChild(Ui.SectionHeading(heading));
             // A wrap of posters: a search crosses libraries, so the shelf shape is the one
             // thing every result has in common.
-            sections.AddChild(PosterWrap(library.Count, i => PosterCard(library[i], 140f, cursorIndex: i)));
+            sections.AddChild(PosterWrap(library.Count, i => PosterCard(library[i], Halide.Poster(140f), cursorIndex: i)));
         }
 
         if (_requestServer is not null)
@@ -113,7 +116,7 @@ public sealed partial class ApertureApp
                 section.AddChild(Ui.SectionHeading($"Not in your library · {RequestServerTitle}"));
                 int offset = library.Count;
                 section.AddChild(PosterWrap(elsewhere.Count,
-                    i => DiscoverCard(elsewhere[i], 140f, cursorIndex: offset + i)));
+                    i => DiscoverCard(elsewhere[i], Halide.Poster(140f), cursorIndex: offset + i)));
             }
             sections.AddChild(section);
         }
@@ -196,14 +199,10 @@ public sealed partial class ApertureApp
     {
         var column = Flex.Column(gap: Halide.S4).FlexGrow(1).AutomationId(automationId);
 
-        var bar = Flex.Row(gap: Halide.S3).FlexShrink(0)
-            .Height(56).AlignItems(AlignItems.Center)
-            .Padding(new Thickness(0, Halide.S5, 0, Halide.S5))
-            .BorderColor(Halide.Border).BorderWidth(new Thickness(0, 0, 1, 0));
+        var bar = PageBar();
         bar.AddChild(Ui.IconButton(Icons.Back, "Back (Esc)", () => GoBack(), 15f, Halide.TextMuted,
             automationId + "-back"));
-        bar.AddChild(Text.New(title).FontSize(18f).FontWeight(FontWeight.SemiBold).TextColor(Halide.Text).AccessibleRole(AccessibilityRole.Heading));
-        if (items.Count > 0) bar.AddChild(Ui.Mono(items.Count.ToString(), 11.5f, Halide.TextFaint));
+        AddBarTitle(bar, title, items.Count > 0 ? Ui.Mono(items.Count.ToString(), 11.5f, Halide.TextFaint) : null);
         column.AddChild(bar);
 
         if (items.Count == 0)
@@ -221,12 +220,12 @@ public sealed partial class ApertureApp
 
         var scroll = ScrollView.Vertical().FlexGrow(1);
         var wrap = Flex.Row(gap: Halide.PosterGap).AlignItems(AlignItems.FlexStart)
-            .Padding(new Thickness(0, Halide.S5, Halide.S5, Halide.S5));
+            .Padding(new Thickness(0, Halide.PageSide, Halide.PageSide, Halide.PageSide));
         wrap.Flex.Wrap = FlexWrap.Wrap;
         wrap.Gap(Halide.PosterGap);
-        SetCursorList(automationId, items, VisibleCards(stills ? Halide.StillWidth : 150f));
+        SetCursorList(automationId, items, VisibleCards(stills ? Halide.StillWidth : Halide.Poster(150f)));
         for (int i = 0; i < items.Count; i++)
-            wrap.AddChild(stills ? StillCard(items[i], cursorIndex: i) : PosterCard(items[i], 150f, cursorIndex: i));
+            wrap.AddChild(stills ? StillCard(items[i], cursorIndex: i) : PosterCard(items[i], Halide.Poster(150f), cursorIndex: i));
         scroll.AddChild(wrap);
         column.AddChild(scroll);
         return column;
@@ -242,7 +241,7 @@ public sealed partial class ApertureApp
     private Element BuildSettingsView()
     {
         var scroll = ScrollView.Vertical().FlexGrow(1);
-        var page = Flex.Column(gap: Halide.S5).Padding(new Thickness(Halide.Phone ? Halide.S4 : Halide.S5))
+        var page = Flex.Column(gap: Halide.S5).Padding(new Thickness(Halide.CloseSide))
             .MaxWidth(Dimension.Px(720));
 
         page.AddChild(Text.New("Settings").FontSize(20f).FontWeight(FontWeight.SemiBold).TextColor(Halide.Text).AccessibleRole(AccessibilityRole.Heading));

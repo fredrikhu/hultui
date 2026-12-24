@@ -136,18 +136,10 @@ public sealed partial class ApertureApp
     /// </summary>
     private Element BuildQueuePanel()
     {
-        var panel = Flex.Column(gap: 0)
-            .Width(340)
-            .Background(Halide.Surface)
-            .BorderColor(Halide.Border).BorderWidth(new Thickness(0, 0, 0, 1))
+        var panel = PlayerPanel(340)
             .AccessibleRole(AccessibilityRole.List)
             .AccessibleName("Queue")
             .AutomationId("queue");
-        panel.Position.Type = PositionType.Absolute;
-        panel.Position.Right = Dimension.Px(0);
-        panel.Position.Top = Dimension.Px(0);
-        panel.Box.Height = Dimension.Percent(100);
-        panel.ZIndex(12);
 
         var head = Flex.Row(gap: Halide.S2).AlignItems(AlignItems.Center).FlexShrink(0)
             .Height(56).Padding(new Thickness(0, Halide.S4, 0, Halide.S4))
@@ -180,14 +172,15 @@ public sealed partial class ApertureApp
                 .AutomationId($"queue-{index}");
             if (playing) row.Background(Halide.Tint(Halide.Accent));
 
-            row.AddChild(Artwork(item, ImageKind.Primary, 84f, 48f, Halide.Radius1));
+            row.AddChild(Halide.Narrow ? Artwork(item, ImageKind.Primary, 56f, 32f, Halide.Radius1)
+                : Artwork(item, ImageKind.Primary, 84f, 48f, Halide.Radius1));
             var text = Flex.Column(gap: 1).FlexGrow(1).FlexShrink(1);
             text.AddChild(Ui.Line(item.Name, 12.5f, playing ? Halide.Text : Halide.TextDim));
             var sub = item.Kind == MediaKind.Episode ? item.SubLine : item.ProductionYear?.ToString() ?? "";
             if (sub.Length > 0) text.AddChild(Ui.Line(sub, 11f, Halide.TextFaint));
             row.AddChild(text);
             if (item.RunTime is { } run)
-                row.AddChild(Ui.Mono(Ui.Runtime(run), 11f, Halide.TextFaint).AccessibleName(Ui.SpokenRuntime(run)).FlexShrink(0));
+                (Halide.Narrow ? text : row).AddChild(Ui.Mono(Ui.Runtime(run), 11f, Halide.TextFaint).AccessibleName(Ui.SpokenRuntime(run)).FlexShrink(0));
 
             row.Pressable(() => PlayQueueAt(index));
             if (!playing) row.HoverBg(Halide.Raised);

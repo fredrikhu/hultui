@@ -34,10 +34,14 @@ internal sealed unsafe class WindowsCustomFrame : IDisposable
 
     private const uint WM_SIZE = 0x0005;
     private const uint WM_STYLECHANGING = 0x007C;
+    private const uint WM_DISPLAYCHANGE = 0x007E;
     private const uint WM_GETMINMAXINFO = 0x0024;
+    private const uint WM_WINDOWPOSCHANGING = 0x0046;
     private const uint WM_NCCALCSIZE = 0x0083;
     private const uint WM_NCHITTEST = 0x0084;
     private const uint WM_MOUSEMOVE = 0x0200;
+    private const uint WM_DPICHANGED = 0x02E0;
+    private const uint WM_GETDPISCALEDSIZE = 0x02E4;
     private const uint WM_NCMOUSEMOVE = 0x00A0;
     private const uint WM_NCLBUTTONDOWN = 0x00A1;
     private const uint WM_NCLBUTTONUP = 0x00A2;
@@ -96,18 +100,14 @@ internal sealed unsafe class WindowsCustomFrame : IDisposable
     private const int SM_CXPADDEDBORDER = 92;
 
     private const uint SWP_NOSIZE = 0x0001;
-    private const uint SWP_NOMOVE = 0x0002;
     private const uint SWP_NOZORDER = 0x0004;
     private const uint SWP_NOACTIVATE = 0x0010;
     private const uint SWP_NOOWNERZORDER = 0x0200;
     private const uint SWP_FRAMECHANGED = 0x0020;
+    private const uint SWP_NOSENDCHANGING = 0x0400;
 
-    /// <summary>The install's frame-changed nudge: nothing moved, sized, reordered or activated.</summary>
-    private const uint InstallFlags =
-        SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_FRAMECHANGED;
-
-    /// <summary>Full screen's moves, over the monitor and back: activation left as it was, as
-    /// for the install (an active window stays active).</summary>
+    /// <summary>The install's move, and full screen's over the monitor and back: activation left as
+    /// it was (an active window stays active).</summary>
     private const uint MoveFlags = SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_FRAMECHANGED;
 
     private const uint TME_LEAVE = 0x0002;
@@ -129,6 +129,15 @@ internal sealed unsafe class WindowsCustomFrame : IDisposable
     private bool _maxLeaveTracked; // WM_NCMOUSELEAVE is armed for the current NC hover
     private bool _wasZoomed;       // maximized state at the last WM_SIZE (see ExtendFrame)
     private bool _lendingSysMenu;  // ShowSystemMenu has WS_SYSMENU on for its menu (see WM_STYLECHANGING)
+
+    /// <summary>
+    /// The client size, in pixels, that SDL's next move of the window is to give it. SDL works out
+    /// the window's own size with a standard caption, so <c>WM_WINDOWPOSCHANGING</c> puts the size
+    /// this frame needs in its place. Set round a call that lets SDL size the window.
+    /// <see cref="WindowsPlacement.SetClientSize"/> does not do there: the scale can change in the
+    /// middle of a drag, and SDL lets the drag's next step undo a size it did not set itself.
+    /// </summary>
+    public (int Width, int Height)? ClientSizeFromSdl { get; set; }
 
     // ──── Windowed fullscreen ────
     private RECT _rectBeforeFullscreen;   // window rect to come back to
@@ -172,6 +181,11 @@ internal sealed unsafe class WindowsCustomFrame : IDisposable
     {
         if (hwnd == IntPtr.Zero) return null;
 
+        // The standard frame, while the window still has it: its caption is between the two tops.
+        var client = new POINT();
+        GetWindowRect(hwnd, out var outer);
+        ClientToScreen(hwnd, ref client);
+
         var frame = new WindowsCustomFrame(window, hwnd);
         _frames[hwnd] = frame;
 
@@ -197,12 +211,16 @@ internal sealed unsafe class WindowsCustomFrame : IDisposable
 
         frame.ExtendFrame();
 
-        // Force a WM_NCCALCSIZE so the title bar is dropped immediately. Without
+        // The title bar goes, by the WM_NCCALCSIZE this forces, and the window gets that much
+        // less high from the top. SDL made it with a standard caption above the client area it
+        // was asked for; left at that size, the client area took the caption's height as well, and
+        // every window opened a title bar taller than the app asked. This way the client area
+        // stays exactly where SDL put it: the size asked for, and centred if it was. Without
         // SWP_NOACTIVATE this also activated the window — hidden, inside the Application
         // constructor — so an app told not to (SDL_HINT_WINDOW_ACTIVATE_WHEN_SHOWN=0: a probe,
         // a test) took the foreground all the same. Activating is for the show, which SDL does
         // as the hint says.
-        SetWindowPos(hwnd, IntPtr.Zero, 0, 0, 0, 0, InstallFlags);
+        SetWindowPos(hwnd, IntPtr.Zero, outer.Left, client.Y, outer.Right - outer.Left, outer.Bottom - client.Y, MoveFlags);
 
         return frame;
     }
@@ -230,30 +248,49 @@ internal sealed unsafe class WindowsCustomFrame : IDisposable
             if (_zoomedBeforeFullscreen) ShowWindow(_hwnd, SW_RESTORE);
             GetWindowRect(_hwnd, out _rectBeforeFullscreen);
 
-            var monitor = MonitorFromWindow(_hwnd, MONITOR_DEFAULTTONEAREST);
-            var info = new MONITORINFO { cbSize = (uint)Marshal.SizeOf<MONITORINFO>() };
-            if (!GetMonitorInfoW(monitor, ref info)) return;
-
             IsFullscreen = true;
-            var m = info.rcMonitor;
-            SetWindowPos(_hwnd, IntPtr.Zero,
-                m.Left - FullscreenOverscan, m.Top - FullscreenOverscan,
-                m.Right - m.Left + FullscreenOverscan * 2,
-                m.Bottom - m.Top + FullscreenOverscan * 2,
-                MoveFlags);
+            if (!CoverMonitor()) { IsFullscreen = false; return; }
         }
         else
         {
             IsFullscreen = false;
             var r = _rectBeforeFullscreen;
+            // Without WM_WINDOWPOSCHANGING, where Windows holds a window to its minimum size: SDL may
+            // still have the one for another scale of the display.
             SetWindowPos(_hwnd, IntPtr.Zero, r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top,
-                MoveFlags);
+                MoveFlags | SWP_NOSENDCHANGING);
             // The window was maximized when full screen took over, so put that back too.
             if (_zoomedBeforeFullscreen) ShowWindow(_hwnd, SW_MAXIMIZE);
         }
 
         SetCompositionChrome(fullscreen);
         ExtendFrame();
+    }
+
+    /// <summary>The client size to go back to, in pixels, now that the display has another scale.</summary>
+    public void ReturnTo(int width, int height, float scale)
+    {
+        var r = WindowsPlacement.WithClient(PlacementBeforeFullscreen, width, height, WindowsPlacement.StyleOf(_hwnd), customFrame: true, scale);
+        _rectBeforeFullscreen.Right = r.X + r.Width;
+        _rectBeforeFullscreen.Bottom = r.Y + r.Height;
+    }
+
+    /// <summary>Puts the window over the monitor it is on; false when Windows has no answer for
+    /// that monitor, and the window stays where it is. Also for a window that is full screen already:
+    /// Windows moves it when it is restored from minimized, and when the display changes.</summary>
+    public bool CoverMonitor()
+    {
+        var monitor = MonitorFromWindow(_hwnd, MONITOR_DEFAULTTONEAREST);
+        var info = new MONITORINFO { cbSize = (uint)Marshal.SizeOf<MONITORINFO>() };
+        if (!GetMonitorInfoW(monitor, ref info)) return false;
+
+        var m = info.rcMonitor;
+        SetWindowPos(_hwnd, IntPtr.Zero,
+            m.Left - FullscreenOverscan, m.Top - FullscreenOverscan,
+            m.Right - m.Left + FullscreenOverscan * 2,
+            m.Bottom - m.Top + FullscreenOverscan * 2,
+            MoveFlags);
+        return true;
     }
 
     /// <summary>
@@ -368,6 +405,53 @@ internal sealed unsafe class WindowsCustomFrame : IDisposable
                     int before = limits->MinTrackSize.Y;
                     IntPtr res = CallWindowProcW(frame._originalProc, hwnd, msg, wParam, lParam);
                     if (limits->MinTrackSize.Y != before) limits->MinTrackSize.Y -= frame.StandardCaption();
+                    return res;
+                }
+
+                // Taken before the call: what a new size causes may let SDL size the window again.
+                case WM_WINDOWPOSCHANGING when frame.ClientSizeFromSdl is var (width, height)
+                                               && (((WINDOWPOS*)lParam)->Flags & SWP_NOSIZE) == 0:
+                {
+                    frame.ClientSizeFromSdl = null;
+                    IntPtr res = CallWindowProcW(frame._originalProc, hwnd, msg, wParam, lParam);
+                    var standard = frame.StandardFrame(GetDpiForWindow(hwnd));
+                    ((WINDOWPOS*)lParam)->Width = width + standard.Right - standard.Left;
+                    ((WINDOWPOS*)lParam)->Height = height + standard.Bottom;
+                    return res;
+                }
+
+                // Another scale: the window came to another monitor, or its own has a new one. A full
+                // screen window covers its monitor still; SDL would add a standard frame to it.
+                case WM_DPICHANGED when frame.IsFullscreen:
+                    frame.CoverMonitor();
+                    return IntPtr.Zero;
+
+                // A display's scale or resolution changed. Windows has by now put a full screen window
+                // with a resize border where it puts a maximized one, a border's width past each edge.
+                case WM_DISPLAYCHANGE when frame.IsFullscreen && !IsIconic(hwnd):
+                {
+                    IntPtr res = CallWindowProcW(frame._originalProc, hwnd, msg, wParam, lParam);
+                    frame.CoverMonitor();
+                    return res;
+                }
+
+                // SDL keeps the client area's pixels, and SDL3Window.UpdateSize then its layout units.
+                // The size is the one SDL has: a window coming back from minimized gets this message
+                // before it has a client area.
+                case WM_DPICHANGED when !IsZoomed(hwnd):
+                {
+                    frame.ClientSizeFromSdl = frame._window.SizeInSdl;
+                    try { return CallWindowProcW(frame._originalProc, hwnd, msg, wParam, lParam); }
+                    finally { frame.ClientSizeFromSdl = null; }
+                }
+
+                // Windows asks, during a drag to a monitor at another scale, for the size the window
+                // will have there. SDL takes the standard frame's height off and puts the other
+                // scale's on, captions included.
+                case WM_GETDPISCALEDSIZE:
+                {
+                    IntPtr res = CallWindowProcW(frame._originalProc, hwnd, msg, wParam, lParam);
+                    ((POINT*)lParam)->Y += frame.StandardFrame((uint)wParam).Top - frame.StandardFrame(GetDpiForWindow(hwnd)).Top;
                     return res;
                 }
 
@@ -491,12 +575,12 @@ internal sealed unsafe class WindowsCustomFrame : IDisposable
 
     /// <summary>The height, in pixels, of what a standard frame has above its client area: what
     /// <c>AdjustWindowRectEx</c> takes this window to have.</summary>
-    private int StandardCaption()
-    {
-        var rect = new RECT();
-        uint style = unchecked((uint)GetWindowLongPtrW(_hwnd, GWL_STYLE).ToInt64());
-        return AdjustWindowRectExForDpi(ref rect, style, false, 0, GetDpiForWindow(_hwnd)) ? -rect.Top : 0;
-    }
+    public int StandardCaption() => -StandardFrame(GetDpiForWindow(_hwnd)).Top;
+
+    /// <summary>How far a standard frame reaches from each edge of its client area, in pixels:
+    /// negative to the left and above. This frame has all of it but the part above.</summary>
+    private (int Left, int Top, int Right, int Bottom) StandardFrame(uint dpi) =>
+        WindowsPlacement.StandardFrame(WindowsPlacement.StyleOf(_hwnd), dpi);
 
     private void HandleNcCalcSize(IntPtr hwnd, UIntPtr wParam, IntPtr lParam)
     {
@@ -506,8 +590,10 @@ internal sealed unsafe class WindowsCustomFrame : IDisposable
 
         // Fullscreen: every pixel of the window is ours. Leaving the proposed rect
         // untouched is what makes the client area the whole window — no frame, no
-        // reclaimed caption, nothing inset from the screen edges.
-        if (IsFullscreen) return;
+        // reclaimed caption, nothing inset from the screen edges. A minimized window has no
+        // client area: SDL took the 160 by 28 pixels it has then for the window's size, and
+        // worked out the display's scale from them.
+        if (IsFullscreen && !IsIconic(hwnd)) return;
 
         // A maximized WS_THICKFRAME window is positioned slightly larger than the
         // monitor so its frame sits off-screen. Inset by the frame size so our
@@ -754,6 +840,9 @@ internal sealed unsafe class WindowsCustomFrame : IDisposable
     private struct RECT { public int Left, Top, Right, Bottom; }
 
     [StructLayout(LayoutKind.Sequential)]
+    private struct WINDOWPOS { public IntPtr Hwnd, InsertAfter; public int X, Y, Width, Height; public uint Flags; }
+
+    [StructLayout(LayoutKind.Sequential)]
     private struct MINMAXINFO { public POINT Reserved, MaxSize, MaxPosition, MinTrackSize, MaxTrackSize; }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -784,9 +873,6 @@ internal sealed unsafe class WindowsCustomFrame : IDisposable
 
     [DllImport("user32", EntryPoint = "SetWindowLongPtrW")]
     private static extern IntPtr SetWindowLongPtrW(IntPtr hWnd, int nIndex, IntPtr dwNewLong);
-
-    [DllImport("user32")]
-    private static extern bool AdjustWindowRectExForDpi(ref RECT rect, uint style, bool menu, uint exStyle, uint dpi);
 
     [DllImport("user32", EntryPoint = "GetWindowLongPtrW")]
     private static extern IntPtr GetWindowLongPtrW(IntPtr hWnd, int nIndex);
@@ -820,6 +906,10 @@ internal sealed unsafe class WindowsCustomFrame : IDisposable
 
     [DllImport("user32")]
     private static extern bool IsZoomed(IntPtr hWnd);
+
+    [DllImport("user32")]
+    private static extern bool IsIconic(IntPtr hWnd);
+
     [DllImport("user32")]
     private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
     [DllImport("user32")]
