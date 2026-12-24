@@ -1583,6 +1583,23 @@ app saves.
 **`ContextMenuItem.Chord` does not bind the key.** A menu that is closed is not in the tree, and its items are
 often made only when it opens, so there is nothing there to listen. `ShortcutMap` and the app's handler do.
 
+### No language is told until the app gives one (plan 25, step 3.4)
+
+`Strings.Language` is null by default, and then no reader is told a language. Declined:
+
+- **The culture, as AT-SPI had it.** `CurrentCulture` is how numbers are written. An English app on a Swedish system
+  said it was in Swedish.
+- **The language of the strings table.** A table is a class with no language, and most apps have no table: their
+  own text is in one language, and HultUI cannot know which.
+- **The app's language for what a field holds.** The user may write in any language. The field's name has the app's
+  language, and its text only one that the app gave the field or something around it.
+- **A rule in the accessibility audit.** It checks a view in a test, where the app's `Main` has not run, so it would
+  report apps that do set it.
+
+**The language of an element is looked up when it is asked for**, by walking up from it, and not kept in each. Few
+apps set any, and until one element has one the lookup is one test of a flag. After that, a tree of 4,500 nodes
+20 levels down takes 1.15 ms to build, not 1.10.
+
 ### An unhandled exception ends the application unless the app says otherwise (plan 25, step 1.4a)
 
 `Application.UnhandledException` tells the app; `Handled` goes on ([ERRORS.md](ERRORS.md)). Declined:

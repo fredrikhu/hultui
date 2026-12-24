@@ -403,6 +403,7 @@ A popup is not inside the element that opened it. One anchored to an element (a 
 | `.Heading(level)` | `int`: 1 for the page's title, down to 9; 0 = no heading |
 | `.AccessibleExpanded(open)` | `bool?` — `null` = cannot open |
 | `.AccessibleSelected(selected)` | `bool?` — `null` = not one of a set |
+| `.Language("fr")` | `string?`: the language of the element's words and of everything inside it; null = the one above, else the app's |
 
 `AccessibleSelected` is for one of a set the user picks from, such as a tab: a reader is told
 it is selectable and whether it is the one selected, and selecting it from assistive tech
@@ -483,6 +484,10 @@ what is inside those 3, and skip no level on the way down.
   `role="heading"`. Android has headings but no levels.
 - **NVDA has no heading keys in a native window**, and says no level there: only the text. That is so for
   WinUI's headings too (docs/plans/24-reader-vm.md, 7.3). It does say the headings in a rich text editor.
+
+**Language.** `Text.New("Bonjour").Language("fr")` lets a screen reader read the text with a French voice. It
+covers everything inside the element, changes nothing that is drawn, and is a language tag ("pt-BR"). The app's own
+language is `Strings.Language`. See [Localization](LOCALIZATION.md#say-what-language-the-app-is-in).
 
 **A `BoxElement` with a click handler is announced as a button.** When no role is set, the
 tree builder infers one from the element type, and the last rule is "a box with an

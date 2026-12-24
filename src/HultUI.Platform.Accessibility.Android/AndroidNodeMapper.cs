@@ -209,6 +209,8 @@ internal static class AndroidNodeMapper
             HintText = hint,
             StateDescription = state,
             Error = node.Error,
+            Language = node.Language ?? Strings.Language,
+            TextLanguage = role is AccessibilityRole.TextInput or AccessibilityRole.Document ? node.Language : node.Language ?? Strings.Language,
             PaneTitle = paneTitle,
             ContainerTitle = containerTitle,
             Expanded = role == AccessibilityRole.ComboBox ? null : node.Expanded,

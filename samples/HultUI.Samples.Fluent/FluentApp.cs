@@ -82,6 +82,7 @@ public sealed partial class FluentApp : Component
     [Reactive] public partial string? FormEmailError { get; set; }
     [Reactive] public partial string FormPostcode { get; set; }
     [Reactive] public partial string FormAge { get; set; }
+    [Reactive] public partial string FormFrench { get; set; }
     [Reactive] public partial int FormCountry { get; set; }
     [Reactive] public partial bool FormTerms { get; set; }
     public readonly Ref<BoxElement> FormFields = new();
@@ -272,6 +273,7 @@ public sealed partial class FluentApp : Component
         FormEmail = "";
         FormNickname = "";
         FormPostcode = "12";
+        FormFrench = "Bonne nuit, les petits.";
         FormAge = "";
         FormCountry = -1;
         Dark = true;

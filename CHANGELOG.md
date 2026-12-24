@@ -589,6 +589,21 @@ player's menus. Look a terminal up by its role or its automation id, not by `Acc
 **Why.** With step 1.3a an app in Swedish still had an English video player, and a screen reader heard English
 sentences about its charts. See `docs/LOCALIZATION.md`, "The other packages" (plan 25, step 1.3b).
 
+### Screen readers are told what language text is in
+
+**New.** `Strings.Language = "sv"` says what language the app is in, and `.Language("fr")` on any element says that
+it and everything inside it is in another. A screen reader can then use a voice for it: UI Automation's
+`Culture`, AT-SPI's `Locale` and `language`, and a locale on Android's text.
+
+**Changed.** On Linux every object said it was in the language of the system's number format. It says none until
+the app does, and Orca keeps the voice the user chose.
+
+**What to do.** Set `Strings.Language` before the first window, and again when the app changes language. WCAG asks
+for it (3.1.1) of an app that can be in another language than the user's system. Mark parts in another language (3.1.2).
+
+**Why.** A Swedish app was read with English sounds on an English system. See `docs/LOCALIZATION.md`, "Say what
+language the app is in" (plan 25, step 3.4).
+
 ### HultUI's own text in the app's language
 
 **New.** The text HultUI shows and says by itself, in Core's controls and in the window, comes from

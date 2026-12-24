@@ -1,0 +1,20 @@
+{
+  "about": "Text in another language than the app (plan 25, step 3.4): the Fluent sample's Form page has a text and a field in French below its form, and the sample says that it is in English. NVDA takes a language from a text's Culture attribute alone, so it changes voice for what the field holds and not for its name. Which voice it asks for is in the run's nvda.log: LangChangeCommand ('fr_FR'). Narrator says the language before the field's name. The VM has English voices only, so no change of voice can be heard in either reader.",
+  "checks": [
+    {
+      "name": "a-field-in-french",
+      "proves": "a reader reads a field in another language as any other, and NVDA asks for a voice of that language for the text in it",
+      "app": "fluent",
+      "readers": ["nvda", "narrator"],
+      "steps": [
+        { "name": "alt-v-opens-view", "keys": ["Alt+V"], "expect": { "announced": true } },
+        { "name": "down-to-form", "keys": ["Down"], "repeatUntil": { "says": "form", "max": 8 } },
+        { "name": "enter-goes-there", "keys": ["Enter"], "waitMs": 2000 },
+        { "name": "tab-to-the-english-field", "keys": ["Tab"], "repeatUntil": { "says": "postcode", "max": 20 }, "expect": { "says": ["postcode", "12"] } },
+        { "name": "tab-to-the-french-field", "keys": ["Tab"], "repeatUntil": { "says": "french", "max": 12 }, "waitMs": 4000, "shot": true, "dumpTree": true, "expect": { "nvda": { "says": ["your answer in french", "bonne nuit"] }, "narrator": { "says": ["french france", "your answer in french"] } } },
+        { "name": "read-the-line", "readers": ["nvda"], "nvdaKeys": ["NVDA+Up"], "waitMs": 3000, "expect": { "says": ["bonne nuit"] } },
+        { "name": "back-to-english", "keys": ["Shift+Tab"], "expect": { "says": ["send"], "saysNot": ["french"] } }
+      ]
+    }
+  ]
+}

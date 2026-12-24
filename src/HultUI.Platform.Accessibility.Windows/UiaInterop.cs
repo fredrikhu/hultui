@@ -21,6 +21,15 @@ internal static partial class UiaInterop
     public static partial nint UiaReturnRawElementProvider(
         IntPtr hwnd, IntPtr wParam, IntPtr lParam, IntPtr provider);
 
+    [LibraryImport("kernel32.dll", StringMarshalling = StringMarshalling.Utf16)]
+    private static partial uint LocaleNameToLCID(string name, uint flags);
+
+    /// <summary>The number Windows has for a language tag, "sv" as "sv-SE", or null: for none, for one Windows
+    /// does not know, and for one it knows and has no number for (all of which share 0x1000). Asked of
+    /// Windows, since .NET has no cultures in an app with <c>InvariantGlobalization</c>.</summary>
+    public static int? LocaleOf(string? language) =>
+        language is not null && LocaleNameToLCID(language, 0) is not (0 or 0x1000) and var number ? (int)number : null;
+
     // ── Window-procedure subclassing (serve WM_GETOBJECT from the real WndProc,
     //    not SDL's message-pump hook, which never sees the sent message). ──
     [LibraryImport("user32.dll", EntryPoint = "SetWindowLongPtrW")]
@@ -189,6 +198,8 @@ internal static partial class UiaInterop
     public const int UIA_AccessKeyPropertyId = 30007;
     public const int UIA_AutomationIdPropertyId = 30011;
     public const int UIA_HelpTextPropertyId = 30013;
+    /// <summary>The language of the element's words, as a Windows locale number (<see cref="LocaleOf"/>).</summary>
+    public const int UIA_CulturePropertyId = 30015;
     /// <summary>The text that labels the element, as a provider: XAML's AutomationProperties.LabeledBy.</summary>
     public const int UIA_LabeledByPropertyId = 30018;
     public const int UIA_IsRequiredForFormPropertyId = 30025;
@@ -279,6 +290,9 @@ internal static partial class UiaInterop
     public const int TextPatternRangeEndpoint_End = 1;
     public const int SupportedTextSelection_None = 0;
     public const int SupportedTextSelection_Single = 1;
+    /// <summary>The language of a text, as <see cref="UIA_CulturePropertyId"/> has an element's: what NVDA speaks
+    /// a field's text by.</summary>
+    public const int UIA_CultureAttributeId = 40004;
     public const int UIA_IsReadOnlyAttributeId = 40015;
     /// <summary>What kind of paragraph a text is: <see cref="StyleId_Normal"/>, or a heading,
     /// <see cref="StyleId_Custom"/> and its level (70001 to 70009).</summary>

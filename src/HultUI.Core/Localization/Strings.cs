@@ -27,6 +27,45 @@ public static class Strings
         if (tables.Length > 0) Changed?.Invoke();
     }
 
+    /// <summary>
+    /// The language the app's own words are in, as a language tag: "en", "sv", "pt-BR". A screen reader can
+    /// then speak the app with a voice for it, whatever language the user's system is in. Null, the
+    /// default, tells nothing: HultUI cannot know what an app is written in, and a wrong answer gets it
+    /// read by the wrong voice. Set it before the first window, and again with <see cref="Use"/> when the app
+    /// changes language. For a part in another language there is <see cref="Elements.Element.Language"/>.
+    /// </summary>
+    /// <exception cref="ArgumentException">Not a language tag: "sv_SE", for "sv-SE".</exception>
+    public static string? Language
+    {
+        get => s_language;
+        set
+        {
+            UIThread.VerifyAccess("Strings.Language");
+            s_language = LanguageTag(value);
+        }
+    }
+    // Read on the threads a reader asks on.
+    private static volatile string? s_language;
+
+    /// <summary><paramref name="tag"/> if it is made as a language tag is (BCP 47): letters and digits in parts of
+    /// at most eight, joined by hyphens, the first two letters or more. Null for null and for an empty one.
+    /// Not whether there is such a language.</summary>
+    /// <exception cref="ArgumentException">It is not.</exception>
+    internal static string? LanguageTag(string? tag)
+    {
+        if (string.IsNullOrEmpty(tag)) return null;
+        int part = 0;
+        bool first = true;
+        foreach (char c in tag)
+        {
+            if (c == '-' && part >= (first ? 2 : 1)) (part, first) = (0, false);
+            else if (++part > 8 || !(first ? char.IsAsciiLetter(c) : char.IsAsciiLetterOrDigit(c))) part = int.MaxValue - 1;
+            if (part > 8) break;
+        }
+        return part <= 8 && part >= (first ? 2 : 1) ? tag
+            : throw new ArgumentException($"\"{tag}\" is no language tag, which is written \"sv\" or \"sv-SE\".", nameof(tag));
+    }
+
     /// <summary>Raised by <see cref="Use"/>, on its thread, once the new tables are in place. The
     /// application listens; an app needs it only for text it keeps outside its components, such as a
     /// window's title.</summary>

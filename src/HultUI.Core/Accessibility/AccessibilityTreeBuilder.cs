@@ -1385,15 +1385,30 @@ public static partial class AccessibilityTreeBuilder
     internal static string? GivenName(Element element) =>
         element.AccessibleName ?? (element.LabelElement is { } label && (label.AccessibleName ?? label.Content) is { Length: > 0 } words ? words : null);
 
-    /// <summary>The element's semantics as its node has them: its own object, or, for a label and for a
-    /// field that has one, a copy that says which node the other is.</summary>
+    /// <summary>The element's semantics as its node has them: its own object, or a copy: for a label and for a
+    /// field that has one, saying which node the other is, and for an element inside one with a language,
+    /// saying which.</summary>
     private static AccessibleSemantics? ResolveSemantics(Element element)
     {
         var own = element.Semantics;
         var related = RelatedId(element);
-        if (related == default && own?.LabelFor is null) return own;
-        return (own ?? new()) with { LabelFor = null, Related = related, IsLabel = own?.LabelFor is not null };
+        var language = element.LanguageInForce;
+        if (related == default && own?.LabelFor is null)
+        {
+            if (own?.Language == language) return own;
+            if (own is null) return SaysOnly(language!);
+        }
+        return (own ?? new()) with
+        {
+            LabelFor = null, Related = related, IsLabel = own?.LabelFor is not null, Language = language,
+        };
     }
+
+    /// <summary>Semantics that say a language and nothing else. The nodes under one element all have the
+    /// same, so the last one made is kept: a page in a language of its own costs a build one object.</summary>
+    private static AccessibleSemantics SaysOnly(string language) =>
+        s_saysOnly is { } last && last.Language == language ? last : s_saysOnly = new() { Language = language };
+    private static AccessibleSemantics? s_saysOnly;
 
     /// <summary>The field <paramref name="element"/> labels, or its own label
     /// (<see cref="AccessibleSemantics.Related"/>).</summary>

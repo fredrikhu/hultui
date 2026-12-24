@@ -12,7 +12,7 @@ namespace HultUI.Core.Accessibility;
 /// <para>It never changes once made: a setter puts another in its place. So the node of a tree built from
 /// the element holds the same object, read on the bridges' threads, and a build copies nothing. A label's
 /// node and its field's have a copy each, which says who the other is (<see cref="Related"/>).</para>
-/// <para>For something new to say (plan 25: a language, a cell's place), add it here and to
+/// <para>For something new to say (plan 25: a cell's place), add it here and to
 /// <see cref="Same"/>, then give <see cref="AccessibilityNode"/> what the bridges read of it and
 /// <see cref="AccessibilityTreeDiffer"/> its comparison. The builder and both in-place refreshes carry
 /// the object whole.</para>
@@ -35,6 +35,10 @@ internal sealed record AccessibleSemantics
     /// <summary><see cref="Element.AccessibleError"/>: never empty.</summary>
     public string? Error { get; init; }
 
+    /// <summary><see cref="Element.Language"/>: never empty. An element has its own, a node the one in force
+    /// where its element is.</summary>
+    public string? Language { get; init; }
+
     /// <summary>The ref to the field a text labels (<see cref="TextElement.LabelFor{T}"/>). An element's only:
     /// a node, which outlives its element, has <see cref="Related"/> in its place.</summary>
     public IRef? LabelFor { get; init; }
@@ -47,8 +51,8 @@ internal sealed record AccessibleSemantics
     public bool IsLabel { get; init; }
 
     /// <summary>Whether a node made with <paramref name="a"/> tells what one made with
-    /// <paramref name="b"/> does. Not of the description and of the label, which a node resolves for
-    /// itself.</summary>
+    /// <paramref name="b"/> does. Not of the description, the label and the language, which a node resolves
+    /// for itself.</summary>
     public static bool Same(AccessibleSemantics? a, AccessibleSemantics? b) =>
         ReferenceEquals(a, b)
         || (a?.HeadingLevel ?? 0) == (b?.HeadingLevel ?? 0)

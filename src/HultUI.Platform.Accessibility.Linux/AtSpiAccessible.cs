@@ -475,6 +475,24 @@ internal sealed class AtSpiAccessible
         node.LabelledBy is { } label ? (AtSpiConstants.RelationLabelledBy, label)
         : node.LabelFor is { } field ? (AtSpiConstants.RelationLabelFor, field) : null;
 
+    /// <summary>The language the object, or one above it, was given (<see cref="AccessibilityNode.Language"/>).</summary>
+    public string? Language => (ItemOf?.List.Node ?? Node)?.Language;
+
+    /// <summary>
+    /// The locale of an object with words in <paramref name="language"/>, or else in the app's: "sv_SE.UTF-8",
+    /// as ATK's objects have it from the C library. Empty where neither is known, and Orca keeps its
+    /// voice. It takes the language and the region of it, so a script in the tag is left out.
+    /// </summary>
+    public static string LocaleOf(string? language)
+    {
+        if ((language ?? Strings.Language) is not { } tag) return "";
+        string[] parts = tag.Split('-');
+        string? region = null;
+        for (int i = 1; i < parts.Length && region is null && parts[i].Length > 1; i++)
+            if (parts[i].Length == 2 || parts[i].Length == 3 && char.IsAsciiDigit(parts[i][0])) region = parts[i].ToUpperInvariant();
+        return parts[0].ToLowerInvariant() + (region is null ? "" : "_" + region) + ".UTF-8";
+    }
+
     /// <summary>The <c>level</c> attribute: a heading's level; null for a node that is none.</summary>
     public static string? LevelOf(AccessibilityNode node) =>
         node.HeadingLevel is > 0 and var level ? level.ToString(CultureInfo.InvariantCulture) : null;

@@ -499,6 +499,22 @@ public sealed class AccessibilityNode
 
     private const int DefaultHeadingLevel = 2;
 
+    /// <summary>
+    /// The language of the node's words, as the element or the nearest one above it was given
+    /// (<see cref="Element.Language"/>); null when none was. A bridge then tells the app's
+    /// (<see cref="Localization.Strings.Language"/>), but not of what a field holds: the user wrote that.
+    /// </summary>
+    public string? Language
+    {
+        get
+        {
+            // The items of a list and an element's described content have none of their own: their owner's.
+            for (var node = this; node is not null; node = node.Parent)
+                if (node._extras?.Semantics?.Language is { } language) return language;
+            return null;
+        }
+    }
+
     /// <summary>Whether the field has to be filled in (<see cref="Element.AccessibleRequired"/>): UIA's
     /// IsRequiredForForm, AT-SPI's <c>required</c> state.</summary>
     public bool IsRequired => _extras?.Semantics is { Required: true };

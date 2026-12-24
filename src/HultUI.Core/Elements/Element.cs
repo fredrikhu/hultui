@@ -1361,6 +1361,44 @@ public abstract class Element
     }
 
     /// <summary>
+    /// The language of the element's words and of everything inside it, as a language tag ("fr", "pt-BR",
+    /// "zh-Hant"), where it is not the app's (<see cref="Localization.Strings.Language"/>): a quotation, a
+    /// message, a field for a translation. Null, the default, takes the one above. A screen reader can then
+    /// speak it with a voice for it: UIA's Culture, AT-SPI's Locale and <c>language</c>, a locale on
+    /// Android's text. It changes nothing drawn. A change is told.
+    /// </summary>
+    /// <exception cref="ArgumentException">Not a language tag: "fr_FR", for "fr-FR".</exception>
+    public string? Language
+    {
+        get => _semantics?.Language;
+        set
+        {
+            value = Localization.Strings.LanguageTag(value);
+            if (Language == value) return;
+            if (value is not null) s_languages = true;
+            _semantics = (_semantics ?? new()) with { Language = value };
+            NotifyAccessibilityPropertyChanged(AccessibilityProperties.Language);
+        }
+    }
+
+    // Whether any element was ever given a language. Most apps give none, and every node made and every
+    // one compared asks what language it is in: they then look no further than here.
+    private static bool s_languages;
+
+    /// <summary>The <see cref="Language"/> of the element or of the nearest one above it that has one; null
+    /// for none.</summary>
+    internal string? LanguageInForce
+    {
+        get
+        {
+            if (!s_languages) return null;
+            for (Element? e = this; e is not null; e = e._parent)
+                if (e._semantics?.Language is { } language) return language;
+            return null;
+        }
+    }
+
+    /// <summary>
     /// Whether the field has to be filled in, as a screen reader says it: UIA's IsRequiredForForm, AT-SPI's
     /// <c>required</c> state, and in the state TalkBack says. It checks nothing and draws nothing, so show
     /// it as well. A change is told.
@@ -1477,6 +1515,8 @@ public abstract class Element
             NotifyAccessibilityPropertyChanged(AccessibilityProperties.Description);
         if ((was?.HeadingLevel ?? 0) != (now?.HeadingLevel ?? 0))
             NotifyAccessibilityPropertyChanged(AccessibilityProperties.HeadingLevel);
+        if (was?.Language != now?.Language)
+            NotifyAccessibilityPropertyChanged(AccessibilityProperties.Language);
         if ((was?.Required ?? false) != (now?.Required ?? false))
             NotifyAccessibilityPropertyChanged(AccessibilityProperties.IsRequired);
         if (was?.Error != now?.Error)

@@ -263,4 +263,28 @@ public class NodeMappingTests
         Assert.Equal("Tab", h.Node(tab).RoleDescription);
         Assert.True(h.Node(link).Can(AndroidActions.Click));
     }
+
+    /// <summary>The words TalkBack is to change its voice for: a part's language, else the app's; and of
+    /// what a field holds, which the user may have written, only a part's.</summary>
+    [Fact]
+    public void Words_SayWhatLanguageTheyAreIn()
+    {
+        var title = Text.New("Reports");
+        var name = TextInput.New("Astrid").AccessibleName("Name");
+        var quote = Text.New("Bonjour");
+        var translation = TextInput.New("Bonne nuit").AccessibleName("Traduction");
+        using var h = Page(title, name, Flex.Column().Language("fr").Children(quote, translation));
+        (string?, string?) Languages(Element element) => (h.Node(element).Language, h.Node(element).TextLanguage);
+
+        Assert.Equal((null, null), Languages(title));
+        try
+        {
+            Core.Localization.Strings.Language = "sv";
+            Assert.Equal(("sv", "sv"), Languages(title));
+            Assert.Equal(("sv", null), Languages(name));
+            Assert.Equal(("fr", "fr"), Languages(quote));
+            Assert.Equal(("fr", "fr"), Languages(translation));
+        }
+        finally { Core.Localization.Strings.Language = null; }
+    }
 }

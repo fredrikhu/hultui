@@ -545,6 +545,25 @@ the link in the document of its Rich text page, with Read only on. Enter opens o
 NVDA reads the text round a link as the focus comes into it, as it reads any named thing round the focus (a toolbar's
 "Formatting grouping"), and not again between its links.
 
+### 7.6 Text in another language (plan 25, step 3.4)
+
+`checks/language-fluent.json` tabs to a field in French at the end of the Fluent sample's Form page. The sample says
+that it is in English, and so is the field's label.
+
+**What was heard (2026-12-24, run `language-3.4-1`):**
+
+| Step | NVDA | Narrator |
+|---|---|---|
+| Tab to the field | "Your answer in French edit", "French (not supported)", "Bonne nuit, les petits." | "Enter French (France), your answer in French, edit", then the text |
+| The current line | "Bonne nuit, les petits." | – |
+| Shift+Tab, back to English | "Send button" | "Send, button" |
+
+- **NVDA asks for a French voice for the text alone.** Its log has `LangChangeCommand ('fr_FR')` before the text, and
+  `('en_US')` before the name and before "Send". It says "not supported" since the VM has English voices only, so
+  the change of voice itself was not heard in either reader.
+- **Narrator says the language** as it comes to the field, and nothing of it on the way back. The words are Whisper's
+  transcript: "Enter French, France".
+
 ## 8. Where the VM may differ from real hardware
 
 - **NVDA's modifier key.** The virtual keyboard sends Insert as a hardware key, which NVDA takes as its

@@ -90,6 +90,21 @@ public class EventTests
     }
 
     [Fact]
+    public void APartsChangeOfLanguage_IsToldByWhatIsInIt()
+    {
+        var quote = Text.New("Bonjour");
+        var part = Flex.Column().Children(quote);
+        using var h = Page(part);
+        int id = h.Id(quote);
+
+        part.Language = "fr";
+        h.Apply();
+
+        Assert.Equal([Content(id, AndroidContentChange.Undefined)], Told(h));
+        Assert.Equal("fr", h.Bridge.Node(id)!.TextLanguage);
+    }
+
+    [Fact]
     public void AFieldThatTurnsWrong_OrRequired_IsToldAsThat()
     {
         var input = TextInput.New("").AccessibleName("Age");

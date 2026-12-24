@@ -471,6 +471,9 @@ public sealed unsafe class WindowsAccessibilityBridge : IAccessibilityBridge, IT
     internal int ServedItemControlType(ElementId listId) =>
         UiaFragment.MapControlType(AccessibilityTreeBuilder.ItemRoleOf(NodeOf(listId)?.Role ?? AccessibilityRole.List));
 
+    /// <summary>The language an element or one above it was given (<see cref="AccessibilityNode.Language"/>).</summary>
+    internal string? LanguageOf(ElementId id) => NodeOf(id)?.Language;
+
     /// <summary>Whether the items a list serves on demand are a menu's entries, which offer no
     /// SelectionItem (<see cref="UiaFragment.OffersSelection"/>).</summary>
     internal bool ServesMenuItems(ElementId listId) => NodeOf(listId)?.Role == AccessibilityRole.Menu;
@@ -1665,6 +1668,7 @@ public sealed unsafe class WindowsAccessibilityBridge : IAccessibilityBridge, IT
             AccessibilityProperties.Name => UiaInterop.UIA_NamePropertyId,
             AccessibilityProperties.Description => UiaInterop.UIA_HelpTextPropertyId,
             AccessibilityProperties.HeadingLevel => UiaInterop.UIA_HeadingLevelPropertyId,
+            AccessibilityProperties.Language => UiaInterop.UIA_CulturePropertyId,
             AccessibilityProperties.IsRequired => UiaInterop.UIA_IsRequiredForFormPropertyId,
             AccessibilityProperties.IsReadOnly => UiaInterop.UIA_ValueIsReadOnlyPropertyId,
             AccessibilityProperties.Value => UiaInterop.UIA_ValueValuePropertyId,
