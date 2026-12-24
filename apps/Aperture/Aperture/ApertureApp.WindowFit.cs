@@ -1,4 +1,5 @@
 using Aperture.Theme;
+using HultUI.Core.Events;
 
 namespace Aperture;
 
@@ -37,8 +38,8 @@ public sealed partial class ApertureApp
     /// the library's bar (<see cref="LibraryChipsInAStrip"/>).</summary>
     private bool? _fitLibraryStrip;
 
-    /// <summary>How what lies over the film was laid out for the window's height, when the last build
-    /// built the player.</summary>
+    /// <summary>How what lies over the film was laid out for the player's height, when the last build
+    /// built the player (<see cref="FollowPlayerHeight"/>).</summary>
     private PlayerFit? _fitPlayer;
 
     private void StartWindowFit()
@@ -65,7 +66,6 @@ public sealed partial class ApertureApp
         // another width by a turn, a split screen or a font size, not by a drag.
         if (Halide.Phone && width != _fitWidth) return true;
         if (_fitLibraryStrip is bool strip && LibraryChipsInAStrip(width) != strip) return true;
-        if (_fitPlayer is { } fit && PlayerFitsIn(height) != fit) return true;
         foreach (float cardWidth in _fitCardWidths)
             if (CardsAcross(cardWidth, width) != CardsAcross(cardWidth, _fitWidth)) return true;
         return _fitHero && (HeroHeightAt(height) != HeroHeightAt(_fitHeight)
@@ -74,7 +74,22 @@ public sealed partial class ApertureApp
 
     // ── Over the film, in a low window ───────────────────────────────────
 
-    /// <summary>What a window's height leaves room for over the film: whether the card for what is up
+    /// <summary>The player's height as last laid out. Less than the window's on Android, whose status and
+    /// navigation bars the player keeps clear of: 23 of the 180 units of a phone on its side.</summary>
+    private float _playerHeight;
+    private float PlayerHeight => _playerHeight > 0f ? _playerHeight : _window.LayoutHeight;
+
+    /// <summary>The player was laid out at another height: a build follows if it would lay out what is
+    /// over the film in another way. By the layout and not by the window's size, which the system's bars
+    /// coming and going does not change.</summary>
+    private void FollowPlayerHeight(LayoutChangedEvent e)
+    {
+        if (!e.SizeChanged) return;
+        _playerHeight = e.Box.Height;
+        if (_fitPlayer is { } fit && PlayerFitsIn(_playerHeight) != fit) MarkViewDirty();
+    }
+
+    /// <summary>What a height leaves room for over the film: whether the card for what is up
     /// next is the low one, and whether the title strip gives way to what is open over the bar.</summary>
     private readonly record struct PlayerFit(bool LowCard, bool TitleGivesWay);
 
@@ -91,10 +106,10 @@ public sealed partial class ApertureApp
     /// the player's timing strip lay under them. Not in a narrow window, which is an upright phone's and
     /// has the height.
     /// </summary>
-    private PlayerFit PlayerFitsIn(float windowHeight)
+    private PlayerFit PlayerFitsIn(float height)
     {
         if (_videoPlayer is not { } player || Halide.Narrow) return default;
-        float room = windowHeight - TitleStripHeight;
+        float room = height - TitleStripHeight;
         if (_upNext is not null)
         {
             room -= UpNextCardBottom;

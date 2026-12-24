@@ -53,7 +53,7 @@ as a direction against the picture, and the slider shows which way is which:
   - **Reset**.
 - In a player with less than 230 units over its bar (a phone on its side at a large font size) the strip is
   three rows: the title with the value beside it, the slider with **Reset** beside it, and the line from the
-  symptom. An app's title over the picture gives way to it where the window cannot hold both
+  symptom, which goes with less than 86 over the bar. An app's title over the picture gives way to it where the window cannot hold both
   (`VideoPlayer.IsTimingOpen`).
 - Steps: 0.1 s for subtitles, 0.05 s for sound (lip sync is noticed at a few hundredths). A held key
   repeats.

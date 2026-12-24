@@ -402,7 +402,7 @@ the strip for the subtitles' timing are never wider than the player.
 
 **Fixed.** With the phone on its side at 2.0, the slider that moves the sound or the subtitles in time was off the top
 of the screen. A player with less than 230 units over its bar now has a lower strip: the offset beside the title, and
-Reset beside the slider.
+Reset beside the slider. With less than 86 the strip leaves its hint out.
 
 **New.** `VideoPlayer.ControlsHeight` is how much of the player's foot the bar takes: 52, 92 or 132 units in the
 default theme. `VideoPlayer.IsTimingOpen` says whether that strip is open over the bar.

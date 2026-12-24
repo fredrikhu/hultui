@@ -191,7 +191,7 @@ public sealed partial class ApertureApp
     {
         // In a narrow window the words and the buttons stand over each other. In a low one the buttons
         // stand side by side, and the card is as low as two lines of text.
-        bool low = PlayerFitsIn(_window.LayoutHeight).LowCard;
+        bool low = PlayerFitsIn(PlayerHeight).LowCard;
         var card = (Halide.Narrow ? Flex.Column(gap: Halide.S2).Width(_window.LayoutWidth - Halide.S3 * 2)
                 : Flex.Row(gap: Halide.S4).AlignItems(AlignItems.Center))
             .Padding(low ? new Thickness(6f, Halide.S3, 6f, Halide.S3) : new Thickness(Halide.Narrow ? Halide.S3 : Halide.S4))
@@ -203,7 +203,7 @@ public sealed partial class ApertureApp
             .AutomationId("up-next");
         card.Position.Type = PositionType.Absolute;
         card.Position.Right = Dimension.Px(Halide.Narrow || low ? Halide.S3 : Halide.S5);
-        if (low) card.MaxWidth(Dimension.Px(_window.LayoutWidth - Halide.S3 * 2));
+        if (low) card.MaxWidth(Dimension.Percent(94));   // of the sheet: a camera's cutout takes some of the window's width
         // Over the player's controls, which are two or three rows on a phone: the card lay on them.
         card.Position.Bottom = Dimension.Px(UpNextCardBottom);
         card.ZIndex(10);

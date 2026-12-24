@@ -499,6 +499,7 @@ public sealed partial class ApertureApp
         sheet.Position.Left = Dimension.Px(0);
         sheet.Position.Top = Dimension.Px(0);
         sheet.ZIndex(40);
+        sheet.OnLayoutChanged(FollowPlayerHeight);
 
         var column = Flex.Column(gap: 0).Size(Dimension.Percent(100), Dimension.Percent(100));
 
@@ -521,7 +522,7 @@ public sealed partial class ApertureApp
         // The title strip rides over the picture's top edge. It follows the transport
         // bar's own visibility so a still frame is never permanently captioned. In a window too
         // low for both it gives way to what is open over the bar, until that is closed.
-        _fitPlayer = PlayerFitsIn(_window.LayoutHeight);
+        _fitPlayer = PlayerFitsIn(PlayerHeight);
         if ((_videoPlayer is null || _videoPlayer.ControlsVisible) && !_fitPlayer.Value.TitleGivesWay)
             column.AddChild(PlayerTitleStrip());
 

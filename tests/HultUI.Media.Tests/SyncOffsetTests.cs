@@ -202,8 +202,10 @@ public class SyncOffsetTests
 
     /// <summary>A low player, a phone on its side at a large font size, has the strip in three rows: at 206
     /// high its slider was off the top. All of it is on the player there, clear of the bar, with no words
-    /// cut and the slider where it was as the offset's words get longer. A higher player has five.</summary>
+    /// cut and the slider where it was as the offset's words get longer. A higher player has five, and one
+    /// lower still has two, without the hint.</summary>
     [Theory]
+    [InlineData(358, 156, true)]
     [InlineData(390, 180, true)]
     [InlineData(457, 206, true)]
     [InlineData(610, 274, true)]
@@ -226,15 +228,18 @@ public class SyncOffsetTests
             }
 
         using var f = new Fixture(width: width, height: height);
+        bool lowest = height - f.VideoPlayer.ControlsHeight < VideoPlayer.LowestHeight;
         HultUI.Core.Primitives.Rect Box(string id) => f.Window.FindByAutomationId(id)!.Element.WindowBorderBox;
         foreach (var menu in new[] { "video-subtitles", "video-audio" })
         {
             f.PickLast(menu);
             var strip = Box("video-timing-strip");
             Assert.True(strip.Y >= 0f && strip.X >= 0f && strip.Right <= width, $"{menu}: the strip is at {strip}");
-            Assert.Equal(height - f.VideoPlayer.ControlsHeight - 8f, strip.Bottom, 0.5f);
-            Assert.Equal(low, Box("video-timing-reset").Y < Box("video-timing-hint").Y);
-            if (low) Assert.InRange(strip.Height, 60f, 86f - 8f);   // what IsTimingOpen promises an app
+            Assert.Equal(height - f.VideoPlayer.ControlsHeight - (lowest ? 4f : 8f), strip.Bottom, 0.5f);
+            Assert.Equal(low, Box("video-timing-reset").Y < Box("video-timing-slider").Bottom);
+            Assert.Equal(!lowest, f.Window.FindByAutomationId("video-timing-hint") is not null);
+            if (lowest) Assert.InRange(strip.Height, 45f, 60f);
+            else if (low) Assert.InRange(strip.Height, 60f, 86f - 8f);   // what IsTimingOpen promises an app
             else Assert.InRange(strip.Height, 100f, height > 400 ? 300f : 172f - 8f);
 
             var slider = Box("video-timing-slider");
@@ -242,7 +247,7 @@ public class SyncOffsetTests
             var stepped = Box("video-timing-slider");
             Assert.Equal(slider.X, stepped.X, 0.1f);
             Assert.Equal(slider.Y, stepped.Y, 0.1f);
-            foreach (var words in low ? ["earlier", "later", "value", "hint"] : Array.Empty<string>())
+            foreach (var words in lowest ? ["earlier", "later", "value"] : low ? ["earlier", "later", "value", "hint"] : Array.Empty<string>())
                 Assert.Equal(whole[menu + words], Box("video-timing-" + words).Width, 0.5f);
             f.Press(KeyCode.Escape);
         }

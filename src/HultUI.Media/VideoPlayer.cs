@@ -74,16 +74,21 @@ public sealed class VideoPlayer : Component
     internal const float ThreeRowsWidth = 350f;
 
     /// <summary>
-    /// Whether the player has little height over its bar (<see cref="LowHeight"/>): a phone on its side
-    /// at a large font size, 457 x 206 at 2.0. The timing strip is then three rows and not five, whose
-    /// slider was off the top of the screen. Not under <see cref="ThreeRowsWidth"/>, where the strip's
-    /// words and its slider have no room beside each other.
+    /// The rows of the timing strip: five, or three in a player with little height over its bar
+    /// (<see cref="LowHeight"/>), a phone on its side at a large font size, 457 x 206 at 2.0. The
+    /// slider of five was off the top of the screen there. Two, without the hint, where three have no
+    /// room either (<see cref="LowestHeight"/>). Always five under <see cref="ThreeRowsWidth"/>, where
+    /// the strip's words and its slider have no room beside each other.
     /// </summary>
-    private readonly Signal<bool> _low = new(false);
+    private readonly Signal<int> _timingRows = new(5);
 
     /// <summary>With less than this over the bar, in layout units, the timing strip is the low one: the
     /// other is up to 172 with the space under it, and an app's title over the picture about 56.</summary>
     internal const float LowHeight = 230f;
+
+    /// <summary>With less than this over the bar, the strip has no hint: a phone 360 wide on its side at
+    /// 2.0, whose 180 units of height the system's bars take 23 of.</summary>
+    internal const float LowestHeight = 86f;
     private readonly Signal<VideoPlayerTheme> _theme = new(VideoPlayerTheme.CreateDefault(Theme.Light));
     /// <summary>Where the pointer is on the scrubber, in seconds, while it is over it. A plain
     /// field: a move along the track writes the preview card in place (<see cref="ShowPreview"/>).</summary>
@@ -610,8 +615,9 @@ public sealed class VideoPlayer : Component
             if (!e.SizeChanged) return;
             int rows = e.Box.Width < ThreeRowsWidth ? 3 : e.Box.Width < NarrowWidth || DPad ? 2 : 1;
             if (rows != _rows.Value) _rows.Value = rows;
-            bool low = rows < 3 && e.Box.Height - BarHeight(_theme.Peek(), rows) < LowHeight;
-            if (low != _low.Value) _low.Value = low;
+            float over = e.Box.Height - BarHeight(_theme.Peek(), rows);
+            int timingRows = rows > 2 || over >= LowHeight ? 5 : over >= LowestHeight ? 3 : 2;
+            if (timingRows != _timingRows.Value) _timingRows.Value = timingRows;
         });
         root.WithRef(_root);
 
@@ -629,16 +635,17 @@ public sealed class VideoPlayer : Component
     /// slider whose ends say <b>Earlier</b> and <b>Later</b> with a cut at its middle where it is in
     /// sync, the offset in words, what to do about the usual symptom, and Reset. An empty host
     /// otherwise, so the player's children stay the same in number. In a low player
-    /// (<see cref="_low"/>) the offset stands beside the title, and Reset beside the slider.
+    /// (<see cref="_timingRows"/>) the offset stands beside the title, and Reset beside the slider.
     /// </summary>
     private Element TimingStrip(VideoPlayerTheme theme, MediaPlayer player, Timing timing, float opacity)
     {
         int rows = _rows.Value;
-        bool low = _low.Value;
+        int timingRows = _timingRows.Value;
+        bool low = timingRows < 5;
         var host = Box.New().Width(Dimension.Percent(100)).AlignItems(AlignItems.Center).AutomationId("video-timing");
         host.Position.Type = PositionType.Absolute;
         host.Position.Left = Dimension.Px(0);
-        host.Position.Bottom = Dimension.Px(BarHeight(theme, rows) + 8f);
+        host.Position.Bottom = Dimension.Px(BarHeight(theme, rows) + (timingRows == 2 ? 4f : 8f));
         if (timing == Timing.None)
         {
             host.IsHitTestVisible = false;
@@ -685,10 +692,12 @@ public sealed class VideoPlayer : Component
         var hint = Text.New(subtitles ? words.SubtitleTimingHint : words.SoundSyncHint)
             .TextColor(theme.MutedForeground).MaxLines(low ? 1 : rows > 2 ? 5 : 2).AutomationId("video-timing-hint");
         if (low)
+        {
             strip.Children(
                 Flex.Row(gap: 12).Children(heading, value),
-                Flex.Row(gap: 8).AlignItems(AlignItems.Center).Children(earlier, slider, later, reset),
-                hint.TextOverflow(TextOverflow.Ellipsis));
+                Flex.Row(gap: 8).AlignItems(AlignItems.Center).Children(earlier, slider, later, reset));
+            if (timingRows > 2) strip.AddChild(hint.TextOverflow(TextOverflow.Ellipsis));
+        }
         else strip.Children(
             heading,
             // The words at the slider's ends; under them where the player is too narrow for all three.
