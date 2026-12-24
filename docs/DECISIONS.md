@@ -1643,6 +1643,17 @@ setting above changes. Walking up at each question would have cost every press, 
 a reader are all covered. An input filter was declined: `NumericUpDown` and `MaxLength` cover the ordinary cases,
 and a filter that refuses characters stops input methods and confuses readers.
 
+### A form field is an element of its own, and the framework checks no values
+
+`Field.New(label, control)` draws the label, the star, the error and the hint, and tells screen readers the same, from one
+call each. There is no validation framework: rules, and when to show that one is broken, belong to the app.
+
+- **Not `.Label(...)` and `.Error(...)` on every element.** A control has no place to draw them; it would have to wrap
+  itself in another element, which breaks its refs, sizes and keys.
+- **The control is not looked for.** With something beside it the app gives its ref. A guess would be silent when wrong.
+- **An error is announced only after the control was left.** Told earlier it interrupts, and on the focused control
+  a reader says it already.
+
 ### A popup is held to its window by its own maximum size, not by the layout engine (plan 25, step 2.5)
 
 No popup may be larger than its window less a margin. There were three places to say so.

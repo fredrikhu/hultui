@@ -45,7 +45,7 @@ focusable and has a non-negative index is in the ring, drawn or not.
 
 `FocusEvent` and `BlurEvent` are dispatched **directly** to the element — they do not
 bubble. Read state from them rather than deriving it from clicks: click already focuses
-the nearest focusable ancestor of what was hit, so Tab and click share one path and
+the nearest focusable ancestor of what was hit (or, on a label, its field), so Tab and click share one path and
 stay in sync. `FocusEvent.Reason` says how focus arrived — `Next` (Tab), `Previous`
 (Shift+Tab), `Pointer` (a press) or `Programmatic` — for an element with a tab order
 of its own inside it, such as a web page, which starts at its first stop on `Next`
@@ -192,6 +192,7 @@ the bottom edge of Organizer's own-food editor, a dialog whose body is a scroll 
 | Tab, Shift+Tab, `Window.MoveFocus`, `Window.FocusEdge` | Yes, on every window |
 | A D-pad's arrow, or anything else on a D-pad window (`ArrowKeysMoveFocus`) | Yes: on a TV the focus is the only cursor |
 | A press, mouse or finger | No: the user pressed what they can see, and a jump under the pointer surprises them. A browser's click does not scroll either |
+| `Field.FocusFirstError` | Yes, and the ring shows: the user did not choose the field, and it may be out of sight |
 | `Element.Focus()` from app code | No (a browser's `focus({ preventScroll: true })`): the app chose the element, and may have chosen the scroll too |
 | A popup that scrolls opening, or a window that shrinks round it | Yes, inside the popup: what has the focus stays in view (docs/ELEMENTS.md, "Popups in a small window") |
 | An overlay closing and giving the focus back | No: the user is back at the scroll they left, as with a browser's dialog |

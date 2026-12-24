@@ -262,6 +262,12 @@ public sealed record FluentPalette
                 Background = Critical, Text = TextOnAccent, Border = AccentStrokeBottom,
             },
         },
+        Field = new FieldTheme
+        {
+            LabelFontSize = Fluent.BodySize,
+            LabelFontWeight = FontWeight.Regular,
+            MessageFontSize = Fluent.CaptionSize,
+        },
         Slider = new SliderTheme
         {
             // WinUI leaves the unfilled track a mid grey rather than a hairline, and puts the

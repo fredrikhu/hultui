@@ -98,7 +98,9 @@ public class BlobWorkingSetTests(ITestOutputHelper output)
     /// <summary>A diagram zooming draws its text under a new scale each frame (plan 23 step 3,
     /// docs/design/ELEMENT-TRANSFORM.md §4). The context's blobs are keyed by the text and its font, not
     /// the matrix: 240 frames from 0.5× to 4× and turning make none after the first, and Skia's own
-    /// glyph cache, which does key on the scale, stays inside its budget.</summary>
+    /// glyph cache, which does key on the scale, goes on coming back under its budget. Not on every frame: the
+    /// whole process shares that cache, and with other tests' text drawn meanwhile a frame ends up to 79 KB over it
+    /// now and then. One that is never emptied is at 52 MB or more for the last 60 frames.</summary>
     [Fact]
     public void TextUnderAnAnimatingScale_MakesNoBlobsAfterItsFirstFrame()
     {
@@ -120,11 +122,15 @@ public class BlobWorkingSetTests(ITestOutputHelper output)
 
         Zoomed(0);
         long first = ctx.BlobsMade;
-        for (int frame = 1; frame < 240; frame++) Zoomed(frame);
+        long least = long.MaxValue, limit = SkiaSharp.SKGraphics.GetFontCacheLimit();
+        for (int frame = 1; frame < 240; frame++)
+        {
+            Zoomed(frame);
+            if (frame >= 180) least = Math.Min(least, SkiaSharp.SKGraphics.GetFontCacheUsed());
+        }
         Assert.Equal(first, ctx.BlobsMade);
-        long used = SkiaSharp.SKGraphics.GetFontCacheUsed(), limit = SkiaSharp.SKGraphics.GetFontCacheLimit();
-        Assert.True(used <= limit, $"the glyph cache holds {used} bytes, over its {limit}");
-        output.WriteLine($"{first} blobs on the first frame, none after; glyph cache {used / 1024} of {limit / 1024} KiB");
+        Assert.True(least <= limit, $"the glyph cache held {least} bytes or more for 60 frames, over its {limit}");
+        output.WriteLine($"{first} blobs on the first frame, none after; glyph cache down to {least / 1024} of {limit / 1024} KiB");
         surface.Dispose();
     }
 

@@ -58,8 +58,12 @@ public partial class TextElement : Element
     /// text.</para>
     /// <para>The two may be built in either order and by different components, as long as both use the same
     /// ref. A label counts while it is in the window. A field has one label: the last text built for it.</para>
+    /// <para>A press on the label focuses the field, and a click on it clicks a check box, a radio button or a
+    /// switch. <see cref="Builders.Field"/> makes the label, the field and the texts under it in one.</para>
     /// </remarks>
-    public TextElement LabelFor<T>(Ref<T> field) where T : Element
+    public TextElement LabelFor<T>(Ref<T> field) where T : Element => LabelFor((IRef)field);
+
+    internal TextElement LabelFor(IRef field)
     {
         LabelForRef = field;
         return this;

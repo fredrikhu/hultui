@@ -858,6 +858,7 @@ public abstract class Element
     }
     internal void SetInteractionFocused(bool value)
     {
+        if (_focused && !value && _refs is not null) LeaveField();
         _focused = value;
         if (_interaction is { } s && s.Focused != value) { s.Focused = value; s.Recompute(this, animate: true); }
     }
@@ -1515,6 +1516,27 @@ public abstract class Element
         r.SetTarget(this);
         return this;
     }
+
+    /// <summary>Makes <paramref name="link"/> the element's tie to the <see cref="FieldElement"/> it is in, in
+    /// place of one it had: an app may keep a control and build the field round it anew.</summary>
+    internal void SetFieldLink(FieldLink link)
+    {
+        _refs ??= [];
+        int at = _refs.FindIndex(r => r is FieldLink);
+        if (at < 0) _refs.Add(link);
+        else _refs[at] = link;
+        link.SetTarget(this);
+    }
+
+    private void LeaveField()
+    {
+        foreach (var r in _refs!)
+            if (r is FieldLink link) link.Left = true;
+    }
+
+    /// <summary>The element this one is the label of (<see cref="TextElement.LabelFor{T}"/>), while it is in the
+    /// window: where a press on the label puts the focus.</summary>
+    internal Element? Labelled => _semantics?.LabelFor?.Target is Element { IsMounted: true } labelled ? labelled : null;
 
     // ──── Events ────
     /// <summary>
@@ -2748,12 +2770,13 @@ public abstract class Element
 
     /// <summary>Whether the pointer does something here, so a small neighbour's larger area gives way to
     /// it (<see cref="HitTester.PointerTarget"/>): a handler for a pointer event, a menu, a tooltip or a
-    /// drag. The focus alone does not count: a page or a scroll view may take it.</summary>
+    /// drag, and a label, whose click is its field's. The focus alone does not count: a page or a scroll
+    /// view may take it.</summary>
     internal bool TakesPointer
     {
         get
         {
-            if (Draggable || _tooltipText is not null) return true;
+            if (Draggable || _tooltipText is not null || LabelForRef is not null) return true;
             // The app's menu. An element's own is a text field's or a selectable label's, which have handlers.
             if (_contextMenuItems is { } menu && !ReferenceEquals(menu, NoContextMenu)) return true;
             if (_handlers is not { } items) return false;

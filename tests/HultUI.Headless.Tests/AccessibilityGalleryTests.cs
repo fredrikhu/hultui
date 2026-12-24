@@ -111,6 +111,16 @@ public class AccessibilityGalleryTests
         ["read-only number field"] = Of(() => NumericUpDown.New(5).AccessibleName("Copies").ReadOnly()),
         ["read-only date picker"] = Of(() => DatePicker.New(new DateOnly(2026, 12, 22)).AccessibleName("From").ReadOnly()),
         ["read-only time picker"] = Of(() => TimePicker.New(new TimeOnly(9, 30)).AccessibleName("At").ReadOnly()),
+        ["form field"] = Of(() => Field.New("Name", TextInput.New("abc")).Required().Hint("As in your passport").Width(200)),
+        ["form fields with errors"] = Of(() => Flex.Column(gap: 12).Width(200).Children(
+            Field.New("Name", TextInput.New("abc")).Required().Hint("As in your passport").Error("Enter your last name too."),
+            Field.New("Notes", TextArea.New("abc").Height(40)).Error("Write more."),
+            Field.New("Size", Dropdown.New(["One", "Two"])).Error("Choose a size."))),
+        ["more form fields with errors"] = Of(() => Flex.Column(gap: 12).Width(200).Children(
+            Field.New("Copies", NumericUpDown.New(5)).Error("At most three."),
+            Field.New("From", DatePicker.New(new DateOnly(2026, 12, 22))).Error("Choose a later day."),
+            Field.New("Colour", Flex.Column(gap: 8).Children(RadioButton.New("c", false, "Red"), RadioButton.New("c", false, "Blue"))).Error("Choose a colour."),
+            Field.New(Checkbox.New(false, "I accept the terms")).Required().Error("Accept the terms."))),
         ["disabled form"] = Of(() => Flex.Column(gap: 8).Width(200).Enabled(false).Children(
             TextInput.New("abc").AccessibleName("Name"), TextArea.New("abc").AccessibleName("Notes").Height(40), Combo(),
             Dropdown.New(["One", "Two"], 0).AccessibleName("Size"), NumericUpDown.New(5).AccessibleName("Copies"),

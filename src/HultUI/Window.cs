@@ -2960,6 +2960,17 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         UIThread.WakeIfParked();
     }
 
+    void IPreFrameHost.FocusAndReveal(Element element)
+    {
+        // A form that was sent: a reader says the field the focus goes to with its error, and the others' as
+        // the user gets to them. Announced too, the first was said twice and the rest in one go.
+        _announcements.RemoveAll(a => a.Source is FieldElement);
+        element.Focus();
+        // Shown as Tab's is, wherever the user pressed last: they did not choose this one.
+        _focusFromKeyboard = true;
+        _revealFocusOf = _focusManager.FocusedElement;
+    }
+
     /// <summary>
     /// Runs <paramref name="callback"/> at the start of the next frame, before style and layout,
     /// and asks for that frame. A callback already waiting is not added twice: a drag asks on every
@@ -4361,7 +4372,15 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
                     DispatchRelease(upEvt, target);
                     TakePointerHold(upEvt, null, isOverlayHit ? overlayOffset : default);
                     if (clickEvt is not null)
+                    {
                         EventDispatcher.Dispatch(clickEvt, target);
+                        // A label's click is its check box's, as in a web page. The press focused it. One that followed a
+                        // link in the label stopped there.
+                        if (target.Labelled is CheckboxElement or RadioButtonElement or ToggleSwitchElement
+                            && clickEvt is { Handled: false, StopPropagation: false })
+                            EventDispatcher.Dispatch(new ClickEvent { Position = clickEvt.Position, Button = clickEvt.Button, Modifiers = clickEvt.Modifiers },
+                                target.Labelled!);
+                    }
                     if (dblClickEvt is not null)
                         EventDispatcher.Dispatch(dblClickEvt, target);
                 }
@@ -5036,7 +5055,8 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     }
 
     /// <summary>
-    /// Walks from the hit target up through ancestors to find the nearest focusable element.
+    /// Walks from the hit target up through ancestors to find the nearest focusable element, or the one
+    /// a label is for (<see cref="TextElement.LabelFor{T}"/>).
     /// Returns null if no focusable ancestor exists (clicking on non-interactive area clears focus).
     /// <paramref name="at"/> is where the press is, in the target's tree: a text focusable for its links
     /// alone takes the focus on one of them, and leaves a press beside them to what it is in, a list's
@@ -5049,6 +5069,8 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         {
             if (current.IsFocusable && (LinkNodes.Of(current) is not { OnlyStops: true } links || at is { } p && links.At(p) >= 0))
                 return current;
+            if (current.Labelled is { IsFocusable: true } field)
+                return field;
             current = current.Parent;
         }
         return null;

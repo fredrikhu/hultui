@@ -421,6 +421,21 @@ public class FluentSampleTests
         session.Window.FindByRole(AccessibilityRole.Checkbox, "Terms")!.Click();
         session.PumpFrames(3);
         Assert.Null(Of(AccessibilityRole.Checkbox, "Terms").Error);
+
+        // Looked at when it is left.
+        session.Window.FindByRole(AccessibilityRole.TextInput, "Nickname")!.Focus();
+        session.Window.TypeText("7");
+        session.PumpFrames(2);
+        Assert.Null(Of(AccessibilityRole.TextInput, "Nickname").Error);
+        session.Window.PressKey(KeyCode.Tab);
+        session.PumpFrames(2);
+        Assert.Equal("Use letters only.", Of(AccessibilityRole.TextInput, "Nickname").Error);
+
+        // Sent: to the first field with an error.
+        session.Window.FindByRole(AccessibilityRole.Button, "Send")!.Click();
+        session.PumpFrames(2);
+        Assert.Equal("Enter an address with an @.", Of(AccessibilityRole.TextInput, "Email address").Error);
+        Assert.True(session.Window.FindByRole(AccessibilityRole.TextInput, "Email address")!.IsFocused);
     }
 
     /// <summary>

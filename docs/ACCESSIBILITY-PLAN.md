@@ -1103,6 +1103,9 @@ Elements expose these to UIA today (property/pattern → how to opt in):
   NVDA reads out each on the focused field. A label's new words are its field's Name change. A change on a
   field alone makes its one node again; a label's walks the elements in place, and builds no tree.
   Not covered: a required or invalid field in a web page on Linux, which `CefAccessibleTree` does not map.
+  `Field.New(label, control)` (2026-12-23, step 2.2) draws all of it and sets it. Its message is a text of its own for a
+  reader that walks the page, and the control's `Error`. A new one is announced when the control has been left; on the
+  focused control NVDA and TalkBack read the change themselves.
 - **Acting through a pattern** (2026-10-22) — every pattern below that changes something
   queues the change for the UI thread (`AccessibilityActionRouter`) and makes it through the
   element's own handler, as the pointer, a key or a paste would: the same events, the same

@@ -57,10 +57,10 @@ public class A11yFieldTests
     private sealed class Page : Component
     {
         public string? Words = "Age";
-        public bool Required, ReadOnly, LabelHidden, Extra;
+        public bool Required, ReadOnly, LabelHidden, Extra, TwoFields;
         public string? Error, Description;
         public readonly Ref<TextElement> Label = new();
-        public readonly Ref<TextInputElement> Field = new();
+        public readonly Ref<TextInputElement> Field = new(), Next = new();
 
         public override Element Build()
         {
@@ -74,6 +74,7 @@ public class A11yFieldTests
             var field = TextInput.New("12").AccessibleRequired(Required).AccessibleError(Error).ReadOnly(ReadOnly);
             field.AccessibleDescription = Description;
             column.AddChild(field.WithRef(Field));
+            if (TwoFields) column.AddChild(TextInput.New("").WithRef(Next));
             for (int i = 0; i < 40; i++) column.AddChild(TextB.New($"Line {i}"));
             if (Extra) column.AddChild(TextB.New("Extra"));
             return column;
@@ -276,6 +277,49 @@ public class A11yFieldTests
 
         Change(rig.Session, page, way, p => p.Error = "Enter your age.");
         Assert.Equal((true, false, "Enter your age. In years."), Now());
+    }
+
+    /// <summary>A field checked as it is left: its error comes in the frame that moves the focus, before the
+    /// focus event, and NVDA read it as the focused field's, then again as the field announced it.</summary>
+    [WindowsTheory]
+    [InlineData(Way.Rebuild)]
+    [InlineData(Way.OnTheElement)]
+    [InlineData(Way.WithALine)]
+    [SupportedOSPlatform("windows")]
+    public void UIA_WhatIsWrongWithAFieldTheFocusLeaves_IsAnswered_AndNotTold(Way way)
+    {
+        var page = new Page { TwoFields = true };
+        using var rig = new UiaRig(page);
+        var field = page.Field.Current!.Id;
+        string? Help() => rig.Words(field, UiaInterop.UIA_HelpTextPropertyId);
+        page.Field.Current!.Focus();
+        Settle(rig.Session);
+        rig.Raised.Clear();
+
+        page.Next.Current!.Focus();
+        Change(rig.Session, page, way, p => p.Error = "Enter your age.");
+        Assert.Equal("Enter your age.", Help());
+        var told = rig.Told(field);
+        Assert.Contains(UiaInterop.UIA_IsDataValidForFormPropertyId, told);
+        Assert.DoesNotContain(UiaInterop.UIA_HelpTextPropertyId, told);
+
+        // The same for a description, alone and with the error.
+        page.Field.Current!.Focus();
+        Settle(rig.Session);
+        page.Next.Current!.Focus();
+        rig.Raised.Clear();
+        Change(rig.Session, page, way, p => (p.Error, p.Description) = (null, "In years."));
+        Assert.Equal("In years.", Help());
+        Assert.DoesNotContain(UiaInterop.UIA_HelpTextPropertyId, rig.Told(field));
+
+        // Once it is left, and while it has the focus, it is told.
+        Change(rig.Session, page, way, p => p.Error = "Enter your age.");
+        Assert.Contains(UiaInterop.UIA_HelpTextPropertyId, rig.Told(field));
+        page.Field.Current!.Focus();
+        Settle(rig.Session);
+        rig.Raised.Clear();
+        Change(rig.Session, page, way, p => p.Error = "Enter your age in years.");
+        Assert.Contains(UiaInterop.UIA_HelpTextPropertyId, rig.Told(field));
     }
 
     [WindowsTheory]
