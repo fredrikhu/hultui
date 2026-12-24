@@ -1,4 +1,5 @@
 using HultUI.Core.Accessibility;
+using HultUI.Core.Animation;
 using HultUI.Core.Builders;
 using HultUI.Core.Events;
 using HultUI.Core.Layout;
@@ -36,6 +37,7 @@ internal sealed class ComboListElement : BoxElement, IFitsWindow
     {
         _owner = owner;
         _theme = theme;
+        Exit = Motion.Popup;
         BackgroundColor = theme.Background;
         BorderColor = theme.BorderColor;
         CornerRadius = new CornerRadius(theme.CornerRadius);

@@ -42,6 +42,8 @@ internal sealed class OverlayEntry
     /// focused control in it into view, where it scrolls.</summary>
     public bool RevealFocus { get; set; } = true;
     public bool StyleResolved { get; set; }
+    /// <summary>Set when a frame has shown it. One that closes before has nothing to fade away.</summary>
+    public bool Drawn { get; set; }
     public bool LayoutDone { get; set; }
     /// <summary>Set when the window changes size: its next frame, once the overlay is laid out at
     /// that size, keeps it on screen, as an opening does.</summary>

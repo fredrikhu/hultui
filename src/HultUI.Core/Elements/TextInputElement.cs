@@ -1282,7 +1282,7 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing, IInputMet
         NoteReaderLine(contentBox, textTop, textHeight);
 
         // Draw text or placeholder
-        if (displayText.Length == 0 && !string.IsNullOrEmpty(Placeholder) && !(_focused && TakesEdits))
+        if (displayText.Length == 0 && !string.IsNullOrEmpty(Placeholder) && !(LooksFocused && TakesEdits))
         {
             var placeholderStyle = style with { TextColor = PlaceholderColor };
             ctx.DrawText(Placeholder, new Rect(contentBox.X, textTop, contentBox.Width, textHeight),

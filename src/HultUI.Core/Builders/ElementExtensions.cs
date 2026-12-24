@@ -441,6 +441,10 @@ public static class ElementExtensions
         el.AddTransition(property, ms / 1000f, easing ?? Animation.Easing.EaseOutCubic);
         return el;
     }
+    /// <summary>The animation the element comes with, <c>Motion.Fade(0.12f)</c>; see <see cref="Element.Enter"/>.</summary>
+    public static T Enter<T>(this T el, Animation.Motion motion) where T : Element { el.Enter = motion; return el; }
+    /// <summary>The animation the element goes with, once it is out of the tree; see <see cref="Element.Exit"/>.</summary>
+    public static T Exit<T>(this T el, Animation.Motion motion) where T : Element { el.Exit = motion; return el; }
 
     // ──── Transform ──── (rotate/scale/translate pivot on the element's center; helpers merge)
     public static T Transform<T>(this T el, Transform2D transform) where T : Element { el.Transform = transform; return el; }

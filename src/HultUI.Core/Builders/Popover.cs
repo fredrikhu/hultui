@@ -1,4 +1,5 @@
 using HultUI.Core.Accessibility;
+using HultUI.Core.Animation;
 using HultUI.Core.Components;
 using HultUI.Core.Elements;
 using HultUI.Core.Events;
@@ -118,6 +119,7 @@ public sealed class Popover
         _closing = false;
         _view = new View(this);
         _host = _view.Mount();
+        _host.Exit = Motion.Popup;
         _host.OnOwn<KeyDownEvent>(OnKeyDown);
         _handle = overlayHost.ShowAnchoredOverlay(_host, anchor, Place, dismissOnOutsideClick: true, onDismissed: OnDismissed);
 
