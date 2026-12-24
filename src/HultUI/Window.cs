@@ -7602,6 +7602,9 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
                 if (ranges.Count >= MaxPatchedLeaves) window._a11yPropertyDirty = true;
                 else if (!ranges.Contains(element)) ranges.Add(element);
             }
+            // A table shows other columns: its own node is made again, with its rows carried over, and so
+            // are the cells of the row that holds the focus, the only ones with nodes.
+            else if (propertyName == AccessibilityProperties.Columns) window._a11yWalkDue = true;
             // A label and its field, or the words of a label, which are its field's name: two nodes, and
             // the field is found when the frame's rebuilds are done (Element.Relabel). The frame walks the
             // elements in place, which looks at both.
@@ -7688,7 +7691,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
             else if (propertyName == AccessibilityProperties.IsSelected
                 && (element.IsMenuEntry || element.AccessibleSelected is not null
                     && (element.Parent is IAccessibleItemSource { PublishesItemNodes: false }
-                        || element.Role is AccessibilityRole.ListItem or AccessibilityRole.Button)))
+                        || element.Role is AccessibilityRole.ListItem or AccessibilityRole.Row or AccessibilityRole.Button)))
             {
                 if (!window._a11yOwnSelection.Contains(element)) window._a11yOwnSelection.Add(element);
             }

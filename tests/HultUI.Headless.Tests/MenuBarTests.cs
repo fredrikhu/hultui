@@ -241,6 +241,15 @@ public sealed class MenuBarTests
         f.Pump();
         Assert.False(f.Bar.IsActive);
 
+        // Nor is Alt after Ctrl or Shift, whose last key a screen reader took (Narrator's Ctrl+Shift+Alt+Up).
+        foreach (var held in new[] { KeyModifiers.Ctrl, KeyModifiers.Shift, KeyModifiers.Ctrl | KeyModifiers.Shift })
+        {
+            f.Session.Window.KeyDown(KeyCode.AltLeft, held | KeyModifiers.Alt);
+            f.Session.Window.KeyUp(KeyCode.AltLeft, held);
+            f.Pump();
+            Assert.False(f.Bar.IsActive);
+        }
+
         // AltGr, which types @ on a Swedish keyboard, is left alone.
         f.Session.Window.KeyDown(KeyCode.AltRight, KeyModifiers.None, modifierKeys: ModifierKeys.AltGr);
         f.Session.Window.KeyUp(KeyCode.AltRight);

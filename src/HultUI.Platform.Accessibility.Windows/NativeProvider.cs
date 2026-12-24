@@ -119,6 +119,44 @@ internal interface INativeScroll
 [SupportedOSPlatform("windows")]
 internal interface INativeScrollItem { int ScrollIntoView(); }
 
+/// <summary>IGridProvider: a table's cells by row and column.</summary>
+[SupportedOSPlatform("windows")]
+internal interface INativeGrid
+{
+    // Returns the cell as an AddRef'd IRawElementProviderSimple*, or null.
+    int GetItem(int row, int column, out IntPtr pRetVal);
+    int GetRowCount(out int pRetVal);
+    int GetColumnCount(out int pRetVal);
+}
+
+/// <summary>ITableProvider. The headers are SAFEARRAYs of IRawElementProviderSimple* (VT_UNKNOWN).</summary>
+[SupportedOSPlatform("windows")]
+internal interface INativeTable
+{
+    int GetRowHeaders(out IntPtr pRetVal);
+    int GetColumnHeaders(out IntPtr pRetVal);
+    int GetRowOrColumnMajor(out int pRetVal);
+}
+
+/// <summary>IGridItemProvider: a cell's place in its table.</summary>
+[SupportedOSPlatform("windows")]
+internal interface INativeGridItem
+{
+    int GetRow(out int pRetVal);
+    int GetColumn(out int pRetVal);
+    int GetRowSpan(out int pRetVal);
+    int GetColumnSpan(out int pRetVal);
+    int GetContainingGrid(out IntPtr pRetVal);
+}
+
+/// <summary>ITableItemProvider: a cell's headers, as <see cref="INativeTable"/> gives a table's.</summary>
+[SupportedOSPlatform("windows")]
+internal interface INativeTableItem
+{
+    int GetRowHeaderItems(out IntPtr pRetVal);
+    int GetColumnHeaderItems(out IntPtr pRetVal);
+}
+
 /// <summary>ITextProvider and ITextProvider2 (whose vtable extends it), as one interface: the
 /// text pattern. Ranges come back as AddRef'd ITextRangeProvider* pointers.</summary>
 [SupportedOSPlatform("windows")]
@@ -216,6 +254,10 @@ internal static unsafe class NativeProvider
     private static readonly Guid IID_RangeValue = new("36dc7aef-33e6-4691-afe1-2be7274b3d33");
     private static readonly Guid IID_Selection = new("fb8b03af-3bdf-48d4-bd36-1a65793be168");
     private static readonly Guid IID_ItemContainer = new("e747770b-39ce-4382-ab30-d8fb3f336f24");
+    private static readonly Guid IID_Grid = new("b17d6187-0907-464b-a168-0ef17a1572b1");
+    private static readonly Guid IID_Table = new("9c860395-97b3-490a-b52a-858cc22af166");
+    private static readonly Guid IID_GridItem = new("d02541f1-fb81-4d64-ae32-f520f8a6dbd1");
+    private static readonly Guid IID_TableItem = new("b9734fa6-771f-4d78-9c90-2517999349cd");
     private static readonly Guid IID_TextProvider = new("3589c92c-63f3-4367-99bb-ada653b77cf2");
     private static readonly Guid IID_TextProvider2 = new("0dc5e6ed-3e16-4bf1-8f9a-a979878bc195");
     private static readonly Guid IID_TextRange = new("5347ad7b-c355-46f8-aff5-909033582f63");
@@ -235,6 +277,10 @@ internal static unsafe class NativeProvider
     private static readonly IntPtr VtRangeValue;
     private static readonly IntPtr VtSelection;
     private static readonly IntPtr VtItemContainer;
+    private static readonly IntPtr VtGrid;
+    private static readonly IntPtr VtTable;
+    private static readonly IntPtr VtGridItem;
+    private static readonly IntPtr VtTableItem;
     private static readonly IntPtr VtServiceProvider;
     private static readonly IntPtr VtText;
     private static readonly IntPtr VtTextRange;
@@ -319,6 +365,27 @@ internal static unsafe class NativeProvider
         VtItemContainer = BuildVtable(
             (IntPtr)(delegate* unmanaged<IntPtr, IntPtr, int, UiaVariant, IntPtr*, int>)&IC_FindItemByProperty);
 
+        VtGrid = BuildVtable(
+            (IntPtr)(delegate* unmanaged<IntPtr, int, int, IntPtr*, int>)&Grid_GetItem,
+            (IntPtr)(delegate* unmanaged<IntPtr, int*, int>)&Grid_GetRowCount,
+            (IntPtr)(delegate* unmanaged<IntPtr, int*, int>)&Grid_GetColumnCount);
+
+        VtTable = BuildVtable(
+            (IntPtr)(delegate* unmanaged<IntPtr, IntPtr*, int>)&Table_GetRowHeaders,
+            (IntPtr)(delegate* unmanaged<IntPtr, IntPtr*, int>)&Table_GetColumnHeaders,
+            (IntPtr)(delegate* unmanaged<IntPtr, int*, int>)&Table_GetRowOrColumnMajor);
+
+        VtGridItem = BuildVtable(
+            (IntPtr)(delegate* unmanaged<IntPtr, int*, int>)&GI_GetRow,
+            (IntPtr)(delegate* unmanaged<IntPtr, int*, int>)&GI_GetColumn,
+            (IntPtr)(delegate* unmanaged<IntPtr, int*, int>)&GI_GetRowSpan,
+            (IntPtr)(delegate* unmanaged<IntPtr, int*, int>)&GI_GetColumnSpan,
+            (IntPtr)(delegate* unmanaged<IntPtr, IntPtr*, int>)&GI_GetContainingGrid);
+
+        VtTableItem = BuildVtable(
+            (IntPtr)(delegate* unmanaged<IntPtr, IntPtr*, int>)&TI_GetRowHeaderItems,
+            (IntPtr)(delegate* unmanaged<IntPtr, IntPtr*, int>)&TI_GetColumnHeaderItems);
+
         // ITextProvider's six methods, then ITextProvider2's two: one table for both.
         VtText = BuildVtable(
             (IntPtr)(delegate* unmanaged<IntPtr, IntPtr*, int>)&Text_GetSelection,
@@ -402,6 +469,10 @@ internal static unsafe class NativeProvider
         if (logic is INativeRangeValue) { vt[n] = VtRangeValue; iids[n] = IID_RangeValue; n++; }
         if (logic is INativeSelection) { vt[n] = VtSelection; iids[n] = IID_Selection; n++; }
         if (logic is INativeItemContainer) { vt[n] = VtItemContainer; iids[n] = IID_ItemContainer; n++; }
+        if (logic is INativeGrid) { vt[n] = VtGrid; iids[n] = IID_Grid; n++; }
+        if (logic is INativeTable) { vt[n] = VtTable; iids[n] = IID_Table; n++; }
+        if (logic is INativeGridItem) { vt[n] = VtGridItem; iids[n] = IID_GridItem; n++; }
+        if (logic is INativeTableItem) { vt[n] = VtTableItem; iids[n] = IID_TableItem; n++; }
         if (logic is INativeTextProvider)
         {
             vt[n] = VtText; iids[n] = IID_TextProvider; n++;
@@ -633,6 +704,20 @@ internal static unsafe class NativeProvider
     [UnmanagedCallersOnly] private static int Sel2_GetCanSelectMultiple(IntPtr t, int* p) { try { int hr = ((INativeSelection)Target(t)!).GetCanSelectMultiple(out int v); *p = v; return hr; } catch (Exception ex) { *p = 0; return Hr(ex, 0); } }
     [UnmanagedCallersOnly] private static int Sel2_GetIsSelectionRequired(IntPtr t, int* p) { try { int hr = ((INativeSelection)Target(t)!).GetIsSelectionRequired(out int v); *p = v; return hr; } catch (Exception ex) { *p = 0; return Hr(ex, 0); } }
     [UnmanagedCallersOnly] private static int IC_FindItemByProperty(IntPtr t, IntPtr startAfter, int propertyId, UiaVariant value, IntPtr* p) { try { return ((INativeItemContainer)Target(t)!).FindItemByProperty(startAfter, propertyId, value, out *p); } catch (Exception ex) { *p = IntPtr.Zero; return Hr(ex, 0); } }
+
+    [UnmanagedCallersOnly] private static int Grid_GetItem(IntPtr t, int row, int column, IntPtr* p) { try { return ((INativeGrid)Target(t)!).GetItem(row, column, out *p); } catch (Exception ex) { *p = IntPtr.Zero; return Hr(ex, 0); } }
+    [UnmanagedCallersOnly] private static int Grid_GetRowCount(IntPtr t, int* p) { try { int hr = ((INativeGrid)Target(t)!).GetRowCount(out int v); *p = v; return hr; } catch (Exception ex) { *p = 0; return Hr(ex, 0); } }
+    [UnmanagedCallersOnly] private static int Grid_GetColumnCount(IntPtr t, int* p) { try { int hr = ((INativeGrid)Target(t)!).GetColumnCount(out int v); *p = v; return hr; } catch (Exception ex) { *p = 0; return Hr(ex, 0); } }
+    [UnmanagedCallersOnly] private static int Table_GetRowHeaders(IntPtr t, IntPtr* p) { try { return ((INativeTable)Target(t)!).GetRowHeaders(out *p); } catch (Exception ex) { *p = IntPtr.Zero; return Hr(ex, 0); } }
+    [UnmanagedCallersOnly] private static int Table_GetColumnHeaders(IntPtr t, IntPtr* p) { try { return ((INativeTable)Target(t)!).GetColumnHeaders(out *p); } catch (Exception ex) { *p = IntPtr.Zero; return Hr(ex, 0); } }
+    [UnmanagedCallersOnly] private static int Table_GetRowOrColumnMajor(IntPtr t, int* p) { try { int hr = ((INativeTable)Target(t)!).GetRowOrColumnMajor(out int v); *p = v; return hr; } catch (Exception ex) { *p = 0; return Hr(ex, 0); } }
+    [UnmanagedCallersOnly] private static int GI_GetRow(IntPtr t, int* p) { try { int hr = ((INativeGridItem)Target(t)!).GetRow(out int v); *p = v; return hr; } catch (Exception ex) { *p = 0; return Hr(ex, 0); } }
+    [UnmanagedCallersOnly] private static int GI_GetColumn(IntPtr t, int* p) { try { int hr = ((INativeGridItem)Target(t)!).GetColumn(out int v); *p = v; return hr; } catch (Exception ex) { *p = 0; return Hr(ex, 0); } }
+    [UnmanagedCallersOnly] private static int GI_GetRowSpan(IntPtr t, int* p) { try { int hr = ((INativeGridItem)Target(t)!).GetRowSpan(out int v); *p = v; return hr; } catch (Exception ex) { *p = 0; return Hr(ex, 0); } }
+    [UnmanagedCallersOnly] private static int GI_GetColumnSpan(IntPtr t, int* p) { try { int hr = ((INativeGridItem)Target(t)!).GetColumnSpan(out int v); *p = v; return hr; } catch (Exception ex) { *p = 0; return Hr(ex, 0); } }
+    [UnmanagedCallersOnly] private static int GI_GetContainingGrid(IntPtr t, IntPtr* p) { try { return ((INativeGridItem)Target(t)!).GetContainingGrid(out *p); } catch (Exception ex) { *p = IntPtr.Zero; return Hr(ex, 0); } }
+    [UnmanagedCallersOnly] private static int TI_GetRowHeaderItems(IntPtr t, IntPtr* p) { try { return ((INativeTableItem)Target(t)!).GetRowHeaderItems(out *p); } catch (Exception ex) { *p = IntPtr.Zero; return Hr(ex, 0); } }
+    [UnmanagedCallersOnly] private static int TI_GetColumnHeaderItems(IntPtr t, IntPtr* p) { try { return ((INativeTableItem)Target(t)!).GetColumnHeaderItems(out *p); } catch (Exception ex) { *p = IntPtr.Zero; return Hr(ex, 0); } }
 
     // ── ITextProvider / ITextProvider2 ──
     [UnmanagedCallersOnly] private static int Text_GetSelection(IntPtr t, IntPtr* p) { try { return ((INativeTextProvider)Target(t)!).GetSelection(out *p); } catch (Exception ex) { *p = IntPtr.Zero; return Hr(ex, Failed); } }

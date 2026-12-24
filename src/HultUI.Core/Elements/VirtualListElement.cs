@@ -536,6 +536,26 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
         return LabelOf(item);
     }
 
+    string? IAccessibleItemSource.GetCellText(int index, int column)
+    {
+        if ((uint)index >= (uint)_items.Count || AccessibleColumns is not AccessibleColumns<T> columns
+            || (uint)column >= (uint)columns.Count) return null;
+        if (columns.TextOf(_items[index], column) is { } text) return text;
+        // A column with only a cell of the app's own making has no text to give: what the cell holds, while
+        // its row is on screen. Asked on a reader's thread, whose bridge takes whatever that throws.
+        return _activeElements.TryGetValue(index, out var row) && CellIn(row.Element, column + 1) is { } cell
+            ? AccessibilityTreeBuilder.GetContentText(cell) : null;
+    }
+
+    private static Element? CellIn(Element element, int column)
+    {
+        if (element.Semantics?.Column == column) return element;
+        var children = element.Children;
+        for (int i = 0; i < children.Count; i++)
+            if (CellIn(children[i], column) is { } cell) return cell;
+        return null;
+    }
+
     private string? LabelOf(T item) => _accessibleLabel is { } label ? label(item) : item?.ToString();
 
     int IAccessibleItemSource.ItemOfRow(Element row)

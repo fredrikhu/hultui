@@ -243,8 +243,11 @@ internal sealed class AccessibilityActionRouter : IAccessibilityActionHost, IAcc
                 if (source.ItemRect(index) is { } cell)
                 {
                     // Placed on both axes (a list in columns, rows wider than the list): its column,
-                    // as the list reveals an index, and its row.
-                    list.ScrollRangeIntoViewHorizontal(cell.X, cell.Width);
+                    // as the list reveals an index, and its row. Not a row that fills the list already: one
+                    // wider than the list has no more of itself to show, and went from end to end with each
+                    // row a reader walked to.
+                    float left = list.ScrollOffsetX, right = left + list.Layout.AbsoluteContentBox.Width;
+                    if (cell.X > left || cell.Right < right) list.ScrollRangeIntoViewHorizontal(cell.X, cell.Width);
                     list.ScrollRangeIntoView(cell.Y, cell.Height);
                 }
                 else

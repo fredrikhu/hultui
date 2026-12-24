@@ -158,7 +158,7 @@ internal sealed class SurfaceAccessibility : Java.Lang.Object, View.IOnHoverList
                     _ => SelectionMode.None,
                 }));
         if (node.CollectionItem is { } item)
-            info.SetCollectionItemInfo(AccessibilityNodeInfo.CollectionItemInfo.Obtain(item.Row, 1, item.Column, 1, item.Heading, item.Selected));
+            info.SetCollectionItemInfo(AccessibilityNodeInfo.CollectionItemInfo.Obtain(item.Row, 1, item.Column, item.ColumnSpan, item.Heading, item.Selected));
         if (node.SelectionStart >= 0) info.SetTextSelection(node.SelectionStart, node.SelectionEnd);
         if (node.Granularities != AndroidGranularity.None) info.MovementGranularities = (MovementGranularity)(int)node.Granularities;
         info.LiveRegion = node.LiveRegion switch

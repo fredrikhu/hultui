@@ -37,7 +37,7 @@ namespace HultUI.Platform.Accessibility.Windows;
 /// </para>
 /// </remarks>
 [SupportedOSPlatform("windows")]
-public sealed unsafe class WindowsAccessibilityBridge : IAccessibilityBridge, ITreeDiffBorrower, IEagerItemsLimit, IDisposable
+public sealed unsafe partial class WindowsAccessibilityBridge : IAccessibilityBridge, ITreeDiffBorrower, IEagerItemsLimit, IDisposable
 {
     /// <summary>
     /// The most items a list has as item nodes in this bridge's trees; past it they are served on
@@ -413,7 +413,7 @@ public sealed unsafe class WindowsAccessibilityBridge : IAccessibilityBridge, IT
         if (VirtualItemId.TryDecode(itemId, out listId, out index))
             return listId != default;
         if (_wrappers.TryGetValue(itemId, out var w) && w.Node.Parent is { } parent
-            && parent.Role == AccessibilityRole.List)
+            && parent.Role is AccessibilityRole.List or AccessibilityRole.Table)
         {
             var kids = parent.Children;
             for (int i = 0; i < kids.Count; i++)
@@ -1658,6 +1658,13 @@ public sealed unsafe class WindowsAccessibilityBridge : IAccessibilityBridge, IT
             // node, so both have different children now.
             RaiseStructureChanged(wrapper.ElementId, UiaInterop.StructureChangeType_ChildrenInvalidated);
             RaiseStructureChanged(null, UiaInterop.StructureChangeType_ChildrenInvalidated);
+            return;
+        }
+        if (propertyName == AccessibilityProperties.Columns)
+        {
+            // Every row has other cells, which have no nodes to add or remove.
+            if (wrapper.Node.Role == AccessibilityRole.Table)
+                RaiseStructureChanged(wrapper.ElementId, UiaInterop.StructureChangeType_ChildrenInvalidated);
             return;
         }
         int propertyId = propertyName switch

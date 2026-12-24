@@ -156,7 +156,7 @@ internal sealed class UiaFragment : INativeSimple, INativeFragment
             // List items are invokable so assistive tech can activate any row —
             // including virtualized ones whose id routes back to the owning list —
             // and expose selection so it can report/move to the selected row.
-            AccessibilityRole.ListItem when patternId == UiaInterop.UIA_InvokePatternId
+            AccessibilityRole.ListItem or AccessibilityRole.Row when patternId == UiaInterop.UIA_InvokePatternId
                 => new UiaInvokeProvider(_bridge, ElementId),
             // A menu's entry runs its command; one that opens a menu of its own (a menu bar's
             // title) expands instead.
@@ -166,7 +166,7 @@ internal sealed class UiaFragment : INativeSimple, INativeFragment
             // through, not a selection: Junction's sidebar) offers none, as anything else with no
             // state does. Offered, it answered "not selected", and NVDA said so on every row. A
             // list's item node always carries one.
-            AccessibilityRole.ListItem when patternId == UiaInterop.UIA_SelectionItemPatternId && _isSelected is not null
+            AccessibilityRole.ListItem or AccessibilityRole.Row when patternId == UiaInterop.UIA_SelectionItemPatternId && _isSelected is not null
                 => new UiaSelectionItemProvider(_bridge, ElementId),
             // A menu's entry is no SelectionItem, as a Win32 or WinUI menu's is not: a reader said
             // "selected" on every entry it walked. The entry the keyboard is on has the focus instead.
@@ -206,16 +206,22 @@ internal sealed class UiaFragment : INativeSimple, INativeFragment
                 => new UiaRangeValueProvider(_bridge, ElementId),
             // Scroll views and (scrollable) lists expose the Scroll pattern, and a tree that scrolls
             // (a list of rows that says it is a tree), as a Win32 tree view does.
-            (AccessibilityRole.ScrollView or AccessibilityRole.List) when patternId == UiaInterop.UIA_ScrollPatternId
+            (AccessibilityRole.ScrollView or AccessibilityRole.List or AccessibilityRole.Table) when patternId == UiaInterop.UIA_ScrollPatternId
                 => new UiaScrollProvider(_bridge, ElementId),
             AccessibilityRole.Tree when patternId == UiaInterop.UIA_ScrollPatternId && Node.ScrollExtent is not null
                 => new UiaScrollProvider(_bridge, ElementId),
             // A list is a selection container and supports finding items by property
             // (both valuable for large virtualized lists — no per-item walk needed).
-            AccessibilityRole.List when patternId == UiaInterop.UIA_SelectionPatternId
+            AccessibilityRole.List or AccessibilityRole.Table when patternId == UiaInterop.UIA_SelectionPatternId
                 => new UiaSelectionProvider(_bridge, ElementId),
-            AccessibilityRole.List when patternId == UiaInterop.UIA_ItemContainerPatternId
+            AccessibilityRole.List or AccessibilityRole.Table when patternId == UiaInterop.UIA_ItemContainerPatternId
                 => new UiaItemContainerProvider(_bridge, ElementId),
+            // A table is told by its columns: one an app named so has the role alone.
+            AccessibilityRole.Table when patternId is UiaInterop.UIA_GridPatternId or UiaInterop.UIA_TablePatternId && Node.Columns is not null
+                => new UiaTableProvider(_bridge, ElementId),
+            AccessibilityRole.Cell when WindowsAccessibilityBridge.TryPlaceInTable(Node, out var table, out int row, out int key)
+                && _bridge.CellPattern(patternId, table, row, key) is { } cell
+                => cell,
             // A menu that publishes its items (a context menu, a menu bar's menu) is their
             // selection container as a list is, with the same three patterns.
             AccessibilityRole.Menu when patternId == UiaInterop.UIA_ScrollPatternId && Node.ItemSource is not null
@@ -289,6 +295,9 @@ internal sealed class UiaFragment : INativeSimple, INativeFragment
             // Narrator read; NVDA reads nothing of DescribedBy (plan 24, 7.4).
             UiaInterop.UIA_IsRequiredForFormPropertyId => UiaVariant.FromBool(node.IsRequired),
             UiaInterop.UIA_IsDataValidForFormPropertyId => UiaVariant.FromBool(node.Error is null),
+            // A cell with something of its own in it is no text, as WPF's is not.
+            UiaInterop.UIA_ControlTypePropertyId when node.Role == AccessibilityRole.Cell && node.Children.Count > 0
+                => UiaVariant.FromInt(UiaInterop.UIA_CustomControlTypeId),
             UiaInterop.UIA_ControlTypePropertyId => UiaVariant.FromInt(MapControlType(node.Role)),
             // A heading is a text with a level, as WinUI's is; anything else says it has none, as there.
             UiaInterop.UIA_HeadingLevelPropertyId => UiaVariant.FromInt(UiaInterop.HeadingLevel_None + node.HeadingLevel),
@@ -371,6 +380,17 @@ internal sealed class UiaFragment : INativeSimple, INativeFragment
             pRetVal = count <= 0 ? IntPtr.Zero
                 : _bridge.NativeVirtualItem(ElementId,
                     direction == UiaInterop.NavigateDirection_FirstChild ? 0 : count - 1);
+            return 0;
+        }
+
+        // A table's row has its cells, made as they are asked for, but for the row that holds the focus,
+        // whose cells have nodes.
+        if (node is { Role: AccessibilityRole.Row, Children.Count: 0, Parent.Columns: { } columns }
+            && direction is UiaInterop.NavigateDirection_FirstChild or UiaInterop.NavigateDirection_LastChild
+            && WindowsAccessibilityBridge.TryPlaceInTable(node, out var table, out int row, out _))
+        {
+            pRetVal = _bridge.NativeCell(table, row, direction == UiaInterop.NavigateDirection_FirstChild ? 0 : columns.Count - 1,
+                NativeProvider.As.Fragment);
             return 0;
         }
 
@@ -462,7 +482,7 @@ internal sealed class UiaFragment : INativeSimple, INativeFragment
             int at = VirtualItemId.IsItem(node.ElementId) ? (int)(uint)(node.ElementId.Value & 0xFFFF_FFFFUL) : IndexOf(siblings, node);
             return at >= 0 && at < siblings.Count ? (at + 1, siblings.Count) : default;
         }
-        if (node.Role is not (AccessibilityRole.ListItem or AccessibilityRole.MenuItem or AccessibilityRole.TreeItem
+        if (node.Role is not (AccessibilityRole.ListItem or AccessibilityRole.Row or AccessibilityRole.MenuItem or AccessibilityRole.TreeItem
             or AccessibilityRole.Tab or AccessibilityRole.RadioButton))
             return default;
         int position = 0, count = 0;
@@ -489,7 +509,7 @@ internal sealed class UiaFragment : INativeSimple, INativeFragment
     private static bool InScrollable(AccessibilityNode node)
     {
         for (var parent = node.Parent; parent is not null; parent = parent.Parent)
-            if (parent.Role is AccessibilityRole.ScrollView or AccessibilityRole.List
+            if (parent.Role is AccessibilityRole.ScrollView or AccessibilityRole.List or AccessibilityRole.Table
                 || parent is { Role: AccessibilityRole.Tree, ScrollExtent: not null }) return true;
         return false;
     }
@@ -504,6 +524,10 @@ internal sealed class UiaFragment : INativeSimple, INativeFragment
         AccessibilityRole.Image => UiaInterop.UIA_ImageControlTypeId,
         AccessibilityRole.List => UiaInterop.UIA_ListControlTypeId,
         AccessibilityRole.ListItem => UiaInterop.UIA_ListItemControlTypeId,
+        // As WPF's ListView with columns and its rows and cells are.
+        AccessibilityRole.Table => UiaInterop.UIA_DataGridControlTypeId,
+        AccessibilityRole.Row => UiaInterop.UIA_DataItemControlTypeId,
+        AccessibilityRole.Cell => UiaInterop.UIA_TextControlTypeId,
         AccessibilityRole.Tree => UiaInterop.UIA_TreeControlTypeId,
         AccessibilityRole.TreeItem => UiaInterop.UIA_TreeItemControlTypeId,
         AccessibilityRole.ScrollView => UiaInterop.UIA_PaneControlTypeId,

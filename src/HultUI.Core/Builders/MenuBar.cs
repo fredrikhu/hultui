@@ -127,7 +127,13 @@ public sealed class MenuBar : Component
             || (e.Key == KeyCode.AltRight && e.ModifierKeys == ModifierKeys.None);   // unknown side
         if (leftAlt && (e.ModifierKeys & ModifierKeys.AltGr) == 0)
         {
-            if (!e.IsRepeat) { _altAlone = true; SetAltHeld(true); }
+            if (!e.IsRepeat)
+            {
+                // Not after Ctrl, Shift or the Windows key: Narrator takes the last key of its own
+                // Ctrl+Shift+Alt+Up, and the app sees its modifiers come and go.
+                _altAlone = (e.Modifiers & (KeyModifiers.Ctrl | KeyModifiers.Shift | KeyModifiers.Super)) == 0;
+                SetAltHeld(true);
+            }
             return false;
         }
         _altAlone = false;

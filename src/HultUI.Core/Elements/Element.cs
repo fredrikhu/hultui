@@ -1445,6 +1445,25 @@ public abstract partial class Element
         NotifyAccessibilityPropertyChanged(AccessibilityProperties.Label);
     }
 
+    /// <summary>The columns of the rows this list is of, which make it a table to assistive technology;
+    /// null for any other element.</summary>
+    internal AccessibleColumns? AccessibleColumns
+    {
+        get => _semantics?.Columns;
+        set
+        {
+            if (ReferenceEquals(AccessibleColumns, value)) return;
+            // The columns' own object, when there is nothing else to say: a table is built again with it.
+            _semantics = _semantics is null ? value!.Semantics : _semantics with { Columns = value };
+            NotifyAccessibilityPropertyChanged(AccessibilityProperties.Columns);
+        }
+    }
+
+    /// <summary>Makes a new element the cell of a row's <paramref name="column"/>th column
+    /// (<see cref="AccessibleSemantics.Column"/>), which it is to assistive technology in a table's
+    /// row.</summary>
+    private protected void SetAccessibleColumn(int column) => _semantics = AccessibleColumns.CellAt(column);
+
     /// <summary>The rarely set part of what the element tells assistive technology; null while none of
     /// it is set.</summary>
     internal AccessibleSemantics? Semantics => _semantics;
@@ -1496,6 +1515,8 @@ public abstract partial class Element
             OnReadOnlyChanged();
         if (was?.LabelFor is not null || now?.LabelFor is not null)
             Relabel(was?.LabelFor, now?.LabelFor);
+        if (!ReferenceEquals(was?.Columns, now?.Columns) || (was?.Column ?? 0) != (now?.Column ?? 0))
+            NotifyAccessibilityPropertyChanged(AccessibilityProperties.Columns);
     }
 
     // ──── Refs ────
