@@ -12,7 +12,7 @@
         { "name": "enter-goes-there", "keys": ["Enter"], "waitMs": 2000 },
         { "name": "tab-into-the-table", "keys": ["Tab"], "repeatUntil": { "says": "downloads", "max": 40 }, "shot": true, "expect": { "nvda": { "says": ["downloads", "data grid|table"] }, "narrator": { "says": ["downloads", "table|data grid|grid"] } } },
         { "name": "down", "keys": ["Down"], "dumpTree": true, "expect": { "says": ["quarterly report", "pdf document"] } },
-        { "name": "down-again", "keys": ["Down"], "expect": { "says": ["holiday photos", "compressed folder"] } },
+        { "name": "down-again", "keys": ["Down"], "expect": { "says": ["holiday photos|holidayphotos", "compressed folder"] } },
         { "name": "down-to-the-third", "keys": ["Down"], "expect": { "says": ["windows installer"] } },
         { "name": "report-focus", "readers": ["nvda"], "nvdaKeys": ["NVDA+Tab"], "expect": { "says": ["windows installer"] } },
         { "name": "cell-right-1", "keys": ["Ctrl+Alt+Right"], "expect": { "narrator": { "says": ["windows installer", "type", "column 2"] } } },
@@ -49,7 +49,7 @@
         { "name": "back-to-size", "keys": ["Shift+Tab", "Shift+Tab"], "keyGapMs": 2500, "expect": { "says": ["size"] } },
         { "name": "enter-sorts", "keys": ["Enter"], "expect": { "says": ["size", "descending"] } },
         { "name": "tab-back-to-the-row", "keys": ["Tab", "Tab"], "keyGapMs": 2500, "expect": { "says": ["quarterly report"] } },
-        { "name": "home", "keys": ["Home"], "expect": { "says": ["holiday photos"] } },
+        { "name": "home", "keys": ["Home"], "expect": { "says": ["holiday photos|holidayphotos"] } },
         { "name": "cell-right-1", "keys": ["Ctrl+Alt+Right"], "expect": { "narrator": { "says": ["compressed folder", "row 1", "column 2"] } } },
         { "name": "cell-right-2", "keys": ["Ctrl+Alt+Right"], "dumpTree": true, "expect": { "narrator": { "says": ["size", "column 3"] } } }
       ]

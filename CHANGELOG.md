@@ -555,6 +555,8 @@ and columns it has, and read a row's cells one by one with the column's header a
 - A row says what it said before, its `RowLabel`, and the keyboard and the selection still move by row.
 - A row wider than its list, when a screen reader brings it into view, no longer scrolls the list from one end to the
   other.
+- Alt pressed while Ctrl, Shift or the Windows key is down no longer takes the window's `MenuBar` when it is let go.
+  Narrator's keys for a table's header and row (Ctrl+Shift+Alt+arrow) moved the focus to the menu bar.
 
 **What to do.** A test or a UI Automation script that looks for a table's rows by the role `ListItem`, or for the table
 by `List`, should look for `Row` and `Table`. Give a column that has only a `Cell` a `Text` too, so that its
