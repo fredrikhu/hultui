@@ -406,6 +406,8 @@ worth doing). Sizes are in §7.
     its caret, which is also how it shows the focus. A read-only text area has none, and has the focus ring (step 2.4).
   - **`MaxLength` is on `TextInput` and `TextArea`.** The rich text editor has none: its content is not one string.
   - **AT-SPI had no `editable` state on any field.** It has it now, beside `read-only`.
+  - **Speed:** nothing measurable in 272 scenarios against `main` (median -0.2 %), with one exception: a pane renamed over
+    1,000 rows with a reader on takes 3 % longer, 0.02 ms (8 turns each).
   - **Not covered:** a WebView2 page's own UIA tree, which belongs to the browser's window, does not say that a
     disabled view is disabled. The view itself does, and takes no input.
 - **As built (step 2.2), points 3 and 4:** see B6 and B7. The call is `Field.FocusFirstError`.
