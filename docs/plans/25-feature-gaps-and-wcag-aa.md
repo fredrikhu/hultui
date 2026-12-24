@@ -456,6 +456,19 @@ worth doing). Sizes are in §7.
 - **Global hotkeys: a documented no.** SDL has none. Windows, X11 and the Wayland portal each need their own
   code, the portal asks the user itself, and no app here needs one. The docs will show the
   `RegisterHotKey` route for Windows-only apps.
+- **As built (step 3.3), where it differs or says more.** `docs/design/DESKTOP-INTEGRATION.md` has the whole of it.
+  - **`Application.Quit()` is new too**, from any thread. Before it, an app had to close each of its
+    windows.
+  - **A hidden window counts as open** under both exit modes. It draws nothing, and while every window is hidden
+    animations wait as in the background. Menus close, dialogs wait, owned windows go and come with it.
+  - **`Raise` shows a hidden window**, so a second start (`SingleInstance`) and a click on a notification bring it back in
+    apps written before there was a `Hide`.
+  - **The tray menu is a function**, asked each time the menu opens. What its items and `Activated` run is posted work, and
+    what they throw goes to `Application.UnhandledException`.
+  - **Linux:** HultUI watches for a panel itself (`LinuxTrayPanel`). SDL looks once, and where it finds none it
+    closes the D-Bus connection it shares with the rest of SDL. `IsSupported` can therefore change while the app runs.
+  - **A tooltip is required.** It is the icon's name to a screen reader, and SDL's Linux tray ends the process without one.
+  - **`HultUI.WinForms`** has none of the three: hiding does nothing, and a form has `NotifyIcon`.
 
 ### A9. macOS
 

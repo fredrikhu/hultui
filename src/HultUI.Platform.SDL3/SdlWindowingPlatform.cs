@@ -103,11 +103,7 @@ public sealed unsafe class SdlWindowingPlatform : IWindowingPlatform, IMonitorSo
         if (OperatingSystem.IsLinux()) _preferences?.Start();
         var window = new SDL3Window(title, width, height, style,
             _text ??= WithAppFonts(SDL3Window.TakePreloadedText() ?? new SkiaTextServices()));
-        if (_waitWindow != null)
-        {
-            SDL_DestroyWindow(_waitWindow);
-            _waitWindow = null;
-        }
+        DestroyWaitWindow();
         // After the first window, which is what initializes SDL.
         if (!_self.IsAllocated)
         {
@@ -158,8 +154,10 @@ public sealed unsafe class SdlWindowingPlatform : IWindowingPlatform, IMonitorSo
     {
         if (_trays.Count == 0) return;
         bool panelChanged = _panel?.Update() ?? false;
-        foreach (var tray in _trays)
+        // By index: on Linux an icon asks the app for its menu as it is made, and that may add or dispose one.
+        for (int i = 0; i < _trays.Count; i++)
         {
+            var tray = _trays[i];
             if (panelChanged) tray.PanelChanged();
             if (displaysChanged) tray.DisplaysChanged();
             tray.Update();
@@ -422,6 +420,12 @@ public sealed unsafe class SdlWindowingPlatform : IWindowingPlatform, IMonitorSo
 
     private SDL_Window* _waitWindow;
 
+    private void DestroyWaitWindow()
+    {
+        if (_waitWindow != null) SDL_DestroyWindow(_waitWindow);
+        _waitWindow = null;
+    }
+
     // Windows' timer resolution: 1 ms while the loop paces frames, the default while it rests.
     private readonly SdlTimerResolution _timerResolution;
 
@@ -451,6 +455,7 @@ public sealed unsafe class SdlWindowingPlatform : IWindowingPlatform, IMonitorSo
         }
         _preferences?.Dispose();
         _panel?.Dispose();
+        DestroyWaitWindow();
         _text?.Dispose();
         _text = null;
         SDL3Window.ShutdownSDL();
