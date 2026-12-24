@@ -31,7 +31,8 @@ namespace HultUI.Diagrams;
 /// <para><b>Edges</b> are drawn straight at first and routed around the boxes off the UI thread
 /// (<see cref="EdgesRouted"/>); the ones placement did not follow are drawn faded. The node under the
 /// pointer, else the selected one, has its edges drawn over the rest, which are dimmed with the
-/// nodes they do not join; so has the edge under the pointer.</para>
+/// nodes they do not join; so has the edge under the pointer, or the one the keys are on (Shift and an
+/// arrow, from the focused node).</para>
 /// <para><b>The camera</b> (<see cref="Camera"/>): Ctrl and the wheel zoom at the pointer, the
 /// wheel pans, dragging the background (or anything, with the middle button) pans, + and − zoom,
 /// 0 fits, Ctrl and an arrow pans, and the buttons in the bottom right corner do all of it by
@@ -296,6 +297,7 @@ public sealed partial class DiagramSurfaceElement : Element, IRevealHost
         _onDrill = s._onDrill;
         _onDrillOut = s._onDrillOut;
         _describe = s._describe;
+        _describeEdge = s._describeEdge;
         if (_selected != s._selected)
         {
             _selected = s._selected;
@@ -367,6 +369,7 @@ public sealed partial class DiagramSurfaceElement : Element, IRevealHost
         }
         if (_hoverNode is { } hovered && !view.HasNode(hovered)) _hoverNode = null;
         Announce(view);
+        KeepEdgeStop(view);
         KeepFocus(focusedId, focused);
 
         // The counts, the ring and the tick last, the tick after everything: its layout event
@@ -671,6 +674,7 @@ public sealed partial class DiagramSurfaceElement : Element, IRevealHost
         if (_routes is null) return;
         _shownEdges = new EdgeSet(view, _routes, layout.Skeleton);
         if (_edgesWaiting) FadeEdgesIn();
+        PlaceEdgeStop();
         _edges.MarkPaintDirty();
         _labels.MarkPaintDirty();
     }

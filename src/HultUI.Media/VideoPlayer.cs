@@ -21,7 +21,8 @@ using Text = HultUI.Core.Builders.Text;
 /// A <see cref="VideoElement"/> with a transport bar: play/pause, a scrubber with the
 /// elapsed and total time, mute and volume, playback speed, subtitle and audio track
 /// menus, and a full-screen button. The bar hides while playing once the pointer has
-/// been still for <see cref="AutoHideDelay"/> and comes back on any movement or key.
+/// been still for <see cref="AutoHideDelay"/> and comes back on any movement or key, and when the
+/// focus comes to one of its controls. It stays while the keyboard has one of them.
 /// </summary>
 /// <remarks>
 /// <para>Keys, when the player has focus (clicking the picture gives it focus): Space
@@ -29,7 +30,8 @@ using Text = HultUI.Core.Builders.Text;
 /// Up/Down change the volume; M mutes; F asks for full screen; Home/End go to the
 /// start/end; 0–9 jump to that tenth of the media; G/H show the subtitles 0.1 s earlier or
 /// later. All without modifiers — an app's Ctrl chords pass through — and listed in
-/// <see cref="Shortcuts"/>.</para>
+/// <see cref="Shortcuts"/>. Tab goes through the bar, hidden or not, and Escape in it goes back to the
+/// picture.</para>
 ///
 /// <para>The subtitle and audio menus open a timing strip for <see cref="MediaPlayer.SubtitleDelay"/>
 /// and <see cref="MediaPlayer.AudioDelay"/>, which says every offset as a direction against the
@@ -120,6 +122,12 @@ public sealed class VideoPlayer : Component
     private readonly Ref<BoxElement> _bar = new();
     /// <summary>The bar's play/pause button, where a D-pad's Up or Down from the picture goes.</summary>
     private readonly Ref<BoxElement> _playButton = new();
+    /// <summary>The pointer was used last in the player, and not a key or a reader: the focus a click left
+    /// on a control of the bar does not hold the bar (<see cref="FadeOut"/>).</summary>
+    private bool _pointerLast;
+    /// <summary>Made once, as <see cref="_hoverAt"/>.</summary>
+    private readonly Action<FocusEvent> _focusInBar;
+    private readonly Action<BlurEvent> _blurInBar;
     private TweenHandle _hideTimer;
     private TweenHandle _fade;
     private Effect? _playingWatch;
@@ -144,6 +152,14 @@ public sealed class VideoPlayer : Component
     {
         Player = player ?? throw new ArgumentNullException(nameof(player));
         _hoverAt = HoverAt;
+        // Tab, or a reader, on a control of a hidden bar shows it: a focus nobody can see is no help
+        // (WCAG 2.4.7). Leaving it starts the time anew.
+        _focusInBar = e =>
+        {
+            _pointerLast = e.Reason == FocusReason.Pointer;
+            Reveal();
+        };
+        _blurInBar = _ => ScheduleHide();
     }
 
     public MediaPlayer Player { get; }
@@ -352,9 +368,20 @@ public sealed class VideoPlayer : Component
             }
             _timing.Value = Timing.None;
         }
-        // On a D-pad a control of the bar that has the focus gives it back to the picture as the bar
-        // goes: no one is left on a button no one can see, and OK plays and pauses again.
-        if (DPad && FocusInBar()) _root.Current?.Focus();
+        if (FocusInBar())
+        {
+            // The keyboard or a reader is on one of its controls: the bar stays, as Chromium's does. Escape
+            // leaves it (OnKey).
+            if (!DPad && !_pointerLast)
+            {
+                ScheduleHide();
+                return;
+            }
+            // On a D-pad, and after a click, the control gives the focus back to the picture as the bar
+            // goes: no one is left on a button no one can see, and OK or Space plays and pauses again.
+            _root.Current?.Focus();
+        }
+        _hideTimer.Cancel();   // the control that lost the focus started it (_blurInBar)
         _fade.Cancel();
         _fade = Animate.Value(_barOpacity, 0f, SetBarOpacity)
             .Duration((float)FadeDuration.TotalSeconds)
@@ -390,9 +417,9 @@ public sealed class VideoPlayer : Component
     /// </summary>
     private void Dismiss()
     {
+        _root.Current?.Focus();   // first: a control that loses the focus starts the time (_blurInBar)
         _hideTimer.Cancel();
         _fade.Cancel();
-        _root.Current?.Focus();
         _barOpacity = 0f;
         _timing.Value = Timing.None;
         _dismissed.Value = true;
@@ -605,6 +632,10 @@ public sealed class VideoPlayer : Component
         // Explicit: a box with a click handler would otherwise be announced as a button.
         root.Role = AccessibilityRole.Group;
         root.On<PointerMoveEvent>(_ => Reveal());
+        // On the way down, as the bar's buttons keep their own keys and clicks. Not Escape, which asks
+        // which of the two it was.
+        root.On<PointerDownEvent>(EventPhase.Capture, _ => _pointerLast = true);
+        root.On<KeyDownEvent>(EventPhase.Capture, e => { if (e.Key != KeyCode.Escape) _pointerLast = false; });
         // Narrow (a phone held upright): the bar in two rows or three, from the width the player was laid
         // out at. A change of it rebuilds the player once. On a D-pad too, at any width: in one row
         // the scrubber sat between the buttons and took Left and Right, so the remote could not walk
@@ -1109,6 +1140,10 @@ public sealed class VideoPlayer : Component
             Phosphor.Draw(full ? "arrows-in" : "arrows-out", 16f, theme.Foreground),
             () => FullscreenRequested?.Invoke()));
 
+        HearFocus(timeline);
+        if (!ReferenceEquals(items, timeline)) HearFocus(items);
+        if (!ReferenceEquals(choices, items)) HearFocus(choices);
+
         if (!narrow)
         {
             bar.Children(items.ToArray());
@@ -1121,6 +1156,17 @@ public sealed class VideoPlayer : Component
         if (rows > 2)
             bar.AddChild(Flex.Row(gap: 4).Height(row).AlignItems(AlignItems.Center).Children(choices.ToArray()));
         return bar;
+    }
+
+    /// <summary>Has the bar know when one of <paramref name="controls"/> gets or loses the focus.</summary>
+    private void HearFocus(List<Element> controls)
+    {
+        foreach (var control in controls)
+        {
+            if (!control.IsFocusable) continue;
+            control.On(_focusInBar);
+            control.On(_blurInBar);
+        }
     }
 
     /// <summary>The bar's height: one row's, and one more for each row after it, less the padding
@@ -1245,6 +1291,17 @@ public sealed class VideoPlayer : Component
             // Its Reset button's arrows seek nothing: the strip is being worked.
             if (FocusIn(_timingStrip.Current) && e.Key is KeyCode.Up or KeyCode.Down or KeyCode.Left or KeyCode.Right)
                 return;
+        }
+
+        // A bar that hides stays for the keys (FadeOut), so they need a way out of it: Escape gives the focus
+        // back to the picture, before an app's Escape leaves the film, as Back does on a D-pad.
+        if (e.Key == KeyCode.Escape && bare && AutoHideControls && !_pointerLast && FocusInBar())
+        {
+            _root.Current?.Focus();
+            Reveal();
+            e.Handled = true;
+            e.StopPropagation = true;
+            return;
         }
 
         var player = Player;

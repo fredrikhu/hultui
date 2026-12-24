@@ -39,6 +39,7 @@ public sealed partial class LatticeApp
             .Node(NodeCard)
             .Container(FrameTitle)
             .EdgeStyle(e => e.Tag is RefKind k && (k & ~(RefKind.Inherits | RefKind.Implements)) == 0 ? EdgeLook.Dashed : EdgeLook.Solid)
+            .EdgeDescription(e => e.Tag is RefKind k ? KindsText(k) : null)
             .Selected(_selected)
             .OnSelect(n => Select(n.Id))
             .OnToggle(Toggle)
@@ -189,7 +190,8 @@ public sealed partial class LatticeApp
                     "Click a node to see its references. Double-click a collapsed namespace or assembly to open it, " +
                     "and a frame to show it on its own; the buttons on a frame's title do the same and collapse it. " +
                     "In the diagram, arrows move between nodes, Space opens or collapses, Enter drills in and Backspace " +
-                    "backs out. Drag to pan, Ctrl+wheel to zoom, 0 to fit, or use the buttons in the corner.")
+                    "backs out. Shift and an arrow go through a node's references one at a time, and Enter then follows " +
+                    "one to its other end. Drag to pan, Ctrl+wheel to zoom, 0 to fit, or use the buttons in the corner.")
                 .TextColor(theme.Secondary));
             return scroll;
         }

@@ -196,6 +196,7 @@ public sealed partial class DiagramSurfaceElement
         if (_placedView is not { } view || _layout is not { } layout) return;
         Apply(view, layout);
         _shownEdges = _routes is null ? null : new EdgeSet(view, _routes, layout.Skeleton);
+        PlaceEdgeStop();
         _edges.MarkPaintDirty();
         _labels.MarkPaintDirty();
         if (_routed) FadeEdgesIn();
