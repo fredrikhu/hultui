@@ -69,3 +69,62 @@ headless platform has a fake one (`HeadlessSession.TrayIcons`) that runs the sam
   desktop reads an icon without one.
 - **Not supported is not an error.** The icon is made and shows nothing. An app that hides its last window must
   look at `IsSupported` first, or nobody can bring the window back.
+
+## 5. What each platform does
+
+| | Hide and show | Tray | Progress |
+|---|---|---|---|
+| Windows 11 | Seen, with both frames: from normal, maximized, full screen and minimized (`HiddenWindowUiTests`). Hidden, with an animation that never ends: no frame and no processor time in 5 s | Seen: the icon, the menu with a submenu, a check mark and a disabled item, a click, and the icon back after Explorer restarted (`TrayIconUiTests`) | Seen at 40 % and 80 %. It is there again after a hide |
+| Linux | SDL's own hide and show. Not looked at on a real desktop | Checked against a panel of the tests' own on a private D-Bus (`LinuxTrayTests`). Not looked at on a real desktop | Sent as Unity's launcher signal. Not looked at |
+| Android | `Hide` does nothing | `IsSupported` is false | Kept, shown nowhere |
+| WinForms host | `Hide` does nothing | `IsSupported` is false: a form has `NotifyIcon` | Kept, shown nowhere |
+| Headless | As a real window | `HeadlessSession.TrayIcons` | Kept |
+
+"Seen" is in the reader VM (Windows 11, 26100). SDL (3.5.0, `ea7a2da`) has the tray and progress functions in all six
+native libraries we ship. What it does with them:
+
+### Windows
+
+- **Showing is the only way to maximize or restore** a window there, so a change to a hidden one is made cloaked
+  (`KeepHidden`): shown to the window manager alone, without activation, and hidden again.
+- **SDL gives a window its state back as it shows**, the one it had when it was hidden. A change that is itself what
+  shows the window is undone by that, so `KeepHidden` shows the window as it is first and changes it after. Without
+  this a window maximized while hidden came back restored, and a minimized one never came back.
+- **A left click** asks our callback whether the menu is to open; a right click and the menu key go to another.
+  We fill the menu in both, just before Windows opens it.
+- **The menu runs a loop of its own** (`TrackPopupMenu`), so the app's loop stands still while it is open.
+- **SDL puts the icon back** when Explorer has restarted, and gives the menu the light or dark look.
+- **Without a picture** the icon is the program's own.
+
+### Linux
+
+SDL speaks the desktop's own protocols: `StatusNotifierItem` for the icon and `com.canonical.dbusmenu` for the
+menu. Six things in it that `SdlTray` and `LinuxTrayPanel` are built around:
+
+- **No panel is fatal to more than the tray.** SDL looks for the panel once, as an icon is made, and closes the
+  D-Bus connection it shares with the rest of SDL when there is none. So SDL is asked for an icon only while
+  `LinuxTrayPanel` sees a panel.
+- **A panel that starts again** gets no icon from SDL, so ours is made anew.
+- **An icon without a tooltip** ends the process as the panel reads it. That is why the tooltip is required.
+- **Disabled and checked** are left out of the flags an entry is made with, and have to be set after.
+- **The label's pointer** is kept, not its text, so it has to live as long as the entry.
+- **Single entries in a submenu** cannot be taken out safely. A menu of another shape is appended whole, and the
+  old one's top rows are removed after.
+
+An entry that says the same is not told again: a panel may answer each change by asking for the whole menu.
+
+**Known limits.** Plasma opens the menu on a left click, because SDL says that an icon with a menu is only a menu.
+A menu that was empty is asked for again at a click, not when the panel would open it. Middle clicks and the
+wheel do nothing.
+
+## 6. Global hotkeys: no
+
+SDL has none, and each system needs code of its own:
+
+- **Windows:** `RegisterHotKey`, first come first served.
+- **X11:** a grab on the root window, for every state of Caps Lock and Num Lock.
+- **Wayland:** the `GlobalShortcuts` portal, where the person picks the key, and which not every desktop has.
+
+No app here needs one. [MULTI-WINDOW.md](../MULTI-WINDOW.md#global-hotkeys) shows the Windows route, on a thread of
+its own: a hotkey without a window is a message to the thread that asked for it, and SDL's loop would drop it.
+The route was tried in the reader VM: Ctrl+Alt+J showed a hidden window, in front and with the keyboard.

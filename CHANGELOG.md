@@ -292,6 +292,9 @@ or what state was left (plan 25, step 1.4a).
 
 **Changed.** `Window.Raise` shows a hidden window. `ShowWithoutActivation` holds for every show, not only the first.
 
+**Fixed**, on Windows: a `Window.Placement` holds when the window was minimized from maximized (it stayed maximized),
+and a maximized one keeps its size when the window was full screen from maximized (the old size came back).
+
 **What to do.** Nothing. To close to the tray, cancel `CloseRequested` and call `Hide`, but only where
 `TrayIcon.IsSupported`. `docs/MULTI-WINDOW.md` has the recipe, and how a Windows-only app registers a global hotkey.
 
