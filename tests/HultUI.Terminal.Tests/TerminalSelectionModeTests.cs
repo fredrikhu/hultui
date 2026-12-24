@@ -87,6 +87,10 @@ public class TerminalSelectionModeTests
         Assert.Equal("e\u0301👩‍💻z", Keys(t, (KeyCode.Left, Shift)));
         Assert.Equal("東e\u0301👩‍💻z", Keys(t, (KeyCode.Left, Shift)));
         Assert.Equal("a", Keys(t, (KeyCode.Left, 0), (KeyCode.Left, 0), (KeyCode.Right, Shift)));
+        Assert.Equal("a東", Keys(t, (KeyCode.Right, Shift)));
+        Assert.Equal("a東e\u0301", Keys(t, (KeyCode.Right, Shift)));
+        Assert.Equal("a東e\u0301👩‍💻", Keys(t, (KeyCode.Right, Shift)));
+        Assert.Equal("a東e\u0301👩‍💻z", Keys(t, (KeyCode.Right, Shift)));
     }
 
     [Fact]
