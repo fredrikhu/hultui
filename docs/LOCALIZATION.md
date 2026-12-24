@@ -119,7 +119,7 @@ Strings.Use(new Svenska(), new SvenskMedia(), new SvenskaDiagram());
 | `HultUI.Media` | `MediaStrings` | The video player's buttons, menus, notices and timing panel, and what its keys do |
 | `HultUI.WebView` | `WebViewStrings` | The dialogs a page opens, and why there is no page (`WebViewController.Error`) |
 | `HultUI.Charts` | `ChartStrings` | What a screen reader is told of a chart and its points, tooltips, and a series without a name |
-| `HultUI.Diagrams` | `DiagramStrings` | What a screen reader is told of a diagram and of each node's edges, and the names of the zoom and pan buttons |
+| `HultUI.Diagrams` | `DiagramStrings` | What a screen reader is told of a diagram, of each node's edges and of the edge the keys are on, and the names of the zoom and pan buttons |
 
 `HultUIStrings` has the rest: the terminal's name, and the words the Windows, Linux and Android bridges add
 to what a reader says.

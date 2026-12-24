@@ -197,6 +197,31 @@ public sealed partial class LatticeAppTests : IDisposable
         Assert.Null(app.Diagram.Node("type:Lattice.Core|Lattice.Core.Reading.AssemblyReader"));
     }
 
+    /// <summary>Shift and an arrow from a node: a reader hears each reference's other end and its kinds, which
+    /// the lines show only by being dashed. Enter goes there, and does not drill into the node.</summary>
+    [Fact]
+    public void TheKeys_GoThroughANodesReferences_AndFollowOne()
+    {
+        var (session, app) = Host();
+        using var _s = session;
+        OpenAndWait(session, app, Bin());
+        Surface(session).NodeElement(Ns("Lattice.Tests", "Lattice.Tests.Fixture"))!.Parent!.Focus();
+
+        string? name = null;
+        for (int i = 0; i < 50 && name?.StartsWith("To TypeGraph", StringComparison.Ordinal) != true; i++)
+        {
+            session.Window.PressKey(KeyCode.Right, KeyModifiers.Shift);
+            name = session.Window.Window.FocusedElement!.AccessibleName;
+        }
+        Assert.StartsWith("To TypeGraph", name, StringComparison.Ordinal);
+        Assert.Matches(@"^Edge \d+ of \d+\. .*fields", session.Window.Window.FocusedElement!.AccessibleDescription);
+
+        session.Window.PressKey(KeyCode.Enter);
+        session.PumpFrame();
+        Assert.Equal("type:Lattice.Core|Lattice.Core.TypeGraph", app.SelectedNode);
+        Assert.Empty(Surface(session).ShownPath);
+    }
+
     [Fact]
     public void ASelectedNode_ShowsItsReferences_AndOneOfThemSelectsItsNode()
     {

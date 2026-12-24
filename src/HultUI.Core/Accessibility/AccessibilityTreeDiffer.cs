@@ -174,6 +174,8 @@ public static class AccessibilityTreeDiffer
                 changes.Add(new PropertyChange(curr, AccessibilityProperties.Error, prev));
             if (prev.LabelledBy != curr.LabelledBy || prev.LabelFor != curr.LabelFor)
                 changes.Add(new PropertyChange(curr, AccessibilityProperties.Label));
+            if (!ReferenceEquals(prev.Columns, curr.Columns) || prev.Column != curr.Column)
+                changes.Add(new PropertyChange(curr, AccessibilityProperties.Columns, prev));
         }
         // A node that offers text tells a change of it as a text change (UIA TextChanged, AT-SPI
         // text-changed), not as its value: the value of a rich text editor is the whole document,

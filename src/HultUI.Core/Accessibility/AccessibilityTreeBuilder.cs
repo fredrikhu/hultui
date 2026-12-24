@@ -1034,8 +1034,8 @@ public static partial class AccessibilityTreeBuilder
 
     /// <summary>
     /// Emits one <see cref="AccessibilityRole.ListItem"/> node per item of a
-    /// virtualized list (a <see cref="AccessibilityRole.MenuItem"/> per item of a menu,
-    /// <see cref="ItemRoleOf"/>) — including the off-screen items the list hasn't realized
+    /// virtualized list (a <see cref="AccessibilityRole.MenuItem"/> per item of a menu, a
+    /// <see cref="AccessibilityRole.Row"/> of a table, <see cref="ItemRoleOf"/>) — including the off-screen items the list hasn't realized
     /// as elements. Item positions are derived from the fixed item height and the
     /// list's content box, scroll-adjusted like any other node so bounds and
     /// hit-testing stay correct as the list scrolls.
@@ -1089,11 +1089,36 @@ public static partial class AccessibilityTreeBuilder
     /// <summary>
     /// The role of the items a list publishes (<see cref="IAccessibleItemSource"/>), from the list's:
     /// a <see cref="AccessibilityRole.Menu"/>'s are <see cref="AccessibilityRole.MenuItem"/>s (a
-    /// context menu's, a menu bar's menu's), anything else's <see cref="AccessibilityRole.ListItem"/>s
+    /// context menu's, a menu bar's menu's), a <see cref="AccessibilityRole.Table"/>'s
+    /// <see cref="AccessibilityRole.Row"/>s, anything else's <see cref="AccessibilityRole.ListItem"/>s
     /// (a list's, a dropdown's popup's). The bridges ask it for the items they serve on demand too.
     /// </summary>
-    internal static AccessibilityRole ItemRoleOf(AccessibilityRole listRole) =>
-        listRole == AccessibilityRole.Menu ? AccessibilityRole.MenuItem : AccessibilityRole.ListItem;
+    internal static AccessibilityRole ItemRoleOf(AccessibilityRole listRole) => listRole switch
+    {
+        AccessibilityRole.Menu => AccessibilityRole.MenuItem,
+        AccessibilityRole.Table => AccessibilityRole.Row,
+        _ => AccessibilityRole.ListItem,
+    };
+
+    /// <summary>The table whose row <paramref name="cell"/>, a cell a <see cref="Builders.TableView{T}"/> made, is
+    /// in; null for one that stands anywhere else, or in a list of composite rows.</summary>
+    private static Element? TableOf(Element cell) =>
+        ItemRowListOf(cell) is { AccessibleColumns: not null } list && ResolveRole(list) == AccessibilityRole.Table ? list : null;
+
+    /// <summary>
+    /// What <paramref name="cell"/>, a cell with a node (its row holds the focus), says: its column's text of
+    /// the row's item, as the cells of the other rows do, so a cell drawn as a bar is not silent for the
+    /// focus being in its row. Null for a column that gives none, and for what is no such cell: the name is
+    /// then what the cell holds.
+    /// </summary>
+    private static string? CellText(Element cell)
+    {
+        if (TableOf(cell) is not IAccessibleItemSource source) return null;
+        var row = cell;
+        while (!ReferenceEquals(row.Parent, source)) row = row.Parent!;
+        int item = source.ItemOfRow(row);
+        return item >= 0 && source.GetCellText(item, cell.Semantics!.Column - 1) is { Length: > 0 } text ? text : null;
+    }
 
     /// <summary>The node of item <paramref name="index"/> of the list holding <paramref name="slot"/>.</summary>
     private static AccessibilityNode MakeItemNode(uint slot, int index, AccessibilityRole role, string? label, Rect unscrolled,
@@ -1325,6 +1350,7 @@ public static partial class AccessibilityTreeBuilder
     {
         // Given a level, whatever it is made of (Element.HeadingLevel).
         { HeadingLevel: > 0 } => AccessibilityRole.Heading,
+        { Semantics.Column: > 0 } when TableOf(element) is not null => AccessibilityRole.Cell,
         TextInputElement => AccessibilityRole.TextInput,
         TextAreaElement => AccessibilityRole.TextInput,
         SliderElement => AccessibilityRole.Slider,
@@ -1336,7 +1362,9 @@ public static partial class AccessibilityTreeBuilder
         TextElement => AccessibilityRole.Label,
         ImageElement => AccessibilityRole.Image,
         // Checked before ScrollViewElement: a virtualized list derives from it but
-        // is semantically a list of items.
+        // is semantically a list of items, or a table of rows when it has columns. Not one whose rows
+        // are read as they are (composite rows): it publishes no rows for cells to be in.
+        IAccessibleItemSource { PublishesItemNodes: true } when element.AccessibleColumns is not null => AccessibilityRole.Table,
         IAccessibleItemSource => AccessibilityRole.List,
         // A plain box until the window is too small for the popup it is in.
         PopupScrollElement popup => popup.Scrolls ? AccessibilityRole.ScrollView : AccessibilityRole.None,
@@ -1429,6 +1457,9 @@ public static partial class AccessibilityTreeBuilder
         if (element is TextElement text && !string.IsNullOrEmpty(text.Content))
             return text.Content;
 
+        if (element.Semantics is { Column: > 0 } && CellText(element) is { } said)
+            return said;
+
         // A dropdown or a picker the app did not name reads as its choice, a spinner as what it is.
         if (element.DefaultAccessibleName is { } own)
             return own;
@@ -1509,6 +1540,7 @@ public static partial class AccessibilityTreeBuilder
     {
         if (GivenName(element) is { } given) return given == name;
         if (element is TextElement text && !string.IsNullOrEmpty(text.Content)) return text.Content == name;
+        if (element.Semantics is { Column: > 0 } && CellText(element) is { } said) return said == name;
         if (element.DefaultAccessibleName is { } own) return own == name;
         if (element is CheckboxElement checkbox && !string.IsNullOrEmpty(checkbox.DisplayLabel)) return checkbox.DisplayLabel == name;
         if (element is RadioButtonElement radio && !string.IsNullOrEmpty(radio.Label)) return radio.Label == name;
@@ -1556,11 +1588,11 @@ public static partial class AccessibilityTreeBuilder
     /// <summary>
     /// Roles whose accessible name is derived from descendant text when no
     /// explicit <see cref="Element.AccessibleName"/> is set (as in the UIA/HTML
-    /// "name from content" rule). Currently buttons, tabs and headings (a row of an icon and a text),
-    /// which ARIA names from content too.
+    /// "name from content" rule). Currently buttons, tabs, headings (a row of an icon and a text) and
+    /// cells, which ARIA names from content too.
     /// </summary>
     private static bool IsNameFromContentRole(AccessibilityRole role)
-        => role is AccessibilityRole.Button or AccessibilityRole.Tab or AccessibilityRole.Heading;
+        => role is AccessibilityRole.Button or AccessibilityRole.Tab or AccessibilityRole.Heading or AccessibilityRole.Cell;
 
     /// <summary>
     /// Concatenates the text of an element's descendant <see cref="TextElement"/>s

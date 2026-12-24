@@ -102,16 +102,22 @@ public sealed partial class TableView<T>
     /// The rows: a virtual list of <paramref name="items"/> in the table's sort — in
     /// <see cref="TableSortMode.External"/> mode, or with <paramref name="sort"/> false, as given —
     /// each a <see cref="Row"/> of <see cref="RowHeight"/>, named for assistive technology by
-    /// <see cref="RowLabel"/>. Selection, activation and anything else a row does are the app's
+    /// <see cref="RowLabel"/>. To a screen reader the list is a table
+    /// (<see cref="AccessibilityRole.Table"/>), whose cells say their column's
+    /// <see cref="TableColumn{T}.Text"/>. Selection, activation and anything else a row does are the app's
     /// to add to the list it gets back; an app that sorts its own rows passes them sorted and
     /// leaves <see cref="SortColumn"/> to say how.
     /// </summary>
-    public VirtualListElement<T> Body(IReadOnlyList<T> items, bool sort = true) =>
-        VirtualListElement<T>.New()
+    public VirtualListElement<T> Body(IReadOnlyList<T> items, bool sort = true)
+    {
+        var list = VirtualListElement<T>.New()
             .Items(sort ? Sort(items) : items)
             .RenderWith(Row)
             .AccessibleItemLabel(RowLabel)
             .ItemHeight(RowHeight);
+        list.AccessibleColumns = Told();
+        return list;
+    }
 
     /// <summary>
     /// The whole table as one virtual list, in place of <see cref="Header"/> placed above
@@ -151,7 +157,7 @@ public sealed partial class TableView<T>
         for (int i = 0; i < visible.Count; i++)
         {
             var column = visible[i];
-            var cell = new CellElement { Align = column.Align };
+            var cell = new CellElement(i) { Align = column.Align };
             if (column.Cell is { } build)
                 cell.AddChild(build(item));
             else
@@ -579,7 +585,10 @@ public sealed partial class TableView<T>
         private protected Color FrozenFill;
         private Color _rule;
 
-        public CellElement()
+        /// <param name="column">Its column's place among those shown.</param>
+        public CellElement(int column) : this() => SetAccessibleColumn(column);
+
+        private protected CellElement()
         {
             Flex.Direction = FlexDirection.Row;
             Flex.AlignItems = AlignItems.Center;

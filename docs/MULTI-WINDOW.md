@@ -71,13 +71,102 @@ window.Closed += () =>
 
 ### Event Loop
 
-`app.Run()` drives all windows from a single event loop. It continues until every window is closed or a quit event is received. Closed windows are automatically disposed and removed from the window list.
+`app.Run()` drives all windows from a single event loop. It continues until every window is closed or the application quits. Closed windows are automatically disposed and removed from the window list.
+
+- **`app.Quit()`** ends the application from any thread. Every open window closes and raises `Closed`. `CloseRequested` is not asked, so ask about unsaved work first.
+- **`app.ExitMode = ExitMode.OnQuit`** keeps `Run()` going without a window, for an app that lives in the tray. `PrimaryWindow` throws while there is none, and `CreateWindow` makes a new one. The default is `OnLastWindowClosed`.
+
+### Hiding a window
+
+`window.Hide()` takes a window off the screen and the task bar. It stays open, with everything in it, and `Run()` goes on. `window.Show()` brings it back:
+
+```csharp
+window.CloseRequested += request =>
+{
+    if (!TrayIcon.IsSupported) return;   // nobody could bring it back: let it close
+    request.Cancel();
+    window.Hide();
+};
+```
+
+- **It costs nothing.** A hidden window draws no frames. While every window is hidden, animations wait too, so the app sleeps until something arrives. With another window on screen, animations go on for that one.
+- **It comes back as it was**, maximized or full screen, once it has been drawn. A minimized one comes back open. What the app does to it meanwhile (`Maximize`, `Placement`, `SetFullscreen`) shows when it does.
+- **`Show()` brings it to the front** with the keyboard, also when it was not hidden. With `ShowWithoutActivation` it leaves the keyboard where it is, and does nothing to a window that is on screen.
+- **`Raise()` shows a hidden window too**, so a second launch ([single instance](#single-instance)) and a click on a notification bring it back with no code of their own.
+- **Menus, lists and tooltips close; a dialog waits.** The windows it owns are hidden with it, and come back with it.
+- **Start hidden** by calling `Hide()` before `Run()`: the window never appears.
+- **Android, and a control in a WinForms form:** nothing happens, and `IsHidden` stays false.
+
+### The tray
+
+`TrayIcon` puts the app's icon in the notification area of Windows' task bar, or among a Linux panel's status icons:
+
+```csharp
+using var tray = new TrayIcon(Path.Combine(AppContext.BaseDirectory, "junction.png"), "Junction")
+{
+    Activated = window.Show,
+    Menu = () =>
+    [
+        new() { Label = "Open Junction", Action = window.Show },
+        new() { Label = "Fetch in the background", IsChecked = settings.Fetch, Action = ToggleFetch },
+        ContextMenuItem.Separator(),
+        new() { Label = "Quit", Action = app.Quit },
+    ],
+};
+```
+
+- **The menu is asked for each time it opens**, so it says what is true now. It takes the same `ContextMenuItem` as the app's own menus. The desktop draws it: labels, separators, submenus, check marks and disabled items show; icons, shortcut hints and the danger colour do not.
+- **Actions run on the UI thread** in the loop's next pass, as posted work. What one throws goes to `Application.UnhandledException` ([ERRORS.md](ERRORS.md)).
+- **The tooltip is the icon's name** to a screen reader, so it cannot be empty. Change it with `tray.Tooltip`, and the picture with `tray.SetIcon(path)`.
+- **Put what `Activated` does in the menu too.** Some Linux desktops open the menu on any click.
+- **While Windows shows the menu**, the app's windows draw nothing and posted work waits. Keep the menu function quick.
+- **Keep the icon in a variable** and dispose it when it should go. The application takes it away as it ends.
+
+| | `TrayIcon.IsSupported` |
+|---|---|
+| Windows | Always true |
+| Linux | True while a panel shows status icons: KDE Plasma and most small panels do, GNOME only with an extension. It can change while the app runs, and an icon made earlier then appears |
+| Android, before there is an `Application`, a WinForms host | False: the icon can be made and shows nowhere |
+
+### Task bar progress
+
+`window.Progress` shows how far along a long piece of work is on the window's task bar button: 0 to 1, or null for none.
+
+```csharp
+window.Progress = done / (double)total;
+window.Progress = null;   // finished
+```
+
+Windows shows it. On Linux it goes out as Unity's launcher signal, which Plasma and some docks show, for the app as a whole and by its [app id](#the-app-id). A screen reader does not speak it, so show a `ProgressBar` in the window too.
+
+### Global hotkeys
+
+HultUI has none: a key that works while another program has the keyboard needs separate code for Windows, X11 and each Wayland desktop's portal, and the portal asks the person itself. An app that runs on Windows only can register one with Windows, on a thread of its own that waits for it:
+
+```csharp
+new Thread(() =>
+{
+    // Ctrl+Alt+J. False: another program has it.
+    if (!RegisterHotKey(0, 1, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, 'J')) return;
+    while (GetMessageW(out var message, 0, 0, 0) > 0)
+        if (message.Id == WM_HOTKEY) app.Post(window.Show);
+}) { IsBackground = true }.Start();
+
+const uint MOD_ALT = 1, MOD_CONTROL = 2, MOD_NOREPEAT = 0x4000, WM_HOTKEY = 0x0312;
+[StructLayout(LayoutKind.Sequential)]
+struct Message { public nint Window; public uint Id; public nint W, L; public uint Time; public int X, Y, Private; }
+[DllImport("user32")] static extern bool RegisterHotKey(nint window, int id, uint modifiers, uint key);
+[DllImport("user32")] static extern int GetMessageW(out Message message, nint window, uint first, uint last);
+```
+
+Windows lets the program whose hotkey was pressed come to the front, so `window.Show` works.
 
 ### Checking State
 
 ```csharp
 window.IsOpen       // true if window is open and not disposed
 window.IsMaximized  // true if maximized (useful for custom chrome)
+window.IsHidden     // true from Hide() to Show(), and while its owner is hidden
 ```
 
 ### Owned windows
@@ -91,11 +180,11 @@ details.ShowWithoutActivation = true;   // opens beside the main window without 
 details.SetRoot(new DetailsView(selection).Mount());
 ```
 
-- **It stays above its owner** and is hidden while its owner is minimized, coming back with it. On Windows the owner is the system's own (`GW_OWNER`), set through SDL's window parent.
+- **It stays above its owner** and is hidden while its owner is minimized or hidden, coming back with it. On Windows the owner is the system's own (`GW_OWNER`), set through SDL's window parent.
 - **It closes when its owner closes, first.** Each owned window raises its own `Closed` while its owner is still open, so an app can save its state — whether it was open, where it was — from either window's handler. Closing an owned window leaves its owner as it was.
 - **Set it before or after the window shows**, and `null` makes it a window of its own again. A window cannot own itself, through any number of windows, nor belong to another application's window: both throw. `OwnedWindows` lists what a window owns.
 
-`ShowWithoutActivation` makes the window's first show leave the keyboard where it is. It is read when the window first shows, after its first frame, so set it before then. The window can be activated afterwards like any other: a click does. On Windows the activation the show asks for is refused on the calling thread, whatever `SDL_WINDOW_ACTIVATE_WHEN_SHOWN` says; elsewhere SDL's hint is set for that one show.
+`ShowWithoutActivation` makes showing the window leave the keyboard where it is. It is read when the window first shows, after its first frame, so set it before then, and at each `Show()` after a `Hide()`. The window can be activated afterwards like any other: a click does. On Windows the activation the show asks for is refused on the calling thread, whatever `SDL_WINDOW_ACTIVATE_WHEN_SHOWN` says; elsewhere SDL's hint is set for that one show.
 
 Under a `HeadlessSession` the owner list and the closing order are the framework's and behave the same; the owner, `ShowWithoutActivation` and `FrameBorderColor` (see [CUSTOM-CHROME.md](CUSTOM-CHROME.md)) reach the headless platform window, which records them.
 
@@ -176,6 +265,7 @@ app.Run();
 ```
 
 - **Nothing is dropped.** The first copy listens from `Claim`, before it has a window, and keeps launches until `Listen`; a file manager opening ten selected files starts ten processes at once, nine of them while the first is still starting. `Forward` returns true only once the running copy has the message; false (it did not answer within 3 s) means carry on as a window of its own.
+- **A hidden window is shown.** `Raise` does it, so an app in the tray needs nothing more.
 - **Paths are the launch's.** The working directory travels with the arguments; `launch.FullPath(arg)` resolves against it, not the running copy's.
 - **`Raise` works on Windows.** A background process may not take the foreground; the forwarding launch, which the person just started, grants its right to the running copy before sending. Wayland has no equivalent.
 - **Per person, and per session on Windows.** The claim is a locked file in the user's temp folder (`$XDG_RUNTIME_DIR` on Linux) and the channel a named pipe only the same user can open from either end. The claim goes when the process ends, however it ends.

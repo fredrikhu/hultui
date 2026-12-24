@@ -514,13 +514,6 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     public void Minimize() => PlatformWindow.Minimize();
     public void Maximize() => PlatformWindow.Maximize();
     public void Restore() => PlatformWindow.Restore();
-    /// <summary>Bring the window to the front (e.g. when a second launch is folded in).</summary>
-    public void Raise() => PlatformWindow.Raise();
-
-    /// <summary>Bring the window to the front with a token from another program's launch — a second
-    /// launch's <see cref="SecondLaunch.ActivationToken"/>. On Wayland it is the only way a window the
-    /// person is not using may come forward; null, or elsewhere, it is <see cref="Raise()"/>.</summary>
-    public void Raise(string? activationToken) => PlatformWindow.Raise(activationToken);
 
     /// <summary>
     /// A token that lets a program this window starts come to the front. Desktops that refuse focus
@@ -577,7 +570,10 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
             _owner?._owned.Remove(this);
             _owner = value;
             value?._owned.Add(this);
-            if (!_disposed) PlatformWindow.SetOwner(value?.PlatformWindow);
+            if (_disposed) return;
+            bool hidden = IsHidden;
+            PlatformWindow.SetOwner(value?.PlatformWindow);
+            if (hidden && !IsHidden) _root?.MarkPaintDirty();   // it was hidden with the owner it had
         }
     }
 
@@ -585,10 +581,11 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     public IReadOnlyList<Window> OwnedWindows => _owned;
 
     /// <summary>
-    /// Whether the window's first show leaves the keyboard with the window that has it: a
+    /// Whether showing the window leaves the keyboard with the window that has it: a
     /// window that follows another's selection opens beside it without taking the keys away
-    /// from it. Read when the window first shows, which is after its first frame; set it
-    /// before then. It can be activated as any other window afterwards — a click does.
+    /// from it. Read when the window first shows, which is after its first frame, and at each
+    /// <see cref="Show()"/> after a <see cref="Hide"/>; set it before then. It can be activated as
+    /// any other window afterwards — a click does.
     /// </summary>
     public bool ShowWithoutActivation
     {
@@ -2834,6 +2831,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         // A film of the old tree hears of no unmount: told here, it takes back its frame rate and the
         // display it kept awake, and the window lets go of it. So does a pending completion.
         ReleaseClaimsOfElementsNotShown();
+        EndPicturesNotShown();
         SetScrollbarHover(null, default);
         root.OverlayHost = this;
         root.FocusManager = _focusManager;
@@ -3174,6 +3172,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         }
         _root.MarkLayoutDirty();
         _root.MarkPaintDirty();
+        EndOverlayPictures();
         // An overlay is a root of its own, laid out against the window's size, and no flag of the
         // root's reaches it: a dialog's scrim stayed the old window's size, its panel centred in
         // that, and a command palette took the new size at its next key. Every resize comes through
@@ -3634,7 +3633,8 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         // after the restore draws it. A video still has to be served (ServiceUndrawnSources).
         // An app in the background stops here too, forced or not (docs/design/APP-LIFECYCLE.md):
         // on Android the surface is gone, and iOS ends an app that does GPU work off screen.
-        if ((!evenIfMinimized && PlatformWindow.IsMinimized) || Application.InBackground)
+        // So does a hidden one (Window.Hide), which draws again when it is shown.
+        if ((!evenIfMinimized && IsOutOfSight) || Application.InBackground)
         {
             // A change that was only structure, style or layout has no paint dirt of its own,
             // and none of it is on screen: the root takes some for the restore. The structural
@@ -3666,6 +3666,10 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
             {
                 DrawContent(_root, ctx, theme);
                 drawn = true;
+            }
+            catch (Exception e) when (ElementRenderer.DropFailedPicture(e))
+            {
+                // What has left, and cannot be drawn any more: from the start without it, as below.
             }
             catch (Exception e) when (ElementRenderer.IsDrawFailure(e)
                 && UnhandledExceptions.Catches(e, ElementRenderer.Failed, UnhandledExceptionSource.Draw))
@@ -6161,10 +6165,19 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
 
     private OverlayHandle Show(OverlayEntry entry)
     {
+        // The tooltip of the button that opened a menu, open or still in its delay, would lie over the
+        // menu and take the Escape meant for it. So would a control's own (a chart's).
+        if (entry.IsPopup)
+        {
+            HideTooltip();
+            for (int i = _overlays.Count - 1; i >= 0; i--) DismissTooltipAt(i);
+        }
+
         var content = entry.Content;
         entry.WantedX = entry.X;
         entry.WantedY = entry.Y;
 
+        OpensOverPictures(content);
         // Set overlay host so elements inside the overlay can show/close overlays
         content.OverlayHost = this;
         // And the window's focus, as the root has it, so Focus() works inside: a dialog's field
@@ -6189,6 +6202,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
             KeepOverlayOnScreen(entry);
 
         _overlays.Add(entry);
+        content.MotionOwner.StartEnter();
         _root?.MarkPaintDirty();
         A11yOverlaysChanged(entry, opened: true);
         // A modal overlay takes the keys, and with them what text input is armed for.
@@ -6304,10 +6318,13 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         // The slots its elements took for nodes of their own (a menu's items) go with it: the
         // content was never added to a parent, so no unmount gives them back.
         AccessibleOwnerSlots.ReleaseTree(entry.Content);
-        if (_focusManager.FocusedElement is { } focused && TopOf(focused) == entry.Content)
+        var hadFocus = _focusManager.FocusedElement;
+        if (hadFocus is not null && TopOf(hadFocus) == entry.Content)
             _focusManager.SetFocus(entry.FocusBefore is { } before && IsInWindow(before) ? before : null);
         // A modal overlay gone gives the keys back, and with them what text input is armed for.
         ResolveTextInput();
+        EndPicturesNotShown();
+        KeepOverlayPicture(entry, hadFocus);
 
         static Element TopOf(Element element)
         {
@@ -6571,10 +6588,12 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     private void RenderOverlays(IRenderContext ctx, Element? focused, int focusLayer)
     {
         var theme = Application.Theme;
+        int picture = 0;
         for (int i = 0; i < _overlays.Count; i++)
         {
             var overlay = _overlays[i];
             var content = overlay.Content;
+            RenderOverlayPictures(ctx, ref picture, overlay.Id);
 
             // Done before the accessibility phase (PrepareOverlays); here for an overlay opened or
             // changed since, while the root was drawn.
@@ -6597,8 +6616,10 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
             ctx.PushTranslate(overlay.X, overlay.Y);
             ElementRenderer.RenderTree(content, ctx);
             ctx.Pop();
+            overlay.Drawn = true;
             if (i == focusLayer) RenderFocusVisual(ctx, focused!);
         }
+        RenderOverlayPictures(ctx, ref picture, int.MaxValue);
     }
 
     /// <param name="pointer">What a press or hover there goes to (<see cref="HitTester.PointerTarget"/>),
@@ -6739,21 +6760,26 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     private bool DismissTooltip()
     {
         for (int i = _overlays.Count - 1; i >= 0; i--)
-        {
-            if (!_overlays[i].IsTooltip) continue;
-            var dismissed = _overlays[i].OnDismissed;
-            // The owner is kept: a move over it is no news, and does not open the tooltip again.
-            if (_overlays[i].Id == _tooltipOverlay.Id)
-            {
-                _tooltipOverlay = default;
-                _tooltipContent = null;
-            }
-            RemoveOverlayAt(i);
-            _root?.MarkPaintDirty();
-            UnhandledExceptions.Call(dismissed);
-            return true;
-        }
+            if (DismissTooltipAt(i)) return true;
         return false;
+    }
+
+    /// <summary>Closes overlay <paramref name="i"/> if it is a tooltip, and tells its control.</summary>
+    private bool DismissTooltipAt(int i)
+    {
+        // A control that is told can close other overlays.
+        if (i >= _overlays.Count || !_overlays[i].IsTooltip) return false;
+        var dismissed = _overlays[i].OnDismissed;
+        // The owner is kept: a move over it is no news, and does not open the tooltip again.
+        if (_overlays[i].Id == _tooltipOverlay.Id)
+        {
+            _tooltipOverlay = default;
+            _tooltipContent = null;
+        }
+        RemoveOverlayAt(i);
+        _root?.MarkPaintDirty();
+        UnhandledExceptions.Call(dismissed);
+        return true;
     }
 
     // A method of its own: the show callback captures owner and text, and C# allocates a
@@ -6823,17 +6849,39 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         _pointerOnTooltip = false;
     }
 
-    private static (Element? owner, string? text) FindTooltipOwner(Element? element)
+    /// <summary>The nearest element with a tooltip, from <paramref name="element"/> up, and its text;
+    /// none while it has a popup open.</summary>
+    private (Element? owner, string? text) FindTooltipOwner(Element? element)
     {
         var current = element;
         while (current is not null)
         {
             if (current.TooltipText is not null)
-                return (current, current.TooltipText);
+                return HasPopupOpen(current) ? (null, null) : (current, current.TooltipText);
             current = current.Parent;
         }
         return (null, null);
     }
+
+    /// <summary>Whether a popup opened from <paramref name="owner"/>, or from inside it, is showing. A
+    /// menu counts for every element: it has the keys, Escape among them, whatever it opened on.</summary>
+    private bool HasPopupOpen(Element owner)
+    {
+        if (_contextMenuElement is not null) return true;
+        for (int i = 0; i < _overlays.Count; i++)
+            if (_overlays[i] is { IsPopup: true } popup && (IsIn(popup.Anchor) || IsIn(popup.FocusBefore)))
+                return true;
+        return false;
+
+        bool IsIn(Element? element)
+        {
+            for (; element is not null; element = element.Parent)
+                if (ReferenceEquals(element, owner)) return true;
+            return false;
+        }
+    }
+
+    bool IOverlayHost.HasPopupOpen(Element owner) => HasPopupOpen(owner);
 
     // ──── Context Menu ────
 
@@ -7085,18 +7133,22 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         // Before the early return: a tooltip still in its show delay is no overlay yet, and
         // would otherwise open over whatever replaced its owner's content.
         HideTooltip();
-        if (_overlays.Count == 0) return;
-        CloseContextMenu(MenuCloseReason.Dismissed);
-        for (int i = _overlays.Count - 1; i >= 0; i--)
+        if (_overlays.Count > 0)
         {
-            // A dismissal callback can close other overlays.
-            if (i >= _overlays.Count) continue;
-            var entry = _overlays[i];
-            if (entry.IsModal && !includeDialogs) continue;
-            RemoveOverlayAt(i);
-            _root?.MarkPaintDirty();
-            UnhandledExceptions.Call(entry.OnDismissed);
+            CloseContextMenu(MenuCloseReason.Dismissed);
+            for (int i = _overlays.Count - 1; i >= 0; i--)
+            {
+                // A dismissal callback can close other overlays.
+                if (i >= _overlays.Count) continue;
+                var entry = _overlays[i];
+                if (entry.IsModal && !includeDialogs) continue;
+                RemoveOverlayAt(i);
+                _root?.MarkPaintDirty();
+                UnhandledExceptions.Call(entry.OnDismissed);
+            }
         }
+        // Nor does one fade away over it.
+        EndOverlayPictures();
     }
 
     private void TryShowContextMenu(Element target, Point pos)
@@ -7471,6 +7523,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
             _goneWatchers.Clear();
             foreach (var owner in left) (owner as IWindowClaimant)?.LeftWindow();
         }
+        EndPictures(static (_, _) => true);
         // Out of its owner's list, and its own owned windows on their own.
         _owner?._owned.Remove(this);
         _owner = null;
@@ -7558,6 +7611,9 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
                 if (ranges.Count >= MaxPatchedLeaves) window._a11yPropertyDirty = true;
                 else if (!ranges.Contains(element)) ranges.Add(element);
             }
+            // A table shows other columns: its own node is made again, with its rows carried over, and so
+            // are the cells of the row that holds the focus, the only ones with nodes.
+            else if (propertyName == AccessibilityProperties.Columns) window._a11yWalkDue = true;
             // A label and its field, or the words of a label, which are its field's name: two nodes, and
             // the field is found when the frame's rebuilds are done (Element.Relabel). The frame walks the
             // elements in place, which looks at both.
@@ -7645,7 +7701,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
             else if (propertyName == AccessibilityProperties.IsSelected
                 && (element.IsMenuEntry || element.AccessibleSelected is not null
                     && (element.Parent is IAccessibleItemSource { PublishesItemNodes: false }
-                        || element.Role is AccessibilityRole.ListItem or AccessibilityRole.Button)))
+                        || element.Role is AccessibilityRole.ListItem or AccessibilityRole.Row or AccessibilityRole.Button)))
             {
                 if (!window._a11yOwnSelection.Contains(element)) window._a11yOwnSelection.Add(element);
             }

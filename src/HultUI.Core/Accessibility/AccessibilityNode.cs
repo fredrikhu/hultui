@@ -339,10 +339,73 @@ public sealed class AccessibilityNode
     /// </summary>
     internal bool TryGetServedItemBox(int index, out Rect box, out bool offscreen)
     {
+        // Once: the UI thread may put new fields in place meanwhile.
+        if (_extras?.Scroll is { } s) return TryGetItemBox(s, index, s.ItemCount, out box, out offscreen);
         box = default;
         offscreen = true;
-        // Once: the UI thread may put new fields in place meanwhile.
-        if (_extras?.Scroll is not { IsScrollView: true, Items: { } source } s || (uint)index >= (uint)s.ItemCount)
+        return false;
+    }
+
+    /// <summary>How many rows a table has: its item nodes, or the items it serves on demand.</summary>
+    internal int RowCount => IsVirtualItemContainer ? Served.Count : _children.Length;
+
+    /// <summary>The node of a row of this table; null for one the table serves on demand, or does not have. Its
+    /// children are read once: the UI thread may take rows away while a reader asks.</summary>
+    internal AccessibilityNode? RowAt(int row)
+    {
+        if (IsVirtualItemContainer) return null;
+        var rows = _children;
+        return (uint)row < (uint)rows.Length ? rows[row] : null;
+    }
+
+    /// <summary>The node of the cell of <paramref name="column"/> under this row's, which only the row that
+    /// holds the focus has; null for none.</summary>
+    internal AccessibilityNode? CellNodeAt(int column)
+    {
+        foreach (var child in _children)
+        {
+            if (child.Column == column) return child;
+            if (child.CellNodeAt(column) is { } found) return found;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Where a cell of this table is, when a reader asks: its box on screen in layout units, in its row as
+    /// <see cref="TryGetServedItemBox"/> places one, whether the row has a node or not, and whether it is out
+    /// of view: with its row, scrolled out sideways or under the frozen columns. On any thread. False for a
+    /// cell the table does not have.
+    /// </summary>
+    internal bool TryGetCellBox(int row, int column, out Rect box, out bool offscreen)
+    {
+        box = default;
+        offscreen = true;
+        if (Columns is not { } columns || (uint)column >= (uint)columns.Count
+            || _extras?.Scroll is not { } s || !TryGetItemBox(s, row, RowCount, out var line, out offscreen))
+            return false;
+        (box, bool across) = columns.Place(column, line, OnScreen(s.Viewport), s.Offset.X);
+        offscreen |= across;
+        return true;
+    }
+
+    /// <summary>The column of this table's cell at <paramref name="x"/> on screen, in <paramref name="row"/>;
+    /// -1 for none.</summary>
+    internal int ColumnAt(int row, float x) =>
+        Columns is { } columns && _extras?.Scroll is { } s && TryGetItemBox(s, row, RowCount, out var line, out _)
+            ? columns.ColumnAt(x, line, OnScreen(s.Viewport), s.Offset.X) : -1;
+
+    /// <summary>A box in the content of the scroll views above, on screen.</summary>
+    private Rect OnScreen(Rect inContent)
+    {
+        var above = ScrollAbove();
+        return inContent.Translate(-above.X, -above.Y);
+    }
+
+    private bool TryGetItemBox(ScrollFields s, int index, int count, out Rect box, out bool offscreen)
+    {
+        box = default;
+        offscreen = true;
+        if (s is not { IsScrollView: true, Items: { } source } || (uint)index >= (uint)count)
             return false;
         float top, height, covered;
         Rect? placed;
@@ -552,6 +615,15 @@ public sealed class AccessibilityNode
     /// AT-SPI's <c>label-for</c>.</summary>
     public ElementId? LabelFor =>
         _extras?.Semantics is { IsLabel: true, Related: var labelled } && labelled != default ? labelled : null;
+
+    /// <summary>A table's columns: its rows' cells are made from them when a reader asks. Null for a node that
+    /// is no table (also for a list with columns that was given another role).</summary>
+    internal AccessibleColumns? Columns => Role == AccessibilityRole.Table ? _extras?.Semantics?.Columns : null;
+
+    /// <summary>A cell's column, by its place among those shown; -1 for a node that is no cell of a table's
+    /// row.</summary>
+    internal int Column => _extras?.Semantics is { Column: > 0 } semantics && Role == AccessibilityRole.Cell
+        ? semantics.Column - 1 : -1;
 
     /// <summary>What the element says of itself beyond its role, its name and its states, the element's
     /// own object, which never changes; null for most. Set as the tree is built.</summary>

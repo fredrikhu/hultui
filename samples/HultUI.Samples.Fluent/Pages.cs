@@ -299,7 +299,7 @@ public static class Pages
         items.Add(Section(p, "Table",
             Flex.Column(gap: 0).Height(250f).Children(
                 app.Downloads.Header(),
-                app.Downloads.Body(FluentApp.DownloadRows).FlexGrow(1))));
+                DownloadRows(app, p).FlexGrow(1))));
 
         items.Add(Section(p, "Ranges",
             Flex.Column(gap: 16f).Children(
@@ -323,6 +323,41 @@ public static class Pages
             ToggleRow(p, "Store", app.NotifyStore, v => app.NotifyStore = v)));
 
         return Column([.. items]);
+    }
+
+    /// <summary>The gallery's table's rows: one is chosen by a press, and by the arrow keys, Home and End
+    /// while the table has the keyboard. A screen reader reads the row, and its cells one by one.</summary>
+    private static VirtualListElement<FluentApp.Download> DownloadRows(FluentApp app, FluentPalette p)
+    {
+        var rows = app.Downloads.Sort(FluentApp.DownloadRows);
+        var list = app.Downloads.Body(FluentApp.DownloadRows)
+            .SelectedIndex(Chosen())
+            .SelectionHighlight(p.SubtleHover, 4f)
+            .OnActivateItem(row => app.ChosenDownload = row)
+            .OnKeyDown(e =>
+            {
+                int next = e.Key switch
+                {
+                    KeyCode.Up => Math.Max(0, Chosen() - 1),
+                    KeyCode.Down => Math.Min(rows.Count - 1, Chosen() + 1),
+                    KeyCode.Home => 0,
+                    KeyCode.End => rows.Count - 1,
+                    _ => -1,
+                };
+                if (next < 0 || e.Modifiers != KeyModifiers.None) return;
+                e.Handled = true;
+                app.ChosenDownload = rows[next];
+            })
+            .AccessibleName("Downloads");
+        list.IsFocusable = true;
+        return list;
+
+        int Chosen()
+        {
+            for (int i = 0; i < rows.Count; i++)
+                if (rows[i] == app.ChosenDownload) return i;
+            return -1;
+        }
     }
 
     /// <summary>A button with a flyout under it — the framework's popover in WinUI's look.</summary>

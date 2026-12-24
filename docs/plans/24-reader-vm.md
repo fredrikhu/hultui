@@ -545,7 +545,87 @@ the link in the document of its Rich text page, with Read only on. Enter opens o
 NVDA reads the text round a link as the focus comes into it, as it reads any named thing round the focus (a toolbar's
 "Formatting grouping"), and not again between its links.
 
-### 7.6 Text in another language (plan 25, step 3.4)
+### 7.6 A diagram's edges (plan 25, step 3.5b)
+
+`checks/edges-lattice.json` steps through the edges of a node in Lattice, on an assembly every Windows has
+(`Microsoft.Activities.Build.dll`). Lattice is built only when asked for: `Publish-GuestApps.ps1 -Apps lattice`.
+
+**What was heard (2026-12-24):**
+
+| Step | NVDA | Narrator |
+|---|---|---|
+| Shift+Tab to a node | "Expressions, namespace, 1 type, not selected, To: Utilities, 4; Validation, 3; SR, 3; FxTrace. 2 of 8" | "expressions, namespace, one type, two of eight" |
+| Shift+Right | "To Utilities, 4 link Edge 1 of 4. calls" | "link, to utilities, four, edge one of four, calls" |
+| Shift+Right | "To Validation, 3 link Edge 2 of 4. calls, uses" | "link, to validation, 3, edge 2 of 4, calls, uses" |
+| Enter | "Validation, namespace, 3 types", its edges, "3 of 8" | "validation, namespace, three types, three of eight, selected" |
+| Shift+Right | "From Expressions, 3 link Edge 4 of 4. calls, uses" | "link, from expressions, three, edge four of four, calls, uses" |
+| Escape | the node again | the node again |
+
+Narrator does not say a list item's description, where a node's edges are, so the steps are how its user hears them.
+
+### 7.7 Tables, native and HultUI's (plan 25, step 3.2)
+
+`checks/tables-native.json` asks what the readers do with a native table of six files and four columns. WinUI has none
+in the box (its DataGrid is a separate package), so WPF's two stood in: a `ListView` with a `GridView`, whose keyboard
+moves by row as `TableView`'s does, and a `DataGrid`, whose keyboard moves by cell. The Open dialog's file list was only
+dumped: it never got the focus. `checks/tables-fluent.json` makes the same moves on the table of the Fluent sample.
+NVDA's keys here are its table keys and its object keys; Narrator's its table keys (Ctrl+Alt+arrows) and scan mode.
+
+**What UIA has for the native ones.** The `ListView` is a DataGrid with Grid, Table (by row) and Selection; it has a
+Header of HeaderItems that offer Invoke, and DataItems whose cells are Text with GridItem and TableItem and cannot be
+focused. The dialog's is a List of ListItems with Grid and Table, its cells are Edits named by their column with their
+text as the value, and its header does not say how the list is sorted.
+
+**What was heard of the ListView (2026-12-24, run `tables-native-1`):**
+
+| Move | NVDA | Narrator |
+|---|---|---|
+| Tab to the table | "Files data grid", "alpha.txt data item" | "Enter table files, 6x4, alpha.txt, non-selected" |
+| Down | "beta.md data item selected" | "beta.md, selected" |
+| A cell to the right | "delta.png row 3 Name column 1", then "310 KB Size column 2" | "310 KB, column header size, row 3 of 6 column 2 of 4" |
+| One more | not asked | "picture, column header kind, column 3 of 4" |
+| A cell down | "7 KB row 4" | "text, row 4 of 6" |
+| Down again, after the cells | the row below the keyboard's: "omega.zip data item selected" | the same: "gamma.txt, selected" |
+| The column's header | not asked | "Size, column header" |
+| The whole row | not asked | "gamma.txt, column header name, column 1 of 4, 7 KB, column header size, …" |
+| Scan mode, T | not asked | "files, data grid, columns name size kind changed, contains six rows" |
+
+**Of the DataGrid,** where the arrows move by cell, both readers say each cell as the focus comes to it, with its
+column and then its row, and both say "custom" for the cell. NVDA says the first cell's text twice.
+
+**What was heard of HultUI's** (runs `tables-fluent-1`, `tables-fluent-2`), eight files and four columns, whose keyboard moves by row too:
+
+| Move | NVDA | Narrator |
+|---|---|---|
+| Tab to the table | "Downloads data grid" | "downloads, data grid, columns name type size date added, contains eight rows" |
+| Down | "Quarterly report.pdf, Type PDF document, Size 2.4 MB, Date added … data item selected 1 of 8" | the same words, "selected, 1 of 8" |
+| A cell to the right | nothing with its table keys; object keys: "Budget 2027.xlsx row 4 Name column 1", then "Excel workbook Type column 2" | "Windows installer, column header type, row 3 of 8 column 2 of 4" |
+| One more | the same way | "87.8 megabytes, column header size, column 3 of 4" |
+| A cell down | not asked | "86 KB, row 4 of 8" |
+| Down again, after the cells | the row below the keyboard's: "Budget 2027.xlsx, …" | the same: "Budget 2027.xlsx, … selected, 4 of 8" |
+| The column's header | not asked | "Type, column header" |
+| The whole row | not asked | "Budget 2027.xlsx, column header name, column 1 of 4, Excel workbook, column header type, column 2 of 4, …" |
+| The whole column | not asked | "column, PDF document, row 1 of 8, compressed folder, row 2 of 8, …" |
+| Where am I | not asked | "row 4 of 8 and column 2 of 4" |
+| Scan mode, T | not asked | "downloads, data grid, columns name type size date added, contains eight rows" |
+| A header, Enter | "Size, sorted descending", "Sorted by Size, descending" | the same, with "header item" |
+| Back to the row, sorted elsewhere | "Quarterly report.pdf, … selected 5 of 8" | "Enter table downloads, 8x4, quarterly report.pdf, … 5 of 8" |
+| A cell of the sorted column | not asked | "367.1 MB, column header size, sorted descending, column 3 of 4" |
+
+Whisper writes some file names as one word ("holidayphotos.zip"), which failed three steps of the second run. The check
+now takes both spellings, and the same recordings pass by it.
+
+**What it means.**
+
+- **By cell the words are the native ones**, in the same order, from both readers.
+- **By row HultUI says more:** the row's label has every column's text, where WPF says the first cell's only. That is
+  `RowLabel`, as before this step.
+- **NVDA's table keys (Ctrl+Alt+arrows) do nothing on HultUI's table.** NVDA gives them only to a row whose class is
+  WPF's `ListViewItem`. Its object keys read the same cells. See `docs/DECISIONS.md`.
+- **Narrator's keys with Shift opened the window's menu bar** in the first run: Narrator takes the arrow, and the
+  sample saw Alt pressed and let go. `MenuBar` no longer counts Alt as pressed alone while Ctrl or Shift is down.
+
+### 7.8 Text in another language (plan 25, step 3.4)
 
 `checks/language-fluent.json` tabs to a field in French at the end of the Fluent sample's Form page. The sample says
 that it is in English, and so is the field's label.

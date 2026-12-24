@@ -27,6 +27,9 @@ internal sealed class OverlayEntry
     public bool IsTooltip { get; init; }
     /// <summary>Holds the keyboard while open — see <c>IOverlayHost.ShowOverlay</c>.</summary>
     public bool IsModal { get; init; }
+    /// <summary>A menu, a dropdown's list, a popover or a dialog, rather than something shown beside what
+    /// the user is doing: no tooltip of what opened it lies over it.</summary>
+    public bool IsPopup => IsHitTestable && (DismissOnOutsideClick || IsModal);
     /// <summary>What had the focus when the overlay opened: where it goes back to when the
     /// overlay closes holding it.</summary>
     public Element? FocusBefore { get; init; }
@@ -42,6 +45,8 @@ internal sealed class OverlayEntry
     /// focused control in it into view, where it scrolls.</summary>
     public bool RevealFocus { get; set; } = true;
     public bool StyleResolved { get; set; }
+    /// <summary>Set when a frame has shown it. One that closes before has nothing to fade away.</summary>
+    public bool Drawn { get; set; }
     public bool LayoutDone { get; set; }
     /// <summary>Set when the window changes size: its next frame, once the overlay is laid out at
     /// that size, keeps it on screen, as an opening does.</summary>

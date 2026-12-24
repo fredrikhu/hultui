@@ -215,6 +215,34 @@ the next places it. The window does this as a capture that outlasts the release,
 - **Internal for now.** An app's own "pick up and place" would be a public API with one user. The menu pattern
   in DRAG-AND-DROP.md covers what apps make draggable.
 
+### Shift and an arrow go through a node's edges (plan 25, step 3.5b)
+
+**The keys.** The arrows alone go to the nearest node, Ctrl and an arrow pans, and Alt+Left goes up a level, so Shift
+is the free modifier. It works on every keyboard layout. GoJS uses Ctrl and an arrow for the same, after the user has
+turned its keyboard mode on.
+
+- **Not a letter or a bracket:** the app's own letters would clash, and `[` needs AltGr on a Nordic keyboard.
+- **Not Tab into the edges:** a node with 300 edges would be 300 stops before the next control.
+- **Not by direction**, as between nodes: edges cross, share a border and leave the same side. Next and previous always
+  reach all of them, in the order the node's description has.
+
+**The edge is a real focus target, one at a time.** A link made for the step sits in the node's own element and goes with
+the next step. A reader then tells it, draws its box and follows it with its own keys, and nothing in Core is new. An
+element for each edge would cost every frame and every reader in a diagram with thousands. An announcement with the focus
+left on the node would cost nothing, but a reader could neither repeat the edge nor follow it.
+
+### The player's bar stays for the keyboard, not for a click (plan 25, step 3.5b)
+
+**A focus the keyboard or a screen reader put in the bar holds it; one a click left there does not**, as in Chromium.
+Firefox shows its bar for the focus but then hides it with the focus inside.
+
+- **Not a hidden bar without Tab stops:** Tab would then skip the player's buttons until something else had shown them.
+- **A click does not hold it**, because the button that was clicked keeps the focus, and the bar would stay over the film
+  until the user clicked the picture. The focus goes to the picture as the bar goes, as it did on a D-pad.
+- **Escape leaves the bar**, because a bar that stays for the keys needs a key to be rid of it. Tab to its end would do,
+  after a stop at each control on the way.
+- **A D-pad keeps the user's choice** (`docs/design/TV-VIDEO.md` §2b): the bar goes, and the focus with it.
+
 ### Who has the keyboard: a box is not focusable by itself, a scroll view can be (plan 25, step 2.4)
 
 **`OnClick` does not make a box focusable.** It would fix every mouse-only button at once, but a list that has the
@@ -1619,6 +1647,19 @@ JIT does not inline a method that has one, and in the dispatcher itself it made 
 inside a build is ignored by that build, and what is marked during a frame is wiped with the frame's own
 marks. So an error from inside either is held until it is over.
 
+### An application in the tray keeps its window, and the system draws the menu (plan 25, step 3.3)
+
+`Window.Hide`, `ExitMode.OnQuit` and `TrayIcon` ([DESKTOP-INTEGRATION.md](design/DESKTOP-INTEGRATION.md)). Declined:
+
+- **Closing the window and building it again** as the way into the tray. It loses what the person had open,
+  and the next show pays for a new window. `ExitMode.OnQuit` still allows it.
+- **A menu of HultUI's own at the icon.** On Wayland an app cannot place one there, a screen reader would not
+  find it where the desktop's menus are, and it would look like no other icon's menu.
+- **Asking SDL whether there is a tray on Linux.** SDL looks once, closes the D-Bus connection it shares with the
+  rest of SDL when it finds none, and does not register again with a panel that starts later. HultUI watches
+  the panel itself.
+- **Global hotkeys.** Three systems with three sets of rules, and no app here needs one.
+
 ### An error boundary replaces its content, also content that had worked (plan 25, step 1.4b)
 
 `ErrorBoundary` ([ERRORS.md](ERRORS.md#a-part-that-may-fail)) shows its fallback when a rebuild inside it
@@ -1671,6 +1712,24 @@ call each. There is no validation framework: rules, and when to show that one is
 - **An error is announced only after the control was left.** Told earlier it interrupts, and on the focused control
   a reader says it already.
 
+### An element that leaves is out of the tree at once, and only its picture fades (plan 25, step 3.1)
+
+`.Exit(Motion.Fade(…))` draws a removed subtree a while longer ([design/ENTER-EXIT.md](design/ENTER-EXIT.md)). The parent keeps
+it beside its children, and only the renderer looks there. Declined:
+
+- **Keeping the element in the tree, marked as leaving.** Focus, hit testing, Tab, the accessibility tree, the differ and
+  every app that walks `Children` would each have to know. A modal dialog would keep the keys while it fades.
+- **Siblings that wait for the space.** The page would move twice, or late. An app that wants it animates the height.
+- **A bitmap of the element as it was.** It costs a render target the size of the element, is blurred at another scale,
+  and cannot be made in the frame the element leaves, which has nothing to draw into yet.
+- **The app's `Opacity`** as what fades. A rebuild writes it and a hover style gives it back, both in the middle
+  of a fade. The fade has a level of its own.
+- **An exit for rows of a `VirtualList`.** A scroll takes rows away all the time, and nothing tells that from a row
+  that was deleted.
+
+**A closed popup's components wait with their builds until it has faded.** Closing an overlay unmounts nothing, and a
+choice in a popover usually changes what the popover shows. It would change in front of the user as it goes.
+
 ### A popup is held to its window by its own maximum size, not by the layout engine (plan 25, step 2.5)
 
 No popup may be larger than its window less a margin. There were three places to say so.
@@ -1689,6 +1748,27 @@ lays out as a box with its overflow hidden, and scrolls what is left over. It is
 
 **An app's own overlay is held only when it is larger than the window**, not when it is within the margin: one made
 as large as the window on purpose stays so.
+
+### A table's cells are made when a reader asks, and its keyboard still moves by row (plan 25, step 3.2)
+
+A `TableView` tells its rows as it did, and its columns as one object on the list. Each bridge makes a cell from
+the two when a client asks for it.
+
+- **Not a node for every cell.** 200 rows of six columns would be 1,200 nodes more to build, compare and tell on
+  every change, for cells nobody may ask about. A sort or a scroll costs what it did.
+- **Not cells only for rows on screen, as nodes.** Every scrolled row would come and go in the tree with all its cells,
+  and a reader could not read down a column past the edge.
+- **The keyboard does not move by cell.** WPF's `ListView` with columns and Explorer's list move by row and are read by cell
+  with the reader's own keys, and so is ours. A keyboard that moves by cell belongs to a grid that is edited, which
+  `TableView` is not, and would change the keys of every app that has one.
+- **A cell is a text to UI Automation, not a custom control.** Narrator says "custom" before every cell of WPF's
+  `DataGrid`, which says so, and nothing before those of its `ListView`, which are texts. A cell with a control in it, in the
+  row that holds the focus, is a custom one, as WPF's is.
+- **We do not say that we are WPF.** NVDA's Ctrl+Alt+arrows work in a native table only where the class is
+  `ListViewItem` and the framework `WPF`. Saying so would bring NVDA's other rules for WPF with it. Its object keys
+  reach every cell.
+- **The sort is in the header's name** ("Size, sorted descending"), as before. Neither native table we heard tells it any other
+  way that a reader says.
 
 ### A link in a text is a place inside the text's element, and each is a Tab stop (plan 25, step 2.3)
 

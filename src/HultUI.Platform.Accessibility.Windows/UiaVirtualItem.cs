@@ -118,7 +118,11 @@ internal sealed class UiaVirtualItem(WindowsAccessibilityBridge bridge, ElementI
                 => bridge.NativeVirtualItem(listId, index + 1),
             UiaInterop.NavigateDirection_PreviousSibling when index > 0
                 => bridge.NativeVirtualItem(listId, index - 1),
-            _ => IntPtr.Zero, // items have no children
+            // A table's row has its cells. A list's item has no children: Zero, which a cell of no table is.
+            UiaInterop.NavigateDirection_FirstChild => bridge.NativeCell(listId, index, 0, NativeProvider.As.Fragment),
+            UiaInterop.NavigateDirection_LastChild => bridge.NativeCell(listId, index,
+                (bridge.TableOf(listId)?.Columns?.Count ?? 0) - 1, NativeProvider.As.Fragment),
+            _ => IntPtr.Zero,
         };
         return 0;
     }

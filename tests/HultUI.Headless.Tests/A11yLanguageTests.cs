@@ -236,6 +236,58 @@ public sealed class A11yLanguageTests : IDisposable
         Assert.Equal(trees, rig.Session.Window.AccessibilityTreesBuilt);
     }
 
+    // ── A table, whose cells have no nodes but in the row that holds the focus ──
+
+    private sealed class TablePage : Component
+    {
+        private TableView<string>? _table;
+        public TableView<string> Table => _table ??= new(
+        [
+            new TableColumn<string> { Id = "word", Header = "Mot", Width = 120, Text = w => w },
+            new TableColumn<string> { Id = "length", Header = "Longueur", Width = 90, Text = w => $"{w.Length}" },
+        ], MarkDirty);
+        public readonly Ref<VirtualListElement<string>> List = new();
+        public override Element Build() => Flex.Column().FlexGrow(1).Language("fr").Children(
+            Table.List(["pomme", "poire", "cerise"]).FlexGrow(1).WithRef(List));
+    }
+
+    [WindowsFact]
+    [SupportedOSPlatform("windows")]
+    public void UIA_ATablesCells_AreInItsLanguage()
+    {
+        AccessibilityClients.Force = true;
+        try
+        {
+            using var rig = new UiaRig();
+            var page = new TablePage();
+            rig.Session.Window.SetRoot(page.Mount());
+            Settle(rig.Session);
+            var table = page.List.Current!.Id;
+            var cell = new UiaTableCell(rig.Bridge, table, 1, rig.Bridge.TableOf(table)!.Columns!.KeyOf(0));
+            Assert.Equal(0, cell.GetPropertyValue(UiaInterop.UIA_NamePropertyId, out var name));
+            Assert.Equal("poire", name.AsString());
+            Assert.Equal(0, cell.GetPropertyValue(UiaInterop.UIA_CulturePropertyId, out var value));
+            Assert.Equal((UiaVariant.VT_I4, French), (value.Vt, value.IntValue));
+        }
+        finally { AccessibilityClients.Force = null; }
+    }
+
+    [Fact]
+    public void ATSPI_ATablesCells_AreInItsLanguage()
+    {
+        using var session = HeadlessSession.Create(800, 600);
+        using var bridge = new LinuxAccessibilityBridge(new NoSignals());
+        session.Window.InstallAccessibilityBridge(new Active(bridge));
+        var page = new TablePage();
+        session.Window.SetRoot(page.Mount());
+        Settle(session);
+        IAtSpiTree tree = bridge;
+        var table = tree.Find(AtSpiConstants.AccessiblePathPrefix + page.List.Current!.Id.Value)!;
+        var row = tree.Find(table.ChildPathAt(1)!)!;
+        var cell = tree.Find(row.ChildPathAt(0)!)!;
+        Assert.Equal(("poire", null, "fr"), (cell.Name, cell.Node, cell.Language));
+    }
+
     [WindowsTheory]
     [InlineData("sv", Swedish)]
     [InlineData("sv-SE", Swedish)]

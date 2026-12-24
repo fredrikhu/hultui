@@ -426,6 +426,19 @@ worth doing). Sizes are in §7.
   (surprising, and an app can animate the height itself).
 - **Existing apps:** none until they use it. The framework's dialogs, popovers and menus get a short exit, which
   reduced motion turns off.
+- **As built (step 3.1), where it differs or says more** ([design note](../design/ENTER-EXIT.md)):
+  - **Only the element that itself joins or leaves plays**, not what is inside it. Rows of a list and the other
+    children a control makes itself play none.
+  - **A key that comes back** ends its old picture, and its enter goes on from there.
+  - **Tooltips have no exit**, and a menu that opens ends the fade of the last one, so a menu bar never shows two.
+  - **A closed popup's components build nothing until it has faded.** Closing an overlay unmounts nothing, and a choice
+    in a popover would have changed the popover as it went.
+  - **`IsHosted` is false for a closed overlay's content while it fades.** A film in it began to listen again with each
+    paint, and would have kept the display awake for good.
+  - **Toasts, expanders and diagram nodes** keep their own ways: each animates more than a fade.
+  - **Speed:** nothing measurable in 35 scenarios against `main` (median +0.1 %, 8 turns each), the same allocations and
+    the same size of an element. Opening a popover takes 0.01 ms longer. The perf suite's popup scenarios now wait for
+    the last popup to fade, or they would time its picture too: 2 ms a frame for a dialog on the CPU surface.
 
 ### A7. Content crushed below its own size
 
@@ -456,6 +469,19 @@ worth doing). Sizes are in §7.
 - **Global hotkeys: a documented no.** SDL has none. Windows, X11 and the Wayland portal each need their own
   code, the portal asks the user itself, and no app here needs one. The docs will show the
   `RegisterHotKey` route for Windows-only apps.
+- **As built (step 3.3), where it differs or says more.** `docs/design/DESKTOP-INTEGRATION.md` has the whole of it.
+  - **`Application.Quit()` is new too**, from any thread. Before it, an app had to close each of its
+    windows.
+  - **A hidden window counts as open** under both exit modes. It draws nothing, and while every window is hidden
+    animations wait as in the background. Menus close, dialogs wait, owned windows go and come with it.
+  - **`Raise` shows a hidden window**, so a second start (`SingleInstance`) and a click on a notification bring it back in
+    apps written before there was a `Hide`.
+  - **The tray menu is a function**, asked each time the menu opens. What its items and `Activated` run is posted work, and
+    what they throw goes to `Application.UnhandledException`.
+  - **Linux:** HultUI watches for a panel itself (`LinuxTrayPanel`). SDL looks once, and where it finds none it
+    closes the D-Bus connection it shares with the rest of SDL. `IsSupported` can therefore change while the app runs.
+  - **A tooltip is required.** It is the icon's name to a screen reader, and SDL's Linux tray ends the process without one.
+  - **`HultUI.WinForms`** has none of the three: hiding does nothing, and a form has `NotifyIcon`.
 
 ### A9. macOS
 
@@ -552,6 +578,21 @@ worth doing). Sizes are in §7.
 - **Rejected:** making every `Box.OnClick` focusable. The apps have 225 `.OnClick(` lines. Where a list
   has the focus, each of its rows would become a Tab stop of its own.
 - **Existing apps:** some new Tab stops and focus rings, and analyzer warnings to work through.
+
+**As built (step 3.5b): the player's hidden bar, and one diagram edge at a time.**
+
+- **Both findings held (run).** N11: Tab landed on a button of a bar at opacity 0, and the timer hid a bar with the
+  keyboard's focus. Only a D-pad was looked after. In a diagram, one edge could only be lit by the pointer.
+- **The player.** The focus shows the bar, and a key's or a reader's focus in it holds it. Escape in it goes back to
+  the picture. After a click the bar goes as before, and the focus with it. Only `VideoPlayer` changed.
+- **The diagram.** Shift and an arrow go through the focused node's edges, Enter follows one, Escape goes back. The
+  edge is a link in the node for a reader and has the focus ring along its line. There is one such element at
+  a time, and none until a key asks for it.
+- **Public API:** `DiagramSurfaceElement.EdgeDescription`, and in `DiagramStrings` `EdgeTo`, `EdgeFrom`, `EdgePlace` and
+  `NoEdges`. Lattice uses the first to say the kinds of reference, which its lines show only as dashes.
+- **Speed.** A step costs what moving between two nodes costs, the repaint, in a diagram of 300 nodes and 3,900
+  edges, with a reader's tree on as well. A diagram at rest costs nothing more.
+- **Heard** in NVDA and Narrator, in Lattice: plan 24, 7.6.
 
 **As built (step 2.4): `Pressable`, `HULTUI004`, the ring by default, scroll views as Tab stops.** The table's menu,
 tabs, terminal and diagram parts are steps 2.7 and 3.x, links 2.3.
@@ -778,6 +819,25 @@ tabs, terminal and diagram parts are steps 2.7 and 3.x, links 2.3.
     both. What was heard is in [24](24-reader-vm.md), 7.3.
   - **Not covered:** headings in the editor on Android, where the whole editor is one node. Lists and quotes in
     the editor say "Normal", as any other paragraph.
+- **As built (step 3.2), where it differs or says more:**
+  - **No WinUI table was heard, as Windows has none.** The one in the Community Toolkit is a package. WPF's `ListView` with
+    columns and its `DataGrid` were heard, and the tree of Explorer's file list read. The words are in
+    [24](24-reader-vm.md), 7.7.
+  - **HultUI follows WPF's `ListView`:** the keyboard, the focus and the selection move by row, and the reader's own
+    cursor by cell.
+  - **A cell is never a node,** also not in a row on screen. A bridge makes it from the row's item and the column when
+    it is asked for. The one exception is the row that holds the focus, whose elements have nodes already.
+  - **The columns are one object** on the list's semantics block, the same until others are shown or hidden. A resize is
+    no change to a reader.
+  - **Three public roles,** `Table`, `Row` and `Cell`. The rest is internal: on an element that is not a `TableView`'s list they
+    are the name alone.
+  - **`RowsAreComposite`, or a role set by the app, gives a plain list,** with no cells.
+  - **NVDA has no table keys here,** as in any native table that is not WPF's. Its object keys read the cells.
+  - **Speed is that of `main`:** all 276 scenarios of the perf suite, and four new ones for tables with a reader on (a sort of
+    1,500 rows and the wheel over a million, on both bridges).
+  - **`MenuBar` changed too:** Alt let go after Ctrl+Shift+Alt opened it, which took Narrator out of the table.
+  - **Not covered:** a table built by hand from boxes, cells as stops of their own in TalkBack, and
+    Orca, whose table was read with pyatspi.
 
 ### B9. Timing
 
@@ -846,11 +906,12 @@ tabs, terminal and diagram parts are steps 2.7 and 3.x, links 2.3.
   - **What a field holds is never said to be in the app's language**, only in one given to the field or around it.
   - **On Windows** it is `Culture` on elements and on text ranges. NVDA reads the second alone, so it changes voice
     for what a field holds and not for a label. That is so in every native app. Narrator reads the first. What both
-    were heard to say is in [24](24-reader-vm.md), 7.6.
+    were heard to say is in [24](24-reader-vm.md), 7.8.
   - **On Linux** it is each object's `Locale` and the text attribute `language`, the two that Orca reads. **On
     Android** the texts carry a `LocaleSpan`.
-  - **Not covered:** a phrase inside one text, and the glyphs a font has for a language (Han characters in Japanese
-    and in Chinese).
+  - **A table's cells** have the table's language, as a list's items have the list's.
+  - **Not covered:** a phrase inside one text, one column of a table, and the glyphs a font has for a language (Han
+    characters in Japanese and in Chinese).
 
 ## 5. What an app writes
 

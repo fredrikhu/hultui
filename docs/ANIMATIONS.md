@@ -149,6 +149,8 @@ What follows from it:
   than the idle wait used to come round): a **minimized** window, which is not drawn at all.
   A minimized player's bar still hides on time and a toast still comes and goes; the first
   frame after the restore draws where they ended.
+- While every window is **hidden** (`Window.Hide`), a tween steps only when something else wakes the loop, by the
+  time that has passed: an app in the tray sleeps. It ends where it would have.
 - A host that drives `Application.RunFrame` from its own loop (a game loop) steps them once
   per call, by the delta it passes: call it once per frame it means to draw. A headless
   `PumpFrame()` is one such call; `HeadlessSession.RunLoop` runs the real loop on the
@@ -237,7 +239,8 @@ into a corpse. Two rules for an element that drives its own animation:
    and keep the tree's host, so `IsHosted` still says yes. The framework's own looping
    elements (the spinner, the indeterminate progress bar, a combo box's busy ring) are told
    by the window; an app's own looping element in an overlay or a second window is stopped
-   by the code that closes it.
+   by the code that closes it. (While a closed overlay fades, `IsHosted` says no; do not count on it, as
+   not every overlay fades.)
 
 This is what the framework's own `SpinnerElement` and indeterminate `ProgressBarElement`
 do:
@@ -281,6 +284,53 @@ on it.
 
 ---
 
+## Enter and exit
+
+`.Enter` and `.Exit` say how an element comes and how it goes:
+
+```csharp
+Card(item).Enter(Motion.Fade(0.12f)).Exit(Motion.Fade(0.12f))
+```
+
+**Exit keeps the picture, not the element.** The element is unmounted and out of the tree at once, as without an
+exit. Its picture stays at its last place and fades. So while it fades:
+
+- nothing in it can have the focus, be pressed or be found by a screen reader;
+- its siblings have its space already, and it fades over them;
+- it moves, scrolls and is cut with the parent it was in.
+
+**Enter fades the picture in.** The element takes presses and the focus from its first frame.
+
+| When | What plays |
+|---|---|
+| the element joins or leaves a parent that is on screen | its own `Enter` or `Exit`, and none of what is inside it |
+| a component without either | that of the root its `Build` returns |
+| it moves to another parent | nothing |
+| the window's first content, or a new root | nothing: it just appears |
+| a list's rows (`VirtualList`), a tab's page, an expander's content, a toast | nothing: these come and go by themselves. What is inside a row, page or content does play |
+| an overlay opens or closes (`ShowOverlay`) | those of its content |
+| a user who asked for less motion | nothing, and no picture is kept |
+
+**Coming back.** When an element with the same key and type comes back under the same parent while its old
+picture fades, the picture goes and the new element's enter starts from there. So give what comes and goes a
+`Key`, as in any list. One that is removed in the middle of its enter fades out from where it was.
+
+**What the picture shows** is what the element last was. Dispose of an image or a player when you like: a picture
+that can no longer be drawn just goes.
+
+**The framework's own popups** leave with `Motion.Fade(0.12f)`: dialogs, the command palette, popovers, menus, and
+the lists of dropdowns, combo boxes and date pickers. A dialog gives the keyboard back at once. What it or a popover shows
+stands still while it fades: a component in it that is to build again does so when it has gone.
+`Window.CloseOverlays` and a resize of the window leave no picture.
+
+**In tests**, `OverlayContents` is empty as soon as an overlay has closed. A capture taken in the next 0.12 seconds
+still has its picture in it: pump past it, or start the session with `HeadlessOptions.ReducedMotion`.
+
+Only fades are there. To animate a size or a place as something goes, keep it in the tree until your
+tween's `OnComplete` removes it.
+
+---
+
 ## Less motion
 
 Some people get dizzy or ill from things that move, and ask the desktop for less: "Animation effects" off
@@ -296,6 +346,7 @@ changes while the app runs. An app does nothing for it.
 | an endless one of an element's property (`Animate.Opacity(…).Loop()`) | rests at the value it goes to |
 | an endless `Animate.Value` that names no element | goes on: it may be a clock, and it has no end to go to |
 | a spinner, an indeterminate progress bar, a combo box's busy ring | stands still and fades slowly down and up |
+| `.Enter` and `.Exit` | the element is there, or gone, at once |
 | a flame graph's zoom, a diagram's camera and moves | jump, unless told otherwise with `ReducedMotion(false)` |
 
 What follows the user's own hand is not a tween and stays: scrolling, dragging, a fling after the finger

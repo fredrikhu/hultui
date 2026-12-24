@@ -1,4 +1,5 @@
 ﻿using System.Linq;
+using HultUI.Core.Animation;
 using HultUI.Core.Events;
 using HultUI.Core.Layout;
 using HultUI.Core.Primitives;
@@ -118,6 +119,7 @@ internal sealed class ContextMenuElement : Element, Accessibility.IAccessibleIte
     {
         _items = items;
         _theme = theme;
+        Exit = Motion.Popup;
         _ring = theme.Ring(palette);
         if (palette is not null) _bar.ThemeThumb = palette.ScrollThumb;
         _closeMenu = closeMenu;

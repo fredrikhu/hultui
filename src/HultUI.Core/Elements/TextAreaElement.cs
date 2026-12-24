@@ -2762,7 +2762,7 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
             RenderSelection(ctx, contentBox, style, starts, lh, firstVisible, lastVisible);
 
         // Draw text or placeholder
-        if (string.IsNullOrEmpty(_text) && !string.IsNullOrEmpty(Placeholder) && !(_focused && TakesEdits))
+        if (string.IsNullOrEmpty(_text) && !string.IsNullOrEmpty(Placeholder) && !(LooksFocused && TakesEdits))
         {
             var placeholderStyle = style with { TextColor = PlaceholderColor };
             ctx.DrawText(Placeholder, contentBox, placeholderStyle, TextOverflow.Clip, 1);

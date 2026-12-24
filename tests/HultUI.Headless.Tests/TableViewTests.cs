@@ -214,7 +214,7 @@ public sealed class TableViewTests
     public void EachRowIsNamedByItsColumns()
     {
         using var f = new Fixture();
-        var items = Walk(f.Session.Window.AccessibilityTree).Where(n => n.Role == AccessibilityRole.ListItem).ToList();
+        var items = Walk(f.Session.Window.AccessibilityTree).Where(n => n.Role == AccessibilityRole.Row).ToList();
         Assert.Contains(items, n => n.Name == "b.txt, Size 300 B, Kind File");
         Assert.Contains(items, n => n.Name == "src, Kind Folder");
     }

@@ -924,7 +924,7 @@ Files:
 A `VirtualListElement` only materializes on-screen rows as elements, so the a11y
 tree would otherwise expose just those. `IAccessibleItemSource` (implemented by
 the list) lets the accessibility layer expose every item as a `ListItem` under a
-`List`, with labels from item data (`AccessibleItemLabel`), scroll-adjusted
+`List` (a `Row` under a `Table`, for a `TableView`), with labels from item data (`AccessibleItemLabel`), scroll-adjusted
 positions, and activation (`OnActivateItem`) — so assistive tech can read,
 navigate, and act on the whole list at any size. Built in increments, all done:
 
@@ -1180,6 +1180,19 @@ Elements expose these to UIA today (property/pattern → how to opt in):
   Invoke/click sorts (`TableView<T>`, 2026-10-05); in External mode it asks the app, the name
   follows the app's answer (several keys: "sort key 1 of 2"), and the answer is announced once
   (2026-11-22).
+- **Tables** (plan 25, step 3.2, 2026-12-24) — the list a `TableView` makes has role `Table`, its items role
+  `Row`. Its columns are one object on its semantics (`AccessibleColumns`), which every bridge makes the cells from
+  when a client asks; the tree has no node for a cell, except in the row that holds the focus, whose elements have nodes
+  anyway.
+  - **UIA:** DataGrid (Grid, Table) > DataItem > Text (GridItem, TableItem, ScrollItem), as WPF's `ListView` with
+    columns has. The headers are the header cells' own nodes, beside the list. Row and cell providers are made for
+    each ask, with a runtime id of the row's id and the column's own number.
+  - **AT-SPI:** table (Table) > table row > table cell (TableCell), at the path `<row's id>_<column's number>`. A client
+    keeps what it reads, so the bridge remembers the cells it gave (`_cells`), takes them back when they go, and
+    publishes the rows a client holds again when the columns change, as libatspi sizes a row's list of children by that.
+  - **Android:** `GridView` with `CollectionInfo` of rows and columns; a row is one item across all the columns.
+  - **Changes:** another set of columns is `AccessibilityProperties.Columns` on the table. A width is no change:
+    a cell's box is worked out when it is asked for.
 - **Tabs** — per W3C Core-AAM 1.1 (2026-10-05). Role `TabList` is the strip: UIA `Tab`,
   AT-SPI `page tab list`. Role `Tab` is one tab: UIA `TabItem`, AT-SPI `page tab`; it is
   named from its content, as a button is. Role `TabPanel` is the content shown for a tab:

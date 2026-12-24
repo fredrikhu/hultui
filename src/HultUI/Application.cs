@@ -17,6 +17,16 @@ using HultUI.Platform.SDL3;
 
 namespace HultUI;
 
+/// <summary>When <see cref="Application.Run"/> ends; see <see cref="Application.ExitMode"/>.</summary>
+public enum ExitMode
+{
+    /// <summary>With the last window. A hidden window (<see cref="Window.Hide"/>) is still open.</summary>
+    OnLastWindowClosed,
+    /// <summary>Only on <see cref="Application.Quit"/>, or when the system ends the application: it runs
+    /// on with no window at all, in the tray for one.</summary>
+    OnQuit,
+}
+
 /// <summary>How often the frame loop may render; see <see cref="Application.FramePacing"/>.</summary>
 public enum FramePacing
 {
@@ -56,6 +66,10 @@ public sealed class Application : IDisposable
 
     private readonly IWindowingPlatform _platform;
     private readonly List<Window> _windows = [];
+
+    /// <summary>The icons in the tray, taken away with the application: Windows leaves the icon of an
+    /// application that ended without it until the pointer passes over it.</summary>
+    internal List<TrayIcon> TrayIcons { get; } = [];
     private readonly ConcurrentQueue<Action> _mainThreadQueue = new();
     private Theme _theme = Theme.Light;
     private bool _disposed;
@@ -1070,16 +1084,45 @@ public sealed class Application : IDisposable
 
     /// <summary>
     /// Whether the application still has work to do: no quit has been requested and
-    /// at least one of its own windows is open. <see cref="Run"/> loops on this, and
-    /// a host driving <see cref="RunFrame"/> from its own message loop uses it to
-    /// decide when to stop.
+    /// at least one of its own windows is open, or <see cref="ExitMode"/> does not ask
+    /// for one. <see cref="Run"/> loops on this, and a host driving <see cref="RunFrame"/>
+    /// from its own message loop uses it to decide when to stop.
     /// </summary>
     /// <remarks>
     /// The DevTools window is excluded deliberately: once the app's own windows are
     /// gone there is nothing left to inspect, and an inspector left open would
     /// otherwise keep a closed application running.
     /// </remarks>
-    public bool IsRunning => !_quitRequested && _windows.Any(w => w.IsOpen && !w.IsDevToolsWindow);
+    public bool IsRunning => !_quitRequested
+        && (ExitMode == ExitMode.OnQuit || _windows.Any(w => w.IsOpen && !w.IsDevToolsWindow));
+
+    /// <summary>
+    /// When <see cref="Run"/> ends: with the last window (the default), or only on <see cref="Quit"/>.
+    /// With <see cref="ExitMode.OnQuit"/> the application may have no window for a while:
+    /// <see cref="PrimaryWindow"/> throws then, and <see cref="CreateWindow"/> makes a new one.
+    /// </summary>
+    public ExitMode ExitMode { get; set; }
+
+    /// <summary>
+    /// Ends the application, whatever its <see cref="ExitMode"/>: every window still open closes, with
+    /// <see cref="Window.Closed"/>, and <see cref="Run"/> returns. No window can refuse, as none can when
+    /// the system ends the application: <see cref="Window.CloseRequested"/> is not asked, so ask about
+    /// unsaved work before calling this. From any thread; off the UI thread it takes effect with the
+    /// next pass of the loop.
+    /// </summary>
+    public void Quit()
+    {
+        if (_disposed || _quitRequested) return;
+        if (!UIThread.IsCurrent)
+        {
+            Post(Quit);
+            return;
+        }
+        _quitRequested = true;
+        CloseWindowsOnQuit();
+        // From a callback the wait dispatched, the loop has to come round to end.
+        WakeIfParked(WakeSource.Parked);
+    }
 
     /// <summary>
     /// Runs one frame: pumps native events, applies pending resizes and activations,
@@ -1214,7 +1257,8 @@ public sealed class Application : IDisposable
     }
 
     /// <summary>
-    /// Runs the application event loop until all windows are closed. A host that owns
+    /// Runs the application event loop until all windows are closed, or, with
+    /// <see cref="ExitMode.OnQuit"/>, until <see cref="Quit"/>. A host that owns
     /// its own message loop drives <see cref="RunFrame"/> instead.
     /// </summary>
     public void Run() => RunUntil(null);
@@ -1233,7 +1277,7 @@ public sealed class Application : IDisposable
     /// </remarks>
     internal void RunUntil(Func<bool>? done)
     {
-        if (_windows.Count == 0)
+        if (_windows.Count == 0 && ExitMode != ExitMode.OnQuit)
             throw new InvalidOperationException("No windows created.");
 
         InstallSynchronizationContext();
@@ -1394,8 +1438,9 @@ public sealed class Application : IDisposable
         // after a step that drew nothing, an interval on, or when the first delay is out. Not in
         // the background, where a looping spinner would wake a phone 60 times a second for
         // frames nobody sees: a tween steps there only when something else wakes the loop, by
-        // the time that has passed, and lands where it would have when the app returns.
-        if (AnimationManager.HasActiveAnimations && !InBackground)
+        // the time that has passed, and lands where it would have when the app returns. Nor with
+        // every window hidden, which is the same: an app in the tray.
+        if (AnimationManager.HasActiveAnimations && !InBackground && !AllWindowsHidden())
             Earliest(ref at, ref deadline,
                 AnimationManager.HasFreshTweens ? nextRenderAt : Math.Max(nextTickAt, nextRenderAt),
                 IdleDeadline.Animation);
@@ -1452,7 +1497,9 @@ public sealed class Application : IDisposable
             || !_mainThreadQueue.IsEmpty
             // A minimized window draws nothing, and the walk waits for a present: its restore.
             // An app in the background draws nothing either, and waits for its return.
+            // So does a hidden one.
             || window.PlatformWindow.IsMinimized
+            || window.PlatformWindow.IsHidden
             || InBackground)
             return;
         _driverWalkWindow = null;
@@ -1560,14 +1607,23 @@ public sealed class Application : IDisposable
     }
 
     /// <summary>Whether a window is waiting for its next frame. A minimized one is not: it is
-    /// drawn after its restore, whose event wakes the loop (see RenderDirtyWindows). Nor is any
-    /// window while the app is in the background: they are drawn after its return.</summary>
+    /// drawn after its restore, whose event wakes the loop (see RenderDirtyWindows). Nor is a hidden
+    /// one (<see cref="Window.Show()"/> marks it), or any window while the app is in the background:
+    /// they are drawn after its return.</summary>
     private bool AnyWindowNeedsRender()
     {
         if (InBackground) return false;
         foreach (var w in _windows)
-            if (w.IsOpen && w.NeedsRender && !w.PlatformWindow.IsMinimized) return true;
+            if (w.IsOpen && w.NeedsRender && !w.IsOutOfSight) return true;
         return false;
+    }
+
+    /// <summary>Whether the application has no window but hidden ones, or none (<see cref="ExitMode.OnQuit"/>).</summary>
+    private bool AllWindowsHidden()
+    {
+        foreach (var w in _windows)
+            if (w.IsOpen && !w.PlatformWindow.IsHidden) return false;
+        return true;
     }
 
     private bool AnyWindowContinuousRedraw()
@@ -1777,7 +1833,8 @@ public sealed class Application : IDisposable
             // builds and tells the tree and draws nothing, so it is not a frame either.
             // In the background every window stops there, forced or not: the surface is gone on
             // Android, and iOS ends an app that does GPU work while it is not on screen.
-            if (InBackground || (!force && (window.PlatformWindow.IsMinimized || !window.NeedsDraw)))
+            // A hidden window (Window.Hide) is as a minimized one: not drawn, and so not shown below.
+            if (InBackground || (!force && (window.IsOutOfSight || !window.NeedsDraw)))
             {
                 window.RenderFrame();
                 continue;
@@ -1794,8 +1851,9 @@ public sealed class Application : IDisposable
             if (FrameLog.On) FrameLog.Frame();
             // The window is created hidden; reveal it only now that its first
             // frame has been presented, so the OS never composites the blank
-            // GL surface. No-op after the first frame.
-            window.PlatformWindow.EnsureShown();
+            // GL surface. No-op after the first frame, but for the first one after Window.Show. A
+            // frame forced on a hidden window does not show it.
+            if (!window.PlatformWindow.IsHidden) window.PlatformWindow.EnsureShown();
             if (StartupTrace.Enabled && !_firstFrameTraced)
             {
                 _firstFrameTraced = true;
@@ -1908,6 +1966,8 @@ public sealed class Application : IDisposable
         Strings.Changed -= OnStringsChanged;
         _frameRequests?.Dispose();
 
+        foreach (var tray in TrayIcons.ToArray())
+            tray.Dispose();
         foreach (var window in _windows)
             window.Dispose();
         _windows.Clear();

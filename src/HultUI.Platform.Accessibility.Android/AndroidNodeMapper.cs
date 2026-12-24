@@ -81,8 +81,9 @@ internal static class AndroidNodeMapper
     /// <param name="accessibilityFocused">Whether TalkBack's focus is on it.</param>
     /// <param name="servedIndex">For an item of a list served on demand, made with no parent: its
     /// index, its row in the list. -1 for any other node, whose place its parent's children say.</param>
+    /// <param name="servedBy">That list.</param>
     public static AndroidNode Map(AccessibilityNode node, int id, int parentId, int[] children, PixelBox bounds,
-        bool accessibilityFocused, int servedIndex = -1)
+        bool accessibilityFocused, int servedIndex = -1, AccessibilityNode? servedBy = null)
     {
         var role = node.Role;
         bool enabled = node.IsEnabled;
@@ -128,7 +129,7 @@ internal static class AndroidNodeMapper
         if (role is AccessibilityRole.Dialog or AccessibilityRole.Menu) actions |= AndroidActions.Dismiss;
         if (enabled && focusable) actions |= node.IsFocused ? AndroidActions.ClearFocus : AndroidActions.Focus;
         if (enabled && node.Expanded is { } expanded) actions |= expanded ? AndroidActions.Collapse : AndroidActions.Expand;
-        if (enabled && node.IsSelected == false && role is AccessibilityRole.ListItem or AccessibilityRole.Tab
+        if (enabled && node.IsSelected == false && role is AccessibilityRole.ListItem or AccessibilityRole.Row or AccessibilityRole.Tab
                 or AccessibilityRole.TreeItem or AccessibilityRole.RadioButton)
             actions |= AndroidActions.Select;
 
@@ -220,7 +221,7 @@ internal static class AndroidNodeMapper
             Range = range,
             Collection = CollectionOf(node),
             CollectionItem = servedIndex >= 0
-                ? new AndroidCollectionItem(servedIndex, 0, false, selected)
+                ? new AndroidCollectionItem(servedIndex, 0, false, selected, ColumnsOf(servedBy))
                 : CollectionItemOf(node),
             Granularities = granularities,
             SelectionStart = selectionStart,
@@ -240,6 +241,7 @@ internal static class AndroidNodeMapper
         AccessibilityRole.Label or AccessibilityRole.Heading => AndroidClasses.TextView,
         AccessibilityRole.Image => AndroidClasses.ImageView,
         AccessibilityRole.List or AccessibilityRole.Tree or AccessibilityRole.Menu => AndroidClasses.ListView,
+        AccessibilityRole.Table => AndroidClasses.GridView,
         AccessibilityRole.ScrollView => IsSideways(node) ? AndroidClasses.HorizontalScrollView : AndroidClasses.ScrollView,
         AccessibilityRole.Slider => AndroidClasses.SeekBar,
         AccessibilityRole.Checkbox => AndroidClasses.CheckBox,
@@ -302,7 +304,7 @@ internal static class AndroidNodeMapper
                 // Cancel button), and TalkBack said only "Cancel. Button", never the title (seen on
                 // the emulator).
                 return (null, null, description, name, name);
-            case AccessibilityRole.List or AccessibilityRole.Tree or AccessibilityRole.Menu or AccessibilityRole.MenuBar
+            case AccessibilityRole.List or AccessibilityRole.Table or AccessibilityRole.Tree or AccessibilityRole.Menu or AccessibilityRole.MenuBar
                 or AccessibilityRole.TabList or AccessibilityRole.TabPanel or AccessibilityRole.Group
                 or AccessibilityRole.ScrollView or AccessibilityRole.Document or AccessibilityRole.Application:
                 return (null, null, description, null, name);
@@ -361,7 +363,7 @@ internal static class AndroidNodeMapper
 
     private static bool IsClickableRole(AccessibilityRole role) => role is AccessibilityRole.Button or AccessibilityRole.Link
         or AccessibilityRole.Checkbox or AccessibilityRole.RadioButton or AccessibilityRole.Switch or AccessibilityRole.Tab
-        or AccessibilityRole.ListItem or AccessibilityRole.TreeItem or AccessibilityRole.MenuItem
+        or AccessibilityRole.ListItem or AccessibilityRole.Row or AccessibilityRole.TreeItem or AccessibilityRole.MenuItem
         or AccessibilityRole.ColumnHeader or AccessibilityRole.ComboBox;
 
     /// <summary>A check box, a switch, a radio button, a button that toggles.</summary>
@@ -397,14 +399,17 @@ internal static class AndroidNodeMapper
         return (offset.Y > 0.5f, offset.Y < maxY - 0.5f, offset.X > 0.5f, offset.X < maxX - 0.5f);
     }
 
-    private static bool IsItemRole(AccessibilityRole role) => role is AccessibilityRole.ListItem or AccessibilityRole.TreeItem
-        or AccessibilityRole.MenuItem or AccessibilityRole.Tab;
+    private static bool IsItemRole(AccessibilityRole role) => role is AccessibilityRole.ListItem or AccessibilityRole.Row
+        or AccessibilityRole.TreeItem or AccessibilityRole.MenuItem or AccessibilityRole.Tab;
 
-    /// <summary>A list's, a tree's, a menu's or a tab strip's items, counted: TalkBack says "in list,
-    /// 12 items" as it enters one.</summary>
+    /// <summary>How many columns a table shows; 1 for a list, or a table that does not say.</summary>
+    private static int ColumnsOf(AccessibilityNode? list) => Math.Max(1, list?.Columns?.Count ?? 1);
+
+    /// <summary>A list's, a table's, a tree's, a menu's or a tab strip's items, counted: TalkBack says "in
+    /// list, 12 items" as it enters one. A table by its rows and its columns.</summary>
     public static AndroidCollection? CollectionOf(AccessibilityNode node)
     {
-        if (node.Role is not (AccessibilityRole.List or AccessibilityRole.Tree or AccessibilityRole.Menu or AccessibilityRole.TabList))
+        if (node.Role is not (AccessibilityRole.List or AccessibilityRole.Table or AccessibilityRole.Tree or AccessibilityRole.Menu or AccessibilityRole.TabList))
             return null;
         int count = 0;
         bool selectable = false;
@@ -425,10 +430,11 @@ internal static class AndroidNodeMapper
             : selectable || node.IsVirtualItemContainer ? AndroidSelectionMode.Single : AndroidSelectionMode.None;
         return node.Role == AccessibilityRole.TabList
             ? new AndroidCollection(1, count, false, mode)
-            : new AndroidCollection(count, 1, node.Role == AccessibilityRole.Tree, mode);
+            : new AndroidCollection(count, ColumnsOf(node), node.Role == AccessibilityRole.Tree, mode);
     }
 
-    /// <summary>An item's place in its list (row) or its tab strip (column).</summary>
+    /// <summary>An item's place in its list (row) or its tab strip (column). A table's row is one stop with
+    /// all it says, so it is one item across all of the table's columns.</summary>
     public static AndroidCollectionItem? CollectionItemOf(AccessibilityNode node)
     {
         bool header = node.Role == AccessibilityRole.ColumnHeader;
@@ -443,7 +449,8 @@ internal static class AndroidNodeMapper
         bool across = parent.Role == AccessibilityRole.TabList || header;
         // A menu item's selected state is the menu's cursor, which TalkBack is not told (Map).
         bool selected = node.IsSelected == true && !SelectedIsChecked(node.Role);
-        return new AndroidCollectionItem(across ? 0 : index, across ? index : 0, header, selected);
+        return new AndroidCollectionItem(across ? 0 : index, across ? index : 0, header, selected,
+            node.Role == AccessibilityRole.Row ? ColumnsOf(parent) : 1);
     }
 
     /// <summary>

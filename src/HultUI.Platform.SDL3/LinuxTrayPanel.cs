@@ -1,0 +1,137 @@
+using Tmds.DBus.Protocol;
+
+namespace HultUI.Platform.SDL3;
+
+/// <summary>
+/// Whether a Linux panel shows status icons now, from <c>org.kde.StatusNotifierWatcher</c> on the session
+/// bus: KDE, most small panels, and GNOME with an extension have one.
+///
+/// <para><b>Why not ask SDL.</b> It looks once, as an icon is made, and where it finds no panel it closes
+/// the D-Bus connection the rest of SDL uses. Nor does it register again with a panel that started later
+/// or restarted. So SDL is asked for an icon only while there is a panel, and again for each new one.</para>
+///
+/// <para><b>Waiting.</b> As <see cref="LinuxDesktopPreferences"/>: asked on a worker, the first answer is
+/// waited for once and briefly, and a later one is a change.</para>
+/// </summary>
+internal sealed class LinuxTrayPanel : IDisposable
+{
+    internal const string Service = "org.kde.StatusNotifierWatcher";
+    internal const string ObjectPath = "/StatusNotifierWatcher";
+    private const string Bus = "org.freedesktop.DBus", Registered = "IsStatusNotifierHostRegistered";
+    private static readonly TimeSpan FirstAnswer = TimeSpan.FromMilliseconds(250);
+
+    private readonly Action _changed;
+    private readonly string? _address;
+    private volatile bool _there;
+    private volatile bool _stale;
+    private Task? _first;
+    private bool _waited;
+    private DBusConnection? _connection;
+
+    /// <param name="changed">Called, from a worker, when a panel came or went.</param>
+    /// <param name="busAddress">The bus to use: null for the session bus, empty for none.</param>
+    public LinuxTrayPanel(Action changed, string? busAddress = null)
+    {
+        _changed = changed;
+        var address = busAddress ?? DBusAddress.Session;
+        _address = string.IsNullOrEmpty(address) ? null : address;
+    }
+
+    public bool IsThere
+    {
+        get
+        {
+            if (!_waited)
+            {
+                _waited = true;
+                if (_address is not null) _first ??= Task.Run(ConnectAsync);
+                if (_first is { } first && first.Wait(FirstAnswer)) _stale = false;
+            }
+            return _there;
+        }
+    }
+
+    /// <summary>Whether a panel came, went or was replaced since the last time.</summary>
+    public bool Update()
+    {
+        if (!_stale) return false;
+        _stale = false;
+        return true;
+    }
+
+    private async Task ConnectAsync()
+    {
+        try
+        {
+            var connection = _connection = new DBusConnection(_address!);
+            await connection.ConnectAsync();
+            // Before the question, so that no change falls between the two.
+            await Watch(connection, Bus, "/org/freedesktop/DBus", Bus, "NameOwnerChanged", static (message, me) =>
+            {
+                var reader = message.GetBodyReader();
+                if (reader.ReadString() != Service) return;
+                reader.ReadString();
+                me.OwnerChanged(reader.ReadString());
+            });
+            await Watch(connection, Service, ObjectPath, Service, "StatusNotifierHostRegistered", static (_, me) => me.Set(true));
+            await Watch(connection, Service, ObjectPath, Service, "StatusNotifierHostUnregistered", static (_, me) => me.Ask());
+            await AskAsync();
+        }
+        catch (Exception)
+        {
+            // No bus: no panel.
+        }
+    }
+
+    private ValueTask<IDisposable> Watch(DBusConnection connection, string sender, string path, string @interface, string signal,
+        Action<Message, LinuxTrayPanel> seen) =>
+        connection.WatchSignalAsync(sender, path, @interface, signal,
+            (Message message, object? me) =>
+            {
+                seen(message, (LinuxTrayPanel)me!);
+                return 0;
+            },
+            static (Notification<int> _) => { }, ObserverFlags.None, false, this);
+
+    private void OwnerChanged(string owner)
+    {
+        // Another watcher knows nothing of the icons the last one had.
+        Set(false);
+        if (owner.Length > 0) Ask();
+    }
+
+    private void Ask() => _ = AskAsync();
+
+    private async Task AskAsync()
+    {
+        try
+        {
+            Set(await _connection!.CallMethodAsync(Question(_connection), static (Message message, object? _) =>
+                message.GetBodyReader().ReadVariantValue() is { Type: VariantValueType.Bool } value && value.GetBool(), null));
+        }
+        catch (Exception)
+        {
+            Set(false);   // no watcher
+        }
+    }
+
+    private static MessageBuffer Question(DBusConnection connection)
+    {
+        using var writer = connection.GetMessageWriter();
+        writer.WriteMethodCallHeader(destination: Service, path: ObjectPath, @interface: "org.freedesktop.DBus.Properties",
+            member: "Get", signature: "ss", flags: MessageFlags.NoAutoStart);
+        writer.WriteString(Service);
+        writer.WriteString(Registered);
+        return writer.CreateMessage();
+    }
+
+    private void Set(bool there)
+    {
+        if (_there == there) return;
+        _there = there;
+        _stale = true;
+        _changed();
+    }
+
+    public void Dispose() => _connection?.Dispose();
+}

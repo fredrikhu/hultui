@@ -68,7 +68,7 @@ public class AtSpiServedItemsTests
     }
 
     /// <summary>Signals to two listeners.</summary>
-    private sealed class Both(IAtSpiSignals a, IAtSpiSignals b) : IAtSpiSignals
+    internal sealed class Both(IAtSpiSignals a, IAtSpiSignals b) : IAtSpiSignals
     {
         public void EmitChildrenChanged(string p, string c, int i, bool add) { a.EmitChildrenChanged(p, c, i, add); b.EmitChildrenChanged(p, c, i, add); }
         public void EmitPropertyChange(string path, string prop, string v) { a.EmitPropertyChange(path, prop, v); b.EmitPropertyChange(path, prop, v); }

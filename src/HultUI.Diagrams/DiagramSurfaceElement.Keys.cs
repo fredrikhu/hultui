@@ -1,4 +1,3 @@
-using System.Globalization;
 using HultUI.Core.Elements;
 using HultUI.Core.Events;
 using HultUI.Core.Primitives;
@@ -9,7 +8,8 @@ namespace HultUI.Diagrams;
 // node's (or the first one's) the one Tab stop, so Tab enters the diagram at it and leaves to the next
 // control. Frames are targets too, where their titles are. The arrow keys move to the nearest target
 // that way, and the selection follows to a node; Space asks the app to collapse or expand the target,
-// Enter to drill into it, Backspace or Alt+Left to go up a level. A node's description lists its edges.
+// Enter to drill into it, Backspace or Alt+Left to go up a level. A node's description lists its edges;
+// Shift and an arrow go through them (DiagramSurfaceElement.EdgeStops.cs).
 public sealed partial class DiagramSurfaceElement
 {
     private Action<string>? _onToggle;
@@ -95,6 +95,7 @@ public sealed partial class DiagramSurfaceElement
     /// <summary>The nodes' descriptions are written once per view: written again in the new language.</summary>
     internal override void OnStringsChanged()
     {
+        if (_edgeStop is { } stop) Tell(stop);
         if (_described is not { } d) return;
         _described = null;
         Announce(d.View);
@@ -113,16 +114,15 @@ public sealed partial class DiagramSurfaceElement
 
     private static string[] Heaviest(DiagramView view, List<DiagramEdge> edges, Func<DiagramEdge, string> end)
     {
-        // Heaviest first; equal counts keep the view's order (OrderBy is stable).
-        var heavy = edges.Count > 1 ? edges.OrderByDescending(e => e.Count).ToList() : edges;
+        var heavy = HeaviestFirst(edges);
         var nodes = new string[Math.Min(MostRelations, heavy.Count)];
-        for (int i = 0; i < nodes.Length; i++)
-        {
-            string label = view.Node(end(heavy[i]))!.Label;
-            nodes[i] = heavy[i].Count > 1 ? string.Create(CultureInfo.InvariantCulture, $"{label}, {heavy[i].Count}") : label;
-        }
+        for (int i = 0; i < nodes.Length; i++) nodes[i] = EndOf(view, heavy[i], end(heavy[i]));
         return nodes;
     }
+
+    /// <summary>Equal counts keep the view's order (OrderBy is stable).</summary>
+    private static List<DiagramEdge> HeaviestFirst(List<DiagramEdge> edges) =>
+        edges.Count > 1 ? edges.OrderByDescending(e => e.Count).ToList() : edges;
 
     /// <summary>The selected node is the Tab stop, else the last one focused, else the first.</summary>
     internal void MoveTabStop()
@@ -157,11 +157,12 @@ public sealed partial class DiagramSurfaceElement
         MoveTabStop();
     }
 
-    /// <summary>The id of the node or frame that has the focus, or null.</summary>
+    /// <summary>The id of the node or frame that has the focus, or of the node whose edge has it, or null.</summary>
     private string? FocusedItem() => FocusedWithin() switch
     {
         ItemHost { IsTitle: false } h => h.ItemId,
         FrameElement f => f.ContainerId,
+        EdgeStop s => s.Node,
         _ => null,
     };
 
@@ -176,8 +177,8 @@ public sealed partial class DiagramSurfaceElement
 
     // ── Keys ──
 
-    /// <summary>The arrows, Space, Enter, Backspace and Alt+Left. True when the key was one of them
-    /// and did something.</summary>
+    /// <summary>The arrows, alone and with Shift, Space, Enter, Escape on an edge, Backspace and Alt+Left.
+    /// True when the key was one of them and did something.</summary>
     private bool ItemKey(KeyDownEvent e)
     {
         if ((e.Key == KeyCode.Backspace && e.Modifiers == KeyModifiers.None)
@@ -187,8 +188,27 @@ public sealed partial class DiagramSurfaceElement
             _onDrillOut();
             return true;
         }
+        if (e.Modifiers == KeyModifiers.Shift && e.Key is KeyCode.Up or KeyCode.Down or KeyCode.Left or KeyCode.Right)
+            return StepEdge(e.Key is KeyCode.Right or KeyCode.Down ? 1 : -1);
         if (e.Modifiers != KeyModifiers.None) return false;
         var focused = FocusManager?.FocusedElement;
+        if (focused is EdgeStop edge)
+        {
+            switch (e.Key)
+            {
+                case KeyCode.Enter or KeyCode.NumpadEnter:
+                    Follow(edge);
+                    return true;
+                case KeyCode.Escape:
+                    edge.Parent!.Focus();
+                    return true;
+                case KeyCode.Space:
+                    return false;
+                default:
+                    focused = edge.Parent;   // the arrows go on from its node
+                    break;
+            }
+        }
         Element? item = focused is ItemHost { IsTitle: false } or FrameElement ? focused : null;
         if (item is null && !ReferenceEquals(focused, this)) return false;
         string? id = item switch { ItemHost h => h.ItemId, FrameElement f => f.ContainerId, _ => null };
@@ -196,11 +216,7 @@ public sealed partial class DiagramSurfaceElement
         switch (e.Key)
         {
             case KeyCode.Up or KeyCode.Down or KeyCode.Left or KeyCode.Right:
-                if (item is null)
-                {
-                    if (_tabStop is { } stop && _hosts.TryGetValue(stop, out var host)) FocusItem(host);
-                    return true;
-                }
+                if (item is null) return FocusTabStop();
                 var dir = e.Key switch
                 {
                     KeyCode.Up => FocusDirection.Up,
@@ -219,6 +235,13 @@ public sealed partial class DiagramSurfaceElement
             default:
                 return false;
         }
+    }
+
+    /// <summary>An arrow with the focus on the diagram itself: to the node Tab enters at.</summary>
+    private bool FocusTabStop()
+    {
+        if (_tabStop is { } stop && _hosts.TryGetValue(stop, out var host)) FocusItem(host);
+        return true;
     }
 
     /// <summary>Focuses a node or a frame, pans it into view, and selects a node.</summary>

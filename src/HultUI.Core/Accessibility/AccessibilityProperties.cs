@@ -43,6 +43,11 @@ public static class AccessibilityProperties
     /// changed: the node has another label, or labels another field. The words of a label are its field's
     /// <see cref="Name"/>. An element that tells it may be the one or the other, and both nodes change.</summary>
     public const string Label = "Label";
+
+    /// <summary><see cref="AccessibilityNode.Columns"/> changed: a table shows other columns, or in another
+    /// order, so its rows have other cells. Or, of a cell with a node, its place among them. The change
+    /// carries the previous node.</summary>
+    internal const string Columns = "Columns";
     public const string Value = "Value";
     public const string IsToggled = "IsToggled";
     public const string IsSelected = "IsSelected";

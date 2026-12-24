@@ -4,7 +4,7 @@ namespace HultUI.Diagrams;
 
 // Reading a hairball (DIAGRAMS.md §5): the node under the pointer, else the selected one, has its
 // edges drawn over the rest and the rest dimmed, with the nodes they do not join; the edge under the
-// pointer the same, with its two ends.
+// pointer, or the one the keys are on, the same, with its two ends.
 public sealed partial class DiagramSurfaceElement
 {
     private string? _hoverNode;
@@ -13,10 +13,11 @@ public sealed partial class DiagramSurfaceElement
 
     /// <summary>The node whose edges are drawn over the rest: the one under the pointer, else the
     /// selected one; null when an edge is (<see cref="HighlightedEdge"/>) or nothing is.</summary>
-    public string? HighlightedNode => _hoverEdge is null ? _hoverNode ?? (_selected is { } s && _view.HasNode(s) ? s : null) : null;
+    public string? HighlightedNode => HighlightedEdge is null ? _hoverNode ?? (_selected is { } s && _view.HasNode(s) ? s : null) : null;
 
-    /// <summary>The edge under the pointer, by its ends, or null.</summary>
-    public (string From, string To)? HighlightedEdge => _hoverEdge;
+    /// <summary>The edge under the pointer, else the one the keys are on when the pointer is on no node,
+    /// by its ends, or null.</summary>
+    public (string From, string To)? HighlightedEdge => _hoverEdge ?? (_hoverNode is null ? FocusedEdge : null);
 
     protected internal override void ApplyTheme(HultUI.Core.Styling.Theme theme)
     {
@@ -48,7 +49,7 @@ public sealed partial class DiagramSurfaceElement
     /// highlighted, so every edge is drawn as it is.</summary>
     internal bool? IsHighlighted(DiagramEdge edge)
     {
-        if (_hoverEdge is { } h) return edge.From == h.From && edge.To == h.To;
+        if (HighlightedEdge is { } h) return IsEdge(edge, h);
         if (HighlightedNode is { } n) return edge.From == n || edge.To == n;
         return null;
     }
@@ -57,7 +58,7 @@ public sealed partial class DiagramSurfaceElement
     /// highlighted that its edges do not reach.</summary>
     private float TargetOpacity(string id)
     {
-        if (_hoverEdge is { } h) return id == h.From || id == h.To ? 1 : _theme.DimmedNodeOpacity;
+        if (HighlightedEdge is { } h) return id == h.From || id == h.To ? 1 : _theme.DimmedNodeOpacity;
         if (HighlightedNode is not { } n || id == n) return 1;
         foreach (var e in _view.Edges)
             if ((e.From == n && e.To == id) || (e.To == n && e.From == id)) return 1;
@@ -70,10 +71,11 @@ public sealed partial class DiagramSurfaceElement
         _edges.MarkPaintDirty();
         _labels.MarkPaintDirty();
         if (IsMoving) return;
+        var lit = HighlightedEdge;
         var bright = HighlightedNode is { } n ? Neighbours(n) : null;
         foreach (var (id, host) in _hosts)
         {
-            float o = _hoverEdge is { } h ? (id == h.From || id == h.To ? 1 : _theme.DimmedNodeOpacity)
+            float o = lit is { } h ? (id == h.From || id == h.To ? 1 : _theme.DimmedNodeOpacity)
                 : bright is null || bright.Contains(id) ? 1 : _theme.DimmedNodeOpacity;
             host.Opacity = o;
         }

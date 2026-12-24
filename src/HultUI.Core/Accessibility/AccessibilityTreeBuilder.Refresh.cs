@@ -741,6 +741,8 @@ public static partial class AccessibilityTreeBuilder
         var content = list.Layout.AbsoluteContentBox;
         uint slot = AccessibleOwnerSlots.SlotOf(list.Id);
         var role = ItemRoleOf(listNode.Role);
+        // A list that became a table, or the reverse: other items.
+        if (kept > 0 && nodes[0].Role != role) return refresh.Fail("a list's items");
         bool listEnabled = list.IsEnabledForAccessibility;
         for (int i = 0; i < kept; i++)
         {
