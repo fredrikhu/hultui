@@ -215,7 +215,8 @@ public partial class TextAreaElement
             return new AccessibleText(key.Text, key.Cursor, key.Anchor, key.Cursor, isReadOnly: key.ReadOnly);
 
         var style = ResolvedInherited;
-        var starts = GetLineStarts(Layout.AbsoluteContentBox.Width, style);
+        float areaWidth = Layout.AbsoluteContentBox.Width;
+        var starts = GetLineStarts(areaWidth, style);
         float lh = key.LineHeight;
         int rows = starts.Count;
         int first = Math.Clamp((int)(key.Scroll / lh), 0, rows - 1);
@@ -238,6 +239,9 @@ public partial class TextAreaElement
             {
                 _renderCtx.TextCaretXs(LineText(row, lineStart, lineEnd), style, x);
                 x[0] = 0f;   // the row's start, as it always was (right to left, the caret there is at the far end)
+                // White space that hangs past the edge (RowEnd) ends at it, where the caret is drawn (CaretLeft).
+                for (int k = x.Length - 1; k > 0; k--)
+                    x[k] = Math.Min(x[k], areaWidth);
             }
             width += x[^1];
             chars += x.Length - 1;
