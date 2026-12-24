@@ -1121,25 +1121,26 @@ public sealed class TextPipeline
     // where it is asked for: a right-to-left word is shaped again without its space.
     private float BidiInkWidth(in Wrapping wrapping, int s, int inkEnd)
     {
-        float ink = wrapping.Memo is { } memo ? memo.Segments[s].Ink : float.NaN;
+        float ink = wrapping.Memo is { } memo ? memo.Segments.Inks[s] : float.NaN;
         if (float.IsNaN(ink))
         {
             ink = MeasureBidi(wrapping.Text, wrapping.Breaks[s - 1], inkEnd, wrapping.Style, wrapping.Levels!, wrapping.Spans);
-            if (wrapping.Memo is { } kept) kept.Segments[s].Ink = ink;
+            if (wrapping.Memo is { } kept) kept.Segments.Inks[s] = ink;
         }
         return ink;
     }
 
-    // The width of a break segment, with the white space it ends in and without it (Ink); NaN: not measured yet.
-    private struct SegmentWidths
+    // The widths of break segments (segment s ends at Breaks[s]), with the white space they end in and without it
+    // (Inks); NaN: not measured yet. Two arrays, for a pass reads the first for every segment and the second where a
+    // line ends: opening a document of 5,000 blocks reads 77,000.
+    private readonly struct SegmentWidths
     {
-        public float Width, Ink;
+        public readonly float[] Widths, Inks;
 
-        public static SegmentWidths[] For(List<int> breaks)
+        public SegmentWidths(int count)
         {
-            var widths = new SegmentWidths[breaks.Count];
-            System.Runtime.InteropServices.MemoryMarshal.Cast<SegmentWidths, float>(widths).Fill(float.NaN);
-            return widths;
+            Array.Fill(Widths = new float[count], float.NaN);
+            Array.Fill(Inks = new float[count], float.NaN);
         }
     }
 
@@ -1743,7 +1744,7 @@ public sealed class TextPipeline
 
     private static int MemoBytes(TextMemo memo, int textLength, int wholeLineRuns = 0)
     {
-        int bytes = 300 + 2 * textLength + 4 * memo.Breaks.Capacity + 8 * memo.Segments.Length;
+        int bytes = 300 + 2 * textLength + 4 * memo.Breaks.Capacity + 8 * memo.Segments.Widths.Length;
         if (memo.Levels is { } levels) bytes += levels.Length;
         if (memo.Spans is { } spans) bytes += SpanBytes * spans.Length;
         if (memo.WholeLine is { } line) bytes += LineBytes(line, wholeLineRuns);
@@ -1802,8 +1803,7 @@ public sealed class TextPipeline
         public readonly List<int> Breaks;
         // The metric spans this entry was made for, in order (MetricOnly); null without spans.
         public readonly Core.Rendering.TextSpan[]? Spans;
-        // The widths of segment s (Breaks[s - 1]..Breaks[s]); NaN until a pass reaches it.
-        public readonly SegmentWidths[] Segments;
+        public readonly SegmentWidths Segments;
         // The line of the whole text: the one line of every width it fits.
         public TextLine? WholeLine;
         // What its styled lines make their runs from, at every width: without and with the mark.
@@ -1818,7 +1818,7 @@ public sealed class TextPipeline
             RtlParagraph = rtlParagraph;
             Breaks = breaks;
             Spans = spans;
-            Segments = SegmentWidths.For(breaks);
+            Segments = new SegmentWidths(breaks.Count);
         }
     }
 
@@ -1964,11 +1964,12 @@ public sealed class TextPipeline
         byte[] levels, TextMemo? memo, IReadOnlyList<Core.Rendering.TextSpan>? spans, out float ink)
     {
         if (memo is null) return MeasureBidiSegment(text, breaks[s - 1], breaks[s], style, levels, spans, out ink);
-        ref var kept = ref memo.Segments[s];
-        if (float.IsNaN(kept.Width))
-            kept.Width = MeasureBidiSegment(text, breaks[s - 1], breaks[s], style, levels, spans, out kept.Ink);
-        ink = kept.Ink;
-        return kept.Width;
+        ink = float.NaN;   // read where it is asked for (BidiInkWidth)
+        float width = memo.Segments.Widths[s];
+        if (float.IsNaN(width))
+            memo.Segments.Widths[s] = width =
+                MeasureBidiSegment(text, breaks[s - 1], breaks[s], style, levels, spans, out memo.Segments.Inks[s]);
+        return width;
     }
 
     // MeasureBidi, and that without the white space it ends in: on the way for a left-to-right word of one style
@@ -2010,9 +2011,9 @@ public sealed class TextPipeline
         IReadOnlyList<Core.Rendering.TextSpan> spans, TextMemo? memo)
     {
         if (memo is null) return MeasureStyled(text, breaks[s - 1], breaks[s], style, spans);
-        float width = memo.Segments[s].Width;
+        float width = memo.Segments.Widths[s];
         if (float.IsNaN(width))
-            memo.Segments[s].Width = width = MeasureStyled(text, breaks[s - 1], breaks[s], style, spans);
+            memo.Segments.Widths[s] = width = MeasureStyled(text, breaks[s - 1], breaks[s], style, spans);
         return width;
     }
 
@@ -2020,9 +2021,9 @@ public sealed class TextPipeline
         IReadOnlyList<Core.Rendering.TextSpan> spans, TextMemo? memo)
     {
         if (memo is null) return MeasureStyled(text, breaks[s - 1], inkEnd, style, spans);
-        float ink = memo.Segments[s].Ink;
+        float ink = memo.Segments.Inks[s];
         if (float.IsNaN(ink))
-            memo.Segments[s].Ink = ink = MeasureStyled(text, breaks[s - 1], inkEnd, style, spans);
+            memo.Segments.Inks[s] = ink = MeasureStyled(text, breaks[s - 1], inkEnd, style, spans);
         return ink;
     }
 
@@ -2361,7 +2362,7 @@ public sealed class TextPipeline
     private sealed class BreakSegments(List<int> offsets)
     {
         public readonly List<int> Offsets = offsets;
-        public readonly SegmentWidths[] Widths = SegmentWidths.For(offsets);
+        public readonly SegmentWidths Segments = new(offsets.Count);
     }
 
     // Null on the reference path, where every pass finds and measures its segments afresh.
@@ -2374,11 +2375,12 @@ public sealed class TextPipeline
         out float ink)
     {
         if (cached is null) return MeasureSegment(text, offsets[s - 1], offsets[s], style, out ink);
-        ref var kept = ref cached.Widths[s];
-        if (float.IsNaN(kept.Width))
-            kept.Width = MeasureSegment(text, offsets[s - 1], offsets[s], style, out kept.Ink);
-        ink = kept.Ink;
-        return kept.Width;
+        float width = cached.Segments.Widths[s];
+        if (float.IsNaN(width))
+            cached.Segments.Widths[s] = width =
+                MeasureSegment(text, offsets[s - 1], offsets[s], style, out cached.Segments.Inks[s]);
+        ink = cached.Segments.Inks[s];
+        return width;
     }
 
     // MeasureRange(text, from, to), and that of it without the white space it ends in, ink, both to the bit. A
