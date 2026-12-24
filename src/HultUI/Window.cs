@@ -1184,6 +1184,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         _focusManager.FocusChanged += OnFocusChanged;
         ArrowKeysMoveFocus = DefaultArrowKeysMoveFocus;
         _focusManager.TextInputChanged = () => ResolveTextInput();
+        _focusManager.EnabledChanged = () => _enabledChanged = true;
 
         // Platform accessibility bridge: inactive until an AT probes. On
         // Windows this wires an SDL message hook for WM_GETOBJECT; on Linux
@@ -1703,9 +1704,11 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         // phone showed its keyboard for the Fluent sample's read-only Markdown box, a Galaxy S25).
         var wanted = OwnTextInput(target);
         bool readOnly = wanted is not null && !target!.TakesTypedText;
-        if (readOnly) wanted = null;
+        // Nor does a disabled element, while one above it that asks still hears what is typed.
+        var from = target?.NearestEnabled;
+        if (readOnly || !ReferenceEquals(from, target)) wanted = null;
         Element? owner = null;
-        for (var e = target; !readOnly && wanted is null && e is not null; e = e.Parent)
+        for (var e = from; !readOnly && wanted is null && e is not null; e = e.Parent)
         {
             if (e.AcceptsTextInput is { } asked)
             {
@@ -1811,7 +1814,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         if (!_arrowKeysMoveFocus || key.KeyCode is not (KeyCode.Enter or KeyCode.NumpadEnter)
             || (key.Modifiers & (KeyModifiers.Shift | KeyModifiers.Ctrl | KeyModifiers.Alt | KeyModifiers.Super)) != 0)
             return false;
-        if (_focusManager.FocusedElement is not { TakesTypedText: true } field
+        if (_focusManager.FocusedElement is not { TakesTypedText: true, IsEffectivelyEnabled: true } field
             || ReferenceEquals(field, _textInputOpenFor) || !ReferenceEquals(KeyTarget(), field))
             return false;
         _textInputOpenFor = field;
@@ -3306,6 +3309,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         // outer reconcile was signal-driven has no such caller — this catches it before
         // style/layout so its effect is visible this frame.
         TreeDiffer.DrainDeferred();
+        if (_enabledChanged) SettleEnabled();
 
         // A tooltip whose owner has left the window since the last frame (removed by posted work,
         // a key handler, a rebuild drained above, or its overlay closing) is not drawn over what
@@ -3935,6 +3939,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         NotePointer(evt);
         if (TryHandleDevToolsInput(evt)) return;
         if (_touchText is not null) HideTouchTextFor(evt);
+        if (_enabledChanged) SettleEnabled();
 
         // Snapshot the state that decides whether the input needs a frame (see the tail of
         // this method). Everything the framework changes on an input marks itself dirty
@@ -4844,17 +4849,17 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
             _scrollbarDragTarget.EndScrollbarDrag();
             _scrollbarDragTarget = null;
         }
-        if (_textInputDragTarget is { } input && !IsShownInWindow(input))
+        if (_textInputDragTarget is { } input && !(input.IsEffectivelyEnabled && IsShownInWindow(input)))
         {
             input.EndDrag();
             _textInputDragTarget = null;
         }
-        if (_textAreaDragTarget is { } area && !IsShownInWindow(area))
+        if (_textAreaDragTarget is { } area && !(area.IsEffectivelyEnabled && IsShownInWindow(area)))
         {
             area.EndDrag();
             _textAreaDragTarget = null;
         }
-        if (_textElementDragTarget is { } label && !IsShownInWindow(label))
+        if (_textElementDragTarget is { } label && !(label.IsEffectivelyEnabled && IsShownInWindow(label)))
         {
             label.EndDrag();
             _textElementDragTarget = null;
@@ -5556,7 +5561,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     /// <summary>The cursor over <paramref name="element"/> at <paramref name="at"/>, in its tree's space: a
     /// hand on a link in its text, else what its resolved style asks for.</summary>
     private static CursorType CursorOf(Element? element, Point at, KeyModifiers modifiers) =>
-        LinkNodes.Of(element)?.CursorAt(at, modifiers) ?? element?.ResolvedInherited.Cursor ?? CursorType.Default;
+        (element is { IsEffectivelyEnabled: true } ? LinkNodes.Of(element)?.CursorAt(at, modifiers) : null) ?? CursorOf(element);
 
     /// <summary>Where the pointer was in the hovered element's tree when <see cref="HoverAt"/> last chose
     /// a cursor, and the modifiers held.</summary>
@@ -5565,8 +5570,20 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     /// <summary>The cursor an element's resolved style asks for, or the default arrow for none.</summary>
     private void SetCursorOf(Element? element)
     {
-        var cursor = element?.ResolvedInherited.Cursor ?? CursorType.Default;
+        var cursor = CursorOf(element);
         SetCursor(cursor, CursorImageOf(element, cursor));
+    }
+
+    /// <summary>The cursor type <paramref name="element"/>'s resolved style asks for. Over a disabled
+    /// element the arrow, in place of one that invites a click, typing or a drag.</summary>
+    private static CursorType CursorOf(Element? element)
+    {
+        var cursor = element?.ResolvedInherited.Cursor ?? CursorType.Default;
+        return element is { IsEffectivelyEnabled: false }
+            && cursor is not (CursorType.NotAllowed or CursorType.Wait or CursorType.Progress or CursorType.None)
+            // Nor the hand over a read-only date; the text cursor stays over text that can be selected.
+            || element is { TakesEdits: false } && cursor == CursorType.Pointer
+            ? CursorType.Default : cursor;
     }
 
     /// <summary>The picture behind <see cref="CursorType.Image"/>, looked up only for that type.</summary>
@@ -5698,7 +5715,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
 
     private static Element? FindDraggableAncestor(Element? target)
     {
-        var current = target;
+        var current = target?.NearestEnabled;
         while (current is not null)
         {
             if (current.Draggable)
@@ -7221,7 +7238,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
 
     private static (Element? owner, Func<IReadOnlyList<ContextMenuItem>>? itemsProvider) FindContextMenuOwner(Element? element)
     {
-        var current = element;
+        var current = element?.NearestEnabled;
         while (current is not null)
         {
             if (current.ContextMenuItems is not null)
@@ -7539,10 +7556,12 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
             // keystroke changes the text): that is below when the text is made on request, and a
             // rebuild otherwise. Its name is its own: a text input named by its placeholder, whose
             // change built the whole tree, is made again with its text as a build takes it.
-            // So are its error and whether it is required. Not a label's name, which is above.
+            // So are its error, whether it is required and whether it is read-only. Not a label's
+            // name, which is above.
             else if ((propertyName is AccessibilityProperties.Name or AccessibilityProperties.Description
                         or AccessibilityProperties.IsExpanded or AccessibilityProperties.IsToggled
                         or AccessibilityProperties.Error or AccessibilityProperties.IsRequired
+                        or AccessibilityProperties.IsReadOnly
                     || propertyName == AccessibilityProperties.Value && element.AccessibleTextSource is null)
                 && element.Children.Count == 0)
             {

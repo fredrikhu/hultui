@@ -272,6 +272,76 @@ public class LinksInTextTests
         Assert.False(label.IsFocusable);
     }
 
+    // ── Disabled ──
+
+    [Fact]
+    public void ADisabledTextsLinks_AreNoStops_ShowNoHand_AndAReaderCannotOpenThem()
+    {
+        List<string> opened = [];
+        var label = Label(opened);
+        var after = Button.New("After");
+        var group = Box.New().Children(label);
+        using var session = Show(Flex.Column(gap: 8).Children(group, after));
+        var router = (AccessibilityActionRouter)session.Window.InstallActionRouter();
+        var at = Middle(label, ToTerms);
+        session.Window.MoveMouse(at.X, at.Y);
+        session.PumpFrame();
+        Assert.Equal(CursorType.Pointer, session.Window.LastCursor);
+
+        group.Enabled(false);
+        session.PumpFrames(2);
+        Assert.Equal(CursorType.Default, session.Window.LastCursor);
+        session.Window.MoveMouse(at.X + 1, at.Y);
+        session.PumpFrame();
+        Assert.Equal(CursorType.Default, session.Window.LastCursor);
+        session.Window.Click(at.X, at.Y);
+        var link = NodeOf(session, label).Children[0];
+        Assert.Equal((false, false), (link.IsEnabled, link.IsFocusable));
+        router.InvokeElement(link.ElementId);
+        session.PumpFrame();
+        Assert.Empty(opened);
+        Tab(session);
+        Assert.Same(after, Focused(session));
+
+        group.Enabled();
+        session.PumpFrames(2);
+        router.InvokeElement(link.ElementId);
+        session.PumpFrame();
+        Assert.Equal(["terms"], opened);
+    }
+
+    [Fact]
+    public void ATextDisabledWithTheKeyboardOnALink_KeepsIt_AndTabLeavesTheText()
+    {
+        List<string> opened = [];
+        var label = Label(opened);
+        var after = Button.New("After");
+        using var session = Show(Flex.Column(gap: 8).Children(label, after));
+        Tab(session);
+        Assert.Equal("terms", On(label));
+
+        label.Enabled(false);
+        session.Window.PressKey(KeyCode.Enter);
+        session.PumpFrames(2);
+        Assert.Empty(opened);
+        Assert.Equal((label, "terms"), (Focused(session), On(label)));
+        Tab(session);
+        Assert.Same(after, Focused(session));
+    }
+
+    [Fact]
+    public void ATextRebuiltWhileDisabled_IsAStopOnceItIsEnabledInPlace()
+    {
+        var page = new Rebuilt(() => Label([]).Enabled(false));
+        using var session = Show(page.Mount());
+        page.Again();
+        session.PumpFrames(2);
+        var label = (TextElement)session.Window.FindByRole(AccessibilityRole.Label)!.Element;
+        Assert.False(label.IsFocusable);
+        label.Enabled();
+        Assert.True(label.IsFocusable);
+    }
+
     // ── A D-pad ──
 
     [Fact]

@@ -96,7 +96,8 @@ public static class HitTester
         for (int i = children.Count - 1; i >= 0; i--)
         {
             var child = children[i];
-            if (!child.ExtendsHitArea && !child.HasExtendedHitAreaBelow) continue;
+            // Disabled is no target: it takes no more than its box, and leaves the rest to what it is in.
+            if ((!child.ExtendsHitArea && !child.HasExtendedHitAreaBelow) || !child.IsEffectivelyEnabled) continue;
             var at = point;
             if (child.PositionRead.Type == Layout.PositionType.Sticky)
             {

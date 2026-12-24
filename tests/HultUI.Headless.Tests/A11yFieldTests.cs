@@ -57,7 +57,7 @@ public class A11yFieldTests
     private sealed class Page : Component
     {
         public string? Words = "Age";
-        public bool Required, LabelHidden, Extra;
+        public bool Required, ReadOnly, LabelHidden, Extra;
         public string? Error, Description;
         public readonly Ref<TextElement> Label = new();
         public readonly Ref<TextInputElement> Field = new();
@@ -71,7 +71,7 @@ public class A11yFieldTests
                 label.AccessibilityHidden = LabelHidden;
                 column.AddChild(label.WithRef(Label));
             }
-            var field = TextInput.New("12").AccessibleRequired(Required).AccessibleError(Error);
+            var field = TextInput.New("12").AccessibleRequired(Required).AccessibleError(Error).ReadOnly(ReadOnly);
             field.AccessibleDescription = Description;
             column.AddChild(field.WithRef(Field));
             for (int i = 0; i < 40; i++) column.AddChild(TextB.New($"Line {i}"));
@@ -98,6 +98,7 @@ public class A11yFieldTests
             page.Label.Current?.Content = page.Words ?? "";
             var field = page.Field.Current!;
             field.AccessibleRequired = page.Required;
+            field.ReadOnly = page.ReadOnly;
             field.AccessibleDescription = page.Description;
             field.AccessibleError = page.Error;
             field.MarkPaintDirty();   // a frame, as what the app draws for it asks for
@@ -277,6 +278,28 @@ public class A11yFieldTests
         Assert.Equal((true, false, "Enter your age. In years."), Now());
     }
 
+    [WindowsTheory]
+    [InlineData(Way.Rebuild)]
+    [InlineData(Way.OnTheElement)]
+    [InlineData(Way.WithALine)]
+    [SupportedOSPlatform("windows")]
+    public void UIA_ReadOnly_IsAnswered_AndTold(Way way)
+    {
+        var page = new Page();
+        using var rig = new UiaRig(page);
+        var field = page.Field.Current!.Id;
+        Assert.False(rig.Bool(field, UiaInterop.UIA_ValueIsReadOnlyPropertyId));
+
+        Change(rig.Session, page, way, p => p.ReadOnly = true);
+        Assert.Equal([UiaInterop.UIA_ValueIsReadOnlyPropertyId], rig.Told(field));
+        Assert.True(rig.Bool(field, UiaInterop.UIA_ValueIsReadOnlyPropertyId));
+        Assert.True(rig.Bridge.IsValueReadOnly(field));   // the Value pattern's
+
+        Change(rig.Session, page, way, p => p.ReadOnly = false);
+        Assert.Equal([UiaInterop.UIA_ValueIsReadOnlyPropertyId], rig.Told(field));
+        Assert.False(rig.Bridge.IsValueReadOnly(field));
+    }
+
     // ── AT-SPI ──
 
     [Theory]
@@ -323,6 +346,12 @@ public class A11yFieldTests
         Assert.Equal(["accessible-description: In years.", "invalid-entry: False"], Told());
         Assert.False(Has(AtSpiConstants.StateInvalidEntry));
         Assert.Equal("In years.", Published(field).Description);
+
+        Change(session, page, way, p => p.ReadOnly = true);
+        Assert.Equal(["read-only: True", "editable: False"], Told());
+        Assert.True(Has(AtSpiConstants.StateReadOnly) && !Has(AtSpiConstants.StateEditable));
+        Change(session, page, way, p => p.ReadOnly = false);
+        Assert.Equal(["read-only: False", "editable: True"], Told());
     }
 
     // ── What it costs ──

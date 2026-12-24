@@ -98,6 +98,8 @@ public class AccessibilityGalleryTests
             session.PumpFrame();
             Assert.NotNull(session.Window.Window.TouchEditBar);
         }, States: false),
+        ["read-only text field"] = Of(() => TextInput.New("abc").AccessibleName("Name").Width(160).ReadOnly()),
+        ["read-only text area"] = Of(() => TextArea.New("abc").AccessibleName("Notes").Width(160).Height(60).ReadOnly()),
         ["password field"] = Of(() => TextInput.New("abc").Password().AccessibleName("Password").Width(160)),
         ["text area"] = Of(() => TextArea.New("abc").AccessibleName("Notes").Width(160).Height(60)),
         ["combo box"] = Of(() => Combo()),
@@ -106,6 +108,14 @@ public class AccessibilityGalleryTests
         ["dropdown, nothing chosen"] = Of(() => Dropdown.New(["One", "Two"]).AccessibleName("Size")),
         ["dropdown, open"] = Open(() => Dropdown.New(["One", "Two"], 0).AccessibleName("Size"), KeyCode.Enter),
         ["number field"] = Of(() => NumericUpDown.New(5).AccessibleName("Copies")),
+        ["read-only number field"] = Of(() => NumericUpDown.New(5).AccessibleName("Copies").ReadOnly()),
+        ["read-only date picker"] = Of(() => DatePicker.New(new DateOnly(2026, 12, 22)).AccessibleName("From").ReadOnly()),
+        ["read-only time picker"] = Of(() => TimePicker.New(new TimeOnly(9, 30)).AccessibleName("At").ReadOnly()),
+        ["disabled form"] = Of(() => Flex.Column(gap: 8).Width(200).Enabled(false).Children(
+            TextInput.New("abc").AccessibleName("Name"), TextArea.New("abc").AccessibleName("Notes").Height(40), Combo(),
+            Dropdown.New(["One", "Two"], 0).AccessibleName("Size"), NumericUpDown.New(5).AccessibleName("Copies"),
+            DatePicker.New(new DateOnly(2026, 12, 22)).AccessibleName("From"), Checkbox.New(true, "Remember me"),
+            RadioButton.New("g", true, "Small"), Slider.New(20).AccessibleName("Volume"), Button.New("Save"))),
         ["date picker"] = Of(() => DatePicker.New(new DateOnly(2026, 12, 22)).AccessibleName("From")),
         ["date picker, open"] = Open(() => DatePicker.New(new DateOnly(2026, 12, 22)).AccessibleName("From"), KeyCode.Down),
         ["calendar"] = Of(() => MonthCalendar.New(new DateOnly(2026, 12, 22)).AccessibleName("From")),

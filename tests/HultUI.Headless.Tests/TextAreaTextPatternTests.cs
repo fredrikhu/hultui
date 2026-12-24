@@ -624,7 +624,7 @@ public sealed class TextAreaTextPatternTests : IDisposable
     }
 
     [Fact]
-    public void AReadOnlySwitch_ReachesTheTextAReaderReads_WithNoTreeBuilt()
+    public void AReadOnlySwitch_ReachesTheTextAReaderReads_AndIsTold_WithNoTreeBuilt()
     {
         using var session = HeadlessSession.Create(600, 400);
         var bridge = session.Window.InstallAccessibilityBridge();
@@ -639,6 +639,7 @@ public sealed class TextAreaTextPatternTests : IDisposable
         session.PumpFrame();
         Assert.False(Read(area).IsReadOnly);
         Assert.Equal(trees, session.Window.AccessibilityTreesBuilt);
-        Assert.Empty(bridge.Diffs);
+        Assert.Equal([AccessibilityProperties.IsReadOnly, AccessibilityProperties.IsReadOnly],
+            bridge.Diffs.SelectMany(d => d.PropertyChanged).Select(c => c.PropertyName));
     }
 }

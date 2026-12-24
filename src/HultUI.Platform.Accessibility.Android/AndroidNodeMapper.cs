@@ -176,7 +176,7 @@ internal static class AndroidNodeMapper
         if (role == AccessibilityRole.TextInput)
         {
             var current = node.CurrentText;
-            bool editable = enabled && !(current?.IsReadOnly ?? false);
+            bool editable = enabled && !node.IsReadOnly && !(current?.IsReadOnly ?? false);
             if (editable)
             {
                 flags |= AndroidNodeFlags.Editable;

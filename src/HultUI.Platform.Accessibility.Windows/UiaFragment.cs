@@ -313,6 +313,9 @@ internal sealed class UiaFragment : INativeSimple, INativeFragment
             UiaInterop.UIA_SelectionItemIsSelectedPropertyId when _isSelected is { } selected && OffersSelection(node)
                 => UiaVariant.FromBool(selected),
             UiaInterop.UIA_ValueValuePropertyId when _value is not null => UiaVariant.FromBStr(_value),
+            // Of a field that may be either; a dropdown's or a document's value is always read-only.
+            UiaInterop.UIA_ValueIsReadOnlyPropertyId when node.IsReadOnly || node.Role == AccessibilityRole.TextInput
+                => UiaVariant.FromBool(_bridge.IsValueReadOnly(ElementId)),
             // A range as the tree was built with it, which is what its change events carry.
             UiaInterop.UIA_RangeValueValuePropertyId when node.Range is { } r => UiaVariant.FromDouble(r.Value),
             UiaInterop.UIA_RangeValueMinimumPropertyId when node.Range is { } r => UiaVariant.FromDouble(r.Minimum),

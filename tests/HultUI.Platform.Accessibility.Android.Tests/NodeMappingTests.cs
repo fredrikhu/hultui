@@ -84,6 +84,20 @@ public class NodeMappingTests
     }
 
     [Fact]
+    public void AReadOnlyField_CanBeReadAndFocused_NotEdited()
+    {
+        var name = TextInput.New("Ada").AccessibleName("Your name").Width(200).ReadOnly();
+        using var h = Page(name);
+
+        var node = h.Node(name);
+        Assert.Equal((AndroidClasses.EditText, "Ada"), (node.ClassName, node.Text));
+        Assert.True(node.Has(AndroidNodeFlags.Focusable | AndroidNodeFlags.Enabled));
+        Assert.False(node.Has(AndroidNodeFlags.Editable));
+        Assert.True(node.Can(AndroidActions.Focus));
+        Assert.False(node.Can(AndroidActions.SetText));
+    }
+
+    [Fact]
     public void AFieldWithOnlyAPlaceholder_HasItAsItsHint()
     {
         // On the emulator TalkBack said "Edit box" and nothing more for the spike's number field.

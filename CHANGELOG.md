@@ -53,6 +53,38 @@ script or a test that reads a HultUI app over AT-SPI (pyatspi) and corrected the
 **Why.** Orca adds the lengths of Python strings to these offsets, so after an emoji its braille caret and its
 routing keys were beside the character.
 
+### Any element can be disabled, any field read-only, and a text field has a limit
+
+**New.**
+
+- **`.Enabled(false)` on every element** switches it off with everything inside it: no press, key or typing, no Tab stop,
+  dimmed, and unavailable to screen readers. A whole form can be disabled at once. `IsEffectivelyEnabled`
+  says whether an element is on, itself and all above it.
+- **`.ReadOnly()`** on `TextInput`, `ComboBox`, `NumericUpDown`, `DatePicker` and `TimePicker`, as `TextArea` and
+  `RichTextEditor` had it: the value can be selected and copied, not changed.
+- **`.MaxLength(n)`** on `TextInput` and `TextArea`: the most the user can type or paste, in UTF-16 units as in HTML.
+  A paste is cut to fit, never inside a character.
+
+`docs/ELEMENTS.md`, "Enabled" and section 3.
+
+**Changed.**
+
+- **Tab goes on from a focused button that is disabled.** It began again at the window's first control.
+- **A press that began while a button was disabled** does not click it if it is enabled before the release.
+- **`IsEnabled` no longer writes a button's or a switch's `Cursor` and `IsFocusable`.** The arrow shows over a disabled
+  one whatever its `Cursor` is, `IsFocusable` reads false until it is enabled, and what the app set comes back.
+- **Screen readers are told that a field is read-only**, and when that changes. On Linux an editable field
+  now says that it is editable; Orca takes one that does not for a read-only field.
+- **A popup anchored to an element closes when that element is disabled.**
+
+**What to do.** Nothing for most apps. `IsEnabled` and `.Enabled()` moved from `ButtonElement` and `ToggleSwitchElement`
+to `Element`: rebuild libraries that use them. An element of your own with an `IsEnabled` of its own now hides the
+framework's (warning CS0108): remove yours, or rename it if it means something else. A form that sets `AccessibleEnabled(false)` and drops
+the input itself can use `.Enabled(false)`.
+
+**Why.** Only buttons and switches could be disabled, and only two of seven fields made read-only, so each app
+built its own (plan 25, step 2.1).
+
 ### A screen reader on Linux can place the caret and select
 
 **New.** Orca and other AT-SPI clients can place the caret and select text in a `TextInput`, a `TextArea` and a

@@ -44,6 +44,12 @@ public static class EventDispatcher
     /// <para>A handler that throws ends the event's route: the exception leaves the dispatch, or,
     /// when the application listens for it and handles it
     /// (<see cref="UnhandledExceptionSource.EventHandler"/>), the dispatch returns.</para>
+    ///
+    /// <para>Input to a disabled element (<see cref="Element.IsEnabled"/>) passes the handlers of the
+    /// disabled part: those of the elements above it run, but for a click, which they hear only as it
+    /// is captured. So a row behind a disabled button is not clicked. What tells a control that
+    /// something ended or left (a cancelled press, the pointer or the focus going) always arrives,
+    /// and a wheel's turn reaches what scrolls.</para>
     /// </remarks>
     public static void Dispatch(ElementEvent evt, Element target)
     {
@@ -64,6 +70,7 @@ public static class EventDispatcher
     internal static void DispatchPointerMove(Element target, Point position, Point delta, KeyModifiers modifiers)
     {
         var path = PinPath(target, out var pinned, out int depth);
+        if (!target.IsEffectivelyEnabled) PassDisabled(path, pinned, depth, scrolls: false);
         if (!AnyListening(pinned, depth))
         {
             Release(path, pinned, depth);
@@ -115,6 +122,23 @@ public static class EventDispatcher
         return path;
     }
 
+    /// <summary>Whether <paramref name="evt"/> is input, which a disabled element does not get: not
+    /// what tells it that something ended or left it, nor an event of the framework's or the app's own.</summary>
+    private static bool IsInput(ElementEvent evt) => evt switch
+    {
+        PointerEnterEvent or PointerLeaveEvent or PointerCancelEvent or PanEndEvent or DragLeaveEvent or DragEndEvent => false,
+        PointerEvent or ScrollEvent or DragDropEvent or KeyDownEvent or KeyUpEvent or TextInputEvent or TextEditingEvent => true,
+        _ => false,
+    };
+
+    /// <summary>Takes the handlers of the disabled elements out of a pinned path, but for those of
+    /// what scrolls when the event is a wheel's (<paramref name="scrolls"/>).</summary>
+    private static void PassDisabled(Element[] path, EventHandlerEntry[]?[] pinned, int depth, bool scrolls)
+    {
+        for (int i = depth - 1; i >= 0 && !path[i].IsEffectivelyEnabled; i--)
+            if (!scrolls || path[i] is not IPanScrollable) pinned[i] = null;
+    }
+
     /// <summary>Unpins a path from <see cref="PinPath"/> and gives its arrays back.</summary>
     private static void Release(Element[] path, EventHandlerEntry[]?[] pinned, int depth)
     {
@@ -129,6 +153,13 @@ public static class EventDispatcher
     /// <summary>The capture, target and bubble phases over a pinned path, which it releases.</summary>
     private static void Walk(ElementEvent evt, Element target, Element[] path, EventHandlerEntry[]?[] pinned, int depth)
     {
+        bool captureOnly = false;
+        if (!target.IsEffectivelyEnabled && IsInput(evt))
+        {
+            PassDisabled(path, pinned, depth, scrolls: evt is ScrollEvent);
+            captureOnly = evt is ClickEvent or DoubleClickEvent;
+        }
+
         bool batch = ReactiveRuntime.AutoBatch;
         if (batch) ReactiveRuntime.BeginBatch();
 
@@ -136,8 +167,8 @@ public static class EventDispatcher
         {
             // The catch is in a method of its own, called with a listener only: a method with one is
             // never inlined, and this is, into every dispatch.
-            if (UnhandledExceptions.Listener is null) RunPhases(evt, target, path, pinned, depth);
-            else RunPhasesTold(evt, target, path, pinned, depth);
+            if (UnhandledExceptions.Listener is null) RunPhases(evt, target, path, pinned, depth, captureOnly);
+            else RunPhasesTold(evt, target, path, pinned, depth, captureOnly);
         }
         finally
         {
@@ -146,11 +177,11 @@ public static class EventDispatcher
         }
     }
 
-    private static void RunPhasesTold(ElementEvent evt, Element target, Element[] path, EventHandlerEntry[]?[] pinned, int depth)
+    private static void RunPhasesTold(ElementEvent evt, Element target, Element[] path, EventHandlerEntry[]?[] pinned, int depth, bool captureOnly)
     {
         try
         {
-            RunPhases(evt, target, path, pinned, depth);
+            RunPhases(evt, target, path, pinned, depth, captureOnly);
         }
         catch (Exception e) when (UnhandledExceptions.Catches(e))
         {
@@ -159,7 +190,7 @@ public static class EventDispatcher
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static void RunPhases(ElementEvent evt, Element target, Element[] path, EventHandlerEntry[]?[] pinned, int depth)
+    private static void RunPhases(ElementEvent evt, Element target, Element[] path, EventHandlerEntry[]?[] pinned, int depth, bool captureOnly)
     {
         evt.Target = target;
 
@@ -171,6 +202,8 @@ public static class EventDispatcher
             path[i].InvokeHandlers(evt, EventPhase.Capture, pinned[i]);
             if (evt.StopPropagation) return;
         }
+
+        if (captureOnly) return;
 
         // Phase 2: Target
         evt.Phase = EventPhase.Target;
@@ -190,10 +223,12 @@ public static class EventDispatcher
 
     /// <summary>
     /// Dispatches a non-bubbling event directly to the target only.
-    /// Used for Focus, Blur, PointerEnter, PointerLeave.
+    /// Used for Focus, Blur, PointerEnter, PointerLeave. Input, such as a reader's click, does not
+    /// reach a disabled target, as in <see cref="Dispatch"/>.
     /// </summary>
     public static void DispatchDirect(ElementEvent evt, Element target)
     {
+        if (!target.IsEffectivelyEnabled && IsInput(evt)) return;
         bool batch = ReactiveRuntime.AutoBatch;
         if (batch) ReactiveRuntime.BeginBatch();
         try

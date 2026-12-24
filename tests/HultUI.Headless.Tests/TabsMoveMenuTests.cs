@@ -22,12 +22,13 @@ public class TabsMoveMenuTests
         public readonly List<TabDrop> Drops = [];
         public string? RightName = "Archive";
         public bool OwnMenu;
+        public bool RightOff;
         public TabPlacement Placement = TabPlacement.Top;
 
         public void Refresh() => MarkDirty();
 
         public override Element Build() => Flex.Row().Children(
-            Strip(Left, Right, "Work"), Strip(Right, Left, RightName));
+            Strip(Left, Right, "Work"), Strip(Right, Left, RightName).Enabled(!RightOff));
 
         private Element Strip(List<string> names, List<string> others, string? name)
         {
@@ -104,6 +105,26 @@ public class TabsMoveMenuTests
     }
 
     private static IEnumerable<AccessibilityNode> Walk(AccessibilityNode node) => node.Children.SelectMany(Walk).Prepend(node);
+
+    [Fact]
+    public void ADisabledStrip_IsNoPlaceToGo_AsForADrag()
+    {
+        using var f = new Fixture(new TwoStrips { RightOff = true });
+        f.OpenBy("b");
+        Assert.Equal(["Move left", "Move right"], f.Menu);
+        f.Press(KeyCode.Escape);
+
+        // Disabled with the menu open.
+        f.App.RightOff = false;
+        f.App.Refresh();
+        f.Session.PumpFrames(2);
+        f.OpenBy("b");
+        f.App.RightOff = true;
+        f.App.Refresh();
+        f.Session.PumpFrames(2);
+        f.ClickItem("Move to Archive");
+        Assert.Empty(f.App.Drops);
+    }
 
     [Fact]
     public void ByClicksAlone_ATabMovesAlongItsStrip_AndToAnother()

@@ -575,7 +575,7 @@ public partial class TextElement : Element
             LinkActivated = text.LinkActivated;
             // The two setters above make a label focusable or not as they turn on and off; what the
             // app said after them on the new one stands.
-            IsFocusable = text.IsFocusable;
+            TakeFocusable(text);
         }
     }
 

@@ -329,8 +329,9 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
     }
     private Func<T, int, bool>? _hoverRowFor;
 
-    private bool TakesHover(int index) =>
-        _hoverRowFor is null || (uint)index < (uint)_items.Count && _hoverRowFor(_items[index], index);
+    private bool TakesHover(int index, Element row) =>
+        row.IsEffectivelyEnabled
+        && (_hoverRowFor is null || (uint)index < (uint)_items.Count && _hoverRowFor(_items[index], index));
 
     /// <summary>
     /// An element the list holds over the selected row (<see cref="SelectedIndex"/>), against the
@@ -1874,7 +1875,7 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
         if (_hoverHighlight is { } hover)
         {
             foreach (var (index, row) in _activeElements)
-                if (row.Element.IsHovered && !IsItemSelected(index) && !DrawsOverItsFill(row.Element) && TakesHover(index))
+                if (row.Element.IsHovered && !IsItemSelected(index) && !DrawsOverItsFill(row.Element) && TakesHover(index, row.Element))
                     DrawHighlight(ctx, in hover, row.Element);
         }
         if (_selectionHighlight is not { } highlight) return;
@@ -1903,7 +1904,7 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
         // Which row it is, from where it is laid out: a list holds few of these.
         int index = IndexAt(row.Layout.AbsoluteBorderBox.Y - Layout.AbsoluteContentBox.Y - _headerHeight + 0.5f);
         bool selected = IsItemSelected(index);
-        if (_hoverHighlight is { } hover && row.IsHovered && !selected && TakesHover(index))
+        if (_hoverHighlight is { } hover && row.IsHovered && !selected && TakesHover(index, row))
             DrawHighlight(ctx, in hover, row);
         if (_selectionHighlight is { } highlight && selected)
             DrawHighlight(ctx, in highlight, row);
@@ -1925,7 +1926,7 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
         bool selected = IsItemSelected(index);
         RowHighlight highlight;
         if (selected && _selectionHighlight is { } chosen) highlight = chosen;
-        else if (!selected && _hoverHighlight is { } hover && row.IsHovered && TakesHover(index)) highlight = hover;
+        else if (!selected && _hoverHighlight is { } hover && row.IsHovered && TakesHover(index, row)) highlight = hover;
         else return;
         // The context is moved by the cell's shift: clipped where the cell is drawn, the row's
         // highlight is drawn where the row is.

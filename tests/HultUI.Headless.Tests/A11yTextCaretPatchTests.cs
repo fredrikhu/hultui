@@ -454,10 +454,10 @@ public sealed class A11yTextCaretPatchTests : IDisposable
     }
 
     [Fact]
-    public void ANamedEditorsPlaceholder_ChangedWithReadOnly_PutsTheNewVersionOnItsNode_AndTellsNothing()
+    public void ANamedEditorsPlaceholder_ChangedWithReadOnly_PutsTheNewVersionOnItsNode_AndTellsOnlyThat()
     {
-        // Its name is its own, so the placeholder names nothing: the node made again tells nothing, and
-        // the version of its text the frame took (read-only now) goes on the applied node in place, as
+        // Its name is its own, so the placeholder names nothing: the node made again tells only that it
+        // is read-only, and the version of its text the frame took (read-only now) goes on the applied node in place, as
         // a read-only switch's patch puts it. Left behind, a reader's text said "editable".
         using var session = HeadlessSession.Create(600, 400);
         var bridge = session.Window.InstallAccessibilityBridge();
@@ -472,7 +472,7 @@ public sealed class A11yTextCaretPatchTests : IDisposable
         session.PumpFrame();
 
         Assert.Equal(trees, session.Window.AccessibilityTreesBuilt);
-        Assert.Empty(bridge.Diffs);
+        Assert.Equal([AccessibilityProperties.IsReadOnly], bridge.Diffs.SelectMany(d => d.PropertyChanged).Select(c => c.PropertyName));
         Assert.True(NodeOf(bridge.CurrentTree!, editor).Text!.IsReadOnly);
     }
 
@@ -528,7 +528,7 @@ public sealed class A11yTextCaretPatchTests : IDisposable
     }
 
     [Fact]
-    public void AReadOnlySwitch_ReachesTheTextAReaderReads_WithNoTreeBuilt_AndTellsNothing()
+    public void AReadOnlySwitch_ReachesTheTextAReaderReads_AndIsTold_WithNoTreeBuilt()
     {
         // ReadOnly marked paint only: the applied tree kept the version taken before it, and a
         // reader's thread was answered "editable" until something else rebuilt the tree.
@@ -548,7 +548,8 @@ public sealed class A11yTextCaretPatchTests : IDisposable
         Assert.False(OtherThread.Run(() => editor.AccessibleTextSource!.AccessibleText!.IsReadOnly));
 
         Assert.Equal(trees, session.Window.AccessibilityTreesBuilt);
-        Assert.Empty(bridge.Diffs);
+        Assert.Equal([AccessibilityProperties.IsReadOnly, AccessibilityProperties.IsReadOnly],
+            bridge.Diffs.SelectMany(d => d.PropertyChanged).Select(c => c.PropertyName));
     }
 
     [Fact]

@@ -28,6 +28,9 @@ public static class AccessibilityProperties
     /// <summary><see cref="AccessibilityNode.IsRequired"/> changed: UIA's IsRequiredForForm, AT-SPI's
     /// <c>required</c> state.</summary>
     public const string IsRequired = "IsRequired";
+    /// <summary><see cref="AccessibilityNode.IsReadOnly"/> changed: UIA's ValueIsReadOnly, AT-SPI's
+    /// <c>read-only</c> state.</summary>
+    public const string IsReadOnly = "IsReadOnly";
     /// <summary><see cref="AccessibilityNode.Error"/> changed: a field has something wrong with it, no
     /// longer has, or has something else. The change carries the previous node, so a bridge can tell
     /// which.</summary>

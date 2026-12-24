@@ -54,14 +54,14 @@ public partial class RichTextEditorElement
 
     private void OnTextInput(TextInputEvent evt)
     {
-        if (!_focused || _readOnly) return;
+        if (!_focused || ReadOnly) return;
         _composition.Clear();
         _state.InsertText(evt.Text);
     }
 
     private void OnTextEditing(TextEditingEvent evt)
     {
-        if (!_focused || _readOnly) return;
+        if (!_focused || ReadOnly) return;
         if (!_composition.IsActive && evt.Text.Length > 0 && !_state.Selection.IsCollapsed)
             _state.DeleteSelection();
         _composition.Set(evt.Text, evt.SegmentStart, evt.SegmentLength);
@@ -73,13 +73,13 @@ public partial class RichTextEditorElement
     private void OnKeyDown(KeyDownEvent evt)
     {
         if (!_focused) return;
-        if (_readOnly && LinksNow() is { } links && links.OnKeyDown(evt)) { evt.StopPropagation = true; return; }
+        if (ReadOnly && LinksNow() is { } links && links.OnKeyDown(evt)) { evt.StopPropagation = true; return; }
         bool shift = evt.Modifiers.HasFlag(KeyModifiers.Shift);
         bool ctrl = evt.Modifiers.HasFlag(KeyModifiers.Ctrl);
         bool alt = evt.Modifiers.HasFlag(KeyModifiers.Alt);
 
         if (ctrl && !alt && TryCtrlShortcut(evt, shift)) { evt.StopPropagation = true; return; }
-        if (ctrl && alt && !_readOnly && evt.Digit is int level and <= 6)
+        if (ctrl && alt && !ReadOnly && evt.Digit is int level and <= 6)
         {
             if (level == 0) _state.SetBlockKind(BlockKind.Paragraph);
             else _state.ToggleBlockKind(BlockKind.Heading, level);
@@ -95,49 +95,49 @@ public partial class RichTextEditorElement
 
             // A viewer has no caret to chase: plain navigation scrolls, as in a read-only text area.
             case KeyCode.Up:
-                if (_readOnly && !shift) { ScrollBy(0, -LineScroll()); break; }
+                if (ReadOnly && !shift) { ScrollBy(0, -LineScroll()); break; }
                 MoveVertical(-1, shift);
                 break;
             case KeyCode.Down:
-                if (_readOnly && !shift) { ScrollBy(0, LineScroll()); break; }
+                if (ReadOnly && !shift) { ScrollBy(0, LineScroll()); break; }
                 MoveVertical(+1, shift);
                 break;
             case KeyCode.PageUp:
-                if (_readOnly && !shift) { ScrollBy(0, -PageScroll()); break; }
+                if (ReadOnly && !shift) { ScrollBy(0, -PageScroll()); break; }
                 MovePage(-1, shift);
                 break;
             case KeyCode.PageDown:
-                if (_readOnly && !shift) { ScrollBy(0, PageScroll()); break; }
+                if (ReadOnly && !shift) { ScrollBy(0, PageScroll()); break; }
                 MovePage(+1, shift);
                 break;
             case KeyCode.Home:
-                if (_readOnly && !shift) { ScrollOffsetY = 0; break; }
+                if (ReadOnly && !shift) { ScrollOffsetY = 0; break; }
                 MoveToLineEdge(start: true, document: ctrl, shift);
                 break;
             case KeyCode.End:
-                if (_readOnly && !shift) { ScrollOffsetY = MaxScrollY(); break; }
+                if (ReadOnly && !shift) { ScrollOffsetY = MaxScrollY(); break; }
                 MoveToLineEdge(start: false, document: ctrl, shift);
                 break;
 
             // Ctrl+Enter and Alt+Enter are the form's — submit, most often — not a new paragraph.
             case KeyCode.Enter:
-                if (_readOnly || ctrl || alt) return;
+                if (ReadOnly || ctrl || alt) return;
                 if (shift) _state.InsertLineBreak();
                 else _state.SplitBlock();
                 break;
             case KeyCode.Backspace:
-                if (_readOnly) return;
+                if (ReadOnly) return;
                 _state.DeleteBackward(word: ctrl);
                 break;
             case KeyCode.Delete:
-                if (_readOnly) return;
+                if (ReadOnly) return;
                 _state.DeleteForward(word: ctrl);
                 break;
 
             // Tab nests a list item and indents code; anywhere else it moves focus on, so a form
             // with an editor in it can still be left from the keyboard.
             case KeyCode.Tab:
-                if (_readOnly || ctrl || alt || !TabEdits(shift)) return;
+                if (ReadOnly || ctrl || alt || !TabEdits(shift)) return;
                 break;
 
             default:
@@ -171,18 +171,18 @@ public partial class RichTextEditorElement
         {
             case 'a': _state.SelectAll(); return true;
             case 'c': Copy(); return true;
-            case 'x' when shift: if (!_readOnly && _state.ToggleStyle(InlineStyle.Strike)) AnnounceStyle(InlineStyle.Strike, HultUIStrings.Current.Strikethrough); return true;
-            case 'x': if (!_readOnly) Cut(); return true;
-            case 'v': if (!_readOnly) Paste(plainText: shift); return true;
-            case 'z': if (!_readOnly) { if (shift) _state.Redo(); else _state.Undo(); } return true;
-            case 'y': if (!_readOnly) _state.Redo(); return true;
-            case 'b': if (!_readOnly && _state.ToggleStyle(InlineStyle.Bold)) AnnounceStyle(InlineStyle.Bold, HultUIStrings.Current.Bold); return true;
-            case 'i': if (!_readOnly && _state.ToggleStyle(InlineStyle.Italic)) AnnounceStyle(InlineStyle.Italic, HultUIStrings.Current.Italic); return true;
-            case 'u': if (!_readOnly && _state.ToggleStyle(InlineStyle.Underline)) AnnounceStyle(InlineStyle.Underline, HultUIStrings.Current.Underline); return true;
-            case 'e': if (!_readOnly && _state.ToggleStyle(InlineStyle.Code)) AnnounceStyle(InlineStyle.Code, HultUIStrings.Current.Code); return true;
-            case 'k': if (!_readOnly) LinkRequested?.Invoke(); return true;
+            case 'x' when shift: if (!ReadOnly && _state.ToggleStyle(InlineStyle.Strike)) AnnounceStyle(InlineStyle.Strike, HultUIStrings.Current.Strikethrough); return true;
+            case 'x': if (!ReadOnly) Cut(); return true;
+            case 'v': if (!ReadOnly) Paste(plainText: shift); return true;
+            case 'z': if (!ReadOnly) { if (shift) _state.Redo(); else _state.Undo(); } return true;
+            case 'y': if (!ReadOnly) _state.Redo(); return true;
+            case 'b': if (!ReadOnly && _state.ToggleStyle(InlineStyle.Bold)) AnnounceStyle(InlineStyle.Bold, HultUIStrings.Current.Bold); return true;
+            case 'i': if (!ReadOnly && _state.ToggleStyle(InlineStyle.Italic)) AnnounceStyle(InlineStyle.Italic, HultUIStrings.Current.Italic); return true;
+            case 'u': if (!ReadOnly && _state.ToggleStyle(InlineStyle.Underline)) AnnounceStyle(InlineStyle.Underline, HultUIStrings.Current.Underline); return true;
+            case 'e': if (!ReadOnly && _state.ToggleStyle(InlineStyle.Code)) AnnounceStyle(InlineStyle.Code, HultUIStrings.Current.Code); return true;
+            case 'k': if (!ReadOnly) LinkRequested?.Invoke(); return true;
         }
-        if (shift && !_readOnly && evt.Digit is int d)
+        if (shift && !ReadOnly && evt.Digit is int d)
         {
             switch (d)
             {
@@ -317,7 +317,7 @@ public partial class RichTextEditorElement
     {
         var at = PointerToDocument(position);
 
-        if (!_readOnly && TaskBoxAt(at) is int task)
+        if (!ReadOnly && TaskBoxAt(at) is int task)
         {
             _state.ToggleChecked(task);
             return false;
@@ -560,7 +560,7 @@ public partial class RichTextEditorElement
 
     public void Cut()
     {
-        if (_readOnly || _state.Selection.IsCollapsed || Clipboard is null) return;
+        if (ReadOnly || _state.Selection.IsCollapsed || Clipboard is null) return;
         Copy();
         _state.DeleteSelection();
     }
@@ -569,7 +569,7 @@ public partial class RichTextEditorElement
     /// marks typing would take. <paramref name="plainText"/> pastes text even when there is more.</summary>
     public void Paste(bool plainText = false)
     {
-        if (_readOnly || Clipboard is null) return;
+        if (ReadOnly || Clipboard is null) return;
         if (!plainText && Clipboard.GetData(RichClipboard.MimeType) is { } data && RichClipboard.Read(data) is { } fragment)
             _state.InsertFragment(fragment);
         else if (Clipboard.GetText() is { Length: > 0 } text)
@@ -589,12 +589,12 @@ public partial class RichTextEditorElement
         if (link is not null && LinkActivated is not null)
         {
             items.Add(new ContextMenuItem { Label = s.OpenLink, Action = () => LinkActivated?.Invoke(link) });
-            if (!_readOnly && _state.Features.Allows(RichTextFeatures.Links))
+            if (!ReadOnly && _state.Features.Allows(RichTextFeatures.Links))
                 items.Add(new ContextMenuItem { Label = s.RemoveLink, Action = () => _state.SetLink(null) });
             items.Add(ContextMenuItem.Separator());
         }
 
-        if (!_readOnly && _state.CurrentTable is not null)
+        if (!ReadOnly && _state.CurrentTable is not null)
         {
             bool shape = _state.Features.Allows(RichTextFeatures.Tables);
             items.Add(new ContextMenuItem { Label = s.InsertRowAbove, IsDisabled = !shape, Action = () => _state.InsertRow(below: false) });
@@ -619,13 +619,13 @@ public partial class RichTextEditorElement
             items.Add(ContextMenuItem.Separator());
         }
 
-        if (!_readOnly && _state.CurrentImage is not null && ImageRequested is not null)
+        if (!ReadOnly && _state.CurrentImage is not null && ImageRequested is not null)
         {
             items.Add(new ContextMenuItem { Label = s.ChangePicture, Action = () => ImageRequested?.Invoke() });
             items.Add(ContextMenuItem.Separator());
         }
 
-        if (!_readOnly)
+        if (!ReadOnly)
         {
             items.Add(ContextMenuItem.Edit(EditCommand.Undo, () => _state.Undo(), disabled: !_state.CanUndo));
             items.Add(ContextMenuItem.Edit(EditCommand.Redo, () => _state.Redo(), disabled: !_state.CanRedo));
@@ -633,7 +633,7 @@ public partial class RichTextEditorElement
             items.Add(ContextMenuItem.Edit(EditCommand.Cut, Cut, disabled: !hasSelection));
         }
         items.Add(ContextMenuItem.Edit(EditCommand.Copy, Copy, disabled: !hasSelection));
-        if (!_readOnly)
+        if (!ReadOnly)
             items.Add(ContextMenuItem.Edit(EditCommand.Paste, () => Paste(),
                 disabled: Clipboard?.GetText() is null && Clipboard?.HasFormat(RichClipboard.MimeType) != true));
         items.Add(ContextMenuItem.Separator());

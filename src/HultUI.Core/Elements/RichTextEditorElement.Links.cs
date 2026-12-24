@@ -125,7 +125,7 @@ public partial class RichTextEditorElement
         }
 
         internal override int Count => Items.Length;
-        internal override bool KeyboardStops => editor._readOnly;
+        internal override bool KeyboardStops => editor.ReadOnly;
         protected override bool OwnerIsStop => true;
         protected override string TargetOf(int link) => Items[link].Target;
 
@@ -220,7 +220,7 @@ public partial class RichTextEditorElement
 
     /// <summary>Whether a press with <paramref name="modifiers"/> follows a link: any in the viewer, with Ctrl
     /// in an editor, where a plain one puts the caret in it.</summary>
-    private bool FollowsLinks(KeyModifiers modifiers) => _readOnly || modifiers.HasFlag(KeyModifiers.Ctrl);
+    private bool FollowsLinks(KeyModifiers modifiers) => ReadOnly || modifiers.HasFlag(KeyModifiers.Ctrl);
 
     private bool _needsScrollToLink;
 

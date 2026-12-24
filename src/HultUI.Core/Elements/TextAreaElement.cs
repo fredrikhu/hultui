@@ -271,23 +271,35 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
     /// <summary>When true the buffer can be selected, scrolled, and copied, but not
     /// edited (no typing / Enter / Backspace / Delete / Cut / Paste), and no caret is
     /// drawn — a selectable read-only viewer (e.g. a code preview).</summary>
-    public bool ReadOnly
+    public bool ReadOnly { get => IsReadOnlyField; set => IsReadOnlyField = value; }
+
+    /// <summary>The most characters the user can put in the area, a line break counting as one; null,
+    /// the default, for no limit. As <see cref="TextInputElement.MaxLength"/>.</summary>
+    public int? MaxLength
     {
-        get => _readOnly;
+        get => _maxLength;
         set
         {
-            if (_readOnly == value) return;
-            _readOnly = value;
-            // The text a reader reads says whether it may be changed (UIA's IsReadOnly text
-            // attribute): its version holds it, and the window puts the new version on the applied
-            // tree, as for a caret move, telling nothing.
-            NotifyAccessibilityPropertyChanged(AccessibilityProperties.TextSelection);
+            if (value is { } length) ArgumentOutOfRangeException.ThrowIfNegative(length);
+            _maxLength = value;
         }
     }
-    private bool _readOnly;
+    private int? _maxLength;
 
     // A read-only viewer types nothing: its letters are the app's shortcuts.
-    internal override bool TakesTypedText => !_readOnly;
+    internal override bool TakesTypedText => !ReadOnly;
+
+    private protected override void OnTakesEditsChanged()
+    {
+        if (!TakesEdits) CancelComposition();
+    }
+
+    private void CancelComposition()
+    {
+        if (!_composition.IsActive) return;
+        _composition.Clear();
+        TextInputHost?.ClearComposition();
+    }
 
     // The caret says where the focus is, and a viewer has none: its border alone changes too little to see.
     private protected override bool NeedsFocusVisual => ReadOnly;
@@ -453,11 +465,7 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
         {
             _focused = false;
             _history.Seal();
-            if (_composition.IsActive)
-            {
-                _composition.Clear();
-                TextInputHost?.ClearComposition();
-            }
+            CancelComposition();
             MarkPaintDirty();
         });
         OnOwn<TextInputEvent>(OnTextInput);
@@ -1794,8 +1802,7 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
         // An input method's edit, which the window applies whole (ApplyInputMethodEdit).
         if (!_focused || ReadOnly || evt.IsInputMethodEdit) return;
         _composition.Clear();
-        Replace(SelectionStart, SelectionEnd, evt.Text, TextUndoHistory.EditKind.Typing);
-        NotifyChanged();
+        if (Replace(SelectionStart, SelectionEnd, evt.Text, TextUndoHistory.EditKind.Typing)) NotifyChanged();
         MarkPaintDirty();
     }
 
@@ -1811,9 +1818,12 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
         if (ReadOnly) return;
         _composition.Clear();
         bool edited = start != end || text.Length > 0;
+        int whole = _text.Length - (end - start) + text.Length;
         if (edited)
-            Replace(start, end, text,
+            edited = Replace(start, end, text,
                 TextUndoHistory.KindOfInputMethodEdit(start, end, text.Length, SelectionStart, SelectionEnd));
+        // Cut to MaxLength, it leaves the caret after what went in; the keyboard is told so next.
+        if (_text.Length != whole) (anchor, caret) = (_selectionStart, _cursorPos);
         int a = SnapToBoundary(Math.Clamp(anchor, 0, _text.Length));
         int c = SnapToBoundary(Math.Clamp(caret, 0, _text.Length));
         if (a != _selectionStart || c != _cursorPos)
@@ -1841,15 +1851,21 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
     /// <summary>The one way the buffer is edited: the range [<paramref name="start"/>,
     /// <paramref name="end"/>) becomes <paramref name="inserted"/>, the caret lands collapsed
     /// after it, and the undo history hears about it — see
-    /// <see cref="TextInputElement"/>'s copy of this for why nothing may bypass it.</summary>
-    private void Replace(int start, int end, string inserted, TextUndoHistory.EditKind kind)
+    /// <see cref="TextInputElement"/>'s copy of this for why nothing may bypass it. It cuts what goes
+    /// in to <see cref="MaxLength"/>; false when that left nothing to do.</summary>
+    private bool Replace(int start, int end, string inserted, TextUndoHistory.EditKind kind)
     {
+        if (ReadOnly) return false;
+        var fitting = TextLimit.Fit(inserted, _maxLength, _text.Length - (end - start));
+        if (fitting.Length == 0 && inserted.Length > 0 && start == end) return false;
+        inserted = fitting;
         _history.Record(kind, start, _text[start..end], inserted, _cursorPos, _selectionStart);
         _text = string.Concat(_text.AsSpan(0, start), inserted, _text.AsSpan(end));
         _cursorPos = _selectionStart = start + inserted.Length;
         _preferredX = -1;
         _needsScrollToCursor = true;
         InvalidateLines();
+        return true;
     }
 
     private void OnKeyDown(KeyDownEvent evt)
@@ -1927,8 +1943,7 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
                 // Enter and Shift+Enter break the line. With Ctrl or Alt it is the app's (a send
                 // or a submit): it inserted a newline as well, into the text it was sending.
                 if (ReadOnly || (evt.Modifiers & (KeyModifiers.Ctrl | KeyModifiers.Alt | KeyModifiers.Super)) != 0) return;
-                Replace(SelectionStart, SelectionEnd, "\n", TextUndoHistory.EditKind.Typing);
-                NotifyChanged();
+                if (Replace(SelectionStart, SelectionEnd, "\n", TextUndoHistory.EditKind.Typing)) NotifyChanged();
                 break;
 
             case KeyCode.Backspace:
@@ -2007,8 +2022,7 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
     private void Paste()
     {
         if (ReadOnly || Clipboard?.GetText() is not { } clipText) return;
-        Replace(SelectionStart, SelectionEnd, clipText, TextUndoHistory.EditKind.Other);
-        NotifyChanged();
+        if (Replace(SelectionStart, SelectionEnd, clipText, TextUndoHistory.EditKind.Other)) NotifyChanged();
     }
 
     /// <summary>What an assistive tool's set-value does (UIA's value pattern): the whole buffer
@@ -2748,7 +2762,7 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
             RenderSelection(ctx, contentBox, style, starts, lh, firstVisible, lastVisible);
 
         // Draw text or placeholder
-        if (string.IsNullOrEmpty(_text) && !string.IsNullOrEmpty(Placeholder) && !_focused)
+        if (string.IsNullOrEmpty(_text) && !string.IsNullOrEmpty(Placeholder) && !(_focused && TakesEdits))
         {
             var placeholderStyle = style with { TextColor = PlaceholderColor };
             ctx.DrawText(Placeholder, contentBox, placeholderStyle, TextOverflow.Clip, 1);
@@ -2773,7 +2787,7 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
         }
 
         // Draw cursor + preedit (a read-only viewer shows selection only, no caret).
-        if (_focused && !ReadOnly)
+        if (_focused && TakesEdits)
         {
             if (cursorLine < 0)
                 (cursorLine, _) = CursorToLineCol(_cursorPos, wrapWidth, style);
@@ -3064,7 +3078,7 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
             FocusBorderColor = area.FocusBorderColor;
             CursorWidth = area.CursorWidth;
             TextChanged = area.TextChanged;
-            ReadOnly = area.ReadOnly;
+            _maxLength = area._maxLength;
             Spans = area.Spans;
             Highlights = area.Highlights;
             GrowsWithContent = area.GrowsWithContent;

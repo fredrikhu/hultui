@@ -95,6 +95,27 @@ public class PointerAreaTests
         Assert.False(box.IsChecked);
     }
 
+    /// <summary>A disabled control is no target, so the ground round it is what it stands on: the row there is
+    /// clicked, and a small neighbour has it all.</summary>
+    [Fact]
+    public void ADisabledCheckbox_TakesNoMoreThanItsBox()
+    {
+        int rows = 0;
+        var box = Checkbox.New(false);
+        using var session = Show(Box.New().Width(200).Height(60).Padding(20).AlignItems(AlignItems.FlexStart)
+            .OnClick(_ => rows++).Children(box));
+        var at = box.WindowBorderBox;
+        float above = at.Y - (24 - at.Height) / 2 + 0.5f;
+        Assert.Equal((24f, 24f), PressArea(session, box));
+
+        box.Enabled(false);
+        Assert.Equal((at.Width, at.Height), PressArea(session, box));
+        session.Window.Click(at.X + 5, above);
+        Assert.Equal((false, 1), (box.IsChecked, rows));
+        session.Window.Click(at.X + 5, at.Y + 5);
+        Assert.Equal((false, 1), (box.IsChecked, rows));
+    }
+
     [Fact]
     public void TheHover_TheCursor_AndTheTooltip_AreWhereThePressIs()
     {

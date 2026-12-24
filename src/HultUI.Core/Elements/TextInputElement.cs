@@ -60,11 +60,13 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing, IInputMet
         }
     }
 
-    /// <summary>Whether <see cref="Undo"/> has an edit to take back.</summary>
-    public bool CanUndo => _history.CanUndo;
+    /// <summary>Whether <see cref="Undo"/> has an edit to take back. Always false while
+    /// <see cref="ReadOnly"/>.</summary>
+    public bool CanUndo => !ReadOnly && _history.CanUndo;
 
-    /// <summary>Whether <see cref="Redo"/> has an undone edit to re-apply.</summary>
-    public bool CanRedo => _history.CanRedo;
+    /// <summary>Whether <see cref="Redo"/> has an undone edit to re-apply. Always false while
+    /// <see cref="ReadOnly"/>.</summary>
+    public bool CanRedo => !ReadOnly && _history.CanRedo;
 
     /// <summary>
     /// Takes back the last edit — what Ctrl+Z does. Typing undoes a word at a time, a run of
@@ -74,7 +76,7 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing, IInputMet
     /// </summary>
     public bool Undo()
     {
-        if (_composition.IsActive) return false;
+        if (ReadOnly || _composition.IsActive) return false;
         // The map for the value the step gives back is built before anything moves (AtomicRuns).
         if (!_history.TryPeekUndo(_text, out var next))
             return _history.Undo(ref _text, out _, out _); // false; drops a history the value no longer matches
@@ -88,7 +90,7 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing, IInputMet
     /// what could have been redone.</summary>
     public bool Redo()
     {
-        if (_composition.IsActive) return false;
+        if (ReadOnly || _composition.IsActive) return false;
         if (!_history.TryPeekRedo(_text, out var next))
             return _history.Redo(ref _text, out _, out _);
         var map = BuildShownMap(next, _atomicRuns, _spans);
@@ -191,15 +193,15 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing, IInputMet
     /// Types <paramref name="text"/> at the caret, replacing the selection, as a paste does: one
     /// undo step, the caret after it, and <see cref="TextChanged"/> raised. Works on a field without
     /// focus, for an Insert menu, a token picker or text typed elsewhere and forwarded here. An
-    /// input method's composition is cancelled first. Empty text with nothing selected does nothing.
+    /// input method's composition is cancelled first. Empty text with nothing selected does nothing,
+    /// and so does any while <see cref="ReadOnly"/>; <see cref="MaxLength"/> cuts it.
     /// </summary>
     public void InsertText(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
         if (text.Length == 0 && !HasSelection) return; // nothing to do, nothing to raise
         CancelComposition();
-        Replace(SelectionStart, SelectionEnd, text, TextUndoHistory.EditKind.Other);
-        NotifyChanged();
+        if (Replace(SelectionStart, SelectionEnd, text, TextUndoHistory.EditKind.Other)) NotifyChanged();
         MarkPaintDirty();
     }
 
@@ -279,6 +281,37 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing, IInputMet
         }
     }
     private TextInputKind _inputKind;
+
+    /// <summary>
+    /// The value can be selected and copied, and the user cannot change it: typing, an input method, a
+    /// paste, a cut, undo, a password manager and a reader's new value all leave it. The field keeps the
+    /// focus, its caret and its place in Tab's order. <see cref="Text"/> still sets it from code.
+    /// For a value the user cannot use at all right now, disable the field (<see cref="Element.IsEnabled"/>).
+    /// </summary>
+    public bool ReadOnly { get => IsReadOnlyField; set => IsReadOnlyField = value; }
+
+    /// <summary>
+    /// The most characters the user can put in the field, as <see cref="Text"/>'s length counts them
+    /// (UTF-16 units, as HTML's <c>maxlength</c>: most emoji are 2 or more); null, the default, for no limit.
+    /// What does not fit is left out: typed, pasted (the start goes in), chosen by an input method or
+    /// set by a reader. A character is never split. A value set from code may be longer; it can then only
+    /// get shorter.
+    /// </summary>
+    public int? MaxLength
+    {
+        get => _maxLength;
+        set
+        {
+            if (value is { } length) ArgumentOutOfRangeException.ThrowIfNegative(length);
+            _maxLength = value;
+        }
+    }
+    private int? _maxLength;
+
+    private protected override void OnTakesEditsChanged()
+    {
+        if (!TakesEdits) CancelComposition();
+    }
 
     /// <summary>What this field asks of the platform's text input when it has focus.</summary>
     internal TextInputKind RequestedInputKind => Masked ? TextInputKind.Password : _inputKind;
@@ -371,7 +404,8 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing, IInputMet
     }
     private TextInputStyle? _style;
 
-    internal override bool TakesTypedText => true;
+    // A read-only field types nothing: its letters are the app's shortcuts.
+    internal override bool TakesTypedText => !ReadOnly;
 
     protected internal override void ApplyTheme(Theme theme)
     {
@@ -442,6 +476,13 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing, IInputMet
         bool canCopy = HasSelection && !Masked;
         bool hasClipboard = Clipboard?.GetText() is not null;
 
+        if (ReadOnly)
+            return
+            [
+                ContextMenuItem.Edit(EditCommand.Copy, Copy, disabled: !canCopy),
+                ContextMenuItem.Edit(EditCommand.SelectAll, SelectAll, disabled: _text.Length == 0),
+            ];
+
         return
         [
             ContextMenuItem.Edit(EditCommand.Undo, () => Undo(), disabled: !CanUndo),
@@ -469,8 +510,7 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing, IInputMet
         // IME commit arrives as a normal TextInput — the selection was already
         // consumed when composition started, so only clear the preedit.
         _composition.Clear();
-        Replace(SelectionStart, SelectionEnd, evt.Text, TextUndoHistory.EditKind.Typing);
-        NotifyChanged();
+        if (Replace(SelectionStart, SelectionEnd, evt.Text, TextUndoHistory.EditKind.Typing)) NotifyChanged();
         MarkPaintDirty();
     }
 
@@ -479,17 +519,21 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing, IInputMet
     // A masked value is never handed to the keyboard, nor one revealed after it was masked: a
     // revealed password asks for the text keyboard, which learns what it is given. With atomic runs
     // the keyboard would edit what is shown, which is not the value.
-    string? IInputMethodText.InputMethodText => _masked || _wasMasked || Map is not null ? null : _text;
+    string? IInputMethodText.InputMethodText => ReadOnly || _masked || _wasMasked || Map is not null ? null : _text;
     int IInputMethodText.InputMethodAnchor => _selectionStart;
     int IInputMethodText.InputMethodCaret => _cursorPos;
 
     void IInputMethodText.ApplyInputMethodEdit(int start, int end, string text, int anchor, int caret)
     {
+        if (ReadOnly) return;
         _composition.Clear();
         bool edited = start != end || text.Length > 0;
+        int whole = _text.Length - (end - start) + text.Length;
         if (edited)
-            Replace(start, end, text,
+            edited = Replace(start, end, text,
                 TextUndoHistory.KindOfInputMethodEdit(start, end, text.Length, SelectionStart, SelectionEnd));
+        // Cut to MaxLength, it leaves the caret after what went in; the keyboard is told so next.
+        if (_text.Length != whole) (anchor, caret) = (_selectionStart, _cursorPos);
         int a = SnapToBoundary(Math.Clamp(anchor, 0, _text.Length));
         int c = SnapToBoundary(Math.Clamp(caret, 0, _text.Length));
         if (a != _selectionStart || c != _cursorPos)
@@ -506,7 +550,7 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing, IInputMet
 
     private void OnTextEditing(TextEditingEvent evt)
     {
-        if (!_focused) return;
+        if (!_focused || ReadOnly) return;
         // IMEs replace the current selection on first composition event.
         if (!_composition.IsActive && evt.Text.Length > 0 && HasSelection)
             DeleteSelection();
@@ -563,7 +607,7 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing, IInputMet
                 MoveCursorTo(_text.Length, shift);
                 break;
 
-            case KeyCode.Backspace:
+            case KeyCode.Backspace when !ReadOnly:
                 if (HasSelection)
                     DeleteSelection();
                 else if (_cursorPos > 0)
@@ -574,7 +618,7 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing, IInputMet
                 NotifyChanged();
                 break;
 
-            case KeyCode.Delete:
+            case KeyCode.Delete when !ReadOnly:
                 if (HasSelection)
                     DeleteSelection();
                 else if (_cursorPos < _text.Length)
@@ -594,17 +638,18 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing, IInputMet
     }
 
     /// <summary>Ctrl plus a letter: select all, the clipboard, undo and redo. False for a letter
-    /// the field has no use for, which leaves the key to the rest of the handler.</summary>
+    /// the field has no use for, which leaves the key to the rest of the handler; a read-only one
+    /// takes the two that do not edit.</summary>
     private bool TryLetterShortcut(char letter, bool shift)
     {
         switch (letter)
         {
             case 'a': SelectAll(); return true;
             case 'c': Copy(); return true;
-            case 'x': Cut(); return true;
-            case 'v': Paste(); return true;
-            case 'z': if (shift) Redo(); else Undo(); return true;
-            case 'y': Redo(); return true;
+            case 'x' when !ReadOnly: Cut(); return true;
+            case 'v' when !ReadOnly: Paste(); return true;
+            case 'z' when !ReadOnly: if (shift) Redo(); else Undo(); return true;
+            case 'y' when !ReadOnly: Redo(); return true;
             default: return false;
         }
     }
@@ -643,8 +688,7 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing, IInputMet
         // Only into a field that still has runs to show it (the value it pasted into may have none
         // yet): without them, or masked, the value's characters (a lone surrogate) could not be shown.
         if (_atomicRuns is not null && !Masked && _lastCopy is { } copy && clipText == copy.Shown) clipText = copy.Value;
-        Replace(SelectionStart, SelectionEnd, clipText, TextUndoHistory.EditKind.Other);
-        NotifyChanged();
+        if (Replace(SelectionStart, SelectionEnd, clipText, TextUndoHistory.EditKind.Other)) NotifyChanged();
     }
 
     /// <summary>What an assistive tool's set-value does (UIA's value pattern): the whole value
@@ -655,7 +699,7 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing, IInputMet
     /// they stand for.</summary>
     internal void SetValueFromAssistiveTool(string value)
     {
-        if (_composition.IsActive) return;
+        if (ReadOnly || _composition.IsActive) return;
         if (Map is not { } map)
         {
             if (value == _text) return;
@@ -700,9 +744,14 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing, IInputMet
     /// <paramref name="end"/>) becomes <paramref name="inserted"/>, the caret lands collapsed
     /// after it, and the undo history hears about it. An edit that bypasses this is one Ctrl+Z
     /// cannot take back — and the next undo then finds text it does not describe and drops the
-    /// history.</summary>
-    private void Replace(int start, int end, string inserted, TextUndoHistory.EditKind kind)
+    /// history. It is what refuses an edit while <see cref="ReadOnly"/> and cuts one to
+    /// <see cref="MaxLength"/>; false when that left nothing to do.</summary>
+    private bool Replace(int start, int end, string inserted, TextUndoHistory.EditKind kind)
     {
+        if (ReadOnly) return false;
+        var fitting = TextLimit.Fit(inserted, _maxLength, _text.Length - (end - start));
+        if (fitting.Length == 0 && inserted.Length > 0 && start == end) return false;
+        inserted = fitting;
         var next = string.Concat(_text.AsSpan(0, start), inserted, _text.AsSpan(end));
         // Built before anything is committed: a run function that throws leaves the field as it was.
         var map = BuildShownMap(next, _atomicRuns, _spans);
@@ -712,6 +761,7 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing, IInputMet
         _cursorPos = _selectionStart = SnapToBoundary(start + inserted.Length, 1);
         RemeasureIfValueWidthChanged();
         OnValueChanged();
+        return true;
     }
 
     private void OnPointerDown(PointerDownEvent evt)
@@ -1232,7 +1282,7 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing, IInputMet
         NoteReaderLine(contentBox, textTop, textHeight);
 
         // Draw text or placeholder
-        if (displayText.Length == 0 && !string.IsNullOrEmpty(Placeholder) && !_focused)
+        if (displayText.Length == 0 && !string.IsNullOrEmpty(Placeholder) && !(_focused && TakesEdits))
         {
             var placeholderStyle = style with { TextColor = PlaceholderColor };
             ctx.DrawText(Placeholder, new Rect(contentBox.X, textTop, contentBox.Width, textHeight),
@@ -1272,8 +1322,9 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing, IInputMet
             }
         }
 
-        // Caret + IME area
-        if (_focused)
+        // Caret + IME area. In a read-only field too: the arrow keys move it, Shift selects from it, and
+        // it is what shows the field has the focus.
+        if (_focused && IsEffectivelyEnabled)
         {
             float cx = contentBox.X + cursorX - _scrollOffset;
             var caretRect = new Rect(cx, textTop, CursorWidth, textHeight);
@@ -1323,6 +1374,7 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing, IInputMet
             // that was built unmasked — a username field the password field moved into.
             Masked = input.Masked;
             InputKind = input.InputKind;
+            _maxLength = input._maxLength;
             Spans = input.Spans;
             AtomicRuns = input.AtomicRuns; // before Text, so the value's map is built once
 

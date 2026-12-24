@@ -58,8 +58,8 @@ public partial class TextInputElement
         var version = _textVersion;
         if (version is not null && version.Holds(this)) return version;
         _textVersion = version = Masked
-            ? new MaskedTextVersion(source, _text.Length, _cursorPos, _selectionStart)
-            : new InputTextVersion(source, Map?.Shown ?? _text, ToShown(_cursorPos), ToShown(_selectionStart));
+            ? new MaskedTextVersion(source, _text.Length, _cursorPos, _selectionStart, ReadOnly)
+            : new InputTextVersion(source, Map?.Shown ?? _text, ToShown(_cursorPos), ToShown(_selectionStart), ReadOnly);
         // A reader asked where something was since the last version: this one's places are made now.
         source.MakeIfAsked();
         return version;
@@ -270,8 +270,9 @@ public partial class TextInputElement
 
     /// <summary>The field's value as one tree was built with it: the caret, the anchor, and the text
     /// a reader is given, made when one asks.</summary>
-    private abstract class FieldTextVersion(InputTextSource source, int cursor, int anchor) : AccessibleTextVersion
+    private abstract class FieldTextVersion(InputTextSource source, int cursor, int anchor, bool readOnly) : AccessibleTextVersion
     {
+        protected readonly bool ReadOnly = readOnly;
         public readonly int Cursor = cursor;
         public readonly int Anchor = anchor;
         private AccessibleText? _text;
@@ -295,13 +296,13 @@ public partial class TextInputElement
         public override AccessibleText Text =>
             Volatile.Read(ref _text) ?? Interlocked.CompareExchange(ref _text, Make(), null) ?? _text!;
 
-        // Editable: a reader may set the value and move the caret. Its boxes come from the source.
-        private AccessibleText Make() => new(Characters, Cursor, Anchor, Cursor, source, isReadOnly: false);
+        // A reader may move the caret, and set the value unless it is read-only. Its boxes come from the source.
+        private AccessibleText Make() => new(Characters, Cursor, Anchor, Cursor, source, isReadOnly: ReadOnly);
     }
 
     /// <summary>An unmasked field's version: the string as shown, and the caret and the anchor in it.</summary>
-    private sealed class InputTextVersion(InputTextSource source, string text, int cursor, int anchor)
-        : FieldTextVersion(source, cursor, anchor)
+    private sealed class InputTextVersion(InputTextSource source, string text, int cursor, int anchor, bool readOnly)
+        : FieldTextVersion(source, cursor, anchor, readOnly)
     {
         public readonly string String = text;
 
@@ -309,7 +310,7 @@ public partial class TextInputElement
 
         public override bool Holds(TextInputElement field) =>
             !field.Masked && ReferenceEquals(String, field.Map?.Shown ?? field._text) && Cursor == field.ToShown(field._cursorPos)
-            && Anchor == field.ToShown(field._selectionStart);
+            && Anchor == field.ToShown(field._selectionStart) && ReadOnly == field.ReadOnly;
 
         // Every edit makes a new string; the same string is the same text.
         public override bool SameText(AccessibleTextVersion other) =>
@@ -323,8 +324,8 @@ public partial class TextInputElement
     /// <summary>A masked field's version: its length, never its string. Its text is the bullets the
     /// field draws, so an edit that leaves them as they were (a character typed over another) tells
     /// nothing, as the screen shows nothing.</summary>
-    private sealed class MaskedTextVersion(InputTextSource source, int length, int cursor, int anchor)
-        : FieldTextVersion(source, cursor, anchor)
+    private sealed class MaskedTextVersion(InputTextSource source, int length, int cursor, int anchor, bool readOnly)
+        : FieldTextVersion(source, cursor, anchor, readOnly)
     {
         private readonly int _length = length;
         private string? _bullets;
@@ -332,7 +333,8 @@ public partial class TextInputElement
         protected override int Length => _length;
 
         public override bool Holds(TextInputElement field) =>
-            field.Masked && field._text.Length == _length && Cursor == field._cursorPos && Anchor == field._selectionStart;
+            field.Masked && field._text.Length == _length && Cursor == field._cursorPos && Anchor == field._selectionStart
+            && ReadOnly == field.ReadOnly;
 
         public override bool SameText(AccessibleTextVersion other) => other is MaskedTextVersion o && o._length == _length;
 

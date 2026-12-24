@@ -5,6 +5,7 @@ using HultUI.Core.Elements;
 using HultUI.Core.Events;
 using HultUI.Core.Layout;
 using HultUI.Core.Primitives;
+using HultUI.Core.Styling;
 using Xunit;
 
 namespace HultUI.Headless.Tests;
@@ -304,13 +305,14 @@ public class PaneSplitterTests
         Assert.Equal(2, panes.Heard);
     }
 
-    public enum Ends { Escape, Back, WindowLosesFocus, HandleGoes }
+    public enum Ends { Escape, Back, WindowLosesFocus, HandleGoes, Disabled }
 
     [Theory]
     [InlineData(Ends.Escape)]
     [InlineData(Ends.Back)]
     [InlineData(Ends.WindowLosesFocus)]
     [InlineData(Ends.HandleGoes)]
+    [InlineData(Ends.Disabled)]
     public void APickedUpBorder_GoesBack(Ends how)
     {
         var (session, panes) = Mount();
@@ -329,8 +331,10 @@ public class PaneSplitterTests
             case Ends.Back: window.PressKey(KeyCode.Back); break;
             case Ends.WindowLosesFocus: window.Deactivate(); break;
             case Ends.HandleGoes: panes.WithoutHandle = true; panes.Refresh(); break;
+            case Ends.Disabled: panes.Handle.Enabled(false); break;
         }
         session.PumpFrames(3);
+        if (how == Ends.Disabled) Assert.Equal(CursorType.Default, window.LastCursor);   // of what the pointer is over now
         Assert.False(panes.Split.IsDragging);
         Assert.Equal(200, panes.Split.Size);
         Assert.Equal(200, panes.Left.Layout.AbsoluteBorderBox.Width, 1);

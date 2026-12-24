@@ -811,6 +811,7 @@ public sealed class LinuxAccessibilityBridge : IAccessibilityBridge, ITreeDiffBo
                     AccessibilityProperties.Name or AccessibilityProperties.Description
                         or AccessibilityProperties.RangeValue or AccessibilityProperties.IsToggled
                         or AccessibilityProperties.IsExpanded or AccessibilityProperties.IsRequired
+                        or AccessibilityProperties.IsReadOnly
                         or AccessibilityProperties.Error or AccessibilityProperties.Label => change.Node.Parent is not null,
                     // Not the value of a node that offers text, which is its text (a document's, made when asked).
                     AccessibilityProperties.Value => change.Node.Parent is not null && change.Node.TextSource is null,
@@ -885,6 +886,11 @@ public sealed class LinuxAccessibilityBridge : IAccessibilityBridge, ITreeDiffBo
                 return true;
             case AccessibilityProperties.IsRequired:
                 _signals!.EmitStateChanged(path, "required", change.Node.IsRequired);
+                return true;
+            case AccessibilityProperties.IsReadOnly:
+                _signals!.EmitStateChanged(path, "read-only", change.Node.IsReadOnly);
+                if (change.Node.Role == AccessibilityRole.TextInput)
+                    _signals.EmitStateChanged(path, "editable", !change.Node.IsReadOnly);
                 return true;
             case AccessibilityProperties.Error:
                 if ((change.Previous?.Error is null) != (change.Node.Error is null))

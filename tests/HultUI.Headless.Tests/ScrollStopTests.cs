@@ -275,6 +275,44 @@ public class ScrollStopTests
 
     // ── A key from inside ────────────────────────────────────────────────
 
+    /// <summary>The wheel scrolls a disabled form, so its text is read with the keys too: nothing in it takes
+    /// the focus, which leaves the view.</summary>
+    [Theory, InlineData(false), InlineData(true)]
+    public void ADisabledFormLongerThanItsView_IsAStop_AndTheKeysScrollIt(bool withItsView)
+    {
+        var name = TextInput.New("Ada");
+        var form = Flex.Column(gap: 8).Children(name, Lines(100), Button.New("Save"));
+        var view = View(form);
+        var after = Button.New("After");
+        using var session = Show(Flex.Column().Children(view, after));
+        Assert.Same(name, Tab(session));
+        session.Window.Window.SetFocus(null);
+
+        (withItsView ? (Element)view : form).Enabled(false);
+        Assert.Same(view, Tab(session));
+        Press(session, KeyCode.Down);
+        Assert.Equal(Notch, view.ScrollOffsetY);
+        Press(session, KeyCode.Home);
+        Assert.Equal(0f, view.ScrollOffsetY);
+        Assert.Same(after, Tab(session));
+        Assert.Same(view, Tab(session));
+    }
+
+    [Fact]
+    public void AButtonDisabledWithTheFocusOnIt_LeavesThePageKeysToItsView()
+    {
+        var save = Button.New("Save");
+        var view = View(save, Lines(100));
+        var after = Button.New("After");
+        using var session = Show(Flex.Column().Children(view, after));
+        Assert.Same(save, Tab(session));
+        save.Enabled(false);
+        Press(session, KeyCode.PageDown);
+        Assert.True(view.ScrollOffsetY > 0);
+        Assert.Same(save, Focused(session));
+        Assert.Same(after, Tab(session));
+    }
+
     [Fact]
     public void AKeyNothingUsed_ScrollsTheViewTheFocusIsIn()
     {

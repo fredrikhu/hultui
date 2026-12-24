@@ -50,6 +50,26 @@ public class AtSpiStateTests
         Assert.Equal(plain, wrong & ~(1ul << AtSpiConstants.StateInvalidEntry));
     }
 
+    /// <summary>A field said neither, and Orca takes a text that is not editable for a read-only one.</summary>
+    [Fact]
+    public void AFieldIsEditable_OrReadOnly()
+    {
+        foreach (var (field, readOnly) in new (Element, Element)[]
+        {
+            (TextInputElement.New("a"), TextInputElement.New("a").ReadOnly()),
+            (TextAreaElement.New("a"), TextAreaElement.New("a").ReadOnly()),
+            (RichTextEditorElement.New(), RichTextEditorElement.New().ReadOnly()),
+            (TimePicker.New(new TimeOnly(9, 30)), TimePicker.New(new TimeOnly(9, 30)).ReadOnly()),
+        })
+        {
+            Assert.Equal((true, false), (Has(Bits(field), AtSpiConstants.StateEditable), Has(Bits(field), AtSpiConstants.StateReadOnly)));
+            Assert.Equal((false, true), (Has(Bits(readOnly), AtSpiConstants.StateEditable), Has(Bits(readOnly), AtSpiConstants.StateReadOnly)));
+        }
+        var date = Bits(DatePicker.New(new DateOnly(2026, 12, 23)).ReadOnly());
+        Assert.True(Has(date, AtSpiConstants.StateReadOnly));
+        Assert.False(Has(Bits(ButtonElement.New("Save")), AtSpiConstants.StateEditable));
+    }
+
     [Fact]
     public void ANodeThatCannotOpenIsNeither()
     {

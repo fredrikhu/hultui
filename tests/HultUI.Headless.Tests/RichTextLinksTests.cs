@@ -1,5 +1,6 @@
 using HultUI.Core.Accessibility;
 using HultUI.Core.Builders;
+using HultUI.Core.Components;
 using HultUI.Core.Elements;
 using HultUI.Core.Events;
 using HultUI.Core.Primitives;
@@ -308,6 +309,37 @@ public class RichTextLinksTests
             most = Math.Max(most, found.Length);
         }
         Assert.True(most >= 10);
+    }
+
+    private sealed class Page(RichDocument document) : Component
+    {
+        public bool Locked { get; set { field = value; MarkDirty(); } }
+        public override Element Build() => Flex.Column().Children(RichTextEditor.New(document).Width(400).Height(200).ReadOnly(Locked));
+    }
+
+    [Fact]
+    public void AnEditorThatARebuildMakesReadOnly_HasItsLinksAsStops_AndNotOnceItIsEditableAgain()
+    {
+        using var session = HeadlessSession.Create(600, 400);
+        session.Window.InstallAccessibilityBridge();
+        var page = new Page(Two());
+        session.Window.SetRoot(page.Mount());
+        session.PumpFrames(2);
+        var editor = (RichTextEditorElement)session.Window.FindByRole(AccessibilityRole.TextInput)!.Element;
+        bool[] Stops() => [.. Walk(session.Window.AccessibilityTree).Where(n => n.Role == AccessibilityRole.Link).Select(n => n.IsFocusable)];
+        Assert.Equal([false, false], Stops());
+
+        page.Locked = true;
+        session.PumpFrames(2);
+        Assert.Equal([true, true], Stops());
+        editor.Focus();
+        session.Window.PressKey(KeyCode.Tab);
+        Assert.Equal(0, LinkNodes.Of(editor)!.Current);
+
+        page.Locked = false;
+        session.PumpFrames(2);
+        Assert.Equal([false, false], Stops());
+        Assert.Equal(-1, LinkNodes.Of(editor)!.Current);
     }
 
     [Fact]

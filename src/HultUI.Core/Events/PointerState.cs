@@ -15,6 +15,7 @@ public sealed class PointerState(TimeProvider? timeProvider = null)
     private readonly TimeProvider _time = timeProvider ?? TimeProvider.System;
     private Element? _hoveredElement;
     private Element? _pressedElement;
+    private bool _pressedEnabled;
     private int _pressedButton;
     private Point _pressedPosition;
     private Point _lastPosition;
@@ -40,6 +41,9 @@ public sealed class PointerState(TimeProvider? timeProvider = null)
 
     /// <summary>The element the press in progress landed on; null with no press.</summary>
     internal Element? PressedElement => _pressedElement;
+
+    /// <summary>Whether the press in progress landed on an element that took input then.</summary>
+    internal bool PressedEnabled => _pressedElement is not null && _pressedEnabled;
 
     /// <summary>How many times the hover of an element its parent draws hover for (a list's tint
     /// under the row, <see cref="Element.DrawsChildHover"/>) has changed. Such an element's look
@@ -156,6 +160,7 @@ public sealed class PointerState(TimeProvider? timeProvider = null)
     {
         ClearPressedChain(); // defensive: drop any stale press (e.g. a press consumed by a drag)
         _pressedElement = target;
+        _pressedEnabled = target.IsEffectivelyEnabled;
         _pressedButton = button;
         _pressedPosition = position;
 
@@ -238,7 +243,9 @@ public sealed class PointerState(TimeProvider? timeProvider = null)
         // click at all.
         bool withinSlop = !PointerContext.IsTouch || WithinTouchSlop(_pressedPosition, position);
         if (button == PointerEvent.LeftButton && button == _pressedButton && (sameTarget || pressedRecycled)
-            && withinSlop && !PointerContext.Cancelling)
+            && withinSlop && !PointerContext.Cancelling
+            // Pressed while it was disabled, it is not clicked by the release once it is enabled.
+            && (_pressedEnabled || !target.IsEffectivelyEnabled))
         {
             // The count was settled by the matching press; the release only reports it, so a
             // handler that acts on the press and one that acts on the click see the same run.
@@ -274,6 +281,13 @@ public sealed class PointerState(TimeProvider? timeProvider = null)
     {
         ClearPressedChain();
         _pressedElement = null;
+    }
+
+    /// <summary><see cref="CancelPress"/>, and the event that tells what the press was on.</summary>
+    internal PointerCancelEvent TakeCancelledPress()
+    {
+        CancelPress();
+        return new PointerCancelEvent { Position = _pressedPosition, Button = _pressedButton };
     }
 
     private void ClearPressedChain()

@@ -91,6 +91,27 @@ public class PressableTests
 
     /// <summary>The element on screen is the first build's; the handler that runs is the last one's.</summary>
     [Fact]
+    public void ADisabledOne_IsNotPressed_AndHasNoHand()
+    {
+        int presses = 0;
+        var card = Card(_ => presses++);
+        using var session = Show(card);
+        Press(session, KeyCode.Tab);
+        card.Enabled(false);   // with the focus on it, which it keeps
+        session.Window.Click(card);
+        Press(session, KeyCode.Enter);
+        Press(session, KeyCode.Space);
+        Assert.Equal((0, CursorType.Default), (presses, session.Window.LastCursor));
+        session.Window.Window.SetFocus(null);
+        Press(session, KeyCode.Tab);
+        Assert.Null(session.Window.Window.FocusedElement);
+
+        card.Enabled();
+        session.Window.Click(card);
+        Assert.Equal(1, presses);
+    }
+
+    [Fact]
     public void AfterARebuild_TheNewActionRuns()
     {
         var pressed = new List<int>();

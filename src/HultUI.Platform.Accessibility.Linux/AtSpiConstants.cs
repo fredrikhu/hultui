@@ -215,6 +215,7 @@ internal static class AtSpiConstants
     public const int StateVisible = 30;
     public const int StateRequired = 33;
     public const int StateInvalidEntry = 36;
+    public const int StateReadOnly = 43;
 
     // ── AtspiRelationType (atspi-constants.h).
     public const uint RelationLabelFor = 1;

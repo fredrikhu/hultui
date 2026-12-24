@@ -102,6 +102,15 @@ public partial class WebViewElement : Element, IAccessibleContentSource, IAutoSc
     private void OnAccessibleTreeChanged() =>
         NotifyAccessibilityPropertyChanged(AccessibilityProperties.Content);
 
+    /// <summary>A page that has the keyboard itself gives it up while the view is disabled, and has it
+    /// again when the view is enabled with the focus still on it.</summary>
+    private protected override void OnTakesEditsChanged()
+    {
+        if (!IsFocused) return;
+        if (TakesEdits) _controller?.Focus(FocusReason.Programmatic);
+        else _controller?.Blur();
+    }
+
     private bool ForwardsKeys =>
         _controller is { } c && (c.Capabilities & WebEngineCapabilities.NativeKeyboard) == 0;
 

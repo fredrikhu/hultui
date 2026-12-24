@@ -917,7 +917,7 @@ public sealed class TabsElement : BoxElement
     /// it when the tab had it, and a reader hears where the tab is now.</summary>
     private void MoveTo(TabsElement strip, TabHeaderElement header)
     {
-        if (!header.IsHosted || !strip.IsHosted || _tabs[header.Index].Key is not { } key) return;
+        if (!header.IsHosted || !strip.IsHosted || !strip.IsEffectivelyEnabled || _tabs[header.Index].Key is not { } key) return;
         bool keyboard = header.IsFocused;
         strip._onTabDropped?.Invoke(new TabDrop(key, header.Index, strip._tabs.Count));
         // Once the app has rebuilt both.
@@ -977,7 +977,7 @@ public sealed class TabsElement : BoxElement
     }
 
     private bool AcceptsFrom(TabDrag drag) =>
-        _onTabDropped is not null && _dragGroup is not null && drag.Group == _dragGroup && drag.Key is not null;
+        IsEffectivelyEnabled && _onTabDropped is not null && _dragGroup is not null && drag.Group == _dragGroup && drag.Key is not null;
 
     /// <summary>Where a tab taken from <paramref name="from"/> ends up when dropped before
     /// <paramref name="gap"/>.</summary>

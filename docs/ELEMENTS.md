@@ -339,6 +339,7 @@ button and a table column's edge. Set it on small targets of your own, such as a
 - **Two small targets share the ground between them,** each up to the middle. Checkboxes stacked closer than
   24 px from centre to centre therefore have less than 24 each. Keep them that far apart: the accessibility audit
   reports them (HEADLESS.md, `TargetSize`).
+- **A disabled one has only its own box.** It is no target, so the ground round it goes to its row or its neighbour.
 - **It ends** at a clip, at a scroll view's edge and at the edge of the popup it is in. A transform scales it
   with the element. What is covered or scrolled away takes nothing.
 
@@ -349,6 +350,36 @@ font on Windows the middle of `HH:mm:ss` has 23.6, and minutes and seconds befor
 edge where the content there takes no press. Text areas keep 12, because their text takes the press.
 
 Handlers are replaced by each rebuild's versions during reconciliation, so closures stay in sync with what the element displays. One rule: never capture the element variable itself — for hover/press/focus styling use the declarative `.OnHover`/`.OnPressed`/`.OnFocus` overrides (they survive rebuilds and restore the base look automatically), use `e.CurrentTarget` for other self-references (e.g. reading `.Layout`), and `Ref<T>` for cross-element reach. See "Event handlers follow the latest build" in REACTIVITY.md.
+
+### Enabled
+
+`.Enabled(false)` (`IsEnabled`) switches off any element with everything inside it: a field, a row, a whole
+form while it saves.
+
+```csharp
+Flex.Column(gap: 8).Enabled(!_saving).Children(
+    TextInput.New(Name).OnTextChanged(v => Name = v),
+    Checkbox.New(Remember, "Remember me"),
+    Button.New("Save").OnClick(_ => SaveAsync()))
+```
+
+- **Input:** no press, click, key or typed text reaches a handler in it. A click on it does nothing, also not to a
+  clickable row or card around it. Presses and keys still reach the elements above, so a shortcut on the page works.
+- **Keyboard:** Tab passes it. An element that has the focus when it is disabled keeps it and takes no keys. It
+  can be typed in again as soon as it is enabled, and Tab goes on from its place.
+- **Look:** drawn at the theme's `Button.DisabledOpacity`, 0.45, over the app's own `Opacity`. What is
+  disabled inside something disabled is not dimmed twice. It has no hover or pressed look and no hand cursor.
+- **What still works:** its tooltip, so it can say why. The wheel, a finger, the scrollbar and the
+  [scroll keys](FOCUS.md#scrolling-with-the-keys) scroll what scrolls in it: a scroll view with more than it
+  shows is a Tab stop while everything in it is disabled, also when it is disabled itself.
+- **Readers** are told that each control in it is unavailable, and their actions on it are refused.
+
+`IsEffectivelyEnabled` is false in all of it; `IsEnabled` is only what was set on the element itself. An element an
+app draws disabled itself, and which should keep its focus or its click, uses `AccessibleEnabled(false)` instead: that
+only tells readers. For a value the user may read and copy but not change, use `.ReadOnly()` on the field.
+
+A popup is not inside the element that opened it. One anchored to an element (a dropdown's list, a calendar, a
+`Popover`) closes when that is disabled. A dialog stays open and stays enabled.
 
 ### Identity
 
@@ -724,6 +755,8 @@ TextInput.New("initial text") // Pre-filled
 | `FocusBorderColor` | -- | `Color` | `rgb(66,135,245)` |
 | `CursorWidth` | -- | `float` | `1.5f` |
 | `Masked` | `.Password()` | `bool` | `false` |
+| `ReadOnly` | `.ReadOnly()` | `bool` | `false` |
+| `MaxLength` | `.MaxLength(50)` | `int?` | `null` (no limit) |
 | `Spans` | `.Spans(spans)` | `IReadOnlyList<TextSpan>?` | `null` |
 | `AtomicRuns` | `.FindAtomicRuns(fn)` | `Func<string, IReadOnlyList<AtomicRun>?>?` | `null` |
 | `TextChanged` | `.OnTextChanged(handler)` | `Action<string>?` | `null` |
@@ -750,6 +783,19 @@ value. Its fluent setter is `.Password()` (`.Password(false)` clears it), named 
 property for the reason `.Chromeless()` is. It follows a rebuild like every other property,
 which matters most here: unkeyed siblings are matched by position, so when a field before it
 goes away the live element that becomes the password field may be one that was built unmasked.
+
+**`ReadOnly`** shows a value that the user can select and copy, and not change. The field keeps its focus, its caret
+and its place in Tab's order, which a disabled one does not. Typing, paste, cut, undo, an input method and a
+reader's `SetValue` do nothing. Its menu has Copy and Select All, and a phone shows no keyboard for it. Enter,
+Backspace and the other editing keys go on to the app. Setting `Text` from code still works. `TextArea`, `RichTextEditor`,
+`ComboBox`, `NumericUpDown`, `DatePicker` and `TimePicker` have it too. It looks like any other field; give it another
+`TextInputStyle` if the difference should show.
+
+**`MaxLength`** is the most the user can put in, counted in UTF-16 units as HTML's `maxlength` is: "é" is one
+or two, most emoji are two or more. What is typed or pasted, committed by an input method or set by a reader is cut to
+what fits, never inside a character, and an emoji that does not fit whole stays out. Text set from code is not cut, and neither is
+text that was too long already: the user can shorten it. Nothing tells the user why typing stopped, so
+show the limit beside the field. `TextArea` has it too, where a line break is one.
 
 **`Spans`** colours ranges of the value without changing it (mask-token highlighting, say),
 the same `TextSpan` that `TextElement` and `TextAreaElement` take. They are not drawn while
@@ -1444,10 +1490,8 @@ which derives from the palette: the on track is `Primary`, the off state is an
 outlined `SurfaceVariant`. Override per app with
 `Theme.Dark.With(new ToggleSwitchTheme { TrackWidth = 48f })`.
 
-A disabled switch (`.Enabled(false)`) is drawn at `ToggleSwitchTheme.DisabledOpacity`,
-leaves the Tab ring, and ignores its click, Space and a reader's toggle, as a disabled
-button does. Its click stops at the switch, so a row behind it is not clicked; it stays
-under the pointer, so a tooltip can say why. `IsOn` can still be set from code.
+A disabled switch (`.Enabled(false)`, [Enabled](#enabled)) is drawn at `ToggleSwitchTheme.DisabledOpacity`.
+`IsOn` can still be set from code.
 
 The knob position is a single number the element owns. Setting `IsOn` on a mounted
 element tweens it; on an unmounted one (the incoming twin of a rebuild, or an
@@ -1600,6 +1644,7 @@ field whose number belongs to a format, such as a scale in a config file. A `For
 | `Formatter` | `.Format(fn)` | `Func<double, string>?` | as many decimals as the step |
 | `Culture` | `.Culture(c)` | `CultureInfo` | the current culture |
 | `OnChanged` | `.OnValueChanged(h)` / `.Changed(h)` | `Action<double>?` | `null` |
+| `ReadOnly` | `.ReadOnly()` | `bool` | `false`; the buttons, keys and wheel do nothing |
 | `DisplayText` / `IsEditing` | -- | read-only | what the field shows; whether a typed edit is pending |
 
 The box reuses `Theme.Dropdown` (like the date and time pickers) so a form row
@@ -2535,7 +2580,8 @@ around the page does the scrolling. An explicit height or a flex grow still wins
 | `CursorPosition` | `int` | UTF-16 offset |
 | `SelectionStart`, `SelectionEnd`, `HasSelection`, `SelectedText` | read-only | document-order; `Select(anchor, caret)` sets a range from code |
 | `CanUndo`, `CanRedo` | read-only | false while `ReadOnly` |
-| `ReadOnly` | `bool` | |
+| `ReadOnly` | `bool` | as [a text input's](#3-textinputelement), without a caret |
+| `MaxLength` | `int?` | as a text input's; a line break counts as one |
 
 Undo and redo work as in `TextInputElement` — Ctrl+Z, Ctrl+Y / Ctrl+Shift+Z, `Undo()`,
 `Redo()`, the right-click menu — and a line break typed with Enter counts as typing, so a new
@@ -2625,8 +2671,8 @@ TimePicker.New(value: _time)                   // TimePickerElement — a segmen
 owns that name, and every file that formats a date imports that namespace, so a builder
 called `Calendar` would be ambiguous in exactly the files that want one.
 
-`Selected` / `Changed` are the only fluent members; the rest are properties on the
-element. **Setting `Value` (or `SelectedDate`) from code never raises the callback** —
+`Selected`, `Changed` and the fields' `ReadOnly()` are the only fluent members; the rest are properties on
+the element. A read-only field opens no calendar and has no part to step or type in. **Setting `Value` (or `SelectedDate`) from code never raises the callback** —
 callbacks are for the user's own gestures.
 
 | Element | Properties |
@@ -2745,10 +2791,8 @@ without one, the radius is taken from the laid-out box at paint time.
 and an app's own `.OnHover` layers over them rather than fighting them. A theme change
 mid-hover keeps the button lit, in the new colours.
 
-**Disabled** (`IsEnabled`, `.Enabled(false)`): drawn at `ButtonTheme.DisabledOpacity`
-over the app's own `Opacity`, dropped from the Tab ring, and its click is swallowed
-before any handler runs — the app's or a row's behind it. It stays under the pointer, so a
-tooltip can say why. Assistive technology sees it as disabled, and says the tooltip after it.
+**Disabled** (`.Enabled(false)`) as any element is ([Enabled](#enabled)), at `ButtonTheme.DisabledOpacity`. It
+stays under the pointer, so a tooltip can say why, and a reader says the tooltip after it.
 
 **Tooltips** (any element, `.Tooltip("Sends the commits")`): shown below the element after
 `TooltipTheme.ShowDelay` (0.5 s), or above it where the window has no room below. The rules are WCAG

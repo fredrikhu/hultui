@@ -252,7 +252,6 @@ public class ButtonElementTests
         Assert.False(b.IsFocusable);
         Assert.False(b.IsEnabledForAccessibility);
         Assert.Equal(Theme.Dark.Button.DisabledOpacity, b.RenderOpacity);
-        Assert.Equal(CursorType.Default, b.Inherited.Cursor);
 
         b.IsEnabled = true;
         b.ApplyTheme(Theme.Dark);

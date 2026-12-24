@@ -86,10 +86,13 @@ internal sealed class AccessibilityActionRouter : IAccessibilityActionHost, IAcc
     public Element? FindElement(ElementId id) => _window.FindElement(id);
 
     /// <summary>The element a reader's action goes to, or null when it is gone or not enabled
-    /// (<see cref="Element.AccessibleEnabled"/>, a disabled button): a reader read it as
+    /// (<see cref="Element.IsEnabled"/>, <see cref="Element.AccessibleEnabled"/>): a reader read it as
     /// unavailable, and a box the app marked so still ran its click handler when invoked.</summary>
     private Element? EnabledElement(ElementId id) =>
         FindElement(id) is { IsEnabledForAccessibility: true } element ? element : null;
+
+    /// <summary>The list whose item a reader acts on, or null when it is gone or not enabled.</summary>
+    private IAccessibleItemSource? EnabledList(ElementId listId) => EnabledElement(listId) as IAccessibleItemSource;
 
     // ──── IAccessibilityActionHost — the actions the platform bridges route to.
 
@@ -97,7 +100,7 @@ internal sealed class AccessibilityActionRouter : IAccessibilityActionHost, IAcc
     private bool ToContent(ElementId id, AccessibleContentAction action, string? value = null)
     {
         if (!ContentNodeId.TryDecode(id, out var owner, out var key)) return false;
-        FindElement(owner)?.ContentSource?.PerformAccessibleAction(key, action, value);
+        EnabledElement(owner)?.ContentSource?.PerformAccessibleAction(key, action, value);
         return true;
     }
 
@@ -108,8 +111,7 @@ internal sealed class AccessibilityActionRouter : IAccessibilityActionHost, IAcc
         // back to the owning list by index (works even for off-screen items).
         if (VirtualItemId.TryDecode(id, out var listId, out var index))
         {
-            if (FindElement(listId) is IAccessibleItemSource source)
-                source.ActivateItem(index);
+            EnabledList(listId)?.ActivateItem(index);
             return;
         }
         if (EnabledElement(id) is { } element)
@@ -128,8 +130,7 @@ internal sealed class AccessibilityActionRouter : IAccessibilityActionHost, IAcc
         // being chosen, and the menu owns what that means.
         if (VirtualItemId.TryDecode(id, out var listId, out var index))
         {
-            if (FindElement(listId) is IAccessibleItemSource source)
-                source.ActivateItem(index);
+            EnabledList(listId)?.ActivateItem(index);
             return;
         }
         // A checkbox, a switch or a toggling button (Element.AccessibleToggled) is toggled by
@@ -146,8 +147,7 @@ internal sealed class AccessibilityActionRouter : IAccessibilityActionHost, IAcc
         // Selecting a virtualized-list item is its activation (single-select).
         if (VirtualItemId.TryDecode(id, out var listId, out var index))
         {
-            if (FindElement(listId) is IAccessibleItemSource source)
-                source.ActivateItem(index);
+            EnabledList(listId)?.ActivateItem(index);
             return;
         }
         switch (EnabledElement(id))
@@ -175,7 +175,7 @@ internal sealed class AccessibilityActionRouter : IAccessibilityActionHost, IAcc
         if (ToContent(id, AccessibleContentAction.Invoke)) return;
         if (VirtualItemId.TryDecode(id, out var listId, out var index))
         {
-            if (FindElement(listId) is IAccessibleItemSource source) source.SetItemExpanded(index, expand);
+            EnabledList(listId)?.SetItemExpanded(index, expand);
             return;
         }
         switch (EnabledElement(id))

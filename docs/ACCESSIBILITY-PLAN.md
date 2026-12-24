@@ -1039,11 +1039,18 @@ The refinements once listed here are built: the UIA `Scroll` pattern, `ItemConta
 Elements expose these to UIA today (property/pattern → how to opt in):
 
 - **AutomationId** — `AutomationId("id")` (stable test selectors).
-- **IsEnabled** — `AccessibleEnabled(false)` marks an element unavailable (a button an app
-  builds from a box, drawn disabled; 2026-11-16): UIA IsEnabled, AT-SPI enabled and sensitive,
-  and the action router refuses a reader's invoke, toggle, select, expand and set-value on it.
-  As `aria-disabled` it changes nothing else (focus, pointer, keys stay); a `ButtonElement`'s own
-  `IsEnabled` still disables it either way.
+- **IsEnabled** — `Enabled(false)` on any element disables it and everything inside it (2026-12-23, plan 25
+  step 2.1): UIA IsEnabled, AT-SPI enabled and sensitive, Android's enabled, on each node in it, the items
+  of a list and the nodes of a web page included. The action router refuses a reader's invoke, toggle, select,
+  expand and set-value there. A WebView2 page's own UIA tree belongs to the browser's window, and is not marked.
+  `AccessibleEnabled(false)` marks one element unavailable (a button an app builds from a box, drawn
+  disabled; 2026-11-16) and refuses the same actions on it. As `aria-disabled` it changes nothing else: focus,
+  pointer and keys stay.
+- **Read-only** (2026-12-23, plan 25 step 2.1) — `ReadOnly()` on a text field, text area, rich text editor,
+  combo box, number, date or time field: UIA ValueIsReadOnly (and the Value and RangeValue patterns'), AT-SPI state
+  `read-only`, no `SetText` on Android. A change raises the property or the state once. An editable field has AT-SPI's
+  `editable`, which no field had before: Orca takes a text without it for a read-only one. A field's
+  text pattern stays, so its text can be read and selected.
 - **Name / HelpText / ControlType / IsEnabled / bounds** — from role + name. `Role`,
   `AccessibleName`, `AccessibleDescription`, `AccessibleExpanded`, `AutomationId`, `Name` (the
   name's fallback) and a check box's, radio button's or switch's `Label` tell the window when they
@@ -1061,7 +1068,7 @@ Elements expose these to UIA today (property/pattern → how to opt in):
   `state-changed:enabled` and `state-changed:sensitive`. It marked only the button's style, so set on
   the live button (a `Ref` write) it was never told — a caching AT-SPI client kept it enabled (seen
   live in WSL) — and through its owner's rebuild only when the layout refresh its patch brought came
-  due. No other control has an enabled state.
+  due.
 - **A button named from its texts** has none without them, and falls back to its tooltip (2026-12-22;
   before, a tooltip reached no reader): an icon-only button names itself (`AccessibleName`), since a
   tooltip often explains more than a name should. Elsewhere a tooltip is the description

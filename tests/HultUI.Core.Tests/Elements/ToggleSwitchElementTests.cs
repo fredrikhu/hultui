@@ -104,7 +104,6 @@ public class ToggleSwitchElementTests
         Assert.False(s.IsFocusable);
         Assert.False(s.IsEnabledForAccessibility);
         Assert.Equal(Theme.Dark.ToggleSwitch.DisabledOpacity, s.RenderOpacity);
-        Assert.Equal(CursorType.Default, s.Inherited.Cursor);
 
         s.IsEnabled = true;
         EventDispatcher.DispatchDirect(new ClickEvent(), s);
@@ -112,7 +111,6 @@ public class ToggleSwitchElementTests
         Assert.Equal(1, toggles);
         Assert.True(s.IsFocusable);
         Assert.Equal(1f, s.RenderOpacity);
-        Assert.Equal(CursorType.Pointer, s.Inherited.Cursor);
     }
 
     [Fact]

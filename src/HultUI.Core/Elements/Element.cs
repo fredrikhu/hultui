@@ -98,7 +98,18 @@ public abstract class Element
     }
 
     // ──── Tree structure ────
-    public Element? Parent { get; internal set; }
+    public Element? Parent
+    {
+        get => _parent;
+        internal set
+        {
+            _parent = value;
+            bool disabled = value is { IsEffectivelyEnabled: false };
+            if (disabled != _disabledAbove) DisabledAboveChanged(disabled);
+        }
+    }
+    private Element? _parent;
+
     // Allocated on first child: roughly half of a real tree is leaves (text,
     // icons), and an empty List per leaf adds up at 10k+ elements.
     private ChildList? _children;
@@ -565,28 +576,134 @@ public abstract class Element
     }
 
     /// <summary>
-    /// What the renderer paints this subtree at: <see cref="Opacity"/>, times whatever a
-    /// control adds for a state of its own — a disabled button dims through here rather
-    /// than by writing <see cref="Opacity"/>, which is the app's to set and animate.
+    /// What the renderer paints this subtree at: <see cref="Opacity"/>, dimmed further where a
+    /// disabled part of the window begins (<see cref="IsEnabled"/>), which leaves
+    /// <see cref="Opacity"/> as it is, the app's to set and animate. Only the topmost disabled
+    /// element dims, so a disabled button in a disabled form is as dim as the form.
     /// </summary>
-    internal virtual float RenderOpacity => _opacity;
+    internal float RenderOpacity => _disabled && !_disabledAbove ? _opacity * DisabledOpacity : _opacity;
+
+    /// <summary>How much of its colour the element keeps while disabled: as much as a disabled
+    /// button in the theme.</summary>
+    private protected virtual float DisabledOpacity => (OverlayHost?.ActiveTheme ?? Theme.Light).Button.DisabledOpacity;
+
+    // ──── Enabled ────
 
     /// <summary>
-    /// Whether assistive technology should offer this element as enabled: false when the app
-    /// marked it unavailable (<see cref="AccessibleEnabled"/>), and a control with a disabled state
-    /// of its own (a button) adds that.
+    /// False switches off this element and everything inside it: no press, click, key or typed text
+    /// reaches a handler in it, Tab passes it, it is dimmed, and a reader is told it is unavailable.
+    /// A field, a whole form, a button. True, the default, leaves it to the elements above: one inside
+    /// a disabled element is off whatever its own setting (<see cref="IsEffectivelyEnabled"/>).
+    /// <para>What stays: its tooltip shows, so it can say why; the wheel, a finger and the scrollbar
+    /// scroll what scrolls in it; and the elements above it still hear the presses and keys, but not
+    /// its click. The focus inside it stays where it is, for the element to have back when it is
+    /// enabled again (a form disabled while it saves): until then its keys go to the elements above,
+    /// and Tab goes on from there.</para>
     /// </summary>
-    internal virtual bool IsEnabledForAccessibility => _accessibleEnabled;
+    public bool IsEnabled
+    {
+        get => !_disabled;
+        set
+        {
+            if (_disabled == !value) return;
+            _disabled = !value;
+            if (_disabledAbove) return;   // off with or without it
+            EffectivelyEnabledChanged();
+            MarkPaintDirty();
+            NotifyAccessibilityPropertyChanged(AccessibilityProperties.IsEnabled);
+        }
+    }
+    private bool _disabled;
+
+    /// <summary>Whether the element takes input: it and every element above it are enabled
+    /// (<see cref="IsEnabled"/>).</summary>
+    public bool IsEffectivelyEnabled => !(_disabled || _disabledAbove);
+
+    // An element above is disabled: kept on each element as its parent or the setting above changes,
+    // because every press, move and Tab asks.
+    private bool _disabledAbove;
+
+    private void DisabledAboveChanged(bool disabled)
+    {
+        _disabledAbove = disabled;
+        if (!_disabled) EffectivelyEnabledChanged();
+    }
+
+    private void EffectivelyEnabledChanged()
+    {
+        bool disabled = !IsEffectivelyEnabled;
+        if (_children is { } children)
+            for (int i = 0; i < children.Count; i++)
+                if (children[i]._disabledAbove != disabled) children[i].DisabledAboveChanged(disabled);
+        // The hover and press styles come off with the pointer still there, and back.
+        if (_interaction is { } s && (_hovered || _pressed))
+        {
+            s.Hovered = _hovered && !disabled;
+            s.Pressed = _pressed && !disabled;
+            s.Recompute(this, animate: false);
+        }
+        OnTakesEditsChanged();
+        FocusManager?.NotifyEnabledChanged();
+    }
 
     /// <summary>
-    /// False marks an element unavailable to assistive technology: a button the app builds from a
-    /// box, drawn disabled. It is read as UIA's IsEnabled and AT-SPI's enabled and sensitive
-    /// states, and a reader can no longer invoke, toggle, select, expand or set the value of it.
-    /// True (the default) leaves it to the control; a <see cref="ButtonElement"/> is disabled
-    /// while its own <see cref="ButtonElement.IsEnabled"/> is false either way.
-    /// <para>As <c>aria-disabled</c>, it changes nothing else: the element keeps the focus, the
-    /// pointer and the keys, so an app that marks it also stops its own handlers acting. A
-    /// <see cref="ButtonElement"/> does both, and takes the element out of Tab order.</para>
+    /// The <c>ReadOnly</c> of a field: its value can be read, selected and copied, and the user cannot
+    /// change it. It has the focus and the pointer as any other, unlike a disabled one. Kept with what the
+    /// element tells a reader, which is told it.
+    /// </summary>
+    private protected bool IsReadOnlyField
+    {
+        get => _semantics is { ReadOnly: true };
+        set
+        {
+            if (IsReadOnlyField == value) return;
+            _semantics = (_semantics ?? new()) with { ReadOnly = value };
+            OnReadOnlyChanged();
+        }
+    }
+
+    private protected virtual void OnReadOnlyChanged()
+    {
+        NotifyAccessibilityPropertyChanged(AccessibilityProperties.IsReadOnly);
+        MarkPaintDirty();   // its caret, or the part the keys are on
+        if (_focused) FocusManager?.NotifyTextInputChanged();
+        OnTakesEditsChanged();
+    }
+
+    /// <summary>Whether the user can change the value of the field this is.</summary>
+    internal bool TakesEdits => IsEffectivelyEnabled && !IsReadOnlyField;
+
+    /// <summary><see cref="TakesEdits"/> may have changed: a field ends an edit it was in the middle of. A
+    /// press on a disabled one is ended for it, with a <see cref="PointerCancelEvent"/>.</summary>
+    private protected virtual void OnTakesEditsChanged() { }
+
+    /// <summary>This element, or the nearest above it that is enabled: where a press on it, its keys
+    /// and its context menu go from. Null when the whole tree is disabled.</summary>
+    internal Element? NearestEnabled
+    {
+        get
+        {
+            var e = this;
+            while (e is { IsEffectivelyEnabled: false }) e = e._parent;
+            return e;
+        }
+    }
+
+    /// <summary>
+    /// Whether assistive technology should offer this element as enabled: false when it is disabled
+    /// (<see cref="IsEffectivelyEnabled"/>) or the app marked it unavailable
+    /// (<see cref="AccessibleEnabled"/>).
+    /// </summary>
+    internal bool IsEnabledForAccessibility => _accessibleEnabled && IsEffectivelyEnabled;
+
+    /// <summary>
+    /// False marks an element unavailable to assistive technology, and changes nothing else: for a
+    /// control the app draws and disables itself. <see cref="IsEnabled"/> is the setting that also
+    /// stops the input, dims the element and covers what is inside it. This one is read as UIA's
+    /// IsEnabled and AT-SPI's enabled and sensitive states, and a reader can no longer invoke, toggle,
+    /// select, expand or set the value of the element.
+    /// <para>As <c>aria-disabled</c>, the element keeps the focus, the pointer and the keys, so an app
+    /// that marks it also stops its own handlers acting.</para>
     /// </summary>
     public bool AccessibleEnabled
     {
@@ -724,6 +841,7 @@ public abstract class Element
     internal void SetInteractionHovered(bool value)
     {
         _hovered = value;
+        value &= IsEffectivelyEnabled;   // a disabled element does not light up
         if (_interaction is { } s && s.Hovered != value) { s.Hovered = value; s.Recompute(this, animate: true); }
         if (IsMenuEntry) NotifyAccessibilityPropertyChanged(AccessibilityProperties.IsSelected);
     }
@@ -735,6 +853,7 @@ public abstract class Element
     internal void SetInteractionPressed(bool value)
     {
         _pressed = value;
+        value &= IsEffectivelyEnabled;
         if (_interaction is { } s && s.Pressed != value) { s.Pressed = value; s.Recompute(this, animate: true); }
     }
     internal void SetInteractionFocused(bool value)
@@ -968,7 +1087,18 @@ public abstract class Element
     internal virtual Element? KeyboardContextMenuRow() => null;
 
     // ──── Focus ────
-    public bool IsFocusable { get; set; }
+    /// <summary>Whether the element can take the keyboard focus. False while it is disabled
+    /// (<see cref="IsEffectivelyEnabled"/>), whatever was set.</summary>
+    public bool IsFocusable
+    {
+        get => _focusable && IsEffectivelyEnabled;
+        set => _focusable = value;
+    }
+    private bool _focusable;
+
+    /// <summary>Takes over what was set on <paramref name="source"/>: its <see cref="IsFocusable"/> is false
+    /// while it is disabled, and would stay so here once this is enabled.</summary>
+    private protected void TakeFocusable(Element source) => _focusable = source._focusable;
 
     /// <summary>
     /// Controls Tab traversal order, following HTML <c>tabindex</c> semantics:
@@ -1350,6 +1480,8 @@ public abstract class Element
             NotifyAccessibilityPropertyChanged(AccessibilityProperties.IsRequired);
         if (was?.Error != now?.Error)
             NotifyAccessibilityPropertyChanged(AccessibilityProperties.Error);
+        if ((was?.ReadOnly ?? false) != (now?.ReadOnly ?? false))
+            OnReadOnlyChanged();
         if (was?.LabelFor is not null || now?.LabelFor is not null)
             Relabel(was?.LabelFor, now?.LabelFor);
     }
@@ -2362,7 +2494,8 @@ public abstract class Element
         else layoutChanged |= _gridItem?.CopyFrom(GridItemStyle.Default) ?? false;
         if (source._inherited is not null) Inherited.CopyFrom(source._inherited);
         else _inherited?.CopyFrom(InheritedStyle.Default);
-        IsFocusable = source.IsFocusable;
+        IsEnabled = source.IsEnabled;
+        TakeFocusable(source);
         TabIndex = source.TabIndex;
         AcceptsTextInput = source.AcceptsTextInput;
         TextInputArea = source.TextInputArea;

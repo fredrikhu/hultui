@@ -199,6 +199,10 @@ public static class ElementExtensions
     /// <see cref="TextInputKind.Number"/>, <c>@</c> for <see cref="TextInputKind.Email"/>. Sets
     /// <see cref="TextInputElement.InputKind"/>; <see cref="Password{T}"/> wins over it.</summary>
     public static T Kind<T>(this T el, TextInputKind kind) where T : TextInputElement { el.InputKind = kind; return el; }
+    /// <summary>The value can be selected and copied, not changed; see <see cref="TextInputElement.ReadOnly"/>.</summary>
+    public static T ReadOnly<T>(this T el, bool value = true) where T : TextInputElement { el.ReadOnly = value; return el; }
+    /// <summary>The most characters the user can put in the field; see <see cref="TextInputElement.MaxLength"/>.</summary>
+    public static T MaxLength<T>(this T el, int? length) where T : TextInputElement { el.MaxLength = length; return el; }
     /// <summary>A reusable look for this field, layered over the theme's; see <see cref="TextInputStyle"/>.</summary>
     public static T Style<T>(this T el, TextInputStyle? style) where T : TextInputElement { el.Style = style; return el; }
 
@@ -208,6 +212,8 @@ public static class ElementExtensions
     public static TextAreaElement Style(this TextAreaElement el, TextInputStyle? style) { el.Style = style; return el; }
     public static TextAreaElement OnTextChanged(this TextAreaElement el, Action<string> handler) { el.TextChanged = handler; return el; }
     public static TextAreaElement ReadOnly(this TextAreaElement el, bool value = true) { el.ReadOnly = value; return el; }
+    /// <summary>The most characters the user can put in the area; see <see cref="TextAreaElement.MaxLength"/>.</summary>
+    public static TextAreaElement MaxLength(this TextAreaElement el, int? length) { el.MaxLength = length; return el; }
     public static TextAreaElement Spans(this TextAreaElement el, IReadOnlyList<TextSpan>? spans) { el.Spans = spans; return el; }
     /// <summary>Sets <see cref="TextAreaElement.Highlights"/>: backgrounds over the spans, such as
     /// find matches.</summary>
@@ -228,8 +234,7 @@ public static class ElementExtensions
 
     // ──── ToggleSwitch properties ────
     public static T OnToggled<T>(this T el, Action<bool> handler) where T : ToggleSwitchElement { el.OnChanged = handler; return el; }
-    /// <summary>Off: dimmed, unfocusable, and neither a click, Space nor a reader toggles it — but its tooltip still shows.</summary>
-    public static ToggleSwitchElement Enabled(this ToggleSwitchElement el, bool enabled = true) { el.IsEnabled = enabled; return el; }
+
 
     // ──── ProgressBar properties ────
     public static ProgressBarElement Value(this ProgressBarElement el, double value) { el.Value = value; return el; }
@@ -250,7 +255,13 @@ public static class ElementExtensions
     public static NumericUpDownElement Format(this NumericUpDownElement el, Func<double, string> format) { el.Formatter = format; return el; }
     public static NumericUpDownElement OnValueChanged(this NumericUpDownElement el, Action<double> handler) { el.OnChanged = handler; return el; }
 
-    // ──── The dropdown-shaped fields' style ────
+    // ──── The dropdown-shaped fields ────
+    /// <summary>The value can be read, not changed; see <see cref="NumericUpDownElement.ReadOnly"/>.</summary>
+    public static NumericUpDownElement ReadOnly(this NumericUpDownElement el, bool value = true) { el.ReadOnly = value; return el; }
+    /// <summary>The date can be read, not changed; see <see cref="DatePickerElement.ReadOnly"/>.</summary>
+    public static DatePickerElement ReadOnly(this DatePickerElement el, bool value = true) { el.ReadOnly = value; return el; }
+    /// <summary>The time can be read, not changed; see <see cref="TimePickerElement.ReadOnly"/>.</summary>
+    public static TimePickerElement ReadOnly(this TimePickerElement el, bool value = true) { el.ReadOnly = value; return el; }
     /// <summary>A reusable look for this field, laid over the theme's; see <see cref="DropdownStyle"/>.</summary>
     public static DropdownElement Style(this DropdownElement el, DropdownStyle? style) { el.Style = style; return el; }
     /// <inheritdoc cref="Style(DropdownElement, DropdownStyle?)"/>
@@ -273,8 +284,12 @@ public static class ElementExtensions
     public static T Variant<T>(this T el, ButtonVariant variant) where T : ButtonElement { el.Variant = variant; return el; }
     /// <summary>A reusable look for this button, layered over its variant's; see <see cref="ButtonStyle"/>.</summary>
     public static T Style<T>(this T el, ButtonStyle? style) where T : ButtonElement { el.Style = style; return el; }
-    /// <summary>Off: dimmed, unfocusable, and its click goes nowhere — but its tooltip still shows.</summary>
-    public static T Enabled<T>(this T el, bool enabled = true) where T : ButtonElement { el.IsEnabled = enabled; return el; }
+
+
+    // ──── Enabled ────
+    /// <summary>Off (false): the element and everything in it takes no input, is passed by Tab, dimmed and
+    /// told to readers as unavailable; its tooltip still shows. See <see cref="Element.IsEnabled"/>.</summary>
+    public static T Enabled<T>(this T el, bool enabled = true) where T : Element { el.IsEnabled = enabled; return el; }
 
     // ──── Identity ────
     /// <summary>

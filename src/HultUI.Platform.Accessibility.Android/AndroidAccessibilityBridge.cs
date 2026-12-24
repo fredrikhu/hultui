@@ -655,7 +655,7 @@ internal sealed class AndroidAccessibilityBridge : IAccessibilityBridge, ITreeDi
             return null;
         string? label = null;
         bool? toggled = null, expanded = null;
-        bool enabled = true;
+        bool enabled = list.IsEnabled;
         try
         {
             if (list.ItemSource is { } source)
@@ -663,7 +663,7 @@ internal sealed class AndroidAccessibilityBridge : IAccessibilityBridge, ITreeDi
                 label = source.GetItemLabel(index);
                 toggled = source.ItemIsToggled(index);
                 expanded = source.ItemIsExpanded(index);
-                enabled = source.ItemIsEnabled(index);
+                enabled &= source.ItemIsEnabled(index);
             }
         }
         catch { /* the live list, read on Android's thread */ }

@@ -72,4 +72,35 @@ public class AccessibleContentActionTests
             described.Actions.Select(a => (a.Key, a.Action, a.Value)));
         Assert.All(described.Actions, a => Assert.Equal(uiThread, a.Thread));
     }
+
+    [Fact]
+    public void WhatADisabledElementDescribes_IsUnavailable_AndTakesNoAction()
+    {
+        using var session = HeadlessSession.Create(400, 300);
+        var described = new Described { AccessibleName = "Content" };
+        described.Box.Width = 200;
+        described.Box.Height = 150;
+        var group = Box.New().FlexGrow(1).Children(described);
+        session.Window.SetRoot(group);
+        session.Window.InstallAccessibilityBridge();
+        var router = (AccessibilityActionRouter)session.Window.InstallActionRouter();
+        session.PumpFrame();
+        AccessibilityNode Button() => Walk(session.Window.AccessibilityTree).First(n => n.Name == "Press me");
+        Assert.True(Button().IsEnabled);
+
+        group.Enabled(false);
+        session.PumpFrame();
+        Assert.False(Button().IsEnabled);
+        router.InvokeElement(Button().ElementId);
+        router.SetValue(Button().ElementId, "text");
+        session.PumpFrame();
+        Assert.Empty(described.Actions);
+
+        group.Enabled();
+        session.PumpFrame();
+        Assert.True(Button().IsEnabled);
+        router.InvokeElement(Button().ElementId);
+        session.PumpFrame();
+        Assert.Single(described.Actions);
+    }
 }

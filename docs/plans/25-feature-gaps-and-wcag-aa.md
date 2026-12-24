@@ -1,8 +1,8 @@
 # Feature gaps and WCAG 2.2 AA
 
-**Status (2026-12-22): approved by the user, with the recommended answer to every question in §9.
-Phase 0 is being built.** Checked against
-dc84d796, which is `origin/main` today.
+**Status (2026-12-23): approved by the user, with the recommended answer to every question in §9.
+Phases 0 and 1 are merged, and so are steps 2.3 to 2.8 of phase 2.** Checked against
+dc84d796, which was `origin/main` on 2026-12-22.
 
 Two goals: fill nine feature gaps (part A), and let an app built from HultUI's default controls and
 themes meet WCAG 2.2 level AA with no workarounds (part B).
@@ -76,10 +76,10 @@ contrast, control contrast, target size, keyboard and window title (`docs/HEADLE
 
   | Finding | Themes | Step |
   |---|---|---|
-  | A link in text opens only by the mouse (B3) | all | 2.3 |
-  | A scroll view, and a list that takes no focus, cannot be scrolled from the keyboard (N1) | all | 2.4 |
-  | Selectable text, a focusable box and a focusable list show no focus (N7) | Light, Dark (the two it is checked in) | 2.4 |
-  | A tab's close button is 16 px and inside the tab, which is a target too (B10) | all | 2.6 |
+  | A link in text opens only by the mouse (B3) | all | 2.3, done |
+  | A scroll view, and a list that takes no focus, cannot be scrolled from the keyboard (N1) | all | 2.4, done |
+  | Selectable text, a focusable box and a focusable list show no focus (N7) | Light, Dark (the two it is checked in) | 2.4, done |
+  | A tab's close button is 16 px and inside the tab, which is a target too (B10) | all | 2.6, done |
   | A scrollbar's thumb has 2.57 to 2.96 against the page. Its colour is fixed, not the theme's | Light and six named | 1.7, done |
   | On the chosen day of a calendar the focus is a 1.5 px ring inside the day's own fill, 1.54 (Light) and 1.86 (Dark) from it | Light, Dark | 1.7, done |
   | The link button of the rich text toolbar is the emoji 🔗, of which under a quarter reaches 3. On Windows, 2.28 in Light. Not in the gallery, whose fonts are the same on every system | Light | 1.7, done |
@@ -392,6 +392,24 @@ worth doing). Sizes are in §7.
 - **Rejected:** a validation framework (rules belong to the app); input filters (`NumericUpDown`
   and `MaxLength` cover the ordinary cases).
 - **Existing apps:** none. The helpers in Aperture, Meridian, Junction, Vesper and Tempo can move to `Field` later.
+- **As built (step 2.1), points 1 and 2, where it differs or says more:**
+  - **Where it is stopped:** in the dispatcher, focus, hover, the cursor, menus, drags and readers' actions, once for
+    all elements. A click on something disabled does nothing at all. Presses and keys go on to the enabled elements above.
+    The wheel, a finger and tooltips still work, and so do step 2.4's scroll keys: a disabled view with more than it shows is
+    a Tab stop.
+  - **A focused element that is disabled keeps the focus** and takes no keys, for a form that is disabled while it saves.
+    Tab goes on from its place; it began again at the window's first control, for a disabled button too.
+  - **What was under way ends** before the next input or frame: a press, a drag, a composition, and a popup anchored to
+    the element.
+  - **Dimmed once,** at the outermost disabled element, so nested ones do not fade twice.
+  - **`ReadOnly` is on seven fields:** text, area, rich text, combo, number, date and time. A read-only text field keeps
+    its caret, which is also how it shows the focus. A read-only text area has none, and has the focus ring (step 2.4).
+  - **`MaxLength` is on `TextInput` and `TextArea`.** The rich text editor has none: its content is not one string.
+  - **AT-SPI had no `editable` state on any field.** It has it now, beside `read-only`.
+  - **Speed:** nothing measurable in 272 scenarios against `main` (median -0.2 %), with one exception: a pane renamed over
+    1,000 rows with a reader on takes 3 % longer, 0.02 ms (8 turns each).
+  - **Not covered:** a WebView2 page's own UIA tree, which belongs to the browser's window, does not say that a
+    disabled view is disabled. The view itself does, and takes no input.
 
 ### A6. Exit animations
 

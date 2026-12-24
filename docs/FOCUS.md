@@ -28,7 +28,7 @@ pane.On<BlurEvent>(_ => ...);
 
 | Member | Meaning |
 |---|---|
-| `IsFocusable` | may hold focus at all (default `false`) |
+| `IsFocusable` | may hold focus at all (default `false`). False while the element, or one above it, is disabled |
 | `TabIndex` | Tab order. Positive values first, ascending; **`0` sorts after every positive value** (HTML's rule); a negative value is skipped by Tab but can still be focused by click or by `Focus()` |
 | `Focus()` | focus this element; a silent no-op if it is not focusable |
 | `IsFocused` | read-only; true while the element holds focus, focus style or not |
@@ -227,7 +227,8 @@ to the ends. A view that scrolls only sideways goes across with the page keys to
 - **They are the view's keys, before your handler's**: the user put the focus there to scroll. At its
   end the view around it goes on, as with the wheel.
 - **It comes and goes with the content.** A view that gets a button, or room for all it has, is no
-  stop any more; one that has the focus then keeps it until the focus moves. `IsFocusable` stays false.
+  stop any more; one that has the focus then keeps it until the focus moves. `IsFocusable` stays false. One
+  whose content is all disabled is a stop, also when it is disabled with it: the keys scroll it as the wheel does.
 - **`TabIndex = -1` keeps a view out**, for one that something else scrolls. Give one that stays a
   stop an `AccessibleName`: a screen reader says it.
 - **A list whose cursor your keys move is no stop**: one with a `CurrentIndex` or `SelectedIndex` and a
@@ -421,6 +422,14 @@ Reconciliation copies `IsFocusable` and `TabIndex` from the new build onto the r
 element without re-validating focus. Flip `IsFocusable` off on the focused element and
 it stays the focus holder until something else takes it. Move focus explicitly.
 
+### A disabled element keeps the focus it has
+
+`.Enabled(false)` on the focused element, or on something around it, moves no focus: the element has it back
+when it is enabled again, as in a form that is disabled while it saves. Until then its keys go to the elements above
+it, it asks for no text input, and Tab goes on from its place. It cannot be focused in the
+meantime: `Focus()` and a click do nothing. An element that will not be enabled again should not keep the
+focus: call `Focus()` on what comes next.
+
 ### Overlays
 
 Clicking non-focusable space in the main tree clears focus; inside an overlay (a
@@ -544,8 +553,8 @@ typing element) has armed the input, the input method's candidate window goes to
 `TextInputArea`, a rectangle in its content box, or the whole content box; the window pushes it
 as it arms and after each layout. The typing elements place it at their caret.
 
-A read-only text area or editor takes no typing, so it arms nothing, whatever its ancestors
-ask: it is a framework typing element, and its own answer (none) wins. On a D-pad
+A read-only field takes no typing, so it arms nothing, whatever its ancestors ask: it is a framework
+typing element, and its own answer (none) wins. A disabled one arms nothing either. On a D-pad
 (`ArrowKeysMoveFocus`) an element the arrows reach arms nothing until OK opens it (a field)
 or a press does; docs/design/DPAD-FOCUS.md §3.
 

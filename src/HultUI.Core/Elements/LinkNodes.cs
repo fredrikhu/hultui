@@ -134,7 +134,7 @@ internal abstract class LinkNodes(Element owner) : IAccessibleContentSource
     /// before; false past the last one that way, where the focus leaves the element.</summary>
     internal bool Move(bool forward)
     {
-        if (!KeyboardStops || Count == 0 || Owner.TabIndex < 0) return false;
+        if (!KeyboardStops || Count == 0 || Owner is { TabIndex: < 0 } or { IsEffectivelyEnabled: false }) return false;
         int next;
         if (_current >= 0) next = forward ? _current + 1 : _current - 1;
         else next = (_atStart ? 0 : FirstFromCaret) - (forward ? 0 : 1);
@@ -290,7 +290,7 @@ internal abstract class LinkNodes(Element owner) : IAccessibleContentSource
 
     public void PerformAccessibleAction(int key, AccessibleContentAction action, string? value = null)
     {
-        // Gone since the reader read it, or a label the app marked as not enabled.
+        // Gone since the reader read it, or in a label that is not enabled.
         if ((uint)key >= (uint)Count || !Owner.IsEnabledForAccessibility) return;
         switch (action)
         {
