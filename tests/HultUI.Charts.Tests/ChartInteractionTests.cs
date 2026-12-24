@@ -33,6 +33,7 @@ public sealed class ChartInteractionTests : IDisposable
         public Bench? Selected;
         public int Selections;
         public bool Groups;
+        public bool Menu;
 
         public void Refresh() => MarkDirty();
 
@@ -45,6 +46,7 @@ public sealed class ChartInteractionTests : IDisposable
                 .Selected(Selected)
                 .OnSelect(b => { Selected = b; Selections++; MarkDirty(); });
             if (Groups) bars.Group(b => b.Type);
+            if (Menu) bars.ContextMenu([new ContextMenuItem { Label = "Copy" }]);
             return Flex.Column().Padding(20f).Children(bars.Width(400));
         }
     }
@@ -148,6 +150,83 @@ public sealed class ChartInteractionTests : IDisposable
         W.MoveMouse(x, y);
         _session.PumpFrames(2);
         Assert.Equal(2, Bars.TooltipPoint);
+    }
+
+    private int Popups => W.OverlayContents.Count - (Bars.TooltipPoint >= 0 ? 1 : 0);
+
+    /// <summary>The tooltip lay over the chart's menu, and the first Escape closed only the tooltip.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AMenuOnTheChart_ClosesTheTooltip_AndTakesTheFirstEscape(bool byKey)
+    {
+        Show(p => p.Menu = true);
+        var (x, y) = RowCentre(1);
+        if (byKey)
+        {
+            List.Focus();
+            W.PressKey(KeyCode.Down);
+        }
+        else W.MoveMouse(x, y);
+        _session.PumpFrames(2);
+        Assert.Equal(1, Bars.TooltipPoint);
+
+        if (byKey) W.PressKey(KeyCode.F10, KeyModifiers.Shift);
+        else W.RightClick(x, y);
+        _session.PumpFrames(2);
+        Assert.Equal(1, Popups);
+        Assert.Equal(-1, Bars.TooltipPoint);
+        Assert.Single(W.OverlayContents);
+
+        W.PressKey(KeyCode.Escape);
+        _session.PumpFrames(2);
+        Assert.Empty(W.OverlayContents);
+    }
+
+    /// <summary>The pointer goes on over the bars beside what is open: the bar is highlighted, with no
+    /// tooltip to take the Escape. The next move over the same bar after the popup has closed shows it.</summary>
+    [Theory]
+    [InlineData("menu")]
+    [InlineData("popover")]
+    public void WhileAPopupOfTheChartIsOpen_NoTooltipOpens_AndThenItDoesAgain(string kind)
+    {
+        Show(p => p.Menu = true);
+        var (x, y) = RowCentre(1);
+        if (kind == "menu") W.RightClick(x, y);
+        else new Popover(() => Flex.Column().Children(Button.New("Details"))).Toggle(Bars);
+        _session.PumpFrames(2);
+        Assert.Equal(1, Popups);
+
+        (x, y) = RowCentre(0);
+        W.MoveMouse(x - 100, y);
+        _session.PumpFrames(2);
+        Assert.Equal(0, Bars.HoveredPoint);
+        Assert.Equal(-1, Bars.TooltipPoint);
+        _page.Refresh();   // a rebuild with new data does not open it either
+        _session.PumpFrames(2);
+        Assert.Single(W.OverlayContents);
+
+        W.PressKey(KeyCode.Escape);
+        _session.PumpFrames(2);
+        Assert.Empty(W.OverlayContents);
+        W.MoveMouse(x - 98, y);
+        _session.PumpFrames(2);
+        Assert.Equal(0, Bars.TooltipPoint);
+    }
+
+    /// <summary>A popup that has nothing to do with the chart leaves the chart its tooltips.</summary>
+    [Fact]
+    public void APopoverOfAnotherControl_LeavesTheChartItsTooltip()
+    {
+        Show();
+        W.SetRoot(Flex.Column().Children(_page.Mount(), Button.New("Other").AutomationId("other")));
+        _session.PumpFrames(2);
+        new Popover(() => Flex.Column().Children(Button.New("Details"))).Toggle(W.FindByAutomationId("other")!.Element);
+        _session.PumpFrames(2);
+        var (x, y) = RowCentre(0);
+        W.MoveMouse(x, y);
+        _session.PumpFrames(2);
+        Assert.Equal(0, Bars.TooltipPoint);
     }
 
     [Fact]

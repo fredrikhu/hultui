@@ -191,7 +191,7 @@ named by its summary.
   bins. Home and End go to the ends. Enter selects.
 - **Hover** highlights the bar or bin under the pointer, or the nearest point within 16 px, and
   opens a tooltip that follows it. Each arrow key opens it too, and Escape closes it, wherever the
-  focus is.
+  focus is. While a menu is open, or a popover on the chart, it shows none, so Escape closes that.
 - **Screen readers** get every point as a list item ("Parse, 1.24 µs ± 0.03 µs"), read lazily,
   so 100,000 points cost nothing until asked for. A flame graph publishes only the path from the
   root to the current frame and its callees. The chart's name and its axes' titles form its

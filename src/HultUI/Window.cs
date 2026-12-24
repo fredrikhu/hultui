@@ -6166,8 +6166,12 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     private OverlayHandle Show(OverlayEntry entry)
     {
         // The tooltip of the button that opened a menu, open or still in its delay, would lie over the
-        // menu and take the Escape meant for it.
-        if (entry.IsPopup) HideTooltip();
+        // menu and take the Escape meant for it. So would a control's own (a chart's).
+        if (entry.IsPopup)
+        {
+            HideTooltip();
+            for (int i = _overlays.Count - 1; i >= 0; i--) DismissTooltipAt(i);
+        }
 
         var content = entry.Content;
         entry.WantedX = entry.X;
@@ -6756,21 +6760,26 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     private bool DismissTooltip()
     {
         for (int i = _overlays.Count - 1; i >= 0; i--)
-        {
-            if (!_overlays[i].IsTooltip) continue;
-            var dismissed = _overlays[i].OnDismissed;
-            // The owner is kept: a move over it is no news, and does not open the tooltip again.
-            if (_overlays[i].Id == _tooltipOverlay.Id)
-            {
-                _tooltipOverlay = default;
-                _tooltipContent = null;
-            }
-            RemoveOverlayAt(i);
-            _root?.MarkPaintDirty();
-            UnhandledExceptions.Call(dismissed);
-            return true;
-        }
+            if (DismissTooltipAt(i)) return true;
         return false;
+    }
+
+    /// <summary>Closes overlay <paramref name="i"/> if it is a tooltip, and tells its control.</summary>
+    private bool DismissTooltipAt(int i)
+    {
+        // A control that is told can close other overlays.
+        if (i >= _overlays.Count || !_overlays[i].IsTooltip) return false;
+        var dismissed = _overlays[i].OnDismissed;
+        // The owner is kept: a move over it is no news, and does not open the tooltip again.
+        if (_overlays[i].Id == _tooltipOverlay.Id)
+        {
+            _tooltipOverlay = default;
+            _tooltipContent = null;
+        }
+        RemoveOverlayAt(i);
+        _root?.MarkPaintDirty();
+        UnhandledExceptions.Call(dismissed);
+        return true;
     }
 
     // A method of its own: the show callback captures owner and text, and C# allocates a
@@ -6871,6 +6880,8 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
             return false;
         }
     }
+
+    bool IOverlayHost.HasPopupOpen(Element owner) => HasPopupOpen(owner);
 
     // ──── Context Menu ────
 
