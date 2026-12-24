@@ -107,6 +107,10 @@ session.PumpFrame(TimeSpan.FromMilliseconds(600)); // past ShowDelay (0.5 s)
 Assert.NotEmpty(window.OverlayContents);           // tooltip is open
 ```
 
+- **A dialog, popover or menu that has closed** is out of `OverlayContents` at once, but fades for 0.12 s in what
+  `CapturePixels` and `RenderLog` hold ([ANIMATIONS.md](ANIMATIONS.md#enter-and-exit)). Pump past it, or use
+  `HeadlessOptions.ReducedMotion`.
+
 **`AsyncLoader` is deterministic under a session.** Its thread-pool hop becomes a queue the pump drains at the top of each frame: a load requested during frame N's build runs its producer at the start of frame N+1 and its value is applied in that same frame — one frame later, every run, regardless of machine load. So a chain of loads needs exactly one `PumpFrame()` per stage (tree → selection → content is three pumps), and no `PumpUntil`. The producer is *not* run inline during `Load` — that was tried and broke code that depends on the value arriving on a later frame. The producers a frame drains run concurrently on the thread pool, as they would in an app (an app opening five views waits for the slowest load, not all five in a row), and the drain waits for all of them; their values are applied in the order the loads were requested, not the order they finished. A producer is therefore never on the test thread: one that touches UI state fails headless as it would in the app.
 
 **The one escape from determinism:** `PumpUntil(condition)` / `PumpUntilCompleted(task)` pump repeatedly with a *real-time* timeout (default 5 s), yielding briefly between pumps so background work the session does not control (raw `Task.Run`, real I/O posting back with `InvokeOnMainThread`) can finish. Use them exactly at those boundaries; keep everything else — `AsyncLoader` included — on explicit pumps.

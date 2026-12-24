@@ -441,7 +441,8 @@ An overlay's content has the window's focus manager, as the root does, so `Focus
 inside one: call it on a dialog's field after `Dialog.Show` returns, and what is typed goes
 there. When an overlay closes holding the focus, the focus goes back to what had it when the
 overlay opened, if that is still in the window, and otherwise nowhere: never left on the
-overlay's elements, which have gone (the detached-focus trap above). Until 2026-10-04 overlay
+overlay's elements, which have gone (the detached-focus trap above). A dialog that fades as it
+closes gives it back before it fades: what fades is only its picture. Until 2026-10-04 overlay
 content had no focus manager, `Focus()` inside a dialog did nothing, and a dialog's field
 took the keyboard only when clicked.
 

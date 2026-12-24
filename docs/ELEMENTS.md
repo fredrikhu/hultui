@@ -562,6 +562,9 @@ window's life (18 MB at 2160×1350, 32 MB maximized on a 4K screen). Fade the ba
 the panel's own opacity instead, as `Dialog.Show` does (plan 17 round 16: the first command
 palette's video memory +18 → +8 MB).
 
+To fade something as it comes or goes, use `.Enter(Motion.Fade(…))` and `.Exit(Motion.Fade(…))`, not a tween of
+`Opacity`: see [ANIMATIONS.md](ANIMATIONS.md#enter-and-exit).
+
 `PaintBounds` is the border box unless the element says otherwise. `BoxElement` adds its
 shadows and outline, `TextElement` the ink of text longer than its box. **A custom element
 whose `Render` paints outside its border box must override `PaintBounds`** — whatever falls
@@ -2806,6 +2809,9 @@ stays under the pointer, so a tooltip can say why, and a reader says the tooltip
 - **It stays** while the pointer or that focus does, and while the pointer is on the tooltip itself,
   which it can reach across the gap. Clicks go through it to what is underneath.
 - **Escape closes it**, and only it: a dialog or a menu takes the next Escape.
+- **A popup closes it.** A menu, a dropdown's list, a popover or a dialog that opens closes the tooltip
+  that is open or about to open. While it shows, the element it was opened from has no tooltip, and while
+  a menu shows nothing has. So the first Escape is the popup's.
 - **A screen reader says it** as the element's description, unless `AccessibleDescription` is set or it
   only repeats the name. An element with no name at all is named by it.
 
