@@ -566,6 +566,21 @@ worth doing). Sizes are in §7.
   has the focus, each of its rows would become a Tab stop of its own.
 - **Existing apps:** some new Tab stops and focus rings, and analyzer warnings to work through.
 
+**As built (step 3.5b): the player's hidden bar, and one diagram edge at a time.**
+
+- **Both findings held (run).** N11: Tab landed on a button of a bar at opacity 0, and the timer hid a bar with the
+  keyboard's focus. Only a D-pad was looked after. In a diagram, one edge could only be lit by the pointer.
+- **The player.** The focus shows the bar, and a key's or a reader's focus in it holds it. Escape in it goes back to
+  the picture. After a click the bar goes as before, and the focus with it. Only `VideoPlayer` changed.
+- **The diagram.** Shift and an arrow go through the focused node's edges, Enter follows one, Escape goes back. The
+  edge is a link in the node for a reader and has the focus ring along its line. There is one such element at
+  a time, and none until a key asks for it.
+- **Public API:** `DiagramSurfaceElement.EdgeDescription`, and in `DiagramStrings` `EdgeTo`, `EdgeFrom`, `EdgePlace` and
+  `NoEdges`. Lattice uses the first to say the kinds of reference, which its lines show only as dashes.
+- **Speed.** A step costs what moving between two nodes costs, the repaint, in a diagram of 300 nodes and 3,900
+  edges, with a reader's tree on as well. A diagram at rest costs nothing more.
+- **Heard** in NVDA and Narrator, in Lattice: plan 24, 7.6.
+
 **As built (step 2.4): `Pressable`, `HULTUI004`, the ring by default, scroll views as Tab stops.** The table's menu,
 tabs, terminal and diagram parts are steps 2.7 and 3.x, links 2.3.
 

@@ -184,6 +184,30 @@ to see at all (plan 25, step 1.7).
 **Why.** Text that only a wheel could scroll, boxes that only a mouse could press, and elements that took the
 focus with nothing to show it failed WCAG 2.1.1 and 2.4.7 (plan 25, step 2.4).
 
+### The video player's bar stays for the keyboard, and a diagram's edges can be stepped through
+
+**Fixed: the video player.** Tab went to buttons of a hidden bar, and the bar hid while a button in it had the
+keyboard's focus. Now the focus shows the bar, and the bar stays until the focus leaves it. This holds for Tab and
+for a screen reader.
+
+- **Escape in the bar** gives the focus back to the picture, and the bar goes after its delay. The app does not get
+  this Escape. It gets the next one.
+- **After a click in the bar** the bar goes as before, and the focus now goes to the picture with it. The next Space
+  plays or pauses. Before, it pressed the hidden button again.
+- **On a D-pad and with `AutoHideControls = false`** nothing changes.
+
+**New: diagrams.** Shift and an arrow go through the edges of the focused node, one at a time. Enter follows the edge
+to its other end, and Escape goes back to the node. A screen reader hears a link: "To Element, 30", "Edge 1 of 3."
+`EdgeDescription` adds what your app knows about the edge. `docs/DIAGRAMS.md`, "Keyboard and screen readers".
+
+**What to do.** In an app with a player, nothing, unless its help says that Escape always leaves the film. In an app
+with a diagram, mention the keys in its help, and set `EdgeDescription` if `EdgeStyle` shows something that a reader
+should hear. A translation of `DiagramStrings` has four new members: `EdgeTo`, `EdgeFrom`, `EdgePlace` and `NoEdges`.
+An app that handled Shift and an arrow above a diagram no longer gets them while a node has the focus.
+
+**Why.** A focus that nobody can see fails WCAG 2.4.7, and an edge that only a pointer can pick out fails 2.1.1
+(plan 25, step 3.5b).
+
 ### A part of the UI can fail while the rest goes on
 
 **New.** `ErrorBoundary.New(content, fallback)` shows the content, and the fallback instead when something in

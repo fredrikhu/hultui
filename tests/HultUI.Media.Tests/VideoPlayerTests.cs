@@ -1,6 +1,7 @@
 using HultUI.Core.Accessibility;
 using HultUI.Core.Animation;
 using HultUI.Core.Builders;
+using HultUI.Core.Elements;
 using HultUI.Core.Events;
 using HultUI.Core.Primitives;
 using HultUI.Headless;
@@ -26,6 +27,8 @@ public class VideoPlayerTests
         public FakeMediaBackend Backend { get; } = new();
         public MediaPlayer Player { get; }
         public VideoPlayer VideoPlayer { get; }
+        /// <summary>The app round the player.</summary>
+        public BoxElement Host { get; }
 
         public Fixture(bool open = true, float width = 640f, bool dpad = false)
         {
@@ -33,7 +36,8 @@ public class VideoPlayerTests
             Session.Window.Window.ArrowKeysMoveFocus = dpad;   // a TV remote's D-pad
             Player = new MediaPlayer(Backend);
             VideoPlayer = new VideoPlayer(Player);
-            Session.Application.SetRoot(Box.New().Children(VideoPlayer.Mount().Width(width).Height(400f)));
+            Host = Box.New().Children(VideoPlayer.Mount().Width(width).Height(400f));
+            Session.Application.SetRoot(Host);
             if (open) Player.Open(Clip);
             Session.PumpFrames(2);
         }
@@ -432,6 +436,200 @@ public class VideoPlayerTests
         session.PumpFrame();
         Assert.True(video.ControlsVisible);
         Assert.Equal("video-play", Focused());
+    }
+
+    // ── The keyboard and a bar that hides (plan 25, N11: WCAG 2.4.7) ──
+
+    /// <summary>Longer than the bar takes to go: the delay and the fade.</summary>
+    private static void ElapseAHide(Fixture f) =>
+        f.Elapse(f.VideoPlayer.AutoHideDelay.TotalSeconds + f.VideoPlayer.FadeDuration.TotalSeconds + 0.5);
+
+    private static float BarOpacity(Fixture f) => f.Session.Window.FindByAutomationId("video-controls")!.Element.Opacity;
+
+    /// <summary>Playing, the bar hidden, the picture with the focus.</summary>
+    private static Fixture WithTheBarHidden(float width = 640f)
+    {
+        var f = new Fixture(width: width);
+        f.FocusPlayer();
+        f.Player.Play();
+        ElapseAHide(f);
+        Assert.False(f.VideoPlayer.ControlsVisible);
+        return f;
+    }
+
+    /// <summary>Tab landed on a button of a bar nobody could see. It shows the bar, and the bar stays while
+    /// any of its controls has the keyboard, the sliders too, in each of its layouts.</summary>
+    [Theory]
+    [InlineData(640f)]
+    [InlineData(412f)]
+    [InlineData(274f)]
+    public void TabIntoTheHiddenBar_ShowsIt_AndItStaysAtEveryControl(float width)
+    {
+        using var f = WithTheBarHidden(width);
+        var w = f.Session.Window;
+        var walked = new List<string?>();
+        for (int i = 0; i < 12; i++)
+        {
+            w.PressKey(KeyCode.Tab);
+            f.Session.PumpFrame();
+            string? at = w.Window.FocusedElement?.AutomationId;
+            if (at == "video-player") break;
+            walked.Add(at);
+            Assert.True(f.VideoPlayer.ControlsVisible, $"hidden as the focus came to {at}");
+            ElapseAHide(f);
+            Assert.True(f.VideoPlayer.ControlsVisible, $"hidden with the focus on {at}");
+            Assert.Equal(1f, BarOpacity(f));
+            Assert.Equal(at, w.Window.FocusedElement?.AutomationId);
+        }
+        Assert.Contains("video-play", walked);
+        Assert.Contains("video-seek", walked);
+        Assert.Contains("video-fullscreen", walked);
+
+        // Back on the picture: it goes, as it does without the keyboard.
+        Assert.Equal("video-player", w.Window.FocusedElement?.AutomationId);
+        ElapseAHide(f);
+        Assert.False(f.VideoPlayer.ControlsVisible);
+    }
+
+    /// <summary>Tab in the middle of the fade: whole again, and it stays.</summary>
+    [Fact]
+    public void TabWhileTheBarFades_BringsItBack()
+    {
+        using var f = new Fixture();
+        f.VideoPlayer.AutoHideDelay = TimeSpan.FromSeconds(1);
+        f.VideoPlayer.FadeDuration = TimeSpan.FromSeconds(1);
+        f.FocusPlayer();
+        f.Player.Play();
+        f.Elapse(1.5);
+        Assert.InRange(BarOpacity(f), 0.1f, 0.9f);
+
+        f.Session.Window.PressKey(KeyCode.Tab);
+        f.Elapse(3);
+        Assert.True(f.VideoPlayer.ControlsVisible);
+        Assert.Equal(1f, BarOpacity(f));
+    }
+
+    /// <summary>A reader puts the focus on a button itself, with no key the window hears: it stays there, on
+    /// a bar that stays, also when the last thing the window heard was the mouse.</summary>
+    [Fact]
+    public void AReadersFocusInTheBar_KeepsItToo()
+    {
+        using var f = WithTheBarHidden();
+        f.Session.Window.MoveMouse(300, 150);
+        f.Session.Window.FindByAutomationId("video-player")!.Click();   // pauses
+        f.Player.Play();
+        ElapseAHide(f);
+        Assert.False(f.VideoPlayer.ControlsVisible);
+
+        f.Button("Mute").Focus();
+        f.Session.PumpFrame();
+        Assert.True(f.VideoPlayer.ControlsVisible);
+        ElapseAHide(f);
+        Assert.True(f.VideoPlayer.ControlsVisible);
+        Assert.Equal("video-mute", f.Session.Window.Window.FocusedElement?.AutomationId);
+    }
+
+    /// <summary>A click on a button gives it the focus too, and the bar goes as it always did. The focus goes
+    /// to the picture with it, so it is never on something hidden, and the next Space plays or pauses.</summary>
+    [Fact]
+    public void AClickInTheBar_DoesNotHoldIt_AndThePictureGetsTheKeys()
+    {
+        using var f = WithTheBarHidden();
+        f.Session.Window.MoveMouse(300, 150);
+        f.Session.PumpFrame();
+        f.Button("Mute").Click();
+        Assert.True(f.Player.Muted);
+        Assert.Equal("video-mute", f.Session.Window.Window.FocusedElement?.AutomationId);
+
+        ElapseAHide(f);
+        Assert.False(f.VideoPlayer.ControlsVisible);
+        Assert.Equal("video-player", f.Session.Window.Window.FocusedElement?.AutomationId);
+        f.Session.Window.PressKey(KeyCode.Space);
+        Assert.False(f.Player.IsPlaying);
+        Assert.True(f.Player.Muted);
+    }
+
+    /// <summary>Whoever used the bar last decides: a click on the button Tab went to lets it go, and a key on
+    /// the button that was clicked holds it.</summary>
+    [Fact]
+    public void TheLastInput_DecidesWhetherTheFocusHoldsTheBar()
+    {
+        using var f = WithTheBarHidden();
+        var w = f.Session.Window;
+        w.PressKey(KeyCode.Tab);
+        f.Session.PumpFrame();
+        Assert.Equal("video-play", w.Window.FocusedElement?.AutomationId);
+        f.Button("Pause").Click();
+        f.Button("Play").Click();
+        Assert.True(f.Player.IsPlaying);
+        ElapseAHide(f);
+        Assert.False(f.VideoPlayer.ControlsVisible);
+
+        w.MoveMouse(300, 150);
+        f.Session.PumpFrame();
+        f.Button("Mute").Click();
+        w.PressKey(KeyCode.Space);     // the button's own key: it goes no further
+        Assert.False(f.Player.Muted);
+        ElapseAHide(f);
+        Assert.True(f.VideoPlayer.ControlsVisible);
+        Assert.Equal("video-mute", w.Window.FocusedElement?.AutomationId);
+    }
+
+    /// <summary>The bar stays for the keys, so they need a way to be rid of it: Escape in it gives the focus
+    /// back to the picture, and only the next one is the app's (which leaves the film).</summary>
+    [Fact]
+    public void EscapeInTheBar_GoesBackToThePicture_BeforeTheAppHearsOne()
+    {
+        using var f = WithTheBarHidden();
+        var w = f.Session.Window;
+        int reached = 0;
+        f.Host.OnKeyDown(e => { if (e.Key == KeyCode.Escape) reached++; });
+        w.PressKey(KeyCode.Tab);
+        w.PressKey(KeyCode.Tab);
+        f.Session.PumpFrame();
+
+        w.PressKey(KeyCode.Escape);
+        f.Session.PumpFrame();
+        Assert.Equal("video-player", w.Window.FocusedElement?.AutomationId);
+        Assert.Equal(0, reached);
+        ElapseAHide(f);
+        Assert.False(f.VideoPlayer.ControlsVisible);
+        w.PressKey(KeyCode.Escape);
+        Assert.Equal(1, reached);
+
+        // After a click in the bar it is the app's at once, as it was.
+        w.MoveMouse(300, 150);
+        f.Session.PumpFrame();
+        f.Button("Mute").Click();
+        w.PressKey(KeyCode.Escape);
+        Assert.Equal(2, reached);
+
+        // And in a bar that never hides, which has nothing to be rid of.
+        f.VideoPlayer.AutoHideControls = false;
+        w.PressKey(KeyCode.Tab);
+        w.PressKey(KeyCode.Escape);
+        Assert.Equal(3, reached);
+    }
+
+    /// <summary>The keys' menu over the bar, open longer than the bar takes to go and closed again: the focus
+    /// is on its button and the bar still there.</summary>
+    [Fact]
+    public void AMenuOpenedByKey_LeavesTheBarHeld()
+    {
+        using var f = WithTheBarHidden();
+        var w = f.Session.Window;
+        for (int i = 0; i < 12 && w.Window.FocusedElement?.AutomationId != "video-rate"; i++) w.PressKey(KeyCode.Tab);
+        w.PressKey(KeyCode.Enter);
+        f.Session.PumpFrame();
+        Assert.Contains("1.5×", MenuItems(w));
+        ElapseAHide(f);
+        w.PressKey(KeyCode.Escape);     // the button's tooltip, open by now
+        w.PressKey(KeyCode.Escape);     // the menu's
+        f.Session.PumpFrame();
+        Assert.Empty(MenuItems(w));
+        ElapseAHide(f);
+        Assert.Equal("video-rate", w.Window.FocusedElement?.AutomationId);
+        Assert.True(f.VideoPlayer.ControlsVisible);
     }
 
     /// <summary>The open menu's items, by name. Walked, not found: a query drops a node whose element
