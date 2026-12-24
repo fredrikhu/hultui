@@ -90,6 +90,7 @@ internal static class AndroidClasses
     public const string EditText = "android.widget.EditText";
     public const string TextView = "android.widget.TextView";
     public const string ImageView = "android.widget.ImageView";
+    public const string GridView = "android.widget.GridView";
     public const string ListView = "android.widget.ListView";
     public const string ScrollView = "android.widget.ScrollView";
     public const string HorizontalScrollView = "android.widget.HorizontalScrollView";
@@ -186,7 +187,9 @@ internal enum AndroidSelectionMode { None, Single, Multiple }
 
 internal readonly record struct AndroidCollection(int Rows, int Columns, bool Hierarchical, AndroidSelectionMode SelectionMode);
 
-internal readonly record struct AndroidCollectionItem(int Row, int Column, bool Heading, bool Selected);
+/// <summary>An item's place among a collection's rows and columns: in one row, and in
+/// <paramref name="ColumnSpan"/> columns from its own.</summary>
+internal readonly record struct AndroidCollectionItem(int Row, int Column, bool Heading, bool Selected, int ColumnSpan = 1);
 
 /// <summary>A box in device pixels, as Android's <c>Rect</c>: right and bottom are past the box.</summary>
 internal readonly record struct PixelBox(int Left, int Top, int Right, int Bottom)

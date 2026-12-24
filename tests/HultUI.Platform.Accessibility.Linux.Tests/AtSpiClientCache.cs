@@ -31,12 +31,13 @@ internal sealed class AtSpiClientCache : IAtSpiSignals
 
     /// <summary>The children a client reads for <paramref name="path"/>: its cached list, an empty
     /// slot read from <paramref name="tree"/>; all of it from the tree when the list was dropped. A
-    /// list that serves its items on demand answers each by its index (GetChildAtIndex).</summary>
+    /// list that serves its items on demand answers each by its index (GetChildAtIndex), as a table's row does its cells.</summary>
     public List<string> ChildrenOf(IAtSpiTree tree, string path)
     {
         var acc = tree.Find(path);
         IReadOnlyList<string> real = acc?.Served is { } served
             ? [.. Enumerable.Range(0, served.Count).Select(served.PathOf)]
+            : acc?.Cells is { } cells ? [.. Enumerable.Range(0, cells.Count).Select(i => acc.ChildPathAt(i)!)]
             : acc?.ChildPaths ?? [];
         if (_uncached.Contains(path) || !_children.TryGetValue(path, out var cached)) return [.. real];
         var result = new List<string>(cached.Count);

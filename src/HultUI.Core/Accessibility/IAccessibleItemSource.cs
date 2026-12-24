@@ -174,6 +174,13 @@ public interface IAccessibleItemSource
     internal string? PeekItemLabel(int index) => GetItemLabel(index);
 
     /// <summary>
+    /// What the item at <paramref name="index"/> says in a table's column, by the column's place among those
+    /// shown (<see cref="AccessibleSemantics.Columns"/>); null for nothing, or for a container that is no
+    /// table. Asked when a reader asks for the cell, off the UI thread too.
+    /// </summary>
+    internal string? GetCellText(int index, int column) => null;
+
+    /// <summary>
     /// Performs the item's primary action (as a click would) when assistive tech
     /// invokes it — the container routes this to the item at <paramref name="index"/>,
     /// so even off-screen, unrealized items can be activated. A no-op if the

@@ -117,10 +117,13 @@ internal static partial class UiaInterop
     /// returned array and frees it. Returns <see cref="IntPtr.Zero"/> on failure
     /// (a valid "no runtime id" result).
     /// </summary>
-    public static IntPtr BuildRuntimeId(ulong uniqueId)
+    /// <param name="uniqueId">The element's id.</param>
+    /// <param name="part">Which part of the element, for one that is no element of its own (a cell of a
+    /// table's row): a fourth number after its id.</param>
+    public static IntPtr BuildRuntimeId(ulong uniqueId, int? part = null)
     {
         const ushort VT_I4 = 3;
-        IntPtr psa = SafeArrayCreateVector(VT_I4, 0, 3);
+        IntPtr psa = SafeArrayCreateVector(VT_I4, 0, part is null ? 3u : 4u);
         if (psa == IntPtr.Zero)
             return IntPtr.Zero;
         if (SafeArrayAccessData(psa, out IntPtr data) != 0)
@@ -128,6 +131,7 @@ internal static partial class UiaInterop
         Marshal.WriteInt32(data, 0, UiaAppendRuntimeId);
         Marshal.WriteInt32(data, 4, unchecked((int)(uniqueId >> 32)));
         Marshal.WriteInt32(data, 8, unchecked((int)uniqueId));
+        if (part is { } p) Marshal.WriteInt32(data, 12, p);
         SafeArrayUnaccessData(psa);
         return psa;
     }
@@ -231,6 +235,9 @@ internal static partial class UiaInterop
     public const int UIA_MenuBarControlTypeId = 50010;
     public const int UIA_MenuItemControlTypeId = 50011;
     public const int UIA_HeaderItemControlTypeId = 50035;
+    public const int UIA_DataGridControlTypeId = 50028;
+    public const int UIA_DataItemControlTypeId = 50029;
+    public const int UIA_CustomControlTypeId = 50025;
     public const int UIA_EditControlTypeId = 50004;
     public const int UIA_GroupControlTypeId = 50026;
     public const int UIA_DocumentControlTypeId = 50030;
@@ -264,6 +271,10 @@ internal static partial class UiaInterop
     public const int UIA_ScrollItemPatternId = 10017;
     public const int UIA_RangeValuePatternId = 10003;
     public const int UIA_ItemContainerPatternId = 10019;
+    public const int UIA_GridPatternId = 10006;
+    public const int UIA_GridItemPatternId = 10007;
+    public const int UIA_TablePatternId = 10012;
+    public const int UIA_TableItemPatternId = 10013;
     public const int UIA_TextPatternId = 10014;
     public const int UIA_TextPattern2Id = 10024;
 

@@ -57,6 +57,8 @@ internal static class AtSpiConstants
     public const int LiveAssertive = 2;
 
     // ── Standard freedesktop interfaces every object answers.
+    public const string TableInterface = "org.a11y.atspi.Table";
+    public const string TableCellInterface = "org.a11y.atspi.TableCell";
     public const string PropertiesInterface = "org.freedesktop.DBus.Properties";
     public const string IntrospectableInterface = "org.freedesktop.DBus.Introspectable";
     public const string PeerInterface = "org.freedesktop.DBus.Peer";
@@ -95,7 +97,10 @@ internal static class AtSpiConstants
     public const uint RoleMenu = 33;
     public const uint RoleMenuBar = 34;
     public const uint RoleMenuItem = 35;
+    public const uint RoleTable = 55;
+    public const uint RoleTableCell = 56;
     public const uint RoleTableColumnHeader = 57;
+    public const uint RoleTableRow = 90;
     public const uint RolePageTab = 37;
     public const uint RolePageTabList = 38;
     public const uint RolePanel = 39;
@@ -156,6 +161,9 @@ internal static class AtSpiConstants
         AccessibilityRole.MenuBar => RoleMenuBar,
         AccessibilityRole.MenuItem => RoleMenuItem,
         AccessibilityRole.ColumnHeader => RoleTableColumnHeader,
+        AccessibilityRole.Table => RoleTable,
+        AccessibilityRole.Row => RoleTableRow,
+        AccessibilityRole.Cell => RoleTableCell,
         _ => RolePanel,
     };
 
@@ -176,6 +184,9 @@ internal static class AtSpiConstants
         RoleMenuBar => "menu bar",
         RoleMenuItem => "menu item",
         RoleTableColumnHeader => "table column header",
+        RoleTable => "table",
+        RoleTableRow => "table row",
+        RoleTableCell => "table cell",
         RolePageTab => "page tab",
         RolePageTabList => "page tab list",
         RolePanel => "panel",

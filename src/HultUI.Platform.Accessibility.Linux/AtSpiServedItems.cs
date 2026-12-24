@@ -27,7 +27,7 @@ namespace HultUI.Platform.Accessibility.Linux;
 /// it reaches.
 /// </remarks>
 [SupportedOSPlatform("linux")]
-internal sealed class AtSpiServedItems
+internal sealed class AtSpiServedItems : AtSpiOnDemand
 {
     private readonly uint _slot;
     private readonly Func<int, AtSpiAccessible> _make;
@@ -68,6 +68,9 @@ internal sealed class AtSpiServedItems
     /// <summary>Item <paramref name="index"/>'s object, made the first time a client asks; null past
     /// the list's end. Any thread.</summary>
     public AtSpiAccessible? Item(int index) => (uint)index < (uint)Count ? _made.GetOrAdd(index, _make) : null;
+
+    /// <summary>The items' objects made so far, in no order.</summary>
+    public ICollection<AtSpiAccessible> Made => _made.Values;
 
     /// <summary>A client was handed every item's path at once (GetChildren). Bus thread.</summary>
     public void HandedOutAll() => _allHandedOut = true;
@@ -140,14 +143,14 @@ internal sealed class AtSpiServedItems
     // ── What an item's object answers, read when a client asks (bus thread) ──
 
     /// <summary>The item's name: its list's label for it, read now, as UI Automation reads it.</summary>
-    public string LabelOf(int index)
+    public override string LabelOf(int index)
     {
         try { return List.Node?.ItemSource?.GetItemLabel(index) ?? ""; }
         catch { return ""; }
     }
 
     /// <summary>Checked or not, for an item that is a choice; null for one that is not.</summary>
-    public bool? ToggledOf(int index)
+    public override bool? ToggledOf(int index)
     {
         try { return List.Node?.ItemSource?.ItemIsToggled(index); }
         catch { return null; }
@@ -155,7 +158,7 @@ internal sealed class AtSpiServedItems
 
     /// <summary>Whether the item can be used (the enabled and sensitive states), from the list, read
     /// now: a menu's disabled entry is not, nor any item of a disabled list.</summary>
-    public bool EnabledOf(int index)
+    public override bool EnabledOf(int index)
     {
         if (List.Node is not { } list) return true;
         try { return list.IsEnabled && (list.ItemSource?.ItemIsEnabled(index) ?? true); }
@@ -163,19 +166,16 @@ internal sealed class AtSpiServedItems
     }
 
     /// <summary>Selected, as the list's node carries it: what the selection's events told.</summary>
-    public bool SelectedOf(int index) => List.Node is { Role: not AccessibilityRole.Menu } node && node.Served.IsSelected(index);
+    public override bool SelectedOf(int index) => List.Node is { Role: not AccessibilityRole.Menu } node && node.Served.IsSelected(index);
 
     /// <summary>Out of the list's viewport, at the scroll the list's node carries.</summary>
-    public bool OffscreenOf(int index) =>
+    public override bool OffscreenOf(int index) =>
         List.Node is not { } node || !node.TryGetServedItemBox(index, out _, out bool offscreen) || offscreen;
 
     /// <summary>The item's box in window-relative device pixels, as an object of a node answers it.</summary>
-    public (int X, int Y, int Width, int Height) BoxOf(int index)
+    public override (int X, int Y, int Width, int Height) BoxOf(int index)
     {
         var list = List;
-        if (list.Node is not { } node || !node.TryGetServedItemBox(index, out var rect, out _)) return default;
-        float scale = list.Scale;
-        return ((int)MathF.Round(rect.X * scale), (int)MathF.Round(rect.Y * scale),
-            (int)MathF.Round(rect.Width * scale), (int)MathF.Round(rect.Height * scale));
+        return list.Node is { } node && node.TryGetServedItemBox(index, out var rect, out _) ? InPixels(rect, list.Scale) : default;
     }
 }

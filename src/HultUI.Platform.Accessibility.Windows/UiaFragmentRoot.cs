@@ -114,7 +114,20 @@ internal sealed class UiaFragmentRoot(WindowsAccessibilityBridge bridge)
         {
             // The container has no child nodes; resolve the point to an item index.
             int idx = bridge.VirtualItemIndexAt(hit.ElementId, local);
+            // In a table's row, its cell.
+            if (idx >= 0 && hit.ColumnAt(idx, local.X) is >= 0 and var at)
+            {
+                pRetVal = bridge.NativeCell(hit.ElementId, idx, at, NativeProvider.As.Fragment);
+                return 0;
+            }
             pRetVal = idx >= 0 ? bridge.NativeVirtualItem(hit.ElementId, idx) : bridge.NativeFragment(hit.ElementId);
+            return 0;
+        }
+        if (hit is { Role: AccessibilityRole.Row, Children.Count: 0, Parent: { Columns: not null } table }
+            && WindowsAccessibilityBridge.TryPlaceInTable(hit, out _, out int row, out _)
+            && table.ColumnAt(row, local.X) is >= 0 and var column)
+        {
+            pRetVal = bridge.NativeCell(table.ElementId, row, column, NativeProvider.As.Fragment);
             return 0;
         }
         pRetVal = hit is null ? IntPtr.Zero : bridge.NativeFragment(hit.ElementId);
