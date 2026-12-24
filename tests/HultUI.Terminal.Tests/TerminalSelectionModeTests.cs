@@ -311,8 +311,8 @@ public class TerminalSelectionModeTests
     {
         using var t = Term.Shown(width: 500);
         int columns = t.Controller.Columns;
-        string filler = string.Concat(Enumerable.Repeat("0123456789", columns / 5));
-        t.Emit(filler + "東\r\n" + filler + " a needle here\r\n$ ");
+        // Whatever the font's width: a wide character with no room at a row's end, and the word on one row.
+        t.Emit(new string('0', 2 * columns - 1) + "東\r\n" + new string('0', 2 * columns + 2) + " a needle here\r\n$ ");
         int row = Enumerable.Range(0, t.Controller.Rows).First(r => t.Row(r).Contains("needle"));
         int column = t.Row(row).IndexOf("needle", StringComparison.Ordinal);
         if (byPointer)
