@@ -273,6 +273,104 @@ public partial class ApertureAppHostTests
         });
     }
 
+    // ── A phone on its side ──────────────────────────────────────────────
+    //
+    // A Pixel has 914 x 411 units then, 610 x 274 at a font size of 1.5 and 457 x 206 at 2.0; a Galaxy S25
+    // has 780 x 360, 520 x 240 and 390 x 180. The player's bar alone takes 92 of the height.
+
+    /// <summary>The player and what opens over it, on a phone on its side: every control is on the screen
+    /// with nothing over it, and the title, what is open and the bar lie clear of each other.</summary>
+    [Theory]
+    [InlineData(914, 411)]
+    [InlineData(780, 360)]
+    [InlineData(610, 274)]
+    [InlineData(520, 240)]
+    [InlineData(457, 206)]
+    [InlineData(390, 180)]
+    public void OnAPhoneOnItsSide_ThePlayersControls_AreWithinReach(int width, int height)
+    {
+        AtFontSize(width, height, (session, app, backend) =>
+        {
+            var wrong = new List<string>();
+            foreach (var (page, open) in PhonePages.SkipWhile(p => p.Page != "The player"))
+            {
+                open(session, app, backend);
+                PumpAWhile(session);
+                wrong.AddRange(OutOfReach(session).Concat(OverlapsOverTheFilm(session)).Select(what => page + ": " + what));
+            }
+            app.DismissUpNext();
+            PumpAWhile(session);
+            if (TitleStrip(session) is null) wrong.Add("The title strip did not come back when the card went");
+            Assert.True(wrong.Count == 0, $"{wrong.Count} wrong at {width} x {height}:\n" + string.Join("\n", wrong));
+        });
+    }
+
+    /// <summary>The title strip gives way only where there is no room for both, and is back when what it
+    /// gave way to is closed.</summary>
+    [Theory]
+    [InlineData(520, 240, true)]
+    [InlineData(457, 206, false)]
+    public void OnAPhoneOnItsSide_TheTitleGivesWayToTheSoundsSync_WhereBothDoNotFit(int width, int height, bool both)
+    {
+        AtFontSize(width, height, (session, app, backend) =>
+        {
+            foreach (var (_, open) in PhonePages.Where(p => p.Page is "The player" or "The sound's sync"))
+            {
+                open(session, app, backend);
+                PumpAWhile(session);
+            }
+            Assert.Equal(both, TitleStrip(session) is not null);
+
+            session.Window.PressKey(KeyCode.Escape);
+            PumpAWhile(session);
+            Assert.Null(session.Window.FindByAutomationId("video-timing-strip"));
+            Assert.NotNull(TitleStrip(session));
+        });
+    }
+
+    /// <summary>A split screen's divider changes the height alone: the card is laid out again for it.</summary>
+    [Fact]
+    public void WhenTheWindowGetsLow_TheUpNextCard_IsLaidOutAgain()
+    {
+        AtFontSize(457, 420, (session, app, backend) =>
+        {
+            foreach (var (_, open) in PhonePages.Where(p => p.Page is "The queue" or "What is up next"))
+            {
+                open(session, app, backend);
+                PumpAWhile(session);
+            }
+            float Height() => session.Window.FindByAutomationId("up-next")!.Element.WindowBorderBox.Height;
+            float tall = Height();
+            session.Window.SetClientSize(457, 206);
+            PumpAWhile(session);
+            Assert.InRange(Height(), 40f, 54f);
+            Assert.Equal([], OutOfReach(session).Concat(OverlapsOverTheFilm(session)));
+
+            session.Window.SetClientSize(457, 420);
+            PumpAWhile(session);
+            Assert.Equal(tall, Height());
+        });
+    }
+
+    private static Element? TitleStrip(HeadlessSession session) => session.Window.FindByAutomationId("player-back")?.Element.Parent;
+
+    /// <summary>What lies over the film and on something else there: the title strip, the player's timing
+    /// strip, the card for what is up next, and the bar.</summary>
+    private static IEnumerable<string> OverlapsOverTheFilm(HeadlessSession session)
+    {
+        var over = new List<(string What, Rect Box)>();
+        if (TitleStrip(session) is { } title) over.Add(("the title strip", title.WindowBorderBox));
+        foreach (var id in new[] { "video-timing-strip", "up-next", "video-controls" })
+            if (session.Window.FindByAutomationId(id) is { } found) over.Add((id, found.Element.WindowBorderBox));
+        foreach (var (what, box) in over)
+        {
+            if (box.Y < -0.5f) yield return $"{what} starts at {box.Y:0.#}";
+            foreach (var (other, otherBox) in over)
+                if (box.Y < otherBox.Y && box.Bottom > otherBox.Y + 0.5f)
+                    yield return $"{what} ends at {box.Bottom:0.#}, {other} starts at {otherBox.Y:0.#}";
+        }
+    }
+
     /// <summary>The font size changed in Android's settings while the app is open: the page on screen is
     /// fitted to what the window has left, the cards made for the wider one too, and is as it was when the
     /// font size is.</summary>
@@ -371,6 +469,17 @@ public partial class ApertureAppHostTests
         {
             app.CloseQueue();
             backend.Raise(new BackendEvent.EndReached());
+        }),
+        ("Whether anyone is still watching", (session, app, backend) =>
+        {
+            for (int i = 0; i < ApertureApp.AutoPlaysBeforeAsking; i++)
+            {
+                app.PlayUpNext();   // as the countdown would
+                PumpAWhile(session);
+                backend.Raise(new BackendEvent.EndReached());
+                PumpAWhile(session);
+            }
+            Assert.True(app.UpNextIsAsking);
         }),
     ];
 

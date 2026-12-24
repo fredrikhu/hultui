@@ -371,8 +371,9 @@ worth doing). Sizes are in §7.
     the Checklist's buttons were off the screen: their rows wrap now, and Aperture's sign-in page scrolls.
   - **Aperture's other pages at 1.5 and 2.0** came after, as work of their own: every control on every page, dialog
     and player panel is on the screen or can be scrolled to at 411 x 914, 360 x 780, 274 x 610 and 206 x 457 units,
-    and a test walks them. `VideoPlayer` has a third row under 350 units for it. Not covered: a phone turned on its
-    side at 2.0 (457 x 206), where some cards are taller than the screen.
+    and a test walks them. `VideoPlayer` has a third row under 350 units for it. **A phone on its side** at 2.0 has
+    457 x 206 units, a small one 390 x 180: a second test has the player and what opens over it within reach there. On
+    the other pages some cards are taller than the screen, so one is seen a part at a time.
 
 ### A5. Forms
 

@@ -51,6 +51,10 @@ as a direction against the picture, and the slider shows which way is which:
   - a line from the symptom to the direction: "Words show before they are said? Move toward Later."
     and "Hear voices before lips move? Move toward Later."
   - **Reset**.
+- In a player with less than 230 units over its bar (a phone on its side at a large font size) the strip is
+  three rows: the title with the value beside it, the slider with **Reset** beside it, and the line from the
+  symptom. An app's title over the picture gives way to it where the window cannot hold both
+  (`VideoPlayer.IsTimingOpen`).
 - Steps: 0.1 s for subtitles, 0.05 s for sound (lip sync is noticed at a few hundredths). A held key
   repeats.
 - The bar stays up while the strip is open, as it does under an open menu. **Back** closes the strip

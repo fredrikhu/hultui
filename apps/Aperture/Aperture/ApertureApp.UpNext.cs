@@ -189,10 +189,12 @@ public sealed partial class ApertureApp
     /// </summary>
     private Element BuildUpNextCard(MediaItem next)
     {
-        // In a narrow window the words and the buttons stand over each other.
+        // In a narrow window the words and the buttons stand over each other. In a low one the buttons
+        // stand side by side, and the card is as low as two lines of text.
+        bool low = PlayerFitsIn(_window.LayoutHeight).LowCard;
         var card = (Halide.Narrow ? Flex.Column(gap: Halide.S2).Width(_window.LayoutWidth - Halide.S3 * 2)
                 : Flex.Row(gap: Halide.S4).AlignItems(AlignItems.Center))
-            .Padding(new Thickness(Halide.Narrow ? Halide.S3 : Halide.S4))
+            .Padding(low ? new Thickness(6f, Halide.S3, 6f, Halide.S3) : new Thickness(Halide.Narrow ? Halide.S3 : Halide.S4))
             .CornerRadius(Halide.Radius2)
             .Background(Halide.Alpha(Halide.Surface, 0.96))
             .BorderColor(Halide.Border).BorderWidth(1f)
@@ -200,25 +202,37 @@ public sealed partial class ApertureApp
             .AccessibleName(UpNextIsAsking ? "Still watching?" : "Up next")
             .AutomationId("up-next");
         card.Position.Type = PositionType.Absolute;
-        card.Position.Right = Dimension.Px(Halide.Narrow ? Halide.S3 : Halide.S5);
+        card.Position.Right = Dimension.Px(Halide.Narrow || low ? Halide.S3 : Halide.S5);
+        if (low) card.MaxWidth(Dimension.Px(_window.LayoutWidth - Halide.S3 * 2));
         // Over the player's controls, which are two or three rows on a phone: the card lay on them.
-        card.Position.Bottom = Dimension.Px(MathF.Max(Halide.S6 + Halide.S5,
-            (_videoPlayer?.ControlsHeight ?? 0f) + Halide.S1));
+        card.Position.Bottom = Dimension.Px(UpNextCardBottom);
         card.ZIndex(10);
 
         // The still only where it fits: a phone held upright showed the right half of it.
-        if (!Halide.Phone || _window.LayoutWidth >= 480f) card.AddChild(Artwork(next, ImageKind.Primary, 142f, 80f, Halide.Radius1));
+        if (!low && (!Halide.Phone || _window.LayoutWidth >= 480f)) card.AddChild(Artwork(next, ImageKind.Primary, 142f, 80f, Halide.Radius1));
 
         var text = Flex.Column(gap: Halide.S1).FlexShrink(1);
-        text.AddChild(Ui.Line(UpNextIsAsking ? "Still watching?" : "Up next", 11.5f, Halide.Accent300));
-        text.AddChild(Ui.Line(next.Name, 14f, Halide.Text));
+        var what = Ui.Line(UpNextIsAsking ? "Still watching?" : "Up next", 11.5f, Halide.Accent300);
         var sub = next.Kind == MediaKind.Episode && next.SeriesName is { Length: > 0 } series
             ? $"{series} · {next.SubLine}"
             : next.SubLine;
-        if (sub.Length > 0) text.AddChild(Ui.Line(sub, 11.5f, Halide.TextMuted));
+        var about = sub.Length > 0 ? Ui.Line(sub, 11.5f, Halide.TextMuted) : null;
+        if (low)
+        {
+            var first = Flex.Row(gap: Halide.S2).Children(what.FlexShrink(0));
+            if (about is not null) first.AddChild(about.FlexShrink(1).MinWidth(0));
+            text.MinWidth(0).AddChild(first);
+            text.AddChild(Ui.Line(next.Name, 14f, Halide.Text));
+        }
+        else
+        {
+            text.AddChild(what);
+            text.AddChild(Ui.Line(next.Name, 14f, Halide.Text));
+            if (about is not null) text.AddChild(about);
+        }
         card.AddChild(text);
 
-        var actions = Flex.Column(gap: Halide.S2).FlexShrink(0);
+        var actions = (low ? Flex.Row(gap: Halide.S2) : Flex.Column(gap: Halide.S2)).FlexShrink(0);
         if (UpNextIsAsking)
         {
             // No countdown here: the whole point is that nothing happens until someone
