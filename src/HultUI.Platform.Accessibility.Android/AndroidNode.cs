@@ -42,6 +42,13 @@ internal sealed class AndroidNode
     /// <summary>What is wrong with what the field holds, which TalkBack says ("Error: …"); null when nothing is.</summary>
     public string? Error { get; init; }
 
+    /// <summary>The language of the words above, which TalkBack changes its voice for: the element's, or
+    /// the app's; null where neither is known.</summary>
+    public string? Language { get; init; }
+    /// <summary>The language of <see cref="Text"/>. Of a field, whose text the user may have written, only
+    /// one the element was given.</summary>
+    public string? TextLanguage { get; init; }
+
     /// <summary>A dialog's title: <c>setPaneTitle</c>, spoken as it opens.</summary>
     public string? PaneTitle { get; init; }
 

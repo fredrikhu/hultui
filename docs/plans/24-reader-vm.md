@@ -625,7 +625,26 @@ now takes both spellings, and the same recordings pass by it.
 - **Narrator's keys with Shift opened the window's menu bar** in the first run: Narrator takes the arrow, and the
   sample saw Alt pressed and let go. `MenuBar` no longer counts Alt as pressed alone while Ctrl or Shift is down.
 
-### 7.8 A terminal by keyboard (plan 25, step 3.5a)
+### 7.8 Text in another language (plan 25, step 3.4)
+
+`checks/language-fluent.json` tabs to a field in French at the end of the Fluent sample's Form page. The sample says
+that it is in English, and so is the field's label.
+
+**What was heard (2026-12-24, run `language-3.4-1`):**
+
+| Step | NVDA | Narrator |
+|---|---|---|
+| Tab to the field | "Your answer in French edit", "French (not supported)", "Bonne nuit, les petits." | "Enter French (France), your answer in French, edit", then the text |
+| The current line | "Bonne nuit, les petits." | – |
+| Shift+Tab, back to English | "Send button" | "Send, button" |
+
+- **NVDA asks for a French voice for the text alone.** Its log has `LangChangeCommand ('fr_FR')` before the text, and
+  `('en_US')` before the name and before "Send". It says "not supported" since the VM has English voices only, so
+  the change of voice itself was not heard in either reader.
+- **Narrator says the language** as it comes to the field, and nothing of it on the way back. The words are Whisper's
+  transcript: "Enter French, France".
+
+### 7.9 A terminal by keyboard (plan 25, step 3.5a)
 
 `checks/terminal.json` works the terminal sample on its own demo shell (`--demo`), which has the focus from the start.
 The sample is built only when asked for: `Publish-GuestApps.ps1 -Apps terminal`.

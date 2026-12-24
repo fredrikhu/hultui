@@ -202,4 +202,14 @@ public class ServedItemsTests
         var focused = Assert.Single(h.Sink.Events);
         Assert.Equal(h.Id(pane), focused.Source);
     }
+
+    /// <summary>An item served on demand is a node with no parent: it has its list's language all the same.</summary>
+    [Fact]
+    public void AnItem_IsInItsListsLanguage()
+    {
+        var list = List();
+        using var h = Page(Flex.Column().Language("fr").Children(list));
+
+        Assert.Equal("fr", Children(h, list)[0].Language);
+    }
 }

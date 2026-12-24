@@ -1,6 +1,7 @@
 using System.Runtime.Versioning;
 using HultUI.Core.Accessibility;
 using HultUI.Core.Elements;
+using HultUI.Core.Localization;
 
 namespace HultUI.Platform.Accessibility.Windows;
 
@@ -111,6 +112,8 @@ internal sealed class UiaTableCell(WindowsAccessibilityBridge bridge, ElementId 
         {
             UiaInterop.UIA_NamePropertyId when bridge.CellText(tableId, row, key) is { } text => UiaVariant.FromBStr(text),
             UiaInterop.UIA_ControlTypePropertyId => UiaVariant.FromInt(UiaFragment.MapControlType(AccessibilityRole.Cell)),
+            UiaInterop.UIA_CulturePropertyId when UiaInterop.LocaleOf(bridge.LanguageOf(tableId) ?? Strings.Language) is { } locale
+                => UiaVariant.FromInt(locale),
             UiaInterop.UIA_IsEnabledPropertyId => UiaVariant.FromBool(bridge.GetVirtualItemEnabled(tableId, row)),
             UiaInterop.UIA_IsOffscreenPropertyId => UiaVariant.FromBool(
                 bridge.TableOf(tableId)?.TryGetCellBox(row, bridge.ColumnOf(tableId, key), out _, out bool offscreen) != true || offscreen),

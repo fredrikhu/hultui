@@ -1,7 +1,7 @@
 # Feature gaps and WCAG 2.2 AA
 
-**Status (2026-12-23): approved by the user, with the recommended answer to every question in §9.
-Phases 0 and 1 are merged, and so are steps 2.3 to 2.8 of phase 2.** Checked against
+**Status (2026-12-24): approved by the user, with the recommended answer to every question in §9.
+Phases 0, 1 and 2 are merged. Phase 3 is being built.** Checked against
 dc84d796, which was `origin/main` on 2026-12-22.
 
 Two goals: fill nine feature gaps (part A), and let an app built from HultUI's default controls and
@@ -630,7 +630,7 @@ tabs, terminal and diagram parts are steps 2.7 and 3.x, links 2.3.
 - **The menu keys** are the program's only when it has the whole screen or asked for every key. Menu opens the menu everywhere:
   the terminal never sent it to a program.
 - **Blinking** has a switch in the menu and one for the app, and reduced motion turns it off.
-- **Both readers were heard** (plan 24, 7.8). Narrator keeps the first Tab after new output for itself, with or without this step.
+- **Both readers were heard** (plan 24, 7.9). Narrator keeps the first Tab after new output for itself, with or without this step.
 - **There is no read-only terminal** to look after. One whose program has ended can still be read and copied from.
 - **Not done:** a wide character that has no room at a row's end leaves a cell that the engine stores as a space. Copying
   that line has a space too many, as before, and a resize drops the cell, also when the program had written a space there.
@@ -918,6 +918,20 @@ tabs, terminal and diagram parts are steps 2.7 and 3.x, links 2.3.
 
 §6 has the table.
 
+- **As built (step 3.4), N10:**
+  - **`Strings.Language`** is the app's language and **`.Language(tag)`** a part's, on every element, for everything
+    inside it. Null is the default: HultUI cannot know what an app is written in. The culture, which AT-SPI sent for
+    every object, was the wrong answer for an English app on a Swedish system.
+  - **What a field holds is never said to be in the app's language**, only in one given to the field or around it.
+  - **On Windows** it is `Culture` on elements and on text ranges. NVDA reads the second alone, so it changes voice
+    for what a field holds and not for a label. That is so in every native app. Narrator reads the first. What both
+    were heard to say is in [24](24-reader-vm.md), 7.8.
+  - **On Linux** it is each object's `Locale` and the text attribute `language`, the two that Orca reads. **On
+    Android** the texts carry a `LocaleSpan`.
+  - **A table's cells** have the table's language, as a list's items have the list's.
+  - **Not covered:** a phrase inside one text, one column of a table, and the glyphs a font has for a language (Han
+    characters in Japanese and in Chinese).
+
 ## 5. What an app writes
 
 Sketches to approve in outline. By plan 20's rule, the APIs marked † get a design note first.
@@ -1003,7 +1017,7 @@ the item or step that closes it. Once the gaps close, those rows become Met or A
 | 2.5.2 Pointer cancellation | **Gap** | N4 |
 | 2.5.3 Label in name | **Gap** | N15. The audit checks apps |
 | 2.5.4 Motion actuation | N/A | HultUI reads no motion sensor |
-| 3.1.1 Language | **Gap** | N10 |
+| 3.1.1 Language | App | `Strings.Language` (3.4). An app in the system's language passes without it |
 | 3.2.1 On focus | Met | |
 | 3.2.2 On input | Met | |
 | 3.2.6 Consistent help | N/A | Sets of programs only |
@@ -1033,7 +1047,7 @@ the item or step that closes it. Once the gaps close, those rows become Met or A
 | 2.4.11 Focus not obscured | Met | Tab scrolls into view, clear of sticky headers. Step 3.6 checks toasts |
 | 2.5.7 Dragging movements | **Gap** | B5 |
 | 2.5.8 Target size | **Gap** | B10 |
-| 3.1.2 Language of parts | **Gap** | N10. WCAG2ICT accepts that some platforms cannot |
+| 3.1.2 Language of parts | App | `.Language(tag)` (3.4). NVDA uses it in fields only |
 | 3.2.3 Consistent navigation | N/A | Sets of programs only |
 | 3.2.4 Consistent identification | N/A | Sets of programs only |
 | 3.3.3 Error suggestion | App | The error text |
@@ -1041,7 +1055,7 @@ the item or step that closes it. Once the gaps close, those rows become Met or A
 | 3.3.8 Accessible authentication | Met | Password fields take a paste; Android autofill works |
 | 4.1.3 Status messages | **Gap** | N8 |
 
-**Totals: 23 gaps, 9 met, 16 the app's, 7 not applicable.**
+**Totals: 21 gaps, 9 met, 18 the app's, 7 not applicable.** The rows are brought up to date in step 3.6.
 
 ## 7. Order of work
 

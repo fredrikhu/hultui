@@ -7617,7 +7617,8 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
             // A label and its field, or the words of a label, which are its field's name: two nodes, and
             // the field is found when the frame's rebuilds are done (Element.Relabel). The frame walks the
             // elements in place, which looks at both.
-            else if (propertyName == AccessibilityProperties.Label
+            // An element's language is that of everything inside it, which the same walk compares.
+            else if (propertyName is AccessibilityProperties.Label or AccessibilityProperties.Language
                 || propertyName == AccessibilityProperties.Name && element.Semantics?.LabelFor is not null)
                 window._a11yWalkDue = true;
             // A text's links, and the words of one that has any: its node has nodes under it, which the

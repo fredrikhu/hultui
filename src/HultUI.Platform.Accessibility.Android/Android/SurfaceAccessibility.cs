@@ -1,5 +1,7 @@
 using Android.Graphics;
 using Android.OS;
+using Android.Text;
+using Android.Text.Style;
 using Android.Views;
 using Android.Views.Accessibility;
 using AccessibilityAction = Android.Views.Accessibility.AccessibilityNodeInfo.AccessibilityAction;
@@ -106,15 +108,15 @@ internal sealed class SurfaceAccessibility : Java.Lang.Object, View.IOnHoverList
         info.SetBoundsInScreen(new Rect(b.Left, b.Top, b.Right, b.Bottom));
         info.VisibleToUser = node.Has(AndroidNodeFlags.VisibleToUser);
 
-        info.Text = node.Text;
-        info.ContentDescription = node.ContentDescription;
-        info.HintText = node.HintText;
+        using (var words = InLanguage(node.Text, node.TextLanguage)) info.TextFormatted = words;
+        using (var words = InLanguage(node.ContentDescription, node.Language)) info.ContentDescriptionFormatted = words;
+        using (var words = InLanguage(node.HintText, node.Language)) info.HintTextFormatted = words;
         // From Android 11; before it TalkBack says a checkable's state from its checked flag.
         if (OperatingSystem.IsAndroidVersionAtLeast(30))
             info.StateDescription = AndroidNodeMapper.StateWords(node, hasRequired: OperatingSystem.IsAndroidVersionAtLeast(36));
         if (OperatingSystem.IsAndroidVersionAtLeast(36)) info.FieldRequired = node.Has(AndroidNodeFlags.Required);
         info.ContentInvalid = node.Has(AndroidNodeFlags.Invalid);
-        info.Error = node.Error;
+        using (var words = InLanguage(node.Error, node.Language)) info.ErrorFormatted = words;
         if (node.PaneTitle is { } pane) info.PaneTitle = pane;
         if (node.ContainerTitle is { } title && OperatingSystem.IsAndroidVersionAtLeast(34)) info.ContainerTitle = title;
         // AndroidX's setRoleDescription, which TalkBack reads: the platform has no setter for it.
@@ -168,6 +170,19 @@ internal sealed class SurfaceAccessibility : Java.Lang.Object, View.IOnHoverList
             _ => AccessibilityLiveRegion.None,
         };
         return info;
+    }
+
+    /// <summary><paramref name="words"/> marked with their language, which TalkBack picks its voice by; as they
+    /// are when it is not known.</summary>
+    private static Java.Lang.ICharSequence? InLanguage(string? words, string? language)
+    {
+        if (words is null) return null;
+        if (language is null || words.Length == 0) return new Java.Lang.String(words);
+        var marked = new SpannableString(words);
+        using var locale = Java.Util.Locale.ForLanguageTag(language);
+        using var span = new LocaleSpan(locale);
+        marked.SetSpan(span, 0, words.Length, SpanTypes.ExclusiveExclusive);
+        return marked;
     }
 
     // ──── Actions ────

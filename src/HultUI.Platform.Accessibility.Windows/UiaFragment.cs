@@ -288,6 +288,8 @@ internal sealed class UiaFragment : INativeSimple, INativeFragment
             UiaInterop.UIA_AccessKeyPropertyId when node.AccessKey is { } accessKey => UiaVariant.FromBStr(accessKey),
             UiaInterop.UIA_AutomationIdPropertyId when node.AutomationId is { } automationId => UiaVariant.FromBStr(automationId),
             UiaInterop.UIA_HelpTextPropertyId when _description is not null => UiaVariant.FromBStr(_description),
+            UiaInterop.UIA_CulturePropertyId when UiaInterop.LocaleOf(node.Language ?? Strings.Language) is { } locale
+                => UiaVariant.FromInt(locale),
             // Null when the tree has no node for the label (one hidden from readers): the name has its words.
             UiaInterop.UIA_LabeledByPropertyId when _bridge.NativeFragmentSimple(node.LabelledBy) is var label && label != IntPtr.Zero
                 => UiaVariant.FromUnknown(label),

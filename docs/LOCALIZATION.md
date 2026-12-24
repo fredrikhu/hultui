@@ -32,6 +32,40 @@ Strings.Use(new Svenska());
 Call `Strings.Use` before the first window. It needs no resource files and no reflection, so NativeAOT and
 trimming need nothing.
 
+## Say what language the app is in
+
+```csharp
+Strings.Language = "sv";
+```
+
+A screen reader can then speak the app with a Swedish voice, also on an English system. Set it before the
+first window, on the UI thread, and again when the app changes language, before `Strings.Use`. It is a language
+tag, as in HTML's `lang`: "sv", "pt-BR", "zh-Hant". "sv_SE" throws.
+
+- **Until you set it, nothing is told**, and the reader keeps its own voice. HultUI cannot know what
+  language an app's text is in, and a wrong answer gets it read by the wrong voice.
+- **It changes no text and no number.** Those are `Strings.Use` and `CultureInfo.CurrentCulture`.
+
+**A part in another language** says so itself, and everything inside it is in that language too:
+
+```csharp
+Text.New("Tout est bien qui finit bien.").Language("fr")
+```
+
+- **What a field holds is not said to be in the app's language**, since the user wrote it. Give the field a
+  `Language` where you know: the answer in a language course, the right side of a translator.
+- **It covers the field's name as well.** The label beside it keeps its own.
+- **A phrase inside one text** has no language of its own. Make it a text of its own if it matters.
+
+| Reader | What it takes the language from |
+|---|---|
+| Orca | Each control and text, and what a field holds |
+| TalkBack | The same |
+| NVDA | Only what a field holds. It keeps its voice for labels and names in a native window, Windows' own apps included |
+| Narrator | Each control. It also says the language, "French (France)", before a control that is not in its own |
+
+A reader changes voice only if it has one for the language and its own setting for this is on.
+
 ## The names of keys
 
 A menu, a tooltip or a key chip names keys in the app's language. The names are in `HultUIStrings` too:

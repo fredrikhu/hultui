@@ -247,6 +247,9 @@ internal static class AtSpiConstants
     /// <summary>The name of the style a paragraph has ("Heading 2"), as LibreOffice gives it.</summary>
     public const string AttributeParagraphStyle = "paragraph-style";
 
+    /// <summary>A text's language as a tag ("sv-SE"), as ATK and browsers give it: what Orca speaks it by.</summary>
+    public const string AttributeLanguage = "language";
+
     public static string MapProperty(string accessibilityProperty) => accessibilityProperty switch
     {
         AccessibilityProperties.Name => PropAccessibleName,

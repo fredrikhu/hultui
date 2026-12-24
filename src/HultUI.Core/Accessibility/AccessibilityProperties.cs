@@ -25,6 +25,10 @@ public static class AccessibilityProperties
     /// <summary><see cref="AccessibilityNode.HeadingLevel"/> changed: UIA's HeadingLevel, AT-SPI's
     /// <c>level</c> attribute.</summary>
     public const string HeadingLevel = "HeadingLevel";
+    /// <summary><see cref="AccessibilityNode.Language"/> changed: UIA's Culture. AT-SPI has no event for its
+    /// Locale, which a reader asks for as it speaks. Told by the element whose language was set; those
+    /// inside it have another then as well.</summary>
+    public const string Language = "Language";
     /// <summary><see cref="AccessibilityNode.IsRequired"/> changed: UIA's IsRequiredForForm, AT-SPI's
     /// <c>required</c> state.</summary>
     public const string IsRequired = "IsRequired";
