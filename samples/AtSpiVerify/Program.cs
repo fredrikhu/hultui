@@ -1,5 +1,6 @@
 using HultUI.Core.Accessibility;
 using HultUI.Core.Builders;
+using HultUI.Core.Components;
 using HultUI.Core.Elements;
 using HultUI.Core.Reactivity;
 using HultUI.Core.RichText;
@@ -87,6 +88,22 @@ if (Environment.GetEnvironmentVariable("ATSPI_FORM") == "1")
     {
         field.Error(step % 2 == 0 ? null : "Enter your age.");
         for (int t = 0; t < 20 && !fstop; t++) { session.PumpFrame(TimeSpan.FromMilliseconds(100)); Thread.Sleep(100); }
+    }
+    return;
+}
+
+// ── Table mode (ATSPI_TABLE=1): a short table whose rows have objects and a long one whose rows are served on
+//    demand, whose Size column is hidden and shown again every 2 s, for atspi_table.py.
+if (Environment.GetEnvironmentVariable("ATSPI_TABLE") == "1")
+{
+    var page = new Tables();
+    session.Window.SetRoot(page.Mount());
+    bool tstop = false;
+    Console.CancelKeyPress += (_, e) => { e.Cancel = true; tstop = true; };
+    while (!tstop)
+    {
+        for (int t = 0; t < 20 && !tstop; t++) { session.PumpFrame(TimeSpan.FromMilliseconds(100)); Thread.Sleep(100); }
+        page.TurnSize();
     }
     return;
 }
@@ -196,4 +213,31 @@ Console.WriteLine("[harness] Stopped.");
 sealed class Words : IAccessibleTextSource
 {
     public AccessibleText? AccessibleText { get; } = new("hello world", caret: 0);
+}
+
+sealed class Tables : Component
+{
+    private readonly TableView<int> _short, _long;
+
+    public Tables()
+    {
+        (_short, _long) = (Make(), Make());
+        _short.SetSort("name", SortDirection.Ascending);
+    }
+
+    private TableView<int> Make() => new(
+    [
+        new() { Id = "name", Header = "Name", Width = 120, Frozen = true, Text = i => $"file {i}", Compare = (a, b) => a - b },
+        new() { Id = "size", Header = "Size", Width = 100, Text = i => $"{i} KB" },
+        new() { Id = "kind", Header = "Kind", Width = 300, Text = _ => "Text" },
+    ], MarkDirty);
+
+    public void TurnSize()
+    {
+        foreach (var table in (TableView<int>[])[_short, _long]) table.SetVisible("size", !table.VisibleColumns.Any(c => c.Id == "size"));
+    }
+
+    public override Element Build() => Flex.Column(gap: 8).Children(
+        _short.List([.. Enumerable.Range(0, 40)]).SelectedIndex(1).AccessibleName("Files").Height(100),
+        _long.List([.. Enumerable.Range(0, 5_000)]).SelectedIndex(1).AccessibleName("Many files").Height(100));
 }
