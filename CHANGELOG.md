@@ -858,6 +858,19 @@ it there. A translated app has seven new texts in `HultUIStrings`, from `Selecti
 
 **Why.** WCAG 2.1.1, 2.1.2 and 2.2.2 (plan 25, step 3.5). All the keys are in `docs/design/TERMINAL.md`, "Input".
 
+### The terminal: no extra space where a wide character wraps
+
+**Fixed.** A wide character, such as 東 or an emoji, that has no room in the last column goes to the next row and
+leaves a cell empty. That cell counted as a space. Now copied and selected text has no space there, a search finds
+text that runs across the place, a screen reader hears no gap, and a resize no longer drops a space that the program
+wrote just before such a character.
+
+**What to do.** Nothing. An app that took the extra space out of `SelectedText` itself can stop.
+
+**Why.** The engine could not tell the empty cell from a space. It has a mark of its own now (`docs/design/TERMINAL.md`,
+problem 43). On Windows without the `OpenConsole.exe` that `HultUI.Terminal.Pty` ships, the system's own console writes a
+real space there, and that one stays.
+
 ### Dropdowns, date pickers, popovers and tooltips work in a virtual list's rows
 
 **Fixed.** Inside a row of a `VirtualList`, a click on a dropdown opened nothing, and a tooltip never
