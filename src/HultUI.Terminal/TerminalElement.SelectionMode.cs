@@ -267,14 +267,18 @@ public sealed partial class TerminalElement
 
     // ──── Drawing ────
 
+    /// <summary>The place's row on the screen, or one outside it. One whose line fell out of the scrollback is at the
+    /// oldest there is.</summary>
+    private static long RowOf(TerminalSnapshot s, Marking m) =>
+        Math.Max(m.Place.Line, s.LinesDropped) - s.LinesDropped - s.ViewportTop;
+
     /// <summary>The bar at the place, in the text's colour with an edge in the background's, so it shows on any
     /// cell; and what the keys do, at the top, or at the bottom while the place is up there.</summary>
     private void DrawMarking(IRenderContext ctx, TerminalSnapshot s, Marking m, Rect box, ResolvedInheritedStyle style, float scale)
     {
         Color ink = Rgb(s.DefaultForeground), paper = Rgb(s.DefaultBackground);
         float px = 1f / scale;
-        // One whose line fell out of the scrollback is at the oldest there is.
-        long row = Math.Max(m.Place.Line, s.LinesDropped) - s.LinesDropped - s.ViewportTop;
+        long row = RowOf(s, m);
         if (row >= 0 && row < s.Rows)
         {
             float width = MathF.Max(2, MathF.Round(_cellWidth * scale / 5)) * px;

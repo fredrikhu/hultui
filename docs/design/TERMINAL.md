@@ -588,6 +588,20 @@ preedit at the cursor. Built in step 2.
 events (`?1004`), and draws a hollow cursor while unfocused, disabled or in the selection mode: a solid one is where typing goes.
 Built in step 2.
 
+**With no cursor on the screen, the window's focus ring shows the focus** (WCAG 2.4.7): the program hid it (`?25l`, as
+many full-screen programs do), or it is scrolled out of view.
+
+- **The rule is every ring's:** by the keyboard, not after a press ([FOCUS.md](../FOCUS.md#the-focus-ring)). It is the same
+  ring, round the terminal, or just inside the window's edge where the terminal fills the window.
+- **It waits half a second** (`CursorGoneAfter`). A program hides its cursor while it redraws, and a ring for each redraw
+  would flicker. The cursor's return takes the ring away with the next frame, so the two are never there together.
+- **The wait does not depend on the focus,** so a program that hid its cursor long ago has its ring in the frame that
+  brings the focus.
+- **What counts as a cursor:** the program's, in the off half of its blink too; an input method's composition; and in
+  the selection mode its bar, until that is scrolled away.
+- **It costs** one timer and one frame each time, and no frame without the focus.
+- **An app that shows the focus itself,** or has nothing but the terminal to focus, sets `ShowsFocusVisual` to false.
+
 **Blinking** can be turned off (WCAG 2.2.2): by the user in the context menu, by the app with
 `TerminalController.Blinking` or `TerminalOptions.Blinking`, and by the system's reduced motion, which wins. Text
 and cursor are then steady.
