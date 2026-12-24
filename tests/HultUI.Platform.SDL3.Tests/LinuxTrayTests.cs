@@ -124,7 +124,7 @@ public sealed class LinuxTrayTests
         rig.Press(watcher.Items[0], "Åbn & luk");
         Assert.Equal(["Open a_b", "One hour", "Åbn & luk"], rig.Source.Pressed);
 
-        rig.Call(watcher.Items[0], "/StatusNotifierItem", "org.kde.StatusNotifierItem", "Activate", "ii", w => { w.WriteInt32(1); w.WriteInt32(1); });
+        rig.Call(watcher.Items[0], "/StatusNotifierItem", "org.kde.StatusNotifierItem", "Activate", "ii", (ref w) => { w.WriteInt32(1); w.WriteInt32(1); });
         Assert.Equal(1, rig.Source.Activations);
 
         rig.Source.Tooltip = "Junction";
@@ -155,7 +155,7 @@ public sealed class LinuxTrayTests
         rig.Open(name);
         var second = rig.Menu(name);
         Assert.Equal("Commit | Sound (not on) | Quit (off)", second.Text);
-        Assert.Equal(first.Ids, second.Ids);
+        Assert.Equal(first.Ids.Values, second.Ids.Values);
 
         // SDL turns a pressed box over by itself; the app has the last word.
         rig.Press(name, "Sound");
@@ -276,11 +276,14 @@ public sealed class LinuxTrayTests
             while (clock.Elapsed < time) Platform.PumpEvents(null);
         }
 
-        private T Ask<T>(string name, string path, string @interface, string member, string? signature, Action<MessageWriter>? body, MessageValueReader<T> read)
+        // By reference: the writer is a struct, and a copy's writes are missing from the message's length.
+        public delegate void Body(ref MessageWriter writer);
+
+        private T Ask<T>(string name, string path, string @interface, string member, string? signature, Body? body, MessageValueReader<T> read)
         {
             var writer = _panel.GetMessageWriter();
             writer.WriteMethodCallHeader(destination: name, path: path, @interface: @interface, member: member, signature: signature);
-            body?.Invoke(writer);
+            body?.Invoke(ref writer);
             var message = writer.CreateMessage();
             writer.Dispose();
             var answer = Task.Run(() => _panel.CallMethodAsync(message, read));
@@ -288,22 +291,22 @@ public sealed class LinuxTrayTests
             return answer.GetAwaiter().GetResult();
         }
 
-        public void Call(string name, string path, string @interface, string member, string signature, Action<MessageWriter> body) =>
+        public void Call(string name, string path, string @interface, string member, string signature, Body body) =>
             Ask(name, path, @interface, member, signature, body, static (_, _) => 0);
 
         public Dictionary<string, VariantValue> Properties(string name) =>
-            Ask(name, "/StatusNotifierItem", "org.freedesktop.DBus.Properties", "GetAll", "s", w => w.WriteString("org.kde.StatusNotifierItem"),
+            Ask(name, "/StatusNotifierItem", "org.freedesktop.DBus.Properties", "GetAll", "s", (ref w) => w.WriteString("org.kde.StatusNotifierItem"),
                 static (message, _) => message.GetBodyReader().ReadDictionaryOfStringToVariantValue());
 
         private string MenuPath(string name) => Properties(name)["Menu"].GetObjectPathAsString();
 
         public void Open(string name) =>
-            Call(name, MenuPath(name), "com.canonical.dbusmenu", "AboutToShow", "i", w => w.WriteInt32(0));
+            Call(name, MenuPath(name), "com.canonical.dbusmenu", "AboutToShow", "i", (ref w) => w.WriteInt32(0));
 
         public void Press(string name, string label)
         {
             int id = Menu(name).Ids[label];
-            Call(name, MenuPath(name), "com.canonical.dbusmenu", "Event", "isvu", w =>
+            Call(name, MenuPath(name), "com.canonical.dbusmenu", "Event", "isvu", (ref w) =>
             {
                 w.WriteInt32(id);
                 w.WriteString("clicked");
@@ -313,7 +316,7 @@ public sealed class LinuxTrayTests
         }
 
         public Shown Menu(string name) =>
-            Ask(name, MenuPath(name), "com.canonical.dbusmenu", "GetLayout", "iias", w =>
+            Ask(name, MenuPath(name), "com.canonical.dbusmenu", "GetLayout", "iias", (ref w) =>
             {
                 w.WriteInt32(0);
                 w.WriteInt32(-1);

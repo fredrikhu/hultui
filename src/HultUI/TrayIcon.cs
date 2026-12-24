@@ -42,6 +42,7 @@ public sealed class TrayIcon : IDisposable
     private readonly ITrayIcon? _icon;
     private SKBitmap? _picture;
     private bool _disposed;
+    private bool _asking;   // the app's menu function is running, inside the system's call
 
     /// <summary>
     /// Whether the desktop shows tray icons now. Always on Windows; on Linux while a panel takes them, which
@@ -131,6 +132,11 @@ public sealed class TrayIcon : IDisposable
     {
         if (_disposed) return;
         UIThread.VerifyAccess("TrayIcon.Dispose");
+        if (_asking)
+        {
+            _app.Post(Dispose);   // the system goes on with the icon when the function returns
+            return;
+        }
         _disposed = true;
         _app.TrayIcons.Remove(this);
         _icon?.Dispose();
@@ -171,6 +177,7 @@ public sealed class TrayIcon : IDisposable
         public IReadOnlyList<ContextMenuItem> OpenMenu()
         {
             if (tray._menu is not { } menu) return _last = [];
+            tray._asking = true;
             try
             {
                 return _last = menu() ?? [];
@@ -180,6 +187,10 @@ public sealed class TrayIcon : IDisposable
                 // Inside the system's call: told now, and the menu shows what it showed last.
                 UnhandledExceptions.ReportOnly(e, UnhandledExceptionSource.EventHandler, "TrayIcon.Menu");
                 return _last;
+            }
+            finally
+            {
+                tray._asking = false;
             }
         }
 

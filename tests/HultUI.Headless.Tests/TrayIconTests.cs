@@ -177,6 +177,17 @@ public sealed class TrayIconTests : IDisposable
     }
 
     [Fact]
+    public void DisposedByItsOwnMenuFunction_TheIconGoesOnceTheSystemIsDoneWithIt()
+    {
+        TrayIcon tray = null!;
+        tray = new TrayIcon(_icon, "Junction") { Menu = () => { tray.Dispose(); return [new() { Label = "Quit" }]; } };
+        Assert.Equal("Quit", Assert.Single(Shown.OpenMenu()).Label);
+        Assert.Single(_session.TrayIcons);
+        _session.PumpFrame();
+        Assert.Empty(_session.TrayIcons);
+    }
+
+    [Fact]
     public void WithoutATray_TheIconShowsNowhere_UntilThereIsOne()
     {
         _session.TrayIsSupported = false;

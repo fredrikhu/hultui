@@ -282,6 +282,7 @@ public sealed class HiddenWindowTests
         Assert.Equal(2, rig.Session.Window.OverlayContents.Count);
 
         rig.Window.Hide();
+        Assert.Single(rig.Session.Window.OverlayContents);   // at once, not as the window loses the keyboard
         rig.Session.PumpFrame();
         rig.Window.Show();
         rig.Session.PumpFrames(30);
