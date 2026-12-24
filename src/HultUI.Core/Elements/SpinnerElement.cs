@@ -77,7 +77,7 @@ public class SpinnerElement : Element, IRangeValueElement, IWindowClaimant
 
     private void Start()
     {
-        if (_spinning || PeriodSeconds <= 0f) return;
+        if (_spinning || PeriodSeconds <= 0f || LeavingPicture.Drawing is not null) return;
         _spinning = true;
         Turn();
         _say = Animate.After(SaySeconds, () => { if (_spinning && IsHosted) Announce(AccessibleName ?? DefaultAccessibleName!); });
@@ -106,11 +106,15 @@ public class SpinnerElement : Element, IRangeValueElement, IWindowClaimant
             .Start();
     }
 
+    /// <summary>Where it stopped: how the picture of one that fades out stands.</summary>
+    private float _phaseLeft;
+
     private void Stop()
     {
         _tween.Cancel();
         _say.Cancel();
         _spinning = false;
+        if (_phase != 0f) _phaseLeft = _phase;
         _phase = 0f;
         if (_goneHost is { } host)
         {
@@ -143,7 +147,8 @@ public class SpinnerElement : Element, IRangeValueElement, IWindowClaimant
     {
         Start();
         var box = Layout.AbsoluteContentBox;
-        SpinnerRingPainter.Draw(ctx, box.X + box.Width / 2, box.Y + box.Height / 2, Size, Color, DotCount, _phase, TailAlpha, _pulsing);
+        float phase = LeavingPicture.Drawing is null ? _phase : _phaseLeft;
+        SpinnerRingPainter.Draw(ctx, box.X + box.Width / 2, box.Y + box.Height / 2, Size, Color, DotCount, phase, TailAlpha, _pulsing);
     }
 
     // ── IRangeValueElement: an indeterminate progress bar reports no value ──

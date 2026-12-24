@@ -422,6 +422,33 @@ close buttons of tabs.
 desktop so, and HultUI did not listen (WCAG 2.3.3 and 1.4.6). See `docs/ANIMATIONS.md` "Less motion" and
 `docs/THEMES.md` (plan 25, step 2.8).
 
+### What leaves can fade out: `Enter` and `Exit`
+
+**New.** `Card(item).Enter(Motion.Fade(0.12f)).Exit(Motion.Fade(0.12f))` fades an element in when it joins a parent
+that is on screen, and out when it is removed. It works for an overlay's content too. A removal is still a
+removal: the element is unmounted and out of the tree at once, and only its picture stays until it has faded. It
+cannot be pressed, focused or read, and its siblings have its space already.
+
+**Changed.** Dialogs, the command palette, popovers, menus, and the lists of dropdowns, combo boxes and date pickers
+fade out in 0.12 seconds. They went between two frames. The keyboard goes back at once, as before.
+
+- For a user who asked the desktop for less motion nothing fades.
+- **`Closed`, `onDismissed` and a dialog's task** come when they did, before the fade.
+- **A component in an overlay that fades** builds again when the fade is over, not at once.
+- **`Element.IsHosted`** is false for what is in an overlay while it fades. It stayed true after a close, and is
+  true again after the fade.
+
+**What to do.**
+
+- Nothing for an app that does not use them. An app that faded its own things out by keeping them in the tree can use
+  `Exit` instead.
+- A test that compares pictures or draw calls right after a popup has closed must pump 0.12 seconds on, or start
+  with `HeadlessOptions.ReducedMotion`.
+
+**Why.** Nothing was left to draw once an element had been removed, so an exit had to be built by hand each time, with
+an element that still took presses and was still read. See `docs/ANIMATIONS.md` "Enter and exit" (plan 25,
+step 3.1).
+
 ### The desktop's text size
 
 **Changed.** Every window follows the text size the user asked the desktop for: "Text size" on Windows, the font
@@ -792,6 +819,18 @@ use it.
 
 **Why.** A tooltip was for the mouse alone, and the guides tell apps to explain a disabled button with
 one (plan 25, B4).
+
+### A button's tooltip no longer opens over the menu it opened
+
+**Fixed.** With a button's tooltip open or about to open, opening its menu, dropdown, popover or dialog left the
+tooltip on top. The first Escape closed only the tooltip, and a second one was needed for the menu. Now a popup
+that opens closes the tooltip, and the button has none until the popup has closed. This holds for the keyboard and
+for the pointer. While a menu is open, no element shows its tooltip.
+
+**What to do.** Nothing in an app. A test that presses Escape twice to close such a menu needs one press.
+
+**Why.** Tab to `VideoPlayer`'s speed button and Enter showed "Playback speed" over the list of speeds half a second
+later.
 
 ### Toasts with an action wait for an answer
 

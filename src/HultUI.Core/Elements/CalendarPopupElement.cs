@@ -1,3 +1,4 @@
+using HultUI.Core.Animation;
 using HultUI.Core.Layout;
 using HultUI.Core.Primitives;
 using HultUI.Core.Rendering;
@@ -19,6 +20,7 @@ internal sealed class CalendarPopupElement : PopupScrollElement, IFitsWindow
     public CalendarPopupElement(CalendarElement calendar)
     {
         _calendar = calendar;
+        Exit = Motion.Popup;
         calendar.InPopup = true;
         calendar.FocusedDateMoved = RevealDay;
         // A month has one height: nothing in it to shrink.

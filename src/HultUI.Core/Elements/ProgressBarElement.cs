@@ -131,7 +131,7 @@ public class ProgressBarElement : Element, IRangeValueElement, IWindowClaimant
     // when a rebuild, a removed panel or a swapped root has left it behind.
     private void StartSweep()
     {
-        if (_sweeping || IndeterminateSeconds <= 0f) return;
+        if (_sweeping || IndeterminateSeconds <= 0f || LeavingPicture.Drawing is not null) return;
         _sweeping = true;
         Sweep();
         // A closed overlay and a closed window keep their host, so the tick never sees those go.
@@ -159,10 +159,14 @@ public class ProgressBarElement : Element, IRangeValueElement, IWindowClaimant
             .Start();
     }
 
+    /// <summary>Where it stopped: how the picture of one that fades out stands.</summary>
+    private float _sweepLeft;
+
     private void StopSweep()
     {
         _sweepTween.Cancel();
         _sweeping = false;
+        if (_sweep != 0f) _sweepLeft = _sweep;
         _sweep = 0f;
         if (_goneHost is { } host)
         {
@@ -213,10 +217,11 @@ public class ProgressBarElement : Element, IRangeValueElement, IWindowClaimant
             float segment = box.Width * IndeterminateFraction;
             // Enters from beyond the left edge and leaves beyond the right, so the
             // sweep never appears or vanishes mid-track.
-            float x = box.X - segment + (box.Width + segment) * _sweep;
+            float sweep = LeavingPicture.Drawing is null ? _sweep : _sweepLeft;
+            float x = box.X - segment + (box.Width + segment) * sweep;
             var fill = FillColor;
             // Less motion: it stands in the middle, where no value's fill would, and pulses.
-            if (_pulsing) (x, fill) = (box.X + (box.Width - segment) / 2, BusyPulse.At(_sweep, fill));
+            if (_pulsing) (x, fill) = (box.X + (box.Width - segment) / 2, BusyPulse.At(sweep, fill));
             ctx.PushRoundedClip(track, radius);
             ctx.DrawRoundedRect(new Rect(x, y, segment, Height), radius, fill, Color.Transparent, default);
             ctx.Pop();

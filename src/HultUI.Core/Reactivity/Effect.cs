@@ -58,6 +58,13 @@ public sealed class Effect : IReactiveNode, IDependencyTracker, IDisposable
     {
         if (_disposed) return;
 
+        // Its component is in a popup that closed and is fading: it is built when the picture is gone.
+        if (LeavingPicture.Count > 0 && Builder is { } builder && LeavingPicture.Holds(builder))
+        {
+            _dirty = false;
+            return;
+        }
+
         // A forced run re-entered from inside the effect body (MarkDirty called during
         // Build) would recurse; ignore it, matching NotifyDirty's behaviour while executing.
         if (force && _executing) return;
@@ -132,9 +139,9 @@ public sealed class Effect : IReactiveNode, IDependencyTracker, IDisposable
         {
             // Out here it is over: subscribed to what it read before it threw, and free to run again
             // when the app's answer to this writes to one of those. A component's build is an effect.
-            var builder = Builder;
+            var failed = Builder;
             if (!UnhandledExceptions.Handle(e,
-                    builder is null ? UnhandledExceptionSource.Effect : UnhandledExceptionSource.Build, builder))
+                    failed is null ? UnhandledExceptionSource.Effect : UnhandledExceptionSource.Build, failed))
                 throw;
         }
         // What went wrong further in, in a child's first build or an event this one raised.

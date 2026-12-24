@@ -11,7 +11,7 @@ using HultUI.Core.Threading;
 
 namespace HultUI.Core.Elements;
 
-public abstract class Element
+public abstract partial class Element
 {
     // ──── Identity ────
     public ElementId Id { get; } = ElementId.New();
@@ -471,7 +471,9 @@ public abstract class Element
 
     /// <summary>The host of the root this element hangs off, the window showing it, or null where
     /// <see cref="IsHosted"/> says no. The element's own <see cref="OverlayHost"/> is a copy the style
-    /// pass made, which a <c>Window.SetRoot</c> does not clear.</summary>
+    /// pass made, which a <c>Window.SetRoot</c> does not clear. An overlay that has closed and still fades
+    /// (<see cref="Exit"/>) has none: what is drawn of it is its picture, and a video in it that listened again as it
+    /// was drawn would keep the display awake for good.</summary>
     internal IOverlayHost? RootHost
     {
         get
@@ -479,7 +481,7 @@ public abstract class Element
             if (_detached) return null;
             var e = this;
             while (e.Parent is not null) e = e.Parent;
-            return e.OverlayHost;
+            return LeavingPicture.Count > 0 && e.Picture is not null ? null : e.OverlayHost;
         }
     }
 
@@ -579,13 +581,21 @@ public abstract class Element
     /// What the renderer paints this subtree at: <see cref="Opacity"/>, dimmed further where a
     /// disabled part of the window begins (<see cref="IsEnabled"/>), which leaves
     /// <see cref="Opacity"/> as it is, the app's to set and animate. Only the topmost disabled
-    /// element dims, so a disabled button in a disabled form is as dim as the form.
+    /// element dims, so a disabled button in a disabled form is as dim as the form. And fainter while it
+    /// comes or goes (<see cref="Enter"/>, <see cref="Exit"/>), which is not the app's opacity either.
     /// </summary>
-    internal float RenderOpacity => _disabled && !_disabledAbove ? _opacity * DisabledOpacity : _opacity;
+    internal float RenderOpacity
+    {
+        get
+        {
+            float opacity = _disabled && !_disabledAbove ? _opacity * DisabledOpacity : _opacity;
+            return _extras is { } extras ? opacity * extras.Level : opacity;
+        }
+    }
 
     /// <summary>How much of its colour the element keeps while disabled: as much as a disabled
     /// button in the theme.</summary>
-    private protected virtual float DisabledOpacity => (OverlayHost?.ActiveTheme ?? Theme.Light).Button.DisabledOpacity;
+    private protected virtual float DisabledOpacity => ((OverlayHost ?? LeavingPicture.Drawing?.Host)?.ActiveTheme ?? Theme.Light).Button.DisabledOpacity;
 
     // ──── Enabled ────
 
@@ -979,7 +989,7 @@ public abstract class Element
     {
         if (string.IsNullOrWhiteSpace(text)) return;
         if (OverlayHost is Accessibility.IAccessibilityAnnouncer announcer) announcer.Announce(this, text, politeness);
-        else (_pendingAnnouncements ??= []).Add((text, politeness));
+        else (MakeExtras().Announcements ??= []).Add((text, politeness));
     }
 
     // ──── Drag & Drop ────
@@ -1000,17 +1010,18 @@ public abstract class Element
         internal set
         {
             _overlayHost = value;
+            if (_extras is not { } extras || value is null) return;
+            extras.Shown = true;
             // Said before the element was in a window: say it now that it is.
-            if (_pendingAnnouncements is { } pending && value is Accessibility.IAccessibilityAnnouncer announcer)
+            if (extras.Announcements is { } pending && value is Accessibility.IAccessibilityAnnouncer announcer)
             {
-                _pendingAnnouncements = null;
+                extras.Announcements = null;
                 foreach (var (text, politeness) in pending) announcer.Announce(this, text, politeness);
             }
         }
     }
 
     private IOverlayHost? _overlayHost;
-    private List<(string Text, Accessibility.AnnouncementPoliteness Politeness)>? _pendingAnnouncements;
 
     // ──── Tooltip ────
     /// <summary>
@@ -2001,6 +2012,7 @@ public abstract class Element
     private void NoteChildJoined(Element child)
     {
         if (child._extendsHitArea || child.HasExtendedHitAreaBelow) NoteExtendedHitAreaBelow();
+        if (child._extras is not null || _extras is not null || child.PassesMotion) JoinedWithMotion(child);
         // A child marked for style — one moved here from another parent (MovedUnder), or one
         // marked before it joined — is resolved only if the pass can reach it.
         if ((child.DirtyFlags & DirtyFlags.Style) != 0 && (DirtyFlags & DirtyFlags.Style) == 0)
@@ -2089,7 +2101,7 @@ public abstract class Element
         if (_mounted)
         {
             _mounted = false;
-            _pendingAnnouncements = null; // gone before a window took it: a rebuild's twin
+            if (_extras is { } extras) ForgetMotion(extras);
             if (LayoutWatch.On) LayoutWatch.Forget(this);   // back in a tree, it hears its box anew
             OnUnmounted();
             // Its synthetic accessibility nodes (list items, described content) go with it:
@@ -2160,12 +2172,14 @@ public abstract class Element
         if (_children?.Remove(child) == true)
         {
             _children.ZOrder = null;
+            var picture = child._extras is null && !child.PassesMotion ? null : LeavingPicture.Of(child, this);
             ClearFocusIfRemoved(child);
             child.Unmount();
             child.Parent = null;
             // The style pass copied the window onto every element it resolved; left in
             // place, it tells IsHosted this subtree is still on screen.
             child.OverlayHost = null;
+            if (picture is not null) KeepPicture(picture);
             MarkLayoutDirty();
             MarkChildrenDirty();
         }
@@ -2198,13 +2212,16 @@ public abstract class Element
             {
                 foreach (var old in current)
                 {
+                    LeavingPicture? picture = null;
                     if (!(marked ? old._staying : Array.IndexOf(children, old) >= 0))
                     {
+                        if (old._extras is not null || old.PassesMotion) picture = LeavingPicture.Of(old, this);
                         ClearFocusIfRemoved(old);
                         old.Unmount();
                         old.OverlayHost = null; // see RemoveChild
                     }
                     old.Parent = null;
+                    if (picture is not null) KeepPicture(picture);
                 }
             }
             finally
@@ -2557,6 +2574,7 @@ public abstract class Element
         // The menu the build set, if any; the element's own stays this element's (see _contextMenuItems).
         _contextMenuItems = source._contextMenuItems;
         _opacity = source._opacity;
+        if (_extras is not null || source._extras is not null) (Enter, Exit) = (source.Enter, source.Exit);
         Transform = source.Transform;
         AccessibilityHidden = source.AccessibilityHidden;
         // Interaction config follows the latest build, like event handlers: overrides
