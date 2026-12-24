@@ -26,6 +26,8 @@ public abstract partial class Element
         public LeavingPicture? Picture;
         /// <summary>The pictures of children that have left this element.</summary>
         public List<LeavingPicture>? Leaving;
+        /// <summary>A child has left with a picture here or further down, ever.</summary>
+        public bool HadLeavingBelow;
     }
 
     private Extras? _extras;
@@ -75,7 +77,7 @@ public abstract partial class Element
 
     /// <summary>Whether a child has left with a picture here or further down, ever: asked only while there are any
     /// (<see cref="LeavingPicture.Count"/>), of an element about to be skipped as out of view.</summary>
-    internal bool HadLeavingBelow { get; private set; }
+    internal bool HadLeavingBelow => _extras is { HadLeavingBelow: true };
 
     /// <summary>Whether it is drawn as the one with the focus: also in the picture of what left with it.</summary>
     private protected bool LooksFocused => _focused || ReferenceEquals(LeavingPicture.Drawing?.HadFocus, this);
@@ -93,7 +95,7 @@ public abstract partial class Element
     private void KeepPicture(LeavingPicture picture)
     {
         (MakeExtras().Leaving ??= []).Add(picture);
-        for (var e = this; e is not null; e = e.Parent) e.HadLeavingBelow = true;
+        for (var e = this; e is not null; e = e.Parent) e.MakeExtras().HadLeavingBelow = true;
         picture.Start(MarkPaintDirty);
     }
 
