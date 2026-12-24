@@ -139,4 +139,80 @@ public class TerminalDecorationTests
         Frame(t, 16);
         Assert.False(t.Element!.BlinkClockRunning);
     }
+
+    /// <summary>The user's switch in the menu, the app's, and the system's reduced motion: in the half that
+    /// hides them, the cursor and the text are back with the next frame and stay (WCAG 2.2.2).</summary>
+    [Theory]
+    [InlineData("menu")]
+    [InlineData("app")]
+    [InlineData("reduced motion")]
+    public void Blinking_CanBeTurnedOff_AndOnAgain(string by)
+    {
+        using var t = Term.Shown(recording: true);
+        t.Emit("\x1b[1 q\x1b[5mblink\x1b[0m");
+        Frame(t, 16);
+        Frame(t, 600);
+        Assert.False(Shown());
+
+        Set(false);
+        t.Window.RenderLog.Clear();
+        if (by == "reduced motion") t.Session.PumpFrame(TimeSpan.FromMilliseconds(600));   // the clock's next tick asks for it
+        else t.Session.PumpFrame(TimeSpan.FromMilliseconds(16));
+        Assert.True(Shown());
+        for (int i = 0; i < 3; i++)
+        {
+            Frame(t, 600);
+            Assert.True(Shown());
+            Assert.False(t.Element!.BlinkClockRunning);
+        }
+
+        Set(true);
+        Frame(t, 16);
+        Assert.True(t.Element!.BlinkClockRunning);
+        Frame(t, 600);
+        Assert.False(Shown());
+
+        bool Shown()
+        {
+            bool text = Ops(t, "DrawText").Any(a => a.StartsWith("\"blink"));
+            Assert.Equal(text, CursorDrawn(t));
+            return text;
+        }
+
+        void Set(bool on)
+        {
+            if (by == "app") t.Controller.Blinking = on;
+            else if (by == "reduced motion") t.Session.SetReducedMotion(!on);
+            else
+            {
+                var item = t.Element!.ContextMenuItems!().Single(i => i.Label == "Blinking");
+                Assert.Equal(!on, item.IsChecked);
+                item.Action!();
+            }
+        }
+    }
+
+    [Fact]
+    public void Blinking_StartsAsTheOptionsSay_AndADisabledTerminalsCursorDoesNot()
+    {
+        using (var off = Term.Shown(new TerminalOptions { Blinking = false }))
+        {
+            off.Emit("\x1b[1 q");
+            Assert.False(off.Element!.BlinkClockRunning);
+            off.Controller.Blinking = true;
+            off.Session.PumpFrame();
+            Assert.True(off.Element.BlinkClockRunning);
+        }
+
+        using var t = Term.Shown(recording: true);
+        t.Emit("\x1b[1 q");
+        Assert.True(t.Element!.BlinkClockRunning);
+        t.Element.IsEnabled = false;
+        Frame(t, 16);
+        Assert.False(t.Element.BlinkClockRunning);
+        Assert.False(CursorDrawn(t));   // hollow: no key gets to the program
+        t.Element.IsEnabled = true;
+        Frame(t, 16);
+        Assert.True(CursorDrawn(t));
+    }
 }

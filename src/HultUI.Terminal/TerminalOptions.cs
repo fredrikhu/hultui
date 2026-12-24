@@ -4,8 +4,8 @@ using HultUI.Core.Styling;
 namespace HultUI.Terminal;
 
 /// <summary>
-/// How a <see cref="TerminalController"/> starts. <see cref="Scrollback"/> and
-/// <see cref="MaxScrollbackBytes"/> are only the starting values: the controller's properties of
+/// How a <see cref="TerminalController"/> starts. <see cref="Scrollback"/>,
+/// <see cref="MaxScrollbackBytes"/> and <see cref="Blinking"/> are only the starting values: the controller's properties of
 /// the same names change them while the terminal runs.
 /// </summary>
 public sealed class TerminalOptions
@@ -60,6 +60,10 @@ public sealed class TerminalOptions
 
     /// <summary>The colours. Programs can change any of them while running (OSC 4, 10, 11, 12).</summary>
     public TerminalTheme Theme { get; init; } = TerminalTheme.Dark;
+
+    /// <summary>Whether what the program makes blink does: its cursor, and text (SGR 5). On by default;
+    /// off, both are steady. For an app's own setting: the user has a switch in the terminal's menu.</summary>
+    public bool Blinking { get; init; } = true;
 
     /// <summary>The default <see cref="MaxImageBytes"/>: 64 MiB.</summary>
     public const long DefaultMaxImageBytes = 64L * 1024 * 1024;
