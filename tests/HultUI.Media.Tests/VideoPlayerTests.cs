@@ -622,8 +622,7 @@ public class VideoPlayerTests
         f.Session.PumpFrame();
         Assert.Contains("1.5×", MenuItems(w));
         ElapseAHide(f);
-        w.PressKey(KeyCode.Escape);     // the button's tooltip, open by now
-        w.PressKey(KeyCode.Escape);     // the menu's
+        w.PressKey(KeyCode.Escape);     // the menu's: its button's tooltip is not over it
         f.Session.PumpFrame();
         Assert.Empty(MenuItems(w));
         ElapseAHide(f);
