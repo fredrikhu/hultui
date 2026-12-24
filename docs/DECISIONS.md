@@ -1654,6 +1654,24 @@ call each. There is no validation framework: rules, and when to show that one is
 - **An error is announced only after the control was left.** Told earlier it interrupts, and on the focused control
   a reader says it already.
 
+### An element that leaves is out of the tree at once, and only its picture fades (plan 25, step 3.1)
+
+`.Exit(Motion.Fade(…))` draws a removed subtree a while longer ([design/ENTER-EXIT.md](design/ENTER-EXIT.md)). The parent keeps
+it beside its children, and only the renderer looks there. Declined:
+
+- **Keeping the element in the tree, marked as leaving.** Focus, hit testing, Tab, the accessibility tree, the differ and
+  every app that walks `Children` would each have to know. A modal dialog would keep the keys while it fades.
+- **Siblings that wait for the space.** The page would move twice, or late. An app that wants it animates the height.
+- **A bitmap of the element as it was.** It costs a render target the size of the element, is blurred at another scale,
+  and cannot be made in the frame the element leaves, which has nothing to draw into yet.
+- **The app's `Opacity`** as what fades. A rebuild writes it and a hover style gives it back, both in the middle
+  of a fade. The fade has a level of its own.
+- **An exit for rows of a `VirtualList`.** A scroll takes rows away all the time, and nothing tells that from a row
+  that was deleted.
+
+**A closed popup's components wait with their builds until it has faded.** Closing an overlay unmounts nothing, and a
+choice in a popover usually changes what the popover shows. It would change in front of the user as it goes.
+
 ### A popup is held to its window by its own maximum size, not by the layout engine (plan 25, step 2.5)
 
 No popup may be larger than its window less a margin. There were three places to say so.

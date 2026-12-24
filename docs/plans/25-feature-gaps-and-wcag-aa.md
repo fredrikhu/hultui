@@ -426,6 +426,16 @@ worth doing). Sizes are in §7.
   (surprising, and an app can animate the height itself).
 - **Existing apps:** none until they use it. The framework's dialogs, popovers and menus get a short exit, which
   reduced motion turns off.
+- **As built (step 3.1), where it differs or says more** ([design note](../design/ENTER-EXIT.md)):
+  - **Only the element that itself joins or leaves plays**, not what is inside it. Rows of a list and the other
+    children a control makes itself play none.
+  - **A key that comes back** ends its old picture, and its enter goes on from there.
+  - **Tooltips have no exit**, and a menu that opens ends the fade of the last one, so a menu bar never shows two.
+  - **A closed popup's components build nothing until it has faded.** Closing an overlay unmounts nothing, and a choice
+    in a popover would have changed the popover as it went.
+  - **`IsHosted` is false for a closed overlay's content while it fades.** A film in it began to listen again with each
+    paint, and would have kept the display awake for good.
+  - **Toasts, expanders and diagram nodes** keep their own ways: each animates more than a fade.
 
 ### A7. Content crushed below its own size
 

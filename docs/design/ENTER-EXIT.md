@@ -96,6 +96,9 @@ closed overlay is out of `_overlays`, so the keyboard, the pointer and readers h
 - **Its components build nothing while it leaves.** They are alive, and a choice in a popover usually changes
   what the popover shows: it would change, or empty, as it fades. What was asked for meanwhile is built when
   the picture goes.
+- **Nothing in it is hosted** (`Element.IsHosted`) while it leaves. A video starts to listen when it is painted, and
+  would hand the window its frame rate again and keep the display awake, with nothing to take them back.
+- **An empty field that had the focus** is drawn as if it still had it. Its placeholder would come up as it fades.
 - **Framework popups** leave with `Motion.Fade(0.12f)`: dialogs (the command palette too), popovers, menus
   and their flyouts, and the lists of dropdowns, combo boxes and date pickers. Tooltips do not.
 - **A dialog fades in parts**: the scrim in a fainter colour, the panel as a group of its own size. As one
