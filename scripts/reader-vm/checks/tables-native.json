@@ -1,0 +1,80 @@
+{
+  "about": "What Narrator and NVDA do with native tables (plan 25, step 3.2; plan 24, 7.6): guest/table-reference.ps1, a WPF ListView with columns and the Open dialog's list of files (Explorer's), where the keyboard moves by row, and a WPF DataGrid, where it moves by cell. No HultUI. The expectations only record that something was said: the words are the reference. 'dumpTree' saves the window's control view with what each table, row and cell says of itself.",
+  "checks": [
+    {
+      "name": "native-table-list",
+      "proves": "what a table whose keyboard moves by row says of its rows, and how a reader gets to its cells",
+      "app": "table-list",
+      "readers": ["nvda", "narrator"],
+      "steps": [
+        { "name": "tab-into-the-table", "keys": ["Tab"], "repeatUntil": { "says": "alpha", "max": 4 }, "shot": true, "dumpTree": true },
+        { "name": "down", "keys": ["Down"], "expect": { "announced": true } },
+        { "name": "down-again", "keys": ["Down"], "expect": { "announced": true } },
+        { "name": "report-focus", "readers": ["nvda"], "nvdaKeys": ["NVDA+Tab"] },
+        { "name": "cell-right-1", "keys": ["Ctrl+Alt+Right"] },
+        { "name": "cell-right-2", "keys": ["Ctrl+Alt+Right"] },
+        { "name": "cell-down", "keys": ["Ctrl+Alt+Down"] },
+        { "name": "cell-left", "keys": ["Ctrl+Alt+Left"] },
+        { "name": "column-header", "readers": ["narrator"], "narratorKeys": ["Ctrl+Shift+Alt+Up"] },
+        { "name": "where-in-the-table", "readers": ["narrator"], "narratorKeys": ["Ctrl+Shift+Alt+slash"] },
+        { "name": "current-row", "readers": ["narrator"], "narratorKeys": ["Ctrl+Shift+Alt+Right"] },
+        { "name": "current-column", "readers": ["narrator"], "narratorKeys": ["Ctrl+Shift+Alt+Down"] },
+        { "name": "last-cell", "readers": ["narrator"], "narratorKeys": ["Ctrl+Alt+End"] },
+        { "name": "down-from-there", "keys": ["Down"] },
+        { "name": "first-child-object", "readers": ["nvda"], "nvdaKeys": ["NVDA+numpad2"] },
+        { "name": "next-object", "readers": ["nvda"], "nvdaKeys": ["NVDA+numpad6"] },
+        { "name": "parent-objects", "readers": ["nvda"], "nvdaKeys": ["NVDA+numpad8", "NVDA+numpad8"], "keyGapMs": 2500 },
+        { "name": "scan-mode-on", "readers": ["narrator"], "narratorKeys": ["Narrator+Space"] },
+        { "name": "scan-t-next-table", "readers": ["narrator"], "narratorKeys": ["Shift+t"] },
+        { "name": "scan-down-1", "readers": ["narrator"], "narratorKeys": ["Down"] },
+        { "name": "scan-down-2", "readers": ["narrator"], "narratorKeys": ["Down"] },
+        { "name": "scan-down-3", "readers": ["narrator"], "narratorKeys": ["Down"] },
+        { "name": "scan-cell-right", "readers": ["narrator"], "narratorKeys": ["Ctrl+Alt+Right"] },
+        { "name": "scan-cell-down", "readers": ["narrator"], "narratorKeys": ["Ctrl+Alt+Down"], "shot": true }
+      ]
+    },
+    {
+      "name": "native-table-grid",
+      "proves": "what a table whose keyboard moves by cell says as it moves",
+      "app": "table-grid",
+      "readers": ["nvda", "narrator"],
+      "steps": [
+        { "name": "tab-into-the-table", "keys": ["Tab"], "repeatUntil": { "says": "alpha", "max": 4 }, "shot": true, "dumpTree": true },
+        { "name": "down", "keys": ["Down"], "expect": { "announced": true } },
+        { "name": "right", "keys": ["Right"], "expect": { "announced": true } },
+        { "name": "down-in-the-column", "keys": ["Down"], "expect": { "announced": true } },
+        { "name": "cell-right", "keys": ["Ctrl+Alt+Right"] },
+        { "name": "cell-down", "keys": ["Ctrl+Alt+Down"] },
+        { "name": "column-header", "readers": ["narrator"], "narratorKeys": ["Ctrl+Shift+Alt+Up"] },
+        { "name": "where-in-the-table", "readers": ["narrator"], "narratorKeys": ["Ctrl+Shift+Alt+slash"] },
+        { "name": "current-row", "readers": ["narrator"], "narratorKeys": ["Ctrl+Shift+Alt+Right"] },
+        { "name": "report-current-object", "readers": ["nvda"], "nvdaKeys": ["NVDA+numpad5"] },
+        { "name": "parent-object", "readers": ["nvda"], "nvdaKeys": ["NVDA+numpad8"] }
+      ]
+    },
+    {
+      "name": "native-table-files",
+      "proves": "what Explorer's details view says of its rows, and how a reader gets to its cells",
+      "app": "table-files",
+      "readers": ["nvda", "narrator"],
+      "steps": [
+        { "name": "back-into-the-list", "keys": ["Shift+Tab"], "repeatUntil": { "says": "items view", "max": 4 }, "shot": true },
+        { "name": "down", "keys": ["Down"], "expect": { "announced": true } },
+        { "name": "down-again", "keys": ["Down"], "shot": true, "dumpTree": true, "expect": { "announced": true } },
+        { "name": "cell-right-1", "keys": ["Ctrl+Alt+Right"] },
+        { "name": "cell-right-2", "keys": ["Ctrl+Alt+Right"] },
+        { "name": "cell-down", "keys": ["Ctrl+Alt+Down"] },
+        { "name": "column-header", "readers": ["narrator"], "narratorKeys": ["Ctrl+Shift+Alt+Up"] },
+        { "name": "where-in-the-table", "readers": ["narrator"], "narratorKeys": ["Ctrl+Shift+Alt+slash"] },
+        { "name": "current-row", "readers": ["narrator"], "narratorKeys": ["Ctrl+Shift+Alt+Right"] },
+        { "name": "down-from-there", "keys": ["Down"] },
+        { "name": "first-child-object", "readers": ["nvda"], "nvdaKeys": ["NVDA+numpad2"] },
+        { "name": "next-object", "readers": ["nvda"], "nvdaKeys": ["NVDA+numpad6"] },
+        { "name": "scan-mode-on", "readers": ["narrator"], "narratorKeys": ["Narrator+Space"] },
+        { "name": "scan-down-1", "readers": ["narrator"], "narratorKeys": ["Down"] },
+        { "name": "scan-down-2", "readers": ["narrator"], "narratorKeys": ["Down"] },
+        { "name": "scan-cell-right", "readers": ["narrator"], "narratorKeys": ["Ctrl+Alt+Right"] }
+      ]
+    }
+  ]
+}
