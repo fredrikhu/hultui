@@ -179,6 +179,28 @@ public sealed class HiddenWindowUiTests(ITestOutputHelper output)
         Assert.Equal(bounds with { Maximized = maximized }, window.Placement);
     }
 
+    /// <summary>The same placements with the window on screen, where they went wrong as well.</summary>
+    [UiTheory]
+    [InlineData(WindowStyle.Borderless, State.FullScreenFromMaximized, false)]
+    [InlineData(WindowStyle.Borderless, State.FullScreenFromMaximized, true)]
+    [InlineData(WindowStyle.Borderless, State.MinimizedFromMaximized, false)]
+    [InlineData(WindowStyle.Borderless, State.MinimizedFromMaximized, true)]
+    [InlineData(WindowStyle.Default, State.FullScreenFromMaximized, false)]
+    [InlineData(WindowStyle.Default, State.FullScreenFromMaximized, true)]
+    [InlineData(WindowStyle.Default, State.MinimizedFromMaximized, false)]
+    [InlineData(WindowStyle.Default, State.MinimizedFromMaximized, true)]
+    public void APlacementOnScreen_HoldsFromFullScreenAndMinimized(WindowStyle style, State state, bool maximized)
+    {
+        using var rig = In(state, style);
+        var placement = rig.Normal with { X = rig.Normal.X + 60, Width = 700, Maximized = maximized };
+        rig.Window.Placement = placement;
+        rig.Run(8);
+        Assert.False(IsIconic(rig.Hwnd));
+        Assert.False(rig.Window.IsFullscreen);
+        Assert.Equal(maximized, IsZoomed(rig.Hwnd));
+        Assert.Equal(placement, rig.Window.Placement);
+    }
+
     [UiTheory]
     [MemberData(nameof(Styles))]
     public void HiddenBeforeItsFirstFrame_ItNeverShows_UntilAsked(WindowStyle style)

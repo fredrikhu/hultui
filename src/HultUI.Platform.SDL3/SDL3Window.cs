@@ -2000,8 +2000,10 @@ public sealed unsafe partial class SDL3Window : IPlatformWindow, IWindowChrome, 
         try
         {
             _placed = true;
-            _ownSizeWaits = false;   // these bounds are for the scale there is now
             if (IsFullscreen) SetFullscreen(false);
+            // These bounds are for the scale there is now. After leaving full screen, which back to
+            // maximized has the window's old size wait, and that undid the size given here.
+            _ownSizeWaits = false;
             if (OperatingSystem.IsWindows() && IsHidden) PlaceHidden(value, fit);
             else if (OperatingSystem.IsWindows()) PlaceWin32(value, fit);
             else PlaceSdl(value);
@@ -2031,6 +2033,8 @@ public sealed unsafe partial class SDL3Window : IPlatformWindow, IWindowChrome, 
         {
             using var quiet = WindowsActivation.RefuseIfUnwanted();
             WindowsPlacement.RestoreNow(hwnd);
+            // Minimized from maximized, that was only the first half of the way.
+            if (WindowsPlacement.IsMaximizedOrMinimized(hwnd)) WindowsPlacement.RestoreNow(hwnd);
         }
         WindowsPlacement.Move(hwnd, fit);
         // Saved at a smaller text size than now: the minimum size has made it larger.
