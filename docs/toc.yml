@@ -78,5 +78,7 @@
       href: design/DIAGRAMS.md
     - name: Runtime permissions
       href: design/PERMISSIONS.md
+    - name: Desktop integration (design)
+      href: design/DESKTOP-INTEGRATION.md
 - name: API
   href: api/toc.yml

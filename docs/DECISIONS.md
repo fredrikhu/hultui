@@ -1630,6 +1630,19 @@ JIT does not inline a method that has one, and in the dispatcher itself it made 
 inside a build is ignored by that build, and what is marked during a frame is wiped with the frame's own
 marks. So an error from inside either is held until it is over.
 
+### An application in the tray keeps its window, and the system draws the menu (plan 25, step 3.3)
+
+`Window.Hide`, `ExitMode.OnQuit` and `TrayIcon` ([DESKTOP-INTEGRATION.md](design/DESKTOP-INTEGRATION.md)). Declined:
+
+- **Closing the window and building it again** as the way into the tray. It loses what the person had open,
+  and the next show pays for a new window. `ExitMode.OnQuit` still allows it.
+- **A menu of HultUI's own at the icon.** On Wayland an app cannot place one there, a screen reader would not
+  find it where the desktop's menus are, and it would look like no other icon's menu.
+- **Asking SDL whether there is a tray on Linux.** SDL looks once, closes the D-Bus connection it shares with the
+  rest of SDL when it finds none, and does not register again with a panel that starts later. HultUI watches
+  the panel itself.
+- **Global hotkeys.** Three systems with three sets of rules, and no app here needs one.
+
 ### An error boundary replaces its content, also content that had worked (plan 25, step 1.4b)
 
 `ErrorBoundary` ([ERRORS.md](ERRORS.md#a-part-that-may-fail)) shows its fallback when a rebuild inside it

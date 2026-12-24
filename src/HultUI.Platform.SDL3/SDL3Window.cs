@@ -11,7 +11,7 @@ using static SDL.SDL3;
 
 namespace HultUI.Platform.SDL3;
 
-public sealed unsafe class SDL3Window : IPlatformWindow, IWindowChrome, INativeDragSource, IWin32WindowHandle, ISafeAreaSource,
+public sealed unsafe partial class SDL3Window : IPlatformWindow, IWindowChrome, INativeDragSource, IWin32WindowHandle, ISafeAreaSource,
     IFilmWindow
 {
     private static bool _sdlInitialized;
@@ -1266,6 +1266,7 @@ public sealed unsafe class SDL3Window : IPlatformWindow, IWindowChrome, INativeD
 
     /// <summary>Every open SDL window, for what the platform does to all of them at once.</summary>
     internal static IEnumerable<SDL3Window> All => _registry.Values;
+    internal static bool Any => _registry.Count > 0;
 
     // ──── Safe area (docs/design/ANDROID-PLATFORM.md §3) ────
 
@@ -1619,6 +1620,7 @@ public sealed unsafe class SDL3Window : IPlatformWindow, IWindowChrome, INativeD
 
     public void Minimize()
     {
+        if (IsHidden) return;   // out of sight already, and shown it comes back open
         // From here only a focus gain says the window is back on Wayland (see MinimizedState).
         _focusedSinceMinimize = false;
         // A window that was raised asks for its own activation as it minimizes, even through
@@ -1642,7 +1644,8 @@ public sealed unsafe class SDL3Window : IPlatformWindow, IWindowChrome, INativeD
     // not to activate when shown must not do (see WindowsActivation).
     public void Maximize()
     {
-        if (OperatingSystem.IsWindows() && _customFrame is { } frame) frame.Maximize();
+        if (OperatingSystem.IsWindows() && IsHidden) KeepHidden(WindowsPlacement.MaximizeNow);
+        else if (OperatingSystem.IsWindows() && _customFrame is { } frame) frame.Maximize();
         else
         {
             using var quiet = WindowsActivation.RefuseIfUnwanted();
@@ -1652,7 +1655,8 @@ public sealed unsafe class SDL3Window : IPlatformWindow, IWindowChrome, INativeD
 
     public void Restore()
     {
-        if (OperatingSystem.IsWindows() && _customFrame is { } frame) frame.Restore();
+        if (OperatingSystem.IsWindows() && IsHidden) KeepHidden(WindowsPlacement.OpenNow);
+        else if (OperatingSystem.IsWindows() && _customFrame is { } frame) frame.Restore();
         else
         {
             using var quiet = WindowsActivation.RefuseIfUnwanted();
@@ -1662,6 +1666,7 @@ public sealed unsafe class SDL3Window : IPlatformWindow, IWindowChrome, INativeD
 
     public void Raise()
     {
+        if (RaiseLater(null)) return;
         // Un-minimize first, then bring to front — and only un-minimize. Restoring was
         // unconditional, and a restore is also what takes a window out of maximized, so every
         // raise of a maximized window (a file handed over from a second launch) shrank it.
@@ -1680,6 +1685,7 @@ public sealed unsafe class SDL3Window : IPlatformWindow, IWindowChrome, INativeD
     /// token, <see cref="Raise()"/>. (X11 does not use the token yet.)</remarks>
     public void Raise(string? activationToken)
     {
+        if (RaiseLater(activationToken)) return;
         if (!string.IsNullOrEmpty(activationToken) && OperatingSystem.IsLinux() && _window != null && IsWayland
             && WaylandActivation.Open(GlobalWaylandDisplay()) is { } activation
             && activation.Activate(activationToken, WindowPointer(SDL_PROP_WINDOW_WAYLAND_SURFACE_POINTER)))
@@ -1742,6 +1748,8 @@ public sealed unsafe class SDL3Window : IPlatformWindow, IWindowChrome, INativeD
     public void SetOwner(IPlatformWindow? owner)
     {
         if (_window == null) return;
+        _owner = owner as SDL3Window;
+        if (IsHidden) HideWithOwner();
         // SDL's parent of a top-level window is its owner (Windows: GWLP_HWNDPARENT): it stays
         // above the parent and is hidden with it. An owner of another platform cannot be one.
         if (owner is null) SDL_SetWindowParent(_window, null);
@@ -1799,6 +1807,13 @@ public sealed unsafe class SDL3Window : IPlatformWindow, IWindowChrome, INativeD
     public void SetFullscreen(bool fullscreen)
     {
         if (_window == null || IsFullscreen == fullscreen) return;
+        // The way in restores a maximized window and the way out maximizes it, which show it.
+        if (OperatingSystem.IsWindows() && IsHidden) ChangeFullscreenHidden(fullscreen);
+        else ChangeFullscreen(fullscreen);
+    }
+
+    private void ChangeFullscreen(bool fullscreen)
+    {
         // A maximized window is restored first and maximized again on the way out, and both
         // activate it (see WindowsActivation).
         using var quiet = WindowsActivation.RefuseIfUnwanted();
@@ -1985,9 +2000,12 @@ public sealed unsafe class SDL3Window : IPlatformWindow, IWindowChrome, INativeD
         try
         {
             _placed = true;
-            _ownSizeWaits = false;   // these bounds are for the scale there is now
             if (IsFullscreen) SetFullscreen(false);
-            if (OperatingSystem.IsWindows()) PlaceWin32(value, fit);
+            // These bounds are for the scale there is now. After leaving full screen, which back to
+            // maximized has the window's old size wait, and that undid the size given here.
+            _ownSizeWaits = false;
+            if (OperatingSystem.IsWindows() && IsHidden) PlaceHidden(value, fit);
+            else if (OperatingSystem.IsWindows()) PlaceWin32(value, fit);
             else PlaceSdl(value);
             UpdateSize();
         }
@@ -2015,12 +2033,15 @@ public sealed unsafe class SDL3Window : IPlatformWindow, IWindowChrome, INativeD
         {
             using var quiet = WindowsActivation.RefuseIfUnwanted();
             WindowsPlacement.RestoreNow(hwnd);
+            // Minimized from maximized, that was only the first half of the way.
+            if (WindowsPlacement.IsMaximizedOrMinimized(hwnd)) WindowsPlacement.RestoreNow(hwnd);
         }
         WindowsPlacement.Move(hwnd, fit);
         // Saved at a smaller text size than now: the minimum size has made it larger.
         if (WindowsPlacement.Read(hwnd) is var landed && (landed.Width > fit.Width || landed.Height > fit.Height)) KeepOnScreen();
         if (!fit.Maximized) return;
         if (_shown) Maximize();
+        else if (IsHidden) WindowsPlacement.MaximizeNow(hwnd);
         else
         {
             WindowsPlacement.ShowMaximizedCloaked(hwnd);
@@ -2525,7 +2546,7 @@ public sealed unsafe class SDL3Window : IPlatformWindow, IWindowChrome, INativeD
 
     /// <summary>When the next display-colour poll is due, on the <see cref="System.Diagnostics.Stopwatch"/>
     /// (the system <see cref="TimeProvider"/>'s timestamps), or null when no window polls: one
-    /// polls only with a Vulkan host and no display-colour event, and not while minimized. The
+    /// polls only with a Vulkan host and no display-colour event, and not while minimized or hidden. The
     /// idle frame loop waits for it; a GL window, which has no format to change, an event-driven
     /// one and a minimized one cost nothing. A minimized window is polled again by the pass its
     /// restore wakes, which pumps (and so polls, the poll being long due) before it draws.</summary>
@@ -2535,7 +2556,7 @@ public sealed unsafe class SDL3Window : IPlatformWindow, IWindowChrome, INativeD
         {
             if (!OperatingSystem.IsWindows()) return null;
             foreach (var window in _registry.Values)
-                if (window._vulkanHost is not null && window._displayInformation is null && !window.IsMinimized)
+                if (window._vulkanHost is not null && window._displayInformation is null && !window.IsMinimized && !window.IsHidden)
                     return _nextDisplayColorPoll;
             return null;
         }
@@ -2779,20 +2800,22 @@ public sealed unsafe class SDL3Window : IPlatformWindow, IWindowChrome, INativeD
     /// Reveals the window (created hidden). Call once, right after the first
     /// frame has been rendered and swapped, so the window's first visible
     /// composite shows real content instead of the uninitialized GL surface.
-    /// No-op on subsequent calls.
+    /// No-op on subsequent calls, until <see cref="Show"/> after a <see cref="Hide"/>.
     /// </summary>
     public void EnsureShown()
     {
-        if (_shown || _window == null) return;
+        if (_shown || _window == null || IsHidden) return;
         _shown = true;
-        if (ShowWithoutActivation && OperatingSystem.IsWindows())
+        bool quietly = ShowWithoutActivation || _followsOwner;
+        _followsOwner = false;
+        if (quietly && OperatingSystem.IsWindows())
         {
             // The activation the show asks for is refused on this thread. Not through SDL's hint,
             // which the environment or an override can pin to activating.
             using var quiet = WindowsActivation.Refuse();
             SDL_ShowWindow(_window);
         }
-        else if (ShowWithoutActivation)
+        else if (quietly)
         {
             // SDL reads the hint as it shows a window. Only for this show: the app's own
             // setting, if it has one, comes back after it.
@@ -2811,6 +2834,7 @@ public sealed unsafe class SDL3Window : IPlatformWindow, IWindowChrome, INativeD
             _cloaked = false;
             WindowsPlacement.Uncloak(GetWin32Hwnd());
         }
+        RaiseShown();
     }
     private bool _shown;
 

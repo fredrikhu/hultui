@@ -156,6 +156,10 @@ nothing that must keep going while minimized should be driven by frames. A
 forced frame, `RunFrame(forceRender: true)`, still draws. The minimized state is
 SDL's, which the real-window test checks on Windows only.
 
+**A hidden window is treated the same** ([`Window.Hide`](MULTI-WINDOW.md#hiding-a-window)):
+`Show` brings the frame that draws what changed, and reveals the window after it. A
+forced frame draws and does not reveal it.
+
 A video in a minimized window keeps playing, because the window still serves its GPU
 image sources without drawing them (`IGpuImageSource.ServiceUndrawn`): on each pass
 it is dirty, it takes the frame mpv has waiting (`MPV_RENDER_PARAM_SKIP_RENDERING`)

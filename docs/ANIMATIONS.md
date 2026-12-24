@@ -149,6 +149,8 @@ What follows from it:
   than the idle wait used to come round): a **minimized** window, which is not drawn at all.
   A minimized player's bar still hides on time and a toast still comes and goes; the first
   frame after the restore draws where they ended.
+- While every window is **hidden** (`Window.Hide`), a tween steps only when something else wakes the loop, by the
+  time that has passed: an app in the tray sleeps. It ends where it would have.
 - A host that drives `Application.RunFrame` from its own loop (a game loop) steps them once
   per call, by the delta it passes: call it once per frame it means to draw. A headless
   `PumpFrame()` is one such call; `HeadlessSession.RunLoop` runs the real loop on the

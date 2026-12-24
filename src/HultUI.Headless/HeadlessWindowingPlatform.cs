@@ -14,8 +14,27 @@ namespace HultUI.Headless;
 /// desktop's settings (<see cref="SetColorScheme"/> and the ones beside it).
 /// </summary>
 internal sealed class HeadlessWindowingPlatform : IWindowingPlatform, IMonitorSource, IDesktopSettingsSource, ISideBySidePlatform,
-    IAppLifecycleSource, IAppFonts, IPermissionSource
+    IAppLifecycleSource, IAppFonts, IPermissionSource, ITrayPlatform
 {
+    // ──── The tray (HeadlessSession.TrayIcons) ────
+
+    private readonly List<HeadlessTrayIcon> _trayIcons = [];
+
+    /// <summary>What shows: nothing on a desktop without a tray.</summary>
+    public IReadOnlyList<HeadlessTrayIcon> TrayIcons => IsTraySupported ? [.. _trayIcons] : [];
+
+    /// <inheritdoc/>
+    public bool IsTraySupported { get; set; } = true;
+
+    ITrayIcon ITrayPlatform.CreateTrayIcon(ITrayIconSource source)
+    {
+        var icon = new HeadlessTrayIcon(this, source);
+        _trayIcons.Add(icon);
+        return icon;
+    }
+
+    internal void Remove(HeadlessTrayIcon icon) => _trayIcons.Remove(icon);
+
     /// <summary>The session's permissions (<see cref="HeadlessSession.Permissions"/>).</summary>
     public HeadlessPermissions Permissions { get; } = new();
 
