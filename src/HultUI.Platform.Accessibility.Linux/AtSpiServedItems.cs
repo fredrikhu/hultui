@@ -168,6 +168,8 @@ internal sealed class AtSpiServedItems : AtSpiOnDemand
     /// <summary>Selected, as the list's node carries it: what the selection's events told.</summary>
     public override bool SelectedOf(int index) => List.Node is { Role: not AccessibilityRole.Menu } node && node.Served.IsSelected(index);
 
+    public override string? Language => List.Node?.Language;
+
     /// <summary>Out of the list's viewport, at the scroll the list's node carries.</summary>
     public override bool OffscreenOf(int index) =>
         List.Node is not { } node || !node.TryGetServedItemBox(index, out _, out bool offscreen) || offscreen;

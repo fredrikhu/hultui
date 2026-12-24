@@ -410,7 +410,13 @@ public static class Pages
                     {
                         app.FormEmailError = app.FormEmail.Contains('@') ? null : "Enter an address with an @.";
                         Field.FocusFirstError(app.FormFields.Current);
-                    }))));
+                    }))),
+            // In another language than the app: a screen reader is told so of each.
+            F.Card(p).Margin(new Thickness(8, 0, 0, 0)).Padding(new Thickness(20, 20, 20, 20)).Children(
+                Flex.Column(gap: 16f).AlignItems(AlignItems.FlexStart).Children(
+                    F.Body(p, "Tout est bien qui finit bien.").Language("fr"),
+                    Field.New("Your answer in French", TextInput.New(app.FormFrench).OnTextChanged(v => app.FormFrench = v)
+                        .Width(280f).Language("fr")))));
     }
 
     /// <summary>Links in a text: Tab stops at each, Enter opens it, and a reader finds each as a link.</summary>

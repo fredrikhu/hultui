@@ -247,6 +247,7 @@ public static class ElementProperties
                 if (element.LabelElement is { } label) rows.Add(new("Label", Summarize(label)));
                 Add(rows, "Description", element.AccessibleDescription);
                 Add(rows, "Heading level", element.HeadingLevel, 0);
+                Add(rows, "Language", element.Language);
                 Add(rows, "Required", YesNo(element.AccessibleRequired), "no");
                 Add(rows, "Error", element.AccessibleError);
                 if (element.AccessibleExpanded is { } expanded) rows.Add(new("Expanded", YesNo(expanded)));

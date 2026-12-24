@@ -210,6 +210,12 @@ internal sealed class UiaTextRange : INativeTextRange, IElementBound
             pRetVal = UiaVariant.FromBool(TextOf(_bridge, _elementId).IsReadOnly);
             return 0;
         }
+        // What a field holds the user may have written: in the app's language is more than is known.
+        if (attributeId == UiaInterop.UIA_CultureAttributeId && UiaInterop.LocaleOf(_bridge.LanguageOf(_elementId)) is { } locale)
+        {
+            pRetVal = UiaVariant.FromInt(locale);
+            return 0;
+        }
         IntPtr reserved;
         if (attributeId == UiaInterop.UIA_StyleIdAttributeId && Current(out int start, out int end).Headings is { } headings)
         {

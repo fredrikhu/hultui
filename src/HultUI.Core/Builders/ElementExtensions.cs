@@ -313,6 +313,11 @@ public static class ElementExtensions
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="level"/> is less than 0 or more than
     /// 9; 0 is no heading.</exception>
     public static T Heading<T>(this T el, int level) where T : Element { el.HeadingLevel = level; return el; }
+    /// <summary>The language of the element's words and of everything inside it, as a tag ("fr", "pt-BR"),
+    /// where it is not the app's: a screen reader can then speak it as it is spoken. See
+    /// <see cref="Element.Language"/>.</summary>
+    /// <exception cref="ArgumentException"><paramref name="tag"/> is no language tag ("fr_FR").</exception>
+    public static T Language<T>(this T el, string? tag) where T : Element { el.Language = tag; return el; }
     public static T AutomationId<T>(this T el, string id) where T : Element { el.AutomationId = id; return el; }
     public static T AccessibleExpanded<T>(this T el, bool expanded) where T : Element { el.AccessibleExpanded = expanded; return el; }
     /// <summary>Selected or not, for one of a set — a tab; see <see cref="Element.AccessibleSelected"/>.</summary>

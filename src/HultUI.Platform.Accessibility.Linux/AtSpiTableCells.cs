@@ -18,6 +18,8 @@ internal abstract class AtSpiOnDemand
     public abstract bool EnabledOf(int index);
     public abstract bool SelectedOf(int index);
     public abstract bool OffscreenOf(int index);
+    /// <summary>The language they are in, their list's or their table's (<see cref="AccessibilityNode.Language"/>).</summary>
+    public abstract string? Language { get; }
     /// <summary>In window-relative device pixels, as an object of a node answers it.</summary>
     public abstract (int X, int Y, int Width, int Height) BoxOf(int index);
 
@@ -93,6 +95,8 @@ internal sealed class AtSpiTableCells(AtSpiAccessible table, AccessibleColumns c
 
     /// <summary>A row is selected, not its cells.</summary>
     public override bool SelectedOf(int row) => false;
+
+    public override string? Language => table.Node?.Language;
 
     public override bool OffscreenOf(int row) =>
         TableOf(row)?.TryGetCellBox(row, column, out _, out bool offscreen) != true || offscreen;

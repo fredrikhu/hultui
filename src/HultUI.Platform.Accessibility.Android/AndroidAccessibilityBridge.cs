@@ -401,6 +401,7 @@ internal sealed class AndroidAccessibilityBridge : IAccessibilityBridge, ITreeDi
             // its hint. Linked as well (setLabeledBy), TalkBack says them twice: "…, for Email address".
             case AccessibilityProperties.Role:
             case AccessibilityProperties.HeadingLevel:
+            case AccessibilityProperties.Language:
             case AccessibilityProperties.IsPassword:
             case AccessibilityProperties.Description:
                 Content(id, AndroidContentChange.Undefined);
@@ -674,6 +675,8 @@ internal sealed class AndroidAccessibilityBridge : IAccessibilityBridge, ITreeDi
             IsOffscreen = offscreen,
             // A long press on a row finds what the list's does.
             OffersLongPress = list.OffersLongPress,
+            // It has no parent to take the list's language from.
+            Semantics = list.Language is { } language ? new() { Language = language } : null,
         };
     }
 

@@ -433,3 +433,25 @@ Not heard: `setFieldRequired`, which needs an Android 16 image.
 | Tab, from link to link | "terms of use. Link", "what we wrote in the privacy policy. Link" |
 
 A double tap opens the link, and so does Enter.
+
+## The language of text (2026-12-24, plan 25 step 3.4)
+
+- **A `LocaleSpan` on the text, the content description, the hint and the error** says the language: the element's
+  (`.Language("fr")`), or else the app's (`Strings.Language`). With neither the words are plain, and TalkBack uses
+  the voice the user chose.
+- **What a field holds has only the element's**, since the user may have written it.
+- **TalkBack's own words stay in the phone's language.** It says "Bonne nuit" with a French voice and "Edit box" with
+  its own.
+
+**Heard** on the API 35 emulator with `spikes/AndroidHello/scripts/talkback-language-check.ps1` (`-e sample language`,
+an app that says it is in English). TalkBack logs the language it gives its speech engine:
+
+| | Language |
+|---|---|
+| A text | en |
+| A text in French | fr |
+| A field that says no language | none: the user's voice |
+| A field in French | fr |
+
+The French itself could not be heard there: the speech engine of that image crashes as it loads its French voice
+(Google's `libtts_android.so`).

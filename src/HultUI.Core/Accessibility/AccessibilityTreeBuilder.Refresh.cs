@@ -865,6 +865,7 @@ public static partial class AccessibilityTreeBuilder
             || node.BuiltValue != (versioned is null ? ResolveValue(element) : null)
             || node.AutomationId != element.AutomationId
             || !AccessibleSemantics.Same(node.Semantics, element.Semantics)
+            || node.Semantics?.Language != element.LanguageInForce
             || (node.Semantics?.Related ?? default) != RelatedId(element)
             || node.Expanded != element.AccessibleExpanded
             || node.IsPassword != (element is TextInputElement { Masked: true })

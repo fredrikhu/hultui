@@ -164,6 +164,8 @@ public static class AccessibilityTreeDiffer
             changes.Add(new PropertyChange(curr, AccessibilityProperties.HeadingLevel));
         if (rare && !ReferenceEquals(prev.Semantics, curr.Semantics))
         {
+            if (prev.Semantics?.Language != curr.Semantics?.Language)
+                changes.Add(new PropertyChange(curr, AccessibilityProperties.Language));
             if (prev.IsRequired != curr.IsRequired)
                 changes.Add(new PropertyChange(curr, AccessibilityProperties.IsRequired));
             if (prev.IsReadOnly != curr.IsReadOnly)

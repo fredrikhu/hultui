@@ -134,7 +134,7 @@ internal sealed class AtSpiObjectHandler : IPathMethodHandler
                 case "Name": w.WriteVariantString(node.Name); return;
                 case "Description": w.WriteVariantString(node.Description); return;
                 case "HelpText": w.WriteVariantString(""); return;
-                case "Locale": w.WriteVariantString(Locale); return;
+                case "Locale": w.WriteVariantString(AtSpiAccessible.LocaleOf(node.Language)); return;
                 case "AccessibleId": w.WriteVariantString(""); return;
                 case "ChildCount": w.WriteVariantInt32(node.ChildCount); return;
                 case "Parent":
@@ -209,7 +209,7 @@ internal sealed class AtSpiObjectHandler : IPathMethodHandler
         {
             WriteStringEntry(ref w, "Name", node.Name);
             WriteStringEntry(ref w, "Description", node.Description);
-            WriteStringEntry(ref w, "Locale", Locale);
+            WriteStringEntry(ref w, "Locale", AtSpiAccessible.LocaleOf(node.Language));
             WriteStringEntry(ref w, "AccessibleId", "");
             WriteInt32Entry(ref w, "ChildCount", node.ChildCount);
             w.WriteDictionaryEntryStart();
@@ -372,7 +372,7 @@ internal sealed class AtSpiObjectHandler : IPathMethodHandler
                 break;
             case "GetAttributes":
                 string? level = node.Node is { } applied ? AtSpiAccessible.LevelOf(applied) : null;
-                Reply(context, "a{ss}", (ref MessageWriter w) => WriteAttribute(ref w, AtSpiConstants.AttributeLevel, level));
+                Reply(context, "a{ss}", (ref MessageWriter w) => WriteAttributes(ref w, (AtSpiConstants.AttributeLevel, level)));
                 break;
             case "GetApplication":
                 Reply(context, "(so)", (ref MessageWriter w) =>
@@ -489,7 +489,7 @@ internal sealed class AtSpiObjectHandler : IPathMethodHandler
         switch (member)
         {
             case "GetLocale":
-                Reply(context, "s", static (ref MessageWriter w) => w.WriteString(Locale));
+                Reply(context, "s", static (ref MessageWriter w) => w.WriteString(AtSpiAccessible.LocaleOf(null)));
                 break;
             case "RegisterEventListener":
             case "DeregisterEventListener":
@@ -542,12 +542,13 @@ internal sealed class AtSpiObjectHandler : IPathMethodHandler
         }
     }
 
-    /// <summary>A dictionary of attributes: one, or none where it has no value.</summary>
-    private static void WriteAttribute(ref MessageWriter w, string name, string? value)
+    /// <summary>A dictionary of those of the attributes that have a value.</summary>
+    private static void WriteAttributes(ref MessageWriter w, params ReadOnlySpan<(string Name, string? Value)> all)
     {
         var attributes = w.WriteDictionaryStart();
-        if (value is not null)
+        foreach (var (name, value) in all)
         {
+            if (value is null) continue;
             w.WriteDictionaryEntryStart();
             w.WriteString(name);
             w.WriteString(value);
@@ -788,7 +789,8 @@ internal sealed class AtSpiObjectHandler : IPathMethodHandler
                 var (style, start, end) = AtSpiText.GetStyleRun(text, reader.ReadInt32());
                 Reply(context, "a{ss}ii", (ref MessageWriter w) =>
                 {
-                    WriteAttribute(ref w, AtSpiConstants.AttributeParagraphStyle, style);
+                    // Not the app's language: the user may have written the text.
+                    WriteAttributes(ref w, (AtSpiConstants.AttributeParagraphStyle, style), (AtSpiConstants.AttributeLanguage, node.Language));
                     w.WriteInt32(start);
                     w.WriteInt32(end);
                 });
@@ -805,8 +807,12 @@ internal sealed class AtSpiObjectHandler : IPathMethodHandler
             case "GetAttributeValue":
             {
                 int offset = reader.ReadInt32();
-                string? value = reader.ReadString() == AtSpiConstants.AttributeParagraphStyle
-                    ? AtSpiText.GetStyleRun(text, offset).Style : null;
+                string? value = reader.ReadString() switch
+                {
+                    AtSpiConstants.AttributeParagraphStyle => AtSpiText.GetStyleRun(text, offset).Style,
+                    AtSpiConstants.AttributeLanguage => node.Language,
+                    _ => null,
+                };
                 Reply(context, "s", (ref MessageWriter w) => w.WriteString(value ?? ""));
                 break;
             }
@@ -884,9 +890,6 @@ internal sealed class AtSpiObjectHandler : IPathMethodHandler
 
     private static void Reply(MethodContext context, string signature, AtSpiMarshal.BodyWriter writeBody) =>
         AtSpiMarshal.Reply(context, signature, writeBody);
-
-    private static readonly string Locale =
-        System.Globalization.CultureInfo.CurrentCulture.Name.Replace('-', '_') + ".UTF-8";
 
     private static readonly string FrameworkVersion =
         typeof(AtSpiObjectHandler).Assembly.GetName().Version?.ToString() ?? "1.0";

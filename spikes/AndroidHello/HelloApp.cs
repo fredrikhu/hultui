@@ -171,6 +171,23 @@ internal static class HelloApp
     }
 
     /// <summary>
+    /// Plan 25 step 3.4 (scripts/talkback-language-check.ps1): an app in English with a text and a field in
+    /// French, and a field that says nothing of what is in it.
+    /// </summary>
+    private static void RunLanguage(Stopwatch clock)
+    {
+        using var app = new Application("HultUI language", 400, 800);
+        HultUI.Core.Localization.Strings.Language = "en";
+        app.SetRoot(Flex.Column(gap: 24).Padding(16).Children(
+            Text.New("Reports").FontSize(24f).FlexShrink(0),
+            Text.New("Tout est bien").FontSize(24f).FlexShrink(0).Language("fr"),
+            TextInput.New("Bonne nuit").FlexShrink(0).Language("fr"),
+            TextInput.New("God natt").FlexShrink(0)));
+        Info($"language sample made at {clock.ElapsedMilliseconds} ms");
+        app.Run();
+    }
+
+    /// <summary>
     /// Plan 20 phase 5: video through libmpv on GL ES (native/mpv/build-libmpv-android.sh),
     /// scripts/video-check.ps1. Plays <see cref="VideoFile"/> in HultUI's player and logs the first
     /// frame and the frames drawn. With no file it asks for mpv's lavfi test pattern, which the
@@ -302,6 +319,7 @@ internal static class HelloApp
             else if (Sample == "a11y") RunA11y(clock);
             else if (Sample == "fields") RunFields(clock);
             else if (Sample == "links") RunLinks(clock);
+            else if (Sample == "language") RunLanguage(clock);
             else if (Sample == "targets") TargetsPage.Run(clock);
             else if (Sample == "video") RunVideo(clock);
             else if (Sample == "password") RunPassword(clock);
