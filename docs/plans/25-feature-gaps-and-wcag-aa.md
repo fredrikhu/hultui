@@ -436,6 +436,9 @@ worth doing). Sizes are in §7.
   - **`IsHosted` is false for a closed overlay's content while it fades.** A film in it began to listen again with each
     paint, and would have kept the display awake for good.
   - **Toasts, expanders and diagram nodes** keep their own ways: each animates more than a fade.
+  - **Speed:** nothing measurable in 35 scenarios against `main` (median +0.1 %, 8 turns each), the same allocations and
+    the same size of an element. Opening a popover takes 0.01 ms longer. The perf suite's popup scenarios now wait for
+    the last popup to fade, or they would time its picture too: 2 ms a frame for a dialog on the CPU surface.
 
 ### A7. Content crushed below its own size
 
