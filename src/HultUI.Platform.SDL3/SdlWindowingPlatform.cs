@@ -397,6 +397,8 @@ public sealed unsafe class SdlWindowingPlatform : IWindowingPlatform, IMonitorSo
         {
             SDL3Window.EnsureSDLInitialized();
             _waitWindow = SDL_CreateWindow((byte*)null, 1, 1, SDL_WindowFlags.SDL_WINDOW_HIDDEN);
+            // What SDL tells of the new window would end the wait. No window of ours is there to miss any.
+            SDL_FlushEvents((uint)SDL_EventType.SDL_EVENT_WINDOW_FIRST, (uint)SDL_EventType.SDL_EVENT_WINDOW_LAST);
         }
         if (OperatingSystem.IsWindows())
         {
