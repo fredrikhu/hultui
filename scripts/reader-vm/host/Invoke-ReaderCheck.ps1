@@ -59,6 +59,8 @@ $appDefs = @{
     fluent   = @{ Exe = $manifest.exe.fluent; Env = @{}; Args = @() }
     # The terminal sample on its own demo shell, whose output is the same every time.
     terminal = @{ Exe = $manifest.exe.terminal; Env = @{}; Args = @('--demo') }
+    # On an assembly every Windows has: 8 namespaces, 11 edges.
+    lattice  = @{ Exe = $manifest.exe.lattice; Env = @{}; Args = @('C:\Windows\Microsoft.NET\Framework64\v4.0.30319\Microsoft.Activities.Build.dll') }
     # The native reference (guest\native-reference.ps1): Windows Forms in Windows PowerShell 5.1, no HultUI.
     native   = @{ Exe = 'C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe'; Env = @{}
                   Args = @('-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', 'C:\harness\native-reference.ps1') }

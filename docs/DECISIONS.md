@@ -215,6 +215,34 @@ the next places it. The window does this as a capture that outlasts the release,
 - **Internal for now.** An app's own "pick up and place" would be a public API with one user. The menu pattern
   in DRAG-AND-DROP.md covers what apps make draggable.
 
+### Shift and an arrow go through a node's edges (plan 25, step 3.5b)
+
+**The keys.** The arrows alone go to the nearest node, Ctrl and an arrow pans, and Alt+Left goes up a level, so Shift
+is the free modifier. It works on every keyboard layout. GoJS uses Ctrl and an arrow for the same, after the user has
+turned its keyboard mode on.
+
+- **Not a letter or a bracket:** the app's own letters would clash, and `[` needs AltGr on a Nordic keyboard.
+- **Not Tab into the edges:** a node with 300 edges would be 300 stops before the next control.
+- **Not by direction**, as between nodes: edges cross, share a border and leave the same side. Next and previous always
+  reach all of them, in the order the node's description has.
+
+**The edge is a real focus target, one at a time.** A link made for the step sits in the node's own element and goes with
+the next step. A reader then tells it, draws its box and follows it with its own keys, and nothing in Core is new. An
+element for each edge would cost every frame and every reader in a diagram with thousands. An announcement with the focus
+left on the node would cost nothing, but a reader could neither repeat the edge nor follow it.
+
+### The player's bar stays for the keyboard, not for a click (plan 25, step 3.5b)
+
+**A focus the keyboard or a screen reader put in the bar holds it; one a click left there does not**, as in Chromium.
+Firefox shows its bar for the focus but then hides it with the focus inside.
+
+- **Not a hidden bar without Tab stops:** Tab would then skip the player's buttons until something else had shown them.
+- **A click does not hold it**, because the button that was clicked keeps the focus, and the bar would stay over the film
+  until the user clicked the picture. The focus goes to the picture as the bar goes, as it did on a D-pad.
+- **Escape leaves the bar**, because a bar that stays for the keys needs a key to be rid of it. Tab to its end would do,
+  after a stop at each control on the way.
+- **A D-pad keeps the user's choice** (`docs/design/TV-VIDEO.md` §2b): the bar goes, and the focus with it.
+
 ### Who has the keyboard: a box is not focusable by itself, a scroll view can be (plan 25, step 2.4)
 
 **`OnClick` does not make a box focusable.** It would fix every mouse-only button at once, but a list that has the

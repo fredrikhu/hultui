@@ -32,6 +32,8 @@ $projects = @{
     fluent   = @{ Path = 'samples/HultUI.Samples.Fluent/HultUI.Samples.Fluent.csproj'; Exe = 'HultUI.Samples.Fluent.exe' }
     # Built only when asked for: -Apps terminal.
     terminal = @{ Path = 'samples/HultUI.Samples.Terminal/HultUI.Samples.Terminal.csproj'; Exe = 'HultUI.Samples.Terminal.exe' }
+    # Built only when asked for: -Apps lattice.
+    lattice  = @{ Path = 'apps/Lattice/Lattice/Lattice.csproj'; Exe = 'Lattice.exe' }
     # The WinUI reference (plan 24, 7.3): Windows' own XAML, no HultUI. Built only when asked for: -Apps winui.
     winui    = @{ Path = 'scripts/reader-vm/guest/winui-reference/WinUiReference.csproj'; Exe = 'WinUiReference.exe' }
 }

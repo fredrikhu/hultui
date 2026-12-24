@@ -16,7 +16,8 @@ node's references.
 - **The diagram:** drag to pan, Ctrl+wheel to zoom, 0 to fit. Double-click a collapsed namespace or
   assembly to open it in place; the buttons on a frame's title drill into it and collapse it. Ctrl+E
   shows the assemblies that were not read, one node each. With the keyboard: Tab into it, arrows move
-  between nodes and frames, Space opens or collapses, Enter drills in.
+  between nodes and frames, Space opens or collapses, Enter drills in. Shift and an arrow go through a
+  node's references one at a time, saying their kinds, and Enter follows one to its other end.
 - **Drilling down:** a frame, or a collapsed namespace or assembly, shown on its own, with what it
   references outside it and what references it around it. A double-click on a frame drills in too. The
   breadcrumbs over the diagram lead back, as do Backspace in the diagram and Alt+Left.
