@@ -57,6 +57,8 @@ $appDefs = @{
     junction = @{ Exe = $manifest.exe.junction; Env = @{ XDG_CONFIG_HOME = 'C:\fixtures\config' }; Args = @() }
     meridian = @{ Exe = $manifest.exe.meridian; Env = @{ XDG_CONFIG_HOME = 'C:\fixtures\config' }; Args = @() }
     fluent   = @{ Exe = $manifest.exe.fluent; Env = @{}; Args = @() }
+    # On an assembly every Windows has: 8 namespaces, 11 edges.
+    lattice  = @{ Exe = $manifest.exe.lattice; Env = @{}; Args = @('C:\Windows\Microsoft.NET\Framework64\v4.0.30319\Microsoft.Activities.Build.dll') }
     # The native reference (guest\native-reference.ps1): Windows Forms in Windows PowerShell 5.1, no HultUI.
     native   = @{ Exe = 'C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe'; Env = @{}
                   Args = @('-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', 'C:\harness\native-reference.ps1') }

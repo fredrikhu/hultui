@@ -243,11 +243,12 @@ video path.**
 ## `VideoPlayer`
 
 The overlay: a transport bar (play, back/forward by `JumpStep`, scrubber, volume, rate
-menu, full-screen button) that appears on pointer movement and fades out.
+menu, full-screen button) that appears on pointer movement, a key, or the focus coming to one of its
+controls, and fades out.
 
 | Member | Default | Meaning |
 |---|---|---|
-| `AutoHideControls`, `AutoHideDelay` | `true`, 2.5 s | the bar hides while playing and the pointer is still |
+| `AutoHideControls`, `AutoHideDelay` | `true`, 2.5 s | the bar hides while playing and the pointer is still, unless the keyboard has one of its controls |
 | `FadeDuration` | 300 ms | fade-out; fade-in is half of it |
 | `SeekStep` | 5 s | Left / Right |
 | `JumpStep` | 10 s | J / L and the two buttons; signal-backed |
@@ -261,6 +262,12 @@ menu, full-screen button) that appears on pointer movement and fades out.
 Keys: Space, K, Enter on the picture or the media play/pause key play/pause (media play and pause
 each do theirs), Left/Right and J/L seek, fast-forward and rewind as J/L, Up/Down volume, M mute, F
 full screen, Home/End, 0–9 jump to that tenth. Media stop, next and previous are the app's to bind.
+
+**Tab goes through the bar**, hidden or not: the focus shows it, and it stays while a control in it has the focus
+from the keyboard or a screen reader. Escape there gives the focus back to the picture and goes no further, and
+the bar goes after its delay; the next Escape is the app's. After a click in the bar nothing stays: it goes as the
+pointer rests, the focus goes to the picture with it, and Escape is the app's at once.
+
 On a D-pad (`Window.ArrowKeysMoveFocus`) Up/Down from the picture go into the bar instead, the arrows
 walk its buttons, and Back with the controls on screen puts them away (paused too) and gives the
 picture the focus; only with them away does Back go on to the app (`docs/design/TV-VIDEO.md` §2b). Enter or Space
