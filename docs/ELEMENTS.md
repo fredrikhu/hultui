@@ -2809,6 +2809,9 @@ stays under the pointer, so a tooltip can say why, and a reader says the tooltip
 - **It stays** while the pointer or that focus does, and while the pointer is on the tooltip itself,
   which it can reach across the gap. Clicks go through it to what is underneath.
 - **Escape closes it**, and only it: a dialog or a menu takes the next Escape.
+- **A popup closes it.** A menu, a dropdown's list, a popover or a dialog that opens closes the tooltip
+  that is open or about to open. While it shows, the element it was opened from has no tooltip, and while
+  a menu shows nothing has. So the first Escape is the popup's.
 - **A screen reader says it** as the element's description, unless `AccessibleDescription` is set or it
   only repeats the name. An element with no name at all is named by it.
 

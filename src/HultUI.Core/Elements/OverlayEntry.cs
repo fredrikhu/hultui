@@ -27,6 +27,9 @@ internal sealed class OverlayEntry
     public bool IsTooltip { get; init; }
     /// <summary>Holds the keyboard while open — see <c>IOverlayHost.ShowOverlay</c>.</summary>
     public bool IsModal { get; init; }
+    /// <summary>A menu, a dropdown's list, a popover or a dialog, rather than something shown beside what
+    /// the user is doing: no tooltip of what opened it lies over it.</summary>
+    public bool IsPopup => IsHitTestable && (DismissOnOutsideClick || IsModal);
     /// <summary>What had the focus when the overlay opened: where it goes back to when the
     /// overlay closes holding it.</summary>
     public Element? FocusBefore { get; init; }

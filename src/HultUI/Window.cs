@@ -6167,6 +6167,10 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
 
     private OverlayHandle Show(OverlayEntry entry)
     {
+        // The tooltip of the button that opened a menu, open or still in its delay, would lie over the
+        // menu and take the Escape meant for it.
+        if (entry.IsPopup) HideTooltip();
+
         var content = entry.Content;
         entry.WantedX = entry.X;
         entry.WantedY = entry.Y;
@@ -6838,16 +6842,36 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         _pointerOnTooltip = false;
     }
 
-    private static (Element? owner, string? text) FindTooltipOwner(Element? element)
+    /// <summary>The nearest element with a tooltip, from <paramref name="element"/> up, and its text;
+    /// none while it has a popup open.</summary>
+    private (Element? owner, string? text) FindTooltipOwner(Element? element)
     {
         var current = element;
         while (current is not null)
         {
             if (current.TooltipText is not null)
-                return (current, current.TooltipText);
+                return HasPopupOpen(current) ? (null, null) : (current, current.TooltipText);
             current = current.Parent;
         }
         return (null, null);
+    }
+
+    /// <summary>Whether a popup opened from <paramref name="owner"/>, or from inside it, is showing. A
+    /// menu counts for every element: it has the keys, Escape among them, whatever it opened on.</summary>
+    private bool HasPopupOpen(Element owner)
+    {
+        if (_contextMenuElement is not null) return true;
+        for (int i = 0; i < _overlays.Count; i++)
+            if (_overlays[i] is { IsPopup: true } popup && (IsIn(popup.Anchor) || IsIn(popup.FocusBefore)))
+                return true;
+        return false;
+
+        bool IsIn(Element? element)
+        {
+            for (; element is not null; element = element.Parent)
+                if (ReferenceEquals(element, owner)) return true;
+            return false;
+        }
     }
 
     // ──── Context Menu ────
