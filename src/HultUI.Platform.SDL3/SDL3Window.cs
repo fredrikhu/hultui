@@ -1655,7 +1655,7 @@ public sealed unsafe partial class SDL3Window : IPlatformWindow, IWindowChrome, 
 
     public void Restore()
     {
-        if (OperatingSystem.IsWindows() && IsHidden) KeepHidden(WindowsPlacement.RestoreNow);
+        if (OperatingSystem.IsWindows() && IsHidden) KeepHidden(WindowsPlacement.OpenNow);
         else if (OperatingSystem.IsWindows() && _customFrame is { } frame) frame.Restore();
         else
         {
@@ -1808,7 +1808,7 @@ public sealed unsafe partial class SDL3Window : IPlatformWindow, IWindowChrome, 
     {
         if (_window == null || IsFullscreen == fullscreen) return;
         // The way in restores a maximized window and the way out maximizes it, which show it.
-        if (OperatingSystem.IsWindows() && IsHidden) KeepHidden(_ => ChangeFullscreen(fullscreen));
+        if (OperatingSystem.IsWindows() && IsHidden) ChangeFullscreenHidden(fullscreen);
         else ChangeFullscreen(fullscreen);
     }
 
@@ -2002,7 +2002,7 @@ public sealed unsafe partial class SDL3Window : IPlatformWindow, IWindowChrome, 
             _placed = true;
             _ownSizeWaits = false;   // these bounds are for the scale there is now
             if (IsFullscreen) SetFullscreen(false);
-            if (OperatingSystem.IsWindows() && IsHidden) KeepHidden(_ => PlaceWin32(value, fit));
+            if (OperatingSystem.IsWindows() && IsHidden) PlaceHidden(value, fit);
             else if (OperatingSystem.IsWindows()) PlaceWin32(value, fit);
             else PlaceSdl(value);
             UpdateSize();

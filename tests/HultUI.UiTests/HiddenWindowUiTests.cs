@@ -74,80 +74,109 @@ public sealed class HiddenWindowUiTests(ITestOutputHelper output)
         }
     }
 
-    [UiTheory]
-    [MemberData(nameof(Styles))]
-    public void TheWindow_ComesBackAsItWas(WindowStyle style)
+    public enum State { Normal, Maximized, FullScreen, FullScreenFromMaximized, Minimized, MinimizedFromMaximized }
+
+    public static TheoryData<WindowStyle, State> StylesAndStates()
     {
-        using var rig = new Rig(style);
-        var window = rig.Window;
-        window.Placement = rig.Normal;
-        rig.Run();
+        var data = new TheoryData<WindowStyle, State>();
+        foreach (var style in new[] { WindowStyle.Borderless, WindowStyle.Default })
+            foreach (var state in Enum.GetValues<State>()) data.Add(style, state);
+        return data;
+    }
 
-        rig.HideAndShow();
-        Assert.Equal(rig.Normal, window.Placement);
-
-        window.Maximize();
+    /// <summary>A window on screen in the state.</summary>
+    private static Rig In(State state, WindowStyle style)
+    {
+        var rig = new Rig(style);
+        rig.Window.Placement = rig.Normal;
         rig.Run();
-        Assert.True(IsZoomed(rig.Hwnd));
-        rig.HideAndShow();
-        Assert.True(IsZoomed(rig.Hwnd), "not maximized any more");
-        Assert.Equal(rig.Normal with { Maximized = true }, window.Placement);
-
-        window.SetFullscreen(true);
+        if (state is State.Maximized or State.FullScreenFromMaximized or State.MinimizedFromMaximized)
+        {
+            rig.Window.Maximize();
+            rig.Run();
+        }
+        if (state is State.FullScreen or State.FullScreenFromMaximized) rig.Window.SetFullscreen(true);
+        if (state is State.Minimized or State.MinimizedFromMaximized) rig.Window.Minimize();
         rig.Run();
-        var full = OuterRect(rig.Hwnd);
-        rig.HideAndShow();
-        Assert.True(window.IsFullscreen);
-        Assert.Equal(full, OuterRect(rig.Hwnd));
-        window.SetFullscreen(false);
-        rig.Run();
-        Assert.True(IsZoomed(rig.Hwnd));
-
-        // Minimized from maximized: open, as it was before.
-        window.Minimize();
-        rig.Run();
-        Assert.True(IsIconic(rig.Hwnd));
-        rig.HideAndShow();
-        Assert.True(IsZoomed(rig.Hwnd));
-
-        window.Restore();
-        rig.Run();
-        Assert.Equal(rig.Normal, window.Placement);
-        window.Minimize();
-        rig.Run();
-        rig.HideAndShow();
-        Assert.False(IsZoomed(rig.Hwnd));
-        Assert.Equal(rig.Normal, window.Placement);
+        Assert.Equal(state is State.Maximized, IsZoomed(rig.Hwnd));
+        Assert.Equal(state is State.FullScreen or State.FullScreenFromMaximized, rig.Window.IsFullscreen);
+        Assert.Equal(state is State.Minimized or State.MinimizedFromMaximized, IsIconic(rig.Hwnd));
+        return rig;
     }
 
     [UiTheory]
-    [MemberData(nameof(Styles))]
-    public void WhatIsDoneToAHiddenWindow_ShowsWithIt_AndNotBefore(WindowStyle style)
+    [MemberData(nameof(StylesAndStates))]
+    public void TheWindow_ComesBackAsItWas_AndAMinimizedOneOpen(WindowStyle style, State state)
     {
-        using var rig = new Rig(style);
+        using var rig = In(state, style);
         var window = rig.Window;
-        window.Placement = rig.Normal;
+        var rect = OuterRect(rig.Hwnd);
+
+        for (int i = 0; i < 2; i++)
+        {
+            rig.HideAndShow();
+            bool maximized = state is State.Maximized or State.MinimizedFromMaximized;
+            Assert.Equal(maximized, IsZoomed(rig.Hwnd));
+            if (window.IsFullscreen) Assert.Equal(rect, OuterRect(rig.Hwnd));
+            else Assert.Equal(rig.Normal with { Maximized = maximized }, window.Placement);
+            Assert.Equal(state is State.FullScreen or State.FullScreenFromMaximized, window.IsFullscreen);
+        }
+
+        window.SetFullscreen(false);
         rig.Run();
-
-        rig.HideAndShow(window.Maximize);
-        Assert.True(IsZoomed(rig.Hwnd), "not maximized");
-        rig.HideAndShow(window.Restore);
+        Assert.Equal(state is State.Maximized or State.MinimizedFromMaximized or State.FullScreenFromMaximized, IsZoomed(rig.Hwnd));
+        window.Restore();
+        rig.Run();
         Assert.Equal(rig.Normal, window.Placement);
+    }
 
+    public enum Change { Maximize, Restore, Place, PlaceMaximized, FullScreen, Minimize }
+
+    public static TheoryData<WindowStyle, State, Change> StylesStatesAndChanges()
+    {
+        var data = new TheoryData<WindowStyle, State, Change>();
+        foreach (var style in new[] { WindowStyle.Borderless, WindowStyle.Default })
+            foreach (var state in new[] { State.Normal, State.Maximized, State.FullScreenFromMaximized, State.MinimizedFromMaximized })
+                foreach (var change in Enum.GetValues<Change>())
+                    // Maximizing or restoring a full-screen window is nothing a hidden one does differently.
+                    if (state != State.FullScreenFromMaximized || change is not (Change.Maximize or Change.Restore)) data.Add(style, state, change);
+        return data;
+    }
+
+    [UiTheory]
+    [MemberData(nameof(StylesStatesAndChanges))]
+    public void WhatIsDoneToAHiddenWindow_ShowsWithIt_AndNotBefore(WindowStyle style, State state, Change change)
+    {
+        using var rig = In(state, style);
+        var window = rig.Window;
         var moved = rig.Normal with { X = rig.Normal.X + 60, Width = 700 };
-        rig.HideAndShow(() => window.Placement = moved);
-        Assert.Equal(moved, window.Placement);
-        rig.HideAndShow(() => window.Placement = rig.Normal with { Maximized = true });
-        Assert.True(IsZoomed(rig.Hwnd), "not maximized by its placement");
-        Assert.Equal(rig.Normal with { Maximized = true }, window.Placement);
+        bool full = state is State.FullScreenFromMaximized;
+        rig.HideAndShow(() =>
+        {
+            switch (change)
+            {
+                case Change.Maximize: window.Maximize(); break;
+                case Change.Restore: window.Restore(); break;
+                case Change.Place: window.Placement = moved; break;
+                case Change.PlaceMaximized: window.Placement = moved with { Maximized = true }; break;
+                case Change.FullScreen: window.SetFullscreen(!full); break;
+                case Change.Minimize: window.Minimize(); break;
+            }
+        });
 
-        rig.HideAndShow(() => window.SetFullscreen(true));
-        Assert.True(window.IsFullscreen);
-        rig.HideAndShow(() => window.SetFullscreen(false));
-        Assert.False(window.IsFullscreen);
-        Assert.True(IsZoomed(rig.Hwnd), "not maximized after full screen");
-
-        rig.HideAndShow(window.Minimize);
+        bool nowFull = change switch { Change.FullScreen => !full, Change.Minimize => full, _ => false };
+        Assert.Equal(nowFull, window.IsFullscreen);
+        bool maximized = change switch
+        {
+            Change.Maximize or Change.PlaceMaximized => true,
+            Change.Place => false,
+            Change.Restore => state is State.MinimizedFromMaximized,   // to what it was, as on screen
+            _ => state is not State.Normal && !nowFull,
+        };
+        Assert.Equal(maximized, IsZoomed(rig.Hwnd));
+        if (nowFull) return;
+        var bounds = change is Change.Place or Change.PlaceMaximized ? moved : rig.Normal;
+        Assert.Equal(bounds with { Maximized = maximized }, window.Placement);
     }
 
     [UiTheory]
@@ -205,14 +234,16 @@ public sealed class HiddenWindowUiTests(ITestOutputHelper output)
 
         platform.WaitForEvents(1);
         platform.PumpEvents(null);
-        var before = ThreadTime();
+        QueryThreadCycleTime(GetCurrentThread(), out ulong before);
         var clock = Stopwatch.StartNew();
         platform.WaitForEvents(1000);
-        var used = ThreadTime() - before;
-        output.WriteLine($"waited {clock.ElapsedMilliseconds} ms, used {used.TotalMilliseconds} ms");
+        QueryThreadCycleTime(GetCurrentThread(), out ulong after);
+        double used = (after - before) / 1e6;
+        output.WriteLine($"waited {clock.ElapsedMilliseconds} ms, used {used} million cycles");
         Assert.InRange(clock.ElapsedMilliseconds, 900, 3000);
-        // SDL without any window looks once a millisecond, which is about 1 % of a core and more on battery.
-        Assert.True(used < TimeSpan.FromMilliseconds(5), $"the wait used {used.TotalMilliseconds} ms");
+        // SDL without any window looks once a millisecond, about 1 % of a core. In cycles: a thread's time
+        // is counted in ticks of 15 ms, which a thousand short looks slip between.
+        Assert.True(used < 5, $"the wait used {used} million cycles");
 
         platform.PumpEvents(null);
         var wake = Task.Run(async () => { await Task.Delay(100); platform.Wake(); });
@@ -226,12 +257,6 @@ public sealed class HiddenWindowUiTests(ITestOutputHelper output)
         window.SetRoot(Box.New());
         for (int i = 0; i < 3; i++) app.RunFrame(Frame);
         Assert.True(IsWindowVisible(window.NativeHandle));
-    }
-
-    private static TimeSpan ThreadTime()
-    {
-        GetThreadTimes(GetCurrentThread(), out _, out _, out long kernel, out long user);
-        return TimeSpan.FromTicks(kernel + user);
     }
 
     private static WindowPlacement OuterRect(nint hwnd)
@@ -252,5 +277,5 @@ public sealed class HiddenWindowUiTests(ITestOutputHelper output)
     [DllImport("user32")] private static extern bool IsIconic(nint hwnd);
     [DllImport("dwmapi")] private static extern int DwmGetWindowAttribute(nint hwnd, int attribute, out int value, int size);
     [DllImport("kernel32")] private static extern nint GetCurrentThread();
-    [DllImport("kernel32")] private static extern bool GetThreadTimes(nint thread, out long created, out long exited, out long kernel, out long user);
+    [DllImport("kernel32")] private static extern bool QueryThreadCycleTime(nint thread, out ulong cycles);
 }

@@ -98,6 +98,10 @@ public sealed unsafe partial class SDL3Window
     /// hidden: cloaked meanwhile and hidden again after, so nothing of it is seen, and it is what it will
     /// be when it shows.
     /// </summary>
+    /// <remarks>Shown as it is before the change. SDL keeps the state a hidden window had and gives it back
+    /// the moment Windows says the window shows, which undid a change that was itself what showed it: a
+    /// window maximized while hidden came back restored, and a minimized one was minimized again, never
+    /// drawn and so never shown.</remarks>
     [SupportedOSPlatform("windows")]
     private void KeepHidden(Action<IntPtr> change)
     {
@@ -108,6 +112,7 @@ public sealed unsafe partial class SDL3Window
         try
         {
             using var quiet = WindowsActivation.Refuse();
+            WindowsPlacement.ShowAsItIs(hwnd);
             change(hwnd);
         }
         finally
@@ -119,6 +124,17 @@ public sealed unsafe partial class SDL3Window
         UpdateSize();
         ResizePending = true;
     }
+
+    [SupportedOSPlatform("windows")]
+    private void PlaceHidden(WindowPlacement value, bool fit) => KeepHidden(_ => PlaceWin32(value, fit));
+
+    [SupportedOSPlatform("windows")]
+    private void ChangeFullscreenHidden(bool fullscreen) => KeepHidden(hwnd =>
+    {
+        // Shown it comes back open, and a minimized window's bounds are none to come back to.
+        if (WindowsPlacement.IsMinimized(hwnd)) WindowsPlacement.OpenNow(hwnd);
+        ChangeFullscreen(fullscreen);
+    });
 
     /// <inheritdoc/>
     /// <remarks>SDL keeps it for a window with no task bar button (hidden, or not shown yet) and gives it to
