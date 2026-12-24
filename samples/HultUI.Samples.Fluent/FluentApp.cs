@@ -61,6 +61,8 @@ public sealed partial class FluentApp : Component
     [Reactive] public partial bool NotifyCalendar { get; set; }
     [Reactive] public partial bool NotifyStore { get; set; }
     [Reactive] public partial bool InfoBarShown { get; set; }
+    /// <summary>The table's chosen row, which a press and the arrow keys choose; null for none.</summary>
+    [Reactive] public partial Download? ChosenDownload { get; set; }
     [Reactive] public partial int ClickCount { get; set; }
 
     /// <summary>The gallery's "Clicked n times" line, which says the count to a reader.</summary>

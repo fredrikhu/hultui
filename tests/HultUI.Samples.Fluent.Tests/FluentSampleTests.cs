@@ -363,6 +363,15 @@ public class FluentSampleTests
         var list = FirstOfType<VirtualListElement<FluentApp.Download>>(root, _ => true)!;
         Assert.Equal("Holiday photos.zip", list.Items[0].Name);
         Assert.Equal("README.txt", list.Items[^1].Name);
+
+        // The keyboard and a press choose a row of the order it is in.
+        list.Focus();
+        session.Window.PressKey(KeyCode.Down);
+        session.Window.PressKey(KeyCode.Down);
+        session.PumpFrames(2);
+        Assert.Equal("setup-x64.msi", app.ChosenDownload?.Name);
+        var chosen = Assert.Single(session.Window.FindByRole(AccessibilityRole.Table, "Downloads")!.Node.Children, r => r.IsSelected == true);
+        Assert.StartsWith("setup-x64.msi, Type Windows Installer", chosen.Name);
     }
 
     /// <summary>
