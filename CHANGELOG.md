@@ -721,7 +721,7 @@ catches a throwing computed's exception itself now also runs when the computed s
 **New.**
 
 - **Ctrl+Shift+L leaves a terminal** for the control after it. The program in it has Tab, so there was no way out
-  without a mouse. Screen readers are told the key.
+  without a mouse. Screen readers announce the key as the focus comes.
 - **Ctrl+Shift+M starts a selection mode**: arrows, Ctrl+arrows, Home, End, PageUp and PageDown move through the text and the
   scrollback, Shift selects, Enter copies, Escape ends it. Tab goes from link to link, and Enter opens one.
   From code it is `TerminalElement.SelectionMode`, and `SelectAll()` is new too.

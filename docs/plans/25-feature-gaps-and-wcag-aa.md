@@ -580,7 +580,7 @@ tabs, terminal and diagram parts are steps 2.7 and 3.x, links 2.3.
 - **The findings held** (run): Tab and every other key went to the program, no key opened a menu, and a link or a
   selection needed the mouse. A right click opened no menu either, not even one the app had set.
 - **No app has a terminal in it.** Junction and Vesper Commander start the desktop's own. Only the sample changes.
-- **The way out** is Ctrl+Shift+L, told to readers in the terminal's description and shown in its menu. It can be changed.
+- **The way out** is Ctrl+Shift+L, announced to readers as the focus comes and shown in the menu. It can be changed.
   A program cannot tell it from Ctrl+L in the usual encoding, so nothing is taken from one.
 - **The selection mode** is Ctrl+Shift+M, as in Windows Terminal, with its keys. Tab goes to the links by step 2.3's
   `KeyboardStops`. An app that has either chord above the terminal keeps it.

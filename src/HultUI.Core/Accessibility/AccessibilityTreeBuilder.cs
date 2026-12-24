@@ -1444,14 +1444,13 @@ public static partial class AccessibilityTreeBuilder
 
     /// <summary>
     /// What is said after the name: the description the app gave, or else the element's tooltip, which
-    /// a reader's user has no other way to, or else what the control says of itself. Not a tooltip that only
-    /// repeats <paramref name="name"/>, the element's resolved name, which would be read twice.
+    /// a reader's user has no other way to. Not one that only repeats <paramref name="name"/>, the
+    /// element's resolved name, which would be read twice.
     /// </summary>
     internal static string? ResolveDescription(Element element, string? name)
     {
         if (element.AccessibleDescription is { } description) return description;
-        return TooltipName(element) is { } tip && !string.Equals(tip, name, StringComparison.OrdinalIgnoreCase)
-            ? tip : element.DefaultAccessibleDescription;
+        return TooltipName(element) is { } tip && !string.Equals(tip, name, StringComparison.OrdinalIgnoreCase) ? tip : null;
     }
 
     /// <summary>

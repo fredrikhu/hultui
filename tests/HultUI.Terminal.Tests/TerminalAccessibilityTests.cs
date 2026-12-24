@@ -1,8 +1,10 @@
 using HultUI.Core.Accessibility;
 using HultUI.Core.Builders;
+using HultUI.Core.Elements;
+using HultUI.Core.Events;
 using HultUI.Core.Primitives;
-using Xunit;
 using HultUI.Testing;
+using Xunit;
 
 namespace HultUI.Terminal.Tests;
 
@@ -253,7 +255,8 @@ public class TerminalAccessibilityTests
             gate.AskForRoot();
             t.Session.PumpFrame();
             Assert.True(AccessibilityClients.Active);
-            Assert.Empty(said);
+            Assert.Equal(TheKeys, Assert.Single(said));   // the focus is in the terminal, and nothing told them
+            said.Clear();
 
             t.Emit("after\r\n$ ");
             Settle(t);
@@ -266,6 +269,61 @@ public class TerminalAccessibilityTests
             AccessibilityClients.Force = null;
             AccessibilityClients.Report(false);
         }
+    }
+
+    private const string TheKeys = "Leave the terminal: Ctrl+Shift+L, Selection mode: Ctrl+Shift+M";
+
+    /// <summary>Tab is the program's, so a reader's user is told how to get out as the focus comes: each time,
+    /// and when the reader is started later. Not in the description, which Narrator leaves out for a
+    /// document, and which NVDA would read as well.</summary>
+    [Fact]
+    public void TheWayOut_IsAnnounced_AsTheFocusComes()
+    {
+        try
+        {
+            AccessibilityClients.Force = false;
+            ButtonElement? after = null;
+            using var t = Term.Shown(around: e => Flex.Column().Children(e, after = Button.New("After")));
+            var bridge = t.Window.InstallAccessibilityBridge();
+            t.Session.PumpFrames(2);
+            Assert.Empty(bridge.Announcements);   // the focus is there, and nobody listens
+
+            AccessibilityClients.Force = true;
+            t.Emit("$ ");
+            Settle(t);
+            var said = Assert.Single(bridge.Announcements);
+            Assert.Equal((TheKeys, AccessibilityRole.Document), (said.Text, said.Source!.Role));
+            Assert.Null(t.Window.FindByRole(AccessibilityRole.Document)!.Node.Description);
+            t.Session.PumpFrames(2);
+            Assert.Single(bridge.Announcements);
+
+            t.Window.PressKey(KeyCode.L, KeyModifiers.Ctrl | KeyModifiers.Shift);
+            t.Session.PumpFrame();
+            Assert.True(after!.IsFocused);
+            Assert.Single(bridge.Announcements);
+            t.Window.PressKey(KeyCode.Tab, KeyModifiers.Shift);
+            t.Session.PumpFrame();
+            Assert.Equal([TheKeys, TheKeys], bridge.Announcements.Select(a => a.Text));
+        }
+        finally { AccessibilityClients.Force = null; }
+    }
+
+    /// <summary>One that the focus is not in has nothing to tell a reader that comes.</summary>
+    [Fact]
+    public void TheWayOut_IsNotAnnounced_WhenTheFocusLeftBeforeTheReaderCame()
+    {
+        try
+        {
+            AccessibilityClients.Force = false;
+            using var t = Term.Shown(around: e => Flex.Column().Children(e, Button.New("After")));
+            var bridge = t.Window.InstallAccessibilityBridge();
+            t.Window.PressKey(KeyCode.L, KeyModifiers.Ctrl | KeyModifiers.Shift);
+            AccessibilityClients.Force = true;
+            t.Emit("$ ");
+            Settle(t);
+            Assert.Empty(bridge.Announcements);
+        }
+        finally { AccessibilityClients.Force = null; }
     }
 
     [Fact]

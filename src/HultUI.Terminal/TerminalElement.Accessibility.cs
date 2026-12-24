@@ -24,6 +24,8 @@ namespace HultUI.Terminal;
 /// comes back up to the first line break is the echo of it, which the reader has spoken as it was
 /// typed, and is left out; a line's editing that never reaches a line break is not announced.
 /// At most a screenful: a flood is announced by its end.</para>
+/// <para><b>The keys</b> that leave the terminal and select in it are announced as the focus comes, for Tab
+/// is the program's. Not in its description, which Narrator does not read of a document.</para>
 /// </remarks>
 public sealed partial class TerminalElement
 {
@@ -57,6 +59,7 @@ public sealed partial class TerminalElement
             // took it, and with a reader that came later that was the first output it heard nothing of.
             if (_announcedTo is null && _controller is not null && AccessibilityClients.Active && IsHosted)
                 AnnounceNewOutput();
+            if (_keysUntold && AccessibilityClients.Active && IsHosted && IsFocused) AnnounceKeys();
             return _textSource ??= new ScreenTextSource(this);
         }
     }
@@ -255,6 +258,20 @@ public sealed partial class TerminalElement
     /// the first line break is their echo.</summary>
     private bool _typedSinceAnnounce;
 
+
+    /// <summary>The focus came with no reader to tell the keys to: one that comes while it is here is told
+    /// (an app that starts in its terminal has the focus there first).</summary>
+    private bool _keysUntold;
+
+    /// <summary>Says how to leave the terminal, and how to select in it.</summary>
+    private void AnnounceKeys()
+    {
+        _keysUntold = !AccessibilityClients.Active;
+        if (_keysUntold) return;
+        Announce(string.Join(", ", from id in (string[])["leave", "select"]
+                                   where Shortcuts[id].Keys.Count > 0
+                                   select $"{Shortcuts[id].Title}: {Shortcuts[id].KeysText}"));
+    }
 
     private void AnnounceNewOutput()
     {

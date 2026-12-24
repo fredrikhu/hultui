@@ -85,9 +85,9 @@ public class TerminalMenuTests
             ButtonElement? after = null;
             using var t = Term.Shown(around: e => Flex.Column().Children(e, after = Button.New("After")));
             AccessibilityClients.Force = true;
-            t.Window.InstallAccessibilityBridge();
-            Assert.Equal("Leave the terminal: F6, Selection mode: Ctrl+Shift+M",
-                t.Window.FindByRole(AccessibilityRole.Document)!.Node.Description);
+            var bridge = t.Window.InstallAccessibilityBridge();
+            t.Session.PumpFrame();
+            Assert.Equal("Leave the terminal: F6, Selection mode: Ctrl+Shift+M", Assert.Single(bridge.Announcements).Text);
             Assert.Equal("F6", Item(t, "Leave the terminal").ShortcutHint);
 
             t.Window.PressKey(KeyCode.L, CtrlShift);
@@ -293,11 +293,11 @@ public class TerminalMenuTests
     public void ItsWords_AreInTheStringsTable()
     {
         var before = HultUIStrings.Current;
-        AccessibilityClients.Force = true;
         try
         {
             Strings.Use(new Marked());
             using var t = Term.Shown(width: 1200, recording: true);
+            AccessibilityClients.Force = true;
             var bridge = t.Window.InstallAccessibilityBridge();
             t.Element!.FindRequested += () => { };
             t.Controller.LinkActivated += _ => { };
@@ -305,7 +305,7 @@ public class TerminalMenuTests
 
             Assert.All(t.Element.ContextMenuItems!().Where(i => !i.IsSeparator), i => Assert.StartsWith("«", i.Label));
             Assert.All(TerminalElement.Shortcuts.All, s => Assert.StartsWith("«", s.Title));
-            Assert.StartsWith("«", t.Window.FindByRole(AccessibilityRole.Document)!.Node.Description);
+            Assert.StartsWith("«", bridge.Announcements[0].Text);   // the keys, as the reader came
             bridge.ClearAnnouncements();
             t.Element.SelectionMode = true;
             t.Window.RenderLog.Clear();

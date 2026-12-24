@@ -67,12 +67,6 @@ public sealed partial class TerminalElement : Element
         return map;
     }
 
-    /// <summary>The two keys a user of a screen reader has to know: Tab is the program's.</summary>
-    internal override string? DefaultAccessibleDescription =>
-        string.Join(", ", from id in (string[])["leave", "select"]
-                          where Shortcuts[id].Keys.Count > 0
-                          select $"{Shortcuts[id].Title}: {Shortcuts[id].KeysText}") is { Length: > 0 } keys ? keys : null;
-
     /// <summary>What a screen reader calls it while neither the application nor the program did.</summary>
     internal override string? DefaultAccessibleName => HultUIStrings.Current.Terminal;
 
@@ -422,7 +416,8 @@ public sealed partial class TerminalElement : Element
     {
         if (_controller is null) return;
         if (_controller.EncodeFocus(focused) is { } report) _controller.Send(report);
-        if (!focused)
+        if (focused) AnnounceKeys();
+        else
         {
             _preedit = null;
             _heldChord = null;

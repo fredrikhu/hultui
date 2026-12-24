@@ -1270,11 +1270,6 @@ public abstract class Element
     /// </summary>
     internal virtual string? DefaultAccessibleName => null;
 
-    /// <summary>What a control says of itself after its name when neither the app nor a tooltip does: a
-    /// terminal's keys, which has no other place to say how the focus leaves it. Asked as
-    /// <see cref="DefaultAccessibleName"/> is. Null for most.</summary>
-    internal virtual string? DefaultAccessibleDescription => null;
-
     /// <summary>
     /// Expanded state for an expandable node (e.g. a tree item), exposed as the
     /// UIA ExpandCollapse pattern: <c>null</c> = not expandable, <c>true</c> =

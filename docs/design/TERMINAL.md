@@ -687,9 +687,10 @@ it what Windows Terminal has: text a reader moves through, and announcements of 
   - **In the selection mode** the caret is the mode's place, and each move is told at once.
   - **Geometry** is the cell grid, from where the element last drew: a character's columns times
     the cell width, a wide one two cells wide.
-- **The description** says how to get out and how to select, for Tab does not: "Leave the terminal:
-  Ctrl+Shift+L, Selection mode: Ctrl+Shift+M" (plan 25, step 3.5). An app's `AccessibleDescription` or a
-  tooltip replaces it, so such an app has to name the keys itself.
+- **The way out is announced** as the focus comes, for Tab does not leave: "Leave the terminal: Ctrl+Shift+L,
+  Selection mode: Ctrl+Shift+M" (plan 25, step 3.5). A reader that starts while the focus is there is told then.
+  It was the element's description first. NVDA read that, and Narrator, which was heard in the reader VM, reads
+  no description of a document, neither as HelpText nor as FullDescription.
 - **When** (steps 5 and 7). A change is told once the output has paused for 150 ms, or after 2 s
   of unbroken output: one update per burst, not one a frame. That one rebuild tells the value, the
   text and the caret, whichever changed (UIA's text-changed and text-selection-changed events,

@@ -573,7 +573,6 @@ public class TerminalSelectionModeTests
             bridge.ClearAnnouncements();
 
             AccessibilityNode Node() => t.Window.FindByRole(AccessibilityRole.Document)!.Node;
-            Assert.Equal("Leave the terminal: Ctrl+Shift+L, Selection mode: Ctrl+Shift+M", Node().Description);
             Assert.False(Node().Children[0].IsFocusable);
 
             t.Window.PressKey(KeyCode.M, CtrlShift);
