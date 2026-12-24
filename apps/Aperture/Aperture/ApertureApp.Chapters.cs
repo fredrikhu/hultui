@@ -174,18 +174,10 @@ public sealed partial class ApertureApp
         var chapters = PlayingChapters;
         int current = ChapterHere();
 
-        var panel = Flex.Column(gap: 0)
-            .Width(320)
-            .Background(Halide.Surface)
-            .BorderColor(Halide.Border).BorderWidth(new Thickness(0, 0, 0, 1))
+        var panel = PlayerPanel(320)
             .AccessibleRole(AccessibilityRole.List)
             .AccessibleName("Chapters")
             .AutomationId("chapters");
-        panel.Position.Type = PositionType.Absolute;
-        panel.Position.Right = Dimension.Px(0);
-        panel.Position.Top = Dimension.Px(0);
-        panel.Box.Height = Dimension.Percent(100);
-        panel.ZIndex(12);
 
         var head = Flex.Row(gap: Halide.S2).AlignItems(AlignItems.Center).FlexShrink(0)
             .Height(56).Padding(new Thickness(0, Halide.S4, 0, Halide.S4))

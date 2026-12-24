@@ -562,17 +562,17 @@ public sealed partial class ApertureApp
     {
         var column = Flex.Column(gap: 0).FlexGrow(1).AutomationId("downloads");
 
-        var bar = Flex.Row(gap: Halide.S3).FlexShrink(0)
-            .Height(56).AlignItems(AlignItems.Center)
-            .Padding(new Thickness(0, Halide.S5, 0, Halide.S5))
-            .BorderColor(Halide.Border).BorderWidth(new Thickness(0, 0, 1, 0));
+        var bar = PageBar();
         if (CanGoBack)
             bar.AddChild(Ui.IconButton(Icons.Back, "Back (Esc)", () => GoBack(), 15f, Halide.TextMuted, "downloads-back"));
-        bar.AddChild(Text.New("Downloads").FontSize(18f).FontWeight(FontWeight.SemiBold).TextColor(Halide.Text)
-            .AccessibleRole(AccessibilityRole.Heading));
-        bar.AddChild(Box.New().FlexGrow(1));
-        if (StorageLine() is { } storage)
-            bar.AddChild(Ui.Mono(storage, 11.5f, Halide.TextFaint).AutomationId("downloads-storage").FlexShrink(1));
+        var storage = StorageLine() is { } room
+            ? Ui.Mono(room, 11.5f, Halide.TextFaint).AutomationId("downloads-storage").FlexShrink(1) : null;
+        AddBarTitle(bar, "Downloads", Halide.Narrow ? storage : null);
+        if (!Halide.Narrow)
+        {
+            bar.AddChild(Box.New().FlexGrow(1));
+            if (storage is not null) bar.AddChild(storage);
+        }
         column.AddChild(bar);
 
         if (IsOffline) column.AddChild(OfflineStrip());
@@ -596,7 +596,7 @@ public sealed partial class ApertureApp
         }
 
         var scroll = ScrollView.Vertical().FlexGrow(1);
-        var page = Flex.Column(gap: Halide.S4).Padding(new Thickness(Halide.S4, Halide.S5, Halide.S5, Halide.S5));
+        var page = Flex.Column(gap: Halide.S4).Padding(new Thickness(Halide.S4, Halide.PageSide, Halide.PageSide, Halide.PageSide));
 
         // The page's parts are keyed, so the cards' row is matched with the one it replaces when the In progress
         // part comes or goes (by place it was patched from the list of rows, and every card moved).
@@ -844,14 +844,15 @@ public sealed partial class ApertureApp
     /// <summary>The strip over the offline Downloads page, with Retry.</summary>
     private Element OfflineStrip()
     {
-        var strip = Flex.Row(gap: Halide.S3).AlignItems(AlignItems.Center).FlexShrink(0)
-            .Padding(new Thickness(Halide.S2, Halide.S5, Halide.S2, Halide.S5))
+        var strip = Flex.Row(gap: Halide.Narrow ? Halide.S2 : Halide.S3).AlignItems(AlignItems.Center).FlexShrink(0)
+            .Padding(new Thickness(Halide.S2, Halide.PageSide, Halide.S2, Halide.PageSide))
             .Background(Halide.Alpha(Halide.StatusWarn, 0.12))
             .BorderColor(Halide.Border).BorderWidth(new Thickness(0, 0, 1, 0))
             .AutomationId("offline-strip");
         strip.AddChild(Ui.Icon(Icons.Offline, 15f, Halide.StatusWarn));
         strip.AddChild(Ui.Line(_reconnecting ? $"Offline · trying {_library?.Server.Host}…" : "Offline · showing your downloads",
-            12.5f, Halide.TextDim).FlexGrow(1).FlexShrink(1));
+            12.5f, Halide.TextDim).FlexGrow(1).FlexShrink(1).MaxLines(Halide.Narrow ? 4 : 1));
+        if (Halide.Narrow) strip.Flex.Wrap = FlexWrap.Wrap;
         var retry = Ui.Button(ButtonVariant.Secondary, "Retry", RetryServer, "offline-retry", Icons.Refresh);
         strip.AddChild(retry);
         strip.AccessibleRole(AccessibilityRole.Group).AccessibleName("Offline, showing your downloads");

@@ -216,7 +216,7 @@ public sealed partial class ApertureApp
         var scroll = ScrollView.Vertical().FlexGrow(1);
         // No FlexGrow inside a scroll view — see the note in the detail view.
         var page = Flex.Column(gap: Halide.S6)
-            .Padding(new Thickness(Halide.S5));
+            .Padding(new Thickness(Halide.PageSide));
 
         var all = AvailableHomeRows();
         if (all.Count == 0)
@@ -727,7 +727,7 @@ public sealed partial class ApertureApp
         column.AddChild(Text.New("Open a library from the rail and start something.")
             .FontSize(12f).TextColor(Halide.TextMuted));
 
-        var row = Flex.Row(gap: Halide.S2).AlignItems(AlignItems.Center);
+        var row = WrapsOnPhone(Flex.Row(gap: Halide.S2).AlignItems(AlignItems.Center));
         foreach (var library in Libraries.Take(4))
         {
             var id = library.Id;

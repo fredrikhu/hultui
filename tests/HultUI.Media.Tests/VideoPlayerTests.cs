@@ -123,6 +123,61 @@ public class VideoPlayerTests
         Assert.True(f.Session.Window.FindByAutomationId("video-fullscreen")!.Node.BoundingRect.Right <= width);
     }
 
+    /// <summary>A phone at a large font size: 411 units wide, it has 274 at a font size of 1.5 and 206 at
+    /// 2.0. The bar is three rows there, the time and the scrubber over two of buttons, and everything in
+    /// it is on the screen with nothing over it: in two rows the last buttons and the film's length ran
+    /// off the right-hand edge.</summary>
+    [Theory]
+    [InlineData(274f)]
+    [InlineData(206f)]
+    public void AVeryNarrowPlayer_HasItsButtonsInTwoRows_AllOnTheScreen(float width)
+    {
+        using var f = new Fixture(open: false, width: width);
+        f.Backend.Duration = TimeSpan.FromMinutes(167);
+        f.Backend.AudioTracks.Add(new MediaTrack(1, "English", "en"));
+        f.Backend.SubtitleTracks.Add(new MediaTrack(2, "English", "en"));
+        f.Player.Open(Clip);
+        f.Player.Rate = 1.25;   // the widest label
+        f.Session.PumpFrames(3);
+
+        string[][] rows =
+        [
+            ["video-elapsed", "video-seek", "video-duration"],
+            ["video-play", "video-jump-back", "video-jump-forward", "video-mute"],
+            ["video-rate", "video-subtitles", "video-audio", "video-fullscreen"],
+        ];
+        float top = 0f;
+        foreach (var row in rows)
+        {
+            float right = 0f, bottom = 0f;
+            foreach (var id in row)
+            {
+                var box = f.Session.Window.FindByAutomationId(id)!.Element.WindowBorderBox;
+                Assert.True(box.X >= right && box.Right <= width, $"{id} at {box.X}..{box.Right}, after {right}, of {width}");
+                Assert.True(box.Y >= top, $"{id} at {box.Y}, in the row over it");
+                (right, bottom) = (box.Right, MathF.Max(bottom, box.Bottom));
+            }
+            top = bottom;
+        }
+        var bar = f.Session.Window.FindByAutomationId("video-controls")!.Element.WindowBorderBox;
+        Assert.Equal(400f - f.VideoPlayer.ControlsHeight, bar.Y);
+        Assert.True(top <= 400f, $"the last row ends at {top}");
+    }
+
+    /// <summary>What an app lays over the picture keeps clear of the controls by their height, and builds
+    /// again when the player's width gives them another row.</summary>
+    [Theory]
+    [InlineData(640f, 52f)]
+    [InlineData(412f, 92f)]
+    [InlineData(274f, 132f)]
+    public void ControlsHeight_IsTheBars(float width, float height)
+    {
+        using var f = new Fixture(width: width);
+        f.Session.PumpFrames(3);
+        Assert.Equal(height, f.VideoPlayer.ControlsHeight);
+        Assert.Equal(height, f.Session.Window.FindByAutomationId("video-controls")!.Element.WindowBorderBox.Height);
+    }
+
     [Fact]
     public void ThePlayButton_TogglesPlayback_AndRenames()
     {

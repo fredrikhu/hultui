@@ -5,6 +5,25 @@ update the app. Newest first. Internal work that changes nothing an app sees is 
 
 ## Unreleased
 
+### White space at the end of a line takes no room
+
+**Fixed.** The space after a word no longer counts when HultUI decides whether the word fits on a line. This is
+every wrapped text: labels, `RichTextEditor` and `TextArea`, in both directions, and every call that measures one.
+
+- **A word that fits stays on its line.** It went to the next line when its space did not fit as well. A word that
+  filled a line alone was cut from its space, and the next line began with it: "Requestable" over " 3 (2013)".
+- **A box as wide as its text is as tall as its lines.** Laid out at the width it had measured, a label could wrap
+  once more and lie on the control under it.
+- **In a `TextArea`**, a space typed at the end of a full row stays on that row, and the caret waits at the edge.
+  No row begins with the spaces between two words, however many there are.
+
+**What to do.** Nothing in most apps. Some lines now take one word more, so a text may have fewer lines than before.
+Pictures and line counts in an app's own tests can change. An app that made a box a little wider than its text to
+keep it from wrapping can stop.
+
+**Why.** Browsers let this space hang past the edge, as CSS says. HultUI left it out of a line's width but counted it
+when it broke the line, so the two did not agree. See "White space at a line's end hangs" in `docs/DECISIONS.md`.
+
 ### Android: a new wallpaper, theme colour, contrast level or bold text no longer closes the app
 
 **Fixed.** An open app closed when the system's colours changed (a new wallpaper or theme colour, or a contrast
@@ -405,6 +424,73 @@ size on Android, "Large text" on GNOME. All of it grows, not the text alone, so 
 
 **Why.** A user who needs larger text sets it once, and HultUI apps were the ones that did not listen
 (WCAG 1.4.4). See `docs/THEMES.md` "The desktop's text size" (plan 25, step 2.8).
+
+### `VideoPlayer`'s bar fits a phone at a large font size
+
+**Fixed.** Under 350 units wide, a phone at a font size of 1.5 or more, the bar's buttons lay over each other. The
+bar now has three rows there: the time and the scrubber, what moves the film, then its speed, its tracks and the
+full screen. The scrubber gives way down to 48 units, so the film's length stays on the screen. The preview card and
+the strip for the subtitles' timing are never wider than the player.
+
+**Fixed.** With the phone on its side at 2.0, the slider that moves the sound or the subtitles in time was off the top
+of the screen. A player with less than 230 units over its bar now has a lower strip: the offset beside the title, and
+Reset beside the slider. With less than 86 the strip leaves its hint out.
+
+**New.** `VideoPlayer.ControlsHeight` is how much of the player's foot the bar takes: 52, 92 or 132 units in the
+default theme. `VideoPlayer.IsTimingOpen` says whether that strip is open over the bar.
+
+**What to do.** If your app lays something over the foot of the picture, place it by `ControlsHeight` and not by a
+number of its own. If it lays a title over the head of the picture, a low window may have no room for both: put the
+title away while `IsTimingOpen` is true, as Aperture does. A player at least 350 units wide, with 230 or more over
+its bar, looks as before.
+
+**Why.** Windows follow the text size now, so a phone 411 units wide has 274 at 1.5 and 206 at 2.0 (WCAG 1.4.10).
+
+### Windows: a window with HultUI's own frame opens at the size asked for
+
+**Fixed.** A window with HultUI's own frame (`WindowStyle.Borderless`) opened a standard title bar's height taller
+than the app asked: 400 x 300 opened as 400 x 331 at 100 %. It now opens with 300. So these windows open that
+much smaller than before, and their top edge is that much lower. Linux, and windows with the standard frame, are
+as they were.
+
+**What to do.**
+
+- Look at the first size of such a window. If its content was fitted to the taller one, ask for about 31 units more
+  height.
+- Nothing for an app that restores `Window.Placement`: a saved size stays as it was saved.
+
+**Why.** SDL makes room for a standard title bar above the size it is given. This frame has none, and gave that
+room to the content.
+
+### Windows: an open window keeps its size when its display's scale changes
+
+**Fixed.** An open window with HultUI's own frame grew at each change of its display's scale: 400 x 300 units became
+400 x 375 at 150 % and 400 x 427 back at 100 %. It now stays 400 x 300.
+
+**Fixed.** A window that was maximized, minimized or full screen while the scale changed came back at its old size in
+pixels, with either frame: 400 x 300 units were 267 x 200 after a change from 100 to 150 %. It now comes back at
+400 x 300. `Window.Placement` gives those bounds meanwhile, so an app that saves them on its way out opens at the right
+size next time.
+
+**Fixed.** A window with the standard frame at its minimum size grew when the scale went down: 400 x 300 units became
+600 x 450 from 150 to 100 %.
+
+**What to do.** Nothing.
+
+**Why.** SDL sizes the window again at the new scale, and HultUI once more to keep its layout units. Both made room for
+a standard title bar. Neither did anything for a window that was not at its own size, and SDL held the size to the
+minimum for the scale before.
+
+### Windows: a full screen window keeps covering its display
+
+**Fixed.** With either frame, a full screen window grew past its display when the display's scale changed: 2883 x 1623
+pixels on a 1920 x 1080 display at 150 %.
+
+**Fixed.** A full screen window that was minimized and restored did not cover its display as before, whether or not the
+scale had changed. With the standard frame it had its title bar and borders back; with HultUI's own it was 7 pixels too
+large on each side. HultUI's own frame also had `Window.DisplayScale` at 0.125 when the scale changed while it was minimized.
+
+**What to do.** Nothing.
 
 ### Headings with a level
 

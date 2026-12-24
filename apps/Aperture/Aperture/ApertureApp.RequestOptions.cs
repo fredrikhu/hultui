@@ -113,7 +113,7 @@ public sealed partial class ApertureApp
         {
             row.AddChild(Ui.Line(_services.IsLoading ? "Asking for the download servers…"
                 : $"No {(is4k ? "4K " : "")}{(kind == DiscoverKind.Movie ? "Radarr" : "Sonarr")} is set up — the request will go to the default",
-                11.5f, Halide.TextMuted));
+                11.5f, Halide.TextMuted).MaxLines(Halide.Narrow ? 5 : 1));
             return row;
         }
 
@@ -165,7 +165,7 @@ public sealed partial class ApertureApp
             .AccessibleName($"{label}: {value}")
             .AutomationId(automationId)
             .ContextMenu(menu);
-        chip.AddChild(Ui.Line(label, 11.5f, Halide.TextMuted));
+        chip.AddChild(Ui.Line(label, 11.5f, Halide.TextMuted).FlexShrink(0));
         chip.AddChild(Ui.Line(value, 11.5f, Halide.Text));
         chip.Pressable(e => _window.OpenContextMenu(e.CurrentTarget, e.Position));
         return chip.HoverBg(Halide.Raised);
@@ -198,8 +198,7 @@ public sealed partial class ApertureApp
             .FontSize(14f).FontWeight(FontWeight.SemiBold).TextColor(Halide.Text));
         card.AddChild(OptionChips(DiscoverKind.Movie, _options4k));
 
-        var actions = Flex.Row(gap: Halide.S2).AlignItems(AlignItems.Center);
-        actions.AddChild(Box.New().FlexGrow(1));
+        var actions = FootVerbs();
         actions.AddChild(Ui.Button(ButtonVariant.Secondary, "Cancel", CloseRequestOptions, "request-options-cancel"));
         bool is4k = _options4k;
         actions.AddChild(Ui.Button(ButtonVariant.Primary, "Request", () =>

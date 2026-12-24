@@ -150,7 +150,12 @@ public sealed class WindowTextScaleUiTests(ITestOutputHelper output)
         SetWindowPos(window.NativeHandle, 0, outer.X, outer.Y, 10, 10, 0x0014 /* SWP_NOZORDER | SWP_NOACTIVATE */);
         app.RunFrame(TimeSpan.FromMilliseconds(16));
 
-        Assert.Equal((200f, 150f), Units(window));
+        // A window has whole pixels: 150 units at a scale of 2.25 are 337.5 of them. The hair over
+        // half a pixel is for the float.
+        float halfPixel = 0.51f / window.DisplayScale;
+        var (width, height) = Units(window);
+        Assert.Equal(200f, width, halfPixel);
+        Assert.Equal(150f, height, halfPixel);
     }
 
     [UiTheory]

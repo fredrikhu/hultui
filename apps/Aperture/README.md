@@ -345,8 +345,14 @@ dotnet build apps/Aperture/Aperture.Android -c Debug -p:HultUIAndroid=true -p:Em
 adb install -r apps/Aperture/Aperture.Android/bin/Debug/net11.0-android/org.hultui.aperture-Signed.apk
 ```
 
-Below 600 DIP on the shorter side it uses a phone layout (`Halide.UsePhoneSizes`). A Debug
-build started with `-e demo 1` opens a made-up library instead of the sign-in, for looking at
+Below 600 DIP on the shorter side it uses a phone layout (`Halide.UsePhoneSizes`). The window
+zooms with Android's font size, so a large one leaves fewer units: a 411-unit phone has 274 at 1.5
+and 206 at 2.0. `Halide.FitTo` reads the width and sets two more steps, `Halide.Slim` (under 400)
+and `Halide.Narrow` (under 320): a smaller rail and margins, and rows that put their buttons under
+their words. `AtALargeFontSize_EveryPagesControls_AreWithinReach` walks every page at four sizes
+and lists what is off the screen; add a new page to it.
+
+A Debug build started with `-e demo 1` opens a made-up library instead of the sign-in, for looking at
 the app with no server:
 
 ```bash
