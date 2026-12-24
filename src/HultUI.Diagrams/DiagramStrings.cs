@@ -50,6 +50,20 @@ public class DiagramStrings : StringTable
     /// <summary>The same for the nodes whose edges come to it.</summary>
     public virtual string EdgesFrom(IReadOnlyList<string> nodes, int more) => $"From: {List(nodes, more)}.";
 
+    /// <summary>Spoken name of an edge the keys are on that goes from its node to <paramref name="node"/>:
+    /// the other node's label, and after it the number of edges when there are several.</summary>
+    public virtual string EdgeTo(string node) => $"To {node}";
+
+    /// <summary>The same for one that comes to its node from <paramref name="node"/>.</summary>
+    public virtual string EdgeFrom(string node) => $"From {node}";
+
+    /// <summary>Said after an edge's name: which of its node's edges it is, from 1.</summary>
+    public virtual string EdgePlace(int place, int count) =>
+        string.Create(CultureInfo.InvariantCulture, $"Edge {place} of {count}.");
+
+    /// <summary>Said when the keys ask for the next edge of a node that has none.</summary>
+    public virtual string NoEdges => "No edges";
+
     private static string List(IReadOnlyList<string> nodes, int more)
     {
         string list = string.Join("; ", nodes);

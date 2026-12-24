@@ -73,6 +73,7 @@ surface.AccessibleName = "Architecture";
 | `.Container(c => element)` | The element at the top of each container's frame; by default its title. |
 | `.EdgeStyle(e => EdgeLook.Dashed)` | `Solid` (the default), `Dashed` or `Dotted`, per edge. |
 | `.NodeDescription(n => text)` | What a screen reader says after a node's name; by default its edges, in the app's [language](LOCALIZATION.md) (`DiagramStrings`). |
+| `.EdgeDescription(e => text)` | What a screen reader says of an edge the keys are on, after its other end, its count and its place. Say here what `EdgeStyle` shows only by the line. Nothing by default. |
 
 ```csharp
 .EdgeStyle(e => e.Tag is RefKind.Inherits ? EdgeLook.Solid : EdgeLook.Dashed)
@@ -87,7 +88,7 @@ surface.AccessibleName = "Architecture";
   heaviest. The edges it did not follow are still drawn, faded, until one of their ends is
   hovered or selected.
 - **Hovering a node,** or selecting one, draws its edges and their counts over the rest and dims
-  everything else. Hovering an edge lights it and its two ends. `HighlightedNode` and
+  everything else. Hovering an edge, or reaching it by key, lights it and its two ends. `HighlightedNode` and
   `HighlightedEdge` say what is lit.
 - **Nodes cannot be dragged.** Where things go is the placement's.
 
@@ -204,6 +205,18 @@ void FitAll() => _surface.Current?.Camera.Fit(animate: true);
   at the top left. Tab leaves to the next control.
 - **The arrow keys** go to the nearest node or frame in that direction, and the selection follows
   to a node.
+- **Shift and an arrow** go through the focused node's edges, one at a time: Right or Down to the
+  next, Left or Up to the previous, round and round. They come in the order of the node's
+  description: to other nodes, then from them, the heaviest first. **Enter** follows the edge to its
+  other end, which takes the focus and the selection. **Escape** goes back to the node.
+  - **A reader hears a link** in the node: "To Element, 30, link, Edge 1 of 3." and then what
+    `.EdgeDescription` says. Its own command to follow a link does what Enter does. A node without
+    edges says "No edges".
+  - **The edge has the focus:** its line has the focus ring, and it is lit with its two ends. The pointer lights
+    what it is on when it moves again.
+  - **A node just come to starts at the edge the keys were on last** when that is one of its own. After Enter
+    the first step is therefore the way back, and after Escape stepping goes on where it was.
+  - The camera stays while the keys go through the edges, and pans to the other end on Enter.
 - **A node is named** by its element's accessible name, else its label, and described by its
   edges, heaviest first, up to 8 each way: "To: Element, 30. From: Flex, 5; Window, 2."
 - **A frame is a group** named by its container's title.
