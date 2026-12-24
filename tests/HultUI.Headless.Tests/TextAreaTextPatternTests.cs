@@ -507,6 +507,8 @@ public sealed class TextAreaTextPatternTests : IDisposable
             int k = at - start;
             int next = k >= length ? k : text.NextCharacter(at) - start;
             float x0 = X(k), x1 = X(next);
+            // (White space that hangs past the edge ends at it, as the caret does.)
+            (x0, x1) = (Math.Min(x0, content.Width), Math.Min(x1, content.Width));
             var expected = new Rect(frameX + Math.Min(x0, x1), frameY + row * lh, Math.Abs(x1 - x0), lh);
             Assert.Equal(expected, text.Geometry.CharacterBounds(text, at));
             boxes++;

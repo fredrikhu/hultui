@@ -5,6 +5,25 @@ update the app. Newest first. Internal work that changes nothing an app sees is 
 
 ## Unreleased
 
+### White space at the end of a line takes no room
+
+**Fixed.** The space after a word no longer counts when HultUI decides whether the word fits on a line. This is
+every wrapped text: labels, `RichTextEditor` and `TextArea`, in both directions, and every call that measures one.
+
+- **A word that fits stays on its line.** It went to the next line when its space did not fit as well. A word that
+  filled a line alone was cut from its space, and the next line began with it: "Requestable" over " 3 (2013)".
+- **A box as wide as its text is as tall as its lines.** Laid out at the width it had measured, a label could wrap
+  once more and lie on the control under it.
+- **In a `TextArea`**, a space typed at the end of a full row stays on that row, and the caret waits at the edge.
+  No row begins with the spaces between two words, however many there are.
+
+**What to do.** Nothing in most apps. Some lines now take one word more, so a text may have fewer lines than before.
+Pictures and line counts in an app's own tests can change. An app that made a box a little wider than its text to
+keep it from wrapping can stop.
+
+**Why.** Browsers let this space hang past the edge, as CSS says. HultUI left it out of a line's width but counted it
+when it broke the line, so the two did not agree. See "White space at a line's end hangs" in `docs/DECISIONS.md`.
+
 ### Android: a new wallpaper, theme colour, contrast level or bold text no longer closes the app
 
 **Fixed.** An open app closed when the system's colours changed (a new wallpaper or theme colour, or a contrast

@@ -88,6 +88,10 @@ public class TextAreaBreakByCountTests
         return area.GetLineStarts(width, style).ToArray();
     }
 
+    // Any four of its words in a row are 40 characters and a space: the 40th character of a row ends a word
+    // wherever the row before it broke.
+    private const string EndsAt40 = "aaaaaaaaa aaaaaaaaa aaaaaaaaa aaaaaaaaaa ";
+
     private static string Ascii(int length, int seed)
     {
         var chars = new char[length];
@@ -177,14 +181,15 @@ public class TextAreaBreakByCountTests
     /// searching the rows the counts break apart 72.7, and one prefix each 63.3 (round 21).
     /// </summary>
     [Theory]
-    [InlineData("aaaaaaaa ", false)]   // spaces at 8, 17, 26, 35, 44: the 40th character is a letter
-    [InlineData("aaaaaaaaa ", true)]   // spaces at 9, 19, 29, 39: the 40th is a space
-    [InlineData("a", true)]            // no space: the break is between characters, where each count puts it
+    [InlineData("aaaaaaaa ", false)]    // spaces at 8, 17, 26, 35, 44: the 40th character is inside a word
+    [InlineData("aaaaaaaaa ", false)]   // spaces at 9, 19, 29, 39: the 40th is a space, which hangs if it does not fit
+    [InlineData(EndsAt40, true)]        // the 40th ends a word, on this row or the next
+    [InlineData("a", true)]             // no space: the break is between characters, where each count puts it
     public void NearAMultipleOfTheAdvance_ARowBreaksByItsCount_OrByOnePrefixWhereTheCountsBreakApart(string unit, bool onePrefix)
     {
         // The rest of the line is never 40 characters (which the search measures whole), and its last
         // row fits by its count.
-        string text = Repeat(unit, 615);
+        string text = Repeat(unit, 635);
         foreach (float nudge in new[] { -0.05f, -0.01f, -0.001f, 0f, 0.001f, 0.01f, 0.05f })
         {
             float width = 40 * Mono.Advance + nudge;   // the slack at 40 characters is 0.071 px
@@ -207,17 +212,17 @@ public class TextAreaBreakByCountTests
     /// it fits, and up to that width where it does not — not from or to m advances, which a real
     /// face's rounding puts a hair off the prefix's width. A pass at another width takes the row
     /// from the last one's on that width's side of the prefix's and breaks it again on the other,
-    /// and the rows either side are the search's: for rows whose m-th character is a space, and
+    /// and the rows either side are the search's: for rows whose m-th character ends a word, and
     /// rows with no space at all.
     /// </summary>
     [Theory]
-    [InlineData("aaaaaaaaa ")]   // the 40th character a space
-    [InlineData("a")]            // no space: between characters
+    [InlineData(EndsAt40)]   // the 40th character ends a word
+    [InlineData("a")]        // no space: between characters
     public void ARowSettledByOnePrefix_HoldsItsBreak_FromOrUpToThatPrefixsWidth(string unit)
     {
         // 40 characters measure 0.04 px over 40 advances, inside their slack (0.069).
         const float drift = 0.001f;
-        string text = Repeat(unit, 615);
+        string text = Repeat(unit, 635);
         var ctx = new Mono(drift);
         var area = Mount(text, ctx);
         var reference = Mount(text, new Mono(drift), fitsByCount: false);
