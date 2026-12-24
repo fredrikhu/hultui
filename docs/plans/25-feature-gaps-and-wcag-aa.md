@@ -792,6 +792,9 @@ tabs, terminal and diagram parts are steps 2.7 and 3.x, links 2.3.
     are the name alone.
   - **`RowsAreComposite`, or a role set by the app, gives a plain list,** with no cells.
   - **NVDA has no table keys here,** as in any native table that is not WPF's. Its object keys read the cells.
+  - **Speed is that of `main`:** all 276 scenarios of the perf suite, and four new ones for tables with a reader on (a sort of
+    1,500 rows and the wheel over a million, on both bridges).
+  - **`MenuBar` changed too:** Alt let go after Ctrl+Shift+Alt opened it, which took Narrator out of the table.
   - **Not covered:** a table built by hand from boxes, cells as stops of their own in TalkBack, and
     Orca, whose table was read with pyatspi.
 
