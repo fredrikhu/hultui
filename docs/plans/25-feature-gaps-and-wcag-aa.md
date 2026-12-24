@@ -604,6 +604,7 @@ tabs, terminal and diagram parts are steps 2.7 and 3.x, links 2.3.
 - **The menu keys** are the program's only when it has the whole screen or asked for every key. Menu opens the menu everywhere:
   the terminal never sent it to a program.
 - **Blinking** has a switch in the menu and one for the app, and reduced motion turns it off.
+- **Both readers were heard** (plan 24, 7.8). Narrator keeps the first Tab after new output for itself, with or without this step.
 - **There is no read-only terminal** to look after. One whose program has ended can still be read and copied from.
 - **Not done:** a wide character that has no room at a row's end leaves a cell that the engine stores as a space. Copying
   that line has a space too many, as before, and a resize drops the cell, also when the program had written a space there.
