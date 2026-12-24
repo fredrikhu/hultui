@@ -368,6 +368,7 @@ public sealed partial class DiagramSurfaceElement : Element, IRevealHost
             _titleSizes.Remove(id);
         }
         if (_hoverNode is { } hovered && !view.HasNode(hovered)) _hoverNode = null;
+        if (_hoverEdge is { } over && !view.Edges.Any(e => IsEdge(e, over))) _hoverEdge = null;
         Announce(view);
         KeepEdgeStop(view);
         KeepFocus(focusedId, focused);

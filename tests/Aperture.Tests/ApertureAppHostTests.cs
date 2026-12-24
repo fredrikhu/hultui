@@ -189,6 +189,25 @@ public partial class ApertureAppHostTests
             $"\"{text}\" never appeared.\n{session.Window.DumpAccessibilityTree()}");
     }
 
+    /// <summary>Starts <paramref name="id"/> with <paramref name="play"/> and waits for its details, before a
+    /// test counts builds. The app asks for them on a background thread as a film starts and builds when they
+    /// come, which on a busy machine was among the frames counted.</summary>
+    private static void PlayWithDetails(HeadlessSession session, ApertureApp app, FakeMediaLibrary library, string id, Action play)
+    {
+        // Another object than the one the app has, to see them come.
+        var details = library.Item(id)! with { };
+        library.Update(details);
+        play();
+        // No virtual time passes in the wait: how long it is goes by the machine, and a test may time the film.
+        var waited = System.Diagnostics.Stopwatch.StartNew();
+        while (!ReferenceEquals(app.PlayingItem, details))
+        {
+            Assert.True(waited.Elapsed < TimeSpan.FromSeconds(30), $"the details of {id} never came");
+            session.PumpFrame(TimeSpan.Zero);
+            Thread.Sleep(1);
+        }
+    }
+
     // ── The shell ────────────────────────────────────────────────────────
 
     /// <summary>The root's key handler asks for no frame for a modifier key on its own, nor for its
@@ -605,7 +624,8 @@ public partial class ApertureAppHostTests
         var backend = new FakeMediaBackend { Duration = TimeSpan.FromMinutes(162) };
         Host(library, (session, app) =>
         {
-            app.Play(library.Item("m1")!, TimeSpan.Zero);
+            var film = library.Item("m1")!;
+            PlayWithDetails(session, app, library, "m1", () => app.Play(film, TimeSpan.Zero));
             for (int i = 0; i < 4; i++) session.PumpFrame();
             Assert.Equal(1, Count(library, "ReportStarted(m1"));
             PlayQuietly(session, backend, 4);
@@ -1753,7 +1773,7 @@ public partial class ApertureAppHostTests
         {
             PumpUntilShown(session, "Continue watching");
             // Resumes at 58 minutes, inside "The Ocean" (30-90).
-            session.Window.FindByAutomationId("resume-m2")!.Click();
+            PlayWithDetails(session, app, library, "m2", () => session.Window.FindByAutomationId("resume-m2")!.Click());
             for (int i = 0; i < 10; i++) session.PumpFrame();
             session.Window.PressKey(HultUI.Core.Events.KeyCode.C);
             for (int i = 0; i < 4; i++) session.PumpFrame();
