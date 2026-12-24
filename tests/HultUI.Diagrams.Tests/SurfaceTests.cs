@@ -149,6 +149,36 @@ public sealed class SurfaceTests
         Assert.Null(surface.EdgeAt(new Point(at.X + 40, at.Y + 40)) is { } far && far == scene.View.Edges[i] ? far : null);
     }
 
+    /// <summary>A view without the edge under a resting pointer: the highlight goes with the edge. It stayed,
+    /// with everything else dimmed, until the pointer moved.</summary>
+    [Fact]
+    public void AnEdgeThatGoes_TakesItsHighlightWithIt()
+    {
+        var (session, scene, surface) = Host();
+        using var _s = session;
+        session.PumpUntil(() => surface.EdgesRouted, TimeSpan.FromSeconds(20));
+        var view = scene.View;
+        int i = view.Edges.ToList().FindIndex(e => e.From == "layout.Engine" && e.To == "core.Element");
+        var points = surface.Routes![i].Points;
+        var at = InWindow(surface, points[points.Length / 2]);
+        session.Window.MoveMouse(at.X, at.Y);
+        session.PumpFrame();
+        Assert.Equal(("layout.Engine", "core.Element"), surface.HighlightedEdge);
+        Assert.True(surface.NodeOpacity("core.Theme") < 1);
+
+        // Another edge gone: this one is still under the pointer.
+        scene.View = new DiagramView(view.Nodes, view.Containers, view.Edges.Where(e => e.From != "app.Main").ToList());
+        scene.Rebuild();
+        session.PumpFrames(3);
+        Assert.Equal(("layout.Engine", "core.Element"), surface.HighlightedEdge);
+
+        scene.View = new DiagramView(view.Nodes, view.Containers, view.Edges.Where((_, n) => n != i).ToList());
+        scene.Rebuild();
+        session.PumpFrames(3);
+        Assert.Null(surface.HighlightedEdge);
+        Assert.All(view.Nodes, n => Assert.Equal(1, surface.NodeOpacity(n.Id)));
+    }
+
     [Fact]
     public void CtrlAndTheWheel_ZoomAtThePointer()
     {

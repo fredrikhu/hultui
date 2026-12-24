@@ -29,6 +29,8 @@ internal static unsafe class WindowsPlacement
 {
     private const int SW_SHOWMAXIMIZED = 3;
     private const int SW_SHOWNOACTIVATE = 4;
+    private const int SW_SHOWNA = 8;
+    private const int SW_RESTORE = 9;
     private const uint WPF_RESTORETOMAXIMIZED = 0x0002;
     private const uint MONITOR_DEFAULTTONEAREST = 2;
     private const uint SWP_NOMOVE = 0x0002;
@@ -193,6 +195,8 @@ internal static unsafe class WindowsPlacement
     [DllImport("shcore")]
     private static extern int GetDpiForMonitor(IntPtr hmonitor, int dpiType, out uint dpiX, out uint dpiY);
 
+    public static bool IsMinimized(IntPtr hwnd) => IsIconic(hwnd);
+
     public static bool IsMaximizedOrMinimized(IntPtr hwnd) => IsZoomed(hwnd) || IsIconic(hwnd);
 
     // ──── By the visible rectangle (Window.VisiblePlacement) ────
@@ -266,6 +270,36 @@ internal static unsafe class WindowsPlacement
     /// own restore is posted, for the handlers that call it from inside a window message.</summary>
     public static void RestoreNow(IntPtr hwnd) => ShowWindow(hwnd, SW_SHOWNOACTIVATE);
 
+    /// <summary>Takes a minimized window back to what it was before, maximized or not, before this
+    /// returns.</summary>
+    public static void OpenNow(IntPtr hwnd) => ShowWindow(hwnd, SW_RESTORE);
+
+    /// <summary>Shows a hidden window in the state it has, maximized or minimized too, without activating it.</summary>
+    public static void ShowAsItIs(IntPtr hwnd) => ShowWindow(hwnd, SW_SHOWNA);
+
+    /// <summary>The side of an icon in the notification area, in pixels, at the scale of the task bar it is on.</summary>
+    public static int TrayIconSize()
+    {
+        var bar = FindWindowW("Shell_TrayWnd", null);
+        uint dpi = bar == 0 ? 96 : GetDpiForWindow(bar);
+        return GetSystemMetricsForDpi(SM_CXSMICON, dpi == 0 ? 96 : dpi) is > 0 and var size ? size : 16;
+    }
+
+    private const int SM_CXSMICON = 49;
+
+    [DllImport("user32", CharSet = CharSet.Unicode)]
+    private static extern nint FindWindowW(string className, string? windowName);
+
+    /// <summary>Maximizes the window, and shows it, before this returns.</summary>
+    public static void MaximizeNow(IntPtr hwnd) => ShowWindow(hwnd, SW_SHOWMAXIMIZED);
+
+    /// <summary>Keeps DWM from drawing the window, shown or not, until <see cref="Uncloak"/>.</summary>
+    public static void Cloak(IntPtr hwnd)
+    {
+        int cloak = 1;
+        DwmSetWindowAttribute(hwnd, DWMWA_CLOAK, ref cloak, sizeof(int));
+    }
+
     /// <summary>
     /// Moves and sizes a window that is neither maximized nor minimized to the bounds' outer
     /// rectangle, without activating it or changing its z-order.
@@ -302,8 +336,7 @@ internal static unsafe class WindowsPlacement
     /// </remarks>
     public static void ShowMaximizedCloaked(IntPtr hwnd)
     {
-        int cloak = 1;
-        DwmSetWindowAttribute(hwnd, DWMWA_CLOAK, ref cloak, sizeof(int));
+        Cloak(hwnd);
         ShowWindow(hwnd, SW_SHOWMAXIMIZED);
         if (!IsZoomed(hwnd)) ShowWindow(hwnd, SW_SHOWMAXIMIZED);
     }

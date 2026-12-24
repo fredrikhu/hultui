@@ -22,6 +22,7 @@ public abstract class ChartElement : Element, IAccessibleItemSource
     private bool _focused;
     private OverlayHandle _tooltip;
     private int _tooltipPoint = -1;
+    private bool _tooltipHeld;   // not shown for a popup that was open
     private bool _autoDescription;
 
     private protected ChartElement()
@@ -301,7 +302,11 @@ public abstract class ChartElement : Element, IAccessibleItemSource
 
     private void SetHovered(int index, bool fromKeyboard)
     {
-        if (index == _hovered) return;
+        if (index == _hovered)
+        {
+            if (_tooltipHeld && index >= 0) ShowTooltip(index);
+            return;
+        }
         _hovered = index;
         MarkPaintDirty();
         if (index >= 0) ShowTooltip(index);
@@ -314,6 +319,12 @@ public abstract class ChartElement : Element, IAccessibleItemSource
     {
         if (OverlayHost is not { } host || index < 0 || index >= PointCount) return;
         HideTooltip();
+        // Over a menu, or a popover on the chart, it would cover what was opened and take its Escape.
+        if (host.HasPopupOpen(this))
+        {
+            _tooltipHeld = true;
+            return;
+        }
         var tt = TooltipTheme;
         var tip = new TooltipElement(PointLabel(index), tt);
         var at = TooltipAnchor(index);
@@ -337,6 +348,7 @@ public abstract class ChartElement : Element, IAccessibleItemSource
     {
         _tooltip = default;
         _tooltipPoint = -1;
+        _tooltipHeld = false;
     }
 
     /// <summary>The point the tooltip shows, or -1 when none is open.</summary>

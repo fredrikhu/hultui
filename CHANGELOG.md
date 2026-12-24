@@ -278,6 +278,28 @@ still never end the application.
 **Why.** One failing click handler ended the whole application, and the app could not tell what had failed
 or what state was left (plan 25, step 1.4a).
 
+### An app can live in the tray
+
+**Added.**
+
+- `Window.Hide()` and `Show()`: a hidden window stays open, draws nothing and comes back as it was.
+- `Application.ExitMode`: with `ExitMode.OnQuit`, `Run()` goes on without a window until `Application.Quit()`, which
+  is new too and works from any thread.
+- `TrayIcon`: an icon, a tooltip, a click and a menu of `ContextMenuItem` in Windows' notification area or a
+  Linux panel. `TrayIcon.IsSupported` says whether this desktop shows one (GNOME does not without an extension).
+- `Window.Progress`: 0 to 1 on the window's task bar button.
+- `HeadlessSession.TrayIcons`, to read and press the icon in tests.
+
+**Changed.** `Window.Raise` shows a hidden window. `ShowWithoutActivation` holds for every show, not only the first.
+
+**Fixed**, on Windows: a `Window.Placement` holds when the window was minimized from maximized (it stayed maximized),
+and a maximized one keeps its size when the window was full screen from maximized (the old size came back).
+
+**What to do.** Nothing. To close to the tray, cancel `CloseRequested` and call `Hide`, but only where
+`TrayIcon.IsSupported`. `docs/MULTI-WINDOW.md` has the recipe, and how a Windows-only app registers a global hotkey.
+
+**Why.** `Run()` ended with the last window, so an app could not stay in the tray (plan 25, step 3.3).
+
 ### Small controls are easier to hit
 
 **Changed.** A press just outside a small control now hits it. These take the pointer on 24 × 24 px round their
@@ -850,12 +872,19 @@ use it.
 **Why.** A tooltip was for the mouse alone, and the guides tell apps to explain a disabled button with
 one (plan 25, B4).
 
+### A diagram's highlight goes with the edge under the pointer
+
+**Fixed.** When a new view no longer had the edge under a resting pointer, the diagram went on highlighting it:
+every node and edge stayed dimmed until the pointer moved. Now the highlight goes with the edge.
+
+**What to do.** Nothing.
+
 ### A button's tooltip no longer opens over the menu it opened
 
 **Fixed.** With a button's tooltip open or about to open, opening its menu, dropdown, popover or dialog left the
 tooltip on top. The first Escape closed only the tooltip, and a second one was needed for the menu. Now a popup
 that opens closes the tooltip, and the button has none until the popup has closed. This holds for the keyboard and
-for the pointer. While a menu is open, no element shows its tooltip.
+for the pointer. While a menu is open, no element shows its tooltip. A chart's own tooltip does the same.
 
 **What to do.** Nothing in an app. A test that presses Escape twice to close such a menu needs one press.
 

@@ -195,6 +195,21 @@ the session's clock passes them, `Click(tag)` raises `Activated` at the next fra
 `Press(tag, buttonId)` raises `ButtonPressed` there. [NOTIFICATIONS.md](NOTIFICATIONS.md) has an
 example.
 
+A `TrayIcon` needs no fake handed in: the session has a tray of its own.
+
+```csharp
+var tray = Assert.Single(session.TrayIcons);
+Assert.Equal("Junction, 3 changes", tray.Tooltip);
+tray.Click();                             // Activated
+tray.Press("Pause", "One hour");          // opens the menu and presses an item, here in a submenu
+session.PumpFrame();                      // what they run is posted, as on a desktop
+
+session.TrayIsSupported = false;          // GNOME: TrayIcon.IsSupported is false, and no icon shows
+```
+
+`Press` throws for an item that is not there or is disabled, and `OpenMenu()` gives the items to look
+at. A hidden window (`Window.Hide`) draws nothing here either: `PumpFrame` returns false for it.
+
 ## Queries
 
 Queries read a fresh **accessibility-tree snapshot** per call — the same tree a screen reader walks. What a test can find is exactly what assistive technology can find, which makes every query a soft accessibility check: an unnamed, role-less element is invisible to both.

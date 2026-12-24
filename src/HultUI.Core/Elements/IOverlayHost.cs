@@ -59,6 +59,11 @@ public interface IOverlayHost
         return ShowOverlay(content, at.X, at.Y, dismissOnOutsideClick: false, hitTestable: false, onDismissed);
     }
 
+    /// <summary>Whether a menu is open, or a popup opened from <paramref name="owner"/> or from inside it: a
+    /// control that shows a tooltip of its own (<see cref="ShowTooltip"/>) shows none then, as an element
+    /// with <see cref="Element.TooltipText"/> has none.</summary>
+    internal bool HasPopupOpen(Element owner) => false;
+
     void CloseOverlay(OverlayHandle handle);
     void UpdateOverlayPosition(OverlayHandle handle, float x, float y);
     Theme? ActiveTheme { get; }
