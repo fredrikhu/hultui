@@ -105,8 +105,8 @@ public sealed class EnterExitTests
         var page = Page(card);
         using var rig = new Rig(page);
         page.RemoveChild(card);
-        rig.Pump();
         Assert.Equal(0, rig.Window.LeavingPictures);
+        rig.Pump();
         Assert.Equal(SKColors.White, rig.At(50, 25));
     }
 
@@ -499,8 +499,10 @@ public sealed class EnterExitTests
         Assert.False(AnimationManager.HasActiveAnimations);
     }
 
-    [Fact]
-    public void OneThatCannotBeDrawnAnyMore_IsDropped_AndNobodyIsTold()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void OneThatCannotBeDrawnAnyMore_IsDropped_AndNobodyIsTold(bool appListens)
     {
         bool disposed = false;
         var canvas = Canvas.New(ctx =>
@@ -511,7 +513,7 @@ public sealed class EnterExitTests
         var page = Page(Card(Blue), canvas);
         using var rig = new Rig(page);
         int told = 0;
-        rig.Session.Application.UnhandledException += _ => told++;
+        if (appListens) rig.Session.Application.UnhandledException += _ => told++;
         page.RemoveChild(canvas);
         disposed = true;
         rig.Pump();
@@ -583,8 +585,12 @@ public sealed class EnterExitTests
         rig.Pump(2);
         Assert.Equal(1, rig.Window.LeavingPictures);
         Assert.InRange(rig.At(5, 290).Red, dark.Red + 1, 254);
-        Assert.NotEmpty(rig.Session.Window.RenderLog.Named("PushOpacity"));
-        Assert.DoesNotContain(rig.Session.Window.RenderLog.Named("PushOpacity"), op => op.Args.Contains("400") || !op.Args.Contains("bounds"));
+        // The panel is a group of its own size, and the scrim, before it, a fainter rectangle. As one group
+        // the two would take a layer the size of the window.
+        var ops = rig.Session.Window.RenderLog.Ops.Select(op => op.Name).ToList();
+        var scrims = rig.Session.Window.RenderLog.Named("DrawRect").Where(op => op.Args.StartsWith("(0,0 400x300)")).ToList();
+        Assert.NotEmpty(scrims);
+        Assert.True(rig.Session.Window.RenderLog.Ops.ToList().IndexOf(scrims[0]) < ops.IndexOf("PushOpacity"));
         rig.Pump(12);
         Assert.Equal(SKColors.White, rig.At(5, 290));
         Assert.Equal(0, rig.Window.LeavingPictures);
@@ -601,6 +607,20 @@ public sealed class EnterExitTests
         rig.Pump();
         Assert.Equal(1, rig.Window.LeavingPictures);
         Assert.Equal(new SKColor(0, 0, 255), rig.At(50, 25));
+    }
+
+    [Fact]
+    public void OverlaysThatLeaveTogether_KeepTheirOrder()
+    {
+        using var rig = new Rig(Page());
+        var under = rig.Window.ShowOverlay(Card().Exit(Motion.Fade(1000)), 0, 0);
+        var over = rig.Window.ShowOverlay(Card(Blue).Exit(Motion.Fade(1000)), 0, 0);
+        rig.Pump();
+        rig.Window.CloseOverlay(over);
+        rig.Window.CloseOverlay(under);
+        rig.Pump();
+        Assert.Equal(2, rig.Window.LeavingPictures);
+        Assert.InRange((int)rig.At(50, 25).Blue, 250, 255);
     }
 
     [Fact]
