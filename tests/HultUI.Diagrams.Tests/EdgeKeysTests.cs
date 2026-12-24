@@ -421,13 +421,17 @@ public sealed class EdgeKeysTests
     public void TheLink_IsWhereItsLineIs(bool motion)
     {
         using var f = new Fixture(motion: motion);
+        // Long enough that the routes are there before it ends.
+        f.Surface.MoveDuration = 10;
         f.Session.PumpUntil(() => f.Surface.EdgesRouted);
         f.Next();
-        void OverItsLine()
+        Rect OverItsLine()
         {
-            f.Session.PumpFrames(40);
             f.Session.PumpUntil(() => f.Surface.EdgesRouted);
+            Assert.Equal(motion && f.Scene.View.Nodes.Count > 10, f.Surface.IsMoving);
+            f.Session.PumpFrame(TimeSpan.FromSeconds(11));
             f.Session.PumpFrames(2);
+            Assert.False(f.Surface.IsMoving);
             var stop = Assert.IsType<EdgeStop>(f.Focused);
             var edges = f.Surface.ShownView!.Edges.ToList();
             var line = f.Surface.Routes![edges.FindIndex(e => e.From == stop.Edge.From && e.To == stop.Edge.To)].Bounds;
@@ -440,14 +444,17 @@ public sealed class EdgeKeysTests
             Assert.Equal(view.Y + tl.Y - around, box.Y, 1f);
             Assert.Equal(view.X + br.X + around, box.Right, 1f);
             Assert.Equal(view.Y + br.Y + around, box.Bottom, 1f);
+            var node = f.Surface.Placed!.Nodes["layout.Engine"];
+            return new Rect(line.X - node.X, line.Y - node.Y, line.Width, line.Height);
         }
-        OverItsLine();
-        // Everything moves: another node, and the edge's own two further apart.
+        var before = OverItsLine();
+        // The edge's two ends come further apart: more between them.
         var was = f.Scene.View;
-        f.Scene.View = new DiagramView([.. was.Nodes, new("app.New", "AnotherWindowWithALongName", "app")], was.Containers,
-            [.. was.Edges, new DiagramEdge("app.New", "layout.Flex")]);
+        f.Scene.View = new DiagramView([.. was.Nodes, new("layout.New", "AnotherOneWithALongName", "layout")], was.Containers,
+            [.. was.Edges, new DiagramEdge("layout.Engine", "layout.New", 50), new DiagramEdge("layout.New", "core.Element", 50)]);
         f.Scene.Rebuild();
-        OverItsLine();
+        f.Session.PumpFrame();
+        Assert.NotEqual(before, OverItsLine());
     }
 
     /// <summary>What the lines show by how they are drawn, an app says in words.</summary>

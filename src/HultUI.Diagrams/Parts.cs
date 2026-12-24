@@ -200,11 +200,15 @@ internal sealed class EdgeLayerElement : Element
                             EdgeLook.Dotted => StrokeStyle.Dotted(width) with { Join = LineJoin.Round },
                             _ => new StrokeStyle(width) { Cap = LineCap.Round, Join = LineJoin.Round },
                         };
-                        // The focus ring of a line runs along it.
+                        var arrow = _arrows[i] ??= Arrow(route, width);
+                        // The focus ring of an edge runs along its line and round its arrowhead.
                         if (focused is { } f && edge.From == f.From && edge.To == f.To)
+                        {
                             c.StrokePath(route.Path, _ring, new StrokeStyle(width + 2 * RingWidth) { Cap = LineCap.Round, Join = LineJoin.Round });
+                            c.StrokePath(arrow, _ring, new StrokeStyle(2 * RingWidth) { Join = LineJoin.Round });
+                        }
                         c.StrokePath(route.Path, color, stroke);
-                        c.FillPath(_arrows[i] ??= Arrow(route, width), color);
+                        c.FillPath(arrow, color);
                     }
                     else if ((lit == true || (strong && lit is null)) && edge.Count > 1 && route.Path.Length > 72)
                     {
