@@ -291,8 +291,9 @@ still cover every character.
   a space wider than its text on one side, and a word that fits would still move.
 - **A `TextArea` draws the caret at its edge** when it stands after a space that hangs, as browsers do. Past the edge it
   would be clipped. A reader gets the same place for those characters.
-- **Known limit:** a line of Japanese kana can measure narrower than its parts, by more than the tolerance, as the
-  font tightens it. Such a paragraph can still wrap once more at its own width. It has nothing to do with spaces.
+- **Known limit:** text that may break where there is no space, as Japanese kana, and Thai with some fonts. The font
+  can set the letters on both sides of such a place closer, so the line measures narrower than its parts, by more than
+  the tolerance, and the paragraph can still wrap once more at its own width. It has nothing to do with spaces.
 
 ---
 
