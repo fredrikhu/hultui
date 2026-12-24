@@ -212,23 +212,21 @@ public sealed partial class ApertureApp
         if (!low && (!Halide.Phone || _window.LayoutWidth >= 480f)) card.AddChild(Artwork(next, ImageKind.Primary, 142f, 80f, Halide.Radius1));
 
         var text = Flex.Column(gap: Halide.S1).FlexShrink(1);
-        var what = Ui.Line(UpNextIsAsking ? "Still watching?" : "Up next", 11.5f, Halide.Accent300);
+        string what = UpNextIsAsking ? "Still watching?" : "Up next";
         var sub = next.Kind == MediaKind.Episode && next.SeriesName is { Length: > 0 } series
             ? $"{series} · {next.SubLine}"
             : next.SubLine;
-        var about = sub.Length > 0 ? Ui.Line(sub, 11.5f, Halide.TextMuted) : null;
         if (low)
         {
-            var first = Flex.Row(gap: Halide.S2).Children(what.FlexShrink(0));
-            if (about is not null) first.AddChild(about.FlexShrink(1).MinWidth(0));
-            text.MinWidth(0).AddChild(first);
+            // One text, which ends in an ellipsis: beside "Still watching?" the series had no width left.
+            text.MinWidth(0).AddChild(Ui.Line(sub.Length > 0 ? $"{what} · {sub}" : what, 11.5f, Halide.Accent300));
             text.AddChild(Ui.Line(next.Name, 14f, Halide.Text));
         }
         else
         {
-            text.AddChild(what);
+            text.AddChild(Ui.Line(what, 11.5f, Halide.Accent300));
             text.AddChild(Ui.Line(next.Name, 14f, Halide.Text));
-            if (about is not null) text.AddChild(about);
+            if (sub.Length > 0) text.AddChild(Ui.Line(sub, 11.5f, Halide.TextMuted));
         }
         card.AddChild(text);
 
