@@ -463,12 +463,14 @@ text a key typed (seams K1–K4):
 - **Kitty.** The kitty keyboard protocol is used when the application pushes it; the engine
   tracks the flags. Its encoder reads a web page's key and code, which are `LayoutKey` and
   `KeyCode`.
-- **Tab** reaches KeyDown before focus traversal (FOCUS.md); the element stops it.
-- **Shortcuts.** Ctrl+Shift+C and Ctrl+Insert (copy), Ctrl+Shift+V and Shift+Insert (paste), and
-  Shift+PageUp/PageDown (scroll the scrollback) are the element's own; Ctrl+Shift+F comes with
-  search. Any other key with Ctrl, Alt or Super held, and F1–F12, gets the WebView treatment:
-  offered to the ancestors first; a handler that stops one keeps it from the terminal. Built in
-  step 2.
+- **Tab** reaches KeyDown before focus traversal (FOCUS.md); the element stops it, except in the
+  selection mode.
+- **Shortcuts** (`TerminalElement.Shortcuts`, a `ShortcutMap`). Ctrl+Shift+C and Ctrl+Insert (copy),
+  Ctrl+Shift+V and Shift+Insert (paste), and Shift+PageUp/PageDown (scroll the scrollback) are the
+  element's own; Ctrl+Shift+F comes with search. Any other key with Ctrl, Alt or Super held, and
+  F1–F12, gets the WebView treatment: offered to the ancestors first; a handler that stops one keeps
+  it from the terminal. Built in step 2. **Ctrl+Shift+M** (the selection mode) and **Ctrl+Shift+L**
+  (out of the terminal) are the element's after that offer, so an app that had either keeps it.
 
 **win32-input-mode on Windows (problem 11). Built in step 6.** ConPTY asks for it
 (`CSI ? 9001 h`) at startup. A key sent that way reaches a console program as the input record
@@ -521,7 +523,51 @@ Windows itself would have made.
   it. The sample opens `http` and `https` only. Links the program did not mark (a URL in plain
   text) are not detected. A screen reader finds each link on the screen as a node of its own under the
   document, named by its text, and opens it as Ctrl+click does; the nodes are told with the screen, once
-  it settles (plan 25, step 2.3). No key reaches a link yet: Tab and Enter are the program's (step 3.5).
+  it settles (plan 25, step 2.3). The keyboard opens one from the context menu, and in the selection mode
+  with Tab and Enter.
+
+**The way out, the selection mode and the context menu (plan 25, step 3.5).** Tab is the program's, so
+these are what a user without a mouse has. All three are in the menu, with their keys.
+
+| Keys | What they do |
+|---|---|
+| Ctrl+Shift+L | Leaves the terminal for the control after it. To go backwards: the selection mode, then Shift+Tab |
+| Ctrl+Shift+M | Starts and ends the selection mode |
+| Menu, Shift+F10 | Opens the context menu, at the program's cursor or the mode's place |
+| *In the mode:* arrows, Home, End, PageUp, PageDown | Move the place; Home and End are the row's |
+| Ctrl+Left, Ctrl+Right; Ctrl+Home, Ctrl+End | By a word; to the ends of the scrollback |
+| Shift with any of these | Extends the selection |
+| Ctrl+A; Ctrl+C | Selects everything; copies and goes on |
+| Tab, Shift+Tab | The next or previous link on the screen, and past the last one out of the terminal |
+| Enter | Opens the link, or copies the selection; the mode ends |
+| Escape | Ends the mode and drops the selection |
+
+- **Changing them.** `TerminalElement.Shortcuts.Rebind("leave", new KeyChord(KeyCode.F6))`, and the same for
+  `"select"`, for every terminal of the app. The menu and what a screen reader is told follow. `Rebind` refuses a
+  chord that one of the terminal's fixed keys has.
+- **Why these two chords.** A program cannot tell Ctrl+Shift+letter from Ctrl+letter in the usual encoding, so
+  none is bound to one. Ctrl+Shift+M is Windows Terminal's own for its mark mode, and L is free there. VS Code's
+  keys (F6, and Ctrl+M to give Tab back) are keys that programs use: F6 in mc, htop and Far, and Ctrl+M is
+  Enter. A program that speaks the kitty protocol can tell the two apart, and no longer gets them; rebind them
+  if one needs them.
+- **The mode's place** is between two characters, starts at the program's cursor (or at the top of what the user has
+  scrolled up to), and moves in the text only: a bar shows it, the program's cursor is hollow, and a note in a
+  corner says the main keys. For a screen reader it is the caret, with the selection told as it changes; starting
+  and ending the mode are announced.
+- **The program runs on.** Output, also when it pushes lines out of a full scrollback, moves neither the view nor the
+  selection. A resize moves both with their text, and a pointer's selection too, which used to stay on its rows
+  and columns; a block selection is dropped by a new width. A switch of screens ends the mode. When it ends with nothing
+  selected, a view that followed the output follows it again.
+- **No key of the mode reaches the program**, in any keyboard protocol. Typing a character ends the mode and is sent,
+  as in Windows Terminal; so do a paste, an input method's text and a click. An app's shortcut still works. The mode also
+  ends when the focus leaves or the terminal is disabled, and the selection then stays for an app's Copy button.
+- **Who gets the menu keys.** At a prompt they open the menu. A program on the alternate screen, and one that
+  asked for all keys (the kitty protocol's flag 8), gets Shift+F10. The Menu key was never sent to a program, so it
+  opens the menu there too.
+- **A right click** opens the menu unless the program tracks the mouse; Shift then keeps it for the menu, as it does
+  for a selection. The menu is the element's `ContextMenuItems`: an app can set its own list, add to
+  this one, or set null for none, and Shift+F10 is then the program's.
+- **From code:** `SelectionMode`, `SelectAll()`, `Copy()` and `SelectedText`.
 
 **Clipboard.**
 
@@ -539,7 +585,12 @@ with the cursor cell's rectangle every render (as WebView does) and draws the `T
 preedit at the cursor. Built in step 2.
 
 **Focus.** On focus and blur the element sends `EncodeFocus` when the application asked for focus
-events (`?1004`), and draws a hollow cursor while unfocused. Built in step 2.
+events (`?1004`), and draws a hollow cursor while unfocused, disabled or in the selection mode: a solid one is where typing goes.
+Built in step 2.
+
+**Blinking** can be turned off (WCAG 2.2.2): by the user in the context menu, by the app with
+`TerminalController.Blinking` or `TerminalOptions.Blinking`, and by the system's reduced motion, which wins. Text
+and cursor are then steady.
 
 ## Resize, scrollback, memory
 
@@ -633,8 +684,12 @@ it what Windows Terminal has: text a reader moves through, and announcements of 
   - **Built when a reader asks,** on its thread, from a copy of the screen, and kept until the
     emulator's generation, the selection or the cell grid changes: an unchanged screen is the same
     snapshot.
+  - **In the selection mode** the caret is the mode's place, and each move is told at once.
   - **Geometry** is the cell grid, from where the element last drew: a character's columns times
     the cell width, a wide one two cells wide.
+- **The description** says how to get out and how to select, for Tab does not: "Leave the terminal:
+  Ctrl+Shift+L, Selection mode: Ctrl+Shift+M" (plan 25, step 3.5). An app's `AccessibleDescription` or a
+  tooltip replaces it, so such an app has to name the keys itself.
 - **When** (steps 5 and 7). A change is told once the output has paused for 150 ms, or after 2 s
   of unbroken output: one update per burst, not one a frame. That one rebuild tells the value, the
   text and the caret, whichever changed (UIA's text-changed and text-selection-changed events,

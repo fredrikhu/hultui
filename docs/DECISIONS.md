@@ -1692,6 +1692,25 @@ told of a menu's highlighted entry. Declined:
 **An editable document's links are no Tab stops.** Tab indents and goes to the next cell there, and Enter breaks
 the line. The editor's context menu has "Open link" for the keyboard.
 
+### The terminal's way out is a chord of its own, and its keyboard selection is a mode (plan 25, step 3.5)
+
+The program in a terminal needs Tab, so [Ctrl+Shift+L leaves it and Ctrl+Shift+M selects](design/TERMINAL.md#input).
+Declined:
+
+- **F6, Ctrl+F6 or Ctrl+Tab as the way out.** VS Code moves between its parts with F6. Midnight Commander,
+  htop, Far and byobu use F6 or Ctrl+F6, and an app with tabs has Ctrl+Tab. A program in a terminal cannot tell
+  Ctrl+Shift with a letter from Ctrl with it, unless it speaks the kitty protocol, so none misses this one.
+- **A key that gives Tab back to the window until it is pressed again** (Ctrl+M in VS Code). It is a state
+  to remember with nothing on the screen for it, and Ctrl+M is Enter to a program.
+- **Escape, or Escape twice.** Vim, a shell's vi mode and every full-screen program take it.
+- **Shift with the arrows selecting at once, without a mode.** Shells and editors in the terminal use these keys
+  (PSReadLine selects with them), and there would be no place to start from but the program's cursor.
+- **A second chord for the way back.** The mode and then Shift+Tab does it, and every chord is one more that an app or
+  a program may have.
+
+**The terminal's own chords come after the app's.** An app that already used one keeps it, and `Rebind` finds the
+terminal another.
+
 ### Right-to-left *text* is done; right-to-left *UI* is a separate project
 
 BiDi (docs/plans/14-bidi.md) is finished as a **text** feature: mixed-direction

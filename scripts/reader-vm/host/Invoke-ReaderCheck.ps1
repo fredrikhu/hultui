@@ -57,6 +57,8 @@ $appDefs = @{
     junction = @{ Exe = $manifest.exe.junction; Env = @{ XDG_CONFIG_HOME = 'C:\fixtures\config' }; Args = @() }
     meridian = @{ Exe = $manifest.exe.meridian; Env = @{ XDG_CONFIG_HOME = 'C:\fixtures\config' }; Args = @() }
     fluent   = @{ Exe = $manifest.exe.fluent; Env = @{}; Args = @() }
+    # The terminal sample on its own demo shell, whose output is the same every time.
+    terminal = @{ Exe = $manifest.exe.terminal; Env = @{}; Args = @('--demo') }
     # The native reference (guest\native-reference.ps1): Windows Forms in Windows PowerShell 5.1, no HultUI.
     native   = @{ Exe = 'C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe'; Env = @{}
                   Args = @('-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', 'C:\harness\native-reference.ps1') }
