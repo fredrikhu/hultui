@@ -65,11 +65,13 @@ internal static class AtSpiConstants
 
     // ── Event interfaces (signals).
     public const string EventObjectInterface = "org.a11y.atspi.Event.Object";
+    public const string EventWindowInterface = "org.a11y.atspi.Event.Window";
 
-    // ── Object-path scheme. The root accessible is a well-known path; every
+    // ── Object-path scheme. The application and its window have well-known paths; every
     // other node is addressed by its ElementId.
     public const string AccessiblePathPrefix = "/org/a11y/atspi/accessible/";
     public const string RootPath = "/org/a11y/atspi/accessible/root";
+    public const string WindowPath = "/org/a11y/atspi/accessible/window";
     public const string AccessibleNamespace = "/org/a11y/atspi/accessible";
     public const string CachePath = "/org/a11y/atspi/cache";
     public const string NullPath = "/org/a11y/atspi/null";
@@ -229,6 +231,7 @@ internal static class AtSpiConstants
     public const int StateVisible = 30;
     public const int StateRequired = 33;
     public const int StateInvalidEntry = 36;
+    public const int StateCheckable = 41;
     public const int StateReadOnly = 43;
 
     // ── AtspiRelationType (atspi-constants.h).
@@ -246,6 +249,10 @@ internal static class AtSpiConstants
 
     /// <summary>A heading's level, as ATK's and GTK's headings give it: what Orca says "heading level 2" from.</summary>
     public const string AttributeLevel = "level";
+
+    /// <summary>What a control that is no number says it is set to, as browsers give it: what Orca reads
+    /// as a combo box's choice.</summary>
+    public const string AttributeValueText = "valuetext";
 
     /// <summary>The name of the style a paragraph has ("Heading 2"), as LibreOffice gives it.</summary>
     public const string AttributeParagraphStyle = "paragraph-style";

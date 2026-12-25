@@ -371,8 +371,10 @@ internal sealed class AtSpiObjectHandler : IPathMethodHandler
                 Reply(context, "au", (ref MessageWriter w) => AtSpiMarshal.WriteStateSet(ref w, node));
                 break;
             case "GetAttributes":
-                string? level = node.Node is { } applied ? AtSpiAccessible.LevelOf(applied) : null;
-                Reply(context, "a{ss}", (ref MessageWriter w) => WriteAttributes(ref w, (AtSpiConstants.AttributeLevel, level)));
+                string? level = null, value = null;
+                if (node.Node is { } applied) (level, value) = (AtSpiAccessible.LevelOf(applied), AtSpiAccessible.ValueTextOf(applied));
+                Reply(context, "a{ss}", (ref MessageWriter w) => WriteAttributes(ref w,
+                    (AtSpiConstants.AttributeLevel, level), (AtSpiConstants.AttributeValueText, value)));
                 break;
             case "GetApplication":
                 Reply(context, "(so)", (ref MessageWriter w) =>

@@ -403,7 +403,6 @@ public sealed class TextAreaTextPatternTests : IDisposable
         ulong id = input.Id.Value;
         Assert.Equal(
         [
-            $"property-change:accessible-value {id} 7",
             $"text-changed:insert {id} 0 ab",
             $"text-caret-moved {id} 2",
             $"text-caret-moved {id} 3",

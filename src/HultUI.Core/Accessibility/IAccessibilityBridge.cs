@@ -68,6 +68,20 @@ public interface IAccessibilityBridge
     void NotifyWindowActivated() { }
 
     /// <summary>
+    /// The window left the front: the user went to another one. For a bridge that describes the window
+    /// itself, as AT-SPI's does; Windows and Android tell assistive technology on their own. Called on the
+    /// UI thread, once per deactivation, only while <see cref="IsActive"/>. Does nothing by default.
+    /// </summary>
+    void NotifyWindowDeactivated() { }
+
+    /// <summary>
+    /// The window's title changed (<see cref="IAccessibilityGeometryHost.WindowTitle"/>), for the bridges
+    /// <see cref="NotifyWindowDeactivated"/> is for. Called on the UI thread, only while
+    /// <see cref="IsActive"/>. Does nothing by default.
+    /// </summary>
+    void NotifyWindowTitleChanged() { }
+
+    /// <summary>
     /// Properties changed with no rebuild: the window has marked them in place on the most
     /// recently applied tree, <paramref name="root"/>, and the next diff will not report them.
     /// Today a move of a list's selection: <see cref="AccessibilityNode.IsSelected"/> on the item

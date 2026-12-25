@@ -18,7 +18,7 @@ public class AtSpiPasswordTests
         var root = BoxElement.New();
         root.AddChild(input);
         var tree = AccessibilityTreeBuilder.Build(root);
-        return AtSpiAccessible.From(tree.Children[0], isRoot: false, AtSpiConstants.RootPath, 0, 1f);
+        return AtSpiAccessible.From(tree.Children[0], isWindow: false, AtSpiConstants.WindowPath, 0, 1f);
     }
 
     [Fact]
