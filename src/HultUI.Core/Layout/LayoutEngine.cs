@@ -900,6 +900,8 @@ public sealed partial class LayoutEngine
         var (resolvedW, contentAvailW, resolvedH, contentAvailH, ratio) = ResolveBox(element, forcedWidth, forcedHeight,
             constraintW, constraintH, outerSpacing);
 
+        if (element.ResolvedInherited.FontFamily is null)
+            Styling.StyleResolver.ReportUnresolved(element);
         var contentSize = element.MeasureContent(contentAvailW, contentAvailH, _measureContext, out float sameFromW);
 
         var finalW = resolvedW ?? (contentSize.Width + outerSpacing.Horizontal);

@@ -2021,22 +2021,30 @@ public partial class JunctionApp
     /// takes git's index lock, and two racing for it makes one fail for a reason the user
     /// did nothing to cause. Staging is optimistic on top of that, so a checkout fired
     /// straight after a stage has to see the index the list is already showing.</para>
+    ///
+    /// <para>One slow enough to notice goes to <see cref="JunctionLog"/> under
+    /// <paramref name="op"/>, the method that asked, with where the time went: waiting for the
+    /// command before it, running, or waiting for the UI thread to apply it.</para>
     /// </summary>
-    private void RunGitCommand<T>(Func<T> command, Action<T> apply)
-        => _stagingChain = RunGitCommandAsync(command, apply);
+    private void RunGitCommand<T>(Func<T> command, Action<T> apply,
+        [System.Runtime.CompilerServices.CallerMemberName] string op = "")
+        => _stagingChain = RunGitCommandAsync(command, apply, op);
 
-    private async Task RunGitCommandAsync<T>(Func<T> command, Action<T> apply)
+    private async Task RunGitCommandAsync<T>(Func<T> command, Action<T> apply, string op)
     {
+        var asked = System.Diagnostics.Stopwatch.GetTimestamp();
         // Read before the first await, so this is the chain as it stood when the click
         // happened rather than the one this call is about to become.
         var previous = _stagingChain;
         try { await previous.ConfigureAwait(false); }
         catch { /* the earlier command reported its own failure */ }
 
+        var waited = JunctionLog.Ms(asked);
         T result;
         try { result = await Task.Run(command).ConfigureAwait(false); }
         catch (Exception ex)
         {
+            JunctionLog.Write($"{op} threw after {JunctionLog.Ms(asked)} ms: {ex}");
             // Git throwing rather than failing is the unexpected case — a missing binary, a
             // path that vanished. Say so instead of leaving the click looking ignored.
             var message = ex.Message;
@@ -2044,7 +2052,15 @@ public partial class JunctionApp
             return;
         }
 
-        _app.Post(() => apply(result));
+        var ran = JunctionLog.Ms(asked);
+        _app.Post(() =>
+        {
+            var posted = JunctionLog.Ms(asked);
+            apply(result);
+            if (JunctionLog.Slow(asked, out var ms))
+                JunctionLog.Write($"{op} {ms} ms (waited {waited} ms for the command before, ran {ran - waited} ms, "
+                    + $"{posted - ran} ms to reach the UI thread, {ms - posted} ms to apply)");
+        });
     }
 
     private async void DoCommit()
