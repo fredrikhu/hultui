@@ -150,6 +150,10 @@ public sealed unsafe class SdlWindowingPlatform : IWindowingPlatform, IMonitorSo
 
     internal void Remove(SdlTray tray) => _trays.Remove(tray);
 
+    /// <summary>Calls back from a worker, and wakes the pump, when the Linux panel has answered
+    /// (<see cref="LinuxTrayPanel.WhenItAnswers"/>).</summary>
+    internal void WhenTrayPanelAnswers(TimeSpan after, Action then) => _panel?.WhenItAnswers(after, () => { then(); Wake(); });
+
     private void UpdateTrays(bool displaysChanged)
     {
         if (_trays.Count == 0) return;
