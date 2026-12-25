@@ -36,8 +36,8 @@
         { "name": "tab-date-field", "keys": ["Tab"], "repeatUntil": {"says": "from", "max": 20}, "expect": {"says": ["from|december 22"]} },
         { "name": "open", "keys": ["Enter"], "waitMs": 2500, "shot": true, "dumpTree": true, "expect": {"says": ["december 22|22 december"]} },
         { "name": "a-day-on", "keys": ["Right"], "expect": {"says": ["december 23|23 december"]} },
-        { "name": "a-week-on", "keys": ["Down"], "expect": {"says": ["december 30|30 december|december 30th"]} },
-        { "name": "a-month-on", "keys": ["PageDown"], "expect": {"says": ["january 30|30 january|january 30th"]} },
+        { "name": "a-week-on", "keys": ["Down"], "expect": {"says": ["december 30|30 december"]} },
+        { "name": "a-month-on", "keys": ["PageDown"], "expect": {"says": ["january 30|30 january"]} },
         { "name": "a-week-back", "keys": ["Up"], "expect": {"says": ["january 23|23 january"]} },
         { "name": "choose", "keys": ["Enter"], "waitMs": 2500, "expect": {"says": ["january 23|23 january|1 23 2027"]} }
       ]
