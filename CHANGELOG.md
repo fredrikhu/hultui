@@ -5,6 +5,19 @@ update the app. Newest first. Internal work that changes nothing an app sees is 
 
 ## Unreleased
 
+### Terminal: a scroll in a part of the window no longer joins what it took apart
+
+**Fixed.** A program can scroll, insert or delete rows in a part of the screen, as `apt` does above its progress bar. When
+that took the middle out of a wrapped line, a wider window, a copy and a search joined the rows that were left, or a blank
+row and the text below it. The line now ends where rows went away.
+
+**On Windows, typed text stays on the prompt's row.** Windows' console does join such rows, and tells the shell by row where
+to write. The terminal now joins the same ones, so after a resize the cursor is where the shell takes it to be.
+
+**What to do.** Nothing.
+
+**Why.** See problem 49 in `docs/design/TERMINAL.md`.
+
 ### Terminal: a resize no longer joins lines that a program wrote apart
 
 **Fixed.** When a program wrote over a line that had wrapped, and went on with a line feed, the next row still counted as

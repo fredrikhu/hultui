@@ -552,6 +552,7 @@ public partial class InputHandler
         if (_buffer.HasMultiRowSizedRuns)
             EraseBlocksHangingOver(_buffer.Y + _buffer.YBase, 0, _terminal.Cols);
 
+        var console = _buffer.ConsoleWraps(_buffer.Y, _buffer.ScrollBottom, count);
         for (int i = 0; i < count; i++)
         {
             _buffer.Lines.Splice(_buffer.YBase + _buffer.ScrollBottom, 1);
@@ -559,6 +560,7 @@ public partial class InputHandler
                 _buffer.GetBlankLine(GetEraseAttributes()));
         }
 
+        _buffer.EndLinesTornBy(_buffer.Y, _buffer.ScrollBottom, count, console);
         _buffer.RefreshMultiRowSizedRuns();
     }
 
@@ -590,6 +592,7 @@ public partial class InputHandler
             if (_buffer.HasMultiRowSizedRuns)
                 EraseBlocksHangingOver(row + _buffer.YBase, 0, _terminal.Cols);
 
+        var console = _buffer.ConsoleWraps(_buffer.Y, _buffer.ScrollBottom, -count);
         for (int i = 0; i < count; i++)
         {
             _buffer.Lines.Splice(_buffer.Y + _buffer.YBase, 1);
@@ -597,6 +600,7 @@ public partial class InputHandler
                 _buffer.GetBlankLine(GetEraseAttributes()));
         }
 
+        _buffer.EndLinesTornBy(_buffer.Y, _buffer.ScrollBottom, -count, console);
         _buffer.RefreshMultiRowSizedRuns();
     }
 
@@ -672,7 +676,7 @@ public partial class InputHandler
         // way, and the buffer scrolls a line at a time -- CSI 2000000000 S spent minutes arriving
         // at the same picture as CSI 67 S.
         var count = Math.Min(Math.Max(parameters.GetParam(0, 1), 1), _terminal.Rows);
-        _buffer.ScrollUp(count);
+        _buffer.ScrollUp(count, lineFeed: false);
     }
 
     private void ScrollDown(Params parameters)
@@ -1575,12 +1579,9 @@ public partial class InputHandler
 
         if (_terminal.Options.ResizeAsConPty)
             next.IsWrapped = false;
+        // Where the region scrolls instead, the row below it is not one the cursor goes to.
         else if (_buffer.Y != _buffer.ScrollBottom)
             _lineFedTo = next;
-        // The region scrolls: this row's text goes up, and the row below the region stays where it is.
-        // A box between left and right margins takes only its own columns along.
-        else if (_buffer.MarginsAreFullWidth)
-            next.IsWrapped = false;
     }
 
     /// <summary>
