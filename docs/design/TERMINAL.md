@@ -101,10 +101,11 @@ spike ran the fix; "proposed" means it is design only.
 | 50 | An erase to the end of a wrapped row, of the rest of the screen or of its start (EL 0, ED 0, ED 1, and the selective DECSEL and DECSED) ends the line there, as in xterm. Windows' console host only blanks the cells and keeps the wrap. So behind ConPTY the rows joined differently in a resize, and what was typed next went to another row. | **Behind ConPTY an erase leaves the wrap,** and only there. ED 2 is the exception: the host scrolls those rows away. **A smaller window** goes through the host's two steps, first the width and then the height, because each takes a blank row off the end of an erased line. **Reverse wraparound** (modes 45 and 1045) reads the same mark and is off behind ConPTY, where the host has neither mode. **Left:** one case, a wide character, listed under *Behind ConPTY*; the two others were problem 51 | engine patch 0013 | built 2026-12-25; the new tests fail without it. Random erases and moves against a real ConPTY: the cursor was on another row in 134 of 250 runs before, and in 37 of 2 000 now, all of them listed cases. On a screen too tall to scroll it was 153 of 250, and none of 2 000 now |
 | 51 | **An erase right after a full row** (every EL, ED, DECSEL and DECSED) left the wrap due, so the next character went to the next row. Windows' console host forgets the wrap, blanks the last cell and goes on in it, so the text differed at once, without a resize. **`ESC c` and `Terminal.Clear()`** blanked the rows and left their wraps, on every connection: what was written on two of them next was one line in a wider window and in a copy. | **Behind ConPTY every erase puts the cursor back on the last column first,** as ECH, ICH and DCH already did. **Only there,** because the others do not agree: xterm forgets the wrap for EL 0, ED 0 and ED 2, VTE for all but EL 0, xterm.js never. VTE keeps it for EL 0 on purpose: `grep --color` sends one at every colour change, and one at the end of a full row would take its last character ([bug 740789](https://bugzilla.gnome.org/show_bug.cgi?id=740789)). Behind ConPTY that character goes, as it does in the console. **`ESC c` and `Clear()` end every line,** in the scrollback and on the alternate screen too | engine patch 0014 | built 2026-12-25; the new tests fail without it. Random erases, moves and resets against a real ConPTY, with erases right after full rows: the cursor was on another row in 106 of 250 runs before, and in 3 of the same 250 now. In 1 749 runs it is 13, all of them cases listed under *Behind ConPTY*. On a screen too tall to scroll: none of 500 |
 | 52 | zsh deletes and inserts rows (CSI M, CSI L) inside its own long command when an edit moves the text by whole rows, as a paste or an undo of just that much does. The line ended there, so a wider window, a copy and a search cut the command in two. Before problem 49 an inserted row did it, and since then a deleted one as well. | **IL and DL inside one line leave it one line,** with the inserted rows in it: when the rows from the first deleted one to the one that takes its place all continue the row above them, or the row to insert at does. Across the end of a line, on the screen's first row, and in a scroll the line still ends (problem 49). **The cost:** a program that deletes the middle row of a wrapped line that way leaves one line of what is left. VTE ends the line, xterm.js only at an inserted row. Nothing changes behind ConPTY | engine patch 0015 | built 2026-12-25; the new tests fail without it. zsh 5.9 in random edits, most of them of whole rows: cut in 158 of 3 472 at 40 columns and 177 of 3 472 at 23 before, in 1 and 0 after. The 1 left is an edit in which zsh moved no rows. In 2 506 ordinary edits it moved none either |
+| 53 | **Rest of problems 50 and 51.** DECCOLM (the switch between 80 and 132 columns) and `CSI ? 1047 l` blanked the rows and left their wraps, so the next text on two of them was one line. `ESC c` and `Clear()` left the shell integration marks (OSC 133) on the blank rows. **Right after a full row,** DECIC and DECDC did nothing, where xterm, VTE and Windows' console change the last column. Autowrap off (`CSI ? 7 l`) and the line sizes (`ESC # 3` to `# 6`) left the wrap due, and the console host forgets it. | **DECCOLM and 1047 clear as ED 2 does,** also the rows that a narrower screen has put below it: they came back in a taller window. **`ESC c` and `Clear()` drop the marks.** **DECIC and DECDC act on the last column** and leave the wrap due, on every connection. They, DECBI and DECFI leave no half of a wide character any more, as ICH and DCH (problem 44). **Behind ConPTY autowrap off and a line size forget the wrap,** and only there: xterm and xterm.js keep it. The host takes no line size with left and right margins enabled (`CSI ? 69 h`), so the wrap stays due then | engine patch 0016 | built 2026-12-26; the new tests fail without it. Random text, erases and these commands right after full rows, against a real ConPTY: no difference before a resize in 400 runs. After resizes the cursor was off in 43 of 250, most of them by columns, and in 40 of the same 250 with a command that does nothing in their place. The ones looked into are cases listed under *Behind ConPTY* |
 
 **DECIDED (engine patches): kept as HultUI's patches, not offered upstream** (2026-10-03). XTerm.NET is
-therefore built from source: upstream at a pinned commit with patches 0001–0015 applied, never the
-NuGet package. All 2 478 of XTerm.NET's tests pass with the patches, 257 of them new. How the
+therefore built from source: upstream at a pinned commit with patches 0001–0016 applied, never the
+NuGet package. All 2 505 of XTerm.NET's tests pass with the patches, 284 of them new. How the
 patched source is kept, built and updated is in *The patched engine* below. The alternative
 weighed was offering them upstream and building on the stock package meanwhile, with problem 1
 visible on Windows until a release carried `ReflowCursorLine`.
@@ -115,7 +116,7 @@ visible on Windows until a release carried `ReflowCursorLine`.
 external/
   XTerm.NET/                    upstream's src/XTerm.NET and src/XTerm.NET.Tests at the pinned
                                 commit, patches applied, plus its LICENSE; generated, committed
-  XTerm.NET.patches/            0001–0015: everything HultUI's engine differs from upstream by
+  XTerm.NET.patches/            0001–0016: everything HultUI's engine differs from upstream by
   XTerm.NET.version             upstream URL and the pinned commit
 src/
   HultUI.Terminal.XTermNet/     builds external/XTerm.NET as HultUI.Terminal.XTermNet.dll
@@ -127,7 +128,7 @@ src/
   HultUI.Terminal.Ssh/          SshConnection over SSH.NET, KnownHostsFile, SshConfigFile, the
                                 ways to sign in
 tests/
-  HultUI.Terminal.XTermNet.Tests/  XTerm.NET's own suite, from external/ (2 478 tests, ~3 s)
+  HultUI.Terminal.XTermNet.Tests/  XTerm.NET's own suite, from external/ (2 505 tests, ~3 s)
   HultUI.Terminal.Tests/        headless: scripted bytes through the real emulator
   HultUI.Terminal.Pty.Tests/    real pseudoterminals: a child program of its own, and the shells
   HultUI.Terminal.Pty.Tests.Child/  that child: prints its arguments, size, input count, a flood
@@ -649,7 +650,7 @@ and cursor are then steady.
 - **What comes back from the scrollback depends on the connection** (problem 47). On a Unix pseudoterminal, and over
   SSH, a taller screen shows older rows again and the cursor moves down with its line. Behind ConPTY no row comes back.
 
-**Behind ConPTY** (`KeepsNoScrollback`; engine option `ResizeAsConPty`, patches 0010 to 0014). The console host has the screen and
+**Behind ConPTY** (`KeepsNoScrollback`; engine option `ResizeAsConPty`, patches 0010 to 0014 and 0016). The console host has the screen and
 nothing above it, repaints nothing after a resize, and tells the program by row where to write. So the cursor has to be on
 the host's row, and the engine follows the host's rule (`TextBuffer::Reflow` in microsoft/terminal):
 
@@ -673,7 +674,8 @@ the host's row, and the engine follows the host's rule (`TextBuffer::Reflow` in 
     host wraps again is such a row, its new last row has no wrap: each resize takes one off the end.
   - **The alternate screen** keeps the rule for other connections: neither side wraps it again, so nothing has to agree.
 - **An erase forgets the wrap that is due** after a full row (EL, ED, DECSEL, DECSED, also ED 2 and 3). It blanks the last cell, and
-  the next character goes there (problem 51). Other connections keep the wrap.
+  the next character goes there (problem 51). So do autowrap off and a line size, without blanking it (problem 53). Other
+  connections keep the wrap.
 - **No reverse wraparound.** The host has neither mode 45 nor 1045, so Backspace and CUB stop at the first column (measured).
 - **Under a full-screen program** the main screen is not resized until the program ends, and the cursor goes back to the
   row it was saved on. The host does it in that order; each size on the way would move rows out that it still has.
@@ -691,9 +693,10 @@ the host's row, and the engine follows the host's rule (`TextBuffer::Reflow` in 
     10 of 2 000 random runs with moves and erases.
   - **The line at the top of the screen has blank rows in it, and the host has lost a part of it.** The engine can then have
     the host's first row, and so the cursor, one row off. 8 of 2 000.
-  - **A few other commands right after a full row** (not fixed, found 2026-12-25): autowrap off (`CSI ? 7 l`), DECIC, DECDC, and
-    the line sizes `ESC # 5` and `ESC # 6`. The host forgets the wrap that is due there too, and the engine keeps it. None of them
-    is usual in the middle of text.
+  - **A double-size line** (`ESC # 3`, `# 4`, `# 6`; not fixed, found 2026-12-26). In the host such a line has room for half as many
+    characters and wraps there. The engine wraps it at the full width, so longer text differs at once.
+  - **DECDC with the cursor or a margin inside a wide character,** and DECIC with a margin there (not fixed, found 2026-12-26). The
+    host keeps or moves the character whole, the engine blanks it.
   - **A wide character that began a wrapped row and was erased** (EL 1, ECH; not fixed, found 2026-12-25). The host still
     leaves out the cell it had no room in, at the end of the row above. One column off, in a wider window.
 - **Not over SSH.** Windows' OpenSSH server runs the shell under ConPTY too, so the same would be right there, but

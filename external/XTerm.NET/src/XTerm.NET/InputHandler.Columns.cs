@@ -11,16 +11,26 @@ namespace XTerm;
 /// </summary>
 public partial class InputHandler
 {
-    /// <summary>Whether the cursor sits inside the scrolling region on both axes.</summary>
-    private bool CursorInsideRegion()
-        => _buffer.Y >= _buffer.ScrollTop && _buffer.Y <= _buffer.ScrollBottom
-        && _buffer.X >= _buffer.ScrollLeft && _buffer.X <= _buffer.ScrollRight;
+    /// <summary>
+    /// The column DECIC and DECDC act at, and whether it is inside the scrolling region on both axes.
+    /// </summary>
+    /// <remarks>
+    /// After a full row the cursor is one past the last column, with a wrap due. xterm, VTE and Windows' console
+    /// have it on the last column then: they act there, and the wrap stays due.
+    /// </remarks>
+    private bool TryGetColumnInRegion(out int column)
+    {
+        column = _buffer.PendingWrap ? _buffer.X - 1 : _buffer.X;
+        return _buffer.Y >= _buffer.ScrollTop && _buffer.Y <= _buffer.ScrollBottom
+            && column >= _buffer.ScrollLeft && column <= _buffer.ScrollRight;
+    }
 
     /// <summary>
     /// Slides the columns of the region's rows. <paramref name="at"/> is the first affected
     /// column; a positive <paramref name="by"/> opens blanks there pushing content toward the
     /// right margin, a negative one closes the gap pulling content leftward. What slides off
-    /// either margin is gone; the vacated columns are blank with the erase attributes.
+    /// either margin is gone; the vacated columns are blank with the erase attributes. A wide
+    /// character that would be left in two is blanked whole, as for ICH and DCH.
     /// </summary>
     private void SlideColumns(int at, int by)
     {
@@ -33,6 +43,13 @@ public partial class InputHandler
             var line = _buffer.Lines[_buffer.YBase + row];
             if (line is null)
                 continue;
+
+            if (line.HasWideCells)
+            {
+                line.SplitWideAt(left);
+                line.SplitWideAt(by > 0 ? right + 1 - by : left - by);
+                line.SplitWideAt(right + 1);
+            }
 
             if (by > 0)
             {
@@ -59,21 +76,21 @@ public partial class InputHandler
     /// <summary>DECIC (CSI Pn ' }) -- inserts blank columns at the cursor, inside the region only.</summary>
     private void InsertColumns(Params parameters)
     {
-        if (!CursorInsideRegion())
+        if (!TryGetColumnInRegion(out var column))
             return;
 
         var count = Math.Max(parameters.GetParam(0, 1), 1);
-        SlideColumns(_buffer.X, Math.Min(count, _buffer.ScrollRight - _buffer.X + 1));
+        SlideColumns(column, Math.Min(count, _buffer.ScrollRight - column + 1));
     }
 
     /// <summary>DECDC (CSI Pn ' ~) -- deletes columns at the cursor, inside the region only.</summary>
     private void DeleteColumns(Params parameters)
     {
-        if (!CursorInsideRegion())
+        if (!TryGetColumnInRegion(out var column))
             return;
 
         var count = Math.Max(parameters.GetParam(0, 1), 1);
-        SlideColumns(_buffer.X, -Math.Min(count, _buffer.ScrollRight - _buffer.X + 1));
+        SlideColumns(column, -Math.Min(count, _buffer.ScrollRight - column + 1));
     }
 
     /// <summary>

@@ -272,4 +272,68 @@ public class ErasedRowsTests
         Assert.True(t.IsAlternateBufferActive);
         Assert.All(Enumerable.Range(0, t.Buffer.Lines.Length), row => Assert.False(t.Buffer.Lines[row]!.IsWrapped));
     }
+
+    // ──── Other commands that clear the screen, or forget the wrap that is due ────
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AfterDeccolmClears_TheNextRowsAreLinesOfTheirOwn(bool conPty)
+    {
+        var t = new Terminal(new TerminalOptions { Cols = 132, Rows = 14, Scrollback = 50, ReflowCursorLine = true, ResizeAsConPty = conPty });
+        t.Write(new string('a', 300) + Esc + "[?40h" + Esc + "[?3l");
+        Assert.Equal(80, t.Cols);
+        Assert.All(Enumerable.Range(0, t.Rows), row => Assert.False(t.Buffer.Lines[t.Buffer.YBase + row]!.IsWrapped));
+
+        t.Write("xyz" + Esc + "[2;1H123");
+        t.Resize(200, t.Rows);
+        Assert.EndsWith("xyz|123", All(t));
+    }
+
+    [Fact]
+    public void AfterDeccolmClears_NoTextComesBackFromBelowTheScreen()
+    {
+        // Narrower, the lines take more rows than there are, and with the cursor near the top they end up below.
+        var t = new Terminal(new TerminalOptions { Cols = 132, Rows = 10, Scrollback = 50, ReflowCursorLine = true });
+        t.Write(string.Concat(Enumerable.Range(0, 9).Select(i => new string((char)('a' + i), 120) + "\r\n")) + Esc + "[2;1H");
+        t.Write(Esc + "[?40h" + Esc + "[?3l");
+        Assert.Equal(t.Buffer.YBase + t.Rows, t.Buffer.Lines.Length);
+        t.Resize(80, 24);
+        Assert.DoesNotContain("i", All(t));
+    }
+
+    [Fact]
+    public void TheAlternateScreen_LeftWithMode1047_HasNoRowWrappedWhenItComesBack()
+    {
+        var t = Make(Esc + "[?1047h" + Small + Esc + "[?1047l" + Esc + "[?1047h", conPty: false);
+        Assert.True(t.IsAlternateBufferActive);
+        Assert.All(Enumerable.Range(0, t.Rows), row => Assert.False(t.Buffer.Lines[row]!.IsWrapped));
+    }
+
+    // What the same console showed: autowrap off, and a line size, forget the wrap as an erase does.
+    [Theory]
+    [InlineData("[?7l" + Esc + "[?7h", "abcdefghix|yz", "abcdefghij|xyz")]
+    [InlineData("#5", "abcdefghix|yz", "abcdefghij|xyz")]
+    public void AfterAFullRow_AutowrapOffAndALineSize_ForgetTheWrapBehindConPtyOnly(string command, string conPty, string elsewhere)
+    {
+        Assert.Equal(conPty, Screen(Make(Full + Esc + command + "xyz", conPty: true)));
+        Assert.Equal(elsewhere, Screen(Make(Full + Esc + command + "xyz", conPty: false)));
+    }
+
+    [Theory]
+    [InlineData("#3")]
+    [InlineData("#4")]
+    [InlineData("#6")]
+    public void BehindConPty_ADoubleSizeLine_ForgetsTheWrapToo(string command)
+    {
+        var t = Make(Full + Esc + command, conPty: true);
+        Assert.Equal((9, 0, false), (t.Buffer.X, t.Buffer.Y, t.Buffer.PendingWrap));
+    }
+
+    [Fact]
+    public void BehindConPty_WithLeftAndRightMargins_ALineSizeKeepsTheWrap()
+    {
+        // The console takes no line size then.
+        Assert.Equal("abcdefghij|xyz", Screen(Make(Esc + "[?69h" + Full + Esc + "#5xyz", conPty: true)));
+    }
 }

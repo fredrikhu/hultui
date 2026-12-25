@@ -5,6 +5,23 @@ update the app. Newest first. Internal work that changes nothing an app sees is 
 
 ## Unreleased
 
+### Terminal: a cleared screen no longer keeps parts of what was on it
+
+**Fixed.** When a program switched between 80 and 132 columns, or left the alternate screen with `CSI ? 1047 l`, the rows were
+blank but still counted as parts of the old lines. So a wider window or a copy could join two rows that were written apart.
+After the column switch, a taller window could also show old text again. Both are gone. `ESC c` (the `reset` command) and
+`Terminal.Clear()` in the engine now drop the shell integration marks together with the text.
+
+**Fixed.** Inserting or deleting columns (DECIC and DECDC) right after a full row did nothing. It now changes the last column, as in
+xterm, VTE and Windows' console, and leaves no half of a wide character.
+
+**Fixed, on Windows.** Switching autowrap off, or setting a line size, right after a full row now puts the next character
+where Windows' console has it: in the last column. Terminals on Linux and macOS, and over SSH, are as before.
+
+**What to do.** Nothing.
+
+**Why.** See problem 53 in `docs/design/TERMINAL.md`.
+
 ### Terminal: a long command edited in zsh stays one line
 
 **Fixed.** zsh deletes or inserts whole rows of the screen when an edit moves a long command by just that much, for example

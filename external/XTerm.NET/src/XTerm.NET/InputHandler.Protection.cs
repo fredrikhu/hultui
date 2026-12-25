@@ -38,12 +38,23 @@ public partial class InputHandler
     /// </summary>
     private bool _protectionUsed;
 
-    /// <summary>Blanks the whole visible screen with the erase attributes -- DECCOLM's clear.</summary>
+    /// <summary>
+    /// Blanks the whole visible screen with the erase attributes -- DECCOLM's clear, and the alternate
+    /// screen's on the way out.
+    /// </summary>
+    /// <remarks>
+    /// Like ED 2 it leaves no line wrapped, or the next text on two of the rows would be joined, and no rows
+    /// below the screen: a column change can put text there, and a taller screen would bring it back.
+    /// </remarks>
     internal void EraseWholeScreen()
     {
         for (var row = 0; row < _terminal.Rows; row++)
+        {
             EraseLineCells(_buffer.Lines[_buffer.YBase + row], 0, _terminal.Cols, selective: false,
                            resetLineAttribute: true);
+            BreakWrapFromAbove(row, scrolledAway: true);
+        }
+        _buffer.DropRowsBelowScreen();
     }
 
     /// <summary>DECSCA. 1 protects what is written next; 0 and 2 stop protecting.</summary>

@@ -1198,6 +1198,7 @@ public class Terminal : IDisposable
                     continue;
                 line.Fill(global::XTerm.Buffer.BufferCell.Space, 0, Cols);
                 line.IsWrapped = false;
+                line.ClearMarks();
             }
         }
 
@@ -1325,8 +1326,9 @@ public class Terminal : IDisposable
                 line.Fill(BufferCell.Space);
                 line.LineAttribute = LineAttribute.Normal;
                 // Nothing goes on from a row that is gone. Left set, the mark joined whatever was written on
-                // the two rows next, in a wider window and in a copy.
+                // the two rows next, in a wider window and in a copy. Nor is there a prompt on it any more.
                 line.IsWrapped = false;
+                line.ClearMarks();
             }
         }
 

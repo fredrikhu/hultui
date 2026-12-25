@@ -73,4 +73,74 @@ public class ColumnOpsTests
 
         Assert.Equal(6, terminal.Buffer.X);
     }
+
+    /// <summary>
+    /// A full row leaves the cursor one past its last column. xterm, VTE and Windows' console act on the last
+    /// column then, in every row of the region, and leave the wrap due.
+    /// </summary>
+    [Theory]
+    [InlineData("'}")]
+    [InlineData("'~")]
+    [InlineData("2'}")]
+    [InlineData("2'~")]
+    public void Column_ops_right_after_a_full_row_act_on_its_last_column(string command)
+    {
+        var terminal = NewTerminal(cols: 6);
+        terminal.Write($"abcdef\r\nABCDEF{Esc}[{command}");
+
+        Assert.Equal("abcde ", Row(terminal, 0, 6));
+        Assert.Equal("ABCDE ", Row(terminal, 1, 6));
+        Assert.True(terminal.Buffer.PendingWrap);
+
+        terminal.Write("xyz");
+        Assert.Equal("ABCDE ", Row(terminal, 1, 6));
+        Assert.Equal("xyz   ", Row(terminal, 2, 6));
+    }
+
+    [Theory]
+    [InlineData("'}")]
+    [InlineData("'~")]
+    public void Column_ops_with_a_wrap_due_act_on_the_right_margin(string command)
+    {
+        var terminal = NewTerminal();
+        terminal.Write($"0123456789{Esc}[?69h{Esc}[2;6s{Esc}[1;2Habcde{Esc}[{command}xyz");
+
+        Assert.Equal("0abcd 6789", Row(terminal, 0, 10));
+        Assert.Equal(" xyz  ", Row(terminal, 1, 6));
+    }
+
+    [Theory]
+    [InlineData("'}")]
+    [InlineData("'~")]
+    public void Column_ops_with_a_wrap_due_leave_no_half_of_a_wide_character(string command)
+    {
+        var terminal = NewTerminal(cols: 6);
+        terminal.Write($"abcd\u6771{Esc}[{command}");
+
+        Assert.Equal("abcd  ", Row(terminal, 0, 6));
+        Assert.Equal(1, terminal.Buffer.Lines[0]!.GetWidth(4));
+        Assert.Equal(1, terminal.Buffer.Lines[0]!.GetWidth(5));
+    }
+
+    /// <summary>What the slide leaves of a wide character is all of it or none.</summary>
+    [Theory]
+    [InlineData("ab\u6771cd", "[1;4H", "['}", "ab   c")]    // the cursor on its second half
+    [InlineData("ab\u6771cd", "[1;4H", "['~", "ab cd ")]
+    [InlineData("abc\u6771d", "[1;1H", "[2'}", "  abc ")]   // pushed half over the right edge
+    [InlineData("a\u6771bcd", "[1;1H", "[2'~", " bcd  ")]   // the first of its columns deleted
+    [InlineData("a\u6771bcd", "[1;1H", "['}", " a\u6771 bc")]  // moved whole
+    [InlineData("abcd\u6771", "[1;1H", "6", " abcd ")]       // DECBI
+    [InlineData("\u6771abcd", "[1;6H", "9", " abcd ")]       // DECFI
+    public void A_slide_leaves_no_half_of_a_wide_character(string text, string at, string command, string expected)
+    {
+        var terminal = NewTerminal(cols: 6);
+        terminal.Write($"{text}{Esc}{at}{Esc}{command}");
+
+        Assert.Equal(expected, Row(terminal, 0, 6));
+        for (var col = 0; col < 6; col++)
+            if (terminal.Buffer.Lines[0]!.GetWidth(col) == 2)
+                Assert.Equal(0, terminal.Buffer.Lines[0]!.GetWidth(col + 1));
+            else if (terminal.Buffer.Lines[0]!.GetWidth(col) == 0)
+                Assert.Equal(2, terminal.Buffer.Lines[0]!.GetWidth(col - 1));
+    }
 }
