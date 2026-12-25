@@ -316,6 +316,8 @@ public sealed class TerminalController : IDisposable
     /// out is always told, even when it is the size the controller starts at.</summary>
     internal bool ConnectionSized { get; private set; }
 
+    private bool KeepsNoScrollback => (_connection.Traits & TerminalConnectionTraits.KeepsNoScrollback) != 0;
+
     /// <summary>Resizes the emulator and tells the connection, together, always: ConPTY reflows
     /// its own copy and the two must agree. The places in <paramref name="keep"/> move with their
     /// text.</summary>
@@ -334,7 +336,7 @@ public sealed class TerminalController : IDisposable
             _connection.Resize(columns, rows);
             return;
         }
-        bool keepsNoScrollback = (_connection.Traits & TerminalConnectionTraits.KeepsNoScrollback) != 0;
+        bool keepsNoScrollback = KeepsNoScrollback;
         lock (_gate)
         {
             if (_disposed) return;
@@ -501,10 +503,12 @@ public sealed class TerminalController : IDisposable
             {
                 int n = _connection.Output.Read(buffer, 0, buffer.Length);
                 if (n <= 0) break;
+                // Asked each time: a connection made later has its traits only then.
+                bool keepsNoScrollback = KeepsNoScrollback;
                 lock (_gate)
                 {
                     if (_disposed) continue; // drain to the end so a pseudoconsole can close
-                    _emulator.Feed(buffer.AsSpan(0, n));
+                    _emulator.Feed(buffer.AsSpan(0, n), keepsNoScrollback);
                     if (_heldTop is { } top) _heldTop = _emulator.ScrollTo(top);
                 }
                 // After the lock, never under it: the frame this wakes takes the same lock.

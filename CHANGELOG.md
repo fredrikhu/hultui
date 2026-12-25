@@ -5,6 +5,20 @@ update the app. Newest first. Internal work that changes nothing an app sees is 
 
 ## Unreleased
 
+### Terminal: a resize no longer joins lines that a program wrote apart
+
+**Fixed.** When a program wrote over a line that had wrapped, and went on with a line feed, the next row still counted as
+the rest of that line. A wider window joined the two, and a copy or a search ran them together. They are now
+lines of their own. Text that wraps by itself still joins, also a long command that you edit in the shell.
+
+**One exception: bash on Windows.** Windows' console ends the line for each row that bash moves down in a long command, with
+the End key or with Enter on an upper row, and HultUI has to agree with it about the rows. That command then stays
+apart in a wider window, and is copied with a line break in it. PowerShell and cmd are not affected.
+
+**What to do.** Nothing.
+
+**Why.** See problem 48 in `docs/design/TERMINAL.md`.
+
 ### Windows: a larger terminal window no longer puts typed text in the old output
 
 **Fixed.** With a full screen of output, a taller or a wider window brought rows back from the scrollback, and what was

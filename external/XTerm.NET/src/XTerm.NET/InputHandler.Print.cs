@@ -421,6 +421,10 @@ public partial class InputHandler
 
         var width = GetStringCellWidth(translatedData);
 
+        // Before the wrap below: a character that wraps onto the row continues the one above.
+        if (_lineFedTo is not null)
+            PrintAfterLineFeed();
+
         // WrapLimit is not free -- it asks whether the cursor is inside the margin columns -- and
         // the wide-character test made a second call to it for every printed character. Computed
         // once and shared with the autowrap test below, which is the only other reader.

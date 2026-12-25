@@ -1484,6 +1484,9 @@ public partial class InputHandler
 
     private void IndexDown()
     {
+        if (_buffer.Y < _terminal.Rows - 1)
+            LineFeedLeavesRow();
+
         if (_buffer.Y == _buffer.ScrollBottom)
         {
             // A cursor OUTSIDE the left/right margins is outside the region: it must neither
@@ -1545,6 +1548,55 @@ public partial class InputHandler
         var line = _buffer.Lines[_buffer.YBase + row];
         if (line is not null)
             line.IsWrapped = false;
+    }
+
+    /// <summary>
+    /// What a line feed (LF, VT, FF, IND and NEL) does to a line that wraps from the cursor's row onto
+    /// the next one. Called before the cursor moves, on any row but the screen's last.
+    /// </summary>
+    /// <remarks>
+    /// <para>A program that writes over a wrapped line and goes on with a line feed has written lines of
+    /// its own, and a reflow that still joined them would run them together. xterm.js ends the wrap at the
+    /// line feed itself (<c>InputHandler.lineFeed</c>), and so does Windows' console host
+    /// (<c>AdaptDispatch::_DoLineFeed</c>, with IND and NEL too).</para>
+    /// <para>But a shell also moves DOWN inside its own wrapped input line with one. In bash the End key, and
+    /// Enter on an upper row, send <c>\r\n</c> for each row down, and a wrap that ended there would cut the
+    /// command in pieces. So the row is only noted here, and the text that follows decides
+    /// (<see cref="PrintAfterLineFeed"/>).</para>
+    /// <para>Behind ConPTY the line ends here, as in the host. Which rows join decides the row the host has the
+    /// cursor on after a resize, and the program writes there next.</para>
+    /// </remarks>
+    internal void LineFeedLeavesRow()
+    {
+        _lineFedTo = null;
+
+        if (_buffer.GetLine(_buffer.YBase + _buffer.Y + 1) is not { IsWrapped: true } next)
+            return;
+
+        if (_terminal.Options.ResizeAsConPty)
+            next.IsWrapped = false;
+        else if (_buffer.Y != _buffer.ScrollBottom)
+            _lineFedTo = next;
+        // The region scrolls: this row's text goes up, and the row below the region stays where it is.
+        // A box between left and right margins takes only its own columns along.
+        else if (_buffer.MarginsAreFullWidth)
+            next.IsWrapped = false;
+    }
+
+    /// <summary>
+    /// The first text after a line feed that moved onto a wrapped row. In the first column it is a line
+    /// of its own; further on it is put into the line that is there, as a shell does in its input line.
+    /// </summary>
+    /// <remarks>
+    /// The two look the same when a shell moves to the very start of a row with a line feed and writes
+    /// there. It is then taken for a line of its own.
+    /// </remarks>
+    internal void PrintAfterLineFeed()
+    {
+        // Not when the cursor has gone to another row in between.
+        if (_lineFedTo is { } line && _buffer.X == 0 && ReferenceEquals(line, _buffer.GetLine(_buffer.YBase + _buffer.Y)))
+            line.IsWrapped = false;
+        _lineFedTo = null;
     }
 
     /// <summary>

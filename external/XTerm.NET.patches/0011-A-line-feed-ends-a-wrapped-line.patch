@@ -1,0 +1,405 @@
+From 0000000000000000000000000000000000000011 Mon Sep 17 00:00:00 2001
+From: Fredrik Hult <fredrik.hult@outlook.com>
+Date: Fri, 25 Dec 2026 21:00:00 +0100
+Subject: [PATCH 11/11] A line feed ends a wrapped line
+
+A program that writes over a wrapped line and goes on with a line feed has written lines of its own. The
+row it went to still counted as a continuation, so a resize, a search and a copy joined the two.
+
+xterm.js ends the wrap at the line feed (InputHandler.lineFeed; not for IND and NEL), and so does Windows'
+console host (AdaptDispatch::_DoLineFeed, for all three). But a shell also moves down inside its own
+wrapped input line with line feeds. In bash the End key, and Enter on an upper row, send CR LF for each
+row, and the command would no longer be one line.
+
+So the text that follows decides. In the first column of the row the line feed went to, it begins a line
+of its own; further on it is an edit of the line that is there. LF, VT, FF, IND and NEL are alike. When
+the line feed scrolls a region, the row below the region no longer continues the row above it.
+
+With ResizeAsConPty the line feed ends the line at once, wherever the cursor is, as in the host. Which rows
+join decides the row the host has the cursor on after a resize.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ .../Buffer/LineFeedEndsLineTests.cs           | 192 ++++++++++++++++++
+ src/XTerm.NET/InputHandler.Csi.cs             |  52 +++++
+ src/XTerm.NET/InputHandler.Print.cs           |   4 +
+ src/XTerm.NET/InputHandler.cs                 |  12 ++
+ src/XTerm.NET/Options/TerminalOptions.cs      |   5 +-
+ src/XTerm.NET/Terminal.cs                     |   6 +
+ 6 files changed, 270 insertions(+), 1 deletion(-)
+ create mode 100644 src/XTerm.NET.Tests/Buffer/LineFeedEndsLineTests.cs
+
+diff --git a/src/XTerm.NET.Tests/Buffer/LineFeedEndsLineTests.cs b/src/XTerm.NET.Tests/Buffer/LineFeedEndsLineTests.cs
+new file mode 100644
+index 00000000..e251996c
+--- /dev/null
++++ b/src/XTerm.NET.Tests/Buffer/LineFeedEndsLineTests.cs
+@@ -0,0 +1,192 @@
++using System.Text;
++using XTerm.Options;
++
++namespace XTerm.Tests.Buffer;
++
++/// <summary>
++/// A program that writes over a wrapped line and goes on with a line feed has written lines of its own, and a
++/// resize does not join them. A shell that only moves inside its wrapped input line with one has not.
++/// </summary>
++public class LineFeedEndsLineTests
++{
++    private const string Esc = "\u001b";
++    private const string Wide = "\u6771";
++
++    // Three rows of ten: abcdefghij klmnopqrst uvwxy.
++    private const string Letters = "abcdefghijklmnopqrstuvwxy";
++
++    private static Terminal Make(string output, int cols = 10, int rows = 8, bool conPty = false)
++    {
++        var terminal = new Terminal(new TerminalOptions
++        {
++            Cols = cols, Rows = rows, Scrollback = 50, ReflowCursorLine = true, ResizeAsConPty = conPty,
++        });
++        terminal.Write(output);
++        return terminal;
++    }
++
++    private static string Text(Terminal t) => string.Join("\n",
++        Enumerable.Range(0, t.Buffer.Lines.Length).Select(i => t.Buffer.Lines[i]!.TranslateToString(trimRight: true).TrimEnd())).TrimEnd('\n');
++
++    private static string Widened(Terminal t, int cols = 60)
++    {
++        t.Resize(cols, t.Rows);
++        return Text(t);
++    }
++
++    // ──── Text after a line feed ────
++
++    [Theory]
++    [InlineData("\r\n")]
++    [InlineData("\r\v")]
++    [InlineData("\r\f")]
++    [InlineData("\r" + Esc + "D")] // IND
++    [InlineData(Esc + "E")]        // NEL
++    [InlineData("\n\r")]
++    [InlineData("\r\n" + Esc + "[31m")]
++    public void TextAfterALineFeed_IsALineOfItsOwn(string feed)
++    {
++        foreach (var conPty in new[] { false, true })
++        {
++            var t = Make(Letters + Esc + "[Hab" + feed + "cd", conPty: conPty);
++            Assert.Equal((conPty, "abcdefghij\ncdmnopqrstuvwxy"), (conPty, Widened(t)));
++        }
++    }
++
++    [Theory]
++    [InlineData("cd", "cdmnopqrstuvwxy")]
++    [InlineData(Wide, Wide + "mnopqrstuvwxy")]
++    [InlineData("\tcd", "klmnopqrcduvwxy")]          // a line that begins with a tab
++    [InlineData(Esc + "[4hcd", "cdklmnopqruvwxy")]   // insert mode: a character at a time
++    public void WhateverWritesTheText(string text, string line)
++    {
++        Assert.Equal("abcdefghij\n" + line, Widened(Make(Letters + Esc + "[Hab\r\n" + text)));
++    }
++
++    [Fact]
++    public void TextWrittenAsBytes()
++    {
++        var t = Make(Letters);
++        t.Write(Encoding.UTF8.GetBytes(Esc + "[Hab\r\ncd"));
++        Assert.Equal("abcdefghij\ncdmnopqrstuvwxy", Widened(t));
++    }
++
++    [Fact]
++    public void ASizedBlock()
++    {
++        // OSC 66. A row with one is not reflowed, so the mark itself is read.
++        var t = Make(Letters + Esc + "[Hab\r\n" + Esc + "]66;w=2;cd" + Esc + "\\");
++        Assert.False(t.Buffer.Lines[1]!.IsWrapped);
++        Assert.True(t.Buffer.Lines[2]!.IsWrapped);
++    }
++
++    [Fact]
++    public void AnEmptyLineBefore()
++    {
++        // The second row was left as it was: it still continues the first.
++        Assert.Equal("abcdefghijklmnopqrst\ncdwxy", Widened(Make(Letters + Esc + "[Hab\r\n\r\ncd")));
++    }
++
++    [Fact]
++    public void FullRows()
++    {
++        // The wrap that is due after a full row is not taken: the line feed goes to the next row.
++        Assert.Equal("0123456789\n0123456789\nxywxy",
++            Widened(Make(Letters + Esc + "[H0123456789\r\n0123456789\r\nxy")));
++    }
++
++    [Fact]
++    public void ANarrowerScreen_WrapsEachByItself()
++    {
++        var t = Make(Letters + Esc + "[Hab\r\ncd");
++        t.Resize(6, 8);
++        Assert.Equal("abcdef\nghij\ncdmnop\nqrstuv\nwxy", Text(t));
++    }
++
++    // ──── What still joins ────
++
++    [Theory]
++    [InlineData(Letters)]
++    [InlineData(Letters + Esc + "[H" + Letters)]                 // written again, from its start
++    [InlineData(Letters + Esc + "[2;1Hklmnopqrstuvwxy")]          // or from its second row
++    [InlineData(Letters + Esc + "[2A\r\n" + Esc + "[A\r" + Letters)] // after a line feed that led to nothing
++    public void TextThatWrapsByItself_Joins(string output)
++    {
++        foreach (var conPty in new[] { false, true })
++        {
++            if (conPty && output.Contains('\n')) continue;
++            Assert.Equal((conPty, Letters), (conPty, Widened(Make(output, conPty: conPty))));
++        }
++    }
++
++    // What bash 5.3 (readline 8.3) sent at 20 columns for the line below, three rows with its prompt. It
++    // moves up with CUU and down with a line feed for each row.
++    private const string Typed = "$ : abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG";
++    private const string Home = Esc + "[A" + Esc + "[A\r" + Esc + "[C" + Esc + "[C";
++    private const string Down = "\r\n\r\n\r";
++
++    [Theory]
++    [InlineData("the End key", Home + Down + Esc + "[7C", Typed)]
++    [InlineData("the End key, and more text", Home + Down + Esc + "[7CHIJ", Typed + "HIJ")]
++    [InlineData("Enter on the first row", Home + Down + "\r\n" + Esc + "[?2004l\r", Typed)]
++    [InlineData("a character put in, and Enter",
++        Home + Esc + "[6CZefghijklmnopqrstuvwxyz0123456789" + Esc + "[1@A" + Esc + "[A" + Esc + "[A" + Esc + "[7C" + Down + "\r\n",
++        "$ : abcdZefghijklmnopqrstuvwxyz0123456789ABCDEFG")]
++    [InlineData("a character put in on the second row, after a word's move to it",
++        Home + Esc + "[16C\r\n\r" + Esc + "[8CZyz0123456789" + Esc + "[1@A",
++        "$ : abcdefghijklmnopqrstuvwxZyz0123456789ABCDEFG")]
++    public void AShellThatMovesInItsInputLine_LeavesItOneLine(string what, string sent, string line)
++    {
++        Assert.Equal((what, line), (what, Widened(Make(Typed + sent, cols: 20))));
++    }
++
++    [Fact]
++    public void TheFirstTextDecides()
++    {
++        // Text put in further on, and then at the row's start: an edit of the line, not a line of its own.
++        Assert.Equal("abcdefghij" + "XlmnoYqrst" + "uvwxy",
++            Widened(Make(Letters + Esc + "[H\r\n" + Esc + "[5CY\rX")));
++        // Text elsewhere comes first: the cursor has not come to the row by the line feed any more.
++        Assert.Equal("aYcdefghijXlmnopqrstuvwxy",
++            Widened(Make(Letters + Esc + "[H\r\n" + Esc + "[1;2HY" + Esc + "[2;1HX")));
++    }
++
++    // ──── A line feed that scrolls ────
++
++    [Theory]
++    [InlineData("\n")]
++    [InlineData(Esc + "D")]
++    public void ARowBelowTheRegionThatScrolls_DoesNotContinueTheEmptyRow(string feed)
++    {
++        foreach (var conPty in new[] { false, true })
++        {
++            // The line is on the rows 1 to 3; the region ends at the second, whose text goes up.
++            var t = Make(Letters + Esc + "[1;2r" + Esc + "[2;1H" + feed, conPty: conPty);
++            Assert.Equal((conPty, "klmnopqrst\n\nuvwxy"), (conPty, Text(t)));
++            Assert.Equal((conPty, "klmnopqrst\n\nuvwxy"), (conPty, Widened(t)));
++        }
++    }
++
++    [Fact]
++    public void ALineFeedInsideColumns_LeavesTheRowsAroundThemTogether()
++    {
++        // Margins in the columns 4 to 7: what is written there is a box's text, and the box's start is no
++        // row's start.
++        var t = Make(Letters + Esc + "[?69h" + Esc + "[4;7s" + Esc + "[1;4HAB\r\nCD" + Esc + "[?69l");
++        Assert.Equal("abcABfghijklmCDpqrstuvwxy", Widened(t));
++    }
++
++    // ──── Behind ConPTY ────
++
++    [Theory]
++    [InlineData("\n")]
++    [InlineData(Esc + "D")]
++    [InlineData(Esc + "E")]
++    public void BehindConPty_EveryLineFeedEndsTheLine(string feed)
++    {
++        // The console host ends the line with the line feed itself, whatever comes after it.
++        var t = Make(Letters + Esc + "[2A\r" + feed, conPty: true);
++        Assert.Equal("abcdefghij\nklmnopqrstuvwxy", Widened(t));
++        Assert.Equal((0, 1), (t.Buffer.X, t.Buffer.Y));
++    }
++}
+diff --git a/src/XTerm.NET/InputHandler.Csi.cs b/src/XTerm.NET/InputHandler.Csi.cs
+index 263159f0..01f23735 100644
+--- a/src/XTerm.NET/InputHandler.Csi.cs
++++ b/src/XTerm.NET/InputHandler.Csi.cs
+@@ -1484,6 +1484,9 @@ public partial class InputHandler
+ 
+     private void IndexDown()
+     {
++        if (_buffer.Y < _terminal.Rows - 1)
++            LineFeedLeavesRow();
++
+         if (_buffer.Y == _buffer.ScrollBottom)
+         {
+             // A cursor OUTSIDE the left/right margins is outside the region: it must neither
+@@ -1547,6 +1550,55 @@ public partial class InputHandler
+             line.IsWrapped = false;
+     }
+ 
++    /// <summary>
++    /// What a line feed (LF, VT, FF, IND and NEL) does to a line that wraps from the cursor's row onto
++    /// the next one. Called before the cursor moves, on any row but the screen's last.
++    /// </summary>
++    /// <remarks>
++    /// <para>A program that writes over a wrapped line and goes on with a line feed has written lines of
++    /// its own, and a reflow that still joined them would run them together. xterm.js ends the wrap at the
++    /// line feed itself (<c>InputHandler.lineFeed</c>), and so does Windows' console host
++    /// (<c>AdaptDispatch::_DoLineFeed</c>, with IND and NEL too).</para>
++    /// <para>But a shell also moves DOWN inside its own wrapped input line with one. In bash the End key, and
++    /// Enter on an upper row, send <c>\r\n</c> for each row down, and a wrap that ended there would cut the
++    /// command in pieces. So the row is only noted here, and the text that follows decides
++    /// (<see cref="PrintAfterLineFeed"/>).</para>
++    /// <para>Behind ConPTY the line ends here, as in the host. Which rows join decides the row the host has the
++    /// cursor on after a resize, and the program writes there next.</para>
++    /// </remarks>
++    internal void LineFeedLeavesRow()
++    {
++        _lineFedTo = null;
++
++        if (_buffer.GetLine(_buffer.YBase + _buffer.Y + 1) is not { IsWrapped: true } next)
++            return;
++
++        if (_terminal.Options.ResizeAsConPty)
++            next.IsWrapped = false;
++        else if (_buffer.Y != _buffer.ScrollBottom)
++            _lineFedTo = next;
++        // The region scrolls: this row's text goes up, and the row below the region stays where it is.
++        // A box between left and right margins takes only its own columns along.
++        else if (_buffer.MarginsAreFullWidth)
++            next.IsWrapped = false;
++    }
++
++    /// <summary>
++    /// The first text after a line feed that moved onto a wrapped row. In the first column it is a line
++    /// of its own; further on it is put into the line that is there, as a shell does in its input line.
++    /// </summary>
++    /// <remarks>
++    /// The two look the same when a shell moves to the very start of a row with a line feed and writes
++    /// there. It is then taken for a line of its own.
++    /// </remarks>
++    internal void PrintAfterLineFeed()
++    {
++        // Not when the cursor has gone to another row in between.
++        if (_lineFedTo is { } line && _buffer.X == 0 && ReferenceEquals(line, _buffer.GetLine(_buffer.YBase + _buffer.Y)))
++            line.IsWrapped = false;
++        _lineFedTo = null;
++    }
++
+     /// <summary>
+     /// The DECSET states XTSAVE (CSI ? Pm s) has stashed away, by mode number, waiting for the
+     /// matching XTRESTORE (CSI ? Pm r).
+diff --git a/src/XTerm.NET/InputHandler.Print.cs b/src/XTerm.NET/InputHandler.Print.cs
+index 09e4fe9e..58570ad0 100644
+--- a/src/XTerm.NET/InputHandler.Print.cs
++++ b/src/XTerm.NET/InputHandler.Print.cs
+@@ -421,6 +421,10 @@ public partial class InputHandler
+ 
+         var width = GetStringCellWidth(translatedData);
+ 
++        // Before the wrap below: a character that wraps onto the row continues the one above.
++        if (_lineFedTo is not null)
++            PrintAfterLineFeed();
++
+         // WrapLimit is not free -- it asks whether the cursor is inside the margin columns -- and
+         // the wide-character test made a second call to it for every printed character. Computed
+         // once and shared with the autowrap test below, which is the only other reader.
+diff --git a/src/XTerm.NET/InputHandler.cs b/src/XTerm.NET/InputHandler.cs
+index 2ac77f54..6df29d2d 100644
+--- a/src/XTerm.NET/InputHandler.cs
++++ b/src/XTerm.NET/InputHandler.cs
+@@ -113,6 +113,10 @@ public partial class InputHandler
+     // the cursor in between leaves two unrelated indicators standing alone, which is what they are.
+     private (int Row, int Cell, int Cursor)? _regionalPending;
+ 
++    // The row a line feed moved to while it continued the row above, until text is printed. That text
++    // decides whether the row still does: see PrintAfterLineFeed.
++    private BufferLine? _lineFedTo;
++
+     public InputHandler(Terminal terminal)
+     {
+         _terminal = terminal;
+@@ -218,6 +222,9 @@ public partial class InputHandler
+                 return;
+         }
+ 
++        if (_lineFedTo is not null)
++            PrintAfterLineFeed();
++
+         while (!data.IsEmpty)
+         {
+             if (_buffer.X > WrapLimit())
+@@ -319,6 +326,9 @@ public partial class InputHandler
+                 return;
+         }
+ 
++        if (_lineFedTo is not null)
++            PrintAfterLineFeed();
++
+         var pos = start;
+         var remaining = count;
+ 
+@@ -1350,6 +1360,8 @@ public partial class InputHandler
+         if (cols > WrapLimit() - WrapHome() + 1)
+             return;
+ 
++        PrintAfterLineFeed();
++
+         // A block is text like any other, so it is placed after any block already covering the
+         // cursor from an earlier row rather than into the middle of one -- and then it still has to
+         // fit on the row it landed on. The two settle each other, so they are asked together rather
+diff --git a/src/XTerm.NET/Options/TerminalOptions.cs b/src/XTerm.NET/Options/TerminalOptions.cs
+index 45657cc7..09c98646 100644
+--- a/src/XTerm.NET/Options/TerminalOptions.cs
++++ b/src/XTerm.NET/Options/TerminalOptions.cs
+@@ -179,7 +179,7 @@ public class TerminalOptions : ICloneable
+     /// <summary>
+     /// Resize as Windows' console host resizes the screen behind ConPTY, so the cursor stays on the row the
+     /// host has it on. Off by default; for a terminal whose program runs behind ConPTY. The cursor's
+-    /// line reflows too, whatever <see cref="ReflowCursorLine"/> says. Read at each resize.
++    /// line reflows too, whatever <see cref="ReflowCursorLine"/> says. Read at each resize and at each line feed.
+     /// </summary>
+     /// <remarks>
+     /// The host has the screen and no scrollback. A row that has left its screen never comes back, so a taller
+@@ -187,6 +187,9 @@ public class TerminalOptions : ICloneable
+     /// nothing and says by row where the program writes next. A terminal that brings rows back from
+     /// its scrollback has its cursor further down, and the next output lands in the middle of old
+     /// text. This is the case xterm.js has <c>windowsPty</c> for.
++    ///
++    /// Which rows join decides that row too, so a line feed ends a wrapped line at once, as it does in the
++    /// host. Without this option the text after the line feed decides.
+     /// </remarks>
+     public bool ResizeAsConPty { get; set; } = false;
+ 
+diff --git a/src/XTerm.NET/Terminal.cs b/src/XTerm.NET/Terminal.cs
+index 2c93818c..c7f306ae 100644
+--- a/src/XTerm.NET/Terminal.cs
++++ b/src/XTerm.NET/Terminal.cs
+@@ -2107,6 +2107,8 @@ public class Terminal : IDisposable
+                 // The motion lives with CHT, which is n of these -- see InputHandler.Tab.
+                 // They were separate and drifted twice, most recently over the phantom
+                 // column, where only this one checked for a pending wrap.
++                // A tab is text where a line begins, though it writes nothing.
++                _inputHandler.PrintAfterLineFeed();
+                 _inputHandler.Tab();
+                 break;
+ 
+@@ -2135,6 +2137,10 @@ public class Terminal : IDisposable
+     /// </summary>
+     private void LineFeed()
+     {
++        // Guarded here: most line feeds are on the last row, and scroll.
++        if (_buffer.Y < Rows - 1)
++            _inputHandler.LineFeedLeavesRow();
++
+         if (_buffer.Y == _buffer.ScrollBottom)
+         {
+             // A cursor OUTSIDE the left/right margins is outside the region: a line feed there

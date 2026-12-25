@@ -184,6 +184,38 @@ public class TerminalControllerTests
         }
     }
 
+    // Bash's Home and End on a wrapped input line: up with CUU, down with a line feed for each row.
+    private const string HomeAndEnd = "\x1b[A\x1b[A\r\r\n\r\n\r\x1b[5C";
+
+    /// <summary>
+    /// A line feed after text ends a wrapped line, so a wider terminal keeps apart what the program wrote as two.
+    /// A shell also moves inside its input line with one: that line stays whole, but behind ConPTY, whose
+    /// console ends it there too and has its cursor on the row that follows from it.
+    /// </summary>
+    [Theory]
+    [InlineData(TerminalConnectionTraits.None, "\x1b[Hab\r\ncd", "abcdefghij|cdmnopqrstuvwxy", 1)]
+    [InlineData(TerminalConnectionTraits.KeepsNoScrollback, "\x1b[Hab\r\ncd", "abcdefghij|cdmnopqrstuvwxy", 1)]
+    [InlineData(TerminalConnectionTraits.None, HomeAndEnd + "Z", "abcdefghijklmnopqrstuvwxyZ", 0)]
+    [InlineData(TerminalConnectionTraits.KeepsNoScrollback, HomeAndEnd + "Z", "abcdefghij|klmnopqrst|uvwxyZ", 2)]
+    public void ALineFeed_EndsAWrappedLine(TerminalConnectionTraits traits, string output, string lines, int cursorRow)
+    {
+        using var t = Term.Headless(columns: 10, rows: 8, traits: traits);
+        t.Emit("abcdefghijklmnopqrstuvwxy" + output);
+        t.Controller.Resize(40, 8);
+        Assert.Equal(lines, t.Screen().Replace('\n', '|'));
+        Assert.Equal(cursorRow, t.Snapshot().CursorRow);
+    }
+
+    /// <summary>The size a terminal starts at is no resize, and the connection may be made later still.</summary>
+    [Fact]
+    public void ALineFeed_BehindConPty_BeforeAnyResize()
+    {
+        using var t = Term.Headless(columns: 80, rows: 24, traits: TerminalConnectionTraits.KeepsNoScrollback);
+        t.Emit(new string('a', 80) + "bcd\x1b[A\r\n");
+        t.Controller.Resize(100, 24);
+        Assert.Equal(new string('a', 80) + "|bcd", t.Screen().Replace('\n', '|'));
+    }
+
     // ──── Scrollback ────
 
     [Fact]

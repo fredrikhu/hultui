@@ -13,8 +13,8 @@ namespace HultUI.Terminal.Emulation;
 /// <summary>
 /// The emulator seam over XTerm.NET, HultUI's patched build (external/XTerm.NET). Reflows the
 /// cursor's own line (patch 0004), which a terminal behind ConPTY needs, marks the cell a wide
-/// character leaves empty at a row's end (patch 0007), and resizes as the console host does when the
-/// connection keeps no scrollback (patch 0010).
+/// character leaves empty at a row's end (patch 0007), resizes as the console host does when the
+/// connection keeps no scrollback (patch 0010), and ends a wrapped line at a line feed (patch 0011).
 /// </summary>
 internal sealed class XtermEmulator : ITerminalEmulator
 {
@@ -97,8 +97,9 @@ internal sealed class XtermEmulator : ITerminalEmulator
 
     private void Raise(TerminalEvent e) => Event?.Invoke(e);
 
-    public void Feed(ReadOnlySpan<byte> output)
+    public void Feed(ReadOnlySpan<byte> output, bool keepsNoScrollback = false)
     {
+        _term.Options.ResizeAsConPty = keepsNoScrollback;
         _term.Write(output);
         _generation++;
     }
