@@ -350,16 +350,19 @@ internal sealed class AndroidAccessibilityBridge : IAccessibilityBridge, ITreeDi
                     Content(id, AndroidContentChange.StateDescription | AndroidContentChange.Checked);
                     ClickedIfFocused(id);
                 }
-                else if (node.IsSelected == true)
-                {
+                // Of the selection event TalkBack says the node's name. That is right for one it is not on: a search
+                // field keeps the focus while its arrow keys choose in a list. Not for a row a sort moved,
+                // which was chosen before.
+                else if (node.IsSelected == true && id != Volatile.Read(ref _accessibilityFocused) && !Renamed(id, node))
                     _events.Add(new AndroidEvent(AndroidEventType.ViewSelected, id));
-                    // The node TalkBack is on was picked: said. Of the selection event TalkBack says
-                    // the name alone, which it had just said: a double tap on a Fluent accent swatch
-                    // gave "Blue" and no "Selected" (a Galaxy S25). Not a menu's cursor.
-                    if (id == Volatile.Read(ref _accessibilityFocused) && node.Role != AccessibilityRole.MenuItem)
+                else
+                {
+                    Content(id, AndroidContentChange.Undefined);
+                    // The node TalkBack is on was picked: that is said, and not its name, which TalkBack had
+                    // just said and "Selected" then waited for. Not a menu's cursor.
+                    if (node.IsSelected == true && id == Volatile.Read(ref _accessibilityFocused) && node.Role != AccessibilityRole.MenuItem)
                         Announce(node, HultUIStrings.Current.StateSelected, AnnouncementPoliteness.Polite);
                 }
-                else Content(id, AndroidContentChange.Undefined);
                 break;
             case AccessibilityProperties.IsEnabled:
                 Content(id, AndroidContentChange.Enabled);
@@ -411,6 +414,12 @@ internal sealed class AndroidAccessibilityBridge : IAccessibilityBridge, ITreeDi
                 break;
         }
     }
+
+    /// <summary>Whether this call's changes gave the node another name, told before its selection: an item keeps its
+    /// id by its place, so it is another item now, which moved there.</summary>
+    private bool Renamed(int id, AccessibilityNode node) =>
+        NameChange(node) is var words && words != AndroidContentChange.Undefined
+        && _contentChanges.TryGetValue(id, out var told) && (told & words) == words;
 
     /// <summary>Which of the node's words a change of its name or value changes (<see cref="AndroidNodeMapper"/>'s
     /// split): an image's content description, a dialog's pane title, a container's title, else its text.</summary>
