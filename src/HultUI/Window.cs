@@ -309,6 +309,20 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     // The bridge was told the node that holds the reader's focus since the last accessibility phase
     // (TellA11yFocus): the next phase runs, and ends with NotifyChangesApplied, where it is told.
     private bool _a11yFocusTold;
+    // When the window came to the front while no client had asked for its tree (A11yClockMs), or -1
+    // (TellActivationBeforeFirstAsk).
+    private long _a11yActivatedMs = -1;
+    /// <summary>How long after an activation a client's first ask still has it told: a reader that was
+    /// listening asks within a fraction of this, and one that starts later reads where the focus is itself.</summary>
+    internal const int A11yFirstAskMaxMs = 3000;
+    // When a client first asked for the window's root and last did (A11yClockMs), or -1: Windows only
+    // (A11yRootAsked). And whether the window, activated since with nothing focused, is still to be told
+    // (TellA11yActivation).
+    private long _a11yFirstAskMs = -1, _a11yLastAskMs = -1;
+    private bool _a11yActivationHeld;
+    /// <summary>How long after a client's last ask, in the run of asks it first meets a window with, the window
+    /// itself is told as the focus; and the longest it waits from the first. A run was 40 to 160 ms long.</summary>
+    internal const int A11yAskQuietMs = 200, A11yAskHoldMaxMs = 1000;
     // The menu the bridge was told holds the reader's focus (UpdateA11yMenuFocus): an open context menu
     // or menu bar's menu, which takes the keys while the focus stays on the element that had it. Null
     // while the focused element holds it, as everywhere else.
@@ -1091,6 +1105,8 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         // The click that would place it goes to another window now.
         CancelPointerHold();
         if (!keepPopups) DismissPopups();
+        _a11yActivatedMs = -1;
+        _a11yActivationHeld = false;
         UnhandledExceptions.Call(Deactivated);
     }
 
@@ -1115,13 +1131,54 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         {
             // A press whose release went to another window holds the move no longer.
             EndA11yPressHold();
-            _accessibilityBridge.NotifyWindowActivated();
-            _a11yFocusTold = true;
+            TellA11yActivation();
         }
+        else _a11yActivatedMs = A11yClockMs;
         // An input method ends a composition when the window loses the keyboard, and no key reaches
         // an inactive window: whatever it was composing then is gone.
         _composing = false;
         UnhandledExceptions.Call(Activated);
+    }
+
+    /// <summary>
+    /// The window came to the front: the next frame tells where the focus is. With nothing focused that is the
+    /// window itself, and a new window's waits until the client that first met it has stopped asking for it:
+    /// NVDA and Narrator ask as the window is shown, and a focus event raised on the window in the 10 to 40 ms
+    /// after that reached neither, at every launch, where one raised 100 ms after the ask did
+    /// (docs/plans/24-reader-vm.md, "A window with nothing focused"). An element's is not held: both say it.
+    /// </summary>
+    private void TellA11yActivation()
+    {
+        if (_a11yFirstAskMs >= 0 && A11yClockMs < A11yAskSettledMs && NoA11yFocus)
+        {
+            _a11yActivationHeld = true;
+            return;
+        }
+        _accessibilityBridge.NotifyWindowActivated();
+        _a11yFocusTold = true;
+    }
+
+    /// <summary>When the client that first met the window has stopped asking for its root.</summary>
+    private long A11yAskSettledMs => Math.Min(_a11yLastAskMs + A11yAskQuietMs, _a11yFirstAskMs + A11yAskHoldMaxMs);
+
+    /// <summary>No element has the focus, or one the tree has no node for, which no reader sees.</summary>
+    private bool NoA11yFocus => _focusManager.FocusedElement is not { } focused
+        || (_previousA11yTree is { } tree && FindA11yNode(tree, focused) is null);
+
+    /// <summary>
+    /// A client asked for the window's root (Windows; the other bridges tell the focus with the first tree).
+    /// The first time (<paramref name="first"/>) it is told that the window came to the front just before, if
+    /// it did: a reader hears of a window from the system as it comes to the front, and asks for it then, so
+    /// a new window's activation may have found no client. Nothing when the window has left the front since.
+    /// </summary>
+    internal void A11yRootAsked(bool first)
+    {
+        _a11yLastAskMs = A11yClockMs;
+        if (!first) return;
+        _a11yFirstAskMs = _a11yLastAskMs;
+        long at = _a11yActivatedMs;
+        _a11yActivatedMs = -1;
+        if (at >= 0 && _a11yLastAskMs - at <= A11yFirstAskMaxMs && _accessibilityBridge.IsActive) TellA11yActivation();
     }
 
     // ──── Env-driven tracing (HULTUI_TRACE=<path>) ────
@@ -3065,6 +3122,8 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         || _a11yRowLists.Count > 0
         // A focus move told the bridge: the phase that tells assistive technology of it.
         || _a11yFocusTold
+        // A new window's activation, held until the client stopped asking for it.
+        || (_a11yActivationHeld && A11yClockMs >= A11yAskSettledMs)
         // A press held a move longer than a click (A11yPressHoldMaxMs): the phase that tells it.
         || (_a11yHeldTell && A11yClockMs >= _a11yPressHoldUntilMs)
         || _a11yWalkDue
@@ -3095,9 +3154,12 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         long frequency = clock.TimestampFrequency;
         // Only while a client listens: otherwise the frame that clears them never comes, and
         // the loop would wake for nothing.
-        if ((_a11yLayoutRefreshPending || _a11yOverlayRefreshPending || _a11yRangeRefreshPending || _a11yHeldTell)
+        if ((_a11yLayoutRefreshPending || _a11yOverlayRefreshPending || _a11yRangeRefreshPending || _a11yHeldTell
+             || _a11yActivationHeld)
             && _accessibilityBridge.IsActive)
         {
+            if (_a11yActivationHeld)
+                Application.Earliest(ref at, ref deadline, A11yAskSettledMs * frequency / 1000, IdleDeadline.A11yLayout);
             // A move a press holds is told when the hold runs out, if the release has not come by then.
             if (_a11yHeldTell)
                 Application.Earliest(ref at, ref deadline, _a11yPressHoldUntilMs * frequency / 1000, IdleDeadline.A11yLayout);
@@ -3449,6 +3511,12 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         if (a11yActive && (overlayChanges & OverlayChanges.Bounds) != 0)
             _a11yOverlayRefreshPending = true;
         long nowMs = A11yClockMs;
+        if (_a11yActivationHeld && nowMs >= A11yAskSettledMs)
+        {
+            _a11yActivationHeld = false;
+            // An element focused meanwhile was told as it took the focus.
+            if (a11yActive && NoA11yFocus) TellA11yActivation();
+        }
         bool a11yLayoutDue = a11yActive && _a11yLayoutRefreshPending && A11yLayoutRested(nowMs, _lastA11yRebuildMs);
         bool a11yRangeDue = a11yActive && _a11yRangeRefreshPending
             && nowMs - _lastA11yRangeMs >= A11yRangeCoalesceMs;

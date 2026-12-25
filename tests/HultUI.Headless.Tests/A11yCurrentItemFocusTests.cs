@@ -1431,6 +1431,30 @@ public class A11yCurrentItemFocusTests
         Assert.Equal([button.Id], rig.FocusEvents());
     }
 
+    /// <summary>The focused element is in a part of the window hidden from readers (a page under a player):
+    /// no provider stands for it, so the window is told, as with nothing focused.</summary>
+    [WindowsFact]
+    public void AWindowThatComesToTheFront_WithTheFocusWhereNoReaderSees_TellsTheWindowsRoot()
+    {
+        using var rig = new UiaRig();
+        rig.Bridge.InForeground = () => true;
+        var button = Button.New("Fetch now");
+        var page = Flex.Column().Children(button);
+        rig.Session.Window.SetRoot(Flex.Column().Children(TextB.New("Rain until the evening."), page));
+        Settle(rig.Session);
+        button.Focus();
+        rig.Session.PumpFrame();
+        page.AccessibilityHidden = true;
+        Settle(rig.Session);
+        Assert.Same(button, rig.Session.Window.Window.FocusedElement);
+        Assert.Null(rig.GetFocus());
+        rig.Raised.Clear();
+
+        rig.Session.Window.Activate();
+        rig.Session.PumpFrame();
+        Assert.Equal([null], rig.FocusEvents());
+    }
+
     [Fact]
     public void AWindowThatComesToTheFront_TellsNoBridgeWhileNoClientListens()
     {

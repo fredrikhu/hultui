@@ -1447,8 +1447,8 @@ public sealed unsafe partial class WindowsAccessibilityBridge : IAccessibilityBr
     /// before this is called. After a focus move (<paramref name="holderMoved"/>) the focus event goes
     /// out even when the target is the same node, as it always did for a move. With no target it goes to
     /// the window's root when a node lost the focus, or the window came to the front
-    /// (<paramref name="activated"/>). A few reads of the holder's node and one lookup; nothing when
-    /// nothing moved.
+    /// (<paramref name="activated"/>), and then also when the target has no provider. A few reads of the
+    /// holder's node and one lookup; nothing when nothing moved.
     /// </summary>
     private void UpdateFocusTarget(bool holderMoved, bool activated)
     {
@@ -1467,8 +1467,8 @@ public sealed unsafe partial class WindowsAccessibilityBridge : IAccessibilityBr
             if (told != 0) RaiseFocusState(told, focused: false);
             if (target != 0) RaiseFocusState(target, focused: true);
         }
-        if (target != 0) RaiseFocusEvent(target);
-        else if ((told != 0 || activated) && WindowInFront()) RaiseRootFocusEvent();
+        if (target != 0 && RaiseFocusEvent(target)) return;
+        if (((target == 0 && told != 0) || activated) && WindowInFront()) RaiseRootFocusEvent();
     }
 
     /// <summary>
@@ -1585,14 +1585,17 @@ public sealed unsafe partial class WindowsAccessibilityBridge : IAccessibilityBr
             RaiseProperty(wrapper, UiaInterop.UIA_HasKeyboardFocusPropertyId, UiaVariant.FromBool(focused));
     }
 
-    private void RaiseFocusEvent(long raw)
+    /// <summary>The focus event on the node <paramref name="raw"/> names; false, and no event, when it has no
+    /// provider: its element is hidden from readers since the focus came to it.</summary>
+    private bool RaiseFocusEvent(long raw)
     {
         var id = new ElementId(unchecked((ulong)raw));
         bool served = ServedItem(id, out var listId, out int index);
         IntPtr prov = served ? VirtualItem(listId, index, NativeProvider.As.Simple) : NativeFragmentSimple(id);
-        if (prov == IntPtr.Zero) return;
+        if (prov == IntPtr.Zero) return false;
         Raised?.Invoke(new UiaRaised(UiaRaisedKind.Event, UiaInterop.UIA_AutomationFocusChangedEventId, id));
         Emit(new Handed { Id = id, Native = prov, Kind = UiaRaisedKind.Event, What = UiaInterop.UIA_AutomationFocusChangedEventId }, served);
+        return true;
     }
 
     /// <summary>

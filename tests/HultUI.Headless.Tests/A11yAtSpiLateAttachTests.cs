@@ -148,6 +148,28 @@ public class A11yAtSpiLateAttachTests
         return (before, list, after, Flex.Column().Children(before, list, after));
     }
 
+    /// <summary>The status turns on just after the window came to the front, as a reader starts with the
+    /// app: the activation is not told late. Only Windows tells it at a client's first ask
+    /// (<see cref="Window.A11yRootAsked"/>).</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AnActivationJustBeforeTheAttach_IsNotToldAfterIt(bool focused)
+    {
+        using var rig = new Rig(on: false);
+        var button = Button.New("First");
+        rig.Session.Window.SetRoot(Flex.Column().Children(button));
+        rig.Session.PumpFrame();
+        if (focused) button.Focus();
+        rig.Session.Window.Activate();
+        rig.Session.PumpFrame();
+
+        rig.Attach();
+        rig.Session.PumpFrames(3);
+        Assert.NotEmpty(rig.Signals.Lines);
+        Assert.All(rig.Signals.Lines, l => Assert.StartsWith("cache-", l));
+    }
+
     // ── A list that has the focus ──
 
     [Theory]
