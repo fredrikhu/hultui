@@ -1,8 +1,10 @@
+using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using HultUI.Core.Accessibility;
 using HultUI.Core.Builders;
 using HultUI.Core.Elements;
 using HultUI.Platform.Accessibility.Windows;
+using HultUI.Testing;
 using Xunit;
 using TextB = HultUI.Core.Builders.Text;
 
@@ -46,6 +48,21 @@ public class A11yGateOnClientTests
             Bridge.Dispose();
             Hwnd.Dispose();
         }
+    }
+
+    /// <summary>What the window's root answers for its name: a string, or null for no answer of its own,
+    /// which leaves it to Windows' provider for the window.</summary>
+    private static string? RootName(WindowsAccessibilityBridge bridge)
+    {
+        var root = bridge.NativeRootFragmentRoot();
+        try
+        {
+            var logic = Assert.IsType<UiaFragmentRoot>(NativeProvider.LogicOf(root));
+            Assert.Equal(0, logic.GetPropertyValue(UiaInterop.UIA_NamePropertyId, out var name));
+            try { return name.AsString(); }
+            finally { name.Free(); }
+        }
+        finally { Marshal.Release(root); }
     }
 
     private static (Element Root, ButtonElement First, ButtonElement Second, TextElement Label) Scene()
@@ -398,6 +415,41 @@ public class A11yGateOnClientTests
             AccessibilityClients.Force = forced;
             AccessibilityClients.Report(false);
         }
+    }
+
+    /// <summary>
+    /// Narrator said a window's title when a WPF or a Windows Forms window with an element focused came
+    /// back to the front, and only the element for HultUI's (heard in the reader VM, 2026-12-25). It asks the
+    /// window's root for its name as it reads the focused element's ancestors, and the root gave none, though
+    /// Windows' provider for the window has it. The root answers its title, as it is now; a window without
+    /// one leaves the name to Windows.
+    /// </summary>
+    [WindowsFact]
+    public void TheWindowsRoot_AnswersTheTitleAsItsName()
+    {
+        using var session = HeadlessSession.Create(400, 300, title: "Weather report");
+        using var gated = new Gated(session.Window, Scene().Root);
+        Assert.Equal("Weather report", RootName(gated.Bridge));
+
+        // Any thread: UI Automation reads it from its own, with no message to the window.
+        session.Window.Window.Title = "Rain – Weather report";
+        Assert.Equal("Rain – Weather report", OtherThread.Run(() => RootName(gated.Bridge)));
+
+        session.Window.Window.Title = "";
+        Assert.Null(RootName(gated.Bridge));
+    }
+
+    /// <summary>A surface inside another window (a WinForms control) has no title: its window's text is the
+    /// control's, which Windows answers, and the title the surface was made with is nobody's to hear.</summary>
+    [WindowsFact]
+    public void ASurfaceInsideAnotherWindow_LeavesItsNameToWindows()
+    {
+        using var session = HeadlessSession.Create(400, 300, title: "Weather report");
+        using var form = TestHwnd.Create();
+        using var control = TestHwnd.Create(parent: form.Handle);
+        var router = new AccessibilityActionRouter(session.Window.Window);
+        using var bridge = new WindowsAccessibilityBridge(control.Handle, new UiaHostBridge(session.Window.Window, router));
+        Assert.Null(RootName(bridge));
     }
 
     private static AccessibilityNode? Find(AccessibilityNode node, ElementId id)

@@ -41,6 +41,13 @@ public interface IUiaHostBridge
     /// </summary>
     float ContentScale { get; }
 
+    /// <summary>
+    /// The window's title, which the window's root answers as its name
+    /// (<see cref="WindowsAccessibilityBridge.WindowTitle"/>). Read from UI Automation's worker threads: a
+    /// kept string, no message to the window. The default, null, leaves the name to Windows.
+    /// </summary>
+    string? WindowTitle => null;
+
     // Reads from UIA. Should be safe to call from worker threads — hosts
     // either snapshot or marshal internally. The bridge no longer calls them
     // (plan 17, round 4): it answers every read from the accessibility tree it

@@ -33,9 +33,16 @@ internal sealed class UiaFragmentRoot(WindowsAccessibilityBridge bridge)
 
     public int GetPropertyValue(int propertyId, out UiaVariant pRetVal)
     {
-        pRetVal = propertyId == UiaInterop.UIA_ControlTypePropertyId
-            ? UiaVariant.FromInt(UiaInterop.UIA_WindowControlTypeId)
-            : UiaVariant.Empty;
+        pRetVal = propertyId switch
+        {
+            UiaInterop.UIA_ControlTypePropertyId => UiaVariant.FromInt(UiaInterop.UIA_WindowControlTypeId),
+            // As WPF's window does, though Windows' provider for the window gives a client the same name:
+            // Narrator asks this one too as it reads a focused element's ancestors, and said nothing of a
+            // window that gave none. Back in a window with a button focused it said the button only
+            // (docs/plans/24-reader-vm.md, "A window with nothing focused").
+            UiaInterop.UIA_NamePropertyId when bridge.WindowTitle is { Length: > 0 } title => UiaVariant.FromBStr(title),
+            _ => UiaVariant.Empty,
+        };
         return 0;
     }
 
