@@ -43,7 +43,7 @@ public sealed class LinuxTrayTests
     {
         using var panel = new LinuxTrayPanel(() => { }, "");
         Assert.False(panel.IsThere);
-        Assert.False(panel.Update());
+        Assert.False(panel.Update().Changed);
     }
 
     [Fact]
@@ -53,14 +53,14 @@ public sealed class LinuxTrayTests
         using var called = new SemaphoreSlim(0);
         using var panel = new LinuxTrayPanel(() => called.Release(), bus.Address);
         Assert.False(panel.IsThere);   // GNOME: no watcher
-        Assert.False(panel.Update());
+        Assert.False(panel.Update().Changed);
 
         void Changes(bool to)
         {
             Assert.True(called.Wait(TimeSpan.FromSeconds(10)));
-            Assert.True(panel.Update());
+            Assert.True(panel.Update().Changed);
             Assert.Equal(to, panel.IsThere);
-            Assert.False(panel.Update());
+            Assert.False(panel.Update().Changed);
         }
 
         // A watcher with no panel yet, as while a session starts; then the panel.
@@ -87,7 +87,7 @@ public sealed class LinuxTrayTests
         using var watcher = new FakeWatcher(bus);
         using var panel = new LinuxTrayPanel(() => { }, bus.Address);
         Assert.True(panel.IsThere);
-        Assert.False(panel.Update());
+        Assert.False(panel.Update().Changed);
     }
 
     // ── The icon ──
@@ -206,6 +206,8 @@ public sealed class LinuxTrayTests
         using var again = new FakeWatcher(bus);
         rig.PumpUntil(() => again.Items.Count == 1);
         Assert.Equal("Quit", rig.Menu(again.Items[0]).Text);
+        rig.Pump(TimeSpan.FromMilliseconds(50));
+        Assert.Single(again.Items);   // once: not taken away and made again as the panel came
 
         icon.Dispose();
         rig.PumpUntil(() => !again.Has(again.Items[0]));

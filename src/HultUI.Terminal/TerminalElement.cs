@@ -14,11 +14,14 @@ namespace HultUI.Terminal;
 /// no size of its own; give it one (<c>FlexGrow</c>, <c>Width</c>/<c>Height</c>).
 /// </summary>
 /// <remarks>
-/// <para><b>Keys.</b> Every key is the terminal's, Tab included, except its own copy and paste
-/// (Ctrl+Shift+C/V, Ctrl+Insert, Shift+Insert) and Shift+PageUp/PageDown, which scroll the
-/// scrollback. A shortcut — Ctrl, Alt or Super held, or F1–F12 — is offered to the element's
+/// <para><b>Keys.</b> Every key is the program's, Tab included, except the terminal's own
+/// (<see cref="Shortcuts"/>): copy and paste, a page of the scrollback, the selection mode
+/// (<see cref="SelectionMode"/>, Ctrl+Shift+M) and the way out, Ctrl+Shift+L, which moves the focus
+/// to the next control. A shortcut — Ctrl, Alt or Super held, or F1–F12 — is offered to the element's
 /// ancestors first, as a web view does; an application handler that stops it keeps it from the
 /// program. Typed characters arrive as text, through the layout and the input method.</para>
+/// <para><b>The context menu</b> opens on a right click the program does not take, and by the Menu key
+/// and Shift+F10. A full-screen program, and one that asked for every key, gets Shift+F10 itself.</para>
 /// <para><b>Layouts.</b> A chord is the layout's character with Ctrl or Alt, so Ctrl+Z is the
 /// key labelled Z on QWERTZ. AltGr, and Ctrl+Alt (which Windows takes for AltGr), send the
 /// character they type (<c>@</c> on a Swedish keyboard); one that types nothing sends its Ctrl+Alt
@@ -40,6 +43,29 @@ public sealed partial class TerminalElement : Element
     /// <summary>The accessible name this element set itself: the program's title. A different
     /// name is the application's, and stays.</summary>
     private string? _titleName;
+
+    /// <summary>
+    /// The terminal's own keys, for an app's list of shortcuts and its settings: "select"
+    /// (<see cref="SelectionMode"/>) and "leave" (the focus goes to the next control) can be bound to
+    /// others (<see cref="ShortcutMap.Rebind"/>), for every terminal of the app. The rest are fixed, and
+    /// here so neither is bound to one of them.
+    /// </summary>
+    public static ShortcutMap Shortcuts { get; } = BuildShortcuts();
+
+    private static ShortcutMap BuildShortcuts()
+    {
+        const KeyModifiers CtrlShift = KeyModifiers.Ctrl | KeyModifiers.Shift;
+        const string group = "Terminal";
+        var map = new ShortcutMap();
+        map.Add("copy", group, () => HultUIStrings.Current.Copy, new(KeyCode.C, CtrlShift), new(KeyCode.Insert, KeyModifiers.Ctrl));
+        map.Add("paste", group, () => HultUIStrings.Current.Paste, new(KeyCode.V, CtrlShift), new(KeyCode.Insert, KeyModifiers.Shift));
+        map.Add("find", group, () => HultUIStrings.Current.Find, new KeyChord(KeyCode.F, CtrlShift));
+        map.Add("pageUp", group, () => HultUIStrings.Current.ScrollPageUp, new KeyChord(KeyCode.PageUp, KeyModifiers.Shift));
+        map.Add("pageDown", group, () => HultUIStrings.Current.ScrollPageDown, new KeyChord(KeyCode.PageDown, KeyModifiers.Shift));
+        map.Add("select", group, () => HultUIStrings.Current.SelectionMode, new KeyChord(KeyCode.M, CtrlShift)).CanRebind();
+        map.Add("leave", group, () => HultUIStrings.Current.LeaveTerminal, new KeyChord(KeyCode.L, CtrlShift)).CanRebind();
+        return map;
+    }
 
     /// <summary>What a screen reader calls it while neither the application nor the program did.</summary>
     internal override string? DefaultAccessibleName => HultUIStrings.Current.Terminal;
@@ -70,6 +96,7 @@ public sealed partial class TerminalElement : Element
         {
             if (ReferenceEquals(_controller, value)) return;
             StopListening();
+            EndMarking();
             _controller = value;
             _selection = null;
             _searchBound = false;
@@ -100,6 +127,7 @@ public sealed partial class TerminalElement : Element
     protected override void OnUnmounted()
     {
         base.OnUnmounted();
+        EndMarking();
         StopListening();
         StopSyncHold();
         StopResizeHold();
@@ -146,6 +174,7 @@ public sealed partial class TerminalElement : Element
     private void OnScreenSwitched(bool alternate)
     {
         // A selection names lines of the screen it was made on, and the search searched it.
+        EndMarking();
         _selection = null;
         MarkPaintDirty();
         if (_search is { Query.Length: > 0 })
@@ -194,11 +223,17 @@ public sealed partial class TerminalElement : Element
     private void OnKeyDown(KeyDownEvent e)
     {
         if (_controller is null) return;
-        e.StopPropagation = true;
         _keyText = null;
+        _pressedCell = null;   // a menu opens where the keyboard is now
         var mods = e.Modifiers & (KeyModifiers.Shift | KeyModifiers.Ctrl | KeyModifiers.Alt | KeyModifiers.Super);
 
-        if (HandleOwnKey(e, mods)) { _keyText = e.Text; return; }
+        // The window's own: Tab while the selection mode is on, which goes from link to link and then out
+        // of the terminal, and the keys of the context menu.
+        if ((_marking is not null && e.Key == KeyCode.Tab && (mods & ~KeyModifiers.Shift) == 0) || OpensMenu(e)) return;
+        e.StopPropagation = true;
+
+        string? own = Shortcuts.Find(e)?.Id;
+        if (HandleMarkingKey(e, mods) || HandleOwnKey(own)) { _keyText = e.Text; return; }
 
         if (IsShortcut(e.Key, mods) && Parent is { } parent)
         {
@@ -208,15 +243,35 @@ public sealed partial class TerminalElement : Element
             if (offered.StopPropagation || offered.Handled) { _keyText = e.Text; return; }
         }
 
+        // After the application, whose chord either may have been before they were the terminal's.
+        switch (own)
+        {
+            case "select":
+                SelectionMode = !SelectionMode;
+                _keyText = e.Text;
+                return;
+            case "leave":
+                Leave();
+                _keyText = e.Text;
+                return;
+        }
+
         bool ctrlAlt = (mods & (KeyModifiers.Ctrl | KeyModifiers.Alt)) == (KeyModifiers.Ctrl | KeyModifiers.Alt);
         bool altGr = (e.ModifierKeys & ModifierKeys.AltGr) != 0;
         // AltGr, or Ctrl+Alt, which Windows takes for AltGr, typed a character: the character is
         // what was meant, and it comes as text.
         if (e.Text is { Length: > 0 } && (altGr || ctrlAlt)) return;
 
-        var key = new TerminalKey(e.Key, e.Modifiers, e.IsRepeat, e.ScanCode, e.LayoutKey, e.ModifierKeys);
+        var key = KeyOf(e);
         var bytes = _controller.EncodeKey(key);
         if (bytes is null) return;
+
+        // The selection mode keeps the keys that are not its own from the program; only typing ends it.
+        if (_marking is not null && ((mods & ~KeyModifiers.Shift) != 0 || e.Text is "" || !TerminalKeys.TypesText(key)))
+        {
+            _keyText = e.Text;
+            return;
+        }
 
         if (e.Text is { Length: > 0 })
         {
@@ -243,6 +298,9 @@ public sealed partial class TerminalElement : Element
 
         SendInput(bytes);
     }
+
+    private static TerminalKey KeyOf(KeyDownEvent e) =>
+        new(e.Key, e.Modifiers, e.IsRepeat, e.ScanCode, e.LayoutKey, e.ModifierKeys);
 
     private void FlushHeldChord()
     {
@@ -271,6 +329,7 @@ public sealed partial class TerminalElement : Element
         if (_controller is null) return;
         e.StopPropagation = true;
         _preedit = string.IsNullOrEmpty(e.Text) ? null : e.Text;
+        if (_preedit is not null) EndMarking();   // it is drawn at the program's cursor
         MarkPaintDirty();
     }
 
@@ -278,6 +337,7 @@ public sealed partial class TerminalElement : Element
     private void SendInput(string bytes)
     {
         var c = _controller!;
+        EndMarking();
         if (!_snapshot.AtBottom) c.ScrollToBottom();
         if (_selection is not null) { _selection = null; MarkPaintDirty(); }
         RestartBlink();
@@ -285,35 +345,25 @@ public sealed partial class TerminalElement : Element
         c.Send(bytes);
     }
 
-    /// <summary>The element's own keys: copy, paste, find, and scrolling the scrollback. The
-    /// letters are the layout's, so Ctrl+Shift+C is the key labelled C on Dvorak too.</summary>
-    private bool HandleOwnKey(KeyDownEvent e, KeyModifiers mods)
+    /// <summary>The element's own keys that no application is asked about: copy, paste, find, and
+    /// scrolling the scrollback.</summary>
+    private bool HandleOwnKey(string? own)
     {
-        const KeyModifiers CtrlShift = KeyModifiers.Ctrl | KeyModifiers.Shift;
-        switch (LetterOf(e))
+        switch (own)
         {
-            case 'c' when mods == CtrlShift:
+            case "copy":
                 Copy();
                 return true;
-            case 'v' when mods == CtrlShift:
+            case "paste":
                 PasteFromClipboard();
                 return true;
-            case 'f' when mods == CtrlShift && FindRequested is not null:
+            case "find" when FindRequested is not null:
                 FindRequested();
                 return true;
-        }
-        switch (e.Key)
-        {
-            case KeyCode.Insert when mods == KeyModifiers.Ctrl:
-                Copy();
-                return true;
-            case KeyCode.Insert when mods == KeyModifiers.Shift:
-                PasteFromClipboard();
-                return true;
-            case KeyCode.PageUp when mods == KeyModifiers.Shift:
+            case "pageUp":
                 _controller!.ScrollViewport(-Math.Max(1, _snapshot.Rows - 1));
                 return true;
-            case KeyCode.PageDown when mods == KeyModifiers.Shift:
+            case "pageDown":
                 _controller!.ScrollViewport(Math.Max(1, _snapshot.Rows - 1));
                 return true;
             default:
@@ -321,15 +371,12 @@ public sealed partial class TerminalElement : Element
         }
     }
 
-    /// <summary>The Latin letter a key types, lower case: the layout's when the platform said,
-    /// else the one at its position on a US keyboard. 0 for any other key.</summary>
-    private static char LetterOf(KeyDownEvent e) => e.LayoutKey switch
+    /// <summary>The way out: the focus goes where Tab takes it from any other control.</summary>
+    private void Leave()
     {
-        >= 'a' and <= 'z' => (char)e.LayoutKey,
-        >= 'A' and <= 'Z' => (char)(e.LayoutKey + 32),
-        0 when e.Key is >= KeyCode.A and <= KeyCode.Z => (char)('a' + (e.Key - KeyCode.A)),
-        _ => '\0',
-    };
+        EndMarking(keepSelection: true);   // on, Tab's way out is by the links
+        (OverlayHost as Window)?.MoveFocus(forward: true);
+    }
 
     /// <summary>Keys an application might bind: offered to it before the program sees them.</summary>
     private static bool IsShortcut(KeyCode key, KeyModifiers mods) =>
@@ -352,6 +399,7 @@ public sealed partial class TerminalElement : Element
         if (_controller is null || OverlayHost is not Window window) return;
         if (window.Clipboard.GetText() is { Length: > 0 } text)
         {
+            EndMarking();
             if (!_snapshot.AtBottom) _controller.ScrollToBottom();
             _typedSinceAnnounce = true;
             _controller.Paste(text);
@@ -368,18 +416,34 @@ public sealed partial class TerminalElement : Element
     {
         if (_controller is null) return;
         if (_controller.EncodeFocus(focused) is { } report) _controller.Send(report);
-        if (!focused) { _preedit = null; _heldChord = null; }
+        if (focused) AnnounceKeys();
+        else
+        {
+            _preedit = null;
+            _heldChord = null;
+            EndMarking(keepSelection: true);   // so an app's Copy button has it to copy
+        }
         MarkPaintDirty();
     }
+
+    private protected override void OnTakesEditsChanged()
+    {
+        if (!IsEffectivelyEnabled) EndMarking(keepSelection: true);
+        MarkPaintDirty();   // the cursor is hollow while no key arrives
+    }
+
+    /// <summary>Whether what is typed goes to the program now: its cursor is solid, and may blink.</summary>
+    private bool Typing => IsFocused && IsEffectivelyEnabled && _marking is null;
 
     // ──── Pointer ────
 
     private enum SelectionUnit : byte { Character, Word, Line }
 
-    /// <summary>A selection between two cells. A block (Alt+drag) is the rectangle they span, the
-    /// same columns on every line, as Windows Terminal's.</summary>
+    /// <summary>A selection between two cells, both in it, or, by the keyboard, between two places in the text
+    /// (<paramref name="Places"/>), whose end is before its cell. A block (Alt+drag) is the rectangle they
+    /// span, the same columns on every line, as Windows Terminal's.</summary>
     private readonly record struct Selection(TerminalPosition Anchor, TerminalPosition Active, SelectionUnit Unit,
-        bool Block = false)
+        bool Block = false, bool Places = false)
     {
         /// <summary>Start inclusive, end exclusive. A range in reading order, widened to whole
         /// words or lines; a block from its top-left cell to past its bottom-right one.</summary>
@@ -391,7 +455,7 @@ public sealed partial class TerminalElement : Element
                     return (new TerminalPosition(Math.Min(Anchor.Line, Active.Line), Math.Min(Anchor.Column, Active.Column)),
                         new TerminalPosition(Math.Max(Anchor.Line, Active.Line), Math.Max(Anchor.Column, Active.Column) + 1));
                 var (a, b) = Anchor <= Active ? (Anchor, Active) : (Active, Anchor);
-                return (a, b with { Column = b.Column + 1 });
+                return (a, Places ? b : b with { Column = b.Column + 1 });
             }
         }
     }
@@ -445,13 +509,17 @@ public sealed partial class TerminalElement : Element
         // the terminal follows the first. The same in the move, release and cancel.
         if (_controller is null || !e.IsPrimary) return;
         Focus();
-        e.CapturePointer();
         e.StopPropagation = true;
         var (col, row) = CellAt(e.Position);
+        _pressedCell = (col, row);
+        bool programs = ProgramTakesMouse(e.Modifiers);
+        // The context menu's: the window opens it for a press that nothing captured.
+        if (e.Button == PointerEvent.RightButton && !programs) return;
+        e.CapturePointer();
 
         if (ActivateLink(e, col, row)) return;
 
-        if (ProgramTakesMouse(e.Modifiers))
+        if (programs)
         {
             _mouseButton = ButtonOf(e.Button);
             if (_controller.EncodeMouse(new TerminalMouse(TerminalMouseAction.Down, _mouseButton, col, row, e.Modifiers)) is { } bytes)
@@ -460,6 +528,7 @@ public sealed partial class TerminalElement : Element
         }
 
         if (e.Button != PointerEvent.LeftButton) return;
+        EndMarking();
         var at = PositionOf(col, row);
         var unit = e.ClickCount switch { >= 3 => SelectionUnit.Line, 2 => SelectionUnit.Word, _ => SelectionUnit.Character };
         if (unit == SelectionUnit.Character)

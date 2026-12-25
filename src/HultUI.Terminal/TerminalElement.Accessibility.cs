@@ -24,11 +24,17 @@ namespace HultUI.Terminal;
 /// comes back up to the first line break is the echo of it, which the reader has spoken as it was
 /// typed, and is left out; a line's editing that never reaches a line break is not announced.
 /// At most a screenful: a flood is announced by its end.</para>
+/// <para><b>The keys</b> that leave the terminal and select in it are announced as the focus comes, for Tab
+/// is the program's. Not in its description, which Narrator does not read of a document.</para>
 /// </remarks>
 public sealed partial class TerminalElement
 {
     internal static readonly TimeSpan ScreenSettle = TimeSpan.FromMilliseconds(150);
     internal static readonly TimeSpan ScreenSettleLimit = TimeSpan.FromSeconds(2);
+
+    /// <summary>How long after a reader came to the terminal it is told the keys: it takes in first where the
+    /// focus is, and NVDA drops what an app says before that.</summary>
+    internal static readonly TimeSpan ReaderArrives = TimeSpan.FromSeconds(1);
 
     // Two clocks: one restarted by every change, which runs out once the output pauses, and one
     // started by a burst's first change, which runs out after the limit however it continues.
@@ -57,6 +63,14 @@ public sealed partial class TerminalElement
             // took it, and with a reader that came later that was the first output it heard nothing of.
             if (_announcedTo is null && _controller is not null && AccessibilityClients.Active && IsHosted)
                 AnnounceNewOutput();
+            if (_keysUntold && AccessibilityClients.Active && IsHosted && IsFocused)
+            {
+                (_keysUntold, _keysWait) = (false, true);
+                Animate.After((float)ReaderArrives.TotalSeconds, () =>
+                {
+                    if (_keysWait && IsHosted && IsFocused) AnnounceKeys();
+                });
+            }
             return _textSource ??= new ScreenTextSource(this);
         }
     }
@@ -77,7 +91,7 @@ public sealed partial class TerminalElement
     private sealed class ScreenTextSource(TerminalElement owner) : IAccessibleTextSource
     {
         private readonly object _gate = new();
-        private (long Generation, Selection? Selection, TextFrame? Frame, TerminalController? Controller) _key;
+        private (long Generation, Selection? Selection, Marking? Marking, TextFrame? Frame, TerminalController? Controller) _key;
         private AccessibleText? _text;
 
         public AccessibleText? AccessibleText
@@ -86,12 +100,12 @@ public sealed partial class TerminalElement
             {
                 var controller = owner._controller;
                 if (controller is null) return null;
-                var key = (controller.Generation, owner._selection, owner._textFrame, controller);
+                var key = (controller.Generation, owner._selection, owner._marking, owner._textFrame, controller);
                 lock (_gate)
                 {
                     if (_text is null || key != _key)
                     {
-                        _text = Build(controller, key.Item2, key.Item3);
+                        _text = Build(controller, key.Item2, key.Item3?.Place, key.Item4);
                         _key = key;
                     }
                     return _text;
@@ -101,8 +115,9 @@ public sealed partial class TerminalElement
     }
 
     /// <summary>The screen as an <see cref="AccessibleText"/>: rows joined by line breaks, each
-    /// character's column kept for the geometry.</summary>
-    private static AccessibleText? Build(TerminalController controller, Selection? selection, TextFrame? frame)
+    /// character's column kept for the geometry. The caret is the program's cursor, or
+    /// <paramref name="place"/>, the selection mode's.</summary>
+    private static AccessibleText? Build(TerminalController controller, Selection? selection, TerminalPosition? place, TextFrame? frame)
     {
         var s = new TerminalSnapshot();
         if (!controller.CopySnapshot(s)) return null;
@@ -150,19 +165,10 @@ public sealed partial class TerminalElement
         if (selection is { Block: false } sel && lastRow >= 0)
         {
             var (a, b) = sel.Ordered;
-            long top = s.LinesDropped + s.ViewportTop;
             selectionStart = OffsetOf(a);
             selectionEnd = OffsetOf(b);
-
-            int OffsetOf(TerminalPosition p)
-            {
-                long row = p.Line - top;
-                if (row < 0) return 0;
-                if (row > lastRow) return text.Length;
-                int start = rowStarts[row], end = row < lastRow ? rowStarts[row + 1] - 1 : text.Length;
-                return OffsetOfColumn(start, end, p.Column);
-            }
         }
+        if (place is { } at) caret = OffsetOf(at);
 
         var geometry = frame is null ? null : new GridGeometry(frame, [.. columns], [.. widths]);
         return new AccessibleText(text.ToString(), caret, selectionStart, selectionEnd, geometry, isReadOnly: true);
@@ -172,6 +178,15 @@ public sealed partial class TerminalElement
             text.Append(c);
             columns.Add(column);
             widths.Add(width);
+        }
+
+        int OffsetOf(TerminalPosition p)
+        {
+            long row = p.Line - s.LinesDropped - s.ViewportTop;
+            if (row < 0) return 0;
+            if (row > lastRow) return text.Length;
+            int start = rowStarts[row], end = row < lastRow ? rowStarts[row + 1] - 1 : text.Length;
+            return OffsetOfColumn(start, end, p.Column);
         }
 
         int RowEndColumn(int rowStart) =>
@@ -254,6 +269,24 @@ public sealed partial class TerminalElement
     /// the first line break is their echo.</summary>
     private bool _typedSinceAnnounce;
 
+
+    /// <summary>The focus came with no reader to tell the keys to: one that comes while it is here is told
+    /// (an app that starts in its terminal has the focus there first).</summary>
+    private bool _keysUntold;
+
+    /// <summary>That reader came, and is told once it has settled (<see cref="ReaderArrives"/>).</summary>
+    private bool _keysWait;
+
+    /// <summary>Says how to leave the terminal, and how to select in it.</summary>
+    private void AnnounceKeys()
+    {
+        _keysWait = false;   // the focus left and came again before that
+        _keysUntold = !AccessibilityClients.Active;
+        if (_keysUntold) return;
+        Announce(string.Join(", ", from id in (string[])["leave", "select"]
+                                   where Shortcuts[id].Keys.Count > 0
+                                   select $"{Shortcuts[id].Title}: {Shortcuts[id].KeysText}"));
+    }
 
     private void AnnounceNewOutput()
     {

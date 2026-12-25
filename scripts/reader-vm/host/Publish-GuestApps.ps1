@@ -30,6 +30,8 @@ $projects = @{
     junction = @{ Path = 'apps/Junction/Junction.csproj'; Exe = 'Junction.exe' }
     meridian = @{ Path = 'apps/Meridian/Meridian/Meridian.csproj'; Exe = 'Meridian.exe' }
     fluent   = @{ Path = 'samples/HultUI.Samples.Fluent/HultUI.Samples.Fluent.csproj'; Exe = 'HultUI.Samples.Fluent.exe' }
+    # Built only when asked for: -Apps terminal.
+    terminal = @{ Path = 'samples/HultUI.Samples.Terminal/HultUI.Samples.Terminal.csproj'; Exe = 'HultUI.Samples.Terminal.exe' }
     # Built only when asked for: -Apps lattice.
     lattice  = @{ Path = 'apps/Lattice/Lattice/Lattice.csproj'; Exe = 'Lattice.exe' }
     # The WinUI reference (plan 24, 7.3): Windows' own XAML, no HultUI. Built only when asked for: -Apps winui.

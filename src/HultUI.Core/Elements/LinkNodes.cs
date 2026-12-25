@@ -105,6 +105,9 @@ internal abstract class LinkNodes(Element owner) : IAccessibleContentSource
         Current = Math.Min(_current, count - 1);
     }
 
+    /// <summary>The same, by an owner that knows which of them it is; -1 for none.</summary>
+    protected void Keep(int link) => Current = link;
+
     private void GoTo(int link)
     {
         Current = link;

@@ -1,0 +1,41 @@
+{
+  "about": "The terminal by keyboard (plan 25, step 3.5): the terminal sample on its demo shell (--demo), which has the focus from the start. NVDA says a selection's text and then \"selected\"; Narrator the same, or \"selected\" first. The last line of the demo's styles is a link. Narrator keeps the first Tab after new output for itself, so it gets one more.",
+  "checks": [
+    {
+      "name": "terminal-selection-mode",
+      "launchExpect": { "says": ["leave the terminal", "selection mode"] },
+      "proves": "a reader says how to leave the terminal as the app starts there and as the focus comes back, that the mode starts and which keys it has, the text the place moves to, what is selected, and that the mode ended",
+      "app": "terminal",
+      "readers": ["nvda", "narrator"],
+      "steps": [
+        { "name": "type-a-command", "type": "size", "typeGapMs": 150 },
+        { "name": "run-it", "keys": ["Enter"], "waitMs": 2500, "dumpTree": true, "expect": { "says": ["columns"] } },
+        { "name": "start-the-mode", "keys": ["Ctrl+Shift+M"], "waitMs": 2500, "shot": true, "expect": { "says": ["selection mode", "arrows move", "shift selects"] } },
+        { "name": "up-a-row", "keys": ["Up"], "expect": { "says": ["columns", "rows"] } },
+        { "name": "to-its-start", "keys": ["Home"], "expect": { "announced": true } },
+        { "name": "a-word-on", "keys": ["Ctrl+Right"], "expect": { "says": ["columns"] } },
+        { "name": "select-a-word", "keys": ["Ctrl+Shift+Right"], "shot": true, "expect": { "says": ["columns|column", "selected"] } },
+        { "name": "end-the-mode", "keys": ["Escape"], "expect": { "says": ["selection mode off"] } },
+        { "name": "leave-the-terminal", "keys": ["Ctrl+Shift+L"], "shot": true, "expect": { "announced": true } },
+        { "name": "back-into-it", "keys": ["Shift+Tab"], "repeatUntil": { "says": "leave the terminal", "max": 5 }, "expect": { "says": ["leave the terminal", "selection mode"] } }
+      ]
+    },
+    {
+      "name": "terminal-link-by-keyboard",
+      "proves": "in the mode Tab goes to a link on the screen and a reader says it as one; Tab again goes out of the terminal; the Menu key opens the menu",
+      "app": "terminal",
+      "readers": ["nvda", "narrator"],
+      "steps": [
+        { "name": "type-a-command", "type": "styles", "typeGapMs": 150 },
+        { "name": "run-it", "keys": ["Enter"], "waitMs": 3500 },
+        { "name": "start-the-mode", "keys": ["Ctrl+Shift+M"], "waitMs": 2500, "expect": { "says": ["selection mode"] } },
+        { "name": "up-to-its-row", "keys": ["Up"] },
+        { "name": "to-its-start", "keys": ["Home"] },
+        { "name": "narrators-own-tab", "readers": ["narrator"], "keys": ["Tab"] },
+        { "name": "tab-to-the-link", "keys": ["Tab"], "shot": true, "dumpTree": true, "expect": { "nvda": { "says": ["hyperlink", "link"] }, "narrator": { "says": ["link", "hyperlink|hyper link"] } } },
+        { "name": "end-the-mode", "keys": ["Escape"], "expect": { "says": ["selection mode off"] } },
+        { "name": "menu-key", "keys": ["ContextMenu"], "shot": true, "expect": { "says": ["open link"] } }
+      ]
+    }
+  ]
+}

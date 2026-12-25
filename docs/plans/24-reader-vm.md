@@ -644,6 +644,35 @@ that it is in English, and so is the field's label.
 - **Narrator says the language** as it comes to the field, and nothing of it on the way back. The words are Whisper's
   transcript: "Enter French, France".
 
+### 7.9 A terminal by keyboard (plan 25, step 3.5a)
+
+`checks/terminal.json` works the terminal sample on its own demo shell (`--demo`), which has the focus from the start.
+The sample is built only when asked for: `Publish-GuestApps.ps1 -Apps terminal`.
+
+**What was heard (2026-12-24, run `terminal-3.5a-3`):**
+
+| Step | NVDA | Narrator |
+|---|---|---|
+| The app starts | "Demo shell document demo:~$", then "Leave the terminal: Ctrl+Shift+L, Selection mode: Ctrl+Shift+M" | "demo shell, leave the terminal, control shift L, selection mode, control shift M" |
+| Ctrl+Shift+M | "Selection mode: arrows move, Shift selects, Enter copies, Esc ends" | the same |
+| Up, Home, Ctrl+Right | "126 columns × 36 rows", "1", "columns" | the same |
+| Ctrl+Shift+Right | "columns selected" | "columns selected" |
+| Escape | "columns unselected", "Selection mode off" | "demo dollar, selection mode off" |
+| Ctrl+Shift+L | "Program combo box Demo shell collapsed" | "program, demo shell, combo box, read only, collapsed" |
+| Shift+Tab back | "Demo shell document demo:~$", then the two keys | "demo shell", then the two keys |
+| Tab to a link, in the mode | "a hyperlink (Ctrl+click) link" | "demo shell document, link, a hyperlink, control plus click" |
+| Menu | "Open link collapsed 1 of 8" | "open link, menu item, collapsed, one of eight" |
+
+**What it means.**
+
+- **A document's keys have to be announced.** NVDA reads its description. Narrator reads neither HelpText nor
+  FullDescription of one (both tried).
+- **An announcement made as a reader first asks for the window is lost in NVDA**, whose focus is not in the app yet.
+  A second later it is heard.
+- **Narrator keeps the first Tab or Shift+Tab after new output for itself**, and moves the focus from where its own cursor is.
+  The program does not get that Tab (completion in a shell), and Shift+Tab goes to the control before the
+  terminal. `main` before this step does the same (run `terminal-3.5a-main`). The next Tab reaches the app. Why is not known.
+
 ## 8. Where the VM may differ from real hardware
 
 - **NVDA's modifier key.** The virtual keyboard sends Insert as a hardware key, which NVDA takes as its

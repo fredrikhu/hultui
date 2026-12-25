@@ -361,7 +361,9 @@ public sealed partial class StringsTests
     /// terminal, of the Android bridge and of the two bridges below, which have tests of their own.</summary>
     private static readonly string[] Elsewhere =
     [
-        nameof(HultUIStrings.Terminal), nameof(HultUIStrings.MenuBarName),
+        nameof(HultUIStrings.Terminal), nameof(HultUIStrings.SelectionMode), nameof(HultUIStrings.SelectionModeKeys),
+        nameof(HultUIStrings.SelectionModeOff), nameof(HultUIStrings.LeaveTerminal), nameof(HultUIStrings.Blinking),
+        nameof(HultUIStrings.ScrollPageUp), nameof(HultUIStrings.ScrollPageDown), nameof(HultUIStrings.MenuBarName),
         nameof(HultUIStrings.StateOn), nameof(HultUIStrings.StateOff), nameof(HultUIStrings.StateChecked), nameof(HultUIStrings.StateNotChecked),
         nameof(HultUIStrings.StateExpanded), nameof(HultUIStrings.StateCollapsed), nameof(HultUIStrings.StateSelected),
         nameof(HultUIStrings.StateRequired),
