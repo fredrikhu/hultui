@@ -633,8 +633,9 @@ tabs, terminal and diagram parts are steps 2.7 and 3.x, links 2.3.
 - **Both readers were heard** (plan 24, 7.9). Narrator kept the first Tab after new output for itself, with or without this step;
   the terminal's text said it was read-only, and no longer does.
 - **There is no read-only terminal** to look after. One whose program has ended can still be read and copied from.
-- **Not done:** a wide character that has no room at a row's end leaves a cell that the engine stores as a space. Copying
-  that line has a space too many, as before, and a resize drops the cell, also when the program had written a space there.
+- **Done after the step:** a wide character that has no room at a row's end left a cell that the engine stored as a space, so
+  copying had a space too many and a resize dropped a space the program had written. Engine patch 0007 marks the cell
+  (`docs/design/TERMINAL.md`, problem 43).
 
 ### B3. Links for screen readers
 

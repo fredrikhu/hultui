@@ -154,7 +154,7 @@ public sealed partial class TerminalElement
             foreach (var span in _links[link])
             {
                 // One that wraps goes on in the next row; another stretch of it is another word.
-                if (before is { } b && !(b.End == s.Columns && span.Row == b.Row + 1 && span.Start == 0)) name.Append(' ');
+                if (before is { } b && !(b.End >= s.TextEnd(b.Row) && span.Row == b.Row + 1 && span.Start == 0)) name.Append(' ');
                 before = span;
                 foreach (var cell in s.Row(span.Row)[span.Start..Math.Min(span.End, s.Columns)])
                     if (cell.Width != 0) name.Append(cell.Cluster ?? (cell.CodePoint == 0 ? " " : terminal.TextOf(cell.CodePoint)));

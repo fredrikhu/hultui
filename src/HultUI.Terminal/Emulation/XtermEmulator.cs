@@ -12,7 +12,8 @@ namespace HultUI.Terminal.Emulation;
 
 /// <summary>
 /// The emulator seam over XTerm.NET, HultUI's patched build (external/XTerm.NET). Reflows the
-/// cursor's own line (patch 0004), which a terminal behind ConPTY needs.
+/// cursor's own line (patch 0004), which a terminal behind ConPTY needs, and marks the cell a wide
+/// character leaves empty at a row's end (patch 0007).
 /// </summary>
 internal sealed class XtermEmulator : ITerminalEmulator
 {
@@ -122,8 +123,12 @@ internal sealed class XtermEmulator : ITerminalEmulator
         if (row < 0 || row >= lines.Length) return default;
         if (!rewraps) return (lines[(int)row], at.Column);
         var group = GroupAt((int)row, out int first);
-        int offset = at.Column;
-        for (int i = 0; i < row - first; i++) offset += BufferReflow.GetWrappedLineTrimmedLength(group, i, _term.Cols);
+        int own = (int)row - first;
+        // The end of a row that wraps is where its text ends, before the cell a wide character left.
+        int offset = own < group.Count - 1
+            ? Math.Min(at.Column, BufferReflow.GetWrappedLineTrimmedLength(group, own, _term.Cols))
+            : at.Column;
+        for (int i = 0; i < own; i++) offset += BufferReflow.GetWrappedLineTrimmedLength(group, i, _term.Cols);
         return (group[0], offset);
     }
 
@@ -278,6 +283,7 @@ internal sealed class XtermEmulator : ITerminalEmulator
                 Resolve(cell, colors, defaultFg, defaultBg, ref o);
                 if (hasLinks && line.TryGetLinkAt(c, out _)) o.Flags |= CellFlags.Link;
             }
+            if (TextColumns(buffer.YDisp + r) < n) row[n - 1].Flags |= CellFlags.WrapGap;
             for (int c = n; c < cols; c++)
             {
                 row[c] = default;
@@ -416,6 +422,16 @@ internal sealed class XtermEmulator : ITerminalEmulator
         return index >= 0 && index < lines.Length ? lines[(int)index] : null;
     }
 
+    /// <summary>How many of the cells of row <paramref name="row"/> of the buffer are text: all of them but the one
+    /// a wide character left empty at the row's end.</summary>
+    private int TextColumns(int row)
+    {
+        var lines = _term.Buffer.Lines;
+        if (lines[row] is not { } line) return 0;
+        var next = row + 1 < lines.Length ? lines[row + 1] : null;
+        return BufferReflow.EndsInWrapGap(line, next, line.Length) ? line.Length - 1 : line.Length;
+    }
+
     public string GetText(TerminalPosition start, TerminalPosition end)
     {
         if (end <= start) return "";
@@ -427,8 +443,9 @@ internal sealed class XtermEmulator : ITerminalEmulator
         {
             var line = lines[(int)(l - dropped)];
             if (line is null) continue;
-            int from = l == start.Line ? Math.Clamp(start.Column, 0, line.Length) : 0;
-            int to = l == end.Line ? Math.Clamp(end.Column, 0, line.Length) : line.Length;
+            int columns = TextColumns((int)(l - dropped));
+            int from = l == start.Line ? Math.Clamp(start.Column, 0, columns) : 0;
+            int to = l == end.Line ? Math.Clamp(end.Column, 0, columns) : columns;
             bool continues = l < last && lines[(int)(l - dropped + 1)]?.IsWrapped == true;
             if (to > from) sb.Append(line.TranslateToString(trimRight: !continues, from, to));
             if (l < last && !continues) sb.Append('\n');
@@ -482,7 +499,7 @@ internal sealed class XtermEmulator : ITerminalEmulator
             if (starts.Count == 0) first = dropped + i;
             starts.Add(text.Length);
             if (line is null) continue;
-            for (int c = 0, n = Math.Min(cols, line.Length); c < n; c++)
+            for (int c = 0, n = Math.Min(cols, TextColumns(i)); c < n; c++)
             {
                 var cell = line[c];
                 if (cell.Width == 0) continue;
@@ -527,7 +544,7 @@ internal sealed class XtermEmulator : ITerminalEmulator
         for (int r = 0; r < group.Count; r++)
         {
             var row = group[r];
-            for (int c = 0, n = Math.Min(_term.Cols, row.Length); c < n; c++)
+            for (int c = 0, n = Math.Min(_term.Cols, TextColumns(first + r)); c < n; c++)
             {
                 var cell = row[c];
                 if (cell.Width == 0) continue;

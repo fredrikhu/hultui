@@ -219,6 +219,10 @@ public class SelectionManager
             if (!range.TryGetRowSpan(y, _terminal.Cols, out var startX, out var endX))
                 continue;
 
+            var next = y + 1 < buffer.Lines.Length ? buffer.Lines[y + 1] : null;
+            if (BufferReflow.EndsInWrapGap(line, next, line.Length))
+                endX = Math.Min(endX, line.Length - 2);
+
             var lineText = line.TranslateToString(false, startX, endX + 1);
             text.Append(lineText);
 
@@ -226,12 +230,8 @@ public class SelectionManager
             // continues the previous", so whether row y joins row y+1 is row y+1's answer. Testing
             // this row inserted newlines inside wrapped text and ran separate lines together --
             // copying a wrapped command out of the scrollback pasted it broken in both directions.
-            if (y < range.EndY)
-            {
-                var next = y + 1 < buffer.Lines.Length ? buffer.Lines[y + 1] : null;
-                if (next is null || !next.IsWrapped)
-                    text.Append('\n');
-            }
+            if (y < range.EndY && next is null or { IsWrapped: false })
+                text.Append('\n');
         }
 
         return text.ToString();

@@ -104,8 +104,9 @@ public static class BufferReflow
                     if (wrappedLines[destLineIndex - 1].GetWidth(newCols - 1) == 2)
                     {
                         wrappedLines[destLineIndex].CopyCellsFrom(wrappedLines[destLineIndex - 1], newCols - 1, destCol++, 1, false);
-                        var nullAtEnd = nullCell;
-                        wrappedLines[destLineIndex - 1].SetCell(newCols - 1, ref nullAtEnd);
+                        var gap = WrapGap(nullCell);
+                        wrappedLines[destLineIndex - 1].SetCell(newCols - 1, ref gap);
+                        wrappedLines[destLineIndex - 1].HadWrapGap = true;
                     }
                 }
             }
@@ -329,6 +330,20 @@ public static class BufferReflow
     }
 
     /// <summary>
+    /// Whether the last of <paramref name="line"/>'s <paramref name="cols"/> cells is the one a wide
+    /// character left when it went to <paramref name="next"/>, and so no part of the text.
+    /// </summary>
+    /// <remarks>
+    /// Only while the wide character is there. Once something else is written in its place, the cell
+    /// is a blank that the program left between two pieces of text.
+    /// </remarks>
+    public static bool EndsInWrapGap(BufferLine line, BufferLine? next, int cols)
+        => next is { IsWrapped: true } && line[cols - 1].IsWrapGap() && next.GetWidth(0) == 2;
+
+    /// <summary>The cell for a wide character's place at a row's end, blank as <paramref name="blank"/> is.</summary>
+    internal static BufferCell WrapGap(BufferCell blank) => new(0, 1, blank.Attributes);
+
+    /// <summary>
     /// Gets the trimmed length of a row within a wrapped line group.
     /// </summary>
     public static int GetWrappedLineTrimmedLength(IReadOnlyList<BufferLine> lines, int i, int cols)
@@ -338,14 +353,7 @@ public static class BufferReflow
             return lines[i].GetTrimmedLength();
         }
 
-        var endsInNull = !lines[i].HasContent(cols - 1) && lines[i].GetWidth(cols - 1) == 1;
-        var followingLineStartsWithWide = lines[i + 1].GetWidth(0) == 2;
-        if (endsInNull && followingLineStartsWithWide)
-        {
-            return cols - 1;
-        }
-
-        return cols;
+        return EndsInWrapGap(lines[i], lines[i + 1], cols) ? cols - 1 : cols;
     }
 
     internal static bool HasNonNormalLineAttribute(IReadOnlyList<BufferLine> lines)
