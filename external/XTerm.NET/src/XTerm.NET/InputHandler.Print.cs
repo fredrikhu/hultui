@@ -500,7 +500,7 @@ public partial class InputHandler
 
             // Shift cells right -- to the RIGHT MARGIN for a cursor inside one, and what gets
             // pushed past it is gone. Shifting to the screen edge let inserted text spill a pane.
-            line?.CopyCellsFrom(line, _buffer.X, _buffer.X + width, wrapLimit + 1 - _buffer.X - width, false);
+            line?.InsertCells(_buffer.X, width, wrapLimit);
         }
 
         // Printing over a picture needs no special case here any more. SetCell splits a SIXEL run
@@ -539,6 +539,14 @@ public partial class InputHandler
             // made of. Only the half the incoming character does not cover needs repairing.
             if (here == 0 || (here == 2 && !writesSpacer))
                 RepairSplitWideCell(line, here);
+
+            // The spacer covers X+1, and a wide character that starts there keeps its second half at X+2.
+            if (writesSpacer && line.GetWidth(_buffer.X + 1) == 2 && _buffer.X + 2 < line.Length)
+            {
+                var orphan = BufferCell.Space;
+                orphan.Attributes = line[_buffer.X + 2].Attributes;
+                line.SetCell(_buffer.X + 2, ref orphan);
+            }
         }
 
         // Set the cell

@@ -392,6 +392,8 @@ public partial class InputHandler
                     if (hasBlocks)
                         EraseBlocksHangingOver(_buffer.YBase + i, 0, _terminal.Cols);
                 }
+                if (!selective)
+                    _buffer.DropRowsBelowScreen();
                 break;
             case 1: // Erase above
                 for (int i = 0; i < _buffer.Y; i++)
@@ -414,6 +416,8 @@ public partial class InputHandler
                     if (hasBlocks)
                         EraseBlocksHangingOver(_buffer.YBase + i, 0, _terminal.Cols);
                 }
+                if (!selective)
+                    _buffer.DropRowsBelowScreen();
                 break;
             case 3: // Erase scrollback (xterm extension) — the scrollback only; the screen is kept
                 // Previously shared the body above, which erases the VISIBLE screen and never touches the
@@ -619,9 +623,7 @@ public partial class InputHandler
 
         count = Math.Min(count, right - _buffer.X + 1);
 
-        line.CopyCellsFrom(line, _buffer.X, _buffer.X + count,
-            right - _buffer.X - count + 1, false);
-
+        line.InsertCells(_buffer.X, count, right);
         line.Fill(BlankCell(), _buffer.X, Math.Min(_buffer.X + count, right + 1));
     }
 
@@ -647,9 +649,7 @@ public partial class InputHandler
         if (line.HasSizedRuns)
             line.EraseSizedRunsFrom(_buffer.X);
 
-        line.CopyCellsFrom(line, _buffer.X + count, _buffer.X,
-            right - _buffer.X - count + 1, false);
-
+        line.DeleteCells(_buffer.X, count, right);
         line.Fill(BlankCell(), right - count + 1, right + 1);
     }
 

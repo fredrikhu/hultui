@@ -1,0 +1,631 @@
+From 6c5a6da9ff833455a9228a296beca2ff96bbd002 Mon Sep 17 00:00:00 2001
+From: Fredrik Hult <fredrik.hult@outlook.com>
+Date: Fri, 25 Dec 2026 12:05:00 +0100
+Subject: [PATCH 9/9] After a resize the next character goes where it would
+ have gone
+
+A resize dropped the wrap that was due when a row was full, so the next character replaced the last
+one. It is now kept, for the cursor and the saved cursor, while the cursor is still past the last
+column.
+
+The cursor's line reflowed with the cursor as an offset into its text. A cursor in the blanks after a
+prompt had no text to point at past the new width and ended on the last character. A cell now takes
+the place of the one under the cursor and moves with the text. It counts as text, so the row is as
+long as the cursor needs, which is the rule Windows' console host has: the two agree on the cell.
+
+A full-screen program saves the cursor as it starts. The saved one now follows the cursor through the
+resizes in between, so the shell goes on after its prompt, and it can no longer be left on a row below
+the screen, where the next character threw.
+
+Rows: a narrowing dropped the bottom row when it only looked empty, with a wide character on its way to
+the next one. When text below the cursor grew past the bottom, the cursor stayed on its row while its
+line went off the top, and the next character landed in another line; the screen now keeps the
+cursor's line. Text can be left below the screen by that, as it could by a shorter screen. It comes
+back when there is room, but a scroll now brings up a blank row and not that one, and text that ED has
+cleared does not return.
+
+A resize to no columns no longer reflows, which never ended.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ .../Buffer/CursorThroughResizeTests.cs        | 223 ++++++++++++++++++
+ src/XTerm.NET.Tests/Buffer/WrapGapTests.cs    |   2 +-
+ src/XTerm.NET/Buffer/BufferLine.cs            |  11 +
+ src/XTerm.NET/Buffer/TerminalBuffer.cs        | 189 +++++++++------
+ src/XTerm.NET/InputHandler.Csi.cs             |   4 +
+ 5 files changed, 358 insertions(+), 71 deletions(-)
+ create mode 100644 src/XTerm.NET.Tests/Buffer/CursorThroughResizeTests.cs
+
+diff --git a/src/XTerm.NET.Tests/Buffer/CursorThroughResizeTests.cs b/src/XTerm.NET.Tests/Buffer/CursorThroughResizeTests.cs
+new file mode 100644
+index 0000000..cb91b6c
+--- /dev/null
++++ b/src/XTerm.NET.Tests/Buffer/CursorThroughResizeTests.cs
+@@ -0,0 +1,223 @@
++using XTerm.Options;
++
++namespace XTerm.Tests.Buffer;
++
++/// <summary>
++/// After a resize the next character goes where it would have gone without it, and every row of text is
++/// still there.
++/// </summary>
++public class CursorThroughResizeTests
++{
++    private const string Esc = "\u001b";
++    private const string Wide = "\u6771";
++
++    private static Terminal Make(string output, int cols, int rows, bool reflowCursorLine = true)
++    {
++        var terminal = new Terminal(new TerminalOptions { Cols = cols, Rows = rows, Scrollback = 50, ReflowCursorLine = reflowCursorLine });
++        terminal.Write(output);
++        return terminal;
++    }
++
++    private static string Text(Terminal t) => string.Join("\n",
++        Enumerable.Range(0, t.Buffer.Lines.Length).Select(i => t.Buffer.Lines[i]!.TranslateToString(trimRight: true).TrimEnd())).TrimEnd('\n');
++
++    private static (int X, int Y) Cursor(Terminal t) => (t.Buffer.X, t.Buffer.Y);
++
++    // ──── A wrap that is due ────
++
++    [Theory]
++    [InlineData(true)]
++    [InlineData(false)]
++    public void AHeightChange_KeepsTheWrapThatIsDue(bool reflowCursorLine)
++    {
++        var t = Make("abcde", cols: 5, rows: 4, reflowCursorLine);
++        t.Resize(5, 6);
++        t.Resize(5, 3);
++        t.Write("f");
++        Assert.Equal("abcde\nf", Text(t));
++        Assert.True(t.Buffer.Lines[1]!.IsWrapped);
++    }
++
++    [Theory]
++    [InlineData("abcdef", 6, "abcdefX")]
++    [InlineData(Wide + Wide + Wide, 6, Wide + Wide + Wide + "X")]
++    [InlineData("ab" + Wide, 4, "ab" + Wide + "X")]
++    public void AWidthChange_PutsTheNextCharacterAfterTheLast(string output, int cols, string whole)
++    {
++        foreach (var other in new[] { 2, 3, 4, 5, 7, 12 })
++        {
++            var t = Make(output, cols, rows: 6);
++            t.Resize(other, 6);
++            t.Write("X");
++            t.Resize(20, 6);
++            Assert.Equal((other, whole), (other, Text(t)));
++
++            t = Make(output, cols, rows: 6);
++            t.Resize(other, 6);
++            t.Resize(cols, 6);
++            t.Write("X");
++            t.Resize(20, 6);
++            Assert.Equal((other, whole), (other, Text(t)));
++        }
++    }
++
++    [Fact]
++    public void AWiderScreen_HasNoWrapDue()
++    {
++        var t = Make("abcde", cols: 5, rows: 4);
++        t.Resize(8, 4);
++        Assert.Equal((5, 0), Cursor(t));
++        t.Write("fghi");
++        Assert.Equal("abcdefgh\ni", Text(t));
++    }
++
++    // ──── Blanks before the cursor ────
++
++    [Theory]
++    [InlineData(8, 0, 1)]     // the space is the last column: the cursor's cell is on the next row
++    [InlineData(7, 1, 1)]
++    [InlineData(6, 2, 1)]
++    [InlineData(4, 0, 2)]
++    [InlineData(9, 8, 0)]
++    public void TheCursorAfterAPromptsSpace_KeepsItsDistance(int cols, int x, int y)
++    {
++        // Where Windows' console host has it too, which ConPTY's programs are told.
++        var t = Make("PS C:\\> ", cols: 20, rows: 6);
++        t.Resize(cols, 6);
++        Assert.Equal((x, y), Cursor(t));
++        t.Write("dir");
++        t.Resize(20, 6);
++        Assert.Equal("PS C:\\> dir", Text(t));
++    }
++
++    [Fact]
++    public void TheCursorOnTheCellAWideCharacterLeft_GoesWithTheCharacter()
++    {
++        var t = Make($"abcd{Wide}{Esc}[1;5H", cols: 5, rows: 4);
++        t.Resize(10, 4);
++        Assert.Equal((4, 0), Cursor(t));
++    }
++
++    // ──── Rows ────
++
++    [Fact]
++    public void ANarrowing_KeepsARowOfBlanksThatHasTextToCome()
++    {
++        // At three columns the wide character goes to the next row, and the one it was on has two spaces
++        // left. That row was dropped as an empty one, and the character became a part of the line above.
++        var t = Make($"a\r\nb\r\n  {Wide}{Esc}[1;1H", cols: 4, rows: 3);
++        t.Resize(3, 3);
++        Assert.Equal($"a\nb\n\n{Wide}", Text(t));
++        t.Resize(4, 3);
++        Assert.Equal($"a\nb\n  {Wide}", Text(t));
++    }
++
++    [Theory]
++    [InlineData(true)]
++    [InlineData(false)]
++    public void ANarrowing_KeepsTextBelowTheCursor(bool reflowCursorLine)
++    {
++        var t = Make($"one two\r\nthree four\r\nfive{Esc}[1;1H", cols: 10, rows: 3, reflowCursorLine);
++        t.Resize(5, 3);
++        t.Resize(10, 3);
++        Assert.Equal("one twothree fourfive", Text(t).Replace("\n", ""));
++    }
++
++    [Fact]
++    public void TextThatGrowsBelowTheCursor_DoesNotTakeItsLineOffTheScreen()
++    {
++        var t = Make($"abcdefgh\r\nijklmnop{Esc}[1;3H", cols: 5, rows: 3);
++        t.Resize(3, 3);
++        t.Write("X");
++        t.Resize(10, 3);
++        Assert.Equal("abcdefgX\nijklmnop", Text(t));
++    }
++
++    [Theory]
++    [InlineData(5, 3)]   // shorter
++    [InlineData(2, 6)]   // narrower
++    public void RowsBelowTheScreen_AreGone_OnceItScrolls(int cols, int rows)
++    {
++        var t = Make($"aa\r\nbb\r\nccc\r\nddd\r\neee\r\nfff{Esc}[1;1H", cols: 5, rows: 6);
++        t.Resize(cols, rows);
++        Assert.Contains("f", Text(t));
++        t.Write($"{Esc}[{rows};1H\r\nZ");
++        Assert.Equal("Z", t.Buffer.Lines[t.Buffer.YBase + rows - 1]!.TranslateToString(trimRight: true));
++        Assert.Equal(t.Buffer.YBase + rows, t.Buffer.Lines.Length);
++    }
++
++    [Theory]
++    [InlineData("[J")]
++    [InlineData("[2J")]
++    public void RowsBelowTheScreen_AreGone_OnceItIsCleared(string clear)
++    {
++        var t = Make($"a\r\nb\r\nc\r\nd\r\ne\r\nf{Esc}[1;1H", cols: 5, rows: 6);
++        t.Resize(5, 3);
++        t.Write(Esc + clear);
++        t.Resize(5, 6);
++        Assert.Equal("", Text(t));
++    }
++
++    [Fact]
++    public void RowsBelowTheScreen_ComeBack_WithTheirRoom()
++    {
++        var t = Make($"a\r\nb\r\nc\r\nd\r\ne\r\nf{Esc}[1;1H", cols: 5, rows: 6);
++        t.Resize(5, 3);
++        t.Resize(5, 6);
++        Assert.Equal("a\nb\nc\nd\ne\nf", Text(t));
++    }
++
++    [Fact]
++    public void NoColumns_IsNoEndlessReflow()
++    {
++        var t = Make("abc", cols: 5, rows: 3);
++        t.Resize(0, 3);
++        t.Resize(5, 3);
++        Assert.Equal((0, 0), Cursor(t));
++    }
++
++    // ──── The saved cursor ────
++
++    [Theory]
++    [InlineData(4, 5)]
++    [InlineData(3, 4)]
++    [InlineData(20, 2)]
++    [InlineData(2, 9)]
++    public void AfterAFullScreenProgram_ThePromptGoesOn(int cols, int rows)
++    {
++        var t = Make($"one\r\n$ vim{Esc}[?1049h{Esc}[2;2Hthe file", cols: 8, rows: 5);
++        t.Resize(cols, rows);
++        t.Resize(8, 5);
++        t.Write($"{Esc}[?1049lX");
++        Assert.Equal("one\n$ vimX", Text(t));
++    }
++
++    [Fact]
++    public void AfterAFullScreenProgram_OnAScreenTooShortForItsRow_ThePromptGoesOn()
++    {
++        // The saved row was past the last line of the buffer, and the next character threw.
++        var t = Make($"$ view{Esc}[?1049h", cols: 2, rows: 8);
++        t.Resize(2, 2);
++        t.Write($"{Esc}[?1049lX");
++        t.Resize(8, 2);
++        Assert.Equal("$ viewX", Text(t));
++    }
++
++    [Fact]
++    public void ASavedWrap_IsStillDue()
++    {
++        var t = Make($"abcde{Esc}7", cols: 5, rows: 4);
++        t.Resize(5, 6);
++        t.Write($"{Esc}8f");
++        Assert.Equal("abcde\nf", Text(t));
++    }
++
++    [Fact]
++    public void ASavedCursorBelowTheScreen_IsOnItsLastRow()
++    {
++        var t = Make($"{Esc}[6;3H{Esc}7{Esc}[1;1H", cols: 8, rows: 6);
++        t.Resize(8, 3);
++        t.Write($"{Esc}8X");
++        Assert.Equal((3, 2), Cursor(t));
++    }
++}
+diff --git a/src/XTerm.NET.Tests/Buffer/WrapGapTests.cs b/src/XTerm.NET.Tests/Buffer/WrapGapTests.cs
+index bbef882..ab21767 100644
+--- a/src/XTerm.NET.Tests/Buffer/WrapGapTests.cs
++++ b/src/XTerm.NET.Tests/Buffer/WrapGapTests.cs
+@@ -75,7 +75,7 @@ public class WrapGapTests
+         var t = Make(output);
+         foreach (var cols in new[] { 30, 5, 4, 7, 3, 2, 6, 30 })
+         {
+-            t.Resize(cols, 10);
++            t.Resize(cols, 12);
+             var text = "";
+             var row = 0;
+             do
+diff --git a/src/XTerm.NET/Buffer/BufferLine.cs b/src/XTerm.NET/Buffer/BufferLine.cs
+index 0eed1d4..5a62d2b 100644
+--- a/src/XTerm.NET/Buffer/BufferLine.cs
++++ b/src/XTerm.NET/Buffer/BufferLine.cs
+@@ -338,6 +338,17 @@ public class BufferLine : IEnumerable<BufferCell>
+         return 0;
+     }
+ 
++    /// <summary>The first column with <paramref name="codePoint"/>, or -1.</summary>
++    internal int IndexOf(int codePoint)
++    {
++        for (var i = 0; i < _length; i++)
++        {
++            if (_cells[i].CodePoint == codePoint)
++                return i;
++        }
++        return -1;
++    }
++
+     /// <summary>
+     /// Resizes the line to a new column count.
+     /// </summary>
+diff --git a/src/XTerm.NET/Buffer/TerminalBuffer.cs b/src/XTerm.NET/Buffer/TerminalBuffer.cs
+index 9f5adee..6c47753 100644
+--- a/src/XTerm.NET/Buffer/TerminalBuffer.cs
++++ b/src/XTerm.NET/Buffer/TerminalBuffer.cs
+@@ -209,10 +209,21 @@ public class TerminalBuffer
+     /// </remarks>
+     public bool ReflowCursorLine { get; set; }
+ 
+-    /// <summary>The cursor, held as its wrapped group's first line and a cell offset into the group,
+-    /// which is what survives a reflow: the line object stays the group's first row in both
+-    /// directions, and the offset is the cursor's place in the group's logical text.</summary>
+-    private readonly record struct CursorAnchor(BufferLine First, int Offset);
++    /// <summary>
++    /// The cursor, held as a cell that takes the place of the one under it while its group reflows, and
++    /// so moves with the text. <c>Cell</c> is what was there. <c>Past</c> is a cursor with a pending
++    /// wrap, which stands after the cell rather than on it.
++    /// </summary>
++    /// <remarks>
++    /// The cell counts as text, so a row is as long as it takes to hold the cursor: one that stands in the
++    /// blanks after a prompt keeps its distance from the prompt, on the next row if need be. An offset into
++    /// the text had no row to go to there, and ended on the last character. Windows' console host,
++    /// which ConPTY runs, has the same rule, so the two agree on where the cursor's row is.
++    /// </remarks>
++    private readonly record struct CursorAnchor(BufferCell Cell, bool Past);
++
++    /// <summary>The code point of an anchor's cell, which no text can have.</summary>
++    private const int AnchorCodePoint = -1;
+ 
+     private static bool IsBlankLine(BufferLine? line) => line is null || (!line.IsWrapped && line.GetTrimmedLength() == 0);
+ 
+@@ -235,48 +246,44 @@ public class TerminalBuffer
+         if (BufferReflow.IsUnreflowable(group))
+             return null;
+ 
+-        var offset = 0;
+-        for (var i = 0; i < abs - start; i++)
+-            offset += BufferReflow.GetWrappedLineTrimmedLength(group, i, _cols);
+-        return new CursorAnchor(group[0], offset + _x);
+-    }
++        var past = PendingWrap && _x > 0;
++        // A wide character written at one column leaves the cursor two past it.
++        var column = past ? Math.Min(_x, _cols) - 1 : _x;
++        if (column < 0 || column >= _cols)
++            return null;
+ 
+-    private void RestoreCursorAnchor(CursorAnchor anchor, int newCols, int newRows)
+-    {
+-        var first = -1;
+-        for (var i = _lines.Length - 1; i >= 0; i--)
++        var line = _lines[abs]!;
++        // The cell a wide character left at the row's end goes away in a reflow. On it or after it, the
++        // place is that of the character.
++        if (column == _cols - 1 && abs < end && BufferReflow.EndsInWrapGap(line, _lines[abs + 1], _cols))
+         {
+-            if (ReferenceEquals(_lines[i], anchor.First))
+-            {
+-                first = i;
+-                break;
+-            }
++            line = _lines[abs + 1]!;
++            column = 0;
++            past = false;
+         }
+-        if (first < 0)
+-            return;   // trimmed out of the scrollback with the rows above it
+ 
+-        var group = new List<BufferLine> { _lines[first]! };
+-        for (var i = first + 1; i < _lines.Length && _lines[i]!.IsWrapped; i++)
+-            group.Add(_lines[i]!);
++        var cell = line[column];
++        line[column] = new BufferCell(AnchorCodePoint, cell.Width, cell.Attributes);
++        return new CursorAnchor(cell, past);
++    }
+ 
+-        // Walk the offset down the reflowed rows. An offset that ends exactly at a row's end
+-        // belongs to the start of the next row when there is one: that is where the next
+-        // character goes.
+-        var row = 0;
+-        var remaining = anchor.Offset;
+-        while (row < group.Count - 1)
+-        {
+-            var length = BufferReflow.GetWrappedLineTrimmedLength(group, row, newCols);
+-            if (remaining < length)
+-                break;
+-            remaining -= length;
+-            row++;
+-        }
++    private void RestoreCursorAnchor(CursorAnchor anchor, int newCols, int newRows)
++    {
++        // From the bottom, where the cursor nearly always is.
++        var abs = _lines.Length;
++        var column = -1;
++        while (column < 0 && --abs >= 0)
++            column = _lines[abs]!.IndexOf(AnchorCodePoint);
++        if (abs < 0)
++            return;   // trimmed out of the scrollback with the rows above it
+ 
+-        var abs = first + row;
++        _lines[abs]![column] = anchor.Cell;
+         var top = _yBase;
+         if (abs > top + newRows - 1)
+             top = abs - (newRows - 1);
++        // Text below the cursor has grown past the bottom, and pushed the cursor's line off the top.
++        else if (abs < top)
++            top = abs;
+         top = Math.Clamp(top, 0, Math.Max(0, _lines.Length - newRows));
+         if (top != _yBase)
+         {
+@@ -286,7 +293,8 @@ public class TerminalBuffer
+         }
+ 
+         _y = Math.Clamp(abs - _yBase, 0, Math.Max(0, newRows - 1));
+-        _x = Math.Clamp(remaining, 0, Math.Max(0, newCols - 1));
++        _x = Math.Min(anchor.Past ? column + Math.Max(anchor.Cell.Width, 1) : column, newCols);
++        PendingWrap = anchor.Past && _x > _scrollRight;
+     }
+ 
+     /// <summary>
+@@ -356,6 +364,8 @@ public class TerminalBuffer
+             // must scroll in place so prompts/status rows are not promoted.
+             if (_scrollTop == 0 && _scrollBottom == _rows - 1 && _lines.MaxLength > _rows)
+             {
++                DropRowsBelowScreen();
++
+                 // Reuse the line the ring is about to drop, rather than allocating a replacement.
+                 //
+                 // At capacity, Push overwrites the oldest slot -- so the oldest line becomes garbage
+@@ -536,6 +546,21 @@ public class TerminalBuffer
+         }
+     }
+ 
++    /// <summary>
++    /// Drops the rows that a resize left below the screen, once the screen scrolls or is erased.
++    /// </summary>
++    /// <remarks>
++    /// The screen keeps the cursor's line, so text below the cursor can end up under its last row. It is
++    /// kept there because the next resize, a taller or a wider one, brings it back. To the
++    /// program those rows are gone, though: a scroll has to bring up a blank row and not one of these, and
++    /// text it has cleared must not return.
++    /// </remarks>
++    internal void DropRowsBelowScreen()
++    {
++        while (_lines.Length > _yBase + Math.Max(_rows, 1))
++            _lines.Pop();
++    }
++
+     public void ClearScrollback()
+     {
+         if (_yBase == 0)
+@@ -977,6 +1002,29 @@ public class TerminalBuffer
+             {
+                 _lines[i]?.Resize(newCols, nullCell);
+             }
++
++            // One column holds the first half of a wide character. A reflow put the other in the next
++            // row and joins them again. One that was written there gets its other half now, and a
++            // second half whose first has been written over is a blank.
++            if (_cols == 1)
++            {
++                for (int i = 0; i < _lines.Length; i++)
++                {
++                    if (_lines[i] is not { } line)
++                        continue;
++
++                    if (line.GetWidth(0) == 2)
++                    {
++                        if (!BufferReflow.HasSecondHalf(i + 1 < _lines.Length ? _lines[i + 1] : null))
++                            line[1] = new BufferCell(0, 0, line[0].Attributes);
++                    }
++                    else if (line.GetWidth(0) == 0
++                        && !(line.IsWrapped && i > 0 && _lines[i - 1]!.GetWidth(0) == 2))
++                    {
++                        line[0] = new BufferCell(BufferCell.Space.CodePoint, 1, line[0].Attributes);
++                    }
++                }
++            }
+         }
+ 
+         // Outside the "has lines" guard on purpose. A buffer built with zero rows -- which the
+@@ -992,6 +1040,8 @@ public class TerminalBuffer
+         // gives back must be added to Y, or the cursor slides UP the content by that much. A window
+         // dragged taller then has the shell's SIGWINCH redraws stamping prompts down through
+         // whatever the cursor slid over, one line per resize event.
++        var savedIsCursor = SavedCursorState.Designations is not null
++            && (SavedCursorState.X, SavedCursorState.Y, SavedCursorState.PendingWrap) == (_x, _y, PendingWrap);
+         var yBaseBefore = _yBase;
+         _yBase = Math.Min(_yBase, Math.Max(0, _lines.Length - newRows));
+         _y += yBaseBefore - _yBase;
+@@ -1000,7 +1050,8 @@ public class TerminalBuffer
+         CursorAnchor? anchor = null;
+         if (_lines.Length > 0)
+         {
+-            if (IsReflowEnabled && newCols != _cols)
++            // No text fits in no columns: the reflow would add rows without end. The lines are cut.
++            if (IsReflowEnabled && newCols != _cols && newCols > 0)
+             {
+                 anchor = ReflowCursorLine ? CaptureCursorAnchor() : null;
+                 if (newCols > _cols)
+@@ -1022,29 +1073,6 @@ public class TerminalBuffer
+                     _lines[i]?.BlankHalfAtEnd();
+                 }
+             }
+-
+-            // One column holds the first half of a wide character. A reflow put the other in the next
+-            // row and joins them again. One that was written there gets its other half now, and a
+-            // second half whose first has been written over is a blank.
+-            if (_cols == 1)
+-            {
+-                for (int i = 0; i < _lines.Length; i++)
+-                {
+-                    if (_lines[i] is not { } line)
+-                        continue;
+-
+-                    if (line.GetWidth(0) == 2)
+-                    {
+-                        if (!BufferReflow.HasSecondHalf(i + 1 < _lines.Length ? _lines[i + 1] : null))
+-                            line[1] = new BufferCell(0, 0, line[0].Attributes);
+-                    }
+-                    else if (line.GetWidth(0) == 0
+-                        && !(line.IsWrapped && i > 0 && _lines[i - 1]!.GetWidth(0) == 2))
+-                    {
+-                        line[0] = new BufferCell(BufferCell.Space.CodePoint, 1, line[0].Attributes);
+-                    }
+-                }
+-            }
+         }
+ 
+         var oldRows = _rows;
+@@ -1079,8 +1107,12 @@ public class TerminalBuffer
+         // Clamp, not Min. Moving to the NEW column count was the point of this change, but dropping
+         // the lower bound with it meant a negative cursor -- which SetCursorRaw exists to allow --
+         // survived the resize and left the buffer reporting an out-of-bounds position.
+-        _x = Math.Clamp(_x, 0, Math.Max(0, newCols - 1));
+-        PendingWrap = false;
++        //
++        // One past it with a pending wrap, though: the wrap is as due after the resize as before it, and
++        // on the last column the next character would replace the one that is there. Wider, the cursor
++        // is on the column after its text and no wrap is due.
++        _x = Math.Clamp(_x, 0, PendingWrap ? newCols : Math.Max(0, newCols - 1));
++        PendingWrap = PendingWrap && newCols > 0 && _x > _scrollRight;
+         // The mirror case. A cursor below the new bottom is NOT simply clamped into place -- its
+         // overflow is pushed into scrollback, so the cursor stays on the LINE it was on. Clamping
+         // alone moved the cursor onto earlier content: shrink a window with a prompt at row 22 down
+@@ -1130,7 +1162,9 @@ public class TerminalBuffer
+         }
+ 
+         _y = Math.Clamp(_y, 0, newBottom);
+-        SavedCursorState.X = Math.Clamp(SavedCursorState.X, 0, Math.Max(0, newCols - 1));
++        SavedCursorState.X = Math.Clamp(SavedCursorState.X, 0,
++            SavedCursorState.PendingWrap ? newCols : Math.Max(0, newCols - 1));
++        SavedCursorState.PendingWrap = SavedCursorState.PendingWrap && newCols > 0 && SavedCursorState.X > _scrollRight;
+         SavedCursorState.Y = Math.Max(SavedCursorState.Y, 0);
+ 
+         if (newMaxLength < _lines.MaxLength)
+@@ -1163,6 +1197,17 @@ public class TerminalBuffer
+         // cursor line has moved its text to other rows.
+         if (anchor is { } a)
+             RestoreCursorAnchor(a, newCols, newRows);
++
++        // A full-screen program saves the cursor as it starts and restores it as it ends. That is the
++        // cursor this screen still has, so the two stay one through the resizes in between. A row
++        // below the screen, which the saved one could be left on, has no line to write to.
++        if (savedIsCursor)
++        {
++            SavedCursorState.X = _x;
++            SavedCursorState.Y = _y;
++            SavedCursorState.PendingWrap = PendingWrap;
++        }
++        SavedCursorState.Y = Math.Clamp(SavedCursorState.Y, 0, newBottom);
+     }
+ 
+     private void ReflowLarger(int newCols, int newRows, bool skipCursorLine = true)
+@@ -1212,6 +1257,8 @@ public class TerminalBuffer
+         var nullCell = BufferCell.Space;
+         var toInsert = new List<(int Start, List<BufferLine> NewLines)>();
+         var countToInsert = 0;
++        // The row after the lowest line that has grown. The rows above it hold text, or have it coming.
++        var firstFree = 0;
+ 
+         for (var y = _lines.Length - 1; y >= 0; y--)
+         {
+@@ -1279,6 +1326,8 @@ public class TerminalBuffer
+ 
+             if (newLines.Count > 0)
+             {
++                if (toInsert.Count == 0)
++                    firstFree = y + wrappedLines.Count;
+                 toInsert.Add((y + wrappedLines.Count + countToInsert, newLines));
+                 countToInsert += newLines.Count;
+             }
+@@ -1343,11 +1392,11 @@ public class TerminalBuffer
+             {
+                 if (_yBase == 0)
+                 {
+-                    // Popping assumes the bottom row is blank, which holds while only groups
+-                    // ABOVE the cursor are reflowed. Reflowing the cursor's own group breaks it
+-                    // when that group reaches the bottom: the pop would drop its last row. Scroll
+-                    // instead, then.
+-                    if (_y < newRows - 1 && (skipCursorLine || IsBlankLine(_lines[_lines.Length - 1])))
++                    // Popping assumes the bottom row is blank, and it need not be: text can be below
++                    // the cursor, and the cursor's own line can reach the bottom. Nor is a row
++                    // free that only looks blank because its line begins with spaces, and has the
++                    // rest of it in the rows still to be inserted. Scroll instead, then.
++                    if (_y < newRows - 1 && _lines.Length > firstFree && IsBlankLine(_lines[_lines.Length - 1]))
+                     {
+                         _y++;
+                         _lines.Pop();
+diff --git a/src/XTerm.NET/InputHandler.Csi.cs b/src/XTerm.NET/InputHandler.Csi.cs
+index faa8636..263159f 100644
+--- a/src/XTerm.NET/InputHandler.Csi.cs
++++ b/src/XTerm.NET/InputHandler.Csi.cs
+@@ -392,6 +392,8 @@ public partial class InputHandler
+                     if (hasBlocks)
+                         EraseBlocksHangingOver(_buffer.YBase + i, 0, _terminal.Cols);
+                 }
++                if (!selective)
++                    _buffer.DropRowsBelowScreen();
+                 break;
+             case 1: // Erase above
+                 for (int i = 0; i < _buffer.Y; i++)
+@@ -414,6 +416,8 @@ public partial class InputHandler
+                     if (hasBlocks)
+                         EraseBlocksHangingOver(_buffer.YBase + i, 0, _terminal.Cols);
+                 }
++                if (!selective)
++                    _buffer.DropRowsBelowScreen();
+                 break;
+             case 3: // Erase scrollback (xterm extension) — the scrollback only; the screen is kept
+                 // Previously shared the body above, which erases the VISIBLE screen and never touches the

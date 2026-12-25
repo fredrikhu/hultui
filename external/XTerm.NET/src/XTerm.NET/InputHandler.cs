@@ -1396,9 +1396,7 @@ public partial class InputHandler
             if (line.HasSizedRuns)
                 line.EraseSizedRunsFrom(column);
 
-            // In reverse, which is the correct direction for a right shift on one array: copying
-            // forwards re-reads cells the same copy has already overwritten.
-            line.CopyCellsFrom(line, column, column + cols, _terminal.Cols - column - cols, true);
+            line.InsertCells(column, cols, _terminal.Cols - 1);
         }
 
         var cell = new BufferCell

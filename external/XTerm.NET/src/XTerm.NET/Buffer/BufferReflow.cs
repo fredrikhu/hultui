@@ -111,7 +111,9 @@ public static class BufferReflow
                 }
             }
 
-            wrappedLines[destLineIndex].ReplaceCells(destCol, newCols, nullCell);
+            // The text can fill the last row too, from one column to two with a wide character in each.
+            if (destLineIndex < wrappedLines.Count)
+                wrappedLines[destLineIndex].ReplaceCells(destCol, newCols, nullCell);
             if (metadata is not null)
                 RestoreMetadata(wrappedLines, destinationLineLengths!, metadata);
 
@@ -350,11 +352,24 @@ public static class BufferReflow
     {
         if (i == lines.Count - 1)
         {
-            return lines[i].GetTrimmedLength();
+            // The second half of a wide character looks empty, and is text at one column, where it is
+            // alone on its row.
+            return cols == 1 && i > 0 && lines[i - 1].GetWidth(0) == 2 && HasSecondHalf(lines[i])
+                ? 1
+                : lines[i].GetTrimmedLength();
         }
+
+        if (cols == 1 && lines[i].GetWidth(0) == 2 && !HasSecondHalf(lines[i + 1]))
+            return 2;
 
         return EndsInWrapGap(lines[i], lines[i + 1], cols) ? cols - 1 : cols;
     }
+
+    /// <summary>
+    /// Whether <paramref name="next"/>, at one column, holds the second half of the wide character in the
+    /// row above. A reflow to one column leaves it there; a character written at that width has none.
+    /// </summary>
+    internal static bool HasSecondHalf(BufferLine? next) => next is { IsWrapped: true } && next.GetWidth(0) == 0;
 
     internal static bool HasNonNormalLineAttribute(IReadOnlyList<BufferLine> lines)
     {

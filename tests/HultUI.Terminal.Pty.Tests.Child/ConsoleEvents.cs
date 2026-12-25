@@ -39,6 +39,37 @@ internal static class ConsoleEvents
         return 0;
     }
 
+    /// <summary>The <c>cursor</c> mode, Windows only: writes <paramref name="text"/>, and then, at first and
+    /// after each resize, where the console has the cursor, as a line "columns rows x y" in
+    /// <paramref name="file"/>. Nothing more goes to the screen. Ends at q.</summary>
+    public static int Cursor(TextWriter output, string file, string text)
+    {
+        var input = GetStdHandle(-10);
+        if (!GetConsoleMode(input, out uint mode)) return 3;
+        SetConsoleMode(input, (mode | 0x0008) & ~(0x0002u | 0x0004u | 0x0200u));
+        output.Write(text);
+        output.Flush();
+        // The test reads the file while it is written.
+        using var lines = new StreamWriter(new FileStream(file, FileMode.Create, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete)) { AutoFlush = true };
+        Report();
+        var records = new INPUT_RECORD[16];
+        while (ReadConsoleInputW(input, records, records.Length, out int read))
+        {
+            for (int i = 0; i < read; i++)
+            {
+                if (records[i].EventType == 4) Report();
+                if (records[i].EventType == 1 && records[i].Key.UnicodeChar == 'q') return 0;
+            }
+        }
+        return 0;
+
+        void Report()
+        {
+            GetConsoleScreenBufferInfo(GetStdHandle(-11), out var info);
+            lines.Write($"{info.Right - info.Left + 1} {info.Bottom - info.Top + 1} {info.Cursor.X - info.Left} {info.Cursor.Y - info.Top}\n");
+        }
+    }
+
     [StructLayout(LayoutKind.Sequential)]
     private struct KEY_EVENT_RECORD
     {

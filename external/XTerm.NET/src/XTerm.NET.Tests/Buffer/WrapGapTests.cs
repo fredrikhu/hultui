@@ -75,7 +75,7 @@ public class WrapGapTests
         var t = Make(output);
         foreach (var cols in new[] { 30, 5, 4, 7, 3, 2, 6, 30 })
         {
-            t.Resize(cols, 10);
+            t.Resize(cols, 12);
             var text = "";
             var row = 0;
             do
