@@ -1489,6 +1489,10 @@ public sealed unsafe partial class WindowsAccessibilityBridge : IAccessibilityBr
         Emit(new Handed { Id = null, Native = prov, Kind = UiaRaisedKind.Event, What = UiaInterop.UIA_AutomationFocusChangedEventId });
     }
 
+    /// <summary>The window's title, for its root's name; null for a surface inside another window (a WinForms
+    /// control), which has none of its own: Windows answers with the control's text. Any thread.</summary>
+    internal string? WindowTitle => UiaInterop.GetAncestor(_hwnd, UiaInterop.GA_ROOT) == _hwnd ? _host.WindowTitle : null;
+
     /// <summary>For tests: whether the window is the one in front, in place of asking Windows.</summary>
     internal Func<bool>? InForeground;
 

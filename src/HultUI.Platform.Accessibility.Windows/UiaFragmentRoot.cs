@@ -33,9 +33,15 @@ internal sealed class UiaFragmentRoot(WindowsAccessibilityBridge bridge)
 
     public int GetPropertyValue(int propertyId, out UiaVariant pRetVal)
     {
-        pRetVal = propertyId == UiaInterop.UIA_ControlTypePropertyId
-            ? UiaVariant.FromInt(UiaInterop.UIA_WindowControlTypeId)
-            : UiaVariant.Empty;
+        pRetVal = propertyId switch
+        {
+            UiaInterop.UIA_ControlTypePropertyId => UiaVariant.FromInt(UiaInterop.UIA_WindowControlTypeId),
+            // As WPF's window does. Windows' provider for the window has the same name, but a focus event's
+            // element is read with its ancestors through this one, and Narrator left out a window with no name
+            // there: back in a window with a button focused it said the button only.
+            UiaInterop.UIA_NamePropertyId when bridge.WindowTitle is { Length: > 0 } title => UiaVariant.FromBStr(title),
+            _ => UiaVariant.Empty,
+        };
         return 0;
     }
 

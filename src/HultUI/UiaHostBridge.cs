@@ -39,6 +39,8 @@ internal sealed class UiaHostBridge : IUiaHostBridge, IDisposable
 
     public float ContentScale => _window.PlatformWindow.DisplayScale;
 
+    public string? WindowTitle => _window.Title;
+
     // ──── Actions — delegate to the shared router (which owns the UI-thread
     //      queue drained by the Window each frame).
 
