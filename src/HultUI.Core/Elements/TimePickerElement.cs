@@ -634,7 +634,11 @@ public class TimePickerElement : Element
         // field twitches as the time changes.
         var digit = ctx.MeasureText("0", style, float.MaxValue, 1);
         _digitWidth = digit.Width;
-        _separatorWidth = ctx.MeasureText(Clock.Of(Culture).Separator, style, float.MaxValue, 1).Width;
+        // A part between two others has only the separators to be 24 wide to the pointer with (SegmentUnder): both,
+        // or one and a half when its neighbour is such a part too. In a font with narrow colons they give way.
+        float missing = Math.Max(0, (HitTester.MinTarget - _digitWidth * 2 - _theme.SegmentPaddingX * 2) / 2);
+        _separatorWidth = Math.Max(ctx.MeasureText(Clock.Of(Culture).Separator, style, float.MaxValue, 1).Width,
+            missing * SegmentCount switch { 2 => 0, 3 => 1, _ => 1.5f });
         _meridiemWidth = Math.Max(
             Math.Max(ctx.MeasureText(Designator(am: true), style, float.MaxValue, 1).Width,
                      ctx.MeasureText(Designator(am: false), style, float.MaxValue, 1).Width),

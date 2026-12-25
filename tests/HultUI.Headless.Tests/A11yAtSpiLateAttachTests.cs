@@ -122,7 +122,8 @@ public class A11yAtSpiLateAttachTests
             rig.Attach();
             // The client finds the focus in the tree it is handed: nothing is told of it at the attach.
             Assert.NotEmpty(rig.Signals.Lines);
-            Assert.All(rig.Signals.Lines, l => Assert.StartsWith("cache-", l));
+            Assert.Equal("children-changed window", rig.Signals.Lines[0]);
+            Assert.All(rig.Signals.Lines.Skip(1), l => Assert.StartsWith("cache-", l));
         }
         rig.Signals.Lines.Clear();
         return rig;
@@ -149,8 +150,10 @@ public class A11yAtSpiLateAttachTests
     }
 
     /// <summary>The status turns on just after the window came to the front, as a reader starts with the
-    /// app: the activation is not told late. Only Windows tells it at a client's first ask
-    /// (<see cref="Window.A11yRootAsked"/>).</summary>
+    /// app: the window does not tell the activation late, as it does on Windows at a client's first ask
+    /// (<see cref="Window.A11yRootAsked"/>). The bridge tells an active window itself, once, as its tree is
+    /// built (<see cref="A11yAtSpiWindowTests.AWindowThatWasActiveBeforeItsTree_IsToldAsItIsBuilt"/>); this
+    /// one has no window to ask.</summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -167,7 +170,8 @@ public class A11yAtSpiLateAttachTests
         rig.Attach();
         rig.Session.PumpFrames(3);
         Assert.NotEmpty(rig.Signals.Lines);
-        Assert.All(rig.Signals.Lines, l => Assert.StartsWith("cache-", l));
+        Assert.Equal("children-changed window", rig.Signals.Lines[0]);
+        Assert.All(rig.Signals.Lines.Skip(1), l => Assert.StartsWith("cache-", l));
     }
 
     // ── A list that has the focus ──
@@ -247,7 +251,7 @@ public class A11yAtSpiLateAttachTests
 
         rig.Session.Window.TypeText("x");
         rig.Session.PumpFrame();
-        Assert.Contains($"property-change:accessible-value {fields[1].Id.Value}", rig.Signals.Lines);
+        Assert.Contains($"text-changed {fields[1].Id.Value}", rig.Signals.Lines);
         Assert.Empty(rig.Signals.States());
 
         rig.Signals.Lines.Clear();

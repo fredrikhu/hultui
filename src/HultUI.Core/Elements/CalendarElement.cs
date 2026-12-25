@@ -28,7 +28,7 @@ namespace HultUI.Core.Elements;
 /// <para><b>Today is a property</b>, not a call to the clock, so a test can render a
 /// calendar that will still look the same tomorrow.</para>
 /// </summary>
-public class CalendarElement : Element
+public class CalendarElement : Element, IAccessibleItemSource
 {
     private const int Rows = 6;
     private const int Columns = 7;
@@ -57,11 +57,9 @@ public class CalendarElement : Element
     {
         IsFocusable = true;
         ShowsFocusVisual = false;   // draws its own
-        // No grid role exists in this accessibility model, and inventing one would have to
-        // be carried through both platform bridges to mean anything. A group whose value is
-        // the focused date is what an assistive client can actually use today: the value
-        // changes as the arrows move, which is the information a reader needs.
-        Role = AccessibilityRole.Group;
+        // A list of the month's days (IAccessibleItemSource, below): this accessibility model has no
+        // grid, and a day's name says its weekday, which its column shows.
+        Role = AccessibilityRole.List;
         Inherited.Cursor = CursorType.Pointer;
 
         _displayMonth = FirstOfMonth(_today);
@@ -123,6 +121,7 @@ public class CalendarElement : Element
             var first = FirstOfMonth(value);
             if (_displayMonth == first) return;
             _displayMonth = first;
+            NotifyValueChanged();
             MarkPaintDirty();
         }
     }
@@ -134,10 +133,7 @@ public class CalendarElement : Element
         set
         {
             if (_focusDate == value) return;
-            _focusDate = value;
-            _displayMonth = FirstOfMonth(value);
-            NotifyValueChanged();
-            MarkPaintDirty();
+            GoTo(value);
         }
     }
 
@@ -146,7 +142,7 @@ public class CalendarElement : Element
     public DateOnly Today
     {
         get => _today;
-        set { if (_today == value) return; _today = value; MarkPaintDirty(); }
+        set { if (_today == value) return; _today = value; NotifyValueChanged(); MarkPaintDirty(); }
     }
 
     /// <summary>Earliest selectable day, inclusive. Days before it are drawn dimmed and
@@ -154,14 +150,14 @@ public class CalendarElement : Element
     public DateOnly? MinDate
     {
         get => _min;
-        set { _min = value; MarkPaintDirty(); }
+        set { if (_min == value) return; _min = value; NotifyValueChanged(); MarkPaintDirty(); }
     }
 
     /// <summary>Latest selectable day, inclusive.</summary>
     public DateOnly? MaxDate
     {
         get => _max;
-        set { _max = value; MarkPaintDirty(); }
+        set { if (_max == value) return; _max = value; NotifyValueChanged(); MarkPaintDirty(); }
     }
 
     /// <summary>Which day the week starts on. Defaults to the answer of <see cref="Culture"/>, which
@@ -169,7 +165,7 @@ public class CalendarElement : Element
     public DayOfWeek FirstDayOfWeek
     {
         get => _firstDay ?? Culture.DateTimeFormat.FirstDayOfWeek;
-        set { if (_firstDay == value) return; _firstDay = value; MarkPaintDirty(); }
+        set { if (_firstDay == value) return; _firstDay = value; NotifyValueChanged(); MarkPaintDirty(); }
     }
     private DayOfWeek? _firstDay;
 
@@ -177,7 +173,7 @@ public class CalendarElement : Element
     public CultureInfo Culture
     {
         get => _culture ?? CultureInfo.CurrentCulture;
-        set { if (ReferenceEquals(_culture, value)) return; _culture = value; MarkPaintDirty(); }
+        set { if (ReferenceEquals(_culture, value)) return; _culture = value; NotifyValueChanged(); MarkPaintDirty(); }
     }
     private CultureInfo? _culture;
 
@@ -217,13 +213,50 @@ public class CalendarElement : Element
     /// written out, or that there is none (AccessibilityTreeBuilder.ResolveName).</summary>
     internal override string? DefaultAccessibleName => _selected is { } s ? s.ToString("D", Culture) : HultUIStrings.Current.NoDate;
 
-    // The node is made again: the chosen date is its value, and its name too when the app gave
-    // none. Writing the date into AccessibleName replaced the name an app gave.
+    // The node is made again with its days: the chosen date is its value, and its name too when the app
+    // gave none. Writing the date into AccessibleName replaced the name an app gave.
     private void NotifyValueChanged() => NotifyAccessibilityPropertyChanged(AccessibilityProperties.Value);
 
-    /// <summary>The value assistive tech reads: where the keyboard is, and what is chosen.</summary>
+    /// <summary>The value assistive tech reads: what is chosen. Where the keyboard is, is its current day.</summary>
     internal string AccessibleValueText =>
         _selected is { } s ? s.ToString("d", Culture) : "";
+
+    // ── The days, to assistive technology ────────────────────────────────
+    // The days of the month shown, in order, and after them the two arrows that turn the month. Nothing
+    // told a reader which day the arrow keys were on, or let a finger find one: the calendar draws its
+    // days itself. The days of the months beside it are left out, so that "23 of" is the 23rd.
+
+    private int DaysShown => DateTime.DaysInMonth(_displayMonth.Year, _displayMonth.Month);
+
+    /// <summary>The day in the month shown, or -1.</summary>
+    private int ItemOf(DateOnly? date) => date is { } d && FirstOfMonth(d) == _displayMonth ? d.Day - 1 : -1;
+
+    /// <summary>The day of an item, or null for an arrow.</summary>
+    private DateOnly? DayOf(int item) => item < DaysShown ? _displayMonth.AddDays(item) : null;
+
+    int IAccessibleItemSource.ItemCount => DaysShown + 2;
+    float IAccessibleItemSource.ItemHeight => _theme.CellHeight;
+    int IAccessibleItemSource.SelectedIndex => ItemOf(_selected);
+    int IAccessibleItemSource.CurrentIndex => ItemOf(_focusDate);
+    bool IAccessibleItemSource.ItemIsEnabled(int index) => DayOf(index) is not { } day || IsSelectable(day);
+
+    Rect? IAccessibleItemSource.ItemRect(int index) =>
+        DayOf(index) is { } day ? CellBox(day)
+        : new Rect(index == DaysShown ? GridLeft() : GridLeft() + (Columns - 1) * CellWidth, _theme.Padding.Top, CellWidth, _theme.HeaderHeight);
+
+    string? IAccessibleItemSource.GetItemLabel(int index)
+    {
+        if (DayOf(index) is not { } day)
+            return index == DaysShown ? HultUIStrings.Current.PreviousMonth : HultUIStrings.Current.NextMonth;
+        string date = day.ToString("D", Culture);
+        return day == _today ? HultUIStrings.Current.CalendarToday(date) : date;
+    }
+
+    void IAccessibleItemSource.ActivateItem(int index)
+    {
+        if (DayOf(index) is { } day) SelectDate(day);
+        else ShiftMonths(index == DaysShown ? -1 : 1);
+    }
 
     // ── Commands ─────────────────────────────────────────────────────────
 
@@ -419,11 +452,23 @@ public class CalendarElement : Element
         if (_min is { } lo && date < lo) date = lo;
         if (_max is { } hi && date > hi) date = hi;
         if (date == _focusDate) return;
-        _focusDate = date;
-        _displayMonth = FirstOfMonth(date);
-        NotifyValueChanged();
-        MarkPaintDirty();
+        GoTo(date);
         FocusedDateMoved?.Invoke();
+    }
+
+    /// <summary>Puts the keyboard's cell on <paramref name="date"/>, in its month. Within the month shown a
+    /// reader is told the one move; another month is other days.</summary>
+    private void GoTo(DateOnly date)
+    {
+        _focusDate = date;
+        var month = FirstOfMonth(date);
+        if (_displayMonth == month) NotifyAccessibilityPropertyChanged(AccessibilityProperties.CurrentItem);
+        else
+        {
+            _displayMonth = month;
+            NotifyValueChanged();
+        }
+        MarkPaintDirty();
     }
 
     // ── Theme / measure / render ─────────────────────────────────────────
@@ -594,6 +639,7 @@ public class CalendarElement : Element
     {
         base.PatchFrom(source);
         if (source is not CalendarElement c) return;
+        var was = (_today, _min, _max, _firstDay, _culture, _displayMonth, _focusDate);
         _today = c._today;
         _min = c._min;
         _max = c._max;
@@ -606,6 +652,7 @@ public class CalendarElement : Element
         SelectedDate = c._selected;
         _displayMonth = c._displayMonth;
         _focusDate = c._focusDate;
-        NotifyValueChanged();
+        // The setter told a new choice. A rebuild that changed nothing makes no node again.
+        if (was != (_today, _min, _max, _firstDay, _culture, _displayMonth, _focusDate)) NotifyValueChanged();
     }
 }

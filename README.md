@@ -188,6 +188,7 @@ out of a shipped build. See [DevTools](docs/DEVTOOLS.md).
 - [DevTools](docs/DEVTOOLS.md) -- element inspector (Ctrl+Shift+I) and performance HUD (F12)
 - [Errors](docs/ERRORS.md) -- going on after your code throws, what is left when you do, and a fallback for a part that fails
 - [Threading Model](docs/THREADING.md) -- what the UI thread owns, and how to get back onto it
+- [Accessibility](docs/ACCESSIBILITY.md) -- what an app has to do for WCAG 2.2 AA, and how to check it
 - [Headless Testing](docs/HEADLESS.md) -- drive an app with a virtual clock and assert on what it rendered
 - [NativeAOT](docs/NATIVE-AOT.md) -- publishing a self-contained native executable
 - [Packaging](docs/PACKAGING.md) -- what ships, and the gates before anything is published

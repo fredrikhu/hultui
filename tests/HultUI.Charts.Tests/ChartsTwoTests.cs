@@ -280,6 +280,68 @@ public sealed class ChartsTwoTests : IDisposable
         Assert.Equal("Parse: 45.0 ns total (56 %), 10.0 ns self (12 %)", flame.TooltipLabel);
     }
 
+    // ── The tooltip holds a pointer that comes onto it (WCAG 1.4.13) ──
+
+    /// <summary>From the point along its own box, and then straight to the tooltip: over the row below in a flame
+    /// graph, past the axis in a histogram.</summary>
+    [Theory]
+    [InlineData("histogram")]
+    [InlineData("flame")]
+    [InlineData("scatter")]
+    public void ThePointerCanGoOntoTheTooltip(string kind)
+    {
+        if (kind == "flame") ShowFlame();
+        else Show(() => Flex.Column().Padding(20f).Children(kind == "histogram"
+            ? Chart.Histogram([1200, 1210, 1250, 1300, 1310, 1320, 1400, 1450, 1490, 1500]).Width(600).Height(240)
+            : Chart.Scatter(Enumerable.Range(0, 8).Select(i => new Sample(i, 5)).ToArray()).X(p => p.X).Y(p => p.Y).Width(600).Height(240)));
+        var chart = (ChartElement)List.Element;
+        var point = List.Node.Children[1].BoundingRect;
+        float x = point.X + point.Width / 2, y = point.Y + point.Height / 2;
+        W.MoveMouse(x, y);
+        _session.PumpFrames(2);
+        string? label = chart.TooltipLabel;
+        Assert.NotNull(label);
+        var tip = Assert.Single(W.OverlayContents).WindowBorderBox;
+        float to = Math.Clamp(x, tip.X + 2, tip.Right - 2);
+        Assert.InRange(to, point.X, point.Right);
+        for (; x < to; x = Math.Min(to, x + 4)) W.MoveMouse(x, y);
+        float end = tip.Y > y ? tip.Bottom - 2 : tip.Y + 2;
+        for (; Math.Abs(y - end) > 2; y += Math.Sign(end - y) * 2)
+        {
+            W.MoveMouse(x, y);
+            _session.PumpFrames(1);
+            Assert.Equal(label, chart.TooltipLabel);
+        }
+        W.MoveMouse(tip.Right - 2, y);
+        _session.PumpFrames(1);
+        Assert.Equal(label, chart.TooltipLabel);
+        W.MoveMouse(tip.Right + 60, 2);
+        _session.PumpFrames(1);
+        Assert.Null(chart.TooltipLabel);
+    }
+
+    /// <summary>It does not open in the way of a pointer that goes along the points, above or below them.</summary>
+    [Theory]
+    [InlineData(-10)]
+    [InlineData(0)]
+    [InlineData(8)]
+    [InlineData(14)]
+    public void APointerGoingAlongTheMarkers_ShowsEachOnesTooltip(float below)
+    {
+        Show(() => Flex.Column().Padding(20f).Children(
+            Chart.Scatter(Enumerable.Range(0, 8).Select(i => new Sample(i, 5)).ToArray()).X(p => p.X).Y(p => p.Y).Width(400).Height(240)));
+        var chart = (ChartElement)List.Element;
+        var points = List.Node.Children.Select(c => c.BoundingRect).ToArray();
+        var shown = new List<int>();
+        for (float x = points[0].X; x < points[^1].Right; x += 3)
+        {
+            W.MoveMouse(x, points[0].Y + points[0].Height / 2 + below);
+            _session.PumpFrames(1);
+            if (chart.TooltipPoint is >= 0 and var at && (shown.Count == 0 || shown[^1] != at)) shown.Add(at);
+        }
+        Assert.Equal(Enumerable.Range(0, 8), shown);
+    }
+
     [Fact]
     public void BesideANarrowFrame_OrARow_ThePointIsTheNearestFrames_UpTo24()
     {

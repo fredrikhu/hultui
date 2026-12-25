@@ -1,4 +1,5 @@
 ﻿using HultUI;
+using HultUI.Core.Localization;
 using HultUI.Core.Platform;
 using HultUI.Core.Styling;
 using HultUI.Core.Rendering;
@@ -98,6 +99,7 @@ internal static class ReelProgram
         using var app = new Application("Reel", 1280, 760, renderer: RendererKind.Vulkan,
             displayColorEvents: true);
         app.Theme = Emulsion.ToHultTheme();
+        Strings.Language = "en";   // what the app is written in, for a screen reader's voice
 
 #if !DEBUG
         app.DevToolsHotkeysEnabled = Environment.GetEnvironmentVariable("HULTUI_DEVTOOLS") == "1";

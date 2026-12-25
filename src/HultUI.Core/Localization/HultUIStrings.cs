@@ -133,6 +133,13 @@ public class HultUIStrings : StringTable
     public virtual string DatePlaceholder => "Select a date…";
     /// <summary>Spoken name of a calendar with no date chosen.</summary>
     public virtual string NoDate => "No date selected";
+    /// <summary>Spoken name of the day a calendar marks as today's; <paramref name="date"/> is the date
+    /// written out.</summary>
+    public virtual string CalendarToday(string date) => $"{date}, today";
+    /// <summary>Spoken name of a calendar's "‹".</summary>
+    public virtual string PreviousMonth => "Previous month";
+    /// <summary>Spoken name of a calendar's "›".</summary>
+    public virtual string NextMonth => "Next month";
     /// <summary>Spoken name of a time field with no time.</summary>
     public virtual string NoTime => "No time set";
     /// <summary>Before noon, on a 12-hour clock whose culture has no word of its own.</summary>

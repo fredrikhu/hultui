@@ -6,6 +6,7 @@ using Aperture.Core.Downloads;
 using Aperture.Core.Testing;
 using Aperture.Theme;
 using HultUI;
+using HultUI.Core.Localization;
 using HultUI.Core.Platform;
 using HultUI.Core.Rendering;
 using HultUI.Core.Styling;
@@ -60,6 +61,7 @@ internal static class ApertureAndroid
         using var app = new Application("Aperture", 412, 915, WindowStyle.Borderless,
             renderer: RendererKind.Vulkan);
         app.Theme = Halide.ToHultTheme();
+        Strings.Language = "en";   // what the app is written in, for a screen reader's voice
         // A phone's card sizes, on a screen whose shorter side is under 600 DIP; a tablet keeps the
         // desktop's. Before anything is built: the sizes are read as it is.
         var window = app.PrimaryWindow;

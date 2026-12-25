@@ -5,6 +5,7 @@ using HultUI.Core.Elements;
 using HultUI.Core.Events;
 using HultUI.Core.Layout;
 using HultUI.Core.Primitives;
+using HultUI.Core.Reactivity;
 using Xunit;
 
 namespace HultUI.Headless.Tests;
@@ -842,6 +843,113 @@ public class ToastTests
             Assert.True(drawn[i] < drawn[i - 1], $"fading out, frame {i}: {all}");
         Assert.True(drawn[^1] < 0.01f, all);
         Assert.Equal(changes + 2, page.Changes);
+    }
+
+    // ── The focus under it (WCAG 2.4.11) ──
+
+    /// <summary>A page with a small button in the middle of its bottom edge, where a toast lies, one at the
+    /// top, and a text area that fills the rest.</summary>
+    private sealed class BottomBar : Component
+    {
+        public readonly ToastHost Toasts;
+        public readonly Ref<ButtonElement> Top = new(), Bottom = new();
+        public readonly Ref<TextAreaElement> Text = new();
+        public BottomBar() => Toasts = new ToastHost(MarkDirty);
+        public void Rebuild() => MarkDirty();
+        public override Element Build()
+        {
+            var root = Flex.Column().Children(
+                Core.Builders.Button.New("Top").WithRef(Top),
+                TextArea.New().FlexGrow(1).WithRef(Text),
+                Flex.Row().JustifyContent(JustifyContent.Center).Padding(20).Children(Core.Builders.Button.New("Go").WithRef(Bottom)));
+            if (Toasts.Build() is { } strip) root.AddChild(strip);
+            return root;
+        }
+    }
+
+    private static (HeadlessSession, BottomBar) Bar(int width = 600, int height = 400)
+    {
+        var session = HeadlessSession.Create(width: width, height: height);
+        var page = new BottomBar();
+        session.Window.SetRoot(page.Mount());
+        session.PumpFrames(2);
+        return (session, page);
+    }
+
+    private static List<ToastElement> Pills(HeadlessSession session) =>
+        LayoutProbe.Descendants<ToastElement>(session.Window.Window.Root!).ToList();
+
+    [Fact]
+    public void AToast_MovesUpFromTheControlThatHasTheFocus_AndBackDownAfterIt()
+    {
+        var (session, page) = Bar();
+        using var _ = session;
+        page.Toasts.Flash("Pushed main", action: ("Create merge request", () => { }));
+        session.PumpFrames(20);
+        var home = Pills(session).Single().WindowBorderBox;
+        var go = page.Bottom.Current!.WindowBorderBox;
+        Assert.True(home.Contains(new Point(go.X + go.Width / 2, go.Y + go.Height / 2)), $"{home} over {go}");
+
+        page.Bottom.Current!.Focus();
+        session.PumpFrames(3);
+        var raised = Pills(session).Single().WindowBorderBox;
+        Assert.True(raised.Bottom <= page.Bottom.Current!.WindowBorderBox.Y, $"{raised} over {go}");
+        Assert.Equal((home.X, home.Width), (raised.X, raised.Width));
+
+        page.Rebuild();
+        session.PumpFrames(3);
+        Assert.Equal(raised, Pills(session).Single().WindowBorderBox);
+
+        page.Top.Current!.Focus();
+        session.PumpFrames(3);
+        Assert.Equal(home, Pills(session).Single().WindowBorderBox);
+    }
+
+    /// <summary>The next Tab after the covered button goes into the toast, which stays where it is seen.</summary>
+    [Fact]
+    public void ARaisedToast_StaysWhileTheFocusIsInIt()
+    {
+        var (session, page) = Bar();
+        using var _ = session;
+        page.Bottom.Current!.Focus();
+        page.Toasts.Flash("Pushed main", action: ("Create merge request", () => { }));
+        session.PumpFrames(20);
+        var raised = Pills(session).Single().WindowBorderBox;
+        Assert.True(raised.Bottom <= page.Bottom.Current!.WindowBorderBox.Y);
+
+        session.Window.PressKey(KeyCode.Tab);
+        session.PumpFrames(3);
+        Assert.False(page.Bottom.Current!.IsFocused);
+        Assert.Equal(raised, Pills(session).Single().WindowBorderBox);
+    }
+
+    /// <summary>A notice above a question: both go up, whichever of them lay over the control.</summary>
+    [Fact]
+    public void TwoToasts_MoveUpTogether()
+    {
+        var (session, page) = Bar();
+        using var _ = session;
+        page.Toasts.Flash("Pushed main", action: ("Create merge request", () => { }));
+        page.Toasts.Flash("Copied", seconds: 60);
+        page.Bottom.Current!.Focus();
+        session.PumpFrames(20);
+        var pills = Pills(session);
+        Assert.Equal(2, pills.Count);
+        Assert.All(pills, p => Assert.True(p.WindowBorderBox.Bottom <= page.Bottom.Current!.WindowBorderBox.Y));
+    }
+
+    /// <summary>A large control shows where the focus is beside the toast, which stays in its place.</summary>
+    [Fact]
+    public void AToastOverPartOfALargeControl_StaysWhereItIs()
+    {
+        var (session, page) = Bar();
+        using var _ = session;
+        page.Toasts.Flash("Pushed main", action: ("Create merge request", () => { }));
+        session.PumpFrames(20);
+        var home = Pills(session).Single().WindowBorderBox;
+        page.Text.Current!.Focus();
+        session.PumpFrames(3);
+        Assert.Equal(home, Pills(session).Single().WindowBorderBox);
     }
 
     private static string Told(TreeDiff diff) => string.Join(" ",

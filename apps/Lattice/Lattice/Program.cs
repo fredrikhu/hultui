@@ -1,4 +1,5 @@
 using HultUI;
+using HultUI.Core.Localization;
 using Lattice;
 
 internal static class LatticeProgram
@@ -21,6 +22,7 @@ internal static class LatticeProgram
 
         using var app = new Application("Lattice", 1400, 860);
         app.Theme = LatticeApp.ThemeFor(settings.Data);
+        Strings.Language = "en";   // what the app is written in, for a screen reader's voice
 
 #if !DEBUG
         app.DevToolsHotkeysEnabled = Environment.GetEnvironmentVariable("HULTUI_DEVTOOLS") == "1";

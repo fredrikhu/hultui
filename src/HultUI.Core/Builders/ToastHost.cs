@@ -44,6 +44,7 @@ public sealed class ToastHost
         _onChanged = onChanged;
         _notice = new Slot(this, "a");
         _question = new Slot(this, "b");
+        _clearFocus = ClearFocus;
     }
 
     /// <summary>The newest toast on screen: a notice, while one is up, came after the question
@@ -122,7 +123,12 @@ public sealed class ToastHost
     {
         var notice = _notice.Build();
         var question = _question.Build();
-        if (notice is null && question is null) return null;
+        if (notice is null && question is null)
+        {
+            _strip.Current = null;
+            _lift = 0f;
+            return null;
+        }
 
         // Padded at the sides too, so a message too long for the window wraps inside it with a
         // margin, rather than running to the window's edges (a phone) and past them.
@@ -136,10 +142,68 @@ public sealed class ToastHost
         if (question is not null) strip.AddChild(question);
         strip.Position.Type = PositionType.Absolute;
         strip.Position.Left = Dimension.Px(0);
-        strip.Position.Bottom = Dimension.Px(0);
+        strip.Position.Bottom = Dimension.Px(_lift);
         strip.IsHitTestVisible = false;
         strip.Key = "toast";
-        return strip;
+        return strip.WithRef(_strip);
+    }
+
+    // ──── Clear of the focus (WCAG 2.4.11) ────
+
+    private readonly Ref<BoxElement> _strip = new();
+    private readonly Action _clearFocus;
+    /// <summary>How far the strip is above its place, for the control under it that has the focus.</summary>
+    private float _lift;
+
+    /// <summary>Moves the strip up from the control that has the focus while a toast hides half of it or
+    /// more, and back once the focus is elsewhere. A question stays up until it is answered, and the keyboard
+    /// went on to controls that nobody could see under it. A control larger than that shows beside the
+    /// toast where the focus is.</summary>
+    private void ClearFocus()
+    {
+        if (_strip.Current is not { IsHosted: true } strip) return;
+        float lift = LiftOver(strip);
+        if (Math.Abs(lift - _lift) < 0.5f) return;
+        _lift = lift;
+        strip.Position.Bottom = Dimension.Px(lift);
+        strip.MarkLayoutDirty();
+    }
+
+    private float LiftOver(BoxElement strip)
+    {
+        if (strip.FocusManager?.FocusedElement is not { IsHosted: true } focused) return 0f;
+        // On one of the toast's own buttons: it stays where the user reached it.
+        for (var e = focused; ; e = e.Parent)
+        {
+            if (ReferenceEquals(e, strip)) return _lift;
+            if (e.Parent is null)
+            {
+                // In a dialog, which lies over the toast.
+                if (!ReferenceEquals(e, RootOf(strip))) return 0f;
+                break;
+            }
+        }
+        var control = focused.WindowBorderBox;
+        bool hides = false;
+        float top = float.MaxValue, bottom = float.MinValue;
+        for (int i = 0; i < strip.Children.Count; i++)
+        {
+            var box = strip.Children[i].WindowBorderBox;
+            var home = new Rect(box.X, box.Y + _lift, box.Width, box.Height);
+            float wide = Math.Min(home.Right, control.Right) - Math.Max(home.X, control.X);
+            float high = Math.Min(home.Bottom, control.Bottom) - Math.Max(home.Y, control.Y);
+            hides |= wide > 0f && high > 0f && wide * high >= control.Width * control.Height / 2f;
+            top = Math.Min(top, home.Y);
+            bottom = Math.Max(bottom, home.Bottom);
+        }
+        // No further than the window's top.
+        return hides ? Math.Clamp(bottom - control.Y + StackGap, 0f, Math.Max(0f, top)) : 0f;
+    }
+
+    private static Element RootOf(Element element)
+    {
+        while (element.Parent is { } parent) element = parent;
+        return element;
     }
 
     /// <summary>One toast's state: what it says, its time, its fade and a finger's pull on it.</summary>
@@ -378,6 +442,7 @@ public sealed class ToastHost
             toast.WithRef(_shown);
             toast.OnClose = _close;
             toast.HeldChanged = _heldChanged;
+            toast.MayCoverFocus = _host._clearFocus;
             if (Action is { } action)
             {
                 toast.ActionLabel = action.Label;

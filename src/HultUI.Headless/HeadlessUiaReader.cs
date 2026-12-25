@@ -201,6 +201,8 @@ public sealed class HeadlessUiaReader : IDisposable
         public void NotifyFocusChanged(AccessibilityNode? focused, AccessibilityNode? previous) => inner.NotifyFocusChanged(focused, previous);
         public void NotifyChangesApplied(AccessibilityNode root) => inner.NotifyChangesApplied(root);
         public void NotifyWindowActivated() => inner.NotifyWindowActivated();
+        public void NotifyWindowDeactivated() => inner.NotifyWindowDeactivated();
+        public void NotifyWindowTitleChanged() => inner.NotifyWindowTitleChanged();
         public void Announce(AccessibilityNode? source, string text, AnnouncementPoliteness politeness) => inner.Announce(source, text, politeness);
     }
 
