@@ -5,6 +5,18 @@ update the app. Newest first. Internal work that changes nothing an app sees is 
 
 ## Unreleased
 
+### Windows: a larger terminal window no longer puts typed text in the old output
+
+**Fixed.** With a full screen of output, a taller or a wider window brought rows back from the scrollback, and what was
+typed next landed in the middle of them. The new rows are now empty ones below the prompt, as Windows' console has
+them. The older rows are still in the scrollback. Terminals on Linux and macOS, and over SSH, are as before.
+
+**What to do.** Nothing for a terminal on `PtyConnection`. An app with an `ITerminalConnection` of its own over ConPTY
+adds `TerminalConnectionTraits.KeepsNoScrollback` to its `Traits`.
+
+**Why.** ConPTY has no scrollback and tells the shell by row where to write. See "Behind ConPTY" in
+`docs/design/TERMINAL.md`.
+
 ### A calendar's days can be read, and picked with a screen reader
 
 **Fixed.** `MonthCalendar` and the calendar of a `DatePicker` told a screen reader only the chosen date. Nothing said

@@ -141,6 +141,13 @@ public class BufferLine : IEnumerable<BufferCell>
     internal bool HadWrapGap { get; set; }
 
     /// <summary>
+    /// For the first row of a line that Windows' console host has lost the start of: how many cells
+    /// further up in the line the host's screen begins than this one does (<see
+    /// cref="TerminalBuffer.ResizeAsConPty"/>). Negative when it begins further down.
+    /// </summary>
+    internal int ConPtyLead { get; set; }
+
+    /// <summary>
     /// Blanks either half of a wide character that the range [start, end) would orphan.
     /// </summary>
     /// <remarks>
@@ -393,6 +400,8 @@ public class BufferLine : IEnumerable<BufferCell>
     {
         if (endCol == -1)
             endCol = _length;
+        if (startCol <= 0 && endCol >= _length)
+            ConPtyLead = 0;
 
         // A wide character straddles two columns, so a range that cuts through one leaves the
         // other half behind: a width-2 cell whose second column is now a space, or a spacer with
@@ -1183,6 +1192,7 @@ public class BufferLine : IEnumerable<BufferCell>
     {
         Array.Fill(_cells, fillCell);
         HadWrapGap = false;
+        ConPtyLead = 0;
         _isWrapped = isWrapped;
         _lineAttribute = LineAttribute.Normal;
 

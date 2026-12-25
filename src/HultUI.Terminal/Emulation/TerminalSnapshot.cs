@@ -288,7 +288,13 @@ internal interface ITerminalEmulator : IDisposable
 
     /// <summary>Resizes the grid, and moves the places in <paramref name="keep"/> with their text:
     /// a new width wraps the lines elsewhere.</summary>
-    void Resize(int columns, int rows, Span<TerminalPosition> keep = default);
+    /// <param name="columns">The new width.</param>
+    /// <param name="rows">The new height.</param>
+    /// <param name="keep">Places in the buffer, which move with their text.</param>
+    /// <param name="keepsNoScrollback">The connection has the screen and nothing above it
+    /// (<see cref="TerminalConnectionTraits.KeepsNoScrollback"/>), so no row comes back from the
+    /// scrollback, and the cursor ends on the row the other end has it on.</param>
+    void Resize(int columns, int rows, Span<TerminalPosition> keep = default, bool keepsNoScrollback = false);
     void CopySnapshot(TerminalSnapshot into);
 
     /// <summary>The bytes a key sends, or null for none: printable keys without Ctrl or Alt send

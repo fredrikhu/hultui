@@ -1039,8 +1039,14 @@ public class Terminal : IDisposable
 
         // Resize buffers
         if (_normalBuffer is not null)
+        {
             _normalBuffer.ReflowCursorLine = Options.ReflowCursorLine;
-        _normalBuffer?.Resize(cols, rows);
+            _normalBuffer.ResizeAsConPty = Options.ResizeAsConPty;
+        }
+        if (_altBuffer is not null)
+            _altBuffer.ResizeAsConPty = Options.ResizeAsConPty;
+        if (!(_usingAltBuffer && Options.ResizeAsConPty))
+            _normalBuffer?.Resize(cols, rows);
         _altBuffer?.Resize(cols, rows);
 
         // One row always, only ever as wide as the screen. It is not part of the grid, so the row
@@ -1171,6 +1177,7 @@ public class Terminal : IDisposable
         // Reset to normal buffer
         if (_usingAltBuffer)
         {
+            ResizeNormalBuffer();
             _buffer = _normalBuffer!;
             _usingAltBuffer = false;
             _inputHandler.SetBuffer(_buffer);
@@ -2022,6 +2029,20 @@ public class Terminal : IDisposable
     }
 
     /// <summary>
+    /// Gives the normal buffer the size it did not get while the alternate one was up.
+    /// </summary>
+    /// <remarks>
+    /// Behind ConPTY only (<see cref="TerminalOptions.ResizeAsConPty"/>). The console host resizes its main
+    /// screen once, as the full-screen program ends. Each size on the way there would drop rows from
+    /// this screen that the host still has: a window made smaller and larger again is no change to it.
+    /// </remarks>
+    private void ResizeNormalBuffer()
+    {
+        if (_normalBuffer is { } normal && (normal.Cols != Cols || normal.Rows != Rows))
+            normal.Resize(Cols, Rows);
+    }
+
+    /// <summary>
     /// Switches to the normal buffer.
     /// </summary>
     public void SwitchToNormalBuffer()
@@ -2043,6 +2064,7 @@ public class Terminal : IDisposable
 
         var x = _buffer.X;
         var y = _buffer.Y;
+        ResizeNormalBuffer();
         _buffer = _normalBuffer!;
         _usingAltBuffer = false;
         _buffer.SetCursor(x, y);

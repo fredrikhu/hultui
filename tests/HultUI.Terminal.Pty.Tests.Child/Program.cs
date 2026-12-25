@@ -9,8 +9,9 @@ using System.Text;
 //   wait         prints READY and reads until its input ends
 //   events       (Windows) prints READY, then each console input record it reads: "SIZE c r INFO c r"
 //                for a resize, "KEY vk scan char state" for a key press; ends at q
-//   cursor F T   (Windows) prints T (| for a new line, ^[ for ESC), and writes to the file F where the console has the cursor, at
-//                first and after each resize; ends at q
+//   cursor F T…  (Windows) prints the first T (| for a new line, ^[ for ESC) and the next at each n, and adds to the
+//                file F, after each and after each resize, where the console has the cursor and what its
+//                screen shows; ends at q
 Console.OutputEncoding = Encoding.UTF8;
 Console.InputEncoding = Encoding.UTF8;
 var output = Console.Out;
@@ -74,7 +75,7 @@ switch (args.FirstOrDefault())
         return ConsoleEvents.Run(output);
 
     case "cursor" when OperatingSystem.IsWindows():
-        return ConsoleEvents.Cursor(output, args[1], args[2].Replace("|", "\r\n").Replace("^[", "\x1b"));
+        return ConsoleEvents.Cursor(output, args[1], [.. args.Skip(2).Select(t => t.Replace("|", "\r\n").Replace("^[", "\x1b"))]);
 
     default:
         Console.Error.WriteLine("usage: args|exit|size|echo|flood|wait|events|cursor");

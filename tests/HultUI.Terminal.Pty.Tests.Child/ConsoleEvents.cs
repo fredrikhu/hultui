@@ -39,34 +39,52 @@ internal static class ConsoleEvents
         return 0;
     }
 
-    /// <summary>The <c>cursor</c> mode, Windows only: writes <paramref name="text"/>, and then, at first and
-    /// after each resize, where the console has the cursor, as a line "columns rows x y" in
-    /// <paramref name="file"/>. Nothing more goes to the screen. Ends at q.</summary>
-    public static int Cursor(TextWriter output, string file, string text)
+    /// <summary>The <c>cursor</c> mode, Windows only: writes the first of <paramref name="texts"/>, and the next
+    /// one at each n. After each, and after each resize, it adds a line to <paramref name="file"/>: "columns
+    /// rows x y written screen", which is where the console has the cursor, how many texts are out, and
+    /// the console's rows with a | between them. Nothing more goes to the screen. Ends at q.</summary>
+    public static int Cursor(TextWriter output, string file, string[] texts)
     {
         var input = GetStdHandle(-10);
         if (!GetConsoleMode(input, out uint mode)) return 3;
         SetConsoleMode(input, (mode | 0x0008) & ~(0x0002u | 0x0004u | 0x0200u));
-        output.Write(text);
-        output.Flush();
         // The test reads the file while it is written.
         using var lines = new StreamWriter(new FileStream(file, FileMode.Create, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete)) { AutoFlush = true };
-        Report();
+        int written = 0;
+        Write();
         var records = new INPUT_RECORD[16];
         while (ReadConsoleInputW(input, records, records.Length, out int read))
         {
             for (int i = 0; i < read; i++)
             {
                 if (records[i].EventType == 4) Report();
-                if (records[i].EventType == 1 && records[i].Key.UnicodeChar == 'q') return 0;
+                if (records[i].EventType != 1 || records[i].Key.KeyDown == 0) continue;
+                if (records[i].Key.UnicodeChar == 'q') return 0;
+                if (records[i].Key.UnicodeChar == 'n') Write();
             }
         }
         return 0;
 
+        void Write()
+        {
+            output.Write(texts[written++]);
+            output.Flush();
+            Report();
+        }
+
         void Report()
         {
-            GetConsoleScreenBufferInfo(GetStdHandle(-11), out var info);
-            lines.Write($"{info.Right - info.Left + 1} {info.Bottom - info.Top + 1} {info.Cursor.X - info.Left} {info.Cursor.Y - info.Top}\n");
+            var screen = GetStdHandle(-11);
+            GetConsoleScreenBufferInfo(screen, out var info);
+            int columns = info.Right - info.Left + 1, rows = info.Bottom - info.Top + 1;
+            var row = new char[columns];
+            var text = new string[rows];
+            for (int y = 0; y < rows; y++)
+            {
+                ReadConsoleOutputCharacterW(screen, row, columns, new COORD { X = info.Left, Y = (short)(info.Top + y) }, out int read);
+                text[y] = new string(row, 0, read).TrimEnd(' ', '\0');
+            }
+            lines.Write($"{columns} {rows} {info.Cursor.X - info.Left} {info.Cursor.Y - info.Top} {written} {string.Join('|', text)}\n");
         }
     }
 
@@ -103,5 +121,7 @@ internal static class ConsoleEvents
     [DllImport("kernel32.dll")] private static extern nint GetStdHandle(int which);
     [DllImport("kernel32.dll")] private static extern bool GetConsoleMode(nint handle, out uint mode);
     [DllImport("kernel32.dll")] private static extern bool SetConsoleMode(nint handle, uint mode);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+    private static extern bool ReadConsoleOutputCharacterW(nint handle, [Out] char[] text, int length, COORD from, out int read);
     [DllImport("kernel32.dll")] private static extern bool ReadConsoleInputW(nint handle, [Out] INPUT_RECORD[] records, int length, out int read);
 }

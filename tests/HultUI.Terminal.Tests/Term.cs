@@ -30,10 +30,11 @@ internal sealed class Term : IDisposable
     public HeadlessWindow Window => Session.Window;
 
     /// <summary>A controller with no element, at <paramref name="columns"/> × <paramref name="rows"/>.</summary>
-    public static Term Headless(TerminalOptions? options = null, int columns = 80, int rows = 24)
+    public static Term Headless(TerminalOptions? options = null, int columns = 80, int rows = 24,
+        TerminalConnectionTraits traits = TerminalConnectionTraits.None)
     {
         var session = HeadlessSession.Create(400, 300);
-        var connection = new FakeConnection();
+        var connection = new FakeConnection(traits);
         var controller = new TerminalController(connection, options);
         controller.Resize(columns, rows);
         return new Term(session, connection, controller, null);

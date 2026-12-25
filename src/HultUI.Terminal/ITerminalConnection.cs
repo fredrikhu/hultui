@@ -64,4 +64,13 @@ public enum TerminalConnectionTraits
     /// that way; everything else stays VT, and typed text UTF-8.
     /// </summary>
     WantsWin32Input = 2,
+
+    /// <summary>
+    /// The other end has the screen and no scrollback, and says by row where the program writes next —
+    /// ConPTY. A row that has left its screen never comes back to it, so a taller or a wider terminal
+    /// gets empty rows below and brings nothing back from the scrollback; otherwise what is typed next
+    /// would land in the middle of the old output. Without it, rows come back as the screen grows,
+    /// which is what a program on a Unix pseudoterminal expects.
+    /// </summary>
+    KeepsNoScrollback = 4,
 }

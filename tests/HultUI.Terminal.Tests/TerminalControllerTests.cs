@@ -156,6 +156,34 @@ public class TerminalControllerTests
         Assert.Equal(before, t.Connection.Resizes.Count);
     }
 
+    /// <summary>
+    /// A connection without a scrollback of its own (ConPTY) keeps the cursor on its row as the terminal grows,
+    /// and says where to write next by that row. For any other the rows come back, as a shell on a Unix
+    /// pseudoterminal expects.
+    /// </summary>
+    [Theory]
+    [InlineData(TerminalConnectionTraits.KeepsNoScrollback, 9, 5)]
+    [InlineData(TerminalConnectionTraits.ReflowsItself, 14, 9)]
+    [InlineData(TerminalConnectionTraits.None, 14, 9)]
+    public void AfterAResize_TheCursorIsOnTheRowTheConnectionHasItOn(TerminalConnectionTraits traits, int taller, int wider)
+    {
+        var output = string.Concat(Enumerable.Range(1, 30).Select(i => $"line {i} of the output\r\n")) + "PS> ";
+        Assert.Equal(taller, CursorRow(40, 10, 40, 15));
+        Assert.Equal(wider, CursorRow(16, 10, 40, 10));
+
+        int CursorRow(int columns, int rows, int toColumns, int toRows)
+        {
+            using var t = Term.Headless(columns: columns, rows: rows, traits: traits);
+            t.Emit(output);
+            t.Controller.Resize(toColumns, toRows);
+            t.Emit("abc");
+            var s = t.Snapshot();
+            Assert.Equal("PS> abc", t.Row(s.CursorRow));
+            Assert.StartsWith("line 1 of the output\nline 2 of the output\n", string.Join("\n", t.Controller.ReadLogicalLines().Select(l => l.Text)));
+            return s.CursorRow;
+        }
+    }
+
     // ──── Scrollback ────
 
     [Fact]
