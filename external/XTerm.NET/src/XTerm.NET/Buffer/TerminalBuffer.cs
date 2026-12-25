@@ -245,9 +245,10 @@ public class TerminalBuffer
         var cursor = _yBase + _y;
         var last = LastRowOfConsole();
 
-        var starts = new List<(int Row, int Column)>();
+        var starts = new List<(int Row, int Column, bool GoesOn)>();
         var cursorRow = 0;
         var filled = newCols;
+        var goesOn = false;
         var (row, column) = ConsoleTop();
         for (; row <= last; row++, column = 0)
         {
@@ -257,8 +258,9 @@ public class TerminalBuffer
             {
                 if (filled >= newCols)
                 {
-                    starts.Add((row, column));
+                    starts.Add((row, column, goesOn));
                     filled = 0;
+                    goesOn = true;
                 }
                 if (row == cursor && _x >= column)
                     cursorRow = starts.Count - 1;
@@ -272,13 +274,17 @@ public class TerminalBuffer
             } while (column < end);
 
             if (!WrapsOn(row))
-                filled = newCols;
+                (filled, goesOn) = (newCols, false);
         }
 
         if (starts.Count == 0)
             return new ConsoleScreen(0, 0);
         var top = Math.Max(0, Math.Min(starts.Count, cursorRow + newRows) - newRows);
-        return new ConsoleScreen(cursorRow - top, CellsToLineEnd(starts[top].Row, starts[top].Column));
+        var lastOfLine = top;
+        while (lastOfLine + 1 < starts.Count && starts[lastOfLine + 1].GoesOn)
+            lastOfLine++;
+        return new ConsoleScreen(cursorRow - top, CellsToLineEnd(starts[top].Row, starts[top].Column)
+            - BlankCellsAtLineEnd(starts[lastOfLine].Row, starts[lastOfLine].Column));
     }
 
     /// <summary>
@@ -398,6 +404,23 @@ public class TerminalBuffer
     }
 
     /// <summary>
+    /// How many of <see cref="CellsToLineEnd"/> come after the text there. In the last row of a line the host
+    /// does not count them in the next resize: it only knows where the text ends.
+    /// </summary>
+    private int BlankCellsAtLineEnd(int row, int column)
+    {
+        var blank = 0;
+        for (var goesOn = true; goesOn; row++, column = 0)
+        {
+            goesOn = WrapsOn(row);
+            var end = TextEnd(row);
+            var text = Math.Min(row == _yBase + _y ? Math.Max(_lines[row]!.GetTrimmedLength(), _x + 1) : _lines[row]!.GetTrimmedLength(), end);
+            blank = text > column ? end - text : blank + end - column;
+        }
+        return blank;
+    }
+
+    /// <summary>
     /// The cursor, held as a cell that takes the place of the one under it while its group reflows, and
     /// so moves with the text. <c>Cell</c> is what was there. <c>Past</c> is a cursor with a pending
     /// wrap, which stands after the cell rather than on it.
@@ -421,16 +444,17 @@ public class TerminalBuffer
     /// the screen ends in. Returns the cells that were there, or null when there is no such row.
     /// </summary>
     /// <remarks>
-    /// Rows that move in a part of the screen leave such lines there (<see cref="ConsoleWraps"/>). To the host a
+    /// Rows that move in a part of the screen, and erases, leave such lines there (<see cref="ConsoleWraps"/>). To the host a
     /// blank row is a part of the line like any other, and it can still take a row of its own. A reflow here
     /// ends the line with its text, and every row below would be too high.
     /// </remarks>
-    private Stack<BufferCell>? HoldBlankLastRows()
+    /// <param name="fullRow">What <see cref="EndLastLine"/> returned.</param>
+    private Stack<BufferCell>? HoldBlankLastRows(int fullRow)
     {
         Stack<BufferCell>? held = null;
         var cursor = _yBase + _y;
         // The host leaves out what is below.
-        var last = LastRowOfConsole();
+        var last = fullRow >= 0 ? fullRow : LastRowOfConsole();
         for (var row = _yBase; row < last; row++)
         {
             var line = _lines[row]!;
@@ -440,7 +464,32 @@ public class TerminalBuffer
             (held ??= new()).Push(line[0]);
             line[0] = new BufferCell(BlankRowCodePoint, 1, line[0].Attributes);
         }
+        // All of this one counts, up to its last cell.
+        if (fullRow >= 0 && _lines[fullRow]![_cols - 1] is var cell && (cell.IsSpace() || cell.IsEmpty()))
+        {
+            (held ??= new()).Push(cell);
+            _lines[fullRow]![_cols - 1] = new BufferCell(BlankRowCodePoint, 1, cell.Attributes);
+        }
         return held;
+    }
+
+    /// <summary>
+    /// Behind ConPTY, in every resize: ends the last line that the console host wraps again in its last row, when
+    /// that goes on in a blank one. Returns that row, or -1.
+    /// </summary>
+    /// <remarks>
+    /// Erases leave such lines (<c>ESC[J</c> in or above a wrapped one). The host counts the row as full, but
+    /// has no wrap on the last one it makes of the line. So each resize takes a blank row off its end, and how
+    /// many there are decides how far the text above goes up in a smaller window.
+    /// </remarks>
+    private int EndLastLine()
+    {
+        var last = LastRowOfConsole();
+        if (!WrapsOn(last))
+            return -1;
+        _lines[last + 1]!.IsWrapped = false;
+        DropBlankRowsBelow(last);
+        return last;
     }
 
     private void ReleaseBlankLastRows(Stack<BufferCell> held)
@@ -1304,9 +1353,13 @@ public class TerminalBuffer
             }
         }
 
-        ConsoleScreen? console = ResizeAsConPty && _cols > 0 && newCols > 0 && newRows > 0 && _lines.Length > _yBase + _y
-            ? ReflowConsole(newCols, newRows)
-            : null;
+        var asConsole = ResizeAsConPty && _cols > 0 && newCols > 0 && newRows > 0 && _lines.Length > _yBase + _y;
+        // The console host does the width first, at the old height, and then takes rows off
+        // (ConhostInternalGetSet::ResizeWindow). Blank rows that were left of a line count in the first step only.
+        if (asConsole && _hasScrollback && newCols != _cols && newRows < _rows)
+            Resize(newCols, _rows);
+
+        ConsoleScreen? console = asConsole ? ReflowConsole(newCols, newRows) : null;
         var following = _yDisp == _yBase;
         var savedRow = SavedCursorState.Y;
         var cursorLine = console is null ? null : _lines[_yBase + _y];
@@ -1365,6 +1418,7 @@ public class TerminalBuffer
         // whatever the cursor slid over, one line per resize event.
         var savedIsCursor = SavedCursorState.Designations is not null
             && (SavedCursorState.X, SavedCursorState.Y, SavedCursorState.PendingWrap) == (_x, _y, PendingWrap);
+        var fullRow = -1;
         if (console is null)
         {
             var yBaseBefore = _yBase;
@@ -1377,16 +1431,19 @@ public class TerminalBuffer
             // Nothing comes back behind ConPTY. The blank rows below the text go now and are added again
             // at the end: in a full buffer they would push out text that has room.
             DropBlankRowsBelow(_yBase + _y);
+            if (_hasScrollback)
+                fullRow = EndLastLine();
         }
 
         CursorAnchor? anchor = null;
+        Stack<BufferCell>? blankRows = null;
         if (_lines.Length > 0)
         {
             // No text fits in no columns: the reflow would add rows without end. The lines are cut.
             if (IsReflowEnabled && newCols != _cols && newCols > 0)
             {
                 anchor = ReflowCursorLine || console is not null ? CaptureCursorAnchor() : null;
-                var blankRows = console is not null ? HoldBlankLastRows() : null;
+                blankRows = console is not null ? HoldBlankLastRows(fullRow) : null;
                 if (newCols > _cols)
                 {
                     ReflowLarger(newCols, newRows, skipCursorLine: anchor is null);
@@ -1395,8 +1452,6 @@ public class TerminalBuffer
                 {
                     ReflowSmaller(newCols, newRows, skipCursorLine: anchor is null);
                 }
-                if (blankRows is not null)
-                    ReleaseBlankLastRows(blankRows);
             }
 
             if (_cols > newCols)
@@ -1408,6 +1463,9 @@ public class TerminalBuffer
                     _lines[i]?.BlankHalfAtEnd();
                 }
             }
+            // Not before the lines are cut: past the new width there can be a second one of these cells.
+            if (blankRows is not null)
+                ReleaseBlankLastRows(blankRows);
         }
 
         var oldRows = _rows;

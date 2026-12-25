@@ -97,11 +97,12 @@ spike ran the fix; "proposed" means it is design only.
 | 46 | Narrowing could drop the bottom row (a wide character on its way to the next row left one that looked empty). Text that grew below the cursor pushed the cursor's line off the top, and the next character landed in another line. Rows left below a shorter screen came back up with the next scroll, and text cleared with `ESC[2J` came back when the screen grew. | No row is dropped that has text to come. The screen keeps the cursor's line. Rows below the screen stay for a resize that has room for them, and go when the screen scrolls or is cleared | engine patch 0009 | built 2026-12-25; the tests fail without it |
 | 47 | With a full screen of output behind ConPTY, a taller or a wider window put typed text in the middle of the old output. HultUI brought rows back from the scrollback and moved the cursor down with them; ConPTY has no scrollback, keeps the cursor on its row, and the shell writes there. | A connection says that it keeps no scrollback (`TerminalConnectionTraits.KeepsNoScrollback`), and the engine then resizes by the console host's own rule (`ResizeAsConPty`, off by default). See *Behind ConPTY* under *Resize, scrollback, memory*. xterm.js (`windowsPty`) only keeps rows from coming back in a taller window, which leaves the wider one wrong. **Left:** three cases, listed there | engine patch 0010; the adapter; `PtyConnection` | built 2026-12-25; the new tests ask a real ConPTY and fail without it. Random prompts, wide characters and full-screen programs through random sizes: 1 of 4 127 steps had the cursor on another row, in a line whose start the console had lost, where the engine before had more than a third wrong |
 | 48 | A program that wrote over a wrapped line and went on with a line feed had written two lines, and a resize joined them. The row the line feed went to still counted as a continuation, so a copy and a search ran on as well. | **The text after the line feed decides.** In the row's first column it begins a line of its own; further on it is an edit of the line that is there. xterm.js ends the line at the line feed itself, but bash moves down in its wrapped input line that way (End, or Enter on an upper row), and the command would be cut in pieces. **Behind ConPTY** the line feed itself ends the line, as in the console host: which rows join decides the row it has the cursor on. IND and NEL count as line feeds (in the host too, not in xterm.js). **Left:** a shell that moves with a line feed to the very start of a row and writes there looks the same as a new line, and is taken for one | engine patch 0011; the adapter | built 2026-12-25; the new tests fail without it. 250 random texts with line feeds against a real ConPTY: the cursor was on another row in 214 before and in 1 after, which is a case listed under *Behind ConPTY* |
-| 49 | Rows that moved in a part of the screen (a scroll in a region, CSI S, T, L, M, RI) took the mark of a wrapped row along, and a resize joined them to whatever was above them then: the first and last rows of a line whose middle was gone, or a blank row and the text below it. xterm.js does the same. | **The line ends at both edges of what moved,** as in VTE; rows that move together stay together. **Behind ConPTY** the rows join as in the console host, which marks the upper row of the two, copies the mark with the row, and leaves an emptied row the mark it had. So it joins blank rows with text, and its cursor's row follows from that. **Left:** two rare cases and the erase commands, listed there | engine patch 0012 | built 2026-12-25; the new tests fail without it. Random moves against a real ConPTY: the cursor was on another row in 145 of 250 runs before, in 151 with the rule for other connections, and in 20 of 1 000 now, all of them listed cases. On a screen too tall to scroll, all 1 000 had the same text on every row |
+| 49 | Rows that moved in a part of the screen (a scroll in a region, CSI S, T, L, M, RI) took the mark of a wrapped row along, and a resize joined them to whatever was above them then: the first and last rows of a line whose middle was gone, or a blank row and the text below it. xterm.js does the same. | **The line ends at both edges of what moved,** as in VTE; rows that move together stay together. **Behind ConPTY** the rows join as in the console host, which marks the upper row of the two, copies the mark with the row, and leaves an emptied row the mark it had. So it joins blank rows with text, and its cursor's row follows from that. **Left:** two rare cases, listed there | engine patch 0012 | built 2026-12-25; the new tests fail without it. Random moves against a real ConPTY: the cursor was on another row in 145 of 250 runs before, in 151 with the rule for other connections, and in 20 of 1 000 now, all of them listed cases. On a screen too tall to scroll, all 1 000 had the same text on every row |
+| 50 | An erase to the end of a wrapped row, of the rest of the screen or of its start (EL 0, ED 0, ED 1, and the selective DECSEL and DECSED) ends the line there, as in xterm. Windows' console host only blanks the cells and keeps the wrap. So behind ConPTY the rows joined differently in a resize, and what was typed next went to another row. | **Behind ConPTY an erase leaves the wrap,** and only there. ED 2 is the exception: the host scrolls those rows away. **A smaller window** goes through the host's two steps, first the width and then the height, because each takes a blank row off the end of an erased line. **Reverse wraparound** (modes 45 and 1045) reads the same mark and is off behind ConPTY, where the host has neither mode. **Left:** three cases, listed under *Behind ConPTY* | engine patch 0013 | built 2026-12-25; the new tests fail without it. Random erases and moves against a real ConPTY: the cursor was on another row in 134 of 250 runs before, and in 37 of 2 000 now, all of them listed cases. On a screen too tall to scroll it was 153 of 250, and none of 2 000 now |
 
 **DECIDED (engine patches): kept as HultUI's patches, not offered upstream** (2026-10-03). XTerm.NET is
-therefore built from source: upstream at a pinned commit with patches 0001–0012 applied, never the
-NuGet package. All 2 397 of XTerm.NET's tests pass with the patches, 176 of them new. How the
+therefore built from source: upstream at a pinned commit with patches 0001–0013 applied, never the
+NuGet package. All 2 436 of XTerm.NET's tests pass with the patches, 215 of them new. How the
 patched source is kept, built and updated is in *The patched engine* below. The alternative
 weighed was offering them upstream and building on the stock package meanwhile, with problem 1
 visible on Windows until a release carried `ReflowCursorLine`.
@@ -112,7 +113,7 @@ visible on Windows until a release carried `ReflowCursorLine`.
 external/
   XTerm.NET/                    upstream's src/XTerm.NET and src/XTerm.NET.Tests at the pinned
                                 commit, patches applied, plus its LICENSE; generated, committed
-  XTerm.NET.patches/            0001–0012: everything HultUI's engine differs from upstream by
+  XTerm.NET.patches/            0001–0013: everything HultUI's engine differs from upstream by
   XTerm.NET.version             upstream URL and the pinned commit
 src/
   HultUI.Terminal.XTermNet/     builds external/XTerm.NET as HultUI.Terminal.XTermNet.dll
@@ -124,7 +125,7 @@ src/
   HultUI.Terminal.Ssh/          SshConnection over SSH.NET, KnownHostsFile, SshConfigFile, the
                                 ways to sign in
 tests/
-  HultUI.Terminal.XTermNet.Tests/  XTerm.NET's own suite, from external/ (2 397 tests, ~3 s)
+  HultUI.Terminal.XTermNet.Tests/  XTerm.NET's own suite, from external/ (2 436 tests, ~3 s)
   HultUI.Terminal.Tests/        headless: scripted bytes through the real emulator
   HultUI.Terminal.Pty.Tests/    real pseudoterminals: a child program of its own, and the shells
   HultUI.Terminal.Pty.Tests.Child/  that child: prints its arguments, size, input count, a flood
@@ -640,16 +641,18 @@ and cursor are then steady.
   to begins a line of its own. Behind ConPTY the line feed itself ends the line.
 - **A line ends where rows moved away from it** (problem 49): at both edges of a scroll in a region, IL or DL. Behind
   ConPTY the rows join as in the console host.
+- **A line ends where its row was erased to the end** (problem 50): EL 0, ED 0 and ED 1. Behind ConPTY it does not.
 - **What comes back from the scrollback depends on the connection** (problem 47). On a Unix pseudoterminal, and over
   SSH, a taller screen shows older rows again and the cursor moves down with its line. Behind ConPTY no row comes back.
 
-**Behind ConPTY** (`KeepsNoScrollback`; engine option `ResizeAsConPty`, patches 0010 to 0012). The console host has the screen and
+**Behind ConPTY** (`KeepsNoScrollback`; engine option `ResizeAsConPty`, patches 0010 to 0013). The console host has the screen and
 nothing above it, repaints nothing after a resize, and tells the program by row where to write. So the cursor has to be on
 the host's row, and the engine follows the host's rule (`TextBuffer::Reflow` in microsoft/terminal):
 
 - **Taller:** the new rows are blank ones, below. The cursor keeps its row.
 - **Wider:** as wrapped lines on the screen join, the cursor moves up with its text and blank rows follow below.
 - **Narrower or shorter:** rows go from the top into the scrollback, only as many as do not fit, and never the cursor's.
+  The host sets the width first, at the old height, and takes rows off after that (`ConhostInternalGetSet::ResizeWindow`).
 - **The scrollback loses nothing,** and wraps at the new width like the rest. Only rows of text below the cursor that no
   longer fit are dropped, because the host has dropped them too.
 - **A line cut at the top of the screen.** The host may have lost its first rows, and wraps the rest from the first cell
@@ -660,6 +663,12 @@ the host's row, and the engine follows the host's rule (`TextBuffer::Reflow` in 
   (tried 2026-12-25). Other connections wait for the text that follows (problem 48).
 - **Rows that move keep their wrap** (`TextBuffer::ScrollRows`), and an emptied row keeps the one it had. So a blank row can
   be a part of a line. It then counts as a full row, and at the end of a line it can still take a row of its own (problem 49).
+- **Erased rows keep their wrap too** (`AdaptDispatch::EraseInLine`, `EraseInDisplay`, `_SelectiveEraseRect`): EL, ED 0, ED 1
+  and every selective erase only blank the cells. ED 2 scrolls the rows away, and their wraps with them (problem 50).
+  - **Blank rows of a line below the cursor** take room in a smaller window, so the text above goes up. When the last row the
+    host wraps again is such a row, its new last row has no wrap: each resize takes one off the end.
+  - **The alternate screen** keeps the rule for other connections: neither side wraps it again, so nothing has to agree.
+- **No reverse wraparound.** The host has neither mode 45 nor 1045, so Backspace and CUB stop at the first column (measured).
 - **Under a full-screen program** the main screen is not resized until the program ends, and the cursor goes back to the
   row it was saved on. The host does it in that order; each size on the way would move rows out that it still has.
 - **These cases do not match:**
@@ -673,11 +682,16 @@ the host's row, and the engine follows the host's rule (`TextBuffer::Reflow` in 
     until text written after it fills the row a column sooner here.
   - **The screen's last row goes on in a row that is not there:** a line wrapped at the bottom of a region that ends at
     the last row, and nothing has scrolled there since. The host counts that row as full, the engine has no mark for it.
-    2 of 1 000 random runs.
+    10 of 2 000 random runs with moves and erases.
   - **The line at the top of the screen has blank rows in it, and the host has lost a part of it.** The engine can then have
-    the host's first row, and so the cursor, one row off. 3 of 1 000.
-  - **Erasing (not fixed; found 2026-12-25):** after EL 0, ED 0 and ED 1 the host keeps the wrap, and the engine ends the
-    line. The cursor can be on another row after a resize.
+    the host's first row, and so the cursor, one row off. 8 of 2 000.
+  - **An erase right after a full row** (EL, ED, DECSEL; not fixed, found 2026-12-25). The host forgets the wrap that is due,
+    blanks the last cell and goes on in it. The engine keeps the wrap, as xterm.js does, so the text after the erase is on the
+    next row at once, without a resize. ECH agrees.
+  - **`ESC c`** (not fixed, found 2026-12-25). The engine blanks the rows but leaves their wraps, on every connection, and the
+    next text joins in a wider window. The host drops them.
+  - **A wide character that began a wrapped row and was erased** (EL 1, ECH; not fixed, found 2026-12-25). The host still
+    leaves out the cell it had no room in, at the end of the row above. One column off, in a wider window.
 - **Not over SSH.** Windows' OpenSSH server runs the shell under ConPTY too, so the same would be right there, but
   `SshConnection` does not report `KeepsNoScrollback`: nothing has been measured against such a server.
 
@@ -1132,7 +1146,8 @@ Built after step 8.**
   - **Resizes against ConPTY** (Windows): the child's `cursor` mode writes to a file where the console has its
     cursor and what its screen shows, after each size and each text. The tests compare that with the emulator: one-line
     prompts at ten widths, a full screen of output through taller, wider and there-and-back sizes, a full-screen program
-    resized meanwhile, line feeds inside a wrapped line, and rows that move in a part of the screen (problems 45 and 47 to 49).
+    resized meanwhile, line feeds inside a wrapped line, rows that move in a part of the screen, and erases, also
+    in a smaller window (problems 45 and 47 to 50).
 - **`HultUI.Terminal.Ssh.Tests`** (built in step 8b; about 25 s):
   - **A real SSH server in the test process:** Microsoft's Dev Tunnels SSH library (MIT) on a
     loopback port, whose shell answers `exit N`, `kill SIG`, `size`, `flood N` and `drop` (a TCP

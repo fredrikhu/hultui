@@ -235,6 +235,24 @@ public class TerminalControllerTests
         Assert.Equal(cursorRow, t.Snapshot().CursorRow);
     }
 
+    /// <summary>
+    /// An erase to the end of a wrapped row ends the line. ConPTY's console keeps the wrap, and the cursor's row
+    /// follows from that.
+    /// </summary>
+    [Theory]
+    [InlineData(TerminalConnectionTraits.None, "\x1b[1;5H\x1b[K", "abcd|klmnopqrstuvwxy|one", 3)]
+    [InlineData(TerminalConnectionTraits.KeepsNoScrollback, "\x1b[1;5H\x1b[K", "abcd      klmnopqrstuvwxy|one", 2)]
+    [InlineData(TerminalConnectionTraits.None, "\x1b[2;5H\x1b[J", "abcdefghijklmn", 3)]
+    [InlineData(TerminalConnectionTraits.KeepsNoScrollback, "\x1b[2;5H\x1b[J", "abcdefghijklmn", 2)]
+    public void AnErase_EndsTheLine_ButNotInConPty(TerminalConnectionTraits traits, string output, string lines, int cursorRow)
+    {
+        using var t = Term.Headless(columns: 10, rows: 8, traits: traits);
+        t.Emit("abcdefghijklmnopqrstuvwxy\r\none" + output + "\x1b[5;4H");
+        t.Controller.Resize(40, 8);
+        Assert.Equal(lines, t.Screen().Replace('\n', '|').TrimEnd('|'));
+        Assert.Equal(cursorRow, t.Snapshot().CursorRow);
+    }
+
     // ──── Scrollback ────
 
     [Fact]

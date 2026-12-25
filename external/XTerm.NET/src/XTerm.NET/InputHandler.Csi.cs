@@ -235,9 +235,7 @@ public partial class InputHandler
         if (_buffer.PendingWrap)
         {
             var lastCol = (CursorInMarginColumns() ? _buffer.ScrollRight : _terminal.Cols - 1);
-            var absorb = _terminal.Options.Wraparound
-                         && (_terminal.ReverseWraparound || _terminal.ReverseWraparoundExtended);
-            _buffer.SetCursor(absorb ? lastCol : Math.Max(lastCol - 1, home), _buffer.Y);
+            _buffer.SetCursor(ReverseWraps ? lastCol : Math.Max(lastCol - 1, home), _buffer.Y);
             return;
         }
 
@@ -253,8 +251,7 @@ public partial class InputHandler
         // mode 1045 is the CLASSIC behaviour, wrapping from any position and, at the top of the
         // region, around to its bottom.
         var classic = _terminal.ReverseWraparoundExtended;
-        var inline = _terminal.ReverseWraparound;
-        if (!_terminal.Options.Wraparound || (!inline && !classic))
+        if (!ReverseWraps)
             return;
 
         // Inline: only a wrap CONTINUATION has a previous row that is part of the same line. A
@@ -285,6 +282,14 @@ public partial class InputHandler
             _buffer.SetCursor(right, BottomLimit());
     }
 
+    /// <summary>
+    /// Whether a cursor that moves left goes on to the row above: DECAWM with mode 45 or 1045. Never behind
+    /// ConPTY, whose console host has neither mode and keeps the cursor on its row. Mode 45 would also cross
+    /// a wrap that was erased there (<see cref="BreakWrapFromAbove"/>).
+    /// </summary>
+    private bool ReverseWraps => _terminal.Options.Wraparound && !_terminal.Options.ResizeAsConPty
+                                 && (_terminal.ReverseWraparound || _terminal.ReverseWraparoundExtended);
+
     private void CursorForward(Params parameters)
     {
         var count = Math.Max(parameters.GetParam(0, 1), 1);
@@ -312,8 +317,7 @@ public partial class InputHandler
         // over a command line that spilled onto the next row walks the cursor back onto the row
         // above, exactly as that many backspaces would. Each row consumed takes one count for
         // the wrap itself, and inline mode (45) only crosses where the line really wrapped.
-        var reverse = _terminal.Options.Wraparound
-                      && (_terminal.ReverseWraparound || _terminal.ReverseWraparoundExtended);
+        var reverse = ReverseWraps;
         var x = from;
         var y = _buffer.Y;
         while (true)
@@ -412,7 +416,7 @@ public partial class InputHandler
                 {
                     EraseLineCells(_buffer.Lines[_buffer.YBase + i], 0, _terminal.Cols, selective,
                                    resetLineAttribute: true);
-                    BreakWrapFromAbove(i);
+                    BreakWrapFromAbove(i, scrolledAway: !selective);
                     if (hasBlocks)
                         EraseBlocksHangingOver(_buffer.YBase + i, 0, _terminal.Cols);
                 }
@@ -1545,9 +1549,21 @@ public partial class InputHandler
     /// flag; without it, reverse-wraparound would walk the cursor up across a join the program
     /// has since erased.
     /// </summary>
-    private void BreakWrapFromAbove(int row)
+    /// <param name="row">The lower one of the two rows.</param>
+    /// <param name="scrolledAway">Whether the console host scrolls the rows out of its screen, as for ED 2.</param>
+    /// <remarks>
+    /// <para>Behind ConPTY the rows stay together. The console host only blanks the cells
+    /// (<c>AdaptDispatch::EraseInLine</c>, <c>EraseInDisplay</c> and the selective ones), and which rows join
+    /// decides the row it has the cursor on after a resize. ED 2 ends the lines there too: it scrolls away
+    /// every row with text or a wrap (<c>AdaptDispatch::_EraseAll</c>).</para>
+    /// <para>The host has no row above its first one, and the alternate screen does not reflow, so there
+    /// is nothing to agree on in those.</para>
+    /// </remarks>
+    private void BreakWrapFromAbove(int row, bool scrolledAway = false)
     {
         if (row >= _terminal.Rows)
+            return;
+        if (_terminal.Options.ResizeAsConPty && !scrolledAway && row > 0 && !_terminal.IsAlternateBufferActive)
             return;
         var line = _buffer.Lines[_buffer.YBase + row];
         if (line is not null)

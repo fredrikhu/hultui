@@ -1,0 +1,514 @@
+From 0000000000000000000000000000000000000013 Mon Sep 17 00:00:00 2001
+From: Fredrik Hult <fredrik.hult@outlook.com>
+Date: Fri, 25 Dec 2026 23:30:00 +0100
+Subject: [PATCH 13/13] Behind ConPTY an erase leaves a wrapped line whole
+
+EL 0, ED 0, ED 1, DECSEL and DECSED end the line where they erase the end of a wrapped row, as xterm does.
+Windows' console host only blanks the cells (AdaptDispatch::EraseInLine, EraseInDisplay and
+_SelectiveEraseRect) and keeps the wrap. Which rows join decides the row it has the cursor on after a
+resize, so with ResizeAsConPty the wrap stays here too. ED 2 still ends the lines: the host scrolls every
+row with text or a wrap out of its screen. The alternate screen, which neither side wraps again, keeps
+xterm's rule, and so does every terminal without the option.
+
+An erased line can then end in blank rows below the cursor, and those take room in a smaller window:
+
+- The host sets the width at the old height, and takes rows off after that
+  (ConhostInternalGetSet::ResizeWindow). A resize that is narrower or wider and shorter now does the same.
+- TextBuffer::Reflow counts a last row with a wrap as full, but has no wrap on the last row it makes of
+  that line. So each resize takes a blank row off its end.
+- The blank end of a line at the top of the screen is not counted in the next resize.
+
+Reverse wraparound (modes 45 and 1045) reads the same mark and is off with the option. The host has neither
+mode, and a wrap that was erased would let the cursor go up a row.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ src/XTerm.NET.Tests/Buffer/ErasedRowsTests.cs | 177 ++++++++++++++++++++++++++
+ src/XTerm.NET/Buffer/TerminalBuffer.cs        |  84 ++++++++++--
+ src/XTerm.NET/InputHandler.Csi.cs             |  34 +++--
+ src/XTerm.NET/Options/TerminalOptions.cs      |   6 +-
+ 4 files changed, 277 insertions(+), 24 deletions(-)
+ create mode 100644 src/XTerm.NET.Tests/Buffer/ErasedRowsTests.cs
+
+diff --git a/src/XTerm.NET.Tests/Buffer/ErasedRowsTests.cs b/src/XTerm.NET.Tests/Buffer/ErasedRowsTests.cs
+new file mode 100644
+index 00000000..44d5b16d
+--- /dev/null
++++ b/src/XTerm.NET.Tests/Buffer/ErasedRowsTests.cs
+@@ -0,0 +1,177 @@
++using XTerm.Options;
++
++namespace XTerm.Tests.Buffer;
++
++/// <summary>
++/// An erase to the end of a wrapped row ends the line there. Behind ConPTY it does not, because Windows'
++/// console host keeps the wrap, and which rows join decides the row it has its cursor on after a resize.
++/// </summary>
++public class ErasedRowsTests
++{
++    private const string Esc = "\u001b";
++
++    // Seven rows of ten: abcdefghij klmnopqrst uvwxy ABCDEFGHIJ KLMNOPQRST UVWXY end.
++    private const string Small = "abcdefghijklmnopqrstuvwxy", Large = "ABCDEFGHIJKLMNOPQRSTUVWXY";
++    private const string Text = Small + "\r\n" + Large + "\r\nend";
++
++    private const string Row2 = Esc + "[2;5H", Home = Esc + "[H";
++
++    private static Terminal Make(string output, bool conPty, int rows = 14)
++    {
++        var terminal = new Terminal(new TerminalOptions
++        {
++            Cols = 10, Rows = rows, Scrollback = 50, ReflowCursorLine = true, ResizeAsConPty = conPty,
++        });
++        terminal.Write(output);
++        return terminal;
++    }
++
++    private static string All(Terminal t) => string.Join("|",
++        Enumerable.Range(0, t.Buffer.Lines.Length).Select(i => t.Buffer.Lines[i]!.TranslateToString(trimRight: true).TrimEnd())).TrimEnd('|');
++
++    /// <summary>The text at 60 columns, with the cursor below it at 10, as in the runs against the console.</summary>
++    private static (int CursorRow, string Text) Widened(string output, bool conPty)
++    {
++        var t = Make(Text + output + Esc + "[12;1H", conPty);
++        t.Resize(60, t.Rows);
++        return (t.Buffer.Y, All(t));
++    }
++
++    private static string Blanks(int count) => new(' ', count);
++
++    // What Windows' console showed (11, build 26300), with the row its cursor was on: at 10 columns, then 60.
++    public static TheoryData<string, int, string> InTheConsole => new()
++    {
++        { Row2 + Esc + "[K", 7, "abcdefghijklmn" + Blanks(6) + "uvwxy|" + Large + "|end" },
++        { Row2 + Esc + "[?K", 7, "abcdefghijklmn" + Blanks(6) + "uvwxy|" + Large + "|end" },
++        { Esc + "[1;5H" + Esc + "[K", 7, "abcd" + Blanks(6) + "klmnopqrstuvwxy|" + Large + "|end" },
++        { Esc + "[2;1H" + Esc + "[Kxyz", 7, "abcdefghijxyz" + Blanks(7) + "uvwxy|" + Large + "|end" },
++        { Row2 + Esc + "[J", 7, "abcdefghijklmn" },
++        { Row2 + Esc + "[?J", 7, "abcdefghijklmn" },
++        { Home + Esc + "[J", 7, "" },
++        { Home + Esc + "[Jxyz\r\n123", 8, "xyz|123" },
++        { Row2 + Esc + "[1J", 7, Blanks(15) + "pqrstuvwxy|" + Large + "|end" },
++        { Row2 + Esc + "[?1J", 7, Blanks(15) + "pqrstuvwxy|" + Large + "|end" },
++        { Esc + "[5;1H" + Esc + "[1J" + Home + "xyz" + Esc + "[2;1H123", 7, "xyz" + Blanks(7) + "123|" + Blanks(11) + "LMNOPQRSTUVWXY|end" },
++        { Esc + "[?2J", 7, "" },
++        { Row2 + Esc + "[1\"qPQR" + Esc + "[0\"q" + Esc + "[?2J", 7, Blanks(14) + "PQR" },
++        // ED 2 is the one that ends the lines there: it scrolls their rows out of the console's screen.
++        { Esc + "[2J" + Home + "xyz" + Esc + "[2;1H123", 11, "xyz|123" },
++        { Home + Esc + "[J" + Esc + "[2J" + Home + "xyz" + Esc + "[2;1H123", 11, "xyz|123" },
++    };
++
++    [Theory]
++    [MemberData(nameof(InTheConsole))]
++    public void BehindConPty_TheRowsJoinAsInTheConsole(string output, int cursorRow, string text)
++    {
++        Assert.Equal((cursorRow, text), Widened(output, conPty: true));
++    }
++
++    [Theory]
++    [InlineData(Row2 + Esc + "[K", "abcdefghijklmn|uvwxy|" + Large + "|end")]
++    [InlineData(Row2 + Esc + "[?K", "abcdefghijklmn|uvwxy|" + Large + "|end")]
++    [InlineData(Row2 + Esc + "[1J", "|     pqrstuvwxy|" + Large + "|end")]
++    [InlineData(Home + Esc + "[J" + Esc + "[1;1Hxyz" + Esc + "[2;1H123", "xyz|123")]
++    [InlineData(Esc + "[?2J" + Esc + "[1;1Hxyz" + Esc + "[2;1H123", "xyz|123")]
++    public void Elsewhere_TheLineEnds(string output, string text)
++    {
++        Assert.Equal(text, Widened(output, conPty: false).Text);
++    }
++
++    [Fact]
++    public void BehindConPty_AnErasedFirstRow_IsNoPartOfALineInTheScrollback()
++    {
++        // The console has nothing above its screen that the row could go on from.
++        var t = Make(Small + Esc + "[4;1H\n" + Esc + "[2;1H" + Esc + "[1J" + Home + "xyz", conPty: true, rows: 4);
++        Assert.Equal(1, t.Buffer.YBase);
++        t.Resize(60, 4);
++        Assert.StartsWith("abcdefghij|xyz", All(t));
++    }
++
++    [Fact]
++    public void BehindConPty_TheAlternateScreen_KeepsNoWrapThatWasErased()
++    {
++        // No screen reflows it, so nothing has to agree, and a copy would only run rows together.
++        var t = Make(Esc + "[?1049h" + Small + Esc + "[1;5H" + Esc + "[K", conPty: true);
++        Assert.False(t.Buffer.Lines[1]!.IsWrapped);
++        Assert.True(t.Buffer.Lines[2]!.IsWrapped);
++
++        // Nor does the next program find the rows of the last one joined.
++        t.Write(Esc + "[?1049l" + Esc + "[?1049h");
++        Assert.All(Enumerable.Range(0, t.Rows), row => Assert.False(t.Buffer.Lines[row]!.IsWrapped));
++    }
++
++    // ──── Blank rows of a line below the cursor, in a smaller window ────
++
++    // Four short lines and one of three rows, of which all is erased or all but its first row.
++    private const string Below = "AB\r\nCD\r\nEF\r\nGH\r\n" + Small;
++    private const string All3 = Esc + "[5;1H" + Esc + "[J" + Esc + "[4;1H", Last2 = Esc + "[6;1H" + Esc + "[J" + Esc + "[4;1H";
++
++    // What the same console showed at the last size. It wraps the text at the new width first and takes the rows
++    // off after that, and each of the two takes a blank row off the end of such a line. The rest go below the
++    // cursor, so the text above goes up for them.
++    [Theory]
++    [InlineData(All3, "7x5", 2, "CD|EF|GH")]
++    [InlineData(All3, "7x6", 3, "AB|CD|EF|GH")]
++    [InlineData(All3, "6x5", 1, "EF|GH")]
++    [InlineData(All3, "10x5", 2, "CD|EF|GH")]
++    [InlineData(All3, "10x4", 1, "EF|GH")]
++    [InlineData(All3, "20x5", 3, "AB|CD|EF|GH")]
++    [InlineData(All3, "10x7 10x6 10x5 10x4", 3, "AB|CD|EF|GH")]
++    [InlineData(All3, "7x8 7x5", 2, "CD|EF|GH")]
++    [InlineData(Last2, "7x5", 2, "CD|EF|GH|abcdefg|hij")]
++    [InlineData(Last2, "6x5", 1, "EF|GH|abcdef|ghij")]
++    [InlineData(Last2, "10x5", 2, "CD|EF|GH|abcdefghij")]
++    public void BehindConPty_ASmallerWindow_KeepsTheRowsTheConsoleKeeps(string erase, string sizes, int cursorRow, string screen)
++    {
++        var t = Make(Below + erase, conPty: true, rows: 8);
++        foreach (var size in sizes.Split(' '))
++            t.Resize(int.Parse(size.Split('x')[0]), int.Parse(size.Split('x')[1]));
++        Assert.Equal((cursorRow, screen), (t.Buffer.Y, string.Join("|", Enumerable.Range(0, t.Rows)
++            .Select(row => t.Buffer.Lines[t.Buffer.YBase + row]!.TranslateToString(trimRight: true).TrimEnd())).TrimEnd('|')));
++    }
++
++    [Fact]
++    public void BehindConPty_AResize_LeavesNoCellThatOnlyItKnows()
++    {
++        // While the lines wrap again, cells that are no text stand for the blank rows and for the cursor. One that
++        // stays throws when it is drawn.
++        string[] erases = [All3, Last2, Home + Esc + "[J", Home + Esc + "[J" + Esc + "[6;3Hrsx" + Esc + "[8;1H", Esc + "[2;1H" + Esc + "[J" + Esc + "[7;5H"];
++        foreach (var erase in erases)
++        foreach (var text in new[] { Below, Text, Small + Small + "\r\n" + Large })
++        for (var cols = 1; cols <= 25; cols++)
++        for (var rows = 1; rows <= 10; rows++)
++        {
++            var t = Make(text + erase, conPty: true, rows: 8);
++            t.Resize(cols, rows);
++            for (var row = 0; row < t.Buffer.Lines.Length; row++)
++            for (var column = 0; column < cols; column++)
++                Assert.True(t.Buffer.Lines[row]![column].CodePoint >= 0, $"{text}{erase} at {cols}x{rows}: row {row}, column {column}");
++        }
++    }
++
++    // ──── Reverse wraparound reads the same mark ────
++
++    [Theory]
++    [InlineData("45", "\b")]
++    [InlineData("45", Esc + "[5D")]
++    [InlineData("1045", "\b")]
++    [InlineData("1045", Esc + "[5D")]
++    public void BehindConPty_TheCursorNeverGoesBackToTheRowAbove(string mode, string back)
++    {
++        // The console has neither mode. Not over a wrap it keeps, and not over one that was erased.
++        foreach (var erase in new[] { "", Esc + "[1;5H" + Esc + "[K" })
++        {
++            var t = Make(Text + Esc + $"[?{mode}h" + erase + Esc + "[2;1H" + back, conPty: true);
++            Assert.Equal((erase, 0, 1), (erase, t.Buffer.X, t.Buffer.Y));
++        }
++    }
++
++    [Fact]
++    public void BehindConPty_ABackspaceInAFullRow_IsNotTakenBackByTheMode()
++    {
++        // With mode 45 the first one only takes back the wrap that is due. The console goes one column left.
++        var t = Make(Esc + "[?45h0123456789\bX", conPty: true);
++        Assert.Equal("01234567X9", All(t));
++    }
++}
+diff --git a/src/XTerm.NET/Buffer/TerminalBuffer.cs b/src/XTerm.NET/Buffer/TerminalBuffer.cs
+index e402bfd0..2424769b 100644
+--- a/src/XTerm.NET/Buffer/TerminalBuffer.cs
++++ b/src/XTerm.NET/Buffer/TerminalBuffer.cs
+@@ -245,9 +245,10 @@ public class TerminalBuffer
+         var cursor = _yBase + _y;
+         var last = LastRowOfConsole();
+ 
+-        var starts = new List<(int Row, int Column)>();
++        var starts = new List<(int Row, int Column, bool GoesOn)>();
+         var cursorRow = 0;
+         var filled = newCols;
++        var goesOn = false;
+         var (row, column) = ConsoleTop();
+         for (; row <= last; row++, column = 0)
+         {
+@@ -257,8 +258,9 @@ public class TerminalBuffer
+             {
+                 if (filled >= newCols)
+                 {
+-                    starts.Add((row, column));
++                    starts.Add((row, column, goesOn));
+                     filled = 0;
++                    goesOn = true;
+                 }
+                 if (row == cursor && _x >= column)
+                     cursorRow = starts.Count - 1;
+@@ -272,13 +274,17 @@ public class TerminalBuffer
+             } while (column < end);
+ 
+             if (!WrapsOn(row))
+-                filled = newCols;
++                (filled, goesOn) = (newCols, false);
+         }
+ 
+         if (starts.Count == 0)
+             return new ConsoleScreen(0, 0);
+         var top = Math.Max(0, Math.Min(starts.Count, cursorRow + newRows) - newRows);
+-        return new ConsoleScreen(cursorRow - top, CellsToLineEnd(starts[top].Row, starts[top].Column));
++        var lastOfLine = top;
++        while (lastOfLine + 1 < starts.Count && starts[lastOfLine + 1].GoesOn)
++            lastOfLine++;
++        return new ConsoleScreen(cursorRow - top, CellsToLineEnd(starts[top].Row, starts[top].Column)
++            - BlankCellsAtLineEnd(starts[lastOfLine].Row, starts[lastOfLine].Column));
+     }
+ 
+     /// <summary>
+@@ -397,6 +403,23 @@ public class TerminalBuffer
+         return cells;
+     }
+ 
++    /// <summary>
++    /// How many of <see cref="CellsToLineEnd"/> come after the text there. In the last row of a line the host
++    /// does not count them in the next resize: it only knows where the text ends.
++    /// </summary>
++    private int BlankCellsAtLineEnd(int row, int column)
++    {
++        var blank = 0;
++        for (var goesOn = true; goesOn; row++, column = 0)
++        {
++            goesOn = WrapsOn(row);
++            var end = TextEnd(row);
++            var text = Math.Min(row == _yBase + _y ? Math.Max(_lines[row]!.GetTrimmedLength(), _x + 1) : _lines[row]!.GetTrimmedLength(), end);
++            blank = text > column ? end - text : blank + end - column;
++        }
++        return blank;
++    }
++
+     /// <summary>
+     /// The cursor, held as a cell that takes the place of the one under it while its group reflows, and
+     /// so moves with the text. <c>Cell</c> is what was there. <c>Past</c> is a cursor with a pending
+@@ -421,16 +444,17 @@ public class TerminalBuffer
+     /// the screen ends in. Returns the cells that were there, or null when there is no such row.
+     /// </summary>
+     /// <remarks>
+-    /// Rows that move in a part of the screen leave such lines there (<see cref="ConsoleWraps"/>). To the host a
++    /// Rows that move in a part of the screen, and erases, leave such lines there (<see cref="ConsoleWraps"/>). To the host a
+     /// blank row is a part of the line like any other, and it can still take a row of its own. A reflow here
+     /// ends the line with its text, and every row below would be too high.
+     /// </remarks>
+-    private Stack<BufferCell>? HoldBlankLastRows()
++    /// <param name="fullRow">What <see cref="EndLastLine"/> returned.</param>
++    private Stack<BufferCell>? HoldBlankLastRows(int fullRow)
+     {
+         Stack<BufferCell>? held = null;
+         var cursor = _yBase + _y;
+         // The host leaves out what is below.
+-        var last = LastRowOfConsole();
++        var last = fullRow >= 0 ? fullRow : LastRowOfConsole();
+         for (var row = _yBase; row < last; row++)
+         {
+             var line = _lines[row]!;
+@@ -440,9 +464,34 @@ public class TerminalBuffer
+             (held ??= new()).Push(line[0]);
+             line[0] = new BufferCell(BlankRowCodePoint, 1, line[0].Attributes);
+         }
++        // All of this one counts, up to its last cell.
++        if (fullRow >= 0 && _lines[fullRow]![_cols - 1] is var cell && (cell.IsSpace() || cell.IsEmpty()))
++        {
++            (held ??= new()).Push(cell);
++            _lines[fullRow]![_cols - 1] = new BufferCell(BlankRowCodePoint, 1, cell.Attributes);
++        }
+         return held;
+     }
+ 
++    /// <summary>
++    /// Behind ConPTY, in every resize: ends the last line that the console host wraps again in its last row, when
++    /// that goes on in a blank one. Returns that row, or -1.
++    /// </summary>
++    /// <remarks>
++    /// Erases leave such lines (<c>ESC[J</c> in or above a wrapped one). The host counts the row as full, but
++    /// has no wrap on the last one it makes of the line. So each resize takes a blank row off its end, and how
++    /// many there are decides how far the text above goes up in a smaller window.
++    /// </remarks>
++    private int EndLastLine()
++    {
++        var last = LastRowOfConsole();
++        if (!WrapsOn(last))
++            return -1;
++        _lines[last + 1]!.IsWrapped = false;
++        DropBlankRowsBelow(last);
++        return last;
++    }
++
+     private void ReleaseBlankLastRows(Stack<BufferCell> held)
+     {
+         // From the bottom: a full buffer may have dropped the first ones.
+@@ -1304,9 +1353,13 @@ public class TerminalBuffer
+             }
+         }
+ 
+-        ConsoleScreen? console = ResizeAsConPty && _cols > 0 && newCols > 0 && newRows > 0 && _lines.Length > _yBase + _y
+-            ? ReflowConsole(newCols, newRows)
+-            : null;
++        var asConsole = ResizeAsConPty && _cols > 0 && newCols > 0 && newRows > 0 && _lines.Length > _yBase + _y;
++        // The console host does the width first, at the old height, and then takes rows off
++        // (ConhostInternalGetSet::ResizeWindow). Blank rows that were left of a line count in the first step only.
++        if (asConsole && _hasScrollback && newCols != _cols && newRows < _rows)
++            Resize(newCols, _rows);
++
++        ConsoleScreen? console = asConsole ? ReflowConsole(newCols, newRows) : null;
+         var following = _yDisp == _yBase;
+         var savedRow = SavedCursorState.Y;
+         var cursorLine = console is null ? null : _lines[_yBase + _y];
+@@ -1365,6 +1418,7 @@ public class TerminalBuffer
+         // whatever the cursor slid over, one line per resize event.
+         var savedIsCursor = SavedCursorState.Designations is not null
+             && (SavedCursorState.X, SavedCursorState.Y, SavedCursorState.PendingWrap) == (_x, _y, PendingWrap);
++        var fullRow = -1;
+         if (console is null)
+         {
+             var yBaseBefore = _yBase;
+@@ -1377,16 +1431,19 @@ public class TerminalBuffer
+             // Nothing comes back behind ConPTY. The blank rows below the text go now and are added again
+             // at the end: in a full buffer they would push out text that has room.
+             DropBlankRowsBelow(_yBase + _y);
++            if (_hasScrollback)
++                fullRow = EndLastLine();
+         }
+ 
+         CursorAnchor? anchor = null;
++        Stack<BufferCell>? blankRows = null;
+         if (_lines.Length > 0)
+         {
+             // No text fits in no columns: the reflow would add rows without end. The lines are cut.
+             if (IsReflowEnabled && newCols != _cols && newCols > 0)
+             {
+                 anchor = ReflowCursorLine || console is not null ? CaptureCursorAnchor() : null;
+-                var blankRows = console is not null ? HoldBlankLastRows() : null;
++                blankRows = console is not null ? HoldBlankLastRows(fullRow) : null;
+                 if (newCols > _cols)
+                 {
+                     ReflowLarger(newCols, newRows, skipCursorLine: anchor is null);
+@@ -1395,8 +1452,6 @@ public class TerminalBuffer
+                 {
+                     ReflowSmaller(newCols, newRows, skipCursorLine: anchor is null);
+                 }
+-                if (blankRows is not null)
+-                    ReleaseBlankLastRows(blankRows);
+             }
+ 
+             if (_cols > newCols)
+@@ -1408,6 +1463,9 @@ public class TerminalBuffer
+                     _lines[i]?.BlankHalfAtEnd();
+                 }
+             }
++            // Not before the lines are cut: past the new width there can be a second one of these cells.
++            if (blankRows is not null)
++                ReleaseBlankLastRows(blankRows);
+         }
+ 
+         var oldRows = _rows;
+diff --git a/src/XTerm.NET/InputHandler.Csi.cs b/src/XTerm.NET/InputHandler.Csi.cs
+index 25e0aef7..b0c4da81 100644
+--- a/src/XTerm.NET/InputHandler.Csi.cs
++++ b/src/XTerm.NET/InputHandler.Csi.cs
+@@ -235,9 +235,7 @@ public partial class InputHandler
+         if (_buffer.PendingWrap)
+         {
+             var lastCol = (CursorInMarginColumns() ? _buffer.ScrollRight : _terminal.Cols - 1);
+-            var absorb = _terminal.Options.Wraparound
+-                         && (_terminal.ReverseWraparound || _terminal.ReverseWraparoundExtended);
+-            _buffer.SetCursor(absorb ? lastCol : Math.Max(lastCol - 1, home), _buffer.Y);
++            _buffer.SetCursor(ReverseWraps ? lastCol : Math.Max(lastCol - 1, home), _buffer.Y);
+             return;
+         }
+ 
+@@ -253,8 +251,7 @@ public partial class InputHandler
+         // mode 1045 is the CLASSIC behaviour, wrapping from any position and, at the top of the
+         // region, around to its bottom.
+         var classic = _terminal.ReverseWraparoundExtended;
+-        var inline = _terminal.ReverseWraparound;
+-        if (!_terminal.Options.Wraparound || (!inline && !classic))
++        if (!ReverseWraps)
+             return;
+ 
+         // Inline: only a wrap CONTINUATION has a previous row that is part of the same line. A
+@@ -285,6 +282,14 @@ public partial class InputHandler
+             _buffer.SetCursor(right, BottomLimit());
+     }
+ 
++    /// <summary>
++    /// Whether a cursor that moves left goes on to the row above: DECAWM with mode 45 or 1045. Never behind
++    /// ConPTY, whose console host has neither mode and keeps the cursor on its row. Mode 45 would also cross
++    /// a wrap that was erased there (<see cref="BreakWrapFromAbove"/>).
++    /// </summary>
++    private bool ReverseWraps => _terminal.Options.Wraparound && !_terminal.Options.ResizeAsConPty
++                                 && (_terminal.ReverseWraparound || _terminal.ReverseWraparoundExtended);
++
+     private void CursorForward(Params parameters)
+     {
+         var count = Math.Max(parameters.GetParam(0, 1), 1);
+@@ -312,8 +317,7 @@ public partial class InputHandler
+         // over a command line that spilled onto the next row walks the cursor back onto the row
+         // above, exactly as that many backspaces would. Each row consumed takes one count for
+         // the wrap itself, and inline mode (45) only crosses where the line really wrapped.
+-        var reverse = _terminal.Options.Wraparound
+-                      && (_terminal.ReverseWraparound || _terminal.ReverseWraparoundExtended);
++        var reverse = ReverseWraps;
+         var x = from;
+         var y = _buffer.Y;
+         while (true)
+@@ -412,7 +416,7 @@ public partial class InputHandler
+                 {
+                     EraseLineCells(_buffer.Lines[_buffer.YBase + i], 0, _terminal.Cols, selective,
+                                    resetLineAttribute: true);
+-                    BreakWrapFromAbove(i);
++                    BreakWrapFromAbove(i, scrolledAway: !selective);
+                     if (hasBlocks)
+                         EraseBlocksHangingOver(_buffer.YBase + i, 0, _terminal.Cols);
+                 }
+@@ -1545,10 +1549,22 @@ public partial class InputHandler
+     /// flag; without it, reverse-wraparound would walk the cursor up across a join the program
+     /// has since erased.
+     /// </summary>
+-    private void BreakWrapFromAbove(int row)
++    /// <param name="row">The lower one of the two rows.</param>
++    /// <param name="scrolledAway">Whether the console host scrolls the rows out of its screen, as for ED 2.</param>
++    /// <remarks>
++    /// <para>Behind ConPTY the rows stay together. The console host only blanks the cells
++    /// (<c>AdaptDispatch::EraseInLine</c>, <c>EraseInDisplay</c> and the selective ones), and which rows join
++    /// decides the row it has the cursor on after a resize. ED 2 ends the lines there too: it scrolls away
++    /// every row with text or a wrap (<c>AdaptDispatch::_EraseAll</c>).</para>
++    /// <para>The host has no row above its first one, and the alternate screen does not reflow, so there
++    /// is nothing to agree on in those.</para>
++    /// </remarks>
++    private void BreakWrapFromAbove(int row, bool scrolledAway = false)
+     {
+         if (row >= _terminal.Rows)
+             return;
++        if (_terminal.Options.ResizeAsConPty && !scrolledAway && row > 0 && !_terminal.IsAlternateBufferActive)
++            return;
+         var line = _buffer.Lines[_buffer.YBase + row];
+         if (line is not null)
+             line.IsWrapped = false;
+diff --git a/src/XTerm.NET/Options/TerminalOptions.cs b/src/XTerm.NET/Options/TerminalOptions.cs
+index 3c042ad1..42979d21 100644
+--- a/src/XTerm.NET/Options/TerminalOptions.cs
++++ b/src/XTerm.NET/Options/TerminalOptions.cs
+@@ -179,7 +179,7 @@ public class TerminalOptions : ICloneable
+     /// <summary>
+     /// Resize as Windows' console host resizes the screen behind ConPTY, so the cursor stays on the row the
+     /// host has it on. Off by default; for a terminal whose program runs behind ConPTY. The cursor's
+-    /// line reflows too, whatever <see cref="ReflowCursorLine"/> says. Read at each resize, line feed and move of rows.
++    /// line reflows too, whatever <see cref="ReflowCursorLine"/> says. Read at each resize and as output comes.
+     /// </summary>
+     /// <remarks>
+     /// The host has the screen and no scrollback. A row that has left its screen never comes back, so a taller
+@@ -190,7 +190,9 @@ public class TerminalOptions : ICloneable
+     ///
+     /// Which rows join decides that row too, so a line feed ends a wrapped line at once, as it does in the
+     /// host. Without this option the text after the line feed decides. Rows that move in a part of the
+-    /// screen (a scroll in a region, IL, DL) join as they do in the host as well, also with a blank row.
++    /// screen (a scroll in a region, IL, DL) join as they do in the host as well, also with a blank row. An
++    /// erase (EL, ED 0 and 1, DECSEL, DECSED) leaves a wrapped line whole, and ends it without this option.
++    /// The host has no reverse wraparound, so modes 45 and 1045 do nothing.
+     /// </remarks>
+     public bool ResizeAsConPty { get; set; } = false;
+ 
