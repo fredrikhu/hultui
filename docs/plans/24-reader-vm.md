@@ -99,7 +99,7 @@ repo); only the scripts and the expected phrases are committed.
   app (the Fluent sample) opens no console window, which a reader would read and which would take the
   focus.
 - **`nofocus-reference.ps1`** (`forms`, `wpf` or `win32`) is a native window with nothing focused in it
-  (§7.10). Alt+F4 hides it, and it comes back by itself after five seconds.
+  (§7.11). Alt+F4 hides it, and it comes back by itself after five seconds.
 - **`fixtures.ps1`** makes the fixtures (§4.2). The run copies `desktop.ps1` and `fixtures.ps1` in at
   its start, so a change to them needs no new checkpoint.
 - Step marks are written with the guest's clock over PowerShell Direct, so speech and audio are cut by
@@ -720,11 +720,55 @@ Terminal's is a Text; neither has a Value pattern. So the control type was not w
 
 Both came in the first check of a Narrator run, so put one before it that does not matter.
 
-### 7.10 A window with nothing focused
+### 7.10 An icon in the notification area (plan 25, step 3.3)
+
+`checks/tray.json` closes a window that hides, goes to its icon with the keyboard, reads the menu and brings the window
+back. The app is `guest/tray-app` (`Publish-GuestApps.ps1 -Apps tray`). The native reference is the same in Windows Forms
+with the system's own popup menu, `guest/tray-reference.ps1`.
+
+**What was heard (2026-12-25, runs `tray-3.3-2` to `-4`).** The words are HultUI's; but for the name and the place among
+the icons, the reference's are the same:
+
+| Step | NVDA | Narrator |
+|---|---|---|
+| To the icon | "Tray sample, 3 changes button 1 of 3" | "system tray overflow window, pane, tray sample, three changes, button, one of three" |
+| Shift+F10 | "unknown", "Context menu" | "window, context, menu" |
+| Down | "Open window o" | "open window, menu item, one of five" |
+| An item that cannot be used | "Nothing to send unavailable n" | "nothing to send, menu item, 2 of 5, disabled" |
+| A checked item | "Sound & light checked s" | "sound and light, menu item, checked, three of five" |
+| A submenu | "Pause subMenu p" | "pause, menu item, collapsed, four of five" |
+| Right, Down | "One hour o", "All day a" | "1 hour, menu item, 1 of 2", "all day, menu item, 2 of 2" |
+| Escape | "unknown" | "window" |
+| Win+T, to the task bar button | "Tray sample - 1 running window button Operation 39.999084 percent complete" | "tray sample, one running window, button, operation 39.99984% complete" |
+
+**The window comes back** by Enter on the icon, by the menu's first item and by Narrator's own press (Narrator+Enter).
+The readers say the element that has the focus: "Fetch now button".
+
+**What it means.**
+
+- **The tooltip is the icon's name**, and the menu needs nothing from us: Windows draws it and tells the readers.
+- **"Unknown" is NVDA's word for the native menu too**, as it opens and after Escape. So it is not ours to change.
+- **The progress is read on the task bar button**, which the docs had denied. Neither reader said anything as it went
+  from 40 to 60 and 80 percent while the window had the focus. The odd 39.999 is what Windows makes of 4,000 of
+  10,000. The reference has no progress to compare with.
+- **A HultUI window with nothing focused comes to the front in silence**, in both readers. It is not the tray's doing: the
+  other apps do the same as they start (runs `headings-fluent-3`, `step35b-1`). Fixed since: §7.11.
+
+**Four traps for such a check.**
+
+- **The first Win+B on a fresh desktop goes to the Start button**, so a check that proves nothing comes first.
+- **A new icon is among the hidden ones**, the newest program's first. Narrator has one of its own, which comes before
+  the reference's.
+- **The flyout stays open behind a window that came back**, and Enter on its button then closes it. Each trip starts
+  with Esc and Win+B, twice; after the menu even that is not enough, so Narrator's press is a check of its own.
+- **Narrator takes longer than six seconds over the task bar button**, and the next key cuts it off. That is why the last
+  run failed on the word "complete", which the check no longer asks for; its recording has the rest.
+
+### 7.11 A window with nothing focused
 
 `checks/nofocus.json`: what a reader says when a window comes to the front and nothing in it has the focus. It runs on
 three native windows titled "Weather report" (`guest/nofocus-reference.ps1`: Windows Forms, WPF, plain Win32) and on the
-Fluent sample, whose window opens with nothing focused. An app that lives in the tray (plan 25, step 3.3) was heard with
+Fluent sample, whose window opens with nothing focused. The tray app (§7.10) was heard with
 the same steps, from its icon too.
 
 **What was heard (2026-12-25; runs `nofocus-native-1` and `nofocus-fixed-2`).** Every announcement came once.

@@ -137,7 +137,7 @@ window.Progress = done / (double)total;
 window.Progress = null;   // finished
 ```
 
-Windows shows it. On Linux it goes out as Unity's launcher signal, which Plasma and some docks show, for the app as a whole and by its [app id](#the-app-id). A screen reader does not speak it, so show a `ProgressBar` in the window too.
+Windows shows it. On Linux it goes out as Unity's launcher signal, which Plasma and some docks show, for the app as a whole and by its [app id](#the-app-id). A screen reader reads it as part of the task bar button ("40 percent complete") and says nothing as it changes, so show a `ProgressBar` in the window too.
 
 ### Global hotkeys
 

@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The app of the reader VM's tray checks: docs/plans/24-reader-vm.md, 7.10. In no solution: only
+       Publish-GuestApps.ps1 builds it (-Apps tray). -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>$(HultUITargetFramework)</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <!-- The name of its task bar button. -->
+    <AssemblyTitle>Tray sample</AssemblyTitle>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\..\src\HultUI\HultUI.csproj" />
+  </ItemGroup>
+
+</Project>
