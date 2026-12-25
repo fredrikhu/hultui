@@ -354,6 +354,9 @@ The rule now, as a WPF list box's item has the keyboard focus:
     window with nothing focused is told once the client that first met it has asked for nothing for 200 ms, at
     most a second after its first ask (`Window.A11yRootAsked`, `TellA11yActivation`): sooner, neither reader got
     the event. An activation up to three seconds before that first ask is told after it.
+    The root also answers the window's title as its Name (`IUiaHostBridge.WindowTitle`), though Windows' provider
+    for the window gives a client the same name: Narrator asks the root itself as it reads the focused element's
+    ancestors, and without an answer it says the element only ([reader VM](plans/24-reader-vm.md), §7.12).
   - *Positions:* item nodes, served items, menu entries (separators excluded) and menu bar titles
     answer PositionInSet and SizeOfSet; any other list item, menu item, tree item, tab or radio button
     its place among its parent's children with its role (the Fluent sample's five navigation items,
