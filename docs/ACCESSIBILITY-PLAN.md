@@ -301,7 +301,8 @@ The rule now, as a WPF list box's item has the keyboard focus:
   menu moves the focus once, to the menu's entry.
 - **AT-SPI:** the same target; `state-changed:focused` 0 on the old target and 1 on the new one, the
   item's object says focused (and keeps it across applies, the holder's object does not), items are
-  focusable. Orca is unchecked.
+  focusable. Orca reads each item so, in a list, a dropdown and a calendar (2026-12-25,
+  docs/plans/24-reader-vm.md, 10).
 - **A reader that attaches late hears the next move, on both bridges.** A tree built from nothing (a
   UIA client's first ask; a Linux reader that starts, or `org.a11y.Status` turning on, after the app
   had the focus) marks the focused node, and the bridge takes it as the holder, as the client takes
@@ -811,7 +812,11 @@ Files:
 - **`AtSpiApplication.cs`** — root object at
   `/org/a11y/atspi/accessible/root` implementing the `Application` interface.
   Registers with the AT-SPI registry via
-  `org.a11y.atspi.Socket.Embed`.
+  `org.a11y.atspi.Socket.Embed`. Its one child is the window
+  (`/org/a11y/atspi/accessible/window`, role `frame`, 2026-12-25): the window's title is its name, it has
+  the state `active` while the window is in front, and `window:Activate` and `window:Deactivate` go out from it. The
+  node tree's root is this object, so the controls are its children. Orca looks for an active window
+  there at every key; without one it forgets the focus and says no change in the focused control.
 - **`LinuxAccessibilityBridge.cs`** — the `IAccessibilityBridge` impl.
   - `IsActive` returns true once registration with the AT-SPI registry
     succeeds **and** `org.a11y.Status` says assistive technology is on
@@ -958,7 +963,8 @@ navigate, and act on the whole list at any size. Built in increments, all done:
 - **Increment 5 (done, plan 17 round 16 step 3; the user's question 64 (a), Windows only): the number
   is the bridge's.** UI Automation serves a list over **200** items on demand
   (`WindowsAccessibilityBridge.MaxEagerVirtualItems`); AT-SPI keeps **2,000**
-  (`LinuxAccessibilityBridge.MaxEagerVirtualItems`) until Orca is checked with lists served on demand;
+  (`LinuxAccessibilityBridge.MaxEagerVirtualItems`). Orca reads a list of 3,000 served on demand as it does a
+  short one (2026-12-25); a lower number for AT-SPI has not been measured since;
   any other bridge has the builder's 2,000 (`AccessibilityTreeBuilder.MaxEagerVirtualItems`). A bridge
   says its number through the internal `IEagerItemsLimit` (no API: `IAccessibilityBridge` is public); the
   window reads it as the bridge is put in (`AccessibilityTreeBuilder.MaxEagerVirtualItemsOf`) and builds,
@@ -1022,7 +1028,10 @@ Where it differs from a list of item nodes:
 - **No `manages-descendants` state** on the list's AT-SPI object. With it, libatspi would
   stop keeping a list of the list's children and Orca would expect
   `active-descendant-changed`, which neither path sends; left out so a reader treats 3,000
-  items as it treats 1,500. A candidate for a live check with Orca.
+  items as it treats 1,500. Heard with Orca (2026-12-25): "Lines, List with 3000 items, Line 3", and each move at
+  once. Its one cost there: when a window comes to the front with nothing focused in it, Orca walks the whole tree for
+  the focus, 3.4 s with 3,000 rows. The keys pressed meanwhile are said after it. AT-SPI's Collection interface
+  would answer that in one call; the bridge has none.
 
 The cost of telling (Release probe, 40 moves over 3,000 items, KB per move; recording
 bridge / UIA / AT-SPI): 4.01 / 4.01 / 4.01 → 4.68 / 5.04 / 5.42, where 1,500 items

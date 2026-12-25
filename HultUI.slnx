@@ -50,6 +50,9 @@
     <Project Path="samples/HultUI.Samples.Terminal/HultUI.Samples.Terminal.csproj" />
     <Project Path="samples/HultUI.Samples.WebView/HultUI.Samples.WebView.csproj" />
   </Folder>
+  <Folder Name="/scripts/">
+    <Project Path="scripts/orca/Walk/OrcaWalk.csproj" />
+  </Folder>
   <Folder Name="/src/">
     <Project Path="src/HultUI.Core/HultUI.Core.csproj" />
     <Project Path="src/HultUI.Themes/HultUI.Themes.csproj" />

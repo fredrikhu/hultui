@@ -30,6 +30,10 @@ internal sealed class AccessibilityActionRouter : IAccessibilityActionHost, IAcc
     /// <summary>Device pixels per layout unit — bridges scale element bounds by this.</summary>
     public float Scale => _window.PlatformWindow.DisplayScale;
 
+    public string WindowTitle => _window.Title;
+
+    public bool IsWindowActive => _window.IsForeground;
+
     /// <summary>True when an action is queued but not yet run — folded into NeedsRender so an idle app wakes to drain it.</summary>
     public bool HasPendingActions => !_pendingActions.IsEmpty;
 

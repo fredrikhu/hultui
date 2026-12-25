@@ -264,7 +264,7 @@ step, so a failure shows what was said instead.
 - **NVDA:** the step's text parts are joined with spaces, lower-cased, and runs of white space and
   punctuation made one space. A phrase matches when its normalized words appear as a contiguous run.
 - **Narrator (transcript):** the same, plus spoken forms: digits and number words are made the same
-  ("1 of 3" = "one of three"), "dot" and "." are made the same, and a phrase may list alternatives
+  ("1 of 3" = "one of three", "23rd" = "23", "9.30am" = "9.30 am"), "dot" and "." are made the same, and a phrase may list alternatives
   (`"x.txt|x dot txt"`) for what Whisper writes. A phrase matches when its words appear in order with
   at most one word's difference for phrases of four or more words. Whisper gets the app's vocabulary as
   its prompt.
@@ -758,6 +758,47 @@ The readers say the element that has the focus: "Fetch now button".
 - **Narrator takes longer than six seconds over the task bar button**, and the next key cuts it off. That is why the last
   run failed on the word "complete", which the check no longer asks for; its recording has the rest.
 
+### 7.11 One of each control (plan 25, step 3.6)
+
+`checks/controls-walk.json` goes through `scripts/orca/Walk`, the app Orca is heard with (10): `Publish-GuestApps.ps1
+-Apps walk`. It listens for the new value after a key, not for the key.
+
+**What was heard (2026-12-25, run `step36c`):**
+
+| Step | NVDA | Narrator |
+|---|---|---|
+| Tab to a read-only field | "Fixed edit read only abc" | "fixed, edit, read-only, abc" |
+| Dropdown opened, Down, Enter | "Medium 2 of 3", "Large 3 of 3", "Size combo box Large collapsed" | "medium, 2 of 3, selected", "large, 3 of 3, selected", "size, large, combo box, read only, collapsed" |
+| Number field, Up | "Copies spin button 5", "6" | "copies, spinner, 5, minimum zero and maximum 100", "6" |
+| Slider, Right | "Volume slider 30", "31" | "volume, slider, 30%", "31%" |
+| Time field, Up | "At spin button 09:30 AM", "10:30 AM" | "At, spinner, 9.30 a.m., editable", "10.30 a.m." |
+| Check box, switch, each with Space | "checked" | "checked" |
+| Radio button, Space | "Hourly radio button not checked 1 of 2", "checked" | "Hourly, radio button, non-selected, one of two", "selected" |
+| Date field opened | "Tuesday, December 22, 2026 22 of 33" | "Tuesday, December 22, 2026, 22 of 33, selected" |
+| Right, Down, PageDown, Up | "Wednesday, December 23, 2026 not selected 23 of 33", then December 30, January 30 and January 23 | the same days, with no "not selected" |
+| Enter | "From combo box 1/23/2027 collapsed" | "From, January 23, 2027, combo box, read-only, collapsed" |
+
+**What it means.**
+
+- **NVDA hears a radio button's choice from the event `ElementSelected` alone.** With only the change of the property
+  `IsSelected` it said nothing after Space. The bridge raises both, as WPF and WinUI do.
+- **Narrator reads an Edit's changes from its text pattern.** A time field has no text to walk through, and Up was silent.
+  Five forms of it were heard in one run (`step36-forms`):
+
+| Form | Narrator, after Up |
+|---|---|
+| Edit with the Value pattern, as it was | nothing |
+| The same, and the change told with its old value | nothing |
+| **Spinner with the Value pattern** | **"10.30 a.m."** |
+| The same, and a text-changed event | "10.30 a.m." |
+| Combo box with the Value pattern | "Charlie, 10.30 a.m., combo box": the name each time |
+
+- **NVDA reads all five alike**, with the word for the type: "edit", "spin button", "combo box".
+- **A date field that can be typed in** (`AllowTyping`) is a combo box, and both readers say its new date.
+- **What Whisper writes** may be "December 30th", "9.30am", or "thrum" for "From". The matcher takes the first two (5.3), and
+  the check the date beside the third. The run marked two Narrator steps failed for such spellings; the same transcript
+  passes all 24 with the rule in place.
+
 ## 8. Where the VM may differ from real hardware
 
 - **NVDA's modifier key.** The virtual keyboard sends Insert as a hardware key, which NVDA takes as its
@@ -822,3 +863,47 @@ The readers say the element that has the focus: "Fetch now button".
   as captioned clips (§6).
 - **Narrator's exact words:** they come from Whisper's transcript, which can mishear (§5.3). A failure
   in Narrator alone is checked against the clip before it is reported.
+
+## 10. Orca, on Linux (plan 25, step 3.6)
+
+The VM has Windows readers only. **`scripts/orca/orca.sh`** does the same for Orca, in WSL's Fedora on this PC. The
+script's first lines say how to use it.
+
+- **What is captured:** Orca's own debug log has a line for each phrase it hands the synthesizer. The script prints
+  what was said after each key. It asserts nothing; someone reads it.
+- **How it runs:** Xvfb, a D-Bus session, the accessibility bus, the app and Orca, all in a mount namespace that goes
+  when the run ends. No window, no sound, and nothing installed: Orca's 14 packages lie unpacked in `~/orca-try`.
+- **Time:** `setup` once, `build` about a minute, `hear` about a second a key. Three runs side by side disturb
+  nothing.
+- **The app** is `scripts/orca/Walk`, with one of each control, or the Fluent sample.
+
+**What was heard (2026-12-25, Orca 50.3):**
+
+| Step | Orca |
+|---|---|
+| The app starts | "Controls", the window's title |
+| A required field; 12 typed in it; Tab | "Code, entry required", "1", "2", and at the next field "Code: Enter five digits." |
+| Number field, Up | "Copies, spin button, 5", "6" |
+| Slider, Right | "Volume, slider, 30", "31" |
+| Dropdown opened, Down, Escape | "List with 3 items, Medium", "Large", "Size, combo box, Medium" |
+| Date field opened, Right, PageDown | "Tuesday, December 22, 2026", "Wednesday, December 23, 2026, not selected", "Saturday, January 23, 2027, not selected" |
+| Time field, Up | "At, entry, 09:30 AM", "10:30 AM" |
+| Check box, switch, radio button, expander, each with Space | "checked", "pressed", "selected", "expanded" |
+| Tabs, Right | "First, page tab", "Second, page tab" |
+| Text area, Up, Down | "one", "two" |
+| A button that announces | "1 files copied" |
+| A table (Fluent sample), Down | "Downloads, table with 8 rows 4 columns", then the row with each column's title |
+| A list of 3,000 rows (served on demand), Down, End | "Lines, List with 3000 items, Line 3", "Line 3000" |
+| Alt+V in the Fluent sample, Down, Escape | "menu, Dark mode, checked", "Animations, checked", "View, collapsed" |
+| A link, a field with an error on arrival | "terms of use, link", "check box not checked required, invalid entry, Accept the terms." |
+
+**What it means.**
+
+- **Orca needs an active window among the application's children.** It looks for one at every key, and with none it forgets
+  what has the focus. Before the bridge had a window, no change in a control was said.
+- **Orca reads by role.** It says "required" and "invalid entry" of an `entry` only, takes a radio button's `checked` and not its
+  `selected`, and a combo box's choice from the attribute `valuetext`.
+- **A window that comes to the front with nothing focused in it** makes Orca search all of its objects for the focus: 3.4 s
+  with a list of 3,000 rows. An app that focuses something at the start does not have that wait.
+- **It says some things twice:** a dropdown that closes is read as the focus comes back, and again as it collapses.
+- **Not covered:** GNOME's and KDE's own desktops, Wayland, braille, and how it sounds.

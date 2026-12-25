@@ -19,7 +19,7 @@ public class AtSpiStateTests
         root.AddChild(element);
         var tree = AccessibilityTreeBuilder.Build(root);
         var node = tree.Children[0];
-        return AtSpiMarshal.StateBits(AtSpiAccessible.From(node, isRoot: false, AtSpiConstants.RootPath, 0, 1f));
+        return AtSpiMarshal.StateBits(AtSpiAccessible.From(node, isWindow: false, AtSpiConstants.WindowPath, 0, 1f));
     }
 
     private static bool Has(ulong bits, int state) => (bits & (1ul << state)) != 0;
@@ -106,7 +106,7 @@ public class AtSpiStateTests
 
         var menuNode = AccessibilityTreeBuilder.Build(root).Children[0];
         Assert.Equal(AtSpiConstants.RoleMenu, AtSpiAccessible.RoleOf(menuNode));
-        var entry = AtSpiAccessible.From(menuNode.Children[0], isRoot: false, AtSpiConstants.RootPath, 0, 1f);
+        var entry = AtSpiAccessible.From(menuNode.Children[0], isWindow: false, AtSpiConstants.WindowPath, 0, 1f);
         Assert.Equal(AtSpiConstants.RoleMenuItem, AtSpiAccessible.RoleOf(menuNode.Children[0]));
         Assert.Equal(AtSpiActionKind.Click, entry.Action);
         Assert.False(Has(AtSpiMarshal.StateBits(entry), AtSpiConstants.StateSelectable));
@@ -140,9 +140,17 @@ public class AtSpiStateTests
     }
 
     [Fact]
-    public void ACheckedRadioButtonIsSelected()
+    public void AChosenRadioButton_IsChecked_NotSelected()
     {
-        Assert.True(Has(Bits(new RadioButtonElement { Label = "On", IsChecked = true }), AtSpiConstants.StateSelected));
-        Assert.False(Has(Bits(new RadioButtonElement { Label = "Off" }), AtSpiConstants.StateSelected));
+        // As GTK's and a browser's: Orca reads the checked state, and said "not selected" of the chosen one.
+        ulong on = Bits(new RadioButtonElement { Label = "On", IsChecked = true }), off = Bits(new RadioButtonElement { Label = "Off" });
+        Assert.True(Has(on, AtSpiConstants.StateChecked));
+        Assert.False(Has(off, AtSpiConstants.StateChecked));
+        foreach (ulong bits in new[] { on, off })
+        {
+            Assert.True(Has(bits, AtSpiConstants.StateCheckable));
+            Assert.False(Has(bits, AtSpiConstants.StateSelectable));
+            Assert.False(Has(bits, AtSpiConstants.StateSelected));
+        }
     }
 }

@@ -4,7 +4,7 @@ namespace HultUI.Platform.Accessibility.Linux.Tests;
 
 /// <summary>
 /// Stands in for the a11y bus: every signal the bridge sends, one line each, object paths
-/// shortened to the element id ("root" for the application).
+/// shortened to the element id ("root" for the application, "window" for its window).
 /// </summary>
 internal sealed class SignalRecorder : IAtSpiSignals
 {
@@ -30,6 +30,7 @@ internal sealed class SignalRecorder : IAtSpiSignals
         Lines.Add($"text-changed:{(insert ? "insert" : "delete")} {Short(path)} {offset} {text}");
     public void EmitTextCaretMoved(string path, int offset) => Lines.Add($"text-caret-moved {Short(path)} {offset}");
     public void EmitTextSelectionChanged(string path) => Lines.Add($"text-selection-changed {Short(path)}");
+    public void EmitWindowEvent(string member, string path, string title) => Lines.Add($"window:{member} {Short(path)} {title}");
     public void EmitAnnouncement(string path, string text, int politeness) => Lines.Add($"announcement {Short(path)} {politeness} {text}");
     public void EmitCacheAdd(IAtSpiTree tree, AtSpiAccessible node) =>
         Lines.Add($"cache-add {Short(node.Path)} parent={Short(node.ParentPath)} index={node.IndexInParent}");

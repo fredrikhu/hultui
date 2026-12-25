@@ -17,6 +17,75 @@ adds `TerminalConnectionTraits.KeepsNoScrollback` to its `Traits`.
 **Why.** ConPTY has no scrollback and tells the shell by row where to write. See "Behind ConPTY" in
 `docs/design/TERMINAL.md`.
 
+### A calendar's days can be read, and picked with a screen reader
+
+**Fixed.** `MonthCalendar` and the calendar of a `DatePicker` told a screen reader only the chosen date. Nothing said
+which day the arrow keys were on, and TalkBack found no day to press. Each day of the month is now an item with its
+date in words ("Wednesday, 23 December 2026, today"), then come "Previous month" and "Next month".
+
+**What to do.** Usually nothing. The calendar's role is now `AccessibilityRole.List`, not `Group`: a test that looks it
+up by its role needs the new one. A translation gets three new members: `HultUIStrings.CalendarToday`,
+`PreviousMonth` and `NextMonth`.
+
+**Why.** WCAG 2.1.1 and 4.1.2. Heard in Orca, NVDA and Narrator.
+
+### Windows: a radio button's choice and a time field's new time are said
+
+**Fixed.** NVDA said nothing when Space chose a radio button, and Narrator nothing when Up or Down changed a
+`TimePicker`. Both say the new state or time now.
+
+**What to do.** Nothing in an app. On Windows a time field's UI Automation control type is now Spinner, not Edit: a
+UI test that looks it up by its type needs the new one. An element of your own with the role `TextInput` and an
+`AccessibleValue`, but no text of its own, is a spinner too, since Narrator reads the changes of nothing else like it.
+
+**Why.** WCAG 4.1.2. NVDA listens for an event of its own for radio buttons, and Narrator reads a text field's changes
+from its text, which a time field has none of.
+
+### Linux: Orca says what changes in the control with the focus
+
+**Fixed.** With a HultUI app in front, Orca said nothing when a check box, a switch, a radio button, a slider or a number field
+changed. It looks for the active window among the application's children, and the controls were there instead.
+
+- **The application has a window now,** with the window's title and a state that says it is active. The controls are in it.
+- **A radio button is "checked"**, as in GTK, where it was "selected". Orca called the chosen one "not selected".
+- **A text field has the role `entry`**, where it was `text`. Orca says "required" and "invalid entry" of no other.
+- **A time field's time and a dropdown's choice** are read, and so is each change.
+- **A letter typed in a field is said once.** The field's name came with the first one.
+
+**What to do.** Nothing in an app. A script of your own that walks the AT-SPI tree finds the controls one level
+further down: application, `frame`, controls.
+
+**Why.** Orca's speech was checked for the first time. `scripts/orca/orca.sh` does it without a Linux desktop.
+
+### A toast no longer hides the control that has the focus
+
+**Fixed.** A toast with an action stays until it is answered. Tab went on to controls under it that nobody could
+see. The toasts now move up while one of them would hide half or more of the focused control, and back afterwards.
+
+**What to do.** Nothing. A test that looks for a toast at a fixed place should not focus a control under it.
+
+**Why.** WCAG 2.2 AA, 2.4.11 (Focus not obscured).
+
+### The pointer can go onto a chart's tooltip
+
+**Fixed.** A chart's tooltip went away, or changed to the next bar's, as the pointer came to it. It now stays while the
+pointer is on it. It opens beside the pointer over bars and flame graphs, and above a point that the pointer is just
+below, so it is not in the way of going from one point to the next.
+
+**What to do.** Nothing.
+
+**Why.** WCAG 2.2 AA, 1.4.13 (Content on hover or focus): someone with a magnifier moves the pointer to read all of it.
+
+### A time field with seconds is a little wider
+
+**Fixed.** The middle parts of a time field were 22 to 23.6 px wide to the pointer. The colons now have the room that
+is missing: under 1 px in all for `HH:mm:ss` and `hh:mm AM` in the default font on Windows, 5 for `hh:mm:ss AM`.
+`HH:mm` is as it was.
+
+**What to do.** Usually nothing. A layout with exactly the old width needs those pixels.
+
+**Why.** WCAG 2.2 AA, 2.5.8 (Target size).
+
 ### White space at the end of a line takes no room
 
 **Fixed.** The space after a word no longer counts when HultUI decides whether the word fits on a line. This is
