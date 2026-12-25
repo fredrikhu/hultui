@@ -877,6 +877,10 @@ The system events and the focus event come in the same order and within 10 ms in
 A window that opens with an element focused gets its title in Narrator too ("HultUI - Terminal window, demo shell,
 editing"). A HultUI surface in a Windows Forms control still leaves its name to Windows: it is not a window of its own.
 
+A title that changes while the window is in front is not said, before the fix or after it (NVDA, Junction switching
+repository, runs `title-base-1` and `title-fixed-1`). Back in the window NVDA says the new title. Narrator was not
+heard at such a change: Junction kept the repository NVDA's check had opened, so nothing switched.
+
 **A start by hand** (Win+R, the path, Enter; three in each reader) says it too. In one of Narrator's three the
 transcript has "traysample window" as one word, and the report calls that a failure.
 
