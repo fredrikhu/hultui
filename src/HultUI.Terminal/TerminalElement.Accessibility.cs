@@ -173,7 +173,7 @@ public sealed partial class TerminalElement
         var geometry = frame is null ? null : new GridGeometry(frame, [.. columns], [.. widths]);
         // Not read-only, as Windows Terminal's is not: the user types in it. Where a text says it is, Narrator
         // takes the next Tab after the caret has gone to another line, as in a web page, and the program
-        // never gets it (plan 24, 7.8).
+        // never gets it (plan 24, 7.9).
         return new AccessibleText(text.ToString(), caret, selectionStart, selectionEnd, geometry, isReadOnly: false);
 
         void Add(char c, int column, byte width)

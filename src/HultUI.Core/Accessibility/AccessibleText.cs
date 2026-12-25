@@ -36,7 +36,7 @@ public sealed class AccessibleText
     /// <param name="visibleStart">The first character on screen; 0 for all of it.</param>
     /// <param name="visibleEnd">Past the last character on screen; -1 for the end.</param>
     /// <param name="isReadOnly">Whether nothing the user types there changes the text. Narrator takes Tab
-    /// for itself in a text that says so (plan 24, 7.8).</param>
+    /// for itself in a text that says so (plan 24, 7.9).</param>
     /// <param name="lineStarts">Where each drawn line starts, for text that wraps; null when the
     /// lines are the paragraphs. Every paragraph's start is a line's start whether listed or not.</param>
     public AccessibleText(string text, int caret = -1, int selectionStart = -1, int selectionEnd = -1,

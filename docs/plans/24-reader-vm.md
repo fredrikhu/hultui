@@ -669,9 +669,50 @@ The sample is built only when asked for: `Publish-GuestApps.ps1 -Apps terminal`.
   FullDescription of one (both tried).
 - **An announcement made as a reader first asks for the window is lost in NVDA**, whose focus is not in the app yet.
   A second later it is heard.
-- **Narrator keeps the first Tab or Shift+Tab after new output for itself**, and moves the focus from where its own cursor is.
-  The program does not get that Tab (completion in a shell), and Shift+Tab goes to the control before the
-  terminal. `main` before this step does the same (run `terminal-3.5a-main`). The next Tab reaches the app. Why is not known.
+- **Narrator kept the first Tab or Shift+Tab after new output for itself**, and moved the focus from where its own cursor was.
+  A shell missed its completion key. `main` before this step did the same (run `terminal-3.5a-main`). Fixed, below.
+
+**Why Narrator took Tab, and the fix (2026-12-25).** The terminal's text said it was read-only (UIA's `IsReadOnly`
+text attribute), and so did its value. New output takes the caret to another line, Narrator's cursor follows it there,
+and the next Tab is Narrator's: the window gets no key message, and Narrator says "title bar", where it went. After a
+letter typed on the same line it does not happen. It looks like the way Narrator works in a web page, where Tab goes
+on from its own cursor; that is a guess from what it reads and does, for nothing Microsoft has written about it was
+found. A traced build, which wrote down each call Narrator made and each key the window got, had one thing switched at
+a time (runs `narrator-tab-1` to `-4`):
+
+| Switched | The Tab after output reaches the program |
+|---|---|
+| **Nothing** | **no, 3 of 3** |
+| No announcement of the output | no |
+| No text-changed event | no |
+| A text range that says it can be selected | no |
+| Control type Text (also with Windows Terminal's class name) or Pane | no |
+| No caret event, or no caret told as the selection | yes |
+| Control type Edit | yes |
+| No text pattern | yes |
+| **The text says it is not read-only** | **yes, 4 of 4; two with Shift+Tab** |
+| The same, only from the cursor's line on | yes, and Shift+Tab |
+| The Value pattern says it is not read-only | yes, and Shift+Tab |
+
+Most rows were heard once, the two in bold several times. Either answer, the text's or the value's, is enough for
+Narrator to leave Tab alone. The terminal now says its text is not read-only, which is also true: the user types in
+it. Windows Terminal says the same of every range. The others cost more: without the caret Narrator does not read
+where the cursor goes, and an Edit is called one.
+
+**What else is heard differently.** Narrator says "editing" after the terminal's name, as it does of Windows Terminal. It no
+longer says "new line" after typed letters, nor the old prompt before the output. NVDA says the same as before.
+
+**The Windows consoles do not lose it.** The same small shell (`guest/console-reference.ps1`, app `conhost` or `wt` in a check)
+got the first Tab and Shift+Tab after output in both. Conhost's text is a Document, as the terminal's is, and Windows
+Terminal's is a Text; neither has a Value pattern. So the control type was not what had to change.
+
+**Two ways such a check proves nothing.**
+
+- **The letters did not arrive either.** Once the terminal lost the foreground after it started, and the app got no key at all.
+- **Narrator had left the text.** Once the unchanged build got its Tab: Narrator had said "pane" after the output, and said
+  nothing of the output after that.
+
+Both came in the first check of a Narrator run, so put one before it that does not matter.
 
 ## 8. Where the VM may differ from real hardware
 

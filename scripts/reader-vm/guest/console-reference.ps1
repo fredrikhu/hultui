@@ -1,7 +1,7 @@
 <#
 .SYNOPSIS
 The terminal reference: a small shell in Windows' own console window (conhost) or in Windows Terminal, no HultUI.
-docs/plans/24-reader-vm.md, section 7.8.
+docs/plans/24-reader-vm.md, section 7.9.
 
 .DESCRIPTION
 Answers "size" and Enter as the terminal sample's demo shell does, and writes every key it gets, with the guest's

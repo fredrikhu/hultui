@@ -198,7 +198,7 @@ public sealed class TextAreaTextPatternTests : IDisposable
         }
     }
 
-    /// <summary>What Narrator goes by to take Tab for itself in a text (plan 24, 7.8).</summary>
+    /// <summary>What Narrator goes by to take Tab for itself in a text (plan 24, 7.9).</summary>
     [WindowsFact]
     [SupportedOSPlatform("windows")]
     public void UIA_ATextsRanges_SayWhetherItIsReadOnly()
