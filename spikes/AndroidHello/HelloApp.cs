@@ -189,7 +189,8 @@ internal static class HelloApp
 
     /// <summary>
     /// Plan 25 step 3.2 (scripts/talkback-table-check.ps1): a table of 40 rows, or of 3,000 (`table-long`), whose
-    /// rows the bridge serves on demand. A press on a row chooses it, one on a header sorts.
+    /// rows the bridge serves on demand. A press on a row chooses it, and so do the arrow keys, Home and End; a
+    /// press on a header sorts.
     /// </summary>
     private static void RunTable(Stopwatch clock, int count)
     {
@@ -204,6 +205,7 @@ internal static class HelloApp
         private sealed record Row(string Name, int Kilobytes, string Kind);
         private readonly Row[] _rows;
         private readonly TableView<Row> _table;
+        private readonly HultUI.Core.Reactivity.Ref<HultUI.Core.Elements.VirtualListElement<Row>> _list = new();
         private Row? _chosen;
 
         public TablePage(int count)
@@ -223,12 +225,86 @@ internal static class HelloApp
             int chosen = -1;
             for (int i = 0; i < rows.Count && chosen < 0; i++)
                 if (rows[i] == _chosen) chosen = i;
+            var list = _table.Body(_rows).SelectedIndex(chosen).AccessibleName("Files").FlexGrow(1)
+                .OnActivateItem(Choose)
+                .OnKeyDown(e =>
+                {
+                    int next = e.Key switch
+                    {
+                        HultUI.Core.Events.KeyCode.Up => Math.Max(0, chosen - 1),
+                        HultUI.Core.Events.KeyCode.Down => Math.Min(rows.Count - 1, chosen + 1),
+                        HultUI.Core.Events.KeyCode.Home => 0,
+                        HultUI.Core.Events.KeyCode.End => rows.Count - 1,
+                        _ => -1,
+                    };
+                    if (next < 0) return;
+                    e.Handled = true;
+                    Choose(rows[next]);
+                    _list.Current?.ScrollIndexIntoView(next);
+                });
+            list.IsFocusable = true;
+            list.WithRef(_list);
             return Flex.Column(gap: 12).Padding(16).FlexGrow(1).Children(
                 Text.New("A table").FontSize(24f).FontWeight(FontWeight.Bold).FlexShrink(0),
                 _table.Header(),
-                _table.Body(_rows).SelectedIndex(chosen).AccessibleName("Files").FlexGrow(1)
-                    .OnActivateItem(row => { _chosen = row; Info($"chose {row.Name}"); MarkDirty(); }),
+                list,
                 HultUI.Core.Builders.Button.New("Next").FlexShrink(0));
+
+            void Choose(Row row)
+            {
+                _chosen = row;
+                Info($"chose {row.Name}");
+                MarkDirty();
+            }
+        }
+    }
+
+    /// <summary>
+    /// What TalkBack says as something else than a table's row is chosen (scripts/talkback-selected-check.ps1):
+    /// tabs, two swatches, a button that chooses another swatch than the one TalkBack is on, and a search field
+    /// that keeps the keyboard while its arrow keys choose in the list below it.
+    /// </summary>
+    private static void RunSelected(Stopwatch clock)
+    {
+        using var app = new Application("HultUI selected", 400, 800);
+        app.SetRoot(new SelectedPage().Mount());
+        Info($"selected sample made at {clock.ElapsedMilliseconds} ms");
+        app.Run();
+    }
+
+    private sealed class SelectedPage : HultUI.Core.Components.Component
+    {
+        private static readonly string[] Colours = ["Blue", "Green"], Towns = ["Oslo", "Paris", "Quito", "Rome", "Sofia"];
+        private int _colour = -1, _town;
+
+        public override HultUI.Core.Elements.Element Build() => Flex.Column(gap: 16).Padding(16).FlexGrow(1).Children(
+            HultUI.Core.Elements.Tabs.New().Height(100).FlexGrow(0).FlexShrink(0)
+                .Tab(new HultUI.Core.Elements.TabItem { Label = "First", Content = () => Text.New("The first page") })
+                .Tab(new HultUI.Core.Elements.TabItem { Label = "Second", Content = () => Text.New("The second page") }),
+            Flex.Row(gap: 16).FlexShrink(0).Children([.. Colours.Select((name, i) => (HultUI.Core.Elements.Element)
+                HultUI.Core.Builders.Button.New(name).AccessibleSelected(_colour == i).OnClick(_ => Colour(i)))]),
+            HultUI.Core.Builders.Button.New("Choose Green").FlexShrink(0).OnClick(_ => Colour(1)),
+            TextInput.New("").AccessibleName("Find a town").FlexShrink(0).OnKeyDown(e =>
+            {
+                int next = e.Key switch
+                {
+                    HultUI.Core.Events.KeyCode.Up => Math.Max(0, _town - 1),
+                    HultUI.Core.Events.KeyCode.Down => Math.Min(Towns.Length - 1, _town + 1),
+                    _ => -1,
+                };
+                if (next < 0) return;
+                e.Handled = true;
+                _town = next;
+                MarkDirty();
+            }),
+            HultUI.Core.Elements.VirtualListElement<string>.New().ItemHeight(48).Height(260).FlexShrink(0)
+                .RenderWith(t => Text.New(t)).Items(Towns).SelectedIndex(_town).AccessibleName("Towns"));
+
+        private void Colour(int i)
+        {
+            _colour = i;
+            Info($"colour {Colours[i]}");
+            MarkDirty();
         }
     }
 
@@ -367,6 +443,7 @@ internal static class HelloApp
             else if (Sample == "language") RunLanguage(clock);
             else if (Sample == "table") RunTable(clock, 40);
             else if (Sample == "table-long") RunTable(clock, 3_000);
+            else if (Sample == "selected") RunSelected(clock);
             else if (Sample == "targets") TargetsPage.Run(clock);
             else if (Sample == "video") RunVideo(clock);
             else if (Sample == "password") RunPassword(clock);

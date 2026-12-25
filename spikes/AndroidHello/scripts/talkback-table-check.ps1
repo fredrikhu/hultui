@@ -10,8 +10,7 @@ param([string] $Serial = 'emulator-5554', [string[]] $Sample = @('table', 'table
 . "$PSScriptRoot\talkback-lib.ps1"
 
 function Said { @(Heard | Where-Object { $_ -match '^said: ' } | ForEach-Object { $_ -replace '^said: ', '' }) -join ' | ' }
-# What was said once it has $pattern in it, or after $seconds. "Selected" and the sort are said after a row's name where
-# the row is a node: TalkBack says the name first, which takes it some seconds.
+# What was said once it has $pattern in it, or after $seconds.
 function Said-Until([string] $pattern, [int] $seconds = 10) {
     $until = [DateTime]::Now.AddSeconds($seconds)
     while (($said = Said) -notmatch $pattern -and [DateTime]::Now -lt $until) { Start-Sleep -Milliseconds 300 }
@@ -41,7 +40,7 @@ try {
         Adb logcat -c
         DoubleTap $row.X $row.Y
         $said = Said-Until '(^| )Selected( |$)'
-        Check "$name, a double tap chooses it, and says so" ([bool]((Heard) -match '^app: chose File 3$') -and $said -cmatch '(^| )Selected( |$)') $said
+        Check "$name, a double tap chooses it, and says that alone" ([bool]((Heard) -match '^app: chose File 3$') -and $said -cmatch '(^| )Selected( |$)' -and $said -notmatch 'File 3') $said
 
         Adb logcat -c
         SwipeRight
@@ -70,7 +69,7 @@ try {
         Adb logcat -c
         DoubleTap $size.X $size.Y
         $said = Said-Until 'Sorted by'
-        Check "$name, a double tap on a column's header sorts, and says how" ($said -match 'Sorted by Size, ascending') $said
+        Check "$name, a double tap on a column's header sorts, and says how, not the chosen row" ($said -match 'Sorted by Size, ascending' -and $said -notmatch 'File') $said
         SwipeRight
         Adb logcat -c
         SwipeLeft
