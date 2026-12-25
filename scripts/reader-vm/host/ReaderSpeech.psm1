@@ -14,7 +14,7 @@ function ConvertTo-SpeechTokens {
     <#
     .SYNOPSIS
     Splits speech into the tokens assertions compare: lower case, "." inside a word said as "dot",
-    other punctuation dropped, number words as digits ("twenty one" -> "21").
+    other punctuation dropped, number words as digits ("twenty one" -> "21"), "23rd" as "23".
     #>
     param([AllowEmptyString()][AllowNull()][string]$Text)
     if ([string]::IsNullOrWhiteSpace($Text)) { return ,@() }
@@ -24,6 +24,8 @@ function ConvertTo-SpeechTokens {
     $t = $t -replace "(?<=\p{L})'(?=\p{L})", ''          # don't -> dont, so Whisper's and NVDA's agree
     $t = $t -replace '−', '-'                         # the minus sign Junction draws
     $t = $t -replace '[^\p{L}\p{N}]+', ' '
+    $t = $t -replace '\b(\d+)(?:st|nd|rd|th)\b', '$1'    # December 23rd -> 23: Whisper writes a date either way
+    $t = $t -replace '\b(\d+)([ap]m)\b', '$1 $2'         # 9.30am -> 9 dot 30 am, as "9.30 a.m." without its dots
     $raw = @($t.Split(' ', [StringSplitOptions]::RemoveEmptyEntries))
     $out = [System.Collections.Generic.List[string]]::new()
     for ($i = 0; $i -lt $raw.Count; $i++) {

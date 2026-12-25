@@ -21,8 +21,8 @@ namespace HultUI.Headless.Tests;
 /// ValueValue property change carrying the whole document and an AT-SPI accessible-value signal
 /// with it, besides the text change. As Chromium: a contenteditable's ValueValue change carries no
 /// text (Blink sends no value for a non-atomic text field), and AT-SPI's accessible-value is a
-/// range value's. The value is still there to read. A text input, which offers no text pattern,
-/// still tells its value, as an &lt;input&gt;'s change does.
+/// range value's. The value is still there to read. A text input still tells its value on Windows, as
+/// an &lt;input&gt;'s change does; on Linux its text change says it, once.
 /// </summary>
 public class A11yTextValueTests
 {
@@ -224,13 +224,15 @@ public class A11yTextValueTests
                 $"text-caret-moved {editor.Id.Value} 1",
             ], signals.Lines);
 
-            // A text input has no Text interface here: its value change is how a reader hears it.
+            // A text input's text change is how a reader hears it. With an accessible-value beside it Orca
+            // said the field again at the first letter.
             session.Window.Click(input);
             session.PumpFrame();
             signals.Lines.Clear();
             session.Window.TypeText("y");
             session.PumpFrame();
-            Assert.Contains($"property-change:accessible-value {input.Id.Value} y", signals.Lines);
+            Assert.Contains($"text-changed:insert {input.Id.Value} 0 y", signals.Lines);
+            Assert.DoesNotContain(signals.Lines, l => l.Contains("accessible-value", StringComparison.Ordinal));
         }
         finally { AccessibilityClients.Force = null; }
     }

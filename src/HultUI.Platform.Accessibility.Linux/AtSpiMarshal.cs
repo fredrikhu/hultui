@@ -116,7 +116,11 @@ internal static class AtSpiMarshal
         if (node.Focused) Set(AtSpiConstants.StateFocused);
         if (node.Selectable) Set(AtSpiConstants.StateSelectable);
         if (node.Selected) Set(AtSpiConstants.StateSelected);
-        if (node.Toggled == true) Set(AtSpiConstants.StateChecked);
+        if (node.Toggled is { } toggled)
+        {
+            Set(AtSpiConstants.StateCheckable);
+            if (toggled) Set(AtSpiConstants.StateChecked);
+        }
         // Expandable says there is something to open, which is what makes a reader say
         // "collapsed" rather than nothing for a closed one.
         if (node.Expanded is { } expanded)
@@ -124,7 +128,7 @@ internal static class AtSpiMarshal
             Set(AtSpiConstants.StateExpandable);
             if (expanded) Set(AtSpiConstants.StateExpanded);
         }
-        if (node.IsRoot) Set(AtSpiConstants.StateActive);
+        if (node.Active) Set(AtSpiConstants.StateActive);
         var applied = node.Node;
         if (applied is { IsRequired: true }) Set(AtSpiConstants.StateRequired);
         // Both, as Chromium gives them: Orca takes a text that is not editable for a read-only one.

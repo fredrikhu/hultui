@@ -1013,7 +1013,6 @@ public class A11yLeafPatchTests
         string bullets = new(TextInputElement.MaskGlyph, 7);
         Assert.Equal(
         [
-            $"property-change:accessible-value {input.Id.Value} {bullets}",
             $"text-changed {input.Id.Value} True 0 {bullets}",
         ], signals.Lines);
         Assert.All(signals.Lines, line => Assert.DoesNotContain("hunter2", line));

@@ -319,6 +319,35 @@ public class AccessibilityGalleryTests
         Assert.True(problems.Count == 0, string.Join('\n', problems));
     }
 
+    /// <summary>WCAG 1.4.10, and with it 1.4.4: larger text scales the whole app, so at 200 % a window 640 wide
+    /// has the room of one 320 wide.</summary>
+    [Fact]
+    public void EveryControl_FitsAWindow320Wide()
+    {
+        var problems = new List<string>();
+        foreach (var (name, scene) in Scenes)
+        {
+            using var session = HeadlessSession.Create(320, 480, options: HeadlessOptions.Golden());
+            var element = scene.Make();
+            session.Window.SetRoot(Box.New().Padding(8).Width(320).Height(480).Children(element));
+            session.PumpFrames(3);
+            scene.Then?.Invoke(session, element);
+            session.PumpFrames(2);
+            session.PumpFrame(TimeSpan.FromSeconds(1));
+
+            void Look(Element e)
+            {
+                var box = e.WindowBorderBox;
+                if (box.Width > 0 && (box.X < -0.5f || box.Right > 320.5f)) problems.Add($"{name}: {e.GetType().Name} from {box.X} to {box.Right}");
+                if (e is ScrollViewElement) return;   // what is in it can be scrolled to
+                foreach (var child in e.Children) Look(child);
+            }
+            Look(element);
+            foreach (var popup in session.Window.OverlayContents) Look(popup);
+        }
+        Assert.True(problems.Count == 0, string.Join('\n', problems));
+    }
+
     /// <summary>WCAG 2.4.7, which takes two frames to see and so is not the audit's: when Tab gets to
     /// something, some of what is drawn changes by 3 to 1, a ring or at least a caret.</summary>
     [Theory, InlineData("Light"), InlineData("Dark")]

@@ -99,8 +99,8 @@ public class AtSpiTableTests
         var table = scene.Table;
         Assert.Equal((AtSpiConstants.RoleTable, count), (table.Role, table.ChildCount));
         Assert.Contains(AtSpiConstants.TableInterface, table.Interfaces);
-        // The application, the title, the table and the rows that have nodes: no object for a cell.
-        Assert.Equal(count > 2_000 ? 3 : 3 + count, scene.Tree.All.Count);
+        // The application, its window, the title, the table and the rows that have nodes: no object for a cell.
+        Assert.Equal(count > 2_000 ? 4 : 4 + count, scene.Tree.All.Count);
 
         var row = scene.Row(7);
         Assert.Equal((AtSpiConstants.RoleTableRow, 3, true), (row.Role, row.ChildCount, row.HasAction));

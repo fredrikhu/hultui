@@ -482,6 +482,8 @@ public sealed class FlameGraphElement<T> : ChartElement
         return index < 0 || index >= _nodes.Length ? default : FrameRect(index, ContentSize);
     }
 
+    private protected override bool PointsRunDown => true;
+
     private protected override int PointAt(Point local)
     {
         EnsureTree();
