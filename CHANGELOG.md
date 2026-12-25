@@ -864,6 +864,9 @@ is drawn outside the terminal, so leave it 4 pixels beside other controls; at th
   clicks, and a full-screen program, or one that asked for every key, its Shift+F10.
 - **A disabled terminal's cursor** is hollow and does not blink.
 
+**Fixed.** With Narrator on, the program did not get the first Tab after new output, so a shell did not complete. Narrator
+took it because the terminal's text said it was read-only.
+
 **What to do.** Nothing in most apps. An app that handles Ctrl+Shift+L, Ctrl+Shift+M or another of these chords in an
 ancestor of the terminal keeps it: give the user another key with `TerminalElement.Shortcuts.Rebind("leave", ...)`. An app
 that wants no menu sets the terminal's `ContextMenuItems` to null. One that opened its own on a right click sets

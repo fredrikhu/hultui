@@ -699,6 +699,9 @@ it what Windows Terminal has: text a reader moves through, and announcements of 
     emulator's generation, the selection or the cell grid changes: an unchanged screen is the same
     snapshot.
   - **In the selection mode** the caret is the mode's place, and each move is told at once.
+  - **It is not read-only** (UIA's `IsReadOnly` text attribute), for the user types in it. While it said it was, Narrator
+    kept the first Tab after new output for itself and a shell missed its completion key (docs/plans/24-reader-vm.md,
+    7.9). The value stays read-only: a client cannot set it.
   - **Geometry** is the cell grid, from where the element last drew: a character's columns times
     the cell width, a wide one two cells wide.
 - **The way out is announced** as the focus comes, for Tab does not leave: "Leave the terminal: Ctrl+Shift+L,
