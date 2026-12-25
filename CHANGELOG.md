@@ -17,6 +17,18 @@ up by its role needs the new one. A translation gets three new members: `HultUIS
 
 **Why.** WCAG 2.1.1 and 4.1.2. Heard in Orca, NVDA and Narrator.
 
+### Windows: a radio button's choice and a time field's new time are said
+
+**Fixed.** NVDA said nothing when Space chose a radio button, and Narrator nothing when Up or Down changed a
+`TimePicker`. Both say the new state or time now.
+
+**What to do.** Nothing in an app. On Windows a time field's UI Automation control type is now Spinner, not Edit: a
+UI test that looks it up by its type needs the new one. An element of your own with the role `TextInput` and an
+`AccessibleValue`, but no text of its own, is a spinner too, since Narrator reads the changes of nothing else like it.
+
+**Why.** WCAG 4.1.2. NVDA listens for an event of its own for radio buttons, and Narrator reads a text field's changes
+from its text, which a time field has none of.
+
 ### Linux: Orca says what changes in the control with the focus
 
 **Fixed.** With a HultUI app in front, Orca said nothing when a check box, a switch, a radio button, a slider or a number field

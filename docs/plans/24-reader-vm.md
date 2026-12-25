@@ -264,7 +264,7 @@ step, so a failure shows what was said instead.
 - **NVDA:** the step's text parts are joined with spaces, lower-cased, and runs of white space and
   punctuation made one space. A phrase matches when its normalized words appear as a contiguous run.
 - **Narrator (transcript):** the same, plus spoken forms: digits and number words are made the same
-  ("1 of 3" = "one of three"), "dot" and "." are made the same, and a phrase may list alternatives
+  ("1 of 3" = "one of three", "23rd" = "23", "9.30am" = "9.30 am"), "dot" and "." are made the same, and a phrase may list alternatives
   (`"x.txt|x dot txt"`) for what Whisper writes. A phrase matches when its words appear in order with
   at most one word's difference for phrases of four or more words. Whisper gets the app's vocabulary as
   its prompt.
@@ -713,6 +713,47 @@ Terminal's is a Text; neither has a Value pattern. So the control type was not w
   nothing of the output after that.
 
 Both came in the first check of a Narrator run, so put one before it that does not matter.
+
+### 7.10 One of each control (plan 25, step 3.6)
+
+`checks/controls-walk.json` goes through `scripts/orca/Walk`, the app Orca is heard with (10): `Publish-GuestApps.ps1
+-Apps walk`. It listens for the new value after a key, not for the key.
+
+**What was heard (2026-12-25, run `step36c`):**
+
+| Step | NVDA | Narrator |
+|---|---|---|
+| Tab to a read-only field | "Fixed edit read only abc" | "fixed, edit, read-only, abc" |
+| Dropdown opened, Down, Enter | "Medium 2 of 3", "Large 3 of 3", "Size combo box Large collapsed" | "medium, 2 of 3, selected", "large, 3 of 3, selected", "size, large, combo box, read only, collapsed" |
+| Number field, Up | "Copies spin button 5", "6" | "copies, spinner, 5, minimum zero and maximum 100", "6" |
+| Slider, Right | "Volume slider 30", "31" | "volume, slider, 30%", "31%" |
+| Time field, Up | "At spin button 09:30 AM", "10:30 AM" | "At, spinner, 9.30 a.m., editable", "10.30 a.m." |
+| Check box, switch, each with Space | "checked" | "checked" |
+| Radio button, Space | "Hourly radio button not checked 1 of 2", "checked" | "Hourly, radio button, non-selected, one of two", "selected" |
+| Date field opened | "Tuesday, December 22, 2026 22 of 33" | "Tuesday, December 22, 2026, 22 of 33, selected" |
+| Right, Down, PageDown, Up | "Wednesday, December 23, 2026 not selected 23 of 33", then December 30, January 30 and January 23 | the same days, with no "not selected" |
+| Enter | "From combo box 1/23/2027 collapsed" | "From, January 23, 2027, combo box, read-only, collapsed" |
+
+**What it means.**
+
+- **NVDA hears a radio button's choice from the event `ElementSelected` alone.** With only the change of the property
+  `IsSelected` it said nothing after Space. The bridge raises both, as WPF and WinUI do.
+- **Narrator reads an Edit's changes from its text pattern.** A time field has no text to walk through, and Up was silent.
+  Five forms of it were heard in one run (`step36-forms`):
+
+| Form | Narrator, after Up |
+|---|---|
+| Edit with the Value pattern, as it was | nothing |
+| The same, and the change told with its old value | nothing |
+| **Spinner with the Value pattern** | **"10.30 a.m."** |
+| The same, and a text-changed event | "10.30 a.m." |
+| Combo box with the Value pattern | "Charlie, 10.30 a.m., combo box": the name each time |
+
+- **NVDA reads all five alike**, with the word for the type: "edit", "spin button", "combo box".
+- **A date field that can be typed in** (`AllowTyping`) is a combo box, and both readers say its new date.
+- **What Whisper writes** may be "December 30th", "9.30am", or "thrum" for "From". The matcher takes the first two (5.3), and
+  the check the date beside the third. The run marked two Narrator steps failed for such spellings; the same transcript
+  passes all 24 with the rule in place.
 
 ## 8. Where the VM may differ from real hardware
 
