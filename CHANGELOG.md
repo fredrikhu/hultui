@@ -373,6 +373,18 @@ still never end the application.
 **Why.** One failing click handler ended the whole application, and the app could not tell what had failed
 or what state was left (plan 25, step 1.4a).
 
+### Windows: a window with nothing focused is said when it comes to the front
+
+**Fixed.** NVDA and Narrator said nothing when a window came to the front and no element in it had the focus: as the
+app started, by Alt+Tab, and back from the tray. They now say the window's title, as for a native window.
+
+**What to do.** Nothing. A window that focuses an element as it opens is still the better start: NVDA then says the
+title and that element, Narrator the element.
+
+**Why.** The window told UI Automation where the focus was only when an element had it. A new window's title is said a
+quarter of a second or so after the window shows: told sooner, while the reader is still meeting the window, it reached
+neither reader. Heard in both beside Windows Forms, WPF and plain Win32 windows.
+
 ### An app can live in the tray
 
 **Added.**
