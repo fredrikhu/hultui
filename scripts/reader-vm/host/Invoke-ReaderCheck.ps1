@@ -82,6 +82,10 @@ $appDefs = @{
                   Args = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'C:\harness\console-reference.ps1', 'console') }
     wt       = @{ Exe = 'C:\Users\reader\AppData\Local\Microsoft\WindowsApps\wt.exe'; Env = @{}; WindowOf = 'WindowsTerminal'
                   Args = @('powershell.exe', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'C:\harness\console-reference.ps1', 'shell') }
+    # An app in the tray (guest\tray-app), and the same in Windows Forms with the system's menu (guest\tray-reference.ps1).
+    tray     = @{ Exe = $manifest.exe.tray; Env = @{}; Args = @() }
+    'tray-native' = @{ Exe = 'C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe'; Env = @{}
+                       Args = @('-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', 'C:\harness\tray-reference.ps1') }
     # The WinUI reference (guest\winui-reference): Windows' own XAML controls with heading levels.
     winui    = @{ Exe = $manifest.exe.winui; Env = @{}; Args = @() }
     # Its form: labelled, required and invalid fields.
@@ -343,7 +347,7 @@ function Initialize-GuestRun {
 
     $s = Get-ReaderSession
     # The guest scripts as committed, over the checkpoint's copies (the agent itself stays as it is).
-    foreach ($g in 'desktop.ps1', 'fixtures.ps1', 'native-reference.ps1', 'win32-reference.ps1', 'wpf-reference.ps1', 'console-reference.ps1', 'table-reference.ps1', 'uia-dump.ps1') {
+    foreach ($g in 'desktop.ps1', 'fixtures.ps1', 'native-reference.ps1', 'win32-reference.ps1', 'wpf-reference.ps1', 'console-reference.ps1', 'table-reference.ps1', 'tray-reference.ps1', 'uia-dump.ps1') {
         Copy-Item -ToSession $s -Path (Join-Path $PSScriptRoot "..\guest\$g") -Destination "C:\harness\$g" -Force
     }
     Copy-Item -ToSession $s -Path $pack -Destination "C:\harness\apps-$Build.tar" -Force
