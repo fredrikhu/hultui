@@ -419,10 +419,10 @@ public class A11yGateOnClientTests
 
     /// <summary>
     /// Narrator said a window's title when a WPF or a Windows Forms window with an element focused came
-    /// back to the front, and only the element for HultUI's (heard in the reader VM, 2026-12-25). A focus event's
-    /// element is read with its ancestors through the app's own providers, and the window's root answered no
-    /// name there: Windows' provider for the window, which has it, is not one of them. The root answers its
-    /// title, as it is now; a window without one leaves the name to Windows.
+    /// back to the front, and only the element for HultUI's (heard in the reader VM, 2026-12-25). It asks the
+    /// window's root for its name as it reads the focused element's ancestors, and the root gave none, though
+    /// Windows' provider for the window has it. The root answers its title, as it is now; a window without
+    /// one leaves the name to Windows.
     /// </summary>
     [WindowsFact]
     public void TheWindowsRoot_AnswersTheTitleAsItsName()
