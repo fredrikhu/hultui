@@ -381,6 +381,8 @@ public partial class InputHandler
     private void EraseInDisplay(Params parameters, bool selective = false)
     {
         var mode = parameters.GetParam(0, 0);
+        if (mode is >= 0 and <= 3)
+            SettleForErasing();
 
         var hasBlocks = _buffer.HasMultiRowSizedRuns;
 
@@ -444,6 +446,7 @@ public partial class InputHandler
 
     private void EraseInLine(Params parameters, bool selective = false)
     {
+        SettleForErasing();
         var mode = parameters.GetParam(0, 0);
         var line = _buffer.Lines[_buffer.Y + _buffer.YBase];
         if (line == null)
