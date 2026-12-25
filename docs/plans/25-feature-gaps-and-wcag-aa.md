@@ -616,6 +616,25 @@ tabs, terminal and diagram parts are steps 2.7 and 3.x, links 2.3.
   show their cursor turn the ring off.
 - **Not done:** the audit does not check that something can be seen of a focus an element shows itself.
 
+**As built (step 3.5a): the terminal by keyboard.** The keys and what each does are in `docs/design/TERMINAL.md`, "Input".
+
+- **The findings held** (run): Tab and every other key went to the program, no key opened a menu, and a link or a
+  selection needed the mouse. A right click opened no menu either, not even one the app had set.
+- **No app has a terminal in it.** Junction and Vesper Commander start the desktop's own. Only the sample changes.
+- **The way out** is Ctrl+Shift+L, announced to readers as the focus comes and shown in the menu. It can be changed.
+  A program cannot tell it from Ctrl+L in the usual encoding, so nothing is taken from one.
+- **The selection mode** is Ctrl+Shift+M, as in Windows Terminal, with its keys. Tab goes to the links by step 2.3's
+  `KeyboardStops`. An app that has either chord above the terminal keeps it.
+- **Text stays put.** The plan asked this for the mode. The pointer's selection had the same fault, a resize
+  left it on other text, and takes the same way now.
+- **The menu keys** are the program's only when it has the whole screen or asked for every key. Menu opens the menu everywhere:
+  the terminal never sent it to a program.
+- **Blinking** has a switch in the menu and one for the app, and reduced motion turns it off.
+- **Both readers were heard** (plan 24, 7.9). Narrator keeps the first Tab after new output for itself, with or without this step.
+- **There is no read-only terminal** to look after. One whose program has ended can still be read and copied from.
+- **Not done:** a wide character that has no room at a row's end leaves a cell that the engine stores as a space. Copying
+  that line has a space too many, as before, and a resize drops the cell, also when the program had written a space there.
+
 ### B3. Links for screen readers
 
 - **Finding: holds (run).** A label with a link is one plain "Label" node. All three bridges already know

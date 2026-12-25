@@ -148,6 +148,8 @@ internal enum TerminalModes : ushort
     ApplicationCursorKeys = 1 << 5,
     /// <summary>The program tracks the mouse at all (any of <see cref="MouseTracking"/>).</summary>
     MouseTracking = 1 << 6,
+    /// <summary>The program asked for every key as an escape code (kitty keyboard protocol, flag 8).</summary>
+    AllKeys = 1 << 7,
 }
 
 /// <summary>A place in the terminal's text: a line counted from the first line the terminal ever
@@ -162,6 +164,25 @@ internal enum TerminalModes : ushort
 internal sealed record LogicalLine(long FirstLine, int[] RowStarts, string Text)
 {
     public int RowCount => RowStarts.Length;
+}
+
+/// <summary>
+/// One logical line of the buffer, its wrapped rows joined, as the selection mode's place moves in it:
+/// the text, and for each character the cell it is in. The cell after the last character comes last in
+/// <paramref name="Cells"/>; the blanks a line ends with are no text.
+/// </summary>
+internal sealed record TextLine(long FirstRow, int RowCount, string Text, TerminalPosition[] Cells)
+{
+    public long LastRow => FirstRow + RowCount - 1;
+
+    /// <summary>The first character at <paramref name="at"/> or after it; the text's length past them all.</summary>
+    public int OffsetOf(TerminalPosition at)
+    {
+        int i = Array.BinarySearch(Cells, at);
+        if (i < 0) return Math.Min(~i, Text.Length);
+        while (i > 0 && Cells[i - 1] == at) i--;   // the first of a cluster's characters
+        return i;
+    }
 }
 
 /// <summary>One stretch of an OSC 8 link on a visible row: columns [<paramref name="Start"/>,
@@ -256,7 +277,10 @@ internal interface ITerminalEmulator : IDisposable
     int Rows { get; }
 
     void Feed(ReadOnlySpan<byte> output);
-    void Resize(int columns, int rows);
+
+    /// <summary>Resizes the grid, and moves the places in <paramref name="keep"/> with their text:
+    /// a new width wraps the lines elsewhere.</summary>
+    void Resize(int columns, int rows, Span<TerminalPosition> keep = default);
     void CopySnapshot(TerminalSnapshot into);
 
     /// <summary>The bytes a key sends, or null for none: printable keys without Ctrl or Alt send
@@ -303,6 +327,17 @@ internal interface ITerminalEmulator : IDisposable
     /// scrollback); 0 moves nothing.</summary>
     void ScrollViewport(int lines);
     void ScrollToBottom();
+
+    /// <summary>The line at the viewport's top.</summary>
+    long ViewportTop { get; }
+
+    /// <summary>Puts line <paramref name="line"/> at the viewport's top, as far as there are lines;
+    /// returns the one that is there.</summary>
+    long ScrollTo(long line);
+
+    /// <summary>The logical line holding <paramref name="line"/>, or the nearest one there is: from the
+    /// oldest line kept to the last with text or the cursor.</summary>
+    TextLine ReadLine(long line);
 
     /// <summary>The text from <paramref name="start"/> to <paramref name="end"/> (exclusive), wrapped
     /// rows joined, other lines ending in "\n", trailing blanks dropped.</summary>

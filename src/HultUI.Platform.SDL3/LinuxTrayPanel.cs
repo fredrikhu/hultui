@@ -22,6 +22,7 @@ internal sealed class LinuxTrayPanel : IDisposable
 
     private readonly Action _changed;
     private readonly string? _address;
+    private readonly Lock _gate = new();   // over the two, which the pump has to see change together
     private volatile bool _there;
     private volatile bool _stale;
     private Task? _first;
@@ -51,12 +52,16 @@ internal sealed class LinuxTrayPanel : IDisposable
         }
     }
 
-    /// <summary>Whether a panel came, went or was replaced since the last time.</summary>
-    public bool Update()
+    /// <summary>Whether a panel is there, and whether one came, went or was replaced since the last time. The two in
+    /// one: an icon made for a panel whose coming was told only after was taken away and made again.</summary>
+    public (bool There, bool Changed) Update()
     {
-        if (!_stale) return false;
-        _stale = false;
-        return true;
+        lock (_gate)
+        {
+            bool changed = _stale;
+            _stale = false;
+            return (_there, changed);
+        }
     }
 
     private async Task ConnectAsync()
@@ -127,9 +132,12 @@ internal sealed class LinuxTrayPanel : IDisposable
 
     private void Set(bool there)
     {
-        if (_there == there) return;
-        _there = there;
-        _stale = true;
+        lock (_gate)
+        {
+            if (_there == there) return;
+            _there = there;
+            _stale = true;
+        }
         _changed();
     }
 

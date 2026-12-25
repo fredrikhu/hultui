@@ -138,7 +138,23 @@ the keyboard, as Junction does: its log's tickets are links in the commit's own 
 `TabIndex = -1` leaves the links to a click and `Focus()` alone, as it does any element.
 
 **An editable `RichTextEditor` and a terminal keep Tab and Enter for themselves.** Their links open by
-Ctrl+click, by a screen reader and, in the editor, from the context menu.
+Ctrl+click, by a screen reader and from the context menu. In a terminal's selection mode (Ctrl+Shift+M) Tab and
+Enter are the links'.
+
+---
+
+## Out of a terminal
+
+A `TerminalElement` gives Tab to the program in it, which needs it. So it has other keys, which its context menu
+shows and a screen reader is told:
+
+- **Ctrl+Shift+L** moves the focus to the next control.
+- **Ctrl+Shift+M, then Shift+Tab** goes to the previous one. This starts the selection mode, where Tab and Shift+Tab
+  go from link to link on the screen and then out.
+- **Your app decides.** Both can be changed (`TerminalElement.Shortcuts.Rebind("leave", ...)`), both are offered to the
+  terminal's ancestors first, and an app with a key of its own out of the terminal can go on using it.
+
+All the keys are in [design/TERMINAL.md](design/TERMINAL.md#input).
 
 ---
 
@@ -594,7 +610,7 @@ box's item has the keyboard focus:
 |---|---|
 | A list (or table) over a `VirtualListElement`, item nodes or served on demand | its `SelectedIndex` item (a multi-select list's cursor); the list itself while that is -1 |
 | An open context menu or menu bar's menu (it takes the keys; the element focus stays where it was) | its highlighted entry; a submenu's once an entry of its own is highlighted; the menu itself while none is |
-| A label or a read-only rich text editor with the keyboard on one of its links | that link; the element itself while it is on none |
+| A label, a read-only rich text editor or a terminal in its selection mode, with the keyboard on one of its links | that link; the element itself while it is on none |
 | A `MenuBar` with the keys (F10, Alt), no menu open | the title ← and → are on |
 | A focusable element above a list built with `.TakesAncestorFocus()` (a pane that walks the list's cursor) | that list's `SelectedIndex` item |
 | An element inside a row of a list (the open row) | that element, as everywhere else |

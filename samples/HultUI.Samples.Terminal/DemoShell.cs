@@ -277,7 +277,9 @@ public sealed class DemoShell
             Write($"  {Esc}[36m{name,-16}{Esc}[0m {what}\r\n");
         Write($"\r\n  Select with the mouse (double-click a word, triple-click a line), copy with\r\n" +
               $"  Ctrl+Shift+C, paste with Ctrl+Shift+V. Shift selects even when a program has the mouse.\r\n" +
-              $"  Alt+drag selects a block. Ctrl+Shift+F finds in the scrollback.\r\n");
+              $"  Alt+drag selects a block. Ctrl+Shift+F finds in the scrollback.\r\n" +
+              $"  By keyboard: Ctrl+Shift+M selects and opens links, Ctrl+Shift+L leaves the terminal,\r\n" +
+              $"  and the Menu key or a right click opens the menu.\r\n");
     }
 
     private void Colours()

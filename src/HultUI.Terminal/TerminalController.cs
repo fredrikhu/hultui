@@ -64,6 +64,7 @@ public sealed class TerminalController : IDisposable
     private readonly Signal<string?> _workingDirectory = new(null);
     private readonly Signal<int> _scrollback;
     private readonly Signal<long?> _maxScrollbackBytes;
+    private readonly Signal<bool> _blinking;
     private readonly Signal<int> _columns = new(80);
     private readonly Signal<int> _rows = new(24);
 
@@ -77,6 +78,7 @@ public sealed class TerminalController : IDisposable
         Options = options ?? new TerminalOptions();
         _scrollback = new(Options.Scrollback);
         _maxScrollbackBytes = new(Options.MaxScrollbackBytes);
+        _blinking = new(Options.Blinking);
 
         _emulator = new XtermEmulator(_columns.Value, _rows.Value, EffectiveScrollback(_columns.Value),
             Options.Theme, Options.TermName, Options.Images, Options.MaxImageBytes);
@@ -147,6 +149,25 @@ public sealed class TerminalController : IDisposable
     /// what <see cref="MaxScrollbackBytes"/> holds.</summary>
     public int EffectiveScrollbackLines => EffectiveScrollback(Columns);
 
+    /// <summary>
+    /// Whether what the program makes blink does: its cursor, and text (SGR 5). False shows both
+    /// steadily. Starts at <see cref="TerminalOptions.Blinking"/>; the terminal's context menu turns it
+    /// off and on. Nothing blinks while the system asks for reduced motion, whatever this says. UI thread.
+    /// </summary>
+    public bool Blinking
+    {
+        get => _blinking.Value;
+        set
+        {
+            if (_blinking.Peek() == value) return;
+            _blinking.Value = value;
+            ContentChanged?.Invoke();
+        }
+    }
+
+    /// <summary><see cref="Blinking"/> without tracking it: for drawing.</summary>
+    internal bool BlinkingNow => _blinking.Peek();
+
     // ──── Events (UI thread) ────
 
     /// <summary>The program ended, with its exit code when the connection knows one. Raised once.</summary>
@@ -163,13 +184,22 @@ public sealed class TerminalController : IDisposable
     public event Action<TerminalClipboardRequest>? ClipboardWriteRequested;
 
     /// <summary>
-    /// The user Ctrl+clicked an OSC 8 link the program wrote. Nothing opens it unless the
-    /// application does: the link is whatever the program said, so check its scheme before
-    /// handing it to the system (a <c>file:</c> link to a program would run it).
+    /// The user opened an OSC 8 link the program wrote: Ctrl+click, the context menu, or Enter in the
+    /// selection mode. Nothing opens it unless the application does, and the menu offers it only then. The
+    /// link is whatever the program said, so check its scheme before handing it to the system (a
+    /// <c>file:</c> link to a program would run it).
     /// </summary>
     public event Action<TerminalLink>? LinkActivated;
 
-    internal void RaiseLinkActivated(TerminalLink link) => LinkActivated?.Invoke(link);
+    /// <summary>Tells the application of a link the user opened; false when it does not listen.</summary>
+    internal bool RaiseLinkActivated(TerminalLink link)
+    {
+        LinkActivated?.Invoke(link);
+        return OpensLinks;
+    }
+
+    /// <summary>Whether the application opens links, so the menu offers it.</summary>
+    internal bool OpensLinks => LinkActivated is not null;
 
     // ──── Element plumbing (UI thread) ────
 
@@ -287,8 +317,9 @@ public sealed class TerminalController : IDisposable
     internal bool ConnectionSized { get; private set; }
 
     /// <summary>Resizes the emulator and tells the connection, together, always: ConPTY reflows
-    /// its own copy and the two must agree.</summary>
-    internal void Resize(int columns, int rows)
+    /// its own copy and the two must agree. The places in <paramref name="keep"/> move with their
+    /// text.</summary>
+    internal void Resize(int columns, int rows, Span<TerminalPosition> keep = default)
     {
         columns = Math.Max(1, columns);
         rows = Math.Max(1, rows);
@@ -306,8 +337,9 @@ public sealed class TerminalController : IDisposable
         lock (_gate)
         {
             if (_disposed) return;
-            _emulator.Resize(columns, rows);
+            _emulator.Resize(columns, rows, keep);
             _emulator.SetScrollback(EffectiveScrollback(columns));
+            if (_heldTop is not null) _heldTop = _emulator.ViewportTop;
         }
         _connection.Resize(columns, rows);
         ReactiveRuntime.Batch(() =>
@@ -361,8 +393,42 @@ public sealed class TerminalController : IDisposable
         {
             if (_disposed) return;
             _emulator.ScrollViewport(lines);
+            if (_heldTop is not null) _heldTop = _emulator.ViewportTop;
         }
         ContentChanged?.Invoke();
+    }
+
+    /// <summary>
+    /// While true the viewport stays on its text: it neither follows the output at the bottom nor drifts
+    /// as a full scrollback drops lines. Held here, under the lock, so a reader's thread never sees the
+    /// screen between the output and the scroll back.
+    /// </summary>
+    internal bool HoldsViewport
+    {
+        set { lock (_gate) _heldTop = value && !_disposed ? _emulator.ViewportTop : null; }
+    }
+    private long? _heldTop;
+
+    /// <summary>Scrolls the least that shows line <paramref name="line"/>.</summary>
+    internal void Reveal(long line)
+    {
+        lock (_gate)
+        {
+            if (_disposed) return;
+            long top = _emulator.ViewportTop;
+            long to = Math.Clamp(top, line - _emulator.Rows + 1, line);
+            if (to == top) return;
+            to = _emulator.ScrollTo(to);
+            if (_heldTop is not null) _heldTop = to;
+        }
+        ContentChanged?.Invoke();
+    }
+
+    /// <summary>The logical line holding <paramref name="line"/>, or the nearest there is
+    /// (<see cref="ITerminalEmulator.ReadLine"/>); null once disposed.</summary>
+    internal TextLine? ReadLine(long line)
+    {
+        lock (_gate) return _disposed ? null : _emulator.ReadLine(line);
     }
 
     internal void ScrollToBottom()
@@ -371,6 +437,7 @@ public sealed class TerminalController : IDisposable
         {
             if (_disposed) return;
             _emulator.ScrollToBottom();
+            if (_heldTop is not null) _heldTop = _emulator.ViewportTop;
         }
         ContentChanged?.Invoke();
     }
@@ -437,6 +504,7 @@ public sealed class TerminalController : IDisposable
                 {
                     if (_disposed) continue; // drain to the end so a pseudoconsole can close
                     _emulator.Feed(buffer.AsSpan(0, n));
+                    if (_heldTop is { } top) _heldTop = _emulator.ScrollTo(top);
                 }
                 // After the lock, never under it: the frame this wakes takes the same lock.
                 Wake();

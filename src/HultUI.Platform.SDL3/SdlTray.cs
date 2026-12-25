@@ -38,10 +38,10 @@ internal sealed unsafe class SdlTray : ITrayIcon
         _self = GCHandle.Alloc(this);
     }
 
-    /// <summary>Makes SDL's icon when it is due and something would show it. From the pump.</summary>
+    /// <summary>Makes SDL's icon when it is due. From the pump, while something would show it.</summary>
     public void Update()
     {
-        if (!_due || !_platform.IsTraySupported) return;
+        if (!_due) return;
         _due = false;
         SDL3Window.EnsureSDLInitialized();
         var props = SDL_CreateProperties();

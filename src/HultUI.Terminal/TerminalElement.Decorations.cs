@@ -17,7 +17,8 @@ namespace HultUI.Terminal;
 /// <para><b>Blinking</b> runs on one clock, a tween on the frame loop's time, so it advances
 /// in a headless session's virtual time and costs one frame per phase rather than a frame a
 /// tick. It runs only while something blinks: a focused blinking cursor, or blinking text on
-/// the screen. Typing shows the cursor at once.</para>
+/// the screen. Typing shows the cursor at once. Nothing blinks when the user turned it off
+/// (<see cref="TerminalController.Blinking"/>) or the system asks for reduced motion.</para>
 /// </remarks>
 public sealed partial class TerminalElement
 {
@@ -30,6 +31,9 @@ public sealed partial class TerminalElement
     private bool _sawBlinkingText;
 
     internal bool BlinkClockRunning => _blinkRunning;
+
+    /// <summary>Whether anything may blink now.</summary>
+    private bool Blinks => _controller is { BlinkingNow: true } && !Animate.ReducedMotion;
 
     // ──── Underlines and the overline ────
 
@@ -152,7 +156,7 @@ public sealed partial class TerminalElement
     /// nothing does. Called after each frame is drawn.</summary>
     private void TendBlink(TerminalSnapshot s)
     {
-        bool needed = _sawBlinkingText || (s.CursorBlink && s.CursorVisible && IsFocused);
+        bool needed = Blinks && (_sawBlinkingText || (s.CursorBlink && s.CursorVisible && Typing));
         _sawBlinkingText = false;
         if (!needed)
         {

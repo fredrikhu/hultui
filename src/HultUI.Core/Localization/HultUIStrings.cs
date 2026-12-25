@@ -393,8 +393,25 @@ public class HultUIStrings : StringTable
     /// <summary>Menu item.</summary>
     public virtual string ChangePicture => "Change picture…";
 
+    /// <summary>Menu item of a terminal, and what its keys are listed under: the keyboard selects text on
+    /// its screen.</summary>
+    public virtual string SelectionMode => "Selection mode";
+    /// <summary>Shown over a terminal while <see cref="SelectionMode"/> is on, and announced as it starts.</summary>
+    public virtual string SelectionModeKeys => "Selection mode: arrows move, Shift selects, Enter copies, Esc ends";
+    /// <summary>Menu item of a terminal, and what its keys are listed under: moves the focus to the control after
+    /// it.</summary>
+    public virtual string LeaveTerminal => "Leave the terminal";
+    /// <summary>Menu item of a terminal, checked while its cursor and its text may blink.</summary>
+    public virtual string Blinking => "Blinking";
+    /// <summary>What a key of a terminal does.</summary>
+    public virtual string ScrollPageUp => "Scroll up a page";
+    /// <summary>What a key of a terminal does.</summary>
+    public virtual string ScrollPageDown => "Scroll down a page";
+
     // ── Only a screen reader's ──
 
+    /// <summary>Announced as a terminal's <see cref="SelectionMode"/> ends.</summary>
+    public virtual string SelectionModeOff => "Selection mode off";
     /// <summary>Name of a terminal while neither the app nor the program in it gives one.</summary>
     public virtual string Terminal => "Terminal";
     /// <summary>Name of a menu bar the app gave none, on Windows, where a reader adds "menu bar": the word a

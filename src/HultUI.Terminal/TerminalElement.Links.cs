@@ -15,7 +15,8 @@ namespace HultUI.Terminal;
 /// raises <see cref="TerminalController.LinkActivated"/>; a plain click selects, as it does
 /// anywhere else. Ctrl+click is the element's even while the program tracks the mouse. A screen
 /// reader finds the links on the screen as nodes of their own, by the text the program gave them, and
-/// opens one as Ctrl+click does. The keyboard's way to them is not here: Tab and Enter are the program's.
+/// opens one as Ctrl+click does. The keyboard opens them from the context menu, and in the selection mode
+/// with Tab and Enter, which are the program's otherwise.
 /// </summary>
 public sealed partial class TerminalElement
 {
@@ -69,7 +70,9 @@ public sealed partial class TerminalElement
     private ScreenLinks? _screenLinks;
 
     // The links as last drawn. A reader is told of others with the screen they are on, once it settles.
-    internal override IAccessibleContentSource? ContentSource =>
+    internal override IAccessibleContentSource? ContentSource => LinksNow();
+
+    private ScreenLinks? LinksNow() =>
         _controller is null || _snapshot.Links.Count == 0 ? null : (_screenLinks ??= new ScreenLinks(this)).Now();
 
     /// <summary>The links on the screen, a link in several stretches as one.</summary>
@@ -92,11 +95,53 @@ public sealed partial class TerminalElement
                 if (link is null) _links.Add([span]);
                 else link.Add(span);
             }
+            // The place is on the link the keyboard is on, and stays on its text; -1 while it is off the screen.
+            Keep(terminal._marking is { OnLink: true } m ? LinkAt(m.Place) : -1);
             return this;
         }
 
         internal override int Count => _links.Count;
-        internal override bool KeyboardStops => false;
+        internal override bool KeyboardStops => terminal._marking is not null;
+
+        /// <summary>The link that covers <paramref name="at"/>; -1 for none.</summary>
+        public int LinkAt(TerminalPosition at) => _links.FindIndex(link => link.Exists(span =>
+            LineOf(span) == at.Line && at.Column >= span.Start && at.Column < span.End));
+
+        protected override int FirstFromCaret
+        {
+            get
+            {
+                if (terminal._marking is not { Place: var place }) return 0;
+                int first = _links.FindIndex(link => new TerminalPosition(LineOf(link[^1]), link[^1].End) > place);
+                return first < 0 ? Count : first;
+            }
+        }
+
+        // It is on the screen; the place goes to it, so the arrow keys go on from there.
+        internal override void Reveal(int link)
+        {
+            if (terminal._marking is not { } m) return;
+            var start = new TerminalPosition(LineOf(_links[link][0]), _links[link][0].Start);
+            terminal.Mark(new Marking(start, start, m.Follows, OnLink: true));
+        }
+
+        private long LineOf(LinkSpan span) => terminal._snapshot.LinesDropped + terminal._snapshot.ViewportTop + span.Row;
+
+        /// <summary>The menu's items that open the links: at most the last <paramref name="most"/> on the
+        /// screen, for a list of files can be all links.</summary>
+        public ContextMenuItem[] MenuItems(int most) =>
+            [.. Enumerable.Range(0, Count).Skip(Count - most).Select(link => new ContextMenuItem
+            {
+                Label = NameOf(link) is { Length: > 0 } name ? name : TargetOf(link),
+                Action = Opener(link),
+            })];
+
+        /// <summary>Opens link <paramref name="link"/>, whatever the links are by then.</summary>
+        public Action Opener(int link)
+        {
+            var span = _links[link][0];
+            return () => terminal._controller?.RaiseLinkActivated(new TerminalLink(span.Url, span.Id));
+        }
         internal override CursorType? CursorAt(Point pointer, KeyModifiers modifiers) => null;   // SetHoverLink's
         protected override string TargetOf(int link) => _links[link][0].Url;
         protected override object NodesOf => _of;
@@ -127,8 +172,7 @@ public sealed partial class TerminalElement
         protected override bool Open(int link)
         {
             var span = _links[link][0];
-            terminal._controller!.RaiseLinkActivated(new TerminalLink(span.Url, span.Id));
-            return true;
+            return terminal._controller!.RaiseLinkActivated(new TerminalLink(span.Url, span.Id));
         }
     }
 

@@ -828,6 +828,36 @@ it was, child components included.
 **What to do.** Nothing. An app that catches the exception and goes on can rely on it. An effect that
 catches a throwing computed's exception itself now also runs when the computed starts to throw.
 
+### The terminal: all of it by keyboard, a way out of it, and a context menu
+
+**New.**
+
+- **Ctrl+Shift+L leaves a terminal** for the control after it. The program in it has Tab, so there was no way out
+  without a mouse. Screen readers announce the key as the focus comes.
+- **Ctrl+Shift+M starts a selection mode**: arrows, Ctrl+arrows, Home, End, PageUp and PageDown move through the text and the
+  scrollback, Shift selects, Enter copies, Escape ends it. Tab goes from link to link, and Enter opens one.
+  From code it is `TerminalElement.SelectionMode`, and `SelectAll()` is new too.
+- **A context menu** with these, copy, paste, find and the link under the pointer. It opens on a right click, the Menu
+  key and Shift+F10.
+- **Blinking can be turned off**, in that menu, with `TerminalController.Blinking` or with `TerminalOptions.Blinking`. The system's
+  reduced motion turns it off as well.
+- **`TerminalElement.Shortcuts`** lists the terminal's keys. Ctrl+Shift+L and Ctrl+Shift+M can be changed there.
+
+**Changed.**
+
+- **A selection stays on its text when the terminal's width changes.** It stayed on its rows and columns, where other text
+  had come. A block selection is dropped by a new width.
+- **A right click opens the menu**, and Shift+F10 does at a prompt. A program that tracks the mouse still gets its right
+  clicks, and a full-screen program, or one that asked for every key, its Shift+F10.
+- **A disabled terminal's cursor** is hollow and does not blink.
+
+**What to do.** Nothing in most apps. An app that handles Ctrl+Shift+L, Ctrl+Shift+M or another of these chords in an
+ancestor of the terminal keeps it: give the user another key with `TerminalElement.Shortcuts.Rebind("leave", ...)`. An app
+that wants no menu sets the terminal's `ContextMenuItems` to null. One that opened its own on a right click sets
+it there. A translated app has seven new texts in `HultUIStrings`, from `SelectionMode` to `SelectionModeOff`.
+
+**Why.** WCAG 2.1.1, 2.1.2 and 2.2.2 (plan 25, step 3.5). All the keys are in `docs/design/TERMINAL.md`, "Input".
+
 ### Dropdowns, date pickers, popovers and tooltips work in a virtual list's rows
 
 **Fixed.** Inside a row of a `VirtualList`, a click on a dropdown opened nothing, and a tooltip never
