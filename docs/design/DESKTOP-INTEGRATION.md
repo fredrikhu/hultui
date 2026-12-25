@@ -101,11 +101,14 @@ SDL (3.5.0, `ea7a2da`) has the tray and progress functions in all six native lib
 ### Linux
 
 SDL speaks the desktop's own protocols: `StatusNotifierItem` for the icon and `com.canonical.dbusmenu` for the
-menu. Six things in it that `SdlTray` and `LinuxTrayPanel` are built around:
+menu. Seven things in it that `SdlTray` and `LinuxTrayPanel` are built around:
 
 - **No panel is fatal to more than the tray.** SDL looks for the panel once, as an icon is made, and closes the
   D-Bus connection it shares with the rest of SDL when there is none. So SDL is asked for an icon only while
   `LinuxTrayPanel` sees a panel.
+- **A busy panel is no panel to it.** It waits 300 ms for the panel's answer, on our UI thread, and then makes no icon.
+  A desktop that is starting can take longer. So after that `SdlTray` asks the panel itself, off the UI thread and
+  without a limit, and tries again once it has answered: up to six times, with longer waits between them.
 - **A panel that starts again** gets no icon from SDL, so ours is made anew.
 - **An icon without a tooltip** ends the process as the panel reads it. That is why the tooltip is required.
 - **Disabled and checked** are left out of the flags an entry is made with, and have to be set after.
