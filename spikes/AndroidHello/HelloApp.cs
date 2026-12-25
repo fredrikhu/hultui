@@ -188,6 +188,51 @@ internal static class HelloApp
     }
 
     /// <summary>
+    /// Plan 25 step 3.2 (scripts/talkback-table-check.ps1): a table of 40 rows, or of 3,000 (`table-long`), whose
+    /// rows the bridge serves on demand. A press on a row chooses it, one on a header sorts.
+    /// </summary>
+    private static void RunTable(Stopwatch clock, int count)
+    {
+        using var app = new Application("HultUI table", 400, 800);
+        app.SetRoot(new TablePage(count).Mount());
+        Info($"table sample of {count} rows made at {clock.ElapsedMilliseconds} ms");
+        app.Run();
+    }
+
+    private sealed class TablePage : HultUI.Core.Components.Component
+    {
+        private sealed record Row(string Name, int Kilobytes, string Kind);
+        private readonly Row[] _rows;
+        private readonly TableView<Row> _table;
+        private Row? _chosen;
+
+        public TablePage(int count)
+        {
+            _rows = [.. Enumerable.Range(1, count).Select(i => new Row($"File {i}", i * 7 % 100 + 1, i % 3 == 0 ? "Picture" : "Text"))];
+            _table = new(
+            [
+                new TableColumn<Row> { Id = "name", Header = "Name", Fill = 1, Text = r => r.Name, Compare = (a, b) => string.CompareOrdinal(a.Name, b.Name) },
+                new TableColumn<Row> { Id = "size", Header = "Size", Width = 90, Text = r => $"{r.Kilobytes} KB", Compare = (a, b) => a.Kilobytes.CompareTo(b.Kilobytes) },
+                new TableColumn<Row> { Id = "kind", Header = "Kind", Width = 90, Text = r => r.Kind },
+            ], MarkDirty) { RowHeight = 48f };
+        }
+
+        public override HultUI.Core.Elements.Element Build()
+        {
+            var rows = _table.Sort(_rows);
+            int chosen = -1;
+            for (int i = 0; i < rows.Count && chosen < 0; i++)
+                if (rows[i] == _chosen) chosen = i;
+            return Flex.Column(gap: 12).Padding(16).FlexGrow(1).Children(
+                Text.New("A table").FontSize(24f).FontWeight(FontWeight.Bold).FlexShrink(0),
+                _table.Header(),
+                _table.Body(_rows).SelectedIndex(chosen).AccessibleName("Files").FlexGrow(1)
+                    .OnActivateItem(row => { _chosen = row; Info($"chose {row.Name}"); MarkDirty(); }),
+                HultUI.Core.Builders.Button.New("Next").FlexShrink(0));
+        }
+    }
+
+    /// <summary>
     /// Plan 20 phase 5: video through libmpv on GL ES (native/mpv/build-libmpv-android.sh),
     /// scripts/video-check.ps1. Plays <see cref="VideoFile"/> in HultUI's player and logs the first
     /// frame and the frames drawn. With no file it asks for mpv's lavfi test pattern, which the
@@ -320,6 +365,8 @@ internal static class HelloApp
             else if (Sample == "fields") RunFields(clock);
             else if (Sample == "links") RunLinks(clock);
             else if (Sample == "language") RunLanguage(clock);
+            else if (Sample == "table") RunTable(clock, 40);
+            else if (Sample == "table-long") RunTable(clock, 3_000);
             else if (Sample == "targets") TargetsPage.Run(clock);
             else if (Sample == "video") RunVideo(clock);
             else if (Sample == "password") RunPassword(clock);

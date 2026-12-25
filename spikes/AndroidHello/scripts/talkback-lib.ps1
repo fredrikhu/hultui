@@ -47,7 +47,7 @@ function Ev([int] $type, [int] $code, [int] $value) {
 }
 function Pos([double] $x, [double] $y, [int] $slot) { @(Ev 3 47 $slot) + @(Ev 3 53 ([int]($x * 32767 / $W))) + @(Ev 3 54 ([int]($y * 32767 / $H))) }
 $syn = Ev 0 0 0
-$temp = Join-Path ([IO.Path]::GetTempPath()) 'hultui-talkback-check'
+$temp = Join-Path ([IO.Path]::GetTempPath()) "hultui-talkback-check-$Serial"   # one per emulator: two checks can run at once
 New-Item -ItemType Directory -Force $temp | Out-Null
 function Put([string] $name, [byte[]] $bytes) {
     $path = Join-Path $temp $name

@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Reflection;
 using HultUI.Headless;
 using Junction.Git;
 using Xunit;
@@ -9,7 +10,8 @@ namespace Junction.Tests;
 /// What the repository watcher reports, and as what: a change to the working tree alone, or a
 /// ref moving — HEAD, a branch, the config, the packed refs — which is what the log, the
 /// branches, the tags and the remotes are read from (JunctionApp.OnWorkingTreeChange reads none
-/// of them again). Real file-system events, with a short debounce.
+/// of them again). Real file-system events, with the debounce counted on a clock the test moves
+/// (<see cref="Watched"/>), so that how far apart a loaded computer delivers them changes nothing.
 /// </summary>
 public class GitWatcherTests
 {
@@ -26,20 +28,14 @@ public class GitWatcherTests
     {
         using var repo = TempRepo.CreateWithInitialCommit();
         var owner = HeadlessSession.Create(400, 300);
-        var app = owner.Application;
-        int posted = 0;
-        var seen = new List<bool>();
-        using var watcher = new GitWatcher(repo.Path, refs => seen.Add(refs), debounceMs: 50,
-            post: action => { Interlocked.Increment(ref posted); app.Post(action); });
+        var ended = owner.Application;
         owner.Dispose();
 
-        using var next = HeadlessSession.Create(400, 300);
-        repo.Write("saved.txt", "x\n");
-        var until = DateTime.UtcNow + TimeSpan.FromSeconds(5);
-        while (DateTime.UtcNow < until && Volatile.Read(ref posted) == 0) { next.PumpFrame(); Thread.Sleep(10); }
-        Assert.True(Volatile.Read(ref posted) > 0, "the change was never heard");
-        Pump(next, TimeSpan.FromMilliseconds(300));
-        Assert.Empty(seen);
+        // The fixture's own application is the current one now.
+        int posted = 0;
+        using var watched = new Watched(repo, post: action => { posted++; ended.Post(action); });
+        Assert.Empty(watched.After(() => repo.Write("saved.txt", "x\n")));
+        Assert.Equal(1, posted);   // heard, and handed to the application that has ended
     }
 
     [Fact]
@@ -47,34 +43,21 @@ public class GitWatcherTests
     {
         using var repo = TempRepo.CreateWithInitialCommit();
         repo.Git("branch", "other");
-        using var session = HeadlessSession.Create(400, 300);
-        var seen = new List<bool>();
-        using var watcher = new GitWatcher(repo.Path, refs => seen.Add(refs), debounceMs: 100);
+        using var watched = new Watched(repo);
 
-        List<bool> After(Action act, bool expectNone = false)
-        {
-            Pump(session, TimeSpan.FromMilliseconds(300));
-            seen.Clear();
-            act();
-            var until = DateTime.UtcNow + TimeSpan.FromSeconds(expectNone ? 1 : 5);
-            while (DateTime.UtcNow < until && seen.Count == 0) { session.PumpFrame(); Thread.Sleep(10); }
-            Pump(session, TimeSpan.FromMilliseconds(400));   // a straggler in the same change
-            return seen.ToList();
-        }
-
-        Assert.Equal([false], After(() => repo.Write("saved.txt", "x\n")));
-        Assert.Equal([false], After(() => File.Delete(Path.Combine(repo.Path, "saved.txt"))));
-        Assert.Equal([true], After(() => repo.Git("branch", "delta")));
+        Assert.Equal([false], watched.After(() => repo.Write("saved.txt", "x\n")));
+        Assert.Equal([false], watched.After(() => File.Delete(Path.Combine(repo.Path, "saved.txt"))));
+        Assert.Equal([true], watched.After(() => repo.Git("branch", "delta")));
         // Git renames a lock file over HEAD and over the config: a checkout that changes no file
         // in the working tree, and a remote added, were never reported at all.
-        Assert.Contains(true, After(() => repo.Git("checkout", "-q", "other")));
-        Assert.Equal([true], After(() => repo.Git("remote", "add", "origin", "https://example.invalid/x.git")));
+        Assert.Equal([true], watched.After(() => repo.Git("checkout", "-q", "other")));
+        Assert.Equal([true], watched.After(() => repo.Git("remote", "add", "origin", "https://example.invalid/x.git")));
         // `git status` with optional locks on (as outside the tests) renames a new index over the
         // old one when the stat data it holds is stale, as a touched file makes it: the app's own
         // reads must not report themselves.
-        Assert.Equal([false], After(() => File.SetLastWriteTimeUtc(Path.Combine(repo.Path, "README.md"), DateTime.UtcNow)));
+        Assert.Equal([false], watched.After(() => Touch(Path.Combine(repo.Path, "README.md"))));
         var index = File.GetLastWriteTimeUtc(Path.Combine(repo.Path, ".git", "index"));
-        Assert.Empty(After(() => GitWithOptionalLocks(repo.Path, "status", "--porcelain=v1"), expectNone: true));
+        Assert.Empty(watched.After(() => GitWithOptionalLocks(repo.Path, "status", "--porcelain=v1")));
         Assert.True(File.GetLastWriteTimeUtc(Path.Combine(repo.Path, ".git", "index")) > index, "status did not write the index");
     }
 
@@ -88,15 +71,12 @@ public class GitWatcherTests
     public void ARefMadeInANewFolder_IsToldAsARefMoving()
     {
         using var repo = TempRepo.CreateWithInitialCommit();
-        using var session = HeadlessSession.Create(400, 300);
-        var seen = new List<bool>();
-        using var watcher = new GitWatcher(repo.Path, refs => seen.Add(refs), debounceMs: 100);
-        var after = Observer(session, seen);
+        using var watched = new Watched(repo);
 
-        Assert.Equal([true], after(() => repo.Git("branch", "feature/delta"), false));
-        Assert.Equal([true], after(() => repo.Git("branch", "user/a/epsilon"), false));
-        Assert.Equal([true], after(() => repo.Git("tag", "release/v1"), false));
-        Assert.Equal([true], after(() => repo.Git("branch", "-D", "feature/delta"), false));
+        Assert.Equal([true], watched.After(() => repo.Git("branch", "feature/delta")));
+        Assert.Equal([true], watched.After(() => repo.Git("branch", "user/a/epsilon")));
+        Assert.Equal([true], watched.After(() => repo.Git("tag", "release/v1")));
+        Assert.Equal([true], watched.After(() => repo.Git("branch", "-D", "feature/delta")));
     }
 
     /// <summary>A reftable repository keeps every ref, HEAD's branch included, in .git/reftable:
@@ -110,20 +90,16 @@ public class GitWatcherTests
         using var repo = TempRepo.CreateWithInitialCommit(reftable: true);
         Assert.True(Directory.Exists(Path.Combine(repo.Path, ".git", "reftable")), "not a reftable repository");
         repo.Git("branch", "other");
-        using var session = HeadlessSession.Create(400, 300);
-        var seen = new List<bool>();
-        using var watcher = new GitWatcher(repo.Path, refs => seen.Add(refs), debounceMs: 100);
-        var after = Observer(session, seen);
+        using var watched = new Watched(repo);
 
-        Assert.Equal([false], after(() => repo.Write("saved.txt", "x\n"), false));
-        Assert.Equal([true], after(() => repo.Git("branch", "delta"), false));
+        Assert.Equal([false], watched.After(() => repo.Write("saved.txt", "x\n")));
+        Assert.Equal([true], watched.After(() => repo.Git("branch", "delta")));
         // The same commit: no file in the working tree changes, only the table HEAD's branch is in.
-        Assert.Contains(true, after(() => repo.Git("checkout", "-q", "other"), false));
-        Assert.Equal([true], after(() => repo.Git("branch", "-D", "delta"), false));
+        Assert.Equal([true], watched.After(() => repo.Git("checkout", "-q", "other")));
+        Assert.Equal([true], watched.After(() => repo.Git("branch", "-D", "delta")));
         repo.Git("add", "-A");
         repo.Git("commit", "-q", "-m", "second");
-        Pump(session, TimeSpan.FromMilliseconds(300));
-        Assert.Contains(true, after(() => repo.Git("reset", "-q", "--hard", "HEAD~1"), false));
+        Assert.Equal([true], watched.After(() => repo.Git("reset", "-q", "--hard", "HEAD~1")));
     }
 
     /// <summary>A ref transaction that changes nothing creates the ref's lock and deletes it, and
@@ -143,22 +119,19 @@ public class GitWatcherTests
             repo.Git("remote", "add", "origin", remote);
             repo.Git("push", "-q", "-u", "origin", "main");
             repo.Git("fetch", "-q", "origin");
-            using var session = HeadlessSession.Create(400, 300);
-            var seen = new List<bool>();
-            using var watcher = new GitWatcher(repo.Path, refs => seen.Add(refs), debounceMs: 100);
-            var after = Observer(session, seen);
+            using var watched = new Watched(repo);
 
             // As git leaves it when the ref already holds the value: the lock made and deleted.
             var lockFile = Path.Combine(repo.Path, ".git", "refs", "heads", "main.lock");
-            Assert.Equal([false], after(() => { File.WriteAllText(lockFile, repo.Head + "\n"); File.Delete(lockFile); }, false));
-            Assert.DoesNotContain(true, after(() => repo.Git("fetch", "--all", "--prune"), true));
+            Assert.Equal([false], watched.After(() => { File.WriteAllText(lockFile, repo.Head + "\n"); File.Delete(lockFile); }));
+            Assert.DoesNotContain(true, watched.After(() => repo.Git("fetch", "--all", "--prune")));
             // The reflog gains "reset: moving to HEAD"; no ref moves.
-            Assert.DoesNotContain(true, after(() => repo.Git("reset", "-q", "--hard", "HEAD"), true));
+            Assert.DoesNotContain(true, watched.After(() => repo.Git("reset", "-q", "--hard", "HEAD")));
 
             repo.Write("next.txt", "next\n");
             repo.Git("add", "-A");
             repo.Git("commit", "-q", "-m", "next");
-            Assert.Equal([true], after(() => repo.Git("push", "-q", "origin", "main"), false));
+            Assert.Equal([true], watched.After(() => repo.Git("push", "-q", "origin", "main")));
         }
         finally { TempRepo.ForceDelete(remote); }
     }
@@ -170,24 +143,27 @@ public class GitWatcherTests
     public void WhatWasHeardBeforeForget_IsNotTold_AndWhatComesAfterIs()
     {
         using var repo = TempRepo.CreateWithInitialCommit();
-        using var session = HeadlessSession.Create(400, 300);
-        var seen = new List<bool>();
-        using var watcher = new GitWatcher(repo.Path, refs => seen.Add(refs), debounceMs: 100);
-        var heard = typeof(GitWatcher).GetField("_heard", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
-        Pump(session, TimeSpan.FromMilliseconds(300));
-        Assert.False(watcher.Forget());   // nothing heard yet
+        using var watched = new Watched(repo);
+        watched.Arrive();
+        Assert.False(watched.Watcher.Forget());   // nothing heard yet
+
+        // Heard, its debounce still running.
+        repo.Git("branch", "delta");
+        watched.Arrive();
+        Assert.True(watched.Watcher.Forget());
+        watched.PassDebounce();
+        watched.Pump();
+        Assert.Empty(watched.Seen);
 
         // Heard, debounced and posted, not yet run: no frame is pumped until after the Forget.
-        long before = (long)heard.GetValue(watcher)!;
-        repo.Git("branch", "delta");
-        var until = DateTime.UtcNow + TimeSpan.FromSeconds(5);
-        while (DateTime.UtcNow < until && (long)heard.GetValue(watcher)! == before) Thread.Sleep(10);
-        Thread.Sleep(400);
-        Assert.True(watcher.Forget());
-        Pump(session, TimeSpan.FromMilliseconds(600));
-        Assert.Empty(seen);
+        repo.Git("branch", "gamma");
+        watched.Arrive();
+        watched.PassDebounce();
+        Assert.True(watched.Watcher.Forget());
+        watched.Pump();
+        Assert.Empty(watched.Seen);
 
-        Assert.Equal([true], Observer(session, seen)(() => repo.Git("branch", "epsilon"), false));
+        Assert.Equal([true], watched.After(() => repo.Git("branch", "epsilon")));
     }
 
     /// <summary>Staging from a terminal or an editor writes only the index, by renaming a new one
@@ -202,21 +178,18 @@ public class GitWatcherTests
         using var repo = TempRepo.CreateWithInitialCommit();
         repo.Write("README.md", "changed\n");
         repo.Settle();
-        using var session = HeadlessSession.Create(400, 300);
-        var seen = new List<bool>();
-        using var watcher = new GitWatcher(repo.Path, refs => seen.Add(refs), debounceMs: 100);
-        var after = Observer(session, seen);
+        using var watched = new Watched(repo);
 
-        Assert.Equal([false], after(() => repo.Git("add", "README.md"), false));
-        Assert.Equal([false], after(() => repo.Git("restore", "--staged", "README.md"), false));
-        Assert.Equal([false], after(() => repo.Git("add", "README.md"), false));
+        Assert.Equal([false], watched.After(() => repo.Git("add", "README.md")));
+        Assert.Equal([false], watched.After(() => repo.Git("restore", "--staged", "README.md")));
+        Assert.Equal([false], watched.After(() => repo.Git("add", "README.md")));
 
         // The same bytes written again: the file's times move, the status re-reads it and writes
         // the index back with the new times and the same entries.
         var readme = Path.Combine(repo.Path, "README.md");
-        Assert.Equal([false], after(() => File.WriteAllBytes(readme, File.ReadAllBytes(readme)), false));
+        Assert.Equal([false], watched.After(() => { File.WriteAllBytes(readme, File.ReadAllBytes(readme)); Touch(readme); }));
         var index = File.GetLastWriteTimeUtc(Path.Combine(repo.Path, ".git", "index"));
-        Assert.Empty(after(() => GitWithOptionalLocks(repo.Path, "status", "--porcelain=v1"), true));
+        Assert.Empty(watched.After(() => GitWithOptionalLocks(repo.Path, "status", "--porcelain=v1")));
         Assert.True(File.GetLastWriteTimeUtc(Path.Combine(repo.Path, ".git", "index")) > index, "status did not write the index");
     }
 
@@ -229,18 +202,15 @@ public class GitWatcherTests
     {
         using var repo = TempRepo.CreateWithInitialCommit();
         repo.Settle();
-        using var session = HeadlessSession.Create(400, 300);
-        var seen = new List<bool>();
-        using var watcher = new GitWatcher(repo.Path, refs => seen.Add(refs), debounceMs: 100);
-        var after = Observer(session, seen);
+        using var watched = new Watched(repo);
 
         var readme = Path.Combine(repo.Path, "README.md");
-        Assert.Equal([false], after(() => File.WriteAllBytes(readme, File.ReadAllBytes(readme)), false));
+        Assert.Equal([false], watched.After(() => { File.WriteAllBytes(readme, File.ReadAllBytes(readme)); Touch(readme); }));
         var index = File.GetLastWriteTimeUtc(Path.Combine(repo.Path, ".git", "index"));
-        Assert.Empty(after(() => GitWithOptionalLocks(repo.Path, "status", "--porcelain=v1"), true));
+        Assert.Empty(watched.After(() => GitWithOptionalLocks(repo.Path, "status", "--porcelain=v1")));
         Assert.True(File.GetLastWriteTimeUtc(Path.Combine(repo.Path, ".git", "index")) > index, "status did not write the index");
-        Assert.Equal([false], after(() => repo.Write("README.md", "changed\n"), false));
-        Assert.Equal([false], after(() => repo.Git("add", "README.md"), false));
+        Assert.Equal([false], watched.After(() => repo.Write("README.md", "changed\n")));
+        Assert.Equal([false], watched.After(() => repo.Git("add", "README.md")));
     }
 
     /// <summary>A watcher reads the index when it starts, so the first rewrite of a session that
@@ -255,16 +225,13 @@ public class GitWatcherTests
         File.SetLastWriteTimeUtc(readme, DateTime.UtcNow);   // newer than what the index holds
         repo.Settle();
         Thread.Sleep(400);   // the index was written well before the watcher listens
-        using var session = HeadlessSession.Create(400, 300);
-        var seen = new List<bool>();
-        using var watcher = new GitWatcher(repo.Path, refs => seen.Add(refs), debounceMs: 100);
-        var after = Observer(session, seen);
+        using var watched = new Watched(repo);
 
         var index = File.GetLastWriteTimeUtc(Path.Combine(repo.Path, ".git", "index"));
-        Assert.Empty(after(() => GitWithOptionalLocks(repo.Path, "status", "--porcelain=v1"), true));
+        Assert.Empty(watched.After(() => GitWithOptionalLocks(repo.Path, "status", "--porcelain=v1")));
         Assert.True(File.GetLastWriteTimeUtc(Path.Combine(repo.Path, ".git", "index")) > index, "status did not write the index");
-        Assert.Equal([false], after(() => repo.Write("README.md", "changed\n"), false));
-        Assert.Equal([false], after(() => repo.Git("add", "README.md"), false));
+        Assert.Equal([false], watched.After(() => repo.Write("README.md", "changed\n")));
+        Assert.Equal([false], watched.After(() => repo.Git("add", "README.md")));
     }
 
     /// <summary>What the watcher compares an index by: its entries' paths, modes, object ids and
@@ -336,10 +303,7 @@ public class GitWatcherTests
         repo.Git("add", "-f", "proj/obj/keep/kept.txt");
         repo.Git("commit", "-q", "-m", "project");
         repo.Settle();
-        using var session = HeadlessSession.Create(400, 300);
-        var seen = new List<bool>();
-        using var watcher = new GitWatcher(repo.Path, refs => seen.Add(refs), debounceMs: 100);
-        var after = Observer(session, seen);
+        using var watched = new Watched(repo);
 
         void Build()
         {
@@ -356,20 +320,19 @@ public class GitWatcherTests
         }
 
         // The first build makes the folders, and git is asked about them; a rebuild asks nothing.
-        Assert.Empty(after(Build, true));
-        int asked = watcher.IgnoreQuestions;
-        Assert.InRange(asked, 1, 2);
-        Assert.Empty(after(Build, true));
-        Assert.Equal(asked, watcher.IgnoreQuestions);
+        Assert.Empty(watched.After(Build));
+        Assert.Equal(1, watched.Watcher.IgnoreQuestions);
+        Assert.Empty(watched.After(Build));
+        Assert.Equal(1, watched.Watcher.IgnoreQuestions);
 
         // A file git tracks under obj\ is heard, and so is a source file.
-        Assert.Equal([false], after(() => repo.Write("proj/obj/keep/kept.txt", "edited\n"), false));
-        Assert.Equal([false], after(() => repo.Write("proj/Program.cs", "y\n"), false));
+        Assert.Equal([false], watched.After(() => repo.Write("proj/obj/keep/kept.txt", "edited\n")));
+        Assert.Equal([false], watched.After(() => repo.Write("proj/Program.cs", "y\n")));
 
         // Force-added later: the index's entries change, and what git ignores is asked again.
-        Assert.Empty(after(() => repo.Write("proj/obj/Debug/net/later.txt", "later\n"), true));
-        Assert.Equal([false], after(() => repo.Git("add", "-f", "proj/obj/Debug/net/later.txt"), false));
-        Assert.Equal([false], after(() => repo.Write("proj/obj/Debug/net/later.txt", "edited\n"), false));
+        Assert.Empty(watched.After(() => repo.Write("proj/obj/Debug/net/later.txt", "later\n")));
+        Assert.Equal([false], watched.After(() => repo.Git("add", "-f", "proj/obj/Debug/net/later.txt")));
+        Assert.Equal([false], watched.After(() => repo.Write("proj/obj/Debug/net/later.txt", "edited\n")));
     }
 
     /// <summary>What git ignores is in .gitignore files and .git/info/exclude: a change to either
@@ -383,20 +346,17 @@ public class GitWatcherTests
         repo.Git("add", "-A");
         repo.Git("commit", "-q", "-m", "project");
         repo.Settle();
-        using var session = HeadlessSession.Create(400, 300);
-        var seen = new List<bool>();
-        using var watcher = new GitWatcher(repo.Path, refs => seen.Add(refs), debounceMs: 100);
-        var after = Observer(session, seen);
+        using var watched = new Watched(repo);
 
-        Assert.Empty(after(() => repo.Write("proj/obj/x.txt", "x\n"), true));
-        Assert.Equal([false], after(() => repo.Write(".gitignore", "bin/\n"), false));
-        Assert.Equal([false], after(() => repo.Write("proj/obj/y.txt", "y\n"), false));
-        Assert.Equal([false], after(() => repo.Write("proj/.gitignore", "obj/\n"), false));
-        Assert.Empty(after(() => repo.Write("proj/obj/z.txt", "z\n"), true));
+        Assert.Empty(watched.After(() => repo.Write("proj/obj/x.txt", "x\n")));
+        Assert.Equal([false], watched.After(() => repo.Write(".gitignore", "bin/\n")));
+        Assert.Equal([false], watched.After(() => repo.Write("proj/obj/y.txt", "y\n")));
+        Assert.Equal([false], watched.After(() => repo.Write("proj/.gitignore", "obj/\n")));
+        Assert.Empty(watched.After(() => repo.Write("proj/obj/z.txt", "z\n")));
 
-        Assert.Equal([false], after(() => repo.Write("out/a.log", "1\n"), false));
-        Assert.Equal([false], after(() => repo.Write(".git/info/exclude", "out/\n"), false));
-        Assert.Empty(after(() => repo.Write("out/c.log", "3\n"), true));
+        Assert.Equal([false], watched.After(() => repo.Write("out/a.log", "1\n")));
+        Assert.Equal([false], watched.After(() => repo.Write(".git/info/exclude", "out/\n")));
+        Assert.Empty(watched.After(() => repo.Write("out/c.log", "3\n")));
     }
 
     /// <summary>A build writes hundreds of files in a burst. The burst is one callback, as
@@ -462,24 +422,17 @@ public class GitWatcherTests
         Assert.Equal(0, thrown);
     }
 
-    /// <summary>Waits out what came before, runs the action, and returns what the watcher said
-    /// about it (a straggler in the same change included).</summary>
-    private static Func<Action, bool, List<bool>> Observer(HeadlessSession session, List<bool> seen) => (act, expectNone) =>
-    {
-        Pump(session, TimeSpan.FromMilliseconds(300));
-        seen.Clear();
-        act();
-        var until = DateTime.UtcNow + TimeSpan.FromSeconds(expectNone ? 1 : 5);
-        while (DateTime.UtcNow < until && seen.Count == 0) { session.PumpFrame(); Thread.Sleep(10); }
-        Pump(session, TimeSpan.FromMilliseconds(400));
-        return seen.ToList();
-    };
-
     private static void Pump(HeadlessSession session, TimeSpan time)
     {
         var until = DateTime.UtcNow + time;
         while (DateTime.UtcNow < until) { session.PumpFrame(); Thread.Sleep(10); }
     }
+
+    /// <summary>Gives the file a time its index entry does not hold, so that a status writes the
+    /// index with other file times. Git for Windows keeps them by the second: a file written again
+    /// within the second it was added in gets the same index back, byte for byte, and nothing would
+    /// show whether the watcher leaves the times out of what it compares.</summary>
+    private static void Touch(string file) => File.SetLastWriteTimeUtc(file, DateTime.UtcNow.AddHours(-1));
 
     private static void GitWithOptionalLocks(string path, params string[] args)
     {
@@ -491,5 +444,176 @@ public class GitWatcherTests
         p.StandardError.ReadToEnd();
         p.WaitForExit();
         Assert.Equal(0, p.ExitCode);
+    }
+
+    /// <summary>
+    /// A repository under a watcher whose debounce is counted on a clock the test moves. On the
+    /// system's clock a loaded computer could deliver the events of one change further apart than
+    /// the debounce, and the change was told twice (<c>[True, True]</c> for a branch made in a new
+    /// folder, 2026-12-23). Here the clock stands until every event has arrived.
+    ///
+    /// <para>That they have is not a matter of waiting long enough either. A
+    /// <see cref="FileSystemWatcher"/> tells its events in order, so once each of the watcher's has
+    /// told of a marker file written after the change, all of the change was heard before it.</para>
+    /// </summary>
+    private sealed class Watched : IDisposable
+    {
+        private const BindingFlags Priv = BindingFlags.NonPublic | BindingFlags.Instance;
+        private const string MarkerPrefix = "arrived-", MarkerSuffix = ".lock";   // git skips a .lock among the refs
+        private static readonly TimeSpan Debounce = TimeSpan.FromMilliseconds(100);
+
+        private readonly TempRepo _repo;
+        private readonly HeadlessSession _session = HeadlessSession.Create(400, 300);
+        private readonly ManualClock _clock = new();
+        private readonly HashSet<string> _markerFolders = [];
+        /// <summary>The last marker each file-system watcher told of.</summary>
+        private readonly int[] _arrived;
+        private int _marker;
+
+        public GitWatcher Watcher { get; }
+
+        /// <summary>What the watcher told, since the last <see cref="After"/> began.</summary>
+        public List<bool> Seen { get; } = [];
+
+        /// <param name="post">What the watcher posts its callback with; null: to this fixture's application.</param>
+        public Watched(TempRepo repo, Action<Action>? post = null)
+        {
+            _repo = repo;
+            Watcher = new GitWatcher(repo.Path, Seen.Add, (int)Debounce.TotalMilliseconds, _clock, post);
+
+            var git = Path.Combine(repo.Path, ".git");
+            var refs = Listener("_refsWatcher")!;
+            // The watcher hears nothing in a marker beside HEAD or the index, nor in one made among
+            // the reftables, but tells any file under refs/: that marker is kept from it.
+            var hear = typeof(GitWatcher).GetMethod("OnFileChanged", Priv)!.CreateDelegate<FileSystemEventHandler>(Watcher);
+            FileSystemEventHandler hearButMarkers = (sender, e) => { if (MarkerNumber(e) == 0) hear(sender, e); };
+            refs.Created -= hear;
+            refs.Changed -= hear;
+            refs.Created += hearButMarkers;
+            refs.Changed += hearButMarkers;
+
+            (FileSystemWatcher? Listener, string Folder)[] listeners =
+            [
+                (Listener("_workTreeWatcher"), git), (Listener("_gitDirWatcher"), git),
+                (refs, Path.Combine(git, "refs")), (Listener("_reftableWatcher"), Path.Combine(git, "reftable")),
+            ];
+            listeners = [.. listeners.Where(l => l.Listener != null)];
+            _arrived = new int[listeners.Length];
+            for (int i = 0; i < listeners.Length; i++)
+            {
+                int at = i;
+                _markerFolders.Add(listeners[i].Folder);
+                // Room for a build's burst while no thread is free to take the events: a full
+                // buffer drops all it holds.
+                listeners[i].Listener!.InternalBufferSize = 64 * 1024;
+                // After the watcher's own handler, so it is through with every event before the marker.
+                listeners[i].Listener!.Created += (_, e) =>
+                {
+                    if (MarkerNumber(e) is > 0 and var n) Volatile.Write(ref _arrived[at], n);
+                };
+            }
+
+            // The watcher reads the index as it starts, on the thread pool. A window that closes
+            // meanwhile is put off, and an index rewritten before the read is not compared with it.
+            WaitFor(() =>
+            {
+                lock (typeof(GitWatcher).GetField("_lock", Priv)!.GetValue(Watcher)!)
+                    return (int)typeof(GitWatcher).GetField("_oidLength", Priv)!.GetValue(Watcher)! != 0
+                        && !(bool)typeof(GitWatcher).GetField("_busy", Priv)!.GetValue(Watcher)!;
+            }, Patience, "the watcher never read the index as it started");
+
+            FileSystemWatcher? Listener(string field) =>
+                (FileSystemWatcher?)typeof(GitWatcher).GetField(field, Priv)!.GetValue(Watcher);
+        }
+
+        /// <summary>Runs the action and returns what the watcher told of it, and of nothing before it.</summary>
+        public List<bool> After(Action act)
+        {
+            // Windows may report a folder's change only when something lists it (TempRepo.Settle).
+            _repo.Settle();
+            Tell();
+            Seen.Clear();
+            act();
+            Tell();
+            return [.. Seen];
+        }
+
+        /// <summary>Closes the window over everything that has happened, and then a second one, over
+        /// whatever the telling itself set off: nothing, or the change is told twice.</summary>
+        private void Tell()
+        {
+            for (int window = 0; window < 2; window++)
+            {
+                Arrive();
+                PassDebounce();
+                Pump();
+            }
+        }
+
+        /// <summary>Returns once the watcher has heard everything that happened before the call.</summary>
+        public void Arrive()
+        {
+            // Another marker now and then, in case one is lost with a full buffer. Any of them will
+            // do: waiting for the newest, a slow computer would never catch up with them.
+            int first = _marker + 1;
+            var started = Stopwatch.StartNew();
+            do
+            {
+                _marker++;
+                foreach (var folder in _markerFolders)
+                    File.WriteAllBytes(Path.Combine(folder, MarkerPrefix + _marker + MarkerSuffix), []);
+                if (WaitFor(() => HasArrived(first), TimeSpan.FromSeconds(5))) return;
+            }
+            while (started.Elapsed < Patience);
+            Assert.Fail($"the file events did not arrive in {Patience.TotalSeconds} s");
+        }
+
+        /// <summary>Whether every file-system watcher has told of this marker or a later one.</summary>
+        private bool HasArrived(int marker)
+        {
+            for (int i = 0; i < _arrived.Length; i++)
+                if (Volatile.Read(ref _arrived[i]) < marker) return false;
+            return true;
+        }
+
+        /// <summary>Moves the clock past the debounce: a window that is open closes, on this thread,
+        /// and what it tells is on its way to the UI thread when this returns.</summary>
+        public void PassDebounce() => _clock.Advance(Debounce);
+
+        /// <summary>Runs everything that is on its way to the UI thread.</summary>
+        public void Pump()
+        {
+            bool ran = false;
+            _session.Application.Post(() => ran = true);
+            _session.PumpUntil(() => ran, Patience);
+        }
+
+        public void Dispose()
+        {
+            Watcher.Dispose();
+            _session.Dispose();
+        }
+
+        /// <summary>How long to wait for what must happen: only a failure takes this long.</summary>
+        private static readonly TimeSpan Patience = TimeSpan.FromMinutes(1);
+
+        private static bool WaitFor(Func<bool> condition, TimeSpan limit, string? orFail = null)
+        {
+            for (var waited = Stopwatch.StartNew(); !condition(); Thread.Sleep(1))
+            {
+                if (waited.Elapsed < limit) continue;
+                if (orFail != null) Assert.Fail(orFail);
+                return false;
+            }
+            return true;
+        }
+
+        /// <summary>The number of the marker the event is about, or 0 for any other file.</summary>
+        private static int MarkerNumber(FileSystemEventArgs e)
+        {
+            var name = Path.GetFileName(e.Name.AsSpan());
+            return name.StartsWith(MarkerPrefix) && name.EndsWith(MarkerSuffix)
+                && int.TryParse(name[MarkerPrefix.Length..^MarkerSuffix.Length], out int n) ? n : 0;
+        }
     }
 }
