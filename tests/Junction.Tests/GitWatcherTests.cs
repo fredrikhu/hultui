@@ -28,20 +28,14 @@ public class GitWatcherTests
     {
         using var repo = TempRepo.CreateWithInitialCommit();
         var owner = HeadlessSession.Create(400, 300);
-        var app = owner.Application;
-        int posted = 0;
-        var seen = new List<bool>();
-        using var watcher = new GitWatcher(repo.Path, refs => seen.Add(refs), debounceMs: 50,
-            post: action => { Interlocked.Increment(ref posted); app.Post(action); });
+        var ended = owner.Application;
         owner.Dispose();
 
-        using var next = HeadlessSession.Create(400, 300);
-        repo.Write("saved.txt", "x\n");
-        var until = DateTime.UtcNow + TimeSpan.FromSeconds(5);
-        while (DateTime.UtcNow < until && Volatile.Read(ref posted) == 0) { next.PumpFrame(); Thread.Sleep(10); }
-        Assert.True(Volatile.Read(ref posted) > 0, "the change was never heard");
-        Pump(next, TimeSpan.FromMilliseconds(300));
-        Assert.Empty(seen);
+        // The fixture's own application is the current one now.
+        int posted = 0;
+        using var watched = new Watched(repo, post: action => { posted++; ended.Post(action); });
+        Assert.Empty(watched.After(() => repo.Write("saved.txt", "x\n")));
+        Assert.Equal(1, posted);   // heard, and handed to the application that has ended
     }
 
     [Fact]
@@ -481,10 +475,11 @@ public class GitWatcherTests
         /// <summary>What the watcher told, since the last <see cref="After"/> began.</summary>
         public List<bool> Seen { get; } = [];
 
-        public Watched(TempRepo repo)
+        /// <param name="post">What the watcher posts its callback with; null: to this fixture's application.</param>
+        public Watched(TempRepo repo, Action<Action>? post = null)
         {
             _repo = repo;
-            Watcher = new GitWatcher(repo.Path, Seen.Add, (int)Debounce.TotalMilliseconds, _clock);
+            Watcher = new GitWatcher(repo.Path, Seen.Add, (int)Debounce.TotalMilliseconds, _clock, post);
 
             var git = Path.Combine(repo.Path, ".git");
             var refs = Listener("_refsWatcher")!;
@@ -558,19 +553,22 @@ public class GitWatcherTests
         /// <summary>Returns once the watcher has heard everything that happened before the call.</summary>
         public void Arrive()
         {
-            // Another marker now and then, in case one is lost with a full buffer.
+            // Another marker now and then, in case one is lost with a full buffer. Any of them will
+            // do: waiting for the newest, a slow computer would never catch up with them.
+            int first = _marker + 1;
             var started = Stopwatch.StartNew();
             do
             {
-                int marker = ++_marker;
+                _marker++;
                 foreach (var folder in _markerFolders)
-                    File.WriteAllBytes(Path.Combine(folder, MarkerPrefix + marker + MarkerSuffix), []);
-                if (WaitFor(() => HasArrived(marker), TimeSpan.FromSeconds(5))) return;
+                    File.WriteAllBytes(Path.Combine(folder, MarkerPrefix + _marker + MarkerSuffix), []);
+                if (WaitFor(() => HasArrived(first), TimeSpan.FromSeconds(5))) return;
             }
             while (started.Elapsed < Patience);
             Assert.Fail($"the file events did not arrive in {Patience.TotalSeconds} s");
         }
 
+        /// <summary>Whether every file-system watcher has told of this marker or a later one.</summary>
         private bool HasArrived(int marker)
         {
             for (int i = 0; i < _arrived.Length; i++)
