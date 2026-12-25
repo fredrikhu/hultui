@@ -300,6 +300,11 @@ internal sealed class UiaFragment : INativeSimple, INativeFragment
             // A cell with something of its own in it is no text, as WPF's is not.
             UiaInterop.UIA_ControlTypePropertyId when node.Role == AccessibilityRole.Cell && node.Children.Count > 0
                 => UiaVariant.FromInt(UiaInterop.UIA_CustomControlTypeId),
+            // A field with a value and no text to walk through, a time field, whose keys step the value. As
+            // an Edit, Narrator said nothing of a new value: it reads an Edit's changes from its text. As a
+            // spinner with the Value pattern it says the new time, and NVDA does either way.
+            UiaInterop.UIA_ControlTypePropertyId when node.Role == AccessibilityRole.TextInput && !_hasText && _value is not null
+                => UiaVariant.FromInt(UiaInterop.UIA_SpinnerControlTypeId),
             UiaInterop.UIA_ControlTypePropertyId => UiaVariant.FromInt(MapControlType(node.Role)),
             // A heading is a text with a level, as WinUI's is; anything else says it has none, as there.
             UiaInterop.UIA_HeadingLevelPropertyId => UiaVariant.FromInt(UiaInterop.HeadingLevel_None + node.HeadingLevel),

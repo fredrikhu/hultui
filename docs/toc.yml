@@ -18,6 +18,8 @@
       href: ERRORS.md
     - name: Focus and keyboard
       href: FOCUS.md
+    - name: Accessibility
+      href: ACCESSIBILITY.md
     - name: Drag and drop
       href: DRAG-AND-DROP.md
     - name: Video playback

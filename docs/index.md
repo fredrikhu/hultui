@@ -20,6 +20,8 @@ applications built on it, and nothing about its API is stable yet.
   you do, and a fallback for a part that fails.
 - **[Focus and keyboard](FOCUS.md)** — Tab order, where keys go, and the ways
   focus silently goes wrong.
+- **[Accessibility](ACCESSIBILITY.md)** — what your app has to do for WCAG 2.2 AA, how to
+  check it, and what the screen readers do differently.
 - **[Localization](LOCALIZATION.md)** — the text HultUI shows by itself, in your app's
   language.
 - **[Video playback](MEDIA.md)** — `MediaPlayer`, `VideoElement` and the

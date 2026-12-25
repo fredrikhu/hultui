@@ -341,6 +341,7 @@ internal static partial class UiaInterop
     // ──── UIA event IDs
     public const int UIA_AutomationFocusChangedEventId = 20005;
     public const int UIA_Invoke_InvokedEventId = 20009;
+    public const int UIA_SelectionItem_ElementSelectedEventId = 20012;
     public const int UIA_Text_TextSelectionChangedEventId = 20014;
     public const int UIA_Text_TextChangedEventId = 20015;
 

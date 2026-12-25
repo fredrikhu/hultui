@@ -1,4 +1,5 @@
 using HultUI;
+using HultUI.Core.Localization;
 using Tempo;
 
 internal static class TempoProgram
@@ -22,6 +23,7 @@ internal static class TempoProgram
 
         using var app = new Application("Tempo", 1280, 800);
         app.Theme = TempoApp.ThemeFor(settings.Data);
+        Strings.Language = "en";   // what the app is written in, for a screen reader's voice
 
 #if !DEBUG
         app.DevToolsHotkeysEnabled = Environment.GetEnvironmentVariable("HULTUI_DEVTOOLS") == "1";

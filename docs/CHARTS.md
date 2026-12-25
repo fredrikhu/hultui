@@ -192,6 +192,9 @@ named by its summary.
 - **Hover** highlights the bar or bin under the pointer, or the nearest point within 16 px, and
   opens a tooltip that follows it. Each arrow key opens it too, and Escape closes it, wherever the
   focus is. While a menu is open, or a popover on the chart, it shows none, so Escape closes that.
+- **The pointer can go onto the tooltip**, which then stays, so it can be read with a magnifier (WCAG 1.4.13).
+  It opens beside a pointer that goes down a bar chart or a flame graph, and above or below a point elsewhere,
+  so going from one point to the next does not meet it. A click on it is for the point under it.
 - **Screen readers** get every point as a list item ("Parse, 1.24 µs ± 0.03 µs"), read lazily,
   so 100,000 points cost nothing until asked for. A flame graph publishes only the path from the
   root to the current frame and its callees. The chart's name and its axes' titles form its

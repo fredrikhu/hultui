@@ -38,6 +38,9 @@ if ($SelfTest) {
         @{ n = 'says thrice, heard twice';      s = 'star | star';                          e = @{ says = @('star', 'star', 'star') }; f = $false; pass = $false }
         @{ n = 'numbers: words = digits';       s = 'alpha, one of two';                    e = @{ says = @('1 of 2') }; f = $true; pass = $true }
         @{ n = 'numbers: wrong count';          s = 'alpha, one of one hundred fifty five'; e = @{ says = @('1 of 2') }; f = $true; pass = $false }
+        @{ n = 'numbers: a day as 23rd';        s = 'Wednesday December 23rd, 2026';        e = @{ says = @('december 23') }; f = $true; pass = $true }
+        @{ n = 'numbers: another day';          s = 'Wednesday December 22nd, 2026';        e = @{ says = @('december 23') }; f = $true; pass = $false }
+        @{ n = 'numbers: 9.30am';               s = 'spinner, 9.30am, editable';            e = @{ says = @('30') }; f = $true; pass = $true }
         @{ n = 'dot spoken (Whisper)';          s = 'X dot TXT, modified.';                 e = @{ says = @('x.txt', 'modified') }; f = $true; pass = $true }
         @{ n = 'alternatives';                  s = 'Files list';                           e = @{ says = @('files', 'tree view|list') }; f = $false; pass = $true }
         @{ n = 'fuzzy: one word misheard';      s = 'x.txt modified one added one removes'; e = @{ says = @('modified 1 added 1 removed') }; f = $true; pass = $true }
