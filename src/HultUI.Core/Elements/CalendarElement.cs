@@ -150,14 +150,14 @@ public class CalendarElement : Element, IAccessibleItemSource
     public DateOnly? MinDate
     {
         get => _min;
-        set { _min = value; MarkPaintDirty(); }
+        set { if (_min == value) return; _min = value; NotifyValueChanged(); MarkPaintDirty(); }
     }
 
     /// <summary>Latest selectable day, inclusive.</summary>
     public DateOnly? MaxDate
     {
         get => _max;
-        set { _max = value; MarkPaintDirty(); }
+        set { if (_max == value) return; _max = value; NotifyValueChanged(); MarkPaintDirty(); }
     }
 
     /// <summary>Which day the week starts on. Defaults to the answer of <see cref="Culture"/>, which
@@ -165,7 +165,7 @@ public class CalendarElement : Element, IAccessibleItemSource
     public DayOfWeek FirstDayOfWeek
     {
         get => _firstDay ?? Culture.DateTimeFormat.FirstDayOfWeek;
-        set { if (_firstDay == value) return; _firstDay = value; MarkPaintDirty(); }
+        set { if (_firstDay == value) return; _firstDay = value; NotifyValueChanged(); MarkPaintDirty(); }
     }
     private DayOfWeek? _firstDay;
 
@@ -173,7 +173,7 @@ public class CalendarElement : Element, IAccessibleItemSource
     public CultureInfo Culture
     {
         get => _culture ?? CultureInfo.CurrentCulture;
-        set { if (ReferenceEquals(_culture, value)) return; _culture = value; MarkPaintDirty(); }
+        set { if (ReferenceEquals(_culture, value)) return; _culture = value; NotifyValueChanged(); MarkPaintDirty(); }
     }
     private CultureInfo? _culture;
 
@@ -639,7 +639,7 @@ public class CalendarElement : Element, IAccessibleItemSource
     {
         base.PatchFrom(source);
         if (source is not CalendarElement c) return;
-        var was = (_today, _min, _max, _culture, _displayMonth, _focusDate);
+        var was = (_today, _min, _max, _firstDay, _culture, _displayMonth, _focusDate);
         _today = c._today;
         _min = c._min;
         _max = c._max;
@@ -653,6 +653,6 @@ public class CalendarElement : Element, IAccessibleItemSource
         _displayMonth = c._displayMonth;
         _focusDate = c._focusDate;
         // The setter told a new choice. A rebuild that changed nothing makes no node again.
-        if (was != (_today, _min, _max, _culture, _displayMonth, _focusDate)) NotifyValueChanged();
+        if (was != (_today, _min, _max, _firstDay, _culture, _displayMonth, _focusDate)) NotifyValueChanged();
     }
 }

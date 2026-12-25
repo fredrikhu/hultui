@@ -478,7 +478,9 @@ internal sealed class AtSpiAccessible
     /// <summary>One of a set a reader can select in: a node with a selected state, a tab, an item. Not a
     /// radio button, which is checked (<see cref="ToggledOf"/>).</summary>
     private static bool SelectableOf(AccessibilityNode node) =>
-        node.Role is not (AccessibilityRole.MenuItem or AccessibilityRole.RadioButton) && (node.IsSelected is not null || node.Role is AccessibilityRole.Tab or AccessibilityRole.ListItem or AccessibilityRole.Row or AccessibilityRole.TreeItem);
+        node.Role is not (AccessibilityRole.MenuItem or AccessibilityRole.RadioButton)
+        && (node.IsSelected is not null || node.Role is AccessibilityRole.Tab or AccessibilityRole.ListItem
+            or AccessibilityRole.Row or AccessibilityRole.TreeItem);
 
     /// <summary>Selected, from the node's state: not a menu's entry, which is no choice of a set to a
     /// reader (as a Win32 or a WinUI menu's is not): the entry the keyboard is on has the focus.</summary>

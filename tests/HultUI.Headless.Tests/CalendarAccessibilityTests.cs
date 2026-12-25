@@ -38,6 +38,28 @@ public class CalendarAccessibilityTests
         return session;
     }
 
+    /// <summary>What a day is called, where it is and whether it can be chosen all change with a property set
+    /// from code.</summary>
+    [Fact]
+    public void ANewRangeCultureOrFirstDay_IsToldToo()
+    {
+        var calendar = Calendar();
+        using var session = Show(calendar, out var bridge);
+        Assert.True(Node(bridge, calendar).Children[30].IsEnabled);
+        calendar.MaxDate = new DateOnly(2026, 12, 30);
+        session.PumpFrame();
+        Assert.False(Node(bridge, calendar).Children[30].IsEnabled);
+
+        float x = Node(bridge, calendar).Children[0].BoundingRect.X;
+        calendar.FirstDayOfWeek = DayOfWeek.Tuesday;   // the 1st is a Tuesday
+        session.PumpFrame();
+        Assert.True(Node(bridge, calendar).Children[0].BoundingRect.X < x);
+
+        calendar.Culture = CultureInfo.GetCultureInfo("sv-SE");
+        session.PumpFrame();
+        Assert.Equal("tisdag 1 december 2026", Node(bridge, calendar).Children[0].Name);
+    }
+
     private static AccessibilityNode Node(HeadlessAccessibilityBridge bridge, Element element) =>
         Find(bridge.CurrentTree!, element.Id) ?? throw new Xunit.Sdk.XunitException("no node for the calendar");
 
