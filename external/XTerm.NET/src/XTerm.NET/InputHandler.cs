@@ -123,6 +123,7 @@ public partial class InputHandler
         _buffer = terminal.Buffer;
         _curAttr = AttributeData.Default;
         _buffer.EraseAttributesProvider = GetEraseAttributes;
+        _buffer.BehindConPty = () => _terminal.Options.ResizeAsConPty;
 
         // Initialize charset tables - all start as ASCII
         _charsets = new Dictionary<CharsetMode, Dictionary<char, string>?>
@@ -2281,6 +2282,7 @@ public partial class InputHandler
     {
         _buffer = buffer;
         _buffer.EraseAttributesProvider = GetEraseAttributes;
+        _buffer.BehindConPty = () => _terminal.Options.ResizeAsConPty;
     }
 
 }

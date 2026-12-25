@@ -216,6 +216,25 @@ public class TerminalControllerTests
         Assert.Equal(new string('a', 80) + "|bcd", t.Screen().Replace('\n', '|'));
     }
 
+    /// <summary>
+    /// Rows that scroll in a part of the screen, as above a progress bar on the last row, end the lines they
+    /// tear. ConPTY's console joins what is left of them, also with the blank row, and the cursor's row
+    /// follows from that.
+    /// </summary>
+    [Theory]
+    [InlineData(TerminalConnectionTraits.None, "\x1b[2;4r\x1b[S", "abcdefghij|uvwxy|one||two", 4)]
+    [InlineData(TerminalConnectionTraits.KeepsNoScrollback, "\x1b[2;4r\x1b[S", "abcdefghijuvwxy|one||two", 3)]
+    [InlineData(TerminalConnectionTraits.None, "\x1b[2;4r\x1b[T", "abcdefghij||klmnopqrstuvwxy|two", 3)]
+    [InlineData(TerminalConnectionTraits.KeepsNoScrollback, "\x1b[2;4r\x1b[T", "abcdefghij          klmnopqrstuvwxy|two", 1)]
+    public void RowsThatMove_EndTheLinesTheyTear(TerminalConnectionTraits traits, string output, string lines, int cursorRow)
+    {
+        using var t = Term.Headless(columns: 10, rows: 8, traits: traits);
+        t.Emit("abcdefghijklmnopqrstuvwxy\r\none\r\ntwo" + output + "\x1b[r\x1b[5;4H");
+        t.Controller.Resize(40, 8);
+        Assert.Equal(lines, t.Screen().Replace('\n', '|'));
+        Assert.Equal(cursorRow, t.Snapshot().CursorRow);
+    }
+
     // ──── Scrollback ────
 
     [Fact]

@@ -199,6 +199,26 @@ public class ConPtyInputTests
     }
 
     [ProgramFact("dotnet", windowsOnly: true)]
+    public void AfterRowsMoveInAPartOfTheScreen_TheRowsJoinAsInConPty()
+    {
+        // Two lines of three rows at the first width. A row takes its wrap along in the console, and one that
+        // is emptied keeps the wrap it had, so blank rows join with the text around them. The widths after
+        // the first are those at which a blank row at the end of a line takes a row of its own.
+        const string line = "abcdefghijklmnopqrstuvwxy|ABCDEFGHIJKLMNOPQRSTUVWXY|end";
+        string[] moves =
+        [
+            "^[[2;5r^[[5;1H|", "^[[2;5r^[[S", "^[[2;5r^[[2S", "^[[2;5r^[[9S",    // up
+            "^[[2;5r^[[2;1H^[M", "^[[2;5r^[[2T", "^[[2;6r^[[T",                // down
+            "^[[1;4r^[[4;1H|", "^[[1;5r^[[S",                                  // from the first row on
+            "^[[2;5r^[[5;1H0123456789xy", "^[[1;5r^[[5;1H0123456789xy",         // a wrap that scrolls
+            "^[[2;1H^[[M", "^[[2;1H^[[2M", "^[[3;1H^[[L", "^[[1;1H^[[L",        // DL and IL
+            "^[[2;3r^[[2S", "^[[1;6r^[[T^[[2;1H^[[2M",
+        ];
+        AssertAgrees(screens: true, [.. moves.Select(move => ("10x20 60x20 15x20 20x20 n 60x20", new[] { $"{line}{move}^[[r^[[12;1H", "z" })),
+            .. moves[^2..].Select(move => ("10x24 5x24 20x24 n", new[] { $"{line}{move}^[[r^[[12;1H", "z" }))]);
+    }
+
+    [ProgramFact("dotnet", windowsOnly: true)]
     public void AResizeUnderAFullScreenProgram_LeavesThePromptWhereConPtyHasIt()
     {
         // The console host resizes its main screen once, when the program ends, and then puts the cursor on

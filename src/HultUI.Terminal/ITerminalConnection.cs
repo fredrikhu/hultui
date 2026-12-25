@@ -71,7 +71,8 @@ public enum TerminalConnectionTraits
     /// gets empty rows below and brings nothing back from the scrollback; otherwise what is typed next
     /// would land in the middle of the old output. Without it, rows come back as the screen grows,
     /// which is what a program on a Unix pseudoterminal expects. A line feed in a wrapped line also ends it
-    /// at once, as it does at the other end: which rows join in a resize decides the cursor's row.
+    /// at once, and rows that move in a part of the screen join, as they do at the other end: which rows join in
+    /// a resize decides the cursor's row.
     /// </summary>
     KeepsNoScrollback = 4,
 }
