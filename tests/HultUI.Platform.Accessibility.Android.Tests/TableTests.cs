@@ -51,6 +51,42 @@ public class TableTests
         Assert.True(h.Bridge.Node(grid.Children[1])!.Can(AndroidActions.Select));
     }
 
+    /// <summary>A sort takes the chosen row to another place: nothing was chosen. TalkBack said the row's name
+    /// before how the table is sorted. A row that is chosen by its place is told.</summary>
+    [Fact]
+    public void ASortThatMovesTheChosenRow_DoesNotTellItAsChosen()
+    {
+        var (table, list) = Make(30);
+        using var h = Page(table, list);
+        h.ReadAll();
+        h.Sink.Clear();
+        var rows = Enumerable.Range(0, 30).Select(i => new Entry($"f{i}", i)).ToList();
+        (rows[2], rows[5]) = (rows[5], rows[2]);
+
+        list.Items(rows).SelectedIndex(5);
+        h.Apply();
+        var moved = h.Bridge.Node(h.Node(list).Children[5])!;
+        Assert.Equal((table.RowLabel(new Entry("f2", 2)), true), (moved.Text, moved.Has(AndroidNodeFlags.Selected)));
+        Assert.DoesNotContain(h.Sink.Events, e => e.Type == AndroidEventType.ViewSelected);
+
+        list.SelectedIndex(6);
+        h.Apply();
+        Assert.Contains(h.Sink.Events, e => e.Type == AndroidEventType.ViewSelected && e.Source == h.Node(list).Children[6]);
+    }
+
+    /// <summary>The keyboard's focus on a table with no row chosen says the table's name: Tab into it was
+    /// silent, as a grid has no text of its own.</summary>
+    [Theory]
+    [InlineData(30)]
+    [InlineData(3_000)]
+    public void TheFocusOnATable_SaysItsName(int count)
+    {
+        var (table, list) = Make(count);
+        using var h = Page(table, list);
+        Assert.Equal("Files", AndroidNodeMapper.EventWords(h.Node(list), AndroidEventType.ViewFocused));
+        Assert.Null(AndroidNodeMapper.EventWords(h.Node(list), AndroidEventType.ViewScrolled));
+    }
+
     [Fact]
     public void AColumnHidden_IsOneFewer_AndToldOnTheTable()
     {

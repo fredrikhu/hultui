@@ -49,6 +49,8 @@ internal static class AndroidNodeMapper
     /// Search field (a Galaxy S25). A toggle's content change carried its name, and TalkBack spoke
     /// that, not its new state: a double tap on Aperture's Favourites chip said "Favourites", not
     /// "On" (TalkBack 15 on the emulator, and the S25).</para>
+    /// <para>The focus on a list or a table says its name, which is its container's title and no text:
+    /// Tab into one with nothing chosen was silent.</para>
     /// </summary>
     public static string? EventWords(AndroidNode node, AndroidEventType type) => type switch
     {
@@ -56,7 +58,8 @@ internal static class AndroidNodeMapper
         AndroidEventType.WindowContentChanged when node.LiveRegion == AndroidLiveRegion.None => null,
         _ => Nonempty(node.Text)
             ?? (node.ClassName == AndroidClasses.EditText ? Nonempty(node.HintText) : null)
-            ?? Nonempty(node.ContentDescription),
+            ?? Nonempty(node.ContentDescription)
+            ?? (type == AndroidEventType.ViewFocused && node.Collection is not null ? Nonempty(node.ContainerTitle) : null),
     };
 
     /// <summary>The node's state in words: its own, and that it is required where the platform has no other

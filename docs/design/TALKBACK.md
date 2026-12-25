@@ -477,8 +477,29 @@ and `table-long`, 3,000 rows):
 | A double tap on the Size header | "Size, sorted ascending", "Sorted by Size, ascending" |
 | Back on that header | "Size, sorted ascending. Heading" |
 
-- **With 40 rows, TalkBack says the chosen row's name again** before "Selected", and before "Sorted by". Those rows have
-  nodes, whose selection is told as an event of their own, and of that TalkBack says the name.
 - **A scroll with two fingers** that takes TalkBack's row off the screen moves TalkBack to the first row in sight, as in
   Android's Settings. Once in eight such drags TalkBack went to the page's title some seconds later. Why is not known.
-- **Not heard:** a phone, and a keyboard's arrow keys in a table.
+- **By a keyboard:** Tab says "Files", and the arrow keys, Home and End say the row they go to ("selected. File 2, Size
+  15 KB, Kind Text. Row 2"). TalkBack's log has more words before those; each is cut off within 50 ms.
+- **Not heard:** a phone.
+
+## A choice (2026-12-25)
+
+- **What TalkBack is on, chosen, says "Selected" and nothing else.** Its name came with it, before or after, as TalkBack
+  says the name of a `TYPE_VIEW_SELECTED` event's source. That event is no longer sent for it.
+- **Another one that is chosen says its name,** with that event: a search field keeps the keyboard while its arrow keys
+  choose in the list below it.
+- **A row that a sort moves was not chosen,** and says nothing. TalkBack said its name before how the table was sorted. The
+  bridge knows it by its words, which changed together with its state: an item's id is its place in the list.
+- **The focus on a list or a table with nothing chosen says its name.** Tab into one was silent.
+- **Not told:** in a list of over 2,000 items, a choice made from elsewhere, such as from a search field.
+
+**Heard** on the API 35 emulator with `spikes/AndroidHello/scripts/talkback-selected-check.ps1` (`-e sample selected`, and
+both tables by keyboard):
+
+| | TalkBack says |
+|---|---|
+| A double tap on a tab or a swatch | "Selected" |
+| A double tap on a button that chooses the swatch Green | "Green" |
+| Down, in a field over a list | "Paris" |
+| Tab into a table with no row chosen | "Files" |

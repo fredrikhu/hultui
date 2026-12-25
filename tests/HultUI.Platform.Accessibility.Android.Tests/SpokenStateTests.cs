@@ -131,8 +131,9 @@ public class SpokenStateTests
             && (e.Changes & AndroidContentChange.Subtree) != 0), events);
     }
 
-    /// <summary>The node TalkBack is on, picked (one of a set, a swatch), is said to be selected: of
-    /// the selection event TalkBack says the name alone. Another one picked is not said.</summary>
+    /// <summary>The node TalkBack is on, picked (one of a set, a swatch), is said to be selected, and that alone:
+    /// of the selection event TalkBack says the name, which it had just said, and "Selected" waited for it.
+    /// Another one picked is said by its name, with that event: a search field's arrow keys choose in a list.</summary>
     [Fact]
     public void ANodeTalkBackIsOn_Picked_IsSaidSelected_AndAnotherNot()
     {
@@ -148,10 +149,13 @@ public class SpokenStateTests
         green.AccessibleSelected = true;
         h.Apply();
         Assert.DoesNotContain(h.Sink.Events, e => e.Source == AndroidIds.Announcer);
+        Assert.Contains(h.Sink.Events, e => e.Type == AndroidEventType.ViewSelected && e.Source == h.Id(green));
 
+        h.Sink.Clear();
         green.AccessibleSelected = false;
         blue.AccessibleSelected = true;
         h.Apply();
+        Assert.DoesNotContain(h.Sink.Events, e => e.Type == AndroidEventType.ViewSelected);
         Assert.Contains(h.Sink.Events, e => e.Source == AndroidIds.Announcer);
         Assert.Equal("Selected", h.Bridge.Node(AndroidIds.Announcer)!.Text);
     }
