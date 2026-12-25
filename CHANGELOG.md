@@ -828,6 +828,19 @@ it was, child components included.
 **What to do.** Nothing. An app that catches the exception and goes on can rely on it. An effect that
 catches a throwing computed's exception itself now also runs when the computed starts to throw.
 
+### A terminal shows the focus when its cursor is hidden
+
+**Fixed.** A terminal shows the keyboard focus with its cursor. When the program hides the cursor, as many full-screen
+programs do, or the user scrolls away from it, nothing showed it. The window's focus ring now goes round the terminal
+then, by the rule of every ring: when the keyboard is in use, not after a click. It comes half a second after the
+cursor goes, so a program that hides its cursor to redraw brings none, and goes as soon as the cursor is back.
+
+**What to do.** Nothing in most apps. An app that shows the focus its own way, with a border or a header, sets
+`ShowsFocusVisual = false` on its `TerminalElement`. So can one whose terminal is all there is in the window. The ring
+is drawn outside the terminal, so leave it 4 pixels beside other controls; at the window's edge it is drawn inside.
+
+**Why.** WCAG 2.4.7. See "Input" in `docs/design/TERMINAL.md`.
+
 ### The terminal: all of it by keyboard, a way out of it, and a context menu
 
 **New.**
