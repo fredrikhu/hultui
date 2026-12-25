@@ -82,13 +82,13 @@
         {"name": "close-1", "keys": ["Alt+F4"], "waitMs": 2000},
         {"name": "to-the-tray-1", "keys": ["Esc", "Win+B", "Esc", "Win+B"], "keyGapMs": 900, "waitMs": 1500},
         {"name": "the-icon-1", "keys": ["Enter"], "keyGapMs": 1200, "waitMs": 2000, "expect": {"says": ["tray sample", "3 changes", "button"]}},
-        {"name": "enter-on-the-icon", "keys": ["Enter"], "waitMs": 2500, "shot": true, "expect": {"says": ["fetch now"]}},
+        {"name": "enter-on-the-icon", "keys": ["Enter"], "waitMs": 2500, "shot": true, "expect": {"says": ["tray sample", "fetch now"]}},
         {"name": "close-2", "keys": ["Alt+F4"], "waitMs": 2000},
         {"name": "to-the-tray-2", "keys": ["Esc", "Win+B", "Esc", "Win+B"], "keyGapMs": 900, "waitMs": 1500},
         {"name": "the-icon-2", "keys": ["Enter"], "keyGapMs": 1200, "waitMs": 2000, "expect": {"says": ["tray sample", "3 changes", "button"]}},
         {"name": "open-the-menu", "keys": ["Shift+F10"], "waitMs": 2000, "expect": {"says": ["menu"]}},
         {"name": "first-item", "keys": ["Down"], "expect": {"says": ["open window"]}},
-        {"name": "open-window", "keys": ["Enter"], "waitMs": 2500, "shot": true, "expect": {"says": ["fetch now"]}}
+        {"name": "open-window", "keys": ["Enter"], "waitMs": 2500, "shot": true, "expect": {"says": ["tray sample", "fetch now"]}}
       ]
     },
     {
@@ -114,7 +114,7 @@
         {"name": "close", "keys": ["Alt+F4"], "waitMs": 2000},
         {"name": "to-the-tray", "keys": ["Esc", "Win+B", "Esc", "Win+B"], "keyGapMs": 900, "waitMs": 1500},
         {"name": "the-icon", "keys": ["Enter"], "keyGapMs": 1200, "waitMs": 2000, "expect": {"says": ["tray sample", "3 changes", "button"]}},
-        {"name": "narrators-own-press", "keys": ["Narrator+Enter"], "waitMs": 2500, "shot": true, "expect": {"says": ["fetch now"]}}
+        {"name": "narrators-own-press", "keys": ["Narrator+Enter"], "waitMs": 2500, "shot": true, "expect": {"says": ["tray sample", "fetch now"]}}
       ]
     },
     {
