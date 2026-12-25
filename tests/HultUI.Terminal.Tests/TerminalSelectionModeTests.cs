@@ -337,18 +337,15 @@ public class TerminalSelectionModeTests
         if (!byPointer) Assert.Equal(" needle", Keys(t, (KeyCode.Left, Shift)));
     }
 
-    /// <summary>Every character of lines of all lengths, some with wide characters at the edge they wrap at,
-    /// through one new width after another. A wide character with no room at a row's end leaves a cell there
-    /// that the engine takes for a space, until another width closes it up; so no line has a space of its own
-    /// before one, and that cell counts for nothing.</summary>
+    /// <summary>Every character of lines of all lengths, some with wide characters at the edge they wrap at and
+    /// some with a space before one, through one new width after another.</summary>
     [Fact]
     public void EveryPlace_StaysOnItsCharacter_AtAnyWidth()
     {
         var random = new Random(7);
         using var t = Term.Headless(columns: 31, rows: 8);
         t.Emit(string.Concat(Enumerable.Range(0, 60).Select(_ => string.Concat(Enumerable.Range(0, random.Next(120))
-            .Select(_ => random.Next(6) switch { 0 => "東", 1 => " ", 2 => "e\u0301", _ => ((char)('a' + random.Next(26))).ToString() }))
-            .Replace(" 東", "x東") + "\r\n")));
+            .Select(_ => random.Next(6) switch { 0 => "東", 1 => " ", 2 => "e\u0301", _ => ((char)('a' + random.Next(26))).ToString() })) + "\r\n")));
 
         var controller = t.Controller;
         foreach (int columns in new[] { 17, 80, 23, 22, 200, 5, 31, 64 })
@@ -361,21 +358,14 @@ public class TerminalSelectionModeTests
                 {
                     if (i > 0 && line.Cells[i] == line.Cells[i - 1]) continue;
                     places.Add(line.Cells[i]);
-                    characters.Add(Character(line, i));
+                    characters.Add((line.Text, i));
                 }
                 if (controller.ReadLine(line.LastRow + 1)!.FirstRow == line.FirstRow) break;
             }
             Assert.True(places.Count > 1000);
             var moved = places.ToArray();
             controller.Resize(columns, 8, moved);
-            Assert.Equal(characters, moved.Select(p => controller.ReadLine(p.Line)!).Zip(moved, (line, p) => Character(line, line.OffsetOf(p))));
-        }
-
-        static (string Line, int Offset) Character(Emulation.TextLine line, int offset)
-        {
-            string before = line.Text[..offset];
-            if (line.Text.AsSpan(offset).StartsWith("東")) before = before.TrimEnd(' ');
-            return (line.Text.Replace(" 東", "東"), before.Replace(" 東", "東").Length);
+            Assert.Equal(characters, moved.Select(p => controller.ReadLine(p.Line)!).Zip(moved, (line, p) => (line.Text, line.OffsetOf(p))));
         }
     }
 

@@ -27,6 +27,9 @@ namespace HultUI.Terminal;
 /// character they type (<c>@</c> on a Swedish keyboard); one that types nothing sends its Ctrl+Alt
 /// sequence. A key sent as itself never also types its text (Ctrl+Space, a keypad key in
 /// application keypad mode).</para>
+/// <para><b>Focus.</b> The cursor is solid with the focus and hollow without. While there is none on the
+/// screen, because the program hid it or it is scrolled out of view, the window's focus ring shows the
+/// focus instead. <see cref="Element.ShowsFocusVisual"/> turns the ring off, or on for good.</para>
 /// <para><b>Windows.</b> When the connection is ConPTY and the program asked for
 /// win32-input-mode, Escape, Alt with a key, Ctrl+Space and Ctrl+Backspace go as Windows key
 /// events, which ConPTY cannot misread; the rest stays VT.</para>
@@ -73,7 +76,6 @@ public sealed partial class TerminalElement : Element
     public TerminalElement()
     {
         IsFocusable = true;
-        ShowsFocusVisual = false;   // its cursor is solid with the focus, hollow without
         Role = AccessibilityRole.Document;
         Inherited.Cursor = CursorType.Text;
         OnOwn<KeyDownEvent>(OnKeyDown);
@@ -131,6 +133,7 @@ public sealed partial class TerminalElement : Element
         StopListening();
         StopSyncHold();
         StopResizeHold();
+        StopCursorWait();
         StopBlink();
         StopSearchRebind();
         StopScreenWait();

@@ -91,10 +91,11 @@ spike ran the fix; "proposed" means it is design only.
 | 40 | The rounded corners ╭╮╯╰ were drawn square (step 2 left them so), so a rounded box was not round. | A quarter arc whose arms meet the cell's edges where the straight lines run on | element | built after step 8; the test fails with square corners |
 | 41 | In a cell an odd number of pixels wide (DejaVu Sans Mono's 7.82 px cells, Linux's monospace, are 7 or 8 once snapped) a one-pixel box line sat a pixel off the middle: the cell's middle was snapped first, 19.5 to 20, and the fill's own rounding then moved the band. The rounded corners kept half the cell as their radius and were still curving at the cell's edge, a notch in every join; Linux CI's rounded-corner test failed on it. | Lines take the cell's true middle and let the fill snap the band. The arc's box is those same bands, and its radius runs from the band to the cell's edge | element | fixed 2026-10-04; a test drawing into fixed 7 px cells fails without either half, and the rounded-corner test passes on Linux |
 | 42 | A pseudoterminal started at a default size and resized as the terminal laid out had the resize land while its program started, so Git for Windows' programs lost their first key now and then (problem 22). The sample started every shell that way, at 80 × 24. | `DeferredConnection` can wait for the size the terminal first lays out and make the connection at it, without telling it that size again. The controller now tells the connection the first grid even when it is the size the controller starts at: an 80 × 24 grid was no change, so a connection waiting for its size would have waited for good. The sample starts its shell this way, and so do the ConPTY input tests | `HultUI.Terminal`; sample | built 2026-10-05; hosting the sample headless, `cmd /c mode con` started at 80 × 24 in 2 of 5 runs before and at the grid in 5 of 5 after; a test with an 80 × 24 grid times out without the controller's part |
+| 43 | A wide character with no room in the last column goes to the next row, and the cell it leaves was stored as a space. Copied text had a space too many (`abcd 東` for `abcd東`), a search across the place found nothing, and a resize, which guessed that a blank before a wide character was that cell, also dropped a space the program had written there. | The cell has a mark of its own: empty and one column wide, as xterm.js stores it. It counts as such a cell only while the next row goes on with a wide character; otherwise it is a blank. Copy, search, `ReadLine`, a link's name and the reader's text leave it out (`CellFlags.WrapGap`), and a resize drops only this cell. Guessing in HultUI instead was tried and taken back: it dropped real spaces too | engine patch 0007; the adapter | built 2026-12-25; tests fail without each part. The ConPTY that HultUI ships agrees: it drops the same cell and keeps the space (measured). **Left:** Windows' own console host, used when `OpenConsole.exe` is missing, sends a real space for the cell, the same bytes as for the program's space, so there the extra space stays |
 
 **DECIDED (engine patches): kept as HultUI's patches, not offered upstream** (2026-10-03). XTerm.NET is
-therefore built from source: upstream at a pinned commit with patches 0001–0006 applied, never the
-NuGet package. All 2 254 of XTerm.NET's tests pass with the patches, 33 of them new. How the
+therefore built from source: upstream at a pinned commit with patches 0001–0007 applied, never the
+NuGet package. All 2 265 of XTerm.NET's tests pass with the patches, 44 of them new. How the
 patched source is kept, built and updated is in *The patched engine* below. The alternative
 weighed was offering them upstream and building on the stock package meanwhile, with problem 1
 visible on Windows until a release carried `ReflowCursorLine`.
@@ -105,7 +106,7 @@ visible on Windows until a release carried `ReflowCursorLine`.
 external/
   XTerm.NET/                    upstream's src/XTerm.NET and src/XTerm.NET.Tests at the pinned
                                 commit, patches applied, plus its LICENSE; generated, committed
-  XTerm.NET.patches/            0001–0006: everything HultUI's engine differs from upstream by
+  XTerm.NET.patches/            0001–0007: everything HultUI's engine differs from upstream by
   XTerm.NET.version             upstream URL and the pinned commit
 src/
   HultUI.Terminal.XTermNet/     builds external/XTerm.NET as HultUI.Terminal.XTermNet.dll
@@ -117,7 +118,7 @@ src/
   HultUI.Terminal.Ssh/          SshConnection over SSH.NET, KnownHostsFile, SshConfigFile, the
                                 ways to sign in
 tests/
-  HultUI.Terminal.XTermNet.Tests/  XTerm.NET's own suite, from external/ (2 254 tests, ~3 s)
+  HultUI.Terminal.XTermNet.Tests/  XTerm.NET's own suite, from external/ (2 265 tests, ~3 s)
   HultUI.Terminal.Tests/        headless: scripted bytes through the real emulator
   HultUI.Terminal.Pty.Tests/    real pseudoterminals: a child program of its own, and the shells
   HultUI.Terminal.Pty.Tests.Child/  that child: prints its arguments, size, input count, a flood
@@ -572,7 +573,8 @@ these are what a user without a mouse has. All three are in the menu, with their
 **Clipboard.**
 
 - **Copy** puts the selection's logical text on `Window.Clipboard`, with wrapped rows joined and
-  trailing blanks dropped. `TerminalElement.Copy()` and `SelectedText` give an app the same.
+  trailing blanks dropped; a wide character that wrapped adds no space (problem 43).
+  `TerminalElement.Copy()` and `SelectedText` give an app the same.
 - **Paste** goes through the engine, which brackets it when asked and strips ESC (measured), and
   then through the writer queue.
 - **OSC 52 writes** raise `TerminalController.ClipboardWriteRequested`, which an app can cancel;
@@ -587,6 +589,20 @@ preedit at the cursor. Built in step 2.
 **Focus.** On focus and blur the element sends `EncodeFocus` when the application asked for focus
 events (`?1004`), and draws a hollow cursor while unfocused, disabled or in the selection mode: a solid one is where typing goes.
 Built in step 2.
+
+**With no cursor on the screen, the window's focus ring shows the focus** (WCAG 2.4.7): the program hid it (`?25l`, as
+many full-screen programs do), or it is scrolled out of view.
+
+- **The rule is every ring's:** by the keyboard, not after a press ([FOCUS.md](../FOCUS.md#the-focus-ring)). It is the same
+  ring, round the terminal, or just inside the window's edge where the terminal fills the window.
+- **It waits half a second** (`CursorGoneAfter`). A program hides its cursor while it redraws, and a ring for each redraw
+  would flicker. The cursor's return takes the ring away with the next frame, so the two are never there together.
+- **The wait does not depend on the focus,** so a program that hid its cursor long ago has its ring in the frame that
+  brings the focus.
+- **What counts as a cursor:** the program's, in the off half of its blink too; an input method's composition; and in
+  the selection mode its bar, until that is scrolled away.
+- **It costs** one timer and one frame each time, and no frame without the focus.
+- **An app that shows the focus itself,** or has nothing but the terminal to focus, sets `ShowsFocusVisual` to false.
 
 **Blinking** can be turned off (WCAG 2.2.2): by the user in the context menu, by the app with
 `TerminalController.Blinking` or `TerminalOptions.Blinking`, and by the system's reduced motion, which wins. Text
@@ -610,6 +626,8 @@ and cursor are then steady.
 - **The emulator and the connection resize together, always.** ConPTY reflows its own buffer and
   the emulator has to agree. That agreement is exactly what made `XYZ` land after the command in
   the patched run.
+- **A reflow closes up one cell only:** the empty one that a wide character left at a row's end (problem 43),
+  never a space the program wrote. It leaves such a cell where a wide character wraps at the new width.
 
 **Scrollback (problem 3).**
 
@@ -650,9 +668,10 @@ Built in step 5. `TerminalElement.Search` is `HultUI.Core`'s `TextSearch`, so a 
 means in the four apps' bars; the bar itself is the application's.
 
 - **The text.** `Bind(lineCount, 1, textAt)` over the current screen's buffer as logical lines
-  (wrapped rows joined, so a match across the wrap is one hit), read under the lock. It binds when
-  a query is first set and again 200 ms after output pauses, keeping the current hit by its
-  place in the buffer, which output does not move. Switching screens rebinds at once.
+  (wrapped rows joined, so a match across the wrap is one hit, also where a wide character
+  wrapped), read under the lock. It binds when a query is first set and again 200 ms after output
+  pauses, keeping the current hit by its place in the buffer, which output does not move.
+  Switching screens rebinds at once.
 - **Hits** map back to columns through each row's starting offset and the cells' text lengths,
   so wide characters and clusters land on the right columns. They are tinted behind the text
   (`TerminalTheme.SearchHit` and `SearchCurrent`), not through `Decorate`: the row's spans are
@@ -685,6 +704,9 @@ it what Windows Terminal has: text a reader moves through, and announcements of 
     emulator's generation, the selection or the cell grid changes: an unchanged screen is the same
     snapshot.
   - **In the selection mode** the caret is the mode's place, and each move is told at once.
+  - **It is not read-only** (UIA's `IsReadOnly` text attribute), for the user types in it. While it said it was, Narrator
+    kept the first Tab after new output for itself and a shell missed its completion key (docs/plans/24-reader-vm.md,
+    7.9). The value stays read-only: a client cannot set it.
   - **Geometry** is the cell grid, from where the element last drew: a character's columns times
     the cell width, a wide one two cells wide.
 - **The way out is announced** as the focus comes, for Tab does not leave: "Leave the terminal: Ctrl+Shift+L,

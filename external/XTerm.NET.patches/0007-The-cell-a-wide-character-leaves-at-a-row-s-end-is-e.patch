@@ -1,0 +1,477 @@
+From d95414fa8e0cfa8f6a38b82a3b30323229509f48 Mon Sep 17 00:00:00 2001
+From: Fredrik Hult <fredrik.hult@outlook.com>
+Date: Fri, 25 Dec 2026 00:18:04 +0100
+Subject: [PATCH 7/7] The cell a wide character leaves at a row's end is empty,
+ not a space
+
+A wide character printed at the last column goes to the next row and leaves that cell as it was,
+which on a fresh line is a space. So it could not be told from a space the program wrote there. The
+reflow guessed that any blank before a wide character was such a cell and dropped it, the program's
+space too; and whoever read the line got a space nobody wrote, so a search for text across the place
+found nothing.
+
+The cell is now emptied, one column wide, which is how xterm.js stores it: BufferCell.IsWrapGap. The
+reflow leaves the same cell where it moves a wide character to the next row, and drops only that one.
+BufferReflow.EndsInWrapGap tells a reader whether a line ends in it, which is so only while the wide
+character is there. The engine's own search and selection leave it out. A line read alone still has a
+space for it, as before.
+
+As in xterm.js the cell takes the current colours, and what was in it before is gone.
+
+Once the wide character is gone the cell becomes a space at the next width change, and so does a copy
+of it in another column. Otherwise a later reflow could put it last and take it for a wrap again.
+---
+ src/XTerm.NET.Tests/Buffer/WrapGapTests.cs  | 133 ++++++++++++++++++++
+ src/XTerm.NET/Buffer/BufferCell.cs          |  12 ++
+ src/XTerm.NET/Buffer/BufferLine.cs          |  27 +++-
+ src/XTerm.NET/Buffer/BufferReflow.cs        |  28 +++--
+ src/XTerm.NET/Buffer/TerminalBuffer.cs      |  15 ++-
+ src/XTerm.NET/InputHandler.Print.cs         |  37 ++++++
+ src/XTerm.NET/Search/BufferSearch.cs        |   8 +-
+ src/XTerm.NET/Selection/SelectionManager.cs |  12 +-
+ 8 files changed, 249 insertions(+), 23 deletions(-)
+ create mode 100644 src/XTerm.NET.Tests/Buffer/WrapGapTests.cs
+
+diff --git a/src/XTerm.NET.Tests/Buffer/WrapGapTests.cs b/src/XTerm.NET.Tests/Buffer/WrapGapTests.cs
+new file mode 100644
+index 0000000..bbef882
+--- /dev/null
++++ b/src/XTerm.NET.Tests/Buffer/WrapGapTests.cs
+@@ -0,0 +1,133 @@
++using XTerm.Buffer;
++using XTerm.Options;
++using XTerm.Search;
++
++namespace XTerm.Tests.Buffer;
++
++/// <summary>
++/// The cell a wide character leaves at the end of a row when it has no room there: empty, so that it
++/// can be told from a space the program wrote, and no part of the line's text.
++/// </summary>
++public class WrapGapTests
++{
++    private const string Esc = "\u001b";
++    private const string Wide = "\u6771";
++
++    private static Terminal Make(string output, int cols = 5)
++    {
++        var terminal = new Terminal(new TerminalOptions { Cols = cols, Rows = 10, Scrollback = 50, ReflowCursorLine = true });
++        terminal.Write(output);
++        return terminal;
++    }
++
++    private static string Row(Terminal t, int row) => t.Buffer.Lines[row]!.TranslateToString(trimRight: true);
++
++    [Fact]
++    public void AWideCharacterWithNoRoom_LeavesAnEmptyCell_InTheCurrentColours()
++    {
++        var t = Make($"{Esc}[41mabcd{Wide}");
++        var cell = t.Buffer.Lines[0]![4];
++
++        Assert.True(cell.IsWrapGap());
++        Assert.False(cell.IsSpace());
++        Assert.Equal(t.Buffer.Lines[0]![3].Attributes, cell.Attributes);
++        Assert.True(BufferReflow.EndsInWrapGap(t.Buffer.Lines[0]!, t.Buffer.Lines[1], 5));
++        Assert.Equal("abcd ", t.Buffer.Lines[0]!.TranslateToString());
++    }
++
++    [Fact]
++    public void ASpaceTheProgramWrote_IsNone()
++    {
++        var t = Make($"abcd {Wide}");
++        Assert.True(t.Buffer.Lines[0]![4].IsSpace());
++        Assert.False(BufferReflow.EndsInWrapGap(t.Buffer.Lines[0]!, t.Buffer.Lines[1], 5));
++    }
++
++    [Fact]
++    public void TheCell_KeepsNothingOfWhatWasThere()
++    {
++        // A character, a link over it, and the second half of a wide character.
++        var t = Make($"{Esc}]8;;https://a.test/{Esc}\\vwxyz{Esc}]8;;{Esc}\\{Esc}[1;5H{Wide}");
++        Assert.True(t.Buffer.Lines[0]![4].IsWrapGap());
++        Assert.False(t.Buffer.Lines[0]!.TryGetLinkAt(4, out _));
++        Assert.True(t.Buffer.Lines[0]!.TryGetLinkAt(3, out _));
++
++        t = Make($"abc{Wide}{Esc}[1;5H{Wide}");
++        Assert.True(t.Buffer.Lines[0]![3].IsSpace());
++        Assert.True(t.Buffer.Lines[0]![4].IsWrapGap());
++    }
++
++    [Fact]
++    public void AWrapInsideTheMargins_LeavesTheCellAlone()
++    {
++        // Columns 2 to 5 of 10: the row below continues the box, not the line.
++        var t = Make($"{Esc}[1;1H0123456789{Esc}[?69h{Esc}[2;5s{Esc}[1;5H{Wide}", cols: 10);
++        Assert.Equal("0123456789", Row(t, 0));
++        Assert.Equal(" " + Wide, Row(t, 1));
++    }
++
++    [Theory]
++    [InlineData("abcd" + Wide + "x")]
++    [InlineData("abcd " + Wide + "x")]
++    [InlineData(Wide + Wide + " " + Wide + Wide + Wide + Wide + " " + Wide)]
++    public void AReflow_DropsTheCell_AndKeepsTheSpace(string output)
++    {
++        var t = Make(output);
++        foreach (var cols in new[] { 30, 5, 4, 7, 3, 2, 6, 30 })
++        {
++            t.Resize(cols, 10);
++            var text = "";
++            var row = 0;
++            do
++            {
++                var line = t.Buffer.Lines[row]!;
++                var next = t.Buffer.Lines[row + 1];
++                text += line.TranslateToString(false, 0, BufferReflow.EndsInWrapGap(line, next, cols) ? cols - 1 : cols);
++            }
++            while (t.Buffer.Lines[++row]!.IsWrapped);
++            Assert.Equal((cols, output), (cols, text.TrimEnd()));
++        }
++        Assert.Equal(output, Row(t, 0));
++    }
++
++    [Fact]
++    public void WithTheWideCharacterOverwritten_TheCellIsABlank()
++    {
++        var t = Make($"abcd{Wide}{Esc}[2;1Hxy");
++        Assert.False(BufferReflow.EndsInWrapGap(t.Buffer.Lines[0]!, t.Buffer.Lines[1], 5));
++        t.Resize(20, 10);
++        Assert.Equal("abcd xy", Row(t, 0));
++    }
++
++    [Theory]
++    [InlineData("abcd" + Wide, Esc + "[2;1Hxy")]        // another character took the wide one's place
++    [InlineData("_abcd" + Wide, Esc + "[1;1H" + Esc + "[P", 6)]   // the cell moved along the row
++    public void ACellThatBecameABlank_IsNeverLeftOutAgain(string output, string change, int cols = 5)
++    {
++        var t = Make(output + change, cols);
++        t.Resize(10, 10);
++        t.Write($"{Esc}[1;6H{Wide}{Esc}[K");
++        Assert.Equal($"abcd {Wide}", Row(t, 0));
++
++        // The blank is the row's last cell now, before a wide character that wraps.
++        t.Resize(5, 10);
++        Assert.False(BufferReflow.EndsInWrapGap(t.Buffer.Lines[0]!, t.Buffer.Lines[1], 5));
++        t.Resize(10, 10);
++        Assert.Equal($"abcd {Wide}", Row(t, 0));
++    }
++
++    [Fact]
++    public void Search_AndSelection_LeaveTheCellOut()
++    {
++        var t = Make($"abcd{Wide}x\r\nabcd {Wide}x\r\nabcd{Wide}{Esc}[6;1Hxy");
++        using var search = new BufferSearch(t);
++        // One match each, which is one run on each of its two rows.
++        Assert.Equal(2, search.Find($"d{Wide}x"));
++        Assert.Equal(2, search.Find($"d {Wide}x"));
++        Assert.Equal(2, search.Find("d xy"));
++
++        t.Selection.SelectAll();
++        Assert.StartsWith($"abcd{Wide}x", t.Selection.GetSelectionText());
++        Assert.Contains($"abcd {Wide}x", t.Selection.GetSelectionText());
++    }
++}
+diff --git a/src/XTerm.NET/Buffer/BufferCell.cs b/src/XTerm.NET/Buffer/BufferCell.cs
+index cdd1851..09298b3 100644
+--- a/src/XTerm.NET/Buffer/BufferCell.cs
++++ b/src/XTerm.NET/Buffer/BufferCell.cs
+@@ -115,6 +115,18 @@ public struct BufferCell : IEquatable<BufferCell>
+ 
+     public bool IsSpace() => CodePoint == Space.CodePoint;
+ 
++    /// <summary>
++    /// Whether this is the cell a wide character left at the end of a row when it had no room there
++    /// and went to the next one: empty and one column wide, which nothing else in the buffer is.
++    /// </summary>
++    /// <remarks>
++    /// xterm.js stores it the same way. As a space it could not be told from a space the program
++    /// wrote in that column, so a reflow had to guess, and dropped the program's space with it.
++    /// Whether the cell still stands for a wrap is a question about the next row too:
++    /// <see cref="BufferReflow.EndsInWrapGap"/>. Anywhere else it is a blank like any other.
++    /// </remarks>
++    public bool IsWrapGap() => CodePoint == 0 && Width == 1;
++
+     public bool Equals(BufferCell other)
+     {
+         // No image term: a picture is a run on the line, so a cell beneath one is an ordinary space
+diff --git a/src/XTerm.NET/Buffer/BufferLine.cs b/src/XTerm.NET/Buffer/BufferLine.cs
+index f433b45..1bcef66 100644
+--- a/src/XTerm.NET/Buffer/BufferLine.cs
++++ b/src/XTerm.NET/Buffer/BufferLine.cs
+@@ -134,6 +134,12 @@ public class BufferLine : IEnumerable<BufferCell>
+     /// </summary>
+     public bool HasWideCells { get; private set; }
+ 
++    /// <summary>
++    /// Whether a wide character has left a cell at this line's end (<see cref="BufferCell.IsWrapGap"/>).
++    /// A latch as well: a width change looks at the last cell of these lines only, not of all the scrollback.
++    /// </summary>
++    internal bool HadWrapGap { get; set; }
++
+     /// <summary>
+     /// Blanks either half of a wide character that the range [start, end) would orphan.
+     /// </summary>
+@@ -380,6 +386,20 @@ public class BufferLine : IEnumerable<BufferCell>
+                 }
+             }
+         }
++
++        // The cell that a wide character left at the source's end stands for a wrap only there.
++        // Somewhere else it is a blank, and must not be taken for a wrap if a reflow puts it last.
++        if (srcCol + length >= src._length)
++            BlankWrapGap(destCol + src._length - 1 - srcCol);
++        Cache = null;
++    }
++
++    /// <summary>Makes the cell at <paramref name="index"/> an ordinary space if it is a <see cref="BufferCell.IsWrapGap"/>.</summary>
++    internal void BlankWrapGap(int index)
++    {
++        if (index < 0 || index >= _length || !_cells[index].IsWrapGap())
++            return;
++        _cells[index].CodePoint = BufferCell.Space.CodePoint;
+         Cache = null;
+     }
+ 
+@@ -395,7 +415,9 @@ public class BufferLine : IEnumerable<BufferCell>
+         for (int i = startCol; i < endCol && i < _length; i++)
+         {
+             var cell = _cells[i];
+-            sb.Append(cell.Content);
++            // A line cannot say whether its last cell is a wide character's or a blank: that is
++            // BufferReflow.EndsInWrapGap, for a caller that has the next line too.
++            sb.Append(cell.IsWrapGap() ? " " : cell.Content);
+         }
+ 
+         if (trimRight)
+@@ -1071,6 +1093,7 @@ public class BufferLine : IEnumerable<BufferCell>
+     public void ResetInPlace(BufferCell fillCell, bool isWrapped = false)
+     {
+         Array.Fill(_cells, fillCell);
++        HadWrapGap = false;
+         _isWrapped = isWrapped;
+         _lineAttribute = LineAttribute.Normal;
+ 
+@@ -1112,6 +1135,7 @@ public class BufferLine : IEnumerable<BufferCell>
+             newLine._cells[i] = _cells[i];
+         }
+         newLine.HasWideCells = HasWideCells;
++        newLine.HadWrapGap = HadWrapGap;
+         newLine.Cache = this.Cache;
+         return newLine;
+     }
+@@ -1151,6 +1175,7 @@ public class BufferLine : IEnumerable<BufferCell>
+         // the latch belongs to the incoming cells. A recycled scrollback line that once held a
+         // wide character would otherwise carry that latch forever.
+         HasWideCells = line.HasWideCells;
++        HadWrapGap = line.HadWrapGap;
+         this.Cache = line.Cache;
+     }
+ 
+diff --git a/src/XTerm.NET/Buffer/BufferReflow.cs b/src/XTerm.NET/Buffer/BufferReflow.cs
+index 1781396..d02d7a8 100644
+--- a/src/XTerm.NET/Buffer/BufferReflow.cs
++++ b/src/XTerm.NET/Buffer/BufferReflow.cs
+@@ -104,8 +104,9 @@ public static class BufferReflow
+                     if (wrappedLines[destLineIndex - 1].GetWidth(newCols - 1) == 2)
+                     {
+                         wrappedLines[destLineIndex].CopyCellsFrom(wrappedLines[destLineIndex - 1], newCols - 1, destCol++, 1, false);
+-                        var nullAtEnd = nullCell;
+-                        wrappedLines[destLineIndex - 1].SetCell(newCols - 1, ref nullAtEnd);
++                        var gap = WrapGap(nullCell);
++                        wrappedLines[destLineIndex - 1].SetCell(newCols - 1, ref gap);
++                        wrappedLines[destLineIndex - 1].HadWrapGap = true;
+                     }
+                 }
+             }
+@@ -328,6 +329,20 @@ public static class BufferReflow
+         throw new InvalidOperationException("Reflow metadata requires at least one destination row.");
+     }
+ 
++    /// <summary>
++    /// Whether the last of <paramref name="line"/>'s <paramref name="cols"/> cells is the one a wide
++    /// character left when it went to <paramref name="next"/>, and so no part of the text.
++    /// </summary>
++    /// <remarks>
++    /// Only while the wide character is there. Once something else is written in its place, the cell
++    /// is a blank that the program left between two pieces of text.
++    /// </remarks>
++    public static bool EndsInWrapGap(BufferLine line, BufferLine? next, int cols)
++        => next is { IsWrapped: true } && line[cols - 1].IsWrapGap() && next.GetWidth(0) == 2;
++
++    /// <summary>The cell for a wide character's place at a row's end, blank as <paramref name="blank"/> is.</summary>
++    internal static BufferCell WrapGap(BufferCell blank) => new(0, 1, blank.Attributes);
++
+     /// <summary>
+     /// Gets the trimmed length of a row within a wrapped line group.
+     /// </summary>
+@@ -338,14 +353,7 @@ public static class BufferReflow
+             return lines[i].GetTrimmedLength();
+         }
+ 
+-        var endsInNull = !lines[i].HasContent(cols - 1) && lines[i].GetWidth(cols - 1) == 1;
+-        var followingLineStartsWithWide = lines[i + 1].GetWidth(0) == 2;
+-        if (endsInNull && followingLineStartsWithWide)
+-        {
+-            return cols - 1;
+-        }
+-
+-        return cols;
++        return EndsInWrapGap(lines[i], lines[i + 1], cols) ? cols - 1 : cols;
+     }
+ 
+     internal static bool HasNonNormalLineAttribute(IReadOnlyList<BufferLine> lines)
+diff --git a/src/XTerm.NET/Buffer/TerminalBuffer.cs b/src/XTerm.NET/Buffer/TerminalBuffer.cs
+index 7fce829..003101d 100644
+--- a/src/XTerm.NET/Buffer/TerminalBuffer.cs
++++ b/src/XTerm.NET/Buffer/TerminalBuffer.cs
+@@ -943,11 +943,16 @@ public class TerminalBuffer
+             for (int i = 0; i < _lines.Length; i++)
+             {
+                 var line = _lines[i];
+-                if (line is null || !line.HasImages)
++                if (line is null)
+                     continue;
+ 
+                 var next = i + 1 < _lines.Length ? _lines[i + 1] : null;
+-                if (line.IsWrapped || next is { IsWrapped: true })
++                // The cell a wide character left at the row's end is a blank once that character is
++                // gone. It has to be told now: at the new width it is no longer in the last column.
++                if (line.HadWrapGap && line.Length == _cols && !BufferReflow.EndsInWrapGap(line, next, _cols))
++                    line.BlankWrapGap(_cols - 1);
++
++                if (line.HasImages && (line.IsWrapped || next is { IsWrapped: true }))
+                     line.ClearImages();
+             }
+         }
+@@ -1292,7 +1297,11 @@ public class TerminalBuffer
+             {
+                 if (destLineLengths[i] < newCols)
+                 {
+-                    wrappedLines[i].ReplaceCells(destLineLengths[i], newCols, nullCell);
++                    // Every row but the last is short only for a wide character with no room there.
++                    var leavesGap = i < destLineLengths.Length - 1;
++                    wrappedLines[i].ReplaceCells(destLineLengths[i], newCols,
++                        leavesGap ? BufferReflow.WrapGap(nullCell) : nullCell);
++                    wrappedLines[i].HadWrapGap |= leavesGap;
+                 }
+             }
+             if (metadata is not null)
+diff --git a/src/XTerm.NET/InputHandler.Print.cs b/src/XTerm.NET/InputHandler.Print.cs
+index 00c6fd6..ee1fb23 100644
+--- a/src/XTerm.NET/InputHandler.Print.cs
++++ b/src/XTerm.NET/InputHandler.Print.cs
+@@ -430,7 +430,10 @@ public partial class InputHandler
+         // the last column it was stored there with no room for its spacer, leaving a width-2 cell
+         // in one column and the cursor one past the pending-wrap position.
+         if (width == 2 && _buffer.X == wrapLimit && _terminal.Options.Wraparound)
++        {
++            LeaveWrapGap();
+             _buffer.SetCursorRaw(wrapLimit + 1, _buffer.Y);
++        }
+ 
+         // Whether the cursor moved to another row, which is the only thing that can make the limit
+         // computed above stale -- WrapLimit asks where the cursor is, and a wrap is the one event
+@@ -580,6 +583,40 @@ public partial class InputHandler
+         RememberForRepeat(cell.CodePoint, cell.ClusterId);
+     }
+ 
++    /// <summary>
++    /// Empties the last cell of the row, where the cursor is, for a wide character that has no room
++    /// there and goes to the next row.
++    /// </summary>
++    /// <remarks>
++    /// <para>Empty rather than a space, so that whoever reads the line can tell it from a space the
++    /// program wrote there (<see cref="BufferCell.IsWrapGap"/>). Written rather than left alone, as
++    /// xterm.js does, because what was in the cell before is no part of the line being written.</para>
++    /// <para>Only for a wrap that marks the next row as a continuation, which is
++    /// <see cref="ResolveAutowrap"/>'s test: a wrap inside the margins joins no lines. And not in a
++    /// cell of an OSC 66 block, which the character does not reach.</para>
++    /// </remarks>
++    private void LeaveWrapGap()
++    {
++        var column = _buffer.X;
++        if (column != _terminal.Cols - 1 || WrapHome() != 0)
++            return;
++
++        var row = _buffer.Y + _buffer.YBase;
++        var line = _buffer.Lines[row];
++        if (line is null || line.TryGetSizedRunAt(column, out _)
++            || (_buffer.HasMultiRowSizedRuns && _buffer.TryGetSizedRunCovering(row, column, out _, out _)))
++            return;
++
++        if (line.GetWidth(column) == 0)
++            RepairSplitWideCell(line, 0);
++
++        var gap = new BufferCell(0, 1, _curAttr);
++        line.SetCell(column, ref gap);
++        line.HadWrapGap = true;
++        if (line.HasLinks)
++            line.NoteLinkRun(column, 1, null, null);
++    }
++
+     /// <summary>
+     /// Resolves a cursor resting one past the last usable column, which is where printing leaves it.
+     /// </summary>
+diff --git a/src/XTerm.NET/Search/BufferSearch.cs b/src/XTerm.NET/Search/BufferSearch.cs
+index 45d4a3c..50b746e 100644
+--- a/src/XTerm.NET/Search/BufferSearch.cs
++++ b/src/XTerm.NET/Search/BufferSearch.cs
+@@ -225,7 +225,7 @@ public sealed class BufferSearch : IDisposable
+     /// Width-0 cells are stepped over rather than compared. There are two kinds and neither is a
+     /// character of its own: the placeholder behind a wide glyph, and a combining mark that found
+     /// nothing to attach to. Comparing either would make a needle fail to match text that reads
+-    /// exactly like it.
++    /// exactly like it. So would the cell a wide character leaves at the end of a row.
+     /// </remarks>
+     private bool Matches(CircularList<BufferLine> lines, int endRow, int row, int col,
+                          out int afterRow, out int afterCol)
+@@ -245,7 +245,8 @@ public sealed class BufferSearch : IDisposable
+             if (cell.Width == 0)
+                 return false;
+ 
+-            if (Fold(cell.CodePoint, _options.CaseSensitive) != _pattern[i])
++            var codePoint = cell.IsWrapGap() ? ' ' : cell.CodePoint;
++            if (Fold(codePoint, _options.CaseSensitive) != _pattern[i])
+                 return false;
+ 
+             afterRow = r;
+@@ -278,7 +279,8 @@ public sealed class BufferSearch : IDisposable
+                 continue;
+             }
+ 
+-            if (skipZeroWidth && lines[row]![col].Width == 0)
++            if (skipZeroWidth && (line[col].Width == 0
++                || (col == line.Length - 1 && row < endRow && BufferReflow.EndsInWrapGap(line, lines[row + 1], line.Length))))
+             {
+                 col++;
+                 continue;
+diff --git a/src/XTerm.NET/Selection/SelectionManager.cs b/src/XTerm.NET/Selection/SelectionManager.cs
+index 270a040..646032e 100644
+--- a/src/XTerm.NET/Selection/SelectionManager.cs
++++ b/src/XTerm.NET/Selection/SelectionManager.cs
+@@ -219,6 +219,10 @@ public class SelectionManager
+             if (!range.TryGetRowSpan(y, _terminal.Cols, out var startX, out var endX))
+                 continue;
+ 
++            var next = y + 1 < buffer.Lines.Length ? buffer.Lines[y + 1] : null;
++            if (BufferReflow.EndsInWrapGap(line, next, line.Length))
++                endX = Math.Min(endX, line.Length - 2);
++
+             var lineText = line.TranslateToString(false, startX, endX + 1);
+             text.Append(lineText);
+ 
+@@ -226,12 +230,8 @@ public class SelectionManager
+             // continues the previous", so whether row y joins row y+1 is row y+1's answer. Testing
+             // this row inserted newlines inside wrapped text and ran separate lines together --
+             // copying a wrapped command out of the scrollback pasted it broken in both directions.
+-            if (y < range.EndY)
+-            {
+-                var next = y + 1 < buffer.Lines.Length ? buffer.Lines[y + 1] : null;
+-                if (next is null || !next.IsWrapped)
+-                    text.Append('\n');
+-            }
++            if (y < range.EndY && next is null or { IsWrapped: false })
++                text.Append('\n');
+         }
+ 
+         return text.ToString();

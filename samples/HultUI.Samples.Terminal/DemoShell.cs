@@ -142,6 +142,9 @@ public sealed class DemoShell
                     case "\x7f" or "\b":
                         if (_line.Length > 0) { _line.Length--; Write("\b \b"); }
                         break;
+                    case "\t":
+                        Complete();
+                        break;
                     case "\x03": // Ctrl+C
                         _line.Clear();
                         Write("^C\r\n" + Prompt);
@@ -252,28 +255,42 @@ public sealed class DemoShell
 
     private static string Bold(string s) => Esc + "[1m" + s + Esc + "[22m";
 
+    private static readonly (string Name, string What)[] Commands =
+    [
+        ("colors", "the 16 colours, the 256-colour palette and true colour"),
+        ("styles", "bold, dim, italic, underlines, strikethrough, overline, inverse"),
+        ("boxes", "box drawing and block elements, drawn as geometry"),
+        ("unicode", "wide characters, emoji, combining marks"),
+        ("images", "Sixel and kitty pictures, one under the text, one animated"),
+        ("seq [n]", "n numbered lines, for the scrollback (wheel, Shift+PageUp)"),
+        ("top", "a full-screen program on the alternate screen (q quits)"),
+        ("mouse", "reports the mouse as a program sees it (q quits)"),
+        ("title <text>", "sets the window title (OSC 2)"),
+        ("cd <path>", "reports a working directory (OSC 7)"),
+        ("copy <text>", "puts text on the clipboard (OSC 52)"),
+        ("bell", "rings the bell"),
+        ("size", "the grid's size"),
+        ("flood [seconds]", "redraws the whole screen as fast as it can"),
+        ("clear", "clears the screen and the scrollback"),
+        ("exit [code]", "ends the shell"),
+    ];
+
+    /// <summary>Tab, as a shell's: ends the command's name, or lists the ones that begin as the line does.</summary>
+    private void Complete()
+    {
+        string typed = _line.ToString();
+        var names = Commands.Select(c => c.Name.Split(' ')[0]).Where(n => n.StartsWith(typed, StringComparison.Ordinal)).ToList();
+        if (names.Count == 1)
+        {
+            _line.Append(names[0].AsSpan(typed.Length));
+            Write(names[0][typed.Length..]);
+        }
+        else if (names.Count > 1) Write("\r\n" + string.Join("  ", names) + "\r\n" + Prompt + typed);
+    }
+
     private void Help()
     {
-        (string, string)[] commands =
-        [
-            ("colors", "the 16 colours, the 256-colour palette and true colour"),
-            ("styles", "bold, dim, italic, underlines, strikethrough, overline, inverse"),
-            ("boxes", "box drawing and block elements, drawn as geometry"),
-            ("unicode", "wide characters, emoji, combining marks"),
-            ("images", "Sixel and kitty pictures, one under the text, one animated"),
-            ("seq [n]", "n numbered lines, for the scrollback (wheel, Shift+PageUp)"),
-            ("top", "a full-screen program on the alternate screen (q quits)"),
-            ("mouse", "reports the mouse as a program sees it (q quits)"),
-            ("title <text>", "sets the window title (OSC 2)"),
-            ("cd <path>", "reports a working directory (OSC 7)"),
-            ("copy <text>", "puts text on the clipboard (OSC 52)"),
-            ("bell", "rings the bell"),
-            ("size", "the grid's size"),
-            ("flood [seconds]", "redraws the whole screen as fast as it can"),
-            ("clear", "clears the screen and the scrollback"),
-            ("exit [code]", "ends the shell"),
-        ];
-        foreach (var (name, what) in commands)
+        foreach (var (name, what) in Commands)
             Write($"  {Esc}[36m{name,-16}{Esc}[0m {what}\r\n");
         Write($"\r\n  Select with the mouse (double-click a word, triple-click a line), copy with\r\n" +
               $"  Ctrl+Shift+C, paste with Ctrl+Shift+V. Shift selects even when a program has the mouse.\r\n" +

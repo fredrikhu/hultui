@@ -123,6 +123,7 @@ public sealed partial class TerminalElement
         ctx.Pop();
 
         ApplyInputArea(s);
+        TendFocusVisual(s);
         TendBlink(s);
     }
 
@@ -563,6 +564,46 @@ public sealed partial class TerminalElement
                 }
                 break;
         }
+    }
+
+    /// <summary>How long the cursor must be off the screen before the focus ring stands in for it. Programs hide it
+    /// while they redraw, and it is back long before this, over a slow connection too.</summary>
+    internal static readonly TimeSpan CursorGoneAfter = TimeSpan.FromMilliseconds(500);
+
+    private TweenHandle _cursorWait;
+    private bool _cursorWaiting, _cursorGone;
+
+    /// <summary>The window's ring, while nothing in the terminal shows that the keys come here.</summary>
+    private protected override bool NeedsFocusVisual => _cursorGone || _controller is null;
+
+    /// <summary>Notes whether the frame shows the keyboard's place: the cursor (in the off half of its blink
+    /// too), a composition at it, or the selection mode's bar. Without the focus as well, so the ring is there in
+    /// the frame that brings the focus to a program that hid its cursor long ago.</summary>
+    private void TendFocusVisual(TerminalSnapshot s)
+    {
+        long row = _marking is { } m ? RowOf(s, m) : s.CursorRow;
+        if (row >= 0 && row < s.Rows && (s.CursorVisible || _marking is not null || _preedit is not null))
+        {
+            StopCursorWait();
+            _cursorGone = false;
+        }
+        else if (!_cursorGone && !_cursorWaiting)
+        {
+            _cursorWaiting = true;
+            _cursorWait = Animate.After((float)CursorGoneAfter.TotalSeconds, () =>
+            {
+                _cursorWaiting = false;
+                _cursorGone = true;
+                if (IsHosted && IsFocused) MarkPaintDirty();
+            });
+        }
+    }
+
+    private void StopCursorWait()
+    {
+        if (!_cursorWaiting) return;
+        _cursorWait.Cancel();
+        _cursorWaiting = false;
     }
 
     /// <summary>An input method's composition, drawn at the cursor until it commits.</summary>

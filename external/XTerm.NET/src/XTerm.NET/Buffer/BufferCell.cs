@@ -115,6 +115,18 @@ public struct BufferCell : IEquatable<BufferCell>
 
     public bool IsSpace() => CodePoint == Space.CodePoint;
 
+    /// <summary>
+    /// Whether this is the cell a wide character left at the end of a row when it had no room there
+    /// and went to the next one: empty and one column wide, which nothing else in the buffer is.
+    /// </summary>
+    /// <remarks>
+    /// xterm.js stores it the same way. As a space it could not be told from a space the program
+    /// wrote in that column, so a reflow had to guess, and dropped the program's space with it.
+    /// Whether the cell still stands for a wrap is a question about the next row too:
+    /// <see cref="BufferReflow.EndsInWrapGap"/>. Anywhere else it is a blank like any other.
+    /// </remarks>
+    public bool IsWrapGap() => CodePoint == 0 && Width == 1;
+
     public bool Equals(BufferCell other)
     {
         // No image term: a picture is a run on the line, so a cell beneath one is an ordinary space

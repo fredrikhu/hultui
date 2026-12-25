@@ -95,6 +95,10 @@ other controls that do so have it off; a read-only `TextArea` or `RichTextEditor
 has it on. Until plan 25's step 2.4 an element had to ask for the ring, and
 a box, a list or a selectable text made focusable took the focus unseen.
 
+**A terminal has it only while its cursor is off the screen**, because the program hid it or it is scrolled out of
+view. Its solid cursor shows the focus otherwise. The ring comes half a second after the cursor goes, so a program
+that hides it to redraw brings none ([design/TERMINAL.md](design/TERMINAL.md#input)).
+
 It is drawn over the element's own layer and under what is open above it, so a menu covers the ring of
 what it was opened from. Of an element half scrolled out of a scroll view it goes round the half that
 shows, and round an element at the window's edge it is drawn inside.

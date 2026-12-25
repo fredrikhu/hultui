@@ -135,6 +135,12 @@ public class BufferLine : IEnumerable<BufferCell>
     public bool HasWideCells { get; private set; }
 
     /// <summary>
+    /// Whether a wide character has left a cell at this line's end (<see cref="BufferCell.IsWrapGap"/>).
+    /// A latch as well: a width change looks at the last cell of these lines only, not of all the scrollback.
+    /// </summary>
+    internal bool HadWrapGap { get; set; }
+
+    /// <summary>
     /// Blanks either half of a wide character that the range [start, end) would orphan.
     /// </summary>
     /// <remarks>
@@ -380,6 +386,20 @@ public class BufferLine : IEnumerable<BufferCell>
                 }
             }
         }
+
+        // The cell that a wide character left at the source's end stands for a wrap only there.
+        // Somewhere else it is a blank, and must not be taken for a wrap if a reflow puts it last.
+        if (srcCol + length >= src._length)
+            BlankWrapGap(destCol + src._length - 1 - srcCol);
+        Cache = null;
+    }
+
+    /// <summary>Makes the cell at <paramref name="index"/> an ordinary space if it is a <see cref="BufferCell.IsWrapGap"/>.</summary>
+    internal void BlankWrapGap(int index)
+    {
+        if (index < 0 || index >= _length || !_cells[index].IsWrapGap())
+            return;
+        _cells[index].CodePoint = BufferCell.Space.CodePoint;
         Cache = null;
     }
 
@@ -395,7 +415,9 @@ public class BufferLine : IEnumerable<BufferCell>
         for (int i = startCol; i < endCol && i < _length; i++)
         {
             var cell = _cells[i];
-            sb.Append(cell.Content);
+            // A line cannot say whether its last cell is a wide character's or a blank: that is
+            // BufferReflow.EndsInWrapGap, for a caller that has the next line too.
+            sb.Append(cell.IsWrapGap() ? " " : cell.Content);
         }
 
         if (trimRight)
@@ -1071,6 +1093,7 @@ public class BufferLine : IEnumerable<BufferCell>
     public void ResetInPlace(BufferCell fillCell, bool isWrapped = false)
     {
         Array.Fill(_cells, fillCell);
+        HadWrapGap = false;
         _isWrapped = isWrapped;
         _lineAttribute = LineAttribute.Normal;
 
@@ -1112,6 +1135,7 @@ public class BufferLine : IEnumerable<BufferCell>
             newLine._cells[i] = _cells[i];
         }
         newLine.HasWideCells = HasWideCells;
+        newLine.HadWrapGap = HadWrapGap;
         newLine.Cache = this.Cache;
         return newLine;
     }
@@ -1151,6 +1175,7 @@ public class BufferLine : IEnumerable<BufferCell>
         // the latch belongs to the incoming cells. A recycled scrollback line that once held a
         // wide character would otherwise carry that latch forever.
         HasWideCells = line.HasWideCells;
+        HadWrapGap = line.HadWrapGap;
         this.Cache = line.Cache;
     }
 

@@ -43,6 +43,22 @@ public class PtyConnectionTests
         Assert.Equal(arguments.Select(a => $"[{a}]"), lines.Where(l => l.StartsWith('[')));
     }
 
+    /// <summary>The pseudoterminal sends a line with a wide character that has no room at a row's end as the program
+    /// wrote it. Windows' own console host puts a space there, the one HultUI ships does not.</summary>
+    [Fact]
+    public void ASpaceBeforeAWideCharacterThatWraps_IsThereOnlyWhenTheProgramWroteOne()
+    {
+        string x = new('x', 78);
+        using var t = PtyTerm.Child("args", x + "東", x + " 東");
+        t.WaitForExit();
+        string[] expected = [$"[{x}東]", $"[{x} 東]"];
+        Assert.Equal(expected, Lines());
+        t.Controller.Resize(100, 24);
+        Assert.Equal(expected, Lines());
+
+        IEnumerable<string> Lines() => t.Controller.ReadLogicalLines().Select(l => l.Text).Where(l => l.StartsWith('['));
+    }
+
     [Fact]
     public void AResize_ReachesTheProgram()
     {

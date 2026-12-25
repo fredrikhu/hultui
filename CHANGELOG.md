@@ -885,6 +885,19 @@ it was, child components included.
 **What to do.** Nothing. An app that catches the exception and goes on can rely on it. An effect that
 catches a throwing computed's exception itself now also runs when the computed starts to throw.
 
+### A terminal shows the focus when its cursor is hidden
+
+**Fixed.** A terminal shows the keyboard focus with its cursor. When the program hides the cursor, as many full-screen
+programs do, or the user scrolls away from it, nothing showed it. The window's focus ring now goes round the terminal
+then, by the rule of every ring: when the keyboard is in use, not after a click. It comes half a second after the
+cursor goes, so a program that hides its cursor to redraw brings none, and goes as soon as the cursor is back.
+
+**What to do.** Nothing in most apps. An app that shows the focus its own way, with a border or a header, sets
+`ShowsFocusVisual = false` on its `TerminalElement`. So can one whose terminal is all there is in the window. The ring
+is drawn outside the terminal, so leave it 4 pixels beside other controls; at the window's edge it is drawn inside.
+
+**Why.** WCAG 2.4.7. See "Input" in `docs/design/TERMINAL.md`.
+
 ### The terminal: all of it by keyboard, a way out of it, and a context menu
 
 **New.**
@@ -908,12 +921,28 @@ catches a throwing computed's exception itself now also runs when the computed s
   clicks, and a full-screen program, or one that asked for every key, its Shift+F10.
 - **A disabled terminal's cursor** is hollow and does not blink.
 
+**Fixed.** With Narrator on, the program did not get the first Tab after new output, so a shell did not complete. Narrator
+took it because the terminal's text said it was read-only.
+
 **What to do.** Nothing in most apps. An app that handles Ctrl+Shift+L, Ctrl+Shift+M or another of these chords in an
 ancestor of the terminal keeps it: give the user another key with `TerminalElement.Shortcuts.Rebind("leave", ...)`. An app
 that wants no menu sets the terminal's `ContextMenuItems` to null. One that opened its own on a right click sets
 it there. A translated app has seven new texts in `HultUIStrings`, from `SelectionMode` to `SelectionModeOff`.
 
 **Why.** WCAG 2.1.1, 2.1.2 and 2.2.2 (plan 25, step 3.5). All the keys are in `docs/design/TERMINAL.md`, "Input".
+
+### The terminal: no extra space where a wide character wraps
+
+**Fixed.** A wide character, such as 東 or an emoji, that has no room in the last column goes to the next row and
+leaves a cell empty. That cell counted as a space. Now copied and selected text has no space there, a search finds
+text that runs across the place, a screen reader hears no gap, and a resize no longer drops a space that the program
+wrote just before such a character.
+
+**What to do.** Nothing. An app that took the extra space out of `SelectedText` itself can stop.
+
+**Why.** The engine could not tell the empty cell from a space. It has a mark of its own now (`docs/design/TERMINAL.md`,
+problem 43). On Windows without the `OpenConsole.exe` that `HultUI.Terminal.Pty` ships, the system's own console writes a
+real space there, and that one stays.
 
 ### Dropdowns, date pickers, popovers and tooltips work in a virtual list's rows
 
