@@ -10,12 +10,27 @@ update the app. Newest first. Internal work that changes nothing an app sees is 
 **Fixed.** zsh deletes or inserts whole rows of the screen when an edit moves a long command by just that much, for example
 when you paste a row's worth of text or undo it. The terminal then took the command for two lines, so a wider window, a copy
 and a search cut it in two. It is one line now, and so is any other line that a program deletes rows from or inserts rows
-into. The command itself always ran as it should. Terminals on Windows are
-as before.
+into. The command itself always ran as it should. Terminals on Windows are as before.
 
 **What to do.** Nothing.
 
 **Why.** See problem 52 in `docs/design/TERMINAL.md`.
+
+### Terminal: text after an erase or a reset is where Windows' console has it, and lines stay apart after a reset
+
+**Fixed, on Windows.** When a program filled a row exactly and then erased, for example to the end of the line, the next
+character went to the next row. Windows' console puts it in the last column. The two then disagreed about where the
+text was. HultUI now does the same as the console.
+
+**What you can see.** The last character of the full row is erased, as in Windows' console. `grep --color` can cause
+it, where a colour changes at the end of a full row. Terminals on Linux and macOS, and over SSH, keep the character, as before.
+
+**Fixed, on every connection.** After `ESC c` (the `reset` command), a wider window or a copy could join two rows that a
+program had written apart, because the rows still counted as parts of the lines that were there before the reset.
+
+**What to do.** Nothing.
+
+**Why.** See problem 51 in `docs/design/TERMINAL.md`.
 
 ### Windows: after an erase in a wrapped line, a resize no longer puts typed text on another row
 

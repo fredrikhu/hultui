@@ -1193,7 +1193,12 @@ public class Terminal : IDisposable
         if (_altBuffer is not null)
         {
             for (var i = 0; i < _altBuffer.Lines.Length; i++)
-                _altBuffer.Lines[i]?.Fill(global::XTerm.Buffer.BufferCell.Space, 0, Cols);
+            {
+                if (_altBuffer.Lines[i] is not { } line)
+                    continue;
+                line.Fill(global::XTerm.Buffer.BufferCell.Space, 0, Cols);
+                line.IsWrapped = false;
+            }
         }
 
         // Replies go back to 7-bit. S8C1T is a choice a program made about this session, and
@@ -1319,6 +1324,9 @@ public class Terminal : IDisposable
             {
                 line.Fill(BufferCell.Space);
                 line.LineAttribute = LineAttribute.Normal;
+                // Nothing goes on from a row that is gone. Left set, the mark joined whatever was written on
+                // the two rows next, in a wider window and in a copy.
+                line.IsWrapped = false;
             }
         }
 

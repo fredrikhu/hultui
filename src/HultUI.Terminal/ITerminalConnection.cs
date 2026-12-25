@@ -72,7 +72,8 @@ public enum TerminalConnectionTraits
     /// would land in the middle of the old output. Without it, rows come back as the screen grows,
     /// which is what a program on a Unix pseudoterminal expects. A line feed in a wrapped line also ends it
     /// at once, and rows that move in a part of the screen or are erased join, as they do at the other end: which
-    /// rows join in a resize decides the cursor's row.
+    /// rows join in a resize decides the cursor's row. An erase right after a full row takes its last character,
+    /// and the text goes on there.
     /// </summary>
     KeepsNoScrollback = 4,
 }
