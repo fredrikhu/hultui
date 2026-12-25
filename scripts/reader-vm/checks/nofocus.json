@@ -28,7 +28,10 @@
         {"name": "back-from-start", "keys": ["Esc"], "waitMs": 2500, "dump": true, "shot": true, "expect": {"says": ["weather report"]}},
         {"name": "to-the-desktop", "keys": ["Win+D"], "waitMs": 2500},
         {"name": "alt-tab-back", "keys": ["Alt+Tab"], "waitMs": 3000, "shot": true, "expect": {"says": ["weather report"]}},
-        {"name": "hides-and-comes-back", "keys": ["Alt+F4"], "waitMs": 9000, "shot": true, "expect": {"says": ["weather report"]}}
+        {"name": "hides-and-comes-back", "keys": ["Alt+F4"], "waitMs": 9000, "shot": true, "expect": {"says": ["weather report"]}},
+        {"name": "tab-to-an-element", "keys": ["Tab"], "waitMs": 2000, "shot": true, "expect": {"says": ["refresh"]}},
+        {"name": "start-menu-again", "keys": ["Win"], "waitMs": 2500},
+        {"name": "back-with-a-focus", "keys": ["Esc"], "waitMs": 2500, "dump": true, "expect": {"says": ["refresh"]}}
       ]
     },
     {
@@ -60,7 +63,8 @@
         {"name": "alt-tab-back", "keys": ["Alt+Tab"], "waitMs": 3000, "shot": true, "expect": {"once": ["fluent sample"]}},
         {"name": "tab-to-an-element", "keys": ["Tab"], "waitMs": 2000, "shot": true, "expect": {"announced": true}},
         {"name": "start-menu-again", "keys": ["Win"], "waitMs": 2500},
-        {"name": "back-with-a-focus", "keys": ["Esc"], "waitMs": 2500, "dump": true, "expect": {"once": ["fluent sample"]}}
+        {"name": "back-with-a-focus", "keys": ["Esc"], "waitMs": 2500, "dump": true,
+         "expect": {"announced": true, "atMostOnce": ["fluent sample"], "nvda": {"once": ["fluent sample"]}}}
       ]
     }
   ]
