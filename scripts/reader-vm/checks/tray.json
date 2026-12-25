@@ -126,7 +126,8 @@
         {"name": "tab-to-a-button", "keys": ["Tab"], "expect": {"says": ["fetch now"]}},
         {"name": "sixty-percent", "keys": ["Space"], "waitMs": 2500, "expect": {"saysNot": ["percent", "progress", "%"]}},
         {"name": "eighty-percent", "keys": ["Space"], "waitMs": 2500, "expect": {"saysNot": ["percent", "progress", "%"]}},
-        {"name": "task-bar-button", "keys": ["Win+T"], "waitMs": 1200, "repeatUntil": {"says": "tray sample", "max": 8}, "shot": true, "dump": true, "expect": {"nvda": {"says": ["tray sample", "percent complete"]}, "narrator": {"says": ["tray sample"]}}}
+        {"name": "task-bar-button", "keys": ["Win+T"], "readers": ["nvda"], "waitMs": 1200, "repeatUntil": {"says": "tray sample", "max": 8}, "shot": true, "dump": true, "expect": {"says": ["tray sample", "percent complete"]}},
+        {"name": "task-bar-button-one-spare", "keys": ["Win+T", "Win+T", "Win+T", "Win+T", "Win+T"], "readers": ["narrator"], "keyGapMs": 6000, "waitMs": 6000, "expect": {"says": ["one running window", "operation"]}}
       ]
     }
   ]

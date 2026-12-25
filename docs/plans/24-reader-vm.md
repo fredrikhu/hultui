@@ -720,7 +720,8 @@ Both came in the first check of a Narrator run, so put one before it that does n
 back. The app is `guest/tray-app` (`Publish-GuestApps.ps1 -Apps tray`). The native reference is the same in Windows Forms
 with the system's own popup menu, `guest/tray-reference.ps1`.
 
-**What was heard (2026-12-25, runs `tray-3.3-2` and `tray-3.3-3`), the same words for both programs:**
+**What was heard (2026-12-25, runs `tray-3.3-2` to `-4`).** The words are HultUI's; but for the name and the place among
+the icons, the reference's are the same:
 
 | Step | NVDA | Narrator |
 |---|---|---|
@@ -741,18 +742,21 @@ The readers say the element that has the focus: "Fetch now button".
 
 - **The tooltip is the icon's name**, and the menu needs nothing from us: Windows draws it and tells the readers.
 - **"Unknown" is NVDA's word for the native menu too**, as it opens and after Escape. So it is not ours to change.
-- **The progress is read on the task bar button**, which the docs had denied. Neither reader said anything as it was
-  set. The odd 39.999 is what Windows makes of 4,000 of 10,000. The reference has no progress to compare with.
+- **The progress is read on the task bar button**, which the docs had denied. Neither reader said anything as it went
+  from 40 to 60 and 80 percent while the window had the focus. The odd 39.999 is what Windows makes of 4,000 of
+  10,000. The reference has no progress to compare with.
 - **A HultUI window with nothing focused comes to the front in silence**, in both readers. It is not the tray's doing: the
   other apps do the same as they start (runs `headings-fluent-3`, `step35b-1`). Not fixed here.
 
-**Three traps for a check of the tray.**
+**Four traps for such a check.**
 
 - **The first Win+B on a fresh desktop goes to the Start button**, so a check that proves nothing comes first.
 - **A new icon is among the hidden ones**, the newest program's first. Narrator has one of its own, which comes before
   the reference's.
 - **The flyout stays open behind a window that came back**, and Enter on its button then closes it. Each trip starts
   with Esc and Win+B, twice; after the menu even that is not enough, so Narrator's press is a check of its own.
+- **Narrator takes longer than six seconds over the task bar button**, and the next key cuts it off. That is why the last
+  run failed on the word "complete", which the check no longer asks for; its recording has the rest.
 
 ## 8. Where the VM may differ from real hardware
 
