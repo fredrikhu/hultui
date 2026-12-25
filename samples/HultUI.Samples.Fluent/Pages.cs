@@ -240,10 +240,12 @@ public static class Pages
             .Width(240f);
 
         var combo = Dropdown.New(["Never", "When plugged in", "Always"], app.ComboChoice)
-            .Changed(i => app.ComboChoice = i);
+            .Changed(i => app.ComboChoice = i)
+            .AccessibleName("Download updates");
 
         var volume = Slider.New(app.Volume, 0, 100)
             .OnValueChanged(v => app.Volume = v)
+            .AccessibleName("Volume")
             .Width(260f);
         volume.ThumbRadius = 10f;
 
