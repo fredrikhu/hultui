@@ -117,18 +117,21 @@ internal static class AtSpiConstants
     // called every progress bar a root pane.
     public const uint RoleProgressBar = 42;
     public const uint RoleSpinButton = 52;
-    public const uint RoleText = 61;
+
     public const uint RoleToggleButton = 62;
     public const uint RoleTree = 65;
     public const uint RoleLink = 88;
     public const uint RoleApplication = 75;
+    /// <summary>A text field. Not TEXT (61), which GTK 3 used: Orca says "required" and "invalid" for an entry and not
+    /// for a text.</summary>
+    public const uint RoleEntry = 79;
     public const uint RoleHeading = 83;
     public const uint RoleDocumentWeb = 95;
 
     public static uint MapRole(AccessibilityRole role) => role switch
     {
         AccessibilityRole.Button => RolePushButton,
-        AccessibilityRole.TextInput => RoleText,
+        AccessibilityRole.TextInput => RoleEntry,
         AccessibilityRole.Label => RoleLabel,
         AccessibilityRole.Image => RoleImage,
         AccessibilityRole.List => RoleList,
@@ -199,7 +202,7 @@ internal static class AtSpiConstants
         RoleSlider => "slider",
         RoleProgressBar => "progress bar",
         RoleSpinButton => "spin button",
-        RoleText => "text",
+        RoleEntry => "entry",
         RoleToggleButton => "toggle button",
         RoleTree => "tree",
         RoleLink => "link",

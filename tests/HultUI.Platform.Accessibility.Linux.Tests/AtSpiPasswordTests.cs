@@ -36,7 +36,7 @@ public class AtSpiPasswordTests
     {
         var acc = Accessible(TextInput.New("fredrik"));
 
-        Assert.Equal(AtSpiConstants.RoleText, acc.Role);
+        Assert.Equal(AtSpiConstants.RoleEntry, acc.Role);
         Assert.Equal("fredrik", acc.Value);
     }
 }
