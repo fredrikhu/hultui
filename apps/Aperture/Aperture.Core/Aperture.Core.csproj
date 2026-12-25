@@ -21,12 +21,12 @@
          may call, and that fails at run time, not at build
          (docs/plans/18-major-dependency-upgrades.md). -->
     <PackageReference Include="Jellyfin.Sdk" Version="2026.10.12" />
-    <PackageReference Include="Microsoft.Kiota.Abstractions" Version="2.1.6" />
-    <PackageReference Include="Microsoft.Kiota.Http.HttpClientLibrary" Version="2.1.6" />
-    <PackageReference Include="Microsoft.Kiota.Serialization.Form" Version="2.1.6" />
-    <PackageReference Include="Microsoft.Kiota.Serialization.Json" Version="2.1.6" />
-    <PackageReference Include="Microsoft.Kiota.Serialization.Multipart" Version="2.1.6" />
-    <PackageReference Include="Microsoft.Kiota.Serialization.Text" Version="2.1.6" />
+    <PackageReference Include="Microsoft.Kiota.Abstractions" Version="2.2.0" />
+    <PackageReference Include="Microsoft.Kiota.Http.HttpClientLibrary" Version="2.2.0" />
+    <PackageReference Include="Microsoft.Kiota.Serialization.Form" Version="2.2.0" />
+    <PackageReference Include="Microsoft.Kiota.Serialization.Json" Version="2.2.0" />
+    <PackageReference Include="Microsoft.Kiota.Serialization.Multipart" Version="2.2.0" />
+    <PackageReference Include="Microsoft.Kiota.Serialization.Text" Version="2.2.0" />
   </ItemGroup>
 
   <ItemGroup>
