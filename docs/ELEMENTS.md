@@ -345,8 +345,8 @@ button and a table column's edge. Set it on small targets of your own, such as a
 
 Some controls do it inside their own box. A number field's step buttons and a combo box's arrow are at least
 24 wide to the pointer; the step buttons stay half the field high, where typing does the same. Each part of a
-time field has the ground up to the next one, colons included: 24 px at the ends. In the default
-font on Windows the middle of `HH:mm:ss` has 23.6, and minutes and seconds before an AM/PM have 22.2 each. A scroll view's bar is 12 wide, and its thumb can be grabbed up to 24 px in from the
+time field has the ground up to the next one, colons included. Where that is under 24 px for a part in the
+middle, the field is a pixel or two wider. A scroll view's bar is 12 wide, and its thumb can be grabbed up to 24 px in from the
 edge where the content there takes no press. Text areas keep 12, because their text takes the press.
 
 Handlers are replaced by each rebuild's versions during reconciliation, so closures stay in sync with what the element displays. One rule: never capture the element variable itself — for hover/press/focus styling use the declarative `.OnHover`/`.OnPressed`/`.OnFocus` overrides (they survive rebuilds and restore the base look automatically), use `e.CurrentTarget` for other self-references (e.g. reading `.Layout`), and `Ref<T>` for cross-element reach. See "Event handlers follow the latest build" in REACTIVITY.md.

@@ -184,29 +184,32 @@ public class PointerAreaTests
         Assert.Equal(6, number.Value);
     }
 
-    /// <summary>In a font whose digits and colons leave the part in the middle under 24 when it shares the colons
-    /// with its neighbours, and just 24 when it does not.</summary>
-    [Fact]
-    public void EachPartOfATime_Is24Wide()
+    /// <summary>In a small pinned font, and in the platform's own at the theme's size: Windows' has colons so
+    /// narrow that the part in the middle was 23.6 with both to itself.</summary>
+    [Theory]
+    [InlineData(false, true, true)]
+    [InlineData(true, false, true)]
+    [InlineData(true, true, true)]
+    [InlineData(false, true, false)]
+    [InlineData(true, false, false)]
+    [InlineData(true, true, false)]
+    public void EachPartOfATime_Is24Wide(bool twelve, bool seconds, bool pinned)
     {
-        foreach (bool twelve in new[] { false, true })
+        var picker = TimePicker.New(new TimeOnly(11, 11, 11));
+        picker.Culture = CultureInfo.InvariantCulture;
+        picker.Use12Hour = twelve;
+        picker.ShowSeconds = seconds;
+        if (pinned) picker.Style = new DropdownStyle { FontSize = 11 };
+        using var session = Show(picker, pinned: pinned);
+        var box = picker.WindowBorderBox;
+        var wide = new Dictionary<TimePickerElement.Segment, float>();
+        for (float x = box.X + 0.25f; x < box.Right; x += 0.5f)
         {
-            var picker = TimePicker.New(new TimeOnly(11, 11, 11));
-            picker.Culture = CultureInfo.InvariantCulture;
-            picker.Use12Hour = twelve;
-            picker.ShowSeconds = !twelve;
-            picker.Style = new DropdownStyle { FontSize = 11 };
-            using var session = Show(picker, pinned: true);
-            var box = picker.WindowBorderBox;
-            var wide = new Dictionary<TimePickerElement.Segment, float>();
-            for (float x = box.X + 0.25f; x < box.Right; x += 0.5f)
-            {
-                session.Window.Click(x, box.Y + box.Height / 2);
-                wide[picker.ActiveSegment] = wide.GetValueOrDefault(picker.ActiveSegment) + 0.5f;
-            }
-            Assert.Equal(3, wide.Count);
-            Assert.All(wide, w => Assert.True(w.Value >= 24, $"{w.Key} is {w.Value} wide"));
+            session.Window.Click(x, box.Y + box.Height / 2);
+            wide[picker.ActiveSegment] = wide.GetValueOrDefault(picker.ActiveSegment) + 0.5f;
         }
+        Assert.Equal(twelve && seconds ? 4 : 3, wide.Count);
+        Assert.All(wide, w => Assert.True(w.Value >= 24, $"{w.Key} is {w.Value} wide"));
     }
 
     [Fact]
