@@ -556,6 +556,7 @@ public partial class InputHandler
         if (_buffer.HasMultiRowSizedRuns)
             EraseBlocksHangingOver(_buffer.Y + _buffer.YBase, 0, _terminal.Cols);
 
+        var inOneLine = _buffer.IsInsideOneLine(_buffer.Y, _buffer.Y);
         var console = _buffer.ConsoleWraps(_buffer.Y, _buffer.ScrollBottom, count);
         for (int i = 0; i < count; i++)
         {
@@ -564,7 +565,7 @@ public partial class InputHandler
                 _buffer.GetBlankLine(GetEraseAttributes()));
         }
 
-        _buffer.EndLinesTornBy(_buffer.Y, _buffer.ScrollBottom, count, console);
+        _buffer.EndLinesTornBy(_buffer.Y, _buffer.ScrollBottom, count, console, inOneLine: inOneLine);
         _buffer.RefreshMultiRowSizedRuns();
     }
 
@@ -596,6 +597,7 @@ public partial class InputHandler
             if (_buffer.HasMultiRowSizedRuns)
                 EraseBlocksHangingOver(row + _buffer.YBase, 0, _terminal.Cols);
 
+        var inOneLine = _buffer.Y + count <= _buffer.ScrollBottom && _buffer.IsInsideOneLine(_buffer.Y, _buffer.Y + count);
         var console = _buffer.ConsoleWraps(_buffer.Y, _buffer.ScrollBottom, -count);
         for (int i = 0; i < count; i++)
         {
@@ -604,7 +606,7 @@ public partial class InputHandler
                 _buffer.GetBlankLine(GetEraseAttributes()));
         }
 
-        _buffer.EndLinesTornBy(_buffer.Y, _buffer.ScrollBottom, -count, console);
+        _buffer.EndLinesTornBy(_buffer.Y, _buffer.ScrollBottom, -count, console, inOneLine: inOneLine);
         _buffer.RefreshMultiRowSizedRuns();
     }
 

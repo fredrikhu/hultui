@@ -1,0 +1,222 @@
+From 0000000000000000000000000000000000000015 Mon Sep 17 00:00:00 2001
+From: Fredrik Hult <fredrik.hult@outlook.com>
+Date: Fri, 25 Dec 2026 23:59:00 +0100
+Subject: [PATCH 15/15] IL and DL inside one line leave it one line
+
+zsh edits a command longer than the screen is wide with IL and DL. When an edit moves the text by whole
+rows, it deletes the row that went, or inserts one and writes it. The rows around it are one command
+still, but the line was ended there, so a resize, a search and a copy cut the command in two. An inserted
+row began a line of its own before that rule, too.
+
+So when every row from the first deleted one to the one that takes its place continues the row above it,
+the line goes on. The same for rows inserted before a row that continues the one above it, and the new ones
+are part of the line. Everything else ends at the edges of what moved, as before: a scroll in a region,
+RI, rows deleted across the end of a line, and all of it on the screen's first row, as the program cannot
+know what is above that.
+
+Nothing changes with ResizeAsConPty, where the rows join as in Windows' console host.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ src/XTerm.NET.Tests/Buffer/MovedRowsTests.cs |  51 +++++++++++++++++++++++++++---
+ src/XTerm.NET/Buffer/TerminalBuffer.cs       |  31 ++++++++++++++++--
+ src/XTerm.NET/InputHandler.Csi.cs            |   6 ++-
+ 3 files changed, 78 insertions(+), 10 deletions(-)
+
+diff --git a/src/XTerm.NET.Tests/Buffer/MovedRowsTests.cs b/src/XTerm.NET.Tests/Buffer/MovedRowsTests.cs
+index 31a7666c..26957769 100644
+--- a/src/XTerm.NET.Tests/Buffer/MovedRowsTests.cs
++++ b/src/XTerm.NET.Tests/Buffer/MovedRowsTests.cs
+@@ -4,7 +4,8 @@ namespace XTerm.Tests.Buffer;
+ 
+ /// <summary>
+ /// Rows that move in a part of the screen (a scroll in a region, IL, DL, RI) get other rows above them, and a
+-/// resize does not join them to those. Behind ConPTY it joins what the console host joins.
++/// resize does not join them to those. IL and DL inside one line leave it one line. Behind ConPTY a resize joins
++/// what the console host joins.
+ /// </summary>
+ public class MovedRowsTests
+ {
+@@ -42,7 +43,6 @@ public class MovedRowsTests
+     [InlineData(Region + Esc + "[5;1H\n")]
+     [InlineData(Region + Esc + "[5;1H" + Esc + "D")]
+     [InlineData(Region + Esc + "[S")]
+-    [InlineData(Region + Esc + "[2;1H" + Esc + "[M")]
+     public void OneRowUp(string output)
+     {
+         // klmnopqrst is gone, and there is a blank row before UVWXY.
+@@ -52,7 +52,6 @@ public class MovedRowsTests
+     [Theory]
+     [InlineData(Region + Esc + "[2;1H" + Esc + "M")]
+     [InlineData(Region + Esc + "[T")]
+-    [InlineData(Region + Esc + "[2;1H" + Esc + "[L")]
+     public void OneRowDown(string output)
+     {
+         // A blank row after abcdefghij, and KLMNOPQRST is gone.
+@@ -64,14 +63,48 @@ public class MovedRowsTests
+     [InlineData(Region + Esc + "[2T", "abcdefghij|||klmnopqrstuvwxy|UVWXY|end")]
+     [InlineData(Region + Esc + "[9S", "abcdefghij|||||UVWXY|end")]
+     [InlineData(Region + Esc + "[9T", "abcdefghij|||||UVWXY|end")]
+-    [InlineData(Esc + "[2;1H" + Esc + "[M", "abcdefghij|uvwxy|" + Large + "|end")]
++    // From the middle of a line into the next one, its end, its start, and to the end of a region.
+     [InlineData(Esc + "[2;1H" + Esc + "[2M", "abcdefghij|" + Large + "|end")]
+-    [InlineData(Esc + "[3;1H" + Esc + "[L", "abcdefghijklmnopqrst||uvwxy|" + Large + "|end")]
++    [InlineData(Esc + "[2;1H" + Esc + "[3M", "abcdefghij|KLMNOPQRSTUVWXY|end")]
++    [InlineData(Esc + "[3;1H" + Esc + "[M", "abcdefghijklmnopqrst|" + Large + "|end")]
++    [InlineData(Esc + "[4;1H" + Esc + "[M", Small + "|KLMNOPQRSTUVWXY|end")]
++    [InlineData(Esc + "[1;3r" + Esc + "[2;1H" + Esc + "[2M", "abcdefghij|||" + Large + "|end")]
++    // Between two lines.
++    [InlineData(Esc + "[4;1H" + Esc + "[L", Small + "||" + Large + "|end")]
+     public void MoreRows_AndTheRestOfTheScreen(string output, string text)
+     {
+         Assert.Equal(text, Widened(Make(Text + output)));
+     }
+ 
++    // ──── IL and DL inside one line ────
++
++    [Theory]
++    [InlineData(Esc + "[2;1H" + Esc + "[M", "abcdefghijuvwxy|" + Large + "|end")]
++    [InlineData(Region + Esc + "[2;1H" + Esc + "[M", "abcdefghijuvwxy|ABCDEFGHIJKLMNOPQRST||UVWXY|end")]
++    [InlineData(Esc + "[2;1H" + Esc + "[L0123456789", "abcdefghij0123456789klmnopqrstuvwxy|" + Large + "|end")]
++    [InlineData(Esc + "[3;1H" + Esc + "[L", "abcdefghijklmnopqrst          uvwxy|" + Large + "|end")]
++    [InlineData(Esc + "[2;1H" + Esc + "[2L", "abcdefghij                    klmnopqrstuvwxy|" + Large + "|end")]
++    [InlineData(Region + Esc + "[2;1H" + Esc + "[L", "abcdefghij          klmnopqrstuvwxy|ABCDEFGHIJ|UVWXY|end")]
++    // The row that the region's last one pushes out was the middle of the line, too.
++    [InlineData(Region + Esc + "[5;1H" + Esc + "[L", Small + "|ABCDEFGHIJ|UVWXY|end")]
++    public void RowsTakenOutOfALine_OrPutIntoIt_LeaveItOneLine(string output, string text)
++    {
++        Assert.Equal(text, Widened(Make(Text + output)));
++    }
++
++    [Fact]
++    public void ZshEditsALongCommandByWholeRows_AndItStaysOneLine()
++    {
++        // What zsh 5.9 sends at ten columns, with a shorter way to the second row: ten characters deleted there, then
++        // undone. The row it puts back ends with the next row's first character, so that it wraps.
++        const string command = "$ echo aaa bbbbbb ccc ddddd eee fff";
++        const string typed = "$ e\becho aaa \r" + Esc + "[K\r bbbbbb cc \r" + Esc + "[Kc\rc ddddd ee \r" + Esc + "[Ke\re fff";
++        const string delete = Esc + "[2A\r" + Esc + "[M", undo = Esc + "[L bbbbbb ccc" + Esc + "[A\r";
++        Assert.Equal(command, Widened(Make(typed)));
++        Assert.Equal("$ echo aaac ddddd eee fff", Widened(Make(typed + delete)));
++        Assert.Equal(command, Widened(Make(typed + delete + undo)));
++    }
++
+     [Fact]
+     public void TextThatWrapsAtTheEndOfTheRegion_Joins()
+     {
+@@ -92,6 +125,14 @@ public class MovedRowsTests
+         Assert.StartsWith("0123456789|klmnopqrstuvwxy|", Widened(t));
+     }
+ 
++    [Fact]
++    public void ARowInsertedAboveTheScreensFirst_IsNotPartOfALineInTheScrollback()
++    {
++        var t = Make("0123456789" + Text + Esc + "[1;1H" + Esc + "[L", rows: 7);
++        Assert.Equal(1, t.Buffer.YBase);
++        Assert.StartsWith("0123456789||" + Small + "|", Widened(t));
++    }
++
+     [Theory]
+     [InlineData("\n")]
+     [InlineData(Esc + "[S")]
+diff --git a/src/XTerm.NET/Buffer/TerminalBuffer.cs b/src/XTerm.NET/Buffer/TerminalBuffer.cs
+index 2424769b..651da8f6 100644
+--- a/src/XTerm.NET/Buffer/TerminalBuffer.cs
++++ b/src/XTerm.NET/Buffer/TerminalBuffer.cs
+@@ -784,13 +784,16 @@ public class TerminalBuffer
+     /// <param name="by">How many rows down its text moved; negative is up.</param>
+     /// <param name="console">What <see cref="ConsoleWraps"/> gave before the move.</param>
+     /// <param name="intoScrollback">Whether the rows that left the top are above the first one now.</param>
++    /// <param name="inOneLine">Whether the program took rows out of one line, or put rows into it
++    /// (<see cref="IsInsideOneLine"/>). It is one line still, with the new rows in it.</param>
+     /// <remarks>
+     /// <para>The mark is on the lower row of the two and goes with it, so without this a reflow joins it to
+     /// whatever is above it now: the first and last rows of a line whose middle went away, or a blank row and
+     /// the text below it. xterm.js does so. VTE ends the line at both edges, and so does this.</para>
+     /// <para>Rows that move together stay together.</para>
+     /// </remarks>
+-    internal void EndLinesTornBy(int top, int bottom, int by, bool[]? console, bool intoScrollback = false)
++    internal void EndLinesTornBy(int top, int bottom, int by, bool[]? console, bool intoScrollback = false,
++                                 bool inOneLine = false)
+     {
+         if (console is not null)
+         {
+@@ -800,9 +803,11 @@ public class TerminalBuffer
+         }
+ 
+         if (by < 0)
+-            Mark(top, false);
++            Mark(top, inOneLine);
+         else if (top + by <= bottom)
+-            Mark(top + by, false);
++            Mark(top + by, inOneLine);
++        for (var row = top; inOneLine && row < Math.Min(top + by, bottom + 1); row++)
++            Mark(row, true);
+         Mark(bottom + 1, false);
+ 
+         void Mark(int row, bool wrapped)
+@@ -812,6 +817,26 @@ public class TerminalBuffer
+         }
+     }
+ 
++    /// <summary>
++    /// Before a program deletes rows (DL) or inserts some (IL): whether the rows from <paramref name="first"/> to
++    /// <paramref name="last"/>, on the screen, all continue the one above them.
++    /// </summary>
++    /// <remarks>
++    /// <para>zsh edits a command longer than the screen is wide that way. When an edit moves the text by whole
++    /// rows, it deletes the row that went, or inserts one and writes it, and the command is one line still. VTE
++    /// ends the line there.</para>
++    /// <para>Not from the screen's first row: the program cannot know what is above it.</para>
++    /// </remarks>
++    internal bool IsInsideOneLine(int first, int last)
++    {
++        if (first <= 0)
++            return false;
++        for (var row = first; row <= last; row++)
++            if (GetLine(_yBase + row) is not { IsWrapped: true })
++                return false;
++        return true;
++    }
++
+     /// <summary>
+     /// Behind ConPTY, before whole rows move: which of them the console host has as continuations afterwards,
+     /// from <paramref name="top"/> to the row below <paramref name="bottom"/>. Null anywhere else.
+diff --git a/src/XTerm.NET/InputHandler.Csi.cs b/src/XTerm.NET/InputHandler.Csi.cs
+index b0c4da81..86165be7 100644
+--- a/src/XTerm.NET/InputHandler.Csi.cs
++++ b/src/XTerm.NET/InputHandler.Csi.cs
+@@ -556,6 +556,7 @@ public partial class InputHandler
+         if (_buffer.HasMultiRowSizedRuns)
+             EraseBlocksHangingOver(_buffer.Y + _buffer.YBase, 0, _terminal.Cols);
+ 
++        var inOneLine = _buffer.IsInsideOneLine(_buffer.Y, _buffer.Y);
+         var console = _buffer.ConsoleWraps(_buffer.Y, _buffer.ScrollBottom, count);
+         for (int i = 0; i < count; i++)
+         {
+@@ -564,7 +565,7 @@ public partial class InputHandler
+                 _buffer.GetBlankLine(GetEraseAttributes()));
+         }
+ 
+-        _buffer.EndLinesTornBy(_buffer.Y, _buffer.ScrollBottom, count, console);
++        _buffer.EndLinesTornBy(_buffer.Y, _buffer.ScrollBottom, count, console, inOneLine: inOneLine);
+         _buffer.RefreshMultiRowSizedRuns();
+     }
+ 
+@@ -596,6 +597,7 @@ public partial class InputHandler
+             if (_buffer.HasMultiRowSizedRuns)
+                 EraseBlocksHangingOver(row + _buffer.YBase, 0, _terminal.Cols);
+ 
++        var inOneLine = _buffer.Y + count <= _buffer.ScrollBottom && _buffer.IsInsideOneLine(_buffer.Y, _buffer.Y + count);
+         var console = _buffer.ConsoleWraps(_buffer.Y, _buffer.ScrollBottom, -count);
+         for (int i = 0; i < count; i++)
+         {
+@@ -604,7 +606,7 @@ public partial class InputHandler
+                 _buffer.GetBlankLine(GetEraseAttributes()));
+         }
+ 
+-        _buffer.EndLinesTornBy(_buffer.Y, _buffer.ScrollBottom, -count, console);
++        _buffer.EndLinesTornBy(_buffer.Y, _buffer.ScrollBottom, -count, console, inOneLine: inOneLine);
+         _buffer.RefreshMultiRowSizedRuns();
+     }
+ 
