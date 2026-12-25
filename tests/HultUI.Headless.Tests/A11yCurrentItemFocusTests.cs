@@ -1373,6 +1373,64 @@ public class A11yCurrentItemFocusTests
         }
     }
 
+    /// <summary>
+    /// With nothing focused in it, a window came to the front in silence, at launch, by Alt+Tab and back
+    /// from the tray (heard in the reader VM, 2026-12-25), where NVDA and Narrator say a native window's
+    /// title. Its root is told focused then, once an activation, as Windows tells a native window that takes the
+    /// keyboard itself. Nothing for a window that is in the back again by the frame's end: its reader is
+    /// in another one.
+    /// </summary>
+    [WindowsTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AWindowThatComesToTheFront_WithNothingFocused_TellsTheWindowsRoot_OnceIfItIsInFront(bool inFront)
+    {
+        using var rig = new UiaRig();
+        rig.Bridge.InForeground = () => inFront;
+        var button = Button.New("Fetch now");
+        rig.Session.Window.SetRoot(Flex.Column().Children(TextB.New("Rain until the evening."), button));
+        Settle(rig.Session);
+        rig.Raised.Clear();
+
+        for (int i = 0; i < 2; i++)
+        {
+            rig.Session.Window.Activate();
+            rig.Session.PumpFrame();
+            List<UiaRaised> rootTold = inFront ? [new(UiaRaisedKind.Event, FocusChanged, null)] : [];
+            Assert.Equal(rootTold, rig.Raised);
+            Assert.Null(rig.GetFocus());
+            rig.Raised.Clear();
+            rig.Session.PumpFrames(2);
+            Assert.Empty(rig.Raised);
+        }
+
+        // Once something has the focus it is told alone: a reader says the window with it.
+        button.Focus();
+        rig.Session.PumpFrame();
+        rig.Raised.Clear();
+        rig.Session.Window.Activate();
+        rig.Session.PumpFrame();
+        Assert.Equal([Focus(button.Id)], rig.Raised);
+    }
+
+    /// <summary>An app that focuses something as its window comes to the front: the reader hears that
+    /// element, not the window and then the element.</summary>
+    [WindowsFact]
+    public void AWindowThatFocusesAnElementAsItComesToTheFront_TellsTheElementOnly()
+    {
+        using var rig = new UiaRig();
+        rig.Bridge.InForeground = () => true;
+        var button = Button.New("Fetch now");
+        rig.Session.Window.SetRoot(Flex.Column().Children(button));
+        Settle(rig.Session);
+        rig.Session.Window.Window.Activated += () => button.Focus();
+        rig.Raised.Clear();
+
+        rig.Session.Window.Activate();
+        rig.Session.PumpFrames(2);
+        Assert.Equal([button.Id], rig.FocusEvents());
+    }
+
     [Fact]
     public void AWindowThatComesToTheFront_TellsNoBridgeWhileNoClientListens()
     {

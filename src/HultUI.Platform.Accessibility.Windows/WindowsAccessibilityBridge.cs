@@ -1364,9 +1364,10 @@ public sealed unsafe partial class WindowsAccessibilityBridge : IAccessibilityBr
     /// selected states went out first.</summary>
     public void NotifyChangesApplied(AccessibilityNode root)
     {
-        bool moved = _holderMoved;
+        bool moved = _holderMoved, activated = _activated;
         _holderMoved = false;
-        UpdateFocusTarget(moved);
+        _activated = false;
+        UpdateFocusTarget(moved, activated);
     }
 
     // The node a reader is told has the keyboard focus (AccessibilityFocus): the current item of the
@@ -1427,9 +1428,16 @@ public sealed unsafe partial class WindowsAccessibilityBridge : IAccessibilityBr
     // next NotifyChangesApplied raises the focus event even on the node that has it. UI thread.
     private bool _holderMoved;
 
-    /// <summary>The window came to the front: the focus event goes out again, on the reader's focus,
-    /// once the frame's changes are told.</summary>
-    public void NotifyWindowActivated() => _holderMoved = true;
+    // The window came to the front since the reader's focus was last told. UI thread.
+    private bool _activated;
+
+    /// <summary>The window came to the front: the focus event goes out again, on the reader's focus, or on
+    /// the window's root when nothing has it, once the frame's changes are told.</summary>
+    public void NotifyWindowActivated()
+    {
+        _activated = true;
+        _holderMoved = true;
+    }
 
     /// <summary>
     /// Reads where the reader's focus is (<see cref="AccessibilityFocus.TargetOf"/>) and, when it moved,
@@ -1437,10 +1445,12 @@ public sealed unsafe partial class WindowsAccessibilityBridge : IAccessibilityBr
     /// it, then the focus event on that one. The state changes first, so a client that asks on the event
     /// reads the new state; and whatever else the change brought (an item's selected state) was told
     /// before this is called. After a focus move (<paramref name="holderMoved"/>) the focus event goes
-    /// out even when the target is the same node, as it always did for a move. A few reads of the
-    /// holder's node and one lookup; nothing when nothing moved.
+    /// out even when the target is the same node, as it always did for a move. With no target it goes to
+    /// the window's root when a node lost the focus, or the window came to the front
+    /// (<paramref name="activated"/>). A few reads of the holder's node and one lookup; nothing when
+    /// nothing moved.
     /// </summary>
-    private void UpdateFocusTarget(bool holderMoved)
+    private void UpdateFocusTarget(bool holderMoved, bool activated)
     {
         long told = Volatile.Read(ref _targetIdRaw);
         long target = ResolveFocusTarget();
@@ -1458,15 +1468,17 @@ public sealed unsafe partial class WindowsAccessibilityBridge : IAccessibilityBr
             if (target != 0) RaiseFocusState(target, focused: true);
         }
         if (target != 0) RaiseFocusEvent(target);
-        else if (told != 0 && WindowInFront()) RaiseRootFocusEvent();
+        else if ((told != 0 || activated) && WindowInFront()) RaiseRootFocusEvent();
     }
 
     /// <summary>
-    /// The focus left everything in the window while the window has the keyboard (a press on empty space
-    /// with a menu open, a menu bar's Escape with nothing focused, the focused element gone): the focus
-    /// event goes to the window's root, which GetFocus answers then, as a Win32 window that took the focus
-    /// back is told. A reader was told nothing, and Narrator and NVDA kept the closed menu's entry as
-    /// the focus. One event, only while a client listens; none for a window in the back (a menu its
+    /// Nothing in the window has the focus while the window has the keyboard: the focus left everything (a
+    /// press on empty space with a menu open, a menu bar's Escape with nothing focused, the focused
+    /// element gone), or the window came to the front with nothing focused. The focus event goes to the
+    /// window's root, which GetFocus answers then, as a Win32 window that took the focus is told. A reader
+    /// was told nothing: Narrator and NVDA kept the closed menu's entry as the focus, and a window that
+    /// came to the front, at launch, by Alt+Tab or from the tray, was silent, where a native one says its
+    /// title. One event, only while a client listens; none for a window in the back (a menu its
     /// deactivation closed), whose reader is in another window.
     /// </summary>
     private void RaiseRootFocusEvent()
