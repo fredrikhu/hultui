@@ -80,8 +80,10 @@ headless platform has a fake one (`HeadlessSession.TrayIcons`) that runs the sam
 | WinForms host | `Hide` does nothing | `IsSupported` is false: a form has `NotifyIcon` | Kept, shown nowhere |
 | Headless | As a real window | `HeadlessSession.TrayIcons` | Kept |
 
-"Seen" is in the reader VM (Windows 11, 26100). SDL (3.5.0, `ea7a2da`) has the tray and progress functions in all six
-native libraries we ship. What it does with them:
+"Seen" is in the reader VM (Windows 11, 26100). NVDA and Narrator were heard there too: the icon and its menu read
+as a native program's do, and the progress is read on the task bar button (`docs/plans/24-reader-vm.md`, 7.10).
+
+SDL (3.5.0, `ea7a2da`) has the tray and progress functions in all six native libraries we ship. What it does with them:
 
 ### Windows
 

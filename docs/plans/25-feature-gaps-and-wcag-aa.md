@@ -949,7 +949,7 @@ tabs, terminal and diagram parts are steps 2.7 and 3.x, links 2.3.
     tell their values as Orca reads them.
   - **A calendar told no reader which day the arrow keys were on.** Orca's pass showed it, on every platform. Its days
     are items now, as a list's are.
-  - **Two silences on Windows,** found by the last pass in NVDA and Narrator ([24](24-reader-vm.md), 7.10) and fixed: a radio
+  - **Two silences on Windows,** found by the last pass in NVDA and Narrator ([24](24-reader-vm.md), 7.11) and fixed: a radio
     button chosen with Space in NVDA, and a time field's new time in Narrator.
 
 ## 5. What an app writes
