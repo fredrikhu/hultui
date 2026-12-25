@@ -742,7 +742,8 @@ the icons, the reference's are the same:
 | Win+T, to the task bar button | "Tray sample - 1 running window button Operation 39.999084 percent complete" | "tray sample, one running window, button, operation 39.99984% complete" |
 
 **The window comes back** by Enter on the icon, by the menu's first item and by Narrator's own press (Narrator+Enter).
-The readers say the element that has the focus: "Fetch now button".
+The readers say the window and the element that has the focus: "Tray sample window, Fetch now button" (Narrator the
+element only before §7.12).
 
 **What it means.**
 
@@ -844,17 +845,41 @@ So a new window's own announcement waits until the reader has asked for nothing 
 first ask. The one sent at 126 ms and lost was in a launch whose asks went on to 162 ms, so a fixed 100 ms would not do.
 An element that has the focus as the window opens is told at once, as before, and was heard (the terminal sample).
 
-**With an element focused** (runs `nofocus-fixed-2` and `nofocus-wpf-tab-1`):
+**With an element focused** (runs `nofocus-fixed-2`, `nofocus-wpf-tab-1` and, for the fixed Narrator row, `title-fixed-1`):
 
 | Step | Reader | WPF | HultUI |
 |---|---|---|---|
 | The first Tab, after the title was said | NVDA | "Refresh button" | "Fetch now button" |
 | | Narrator | "Weather report window, refresh, button" | "tray sample window, fetch now, button" |
 | Back from the Start menu | NVDA | "Weather report window", "Refresh button" | "Tray sample window", "Fetch now button" |
-| | Narrator | "Weather report window, refresh, button" | "fetch now, button" |
+| | Narrator | "Weather report window, refresh, button" | "fetch now, button" before 2026-12-25; now the title too: "Fluent sample window, back, button" |
 
-Narrator says the title again with the first element in both, so that is not a repeat of ours. Back in the window it leaves
-HultUI's title out, where it says a native one's; it did so before this change too. Open.
+Narrator says the title again with the first element in both, so that is not a repeat of ours. A Tab inside the window
+says the element only. The tray sample back from its icon is "tray sample window, fetch now, button".
+
+**Narrator left HultUI's title out because the window's root gave no name.** The root left its name to Windows' own
+provider for the window, so a client that asks UI Automation for it gets the title, and so did our dumps. Narrator asks
+the root itself too, 5 to 15 ms after the focus event, as it reads the focused element's ancestors. It got no answer and
+said nothing of the window. WPF's root answers its title, and HultUI's does now (`UiaFragmentRoot.GetPropertyValue`).
+
+A traced build with one change at a time shows that nothing else matters (runs `title-probe-1` to `-3`, Narrator, back
+from the Start menu with a button focused):
+
+| Changed | Narrator says the title |
+|---|---|
+| The focus event as Windows gives the window the keyboard, 400 ms late, or on the root first | no |
+| The root's HasKeyboardFocus false while an element has the focus, as WPF's is | no |
+| No unnamed pane between the element and the window, or a runtime id of the root's own | no |
+| WPF's ClassName and FrameworkId, on the root or on the element; the root's other strings and states | no |
+| The root's Name | **yes** |
+
+The system events and the focus event come in the same order and within 10 ms in both windows, so they were no lead.
+A window that opens with an element focused gets its title in Narrator too ("HultUI - Terminal window, demo shell,
+editing"). A HultUI surface in a Windows Forms control still leaves its name to Windows: it is not a window of its own.
+
+A title that changes while the window is in front is not said, before the fix or after it (NVDA, Junction switching
+repository, runs `title-base-1` and `title-fixed-1`). Back in the window NVDA says the new title. Narrator was not
+heard at such a change: Junction kept the repository NVDA's check had opened, so nothing switched.
 
 **A start by hand** (Win+R, the path, Enter; three in each reader) says it too. In one of Narrator's three the
 transcript has "traysample window" as one word, and the report calls that a failure.

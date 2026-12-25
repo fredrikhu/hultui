@@ -112,12 +112,13 @@ internal sealed class TestHwnd : IDisposable
 
     private TestHwnd(IntPtr handle) => Handle = handle;
 
-    public static TestHwnd Create()
+    /// <summary>A hidden window, or, with a <paramref name="parent"/>, a child window in that one, as a control is.</summary>
+    public static TestHwnd Create(IntPtr parent = default)
     {
         // "STATIC" is a pre-registered system class, so no class registration and no
         // window procedure of our own to keep alive.
-        var h = CreateWindowExW(0, "STATIC", null, unchecked((int)0x80000000) /* WS_POPUP */,
-            0, 0, 10, 10, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+        var h = CreateWindowExW(0, "STATIC", null, parent == IntPtr.Zero ? unchecked((int)0x80000000) /* WS_POPUP */ : 0x40000000 /* WS_CHILD */,
+            0, 0, 10, 10, parent, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
         Assert.NotEqual(IntPtr.Zero, h);
         return new TestHwnd(h);
     }

@@ -347,13 +347,24 @@ still never end the application.
 **Why.** One failing click handler ended the whole application, and the app could not tell what had failed
 or what state was left (plan 25, step 1.4a).
 
+### Windows: Narrator says the title of a window that comes back with an element focused
+
+**Fixed.** Narrator said only the focused element as a HultUI window came back to the front, or opened with an element
+focused: "Back, button". It now says the title first, as for a native window: "Fluent sample window, back, button".
+NVDA said both already.
+
+**What to do.** Nothing. `Window.Title` is what a reader says, so keep it set in a window that draws its own caption too.
+
+**Why.** Narrator asks the window's root for its name, and the root left the answer to Windows' own provider for the
+window. The root now answers with the title. An app with an `IUiaHostBridge` of its own can answer `WindowTitle`.
+
 ### Windows: a window with nothing focused is said when it comes to the front
 
 **Fixed.** NVDA and Narrator said nothing when a window came to the front and no element in it had the focus: as the
 app started, by Alt+Tab, and back from the tray. They now say the window's title, as for a native window.
 
-**What to do.** Nothing. A window that focuses an element as it opens is still the better start: NVDA then says the
-title and that element, Narrator the element.
+**What to do.** Nothing. A window that focuses an element as it opens is still the better start: the readers then say
+the title and that element.
 
 **Why.** The window told UI Automation where the focus was only when an element had it. A new window's title is said a
 quarter of a second or so after the window shows: told sooner, while the reader is still meeting the window, it reached

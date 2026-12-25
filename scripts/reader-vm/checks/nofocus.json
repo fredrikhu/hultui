@@ -64,7 +64,10 @@
         {"name": "tab-to-an-element", "keys": ["Tab"], "waitMs": 2000, "shot": true, "expect": {"announced": true}},
         {"name": "start-menu-again", "keys": ["Win"], "waitMs": 2500},
         {"name": "back-with-a-focus", "keys": ["Esc"], "waitMs": 2500, "dump": true,
-         "expect": {"announced": true, "atMostOnce": ["fluent sample"], "nvda": {"once": ["fluent sample"]}}}
+         "expect": {"says": ["fluent sample", "back"], "once": ["fluent sample"]}},
+        {"name": "to-the-desktop-again", "keys": ["Win+D"], "waitMs": 2500},
+        {"name": "alt-tab-back-with-a-focus", "keys": ["Alt+Tab"], "waitMs": 3000, "expect": {"says": ["fluent sample", "back"]}},
+        {"name": "tab-inside-the-window", "keys": ["Tab"], "waitMs": 2000, "expect": {"announced": true, "saysNot": ["fluent sample"]}}
       ]
     }
   ]
