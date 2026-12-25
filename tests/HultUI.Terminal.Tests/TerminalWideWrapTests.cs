@@ -50,6 +50,32 @@ public class TerminalWideWrapTests
         Assert.Equal("abcd東x\nabcd 東x", t.Screen());
     }
 
+    [Theory]
+    [InlineData(E + "[1;1H" + E + "[@")]         // a character inserted
+    [InlineData(E + "[1;2H" + E + "[P")]         // one deleted, from the middle of the first
+    [InlineData(E + "[1;1H" + E + "[4hx")]       // insert mode
+    public void AWideCharacterCutInTwo_IsBlank_AndTheTerminalResizes(string change)
+    {
+        // Half of one was left in the last column, and one more column threw on the UI thread.
+        using var t = Term.Headless(columns: 6, rows: 4);
+        t.Emit("東東東" + change);
+        foreach (int columns in new[] { 7, 3, 1, 2, 20 }) t.Controller.Resize(columns, 4);
+        Assert.Equal(2, t.Screen().Count(c => c == '東'));
+    }
+
+    [Fact]
+    public void AfterAResize_TheNextCharacterFollowsTheLast()
+    {
+        using var t = Term.Headless(columns: 6, rows: 4);
+        t.Emit("abcdef");                        // the row is full, and the next character wraps
+        t.Controller.Resize(6, 5);
+        t.Emit("g");
+        Assert.Equal("abcdef\ng", t.Screen());
+        t.Controller.Resize(7, 5);
+        t.Emit("h");
+        Assert.Equal("abcdefg\nh", t.Screen());
+    }
+
     [Fact]
     public void WhatWasInTheCell_IsGone()
     {

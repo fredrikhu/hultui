@@ -127,6 +127,70 @@ public class ConPtyInputTests
         t.Window.TypeText("q");
     }
 
+    [ProgramFact("dotnet", windowsOnly: true)]
+    public void AfterAResize_TheCursorIsWhereConPtyHasIt()
+    {
+        // A program that asks the console where its cursor is (PSReadLine does) writes there next, and
+        // ConPTY says so by row and column. So the emulator's cursor has to be in the same cell. The
+        // prompts here have the cursor right after the text, or after a space, and widths that end
+        // before the cursor, at it, and in the middle of a wide character.
+        // The last has it on the first row, with text below it that grows past the last one. Nothing here
+        // goes to the scrollback, which ConPTY does not have: a wider screen brings rows back from it.
+        string[] texts =
+        [
+            "C:\\dir>", "PS C:\\> ", "one|two|PS C:\\dir> ab \u6771\u4EAC", "$ \u6771\u4EACab ",
+            string.Join("|", Enumerable.Repeat("a line of text", 12)) + "^[[1;4H",
+        ];
+        int[] widths = [30, 12, 9, 8, 7, 6, 5, 11, 4, 30];
+        var wrong = new List<string>();
+        Parallel.ForEach(texts, new ParallelOptions { MaxDegreeOfParallelism = 2 }, text =>
+        {
+            var file = Path.Combine(Path.GetTempPath(), $"hultui-cursor-{Environment.ProcessId}-{Guid.NewGuid():N}.txt");
+            try
+            {
+                using var connection = PtyConnection.Start(PtyTerm.ChildLaunch("cursor", file, text), widths[0], 12);
+                using var controller = new TerminalController(connection);
+                controller.Resize(widths[0], 12);
+                foreach (int width in widths)
+                {
+                    controller.Resize(width, 12);
+                    string[]? there = null;
+                    var limit = Stopwatch.StartNew();
+                    while (there is null)
+                    {
+                        Assert.True(limit.Elapsed < PtyTerm.Patience, $"'{text}' at {width}: the program did not see the size");
+                        Thread.Sleep(10);
+                        if (LastLine(file) is { } last && last.StartsWith($"{width} ")) there = last.Split(' ');
+                    }
+                    // The text itself is on its way through the pipe at first.
+                    var here = "";
+                    limit.Restart();
+                    while (here != $"{there[2]} {there[3]}" && limit.ElapsedMilliseconds < 1500)
+                    {
+                        if (here.Length > 0) Thread.Sleep(10);
+                        var snapshot = new TerminalSnapshot();
+                        controller.CopySnapshot(snapshot);
+                        here = $"{snapshot.CursorColumn} {snapshot.CursorRow}";
+                    }
+                    if (here != $"{there[2]} {there[3]}")
+                        lock (wrong) wrong.Add($"'{text}' at {width}: {here}, and in the console {there[2]} {there[3]}");
+                }
+                controller.Send("q");
+            }
+            finally { File.Delete(file); }
+        });
+        Assert.True(wrong.Count == 0, string.Join("\n", wrong));
+
+        // The last whole line of a file that another process is writing.
+        static string? LastLine(string file)
+        {
+            if (!File.Exists(file)) return null;
+            using var reader = new StreamReader(new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete));
+            var lines = reader.ReadToEnd().Split('\n');
+            return lines.Length < 2 ? null : lines[^2];
+        }
+    }
+
     [GitVimFact]
     public void GitsVim_LeavesInsertModeOnEscape()
     {

@@ -114,8 +114,9 @@ internal sealed class XtermEmulator : ITerminalEmulator
         _generation++;
     }
 
-    // A place through a resize, as the engine keeps its cursor (TerminalBuffer.CaptureCursorAnchor): a
-    // wrapped line's first row stays the same object, and the place is a number of cells into the line.
+    // A place through a resize: a wrapped line's first row stays the same object, and the place is a number of
+    // cells into the line. The engine's cursor marks its own cell instead (TerminalBuffer.CaptureCursorAnchor),
+    // which can be past the text; there can be several places here, and a cell takes one mark.
     private (BufferLine? Line, int Offset) AnchorOf(TerminalPosition at, bool rewraps)
     {
         var lines = _term.Buffer.Lines;

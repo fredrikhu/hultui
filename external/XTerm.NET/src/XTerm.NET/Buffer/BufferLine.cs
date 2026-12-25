@@ -168,6 +168,84 @@ public class BufferLine : IEnumerable<BufferCell>
     }
 
     /// <summary>
+    /// Blanks both halves of a wide character that lies across <paramref name="column"/>'s left edge.
+    /// </summary>
+    private void SplitWideAt(int column)
+    {
+        if (column <= 0 || column >= _length || _cells[column].Width != 0 || _cells[column - 1].Width != 2)
+            return;
+
+        for (var i = column - 1; i <= column; i++)
+        {
+            var blank = BufferCell.Space;
+            blank.Attributes = _cells[i].Attributes;
+            _cells[i] = blank;
+        }
+    }
+
+    /// <summary>
+    /// Blanks a wide character that has only its first half on the line, in the last column.
+    /// </summary>
+    internal void BlankHalfAtEnd()
+    {
+        if (!HasWideCells || _length < 2 || _cells[_length - 1].Width != 2 || HasSizedRuns)
+            return;
+
+        var blank = BufferCell.Space;
+        blank.Attributes = _cells[_length - 1].Attributes;
+        _cells[_length - 1] = blank;
+        Cache = null;
+    }
+
+    /// <summary>
+    /// Moves the cells from <paramref name="at"/> on to the right by <paramref name="count"/>, and leaves
+    /// blanks in their place. What passes <paramref name="right"/>, the last column that takes part, is gone.
+    /// </summary>
+    /// <remarks>
+    /// A wide character that would be left in two, by the place of the insertion or by the right edge, is
+    /// blanked whole, as in xterm.js. A half in the last column counted as two columns there, one more than
+    /// the line has, and the next widening threw.
+    /// </remarks>
+    internal void InsertCells(int at, int count, int right)
+    {
+        count = Math.Min(count, right - at + 1);
+        if (count <= 0)
+            return;
+
+        if (HasWideCells)
+        {
+            SplitWideAt(at);
+            SplitWideAt(right + 1 - count);
+            SplitWideAt(right + 1);
+        }
+
+        CopyCellsFrom(this, at, at + count, right + 1 - at - count, true);
+        _cells.AsSpan(at, count).Fill(BufferCell.Space);
+    }
+
+    /// <summary>
+    /// Moves the cells after the <paramref name="count"/> at <paramref name="at"/> to the left over them, and
+    /// leaves blanks at <paramref name="right"/>, the last column that takes part.
+    /// </summary>
+    /// <remarks>As for <see cref="InsertCells"/>, no half of a wide character is left.</remarks>
+    internal void DeleteCells(int at, int count, int right)
+    {
+        count = Math.Min(count, right - at + 1);
+        if (count <= 0)
+            return;
+
+        if (HasWideCells)
+        {
+            SplitWideAt(at);
+            SplitWideAt(at + count);
+            SplitWideAt(right + 1);
+        }
+
+        CopyCellsFrom(this, at + count, at, right + 1 - at - count, false);
+        _cells.AsSpan(right + 1 - count, count).Fill(BufferCell.Space);
+    }
+
+    /// <summary>
     /// Sets a cell at a specific column.
     /// </summary>
     public void SetCell(int index, ref BufferCell cell)
@@ -258,6 +336,17 @@ public class BufferLine : IEnumerable<BufferCell>
         if (index >= 0 && index < _length)
             return _cells[index].CodePoint;
         return 0;
+    }
+
+    /// <summary>The first column with <paramref name="codePoint"/>, or -1.</summary>
+    internal int IndexOf(int codePoint)
+    {
+        for (var i = 0; i < _length; i++)
+        {
+            if (_cells[i].CodePoint == codePoint)
+                return i;
+        }
+        return -1;
     }
 
     /// <summary>

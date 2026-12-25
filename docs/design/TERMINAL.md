@@ -92,10 +92,14 @@ spike ran the fix; "proposed" means it is design only.
 | 41 | In a cell an odd number of pixels wide (DejaVu Sans Mono's 7.82 px cells, Linux's monospace, are 7 or 8 once snapped) a one-pixel box line sat a pixel off the middle: the cell's middle was snapped first, 19.5 to 20, and the fill's own rounding then moved the band. The rounded corners kept half the cell as their radius and were still curving at the cell's edge, a notch in every join; Linux CI's rounded-corner test failed on it. | Lines take the cell's true middle and let the fill snap the band. The arc's box is those same bands, and its radius runs from the band to the cell's edge | element | fixed 2026-10-04; a test drawing into fixed 7 px cells fails without either half, and the rounded-corner test passes on Linux |
 | 42 | A pseudoterminal started at a default size and resized as the terminal laid out had the resize land while its program started, so Git for Windows' programs lost their first key now and then (problem 22). The sample started every shell that way, at 80 × 24. | `DeferredConnection` can wait for the size the terminal first lays out and make the connection at it, without telling it that size again. The controller now tells the connection the first grid even when it is the size the controller starts at: an 80 × 24 grid was no change, so a connection waiting for its size would have waited for good. The sample starts its shell this way, and so do the ConPTY input tests | `HultUI.Terminal`; sample | built 2026-10-05; hosting the sample headless, `cmd /c mode con` started at 80 × 24 in 2 of 5 runs before and at the grid in 5 of 5 after; a test with an 80 × 24 grid times out without the controller's part |
 | 43 | A wide character with no room in the last column goes to the next row, and the cell it leaves was stored as a space. Copied text had a space too many (`abcd 東` for `abcd東`), a search across the place found nothing, and a resize, which guessed that a blank before a wide character was that cell, also dropped a space the program had written there. | The cell has a mark of its own: empty and one column wide, as xterm.js stores it. It counts as such a cell only while the next row goes on with a wide character; otherwise it is a blank. Copy, search, `ReadLine`, a link's name and the reader's text leave it out (`CellFlags.WrapGap`), and a resize drops only this cell. Guessing in HultUI instead was tried and taken back: it dropped real spaces too | engine patch 0007; the adapter | built 2026-12-25; tests fail without each part. The ConPTY that HultUI ships agrees: it drops the same cell and keeps the space (measured). **Left:** Windows' own console host, used when `OpenConsole.exe` is missing, sends a real space for the cell, the same bytes as for the program's space, so there the extra space stays |
+| 44 | Inserting or deleting characters, insert mode, and a wide character printed over half of another left half a wide character in the row. With the first half in the last column, one more column threw `ArgumentOutOfRangeException` from the reflow, on the UI thread. | Both halves become blanks, as in xterm, at each edge of what moves. A resize blanks a half that is there anyway, and one column, which has no room for a wide character, keeps the text. **Left:** a scroll, a column insert or a rectangle copy inside left and right margins can still cut a character; it then shows as half a character until it is written over, and no longer throws | engine patch 0008 | built 2026-12-25; the tests fail without it. Random output and random widths: 0 throws in 300 000 runs, where the engine before had 12 in 200 000 |
+| 45 | A resize forgot the wrap that was due when a row was full, so the next character replaced the last one. A cursor after a prompt's space ended on the prompt's last character once the space was past the new width; ConPTY had it on the next row. After a full-screen program that had been resized, the shell went on in the middle of its prompt, or the next character threw. | The wrap stays due while the cursor is past the last column. The cursor's cell counts as text in the reflow, which is the console host's own rule (`TextBuffer::Reflow`). The cursor saved by the alternate screen follows the one it was saved from | engine patch 0009 | built 2026-12-25; a test asks a real ConPTY for its cursor after each of ten widths and compares: 29 of 40 were wrong before, none now |
+| 46 | Narrowing could drop the bottom row (a wide character on its way to the next row left one that looked empty). Text that grew below the cursor pushed the cursor's line off the top, and the next character landed in another line. Rows left below a shorter screen came back up with the next scroll, and text cleared with `ESC[2J` came back when the screen grew. | No row is dropped that has text to come. The screen keeps the cursor's line. Rows below the screen stay for a resize that has room for them, and go when the screen scrolls or is cleared | engine patch 0009 | built 2026-12-25; the tests fail without it |
+| 47 | **Open.** With a full screen of output behind ConPTY, a taller or a wider window puts typed text in the middle of the old output. HultUI brings rows back from the scrollback and moves the cursor down with them; ConPTY has no scrollback, keeps the cursor on its row, and the shell writes there. | Not built. xterm.js has an option for it (`windowsPty`): with ConPTY, new rows are added below and nothing comes back from the scrollback | engine; adapter; the connection has to say that it is ConPTY | found 2026-12-25 with `pwsh`, 40 × 10 to 40 × 15 and 16 × 10 to 40 × 10; the engine before patches 0008 and 0009 does the same |
 
 **DECIDED (engine patches): kept as HultUI's patches, not offered upstream** (2026-10-03). XTerm.NET is
-therefore built from source: upstream at a pinned commit with patches 0001–0007 applied, never the
-NuGet package. All 2 265 of XTerm.NET's tests pass with the patches, 44 of them new. How the
+therefore built from source: upstream at a pinned commit with patches 0001–0009 applied, never the
+NuGet package. All 2 314 of XTerm.NET's tests pass with the patches, 93 of them new. How the
 patched source is kept, built and updated is in *The patched engine* below. The alternative
 weighed was offering them upstream and building on the stock package meanwhile, with problem 1
 visible on Windows until a release carried `ReflowCursorLine`.
@@ -106,7 +110,7 @@ visible on Windows until a release carried `ReflowCursorLine`.
 external/
   XTerm.NET/                    upstream's src/XTerm.NET and src/XTerm.NET.Tests at the pinned
                                 commit, patches applied, plus its LICENSE; generated, committed
-  XTerm.NET.patches/            0001–0007: everything HultUI's engine differs from upstream by
+  XTerm.NET.patches/            0001–0009: everything HultUI's engine differs from upstream by
   XTerm.NET.version             upstream URL and the pinned commit
 src/
   HultUI.Terminal.XTermNet/     builds external/XTerm.NET as HultUI.Terminal.XTermNet.dll
@@ -118,7 +122,7 @@ src/
   HultUI.Terminal.Ssh/          SshConnection over SSH.NET, KnownHostsFile, SshConfigFile, the
                                 ways to sign in
 tests/
-  HultUI.Terminal.XTermNet.Tests/  XTerm.NET's own suite, from external/ (2 265 tests, ~3 s)
+  HultUI.Terminal.XTermNet.Tests/  XTerm.NET's own suite, from external/ (2 314 tests, ~3 s)
   HultUI.Terminal.Tests/        headless: scripted bytes through the real emulator
   HultUI.Terminal.Pty.Tests/    real pseudoterminals: a child program of its own, and the shells
   HultUI.Terminal.Pty.Tests.Child/  that child: prints its arguments, size, input count, a flood
@@ -628,6 +632,9 @@ and cursor are then steady.
   the patched run.
 - **A reflow closes up one cell only:** the empty one that a wide character left at a row's end (problem 43),
   never a space the program wrote. It leaves such a cell where a wide character wraps at the new width.
+- **The next character goes where it would have gone without the resize** (problem 45), and the cursor's line stays on
+  the screen. Rows of text that end up below the screen are kept until it scrolls or is cleared (problem 46).
+- **Open: with ConPTY, a taller or wider window after a full screen of output** (problem 47).
 
 **Scrollback (problem 3).**
 

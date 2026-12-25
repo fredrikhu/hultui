@@ -23,7 +23,7 @@
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <!-- Upstream's licence, not the repository's MPL-2.0: every file here is XTerm.NET's. -->
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
-    <Description>XTerm.NET, the terminal emulator engine behind HultUI.Terminal, built from upstream source with HultUI's patches: cursor-line reflow, capacity-keeping resize, overline, Alt/Ctrl key encodings, the row shrink, kitty graphics fixes, and wide characters at a row's end. MIT, Tom Laird-McConnell.</Description>
+    <Description>XTerm.NET, the terminal emulator engine behind HultUI.Terminal, built from upstream source with HultUI's patches: cursor-line reflow, capacity-keeping resize, overline, Alt/Ctrl key encodings, the row shrink, kitty graphics fixes, wide characters at a row's end or cut in two, and the cursor and the rows through a resize. MIT, Tom Laird-McConnell.</Description>
   </PropertyGroup>
 
   <ItemGroup>
