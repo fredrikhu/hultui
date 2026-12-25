@@ -443,7 +443,6 @@ public sealed class A11yTextCaretPatchTests : IDisposable
 
         Assert.Equal(
         [
-            $"property-change:accessible-value {id}",
             $"text-changed:insert {id} 0 ab",
             $"text-caret-moved {id} 2",
             $"text-caret-moved {id} 1",

@@ -312,7 +312,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     // The menu the bridge was told holds the reader's focus (UpdateA11yMenuFocus): an open context menu
     // or menu bar's menu, which takes the keys while the focus stays on the element that had it. Null
     // while the focused element holds it, as everywhere else.
-    private ContextMenuElement? _a11yMenuFocus;
+    private Element? _a11yMenuFocus;
     // A pointer press that moved the focus holds what the bridge is told of the reader's focus until
     // the press ends (EndA11yPressHold): the button, or -1; whether a tell waits, with what it tells (the
     // latest node, and the node the bridge last heard of, from the first held tell); and when the hold
@@ -463,7 +463,11 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     public string Title
     {
         get => PlatformWindow.Title;
-        set => PlatformWindow.Title = value;
+        set
+        {
+            PlatformWindow.Title = value;
+            if (_accessibilityBridge.IsActive) _accessibilityBridge.NotifyWindowTitleChanged();
+        }
     }
 
     public IClipboard Clipboard { get; }
@@ -1086,6 +1090,8 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     /// took it (<paramref name="keepPopups"/>), so a menu can be inspected while it is open.</summary>
     internal void RaiseDeactivated(bool keepPopups)
     {
+        IsForeground = false;
+        if (_accessibilityBridge.IsActive) _accessibilityBridge.NotifyWindowDeactivated();
         // An Alt held as the window lost the foreground (Alt+Tab) is let go elsewhere.
         SetMnemonicCues(false);
         // The click that would place it goes to another window now.
@@ -1106,8 +1112,12 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         if (_focusManager.MnemonicsDrawn) _root?.MarkPaintDirty();
     }
 
+    /// <summary>Whether the window is the foreground one, by the activations the platform reported.</summary>
+    internal bool IsForeground { get; private set; }
+
     internal void RaiseActivated()
     {
+        IsForeground = true;
         // A reader is told where the focus is as the window comes to the front, as a WPF or a WinForms
         // window tells it: a click on the window, or Alt+Tab to it, said nothing, or only the window. In
         // the accessibility phase this asks for, after whatever the activation changes.
@@ -2052,12 +2062,17 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     {
         // The innermost menu with an entry highlighted holds it; a flyout the pointer opened over
         // its parent, nothing in it highlighted yet, leaves it on the parent.
-        var menu = _contextMenuElement;
+        Element? menu = _contextMenuElement;
         for (int i = _contextSubmenus.Count - 1; i >= 0; i--)
             if (_contextSubmenus[i].Menu.HoveredIndex >= 0) { menu = _contextSubmenus[i].Menu; break; }
-        // A focused dropdown's open list, which takes the keys the same way (the W3C combobox
-        // pattern: the focus stays on the control).
-        menu ??= (_a11yFocusElement as DropdownElement)?.OpenList;
+        // A focused dropdown's open list, or a date field's calendar, which take the keys the same way
+        // (the W3C combobox pattern: the focus stays on the control).
+        menu ??= _a11yFocusElement switch
+        {
+            DropdownElement dropdown => dropdown.OpenList,
+            DatePickerElement date => date.Calendar,
+            _ => null,
+        };
         if (ReferenceEquals(menu, _a11yMenuFocus)) return;
         if (menu is not null)
         {
@@ -4053,6 +4068,9 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
                         break;
                     }
                 }
+
+                // On a tooltip of the hovered control's own (a chart's): the pointer has not left the control.
+                if (!PointerContext.IsTouch && _lastHoveredElement?.HoldsHover(pos) == true) break;
 
                 _pointerOnTooltip = PointerIsOnTooltip();
                 var (target, effectivePos) = HoverAt(pos, move.Modifiers);

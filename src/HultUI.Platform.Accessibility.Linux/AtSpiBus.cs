@@ -23,6 +23,7 @@ internal interface IAtSpiSignals
     void EmitTextCaretMoved(string path, int offset);
     void EmitTextSelectionChanged(string path);
     void EmitAnnouncement(string path, string text, int politeness);
+    void EmitWindowEvent(string member, string path, string title) { }
     void EmitCacheAdd(IAtSpiTree tree, AtSpiAccessible node);
     void EmitCacheRemove(string path);
 }
@@ -344,6 +345,11 @@ internal sealed class AtSpiBus : IAtSpiSignals, IAtSpiStatus, IDisposable
     public void EmitAnnouncement(string path, string text, int politeness) =>
         EmitEvent("Announcement", path, "", politeness, 0, (ref MessageWriter w) => w.WriteVariantString(text));
 
+    /// <summary>The window came to the front (<c>Activate</c>) or left it (<c>Deactivate</c>), with its
+    /// title, as ATK's windows tell it.</summary>
+    public void EmitWindowEvent(string member, string path, string title) =>
+        EmitEvent(member, path, "", 0, 0, (ref MessageWriter w) => w.WriteVariantString(title), AtSpiConstants.EventWindowInterface);
+
     // ──── Cache signals. Keep AT clients' object caches warm so libatspi does
     // not treat every node we later signal as transient (and mark it defunct).
 
@@ -380,7 +386,8 @@ internal sealed class AtSpiBus : IAtSpiSignals, IAtSpiStatus, IDisposable
 
     private delegate void WriteAnyData(ref MessageWriter writer);
 
-    private void EmitEvent(string member, string sourcePath, string detail, int detail1, int detail2, WriteAnyData writeAnyData)
+    private void EmitEvent(string member, string sourcePath, string detail, int detail1, int detail2, WriteAnyData writeAnyData,
+        string iface = AtSpiConstants.EventObjectInterface)
     {
         try
         {
@@ -389,7 +396,7 @@ internal sealed class AtSpiBus : IAtSpiSignals, IAtSpiStatus, IDisposable
             writer.WriteSignalHeader(
                 destination: null!,
                 path: sourcePath,
-                @interface: AtSpiConstants.EventObjectInterface,
+                @interface: iface,
                 member: member,
                 signature: "siiv(so)");
             writer.WriteString(detail);

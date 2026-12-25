@@ -96,7 +96,7 @@ public class AtSpiTextTests
         input.Text = "hello";
         root.AddChild(input);
         var tree = AccessibilityTreeBuilder.Build(root);
-        var acc = AtSpiAccessible.From(tree.Children[0], isRoot: false, AtSpiConstants.RootPath, 0, 1f);
+        var acc = AtSpiAccessible.From(tree.Children[0], isWindow: false, AtSpiConstants.WindowPath, 0, 1f);
         Assert.DoesNotContain(AtSpiConstants.ValueInterface, acc.Interfaces);
     }
 }

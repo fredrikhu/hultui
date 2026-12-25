@@ -115,6 +115,22 @@ public class ToastElement : BoxElement
 
     private bool HasFocusInside => _action.IsFocused || _close.IsFocused;
 
+    /// <summary>Runs after a frame in which the focus or the toast has moved: it may lie over the control that
+    /// has the focus.</summary>
+    internal Action? MayCoverFocus { get; set; }
+    private FocusManager? _focusHeard;
+    private readonly Action _lookAfterFrame, _look;
+    private bool _willLook;
+
+
+    /// <summary>Once the next frame is laid out: a focus that Tab moved scrolls into view in it.</summary>
+    private void LookAfterFrame()
+    {
+        if (_willLook || MayCoverFocus is null || OverlayHost is not { } host) return;
+        _willLook = true;
+        host.RequestPostFrameCallback(_look);
+    }
+
     public ToastSeverity Severity
     {
         get => _severity;
@@ -125,6 +141,8 @@ public class ToastElement : BoxElement
 
     public ToastElement()
     {
+        _lookAfterFrame = LookAfterFrame;
+        _look = () => { _willLook = false; if (IsHosted) MayCoverFocus?.Invoke(); };
         Flex.Direction = FlexDirection.Row;
         Flex.AlignItems = AlignItems.Center;
         _accent.Flex.AlignSelf = AlignSelf.Stretch;
@@ -167,7 +185,17 @@ public class ToastElement : BoxElement
             evt.StopPropagation = true;
             _onClose();
         });
-        OnOwn<LayoutChangedEvent>(_ => FitWindow());
+        OnOwn<LayoutChangedEvent>(_ =>
+        {
+            FitWindow();
+            // Not as it is mounted: the tree it comes into may not know its focus manager yet.
+            if (_focusHeard is null && FocusManager is { } focus)
+            {
+                _focusHeard = focus;
+                focus.FocusMoved += _lookAfterFrame;
+            }
+            LookAfterFrame();
+        });
         OnOwn<PointerEnterEvent>(_ => HeldChanged?.Invoke());
         OnOwn<PointerLeaveEvent>(_ => HeldChanged?.Invoke());
         foreach (var button in (ReadOnlySpan<ButtonElement>)[_action, _close])
@@ -415,6 +443,7 @@ public class ToastElement : BoxElement
         OnAction = t.OnAction;
         OnClose = t._onClose;
         HeldChanged = t.HeldChanged;
+        MayCoverFocus = t.MayCoverFocus;
         Message = t._message;
         ActionLabel = t._actionLabel;
         Severity = t._severity;
@@ -430,6 +459,8 @@ public class ToastElement : BoxElement
     protected override void OnUnmounted()
     {
         base.OnUnmounted();
+        if (_focusHeard is not null) _focusHeard.FocusMoved -= _lookAfterFrame;
+        _focusHeard = null;
         _focusBefore = null;
         // Gone from under the pointer, which never left it.
         if (IsHovered) HeldChanged?.Invoke();

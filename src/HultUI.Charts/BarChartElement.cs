@@ -445,6 +445,8 @@ public sealed class BarChartElement<T> : ChartElement
         return new Rect(Theme.Padding, _rowTop[index], Math.Max(0, ContentSize.Width - Theme.Padding * 2), Theme.BarBand);
     }
 
+    private protected override bool PointsRunDown => true;
+
     private protected override Point TooltipAnchor(int index)
     {
         EnsureLayout(ContentSize);

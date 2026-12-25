@@ -23,14 +23,16 @@ public abstract class ChartElement : Element, IAccessibleItemSource
     private OverlayHandle _tooltip;
     private int _tooltipPoint = -1;
     private bool _tooltipHeld;   // not shown for a popup that was open
+    private TooltipElement? _tip;
+    private Point? _pointer;   // in the window, while it is what shows the tooltip
     private bool _autoDescription;
 
     private protected ChartElement()
     {
         IsFocusable = true;
         ShowsFocusVisual = false;   // the ring is on the point
-        OnOwn<PointerMoveEvent>(e => SetHovered(PointAt(e.LocalPosition), fromKeyboard: false));
-        OnOwn<PointerLeaveEvent>(_ => SetHovered(-1, fromKeyboard: false));
+        OnOwn<PointerMoveEvent>(e => SetHovered(PointAt(e.LocalPosition), e.LocalPosition));
+        OnOwn<PointerLeaveEvent>(_ => SetHovered(-1, null));
         OnOwn<PointerDownEvent>(OnPointerDown);
         OnOwn<KeyDownEvent>(OnKeyDown);
         OnOwn<FocusEvent>(_ =>
@@ -85,6 +87,10 @@ public abstract class ChartElement : Element, IAccessibleItemSource
         var r = PointRect(index);
         return new Point(r.X, r.Bottom);
     }
+
+    /// <summary>Whether the pointer goes down the chart from one point to the next, as over rows of bars, rather
+    /// than along it: the tooltip opens beside the pointer then, not under it.</summary>
+    private protected virtual bool PointsRunDown => false;
 
     /// <summary>The point at <paramref name="local"/> (content-box coordinates), or -1.</summary>
     private protected abstract int PointAt(Point local);
@@ -238,6 +244,7 @@ public abstract class ChartElement : Element, IAccessibleItemSource
         int index = PointAt(e.LocalPosition);
         if (index < 0) return;
         if (index != _current) { _current = index; CurrentChanged(index); }
+        SetHovered(index, e.LocalPosition);   // through the tooltip of another point
         SelectPoint(index);
         MarkPaintDirty();
         NotifyAccessibilityPropertyChanged(AccessibilityProperties.IsSelected);
@@ -280,6 +287,7 @@ public abstract class ChartElement : Element, IAccessibleItemSource
         MarkPaintDirty();
         NotifyAccessibilityPropertyChanged(AccessibilityProperties.IsSelected);
         RevealPoint(index);
+        _pointer = null;
         ShowTooltip(index);
     }
 
@@ -300,17 +308,20 @@ public abstract class ChartElement : Element, IAccessibleItemSource
         }
     }
 
-    private void SetHovered(int index, bool fromKeyboard)
+    /// <param name="index">The point under the pointer, or -1.</param>
+    /// <param name="at">Where the pointer is in the content box, or null when it has left the chart.</param>
+    private void SetHovered(int index, Point? at)
     {
-        if (index == _hovered)
+        if (index == _hovered && !(_tooltipHeld && index >= 0)) return;
+        var content = WindowContentBox;
+        _pointer = at is { } p ? new Point(content.X + p.X, content.Y + p.Y) : null;
+        if (index != _hovered)
         {
-            if (_tooltipHeld && index >= 0) ShowTooltip(index);
-            return;
+            _hovered = index;
+            MarkPaintDirty();
         }
-        _hovered = index;
-        MarkPaintDirty();
         if (index >= 0) ShowTooltip(index);
-        else if (!fromKeyboard) HideTooltip();
+        else HideTooltip();
     }
 
     // ── Tooltip ──
@@ -331,11 +342,44 @@ public abstract class ChartElement : Element, IAccessibleItemSource
         var content = WindowContentBox;
         float x = content.X + at.X;
         float y = content.Y + at.Y + tt.Gap;
+        var rect = PointRect(index);
+        var point = new Rect(content.X + rect.X, content.Y + rect.Y, rect.Width, rect.Height);
+        var pointer = _pointer;
         // Escape closes it in the window, wherever the focus is: the pointer may be all that opened it.
-        _tooltip = host.ShowTooltip(tip, (size, window) => new Point(
+        _tooltip = host.ShowTooltip(tip, (size, window) => ClearOf(pointer, new Rect(
             Math.Max(0f, Math.Min(x, window.Width - size.Width)),
-            Math.Max(0f, Math.Min(y, window.Height - size.Height))), onDismissed: ForgetTooltip);
+            Math.Max(0f, Math.Min(y, window.Height - size.Height)), size.Width, size.Height), point, window),
+            onDismissed: ForgetTooltip);
+        _tip = tip;
         _tooltipPoint = index;
+    }
+
+    /// <summary>Where a tooltip that would go in <paramref name="box"/> goes, out of the way of
+    /// <paramref name="pointer"/>. It holds a pointer that comes onto it (<see cref="HoldsHover"/>), so one that
+    /// goes on to the next point must not meet it: over rows it is beside the pointer, and elsewhere above the
+    /// point where the pointer is below it.</summary>
+    private Point ClearOf(Point? pointer, Rect box, Rect point, Size window)
+    {
+        if (pointer is not { } p || p.X < box.X - PointerRoom || p.X > box.Right + PointerRoom) return new Point(box.X, box.Y);
+        if (PointsRunDown)
+        {
+            float right = p.X + PointerRoom, left = p.X - PointerRoom - box.Width;
+            return new Point(right + box.Width <= window.Width ? right : left >= 0f ? left : box.X, box.Y);
+        }
+        float above = point.Y - TooltipTheme.Gap - box.Height;
+        return new Point(box.X, p.Y >= point.Bottom && above >= 0f ? above : box.Y);
+    }
+    private const float PointerRoom = 12f;
+
+    /// <summary>The pointer is on the tooltip, or between it and its point.</summary>
+    internal override bool HoldsHover(Point window)
+    {
+        if (!_tooltip.IsValid || _tip is not { } tip) return false;
+        var box = tip.WindowBorderBox;
+        var point = PointRect(_tooltipPoint);
+        float from = WindowContentBox.Y + point.Y, to = from + point.Height;
+        float top = box.Y >= to ? to : box.Y, bottom = box.Bottom <= from ? from : box.Bottom;
+        return new Rect(box.X, top, box.Width, bottom - top).Contains(window);
     }
 
     private void HideTooltip()
@@ -347,6 +391,7 @@ public abstract class ChartElement : Element, IAccessibleItemSource
     private void ForgetTooltip()
     {
         _tooltip = default;
+        _tip = null;
         _tooltipPoint = -1;
         _tooltipHeld = false;
     }

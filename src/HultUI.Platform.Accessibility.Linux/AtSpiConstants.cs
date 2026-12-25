@@ -65,11 +65,13 @@ internal static class AtSpiConstants
 
     // ── Event interfaces (signals).
     public const string EventObjectInterface = "org.a11y.atspi.Event.Object";
+    public const string EventWindowInterface = "org.a11y.atspi.Event.Window";
 
-    // ── Object-path scheme. The root accessible is a well-known path; every
+    // ── Object-path scheme. The application and its window have well-known paths; every
     // other node is addressed by its ElementId.
     public const string AccessiblePathPrefix = "/org/a11y/atspi/accessible/";
     public const string RootPath = "/org/a11y/atspi/accessible/root";
+    public const string WindowPath = "/org/a11y/atspi/accessible/window";
     public const string AccessibleNamespace = "/org/a11y/atspi/accessible";
     public const string CachePath = "/org/a11y/atspi/cache";
     public const string NullPath = "/org/a11y/atspi/null";
@@ -117,18 +119,21 @@ internal static class AtSpiConstants
     // called every progress bar a root pane.
     public const uint RoleProgressBar = 42;
     public const uint RoleSpinButton = 52;
-    public const uint RoleText = 61;
+
     public const uint RoleToggleButton = 62;
     public const uint RoleTree = 65;
     public const uint RoleLink = 88;
     public const uint RoleApplication = 75;
+    /// <summary>A text field. Not TEXT (61), which GTK 3 used: Orca says "required" and "invalid" for an entry and not
+    /// for a text.</summary>
+    public const uint RoleEntry = 79;
     public const uint RoleHeading = 83;
     public const uint RoleDocumentWeb = 95;
 
     public static uint MapRole(AccessibilityRole role) => role switch
     {
         AccessibilityRole.Button => RolePushButton,
-        AccessibilityRole.TextInput => RoleText,
+        AccessibilityRole.TextInput => RoleEntry,
         AccessibilityRole.Label => RoleLabel,
         AccessibilityRole.Image => RoleImage,
         AccessibilityRole.List => RoleList,
@@ -199,7 +204,7 @@ internal static class AtSpiConstants
         RoleSlider => "slider",
         RoleProgressBar => "progress bar",
         RoleSpinButton => "spin button",
-        RoleText => "text",
+        RoleEntry => "entry",
         RoleToggleButton => "toggle button",
         RoleTree => "tree",
         RoleLink => "link",
@@ -226,6 +231,7 @@ internal static class AtSpiConstants
     public const int StateVisible = 30;
     public const int StateRequired = 33;
     public const int StateInvalidEntry = 36;
+    public const int StateCheckable = 41;
     public const int StateReadOnly = 43;
 
     // ── AtspiRelationType (atspi-constants.h).
@@ -243,6 +249,10 @@ internal static class AtSpiConstants
 
     /// <summary>A heading's level, as ATK's and GTK's headings give it: what Orca says "heading level 2" from.</summary>
     public const string AttributeLevel = "level";
+
+    /// <summary>What a control that is no number says it is set to, as browsers give it: what Orca reads
+    /// as a combo box's choice.</summary>
+    public const string AttributeValueText = "valuetext";
 
     /// <summary>The name of the style a paragraph has ("Heading 2"), as LibreOffice gives it.</summary>
     public const string AttributeParagraphStyle = "paragraph-style";

@@ -63,10 +63,10 @@ public class AtSpiSignalTests
         Assert.Equal(
         [
             // Each moved object leaves its old parent's list: no cache-remove does it for them.
-            $"children-changed:remove root {Id(a)} 1",
-            $"children-changed:remove root {Id(b)} 2",
-            $"children-changed:add root {Id(group)} 1",
-            $"cache-add {Id(group)} parent=root index=1",
+            $"children-changed:remove window {Id(a)} 1",
+            $"children-changed:remove window {Id(b)} 2",
+            $"children-changed:add window {Id(group)} 1",
+            $"cache-add {Id(group)} parent=window index=1",
             $"cache-add {Id(a)} parent={Id(group)} index=0",
             $"cache-add {Id(b)} parent={Id(group)} index=1",
         ], driver.Apply());
@@ -76,11 +76,11 @@ public class AtSpiSignalTests
         Assert.Equal(
         [
             $"cache-remove {Id(group)}",
-            $"children-changed:remove root {Id(group)} 1",
+            $"children-changed:remove window {Id(group)} 1",
             // The two end the root's children: one signal, and b's cache-add lands past the end.
-            $"children-changed:add root {Id(a)} 1",
-            $"cache-add {Id(a)} parent=root index=1",
-            $"cache-add {Id(b)} parent=root index=2",
+            $"children-changed:add window {Id(a)} 1",
+            $"cache-add {Id(a)} parent=window index=1",
+            $"cache-add {Id(b)} parent=window index=2",
         ], driver.Apply());
     }
 
@@ -128,7 +128,7 @@ public class AtSpiSignalTests
         [
             $"cache-remove {Id(b)}",
             $"cache-remove {Id(c)}",
-            $"children-changed:remove root {Id(b)} 1",
+            $"children-changed:remove window {Id(b)} 1",
         ], driver.Apply());
     }
 

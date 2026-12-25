@@ -27,6 +27,10 @@ public sealed class FocusManager
     /// </summary>
     public Action<Element?>? FocusChanged { get; set; }
 
+    /// <summary>Raised after <see cref="FocusChanged"/>, for what lies over the window's content and has to
+    /// leave the focus in sight (a toast). UI thread; whoever listens stops as it is unmounted.</summary>
+    internal event Action? FocusMoved;
+
     /// <summary>Called when what the element with the keys asks of the platform's text input may
     /// have changed without a focus move (<see cref="Element.AcceptsTextInput"/>, a field's kind).
     /// The Window subscribes and arms or disarms text input.</summary>
@@ -69,6 +73,7 @@ public sealed class FocusManager
         }
 
         FocusChanged?.Invoke(element);
+        FocusMoved?.Invoke();
     }
 
     public void ClearFocus() => SetFocus(null);

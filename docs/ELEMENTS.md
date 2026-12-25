@@ -345,8 +345,8 @@ button and a table column's edge. Set it on small targets of your own, such as a
 
 Some controls do it inside their own box. A number field's step buttons and a combo box's arrow are at least
 24 wide to the pointer; the step buttons stay half the field high, where typing does the same. Each part of a
-time field has the ground up to the next one, colons included: 24 px at the ends. In the default
-font on Windows the middle of `HH:mm:ss` has 23.6, and minutes and seconds before an AM/PM have 22.2 each. A scroll view's bar is 12 wide, and its thumb can be grabbed up to 24 px in from the
+time field has the ground up to the next one, colons included. Where that is under 24 px for a part in the
+middle, the field is wider: by less than 1 px on Windows, and by 5 with both seconds and AM/PM. A scroll view's bar is 12 wide, and its thumb can be grabbed up to 24 px in from the
 edge where the content there takes no press. Text areas keep 12, because their text takes the press.
 
 Handlers are replaced by each rebuild's versions during reconciliation, so closures stay in sync with what the element displays. One rule: never capture the element variable itself — for hover/press/focus styling use the declarative `.OnHover`/`.OnPressed`/`.OnFocus` overrides (they survive rebuilds and restore the base look automatically), use `e.CurrentTarget` for other self-references (e.g. reading `.Layout`), and `Ref<T>` for cross-element reach. See "Event handlers follow the latest build" in REACTIVITY.md.
@@ -1828,6 +1828,10 @@ sits there; the pill inside it is still clickable.
 - **A new plain toast** takes the place of the last plain one without blinking, and shows above one
   with an action that is still up.
 - **A new toast with an action** takes the place of whatever is up.
+
+**Clear of the focus** (WCAG 2.4.11). A toast that would hide half or more of the control that has the
+focus moves up until it is clear of it, and back down once the focus is elsewhere. It stays where it is
+while the focus is in the toast.
 
 **Closing it.** A toast with an action has a close button, and Escape closes it while the focus is in
 it. Both buttons are in the Tab order, last in the window. A focus that was in a toast that goes

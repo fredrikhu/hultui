@@ -92,7 +92,7 @@ public class AtSpiServedItemsTests
 
         var list = scene.ListObject;
         Assert.Equal(Served, list.ChildCount);
-        Assert.Equal(3, scene.Tree.All.Count);   // the application, the title, the list
+        Assert.Equal(4, scene.Tree.All.Count);   // the application, its window, the title, the list
         Assert.Equal(Served, scene.Cached().Count);   // the cache-add sized the client's list
         foreach (int index in new[] { 0, 1_500, Served - 1 })
         {
@@ -102,7 +102,7 @@ public class AtSpiServedItemsTests
         }
         Assert.Null(list.ChildPathAt(Served));
         Assert.Null(scene.Tree.Find(scene.ItemPath(Served)));
-        Assert.Equal(3, scene.Tree.All.Count);
+        Assert.Equal(4, scene.Tree.All.Count);
     }
 
     [Fact]
@@ -119,7 +119,7 @@ public class AtSpiServedItemsTests
         Assert.Equal(
         [
             $"children-changed:add {scene.List.Id.Value} {scene.Item(1_500)} 1500",
-            $"cache-add {scene.List.Id.Value} parent=root index=1",
+            $"cache-add {scene.List.Id.Value} parent=window index=1",
         ], signals);
         Assert.Equal(scene.Real(), scene.Cached());
         Assert.Equal("row 5", scene.Tree.Find(scene.ItemPath(5))!.Name);
@@ -144,7 +144,7 @@ public class AtSpiServedItemsTests
         [
             $"cache-remove {scene.Item(Served - 1)}",
             $"children-changed:remove {scene.List.Id.Value} {scene.Item(1_500)} 1500",
-            $"cache-add {scene.List.Id.Value} parent=root index=1",
+            $"cache-add {scene.List.Id.Value} parent=window index=1",
         ], signals.Where(s => !s.Contains($"parent={scene.List.Id.Value}", StringComparison.Ordinal)));
         Assert.Equal(scene.Real(), scene.Cached());
         Assert.Null(scene.Tree.Find(held));
@@ -164,7 +164,7 @@ public class AtSpiServedItemsTests
         [
             $"cache-remove {scene.Item(2_990)}",
             $"children-changed:remove {scene.List.Id.Value} {scene.Item(2_980)} 2980",
-            $"cache-add {scene.List.Id.Value} parent=root index=1",
+            $"cache-add {scene.List.Id.Value} parent=window index=1",
         ], scene.Apply());
         Assert.Equal(scene.Real(), scene.Cached());
 
@@ -178,7 +178,7 @@ public class AtSpiServedItemsTests
             $"cache-remove {scene.Item(2_978)}",
             $"cache-remove {scene.Item(2_979)}",
             $"children-changed:remove {scene.List.Id.Value} {scene.Item(2_977)} 2977",
-            $"cache-add {scene.List.Id.Value} parent=root index=1",
+            $"cache-add {scene.List.Id.Value} parent=window index=1",
         ], scene.Apply());
         Assert.Equal(scene.Real(), scene.Cached());
 
@@ -187,7 +187,7 @@ public class AtSpiServedItemsTests
         Assert.Equal(
         [
             $"children-changed:add {scene.List.Id.Value} {scene.Item(2_977)} 2977",
-            $"cache-add {scene.List.Id.Value} parent=root index=1",
+            $"cache-add {scene.List.Id.Value} parent=window index=1",
         ], scene.Apply());
         Assert.Equal(scene.Real(), scene.Cached());
     }
