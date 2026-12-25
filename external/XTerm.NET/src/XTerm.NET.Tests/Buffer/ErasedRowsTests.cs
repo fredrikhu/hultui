@@ -4,7 +4,8 @@ namespace XTerm.Tests.Buffer;
 
 /// <summary>
 /// An erase to the end of a wrapped row ends the line there. Behind ConPTY it does not, because Windows'
-/// console host keeps the wrap, and which rows join decides the row it has its cursor on after a resize.
+/// console host keeps the wrap, and which rows join decides the row it has its cursor on after a resize. It does
+/// forget a wrap that is still due. ESC c and Clear end every line, on every connection.
 /// </summary>
 public class ErasedRowsTests
 {
@@ -173,5 +174,102 @@ public class ErasedRowsTests
         // With mode 45 the first one only takes back the wrap that is due. The console goes one column left.
         var t = Make(Esc + "[?45h0123456789\bX", conPty: true);
         Assert.Equal("01234567X9", All(t));
+    }
+
+    // ──── An erase right after a full row, while its wrap is due ────
+
+    private const string Full = "abcdefghij";
+
+    private static string Screen(Terminal t) => string.Join("|",
+        Enumerable.Range(0, t.Rows).Select(row => t.Buffer.Lines[t.Buffer.YBase + row]!.TranslateToString(trimRight: true).TrimEnd())).TrimEnd('|');
+
+    // What the same console showed, without a resize. It forgets the wrap, so the last cell is erased and the
+    // text goes on in it.
+    [Theory]
+    [InlineData(Full + Esc + "[K", "abcdefghix|yz")]
+    [InlineData(Full + Esc + "[1K", "         x|yz")]
+    [InlineData(Full + Esc + "[2K", "         x|yz")]
+    [InlineData(Full + Esc + "[J", "abcdefghix|yz")]
+    [InlineData(Full + Esc + "[1J", "         x|yz")]
+    [InlineData(Full + Esc + "[2J", "         x|yz")]
+    [InlineData(Full + Esc + "[3J", "abcdefghix|yz")]
+    [InlineData(Full + Esc + "[?K", "abcdefghix|yz")]
+    [InlineData(Full + Esc + "[?1K", "         x|yz")]
+    [InlineData(Full + Esc + "[?2K", "         x|yz")]
+    [InlineData(Full + Esc + "[?J", "abcdefghix|yz")]
+    [InlineData(Full + Esc + "[?1J", "         x|yz")]
+    [InlineData(Full + Esc + "[?2J", "         x|yz")]
+    [InlineData(Full + Esc + "[X", "abcdefghix|yz")]                                       // ECH does it everywhere
+    [InlineData("abcdefgh\u6771" + Esc + "[K", "abcdefgh x|yz")]                           // half of a wide character
+    [InlineData(Esc + "[1\"q" + Full + Esc + "[0\"q" + Esc + "[?K", "abcdefghix|yz")]      // protected, and written over
+    [InlineData(Full + Esc + "7" + Esc + "[K" + Esc + "8", "abcdefghi|xyz")]               // the saved cursor keeps the wrap
+    [InlineData(Esc + "[?69h" + Esc + "[2;6s" + Esc + "[1;2Habcde" + Esc + "[K", " abcdx| yz")] // at a right margin
+    [InlineData(Esc + "[?1049h" + Full + Esc + "[K", "abcdefghix|yz")]
+    [InlineData(Esc + "[?7l" + Full + Esc + "[K", "abcdefghiz")]                           // no wrap is due in this mode
+    public void BehindConPty_AnEraseAfterAFullRow_ForgetsTheWrap(string output, string screen)
+    {
+        Assert.Equal(screen, Screen(Make(output + "xyz", conPty: true)));
+    }
+
+    [Theory]
+    [InlineData("[K", "abcdefghij|xyz")]
+    [InlineData("[J", "abcdefghij|xyz")]
+    [InlineData("[?K", "abcdefghij|xyz")]
+    [InlineData("[1K", "|xyz")]
+    [InlineData("[2J", "|xyz")]
+    public void Elsewhere_AnEraseAfterAFullRow_KeepsTheWrap(string erase, string screen)
+    {
+        // As in xterm.js. grep --color sends EL 0 at every colour change, also at the end of a full row.
+        Assert.Equal(screen, Screen(Make(Full + Esc + erase + "xyz", conPty: false)));
+    }
+
+    [Fact]
+    public void BehindConPty_TheCursorIsOnTheLastColumn_AfterTheErase()
+    {
+        var t = Make(Full + Esc + "[K", conPty: true);
+        Assert.Equal((9, 0, false), (t.Buffer.X, t.Buffer.Y, t.Buffer.PendingWrap));
+        t.Resize(20, t.Rows);
+        Assert.Equal((9, 0), (t.Buffer.X, t.Buffer.Y));
+    }
+
+    // ──── ESC c and Clear leave no line wrapped ────
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AfterAReset_TheNextRowsAreLinesOfTheirOwn(bool conPty)
+    {
+        // The console: two rows, and its cursor where it was put.
+        Assert.Equal((11, "xyz|123"), Widened(Esc + "c" + "xyz" + Esc + "[2;1H123", conPty));
+        Assert.Equal((11, ""), Widened(Esc + "c", conPty));
+        // Text that wraps after it is still one line.
+        Assert.Equal((9, Small), Widened(Esc + "c" + Small, conPty));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AfterClear_TheNextRowsAreLinesOfTheirOwn(bool conPty)
+    {
+        var t = Make(Text, conPty);
+        t.Clear();
+        t.Write("xyz" + Esc + "[2;1H123");
+        t.Resize(60, t.Rows);
+        Assert.Equal("xyz|123", All(t));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AfterAReset_NoRowIsWrapped_InTheScrollbackOrOnTheOtherScreen(bool conPty)
+    {
+        var t = Make(Text + Text + Esc + "[?47h" + Text + Esc + "c", conPty, rows: 4);
+        Assert.False(t.IsAlternateBufferActive);
+        Assert.True(t.Buffer.YBase > 0);
+        Assert.All(Enumerable.Range(0, t.Buffer.Lines.Length), row => Assert.False(t.Buffer.Lines[row]!.IsWrapped));
+
+        t.Write(Esc + "[?47h");
+        Assert.True(t.IsAlternateBufferActive);
+        Assert.All(Enumerable.Range(0, t.Buffer.Lines.Length), row => Assert.False(t.Buffer.Lines[row]!.IsWrapped));
     }
 }

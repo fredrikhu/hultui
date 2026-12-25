@@ -5,6 +5,22 @@ update the app. Newest first. Internal work that changes nothing an app sees is 
 
 ## Unreleased
 
+### Terminal: text after an erase or a reset is where Windows' console has it, and lines stay apart after a reset
+
+**Fixed, on Windows.** When a program filled a row exactly and then erased, for example to the end of the line, the next
+character went to the next row. Windows' console puts it in the last column. The two then disagreed about where the
+text was. HultUI now does the same as the console.
+
+**What you can see.** The last character of the full row is erased, as in Windows' console. `grep --color` can cause
+it, where a colour changes at the end of a full row. Terminals on Linux and macOS, and over SSH, keep the character, as before.
+
+**Fixed, on every connection.** After `ESC c` (the `reset` command), a wider window or a copy could join two rows that a
+program had written apart, because the rows still counted as parts of the lines that were there before the reset.
+
+**What to do.** Nothing.
+
+**Why.** See problem 51 in `docs/design/TERMINAL.md`.
+
 ### Windows: after an erase in a wrapped line, a resize no longer puts typed text on another row
 
 **Fixed.** A program can erase the end of a wrapped line, or the screen from the cursor on, as bash does when you shorten

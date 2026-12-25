@@ -237,6 +237,34 @@ public class ConPtyInputTests
     }
 
     [ProgramFact("dotnet", windowsOnly: true)]
+    public void AfterAnEraseRightAfterAFullRow_TheTextGoesOnWhereConPtyHasIt()
+    {
+        // The console forgets the wrap that is due after a full row, with every erase: it blanks the last cell
+        // and puts the next character there. So the texts differ at once, before any resize.
+        string[] erases = ["K", "1K", "2K", "J", "1J", "2J", "3J", "?K", "?1K", "?2K", "?J", "?1J", "?2J", "X"];
+        AssertAgrees(screens: true,
+        [
+            .. erases.Select(erase => ("10x14 60x14 15x14 n", new[] { $"one|abcdefghij^[[{erase}xyz^[[12;1H", "z" })),
+            .. new[] { "K", "J", "?K" }.Select(erase => ("10x14 60x14 n", new[] { $"one|abcdefghij^[[{erase}", "z" })),
+            ("10x14 60x14 n", ["abcdefgh\u6771^[[Kxyz^[[12;1H", "z"]),                      // half of a wide character
+            ("10x14 n", ["^[[?69h^[[2;6s^[[1;2Habcde^[[Kxyz^[[?69l^[[12;1H", "z"]),        // at a right margin
+            ("10x14 n", ["^[[?1049h^[[Habcdefghij^[[Kxyz^[[12;1H", "z"]),
+        ]);
+    }
+
+    [ProgramFact("dotnet", windowsOnly: true)]
+    public void AfterAReset_TheRowsAreApartAsInConPty()
+    {
+        // ESC c blanks the screen, and the console has no wrapped row on it then. What is written on two of
+        // the rows stays two lines in a wider window.
+        const string line = "abcdefghijklmnopqrstuvwxy|ABCDEFGHIJKLMNOPQRSTUVWXY|end";
+        AssertAgrees(screens: true,
+            [.. new[] { "", "^[[Hxyz^[[2;1H123", "abcdefghijklmnopqrstuvwxy" }
+                .Select(text => ("10x14 60x14 6x14 n 20x14", new[] { $"{line}^[c{text}^[[12;1H", "z" })),
+             ("10x14 60x14 n", [$"{line}^[[?1049h{line}^[c^[[Hxyz^[[2;1H123^[[12;1H", "z"])]);
+    }
+
+    [ProgramFact("dotnet", windowsOnly: true)]
     public void AfterAnEraseBelowTheCursor_ASmallerWindow_KeepsTheRowsConPtyKeeps()
     {
         // The erased rows are still a line, so they take rows in a smaller window and the text above goes up.
