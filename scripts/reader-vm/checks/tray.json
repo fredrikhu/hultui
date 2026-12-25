@@ -1,0 +1,134 @@
+{
+  "about": "An icon in the notification area and its menu (plan 25, step 3.3; plan 24, 7.10): guest/tray-app, and the same in Windows Forms with the system's own popup menu, guest/tray-reference.ps1. Among the hidden icons the newest program's is the first: Narrator's own comes before the reference's. The flyout stays open behind a window that came, so each trip starts with Esc, Win+B, twice.",
+  "checks": [
+    {
+      "name": "tray-warm-up",
+      "proves": "nothing: the first Win+B on a fresh desktop goes to the Start button, and Narrator's first check can lose the foreground",
+      "app": "tray-native",
+      "readers": ["nvda", "narrator"],
+      "steps": [
+        {"name": "win-b", "keys": ["Win+B"], "waitMs": 2000},
+        {"name": "escape", "keys": ["Esc"], "waitMs": 1500}
+      ]
+    },
+    {
+      "name": "tray-native-menu",
+      "proves": "the icon's name is its tooltip, and a reader reads its menu: each item, the one that cannot be used, the one that is checked, the submenu",
+      "app": "tray-native",
+      "readers": ["nvda", "narrator"],
+      "steps": [
+        {"name": "close-hides-it", "keys": ["Alt+F4"], "waitMs": 2000},
+        {"name": "to-the-tray-1", "keys": ["Esc", "Win+B", "Esc", "Win+B"], "keyGapMs": 900, "waitMs": 1500},
+        {"name": "the-icon-1", "keys": ["Enter"], "narratorKeys": ["Enter", "Right"], "keyGapMs": 1200, "waitMs": 2000, "shot": true, "dump": true, "expect": {"says": ["tray reference", "3 changes", "button"]}},
+        {"name": "open-the-menu", "keys": ["Shift+F10"], "waitMs": 2000, "shot": true, "expect": {"says": ["context", "menu"]}},
+        {"name": "first-item", "keys": ["Down"], "expect": {"says": ["open window"]}},
+        {"name": "disabled-item", "keys": ["Down"], "expect": {"nvda": {"says": ["nothing to send", "unavailable"]}, "narrator": {"says": ["nothing to send", "disabled"]}}},
+        {"name": "checked-item", "keys": ["Down"], "expect": {"says": ["sound", "light", "checked"]}},
+        {"name": "submenu-item", "keys": ["Down"], "shot": true, "expect": {"nvda": {"says": ["pause", "submenu"]}, "narrator": {"says": ["pause", "collapsed"]}}},
+        {"name": "into-the-submenu", "keys": ["Right"], "expect": {"says": ["one hour"]}},
+        {"name": "second-in-the-submenu", "keys": ["Down"], "expect": {"says": ["all day"]}},
+        {"name": "out-of-the-submenu", "keys": ["Left"], "expect": {"says": ["pause"]}},
+        {"name": "last-item", "keys": ["Down"], "expect": {"says": ["quit"]}},
+        {"name": "escape", "keys": ["Esc"], "waitMs": 2000, "shot": true}
+      ]
+    },
+    {
+      "name": "tray-menu",
+      "proves": "the icon's name is its tooltip, and a reader reads its menu: each item, the one that cannot be used, the one that is checked, the submenu",
+      "app": "tray",
+      "readers": ["nvda", "narrator"],
+      "steps": [
+        {"name": "close-hides-it", "keys": ["Alt+F4"], "waitMs": 2000},
+        {"name": "to-the-tray-1", "keys": ["Esc", "Win+B", "Esc", "Win+B"], "keyGapMs": 900, "waitMs": 1500},
+        {"name": "the-icon-1", "keys": ["Enter"], "keyGapMs": 1200, "waitMs": 2000, "shot": true, "dump": true, "expect": {"says": ["tray sample", "3 changes", "button"]}},
+        {"name": "open-the-menu", "keys": ["Shift+F10"], "waitMs": 2000, "shot": true, "expect": {"says": ["context", "menu"]}},
+        {"name": "first-item", "keys": ["Down"], "expect": {"says": ["open window"]}},
+        {"name": "disabled-item", "keys": ["Down"], "expect": {"nvda": {"says": ["nothing to send", "unavailable"]}, "narrator": {"says": ["nothing to send", "disabled"]}}},
+        {"name": "checked-item", "keys": ["Down"], "expect": {"says": ["sound", "light", "checked"]}},
+        {"name": "submenu-item", "keys": ["Down"], "shot": true, "expect": {"nvda": {"says": ["pause", "submenu"]}, "narrator": {"says": ["pause", "collapsed"]}}},
+        {"name": "into-the-submenu", "keys": ["Right"], "expect": {"says": ["one hour"]}},
+        {"name": "second-in-the-submenu", "keys": ["Down"], "expect": {"says": ["all day"]}},
+        {"name": "out-of-the-submenu", "keys": ["Left"], "expect": {"says": ["pause"]}},
+        {"name": "last-item", "keys": ["Down"], "expect": {"says": ["quit"]}},
+        {"name": "escape", "keys": ["Esc"], "waitMs": 2000, "shot": true}
+      ]
+    },
+    {
+      "name": "tray-native-back",
+      "proves": "Enter on the icon and its menu each bring the hidden window back, and a reader says where the focus is in it",
+      "app": "tray-native",
+      "readers": ["nvda", "narrator"],
+      "steps": [
+        {"name": "tab-to-a-button", "keys": ["Tab"], "expect": {"says": ["settings"]}},
+        {"name": "close-1", "keys": ["Alt+F4"], "waitMs": 2000},
+        {"name": "to-the-tray-1", "keys": ["Esc", "Win+B", "Esc", "Win+B"], "keyGapMs": 900, "waitMs": 1500},
+        {"name": "the-icon-1", "keys": ["Enter"], "narratorKeys": ["Enter", "Right"], "keyGapMs": 1200, "waitMs": 2000, "expect": {"says": ["tray reference", "3 changes", "button"]}},
+        {"name": "enter-on-the-icon", "keys": ["Enter"], "waitMs": 2500, "shot": true, "expect": {"says": ["settings"]}},
+        {"name": "close-2", "keys": ["Alt+F4"], "waitMs": 2000},
+        {"name": "to-the-tray-2", "keys": ["Esc", "Win+B", "Esc", "Win+B"], "keyGapMs": 900, "waitMs": 1500},
+        {"name": "the-icon-2", "keys": ["Enter"], "narratorKeys": ["Enter", "Right"], "keyGapMs": 1200, "waitMs": 2000, "expect": {"says": ["tray reference", "3 changes", "button"]}},
+        {"name": "open-the-menu", "keys": ["Shift+F10"], "waitMs": 2000, "expect": {"says": ["menu"]}},
+        {"name": "first-item", "keys": ["Down"], "expect": {"says": ["open window"]}},
+        {"name": "open-window", "keys": ["Enter"], "waitMs": 2500, "shot": true, "expect": {"says": ["settings"]}}
+      ]
+    },
+    {
+      "name": "tray-back",
+      "proves": "Enter on the icon and its menu each bring the hidden window back, and a reader says where the focus is in it",
+      "app": "tray",
+      "readers": ["nvda", "narrator"],
+      "steps": [
+        {"name": "tab-to-a-button", "keys": ["Tab"], "expect": {"says": ["fetch now"]}},
+        {"name": "close-1", "keys": ["Alt+F4"], "waitMs": 2000},
+        {"name": "to-the-tray-1", "keys": ["Esc", "Win+B", "Esc", "Win+B"], "keyGapMs": 900, "waitMs": 1500},
+        {"name": "the-icon-1", "keys": ["Enter"], "keyGapMs": 1200, "waitMs": 2000, "expect": {"says": ["tray sample", "3 changes", "button"]}},
+        {"name": "enter-on-the-icon", "keys": ["Enter"], "waitMs": 2500, "shot": true, "expect": {"says": ["fetch now"]}},
+        {"name": "close-2", "keys": ["Alt+F4"], "waitMs": 2000},
+        {"name": "to-the-tray-2", "keys": ["Esc", "Win+B", "Esc", "Win+B"], "keyGapMs": 900, "waitMs": 1500},
+        {"name": "the-icon-2", "keys": ["Enter"], "keyGapMs": 1200, "waitMs": 2000, "expect": {"says": ["tray sample", "3 changes", "button"]}},
+        {"name": "open-the-menu", "keys": ["Shift+F10"], "waitMs": 2000, "expect": {"says": ["menu"]}},
+        {"name": "first-item", "keys": ["Down"], "expect": {"says": ["open window"]}},
+        {"name": "open-window", "keys": ["Enter"], "waitMs": 2500, "shot": true, "expect": {"says": ["fetch now"]}}
+      ]
+    },
+    {
+      "name": "tray-native-press",
+      "proves": "Narrator's own press on the icon brings the hidden window back; a check of its own, as a menu leaves the flyout open and the next Enter closes it",
+      "app": "tray-native",
+      "readers": ["narrator"],
+      "steps": [
+        {"name": "tab-to-a-button", "keys": ["Tab"], "expect": {"says": ["settings"]}},
+        {"name": "close", "keys": ["Alt+F4"], "waitMs": 2000},
+        {"name": "to-the-tray", "keys": ["Esc", "Win+B", "Esc", "Win+B"], "keyGapMs": 900, "waitMs": 1500},
+        {"name": "the-icon", "keys": ["Enter"], "narratorKeys": ["Enter", "Right"], "keyGapMs": 1200, "waitMs": 2000, "expect": {"says": ["tray reference", "3 changes", "button"]}},
+        {"name": "narrators-own-press", "keys": ["Narrator+Enter"], "waitMs": 2500, "shot": true, "expect": {"says": ["settings"]}}
+      ]
+    },
+    {
+      "name": "tray-press",
+      "proves": "Narrator's own press on the icon brings the hidden window back; a check of its own, as a menu leaves the flyout open and the next Enter closes it",
+      "app": "tray",
+      "readers": ["narrator"],
+      "steps": [
+        {"name": "tab-to-a-button", "keys": ["Tab"], "expect": {"says": ["fetch now"]}},
+        {"name": "close", "keys": ["Alt+F4"], "waitMs": 2000},
+        {"name": "to-the-tray", "keys": ["Esc", "Win+B", "Esc", "Win+B"], "keyGapMs": 900, "waitMs": 1500},
+        {"name": "the-icon", "keys": ["Enter"], "keyGapMs": 1200, "waitMs": 2000, "expect": {"says": ["tray sample", "3 changes", "button"]}},
+        {"name": "narrators-own-press", "keys": ["Narrator+Enter"], "waitMs": 2500, "shot": true, "expect": {"says": ["fetch now"]}}
+      ]
+    },
+    {
+      "name": "task-bar-progress",
+      "proves": "Window.Progress is read on the task bar button, and a reader says nothing as it changes",
+      "app": "tray",
+      "readers": ["nvda", "narrator"],
+      "steps": [
+        {"name": "tab-to-a-button", "keys": ["Tab"], "expect": {"says": ["fetch now"]}},
+        {"name": "sixty-percent", "keys": ["Space"], "waitMs": 2500, "expect": {"saysNot": ["percent", "progress", "%"]}},
+        {"name": "eighty-percent", "keys": ["Space"], "waitMs": 2500, "expect": {"saysNot": ["percent", "progress", "%"]}},
+        {"name": "task-bar-button", "keys": ["Win+T"], "readers": ["nvda"], "waitMs": 1200, "repeatUntil": {"says": "tray sample", "max": 8}, "shot": true, "dump": true, "expect": {"says": ["tray sample", "percent complete"]}},
+        {"name": "task-bar-button-one-spare", "keys": ["Win+T", "Win+T", "Win+T", "Win+T", "Win+T"], "readers": ["narrator"], "keyGapMs": 6000, "waitMs": 6000, "expect": {"says": ["one running window", "operation"]}}
+      ]
+    }
+  ]
+}
