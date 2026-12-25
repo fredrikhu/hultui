@@ -100,6 +100,163 @@ public class A11yGateOnClientTests
         Assert.Contains(new UiaRaised(UiaRaisedKind.Property, UiaInterop.UIA_NamePropertyId, label.Id), gated.Raised);
     }
 
+    /// <summary>
+    /// A new window comes to the front, and only then does a reader, which hears of it from the system, ask for
+    /// its root: that activation found no client, and nobody was told. The focused element is told in the frame
+    /// after the ask; the window itself, with nothing focused, once the reader has stopped asking.
+    /// </summary>
+    [WindowsTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AWindowThatCameToTheFrontBeforeTheFirstAsk_IsToldAfterIt(bool focused)
+    {
+        ClientsListen();
+        using var session = HeadlessSession.Create(400, 300);
+        var (root, first, _, _) = Scene();
+        using var gated = new Gated(session.Window, root);
+        gated.Bridge.InForeground = () => true;
+        session.PumpFrames(2);
+        if (focused) first.Focus();
+        session.Window.Activate();
+        session.PumpFrames(2);
+        Assert.Empty(gated.Raised);
+
+        // Not inside the ask, which the client waits for: the loop is asked for one more frame.
+        gated.Hwnd.AskForRoot();
+        Assert.Empty(FocusEvents(gated));
+        Assert.Equal(focused, gated.Window.Window.NeedsRender);
+        session.PumpFrame();
+        Assert.Equal(focused ? [first.Id] : [], FocusEvents(gated));
+        session.PumpFrame(Quiet);
+        Assert.Equal([focused ? first.Id : null], FocusEvents(gated));
+        Assert.False(gated.Window.Window.NeedsRender);
+
+        gated.Hwnd.AskForRoot();
+        session.PumpFrames(3);
+        session.PumpFrame(Quiet);
+        Assert.Single(FocusEvents(gated));
+    }
+
+    private static readonly TimeSpan Quiet = TimeSpan.FromMilliseconds(Window.A11yAskQuietMs + 10);
+
+    /// <summary>
+    /// The usual launch: a reader asks for the window as it is shown, some 20 ms before the window is told it
+    /// came to the front, and goes on asking for 40 to 160 ms. A focus event raised on the window in that time
+    /// reached neither NVDA nor Narrator, so it waits for the last ask, and the idle loop wakes for it.
+    /// </summary>
+    [WindowsFact]
+    public void ANewWindowWithNothingFocused_IsTold_OnceTheReaderStopsAsking()
+    {
+        ClientsListen();
+        using var session = HeadlessSession.Create(400, 300);
+        var (root, _, _, _) = Scene();
+        using var gated = new Gated(session.Window, root);
+        gated.Bridge.InForeground = () => true;
+        session.PumpFrames(2);
+        gated.Hwnd.AskForRoot();
+        session.Window.Activate();
+        for (int i = 0; i < 3; i++)
+        {
+            session.PumpFrame(TimeSpan.FromMilliseconds(Window.A11yAskQuietMs - 50));
+            gated.Hwnd.AskForRoot();
+        }
+        session.PumpFrame();
+        Assert.Empty(FocusEvents(gated));
+        Assert.False(gated.Window.Window.NeedsRender);
+        long at = long.MaxValue;
+        IdleDeadline deadline = default;
+        gated.Window.Window.NextDeadline(ref at, ref deadline);
+        Assert.NotEqual(long.MaxValue, at);
+
+        session.PumpFrame(Quiet);
+        Assert.Equal([null], FocusEvents(gated));
+        // Later activations are told at once: the reader knows the window.
+        session.PumpFrame(TimeSpan.FromMilliseconds(Window.A11yAskHoldMaxMs));
+        session.Window.Deactivate();
+        session.PumpFrame();
+        gated.Hwnd.AskForRoot();
+        session.Window.Activate();
+        session.PumpFrame();
+        Assert.Equal([null, null], FocusEvents(gated));
+    }
+
+    /// <summary>A client that never stops asking holds the window's announcement a second, no longer.</summary>
+    [WindowsFact]
+    public void ANewWindowWithNothingFocused_IsTold_WhileAClientKeepsAsking()
+    {
+        ClientsListen();
+        using var session = HeadlessSession.Create(400, 300);
+        var (root, _, _, _) = Scene();
+        using var gated = new Gated(session.Window, root);
+        gated.Bridge.InForeground = () => true;
+        session.PumpFrames(2);
+        gated.Hwnd.AskForRoot();
+        session.Window.Activate();
+        for (int ms = 0; ms <= Window.A11yAskHoldMaxMs; ms += 100)
+        {
+            session.PumpFrame(TimeSpan.FromMilliseconds(100));
+            gated.Hwnd.AskForRoot();
+        }
+        Assert.Equal([null], FocusEvents(gated));
+    }
+
+    /// <summary>While the window's own announcement waits, an element takes the focus, which is told as any
+    /// focus move, or the window goes to the back: the window is not told after it.</summary>
+    [WindowsTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ANewWindowsHeldAnnouncement_IsDropped_WhenAnElementTakesTheFocus_OrTheWindowLeaves(bool leaves)
+    {
+        ClientsListen();
+        using var session = HeadlessSession.Create(400, 300);
+        var (root, first, _, _) = Scene();
+        using var gated = new Gated(session.Window, root);
+        gated.Bridge.InForeground = () => true;
+        session.PumpFrames(2);
+        gated.Hwnd.AskForRoot();
+        session.Window.Activate();
+        session.PumpFrame();
+        if (leaves) session.Window.Deactivate();
+        else first.Focus();
+        session.PumpFrame();
+        session.PumpFrame(Quiet);
+        session.PumpFrames(2);
+        Assert.Equal(leaves ? [] : [first.Id], FocusEvents(gated));
+    }
+
+    /// <summary>A reader started later reads where the focus is itself, and a window left meanwhile is not
+    /// where its reader is: neither is told of the old activation.</summary>
+    [WindowsTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AnActivationLongBeforeTheFirstAsk_OrEndedByThen_IsNotTold(bool left)
+    {
+        ClientsListen();
+        using var session = HeadlessSession.Create(400, 300);
+        var (root, _, _, _) = Scene();
+        using var gated = new Gated(session.Window, root);
+        gated.Bridge.InForeground = () => true;
+        session.PumpFrames(2);
+        session.Window.Activate();
+        session.PumpFrame();
+        if (left)
+        {
+            session.Window.Deactivate();
+            session.PumpFrame();
+        }
+        else session.PumpFrame(TimeSpan.FromMilliseconds(Window.A11yFirstAskMaxMs + 100));
+
+        gated.Hwnd.AskForRoot();
+        session.PumpFrames(3);
+        session.PumpFrame(Quiet);
+        Assert.NotNull(gated.Bridge.RootNode);
+        Assert.Empty(FocusEvents(gated));
+    }
+
+    private static List<ElementId?> FocusEvents(Gated gated) =>
+        gated.Raised.Where(e => e is { Kind: UiaRaisedKind.Event, Id: UiaInterop.UIA_AutomationFocusChangedEventId })
+            .Select(e => e.Element).ToList();
+
     [WindowsFact]
     public void ARootAskedInsideAFrame_IsBuiltByTheNextFrame()
     {
