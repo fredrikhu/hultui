@@ -20,7 +20,11 @@ internal sealed unsafe class SdlTray : ITrayIcon
     private SDL_TrayMenu* _menu;
     private List<Row> _rows = [];
     private int _pictureSize;
-    private bool _due = true;   // SDL's icon is to be made
+    private volatile bool _due = true;   // SDL's icon is to be made. A worker sets it too (TryAgain)
+    private int _failed;   // how often SDL made none for this panel
+
+    // Each comes after the panel has answered us, so a busy one uses up few. What still fails then is something else.
+    private const int MostTries = 6;
 
     /// <summary>An entry of SDL's menu, and the item it shows now.</summary>
     private sealed class Row
@@ -43,6 +47,7 @@ internal sealed unsafe class SdlTray : ITrayIcon
     {
         if (!_due) return;
         _due = false;
+        if (_tray != null) return;   // the panel changed, and got its icon, before it answered TryAgain
         SDL3Window.EnsureSDLInitialized();
         var props = SDL_CreateProperties();
         var icon = Picture();
@@ -57,13 +62,23 @@ internal sealed unsafe class SdlTray : ITrayIcon
         _tray = SDL_CreateTrayWithProperties(props);
         SDL_DestroyProperties(props);
         SDL_DestroySurface(icon);
+        if (_tray == null) TryAgain();
         // A Linux panel shows the menu it was told of. Windows asks for it as it opens.
         if (_tray != null && OperatingSystem.IsLinux() && _source.HasMenu) Fill();
+    }
+
+    /// <summary>SDL made no icon. On Linux it asks the panel for itself, and one that takes longer than 300 ms, as while
+    /// the desktop starts, is no panel to it. Without this the icon never came.</summary>
+    private void TryAgain()
+    {
+        if (!OperatingSystem.IsLinux() || _failed == MostTries) return;
+        _platform.WhenTrayPanelAnswers(TimeSpan.FromMilliseconds(250 << _failed++), () => _due = true);
     }
 
     /// <summary>The Linux panel came, went or was replaced. SDL tells only the one that was there.</summary>
     public void PanelChanged()
     {
+        _failed = 0;
         Destroy();
         _due = true;
     }

@@ -85,7 +85,7 @@ public sealed class LinuxTrayTests
     {
         if (s_bus is not { } bus) return;
         using var watcher = new FakeWatcher(bus);
-        using var panel = new LinuxTrayPanel(() => { }, bus.Address);
+        using var panel = new LinuxTrayPanel(() => { }, bus.Address, firstAnswer: TimeSpan.FromSeconds(10));
         Assert.True(panel.IsThere);
         Assert.False(panel.Update().Changed);
     }
@@ -108,9 +108,9 @@ public sealed class LinuxTrayTests
             new() { Label = "Pause", Children = [new() { Label = "One hour" }, new() { Label = "A day", IsDisabled = true }] },
             new() { Label = "Åbn & luk" },
         ];
-        Assert.True(rig.Platform.IsTraySupported);
+        rig.PumpUntil(() => rig.Platform.IsTraySupported);
         using var icon = rig.Create();
-        rig.PumpUntil(() => watcher.Items.Count == 1);
+        rig.PumpUntilShown(watcher);
 
         var item = rig.Properties(watcher.Items[0]);
         Assert.Equal("Junction, 3 changes", item["ToolTip"].GetItem(2).GetString());
@@ -141,7 +141,7 @@ public sealed class LinuxTrayTests
         using var rig = new Rig(bus);
         rig.Source.Items = [new() { Label = "3 changes", IsDisabled = true }, new() { Label = "Sound", IsChecked = true }, new() { Label = "Quit" }];
         using var icon = rig.Create();
-        rig.PumpUntil(() => watcher.Items.Count == 1);
+        rig.PumpUntilShown(watcher);
         var name = watcher.Items[0];
         var first = rig.Menu(name);
         Assert.Equal("3 changes (off) | Sound (on) | Quit", first.Text);
@@ -197,20 +197,80 @@ public sealed class LinuxTrayTests
 
         using (var late = new FakeWatcher(bus))
         {
-            rig.PumpUntil(() => late.Items.Count == 1);
+            rig.PumpUntilShown(late);
             Assert.True(rig.Platform.IsTraySupported);
             Assert.Equal("Quit", rig.Menu(late.Items[0]).Text);
         }
         rig.PumpUntil(() => !rig.Platform.IsTraySupported);
 
         using var again = new FakeWatcher(bus);
-        rig.PumpUntil(() => again.Items.Count == 1);
+        rig.PumpUntilShown(again);
         Assert.Equal("Quit", rig.Menu(again.Items[0]).Text);
         rig.Pump(TimeSpan.FromMilliseconds(50));
         Assert.Single(again.Items);   // once: not taken away and made again as the panel came
 
         icon.Dispose();
         rig.PumpUntil(() => !again.Has(again.Items[0]));
+    }
+
+    /// <summary>SDL asks the panel for itself as it makes an icon, and gives up after 300 ms: a desktop that was
+    /// starting, or a busy build machine, lost the icon for good.</summary>
+    [Fact]
+    public void APanelTooBusyToAnswerSdl_GetsTheIconOnceItAnswers()
+    {
+        if (s_bus is not { } bus) return;
+        using var watcher = new FakeWatcher(bus);
+        using var rig = new Rig(bus);
+        rig.Source.Items = [new() { Label = "Quit" }];
+        rig.PumpUntil(() => rig.Platform.IsTraySupported);   // it answered us
+        watcher.IsBusy = true;
+        using var icon = rig.Create();
+        rig.Platform.PumpEvents(null);
+        Assert.Empty(watcher.Items);
+        watcher.IsBusy = false;
+
+        rig.PumpUntilShown(watcher);
+        Assert.Equal("Quit", rig.Menu(watcher.Items[0]).Text);
+        rig.Pump(TimeSpan.FromMilliseconds(100));
+        Assert.Single(watcher.Items);
+    }
+
+    [Fact]
+    public void ABusyPanelThatStartsAgain_GetsOneIcon()
+    {
+        if (s_bus is not { } bus) return;
+        using var rig = new Rig(bus);
+        ITrayIcon icon;
+        using (var busy = new FakeWatcher(bus))
+        {
+            rig.PumpUntil(() => rig.Platform.IsTraySupported);
+            busy.IsBusy = true;
+            icon = rig.Create();
+            rig.Platform.PumpEvents(null);
+            Assert.Empty(busy.Items);
+        }
+        using var again = new FakeWatcher(bus);
+        rig.PumpUntilShown(again);
+        rig.Pump(TimeSpan.FromMilliseconds(600));   // the question about the busy one is answered by now
+        Assert.Single(again.Items);
+        icon.Dispose();
+        rig.PumpUntil(() => !again.Has(again.Items[0]));   // and no second is left behind
+    }
+
+    [Fact]
+    public void AnIconDisposedBeforeTheBusyPanelAnswers_IsNotMade()
+    {
+        if (s_bus is not { } bus) return;
+        using var watcher = new FakeWatcher(bus);
+        using var rig = new Rig(bus);
+        rig.PumpUntil(() => rig.Platform.IsTraySupported);
+        watcher.IsBusy = true;
+        var icon = rig.Create();
+        rig.Platform.PumpEvents(null);
+        icon.Dispose();
+        watcher.IsBusy = false;
+        rig.Pump(TimeSpan.FromMilliseconds(600));
+        Assert.Empty(watcher.Items);
     }
 
     [Fact]
@@ -221,7 +281,7 @@ public sealed class LinuxTrayTests
         using var rig = new Rig(bus);
         rig.Source.HasPicture = false;
         using var icon = rig.Create();
-        rig.PumpUntil(() => watcher.Items.Count == 1);
+        rig.PumpUntilShown(watcher);
         Assert.Equal(64, rig.Properties(watcher.Items[0])["IconPixmap"].GetItem(0).GetItem(0).GetInt32());
     }
 
@@ -261,12 +321,16 @@ public sealed class LinuxTrayTests
 
         public ITrayIcon Create() => ((ITrayPlatform)Platform).CreateTrayIcon(Source);
 
-        public void PumpUntil(Func<bool> done)
+        /// <summary>Until the icon is there, once.</summary>
+        public void PumpUntilShown(FakeWatcher watcher) =>
+            PumpUntil(() => watcher.Items.Count == 1, () => $"{watcher.Items.Count} icons; SDL's last error: {SDL_GetError()}");
+
+        public void PumpUntil(Func<bool> done, Func<string>? state = null)
         {
             var clock = Stopwatch.StartNew();
             while (!done())
             {
-                Assert.True(clock.Elapsed < TimeSpan.FromSeconds(10), "not within 10 s");
+                if (clock.Elapsed > TimeSpan.FromSeconds(10)) Assert.Fail($"not within 10 s. {state?.Invoke()}");
                 Platform.PumpEvents(null);
                 Thread.Sleep(1);
             }
@@ -362,6 +426,10 @@ public sealed class LinuxTrayTests
         private readonly DBusConnection _connection;
         private readonly List<string> _items = [];
         private volatile bool _host;
+        private readonly ManualResetEventSlim _free = new(true);
+
+        /// <summary>It answers nothing until it is no longer busy.</summary>
+        public bool IsBusy { set { if (value) _free.Reset(); else _free.Set(); } }
 
         public FakeWatcher(PrivateBus bus, bool host = true)
         {
@@ -401,6 +469,7 @@ public sealed class LinuxTrayTests
                     using (var writer = context.CreateReplyWriter(null)) context.Reply(writer.CreateMessage());
                     break;
                 case "Get":
+                    _free.Wait();
                     using (var writer = context.CreateReplyWriter("v"))
                     {
                         writer.WriteVariant(_host);
@@ -414,6 +483,10 @@ public sealed class LinuxTrayTests
             return default;
         }
 
-        public void Dispose() => _connection.Dispose();
+        public void Dispose()
+        {
+            _connection.Dispose();
+            _free.Set();
+        }
     }
 }
