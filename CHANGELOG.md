@@ -5,6 +5,20 @@ update the app. Newest first. Internal work that changes nothing an app sees is 
 
 ## Unreleased
 
+### Windows: after an erase in a wrapped line, a resize no longer puts typed text on another row
+
+**Fixed.** A program can erase the end of a wrapped line, or the screen from the cursor on, as bash does when you shorten
+a long command. The terminal then ended the line there, and Windows' console does not. So after a resize the two
+had the cursor on different rows, and what was typed next was in the wrong place. The terminal now joins the same rows
+as the console, and keeps the same ones in a smaller window. Terminals on Linux and macOS, and over SSH, are as before.
+
+**What you can see.** Text that was on both sides of the erased part is one line in a wider window and in a copy, with
+spaces in between, as Windows' console has it.
+
+**What to do.** Nothing.
+
+**Why.** See problem 50 in `docs/design/TERMINAL.md`.
+
 ### Terminal: a scroll in a part of the window no longer joins what it took apart
 
 **Fixed.** A program can scroll, insert or delete rows in a part of the screen, as `apt` does above its progress bar. When

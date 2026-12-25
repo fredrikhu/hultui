@@ -219,6 +219,40 @@ public class ConPtyInputTests
     }
 
     [ProgramFact("dotnet", windowsOnly: true)]
+    public void AfterAnErase_TheRowsJoinAsInConPty()
+    {
+        // The console only blanks the cells: a row keeps its wrap, and blank rows join with the text around
+        // them. ESC[2J is the exception, because it scrolls the rows away.
+        const string line = "abcdefghijklmnopqrstuvwxy|ABCDEFGHIJKLMNOPQRSTUVWXY|end";
+        string[] erases =
+        [
+            "^[[2;5H^[[K", "^[[1;5H^[[K", "^[[2;1H^[[Kxyz", "^[[2;5H^[[1K", "^[[2;5H^[[2K",      // EL
+            "^[[2;5H^[[J", "^[[H^[[J", "^[[H^[[Jxyz|123", "^[[2;5H^[[1J", "^[[5;1H^[[1J^[[Hxyz", // ED
+            "^[[2J^[[Hxyz^[[2;1H123", "^[[H^[[J^[[2J^[[Hxyz^[[2;1H123",
+            "^[[2;5H^[[?K", "^[[2;5H^[[?J", "^[[2;5H^[[?1J", "^[[?2J",                           // DECSEL, DECSED
+            "^[[2;5H^[[1\"qPQR^[[0\"q^[[?2J",
+            "^[[?45h^[[1;5H^[[K^[[2;1H\bX^[[?45l", "^[[?1045h^[[2;1H^[[5DX^[[?1045l",            // no reverse wraparound
+        ];
+        AssertAgrees(screens: true, [.. erases.Select(erase => ("10x20 60x20 15x20 n 60x20", new[] { $"{line}{erase}^[[12;1H", "z" }))]);
+    }
+
+    [ProgramFact("dotnet", windowsOnly: true)]
+    public void AfterAnEraseBelowTheCursor_ASmallerWindow_KeepsTheRowsConPtyKeeps()
+    {
+        // The erased rows are still a line, so they take rows in a smaller window and the text above goes up.
+        // The console wraps at the new width first and takes rows off after that, and each step takes one
+        // blank row off the end of the line.
+        const string lines = "AB|CD|EF|GH|abcdefghijklmnopqrstuvwxy";
+        string[] steps =
+        [
+            "10x8 7x5 n 20x8", "10x8 7x6 n", "10x8 6x5 n", "10x8 10x5 n", "10x8 10x4 n", "10x8 20x5 n",
+            "10x8 10x7 10x6 10x5 10x4 n", "10x8 7x8 7x5 n", "10x8 9x7 8x6 7x5 12x4 n 10x8",
+        ];
+        AssertAgrees(screens: true, [.. from erase in new[] { "^[[5;1H^[[J", "^[[6;1H^[[J" }
+            from step in steps select (step, new[] { $"{lines}{erase}^[[4;1H", "z" })]);
+    }
+
+    [ProgramFact("dotnet", windowsOnly: true)]
     public void AResizeUnderAFullScreenProgram_LeavesThePromptWhereConPtyHasIt()
     {
         // The console host resizes its main screen once, when the program ends, and then puts the cursor on

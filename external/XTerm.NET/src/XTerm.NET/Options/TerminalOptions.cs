@@ -179,7 +179,7 @@ public class TerminalOptions : ICloneable
     /// <summary>
     /// Resize as Windows' console host resizes the screen behind ConPTY, so the cursor stays on the row the
     /// host has it on. Off by default; for a terminal whose program runs behind ConPTY. The cursor's
-    /// line reflows too, whatever <see cref="ReflowCursorLine"/> says. Read at each resize, line feed and move of rows.
+    /// line reflows too, whatever <see cref="ReflowCursorLine"/> says. Read at each resize and as output comes.
     /// </summary>
     /// <remarks>
     /// The host has the screen and no scrollback. A row that has left its screen never comes back, so a taller
@@ -190,7 +190,9 @@ public class TerminalOptions : ICloneable
     ///
     /// Which rows join decides that row too, so a line feed ends a wrapped line at once, as it does in the
     /// host. Without this option the text after the line feed decides. Rows that move in a part of the
-    /// screen (a scroll in a region, IL, DL) join as they do in the host as well, also with a blank row.
+    /// screen (a scroll in a region, IL, DL) join as they do in the host as well, also with a blank row. An
+    /// erase (EL, ED 0 and 1, DECSEL, DECSED) leaves a wrapped line whole, and ends it without this option.
+    /// The host has no reverse wraparound, so modes 45 and 1045 do nothing.
     /// </remarks>
     public bool ResizeAsConPty { get; set; } = false;
 
