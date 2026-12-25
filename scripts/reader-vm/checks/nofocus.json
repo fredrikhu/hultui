@@ -1,0 +1,50 @@
+{
+  "about": "A window that comes to the front while nothing in it has the focus (plan 24, 'A window with nothing focused'): at launch, back from the Start menu, by Alt+Tab, and hidden and shown again. nofocus-forms, -wpf and -win32 are native windows, guest/nofocus-reference.ps1.",
+  "checks": [
+    {
+      "name": "nofocus-forms",
+      "proves": "what a reader says when a Windows Forms window with nothing focused comes to the front",
+      "app": "nofocus-forms",
+      "readers": ["nvda", "narrator"],
+      "alsoInFront": ["explorer", "SearchHost", "StartMenuExperienceHost", "ShellExperienceHost"],
+      "launchExpect": {"says": ["weather report"]},
+      "steps": [
+        {"name": "start-menu", "keys": ["Win"], "waitMs": 2500},
+        {"name": "back-from-start", "keys": ["Esc"], "waitMs": 2500, "dump": true, "shot": true, "expect": {"says": ["weather report"]}},
+        {"name": "to-the-desktop", "keys": ["Win+D"], "waitMs": 2500},
+        {"name": "alt-tab-back", "keys": ["Alt+Tab"], "waitMs": 3000, "shot": true, "expect": {"says": ["weather report"]}},
+        {"name": "hides-and-comes-back", "keys": ["Alt+F4"], "waitMs": 9000, "shot": true, "expect": {"says": ["weather report"]}}
+      ]
+    },
+    {
+      "name": "nofocus-wpf",
+      "proves": "what a reader says when a WPF window with nothing focused comes to the front",
+      "app": "nofocus-wpf",
+      "readers": ["nvda", "narrator"],
+      "alsoInFront": ["explorer", "SearchHost", "StartMenuExperienceHost", "ShellExperienceHost"],
+      "launchExpect": {"says": ["weather report"]},
+      "steps": [
+        {"name": "start-menu", "keys": ["Win"], "waitMs": 2500},
+        {"name": "back-from-start", "keys": ["Esc"], "waitMs": 2500, "dump": true, "shot": true, "expect": {"says": ["weather report"]}},
+        {"name": "to-the-desktop", "keys": ["Win+D"], "waitMs": 2500},
+        {"name": "alt-tab-back", "keys": ["Alt+Tab"], "waitMs": 3000, "shot": true, "expect": {"says": ["weather report"]}},
+        {"name": "hides-and-comes-back", "keys": ["Alt+F4"], "waitMs": 9000, "shot": true, "expect": {"says": ["weather report"]}}
+      ]
+    },
+    {
+      "name": "nofocus-win32",
+      "proves": "what a reader says when a plain Win32 window with nothing focused comes to the front",
+      "app": "nofocus-win32",
+      "readers": ["nvda", "narrator"],
+      "alsoInFront": ["explorer", "SearchHost", "StartMenuExperienceHost", "ShellExperienceHost"],
+      "launchExpect": {"says": ["weather report"]},
+      "steps": [
+        {"name": "start-menu", "keys": ["Win"], "waitMs": 2500},
+        {"name": "back-from-start", "keys": ["Esc"], "waitMs": 2500, "dump": true, "shot": true, "expect": {"says": ["weather report"]}},
+        {"name": "to-the-desktop", "keys": ["Win+D"], "waitMs": 2500},
+        {"name": "alt-tab-back", "keys": ["Alt+Tab"], "waitMs": 3000, "shot": true, "expect": {"says": ["weather report"]}},
+        {"name": "hides-and-comes-back", "keys": ["Alt+F4"], "waitMs": 9000, "shot": true, "expect": {"says": ["weather report"]}}
+      ]
+    }
+  ]
+}

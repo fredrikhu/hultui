@@ -77,6 +77,13 @@ $appDefs = @{
                        Args = @('-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', 'C:\harness\table-reference.ps1', 'grid') }
     'table-files' = @{ Exe = 'C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe'; Env = @{}
                        Args = @('-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', 'C:\harness\table-reference.ps1', 'files') }
+    # Native windows with nothing focused (guest\nofocus-reference.ps1): Windows Forms, WPF and plain Win32.
+    'nofocus-forms' = @{ Exe = 'C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe'; Env = @{}
+                         Args = @('-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', 'C:\harness\nofocus-reference.ps1', 'forms') }
+    'nofocus-wpf'   = @{ Exe = 'C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe'; Env = @{}
+                         Args = @('-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', 'C:\harness\nofocus-reference.ps1', 'wpf') }
+    'nofocus-win32' = @{ Exe = 'C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe'; Env = @{}
+                         Args = @('-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', 'C:\harness\nofocus-reference.ps1', 'win32') }
     # The terminal references (guest\console-reference.ps1): one small shell in the console host's window and in Windows Terminal's.
     conhost  = @{ Exe = 'C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe'; Env = @{}
                   Args = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'C:\harness\console-reference.ps1', 'console') }
@@ -253,13 +260,16 @@ function Invoke-OneCheck {
         $envText = ($envAll.GetEnumerator() | ForEach-Object { "$($_.Key) = $(Q $_.Value)" }) -join '; '
         $argText = ($app.Args | ForEach-Object { Q $_ }) -join ', '
         $exe = if ([IO.Path]::IsPathRooted($app.Exe)) { $app.Exe } else { "C:\apps\$Build\$($app.Exe)" }
+        # The launch step starts before the app does: a window is read as it comes to the front, which is
+        # before Start-GuestApp returns, and those words belonged to no step.
+        $null = Write-GuestMark 'launch'
         $r = Invoke-GuestDesktop -TimeoutSec 120 -ScriptText ". C:\harness\desktop.ps1; Start-GuestApp -Exe $(Q $exe) -ArgumentList @($argText) -Environment @{ $envText } -WindowOf $(Q ([string]$app.WindowOf))"
         if ($r.ExitCode -ne 0) { throw "app start failed: $($r.Err)" }
         $appInfo = $r.Out.Trim() | ConvertFrom-Json
         $started += [int]$appInfo.pid
         $appInfo | ConvertTo-Json -Compress | Set-Content (Join-Path $dir 'app.json')
 
-        $t = Write-GuestMark 'launch'
+        $t = Get-GuestTimeMs
         Wait-ReaderQuiet -ReaderName $ReaderName -MarkT $t -Step ([pscustomobject]@{ waitMs = [int](Get-Field $Check 'settleMs' 6000) }) -DefaultWait 6000
         Save-VmThumbnail -Path (Join-Path $dir 'launch.bmp')
         $i = 0
@@ -343,7 +353,7 @@ function Initialize-GuestRun {
 
     $s = Get-ReaderSession
     # The guest scripts as committed, over the checkpoint's copies (the agent itself stays as it is).
-    foreach ($g in 'desktop.ps1', 'fixtures.ps1', 'native-reference.ps1', 'win32-reference.ps1', 'wpf-reference.ps1', 'console-reference.ps1', 'table-reference.ps1', 'uia-dump.ps1') {
+    foreach ($g in 'desktop.ps1', 'fixtures.ps1', 'native-reference.ps1', 'win32-reference.ps1', 'wpf-reference.ps1', 'console-reference.ps1', 'table-reference.ps1', 'nofocus-reference.ps1', 'uia-dump.ps1') {
         Copy-Item -ToSession $s -Path (Join-Path $PSScriptRoot "..\guest\$g") -Destination "C:\harness\$g" -Force
     }
     Copy-Item -ToSession $s -Path $pack -Destination "C:\harness\apps-$Build.tar" -Force
