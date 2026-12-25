@@ -194,7 +194,7 @@ public class TerminalBuffer
         }
     }
 
-    private bool IsReflowEnabled => _hasScrollback && _lines.MaxLength > _rows;
+    private bool IsReflowEnabled => _hasScrollback && (ResizeAsConPty || _lines.MaxLength > _rows);
 
     /// <summary>
     /// Reflow the wrapped line holding the cursor too, and move the cursor with its text.
@@ -208,6 +208,178 @@ public class TerminalBuffer
     /// cut, and the next echo lands where ConPTY's cursor is rather than where this one was left.
     /// </remarks>
     public bool ReflowCursorLine { get; set; }
+
+    /// <summary>
+    /// Resize as Windows' console host does behind ConPTY (<see cref="Options.TerminalOptions.ResizeAsConPty"/>).
+    /// </summary>
+    public bool ResizeAsConPty { get; set; }
+
+    /// <summary>
+    /// What the console host makes of its screen in a resize: the row its cursor ends on, and how many cells
+    /// there are from the first one of the screen to the end of that line.
+    /// </summary>
+    private readonly record struct ConsoleScreen(int CursorRow, int TopCells);
+
+    /// <summary>
+    /// Works out where the console host will have its cursor, before anything here has moved.
+    /// </summary>
+    /// <remarks>
+    /// This is the host's own rule (<c>TextBuffer::Reflow</c> in microsoft/terminal), at every change of size.
+    /// It wraps the rows of its screen again, down to the last one with text or the cursor. When there
+    /// are more than the new screen has, the first ones go, but never the cursor's. It has nothing above
+    /// the screen, so a line that begins up there is wrapped from the screen's first cell, and that
+    /// can take other rows than the whole line takes here.
+    /// </remarks>
+    private ConsoleScreen ReflowConsole(int newCols, int newRows)
+    {
+        // The host cuts the alternate screen, and keeps the cursor's row.
+        if (!_hasScrollback)
+            return new ConsoleScreen(Math.Min(_y, newRows - 1), 0);
+
+        var cursor = _yBase + _y;
+        var last = Math.Min(_lines.Length, _yBase + _rows) - 1;
+        while (last > cursor && _lines[last]!.GetTrimmedLength() == 0)
+            last--;
+
+        var starts = new List<(int Row, int Column)>();
+        var cursorRow = 0;
+        var filled = newCols;
+        var (row, column) = ConsoleTop();
+        for (; row <= last; row++, column = 0)
+        {
+            var line = _lines[row]!;
+            var end = TextEnd(row);
+            do
+            {
+                if (filled >= newCols)
+                {
+                    starts.Add((row, column));
+                    filled = 0;
+                }
+                if (row == cursor && _x >= column)
+                    cursorRow = starts.Count - 1;
+
+                var take = Math.Clamp(end - column, 0, newCols - filled);
+                // A wide character with one column left goes to the next row.
+                if (take > 0 && column + take < end && newCols > 1 && line.GetWidth(column + take - 1) == 2)
+                    take--;
+                column += take;
+                filled = column < end ? newCols : filled + take;
+            } while (column < end);
+
+            if (!WrapsOn(row))
+                filled = newCols;
+        }
+
+        if (starts.Count == 0)
+            return new ConsoleScreen(0, 0);
+        var top = Math.Max(0, Math.Min(starts.Count, cursorRow + newRows) - newRows);
+        return new ConsoleScreen(cursorRow - top, CellsToLineEnd(starts[top].Row, starts[top].Column));
+    }
+
+    /// <summary>
+    /// The cell that is the first of the console host's screen. That is this screen's first one, unless the
+    /// host has lost the start of the line there and has wrapped the rest of it by itself.
+    /// </summary>
+    private (int Row, int Column) ConsoleTop()
+    {
+        var row = _yBase;
+        var lead = _lines[LineStart(row)]!.ConPtyLead;
+        while (lead > 0 && row > 0 && _lines[row]!.IsWrapped)
+        {
+            lead -= TextEnd(--row);
+            if (lead <= 0)
+                return (row, -lead);
+        }
+        while (lead < 0)
+        {
+            var end = TextEnd(row);
+            if (-lead < end || !WrapsOn(row))
+                return (row, Math.Min(-lead, end));
+            lead += end;
+            row++;
+        }
+        return (row, 0);
+    }
+
+    /// <summary>
+    /// Puts the cursor on the row the console host has it on, by where the screen begins in the buffer.
+    /// </summary>
+    private void PlaceScreen(ConsoleScreen console, int newRows, int newMaxLength, bool following)
+    {
+        // Text below the cursor can have pushed the cursor's own line out of a small buffer.
+        var cursor = Math.Clamp(_yBase + _y, 0, _lines.Length - 1);
+        var top = Math.Max(0, cursor - console.CursorRow);
+        // The host has nothing below its screen, and blank rows where the text ends before it does.
+        while (_lines.Length > top + newRows)
+            _lines.Pop();
+        // Those blank rows need slots too. In a full buffer the oldest rows make way.
+        var dropped = Math.Max(0, top + newRows - newMaxLength);
+        if (dropped > 0)
+        {
+            _lines.TrimStart(dropped);
+            Trimmed?.Invoke(dropped);
+            top -= dropped;
+            cursor -= dropped;
+            _yDisp = Math.Max(0, _yDisp - dropped);
+        }
+        while (_lines.Length < top + newRows)
+            _lines.Push(new BufferLine(_cols, BufferCell.Space));
+
+        _yBase = top;
+        _y = cursor - top;
+        _yDisp = following ? top : Math.Min(_yDisp, top);
+        if (_hasScrollback)
+            _lines[LineStart(top)]!.ConPtyLead = console.TopCells - CellsToLineEnd(top, 0);
+    }
+
+    private int IndexOfLine(BufferLine line)
+    {
+        var row = _lines.Length - 1;
+        while (row >= 0 && !ReferenceEquals(_lines[row], line))
+            row--;
+        return row;
+    }
+
+    /// <summary>Drops the blank rows at the end of the buffer, down to <paramref name="row"/>, which stays.</summary>
+    private void DropBlankRowsBelow(int row)
+    {
+        while (_lines.Length - 1 > row
+               && _lines[_lines.Length - 1] is var last
+               && IsBlankLine(last)
+               && last is not { HasImages: true })
+        {
+            _lines.Pop();
+        }
+    }
+
+    private bool WrapsOn(int row) => row + 1 < _lines.Length && _lines[row + 1]!.IsWrapped;
+
+    /// <summary>The first row there is of the line that <paramref name="row"/> is in.</summary>
+    private int LineStart(int row)
+    {
+        while (row > 0 && _lines[row]!.IsWrapped)
+            row--;
+        return row;
+    }
+
+    /// <summary>The column after the text of a row, in which the cursor's cell counts as text.</summary>
+    private int TextEnd(int row)
+    {
+        var line = _lines[row]!;
+        var end = !WrapsOn(row) ? line.GetTrimmedLength()
+            : BufferReflow.EndsInWrapGap(line, _lines[row + 1], _cols) ? _cols - 1
+            : _cols;
+        return row == _yBase + _y ? Math.Max(end, Math.Min(_x + 1, _cols)) : end;
+    }
+
+    private int CellsToLineEnd(int row, int column)
+    {
+        var cells = TextEnd(row) - column;
+        while (WrapsOn(row))
+            cells += TextEnd(++row);
+        return cells;
+    }
 
     /// <summary>
     /// The cursor, held as a cell that takes the place of the one under it while its group reflows, and
@@ -988,6 +1160,13 @@ public class TerminalBuffer
             }
         }
 
+        ConsoleScreen? console = ResizeAsConPty && _cols > 0 && newCols > 0 && newRows > 0 && _lines.Length > _yBase + _y
+            ? ReflowConsole(newCols, newRows)
+            : null;
+        var following = _yDisp == _yBase;
+        var savedRow = SavedCursorState.Y;
+        var cursorLine = console is null ? null : _lines[_yBase + _y];
+
         var nullCell = BufferCell.Space;
         var newMaxLength = newRows + (_lines.MaxLength - _rows);
 
@@ -1030,7 +1209,7 @@ public class TerminalBuffer
         // Outside the "has lines" guard on purpose. A buffer built with zero rows -- which the
         // constructor allows -- could never be brought to life by a later resize while this sat
         // inside it: Lines.Length stayed 0 and the next write indexed an empty list.
-        while (_lines.Length < newRows)
+        while (console is null && _lines.Length < newRows)
         {
             _lines.Push(new BufferLine(newCols, nullCell));
         }
@@ -1042,10 +1221,19 @@ public class TerminalBuffer
         // whatever the cursor slid over, one line per resize event.
         var savedIsCursor = SavedCursorState.Designations is not null
             && (SavedCursorState.X, SavedCursorState.Y, SavedCursorState.PendingWrap) == (_x, _y, PendingWrap);
-        var yBaseBefore = _yBase;
-        _yBase = Math.Min(_yBase, Math.Max(0, _lines.Length - newRows));
-        _y += yBaseBefore - _yBase;
-        _yDisp = Math.Clamp(_yDisp, 0, _yBase);
+        if (console is null)
+        {
+            var yBaseBefore = _yBase;
+            _yBase = Math.Min(_yBase, Math.Max(0, _lines.Length - newRows));
+            _y += yBaseBefore - _yBase;
+            _yDisp = Math.Clamp(_yDisp, 0, _yBase);
+        }
+        else
+        {
+            // Nothing comes back behind ConPTY. The blank rows below the text go now and are added again
+            // at the end: in a full buffer they would push out text that has room.
+            DropBlankRowsBelow(_yBase + _y);
+        }
 
         CursorAnchor? anchor = null;
         if (_lines.Length > 0)
@@ -1053,7 +1241,7 @@ public class TerminalBuffer
             // No text fits in no columns: the reflow would add rows without end. The lines are cut.
             if (IsReflowEnabled && newCols != _cols && newCols > 0)
             {
-                anchor = ReflowCursorLine ? CaptureCursorAnchor() : null;
+                anchor = ReflowCursorLine || console is not null ? CaptureCursorAnchor() : null;
                 if (newCols > _cols)
                 {
                     ReflowLarger(newCols, newRows, skipCursorLine: anchor is null);
@@ -1129,21 +1317,24 @@ public class TerminalBuffer
         // Each one took a slot of the ring, so the scrollback kept that many lines fewer than asked,
         // and every scroll trimmed one line more than it showed. A row with content, or a picture,
         // stays.
-        while (_lines.Length > _yBase + newRows
-               && _lines.Length - 1 > _yBase + _y
-               && _lines[_lines.Length - 1] is var last
-               && IsBlankLine(last)
-               && last is not { HasImages: true })
-        {
-            _lines.Pop();
-        }
+        if (console is null)
+            DropBlankRowsBelow(Math.Max(_yBase + _y, _yBase + newRows - 1));
 
         // The screen is the last `rows` lines of the buffer, so a shrink has to move the difference
         // into scrollback. Shifting only enough to bring the cursor on screen left lines stranded
         // BELOW the screen, where scrolling cannot reach them -- the viewport tops out at _yBase.
         // So shift as far toward the tail as there is room for, stopping at the cursor: the cursor
         // must not end up above the screen, and keeping it on its line is what this is all for.
-        if (_y > newBottom)
+        if (console is { } screen)
+        {
+            if (anchor is { } held)
+                RestoreCursorAnchor(held, newCols, newRows);
+            else if (IndexOfLine(cursorLine!) is >= 0 and var row)
+                _y = row - _yBase;   // a line that does not reflow, whose rows are as they were
+            anchor = null;
+            PlaceScreen(screen, newRows, newMaxLength, following);
+        }
+        else if (_y > newBottom)
         {
             var overflow = _y - newBottom;
             var room = Math.Max(0, _lines.Length - newRows - _yBase);
@@ -1201,7 +1392,13 @@ public class TerminalBuffer
         // A full-screen program saves the cursor as it starts and restores it as it ends. That is the
         // cursor this screen still has, so the two stay one through the resizes in between. A row
         // below the screen, which the saved one could be left on, has no line to write to.
-        if (savedIsCursor)
+        //
+        // The console host keeps the row and the column that were saved, wherever the text has gone.
+        if (console is not null)
+        {
+            SavedCursorState.Y = savedRow;
+        }
+        else if (savedIsCursor)
         {
             SavedCursorState.X = _x;
             SavedCursorState.Y = _y;

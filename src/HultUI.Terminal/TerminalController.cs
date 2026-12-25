@@ -334,10 +334,11 @@ public sealed class TerminalController : IDisposable
             _connection.Resize(columns, rows);
             return;
         }
+        bool keepsNoScrollback = (_connection.Traits & TerminalConnectionTraits.KeepsNoScrollback) != 0;
         lock (_gate)
         {
             if (_disposed) return;
-            _emulator.Resize(columns, rows, keep);
+            _emulator.Resize(columns, rows, keep, keepsNoScrollback);
             _emulator.SetScrollback(EffectiveScrollback(columns));
             if (_heldTop is not null) _heldTop = _emulator.ViewportTop;
         }

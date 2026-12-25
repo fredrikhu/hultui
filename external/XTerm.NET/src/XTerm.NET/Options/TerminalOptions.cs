@@ -177,6 +177,20 @@ public class TerminalOptions : ICloneable
     public bool ReflowCursorLine { get; set; } = false;
 
     /// <summary>
+    /// Resize as Windows' console host resizes the screen behind ConPTY, so the cursor stays on the row the
+    /// host has it on. Off by default; for a terminal whose program runs behind ConPTY. The cursor's
+    /// line reflows too, whatever <see cref="ReflowCursorLine"/> says. Read at each resize.
+    /// </summary>
+    /// <remarks>
+    /// The host has the screen and no scrollback. A row that has left its screen never comes back, so a taller
+    /// screen gets blank rows below, and so does a wider one where wrapped lines join. It repaints
+    /// nothing and says by row where the program writes next. A terminal that brings rows back from
+    /// its scrollback has its cursor further down, and the next output lands in the middle of old
+    /// text. This is the case xterm.js has <c>windowsPty</c> for.
+    /// </remarks>
+    public bool ResizeAsConPty { get; set; } = false;
+
+    /// <summary>
     /// Terminal type reported.
     /// </summary>
     public string TermName { get; set; } = "xterm";
@@ -476,6 +490,7 @@ public class TerminalOptions : ICloneable
         Wraparound = other.Wraparound;
         ConvertEol = other.ConvertEol;
         ReflowCursorLine = other.ReflowCursorLine;
+        ResizeAsConPty = other.ResizeAsConPty;
         TermName = other.TermName;
         FastScrollModifier = other.FastScrollModifier;
         ScrollSensitivity = other.ScrollSensitivity;

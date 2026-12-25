@@ -100,10 +100,10 @@ public sealed class PtyConnection : ITerminalConnection
     public Stream Output => _output;
     public Stream Input => _pty.WriterStream;
 
-    /// <summary>On Windows, ConPTY: it reflows its own copy of the screen on a resize, and asks
-    /// for win32-input-mode keys.</summary>
+    /// <summary>On Windows, ConPTY: it reflows its own copy of the screen on a resize, has no
+    /// scrollback, and asks for win32-input-mode keys.</summary>
     public TerminalConnectionTraits Traits => OperatingSystem.IsWindows()
-        ? TerminalConnectionTraits.ReflowsItself | TerminalConnectionTraits.WantsWin32Input
+        ? TerminalConnectionTraits.ReflowsItself | TerminalConnectionTraits.WantsWin32Input | TerminalConnectionTraits.KeepsNoScrollback
         : TerminalConnectionTraits.None;
 
     public event Action<int?>? Exited

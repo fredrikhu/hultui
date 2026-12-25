@@ -134,52 +134,143 @@ public class ConPtyInputTests
         // ConPTY says so by row and column. So the emulator's cursor has to be in the same cell. The
         // prompts here have the cursor right after the text, or after a space, and widths that end
         // before the cursor, at it, and in the middle of a wide character.
-        // The last has it on the first row, with text below it that grows past the last one. Nothing here
-        // goes to the scrollback, which ConPTY does not have: a wider screen brings rows back from it.
+        // The last has it on the first row, with text below it that grows past the last one.
         string[] texts =
         [
             "C:\\dir>", "PS C:\\> ", "one|two|PS C:\\dir> ab \u6771\u4EAC", "$ \u6771\u4EACab ",
             string.Join("|", Enumerable.Repeat("a line of text", 12)) + "^[[1;4H",
         ];
         int[] widths = [30, 12, 9, 8, 7, 6, 5, 11, 4, 30];
+        var steps = string.Join(" ", widths.Select(w => $"{w}x12"));
+        AssertAgrees(screens: false, [.. texts.Select(text => (steps, new[] { text }))]);
+    }
+
+    // Thirty lines and a prompt fill every screen here, and leave rows above it.
+    private static readonly string Lines = string.Join("|", Enumerable.Range(1, 30).Select(i => $"line {i} of the output")) + "|PS> ";
+    private static readonly string LongLines =
+        string.Join("|", Enumerable.Range(1, 30).Select(i => $"line {i} " + new string((char)('a' + i % 26), 50))) + "|PS> ";
+
+    [ProgramFact("dotnet", windowsOnly: true)]
+    public void WithAFullScreen_WhatIsTypedAfterAResize_GoesWhereConPtyHasIt()
+    {
+        // ConPTY has no scrollback. A taller window, or a wider one in which wrapped lines join, brings no
+        // row back in the console, and when one came back here the text typed next was in the middle of the
+        // old output. The whole screens are compared, with that text on them. At the top the console can
+        // have the end of a line that is whole here.
+        string[] lines = [Lines, "abc"];
+        AssertAgrees(screens: true,
+            ("40x10 40x15 n", lines),                     // taller
+            ("40x12 40x13 40x14 40x16 n", lines),         // taller, as a drag has it
+            ("16x10 40x10 n", lines),                     // wider: wrapped lines join
+            ("16x10 40x15 n", lines),                     // both
+            ("40x12 16x12 40x12 n", lines),               // narrower and back
+            ("40x12 40x5 40x12 n", lines),                // shorter and back
+            ("40x12 40x5 n 40x12 n", [Lines, "a|b", "c"]));
+    }
+
+    [ProgramFact("dotnet", windowsOnly: true)]
+    public void WithAFullScreenOfWrappedLines_TheCursorIsOnTheRowConPtyHasItOn()
+    {
+        // The console can have lost the first rows of the line at the top of its screen. It wraps what
+        // it has left of that line by itself, and it can take another number of rows than the whole line
+        // does here. So the cursor alone is compared: the top line is not the same text.
+        string[] lines = [LongLines, "abc"];
+        AssertAgrees(screens: false,
+            ("40x12 60x12 n", lines),
+            ("40x12 20x12 40x12 n", lines),
+            ("40x12 40x5 40x12 n", lines),
+            ("41x11 60x11 25x11 41x11 n", lines),
+            ("40x12 38x11 33x9 27x7 22x6 27x8 35x10 44x13 60x15 n", lines));
+    }
+
+    [ProgramFact("dotnet", windowsOnly: true)]
+    public void AResizeUnderAFullScreenProgram_LeavesThePromptWhereConPtyHasIt()
+    {
+        // The console host resizes its main screen once, when the program ends, and then puts the cursor on
+        // the row it was saved on.
+        string[] texts = [LongLines, "^[[?1049h^[[Hfull screen|two", "^[[?1049l", "abc"];
+        AssertAgrees(screens: false,
+            ("40x12 n 40x16 n n", texts),
+            ("40x12 n 40x5 40x12 n n", texts),
+            ("40x12 n 60x12 n n", texts),
+            ("40x12 n 20x12 30x9 60x14 n n", texts));
+    }
+
+    /// <summary>
+    /// Takes the test child through each run on a ConPTY of its own, with the emulator beside it, and fails
+    /// where the two have the cursor in different cells, or other text on the screen. The steps of a run
+    /// are sizes ("40x12", the first being the one it starts at) and "n", at which the child prints
+    /// the next of its texts.
+    /// </summary>
+    private static void AssertAgrees(bool screens, params (string Steps, string[] Texts)[] runs)
+    {
         var wrong = new List<string>();
-        Parallel.ForEach(texts, new ParallelOptions { MaxDegreeOfParallelism = 2 }, text =>
+        Parallel.ForEach(runs, new ParallelOptions { MaxDegreeOfParallelism = 2 }, run =>
         {
-            var file = Path.Combine(Path.GetTempPath(), $"hultui-cursor-{Environment.ProcessId}-{Guid.NewGuid():N}.txt");
-            try
-            {
-                using var connection = PtyConnection.Start(PtyTerm.ChildLaunch("cursor", file, text), widths[0], 12);
-                using var controller = new TerminalController(connection);
-                controller.Resize(widths[0], 12);
-                foreach (int width in widths)
-                {
-                    controller.Resize(width, 12);
-                    string[]? there = null;
-                    var limit = Stopwatch.StartNew();
-                    while (there is null)
-                    {
-                        Assert.True(limit.Elapsed < PtyTerm.Patience, $"'{text}' at {width}: the program did not see the size");
-                        Thread.Sleep(10);
-                        if (LastLine(file) is { } last && last.StartsWith($"{width} ")) there = last.Split(' ');
-                    }
-                    // The text itself is on its way through the pipe at first.
-                    var here = "";
-                    limit.Restart();
-                    while (here != $"{there[2]} {there[3]}" && limit.ElapsedMilliseconds < 1500)
-                    {
-                        if (here.Length > 0) Thread.Sleep(10);
-                        var snapshot = new TerminalSnapshot();
-                        controller.CopySnapshot(snapshot);
-                        here = $"{snapshot.CursorColumn} {snapshot.CursorRow}";
-                    }
-                    if (here != $"{there[2]} {there[3]}")
-                        lock (wrong) wrong.Add($"'{text}' at {width}: {here}, and in the console {there[2]} {there[3]}");
-                }
-                controller.Send("q");
-            }
-            finally { File.Delete(file); }
+            var found = Differences(run.Steps, run.Texts, screens);
+            lock (wrong) wrong.AddRange(found);
         });
         Assert.True(wrong.Count == 0, string.Join("\n", wrong));
+    }
+
+    internal static List<string> Differences(string steps, string[] texts, bool screens = false, int settle = 1500)
+    {
+        var wrong = new List<string>();
+        var file = Path.Combine(Path.GetTempPath(), $"hultui-cursor-{Environment.ProcessId}-{Guid.NewGuid():N}.txt");
+        try
+        {
+            var sizes = steps.Split(' ');
+            var (columns, rows) = SizeOf(sizes[0]);
+            using var connection = PtyConnection.Start(PtyTerm.ChildLaunch(["cursor", file, .. texts]), columns, rows);
+            using var controller = new TerminalController(connection);
+            int written = 1;
+            for (int i = 0; i < sizes.Length; i++)
+            {
+                if (sizes[i] == "n")
+                {
+                    written++;
+                    controller.Send("n");
+                }
+                else
+                {
+                    (columns, rows) = SizeOf(sizes[i]);
+                    controller.Resize(columns, rows);
+                }
+                string[]? there = null;
+                var limit = Stopwatch.StartNew();
+                while (there is null)
+                {
+                    Assert.True(limit.Elapsed < PtyTerm.Patience, $"'{texts[0]}' at step {i + 1} of {steps}: the program did not answer");
+                    Thread.Sleep(5);
+                    if (LastLine(file) is { } last && last.Split(' ', 6) is var report
+                        && report[0] == $"{columns}" && report[1] == $"{rows}" && report[4] == $"{written}") there = report;
+                }
+                // The text itself is on its way through the pipe at first.
+                var expected = Said(there[2], there[3], there[5]);
+                var here = "";
+                limit.Restart();
+                while (!Same(here, expected) && limit.ElapsedMilliseconds < settle)
+                {
+                    if (here.Length > 0) Thread.Sleep(10);
+                    var snapshot = new TerminalSnapshot();
+                    controller.CopySnapshot(snapshot);
+                    here = Said($"{snapshot.CursorColumn}", $"{snapshot.CursorRow}", controller.ReadScreen().Replace('\n', '|'));
+                }
+                if (!Same(here, expected))
+                    wrong.Add($"'{string.Join("' '", texts)}' at step {i + 1} of {steps}: {here}, and in the console {expected}");
+            }
+            controller.Send("q");
+        }
+        finally { File.Delete(file); }
+        return wrong;
+
+        string Said(string x, string y, string screen) => screens ? $"{x},{y} |{screen.TrimEnd('|')}" : $"{x},{y}";
+
+        // "x,y", and then "|" before each row.
+        static bool Same(string here, string there) => here.Split('|', 3) is var h && there.Split('|', 3) is var t
+            && h[0] == t[0] && h.Length == t.Length && (h.Length < 2 || h[1].EndsWith(t[1], StringComparison.Ordinal)) && h.Skip(2).SequenceEqual(t.Skip(2));
+
+        static (int, int) SizeOf(string size) => (int.Parse(size.Split('x')[0]), int.Parse(size.Split('x')[1]));
 
         // The last whole line of a file that another process is writing.
         static string? LastLine(string file)
