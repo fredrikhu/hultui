@@ -284,7 +284,11 @@ internal interface ITerminalEmulator : IDisposable
     int Columns { get; }
     int Rows { get; }
 
-    void Feed(ReadOnlySpan<byte> output);
+    /// <summary>Takes output from the program.</summary>
+    /// <param name="output">The bytes.</param>
+    /// <param name="keepsNoScrollback">As for <see cref="Resize"/>: a line feed then ends a wrapped line at
+    /// once, as it does at the other end. Which rows join decides the cursor's row after a resize.</param>
+    void Feed(ReadOnlySpan<byte> output, bool keepsNoScrollback = false);
 
     /// <summary>Resizes the grid, and moves the places in <paramref name="keep"/> with their text:
     /// a new width wraps the lines elsewhere.</summary>

@@ -184,6 +184,21 @@ public class ConPtyInputTests
     }
 
     [ProgramFact("dotnet", windowsOnly: true)]
+    public void AfterALineFeedInAWrappedLine_TheRowsJoinAsInConPty()
+    {
+        // Three rows at the first width. The console ends the line with each line feed, IND and NEL that
+        // leaves a row of it, with text on the row or without, and joins only the rest in a wider window.
+        const string line = "the first row of it the second row of i the third";
+        string[] after =
+        [
+            "ab|cd", "ab^[Dcd", "ab^[Ecd", // written over
+            "||^[[9C", "|^[[3Cx",          // moved in, as bash's End key does
+            "ab||cd", "",
+        ];
+        AssertAgrees(screens: true, [.. after.Select(text => ("20x12 60x12 n 15x12 60x12", new[] { $"one|{line}^[[2A^[[1G{text}", "z" }))]);
+    }
+
+    [ProgramFact("dotnet", windowsOnly: true)]
     public void AResizeUnderAFullScreenProgram_LeavesThePromptWhereConPtyHasIt()
     {
         // The console host resizes its main screen once, when the program ends, and then puts the cursor on
@@ -221,8 +236,10 @@ public class ConPtyInputTests
         {
             var sizes = steps.Split(' ');
             var (columns, rows) = SizeOf(sizes[0]);
-            using var connection = PtyConnection.Start(PtyTerm.ChildLaunch(["cursor", file, .. texts]), columns, rows);
-            using var controller = new TerminalController(connection);
+            // The program starts once the emulator has its first size: text that came before would be
+            // wrapped at another width.
+            using var controller = new TerminalController(new DeferredConnection(async (size, ct) =>
+                await PtyConnection.StartAsync(PtyTerm.ChildLaunch(["cursor", file, .. texts]), size.Columns, size.Rows, ct)));
             int written = 1;
             for (int i = 0; i < sizes.Length; i++)
             {

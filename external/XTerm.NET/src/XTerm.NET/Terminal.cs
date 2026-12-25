@@ -2107,6 +2107,8 @@ public class Terminal : IDisposable
                 // The motion lives with CHT, which is n of these -- see InputHandler.Tab.
                 // They were separate and drifted twice, most recently over the phantom
                 // column, where only this one checked for a pending wrap.
+                // A tab is text where a line begins, though it writes nothing.
+                _inputHandler.PrintAfterLineFeed();
                 _inputHandler.Tab();
                 break;
 
@@ -2135,6 +2137,10 @@ public class Terminal : IDisposable
     /// </summary>
     private void LineFeed()
     {
+        // Guarded here: most line feeds are on the last row, and scroll.
+        if (_buffer.Y < Rows - 1)
+            _inputHandler.LineFeedLeavesRow();
+
         if (_buffer.Y == _buffer.ScrollBottom)
         {
             // A cursor OUTSIDE the left/right margins is outside the region: a line feed there

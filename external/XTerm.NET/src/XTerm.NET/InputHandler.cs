@@ -113,6 +113,10 @@ public partial class InputHandler
     // the cursor in between leaves two unrelated indicators standing alone, which is what they are.
     private (int Row, int Cell, int Cursor)? _regionalPending;
 
+    // The row a line feed moved to while it continued the row above, until text is printed. That text
+    // decides whether the row still does: see PrintAfterLineFeed.
+    private BufferLine? _lineFedTo;
+
     public InputHandler(Terminal terminal)
     {
         _terminal = terminal;
@@ -218,6 +222,9 @@ public partial class InputHandler
                 return;
         }
 
+        if (_lineFedTo is not null)
+            PrintAfterLineFeed();
+
         while (!data.IsEmpty)
         {
             if (_buffer.X > WrapLimit())
@@ -318,6 +325,9 @@ public partial class InputHandler
             if (count == 0)
                 return;
         }
+
+        if (_lineFedTo is not null)
+            PrintAfterLineFeed();
 
         var pos = start;
         var remaining = count;
@@ -1349,6 +1359,8 @@ public partial class InputHandler
         // to clip it into something the client did not ask for.
         if (cols > WrapLimit() - WrapHome() + 1)
             return;
+
+        PrintAfterLineFeed();
 
         // A block is text like any other, so it is placed after any block already covering the
         // cursor from an earlier row rather than into the middle of one -- and then it still has to
