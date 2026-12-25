@@ -1,5 +1,5 @@
-// One of each control that a reader can say something about, for scripts/orca/orca.sh. The Fluent sample has the
-// tables, the links and the headings.
+// One of each control that a reader can say something about, for scripts/orca/orca.sh and the reader VM
+// (checks/controls-walk.json). The Fluent sample has the tables, the links and the headings.
 using HultUI;
 using HultUI.Core.Builders;
 using HultUI.Core.Components;
@@ -10,7 +10,7 @@ using HultUI.Core.Localization;
 using HultUI.Core.Reactivity;
 using Text = HultUI.Core.Builders.Text;
 
-using var app = new Application("Orca walk", 1100, 960);
+using var app = new Application("Controls", 1100, 960);
 Strings.Language = "en";
 app.SetRoot(new Walk().Mount());
 app.Run();
@@ -18,8 +18,9 @@ app.Run();
 internal sealed class Walk : Component
 {
     private readonly Ref<TextInputElement> _quantity = new();
+    private static readonly string[] s_lines = [.. Enumerable.Range(1, 3_000).Select(i => $"Line {i}")];
     private bool _remember, _wireless;
-    private int _radio = 1, _size = 1, _tab, _copied;
+    private int _radio = 1, _size = 1, _tab, _line, _copied;
     private string _code = "";
     private string? _codeError;
 
@@ -56,9 +57,26 @@ internal sealed class Walk : Component
                 .Selected(_tab).OnTabChanged(i => Set(() => _tab = i)).AccessibleName("Views"),
             ProgressBar.New(0.4f).AccessibleName("Copying"),
             Box.New().Pressable(() => { }).Padding(6).AccessibleName("Card").Children(Text.New("Card")),
-            Field.New("Answer in French", TextInput.New("Bonne nuit").Language("fr")));
+            Field.New("Answer in French", TextInput.New("Bonne nuit").Language("fr")),
+            // Over 2,000 items: they have no nodes, and the bridge makes one when Orca asks for it.
+            Lines().Height(120));
 
         return Flex.Row(gap: 24).Padding(16).AlignItems(AlignItems.FlexStart).Children(fields, rest);
+    }
+
+    private VirtualListElement<string> Lines()
+    {
+        var list = VirtualListElement<string>.New().ItemHeight(24).Items(s_lines).SelectedIndex(_line)
+            .RenderWith(line => Text.New(line)).AccessibleName("Lines")
+            .OnKeyDown(e =>
+            {
+                int to = e.Key switch { KeyCode.Up => _line - 1, KeyCode.Down => _line + 1, KeyCode.End => s_lines.Length - 1, _ => -1 };
+                if (to < 0 || to >= s_lines.Length) return;
+                e.Handled = true;
+                Set(() => _line = to);
+            });
+        list.IsFocusable = true;
+        return list;
     }
 
     private void Set(Action change)

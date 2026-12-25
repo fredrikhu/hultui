@@ -95,7 +95,12 @@ More: [Focus and keyboard](FOCUS.md), [Without dragging](DRAG-AND-DROP.md#withou
 | A tab strip | Ctrl+Shift+PageUp and PageDown move the tab. Delete closes it |
 | A splitter | The arrow keys. Or a click on it, and a click where it should go |
 | A diagram | The arrow keys go between nodes. Shift and an arrow go through a node's edges, Enter follows one, Escape goes back |
+| A date field's calendar | The arrow keys go by day and week, PageUp and PageDown by month |
+| A terminal | Ctrl+Shift+L leaves it. Ctrl+Shift+M starts a mode for selecting text and opening links |
 | A video | Tab shows the bar, Escape leaves it |
+
+**A terminal keeps Tab for the program in it.** Say in the app that Ctrl+Shift+L leaves it, or give it a key of your
+own (2.1.2): see [Out of a terminal](FOCUS.md#out-of-a-terminal).
 
 ### Colours, contrast and text size
 
@@ -117,7 +122,8 @@ More: [Focus and keyboard](FOCUS.md), [Without dragging](DRAG-AND-DROP.md#withou
 - **A spinner and a progress bar need a name:** what is loading.
 - **Nothing should move, blink or play for more than five seconds** beside other content without a way to stop it (2.2.2).
   Animations made with `Animate`, `.Enter` and `.Exit` stop for a user who asked for less motion. One that you draw
-  yourself asks `Animate.ReducedMotion`.
+  yourself asks `Animate.ReducedMotion`. A program in a terminal may blink its text: the terminal's menu stops that, and
+  so does `TerminalOptions.Blinking`.
 - **What leaves with `.Exit`** is gone for a screen reader at once, while it still fades.
 
 ### Tables, charts and diagrams
@@ -168,7 +174,8 @@ These are the readers' own choices. They are the same in other native apps, so t
 
 ## What HultUI cannot promise
 
-- **Orca has not been heard.** What HultUI gives it is tested, on Fedora.
+- **Orca has been checked by its own log** of what it says, on Fedora without a desktop: not by ear, and not on GNOME
+  or KDE.
 - **JAWS and VoiceOver** have not been tried.
 - **Your app is yours to judge.** The defaults leave nothing in the way of WCAG's AA, but only you can say whether the
   app meets it.

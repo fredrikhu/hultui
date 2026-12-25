@@ -1,7 +1,7 @@
 #!/bin/bash
 # What Orca says of a HultUI app, on a Windows PC: Orca's own log of each phrase it hands the speech
 # synthesizer, in WSL's Fedora, on a virtual display. No sound, no desktop, and nothing installed.
-# docs/plans/24-reader-vm.md, section 8.
+# docs/plans/24-reader-vm.md, section 10.
 #
 #   wsl -d FedoraLinux-44 --exec bash /mnt/c/<checkout>/scripts/orca/orca.sh setup
 #       Once: Orca, Xvfb and what they need from Fedora's repository (21 MiB), unpacked in ~/orca-try.

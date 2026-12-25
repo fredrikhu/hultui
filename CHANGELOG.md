@@ -5,6 +5,34 @@ update the app. Newest first. Internal work that changes nothing an app sees is 
 
 ## Unreleased
 
+### A calendar's days can be read, and picked with a screen reader
+
+**Fixed.** `MonthCalendar` and the calendar of a `DatePicker` told a screen reader only the chosen date. Nothing said
+which day the arrow keys were on, and TalkBack found no day to press. Each day of the month is now an item with its
+date in words ("Wednesday, 23 December 2026, today"), then come "Previous month" and "Next month".
+
+**What to do.** Usually nothing. The calendar's role is now `AccessibilityRole.List`, not `Group`: a test that looks it
+up by its role needs the new one. A translation gets three new members: `HultUIStrings.CalendarToday`,
+`PreviousMonth` and `NextMonth`.
+
+**Why.** WCAG 2.1.1 and 4.1.2. Heard in Orca, NVDA and Narrator.
+
+### Linux: Orca says what changes in the control with the focus
+
+**Fixed.** With a HultUI app in front, Orca said nothing when a check box, a switch, a radio button, a slider or a number field
+changed. It looks for the active window among the application's children, and the controls were there instead.
+
+- **The application has a window now,** with the window's title and a state that says it is active. The controls are in it.
+- **A radio button is "checked"**, as in GTK, where it was "selected". Orca called the chosen one "not selected".
+- **A text field has the role `entry`**, where it was `text`. Orca says "required" and "invalid entry" of no other.
+- **A time field's time and a dropdown's choice** are read, and so is each change.
+- **A letter typed in a field is said once.** The field's name came with the first one.
+
+**What to do.** Nothing in an app. A script of your own that walks the AT-SPI tree finds the controls one level
+further down: application, `frame`, controls.
+
+**Why.** Orca's speech was checked for the first time. `scripts/orca/orca.sh` does it without a Linux desktop.
+
 ### A toast no longer hides the control that has the focus
 
 **Fixed.** A toast with an action stays until it is answered. Tab went on to controls under it that nobody could

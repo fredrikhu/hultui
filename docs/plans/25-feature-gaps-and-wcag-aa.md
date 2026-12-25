@@ -1,7 +1,7 @@
 # Feature gaps and WCAG 2.2 AA
 
-**Status (2026-12-25): approved by the user, with the recommended answer to every question in §9.
-Phases 0, 1 and 2 are merged, and of phase 3 all but 3.5a and 3.6.** Checked against
+**Status (2026-12-25): built. Approved by the user, with the recommended answer to every question in §9;
+3.6 is the last step.** Checked against
 dc84d796, which was `origin/main` on 2026-12-22.
 
 Two goals: fill nine feature gaps (part A), and let an app built from HultUI's default controls and
@@ -941,6 +941,12 @@ tabs, terminal and diagram parts are steps 2.7 and 3.x, links 2.3.
   - **The apps say that they are in English** (3.1.1). Aperture says it of a film's description too, whatever
     language the server has it in.
   - **A guard for 1.4.4 and 1.4.10:** every control in the gallery is laid out in a window 320 wide.
+  - **Orca can be heard after all**, from its log: `scripts/orca`, and [24](24-reader-vm.md), 10. It found what no tree
+    showed. Orca looks for an active window among the application's children, and without one it says nothing of a
+    change in the focused control. The Linux bridge has that window now, and a radio button, a time field and a dropdown
+    tell their values as Orca reads them.
+  - **A calendar told no reader which day the arrow keys were on.** Orca's pass showed it, on every platform. Its days
+    are items now, as a list's are.
 
 ## 5. What an app writes
 
@@ -1013,11 +1019,11 @@ the item or step that closes it. Once the gaps close, those rows become Met or A
 | 1.3.3 Sensory characteristics | App | Wording |
 | 1.4.1 Use of colour | Met | Links are underlined, toasts have a sign, errors an icon and words, chart series their own markers (1.1, 2.2, 2.3) |
 | 1.4.2 Audio control | App | The player has pause, mute and volume |
-| 2.1.1 Keyboard | **Gap** | The terminal's links and selection (3.5a). All else is done: 0.4, 2.3, 2.4, 2.7, 3.5b |
-| 2.1.2 No keyboard trap | **Gap** | N9, terminal only (3.5a) |
+| 2.1.1 Keyboard | Met | Toasts, links, scrolling, drags, diagrams, the terminal's links and selection (0.4, 2.3, 2.4, 2.7, 3.5) |
+| 2.1.2 No keyboard trap | Met | Ctrl+Shift+L leaves a terminal, which says so to a reader and in its menu (3.5a) |
 | 2.1.4 Character key shortcuts | Met | Built-in ones need the focus or are opt-in; `ShortcutMap` can rebind |
 | 2.2.1 Timing adjustable | Met | A toast with an action stays. One without waits for the pointer and the focus (0.4) |
-| 2.2.2 Pause, stop, hide | **Gap** | Terminal blinking has no off switch (3.5a). Reduced motion covers the rest |
+| 2.2.2 Pause, stop, hide | Met | The terminal's blinking has an off switch (3.5a). Reduced motion covers the rest |
 | 2.3.1 Three flashes | Met | The fastest blink is about 1 a second. Media content is the app's |
 | 2.4.1 Bypass blocks | N/A | Only for sets of programs, which are very rare |
 | 2.4.2 Page titled | App | Window title. The default "HultUI Application" is reported by the audit |
@@ -1065,8 +1071,8 @@ the item or step that closes it. Once the gaps close, those rows become Met or A
 | 3.3.8 Accessible authentication | Met | Password fields take a paste; Android autofill works |
 | 4.1.3 Status messages | Met | Toasts, find results, sorting, loading, the player's notices (0.5). `Announce` for the app's own |
 
-**Totals: 22 met, 23 the app's, 7 not applicable, 3 gaps that close with step 3.5a.** On 2026-12-22, before
-phase 0, there were 21 gaps and 9 met.
+**Totals: 25 met, 23 the app's, 7 not applicable, no gaps.** On 2026-12-22, before phase 0, there were 21 gaps and
+9 met.
 
 ## 7. Order of work
 
@@ -1139,7 +1145,7 @@ different files, except that the first two both edit control elements.
 | Windows contrast themes, text size and animation settings | **Yes**, in the same VM |
 | TalkBack | **Partly:** the scripts drive it on the emulator. The S25 and Tab S4 need your hands |
 | AT-SPI tree, roles, states and events | **Yes**, with pyatspi under WSL |
-| **Orca, by ear** | **No.** Nothing here captures Orca's speech. 3.6 tries its debug log; until that works, someone must listen |
+| **Orca** | **Yes, since 3.6**, checked as text from its own log, on Fedora in WSL (`scripts/orca`). Not by ear, and not on a real desktop |
 | Tray, progress and portal settings on GNOME and KDE | **No** real desktop session here. WSLg has neither a tray nor a full portal |
 | JAWS, VoiceOver | **No** |
 
@@ -1157,7 +1163,7 @@ different files, except that the first two both edit control elements.
 | A8 | A fake tray and a hidden-window lifetime test | Windows by me; Linux desktops by you |
 | B1 | Pair table for every theme; audit on pixels in every state | Look at both themes |
 | B2, B5 | For every control: the function is done once with keys only, once with clicks only | – |
-| B3, B6, B7, B8 | The tree, and the UIA, AT-SPI and Android answers for each new property | Narrator, NVDA, TalkBack; Orca open |
+| B3, B6, B7, B8 | The tree, and the UIA, AT-SPI and Android answers for each new property | Narrator, NVDA, Orca, TalkBack |
 | B4, B9 | On the virtual clock: Escape, hover, focus, long waits | Narrator, NVDA |
 | B10 | Audit measures targets and spacing | Touch on the S25 |
 | B11 | The audit covers the criteria that can be measured | 3.6 |

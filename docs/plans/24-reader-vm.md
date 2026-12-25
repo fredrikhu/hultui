@@ -737,3 +737,47 @@ The sample is built only when asked for: `Publish-GuestApps.ps1 -Apps terminal`.
   as captioned clips (§6).
 - **Narrator's exact words:** they come from Whisper's transcript, which can mishear (§5.3). A failure
   in Narrator alone is checked against the clip before it is reported.
+
+## 10. Orca, on Linux (plan 25, step 3.6)
+
+The VM has Windows readers only. **`scripts/orca/orca.sh`** does the same for Orca, in WSL's Fedora on this PC. The
+script's first lines say how to use it.
+
+- **What is captured:** Orca's own debug log has a line for each phrase it hands the synthesizer. The script prints
+  what was said after each key. It asserts nothing; someone reads it.
+- **How it runs:** Xvfb, a D-Bus session, the accessibility bus, the app and Orca, all in a mount namespace that goes
+  when the run ends. No window, no sound, and nothing installed: Orca's 14 packages lie unpacked in `~/orca-try`.
+- **Time:** `setup` once, `build` about a minute, `hear` about a second a key. Three runs side by side disturb
+  nothing.
+- **The app** is `scripts/orca/Walk`, with one of each control, or the Fluent sample.
+
+**What was heard (2026-12-25, Orca 50.3):**
+
+| Step | Orca |
+|---|---|
+| The app starts | "Controls", the window's title |
+| A required field; 12 typed in it; Tab | "Code, entry required", "1", "2", and at the next field "Code: Enter five digits." |
+| Number field, Up | "Copies, spin button, 5", "6" |
+| Slider, Right | "Volume, slider, 30", "31" |
+| Dropdown opened, Down, Escape | "List with 3 items, Medium", "Large", "Size, combo box, Medium" |
+| Date field opened, Right, PageDown | "Tuesday, December 22, 2026", "Wednesday, December 23, 2026, not selected", "Saturday, January 23, 2027, not selected" |
+| Time field, Up | "At, entry, 09:30 AM", "10:30 AM" |
+| Check box, switch, radio button, expander, each with Space | "checked", "pressed", "selected", "expanded" |
+| Tabs, Right | "First, page tab", "Second, page tab" |
+| Text area, Up, Down | "one", "two" |
+| A button that announces | "1 files copied" |
+| A table (Fluent sample), Down | "Downloads, table with 8 rows 4 columns", then the row with each column's title |
+| A list of 3,000 rows (served on demand), Down, End | "Lines, List with 3000 items, Line 3", "Line 3000" |
+| Alt+V in the Fluent sample, Down, Escape | "menu, Dark mode, checked", "Animations, checked", "View, collapsed" |
+| A link, a field with an error on arrival | "terms of use, link", "check box not checked required, invalid entry, Accept the terms." |
+
+**What it means.**
+
+- **Orca needs an active window among the application's children.** It looks for one at every key, and with none it forgets
+  what has the focus. Before the bridge had a window, no change in a control was said.
+- **Orca reads by role.** It says "required" and "invalid entry" of an `entry` only, takes a radio button's `checked` and not its
+  `selected`, and a combo box's choice from the attribute `valuetext`.
+- **A window that comes to the front with nothing focused in it** makes Orca search all of its objects for the focus: 3.4 s
+  with a list of 3,000 rows. An app that focuses something at the start does not have that wait.
+- **It says some things twice:** a dropdown that closes is read as the focus comes back, and again as it collapses.
+- **Not covered:** GNOME's and KDE's own desktops, Wayland, braille, and how it sounds.
