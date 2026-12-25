@@ -57,6 +57,7 @@ $appDefs = @{
     junction = @{ Exe = $manifest.exe.junction; Env = @{ XDG_CONFIG_HOME = 'C:\fixtures\config' }; Args = @() }
     meridian = @{ Exe = $manifest.exe.meridian; Env = @{ XDG_CONFIG_HOME = 'C:\fixtures\config' }; Args = @() }
     fluent   = @{ Exe = $manifest.exe.fluent; Env = @{}; Args = @() }
+    walk     = @{ Exe = $manifest.exe.walk; Env = @{}; Args = @() }
     # The terminal sample on its own demo shell, whose output is the same every time.
     terminal = @{ Exe = $manifest.exe.terminal; Env = @{}; Args = @('--demo') }
     # On an assembly every Windows has: 8 namespaces, 11 edges.
