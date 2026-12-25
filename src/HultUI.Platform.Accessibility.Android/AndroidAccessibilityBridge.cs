@@ -387,6 +387,9 @@ internal sealed class AndroidAccessibilityBridge : IAccessibilityBridge, ITreeDi
                 Content(id, AndroidContentChange.Subtree);
                 break;
             case AccessibilityProperties.ItemSelection:
+                Content(id, AndroidContentChange.Subtree);
+                ServedItemChosen(node, change.Previous);
+                break;
             case AccessibilityProperties.NativeContent:
             case AccessibilityProperties.Columns:
                 Content(id, AndroidContentChange.Subtree);
@@ -488,6 +491,19 @@ internal sealed class AndroidAccessibilityBridge : IAccessibilityBridge, ITreeDi
             Content(AndroidIds.Host, AndroidContentChange.Subtree);
         else
             Content(focused, AndroidContentChange.Undefined);
+    }
+
+    /// <summary>
+    /// The item TalkBack is on, served on demand by <paramref name="list"/>, was chosen: said, as an item with a
+    /// node of its own is (IsSelected). A double tap on a row of a table of 3,000 chose it in silence.
+    /// </summary>
+    private void ServedItemChosen(AccessibilityNode list, AccessibilityNode? previous)
+    {
+        if (Volatile.Read(ref _accessibilityFocused) is var focused && focused != AndroidIds.None
+            && Lookup(focused, out _, out var served) is not null
+            && served is { } item && item.List.ElementId == list.ElementId
+            && list.Served.IsSelected(item.Index) && previous?.Served.IsSelected(item.Index) == false)
+            Announce(list, HultUIStrings.Current.StateSelected, AnnouncementPoliteness.Polite);
     }
 
     private static int Px(float layout, float scale) => (int)MathF.Round(layout * scale);

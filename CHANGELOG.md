@@ -630,6 +630,7 @@ and columns it has, and read a row's cells one by one with the column's header a
   other.
 - Alt pressed while Ctrl, Shift or the Windows key is down no longer takes the window's `MenuBar` when it is let go.
   Narrator's keys for a table's header and row (Ctrl+Shift+Alt+arrow) moved the focus to the menu bar.
+- TalkBack says "Selected" when a double tap chooses a row of a table or a list with over 2,000 items. It said nothing.
 
 **What to do.** A test or a UI Automation script that looks for a table's rows by the role `ListItem`, or for the table
 by `List`, should look for `Row` and `Table`. Give a column that has only a `Cell` a `Text` too, so that its

@@ -455,3 +455,30 @@ an app that says it is in English). TalkBack logs the language it gives its spee
 
 The French itself could not be heard there: the speech engine of that image crashes as it loads its French voice
 (Google's `libtts_android.so`).
+
+## A table (2026-12-25, plan 25 step 3.2)
+
+- **A row is one stop,** with each cell after its column's title. A cell is no stop of its own.
+- **The table is a grid** with its number of rows and columns, and a row says its place in it.
+- **Fixed: a row chosen by a double tap says "Selected"** also where rows are served on demand (over 2,000 items). It was
+  chosen in silence there, in a list as in a table: such a row has no node, and the choice is told as a change of the
+  list's.
+
+**Heard** on the API 35 emulator with `spikes/AndroidHello/scripts/talkback-table-check.ps1` (`-e sample table`, 40 rows,
+and `table-long`, 3,000 rows):
+
+| | TalkBack says |
+|---|---|
+| A finger on a row | "File 3, Size 22 KB, Kind Picture. Row 3. In grid Files. 3000 rows. 3 columns" |
+| A swipe to the next | "File 4, Size 29 KB, Kind Text. Row 4" |
+| A double tap on a row | "Selected" |
+| Back on that row | "selected. File 3, Size 22 KB, Kind Picture. Row 3" |
+| Swipes past the last row in sight | the list scrolls, and the next row is read |
+| A double tap on the Size header | "Size, sorted ascending", "Sorted by Size, ascending" |
+| Back on that header | "Size, sorted ascending. Heading" |
+
+- **With 40 rows, TalkBack says the chosen row's name again** before "Selected", and before "Sorted by". Those rows have
+  nodes, whose selection is told as an event of their own, and of that TalkBack says the name.
+- **A scroll with two fingers** that takes TalkBack's row off the screen moves TalkBack to the first row in sight, as in
+  Android's Settings. Once in nine such drags TalkBack went to the page's title some seconds later. Why is not known.
+- **Not heard:** a phone, and a keyboard's arrow keys in a table.
