@@ -480,5 +480,5 @@ and `table-long`, 3,000 rows):
 - **With 40 rows, TalkBack says the chosen row's name again** before "Selected", and before "Sorted by". Those rows have
   nodes, whose selection is told as an event of their own, and of that TalkBack says the name.
 - **A scroll with two fingers** that takes TalkBack's row off the screen moves TalkBack to the first row in sight, as in
-  Android's Settings. Once in nine such drags TalkBack went to the page's title some seconds later. Why is not known.
+  Android's Settings. Once in eight such drags TalkBack went to the page's title some seconds later. Why is not known.
 - **Not heard:** a phone, and a keyboard's arrow keys in a table.
