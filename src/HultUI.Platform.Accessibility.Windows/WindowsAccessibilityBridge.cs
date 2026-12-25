@@ -1635,12 +1635,8 @@ public sealed unsafe partial class WindowsAccessibilityBridge : IAccessibilityBr
         if (propertyName is AccessibilityProperties.Text or AccessibilityProperties.TextSelection)
         {
             // Events, not property changes: a reader re-reads the text, or reads at the caret.
-            IntPtr source = NativeFragmentSimple(wrapper.ElementId);
-            if (source == IntPtr.Zero) return;
-            int eventId = propertyName == AccessibilityProperties.Text
-                ? UiaInterop.UIA_Text_TextChangedEventId : UiaInterop.UIA_Text_TextSelectionChangedEventId;
-            Raised?.Invoke(new UiaRaised(UiaRaisedKind.Event, eventId, wrapper.ElementId));
-            Emit(new Handed { Id = wrapper.ElementId, Native = source, Kind = UiaRaisedKind.Event, What = eventId });
+            RaiseEvent(wrapper.ElementId, propertyName == AccessibilityProperties.Text
+                ? UiaInterop.UIA_Text_TextChangedEventId : UiaInterop.UIA_Text_TextSelectionChangedEventId);
             return;
         }
         // A menu's entry offers no SelectionItem: its highlight is told as the focus moving to it.
@@ -1692,6 +1688,12 @@ public sealed unsafe partial class WindowsAccessibilityBridge : IAccessibilityBr
 
         wrapper.GetPropertyValue(propertyId, out var newValue);
         RaiseProperty(wrapper, propertyId, newValue);
+        // A radio button chosen where the focus already is: the event WPF and WinUI raise with the
+        // property. NVDA listens for it alone, and said nothing when Space chose one. Not of a list's
+        // item or a tab: the focus moves to it, which a reader says with its state.
+        if (propertyName == AccessibilityProperties.IsSelected
+            && wrapper is { Selected: true, Node.Role: AccessibilityRole.RadioButton })
+            RaiseEvent(wrapper.ElementId, UiaInterop.UIA_SelectionItem_ElementSelectedEventId);
     }
 
     /// <summary>A field became invalid or valid, or something else is wrong with it: whether its data is
@@ -1754,6 +1756,14 @@ public sealed unsafe partial class WindowsAccessibilityBridge : IAccessibilityBr
             RaiseProperty(wrapper, UiaInterop.UIA_RangeValueSmallChangePropertyId, UiaVariant.FromDouble(now.SmallChange));
             RaiseProperty(wrapper, UiaInterop.UIA_RangeValueLargeChangePropertyId, UiaVariant.FromDouble(now.LargeChange));
         }
+    }
+
+    private void RaiseEvent(ElementId id, int eventId)
+    {
+        IntPtr source = NativeFragmentSimple(id);
+        if (source == IntPtr.Zero) return;
+        Raised?.Invoke(new UiaRaised(UiaRaisedKind.Event, eventId, id));
+        Emit(new Handed { Id = id, Native = source, Kind = UiaRaisedKind.Event, What = eventId });
     }
 
     /// <summary>A property change with its new value, which this frees; the old one is left empty,
