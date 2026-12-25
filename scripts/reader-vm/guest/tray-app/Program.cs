@@ -26,7 +26,7 @@ static class App
         using var app = new Application("Tray sample", 700, 400) { ExitMode = ExitMode.OnQuit };
         var window = app.PrimaryWindow;
         window.SetRoot(Flex.Column().Padding(30).Gap(20).AlignItems(AlignItems.FlexStart).Children(
-            Button.New("Fetch now"), Button.New("Settings")));
+            Button.New("Fetch now").OnClick(_ => window.Progress += 0.2), Button.New("Settings")));
         window.CloseRequested += request => { request.Cancel(); window.Hide(); };
         window.Progress = 0.4;
         bool sound = true;

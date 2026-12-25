@@ -55,7 +55,7 @@
     },
     {
       "name": "tray-native-back",
-      "proves": "a click, the menu and Narrator's own press on the icon each bring the hidden window back, and a reader says where the focus is in it",
+      "proves": "Enter on the icon and its menu each bring the hidden window back, and a reader says where the focus is in it",
       "app": "tray-native",
       "readers": ["nvda", "narrator"],
       "steps": [
@@ -69,16 +69,12 @@
         {"name": "the-icon-2", "keys": ["Enter"], "narratorKeys": ["Enter", "Right"], "keyGapMs": 1200, "waitMs": 2000, "expect": {"says": ["tray reference", "3 changes", "button"]}},
         {"name": "open-the-menu", "keys": ["Shift+F10"], "waitMs": 2000, "expect": {"says": ["menu"]}},
         {"name": "first-item", "keys": ["Down"], "expect": {"says": ["open window"]}},
-        {"name": "open-window", "keys": ["Enter"], "waitMs": 2500, "shot": true, "expect": {"says": ["settings"]}},
-        {"name": "close-3", "keys": ["Alt+F4"], "waitMs": 2000, "readers": ["narrator"]},
-        {"name": "to-the-tray-3", "keys": ["Esc", "Win+B", "Esc", "Win+B"], "keyGapMs": 900, "waitMs": 1500, "readers": ["narrator"]},
-        {"name": "the-icon-3", "keys": ["Enter"], "narratorKeys": ["Enter", "Right"], "keyGapMs": 1200, "waitMs": 2000, "expect": {"says": ["tray reference", "3 changes", "button"]}, "readers": ["narrator"]},
-        {"name": "narrators-own-press", "keys": ["Narrator+Enter"], "readers": ["narrator"], "waitMs": 2500, "shot": true, "expect": {"says": ["settings"]}}
+        {"name": "open-window", "keys": ["Enter"], "waitMs": 2500, "shot": true, "expect": {"says": ["settings"]}}
       ]
     },
     {
       "name": "tray-back",
-      "proves": "a click, the menu and Narrator's own press on the icon each bring the hidden window back, and a reader says where the focus is in it",
+      "proves": "Enter on the icon and its menu each bring the hidden window back, and a reader says where the focus is in it",
       "app": "tray",
       "readers": ["nvda", "narrator"],
       "steps": [
@@ -92,19 +88,44 @@
         {"name": "the-icon-2", "keys": ["Enter"], "keyGapMs": 1200, "waitMs": 2000, "expect": {"says": ["tray sample", "3 changes", "button"]}},
         {"name": "open-the-menu", "keys": ["Shift+F10"], "waitMs": 2000, "expect": {"says": ["menu"]}},
         {"name": "first-item", "keys": ["Down"], "expect": {"says": ["open window"]}},
-        {"name": "open-window", "keys": ["Enter"], "waitMs": 2500, "shot": true, "expect": {"says": ["fetch now"]}},
-        {"name": "close-3", "keys": ["Alt+F4"], "waitMs": 2000, "readers": ["narrator"]},
-        {"name": "to-the-tray-3", "keys": ["Esc", "Win+B", "Esc", "Win+B"], "keyGapMs": 900, "waitMs": 1500, "readers": ["narrator"]},
-        {"name": "the-icon-3", "keys": ["Enter"], "keyGapMs": 1200, "waitMs": 2000, "expect": {"says": ["tray sample", "3 changes", "button"]}, "readers": ["narrator"]},
-        {"name": "narrators-own-press", "keys": ["Narrator+Enter"], "readers": ["narrator"], "waitMs": 2500, "shot": true, "expect": {"says": ["fetch now"]}}
+        {"name": "open-window", "keys": ["Enter"], "waitMs": 2500, "shot": true, "expect": {"says": ["fetch now"]}}
+      ]
+    },
+    {
+      "name": "tray-native-press",
+      "proves": "Narrator's own press on the icon brings the hidden window back; a check of its own, as a menu leaves the flyout open and the next Enter closes it",
+      "app": "tray-native",
+      "readers": ["narrator"],
+      "steps": [
+        {"name": "tab-to-a-button", "keys": ["Tab"], "expect": {"says": ["settings"]}},
+        {"name": "close", "keys": ["Alt+F4"], "waitMs": 2000},
+        {"name": "to-the-tray", "keys": ["Esc", "Win+B", "Esc", "Win+B"], "keyGapMs": 900, "waitMs": 1500},
+        {"name": "the-icon", "keys": ["Enter"], "narratorKeys": ["Enter", "Right"], "keyGapMs": 1200, "waitMs": 2000, "expect": {"says": ["tray reference", "3 changes", "button"]}},
+        {"name": "narrators-own-press", "keys": ["Narrator+Enter"], "waitMs": 2500, "shot": true, "expect": {"says": ["settings"]}}
+      ]
+    },
+    {
+      "name": "tray-press",
+      "proves": "Narrator's own press on the icon brings the hidden window back; a check of its own, as a menu leaves the flyout open and the next Enter closes it",
+      "app": "tray",
+      "readers": ["narrator"],
+      "steps": [
+        {"name": "tab-to-a-button", "keys": ["Tab"], "expect": {"says": ["fetch now"]}},
+        {"name": "close", "keys": ["Alt+F4"], "waitMs": 2000},
+        {"name": "to-the-tray", "keys": ["Esc", "Win+B", "Esc", "Win+B"], "keyGapMs": 900, "waitMs": 1500},
+        {"name": "the-icon", "keys": ["Enter"], "keyGapMs": 1200, "waitMs": 2000, "expect": {"says": ["tray sample", "3 changes", "button"]}},
+        {"name": "narrators-own-press", "keys": ["Narrator+Enter"], "waitMs": 2500, "shot": true, "expect": {"says": ["fetch now"]}}
       ]
     },
     {
       "name": "task-bar-progress",
-      "proves": "what a reader says of Window.Progress on the task bar button",
+      "proves": "Window.Progress is read on the task bar button, and a reader says nothing as it changes",
       "app": "tray",
       "readers": ["nvda", "narrator"],
       "steps": [
+        {"name": "tab-to-a-button", "keys": ["Tab"], "expect": {"says": ["fetch now"]}},
+        {"name": "sixty-percent", "keys": ["Space"], "waitMs": 2500, "expect": {"saysNot": ["percent", "progress", "%"]}},
+        {"name": "eighty-percent", "keys": ["Space"], "waitMs": 2500, "expect": {"saysNot": ["percent", "progress", "%"]}},
         {"name": "task-bar-button", "keys": ["Win+T"], "waitMs": 1200, "repeatUntil": {"says": "tray sample", "max": 8}, "shot": true, "dump": true, "expect": {"nvda": {"says": ["tray sample", "percent complete"]}, "narrator": {"says": ["tray sample"]}}}
       ]
     }

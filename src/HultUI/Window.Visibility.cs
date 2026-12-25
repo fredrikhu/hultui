@@ -71,8 +71,9 @@ public sealed partial class Window
 
     /// <summary>
     /// How far along a long piece of work is, from 0 to 1, shown on the window's task bar button; null, the
-    /// default, for none. Values outside are taken to the nearest end. Show it in the window too: not every
-    /// desktop has it, and a screen reader does not speak it (<see cref="Core.Builders.ProgressBar"/>).
+    /// default, for none. Values outside are taken to the nearest end. Show it in the window too
+    /// (<see cref="Core.Builders.ProgressBar"/>): not every desktop has it, and a screen reader reads it on the
+    /// task bar button only, and not as it changes.
     /// </summary>
     /// <remarks>Windows. On Linux, desktops that follow Unity's launcher protocol show it (Plasma, docks), for
     /// the application as a whole: the last value set by any window, found by the app id
