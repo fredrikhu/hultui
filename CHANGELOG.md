@@ -24,6 +24,16 @@ below, so it is not in the way of going from one point to the next.
 
 **Why.** WCAG 2.2 AA, 1.4.13 (Content on hover or focus): someone with a magnifier moves the pointer to read all of it.
 
+### A time field with seconds is a little wider
+
+**Fixed.** The middle parts of a time field were 22 to 23.6 px wide to the pointer. The colons now have the room that
+is missing: under 1 px in all for `HH:mm:ss` and `hh:mm AM` in the default font on Windows, 5 for `hh:mm:ss AM`.
+`HH:mm` is as it was.
+
+**What to do.** Usually nothing. A layout with exactly the old width needs those pixels.
+
+**Why.** WCAG 2.2 AA, 2.5.8 (Target size).
+
 ### White space at the end of a line takes no room
 
 **Fixed.** The space after a word no longer counts when HultUI decides whether the word fits on a line. This is

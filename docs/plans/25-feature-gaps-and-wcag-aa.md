@@ -1,7 +1,7 @@
 # Feature gaps and WCAG 2.2 AA
 
-**Status (2026-12-24): approved by the user, with the recommended answer to every question in §9.
-Phases 0, 1 and 2 are merged. Phase 3 is being built.** Checked against
+**Status (2026-12-25): approved by the user, with the recommended answer to every question in §9.
+Phases 0, 1 and 2 are merged, and of phase 3 all but 3.5a and 3.6.** Checked against
 dc84d796, which was `origin/main` on 2026-12-22.
 
 Two goals: fill nine feature gaps (part A), and let an app built from HultUI's default controls and
@@ -886,8 +886,8 @@ tabs, terminal and diagram parts are steps 2.7 and 3.x, links 2.3.
   - **A column's edge** grows over its own header only: 15 px in all. The next header is a target itself.
     The header menu (step 2.7) is the equal route.
   - **A time field** of `HH:mm:ss` is 71.7 px wide on Windows, so three parts of 24 do not fit without a wider field.
-    The middle one has 23.6. With an AM/PM after the seconds, minutes and seconds have 22.2 each. The arrow keys
-    move between the parts, and typed digits move on by themselves.
+    The middle one had 23.6. With an AM/PM after the seconds, minutes and seconds had 22.2 each. Step 3.6 gives the
+    colons what is missing, which makes the field wider by under 1 px in the first case and by 5 in the second.
   - **Flame graph rows stay 20.** A narrow frame, and the outer rows, are hit up to 24 × 24. The audit measures
     drawn parts by their boxes and does not see that.
   - **Speed:** nothing measurable where no element asks (1,000 rows: 3.9 µs a move before and after). With a
@@ -913,6 +913,15 @@ tabs, terminal and diagram parts are steps 2.7 and 3.x, links 2.3.
   - **A table's cells** have the table's language, as a list's items have the list's.
   - **Not covered:** a phrase inside one text, one column of a table, and the glyphs a font has for a language (Han
     characters in Japanese and in Chinese).
+
+- **As built (step 3.6):**
+  - **The guide for app developers** is [ACCESSIBILITY.md](../ACCESSIBILITY.md): what the app has to do, how to check it, and
+    what the readers do differently.
+  - **Found while bringing the table up to date, and fixed:** a toast could cover the control with the focus (2.4.11), the
+    pointer could not move onto a chart's tooltip (1.4.13), and the middle of a time field was under 24 px (2.5.8).
+  - **The apps say that they are in English** (3.1.1). Aperture says it of a film's description too, whatever
+    language the server has it in.
+  - **A guard for 1.4.4 and 1.4.10:** every control in the gallery is laid out in a window 320 wide.
 
 ## 5. What an app writes
 
@@ -980,33 +989,33 @@ the item or step that closes it. Once the gaps close, those rows become Met or A
 | 1.2.1 Audio-only, video-only | App | The app supplies the alternative |
 | 1.2.2 Captions | App | The player shows subtitle tracks |
 | 1.2.3 Audio description or alternative | App | The player can switch audio tracks |
-| 1.3.1 Info and relationships | **Gap** | B3, B6, B7, B8, N3 |
+| 1.3.1 Info and relationships | App | Lists, tables, dialogs and tooltips tell it by themselves. The app labels its fields and marks its headings: `Field`, `LabelFor`, `Heading` (1.5, 2.2, 3.2) |
 | 1.3.2 Meaningful sequence | App | The tree is read in element order |
 | 1.3.3 Sensory characteristics | App | Wording |
-| 1.4.1 Use of colour | **Gap** | N12. Chart series already differ by marker |
+| 1.4.1 Use of colour | Met | Links are underlined, toasts have a sign, errors an icon and words, chart series their own markers (1.1, 2.2, 2.3) |
 | 1.4.2 Audio control | App | The player has pause, mute and volume |
-| 2.1.1 Keyboard | **Gap** | B2, N1, N2, N6 |
-| 2.1.2 No keyboard trap | **Gap** | N9, terminal only |
+| 2.1.1 Keyboard | **Gap** | The terminal's links and selection (3.5a). All else is done: 0.4, 2.3, 2.4, 2.7, 3.5b |
+| 2.1.2 No keyboard trap | **Gap** | N9, terminal only (3.5a) |
 | 2.1.4 Character key shortcuts | Met | Built-in ones need the focus or are opt-in; `ShortcutMap` can rebind |
-| 2.2.1 Timing adjustable | **Gap** | B9 |
-| 2.2.2 Pause, stop, hide | **Gap** | Terminal blinking has no off switch (3.5). Reduced motion covers the rest |
+| 2.2.1 Timing adjustable | Met | A toast with an action stays. One without waits for the pointer and the focus (0.4) |
+| 2.2.2 Pause, stop, hide | **Gap** | Terminal blinking has no off switch (3.5a). Reduced motion covers the rest |
 | 2.3.1 Three flashes | Met | The fastest blink is about 1 a second. Media content is the app's |
 | 2.4.1 Bypass blocks | N/A | Only for sets of programs, which are very rare |
 | 2.4.2 Page titled | App | Window title. The default "HultUI Application" is reported by the audit |
 | 2.4.3 Focus order | Met | Element order, and `TabIndex` |
-| 2.4.4 Link purpose | App | Needs B3 so a link has a name at all |
-| 2.5.1 Pointer gestures | **Gap** | Swiping a toast away has no other way (0.4). Nothing uses a multi-finger gesture |
-| 2.5.2 Pointer cancellation | **Gap** | N4 |
-| 2.5.3 Label in name | **Gap** | N15. The audit checks apps |
+| 2.4.4 Link purpose | App | A link is its own node, named by its text (2.3) |
+| 2.5.1 Pointer gestures | Met | A toast has a close button (0.4). Nothing uses a multi-finger gesture alone |
+| 2.5.2 Pointer cancellation | Met | Menus, lists and calendar days act on release (0.6). What acts on press can be undone: a number field's step by the other button, an opened list by closing it |
+| 2.5.3 Label in name | Met | For HultUI's own names (0.5). The audit checks the app's |
 | 2.5.4 Motion actuation | N/A | HultUI reads no motion sensor |
 | 3.1.1 Language | App | `Strings.Language` (3.4). An app in the system's language passes without it |
 | 3.2.1 On focus | Met | |
 | 3.2.2 On input | Met | |
 | 3.2.6 Consistent help | N/A | Sets of programs only |
-| 3.3.1 Error identification | **Gap** | B7 |
-| 3.3.2 Labels or instructions | **Gap** | B6, B7 |
+| 3.3.1 Error identification | App | `Field.Error`: words, an icon and an outline, and said when it comes (2.2) |
+| 3.3.2 Labels or instructions | App | `Field`, with `.Required()` and `.Hint()` (2.2) |
 | 3.3.7 Redundant entry | App | |
-| 4.1.2 Name, role, value | **Gap** | B3, B6. Splitters and spinners too (0.5) |
+| 4.1.2 Name, role, value | App | Every control has a role, a state and a value. The app names what shows no text; the audit lists what has no name |
 
 ### Level AA
 
@@ -1016,28 +1025,29 @@ the item or step that closes it. Once the gaps close, those rows become Met or A
 | 1.2.5 Audio description | App | |
 | 1.3.4 Orientation | Met | The Android host locks none |
 | 1.3.5 Input purpose | App | `.Kind(TextInputKind.Email)` and autofill on Android. WCAG2ICT leaves out platforms with no such attribute |
-| 1.4.3 Contrast | **Gap** | B1 |
-| 1.4.4 Resize text | **Gap** | A4. `UserScale` reaches 300 %, but nothing offers it by default; needs A3 |
+| 1.4.3 Contrast | Met | Light, Dark, the high-contrast themes and all 11 schemes, in every state (1.1, 1.2, 2.8). The audit checks an app's own colours |
+| 1.4.4 Resize text | Met | The app follows the desktop's text size (2.8). Every control fits the room that is left (3.6) |
 | 1.4.5 Images of text | Met | All text is live text |
-| 1.4.10 Reflow | **Gap** | A3 for the framework's popups. The rest is the app's layout |
-| 1.4.11 Non-text contrast | **Gap** | B1, N5 |
+| 1.4.10 Reflow | App | Every control and popup fits a window 320 wide, or scrolls in it (2.5, 3.6). The rest is the app's layout |
+| 1.4.11 Non-text contrast | Met | Outlines and the keyboard's place (1.1), scroll bars (1.7). A slider shows its value by its thumb, not by its fill |
 | 1.4.12 Text spacing | N/A | Applies to markup only. Web views handle their own |
-| 1.4.13 Content on hover or focus | **Gap** | B4 |
+| 1.4.13 Content on hover or focus | Met | Tooltips (0.3) and a chart's (3.6) |
 | 2.4.5 Multiple ways | N/A | Sets of programs only |
 | 2.4.6 Headings and labels | App | |
-| 2.4.7 Focus visible | **Gap** | N5, N7, N11 |
-| 2.4.11 Focus not obscured | Met | Tab scrolls into view, clear of sticky headers. Step 3.6 checks toasts |
-| 2.5.7 Dragging movements | **Gap** | B5 |
-| 2.5.8 Target size | **Gap** | B10 |
+| 2.4.7 Focus visible | Met | Everything that takes the focus shows it (1.7, 2.4), and so does the player's bar (3.5b) |
+| 2.4.11 Focus not obscured | Met | Tab scrolls into view, clear of sticky headers. A toast moves off the control with the focus (3.6) |
+| 2.5.7 Dragging movements | Met | Splitters, columns, tabs and diagrams (2.7). What the app makes `Draggable()` is the app's |
+| 2.5.8 Target size | Met | 24 × 24 to the pointer (2.6), each part of a time field too (3.6). Boxes closer than that are the app's, and the audit lists them |
 | 3.1.2 Language of parts | App | `.Language(tag)` (3.4). NVDA uses it in fields only |
 | 3.2.3 Consistent navigation | N/A | Sets of programs only |
 | 3.2.4 Consistent identification | N/A | Sets of programs only |
 | 3.3.3 Error suggestion | App | The error text |
 | 3.3.4 Error prevention | App | `Dialog.Confirm` |
 | 3.3.8 Accessible authentication | Met | Password fields take a paste; Android autofill works |
-| 4.1.3 Status messages | **Gap** | N8 |
+| 4.1.3 Status messages | Met | Toasts, find results, sorting, loading, the player's notices (0.5). `Announce` for the app's own |
 
-**Totals: 21 gaps, 9 met, 18 the app's, 7 not applicable.** The rows are brought up to date in step 3.6.
+**Totals: 22 met, 23 the app's, 7 not applicable, 3 gaps that close with step 3.5a.** On 2026-12-22, before
+phase 0, there were 21 gaps and 9 met.
 
 ## 7. Order of work
 
