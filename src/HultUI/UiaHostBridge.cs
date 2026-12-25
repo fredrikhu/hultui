@@ -61,12 +61,16 @@ internal sealed class UiaHostBridge : IUiaHostBridge, IDisposable
     /// </summary>
     public void RootRequested()
     {
-        if (_window.AccessibilityTreeBuilt) return;
-        if (!_window.IsDrawingFrame && !_window.NeedsDraw && !TreeDiffer.IsReconciling)
+        if (_window.AccessibilityTreeBuilt)
         {
-            _window.RenderFrame();
-            if (_window.AccessibilityTreeBuilt) return;
+            _window.A11yRootAsked(first: false);
+            return;
         }
+        if (!_window.IsDrawingFrame && !_window.NeedsDraw && !TreeDiffer.IsReconciling)
+            _window.RenderFrame();
+        // After that frame, which the client waits for: another one tells it.
+        _window.A11yRootAsked(first: true);
+        if (_window.AccessibilityTreeBuilt && !_window.NeedsRender) return;
         _router.ActiveChanged();
     }
 

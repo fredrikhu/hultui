@@ -348,6 +348,12 @@ The rule now, as a WPF list box's item has the keyboard focus:
     window's title changing with the active pane.
   - *A window that comes to the front* tells the reader's focus again
     (`IAccessibilityBridge.NotifyWindowActivated`, from `Window.RaiseActivated`), once per activation.
+    With nothing focused in it the window's root is told, since 2026-12-25: such a window was silent at
+    launch, by Alt+Tab and back from the tray, where a native one says its title
+    (`docs/plans/24-reader-vm.md`, "A window with nothing focused"). On Windows a new
+    window with nothing focused is told once the client that first met it has asked for nothing for 200 ms, at
+    most a second after its first ask (`Window.A11yRootAsked`, `TellA11yActivation`): sooner, neither reader got
+    the event. An activation up to three seconds before that first ask is told after it.
   - *Positions:* item nodes, served items, menu entries (separators excluded) and menu bar titles
     answer PositionInSet and SizeOfSet; any other list item, menu item, tree item, tab or radio button
     its place among its parent's children with its role (the Fluent sample's five navigation items,

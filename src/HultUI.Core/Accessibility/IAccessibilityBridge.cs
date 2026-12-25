@@ -62,7 +62,7 @@ public interface IAccessibilityBridge
     /// The window came to the front (the user clicked it, or switched to it): a bridge tells assistive
     /// technology where the focus is again, on the reader's focus, at the end of the next accessibility
     /// phase (<see cref="NotifyChangesApplied"/>), as a WPF or a WinForms window raises a focus event as
-    /// it is activated. A reader that came back to the window said nothing, or the window only. Called on
+    /// it is activated. On Windows that is the window itself when nothing in it has the focus. A reader that came back to the window said nothing, or the window only. Called on
     /// the UI thread, once per activation, only while <see cref="IsActive"/>. Does nothing by default.
     /// </summary>
     void NotifyWindowActivated() { }

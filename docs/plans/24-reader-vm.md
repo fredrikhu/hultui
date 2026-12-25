@@ -98,6 +98,8 @@ repo); only the scripts and the expected phrases are committed.
   stops the recorder, sets the resolution. Apps start with `CreateNoWindow`, so a console-subsystem
   app (the Fluent sample) opens no console window, which a reader would read and which would take the
   focus.
+- **`nofocus-reference.ps1`** (`forms`, `wpf` or `win32`) is a native window with nothing focused in it
+  (§7.12). Alt+F4 hides it, and it comes back by itself after five seconds.
 - **`fixtures.ps1`** makes the fixtures (§4.2). The run copies `desktop.ps1` and `fixtures.ps1` in at
   its start, so a change to them needs no new checkpoint.
 - Step marks are written with the guest's clock over PowerShell Direct, so speech and audio are cut by
@@ -241,6 +243,10 @@ new `speak` or `synth` line for 1.2 s; Narrator: the cable's live samples below 
 §2.6), at most `maxWaitMs` (NVDA 10 s, Narrator 20 s). Speech between a
 step's mark and the next mark belongs to that step. Both clocks are the guest's, so the host's clock
 and PowerShell Direct's latency do not matter.
+
+The first mark, `launch`, is written before the app starts (since 2026-12-25). It used to be written once
+the app was in front, and a reader had said its window by then: the reports showed nothing for a launch
+that was announced.
 
 ### 5.2 The assertions
 
@@ -746,7 +752,7 @@ The readers say the element that has the focus: "Fetch now button".
   from 40 to 60 and 80 percent while the window had the focus. The odd 39.999 is what Windows makes of 4,000 of
   10,000. The reference has no progress to compare with.
 - **A HultUI window with nothing focused comes to the front in silence**, in both readers. It is not the tray's doing: the
-  other apps do the same as they start (runs `headings-fluent-3`, `step35b-1`). Not fixed here.
+  other apps do the same as they start (runs `headings-fluent-3`, `step35b-1`). Fixed since: §7.12.
 
 **Four traps for such a check.**
 
@@ -798,6 +804,60 @@ The readers say the element that has the focus: "Fetch now button".
 - **What Whisper writes** may be "December 30th", "9.30am", or "thrum" for "From". The matcher takes the first two (5.3), and
   the check the date beside the third. The run marked two Narrator steps failed for such spellings; the same transcript
   passes all 24 with the rule in place.
+
+### 7.12 A window with nothing focused
+
+`checks/nofocus.json`: what a reader says when a window comes to the front and nothing in it has the focus. It runs on
+three native windows titled "Weather report" (`guest/nofocus-reference.ps1`: Windows Forms, WPF, plain Win32) and on the
+Fluent sample, whose window opens with nothing focused. The tray app (§7.10) was heard with
+the same steps, from its icon too.
+
+**What was heard (2026-12-25; runs `nofocus-native-1` and `nofocus-fixed-2`).** Every announcement came once.
+
+| The window | NVDA | Narrator |
+|---|---|---|
+| Windows Forms, plain Win32 | "Weather report" | "Weather report window" |
+| WPF | "Weather report window" | "Weather report window" |
+| HultUI before | nothing | nothing |
+| HultUI now | "Fluent Sample window", "Tray sample window" | the same |
+
+Each window said this at launch, back from the Start menu, by Alt+Tab, and when it had been hidden and came back. In the
+Alt+Tab step NVDA often says the switcher's entry first ("Tray sample row 1 column 1 1 of 1"); that was all it said of a
+HultUI window before.
+
+**The focused element in each native window is the window itself**, with HasKeyboardFocus and IsKeyboardFocusable true.
+HultUI's answered the same, and still nothing was said: a reader speaks on the focus event, and the bridge sent one only
+when an element had the focus. It now sends it on the window's root as the window comes to the front.
+
+**A launch needed more.** With that event in place, everything but the launch was heard. A traced build (run
+`nofocus-probe-1`) shows why, in milliseconds after the reader first asked for the window:
+
+| Time | What happens |
+|---|---|
+| 0 | The window is shown, and the reader asks for its root |
+| 24 to 45 | The window is told it came to the front |
+| 25 to 126 | The focus event goes out on the root; Windows returns success; **neither reader says anything** |
+| 42 to 162 | The reader's last ask |
+| 124 and later | The same event, sent again on purpose: both readers say the title, once |
+
+So a new window's own announcement waits until the reader has asked for nothing for 200 ms, at most a second after its
+first ask. The one sent at 126 ms and lost was in a launch whose asks went on to 162 ms, so a fixed 100 ms would not do.
+An element that has the focus as the window opens is told at once, as before, and was heard (the terminal sample).
+
+**With an element focused** (runs `nofocus-fixed-2` and `nofocus-wpf-tab-1`):
+
+| Step | Reader | WPF | HultUI |
+|---|---|---|---|
+| The first Tab, after the title was said | NVDA | "Refresh button" | "Fetch now button" |
+| | Narrator | "Weather report window, refresh, button" | "tray sample window, fetch now, button" |
+| Back from the Start menu | NVDA | "Weather report window", "Refresh button" | "Tray sample window", "Fetch now button" |
+| | Narrator | "Weather report window, refresh, button" | "fetch now, button" |
+
+Narrator says the title again with the first element in both, so that is not a repeat of ours. Back in the window it leaves
+HultUI's title out, where it says a native one's; it did so before this change too. Open.
+
+**A start by hand** (Win+R, the path, Enter; three in each reader) says it too. In one of Narrator's three the
+transcript has "traysample window" as one word, and the report calls that a failure.
 
 ## 8. Where the VM may differ from real hardware
 
