@@ -44,9 +44,12 @@ jobs:
     with:
       override: ${{ inputs.release_without_green_main == true }}
 
+  # The app's own tests and the framework's that it stands on: Headless (real render passes) and
+  # those of each optional library it references. Not the whole solution: green-main asks for
+  # main's full test run on this commit.
   test:
     runs-on: windows-2025
-    timeout-minutes: 60
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
         with:
@@ -56,21 +59,26 @@ jobs:
         with:
           global-json-file: global.json
 
-      - name: Build solution
-        run: dotnet build HultUI.slnx -c Release
+      - name: Run Meridian tests
+        run: dotnet test tests/Meridian.Tests/Meridian.Tests.csproj -c Release
 
-      # The UI-automation tests (FlaUI) launch real SDL sample windows, which
-      # need a GPU context the hosted runner's Basic Render Driver can't
-      # provide — the samples exit at startup there. They gate themselves on
-      # HULTUI_UITESTS, which nothing here sets, so they report as skipped.
-      - name: Run tests
-        run: dotnet test HultUI.slnx -c Release --no-build
+      - name: Run HultUI.Headless tests
+        run: dotnet test tests/HultUI.Headless.Tests/HultUI.Headless.Tests.csproj -c Release
 
-  # Proves the framework is display-free on Linux: the headless tests run full
-  # app scenarios (render, input, accessibility queries) with no X11/Wayland
-  # and no GPU. Uses the solution filter, which excludes the Windows-only
-  # HultUI.UiTests — testing each project separately instead would rebuild the
-  # shared graph once per project.
+      - name: Run HultUI.Icons tests
+        run: dotnet test tests/HultUI.Icons.Tests/HultUI.Icons.Tests.csproj -c Release
+
+      - name: Run HultUI.Syntax tests
+        run: dotnet test tests/HultUI.Syntax.Tests/HultUI.Syntax.Tests.csproj -c Release
+
+      - name: Run HultUI.WebView tests
+        run: dotnet test tests/HultUI.WebView.Tests/HultUI.WebView.Tests.csproj -c Release
+
+      - name: Run HultUI.WebView.Engines tests
+        run: dotnet test tests/HultUI.WebView.Engines.Tests/HultUI.WebView.Engines.Tests.csproj -c Release
+
+  # The same framework suites on Linux, for the RPM: those HultUI.CrossPlatform.slnf has. No X11,
+  # Wayland or GPU. Meridian.Tests is not in it; its keyring tests run on Linux in ci.yml.
   test-linux:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -83,20 +91,26 @@ jobs:
         with:
           global-json-file: global.json
 
-      # As in ci.yml: the font- and 7z-gated tests skip without these, naming the package.
-      - name: Install fonts and 7-Zip
+      # As in ci.yml: the font-gated tests skip without these, naming the package.
+      - name: Install fonts
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq --no-install-recommends \
-            fonts-dejavu-core fonts-noto-cjk fonts-noto-core fonts-noto-color-emoji 7zip
+            fonts-dejavu-core fonts-noto-cjk fonts-noto-core fonts-noto-color-emoji
 
       # As in ci.yml: Ubuntu's AppArmor limit on user namespaces keeps Chromium's sandbox from
       # starting, which CefSandboxTests checks. This VM is thrown away after the job.
       - name: Let Chromium's sandbox make user namespaces
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
 
-      - name: Run tests
-        run: dotnet test HultUI.CrossPlatform.slnf -c Release
+      - name: Run HultUI.Headless tests
+        run: dotnet test tests/HultUI.Headless.Tests/HultUI.Headless.Tests.csproj -c Release
+
+      - name: Run HultUI.WebView tests
+        run: dotnet test tests/HultUI.WebView.Tests/HultUI.WebView.Tests.csproj -c Release
+
+      - name: Run HultUI.WebView.Engines tests
+        run: dotnet test tests/HultUI.WebView.Engines.Tests/HultUI.WebView.Engines.Tests.csproj -c Release
 
   installer:
     needs: [green-main, test, test-linux]

@@ -185,6 +185,20 @@ class Workflow(unittest.TestCase):
                 self.assertIn("uses: ./.github/workflows/release-gate.yml", text, file.name)
                 self.assertIn("release_without_green_main:", text, file.name)
 
+    def test_every_installer_tests_its_app_before_it_builds(self):
+        for app in REPO.apps:
+            file = next(f for f in (ROOT / ".github/workflows").glob("*-installer.yml")
+                        if f"tests/{app}.Tests" in f.read_text("utf-8"))
+            jobs = file.read_text("utf-8").split("\njobs:\n")[1]
+            tests = set(re.findall(r"^  (test[\w-]*):$", jobs, re.M))
+            needs = re.search(r"^  installer:\n    needs: \[(.+)\]$", jobs, re.M)[1].split(", ")
+            self.assertEqual(set(needs), tests | {"green-main"}, file.name)
+
+    def test_junctions_installer_runs_every_part(self):
+        text = (ROOT / ".github/workflows/junction-installer.yml").read_text("utf-8")
+        parts = json.loads(re.search(r"^        shard: (\[.+\])$", text, re.M)[1])
+        self.assertEqual(parts, list(range(1, len(REPO.shards("Junction")) + 2)))
+
 
 class Trx(unittest.TestCase):
     TRX = """<TestRun xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010"><Results>
