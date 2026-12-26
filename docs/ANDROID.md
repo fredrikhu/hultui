@@ -251,6 +251,9 @@ dialog's Wait before the checks that read or tap the screen, and print a line wh
 
 ## Releases
 
+The tagged commit needs a green full test run on `main` (`docs/CI.md`, Releases, which also says how
+to override that).
+
 Aperture ships as a signed APK on GitHub releases. Pushing an `aperture-android-vX.Y.Z` tag runs
 `aperture-android.yml`, in two jobs:
 - **`build`**, with no secret in reach. A Release build (`-p:AndroidPackageFormat=apk`, since a

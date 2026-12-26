@@ -1,0 +1,37 @@
+# Sums up a job's .trx files (scripts/ci/results.py collect) and hands the summary to the run's
+# last job, `test`, and to the issue about a red main. Use it with `if: always()`, after
+# `dotnet test --logger trx`.
+
+name: Test results
+description: Sum up the job's test results and keep the summary for the run's last job
+
+inputs:
+  job:
+    description: The name in the summary; each job's (and shard's) own
+    required: true
+  status:
+    description: job.status. In a job that passed, a test project without results is an error
+    required: true
+  tested:
+    description: What was tested, as results.py takes it (--slnf FILE or --project DIR)
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        JOB: ${{ inputs.job }}
+        STATUS: ${{ inputs.status }}
+        TESTED: ${{ inputs.tested }}
+        PYTHON: ${{ runner.os == 'Windows' && 'python' || 'python3' }}
+      # TESTED is two words on purpose.
+      run: $PYTHON scripts/ci/results.py collect "$JOB" test-summary.json --status "$STATUS" $TESTED
+
+    # A few KB. As the other uploads: a full artifact quota must not turn a passed job red.
+    - uses: actions/upload-artifact@v7
+      continue-on-error: true
+      with:
+        name: test-summary-${{ inputs.job }}
+        path: test-summary.json
+        retention-days: 7

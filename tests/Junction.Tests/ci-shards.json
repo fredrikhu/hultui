@@ -1,0 +1,42 @@
+{
+  "_": "The parts CI splits Junction.Tests into, one job each (scripts/ci/select_tests.py, docs/CI.md). Each list names test classes; one more part runs every class not named here, so a new class needs no entry. Balanced on class times of 2026-12-26: move classes when one part takes much longer than the others.",
+  "shards": [
+    [
+      "BranchesViewTests",
+      "ChangeTreeTests",
+      "ChromePartTests",
+      "DiffShortcutTests",
+      "GitLab.CreateMergeRequestTests",
+      "RefRowKeepTests"
+    ],
+    [
+      "ChangesListTests",
+      "ChangesSelectionTests",
+      "DiffFrameCountTests",
+      "DiffRowCellTests",
+      "DiffRowKeepTests",
+      "DiffRowListTests",
+      "DiffScrollTests",
+      "FileTreeRowKeepTests",
+      "GitLab.ReviewTests",
+      "HistoryPagingTests",
+      "SidebarKeyboardTests",
+      "ViewListFocusTests"
+    ],
+    [
+      "CommitPrefetchTests",
+      "DiffWrapTests",
+      "ExternalChangeTests",
+      "GitWatcherTests",
+      "HighlightGenerationTests",
+      "HighlightPrefetchTests",
+      "HighlightResumeTests",
+      "HistoryRowKeepTests",
+      "MiddleClickAutoScrollTests",
+      "ModalDialogRoleTests",
+      "RewrittenCommitTests",
+      "RowMenuKeyTests",
+      "TreeCursorLiveTests"
+    ]
+  ]
+}

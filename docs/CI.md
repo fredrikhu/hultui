@@ -13,12 +13,13 @@ setup guide is in the history: `git show 65ff6ae6:docs/SELF-HOSTED-RUNNERS.md`.
 
 | Workflow | Runs on | Jobs | Proves or produces |
 |---|---|---|---|
-| `ci.yml` | push to `main`, a pull request into `main`, by hand | `test` (Windows), `test-linux`, `meridian-keyring` (Linux, macOS), `android`, `docs` | the whole solution's tests on both OSes; Meridian's secrets in the real Linux and macOS keyrings; the Android spike's and Aperture's APKs, smoke-tested on an emulator (`scripts/android-smoke.ps1`); the DocFX site with warnings as errors |
+| `ci.yml` | push to `main`, a pull request into `main`, by hand | `plan`, `windows`, `windows-apps`, `junction` (four parts), `test-linux`, `meridian-keyring` (Linux, macOS), `android`, `docs`, `test`, `report-red-main` | the solution builds on both OSes, and its tests pass (which ones: the next section); Meridian's secrets in the real Linux and macOS keyrings; the Android spike's and Aperture's APKs, smoke-tested on an emulator (`scripts/android-smoke.ps1`); the DocFX site with warnings as errors |
 | `<app>-installer.yml` (Junction, Vesper, Meridian, Aperture, Reel, Lattice, Tempo) | an `<app>-vX.Y.Z` tag, by hand | `test`, `test-linux` (Junction, Meridian, Lattice, Tempo), `installer`, `rpm` | the app's tests, a NativeAOT build, an Inno Setup installer, and a Fedora RPM (`linux-rpm.yml`, built in a Fedora container, signed when `RPM_SIGNING_KEY` is set; `packaging/linux/README.md`); a GitHub release on a tag with both |
 | `aperture-android.yml` | an `aperture-android-vX.Y.Z` tag, by hand from `main` | `build`, `sign` | Aperture's Release APK, smoke-tested on an emulator (`scripts/android-release-smoke.ps1`), then signed with the release key in the `android-release` environment; a GitHub release on a tag (`docs/ANDROID.md`, Releases) |
 | `nuget.yml` | a `hultui-vX.Y.Z` tag, a pull request into `main` that touches what goes into a package, by hand | `pack`, `publish` (tag only, in the `nuget` environment) | the 28 framework packages, checked by `scripts/check_packages.py`; on a tag, published to nuget.org through Trusted Publishing with build provenance (`docs/PACKAGING.md`, Publishing) |
 | `mpv-natives.yml` | an `mpv-natives-v*` tag, by hand | `windows`, `linux`, `android`, `package`, `nuget` (tag only) | the trimmed LGPL libmpv for both OSes, proved by the backend tests, and for Android (arm64, x86_64, checked by its build), and `HultUI.Media.Mpv.Natives`; on a tag, that package on nuget.org |
 | `cef-natives.yml` | a `cef-natives-v*` tag, by hand | `pack`, `nuget` (tag only) | `HultUI.WebView.Cef.Natives.<rid>` for linux-x64 and linux-arm64, proved by the engine tests; on a tag, those packages on nuget.org |
+| `release-gate.yml` | called by every workflow above that releases on a tag | `check` | the tagged commit has a green full run of `ci.yml` (Releases) |
 | `cef-helper.yml` | a change to `native/cef-helper/**`, a `cef-helper-v*` tag, by hand | `build` | `hultui-cef-helper` for both Linux RIDs, and `HultUI.WebView.Cef` |
 
 "By hand" is `workflow_dispatch`:
@@ -31,6 +32,99 @@ A dispatch of an installer workflow builds a `0.1.0-ci.<run>` installer as an ar
 publishes no release. So does a dispatch of `aperture-android.yml`, whose signed APK needs the
 same approval as a release, and only from `main`. A dispatch of a natives workflow publishes to that workflow's rolling
 `*-ci` prerelease.
+
+## What runs where
+
+The apps' tests are most of the time CI takes, and most pull requests change no app. So a pull
+request runs only the app tests it could break directly, and `main` runs everything after the merge.
+
+| | Pull request | `main`, or a run by hand |
+|---|---|---|
+| Build of `HultUI.slnx`, apps and samples included | always, Windows and Linux | always, Windows and Linux |
+| Framework tests: every test project but `tests/<App>.Tests`, so the samples' tests too | all, Windows and Linux | all, Windows and Linux |
+| An app's tests, `tests/<App>.Tests` | when the pull request changes that app | all |
+| `meridian-keyring`, `android`, `docs` | always | always |
+
+On Linux, "all" is the test projects in `HultUI.CrossPlatform.slnf`.
+
+**A pull request runs an app's tests** when it changes a file in `apps/<App>` or
+`tests/<App>.Tests`, a file those projects link from elsewhere (`tests/Shared`,
+`apps/AppRuntime.props`), something the tests read from the repository at run time
+(`RUNTIME_INPUTS` in the script below), or another app that the app references. A change in `src/`
+alone runs no app's tests: an API break shows in the build, a change in behaviour on `main`.
+
+**A pull request runs every test** when it changes a shared build file (`Directory.*.props` and
+`.targets`, `global.json`, the solution and its filters, `ci.yml`, `scripts/ci/`), or has the label
+**`full-tests`**. Use the label for a framework change that you expect the apps to feel. Adding it
+starts a new run, and so does adding any other label.
+
+`scripts/ci/select_tests.py` decides this in the `plan` job. To see what a branch will run:
+
+```powershell
+python scripts/ci/select_tests.py plan --base origin/main
+```
+
+A new app needs no change to CI: a folder `apps/<App>` with tests in `tests/<App>.Tests`, both in
+`HultUI.slnx`, is an app, and any other test project is a framework one.
+
+### The jobs of ci.yml
+
+- **`plan`** chooses the tests, and runs the CI scripts' own (`scripts/ci/test_ci.py`).
+- **`windows`** builds the solution and runs the framework's tests. **`windows-apps`** runs the
+  chosen apps' tests, all but Junction's.
+- **`junction`** runs Junction.Tests in four parallel parts, when the plan has Junction in it. Its
+  tests cannot run side by side in one process, and take 19 minutes one after another.
+  `tests/Junction.Tests/ci-shards.json` names the classes of the first three parts, balanced on
+  time. The fourth runs every class not named there, so a new class is never missed. When one
+  part takes much longer than the rest, move classes between the lists.
+- **`test-linux`** builds the solution and runs the framework's tests and the chosen apps'.
+- **`test`** is the last word. It fails unless every job before it passed: a failed, cancelled or
+  timed-out job fails it, and so does one that was skipped without the plan saying so. It runs
+  whatever happened before it, because GitHub counts a *skipped* required check as passed. Its
+  page has the test counts of the run and the tests that failed. The macOS keyring job is optional
+  and not part of it.
+- **`report-red-main`** runs when a full run on `main` fails (below).
+
+`main`'s ruleset requires `test`, `test-linux`, `android`, `docs` and
+`meridian-keyring (ubuntu-24.04)`. Keep those names, and never filter `ci.yml` by path: a required
+check that does not report blocks every merge.
+
+### Runs on main
+
+One full run on `main` goes at a time, and a newer merge does not cancel it. The next one waits.
+GitHub keeps only the newest waiting run of a concurrency group, so when a third merge comes, the
+second one's run is cancelled before it starts, and the third's, which contains the second, covers
+it. Every commit is so covered by a finished run of its own or of a later commit. To test a commit
+whose run was cancelled this way, re-run it, or `gh workflow run ci.yml --ref <tag or branch>`.
+Neither takes the place of a waiting run.
+
+**When a full run on `main` fails**, CI opens the issue "The full test run on main fails", or
+updates it while one is open: the failing tests, the failed jobs, the commit, and what was merged
+since the last green run. A failure of the macOS keyring job alone opens none. Fix `main` or
+revert, and close the issue when a run is green.
+
+**When an app's test finds a framework bug**, add a small framework test with the fix: one that
+fails without the fix, in the framework's own test projects (usually `HultUI.Core.Tests` or
+`HultUI.Headless.Tests`), with no app in it. Pull requests do not run the app's test for a change in
+`src/`, so only the framework test keeps the bug from coming back through the next one. Run it once
+without the fix, to see it fail.
+
+### Running an app's tests locally
+
+```powershell
+dotnet test tests/Junction.Tests -c Release
+```
+
+The same for `Aperture`, `Lattice`, `Meridian`, `Reel`, `Tempo` and `VesperCommander`. For one class,
+add `--filter "FullyQualifiedName~DiffFindTests"`. One of CI's parts of Junction.Tests, as CI runs it:
+
+```powershell
+dotnet test tests/Junction.Tests -c Release --filter (python scripts/ci/select_tests.py filter Junction 1)
+```
+
+Two parts at once on one machine need a `TEMP` folder each, because the tests keep Junction's
+settings there. Everything CI runs on Windows is `dotnet test HultUI.slnx -c Release`, and on Linux
+`dotnet test HultUI.CrossPlatform.slnf -c Release` (from Windows: `scripts/wsl-test.sh`).
 
 ## The images
 
@@ -45,6 +139,7 @@ What the jobs add to the image:
 |---|---|---|
 | every job that runs `dotnet` | `actions/setup-dotnet` with `global-json-file: global.json` | the repository's `global.json` asks for SDK 11.0.100 with `rollForward: latestFeature`, which setup-dotnet turns into the newest 11.0 SDK; the same file picks the SDK on every machine, so CI and a desk build alike |
 | `test-linux` | `fonts-dejavu-core fonts-noto-cjk fonts-noto-core fonts-noto-color-emoji 7zip` | see the next section |
+| `test-linux` | `-p:EnableWindowsTargeting=true` on the build | the projects that target `net11.0-windows` compile on Linux only with it |
 | `test-linux`, `cef-natives` | `sysctl kernel.apparmor_restrict_unprivileged_userns=0` | Ubuntu 24.04 forbids an unconfined program a user namespace, so Chromium's sandbox cannot start: the CEF engine tests time out and `CefSandboxTests.OnThisMachine_TheSandboxCanStart` fails. The old runner, a Proxmox container, had its host's 0. Not something to ask of a user (`docs/design/WEBVIEW-LINUX-BRIEF.md`), but a hosted VM is thrown away after its job |
 | `meridian-keyring` Linux | `gnome-keyring libsecret-1-0 dbus-daemon`, then a private `dbus-run-session` with `gnome-keyring-daemon --unlock` | a Secret Service with an unlocked login keyring, for Meridian's `PlatformKeyringTests` (`MERIDIAN_KEYRING_TESTS=1`) and HultUI's `CredentialStoreTests` in Junction.Tests (`HULTUI_KEYRING_TESTS=1`) |
 | `meridian-keyring` macOS | a throwaway `meridian-ci.keychain`, unlocked and made the default | the runner's login keychain may be locked, and a locked one asks a person |
@@ -94,6 +189,8 @@ The UI-automation tests in `HultUI.UiTests` open real windows and need a GPU. Th
   and no secrets. Keep the repository setting that asks for approval before a first-time
   contributor's workflows run. No `pull_request_target` and no `workflow_run`: both run with
   this repository's token on code someone else chose.
+- **Issues.** `ci.yml`'s `report-red-main` job has `issues: write`, on `main` only. It updates only an
+  issue that GitHub Actions opened itself, and commit titles go in with their `@` disarmed.
 - **Token.** The repository default is read-only (Settings → Actions → General → Workflow
   permissions). Every workflow declares `contents: read` at the top. Only a job that publishes a
   release declares `contents: write`, and only the steps that publish get `GH_TOKEN`. The
@@ -133,6 +230,26 @@ the framework packages to nuget.org once the `nuget` environment's deployment is
 `mpv-natives-v*` and `cef-natives-v*` publish the natives the same way (`docs/PACKAGING.md`,
 Publishing).
 
+- **A release needs a green `main`.** The tagged commit must be on `main`, and a full run of `ci.yml`
+  must have passed on that commit; the macOS keyring job does not count. The job `green-main`
+  (`release-gate.yml`) checks it before anything is published, and waits up to an hour while a run
+  of the commit is still going. If the commit has no run of its own, because a later merge took its
+  place, start one and then re-run the release's failed jobs:
+
+  ```bash
+  gh workflow run ci.yml --ref junction-v1.22.0
+  ```
+
+- **To release without a green `main`**, for example because the failing test is another app's, start
+  the release workflow by hand on the tag, with the override:
+
+  ```bash
+  gh workflow run junction-installer.yml --ref junction-v1.22.0 -f release_without_green_main=true
+  ```
+
+  This skips only the check. The workflow's own tests still have to pass, and the run shows a warning
+  that the check was skipped. Every release workflow takes it, `nuget.yml` and the natives included.
+
 - **Push at most three tags in one `git push`.** For a larger push GitHub fires no push events
   at all, so no release workflow starts. If that happens, start each one from its tag:
 
@@ -169,9 +286,12 @@ repository still private:
 | `cef-natives.yml` | 7 min | |
 | `cef-helper.yml` | 2 min | |
 
-The Windows job is the long pole, and `Junction.Tests` is most of it. Splitting that
-assembly into several test processes measured 4 min → 1.7 min on the development machine, and
-is the next lever if the time matters.
+Until 2026-12-26 one Windows job ran every test, in pull requests too: 21 to 31 minutes, 19 of them
+Junction.Tests, against 6 to 8 for `test-linux` and `android`. That is why app tests now have jobs of
+their own (What runs where).
+
+A free account runs at most 20 jobs at once, 5 of them on macOS. A full run is 13 jobs, up to 11
+of them at the same time, which is why only one goes on `main` at a time.
 
 ## Traps
 

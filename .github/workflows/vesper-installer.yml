@@ -15,6 +15,11 @@ on:
   push:
     tags: ['vesper-v*']
   workflow_dispatch:
+    inputs:
+      release_without_green_main:
+        description: On a tag, release even though main's full test run is not green on this commit
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -30,6 +35,15 @@ env:
   DOTNET_CLI_TELEMETRY_OPTOUT: '1'
 
 jobs:
+  # On a tag: main's full test run must be green on this commit (release-gate.yml).
+  green-main:
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/release-gate.yml
+    with:
+      override: ${{ inputs.release_without_green_main == true }}
+
   test:
     runs-on: windows-2025
     timeout-minutes: 45
@@ -57,7 +71,7 @@ jobs:
         run: dotnet test tests/HultUI.Headless.Tests/HultUI.Headless.Tests.csproj -c Release
 
   installer:
-    needs: test
+    needs: [green-main, test]
     runs-on: windows-2025
     timeout-minutes: 45
     outputs:

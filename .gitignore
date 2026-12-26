@@ -37,3 +37,7 @@ TestResults/
 *.jks
 *.keystore
 *.pfx
+
+# What a CI job tests and what came of it (scripts/ci)
+/ci-tests.slnf
+/test-summary.json

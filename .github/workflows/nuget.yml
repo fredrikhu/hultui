@@ -35,6 +35,11 @@ on:
       - 'scripts/check_packages.py'
       - '.github/workflows/nuget.yml'
   workflow_dispatch:
+    inputs:
+      release_without_green_main:
+        description: On a tag, release even though main's full test run is not green on this commit
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -49,6 +54,15 @@ env:
   DOTNET_CLI_TELEMETRY_OPTOUT: '1'
 
 jobs:
+  # On a tag: main's full test run must be green on this commit (release-gate.yml).
+  green-main:
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/release-gate.yml
+    with:
+      override: ${{ inputs.release_without_green_main == true }}
+
   pack:
     # Linux, because HultUI.WebView.Cef carries hultui-cef-helper, built here for both Linux
     # RIDs; the Android workload and the Windows Forms reference pack both work here too.
@@ -132,7 +146,7 @@ jobs:
           retention-days: 14
 
   publish:
-    needs: pack
+    needs: [green-main, pack]
     if: startsWith(github.ref, 'refs/tags/hultui-v')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
