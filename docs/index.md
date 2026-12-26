@@ -30,6 +30,8 @@ applications built on it, and nothing about its API is stable yet.
   and flame graphs, keyboard and screen-reader ready.
 - **[Diagrams](DIAGRAMS.md)** — nodes in nested frames with routed edges, on a
   surface that pans and zooms, collapses and drills down.
+- **[Godot games](GODOT.md)** — HultUI menus and a HUD inside a game, by mouse,
+  keyboard or gamepad.
 
 ## While building
 

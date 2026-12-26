@@ -32,7 +32,20 @@ $aperture = 'org.hultui.aperture'
 $apertureActivity = "$aperture/crc64a74877e600b1fa64.MainActivity"
 New-Item -ItemType Directory -Force $Out | Out-Null
 
-function Adb { & $adb -s $Serial @args }
+# The hosted emulator's connection to adb drops for a moment now and then (run 51989202287: 0.4 s). adb then
+# says "device offline" and has not run the command, so this waits for the device and gives it again.
+function Adb {
+    for ($i = 1; ; $i++) {
+        $said = @(& $adb -s $Serial @args 2>&1)
+        $offline = $LASTEXITCODE -ne 0 -and "$($said | Where-Object { $_ -is [Management.Automation.ErrorRecord] })" -match 'device offline'
+        if (-not $offline -or $i -ge 5) { break }
+        Write-Host "the device was offline, so again: adb $args"
+        & $adb -s $Serial wait-for-device
+    }
+    foreach ($line in $said) {
+        if ($line -is [Management.Automation.ErrorRecord]) { Write-Error -ErrorRecord $line -ErrorAction Continue } else { $line }
+    }
+}
 $failed = 0
 function Check([string] $what, [bool] $ok, [string] $detail = '') {
     if (-not $ok) { $script:failed++ }

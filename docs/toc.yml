@@ -36,6 +36,8 @@
       href: CUSTOM-CHROME.md
     - name: Android
       href: ANDROID.md
+    - name: Godot games
+      href: GODOT.md
     - name: System notifications
       href: NOTIFICATIONS.md
     - name: Home-screen widgets

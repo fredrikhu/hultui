@@ -507,12 +507,37 @@ jobs:
           path: artifacts/docs
           retention-days: 3
 
+  # HultUI.Godot as a game has it, from its package: the tests inside Godot, the sample game played to
+  # its end, and what an export takes along (docs/CI.md, The godot job). The package is held back
+  # from releases, so nothing else looks at it. Without a display, so nothing here draws on a card.
+  godot:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      # From Godot's release on GitHub, at the version and the hash that the script names. On two
+      # lines, because a failed command inside an echo does not fail the step.
+      - name: Get Godot
+        run: |
+          godot=$(python3 scripts/godot/get_godot.py "$RUNNER_TEMP/godot")
+          echo "GODOT=$godot" >> "$GITHUB_ENV"
+
+      - name: Pack, test and play
+        run: python3 scripts/godot/try_package.py
+
   # The last word on the run, and a required check. always(), because GitHub counts a skipped
   # check as passed: without it, one failed job would skip this one and let the merge through.
   # It also runs when the run is cancelled, and then fails. Every job but the optional macOS one
   # belongs in `needs` (scripts/ci/test_ci.py checks that).
   test:
-    needs: [plan, windows, windows-apps, junction, test-linux, meridian-keyring, android, docs]
+    needs: [plan, windows, windows-apps, junction, test-linux, meridian-keyring, android, docs, godot]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 10

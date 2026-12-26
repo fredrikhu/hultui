@@ -250,6 +250,7 @@ these carry a whole product's worth of them.
 - [`HultUI.Samples.RichTextTable`](samples/HultUI.Samples.RichTextTable/) -- a rich text editor holding a 300-row, 10-column table, with the DevTools HUD on continuous redraw: scroll and read the FPS at each depth
 - [`HultUI.Samples.VideoPlayer`](samples/HultUI.Samples.VideoPlayer/) -- open a video file (dialog, drop, or argument) and play it through libmpv, with the overlay that appears on pointer movement and fades
 - [`HultUI.Samples.ProceduralVideo`](samples/HultUI.Samples.ProceduralVideo/) -- video from an algorithm: plasma, a Julia set, Life, computed per frame from the playhead's time, no decoder; a slider sets the delivery pace from 1 to 250 fps
+- [`HultUI.Samples.Godot`](samples/HultUI.Samples.Godot/) -- a small Godot game with its HUD, pause menu and name entry in HultUI, by mouse, keyboard or gamepad; opened in Godot, not by `dotnet run` ([docs/GODOT.md](docs/GODOT.md))
 
 ## Requirements
 

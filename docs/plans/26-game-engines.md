@@ -1,10 +1,10 @@
 # HultUI in game engines: Godot first, then Unity
 
 **Status (2026-12-26): approved, and phase 1 is done: go.** The prototype and its report are in
-[`spikes/GodotHello`](../../spikes/GodotHello/README.md). Phase 2 has begun: steps 2.1 to 2.5
-are built. `Window` has both calls, and `src/HultUI.Godot`, not published yet, draws on the graphics card where Godot
-uses Direct3D 12 and is played with a gamepad. **No AMD or Intel card has been tested:** that is left of step 2.4, and
-comes before the package is published (§10, 1). Next is step 2.6. Every decision in §9 is made.
+[`spikes/GodotHello`](../../spikes/GodotHello/README.md). Phase 2 is built, steps 2.1 to 2.6: the package
+`HultUI.Godot`, its guide ([GODOT.md](../GODOT.md)), a sample game and a CI job. **It is not published:** no AMD or Intel
+card has been tested, which is left of step 2.4 and comes first (§10, 1). After that comes phase 3, screen readers. Every
+decision in §9 is made.
 Checked against 72097074, which was `origin/main` on 2026-12-26.
 
 Goal: show HultUI's menus, HUDs and tools inside a game, drawn into the game's own picture and fed by its
@@ -115,6 +115,8 @@ From outside, the prototype sees everything but a key that scrolls, which `Windo
   menu. So the control listens to its own signals, and a hidden child node hears what comes without one.
 - **A naming trap.** Inside the namespace `HultUI.Godot`, the name `Godot` means that namespace and not the
   engine. The package's own code writes `global::Godot`.
+- **A game names this one package.** It passes on what is inside HultUI's, the `[Reactive]` generator and the analyzers,
+  which a package keeps to itself by default.
 
 ### 4.2 Frame
 
@@ -286,12 +288,15 @@ after the other. Drawing on the CPU stays as the fallback whatever the outcome.
 
 ### 4.8 Shipping a game
 
-- **Size:** HultUI and its libraries add 27 MB to a Windows game and 28 MB to a Linux one. SkiaSharp and HarfBuzzSharp
-  also bring 125 MB of debug symbols on Windows, which the package has to keep out of the exported game.
+- **Size:** HultUI and its libraries add 25 MB to a Windows game and 27 MB to a Linux one. SkiaSharp and HarfBuzzSharp
+  also bring 125 MB of debug symbols on Windows, which the package keeps out of the game, exported or not.
+- **That is a targets file in the package, and its folder matters.** Outside a folder named after a framework, NuGet takes
+  the package as fit for every one. A `net10.0` game then restores without a word and finds no HultUI. In
+  `buildTransitive/net11.0` it gets NU1202, which says what is wrong.
 - **Linux uses the system's ICU.** Fedora has it, and so do both of Steam's Linux runtimes. Without it HultUI still
   works: Chinese and Japanese wrap, but a line can start with a full stop, and right-to-left text is ordered by a
   simpler rule.
-- **In the editor** the control shows a placeholder and does not run HultUI. A game that is played runs in
+- **In the editor** the control is an empty rectangle and does not run HultUI. A game that is played runs in
   its own process, so reloading scripts in the editor is not a problem.
 
 ## 5. Impact on the rest of HultUI
@@ -301,7 +306,7 @@ after the other. Drawing on the CPU stays as the fallback whatever the outcome.
 | **Existing apps** | None at run time. No app references the new package, and the two additions in §3 only add |
 | **Frame loop, rendering, text** | Unchanged. The Direct3D 12 surface is a new class beside the others. The shared `SkiaRenderContext` asks it for a still picture's texture; every other surface draws the picture as before |
 | **Public API** | Two additions on `Window`. The host interfaces in §2 get a second real user, so changing them costs more |
-| **CI** | The package builds with the solution on Windows and Linux. A new job runs its tests inside Godot (§8) |
+| **CI** | The package builds with the solution on Windows and Linux. The job `godot` runs its tests inside Godot (§8) |
 | **NuGet** | One more package, which follows Godot's releases as well as ours |
 | **Accessibility** | A fourth bridge to keep in step when the tree gains something new |
 | **.NET** | Unchanged until Unity. Then the shared packages build twice and cannot use what is only in .NET 11 without a fallback |
@@ -365,7 +370,7 @@ Each row is one PR.
 | 2.3 | `HultUI.Godot`: control, frame, texture, mouse, touch, keyboard, IME, clipboard, dialogs, pointer shape. **Done 2026-12-26,** with Tab in and out of the control; not packed before 2.6 | 2.2 | L |
 | 2.4 | Drawing on the GPU with Direct3D 12: the prototype's route as a surface of its own, and shaders made while the game loads (§4.7). **Done 2026-12-26, but for the test on AMD and Intel cards** | 2.3 | M |
 | 2.5 | Gamepad map, and focus in and out of the control with it (§4.4). **Done 2026-12-26** | 2.3 | M |
-| 2.6 | Sample game, `docs/GODOT.md`, the CI job, packaging. Published only after the test on AMD and Intel cards | 2.3, 2.4 | M |
+| 2.6 | Sample game (`samples/HultUI.Samples.Godot`), `docs/GODOT.md`, the CI job, packaging. **Done 2026-12-26.** Published only after the test on AMD and Intel cards | 2.3, 2.4 | M |
 
 ### Phase 3: screen readers
 
@@ -398,7 +403,8 @@ Each row is one PR.
 |---|---|---|
 | **Headless HultUI tests** | §3's two additions | The normal suites |
 | **Plain unit tests** | Key, button and gamepad maps, tiles, file filters (`tests/HultUI.Godot.Tests`). Written over plain values, because Godot's own objects need a running engine | The normal suites |
-| **Inside Godot, `--headless`** | The control in a real scene tree: input to handler, focus, disposal, scene change (`tests/HultUI.Godot.EngineTests`) | `run.py` there, on Windows and Linux; from 2.6 a new CI job on Linux with a pinned Godot download |
+| **Inside Godot, `--headless`** | The control in a real scene tree: input to handler, focus, disposal, scene change (`tests/HultUI.Godot.EngineTests`) | `run.py` there, on Windows and Linux; CI's `godot` job on Linux |
+| **The package, as a game uses it** | In a folder that has only the package: the tests inside Godot, the sample game played to its end through Godot's input, and what an export takes along (`scripts/godot/try_package.py`) | CI's `godot` job; the same command at the desk |
 | **Skia on Direct3D 12** | The surface against the one that draws in memory, the shaders made ahead, what is given back, and no rule of the API broken by the debug layer's account (`SkiaDirect3DRenderSurfaceTests`) | The normal suites on Windows: on its software card, and on each card the computer has |
 | **Real window** | The same tests, and pixels in each renderer, HDR 2D, clipboard, IME on and off, file dialogs, frame time | `run.py --window`, by hand. On Windows the window opens on a desktop of its own that nobody sees |
 | **Readers** | Phase 3 | The reader VM and the Orca harness |
