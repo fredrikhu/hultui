@@ -1,0 +1,380 @@
+# HultUI in game engines: Godot first, then Unity
+
+**Status (2026-12-26): approved, and phase 1 is done: go.** The prototype and its report are in
+[`spikes/GodotHello`](../../spikes/GodotHello/README.md). Phase 2 has begun: steps 2.1 and 2.2 are done,
+and `Window` has both calls. Next is step 2.3, `HultUI.Godot`. Every decision in §9 is made.
+Checked against 72097074, which was `origin/main` on 2026-12-26.
+
+Goal: show HultUI's menus, HUDs and tools inside a game, drawn into the game's own picture and fed by its
+input, without changing how HultUI's own apps work.
+
+## 0. Summary
+
+- **Hosting HultUI this way needs no framework changes.** A throwaway host drove `Application.RunFrame`
+  with its own platform classes and no SDL window. See-through background, input and shutdown all worked
+  (§1).
+- **Godot first.** Godot 4.8 runs C# on .NET 10 or later, and its C# API offers everything the adapter
+  needs. Unity can only follow from Unity 7, which is in beta (§6).
+- **Start with a texture drawn on the CPU.** It suits every Godot renderer and needs no native code, and a
+  frame where nothing changed costs nothing. At 1080p a scrolling list takes 2.2 ms a frame. At 4K it takes
+  about 10 ms, so 4K needs drawing on the GPU (§4.7). The prototype does that with Direct3D 12: 0.2 ms a frame.
+- **HultUI itself gets two small public additions:** "is there UI at this point" and "was this input
+  used" (§3). Everything else is a new package, `HultUI.Godot`.
+- **Screen readers need an adapter of their own (phase 3).** Until it exists, HultUI inside a game is
+  silent to them.
+- **The prototype works** in the editor and as an exported game, on Windows in all three renderers and on Linux in
+  two (Mobile was not tried there).
+- **Existing apps:** no change in behaviour. The cost is one more package to build, test and support (§5).
+
+## 1. What was checked
+
+These checks came before the prototype. They ran on a copy of `origin/main`, on an i7-14700K with Windows 11,
+without Godot.
+
+| Check | Result |
+|---|---|
+| Core, Text, Skia, SDL3, Windows accessibility, HultUI and WinForms built for `net10.0` | 0 errors, no source edits. The test suites were not run on it |
+| `HultUI.Core` built for `netstandard2.1` (Unity 6) | Fails: `DateOnly`, `ImmutableArray`, `TimeProvider`, `Lock`, `InlineArray` and others are missing |
+| A minimal host (its own `IWindowingPlatform` and `IPlatformWindow`, `SkiaRasterRenderSurface`) on .NET 10.0.16 | Draws, takes a click, and can be disposed and started again. The native SDL3 library was never loaded |
+| `Theme.Background = Color.Transparent` | Empty pixels have alpha 0, a panel at alpha 200 keeps 200, colours are premultiplied |
+| A frame where nothing changed | 0.0002 ms, 0 bytes allocated |
+| The Godot calls in §4 | Present in the C# API documentation of Godot 4.7.1, installed on this machine |
+
+**Drawing the whole surface on the CPU,** median of 100 forced repaints. "Panel" is one 600 × 900 panel
+with 30 lines of text. "Busy" is panels side by side over the whole screen, each with a shadow (three at
+1080p, six at 4K).
+
+| Size | Panel, BGRA | Busy, BGRA | Panel, RGBA | Busy, RGBA |
+|---|---|---|---|---|
+| 1920 × 1080 | 0.26 ms | 0.48 ms | 0.63 ms | 1.47 ms |
+| 3840 × 2160 | 1.85 ms | 2.38 ms | 2.09 ms | 4.28 ms |
+
+**The prototype replaces these numbers for 4K.** The panels above keep their size in pixels, so at 4K they cover
+less of the screen. A game's are enlarged with it, and drawing then takes 6 to 8 ms.
+
+## 2. What HultUI already has
+
+`HultUI.WinForms` is the model: HultUI inside a window somebody else owns, driven by somebody else's loop
+(`docs/design/WINFORMS-INTEROP.md`).
+
+- **The loop.** `Application.RunFrame(delta)` handles input, animation and drawing once and returns whether
+  anything was drawn. Its documentation already names a game loop as a use.
+- **The window.** `IWindowingPlatform`, `IPlatformWindow` and `IRenderSurface` are public.
+- **Several panels.** One `Application` per process, with one HultUI `Window` for each control.
+- **`await`.** `RunFrame` installs no synchronization context, so code after an `await` resumes through the
+  engine's own.
+- **Gamepad focus.** `Window.ArrowKeysMoveFocus` moves the focus by direction, built for the Android TV
+  remote (`docs/design/DPAD-FOCUS.md`).
+- **Vulkan on a foreign device.** `SkiaVulkanRenderSurface` takes its device and images from the public
+  `IVulkanSurfaceHost`.
+
+## 3. What HultUI has to add
+
+**Both are built:** `Window.HasUiAt` and `Window.SendInput`. The design note is
+[`docs/design/HOST-INPUT.md`](../design/HOST-INPUT.md), approved on 2026-12-26. This section is the reasoning from before it.
+Where they differ, the note is right: it does not count text or a border on its own as UI.
+
+### 3.1 Is there UI at this point?
+
+A click on empty screen belongs to the game, and a click on a panel to HultUI. `HitTester.HitTest` is
+public but leaves out popups and dialogs. The method that includes them, `Window.ElementAt`, is internal.
+
+**The prototype reads the picture instead:** a pixel HultUI drew at more than 96 of 255 is UI. That handles popups
+and dialogs, but misses a button with no background, and is not possible once the picture is on the GPU.
+
+**Making `ElementAt` public is not enough.** An element is hit anywhere in its box, so a root that fills
+the screen would take every click. The note has to settle a rule. Proposed: a point is UI when the element
+there, or one it is in, takes the pointer or draws a background, a border, text or a picture there. An open
+modal dialog takes every point. `IsHitTestVisible = false` still opts an element out.
+
+### 3.2 Was this input used?
+
+Sending an `InputEvent` returns nothing today. The game must know whether Escape closed a HultUI menu or
+should open the pause menu. `Window` already works this out for the arrow keys, from
+`ElementEvent.Handled` and `StopPropagation`. Proposed: a public method on `Window` that takes an
+`InputEvent` and returns whether it was used. Typing in a text field always counts as used.
+From outside, the prototype sees everything but a key that scrolls, which `Window` handles after the last handler.
+
+`HultUI.WinForms` has the same gap: its control cannot tell the form whether Escape was used
+(`HandlesEscape`). It can use the same answer later, in a change of its own.
+
+## 4. The Godot adapter
+
+### 4.1 Package
+
+- **`src/HultUI.Godot`,** with one public control, `HultUIControl : Control`, and a root factory, as in
+  WinForms. It references `HultUI` and the `GodotSharp` package (MIT licence).
+- **Godot 4.8 or later.** Version 4.7 is built on .NET 8.
+- **.NET 11 at first.** The game's project targets `net11.0`, which works in the editor and exported. It must be
+  written out: the editor changes a value it cannot read to `net10.0`. A `net10.0` build of HultUI waits for
+  Unity (§9, 1).
+- **A naming trap.** Inside the namespace `HultUI.Godot`, the name `Godot` means that namespace and not the
+  engine. The package's own code writes `global::Godot`.
+
+### 4.2 Frame
+
+- One hidden node calls `RunFrame` once in each `_Process`, for every control in the game.
+- Everything runs on Godot's main thread, the only thread that may touch a HultUI tree.
+- A window that was drawn hands its pixels to its texture. One that was not costs no copy and no upload.
+- The last control to leave the scene tree does not end the application. It ends with the game, so
+  changing scene does not build it again.
+
+### 4.3 Picture
+
+- **Channel order.** Skia draws fastest in BGRA; RGBA cost 1.1 to 3 times as much (§1). Godot's `Image` has
+  only RGBA. So the adapter uploads BGRA bytes labelled as RGBA, and a small canvas shader swaps red and
+  blue. That shader also blends premultiplied colours.
+- **Tiles.** Sending the whole picture costs more than drawing it: 2.5 ms at 1080p, 8.5 ms at 4K. So it is cut into
+  tiles of 256 × 256, each a layer of one `Texture2DArray`, and only a tile that changed is sent: 0.9 and 3.5 ms
+  for a scrolling list. This works in all three renderers.
+- **Sharp text.** The texture has the size the control covers in the picture Godot draws, after the stretch
+  transform and any camera or parent scale. `DisplayScale` follows from the same number.
+- **Colour.** Every pixel matches HultUI's own software drawing. With `rendering/viewport/hdr_2d` on, Forward+ and
+  Mobile blend in linear light, so see-through panels look more see-through than in a HultUI window, as Godot's own
+  controls do. `docs/GODOT.md` has to say so.
+
+### 4.4 Input
+
+| Godot | HultUI | Note |
+|---|---|---|
+| `_HasPoint` | §3.1 | Where there is no UI, the control does not claim the mouse |
+| `_GuiInput`, mouse and wheel | `MouseButtonInput`, `MouseMoveInput`, `MouseWheelInput` | HultUI's left button is 0, Godot's is 1 |
+| `_GuiInput`, touch | `TouchInput` | |
+| `InputEventKey` | `KeyInput`, `TextInputInput` | HultUI names keys by position: `PhysicalKeycode`. Text comes from `Unicode` |
+| `AcceptEvent` | §3.2 | Called only when HultUI used the event |
+| Gamepad | `KeyInput` | D-pad and left stick are arrows, A is Enter, B is Escape. `ArrowKeysMoveFocus` is on only while the gamepad is used, or HultUI takes the focus back from Godot |
+| `NotificationOsImeUpdate`, `ImeGetText` | `TextEditingInput` | The control sets `WindowSetImeActive` and `WindowSetImePosition` |
+
+**Focus across the edge.** Tab, or an arrow HultUI did not use, moves on to Godot's next control, and
+Godot's focus enters HultUI from the side it came from. `Window.MoveFocus` and `FocusEdge` do this for
+WinForms today, and in the prototype. The control also compares the two focuses in every frame: a dialog that finishes
+closing gives HultUI's focus back to its button, wherever Godot's is by then.
+
+### 4.5 Services
+
+- **Clipboard:** text both ways. Godot can read a picture but not write one, and has no HTML or files.
+- **File dialogs:** `DisplayServer.FileDialogShow`, the system's own.
+- **Pointer shape:** the control's `_GetCursorShape`.
+- **Popups:** they stay inside their control and are cut off at its edge, as in WinForms. A game should use
+  one full-screen control for its menus and HUD, not many small ones.
+- **Not offered:** tray icon, custom title bar, window placement. The game owns its window.
+- **Not checked:** video (`HultUI.Media`) and web views (`HultUI.WebView`).
+
+### 4.6 Screen readers
+
+- **HultUI's Windows bridge must stay off here.** It answers for a window by hooking its messages, and Godot
+  has its own screen reader support for that same window. The adapter's window does not implement
+  `IWin32WindowHandle`, which is enough: HultUI then picks the bridge that does nothing.
+- **Godot can carry the tree.** `AccessibilityServer.CreateSubElement` makes elements that are not nodes,
+  with role, name, value, bounds, focus and actions. Godot documents it for Android, Linux, macOS and Windows.
+- **The adapter is an `IAccessibilityBridge`,** fed by the tree every bridge gets. It publishes under the
+  control's `GetAccessibilityElement` on `NotificationAccessibilityUpdate`, names the focused element in
+  `_GetFocusedAccessibilityElement`, and sends actions back through HultUI's action router.
+- **Announcements have no direct call.** `UpdateSetLive` marks an element whose changes are read, so an
+  announcement becomes a hidden element whose name changes. This is the least certain part.
+- **Size.** Android's bridge is about 2,500 lines. This one should be smaller, because Godot does the
+  platform work, but it will be large.
+
+### 4.7 GPU drawing, for 4K
+
+**When.** The rule was a real screen that spends more than 2 ms of a frame on drawing and upload, an eighth of a
+frame at 60 Hz. With tiles, a scrolling list is at that limit at 1080p (2.2 ms) and far over it at 4K (10 to 13 ms,
+whether a list or everything changes). A menu that stands still costs nothing at any size.
+
+| Renderer | Route | New code |
+|---|---|---|
+| Forward+ or Mobile on Vulkan | `RenderingDevice.GetDriverResource` gives Godot's device, queue and image, and an `IVulkanSurfaceHost` hands them to `SkiaVulkanRenderSurface`. Estragonia does the same for Avalonia | The host and the image's layout changes |
+| Forward+ or Mobile on Direct3D 12 | **Works in the prototype.** Skia paints on Godot's device and queue into a texture of ours, and Godot copies it into its own | A Direct3D 12 surface in `HultUI.Rendering.Skia`, about as large as the prototype's `Direct3DSurface.cs` |
+| Compatibility (OpenGL) | Not tested: Skia paints into a texture in Godot's own OpenGL context, as `SkiaGLRenderSurface` does in a window | A prototype first (step 4.4). Until then it stays on the CPU |
+
+**What the Direct3D 12 test showed.** At 4K, a moving UI costs the game's thread 0.2 ms a frame, against 9 to 12 ms with
+tiles on the same day. The card needs 0.3 ms to paint and under 0.1 ms to copy (RTX 4080). Every pixel arrives as Skia
+painted it.
+
+- **The copy has to stay in Godot 4.8.** Skia loses the device when it paints into a texture Godot made, and Godot's
+  debug builds refuse to show one Godot did not make.
+- **The first dialog takes 27 ms,** against 5 ms on the CPU, because Skia makes its shaders as it meets them. The package
+  should paint a hidden page while the game loads.
+- **"Is there UI here" needs the public call of step 2.2.** Reading one pixel back waits 0.35 ms for the card.
+- **Skia breaks two Direct3D 12 rules** by the debug layer's account. It showed on neither renderer here, and other makes of
+  card are not tested (§10, 1).
+
+**Direct3D 12 first.** New Godot projects have used it on Windows since 4.6, by Godot's own documentation. Older
+projects keep Vulkan, and Linux uses it.
+
+**OpenGL last, after Vulkan.** Projects that choose Compatibility use it, and by default so do games on a computer with
+neither Vulkan nor Direct3D 12. Skia and Godot would change the same OpenGL state, so each has to find its own again
+after the other. Drawing on the CPU stays as the fallback whatever the outcome.
+
+### 4.8 Shipping a game
+
+- **Size:** HultUI and its libraries add 27 MB to a Windows game and 28 MB to a Linux one. SkiaSharp and HarfBuzzSharp
+  also bring 125 MB of debug symbols on Windows, which the package has to keep out of the exported game.
+- **Linux uses the system's ICU.** Fedora has it, and so do both of Steam's Linux runtimes. Without it HultUI still
+  works: Chinese and Japanese wrap, but a line can start with a full stop, and right-to-left text is ordered by a
+  simpler rule.
+- **In the editor** the control shows a placeholder and does not run HultUI. A game that is played runs in
+  its own process, so reloading scripts in the editor is not a problem.
+
+## 5. Impact on the rest of HultUI
+
+| Area | Impact |
+|---|---|
+| **Existing apps** | None at run time. No app references the new package, and the two additions in §3 only add |
+| **Frame loop, rendering, text** | Unchanged. If a Direct3D 12 surface is built, it is a new class beside the others |
+| **Public API** | Two additions on `Window`. The host interfaces in §2 get a second real user, so changing them costs more |
+| **CI** | The package builds with the solution on Windows and Linux. A new job runs its tests inside Godot (§8) |
+| **NuGet** | One more package, which follows Godot's releases as well as ours |
+| **Accessibility** | A fourth bridge to keep in step when the tree gains something new |
+| **.NET** | Unchanged until Unity. Then the shared packages build twice and cannot use what is only in .NET 11 without a fallback |
+
+## 6. Unity, a later phase
+
+**Why it waits.** Unity 6, including the 6.7 LTS, runs on Mono with .NET Standard 2.1, where HultUI does not
+compile. Unity 7.0 moves the editor and the desktop player to CoreCLR and .NET 10, which is the only target
+it offers. Its manual lists 7000.0 as a beta, and a third-party blog expects the release in early 2027.
+
+**What carries over from Godot:** both additions in §3, the frame design, the CPU texture, the input table
+and what phase 3 teaches about readers.
+
+**What is different:**
+
+- **A `net10.0` build is required.** Unity 7 will not load an assembly built for .NET 11. The build itself
+  works today (§1). Its tests and the performance suite have to run on it too.
+- **Playing happens inside the editor's process.** Unity 7 no longer resets static fields between runs. The
+  adapter must dispose the application when play stops, and HultUI's statics must not block a code reload.
+- **The `[Reactive]` generator** is built against Roslyn 4.14. Whether Unity's compiler loads it is unknown.
+- **GPU drawing needs a small C or C++ plugin** to reach Unity's device. Skia has no Direct3D 11 backend, so
+  such projects stay on the CPU.
+- **Screen readers:** Unity's `AccessibilityHierarchy` covers Android, iOS, Windows and macOS, for the main
+  window only. Linux is not listed.
+- **CI needs a Unity licence.**
+- **Desktop only at first.** What phones, consoles and the web get in Unity 7 is not clear from what was read.
+
+**Start when** Unity 7.0 is released and the Godot package has shipped. Read this section again first: most
+of it rests on beta documentation.
+
+## 7. Order of work
+
+Size counts changed lines with tests, as in plan 25: **S** under 300, **M** 300 to 1,000, **L** over 1,000.
+Each row is one PR.
+
+### Phase 1: prototype (done 2026-12-26: go)
+
+| Step | What | Needs | Size |
+|---|---|---|---|
+| 1.1 | `spikes/GodotHello`: one control on the CPU texture with mouse, keyboard and text, showing a settings page, a 1,000-row list and a dialog | – | M |
+| 1.2 | The report: the answers below, and go or no-go | 1.1 | S |
+
+**What it had to answer** (answers in its report):
+
+1. Does a `net11.0` game run in the Godot 4.8 editor and as an exported game, on Windows and Linux?
+2. What does the upload cost at 1080p and 4K, by each of the two routes?
+3. Is text as sharp, and are its edges the same, as in HultUI's own window, in all three renderers, with
+   HDR 2D off and on, and with the game window stretched?
+4. Does frame time stay even while a list scrolls over a running 3D scene?
+5. Does an exported game find ICU on Linux, inside Steam's runtime too, and how much does the game grow?
+6. Which driver does a new Godot 4.8 project use on Windows?
+
+**No-go** if question 1 fails and a `net10.0` build does not help, or if text cannot be made to look right.
+
+### Phase 2: the package
+
+| Step | What | Needs | Size |
+|---|---|---|---|
+| 2.1 | Design note: UI at a point, and used input. **Done, approved 2026-12-26: [HOST-INPUT.md](../design/HOST-INPUT.md)** | 1.2 | S |
+| 2.2 | Both in `Window`, with headless tests. **Done 2026-12-26** | 2.1 approved | M |
+| 2.3 | `HultUI.Godot`: control, frame, texture, mouse, touch, keyboard, IME, clipboard, dialogs, pointer shape | 2.2 | L |
+| 2.4 | Drawing on the GPU with Direct3D 12: the prototype's route as a surface of its own, shaders made while the game loads, and AMD and Intel cards tested (§4.7) | 2.3 | M |
+| 2.5 | Gamepad map, and focus in and out of the control | 2.3 | M |
+| 2.6 | Sample game, `docs/GODOT.md`, the CI job, packaging | 2.3 | M |
+
+### Phase 3: screen readers
+
+| Step | What | Needs | Size |
+|---|---|---|---|
+| 3.1 | The bridge: tree, focus, actions, announcements | 2.3 | L |
+| 3.2 | NVDA and Narrator in the reader VM, Orca through its harness, and the findings fixed | 3.1 | M |
+
+### Phase 4: Vulkan, OpenGL and 3D
+
+4.1, drawing with Direct3D 12, is now step 2.4.
+
+| Step | What | Needs | Size |
+|---|---|---|---|
+| 4.2 | Drawing on the GPU with Vulkan | 2.4 | M to L |
+| 4.3 | Panels in the 3D world: the texture on a mesh, with the pointer given as a point on it | 2.3 | M |
+| 4.4 | Drawing on the GPU with OpenGL, for Compatibility: a prototype and its report, then go or no-go | 4.2 | M for the prototype |
+
+### Phase 5: Unity
+
+| Step | What | Needs | Size |
+|---|---|---|---|
+| 5.1 | A `net10.0` target for the shared packages, with tests and performance runs on it | Unity 7.0 released | M |
+| 5.2 | Prototype and report, as in phase 1 | 5.1 | M |
+| 5.3 | A plan of its own for the package | 5.2 | S |
+
+## 8. Verification
+
+| Layer | What it covers | Where |
+|---|---|---|
+| **Headless HultUI tests** | §3's two additions | The normal suites |
+| **Plain unit tests** | Key, button and gamepad maps, size and scale. Written over plain values, because Godot's own objects need a running engine | The normal suites |
+| **Inside Godot, `--headless`** | The control in a real scene tree: input to handler, focus, disposal, scene change | A new CI job on Linux with a pinned Godot download |
+| **Real window** | Pixels in each renderer, HDR 2D, IME, frame time | By hand on Windows and Linux |
+| **Readers** | Phase 3 | The reader VM and the Orca harness |
+
+Godot's headless mode draws nothing, so pixels are checked from HultUI's side there and by hand in a real
+window.
+
+## 9. Decisions
+
+**All eight were approved on 2026-12-26.** 8 came from the prototype.
+
+| # | Question | Recommendation |
+|---|---|---|
+| 1 | **.NET:** should HultUI also build for `net10.0` now, so games need not target `net11.0`? | **Not until Unity.** One line in the game's project is cheaper than building and testing everything twice. Sooner if the prototype fails question 1 |
+| 2 | **Platforms:** which come first? | **Windows and Linux on the desktop.** Godot calls C# on Android and iOS experimental and has none on the web. macOS needs a Mac |
+| 3 | **Godot version:** also support 4.7? | **No, 4.8 or later** |
+| 4 | **Release:** publish before screen readers work? | **As a preview after phase 2,** with the gap stated in its description. Not called stable before phase 3 |
+| 5 | **Drawing:** CPU first? | **Yes.** GPU only by the rule in §4.7 |
+| 6 | **Home:** this repository or its own? | **This one,** beside `HultUI.WinForms`. A change to a host interface then breaks the build at once |
+| 7 | **Start:** now or later? | **Phase 1 now** that plan 25 is built. It touches nothing the other plans do |
+| 8 | **4K:** when does drawing on the GPU come? | **Right after step 2.3.** The test took away most of the risk and the work, and 1080p gains too: 0.2 ms instead of 2. Drawing on the CPU stays as the fallback |
+
+## 10. Risks
+
+1. **Skia's Direct3D 12 on other cards.** It uses some of its own textures without clearing them first, which can show as
+   wrong pixels on some cards. Tested on one NVIDIA card and on Windows' software renderer only.
+2. **Slower computers.** All timings are from a fast desktop processor. On one half as fast, 1080p would take over 4 ms
+   while something moves.
+3. **Announcements in Godot.** The live-element route may be read late or twice. Phase 3 tries it first.
+4. **Two release schedules.** Godot changes its C# API and its minimum .NET, as 4.8 did.
+5. **Unity 7 slips or changes.** Nothing before phase 5 depends on it.
+
+## Sources
+
+Repository files are named where they are used. The Godot member names come from `GodotSharp.xml` of Godot
+4.7.1. External pages, read on 2026-12-25 and 2026-12-26:
+
+- Godot 4.8, C# basics (.NET 10, no web export):
+  <https://docs.godotengine.org/en/4.8/tutorials/scripting/c_sharp/c_sharp_basics.html>
+- Godot, C# platforms: <https://docs.godotengine.org/en/stable/tutorials/scripting/c_sharp/index.html>
+- Godot 4.8, `AccessibilityServer`: <https://docs.godotengine.org/en/4.8/classes/class_accessibilityserver.html>
+- Godot 4.8, `Image`: <https://docs.godotengine.org/en/4.8/classes/class_image.html>
+- Godot 4.8, `RenderingDevice`: <https://docs.godotengine.org/en/4.8/classes/class_renderingdevice.html>
+- Godot 4.8, project settings: <https://docs.godotengine.org/en/4.8/classes/class_projectsettings.html>
+- Godot, plugin host project:
+  <https://raw.githubusercontent.com/godotengine/godot/master/modules/mono/glue/GodotSharp/GodotPlugins/GodotPlugins.csproj>
+- GodotSharp package: <https://www.nuget.org/packages/GodotSharp>
+- Estragonia, Avalonia inside Godot over Vulkan (MIT): <https://github.com/MrJul/Estragonia>
+- Unity, "Path to CoreCLR, 2026: Upgrade Guide":
+  <https://discussions.unity.com/t/path-to-coreclr-2026-upgrade-guide/1714279>
+- Unity, "CoreCLR, Scripting, and Serialization Update", June 2026:
+  <https://discussions.unity.com/t/coreclr-scripting-and-serialization-update-june-2026/1723299>
+- Unity 6.7, rendering from native plugins:
+  <https://docs.unity.com/en-us/engine/6000.7/manual/programming-environment/plug-ins/native-plugin-interface/low-level-native-plugin-rendering-extensions>
+- Unity, `AccessibilityHierarchy`:
+  <https://docs.unity.com/en-us/engine/current/script-reference/unityengine/accessibility/accessibilityhierarchy>
+- Third-party blog on the Unity 7 beta (its dates are not confirmed by Unity's own pages):
+  <https://ai-game.dev/blog/unity-7-beta-coreclr-csharp-14>
