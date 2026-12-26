@@ -1,10 +1,10 @@
 # HultUI in game engines: Godot first, then Unity
 
 **Status (2026-12-26): approved, and phase 1 is done: go.** The prototype and its report are in
-[`spikes/GodotHello`](../../spikes/GodotHello/README.md). Phase 2 has begun: steps 2.1 to 2.4
+[`spikes/GodotHello`](../../spikes/GodotHello/README.md). Phase 2 has begun: steps 2.1 to 2.5
 are built. `Window` has both calls, and `src/HultUI.Godot`, not published yet, draws on the graphics card where Godot
-uses Direct3D 12. **No AMD or Intel card has been tested:** that is left of step 2.4, and comes before the package is
-published (§10, 1). Next are steps 2.5 and 2.6. Every decision in §9 is made.
+uses Direct3D 12 and is played with a gamepad. **No AMD or Intel card has been tested:** that is left of step 2.4, and
+comes before the package is published (§10, 1). Next is step 2.6. Every decision in §9 is made.
 Checked against 72097074, which was `origin/main` on 2026-12-26.
 
 Goal: show HultUI's menus, HUDs and tools inside a game, drawn into the game's own picture and fed by its
@@ -170,7 +170,7 @@ From outside, the prototype sees everything but a key that scrolls, which `Windo
 | `InputEventKey` | `KeyInput`, `TextInputInput` | HultUI names keys by position: `PhysicalKeycode`. Text comes from `Unicode` |
 | `AcceptEvent` | §3.2 | Called only when HultUI used the event |
 | `InputEventPanGesture` | `MouseWheelInput` | Two fingers on a touchpad, on Wayland and macOS |
-| Gamepad (step 2.5) | `KeyInput` | D-pad and left stick are arrows, A is Enter, B is Escape. `ArrowKeysMoveFocus` is on only while the gamepad is used, or HultUI takes the focus back from Godot |
+| Gamepad | `KeyInput` | By the project's `ui_` actions: D-pad and left stick are arrows, A is Enter, B is Escape. See below |
 | `NotificationOsImeUpdate`, `ImeGetText` | `TextEditingInput` | The control sets `WindowSetImeActive` and `WindowSetImePosition` |
 
 **Emulated input is skipped.** Godot repeats a touch as a mouse, and a mouse as a touch where a project asks for it.
@@ -180,8 +180,28 @@ HultUI takes both kinds itself, so it would act twice.
 leaves the focus where it was. A game that polls `Input.IsActionPressed` sees every key all the same, before any control
 does: `HultUIApplicationHost.IsTyping` says when to leave them.
 
+**The gamepad goes by Godot's own actions,** `ui_up` to `ui_menu`, as Godot's controls do. A project that confirms with
+another button, or pages with a shoulder button, has HultUI follow. A new project has the D-pad and the left stick for
+the arrows, but **no button for `ui_accept` and `ui_cancel`**. While it has none, A and B are those two for HultUI; Godot's
+own buttons then hear neither.
+- **One push of the stick is one step.** It counts from the action's dead zone, and ends a little below it, or a stick that
+  trembles there would step twice. A push that crossed into the control goes no further. The game sees the stick come
+  back to rest, and not what a menu used.
+- **Held down,** an arrow or a paging button repeats after half a second, 20 times a second, by real time. Godot repeats only
+  a keyboard's keys.
+- **`ArrowKeysMoveFocus` is on only while the gamepad is used** and the control has Godot's focus. Otherwise HultUI keeps
+  something focused, against the control that has it, and draws in every frame. The first key, click or touch ends it.
+- **A text field** the gamepad reaches waits for A, or for the first key typed.
+- **The game says where the player begins:** it calls `GrabFocus()` as it shows a menu, as for a menu of Godot's.
+- **The keyboard's arrows do not walk a HultUI menu;** Tab does, as in every HultUI app. Godot's own menus do take the arrows,
+  so a player may expect it. Not decided: whether a game should be able to turn that on.
+- **Not checked:** a real gamepad. The tests hand Godot the events one would send.
+
 **Focus across the edge.** Tab, or an arrow HultUI did not use, moves on to Godot's next control, and
-Godot's focus enters HultUI from the side it came from. `Window.MoveFocus` and `FocusEdge` do this for
+Godot's focus enters HultUI from the side it came from. By Tab that is the first or the last element. By an arrow, of the
+keyboard or the gamepad, it is the one nearest to the control the focus was on. On the way out Godot chooses, by the whole
+control's rectangle: one that covers the screen has nothing beside it, unless the game sets `FocusNeighborRight` and
+its like. `Window.MoveFocus` and `FocusEdge` do this for
 WinForms today, and in the prototype. The control also compares the two focuses in every frame: a dialog that finishes
 closing gives HultUI's focus back to its button, wherever Godot's is by then.
 
@@ -344,7 +364,7 @@ Each row is one PR.
 | 2.2 | Both in `Window`, with headless tests. **Done 2026-12-26** | 2.1 approved | M |
 | 2.3 | `HultUI.Godot`: control, frame, texture, mouse, touch, keyboard, IME, clipboard, dialogs, pointer shape. **Done 2026-12-26,** with Tab in and out of the control; not packed before 2.6 | 2.2 | L |
 | 2.4 | Drawing on the GPU with Direct3D 12: the prototype's route as a surface of its own, and shaders made while the game loads (§4.7). **Done 2026-12-26, but for the test on AMD and Intel cards** | 2.3 | M |
-| 2.5 | Gamepad map, and focus in and out of the control with it | 2.3 | M |
+| 2.5 | Gamepad map, and focus in and out of the control with it (§4.4). **Done 2026-12-26** | 2.3 | M |
 | 2.6 | Sample game, `docs/GODOT.md`, the CI job, packaging. Published only after the test on AMD and Intel cards | 2.3, 2.4 | M |
 
 ### Phase 3: screen readers

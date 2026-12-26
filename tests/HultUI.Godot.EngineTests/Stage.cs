@@ -16,6 +16,8 @@ public abstract partial class Stage : Node
     protected int GameWheels => _game.Wheels;
     protected List<Key> GameKeys => _game.Keys;
     protected List<Key> GameKeyUps => _game.KeyUps;
+    /// <summary>What of the gamepad reaches the game: "A", "-A" for its release, "LeftY 0.7".</summary>
+    protected List<string> GamePad => _game.Pad;
 
     public override void _Ready()
     {
@@ -182,6 +184,31 @@ public abstract partial class Stage : Node
         }
     }
 
+    /// <summary>A gamepad's button, and the stick below, from the computer's side: what is held down is asked for there.</summary>
+    protected async Task Pad(JoyButton button, bool pressed, int device = 0)
+    {
+        Input.ParseInputEvent(new InputEventJoypadButton { Device = device, ButtonIndex = button, Pressed = pressed, Pressure = pressed ? 1 : 0 });
+        await Frames(2);
+    }
+
+    protected async Task Pad(params JoyButton[] buttons)
+    {
+        foreach (var button in buttons)
+        {
+            await Pad(button, true);
+            await Pad(button, false);
+        }
+    }
+
+    protected async Task Stick(JoyAxis axis, params float[] values)
+    {
+        foreach (float value in values)
+        {
+            Input.ParseInputEvent(new InputEventJoypadMotion { Axis = axis, AxisValue = value });
+            await Frames(2);
+        }
+    }
+
     /// <summary>What the window shows, as sRGB bytes.</summary>
     protected async Task<Image> Screen()
     {
@@ -218,6 +245,7 @@ public abstract partial class Stage : Node
         public int Wheels { get; private set; }
         public List<Key> Keys { get; } = [];
         public List<Key> KeyUps { get; } = [];
+        public List<string> Pad { get; } = [];
 
         public override void _UnhandledInput(InputEvent e)
         {
@@ -237,6 +265,12 @@ public abstract partial class Stage : Node
                     break;
                 case InputEventKey { Pressed: false } key:
                     KeyUps.Add(key.PhysicalKeycode);
+                    break;
+                case InputEventJoypadButton button:
+                    Pad.Add((button.Pressed ? "" : "-") + button.ButtonIndex);
+                    break;
+                case InputEventJoypadMotion stick:
+                    Pad.Add(FormattableString.Invariant($"{stick.Axis} {stick.AxisValue:0.##}"));
                     break;
             }
         }

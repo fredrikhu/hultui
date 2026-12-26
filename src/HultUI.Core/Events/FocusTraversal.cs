@@ -98,10 +98,15 @@ internal static class FocusTraversal
     {
         for (var container = ScrollViewAround(current, root); ; container = ScrollViewAround(container, root))
         {
-            if (FindInDirectionWithin(container ?? root, current, direction) is { } found) return found;
+            if (FindInDirectionWithin(container ?? root, current, current.WindowBorderBox, direction) is { } found) return found;
             if (container is null) return null;
         }
     }
+
+    /// <summary>The same for a press that comes from outside the window, from a control of a host's at
+    /// <paramref name="from"/>: what is scrolled out of view is not there.</summary>
+    public static Element? FindInDirection(Element root, Rect from, FocusDirection direction) =>
+        FindInDirectionWithin(root, null, from, direction);
 
     /// <summary>The nearest scroll view around <paramref name="element"/> inside <paramref name="root"/>,
     /// or null when there is none short of it.</summary>
@@ -112,19 +117,19 @@ internal static class FocusTraversal
         return null;
     }
 
-    private static Element? FindInDirectionWithin(Element root, Element current, FocusDirection direction)
+    private static Element? FindInDirectionWithin(Element root, Element? current, Rect from, FocusDirection direction)
     {
         var scratch = RentList();
         try
         {
             CollectReachable(root, scratch);
-            var from = current.WindowBorderBox;
             Element? best = null;
             Rect bestBox = default;
             for (int i = 0; i < scratch.Count; i++)
             {
                 var candidate = scratch[i];
-                if (ReferenceEquals(candidate, current) || Encloses(candidate, current) || Encloses(current, candidate))
+                if (current is not null
+                    && (ReferenceEquals(candidate, current) || Encloses(candidate, current) || Encloses(current, candidate)))
                     continue;
                 var box = candidate.WindowBorderBox;
                 if (box.Width <= 0 || box.Height <= 0 || !IsToward(direction, from, box)) continue;
@@ -176,11 +181,11 @@ internal static class FocusTraversal
     /// the hidden part is not there: on a Shield, Down from the rail's last door went to a card below the
     /// bottom of Home's scrolled page.
     /// </summary>
-    private static bool HiddenFrom(Element candidate, Rect box, Element current)
+    private static bool HiddenFrom(Element candidate, Rect box, Element? current)
     {
         for (var e = candidate.Parent; e is not null; e = e.Parent)
         {
-            if (e is not ScrollViewElement view || Encloses(view, current)) continue;
+            if (e is not ScrollViewElement view || (current is not null && Encloses(view, current))) continue;
             var shown = view.WindowContentBox;
             if (box.Right <= shown.X || box.X >= shown.Right || box.Bottom <= shown.Y || box.Y >= shown.Bottom)
                 return true;

@@ -1516,6 +1516,11 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         var next = focused is not null && OverlayIndexOf(focused) != -2 && Encloses(scope, focused)
             ? FocusTraversal.FindInDirection(scope, focused, direction)
             : FocusTraversal.FindFirstReachable(scope);
+        return FocusByArrow(next, direction);
+    }
+
+    private bool FocusByArrow(Element? next, FocusDirection direction)
+    {
         if (next is null) return false;
         _focusManager.SetFocus(next, direction is FocusDirection.Down or FocusDirection.Right
             ? FocusReason.Next : FocusReason.Previous);
@@ -1523,6 +1528,14 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         RevealInScrollViews(next);
         return true;
     }
+
+    /// <summary>An arrow key or a D-pad brings the focus in from a control of the host's at
+    /// <paramref name="from"/>, in this window's coordinates: to the nearest element that way, or to the
+    /// nearest of all when none is. False when nothing here takes the focus. <see cref="FocusEdge"/> is
+    /// for Tab, which comes in at an end.</summary>
+    internal bool FocusFrom(Rect from, KeyCode arrow) =>
+        DirectionOf(arrow) is { } direction && FocusScope() is { } scope && FocusByArrow(
+            FocusTraversal.FindInDirection(scope, from, direction) ?? FocusTraversal.FindNearest(scope, from), direction);
 
     /// <summary>
     /// A scroll key nothing used scrolls the view the focus is in, as in a browser: a page whose one link
@@ -1551,15 +1564,17 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     {
         if ((key.Modifiers & (KeyModifiers.Shift | KeyModifiers.Ctrl | KeyModifiers.Alt | KeyModifiers.Super)) != 0)
             return null;
-        return key.KeyCode switch
-        {
-            KeyCode.Up => FocusDirection.Up,
-            KeyCode.Down => FocusDirection.Down,
-            KeyCode.Left => FocusDirection.Left,
-            KeyCode.Right => FocusDirection.Right,
-            _ => null,
-        };
+        return DirectionOf(key.KeyCode);
     }
+
+    private static FocusDirection? DirectionOf(KeyCode key) => key switch
+    {
+        KeyCode.Up => FocusDirection.Up,
+        KeyCode.Down => FocusDirection.Down,
+        KeyCode.Left => FocusDirection.Left,
+        KeyCode.Right => FocusDirection.Right,
+        _ => null,
+    };
 
     /// <summary>
     /// Scrolls <paramref name="element"/> into view in each scroll view it is in, innermost first, by
