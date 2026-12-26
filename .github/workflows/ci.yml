@@ -1,7 +1,14 @@
-# Tests every push to main, and every pull request into it.
+# Tests every pull request into main, and main after every merge.
 #
-# The installer workflows gate each release on the same suites, but they only
-# run on a tag — so between releases nothing else checks main at all.
+# A pull request builds everything and runs the framework's tests, and an app's tests only when
+# it changes that app; main runs every test (docs/CI.md, What runs where). The `plan` job decides,
+# with scripts/ci/select_tests.py, which is also the dry run at the desk:
+#
+#   python scripts/ci/select_tests.py plan --base origin/main
+#
+# `test`, the last job, is the one to trust: a required check on main, it fails unless every job
+# passed that should have run. It must report on every run, so nothing here is filtered by path.
+# The release workflows let out only a commit whose full run was green (release-gate.yml).
 #
 # Pull requests are mostly Dependabot's weekly updates (.github/dependabot.yml),
 # tested here before they merge. The trigger is pull_request, never
@@ -23,26 +30,64 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+    # labeled, for full-tests. Any other label starts the run again too, and that is on purpose:
+    # a run that skipped its jobs for it would report `test` as skipped, which GitHub counts as
+    # passed, on a commit that nothing tested.
+    types: [opened, synchronize, reopened, labeled]
   workflow_dispatch:
 
 permissions:
   contents: read
 
+# A pull request's new push cancels its older run. A run on main is never cancelled once it has
+# started: one runs, and one waits. GitHub keeps only the newest waiting run of a group and cancels
+# the one before it, so a commit whose run was cancelled while waiting is covered by the later
+# commit's. A re-run and a run by hand get a group of their own: a re-run of an old commit in
+# main's group would push the newest commit's waiting run out.
 concurrency:
-  group: ci-${{ github.ref }}
-  # The opposite of the release workflows: a newer push supersedes an older one,
-  # because only the tip of main is interesting. A pull request's ref is its own
-  # (refs/pull/<n>/merge), so a new push to one cancels only that one's run.
-  cancel-in-progress: true
+  group: >-
+    ${{ github.event_name == 'pull_request' && format('ci-pr-{0}', github.event.number)
+    || github.event_name == 'push' && github.run_attempt == '1' && 'ci-main'
+    || format('ci-run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   DOTNET_NOLOGO: '1'
   DOTNET_CLI_TELEMETRY_OPTOUT: '1'
 
 jobs:
-  test:
+  # What this run tests. Nothing below decides for itself.
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      skips: ${{ steps.plan.outputs.skips }}
+      windows_apps: ${{ steps.plan.outputs.windows_apps }}
+      junction_shards: ${{ steps.plan.outputs.junction_shards }}
+      linux_apps: ${{ steps.plan.outputs.linux_apps }}
+    steps:
+      # A pull request is checked out merged into main, so HEAD^1 is main and the diff between
+      # them is what the merge changes.
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+
+      - name: Test the CI scripts
+        run: python3 -m unittest discover -s scripts/ci
+
+      - name: Choose the tests
+        id: plan
+        env:
+          EVENT: ${{ github.event_name }}
+          LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+        run: python3 scripts/ci/select_tests.py plan --event "$EVENT" --labels "$LABELS" --base HEAD^1
+
+  # The whole solution, so an app or sample that no longer compiles shows in the pull request that
+  # broke it, and the framework's tests.
+  windows:
     runs-on: windows-2025
-    timeout-minutes: 60
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
         with:
@@ -68,8 +113,13 @@ jobs:
       # context, so they stay out of the automated pass. They gate themselves on
       # HULTUI_UITESTS, which nothing here sets, so they report as skipped —
       # same as the release workflows.
-      - name: Run tests
-        run: dotnet test HultUI.slnx -c Release --no-build
+      - name: Run the framework's tests
+        shell: pwsh
+        run: |
+          python scripts/ci/select_tests.py slnf ci-tests.slnf --set framework --os windows
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          dotnet test ci-tests.slnf -c Release --no-build --logger trx
+          exit $LASTEXITCODE
 
       # Tempo reads .nettrace files with TraceEvent, whose etlx reader makes nine of its types by
       # name; NativeAOT trims their constructors unless Tempo.NetTrace keeps them, and only a
@@ -83,6 +133,14 @@ jobs:
           & "$env:RUNNER_TEMP/tempo-smoke/Tempo.NetTrace.Smoke.exe"
           exit $LASTEXITCODE
 
+      - name: Sum up the tests
+        if: always()
+        uses: ./.github/actions/test-results
+        with:
+          job: windows
+          status: ${{ job.status }}
+          tested: --slnf ci-tests.slnf
+
       # A golden-image mismatch leaves the frame, its baseline and a diff in
       # bin/**/golden-failures (GoldenImage.FailureDirectory) — what is needed to see what moved.
       - name: Upload golden-image failures
@@ -95,7 +153,98 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  # The apps' tests but Junction's: the changed apps' in a pull request, all of them on main. In a
+  # job of its own, beside the framework's tests, because Aperture's alone take over four minutes.
+  windows-apps:
+    needs: plan
+    if: ${{ !contains(fromJSON(needs.plan.outputs.skips), 'windows-apps') }}
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Choose the test projects
+        shell: pwsh
+        env:
+          APPS: ${{ needs.plan.outputs.windows_apps }}
+        run: python scripts/ci/select_tests.py slnf ci-tests.slnf --set apps --os windows --apps "$env:APPS"
+
+      - name: Build
+        run: dotnet build ci-tests.slnf -c Release
+
+      - name: Run the apps' tests
+        run: dotnet test ci-tests.slnf -c Release --no-build --logger trx
+
+      - name: Sum up the tests
+        if: always()
+        uses: ./.github/actions/test-results
+        with:
+          job: windows-apps
+          status: ${{ job.status }}
+          tested: --slnf ci-tests.slnf
+
+      - name: Upload golden-image failures
+        if: failure()
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: golden-failures-windows-apps
+          path: tests/**/bin/**/golden-failures/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # Junction.Tests runs its tests one at a time, each on git repositories of its own: 19 minutes
+  # in one process. tests/Junction.Tests/ci-shards.json splits its classes into parts of equal
+  # time; the last part is every class the others do not name, so no test is lost or run twice.
+  junction:
+    needs: plan
+    if: ${{ !contains(fromJSON(needs.plan.outputs.skips), 'junction') }}
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.plan.outputs.junction_shards) }}
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Build
+        run: dotnet build tests/Junction.Tests -c Release
+
+      - name: Run this part of the tests
+        shell: pwsh
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: |
+          $filter = python scripts/ci/select_tests.py filter Junction $env:SHARD
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          dotnet test tests/Junction.Tests -c Release --no-build --logger trx --filter $filter
+          exit $LASTEXITCODE
+
+      - name: Sum up the tests
+        if: always()
+        uses: ./.github/actions/test-results
+        with:
+          job: junction-${{ matrix.shard }}
+          status: ${{ job.status }}
+          tested: --project tests/Junction.Tests
+
+  # The whole solution on Linux too, the framework's tests that run there, and those of the apps
+  # the plan names (HultUI.CrossPlatform.slnf lists the projects whose tests run on Linux).
   test-linux:
+    needs: plan
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -123,8 +272,25 @@ jobs:
       - name: Let Chromium's sandbox make user namespaces
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
 
+      # EnableWindowsTargeting: a few projects target net11.0-windows (Windows Forms, the
+      # UI-automation tests). They compile here and run on Windows only.
+      - name: Build solution
+        run: dotnet build HultUI.slnx -c Release -p:EnableWindowsTargeting=true
+
       - name: Run tests
-        run: dotnet test HultUI.CrossPlatform.slnf -c Release
+        env:
+          APPS: ${{ needs.plan.outputs.linux_apps }}
+        run: |
+          python3 scripts/ci/select_tests.py slnf ci-tests.slnf --set both --os linux --apps "$APPS"
+          dotnet test ci-tests.slnf -c Release --no-build --logger trx
+
+      - name: Sum up the tests
+        if: always()
+        uses: ./.github/actions/test-results
+        with:
+          job: test-linux
+          status: ${{ job.status }}
+          tested: --slnf ci-tests.slnf
 
       # A golden-image mismatch leaves the frame, its baseline and a diff in
       # bin/**/golden-failures (GoldenImage.FailureDirectory) — what is needed to see what moved.
@@ -139,16 +305,51 @@ jobs:
           retention-days: 7
 
   # Meridian keeps secret values in the platform's keyring, and HultUI's CredentialStore (Junction's
-  # tokens, Aperture's sign-in) does on Linux. The suites above fake it; this job runs
+  # tokens, Aperture's sign-in) does on Linux. The suites above fake it; these two jobs run
   # PlatformKeyringTests and CredentialStoreTests against the real one, which is what proves the
   # P/Invoke: libsecret and a gnome-keyring on Linux, a keychain on macOS (Windows' Credential
-  # Manager needs no setup and is checked by hand). The only macOS job: nothing else here builds for it.
+  # Manager needs no setup and is checked by hand). They run on every pull request, whichever
+  # app it changes.
+  #
+  # Two jobs and not a matrix: `test` needs the Linux one and not the macOS one, and a matrix is
+  # one result to the jobs that need it. The names are the matrix's: main's ruleset requires the
+  # first by name.
   meridian-keyring:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-24.04, macos-15]
-    runs-on: ${{ matrix.os }}
+    name: meridian-keyring (ubuntu-24.04)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      MERIDIAN_KEYRING_TESTS: '1'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Build
+        run: |
+          dotnet build tests/Meridian.Tests -c Release
+          dotnet build tests/Junction.Tests -c Release
+
+      # A private session bus with a Secret Service on it, its login keyring made and unlocked
+      # from stdin: what a desktop session has after sign-in.
+      - name: Run the keyring tests
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends gnome-keyring libsecret-1-0 dbus-daemon
+          dbus-run-session -- sh -c 'printf ci | gnome-keyring-daemon --unlock --components=secrets >/dev/null &&
+            dotnet test tests/Meridian.Tests -c Release --no-build --filter FullyQualifiedName~PlatformKeyringTests &&
+            HULTUI_KEYRING_TESTS=1 dotnet test tests/Junction.Tests -c Release --no-build --filter FullyQualifiedName~CredentialStoreTests'
+
+  # Optional: GitHub often has no macOS runner to give, and cancels the job after 15 minutes. It
+  # shows its result, and neither `test`, the issue about a red main nor a release waits for it.
+  # The only macOS job: nothing else here builds for it.
+  meridian-keyring-macos:
+    name: meridian-keyring (macos-15)
+    runs-on: macos-15
     timeout-minutes: 30
     env:
       MERIDIAN_KEYRING_TESTS: '1'
@@ -164,25 +365,9 @@ jobs:
       - name: Build
         run: dotnet build tests/Meridian.Tests -c Release
 
-      - name: Build HultUI's keyring tests (Linux)
-        if: runner.os == 'Linux'
-        run: dotnet build tests/Junction.Tests -c Release
-
-      # A private session bus with a Secret Service on it, its login keyring made and unlocked
-      # from stdin: what a desktop session has after sign-in.
-      - name: Run the keyring tests (Linux)
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends gnome-keyring libsecret-1-0 dbus-daemon
-          dbus-run-session -- sh -c 'printf ci | gnome-keyring-daemon --unlock --components=secrets >/dev/null &&
-            dotnet test tests/Meridian.Tests -c Release --no-build --filter FullyQualifiedName~PlatformKeyringTests &&
-            HULTUI_KEYRING_TESTS=1 dotnet test tests/Junction.Tests -c Release --no-build --filter FullyQualifiedName~CredentialStoreTests'
-
       # A throwaway keychain, unlocked and made the default: the runner's own login keychain may
       # be locked, and a locked one would ask a person to unlock it.
-      - name: Run the keyring tests (macOS)
-        if: runner.os == 'macOS'
+      - name: Run the keyring tests
         run: |
           security create-keychain -p ci meridian-ci.keychain
           security set-keychain-settings meridian-ci.keychain
@@ -321,3 +506,65 @@ jobs:
           name: docs-site
           path: artifacts/docs
           retention-days: 3
+
+  # The last word on the run, and a required check. always(), because GitHub counts a skipped
+  # check as passed: without it, one failed job would skip this one and let the merge through.
+  # It also runs when the run is cancelled, and then fails. Every job but the optional macOS one
+  # belongs in `needs` (scripts/ci/test_ci.py checks that).
+  test:
+    needs: [plan, windows, windows-apps, junction, test-linux, meridian-keyring, android, docs]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/ci
+
+      - uses: actions/download-artifact@v8
+        continue-on-error: true
+        with:
+          pattern: test-summary-*
+          path: summaries
+
+      - name: Check that every job passed
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          mkdir -p summaries
+          python3 scripts/ci/results.py check summaries
+
+  # A pull request's failure is its author's to see. One on main is nobody's, so it gets an issue:
+  # opened, or updated while one is open. Not for a run someone cancelled, and not for the macOS
+  # job, which `test` does not need.
+  report-red-main:
+    needs: test
+    if: ${{ !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.test.result == 'failure' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read   # the jobs of this run, and the last green run
+      issues: write
+    steps:
+      # The history, for what was merged since; without the files' old contents.
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          filter: blob:none
+          sparse-checkout: scripts/ci
+
+      - uses: actions/download-artifact@v8
+        continue-on-error: true
+        with:
+          pattern: test-summary-*
+          path: summaries
+
+      - name: Open or update the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p summaries
+          python3 scripts/ci/main_runs.py issue summaries

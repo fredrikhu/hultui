@@ -193,6 +193,9 @@ On GitHub (Settings of `fredrikhu/hultui`):
 
 ### A release
 
+The tagged commit needs a green full test run on `main`. `docs/CI.md`, Releases, says how that is
+checked and how to override it.
+
 1. Check that the commit to release is on `main` and green. The pack job refuses a tag on a
    commit that is not on `main`.
 2. Push one tag (never more than three at once: GitHub raises no event for a push of more):

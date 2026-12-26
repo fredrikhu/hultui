@@ -79,7 +79,8 @@ it changes with it. Only in a virtual machine.
 
 - `dotnet build`/`dotnet test` take **one** project per invocation (MSB1008) — run them separately or use the solution.
 - MSB3027 "file locked" usually means a previously launched sample app still holds its exe — find and `Stop-Process` it.
-- Reference CI: `.github/workflows/ci.yml` (`test` on hosted windows-2025 runs the whole slnx and lets the UiTests skip themselves; `test-linux` on hosted ubuntu-24.04 with the slnf). GitHub-hosted runners only, never self-hosted: `docs/CI.md`.
+- Reference CI: `.github/workflows/ci.yml`, explained in `docs/CI.md` (What runs where). **A pull request does not run an app's tests unless it changes that app**: it builds everything and runs the framework's tests, and `main` runs all of them after the merge. So before a framework change that apps may feel, run those apps' tests here (`dotnet test tests/Junction.Tests -c Release`), or give the pull request the label `full-tests`. `python scripts/ci/select_tests.py plan --base origin/main` prints what a branch will run. GitHub-hosted runners only, never self-hosted.
+- **An app's test that finds a framework bug needs a small framework test beside the fix**, one that fails without it and has no app in it (`HultUI.Core.Tests` or `HultUI.Headless.Tests`). Otherwise the next pull request can bring the bug back unseen.
 
 ### On Linux, from this Windows machine (WSL)
 
