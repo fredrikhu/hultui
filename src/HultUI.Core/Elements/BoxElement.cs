@@ -165,6 +165,20 @@ public class BoxElement : Element
         }
     }
 
+    /// <summary>With a background that shows at all. A border, a shadow or an outline alone does not
+    /// fill it: what is behind shows through the middle.</summary>
+    internal override bool FillsBox
+    {
+        get
+        {
+            if (BackgroundColor.A > 0) return true;
+            if (BackgroundGradient is not { } gradient) return false;
+            for (int i = 0; i < gradient.Stops.Count; i++)
+                if (gradient.Stops[i].Color.A > 0) return true;
+            return false;
+        }
+    }
+
     private bool HasBorder
     {
         get

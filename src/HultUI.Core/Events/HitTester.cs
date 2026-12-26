@@ -14,7 +14,45 @@ public static class HitTester
     /// </summary>
     public static Element? HitTest(Element root, Point point)
     {
-        return HitTestRecursive(root, point, clipRect: null, realize: false);
+        return HitTestRecursive(root, point, clipRect: null, Look.Drawn);
+    }
+
+    /// <summary>How <see cref="HitTestRecursive"/> looks.</summary>
+    [Flags]
+    private enum Look : byte
+    {
+        /// <summary>For the deepest element, over the rows the last frame made.</summary>
+        Drawn = 0,
+        /// <summary>First brings the content of each scroll view on the way up to date.</summary>
+        Realize = 1,
+        /// <summary>For the deepest element that is there for the user (<see cref="IsUi"/>), through every other.</summary>
+        UiOnly = 2,
+    }
+
+    /// <summary>
+    /// Whether <paramref name="point"/> is on something in this tree that is there for the user, rather than
+    /// on what is behind the tree: something that takes the pointer, scrolls or fills its box, at any depth,
+    /// or a small target's larger area (<see cref="Element.ExtendsHitArea"/>). The boxes that only lay out
+    /// others are looked through, unlike in <see cref="HitTest(Element, Point)"/>, which ends at the first
+    /// one there. docs/design/HOST-INPUT.md §2.
+    /// </summary>
+    internal static bool HasUiAt(Element root, Point point) =>
+        HitTestRecursive(root, point, clipRect: null, Look.UiOnly) is not null
+        || (root.HasExtendedHitAreaBelow && PointerTarget(root, point) is { ExtendsHitArea: true });
+
+    /// <summary>Whether <paramref name="element"/> itself, its children aside, is there for the user. What
+    /// takes the pointer counts at opacity 0 as well, as a press there goes to it.</summary>
+    private static bool IsUi(Element element) =>
+        element.TakesPointer
+        || element is ScrollViewElement { CanAutoScroll: true }
+        || (element.FillsBox && IsShown(element));
+
+    /// <summary>Whether nothing from <paramref name="element"/> up is at opacity 0.</summary>
+    private static bool IsShown(Element element)
+    {
+        for (Element? e = element; e is not null; e = e.Parent)
+            if (e.RenderOpacity <= 0f) return false;
+        return true;
     }
 
     /// <summary>The side a small target's area is widened to: WCAG 2.5.8's.</summary>
@@ -37,7 +75,7 @@ public static class HitTester
     /// which would otherwise find the rows the list had before the scroll, or none where new ones come.</param>
     internal static Element? PointerTarget(Element root, Point point, bool realize = false)
     {
-        var hit = HitTestRecursive(root, point, clipRect: null, realize);
+        var hit = HitTestRecursive(root, point, clipRect: null, realize ? Look.Realize : Look.Drawn);
         if (!root.HasExtendedHitAreaBelow) return hit;
 
         // The nearest thing round the point that is there for the pointer: only what is in it may take the point.
@@ -129,12 +167,12 @@ public static class HitTester
         var box = element.Layout.AbsoluteBorderBox.Deflate(new Thickness(0.5f));
         var at = element.PointerToLayout(point);
         at = new Point(Math.Clamp(at.X, box.X, box.Right), Math.Clamp(at.Y, box.Y, box.Bottom));
-        for (var hit = HitTestRecursive(root, element.LayoutToPointer(at), clipRect: null, realize: false); hit is not null; hit = hit.Parent)
+        for (var hit = HitTestRecursive(root, element.LayoutToPointer(at), clipRect: null, Look.Drawn); hit is not null; hit = hit.Parent)
             if (ReferenceEquals(hit, element)) return true;
         return false;
     }
 
-    private static Element? HitTestRecursive(Element element, Point point, Rect? clipRect, bool realize)
+    private static Element? HitTestRecursive(Element element, Point point, Rect? clipRect, Look look)
     {
         // If we have a clip rect, check if the point is inside it (parent space).
         if (clipRect.HasValue && !clipRect.Value.Contains(point))
@@ -169,7 +207,7 @@ public static class HitTester
 
         if (element is ScrollViewElement scrollView)
         {
-            if (realize) scrollView.UpdateContentSize();
+            if ((look & Look.Realize) != 0) scrollView.UpdateContentSize();
             // ScrollView clips to content box and offsets hit test point.
             // Both point and clip rect must be transformed into content-space
             // so that child AbsoluteX/Y (which don't account for scroll) can be
@@ -197,14 +235,14 @@ public static class HitTester
         var children = ZOrderHelper.GetChildrenInZOrder(element);
         for (int i = children.Count - 1; i >= 0; i--)
         {
-            var hit = HitTestRecursive(children[i], childPoint, childClip, realize);
+            var hit = HitTestRecursive(children[i], childPoint, childClip, look);
             if (hit is not null)
                 return hit;
         }
 
         // No child was hit, this element is the target — unless it has asked to be
         // looked through, in which case whatever is behind it gets the pointer.
-        return element.IsHitTestVisible ? element : null;
+        return element.IsHitTestVisible && ((look & Look.UiOnly) == 0 || IsUi(element)) ? element : null;
     }
 
     /// <summary>

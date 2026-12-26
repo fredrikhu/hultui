@@ -1,3 +1,4 @@
+using HultUI.Testing;
 using HultUI.Core.Accessibility;
 using HultUI.Core.Builders;
 using HultUI.Core.Components;
@@ -224,4 +225,22 @@ public sealed class ViewButtonsTests
     }
 
     private static bool Near((float X, float Y) a, (float X, float Y) b) => MathF.Abs(a.X - b.X) < 0.1f && MathF.Abs(a.Y - b.Y) < 0.1f;
+
+    /// <summary>A game round the diagram leaves alone the keys the diagram acts on
+    /// (docs/design/HOST-INPUT.md): with the focus on a node, on the buttons in the corner, and with
+    /// each node a button of its own.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void EveryKeyADiagramActsOn_IsSaidToBeUsed(bool first)
+    {
+        Assert.Empty(KeyUse.Unmarked(() => new KeysScene().Mount().Width(480).Height(380), out int used,
+            (session, _) => session.Window.Window.FocusEdge(first)));
+        Assert.True(used >= 4, $"{used} keys");
+    }
+
+    private sealed class KeysScene : Component
+    {
+        public override Element Build() => Diagram.Surface(PlacementTests.Sample()).Controls().ReducedMotion();
+    }
 }

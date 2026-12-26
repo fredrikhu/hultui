@@ -194,6 +194,19 @@ Down drive its list that way. Two things say what the field did with one:
 A text area leaves Enter with Ctrl or Alt to the app (a send, a submit): it types no
 newline, where it typed one before the app's handler sent the text with it.
 
+**A host that shows the window among things of its own, such as a game, asks whether a key was used.**
+`Window.SendInput` handles an input and returns that answer; `Window.HasUiAt` says whether a point is the
+UI's. Three things to know:
+
+- **Set `Handled` on every key your handler acts on.** A handler that marks nothing leaves the key to the host too,
+  so the game acts on it as well.
+- **Tab does not wrap there.** Past the last element nothing moves and the key is not used, so the host can go on
+  to its own next control. The same goes for an arrow at the edge with `ArrowKeysMoveFocus` on.
+- **While the user types,** letters, digits and the caret's keys are used. Escape, Enter, function keys and Ctrl, Alt
+  and Super chords are used only when something in the window took them.
+
+The rules are in [design/HOST-INPUT.md](design/HOST-INPUT.md).
+
 ---
 
 ## Scrolled into view
