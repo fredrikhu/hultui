@@ -10,7 +10,7 @@ namespace HultUI.Godot;
 // What Godot tells the control, and what HultUI asks of Godot in return.
 public partial class HultUIControl
 {
-    private static readonly G.StringName FocusPreviousAction = "ui_focus_prev";
+    private static readonly G.StringName FocusNextAction = "ui_focus_next", FocusPreviousAction = "ui_focus_prev";
 
     /// <summary>Whether the player is typing here: a text field has the keyboard. See
     /// <see cref="HultUIApplicationHost.IsTyping"/>, which asks every control.</summary>
@@ -73,7 +73,7 @@ public partial class HultUIControl
 
             case G.InputEventKey key:
                 if (key.Pressed) KeyboardInUse(window);
-                used = SendKey(window, key);
+                used = SendKey(window, key) || GoesRound(window, key);
                 break;
 
             case var _ when ButtonOf(e) is { } button:
@@ -114,6 +114,16 @@ public partial class HultUIControl
 
     // ──── focus: Godot has one for the whole game ────
 
+    // Tab past the last element is Godot's, for its next control. With no other one, as with a menu over the whole screen,
+    // that is this control again, and Godot leaves the focus where it is.
+    private bool GoesRound(Window window, G.InputEventKey key)
+    {
+        bool next = key.IsActionPressed(FocusNextAction, allowEcho: true, exactMatch: true);
+        if (!next && !key.IsActionPressed(FocusPreviousAction, allowEcho: true, exactMatch: true)) return false;
+        var other = next ? FindNextValidFocus() : FindPrevValidFocus();
+        return (other is null || other == this) && window.FocusEdge(first: next);
+    }
+
     // Godot moves the focus for the left button alone, and not for a finger it does not repeat as a mouse.
     private void FollowPress()
     {
@@ -126,8 +136,10 @@ public partial class HultUIControl
     // nobody holding Godot's, this control takes it; with another control holding it, HultUI lets go.
     private void KeepOneFocus()
     {
+        bool asked = _readerActed;
+        _readerActed = false;
         if (_window?.FocusedElement is null || HasFocus()) return;
-        if (CanHaveFocus && GetViewport().GuiGetFocusOwner() is null) GrabFocus();
+        if (CanHaveFocus && (asked || GetViewport().GuiGetFocusOwner() is null)) GrabFocus();
         else _window.ClearFocus();
     }
 
@@ -303,6 +315,12 @@ internal sealed partial class HultUIControlEvents : G.Node
                 break;
             case NotificationWMWindowFocusOut:
                 _control?.GameWindowActivated(false);
+                break;
+            case NotificationAccessibilityUpdate:
+                _control?.TellReaders();
+                break;
+            case NotificationAccessibilityInvalidate:
+                _control?.ForgetReaders();
                 break;
         }
     }

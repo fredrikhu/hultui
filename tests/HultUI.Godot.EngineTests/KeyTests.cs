@@ -115,6 +115,28 @@ public partial class KeyTests : Stage
     }
 
     [EngineTest]
+    public async Task Tab_goes_round_where_there_is_no_other_control()
+    {
+        var ui = await Form();
+        _before.Hide();
+        _after.Hide();
+        ui.GrabFocus();
+        await Frames(1);
+        Equal(_first, ui.Window!.FocusedElement);
+        foreach (var next in (Element[])[_field, _last, _first, _field])
+        {
+            await Press(Key.Tab);
+            Equal(next, ui.Window.FocusedElement);
+        }
+        foreach (var previous in (Element[])[_first, _last, _field])
+        {
+            await Press(Key.Tab, shift: true);
+            Equal(previous, ui.Window.FocusedElement);
+        }
+        Equal(0, GameKeys.Count(k => k == Key.Tab));
+    }
+
+    [EngineTest]
     public async Task A_click_in_the_game_gives_it_the_keys()
     {
         var ui = await Form();

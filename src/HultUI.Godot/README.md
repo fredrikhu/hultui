@@ -26,7 +26,9 @@ Attach it to a `Control` that fills a `CanvasLayer`, and press Play.
 **It needs** Godot 4.8 or later in the .NET edition, the .NET 11 SDK, and `<TargetFramework>net11.0</TargetFramework>` in the
 game's project. Games run on Windows and Linux, x64.
 
-**It does not do yet:** screen readers do not see HultUI's controls in a game, and there is no on-screen keyboard.
+**Screen readers** (Narrator, NVDA and Orca) read the controls through Godot's own support for them.
+
+**Not there yet:** an on-screen keyboard.
 
 The guide has the rest, from gamepads and pausing to speed and exporting:
 [docs/GODOT.md](https://github.com/fredrikhu/hultui/blob/main/docs/GODOT.md). A small game that uses it is

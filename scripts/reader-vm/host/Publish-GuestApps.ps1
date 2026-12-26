@@ -10,10 +10,15 @@ copies the pack into the guest at the start of each run (each run starts from th
 
 .EXAMPLE
 pwsh -File scripts/reader-vm/host/Publish-GuestApps.ps1 -Commit e0a88fe8
+
+.EXAMPLE
+pwsh -File scripts/reader-vm/host/Publish-GuestApps.ps1 -Commit e0a88fe8 -Apps coinfield,walk-godot -Godot C:\Godot\Godot_v4.8-stable_mono_win64_console.exe
+The two Godot games, for checks/godot.json. Godot needs its export templates installed.
 #>
 param(
     [Parameter(Mandatory)][string]$Commit,
-    [string[]]$Apps = @('junction', 'meridian', 'fluent')
+    [string[]]$Apps = @('junction', 'meridian', 'fluent'),
+    [string]$Godot = $env:GODOT       # 4.8, the .NET edition: for the games alone
 )
 $ErrorActionPreference = 'Stop'
 $Apps = @($Apps | ForEach-Object { $_ -split ',' } | ForEach-Object Trim | Where-Object { $_ })   # pwsh -File passes "a,b" as one string
@@ -40,7 +45,11 @@ $projects = @{
     tray     = @{ Path = 'scripts/reader-vm/guest/tray-app/TrayApp.csproj'; Exe = 'TrayApp.exe' }
     # The WinUI reference (plan 24, 7.3): Windows' own XAML, no HultUI. Built only when asked for: -Apps winui.
     winui    = @{ Path = 'scripts/reader-vm/guest/winui-reference/WinUiReference.csproj'; Exe = 'WinUiReference.exe' }
+    # HultUI in a Godot game (plan 26, 4.6): the sample game, and the page of "walk". Exported by Godot, when asked for.
+    coinfield    = @{ Game = 'samples/HultUI.Samples.Godot'; Exe = 'CoinField.exe' }
+    'walk-godot' = @{ Game = 'scripts/orca/GodotWalk'; Exe = 'GodotWalk.exe' }
 }
+if (($Apps | Where-Object { $projects[$_].Game }) -and -not ($Godot -and (Test-Path $Godot))) { throw 'the games need -Godot, or GODOT: the path of Godot 4.8 for .NET' }
 
 if (-not (Test-Path $src)) {
     New-Item -ItemType Directory -Force -Path $c.Build | Out-Null
@@ -54,6 +63,13 @@ Use-TimingLock -Who "reader-vm:publish-$short" -Script {
         $dest = Join-Path $out $app
         if (Test-Path (Join-Path $dest $p.Exe)) { Write-HarnessLog "$app already published for $short"; continue }
         Write-HarnessLog "publish $app at $short"
+        if ($p.Game) {
+            New-Item -ItemType Directory -Force -Path $dest | Out-Null
+            # Piped, or PowerShell does not wait for it. It ends with 0 after some errors too: so the file is looked for.
+            & $Godot --headless --path (Join-Path $src $p.Game) --export-release Windows (Join-Path $dest $p.Exe) 2>&1 | Tee-Object -Variable said | Out-Null
+            if ($LASTEXITCODE -ne 0 -or -not (Test-Path (Join-Path $dest $p.Exe))) { throw "export $app failed: $LASTEXITCODE`n$($said -join "`n")" }
+            continue
+        }
         # --disable-build-servers: no MSBuild nodes or compiler server left behind. Never "build-server
         # shutdown", which would stop other sessions' build servers too.
         & dotnet publish (Join-Path $src $p.Path) -c Release -r win-x64 --self-contained -o $dest -nologo -v quiet --disable-build-servers

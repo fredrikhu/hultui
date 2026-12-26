@@ -55,6 +55,10 @@
          (AccessibilityFocus). Its tests build trees as the window does (AccessibilityTreeBuilder). -->
     <InternalsVisibleTo Include="HultUI.Platform.Accessibility.Android" />
     <InternalsVisibleTo Include="HultUI.Platform.Accessibility.Android.Tests" />
+    <!-- The bridge to Godot's accessibility, a borrower of the window's diff too: a list's items served on demand, a
+         node's box in its scroll view's content, and where a reader's focus is. -->
+    <InternalsVisibleTo Include="HultUI.Godot" />
+    <InternalsVisibleTo Include="HultUI.Godot.Tests" />
     <!-- The perf suite's UIA and AT-SPI rigs stand in front of the bridges and, as they do, keep
          nothing of a diff past the call (ITreeDiffBorrower): the window lends them its diff. -->
     <InternalsVisibleTo Include="HultUI.Samples.PerfSuite" />

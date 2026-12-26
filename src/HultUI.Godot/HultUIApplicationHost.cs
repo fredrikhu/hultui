@@ -86,6 +86,7 @@ public static class HultUIApplicationHost
         Window window;
         if (_application is null)
         {
+            AccessibilityBridgeFactory.Platform = static window => (window.PlatformWindow as GodotPlatformWindow)?.Control.ShowToReaders(window);
             // The game's players are not developers: F11, F12 and Ctrl+Shift+I are the game's unless it asks for them.
             _application = new Application(Platform, title, width, height)
             {

@@ -123,6 +123,7 @@ public partial class HultUIControl : G.Control
     private void OnTreeExiting()
     {
         WatchFocus(false);
+        ForgetReaders();
         Show(false);
     }
 
@@ -163,6 +164,8 @@ public partial class HultUIControl : G.Control
     {
         ShowMouse();
         SetInputMethod(false);
+        ForgetReaders();
+        _readers = null;
         _window = null;
         _platform = null;
         HultUIApplicationHost.Unmount(this);
@@ -249,6 +252,7 @@ public partial class HultUIControl : G.Control
 
     internal void BeforeFrame(GodotDirect3D? card)
     {
+        _readers?.Tick(Environment.TickCount64, _userScale);
         if (_platform is not { IsHidden: false } platform) return;
         platform.DrawOn(card);
         var (width, height, scale) = PixelSize();

@@ -1,0 +1,19 @@
+<Project Sdk="Godot.NET.Sdk/4.8.0">
+
+  <!-- Not in HultUI.slnx: Godot builds it. The references are as in samples/HultUI.Samples.Godot, which says why. -->
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Walk\Walk.cs" Link="Walk.cs" />
+    <HultUIProject Include="HultUI.Godot;HultUI;HultUI.Core;HultUI.Text;HultUI.Rendering.Skia;HultUI.Platform.SDL3" />
+    <HultUIProject Include="HultUI.Platform.Accessibility.Windows;HultUI.Platform.Accessibility.Linux" />
+    <ProjectReference Include="@(HultUIProject->'..\..\..\src\%(Identity)\%(Identity).csproj')" SetConfiguration="Configuration=Release" />
+  </ItemGroup>
+  <Import Project="..\..\..\src\HultUI.Godot\buildTransitive\HultUI.Godot.targets" />
+
+</Project>

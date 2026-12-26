@@ -284,7 +284,7 @@ public partial class LifeTests : Stage
             await Frames(1);
             Equal(uploads + 1, ui.Picture.Uploads);
             Near(ui.Size.X, root.WindowBorderBox.Width, 0.6f);
-            Near(ui.Size.X, ui.Picture.Size.X, 0.6f);
+            Near(ui.Size.X * GetViewport().GetStretchTransform().Scale.X, ui.Picture.Size.X, 0.6f);
         }
     }
 

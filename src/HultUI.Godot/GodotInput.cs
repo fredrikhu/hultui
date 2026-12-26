@@ -176,4 +176,13 @@ internal static class GodotInput
             at += char.IsHighSurrogate(text[at]) && at + 1 < text.Length ? 2 : 1;
         return at;
     }
+
+    /// <summary>How many code points there are before <paramref name="utf16"/> in <paramref name="text"/>.</summary>
+    public static int ToCodePoints(string text, int utf16)
+    {
+        int count = 0;
+        for (int at = 0; at < utf16; count++)
+            at += char.IsHighSurrogate(text[at]) && at + 1 < text.Length ? 2 : 1;
+        return count;
+    }
 }

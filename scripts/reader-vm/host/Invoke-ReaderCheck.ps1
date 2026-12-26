@@ -26,6 +26,7 @@ param(
     [string]$Build,
     [string]$RunName = ('{0:yyyyMMdd-HHmmss}' -f (Get-Date)),
     [switch]$Record,
+    [switch]$DebugNvda,       # nvda.log then tells what NVDA does with each UI Automation event, and why it drops one
     [switch]$NoRestore,
     [switch]$KeepRunning
 )
@@ -61,6 +62,12 @@ $appDefs = @{
     meridian = @{ Exe = $manifest.exe.meridian; Env = @{ XDG_CONFIG_HOME = 'C:\fixtures\config' }; Args = @() }
     fluent   = @{ Exe = $manifest.exe.fluent; Env = @{}; Args = @() }
     walk     = @{ Exe = $manifest.exe.walk; Env = @{}; Args = @() }
+    # The same page in a Godot game, and the sample game (docs/GODOT.md). On ANGLE: the VM has no graphics card.
+    'walk-godot' = @{ Exe = $manifest.exe.'walk-godot'; Env = @{}; Args = @('--rendering-driver', 'opengl3_angle') }
+    # Godot's own controls, no HultUI, to compare with.
+    'godot-native' = @{ Exe = $manifest.exe.'walk-godot'; Env = @{}; Args = @('--rendering-driver', 'opengl3_angle', '--', 'native') }
+    coinfield = @{ Exe = $manifest.exe.coinfield; Env = @{}
+                   Args = @('--rendering-method', 'gl_compatibility', '--rendering-driver', 'opengl3_angle') }
     # The terminal sample on its own demo shell, whose output is the same every time.
     terminal = @{ Exe = $manifest.exe.terminal; Env = @{}; Args = @('--demo') }
     # On an assembly every Windows has: 8 namespaces, 11 edges.
@@ -282,6 +289,14 @@ function Invoke-OneCheck {
             Start-Sleep -Seconds 2
         }
         if ($ReaderName -eq 'nvda') {
+            if ($DebugNvda) {
+                Invoke-Guest {
+                    $f = 'C:\Users\reader\AppData\Roaming\nvda\nvda.ini'
+                    $ini = [IO.File]::ReadAllText($f) -replace 'loggingLevel = IO', 'loggingLevel = DEBUG'
+                    if ($ini -notmatch '\[debugLog\]') { $ini += "`n[debugLog]`n`tUIA = True`n`tevents = True`n" }
+                    [IO.File]::WriteAllText($f, $ini)
+                }
+            }
             $r = Invoke-GuestDesktop -ScriptText "(Start-Process 'C:\Program Files\NVDA\nvda.exe' -PassThru).Id"
             $readerPid = [int]($r.Out.Trim()); $started += $readerPid
             $deadline = (Get-Date).AddSeconds(60)

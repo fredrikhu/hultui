@@ -21,6 +21,11 @@
     <!-- What needs no engine. A test that touches a Godot object ends the process: there is no engine to make one.
          Those are in tests/HultUI.Godot.EngineTests, which Godot runs. -->
     <ProjectReference Include="..\..\src\HultUI.Godot\HultUI.Godot.csproj" />
+    <ProjectReference Include="..\..\src\HultUI.Headless\HultUI.Headless.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Shared\RandomPage.cs" Link="Shared\RandomPage.cs" />
   </ItemGroup>
 
 </Project>

@@ -1325,6 +1325,25 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         _a11yMaxEager = AccessibilityTreeBuilder.MaxEagerVirtualItemsOf(bridge);
     }
 
+    /// <summary>Drops the applied tree: the next frame in which a client listens builds it anew and tells all of it. For
+    /// a bridge that let go of everything it was told while its client may be there still, too: a control taken out of a
+    /// game's scene and put back in one frame.</summary>
+    internal void ForgetAccessibilityTree()
+    {
+        _previousA11yTree = null;
+        _a11yWasActive = false;
+        _a11yFocusElement = null;   // and the element, which may leave the tree while no one listens
+        _a11yPendingFocusId = null;
+        _a11yLayoutRefreshPending = false;
+        _a11yOverlayRefreshPending = false;
+        _a11yRangeRefreshPending = false;
+        _a11yRangeChanged.Clear();
+        _a11yMenuFocus = null;
+        _a11yPressHold = -1;
+        _a11yHeldTell = false;
+        _a11yHeldFocused = _a11yHeldPrevious = null;
+    }
+
     /// <summary>For tests: the most items a list has as item nodes in this window's trees, past which
     /// they are served on demand (the bridge's number).</summary>
     internal int AccessibilityMaxEagerItems => _a11yMaxEager;
@@ -3655,17 +3674,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         else if (!a11yActive && _a11yWasActive)
         {
             // Client detached — drop the snapshot so the next attach rebuilds fresh.
-            _previousA11yTree = null;
-            _a11yFocusElement = null;   // and the element, which may leave the tree while no one listens
-            _a11yPendingFocusId = null;
-            _a11yLayoutRefreshPending = false;
-            _a11yOverlayRefreshPending = false;
-            _a11yRangeRefreshPending = false;
-            _a11yRangeChanged.Clear();
-            _a11yMenuFocus = null;
-            _a11yPressHold = -1;
-            _a11yHeldTell = false;
-            _a11yHeldFocused = _a11yHeldPrevious = null;
+            ForgetAccessibilityTree();
         }
         if (a11yActive && _previousA11yTree is { } told)
         {
