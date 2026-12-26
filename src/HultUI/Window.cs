@@ -3834,7 +3834,8 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         _perf.BeginRender();
         using (_tracer.Begin("Phase", "Render"))
         {
-            ctx.BeginFrame(PlatformWindow.LayoutWidth, PlatformWindow.LayoutHeight, PlatformWindow.DisplayScale, theme.Background);
+            ctx.BeginFrame(PlatformWindow.LayoutWidth, PlatformWindow.LayoutHeight, PlatformWindow.DisplayScale,
+                IsSeeThrough ? Color.Transparent : theme.Background);
             ElementRenderer.RenderTree(root, ctx, _tracer);
         }
         _perf.EndRender();

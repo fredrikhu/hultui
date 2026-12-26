@@ -1,0 +1,23 @@
+; Engine configuration file. What a run varies is set by Runner.cs or on the command line (run.py).
+
+config_version=5
+
+[application]
+
+config/name="HultUI.Godot.EngineTests"
+run/main_scene="res://Main.tscn"
+config/features=PackedStringArray("4.8", "C#", "Forward Plus")
+
+[display]
+
+window/size/viewport_width=1000
+window/size/viewport_height=700
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+window/dpi/allow_hidpi=true
+; Somebody may be working at this computer.
+window/size/no_focus=true
+
+[dotnet]
+
+project/assembly_name="HultUI.Godot.EngineTests"

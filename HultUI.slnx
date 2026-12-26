@@ -64,6 +64,7 @@
     <Project Path="src/HultUI.Icons.Files/HultUI.Icons.Files.csproj" />
     <Project Path="src/HultUI.Platform.SDL3/HultUI.Platform.SDL3.csproj" />
     <Project Path="src/HultUI.WinForms/HultUI.WinForms.csproj" />
+    <Project Path="src/HultUI.Godot/HultUI.Godot.csproj" />
     <Project Path="src/HultUI.Platform.Accessibility.Windows/HultUI.Platform.Accessibility.Windows.csproj" />
     <Project Path="src/HultUI.Platform.Accessibility.Linux/HultUI.Platform.Accessibility.Linux.csproj" />
     <Project Path="src/HultUI.Platform.Accessibility.Android/HultUI.Platform.Accessibility.Android.csproj" />
@@ -102,6 +103,7 @@
     <Project Path="tests/HultUI.UiTests/HultUI.UiTests.csproj" />
     <Project Path="tests/HultUI.UiTests.VulkanProbe/HultUI.UiTests.VulkanProbe.csproj" />
     <Project Path="tests/HultUI.Headless.Tests/HultUI.Headless.Tests.csproj" />
+    <Project Path="tests/HultUI.Godot.Tests/HultUI.Godot.Tests.csproj" />
     <Project Path="tests/HultUI.Media.Tests/HultUI.Media.Tests.csproj" />
     <Project Path="tests/HultUI.Media.Backends.Tests/HultUI.Media.Backends.Tests.csproj" />
     <Project Path="tests/HultUI.Samples.VideoPlayer.Tests/HultUI.Samples.VideoPlayer.Tests.csproj" />

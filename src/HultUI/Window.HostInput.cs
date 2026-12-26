@@ -8,6 +8,20 @@ namespace HultUI;
 // point is the UI's, and whether the UI used an input (docs/design/HOST-INPUT.md).
 public sealed partial class Window
 {
+    /// <summary>The theme's background is not painted, so what the host has behind the window shows where the tree
+    /// draws nothing (HultUI.Godot).</summary>
+    internal bool IsSeeThrough
+    {
+        get => _isSeeThrough;
+        set
+        {
+            if (value == _isSeeThrough) return;
+            _isSeeThrough = value;
+            _root?.MarkPaintDirty();
+        }
+    }
+    private bool _isSeeThrough;
+
     /// <summary>SendInput is handling an input: the host has controls after the last element here.</summary>
     private bool _fromHost;
 
