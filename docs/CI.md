@@ -14,7 +14,7 @@ setup guide is in the history: `git show 65ff6ae6:docs/SELF-HOSTED-RUNNERS.md`.
 | Workflow | Runs on | Jobs | Proves or produces |
 |---|---|---|---|
 | `ci.yml` | push to `main`, a pull request into `main`, by hand | `plan`, `windows`, `windows-apps`, `junction` (four parts), `test-linux`, `meridian-keyring` (Linux, macOS), `android`, `docs`, `test`, `report-red-main` | the solution builds on both OSes, and its tests pass (which ones: the next section); Meridian's secrets in the real Linux and macOS keyrings; the Android spike's and Aperture's APKs, smoke-tested on an emulator (`scripts/android-smoke.ps1`); the DocFX site with warnings as errors |
-| `<app>-installer.yml` (Junction, Vesper, Meridian, Aperture, Reel, Lattice, Tempo) | an `<app>-vX.Y.Z` tag, by hand | `test`, `test-linux` (Junction, Meridian, Lattice, Tempo), `installer`, `rpm` | the app's tests, a NativeAOT build, an Inno Setup installer, and a Fedora RPM (`linux-rpm.yml`, built in a Fedora container, signed when `RPM_SIGNING_KEY` is set; `packaging/linux/README.md`); a GitHub release on a tag with both |
+| `<app>-installer.yml` (Junction, Vesper, Meridian, Aperture, Reel, Lattice, Tempo) | an `<app>-vX.Y.Z` tag, by hand | `test` (Junction: four parts, and `test-framework`), `test-linux` (Junction, Meridian, Lattice, Tempo), `installer`, `rpm` | the app's tests and those of the framework libraries it stands on (Releases), a NativeAOT build, an Inno Setup installer, and a Fedora RPM (`linux-rpm.yml`, built in a Fedora container, signed when `RPM_SIGNING_KEY` is set; `packaging/linux/README.md`); a GitHub release on a tag with both |
 | `aperture-android.yml` | an `aperture-android-vX.Y.Z` tag, by hand from `main` | `build`, `sign` | Aperture's Release APK, smoke-tested on an emulator (`scripts/android-release-smoke.ps1`), then signed with the release key in the `android-release` environment; a GitHub release on a tag (`docs/ANDROID.md`, Releases) |
 | `nuget.yml` | a `hultui-vX.Y.Z` tag, a pull request into `main` that touches what goes into a package, by hand | `pack`, `publish` (tag only, in the `nuget` environment) | the 28 framework packages, checked by `scripts/check_packages.py`; on a tag, published to nuget.org through Trusted Publishing with build provenance (`docs/PACKAGING.md`, Publishing) |
 | `mpv-natives.yml` | an `mpv-natives-v*` tag, by hand | `windows`, `linux`, `android`, `package`, `nuget` (tag only) | the trimmed LGPL libmpv for both OSes, proved by the backend tests, and for Android (arm64, x86_64, checked by its build), and `HultUI.Media.Mpv.Natives`; on a tag, that package on nuget.org |
@@ -250,6 +250,14 @@ Publishing).
   This skips only the check. The workflow's own tests still have to pass, and the run shows a warning
   that the check was skipped. Every release workflow takes it, `nuget.yml` and the natives included.
 
+- **An installer workflow runs its own app's tests, not the whole solution's**: the app's suite, and
+  of the framework's `HultUI.Headless.Tests` (real render passes) and suites of libraries the
+  app builds on. On Linux, Junction's and Meridian's run those framework suites only. The green
+  run on `main` covers the rest, so a release forced past the check has had no other tests.
+  Junction.Tests runs in the same parts as in `ci.yml`: when their number in
+  `tests/Junction.Tests/ci-shards.json` changes, change `shard:` in `junction-installer.yml` too
+  (`scripts/ci/test_ci.py` fails until you do).
+
 - **Push at most three tags in one `git push`.** For a larger push GitHub fires no push events
   at all, so no release workflow starts. If that happens, start each one from its tag:
 
@@ -279,7 +287,7 @@ repository still private:
 | `ci.yml` `test` (Windows) | 25.5–26 min: build 4, tests 21–22 | |
 | — of which `Junction.Tests` | 15–17 min | about 3.5 min |
 | — `HultUI.Rendering.Skia.Tests`, `VesperCommander.Tests`, `HultUI.Text.Tests` | 2.5–4.5, 1–3.5, 2.5 min | |
-| `ci.yml` `test-linux` | 8.5 min: tests 8 (one run of the same job in `junction-installer.yml` took 21) | |
+| `ci.yml` `test-linux` | 8.5 min: tests 8 (one run of the same job in `junction-installer.yml`, which ran the whole filter until 2026-12-26, took 21) | |
 | `<app>-installer.yml` `installer` | 3–4 min: NativeAOT publish, Inno Setup (on the image) | |
 | Vesper, Aperture, Reel `test` | 2.5–5.5 min | |
 | `mpv-natives.yml` | 22 min: Windows 21 (MSYS2 1.5, build 18), Linux 13, package 1 | |
