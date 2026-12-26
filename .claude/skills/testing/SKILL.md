@@ -206,6 +206,7 @@ Each row shows the last frame's value plus a rolling 5s peak. Reading them:
 9. **An element's box is not what the text drew.** A stretched `TextElement` always fills its cell, so `Layout.AbsoluteBorderBox.Width` tells you nothing about how much text was laid out — a test asserting "the line reaches the cell edge" against it passes even when the line stops a third of the way in. The laid-out extent is in `TextElement._lines` (`TextLineBox[]`, populated when the label is `Selectable`), or assert at the `TextPipeline` level with a stub font of fixed character width (`TextPipelineTests`).
 11. **"Allocates nothing" tests measure with `Allocations.Least` / `PerCall`** (`tests/Shared/Allocations.cs`, linked into each project that has one), never one bare `GC.GetAllocatedBytesForCurrentThread` round. One round fails now and then on a one-off, mostly on the first run after a build: a buffer growing to its high-water mark, or a GC suspension retiring the thread's ~8 KB allocation piece, whose unused rest the counter then reports as allocated with no object behind it (seen in the parallel Skia suite, up to 7.7 KB). A project that links the helper also sets `<TieredPGO>false</TieredPGO>`: with PGO, tier-1 code puts a boxed enumerator or closure on the stack and the extra rounds stop seeing a real per-frame allocation. Negative control: a `foreach` over `Children` in `ScrollViewElement.UpdateScrollExtent` must fail the Headless frame tests at 40 B a frame.
 10. **A view that replaces (not layers over) the tree can be keyboard-dead.** `Ref<T>.Current` is never cleared on unmount and `Element.Focus()` accepts a detached element, so `myRef.Current?.Focus()` after a rebuild that dropped the element focuses a corpse — keys then dispatch to a one-element parent chain and never reach the root handler. Test any full-screen mode by pressing the key that *leaves* it, and then a plain key to prove the restored tree got the keyboard back (`DiffViewTests`). This is invisible to a test that only asserts the view opened.
+12. **No tight limit on real time.** CI runs every framework test project side by side on 4 cores, so any thread can stand still for a second. "Done within 500 ms", or a `Thread.Sleep(50)` before looking, fails there now and then, and one flaky test holds up every merge. See *Tests that hold on a busy machine*.
 
 ## Polling hides bugs that only an idle app has
 
@@ -220,6 +221,27 @@ So when the thing under test is **whether an update propagates**, assert the mec
 - keep `PumpUntil` for genuinely waiting on async completion, which is what it is for.
 
 Same shape as gotcha 2: incidental rebuilds also come from a `GitWatcher` firing, a toast timer, or hover — none of which the idle app is doing while the user stares at a spinner.
+
+## Tests that hold on a busy machine
+
+What to use instead of a limit on the clock, best first:
+
+- **Virtual time**: `session.Time` moves only when the test moves it. But `PumpUntil` passes one frame of it per turn, for as long as a background thread keeps it waiting: a test of a timer waits with `PumpFrame(TimeSpan.Zero)` (`Term.EmitInNoTime`).
+- **An event**: hold the slow side until the fast side has answered, and assert that it did (`HighlighterConcurrencyTests`, `AnUnreadInput_DoesNotBlockTheCaller`). In place of a sleep before "nothing was sent", send a mark down the same queue and wait for it (`Term.Settle`): the sleep also passes when the wrong thing is only late.
+- **The code's own limit, made longer**: an internal field the test sets (`LinuxDesktopPreferences.FirstAnswer`), so that a lost wake takes 20 s and a busy machine never does.
+- **The least, or the middle one, of several rounds**, where the claim is about time itself (`RunFrame_DoesNotWait`). A bug slows them all, a busy machine only some.
+
+A limit that only ends a hang is fine: 10 s or more. To see such a failure here, run the test on one core shared with six busy processes, which end by themselves:
+
+```powershell
+$core = [IntPtr](1 -shl 20)          # one core; children inherit it, so use a shell of its own
+(Get-Process -Id $PID).ProcessorAffinity = $core
+$busy = 1..6 | % { Start-Process pwsh -PassThru -WindowStyle Hidden '-NoProfile', '-Command', '$w=[Diagnostics.Stopwatch]::StartNew(); while($w.Elapsed.TotalSeconds -lt 300){}' }
+1..5 | % { dotnet vstest tests/<project>/bin/Release/net11.0/<project>.dll '/TestCaseFilter:FullyQualifiedName~<test>' }
+$busy | % { if (-not $_.HasExited) { $_.Kill() } }   # by handle: others' busy processes are not yours
+```
+
+Build first, without the load. A whole suite run this way once finds the tests nobody suspected: `Term.Settle` was found so.
 
 ## Assert against what is actually rendered
 

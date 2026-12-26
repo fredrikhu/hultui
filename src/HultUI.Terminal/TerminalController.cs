@@ -652,6 +652,10 @@ public sealed class TerminalController : IDisposable
 
     // ──── Teardown ────
 
+    /// <summary>The most <see cref="Dispose"/> waits for the writer to finish, and then for the reader. A test of
+    /// what they do gives them longer, so that how busy the machine is does not decide it.</summary>
+    internal TimeSpan MostForWriter = TimeSpan.FromMilliseconds(500), MostForReader = TimeSpan.FromSeconds(2);
+
     /// <summary>
     /// Ends the program and the session, in the order that cannot hang: stop writing, end the
     /// program, read its output to the end, then close the connection. The waits are bounded, so a
@@ -663,12 +667,12 @@ public sealed class TerminalController : IDisposable
         _disposed = true;
 
         _outbox.CompleteAdding();
-        _writer.Join(TimeSpan.FromMilliseconds(500));
+        _writer.Join(MostForWriter);
 
         try { _connection.Terminate(); }
         catch (Exception ex) when (ex is IOException or ObjectDisposedException or InvalidOperationException) { }
 
-        _reader.Join(TimeSpan.FromSeconds(2));
+        _reader.Join(MostForReader);
         _connection.Exited -= OnConnectionExited;
         _connection.Dispose();
 

@@ -1106,6 +1106,9 @@ public sealed unsafe class MpvBackend : IMediaBackend, IGpuFrameRenderer, IPictu
 
     // ──── Teardown ────
 
+    /// <summary>The most <see cref="Dispose"/> waits for each of the threads, which it has woken to end.</summary>
+    internal static readonly TimeSpan MostForAThread = TimeSpan.FromSeconds(5);
+
     public void Dispose()
     {
         if (_mpv == 0) return;
@@ -1113,8 +1116,8 @@ public sealed unsafe class MpvBackend : IMediaBackend, IGpuFrameRenderer, IPictu
         _swStopping = true;
         _swWake.Set();
         mpv_wakeup(_mpv);
-        _eventThread.Join(TimeSpan.FromSeconds(5));
-        _swThread?.Join(TimeSpan.FromSeconds(5));
+        _eventThread.Join(MostForAThread);
+        _swThread?.Join(MostForAThread);
 
         // The render context goes before the core — mpv requires the order — and a GL
         // one needs the context current, which is why the sink calls ReleaseGL from the

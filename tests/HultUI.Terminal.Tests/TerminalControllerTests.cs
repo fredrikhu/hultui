@@ -62,13 +62,19 @@ public class TerminalControllerTests
     public void AnUnreadInput_DoesNotBlockTheCaller()
     {
         // A writer thread of its own: a paste far larger than any pipe buffer returns at once
-        // even though nothing reads it yet (the spike deadlocked at 256 KiB without one).
+        // even though nothing reads it yet (the spike deadlocked at 256 KiB without one). The
+        // write here does not end until Send has returned, so a Send that waited for it would
+        // have both wait until the write gives up.
         using var t = Term.Headless();
+        var returned = new ManualResetEventSlim();
+        var returnedFirst = new TaskCompletionSource<bool>();
+        t.Connection.InputArrived += () => returnedFirst.TrySetResult(returned.Wait(TimeSpan.FromSeconds(10)));
         var big = new string('x', 1 << 20);
-        var sw = Stopwatch.StartNew();
         t.Controller.Send(big);
-        Assert.True(sw.ElapsedMilliseconds < 500, $"Send took {sw.ElapsedMilliseconds} ms");
-        t.Session.PumpUntil(() => t.Connection.Received.Length == big.Length, TimeSpan.FromSeconds(10));
+        returned.Set();
+        t.Session.PumpUntilCompleted(returnedFirst.Task, TimeSpan.FromSeconds(30));
+        Assert.True(returnedFirst.Task.Result, "Send waited for the program to take the paste");
+        Assert.Equal(big.Length, t.Connection.Received.Length);
     }
 
     // ──── What the program asks for ────
@@ -459,15 +465,26 @@ public class TerminalControllerTests
     {
         using var session = Headless.HeadlessSession.Create(200, 100);
         var connection = new FakeConnection();
-        var controller = new TerminalController(connection);
+        // Given longer than the test allows, so that only the threads ending can end the waits.
+        var controller = new TerminalController(connection)
+        {
+            MostForWriter = TimeSpan.FromSeconds(30), MostForReader = TimeSpan.FromSeconds(30),
+        };
+        bool? endedDuringTheWrite = null;   // null: Dispose has not waited for the write at all
+        connection.InputArrived += () =>
+        {
+            Thread.Sleep(100);
+            endedDuringTheWrite = connection.IsTerminated;
+        };
         controller.Send("pending");
 
         var sw = Stopwatch.StartNew();
         controller.Dispose();
-        Assert.True(sw.ElapsedMilliseconds < 1500, $"Dispose took {sw.ElapsedMilliseconds} ms");
+        Assert.True(sw.Elapsed < TimeSpan.FromSeconds(20), $"Dispose took {sw.Elapsed.TotalSeconds:F1} s");
         Assert.True(connection.IsTerminated);
         Assert.True(connection.IsDisposed);
         Assert.Equal("pending", connection.Received); // the writer finished before the program ended
+        Assert.Equal(false, endedDuringTheWrite);
     }
 
     [Fact]

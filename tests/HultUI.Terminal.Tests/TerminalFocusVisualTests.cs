@@ -22,7 +22,7 @@ public class TerminalFocusVisualTests
         var t = Term.Shown(recording: true, around: e => Flex.Column().Padding(12).Children(Focusable("before"), e));
         t.Session.Application.Theme = Theme.Light.With(new FocusVisualTheme { OuterColor = Ring, InnerColor = Color.White });
         t.Session.Window.GetByText("before").Focus();
-        Write(t, string.Concat(Enumerable.Range(0, 60).Select(i => $"line {i}\r\n")) + output);
+        t.EmitInNoTime(string.Concat(Enumerable.Range(0, 60).Select(i => $"line {i}\r\n")) + output);
         t.Window.PressKey(KeyCode.Left);
         Frame(t, 16);
         Assert.False(Ringed(t));   // that is the button's
@@ -36,20 +36,6 @@ public class TerminalFocusVisualTests
         box.Role = AccessibilityRole.Button;
         box.AccessibleName = name;
         return box;
-    }
-
-    /// <summary>The program writes <paramref name="text"/> and the UI thread hears of it, in no virtual time.
-    /// <see cref="Term.Emit"/> passes some for as long as the reader thread takes, which a busy machine can make longer
-    /// than the ring's wait.</summary>
-    private static void Write(Term t, string text)
-    {
-        long read = t.Controller.BytesRead + text.Length;   // ASCII
-        t.Connection.Emit(System.Text.Encoding.ASCII.GetBytes(text));
-        Assert.True(SpinWait.SpinUntil(() =>
-        {
-            t.Session.PumpFrame(TimeSpan.Zero);
-            return t.Controller.BytesRead >= read && !t.Controller.WakePending;
-        }, TimeSpan.FromSeconds(10)));
     }
 
     private static void Frame(Term t, int milliseconds)
@@ -83,8 +69,8 @@ public class TerminalFocusVisualTests
         Frame(t, Limit + 100);
         Assert.False(Ringed(t));   // the solid cursor says it
 
-        if (how == "hidden") Write(t, "\x1b[?25l");
-        else if (how == "full screen") Write(t, "\x1b[?1049h\x1b[?25l");
+        if (how == "hidden") t.EmitInNoTime("\x1b[?25l");
+        else if (how == "full screen") t.EmitInNoTime("\x1b[?1049h\x1b[?25l");
         else t.Window.PressKey(KeyCode.PageUp, KeyModifiers.Shift);
         Frame(t, 16);
         Assert.False(Ringed(t));
@@ -98,7 +84,7 @@ public class TerminalFocusVisualTests
         // With the next frame that has the cursor it is gone: never both.
         t.Window.RenderLog.Clear();
         if (how == "scrolled") t.Window.PressKey(KeyCode.PageDown, KeyModifiers.Shift);
-        else Write(t, "\x1b[?1049l\x1b[?25h");
+        else t.EmitInNoTime("\x1b[?1049l\x1b[?25h");
         t.Session.PumpFrame();
         Frame(t, 16);
         Assert.False(Ringed(t));
@@ -113,10 +99,10 @@ public class TerminalFocusVisualTests
         t.Window.PressKey(KeyCode.Tab);
         for (int i = 0; i < 20; i++)
         {
-            Write(t, "\x1b[?25l\x1b[Hframe " + i);
+            t.EmitInNoTime("\x1b[?25l\x1b[Hframe " + i);
             Step(250);
             Step(150);
-            Write(t, "\x1b[?25h");
+            t.EmitInNoTime("\x1b[?25h");
             Step(16);
         }
 
@@ -241,16 +227,16 @@ public class TerminalFocusVisualTests
     public void AHiddenCursor_CostsOneFrame_AndNoneWithoutTheFocus()
     {
         using var t = Beside();
-        Write(t, "\x1b[?25l");
+        t.EmitInNoTime("\x1b[?25l");
         for (int i = 0; i < 5; i++) t.Session.PumpFrame();
         int frames = 0;
         for (int i = 0; i < 100; i++) if (t.Session.PumpFrame(TimeSpan.FromMilliseconds(16))) frames++;
         Assert.Equal(0, frames);
 
         t.Window.PressKey(KeyCode.Tab);
-        Write(t, "\x1b[?25h");
+        t.EmitInNoTime("\x1b[?25h");
         for (int i = 0; i < 5; i++) t.Session.PumpFrame();
-        Write(t, "\x1b[?25l");
+        t.EmitInNoTime("\x1b[?25l");
         for (int i = 0; i < 5; i++) t.Session.PumpFrame();
         for (int i = 0; i < 100; i++) if (t.Session.PumpFrame(TimeSpan.FromMilliseconds(16))) frames++;
         Assert.Equal(1, frames);

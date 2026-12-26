@@ -47,9 +47,12 @@ public class ConPtyInputTests
             catch (TimeoutException) { Assert.Fail($"timed out waiting for {what}; the screen shows:\n{Screen}"); }
         }
 
-        public bool Within(Func<string, bool> condition, int milliseconds)
+        public bool Within(Func<string, bool> condition, int milliseconds) =>
+            Within(condition, TimeSpan.FromMilliseconds(milliseconds));
+
+        public bool Within(Func<string, bool> condition, TimeSpan time)
         {
-            try { Session.PumpUntil(() => condition(Screen), TimeSpan.FromMilliseconds(milliseconds)); return true; }
+            try { Session.PumpUntil(() => condition(Screen), time); return true; }
             catch (TimeoutException) { return false; }
         }
 
@@ -97,7 +100,7 @@ public class ConPtyInputTests
         t.Window.PressKey(KeyCode.A, KeyModifiers.Alt, layoutKey: 'a', modifierKeys: ModifierKeys.AltLeft, text: "");
         t.Window.PressKey(KeyCode.Escape, text: "");
         t.Window.TypeText("b");
-        t.Within(_ => Keys().Length >= 5, (int)PtyTerm.Patience.TotalMilliseconds);
+        t.Within(_ => Keys().Length >= 5, PtyTerm.Patience);
 
         // virtual key, scan code, character, modifier state: Ctrl+Space, Ctrl+Backspace, Alt+A,
         // Escape, b.
@@ -118,10 +121,10 @@ public class ConPtyInputTests
         {
             t.Resize(round);
             var size = $"SIZE {t.Controller.Columns} {t.Controller.Rows}";
-            Assert.True(t.Within(_ => Last().StartsWith(size), 1000), $"round {round}: no '{size}', the screen ends '{Last()}'");
+            Assert.True(t.Within(_ => Last().StartsWith(size), PtyTerm.Patience), $"round {round}: no '{size}', the screen ends '{Last()}'");
             char key = (char)('a' + round % 16); // a to p: q ends the child
             t.Window.TypeText(key.ToString());
-            Assert.True(t.Within(_ => Last().StartsWith("KEY ") && Last().Split(' ')[3] == ((int)key).ToString(), 2000),
+            Assert.True(t.Within(_ => Last().StartsWith("KEY ") && Last().Split(' ')[3] == ((int)key).ToString(), PtyTerm.Patience),
                 $"round {round}: '{key}' lost, the screen ends '{Last()}'");
         }
         t.Window.TypeText("q");
@@ -318,13 +321,15 @@ public class ConPtyInputTests
         var wrong = new List<string>();
         Parallel.ForEach(runs, new ParallelOptions { MaxDegreeOfParallelism = 2 }, run =>
         {
-            var found = Differences(run.Steps, run.Texts, screens);
+            bool agreed;
+            lock (wrong) agreed = wrong.Count == 0;
+            var found = Differences(run.Steps, run.Texts, screens, patient: agreed);
             lock (wrong) wrong.AddRange(found);
         });
         Assert.True(wrong.Count == 0, string.Join("\n", wrong));
     }
 
-    internal static List<string> Differences(string steps, string[] texts, bool screens = false, int settle = 1500)
+    internal static List<string> Differences(string steps, string[] texts, bool screens = false, bool patient = true)
     {
         var wrong = new List<string>();
         var file = Path.Combine(Path.GetTempPath(), $"hultui-cursor-{Environment.ProcessId}-{Guid.NewGuid():N}.txt");
@@ -358,11 +363,13 @@ public class ConPtyInputTests
                     if (LastLine(file) is { } last && last.Split(' ', 6) is var report
                         && report[0] == $"{columns}" && report[1] == $"{rows}" && report[4] == $"{written}") there = report;
                 }
-                // The text itself is on its way through the pipe at first.
+                // The text itself is on its way through the pipe at first, for seconds on a busy machine. After a
+                // difference the later steps and runs mostly differ too, and are not worth that wait each.
+                var settle = patient && wrong.Count == 0 ? PtyTerm.Patience : TimeSpan.FromSeconds(1.5);
                 var expected = Said(there[2], there[3], there[5]);
                 var here = "";
                 limit.Restart();
-                while (!Same(here, expected) && limit.ElapsedMilliseconds < settle)
+                while (!Same(here, expected) && limit.Elapsed < settle)
                 {
                     if (here.Length > 0) Thread.Sleep(10);
                     var snapshot = new TerminalSnapshot();

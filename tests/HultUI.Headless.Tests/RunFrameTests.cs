@@ -54,21 +54,33 @@ public class RunFrameTests
         Assert.True(ran);
     }
 
+    /// <summary>
+    /// A host owns its own idle policy: an idle frame returns at once rather than parking the
+    /// thread the way <c>Run</c> does. <c>Run</c> parks in the platform's wait, and here a wait is
+    /// virtual time moving on, so none may have passed. A sleep moves no virtual time, so the
+    /// frames are timed as well: the middle one of twenty, because a busy machine can hold up any
+    /// one of them, and a sleep holds up them all.
+    /// </summary>
     [Fact]
     public void RunFrame_DoesNotWait()
     {
-        // A host owns its own idle policy: an idle frame must return immediately
-        // rather than parking the thread the way Run() does for ~16ms.
         using var session = HeadlessSession.Create();
         session.Window.SetRoot(Box.New());
         session.Application.RunFrame(Frame);
+        long start = session.Time.GetTimestamp();
 
-        var clock = System.Diagnostics.Stopwatch.StartNew();
-        for (int i = 0; i < 20; i++)
+        var took = new double[20];
+        for (int i = 0; i < took.Length; i++)
+        {
+            long began = System.Diagnostics.Stopwatch.GetTimestamp();
             Assert.False(session.Application.RunFrame(Frame));
+            took[i] = System.Diagnostics.Stopwatch.GetElapsedTime(began).TotalMilliseconds;
+        }
 
-        Assert.True(clock.ElapsedMilliseconds < 100,
-            $"20 idle frames took {clock.ElapsedMilliseconds}ms — RunFrame is waiting somewhere");
+        Assert.Equal(start, session.Time.GetTimestamp());
+        Array.Sort(took);
+        Assert.True(took[took.Length / 2] < 5,
+            $"most idle frames took {took[took.Length / 2]:0.0} ms or more — RunFrame is waiting somewhere");
     }
 
     [Fact]

@@ -100,6 +100,9 @@ public sealed class PtyConnection : ITerminalConnection
     public Stream Output => _output;
     public Stream Input => _pty.WriterStream;
 
+    /// <summary>Whether the output has been read to its end, for the tests.</summary>
+    internal bool OutputEnded => _output.Ended.IsCompleted;
+
     /// <summary>On Windows, ConPTY: it reflows its own copy of the screen on a resize, has no
     /// scrollback, and asks for win32-input-mode keys.</summary>
     public TerminalConnectionTraits Traits => OperatingSystem.IsWindows()
