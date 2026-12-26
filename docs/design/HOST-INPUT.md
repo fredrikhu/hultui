@@ -1,7 +1,7 @@
 # Input for a host: UI at a point, and used input — design note
 
 **Status (2026-12-26): approved and built.** This is steps 2.1 and 2.2 of
-[plan 26](../plans/26-game-engines.md) (§3). The code is in `src/HultUI/Window.HostInput.cs` and
+plan 26, §3 (`docs/plans/26-game-engines.md`). The code is in `src/HultUI/Window.HostInput.cs` and
 `HitTester.HasUiAt`. §10 lists where it differs from the note as approved.
 
 A game that shows HultUI has to know two things before it uses a click or a key itself: whether HultUI

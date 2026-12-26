@@ -786,13 +786,14 @@ public class HostInputTests
     {
         var control = Controls[name]();
         using var session = Open(control);
-        var box = control.WindowBorderBox;
-        // A tab control is its tabs; a page brings its own background.
-        float bottom = name == "Tabs" ? box.Y + 20 : box.Bottom;
-        for (float y = box.Y + 1; y < bottom; y += 3)
-            for (float x = box.X + 1; x < Math.Min(box.Right, name == "Tabs" ? 60 : 400); x += 3)
-                Assert.True(Of(session).HasUiAt(new Point(x, y)), $"{x}, {y}");
-        if (box.Right < 398) Assert.False(Of(session).HasUiAt(new Point(398, 298)));
+        // A tab control is its tabs, with a gap between two; a page brings its own background.
+        IReadOnlyList<Element> parts = name == "Tabs" ? control.Children[0].Children : [control];
+        Assert.Equal(name == "Tabs" ? 2 : 1, parts.Count);
+        foreach (var box in parts.Select(part => part.WindowBorderBox))
+            for (float y = box.Y + 1; y < box.Bottom; y += 3)
+                for (float x = box.X + 1; x < Math.Min(box.Right, 400); x += 3)
+                    Assert.True(Of(session).HasUiAt(new Point(x, y)), $"{x}, {y}");
+        if (control.WindowBorderBox.Right < 398) Assert.False(Of(session).HasUiAt(new Point(398, 298)));
     }
 
     /// <summary>Text selected over several labels is copied by the window, with the focus nowhere.</summary>
