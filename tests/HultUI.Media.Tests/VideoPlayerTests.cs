@@ -1173,4 +1173,27 @@ public class VideoPlayerTests
         Assert.NotNull(f.Button("Unmute"));
         Assert.NotNull(f.Session.Window.FindByRole(AccessibilityRole.Slider, "Volume"));
     }
+
+    /// <summary>A game round the player leaves alone the keys the player acts on
+    /// (docs/design/HOST-INPUT.md), with the focus on the picture and on the bar.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void EveryKeyThePlayerActsOn_IsSaidToBeUsed(bool bar)
+    {
+        MediaPlayer? player = null;
+        Assert.Empty(KeyUse.Unmarked(() =>
+        {
+            player = new MediaPlayer(new FakeMediaBackend());
+            var root = new VideoPlayer(player).Mount().Width(480f).Height(380f);
+            player.Open(Clip);
+            return root;
+        }, out int used, (session, _) =>
+        {
+            session.PumpFrames(2);
+            if (bar) session.Window.FindByRole(AccessibilityRole.Button, "Play")!.Focus();
+            else session.Window.FindByAutomationId("video-player")!.Focus();
+        }, () => player!.Dispose()));
+        Assert.True(used >= 8, $"{used} keys");
+    }
 }

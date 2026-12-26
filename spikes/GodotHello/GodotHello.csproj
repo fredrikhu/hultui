@@ -1,0 +1,35 @@
+<Project Sdk="Godot.NET.Sdk/4.8.0">
+
+  <!-- Plan 26 phase 1 spike, deliberately not in HultUI.slnx: a throwaway that answers whether
+       HultUI can be drawn and driven inside a Godot 4.8 game (README.md). It takes HultUI as it
+       is: nothing under src/ is changed for it. -->
+  <PropertyGroup>
+    <!-- Question 1 is this line: Godot 4.8 is built for net10.0 and this game is not. Written out, not as
+         $(HultUITargetFramework): the editor rewrites a value it cannot read to net10.0. -->
+    <TargetFramework>net11.0</TargetFramework>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>GodotHello</RootNamespace>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Always the Release build, as a game gets it from NuGet: the editor runs a game's Debug build, and
+         timings of an unoptimized HultUI would say nothing. -->
+    <!-- Every project by name: one that only came along through HultUI.csproj would be built as Debug. -->
+    <HultUIProject Include="HultUI;HultUI.Core;HultUI.Text;HultUI.Rendering.Skia;HultUI.Platform.SDL3" />
+    <HultUIProject Include="HultUI.Platform.Accessibility.Windows;HultUI.Platform.Accessibility.Linux" />
+    <ProjectReference Include="@(HultUIProject->'..\..\src\%(Identity)\%(Identity).csproj')" SetConfiguration="Configuration=Release" />
+  </ItemGroup>
+
+  <!-- SkiaSharp and HarfBuzzSharp bring the debug symbols of their native Windows libraries, 125 MB that an
+       exported game would carry. -->
+  <Target Name="LeaveOutNativeSymbols" AfterTargets="ComputeResolvedFilesToPublishList">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(Extension)' == '.pdb'" />
+    </ItemGroup>
+  </Target>
+
+</Project>

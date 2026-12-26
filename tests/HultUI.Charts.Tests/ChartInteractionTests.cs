@@ -1,3 +1,4 @@
+using HultUI.Testing;
 using System.Globalization;
 using HultUI.Core.Accessibility;
 using HultUI.Core.Builders;
@@ -514,5 +515,21 @@ public sealed class ChartInteractionTests : IDisposable
         var image = W.FindByRole(AccessibilityRole.Image)!;
         Assert.Equal("3 runs, from 1.31 µs to 1.24 µs, lowest 1.20 µs, highest 1.31 µs", image.Name);
         Assert.False(image.Element.IsFocusable);
+    }
+
+    /// <summary>A game round the chart leaves alone the keys the chart acts on (docs/design/HOST-INPUT.md), the
+    /// first, which opens the tooltip, and the next, which move it.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void EveryKeyAChartActsOn_IsSaidToBeUsed(bool onAPoint)
+    {
+        _session.Dispose();   // one at a time
+        Assert.Empty(KeyUse.Unmarked(() => new Page().Mount(), out int used, (session, _) =>
+        {
+            session.Window.Window.FocusEdge(first: true);
+            if (onAPoint) session.Window.PressKey(KeyCode.Down);
+        }));
+        Assert.True(used >= 6, $"{used} keys");   // the arrows, Home, End, Enter, Space
     }
 }
