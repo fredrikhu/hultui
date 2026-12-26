@@ -8,7 +8,7 @@ For each run: restores the VM to its "ready" checkpoint, takes the timing lock, 
 in, makes the fixtures, then for each check and reader starts the reader, a recording and the app, sends
 each step's keys or click to the VM's virtual keyboard or mouse, and waits for the reader to finish. Speech
 is cut into steps by marks written with the guest's clock. After the VM is paused and the lock released,
-Narrator's audio is transcribed (holding the lock again) and every step is asserted.
+Narrator's audio is transcribed (the lock taken again, once for all the checks) and every step is asserted.
 
 A check whose app loses the foreground to another program is started once more; one that loses it again
 fails, with that program's name.
@@ -454,7 +454,9 @@ try {
                 Write-HarnessLog "guest up $up min: restoring ready (the license monitor's hour)"
                 Reset-ReaderGuest
                 Initialize-GuestRun
+                $up = Get-GuestUptimeMinutes
             }
+            Write-HarnessLog "guest up $up min"
             $one = Invoke-OneCheck -Check $ch -ReaderName $rd
             if ($one.Lost) {
                 Write-HarnessLog "  starting $($ch.name) in $rd again"
@@ -470,50 +472,58 @@ finally {
 }
 
 # --- speech per step, assertions -------------------------------------------------------------------------
-$runs = foreach ($d in $done) {
-    $marks = @(Get-Content (Join-Path $d.Dir 'marks.jsonl') | Where-Object { $_ } | ForEach-Object { $_ | ConvertFrom-Json })
-    $speechByStep = @{}
-    $own = @($d.Check.steps | Where-Object { $d.Reader -in @(Get-Field $_ 'readers' @('nvda', 'narrator')) })
-    $toHear = @([pscustomobject]@{ name = 'launch'; expect = (Get-Field $d.Check 'launchExpect' $null) }) + $own
-    if ($d.Reader -eq 'nvda') {
-        $recs = @(Get-Content (Join-Path $d.Dir 'nvda-speech.jsonl') | Where-Object { $_ } | ForEach-Object { $_ | ConvertFrom-Json })
-        for ($i = 0; $i -lt $marks.Count - 1; $i++) {
-            $in = @($recs | Where-Object { $_.t -ge $marks[$i].t -and $_.t -lt $marks[$i + 1].t })
-            $speechByStep[$marks[$i].step] = [pscustomobject]@{
-                speech = Join-NvdaSpeech $in 'speak'; synth = Join-NvdaSpeech $in 'synth'
-                cancels = @($in | Where-Object kind -eq 'cancel').Count; t0 = $marks[$i].t; t1 = $marks[$i + 1].t
+try {
+    $runs = foreach ($d in $done) {
+        $marks = @(Get-Content (Join-Path $d.Dir 'marks.jsonl') | Where-Object { $_ } | ForEach-Object { $_ | ConvertFrom-Json })
+        $speechByStep = @{}
+        $own = @($d.Check.steps | Where-Object { $d.Reader -in @(Get-Field $_ 'readers' @('nvda', 'narrator')) })
+        $toHear = @([pscustomobject]@{ name = 'launch'; expect = (Get-Field $d.Check 'launchExpect' $null) }) + $own
+        if ($d.Reader -eq 'nvda') {
+            $recs = @(Get-Content (Join-Path $d.Dir 'nvda-speech.jsonl') | Where-Object { $_ } | ForEach-Object { $_ | ConvertFrom-Json })
+            for ($i = 0; $i -lt $marks.Count - 1; $i++) {
+                $in = @($recs | Where-Object { $_.t -ge $marks[$i].t -and $_.t -lt $marks[$i + 1].t })
+                $speechByStep[$marks[$i].step] = [pscustomobject]@{
+                    speech = Join-NvdaSpeech $in 'speak'; synth = Join-NvdaSpeech $in 'synth'
+                    cancels = @($in | Where-Object kind -eq 'cancel').Count; t0 = $marks[$i].t; t1 = $marks[$i + 1].t
+                }
             }
         }
-    }
-    else {
-        # A step that only lacks a wanted phrase is transcribed again without Whisper's prompt, which can make it
-        # write a line nobody said. The second text counts only when it is all the step wants.
-        $wants = @{}
-        foreach ($st in $toHear) { $wants[$st.name] = Merge-Expectation (Get-Field $st 'expect' $null) 'narrator' }
-        $doubt = { param($step, $text) $wants.ContainsKey($step) -and (Test-OnlyMissing (Test-StepSpeech -Speech $text -Expect $wants[$step] -Fuzzy)) }.GetNewClosure()
-        foreach ($tr in (& (Join-Path $PSScriptRoot 'ConvertTo-Transcript.ps1') -RunDir $d.Dir -Doubt $doubt)) {
-            $text = $tr.text; $other = $tr.plain
-            if ($tr.plain -and (Test-StepSpeech -Speech $tr.plain -Expect $wants[$tr.step] -Fuzzy).Pass) { $text = $tr.plain; $other = $tr.text }
-            $speechByStep[$tr.step] = [pscustomobject]@{ speech = $text; otherTranscript = $other; maxVolumeDb = $tr.maxVolumeDb; t0 = $tr.t0; t1 = $tr.t1 }
+        else {
+            # A step that only lacks a wanted phrase is transcribed again without Whisper's prompt, which can make it
+            # write a line nobody said. The second text counts only when it is all the step wants.
+            $wants = @{}
+            foreach ($st in $toHear) { $wants[$st.name] = Merge-Expectation (Get-Field $st 'expect' $null) 'narrator' }
+            $doubt = { param($step, $text) $wants.ContainsKey($step) -and (Test-OnlyMissing (Test-StepSpeech -Speech $text -Expect $wants[$step] -Fuzzy)) }.GetNewClosure()
+            # The lock is taken at the first of the run's transcripts and kept for the others, for as long as a hold may last.
+            if (Test-TimingLockBudget) { Exit-TimingLock }
+            Enter-TimingLock -Who 'reader-vm:transcribe'
+            $transcript = & (Join-Path $PSScriptRoot 'ConvertTo-Transcript.ps1') -RunDir $d.Dir -Doubt $doubt
+            Write-HarnessLog "  transcribed $($d.Check.name): $(@($transcript).Count) steps"
+            foreach ($tr in $transcript) {
+                $text = $tr.text; $other = $tr.plain
+                if ($tr.plain -and (Test-StepSpeech -Speech $tr.plain -Expect $wants[$tr.step] -Fuzzy).Pass) { $text = $tr.plain; $other = $tr.text }
+                $speechByStep[$tr.step] = [pscustomobject]@{ speech = $text; otherTranscript = $other; maxVolumeDb = $tr.maxVolumeDb; t0 = $tr.t0; t1 = $tr.t1 }
+            }
         }
-    }
-    $steps = foreach ($st in $toHear) {
-        $sp = $speechByStep[$st.name]
-        $exp = Merge-Expectation (Get-Field $st 'expect' $null) $d.Reader
-        $res = Test-StepSpeech -Speech ([string](Get-Field $sp 'speech' '')) -Expect $exp -Fuzzy:($d.Reader -eq 'narrator')
+        $steps = foreach ($st in $toHear) {
+            $sp = $speechByStep[$st.name]
+            $exp = Merge-Expectation (Get-Field $st 'expect' $null) $d.Reader
+            $res = Test-StepSpeech -Speech ([string](Get-Field $sp 'speech' '')) -Expect $exp -Fuzzy:($d.Reader -eq 'narrator')
+            [pscustomobject]@{
+                name = $st.name; speech = (Get-Field $sp 'speech' ''); synth = (Get-Field $sp 'synth' $null)
+                otherTranscript = (Get-Field $sp 'otherTranscript' $null); maxVolumeDb = (Get-Field $sp 'maxVolumeDb' $null); t0 = (Get-Field $sp 't0' $null); t1 = (Get-Field $sp 't1' $null)
+                expect = $exp; pass = $res.Pass; failures = $res.Failures; judgment = $res.Judgment
+            }
+        }
         [pscustomobject]@{
-            name = $st.name; speech = (Get-Field $sp 'speech' ''); synth = (Get-Field $sp 'synth' $null)
-            otherTranscript = (Get-Field $sp 'otherTranscript' $null); maxVolumeDb = (Get-Field $sp 'maxVolumeDb' $null); t0 = (Get-Field $sp 't0' $null); t1 = (Get-Field $sp 't1' $null)
-            expect = $exp; pass = $res.Pass; failures = $res.Failures; judgment = $res.Judgment
+            check = $d.Check.name; reader = $d.Reader; finding = (Get-Field $d.Check 'finding' $null)
+            proves = (Get-Field $d.Check 'proves' $null); dir = $d.Dir
+            foregroundLost = $d.Lost
+            pass = (-not $d.Lost -and @($steps | Where-Object { -not $_.pass }).Count -eq 0); steps = @($steps)
         }
-    }
-    [pscustomobject]@{
-        check = $d.Check.name; reader = $d.Reader; finding = (Get-Field $d.Check 'finding' $null)
-        proves = (Get-Field $d.Check 'proves' $null); dir = $d.Dir
-        foregroundLost = $d.Lost
-        pass = (-not $d.Lost -and @($steps | Where-Object { -not $_.pass }).Count -eq 0); steps = @($steps)
     }
 }
+finally { Exit-TimingLock }
 $result = [pscustomobject]@{ run = $RunName; build = $Build; commit = $manifest.commit; finished = (Get-Date).ToString('o'); runs = @($runs) }
 $result | ConvertTo-Json -Depth 8 | Set-Content (Join-Path $runDir 'result.json')
 $script:Repeats | ConvertTo-Json | Set-Content (Join-Path $runDir 'repeats.json')

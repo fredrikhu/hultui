@@ -9,6 +9,9 @@ start time is the guest's clock; the marks are the guest's clock too. A step who
 -SilenceDb is silence: Whisper is not run on it, because Whisper writes words ("Thank you.") on silence.
 Writes transcript.json next to the recording and returns its steps.
 
+Alone it takes the timing lock for itself. A caller that holds the lock (Invoke-ReaderCheck.ps1, for all the
+checks of a run) keeps it, so the lock's 2-minute gap comes once and not before every check.
+
 The prompt helps Whisper with the apps' names, and can also make it write a line nobody said. -Doubt is asked
 about each text ({ param($step, $text) }); where it answers true, the clip is transcribed once more without the
 prompt, and the step has that text too, as "plain" (null where it was not asked for).
@@ -21,7 +24,7 @@ param(
     [scriptblock]$Doubt
 )
 $ErrorActionPreference = 'Stop'
-Import-Module (Join-Path $PSScriptRoot 'ReaderVm.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot 'ReaderVm.psm1')    # not -Force: a second copy would not know that the caller holds the lock
 $c = Get-ReaderVmConfig
 $ffmpeg = Join-Path $c.Root 'tools\ffmpeg\bin\ffmpeg.exe'
 $ffprobe = Join-Path $c.Root 'tools\ffmpeg\bin\ffprobe.exe'
