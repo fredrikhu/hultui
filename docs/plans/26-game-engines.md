@@ -1,9 +1,10 @@
 # HultUI in game engines: Godot first, then Unity
 
 **Status (2026-12-26): approved, and phase 1 is done: go.** The prototype and its report are in
-[`spikes/GodotHello`](../../spikes/GodotHello/README.md). Phase 2 has begun: steps 2.1 to 2.3
-are done, so `Window` has both calls and `src/HultUI.Godot` is a package that is not published yet. Next is step 2.4,
-drawing with Direct3D 12. Every decision in §9 is made.
+[`spikes/GodotHello`](../../spikes/GodotHello/README.md). Phase 2 has begun: steps 2.1 to 2.4
+are built. `Window` has both calls, and `src/HultUI.Godot`, not published yet, draws on the graphics card where Godot
+uses Direct3D 12. **No AMD or Intel card has been tested:** that is left of step 2.4, and comes before the package is
+published (§10, 1). Next are steps 2.5 and 2.6. Every decision in §9 is made.
 Checked against 72097074, which was `origin/main` on 2026-12-26.
 
 Goal: show HultUI's menus, HUDs and tools inside a game, drawn into the game's own picture and fed by its
@@ -18,7 +19,7 @@ input, without changing how HultUI's own apps work.
   needs. Unity can only follow from Unity 7, which is in beta (§6).
 - **Start with a texture drawn on the CPU.** It suits every Godot renderer and needs no native code, and a
   frame where nothing changed costs nothing. At 1080p a scrolling list takes 2.2 ms a frame. At 4K it takes
-  about 10 ms, so 4K needs drawing on the GPU (§4.7). The prototype does that with Direct3D 12: 0.2 ms a frame.
+  about 10 ms, so 4K needs drawing on the GPU (§4.7). With Direct3D 12 the package does that: 0.2 to 0.3 ms a frame.
 - **HultUI itself gets two small public additions:** "is there UI at this point" and "was this input
   used" (§3). Everything else is a new package, `HultUI.Godot`.
 - **Screen readers need an adapter of their own (phase 3).** Until it exists, HultUI inside a game is
@@ -145,7 +146,7 @@ From outside, the prototype sees everything but a key that scrolls, which `Windo
 
   With other programs busy it is up to 2.1 and 2.9 ms at 1080p, and 10 and 14 ms at 4K. A frame without a change costs
   nothing. **A small change costs almost as much as a large one,** because HultUI draws the whole picture again for
-  either. So a hovered button should cost about 6 ms at 4K too. Step 2.4 takes that away where Direct3D 12 is used.
+  either. So a hovered button should cost about 6 ms at 4K too. Where Direct3D 12 is used, step 2.4 takes that away (§4.7).
 - **On the pixel.** Godot draws a control on a whole unit of its parent, and reports the place it was put at instead
   (`gui/common/snap_controls_to_pixels`). The adapter works out the drawn place itself, or text would be a pixel off
   between two units.
@@ -218,23 +219,43 @@ closing gives HultUI's focus back to its button, wherever Godot's is by then.
 frame at 60 Hz. With tiles, a scrolling list is at that limit at 1080p (2.2 ms) and far over it at 4K (10 to 13 ms,
 whether a list or everything changes). A menu that stands still costs nothing at any size.
 
-| Renderer | Route | New code |
+| Renderer | Route | State |
 |---|---|---|
-| Forward+ or Mobile on Vulkan | `RenderingDevice.GetDriverResource` gives Godot's device, queue and image, and an `IVulkanSurfaceHost` hands them to `SkiaVulkanRenderSurface`. Estragonia does the same for Avalonia | The host and the image's layout changes |
-| Forward+ or Mobile on Direct3D 12 | **Works in the prototype.** Skia paints on Godot's device and queue into a texture of ours, and Godot copies it into its own | A Direct3D 12 surface in `HultUI.Rendering.Skia`, about as large as the prototype's `Direct3DSurface.cs` |
-| Compatibility (OpenGL) | Not tested: Skia paints into a texture in Godot's own OpenGL context, as `SkiaGLRenderSurface` does in a window | A prototype first (step 4.4). Until then it stays on the CPU |
+| Forward+ or Mobile on Direct3D 12 | Skia paints on Godot's device and queue into a texture of ours, and Godot copies it into its own | **Built (step 2.4):** `SkiaDirect3DContext` and `SkiaDirect3DRenderSurface` in `HultUI.Rendering.Skia`, `GodotDirect3D` in the package |
+| Forward+ or Mobile on Vulkan | `RenderingDevice.GetDriverResource` gives Godot's device, queue and image, and an `IVulkanSurfaceHost` hands them to `SkiaVulkanRenderSurface`. Estragonia does the same for Avalonia | Step 4.2: the host and the image's layout changes |
+| Compatibility (OpenGL) | Not tested: Skia paints into a texture in Godot's own OpenGL context, as `SkiaGLRenderSurface` does in a window | Step 4.4, a prototype first. Until then it stays on the CPU |
 
-**What the Direct3D 12 test showed.** At 4K, a moving UI costs the game's thread 0.2 ms a frame, against 9 to 12 ms with
-tiles on the same day. The card needs 0.3 ms to paint and under 0.1 ms to copy (RTX 4080). Every pixel arrives as Skia
-painted it.
+**Measured in the package** (step 2.4, i7-14700K, RTX 4080, the page of §4.3, what a changed frame costs the game's thread
+in all, both ways on the same day):
+
+| Size | On the card | In memory: one line of text | In memory: a list scrolls | In memory: everything |
+|---|---|---|---|---|
+| 1920 × 1080 | 0.2 to 0.3 ms | 1.6 ms | 1.7 ms | 2.6 ms |
+| 3840 × 2160 | 0.2 to 0.3 ms | 6.2 ms | 7.0 ms | 11.0 ms |
+
+On the card it is the same whatever changes. By the prototype's measurement the card itself needs 0.3 ms to paint at 4K
+and under 0.1 ms to copy.
 
 - **The copy has to stay in Godot 4.8.** Skia loses the device when it paints into a texture Godot made, and Godot's
   debug builds refuse to show one Godot did not make.
-- **The first dialog takes 27 ms,** against 5 ms on the CPU, because Skia makes its shaders as it meets them. The package
-  should paint a hidden page while the game loads.
-- **"Is there UI here" needs the public call of step 2.2.** Reading one pixel back waits 0.35 ms for the card.
-- **Skia breaks two Direct3D 12 rules** by the debug layer's account. It showed on neither renderer here, and other makes of
-  card are not tested (§10, 1).
+- **Memory is the fallback, and the start.** A control is drawn in memory until the shaders are made, and again when the
+  card gives no texture or an error, with one warning in Godot's output. It changes over between two frames, and keeps
+  what the player typed. The same goes for a game on Vulkan or OpenGL, or whose project gives Godot a render thread of its
+  own: Godot allows calls to its `RenderingDevice` on that thread only.
+- **A switch for the game:** `HultUIApplicationHost.UseGraphicsCard`, on unless set, at any time. It is for a player whose
+  card shows something wrong.
+- **The shaders are made while the game loads,** by a thread of low priority that paints a page nobody sees: 212 of them.
+  It takes about 2 seconds, and 6 the first time on a computer. The game keeps its pace meanwhile, but for one frame of
+  14 ms. The first dialog then takes 13 ms, where the prototype took 27. In memory it takes 17: what is left is .NET running
+  that code for the first time. Drawn after it, the pages of all 4,776 headless tests need at most 7 shaders more.
+- **Three faults of Skia's (m158) are worked around,** each one that Windows' debug layer calls an error: stencil buffers
+  that do not fit their target, textures it draws into without clearing them first, and small versions of a picture that it
+  makes with a texture whose state it has lost track of. One message is left (1315), about an address Skia asks for and does
+  not use.
+- **Still pictures** go to the card once for the game, with their smaller versions, and leave it ten seconds after the last
+  frame that shows them.
+- **A lost device** ends HultUI's drawing there with the warning, and the game goes on. Godot 4.8 itself shows nothing after
+  that, with HultUI on the card or not.
 
 **Direct3D 12 first.** New Godot projects have used it on Windows since 4.6, by Godot's own documentation. Older
 projects keep Vulkan, and Linux uses it.
@@ -258,7 +279,7 @@ after the other. Drawing on the CPU stays as the fallback whatever the outcome.
 | Area | Impact |
 |---|---|
 | **Existing apps** | None at run time. No app references the new package, and the two additions in §3 only add |
-| **Frame loop, rendering, text** | Unchanged. If a Direct3D 12 surface is built, it is a new class beside the others |
+| **Frame loop, rendering, text** | Unchanged. The Direct3D 12 surface is a new class beside the others. The shared `SkiaRenderContext` asks it for a still picture's texture; every other surface draws the picture as before |
 | **Public API** | Two additions on `Window`. The host interfaces in §2 get a second real user, so changing them costs more |
 | **CI** | The package builds with the solution on Windows and Linux. A new job runs its tests inside Godot (§8) |
 | **NuGet** | One more package, which follows Godot's releases as well as ours |
@@ -322,9 +343,9 @@ Each row is one PR.
 | 2.1 | Design note: UI at a point, and used input. **Done, approved 2026-12-26: [HOST-INPUT.md](../design/HOST-INPUT.md)** | 1.2 | S |
 | 2.2 | Both in `Window`, with headless tests. **Done 2026-12-26** | 2.1 approved | M |
 | 2.3 | `HultUI.Godot`: control, frame, texture, mouse, touch, keyboard, IME, clipboard, dialogs, pointer shape. **Done 2026-12-26,** with Tab in and out of the control; not packed before 2.6 | 2.2 | L |
-| 2.4 | Drawing on the GPU with Direct3D 12: the prototype's route as a surface of its own, shaders made while the game loads, and AMD and Intel cards tested (§4.7) | 2.3 | M |
+| 2.4 | Drawing on the GPU with Direct3D 12: the prototype's route as a surface of its own, and shaders made while the game loads (§4.7). **Done 2026-12-26, but for the test on AMD and Intel cards** | 2.3 | M |
 | 2.5 | Gamepad map, and focus in and out of the control with it | 2.3 | M |
-| 2.6 | Sample game, `docs/GODOT.md`, the CI job, packaging | 2.3 | M |
+| 2.6 | Sample game, `docs/GODOT.md`, the CI job, packaging. Published only after the test on AMD and Intel cards | 2.3, 2.4 | M |
 
 ### Phase 3: screen readers
 
@@ -358,11 +379,17 @@ Each row is one PR.
 | **Headless HultUI tests** | §3's two additions | The normal suites |
 | **Plain unit tests** | Key, button and gamepad maps, tiles, file filters (`tests/HultUI.Godot.Tests`). Written over plain values, because Godot's own objects need a running engine | The normal suites |
 | **Inside Godot, `--headless`** | The control in a real scene tree: input to handler, focus, disposal, scene change (`tests/HultUI.Godot.EngineTests`) | `run.py` there, on Windows and Linux; from 2.6 a new CI job on Linux with a pinned Godot download |
+| **Skia on Direct3D 12** | The surface against the one that draws in memory, the shaders made ahead, what is given back, and no rule of the API broken by the debug layer's account (`SkiaDirect3DRenderSurfaceTests`) | The normal suites on Windows: on its software card, and on each card the computer has |
 | **Real window** | The same tests, and pixels in each renderer, HDR 2D, clipboard, IME on and off, file dialogs, frame time | `run.py --window`, by hand. On Windows the window opens on a desktop of its own that nobody sees |
 | **Readers** | Phase 3 | The reader VM and the Orca harness |
 
 Godot's headless mode draws nothing, so pixels are checked in a window: each against what HultUI drew. No input method
 has composed in a real field yet: the tests hand the control what one would say.
+
+**On another make of card,** two commands test what step 2.4 has left. `rules=yes` needs Windows' "Graphics Tools" feature:
+
+- `dotnet test tests/HultUI.Rendering.Skia.Tests -c Release --filter SkiaDirect3D`
+- `python tests/HultUI.Godot.EngineTests/run.py --window driver=d3d12 driver=d3d12,rules=yes driver=d3d12,hdr=yes`
 
 ## 9. Decisions
 
@@ -381,8 +408,9 @@ has composed in a real field yet: the tests hand the control what one would say.
 
 ## 10. Risks
 
-1. **Skia's Direct3D 12 on other cards.** It uses some of its own textures without clearing them first, which can show as
-   wrong pixels on some cards. Tested on one NVIDIA card and on Windows' software renderer only.
+1. **Skia's Direct3D 12 on other cards.** Tested on one NVIDIA card and on Windows' software card, where the debug layer
+   finds no broken rule but one that does no harm. AMD and Intel are not tested: the computer this was built on has
+   neither. If one shows something wrong, `UseGraphicsCard` turns the drawing on the card off, for that make or for all.
 2. **Slower computers.** All timings are from a fast desktop processor. On one half as fast, 1080p would take over 4 ms
    while something moves.
 3. **Announcements in Godot.** The live-element route may be read late or twice. Phase 3 tries it first.

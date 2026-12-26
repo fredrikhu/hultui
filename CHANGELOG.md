@@ -5,6 +5,24 @@ update the app. Newest first. Internal work that changes nothing an app sees is 
 
 ## Unreleased
 
+### Pixel frames without an alpha channel keep their colours on the GPU
+
+**Fixed.** A frame given to a `PixelFrameSink` as `Rgbx8888` or `Bgrx8888` came out white, or in garish colours, in a window
+drawn with OpenGL or Vulkan when its fourth byte was not 255. That byte says nothing in these formats, and is ignored now.
+The software renderer was right all along.
+
+**What to do.** Nothing. Code that filled the byte with 255 to get round this can stop.
+
+### Skia can draw on a Direct3D 12 device of someone else's
+
+**New.** `SkiaDirect3DContext` and `SkiaDirect3DRenderSurface` in `HultUI.Rendering.Skia`, for a program that shows HultUI
+over a picture it draws with Direct3D 12 itself, such as a game engine. HultUI paints into a texture on that program's
+device and queue, and the program copies or samples it.
+
+**What to do.** Nothing in an app with a window of its own: it draws with OpenGL or Vulkan as before.
+
+**Why.** See `docs/plans/26-game-engines.md`, §4.7.
+
 ### A host can ask whether a point is the UI's, and whether the UI used an input
 
 **New.** Two methods on `Window`, for a program that shows HultUI over a picture of its own, such as a game:

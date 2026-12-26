@@ -20,6 +20,7 @@
     <HultUIProject Include="HultUI.Godot;HultUI;HultUI.Core;HultUI.Text;HultUI.Rendering.Skia;HultUI.Platform.SDL3" />
     <HultUIProject Include="HultUI.Platform.Accessibility.Windows;HultUI.Platform.Accessibility.Linux" />
     <ProjectReference Include="@(HultUIProject->'..\..\src\%(Identity)\%(Identity).csproj')" SetConfiguration="Configuration=Release" />
+    <Compile Include="..\Shared\Direct3DMessages.cs" Link="Shared\Direct3DMessages.cs" />
   </ItemGroup>
 
 </Project>

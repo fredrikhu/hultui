@@ -21,6 +21,8 @@ public static class HultUIApplicationHost
     private static Application? _application;
     private static HultUIFrames? _frames;
     private static PictureShader? _shader;
+    private static GodotDirect3D? _card;
+    private static bool _cardAskedFor;
     private static Theme _theme = Theme.Dark;
 
     /// <summary>The running application, or null before the first <see cref="HultUIControl"/> is in the scene. It is there
@@ -39,6 +41,23 @@ public static class HultUIApplicationHost
             if (_application is not null) _application.Theme = value;
         }
     }
+
+    /// <summary>
+    /// Whether to draw on the graphics card where HultUI can: on Windows, in a game that Godot draws with Direct3D 12 and
+    /// not on a thread of its own. True unless set, and it can be set at any time, by a setting of the game for instance,
+    /// for a player whose card shows something wrong.
+    ///
+    /// <para>The controls look the same either way. On the card a moving one takes the game 0.2 ms a frame at any size; in
+    /// memory about 2 ms at 1080p and 10 at 4K. It begins some seconds after the first control, when the shaders are
+    /// made.</para>
+    /// </summary>
+    public static bool UseGraphicsCard { get; set; } = true;
+
+    /// <summary>The card, once it can be drawn on.</summary>
+    internal static GodotDirect3D? Card => UseGraphicsCard && _card is { IsReady: true } ? _card : null;
+
+    /// <summary>Whether <see cref="Card"/> may still come.</summary>
+    internal static bool CardIsComing => UseGraphicsCard && _card is { IsReady: false, Failed: false };
 
     /// <summary>
     /// Whether the player is typing in a HultUI field. Ask it where the game polls: Godot sets
@@ -96,8 +115,15 @@ public static class HultUIApplicationHost
     internal static void RunFrame()
     {
         if (_application is not { } application) return;
+        if (UseGraphicsCard && !_cardAskedFor)
+        {
+            _cardAskedFor = true;
+            _card = GodotDirect3D.Open();
+        }
+        _card?.Tidy();
+        var card = Card;
         // By index: what runs in a frame may add a control to the scene, or free one.
-        for (int i = 0; i < Controls.Count; i++) Controls[i].BeforeFrame();
+        for (int i = 0; i < Controls.Count; i++) Controls[i].BeforeFrame(card);
         // Real time and not Godot's: with Engine.TimeScale at 0, the usual pause, a menu still has to move.
         var elapsed = Clock.Elapsed;
         Clock.Restart();
@@ -112,6 +138,9 @@ public static class HultUIApplicationHost
         foreach (var control in Controls.ToArray()) control.Unmount();
         _application?.Dispose();
         _application = null;
+        _card?.Dispose();
+        _card = null;
+        _cardAskedFor = false;
         _shader?.Dispose();
         _shader = null;
         _frames = null;

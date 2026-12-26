@@ -208,7 +208,9 @@ public partial class LifeTests : Stage
         text.Content = "1";
         await Frames(2);
         Equal(uploads + 1, ui.Picture.Uploads);
-        Check(ui.Picture.LastBytes is > 0 and <= 256 * 256 * 4);
+        // One tile; on the card nothing is sent.
+        if (ui.PlatformWindow!.Card is null) Check(ui.Picture.LastBytes is > 0 and <= 256 * 256 * 4);
+        else Equal(0, ui.Picture.LastBytes);
     }
 
     [EngineTest]

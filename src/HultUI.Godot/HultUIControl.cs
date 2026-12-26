@@ -1,5 +1,6 @@
 using HultUI.Core.Elements;
 using HultUI.Core.Primitives;
+using HultUI.Rendering.Skia;
 using G = global::Godot;
 
 namespace HultUI.Godot;
@@ -234,9 +235,10 @@ public partial class HultUIControl : G.Control
         static int Pixels(float length) => Math.Clamp(G.Mathf.RoundToInt(length), 1, 16384);
     }
 
-    internal void BeforeFrame()
+    internal void BeforeFrame(GodotDirect3D? card)
     {
         if (_platform is not { IsHidden: false } platform) return;
+        platform.DrawOn(card);
         var (width, height, scale) = PixelSize();
         platform.Resize(width, height, scale);
     }
@@ -247,11 +249,7 @@ public partial class HultUIControl : G.Control
         KeepOneFocus();
         // With HDR 2D on, Forward+ and Mobile hold linear light in the picture. Compatibility never does.
         picture.LinearTarget = GetViewport().UseHdr2D && G.RenderingServer.GetCurrentRenderingMethod() != "gl_compatibility";
-        if (platform.Drawn)
-        {
-            platform.Drawn = false;
-            picture.Upload(platform.Raster);
-        }
+        if (platform.Drawn) HandOver(platform, picture);
         // One texel on one pixel: the rectangle starts on a whole pixel and is as large as the picture. In every
         // frame, for a control or a camera that moves.
         var toPixels = ToPixels();
@@ -260,6 +258,26 @@ public partial class HultUIControl : G.Control
         var back = toPixels.AffineInverse();
         var corner = back * from;
         picture.Place(new G.Rect2(corner, back * (from + picture.Size) - corner), SelfModulate);
+    }
+
+    private void HandOver(GodotPlatformWindow platform, ControlPicture picture)
+    {
+        if (platform is { Card: { } card, Surface: SkiaDirect3DRenderSurface painted })
+        {
+            // A minimized game draws no frame, and would keep every copy asked of it until it does.
+            if (!GetWindow().CanDraw()) return;
+            try
+            {
+                picture.Show(painted, card);
+            }
+            catch (InvalidOperationException e)
+            {
+                // The next frame is drawn in memory.
+                card.GiveUp(e);
+            }
+        }
+        else if (platform.Surface is SkiaRasterRenderSurface drawn) picture.Show(drawn);
+        platform.Drawn = false;
     }
 
     /// <summary>From this control's units to HultUI's, which the player's zoom makes larger.</summary>

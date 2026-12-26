@@ -182,6 +182,18 @@ public abstract partial class Stage : Node
         }
     }
 
+    /// <summary>What the window shows, as sRGB bytes.</summary>
+    protected async Task<Image> Screen()
+    {
+        await Frames(2);
+        await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+        var image = GetViewport().GetTexture().GetImage();
+        // With HDR 2D the picture is in linear light, and half floats.
+        if (GetViewport().UseHdr2D && RenderingServer.GetCurrentRenderingMethod() != "gl_compatibility") image.LinearToSrgb();
+        image.Convert(Image.Format.Rgba8);
+        return image;
+    }
+
     // ──── checks ────
 
     protected static void Check(bool ok, [CallerArgumentExpression(nameof(ok))] string? what = null)

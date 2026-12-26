@@ -6,12 +6,14 @@ using HultUI.Rendering.Skia;
 
 namespace HultUI.Godot;
 
-/// <summary>One control's surface: Skia draws into memory, and the control hands what changed to Godot.</summary>
+/// <summary>One control's surface: Skia draws on the graphics card or in memory, and the control hands the picture to
+/// Godot.</summary>
 /// <remarks>It is not an <see cref="IWin32WindowHandle"/> on purpose. The handle would be Godot's window, whose messages
 /// HultUI's screen reader bridge would then answer in place of Godot's own.</remarks>
 internal sealed class GodotPlatformWindow : IPlatformWindow
 {
     private readonly HultUIControl _control;
+    private readonly SkiaTextServices _text;
     private float _godotScale;
     private float _userScale;
     private bool _disposed;
@@ -19,15 +21,17 @@ internal sealed class GodotPlatformWindow : IPlatformWindow
     public GodotPlatformWindow(HultUIControl control, SkiaTextServices text, WindowStyle style)
     {
         _control = control;
+        _text = text;
         Style = style;
         _userScale = control.UserScale;
-        Raster = new SkiaRasterRenderSurface(text);
+        Surface = new SkiaRasterRenderSurface(text);
         TextInput = new GodotTextInput(control);
         (PixelWidth, PixelHeight, _godotScale) = control.PixelSize();
-        Raster.Resize(PixelWidth, PixelHeight, DisplayScale);
+        Surface.Resize(PixelWidth, PixelHeight, DisplayScale);
     }
 
-    internal SkiaRasterRenderSurface Raster { get; }
+    /// <summary>The card it is drawn on, or null: in memory.</summary>
+    internal GodotDirect3D? Card { get; private set; }
 
     internal GodotTextInput TextInput { get; }
 
@@ -45,13 +49,46 @@ internal sealed class GodotPlatformWindow : IPlatformWindow
         PixelWidth = width;
         PixelHeight = height;
         _godotScale = scale;
-        Raster.Resize(width, height, DisplayScale);
+        ResizeSurface();
+    }
+
+    private void ResizeSurface()
+    {
+        try
+        {
+            Surface.Resize(PixelWidth, PixelHeight, DisplayScale);
+        }
+        catch (Exception e) when (Card is not null)
+        {
+            Card.GiveUp(e);
+            DrawOn(null);
+        }
         ResizePending = true;
+    }
+
+    /// <summary>Draws on <paramref name="card"/> from the next frame on, or in memory. That frame draws everything.</summary>
+    internal void DrawOn(GodotDirect3D? card)
+    {
+        if (_disposed || card == Card) return;
+        IRenderSurface next;
+        try
+        {
+            next = card is null ? new SkiaRasterRenderSurface(_text) : card.NewSurface(_text);
+        }
+        catch (Exception e) when (card is not null)
+        {
+            card.GiveUp(e);
+            return;
+        }
+        Card = card;
+        Surface.Dispose();
+        Surface = next;
+        ResizeSurface();
     }
 
     // ──── IPlatformWindow ────
 
-    public IRenderSurface Surface => Raster;
+    public IRenderSurface Surface { get; private set; }
     public float LayoutWidth => PixelWidth / DisplayScale;
     public float LayoutHeight => PixelHeight / DisplayScale;
     public float DisplayScale => _godotScale * _userScale;
@@ -65,8 +102,7 @@ internal sealed class GodotPlatformWindow : IPlatformWindow
             value = HultUIControl.ClampUserScale(value);
             if (MathF.Abs(value - _userScale) < 0.0001f || _disposed) return;
             _userScale = value;
-            Raster.Resize(PixelWidth, PixelHeight, DisplayScale);
-            ResizePending = true;
+            ResizeSurface();
         }
     }
 
@@ -141,6 +177,6 @@ internal sealed class GodotPlatformWindow : IPlatformWindow
         if (_disposed) return;
         _disposed = true;
         IsOpen = false;
-        Raster.Dispose();
+        Surface.Dispose();
     }
 }

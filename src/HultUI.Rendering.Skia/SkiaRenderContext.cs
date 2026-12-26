@@ -52,6 +52,7 @@ public sealed class SkiaRenderContext : IRenderContext, IFadingImageContext, IDi
     // with its reference to the source. Null on the raster surface, which reads the borrowed bytes
     // where they are and has nothing to upload.
     private GRContext? _gpu;
+    private SkiaDirect3DContext? _direct3D;
     private readonly Dictionary<IPixelImageSource, Uploaded> _uploaded = new();
     private readonly record struct Uploaded(SKImage Image, long Version, PixelFormat Format, uint Frame);
 
@@ -366,6 +367,8 @@ public sealed class SkiaRenderContext : IRenderContext, IFadingImageContext, IDi
     internal void SetGLSurface(ISkiaExternalSurface surface) => _glSurface = surface;
     /// <summary>The GPU context the surface draws with: pixel frames are uploaded to it once per version.</summary>
     internal void SetGpuContext(GRContext context) => _gpu = context;
+    /// <summary>As <see cref="SetGpuContext"/>, for a surface on Direct3D.</summary>
+    internal void SetDirect3D(SkiaDirect3DContext context) => (_gpu, _direct3D) = (context.Skia, context);
     internal void SetPipeline(TextPipeline pipeline) => _pipeline = pipeline;
     internal SKCanvas Canvas => _canvas ?? throw new InvalidOperationException("No canvas set. Call BeginFrame first.");
 
@@ -1825,6 +1828,10 @@ public sealed class SkiaRenderContext : IRenderContext, IFadingImageContext, IDi
     private static readonly SKSamplingOptions DownscaleSampling =
         new(SKFilterMode.Linear, SKMipmapMode.Linear);
 
+    /// <summary>What a still picture is drawn from: its own image, which Skia uploads when it first has to, or on
+    /// Direct3D the texture the context keeps of it (<see cref="SkiaDirect3DContext.Textured"/>).</summary>
+    private SKImage? Still(SkiaImageSource source) => _direct3D is { } context ? context.Textured(source) : source.Image;
+
     public void DrawImage(IImageSource source, Rect destRect, ImageFit fit)
     {
         // On a GL surface a GPU source is always drawn as one — no frame yet means
@@ -1847,7 +1854,7 @@ public sealed class SkiaRenderContext : IRenderContext, IFadingImageContext, IDi
         }
 
         if (source is not SkiaImageSource skiaSource || skiaSource.Bitmap is not { } bitmap
-            || skiaSource.Image is not { } image)
+            || Still(skiaSource) is not { } image)
             return;
 
         var srcW = (float)bitmap.Width;
@@ -1879,7 +1886,7 @@ public sealed class SkiaRenderContext : IRenderContext, IFadingImageContext, IDi
     {
         if (source is IGpuImageSource || source is IPixelImageSource) return false;
         if (source is not SkiaImageSource skiaSource || skiaSource.Bitmap is not { } bitmap
-            || skiaSource.Image is not { } image)
+            || Still(skiaSource) is not { } image)
             return true;   // nothing to draw, as DrawImage draws nothing
 
         var (drawRect, srcRect) = ComputeImageFit(fit, bitmap.Width, bitmap.Height, destRect.Width, destRect.Height, destRect);
@@ -1900,7 +1907,7 @@ public sealed class SkiaRenderContext : IRenderContext, IFadingImageContext, IDi
     /// </summary>
     public void DrawImage(IImageSource source, Rect destRect, Rect sourceRect)
     {
-        if (source is not SkiaImageSource skiaSource || skiaSource.Image is not { } image)
+        if (source is not SkiaImageSource skiaSource || Still(skiaSource) is not { } image)
         {
             DrawImage(source, destRect, ImageFit.Fill);
             return;
@@ -1927,15 +1934,12 @@ public sealed class SkiaRenderContext : IRenderContext, IFadingImageContext, IDi
     /// its fourth byte holds — Skia's opaque fast path copies rather than blends —
     /// and a decoder's rgb0 leaves that byte as zero or garbage, which then reads as
     /// transparent wherever the destination alpha matters (a headless capture, a
-    /// layer). Identity on colour, 1 on alpha.
+    /// layer). Black under the frame: colour + 0, and alpha 1 whatever it was. Not a colour matrix,
+    /// which works on colours divided by their alpha: on the GPU, where the frame's texture has the
+    /// fourth byte as it came, one of zero turned every colour but the pure ones white or garish.
     /// </summary>
-    private static readonly SKColorFilter ForceOpaque = SKColorFilter.CreateColorMatrix(
-    [
-        1, 0, 0, 0, 0,
-        0, 1, 0, 0, 0,
-        0, 0, 1, 0, 0,
-        0, 0, 0, 0, 1,
-    ]);
+    private static readonly SKColorFilter ForceOpaque =
+        SKColorFilter.CreateBlendMode(SKColors.Black, SKBlendMode.DstOver);
 
     private void DrawGpuFrame(IGpuImageSource source, ISkiaExternalSurface gl, Rect destRect, ImageFit fit)
     {
@@ -2152,7 +2156,7 @@ public sealed class SkiaRenderContext : IRenderContext, IFadingImageContext, IDi
             forceOpaque = NeedsForcedOpacity(format);
             frameSource = true;
         }
-        else if (source is SkiaImageSource { Image: { } still })
+        else if (source is SkiaImageSource skiaSource && Still(skiaSource) is { } still)
         {
             image = still;
         }
