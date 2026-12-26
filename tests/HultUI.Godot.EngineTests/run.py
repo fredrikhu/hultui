@@ -11,6 +11,10 @@ between; "" is Godot's own way:
 
     driver=vulkan|d3d12|opengl3  method=forward_plus|mobile|gl_compatibility
     size=1000x700  stretch=canvas_items|viewport|disabled  hdr=yes
+    gpu=no         HultUI draws in memory, also where it could on the graphics card (driver=d3d12)
+    thread=separate|safe|unsafe  the thread Godot draws on
+    card=1         the graphics card, by Godot's number: with driver=d3d12 the last is Windows' own, in software
+    rules=yes      driver=d3d12 under Windows' debug layer ("Graphics Tools"), and a test fails that breaks one of its rules
 
     python run.py --filter Picture --window "" driver=d3d12 method=gl_compatibility,driver=opengl3 hdr=yes
 
@@ -37,7 +41,13 @@ def run(args, name, settings, place):
         engine += ["--disable-vsync", "--max-fps", "120"]
         if "driver" in s:
             engine += ["--rendering-driver", s["driver"]]
-    user = [f"--filter={name}", f"--limit={args.limit}"] + [f"--{k}={s[k]}" for k in ("hdr", "stretch") if k in s]
+        if "thread" in s:
+            engine += ["--render-thread", s["thread"]]
+        if "card" in s:
+            engine += ["--gpu-index", s["card"]]
+        if s.get("rules") == "yes":
+            engine += ["--gpu-validation"]
+    user = [f"--filter={name}", f"--limit={args.limit}"] + [f"--{k}={s[k]}" for k in ("hdr", "stretch", "gpu", "rules") if k in s]
     user += ["--verbose=yes"] * args.verbose + ["--alone=yes"] * (args.window is not None and not args.here)
     # Its own settings folder: the editor settings and the saves of whoever works here are not ours.
     with tempfile.TemporaryDirectory(prefix="hultui-godot-", ignore_cleanup_errors=True) as home:
@@ -56,6 +66,8 @@ def run(args, name, settings, place):
     out = out.strip()
     if code == 0 and "TESTS OK" not in out:
         out, code = out + "\nFAILED: the game ended before its tests did", 1
+    if s.get("thread") == "separate":
+        return name, settings, code, out    # Godot complains of itself there, and leaks, with an empty project too
     if code == 0 and LEAKS.search(out):
         out, code = out + "\nFAILED: Godot found something that was never freed", 1
     if code == 0 and (complaint := COMPLAINTS.search(out)):
@@ -96,10 +108,12 @@ def main():
     # A measurement, for when it is asked for.
     if "speed" not in args.filter.lower():
         classes.pop("SpeedTests", None)
-    # Those are all of a window's.
-    if args.window is None and len(classes) > 2:
-        classes.pop("PictureTests", None)
-        classes.pop("SystemTests", None)
+    # Without a window, not those of which every test needs one.
+    if args.window is None:
+        classes = {c: f for c, f in classes.items()
+                   if any("Window = true" not in a for a in re.findall(r"\[EngineTest([^\]]*)\]", (HERE / f"{c}.cs").read_text("utf-8")))}
+        if not classes:
+            p.error("every one of those tests needs --window")
     work = [(name, s) for s in (args.window or [""]) for name in classes.values()]
     if len(work) > len(set(work)):
         work = sorted(set(work))

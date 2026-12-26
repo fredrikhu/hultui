@@ -1,5 +1,6 @@
 using System.Reflection;
 using Godot;
+using HultUI.Testing;
 
 namespace HultUI.Godot.EngineTests;
 
@@ -29,6 +30,43 @@ public partial class Runner : Node
         if (QuitExpected) GD.Print("TESTS OK: the game ended");
     }
 
+    /// <summary>HultUI draws in memory until it has the shaders, and on the card after. Not in the middle of a test.</summary>
+    private async Task UntilDrawnWhereItStays()
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var first = new HultUIControl { RootFactory = () => HultUI.Core.Builders.Box.New() };
+        AddChild(first);
+        // For the speed tests also how the game runs meanwhile, and two seconds of it with nothing to wait for.
+        bool speed = Arg("filter")?.Contains("Speed") == true;
+        List<double> took = [];
+        double last = 0;
+        do
+        {
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            took.Add(clock.Elapsed.TotalMilliseconds - last);
+            last = clock.Elapsed.TotalMilliseconds;
+        }
+        while (took.Count < 3 || HultUIApplicationHost.CardIsComing || (speed && clock.Elapsed.TotalSeconds < 2));
+        GD.Print($"TESTS drawn {(HultUIApplicationHost.Card is null ? "in memory" : $"on the card, after {clock.Elapsed.TotalSeconds:0.0} s and {took.Count} frames")}");
+        // The first few are the game's own start.
+        if (speed) GD.Print($"TESTS those frames: {took.Skip(10).Order().ElementAt((took.Count - 10) / 2):0.0} ms in the middle, the longest "
+            + string.Join(", ", took.Skip(10).OrderDescending().Take(5).Select(t => $"{t:0.0}")));
+        first.QueueFree();
+        await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+    }
+
+    /// <summary>With <c>rules=yes</c>, that Godot, Skia and HultUI together broke no rule of Direct3D 12 since the last
+    /// call. Godot itself turns the layer on (--gpu-validation) and prints nothing it says.</summary>
+    private static void CheckRules()
+    {
+        if (Arg("rules") != "yes") return;
+        nint device = (nint)RenderingServer.GetRenderingDevice().GetDriverResource(RenderingDevice.DriverResource.LogicalDevice, default, 0);
+        var said = Direct3DMessages.Take(device) ?? throw new CheckFailed("the debug layer is not on");
+        var broken = Direct3DMessages.Broken(said);
+        if (broken.Count > 0) throw new CheckFailed("Direct3D 12: " + string.Join("\n      ", broken));
+    }
+
     public override async void _Ready()
     {
         int failed = 0, passed = 0, skipped = 0;
@@ -44,13 +82,16 @@ public partial class Runner : Node
             if (Arg("hdr") == "yes") GetViewport().UseHdr2D = true;
             if (Arg("stretch") is { } stretch) GetWindow().ContentScaleMode = Enum.Parse<global::Godot.Window.ContentScaleModeEnum>(stretch.Replace("_", ""), ignoreCase: true);
             GD.Print($"{System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription}; Godot {Engine.GetVersionInfo()["string"]}; "
-                + $"{RenderingServer.GetCurrentRenderingMethod()} on {RenderingServer.GetCurrentRenderingDriverName()}; display {DisplayServer.GetName()}; "
+                + $"{RenderingServer.GetCurrentRenderingMethod()} on {RenderingServer.GetCurrentRenderingDriverName()}, {RenderingServer.GetVideoAdapterName()}; display {DisplayServer.GetName()}; "
                 + $"window {GetWindow().Size}; HDR 2D {GetViewport().UseHdr2D}");
             bool window = DisplayServer.GetName() != "headless", alone = Arg("alone") == "yes";
+            HultUIApplicationHost.UseGraphicsCard = Arg("gpu") != "no";
             string[] filters = (Arg("filter") ?? "").Split(',');
             // Without a display the window is 64 by 64, whatever the project says.
             if (!window) GetWindow().Size = new Vector2I(1000, 700);
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            await UntilDrawnWhereItStays();
+            CheckRules();
             foreach (var type in Assembly.GetExecutingAssembly().GetTypes().Where(t => t.IsSubclassOf(typeof(Stage)) && !t.IsAbstract).OrderBy(t => t.Name))
             foreach (var method in type.GetMethods())
             {
@@ -66,6 +107,7 @@ public partial class Runner : Node
                     await stage.Settle();
                     await (Task)method.Invoke(stage, null)!;
                     await stage.Clear();
+                    CheckRules();
                     passed++;
                     if (Arg("verbose") == "yes") GD.Print($"ok   {name}");
                 }

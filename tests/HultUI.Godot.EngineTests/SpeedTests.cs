@@ -51,6 +51,32 @@ public partial class SpeedTests : Stage
                 Text.New($"Item {i}: a sword and {i * 7 % 90} arrows").FontSize(14f).MaxLines(1).FlexGrow(1),
                 Text.New($"{i * 13 % 400} g").FontSize(12f).TextColor(new HColor(163, 177, 196)));
 
+    // Before the other: what is drawn for the first time may need shaders that are not made yet.
+    [EngineTest(Window = true)]
+    public async Task What_the_first_dialog_costs()
+    {
+        DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled);
+        Engine.MaxFps = 0;
+        var ui = await Show(Page, new Rect2(0, 0, 1280, 720), c => c.Scale = Vector2.One * (1920 / 1280f / GetViewport().GetStretchTransform().X.Length()));
+        await Still(ui);
+        for (int i = 1; i <= 3; i++)
+        {
+            Application.InvokeOnMainThread(async () => await HultUI.Core.Dialogs.Dialog.Confirm(ui.Window!, "Quit?", "Really?", "Quit", "Stay"));
+            List<double> took = [];
+            for (long last = Stopwatch.GetTimestamp(); took.Count < 60;)
+            {
+                await Frames(1);
+                long now = Stopwatch.GetTimestamp();
+                took.Add(Stopwatch.GetElapsedTime(last, now).TotalMilliseconds);
+                last = now;
+            }
+            GD.Print($"TESTS dialog {i}: the longest frames {string.Join(", ", took.OrderDescending().Take(4).Select(t => $"{t:0.0}"))} ms");
+            await Press(Key.Escape);
+            await Still(ui);
+        }
+        Engine.MaxFps = 120;
+    }
+
     [EngineTest(Window = true)]
     public async Task What_a_frame_costs()
     {
@@ -84,7 +110,7 @@ public partial class SpeedTests : Stage
                 // Or it measured frames in which nothing changed.
                 Check(sent >= busy.Count - 5, $"{name}: {sent} pictures sent in {busy.Count} frames");
                 double a = Median(idle), b = Median(busy);
-                GD.Print($"TESTS {ui.PlatformWindow!.PixelWidth}x{ui.PlatformWindow.PixelHeight}, {name}: {b - a:0.00} ms a frame (p95 {busy[busy.Count * 95 / 100] - a:0.00}) over the {a:0.00} of an idle one; "
+                GD.Print($"TESTS {ui.PlatformWindow!.PixelWidth}x{ui.PlatformWindow.PixelHeight}, {name}: {(ui.PlatformWindow.Card is null ? "in memory" : "on the card")}: {b - a:0.00} ms a frame (p95 {busy[busy.Count * 95 / 100] - a:0.00}) over the {a:0.00} of an idle one; "
                     + $"{ui.Picture!.LastBytes / 1e6:0.0} MB sent");
             }
             ui.QueueFree();

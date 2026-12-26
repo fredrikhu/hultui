@@ -4,6 +4,8 @@ using HultUI.Core.Elements;
 using HultUI.Core.Layout;
 using HultUI.Core.Primitives;
 using HultUI.Core.Styling;
+using HultUI.Rendering.Skia;
+using SkiaSharp;
 using HColor = HultUI.Core.Primitives.Color;
 using GColor = Godot.Color;
 using Image = Godot.Image;
@@ -32,17 +34,6 @@ public partial class PictureTests : Stage
         await Frames(2);
     }
 
-    private async Task<Image> Screen()
-    {
-        await Frames(2);
-        await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
-        var image = GetViewport().GetTexture().GetImage();
-        // With HDR 2D the picture is in linear light, and half floats.
-        if (GetViewport().UseHdr2D && RenderingServer.GetCurrentRenderingMethod() != "gl_compatibility") image.LinearToSrgb();
-        image.Convert(Image.Format.Rgba8);
-        return image;
-    }
-
     /// <summary>Compares the screen with HultUI's own pixels put over the ground, one for one.</summary>
     private async Task<(int Worst, double Share)> Compare(HultUIControl ui, GColor ground, float fade = 1)
     {
@@ -51,17 +42,28 @@ public partial class PictureTests : Stage
         return Difference(ui, screen, ui.PictureAt, ground, fade);
     }
 
+    /// <summary>What HultUI drew, blue first, wherever it did.</summary>
+    private static SKBitmap Drawn(HultUIControl ui)
+    {
+        var platform = ui.PlatformWindow!;
+        var pixels = new SKBitmap(new SKImageInfo(platform.PixelWidth, platform.PixelHeight, SKColorType.Bgra8888, SKAlphaType.Premul));
+        using var image = ((ISkiaFrameCapture)platform.Surface).PresentCapturing();
+        Check(image.ReadPixels(pixels.Info, pixels.GetPixels(), pixels.RowBytes, 0, 0));
+        return pixels;
+    }
+
     private static unsafe (int Worst, double Share) Difference(HultUIControl ui, Image screen, Vector2I from, GColor ground, float fade)
     {
-        var raster = ui.PlatformWindow!.Raster;
-        Check(raster.PeekPixels(out nint pixels, out int stride));
+        using var drawn = Drawn(ui);
+        nint pixels = drawn.GetPixels();
+        int stride = drawn.RowBytes;
         var shown = screen.GetData();
         bool linear = ui.GetViewport().UseHdr2D && RenderingServer.GetCurrentRenderingMethod() != "gl_compatibility";
         int worst = 0;
         long off = 0, all = 0, covered = 0;
         float[] under = [ground.R, ground.G, ground.B];
-        for (int y = 0; y < raster.PixelHeight; y++)
-        for (int x = 0; x < raster.PixelWidth; x++)
+        for (int y = 0; y < drawn.Height; y++)
+        for (int x = 0; x < drawn.Width; x++)
         {
             int sx = from.X + x, sy = from.Y + y;
             if (sx < 0 || sy < 0 || sx >= screen.GetWidth() || sy >= screen.GetHeight()) continue;
