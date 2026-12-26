@@ -51,6 +51,23 @@ repo); only the scripts and the expected phrases are committed.
   non-elevated user make its key protector (it did, as a member of "Hyper-V Administrators");
   otherwise the answer file skips Setup's TPM check (`LabConfig`). The readers do not use the TPM.
 
+**How a run knows the guest's time.** Before each check the runner reads the guest's performance counter and logs it
+("guest up 12.3 min"); past 45 minutes it restores `ready` first. Until 2026-12-26 that restore never happened: the runner
+read `[Environment]::TickCount64`, which .NET Framework does not have, and the guest's Windows PowerShell 5.1 gives nothing
+for it, not an error, so every uptime was 0. A guest time that cannot be read now stops the run. Which clock stops with
+the VM was measured in one guest, restored, then paused for 15 s, then saved and started again (14 s):
+
+| Clock, in seconds | Restored | After the pause | After the save |
+|---|---|---|---|
+| Performance counter (used) | 29.3 | 31.0 | 32.6 |
+| `[Environment]::TickCount` | 29.2 | 30.9 | 32.6 |
+| Now minus `LastBootUpTime` | 29.2 | 46.0 | 61.7 |
+| Hyper-V's own `Uptime` for the VM | 2.0 | 3.7 | 1.6 |
+
+The last two are no use here: one counts the time the VM stood still, and the other starts again at each restore or start.
+The restore was proven with a limit of 2.5 minutes in a copy of the runner (run `uptime-limit-low`): 0.8, 1.7 and 2.5
+minutes before the first three checks, then 3.2, a restore, and 0.7 before the fourth. All five checks passed.
+
 ### 2.2 The rules the harness keeps
 
 - **Never a window on the user's desktop.** No `vmconnect`, no remote desktop, no enhanced session.
@@ -63,9 +80,10 @@ repo); only the scripts and the expected phrases are committed.
 - **The timing lock.** Plan 17 times runs on this machine. The harness holds the machine-wide mutex
   `Global\HultUI-timing` whenever the VM runs (not paused) and for installs, VM creation, big
   downloads, builds and transcription. It waits for the lock and never breaks it. A hold lasts under
-  60 minutes; then the harness releases it and waits at least 2 minutes before taking it again. Between
+  60 minutes; then the harness releases it and waits at least 2 minutes before taking it again. So a run that fits in
+  a hold takes it twice: for the VM, and once more to transcribe all its Narrator checks (§2.6). Between
   bursts the VM is paused (`Suspend-VM`) or saved (`Save-VM`): an idle Windows guest still runs
-  scans. `Use-TimingLock` in the host module does this.
+  scans. `Use-TimingLock` in the host module does this; inside a hold of the caller's it takes no second one.
 - **Fixtures only.** Apps in the guest open fixture repositories and fake data made by the harness.
   No real film, series, actor or library title appears in a check, a script, a recording or a ledger
   line, and the guest has no network to reach a real server.
@@ -143,6 +161,12 @@ step waits for its spy to go quiet. After the run, `ConvertTo-Transcript.ps1` de
 to a 16 kHz WAV whose first sample is the audio's start time, cuts each step from it (exact to the
 sample; a seek in the Matroska file landed seconds off), and runs Whisper on the host (holding the
 timing lock) on each step that is louder than −45 dB.
+
+The runner takes the lock once for all the Narrator checks of a run, and gives it back between two of them only when the
+hold has used its 55 minutes. Until 2026-12-26 each check took its own hold, and so waited out the lock's 2-minute gap
+before 6 to 20 seconds of work: `first-check-many` spent 8 minutes waiting to transcribe four checks. The same four
+recordings, transcribed again in one hold, took one wait and 28 seconds, and all 16 steps came out the same. The gap
+itself is unchanged. `ConvertTo-Transcript.ps1 -RunDir <a check's folder>` still works alone and then takes the lock itself.
 
 ### 2.7 The app keeps the foreground
 

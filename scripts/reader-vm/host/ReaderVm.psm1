@@ -102,9 +102,15 @@ function Test-TimingLockBudget {
 }
 
 function Use-TimingLock {
+    <#
+    .SYNOPSIS
+    Runs a script with the timing lock held. Where the caller holds it already, the script runs in that
+    hold, and the lock stays the caller's.
+    #>
     param([Parameter(Mandatory)][scriptblock]$Script, [string]$Who = 'reader-vm')
+    $mine = -not $script:LockTaken
     Enter-TimingLock -Who $Who
-    try { & $Script } finally { Exit-TimingLock }
+    try { & $Script } finally { if ($mine) { Exit-TimingLock } }
 }
 
 # ---------------------------------------------------------------- VM state
@@ -200,9 +206,12 @@ public static class Peak {
 }
 
 function Get-GuestUptimeMinutes {
-    # The guest's own tick count: it stops while the VM is paused or saved, as the license monitor's
-    # hour does.
-    [math]::Round((Invoke-Guest -Script { [Environment]::TickCount64 }) / 60000.0, 1)
+    # The guest's own performance counter: it stops while the VM is paused or saved, as the license monitor's
+    # hour does. The guest runs Windows PowerShell 5.1, where a property that .NET Framework lacks (such as
+    # [Environment]::TickCount64) reads as nothing and not as an error: no number here is an error, never 0.
+    $s = Invoke-Guest -Script { [Diagnostics.Stopwatch]::GetTimestamp() / [Diagnostics.Stopwatch]::Frequency }
+    if ($s -isnot [double] -or $s -le 0) { throw "the guest's uptime could not be read: got '$s'" }
+    [math]::Round($s / 60.0, 1)
 }
 
 function Wait-ReaderVmHeartbeat {
