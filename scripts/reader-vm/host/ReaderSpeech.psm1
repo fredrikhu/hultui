@@ -179,6 +179,17 @@ function Test-StepSpeech {
     }
 }
 
+function Test-OnlyMissing {
+    <#
+    .SYNOPSIS
+    True when a step fails, and only since a wanted phrase was not heard (Test-StepSpeech's result): what a
+    transcript that made up its words looks like. A phrase that must not be heard, and was, is no such doubt.
+    #>
+    param([Parameter(Mandatory)]$Result)
+    $f = @($Result.Failures)
+    return $f.Count -gt 0 -and @($f | Where-Object { $_ -notlike "says: '*' not heard" }).Count -eq 0
+}
+
 function Join-NvdaSpeech {
     <#
     .SYNOPSIS
@@ -189,4 +200,4 @@ function Join-NvdaSpeech {
     return (@($parts) -join ' | ')
 }
 
-Export-ModuleMember -Function ConvertTo-SpeechTokens, Find-Phrase, Get-PhraseCount, Merge-Expectation, Test-StepSpeech, Join-NvdaSpeech
+Export-ModuleMember -Function ConvertTo-SpeechTokens, Find-Phrase, Get-PhraseCount, Merge-Expectation, Test-StepSpeech, Test-OnlyMissing, Join-NvdaSpeech

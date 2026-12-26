@@ -10,6 +10,9 @@ each step's keys or click to the VM's virtual keyboard or mouse, and waits for t
 is cut into steps by marks written with the guest's clock. After the VM is paused and the lock released,
 Narrator's audio is transcribed (holding the lock again) and every step is asserted.
 
+A check whose app loses the foreground to another program is started once more; one that loses it again
+fails, with that program's name.
+
 Writes D:\HultUI-ReaderVM\runs\<run>\result.json and report.md. Exit code 0 when every check passed.
 
 .EXAMPLE
@@ -192,16 +195,34 @@ if ($RepeatsFrom) {
     (Get-Content $rf -Raw | ConvertFrom-Json).PSObject.Properties | ForEach-Object { $script:Repeats[$_.Name] = [int]$_.Value }
 }
 
+function Get-RepeatId($Check, $Step) { "$($Check.name)/$($Step.name)" }
+
+function Assert-RepeatCounts {
+    # Narrator cannot count for itself, and a wrong count puts it somewhere else than the check says: a run that
+    # would come to such a step in Narrator with no count of NVDA's is refused before the VM starts.
+    $known = [System.Collections.Generic.HashSet[string]]::new([string[]]@($script:Repeats.Keys))
+    $missing = foreach ($ch in $checkList) {
+        foreach ($rd in (& $readersOf $ch)) {
+            foreach ($st in @($ch.steps | Where-Object { (Get-Field $_ 'repeatUntil' $null) -and $rd -in @(Get-Field $_ 'readers' @('nvda', 'narrator')) })) {
+                $id = Get-RepeatId $ch $st
+                if ($rd -eq 'nvda') { [void]$known.Add($id) } elseif (-not $known.Contains($id)) { $id }
+            }
+        }
+    }
+    if ($missing) { throw "Narrator needs NVDA's press count for $(@($missing) -join ', '): use -Reader both, or -RepeatsFrom <a run that had NVDA>" }
+}
+
 function Invoke-RepeatedStep {
     <#
     A step whose key path has an unknown length, such as Tab to a button: { "keys": ["Tab"],
     "repeatUntil": { "says": "add self-managed host", "max": 12 } }. In NVDA it presses the keys until
-    NVDA says the phrase (or max); in Narrator as many times as NVDA needed, else max.
+    NVDA says the phrase (or max); in Narrator as many times as NVDA needed (Assert-RepeatCounts has made
+    sure that there is a count).
     #>
     param($Check, $Step, $AppInfo, [string]$ReaderName)
     $until = $Step.repeatUntil
     $max = [int](Get-Field $until 'max' 10)
-    $id = "$($Check.name)/$($Step.name)"
+    $id = Get-RepeatId $Check $Step
     if ($ReaderName -eq 'nvda') {
         for ($n = 1; $n -le $max; $n++) {
             $t = Get-GuestTimeMs
@@ -214,18 +235,36 @@ function Invoke-RepeatedStep {
         Write-HarnessLog "  $id took $($script:Repeats[$id]) presses in NVDA"
     }
     else {
-        $count = if ($script:Repeats.ContainsKey($id)) { $script:Repeats[$id] } else { $max }
-        for ($n = 1; $n -le $count; $n++) {
+        for ($n = 1; $n -le $script:Repeats[$id]; $n++) {
             Invoke-StepInput -Step $Step -AppInfo $AppInfo -ReaderName $ReaderName
             Start-Sleep -Milliseconds ([int](Get-Field $Step 'repeatGapMs' 1500))
         }
     }
 }
 
+function Get-ForegroundLoss {
+    # The first window of another process that had the foreground since a guest time (guest\foreground.ps1 writes
+    # each change down), or $null: the keys of a check all go to its app. The one in front at that time counts.
+    # -Also: processes that the check goes to on purpose.
+    param([int]$AppPid, [int64]$Since, [string[]]$Also = @())
+    $recs = @(Invoke-Guest {
+        $f = 'C:\harness\out\foreground.jsonl'
+        if (Test-Path $f) { Get-Content $f -Encoding UTF8 | Where-Object { $_ } | ForEach-Object { $_ | ConvertFrom-Json } }
+    })
+    if (-not $recs.Count) { throw 'the foreground log is empty: guest\foreground.ps1 did not run' }
+    $before = @($recs | Where-Object { $_.t -lt $Since } | Select-Object -Last 1)
+    $before + @($recs | Where-Object { $_.t -ge $Since }) | Where-Object { $_.pid -ne $AppPid -and $_.process -notin $Also } | Select-Object -First 1
+}
+
 function Invoke-OneCheck {
+    <#
+    Runs one check in one reader. Returns @{ Dir; Lost }: the folder of its files, and the window that took the
+    foreground from the app ($null when none did).
+    #>
     param($Check, [string]$ReaderName)
     $dir = Join-Path $runDir ("{0}-{1}" -f $Check.name, $ReaderName)
     New-Item -ItemType Directory -Force -Path $dir | Out-Null
+    $lost = $null
     Write-HarnessLog "check $($Check.name) in $ReaderName"
     $app = $appDefs[$Check.app]
     $wantVideo = $Record -or ($ReaderName -eq 'narrator') -or @($Check.steps | Where-Object { Get-Field (Get-Field $_ 'expect' $null) 'judgment' $null }).Count -gt 0
@@ -233,6 +272,8 @@ function Invoke-OneCheck {
     Invoke-Guest { Get-ChildItem 'C:\harness\out' -File | Remove-Item -Force }
     $started = @(); $recorderPids = @()
     try {
+        $r = Invoke-GuestDesktop -ScriptText "(Start-Process powershell.exe -ArgumentList '-NoProfile -ExecutionPolicy Bypass -File C:\harness\foreground.ps1' -WindowStyle Hidden -PassThru).Id"
+        $started += [int]($r.Out.Trim())
         # The recorder before Narrator, so the wait for Narrator's start-up speech can hear it; the reader
         # before the app, so the app's window is announced as it appears.
         if ($wantVideo) {
@@ -277,8 +318,11 @@ function Invoke-OneCheck {
         $t = Get-GuestTimeMs
         Wait-ReaderQuiet -ReaderName $ReaderName -MarkT $t -Step ([pscustomobject]@{ waitMs = [int](Get-Field $Check 'settleMs' 6000) }) -DefaultWait 6000
         Save-VmThumbnail -Path (Join-Path $dir 'launch.bmp')
+        $launchT = $t
+        # No step has pressed anything yet, so here even a check with "alsoInFront" has only its app in front.
+        $lost = Get-ForegroundLoss -AppPid $appInfo.pid -Since $launchT
         $i = 0
-        foreach ($step in $Check.steps) {
+        foreach ($step in @(if (-not $lost) { $Check.steps })) {
             $i++
             # A step for one reader only (a reader's own command) is skipped, with no mark, for the other.
             if ($ReaderName -notin @(Get-Field $step 'readers' @('nvda', 'narrator'))) { continue }
@@ -307,6 +351,7 @@ function Invoke-OneCheck {
             }
         }
         $null = Write-GuestMark 'end'
+        if (-not $lost) { $lost = Get-ForegroundLoss -AppPid $appInfo.pid -Since $launchT -Also @(Get-Field $Check 'alsoInFront' @()) }
         Start-Sleep -Milliseconds 800
     }
     finally {
@@ -332,7 +377,11 @@ function Invoke-OneCheck {
             try { Copy-Item -FromSession $s -Path 'C:\Users\reader\AppData\Local\Temp\nvda.log' -Destination $dir -Force -ErrorAction Stop } catch { }
         }
     }
-    return $dir
+    if ($lost) {
+        $when = if ($lost.t -lt $launchT) { 'before the launch' } else { "$([math]::Round(($lost.t - $launchT) / 1000.0, 1)) s after the launch" }
+        Write-HarnessLog "  the foreground went to $($lost.process) ($($lost.class), '$($lost.title)') $when"
+    }
+    return [pscustomobject]@{ Dir = $dir; Lost = $lost }
 }
 
 # --- the VM burst ----------------------------------------------------------------------------------------
@@ -341,6 +390,7 @@ $readersOf = {
     $own = @(Get-Field $ch 'readers' @('nvda', 'narrator'))
     if ($Reader -eq 'both') { $own } else { @($own | Where-Object { $_ -eq $Reader }) }
 }
+Assert-RepeatCounts
 $done = [System.Collections.Generic.List[object]]::new()
 if (-not $NoRestore) {
     $vm = Get-ReaderVm
@@ -356,9 +406,21 @@ function Initialize-GuestRun {
     } while ($skew -gt 2000 -and (Get-Date) -lt $deadline)
     Write-HarnessLog "guest clock within $skew ms of the host"
 
+    # Two things that take the foreground from the app: Narrator's "Narrator updates" dialog, marked seen, and
+    # OneDrive's empty window, kept away by its policy (setup-guest.ps1 does both too; the first checkpoint predates it).
+    Invoke-Guest -Script {
+        $k = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\OneDrive'
+        if (-not (Test-Path $k)) { New-Item $k -Force | Out-Null }
+        New-ItemProperty -Path $k -Name 'DisableFileSyncNGSC' -Value 1 -PropertyType DWord -Force | Out-Null
+        $k = 'HKCU:\Software\Microsoft\Narrator'
+        if (-not (Test-Path $k)) { New-Item $k -Force | Out-Null }
+        New-ItemProperty -Path $k -Name 'DiscoverabilityDialogRegistryReset' -Value 6 -PropertyType DWord -Force | Out-Null
+        New-ItemProperty -Path $k -Name 'DiscoverabilityDialogDoneCount' -Value 1 -PropertyType DWord -Force | Out-Null
+    }
+
     $s = Get-ReaderSession
     # The guest scripts as committed, over the checkpoint's copies (the agent itself stays as it is).
-    foreach ($g in 'desktop.ps1', 'fixtures.ps1', 'native-reference.ps1', 'win32-reference.ps1', 'wpf-reference.ps1', 'console-reference.ps1', 'table-reference.ps1', 'nofocus-reference.ps1', 'tray-reference.ps1', 'uia-dump.ps1') {
+    foreach ($g in 'desktop.ps1', 'foreground.ps1', 'fixtures.ps1', 'native-reference.ps1', 'win32-reference.ps1', 'wpf-reference.ps1', 'console-reference.ps1', 'table-reference.ps1', 'nofocus-reference.ps1', 'tray-reference.ps1', 'uia-dump.ps1') {
         Copy-Item -ToSession $s -Path (Join-Path $PSScriptRoot "..\guest\$g") -Destination "C:\harness\$g" -Force
     }
     Copy-Item -ToSession $s -Path $pack -Destination "C:\harness\apps-$Build.tar" -Force
@@ -370,14 +432,6 @@ function Initialize-GuestRun {
         & C:\harness\fixtures.ps1
     } | ForEach-Object { Write-HarnessLog "  $_" }
 
-    # Narrator's "Narrator updates" dialog marked seen (setup-guest.ps1 does it too; the first checkpoint
-    # predates it).
-    Invoke-Guest -Script {
-        $k = 'HKCU:\Software\Microsoft\Narrator'
-        if (-not (Test-Path $k)) { New-Item $k -Force | Out-Null }
-        New-ItemProperty -Path $k -Name 'DiscoverabilityDialogRegistryReset' -Value 6 -PropertyType DWord -Force | Out-Null
-        New-ItemProperty -Path $k -Name 'DiscoverabilityDialogDoneCount' -Value 1 -PropertyType DWord -Force | Out-Null
-    }
     # NVDA's desktop numpad commands need NumLock off; a checkpoint keeps whatever it had.
     $nl = (Invoke-GuestDesktop -ScriptText '[Console]::NumberLock').Out.Trim()
     if ($nl -eq 'True') { Send-VmKey 'NumLock'; Write-HarnessLog 'NumLock was on: turned off' }
@@ -401,8 +455,13 @@ try {
                 Reset-ReaderGuest
                 Initialize-GuestRun
             }
-            $dir = Invoke-OneCheck -Check $ch -ReaderName $rd
-            $done.Add([pscustomobject]@{ Check = $ch; Reader = $rd; Dir = $dir })
+            $one = Invoke-OneCheck -Check $ch -ReaderName $rd
+            if ($one.Lost) {
+                Write-HarnessLog "  starting $($ch.name) in $rd again"
+                Move-Item $one.Dir ('{0}-lost-{1:HHmmss}' -f $one.Dir, (Get-Date))
+                $one = Invoke-OneCheck -Check $ch -ReaderName $rd
+            }
+            $done.Add([pscustomobject]@{ Check = $ch; Reader = $rd; Dir = $one.Dir; Lost = $one.Lost })
         }
     }
 }
@@ -414,6 +473,8 @@ finally {
 $runs = foreach ($d in $done) {
     $marks = @(Get-Content (Join-Path $d.Dir 'marks.jsonl') | Where-Object { $_ } | ForEach-Object { $_ | ConvertFrom-Json })
     $speechByStep = @{}
+    $own = @($d.Check.steps | Where-Object { $d.Reader -in @(Get-Field $_ 'readers' @('nvda', 'narrator')) })
+    $toHear = @([pscustomobject]@{ name = 'launch'; expect = (Get-Field $d.Check 'launchExpect' $null) }) + $own
     if ($d.Reader -eq 'nvda') {
         $recs = @(Get-Content (Join-Path $d.Dir 'nvda-speech.jsonl') | Where-Object { $_ } | ForEach-Object { $_ | ConvertFrom-Json })
         for ($i = 0; $i -lt $marks.Count - 1; $i++) {
@@ -425,25 +486,32 @@ $runs = foreach ($d in $done) {
         }
     }
     else {
-        foreach ($tr in (& (Join-Path $PSScriptRoot 'ConvertTo-Transcript.ps1') -RunDir $d.Dir)) {
-            $speechByStep[$tr.step] = [pscustomobject]@{ speech = $tr.text; maxVolumeDb = $tr.maxVolumeDb; t0 = $tr.t0; t1 = $tr.t1 }
+        # A step that only lacks a wanted phrase is transcribed again without Whisper's prompt, which can make it
+        # write a line nobody said. The second text counts only when it is all the step wants.
+        $wants = @{}
+        foreach ($st in $toHear) { $wants[$st.name] = Merge-Expectation (Get-Field $st 'expect' $null) 'narrator' }
+        $doubt = { param($step, $text) $wants.ContainsKey($step) -and (Test-OnlyMissing (Test-StepSpeech -Speech $text -Expect $wants[$step] -Fuzzy)) }.GetNewClosure()
+        foreach ($tr in (& (Join-Path $PSScriptRoot 'ConvertTo-Transcript.ps1') -RunDir $d.Dir -Doubt $doubt)) {
+            $text = $tr.text; $other = $tr.plain
+            if ($tr.plain -and (Test-StepSpeech -Speech $tr.plain -Expect $wants[$tr.step] -Fuzzy).Pass) { $text = $tr.plain; $other = $tr.text }
+            $speechByStep[$tr.step] = [pscustomobject]@{ speech = $text; otherTranscript = $other; maxVolumeDb = $tr.maxVolumeDb; t0 = $tr.t0; t1 = $tr.t1 }
         }
     }
-    $own = @($d.Check.steps | Where-Object { $d.Reader -in @(Get-Field $_ 'readers' @('nvda', 'narrator')) })
-    $steps = foreach ($st in (@([pscustomobject]@{ name = 'launch'; expect = (Get-Field $d.Check 'launchExpect' $null) }) + $own)) {
+    $steps = foreach ($st in $toHear) {
         $sp = $speechByStep[$st.name]
         $exp = Merge-Expectation (Get-Field $st 'expect' $null) $d.Reader
         $res = Test-StepSpeech -Speech ([string](Get-Field $sp 'speech' '')) -Expect $exp -Fuzzy:($d.Reader -eq 'narrator')
         [pscustomobject]@{
             name = $st.name; speech = (Get-Field $sp 'speech' ''); synth = (Get-Field $sp 'synth' $null)
-            maxVolumeDb = (Get-Field $sp 'maxVolumeDb' $null); t0 = (Get-Field $sp 't0' $null); t1 = (Get-Field $sp 't1' $null)
+            otherTranscript = (Get-Field $sp 'otherTranscript' $null); maxVolumeDb = (Get-Field $sp 'maxVolumeDb' $null); t0 = (Get-Field $sp 't0' $null); t1 = (Get-Field $sp 't1' $null)
             expect = $exp; pass = $res.Pass; failures = $res.Failures; judgment = $res.Judgment
         }
     }
     [pscustomobject]@{
         check = $d.Check.name; reader = $d.Reader; finding = (Get-Field $d.Check 'finding' $null)
         proves = (Get-Field $d.Check 'proves' $null); dir = $d.Dir
-        pass = (@($steps | Where-Object { -not $_.pass }).Count -eq 0); steps = @($steps)
+        foregroundLost = $d.Lost
+        pass = (-not $d.Lost -and @($steps | Where-Object { -not $_.pass }).Count -eq 0); steps = @($steps)
     }
 }
 $result = [pscustomobject]@{ run = $RunName; build = $Build; commit = $manifest.commit; finished = (Get-Date).ToString('o'); runs = @($runs) }
@@ -456,9 +524,11 @@ $md = [System.Text.StringBuilder]::new()
 foreach ($r in $runs) { [void]$md.AppendLine("| $($r.check) | $($r.reader) | $($r.finding) | $($r.proves) | $(if ($r.pass) { 'pass' } else { '**fail**' }) |") }
 foreach ($r in $runs) {
     [void]$md.AppendLine().AppendLine("## $($r.check) in $($r.reader)").AppendLine()
+    if ($r.foregroundLost) { [void]$md.AppendLine("**The foreground went to $($r.foregroundLost.process) ($($r.foregroundLost.class)), twice: its steps prove nothing.**").AppendLine() }
     foreach ($st in $r.steps) {
         $mark = if ($st.pass) { 'pass' } else { 'FAIL: ' + ($st.failures -join '; ') }
-        [void]$md.AppendLine("- **$($st.name)**: ""$($st.speech)"" — $mark$(if ($st.judgment) { " (judgment: $($st.judgment))" })")
+        $other = if ($st.otherTranscript) { ' (Whisper''s other transcript: "{0}")' -f $st.otherTranscript }
+        [void]$md.AppendLine("- **$($st.name)**: ""$($st.speech)"" — $mark$(if ($st.judgment) { " (judgment: $($st.judgment))" })$other")
     }
 }
 $md.ToString() | Set-Content (Join-Path $runDir 'report.md')

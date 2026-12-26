@@ -32,6 +32,9 @@ Set-Reg 'HKCU:\Software\Microsoft\Windows\CurrentVersion\UserProfileEngagement' 
 foreach ($n in 'SubscribedContent-310093Enabled', 'SubscribedContent-338389Enabled', 'SoftLandingEnabled', 'SystemPaneSuggestionsEnabled') {
     Set-Reg 'HKCU:\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager' $n 0
 }
+# OneDrive's setup at the first sign-in starts OneDrive, whose empty window takes the foreground from the app of
+# a run's first check (plan 24, 2.7). With its own policy against its use it opens no window and ends.
+Set-Reg 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\OneDrive' 'DisableFileSyncNGSC' 1
 & powercfg.exe /hibernate off
 foreach ($s in 'monitor-timeout-ac', 'standby-timeout-ac', 'disk-timeout-ac', 'hibernate-timeout-ac') { & powercfg.exe /change $s 0 }
 foreach ($svc in 'WSearch', 'SysMain', 'DiagTrack', 'wuauserv', 'MapsBroker', 'XblAuthManager', 'XblGameSave') {
