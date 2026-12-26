@@ -288,7 +288,20 @@ repository still private:
 
 Until 2026-12-26 one Windows job ran every test, in pull requests too: 21 to 31 minutes, 19 of them
 Junction.Tests, against 6 to 8 for `test-linux` and `android`. That is why app tests now have jobs of
-their own (What runs where).
+their own (What runs where). The first run after the change, a full one:
+
+| Job | Minutes | Of which tests |
+|---|---|---|
+| `windows` | 8.2 | 3.2 (build 3.8) |
+| `windows-apps` | 6.0 | 3.8 |
+| `junction`, four parts | 5.5 to 9.2 | 3.9 to 7.2, before the parts were balanced again |
+| `test-linux` | 7.3 | 3.8 (build 3.0) |
+| `android` | 6.7 | |
+| `docs`, `meridian-keyring` (Linux) | 2.1, 1.6 | |
+| **From the start to `test`** | **9.6** | |
+
+A pull request that changes no app has no `windows-apps` and no `junction`, so it waits for `windows`:
+8 to 9 minutes.
 
 A free account runs at most 20 jobs at once, 5 of them on macOS. A full run is 13 jobs, up to 11
 of them at the same time, which is why only one goes on `main` at a time.
