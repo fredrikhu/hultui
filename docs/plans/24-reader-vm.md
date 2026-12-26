@@ -187,7 +187,7 @@ The first check of an NVDA run can lose its keys the same way; no such recording
   such as the task bar with Win+B or Win+T. Without it the check counts as lost. While the app starts, even such a check
   may have only its app in front; after that, a loss to one of the named processes goes unseen.
 
-**Checked on 2026-12-25.** The only losses were those made on purpose:
+**Checked on 2026-12-25 and 26.** The only losses were those made on purpose:
 
 | Run | What ran | Result |
 |---|---|---|
@@ -196,6 +196,8 @@ The first check of an NVDA run can lose its keys the same way; no such recording
 | `first-check-nvda` | The same two in NVDA | Both pass |
 | `first-check-restart` | A check that opens the Start menu | Noticed, started again, failed; the report names `SearchHost` |
 | `first-check-also` | A check that goes to the task bar, with `alsoInFront` and without | With it: pass. Without: started again, failed; the report names `explorer` |
+| `guard-tray` | `checks/tray.json` in both readers | 14 of 14 pass. Beside the app only `explorer` came to the front: the task bar, the overflow window and the desktop. The icon's menu is the app's own window |
+| `guard-nofocus` | `checks/nofocus.json` in both readers | 7 of 8 pass, no loss; beside the app came `explorer` and `SearchHost`. `nofocus-fluent` in NVDA fails for another reason: the Alt+Tab step wants the title once, and NVDA said the switcher's entry before it (§7.12) |
 
 ## 3. Setup
 
