@@ -66,17 +66,26 @@ public sealed class SdlWindowingPlatformTests : IDisposable
         Assert.InRange(waited.ElapsedMilliseconds, 150, 5000);
     }
 
-    /// <summary>A wait of 0 polls: the loop's deadline already due.</summary>
+    /// <summary>
+    /// A wait of 0 polls: the loop's deadline already due. The least of a few rounds, because the
+    /// first wait with no window open makes a hidden one, and a busy machine can hold the thread up
+    /// in any round (156 ms once on a CI runner). A wait that sleeps is slow in every round.
+    /// </summary>
     [Fact]
     public void AWaitOfZero_ReturnsAtOnce()
     {
         using var platform = new SdlWindowingPlatform();
         platform.PumpEvents(null);
-        var waited = System.Diagnostics.Stopwatch.StartNew();
+        long least = long.MaxValue;
 
-        platform.WaitForEvents(0);
+        for (int i = 0; i < 5; i++)
+        {
+            var waited = System.Diagnostics.Stopwatch.StartNew();
+            platform.WaitForEvents(0);
+            least = Math.Min(least, waited.ElapsedMilliseconds);
+        }
 
-        Assert.True(waited.ElapsedMilliseconds < 100, $"a wait of 0 took {waited.ElapsedMilliseconds} ms");
+        Assert.True(least < 100, $"a wait of 0 took {least} ms at best");
     }
 
     /// <summary>
