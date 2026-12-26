@@ -3,9 +3,10 @@
   "checks": [
     {
       "name": "tray-warm-up",
-      "proves": "nothing: the first Win+B on a fresh desktop goes to the Start button, and Narrator's first check can lose the foreground",
+      "proves": "nothing: the first Win+B on a fresh desktop goes to the Start button",
       "app": "tray-native",
       "readers": ["nvda", "narrator"],
+      "alsoInFront": ["explorer"],
       "steps": [
         {"name": "win-b", "keys": ["Win+B"], "waitMs": 2000},
         {"name": "escape", "keys": ["Esc"], "waitMs": 1500}
@@ -16,6 +17,7 @@
       "proves": "the icon's name is its tooltip, and a reader reads its menu: each item, the one that cannot be used, the one that is checked, the submenu",
       "app": "tray-native",
       "readers": ["nvda", "narrator"],
+      "alsoInFront": ["explorer"],
       "steps": [
         {"name": "close-hides-it", "keys": ["Alt+F4"], "waitMs": 2000},
         {"name": "to-the-tray-1", "keys": ["Esc", "Win+B", "Esc", "Win+B"], "keyGapMs": 900, "waitMs": 1500},
@@ -37,6 +39,7 @@
       "proves": "the icon's name is its tooltip, and a reader reads its menu: each item, the one that cannot be used, the one that is checked, the submenu",
       "app": "tray",
       "readers": ["nvda", "narrator"],
+      "alsoInFront": ["explorer"],
       "steps": [
         {"name": "close-hides-it", "keys": ["Alt+F4"], "waitMs": 2000},
         {"name": "to-the-tray-1", "keys": ["Esc", "Win+B", "Esc", "Win+B"], "keyGapMs": 900, "waitMs": 1500},
@@ -58,6 +61,7 @@
       "proves": "Enter on the icon and its menu each bring the hidden window back, and a reader says where the focus is in it",
       "app": "tray-native",
       "readers": ["nvda", "narrator"],
+      "alsoInFront": ["explorer"],
       "steps": [
         {"name": "tab-to-a-button", "keys": ["Tab"], "expect": {"says": ["settings"]}},
         {"name": "close-1", "keys": ["Alt+F4"], "waitMs": 2000},
@@ -77,6 +81,7 @@
       "proves": "Enter on the icon and its menu each bring the hidden window back, and a reader says where the focus is in it",
       "app": "tray",
       "readers": ["nvda", "narrator"],
+      "alsoInFront": ["explorer"],
       "steps": [
         {"name": "tab-to-a-button", "keys": ["Tab"], "expect": {"says": ["fetch now"]}},
         {"name": "close-1", "keys": ["Alt+F4"], "waitMs": 2000},
@@ -96,6 +101,7 @@
       "proves": "Narrator's own press on the icon brings the hidden window back; a check of its own, as a menu leaves the flyout open and the next Enter closes it",
       "app": "tray-native",
       "readers": ["narrator"],
+      "alsoInFront": ["explorer"],
       "steps": [
         {"name": "tab-to-a-button", "keys": ["Tab"], "expect": {"says": ["settings"]}},
         {"name": "close", "keys": ["Alt+F4"], "waitMs": 2000},
@@ -109,6 +115,7 @@
       "proves": "Narrator's own press on the icon brings the hidden window back; a check of its own, as a menu leaves the flyout open and the next Enter closes it",
       "app": "tray",
       "readers": ["narrator"],
+      "alsoInFront": ["explorer"],
       "steps": [
         {"name": "tab-to-a-button", "keys": ["Tab"], "expect": {"says": ["fetch now"]}},
         {"name": "close", "keys": ["Alt+F4"], "waitMs": 2000},
@@ -122,6 +129,7 @@
       "proves": "Window.Progress is read on the task bar button, and a reader says nothing as it changes",
       "app": "tray",
       "readers": ["nvda", "narrator"],
+      "alsoInFront": ["explorer"],
       "steps": [
         {"name": "tab-to-a-button", "keys": ["Tab"], "expect": {"says": ["fetch now"]}},
         {"name": "sixty-percent", "keys": ["Space"], "waitMs": 2500, "expect": {"saysNot": ["percent", "progress", "%"]}},

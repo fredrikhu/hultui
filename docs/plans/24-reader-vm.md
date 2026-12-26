@@ -92,16 +92,19 @@ repo); only the scripts and the expected phrases are committed.
   the person at the guest's screen would see. The agent can: it watches `C:\harness\inbox` for job
   files, runs each in the desktop session, and writes the result to `C:\harness\outbox`.
 - **`setup-guest.ps1`** installs and sets up NVDA, the audio driver, ffmpeg and Git; turns off the
-  lock screen, sleep, the screen saver and notifications; and marks Narrator's first-run dialog
-  ("Narrator updates", five pages that take the focus and are read aloud) as seen.
+  lock screen, sleep, the screen saver and notifications; marks Narrator's first-run dialog
+  ("Narrator updates", five pages that take the focus and are read aloud) as seen; and keeps OneDrive's window
+  away (§2.7).
 - **`desktop.ps1`** (dot-sourced by agent jobs): starts an app and brings it to the front, starts and
   stops the recorder, sets the resolution. Apps start with `CreateNoWindow`, so a console-subsystem
   app (the Fluent sample) opens no console window, which a reader would read and which would take the
   focus.
 - **`nofocus-reference.ps1`** (`forms`, `wpf` or `win32`) is a native window with nothing focused in it
   (§7.12). Alt+F4 hides it, and it comes back by itself after five seconds.
-- **`fixtures.ps1`** makes the fixtures (§4.2). The run copies `desktop.ps1` and `fixtures.ps1` in at
-  its start, so a change to them needs no new checkpoint.
+- **`foreground.ps1`** writes down whose window has the foreground, each time it changes, for as long as a check
+  runs (`foreground.jsonl` in the check's folder). §2.7 says what it is for.
+- **`fixtures.ps1`** makes the fixtures (§4.2). The run copies the guest's scripts in at its start, so a change to
+  them needs no new checkpoint.
 - Step marks are written with the guest's clock over PowerShell Direct, so speech and audio are cut by
   the guest's own time (§5.1).
 
@@ -140,6 +143,61 @@ step waits for its spy to go quiet. After the run, `ConvertTo-Transcript.ps1` de
 to a 16 kHz WAV whose first sample is the audio's start time, cuts each step from it (exact to the
 sample; a seek in the Matroska file landed seconds off), and runs Whisper on the host (holding the
 timing lock) on each step that is louder than −45 dB.
+
+### 2.7 The app keeps the foreground
+
+A check proves something only while its app has the foreground: the keys go to whichever window does. Until
+2026-12-25 the first check of a Narrator run often proved nothing. A few seconds after the app started, Narrator said
+"pane", the app's title bar went grey, and no key arrived.
+
+**It was OneDrive.** The checkpoint `ready` was made a minute after the first sign-in, while OneDrive's own setup was still
+running. After each restore the setup goes on, and about 45 s later (up to two minutes when the guest is busy) it starts
+`OneDrive.exe /setautostart /background`, which opens an empty window of 15 × 15 pixels in the top left corner, with no
+title, and gives it the foreground:
+
+| Uptime | What the guest's log has (the plain Win32 reference in front, no reader) |
+|---|---|
+| 29.2 s | The checkpoint is restored; `OneDriveSetup` is among its processes |
+| 40.5 s | The app has the foreground |
+| 73.3 s | `OneDrive` starts |
+| 74.2 s | `OneDrive` has the foreground: class `OneDriveReactNativeWin32WindowClass`, no title |
+
+What a check lost depended on when that came. The recordings show it, since OneDrive's icon comes to the notification
+area at the same moment:
+
+| Run, its first check | OneDrive came | The check |
+|---|---|---|
+| `narrator-tab-2`, `-4`, `narrator-tab-fix-narrator` | as the app started, or in the seconds after | no key reached the app |
+| `narrator-tab-fix-narrator-2` | 6 s after the launch | the one letter did not reach the app, and yet the check **passed**: Narrator says a letter that is typed, whoever gets it |
+| `narrator-tab-3` | in the middle, after the output | the keys arrived, but Narrator had left the text |
+| `narrator-tab-fix-final` | after the last key | usable |
+| `first-check-control` | 6 s before the app started | usable |
+
+The first check of an NVDA run can lose its keys the same way; no such recording was looked at.
+
+**What the harness does now:**
+
+- **OneDrive's window does not come.** Its policy `DisableFileSyncNGSC` is set as a run starts, and in
+  `setup-guest.ps1` for the next checkpoint. The setup still starts OneDrive, which opens no window and ends.
+- **A loss is noticed.** `guest/foreground.ps1` writes down each change of the foreground. If any other process has it
+  between the app's launch and the check's end, the runner names that process, keeps what it recorded in a
+  `…-lost-<time>` folder, and starts the check again. A check that loses the foreground twice fails, and the report
+  says that its steps prove nothing.
+- **A check that leaves its app on purpose says so.** `"alsoInFront": ["explorer"]` names the processes it goes to,
+  such as the task bar with Win+B or Win+T. Without it the check counts as lost. While the app starts, even such a check
+  may have only its app in front; after that, a loss to one of the named processes goes unseen.
+
+**Checked on 2026-12-25 and 26.** The only losses were those made on purpose:
+
+| Run | What ran | Result |
+|---|---|---|
+| `first-check-fresh` | Five first checks, `ready` restored before each: four in Narrator, one in NVDA. In three of them the keys came about 110 s after the restore | Every key arrived |
+| `first-check-terminal` | The two terminal checks in Narrator only, with NVDA's counts from another run | Both pass |
+| `first-check-nvda` | The same two in NVDA | Both pass |
+| `first-check-restart` | A check that opens the Start menu | Noticed, started again, failed; the report names `SearchHost` |
+| `first-check-also` | A check that goes to the task bar, with `alsoInFront` and without | With it: pass. Without: started again, failed; the report names `explorer` |
+| `guard-tray` | `checks/tray.json` in both readers | 14 of 14 pass. Beside the app only `explorer` came to the front: the task bar, the overflow window and the desktop. The icon's menu is the app's own window |
+| `guard-nofocus` | `checks/nofocus.json` in both readers | 7 of 8 pass, no loss; beside the app came `explorer` and `SearchHost`. `nofocus-fluent` in NVDA fails for another reason: the Alt+Tab step wants the title once, and NVDA said the switcher's entry before it (§7.12) |
 
 ## 3. Setup
 
@@ -206,7 +264,10 @@ Delete the VM and its folder, then run §3.2 again. The downloads stay.
   (numpad 2 in NVDA, Narrator + Comma in Narrator); a step with `readers` runs for those readers only.
   A step whose path has an unknown length (Tab until a button) has `repeatUntil`: in NVDA the runner
   presses its keys until NVDA says the phrase, at most `max` times; Narrator, whose speech is only known
-  after the run, presses them as many times as NVDA needed.
+  after the run, presses them as many times as NVDA needed. So such a check needs NVDA's count: a
+  Narrator-only run without one is refused before the VM starts. Use `-Reader both`, or `-RepeatsFrom <run>`
+  with a run that had NVDA. (Before, it pressed the keys `max` times, which put Narrator somewhere else than
+  the check says and cut off its speech.)
 - **The mouse** goes through `Msvm_SyntheticMouse` (absolute position, then a button), which the guest
   also sees as hardware. A check gives the point in pixels from the app window's top-left corner
   (`"of": "window"`); the runner reads the window's rectangle in the guest when it starts the app
@@ -274,6 +335,12 @@ step, so a failure shows what was said instead.
   (`"x.txt|x dot txt"`) for what Whisper writes. A phrase matches when its words appear in order with
   at most one word's difference for phrases of four or more words. Whisper gets the app's vocabulary as
   its prompt.
+- **A phrase that is missing is listened for twice.** The prompt can also make Whisper write a line nobody said: a
+  launch clip that says "leave the terminal, control shift L" came out as "Go to the top, and go to the top…" (run
+  `narrator-tab-fix-final`). When all that is wrong with a step is a wanted phrase that was not heard, its clip is
+  transcribed again without the prompt. That text counts only when it passes everything the step asks; the report
+  shows both. A phrase that must not be heard, and was, gets no second try. In `first-check-fresh` one launch clip was
+  "Now, let's go to the next step" with the prompt, and the terminal's own words without it.
 - **Order** is checked on the first match of each phrase after the previous phrase's match.
 
 ### 5.4 Proving the harness
@@ -712,13 +779,12 @@ longer says "new line" after typed letters, nor the old prompt before the output
 got the first Tab and Shift+Tab after output in both. Conhost's text is a Document, as the terminal's is, and Windows
 Terminal's is a Text; neither has a Value pattern. So the control type was not what had to change.
 
-**Two ways such a check proves nothing.**
+**Two ways such a check proves nothing.** Both came in the first check of a Narrator run, and both were OneDrive's window
+taking the foreground (§2.7). The harness now keeps it away, and would notice another.
 
-- **The letters did not arrive either.** Once the terminal lost the foreground after it started, and the app got no key at all.
+- **The letters did not arrive either.** The terminal lost the foreground after it started, and the app got no key at all.
 - **Narrator had left the text.** Once the unchanged build got its Tab: Narrator had said "pane" after the output, and said
   nothing of the output after that.
-
-Both came in the first check of a Narrator run, so put one before it that does not matter.
 
 ### 7.10 An icon in the notification area (plan 25, step 3.3)
 
@@ -914,7 +980,7 @@ transcript has "traysample window" as one word, and the report calls that a fail
 - **Disk so far:** 11.2 GB in `D:\HultUI-ReaderVM` (downloads 8.30, host tools 0.34, one published
   build with its worktree 2.60).
 - **The user's time:** two approvals, two elevated lines, one reboot.
-- **Proven without the VM:** the assertion rules (`Assert-Speech.ps1 -SelfTest`, 23 of 23) and the
+- **Proven without the VM:** the assertion rules (`Assert-Speech.ps1 -SelfTest`, 23 of 23 then) and the
   transcript path (`Test-Transcription.ps1`, 10 of 10: a Windows voice reads the round 22 phrases into
   WAV files, Whisper transcribes them, each passes or fails as it should).
 

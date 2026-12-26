@@ -60,7 +60,20 @@ if ($SelfTest) {
     $exp = [pscustomobject]@{ says = @('a'); nvda = [pscustomobject]@{ says = @('b') } }
     $m1 = Merge-Expectation $exp 'nvda'; $m2 = Merge-Expectation $exp 'narrator'
     if ((@($m1['says'])[0] -ne 'b') -or (@($m2['says'])[0] -ne 'a')) { $bad++; 'FAIL  merge' } else { 'ok    merge: reader fields win' }
-    "{0} of {1} cases right" -f ($cases.Count + 1 - $bad), ($cases.Count + 1)
+    # Which failures are worth a second transcript, without Whisper's prompt: only a wanted phrase not heard.
+    $again = @(
+        @{ n = 'made-up line';                s = 'Go to the top';       e = @{ says = @('leave the terminal') }; want = $true }
+        @{ n = 'nothing wrong';               s = 'Leave the terminal';  e = @{ says = @('leave the terminal') }; want = $false }
+        @{ n = 'an unwanted phrase too';      s = 'Files pane';          e = @{ says = @('tree view'); saysNot = @('pane') }; want = $false }
+        @{ n = 'out of order';                s = 'modified x.txt';      e = @{ says = @('x.txt', 'modified') }; want = $false }
+    )
+    foreach ($c in $again) {
+        $got = Test-OnlyMissing (Test-StepSpeech -Speech $c.s -Expect $c.e -Fuzzy)
+        if ($got -ne $c.want) { $bad++ }
+        '{0}  heard again: {1,-21} want {2,-5} got {3}' -f ($(if ($got -eq $c.want) { 'ok  ' } else { 'FAIL' })), $c.n, $c.want, $got
+    }
+    $all = $cases.Count + 1 + $again.Count
+    "{0} of {1} cases right" -f ($all - $bad), $all
     exit ([int]($bad -gt 0))
 }
 
