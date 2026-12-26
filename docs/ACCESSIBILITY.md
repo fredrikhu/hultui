@@ -9,7 +9,7 @@ themselves. This page is about what is left to your app.
 ## What you get without doing anything
 
 - **The controls** work with the keyboard and have a role, a state and a value for Narrator, NVDA, Orca and
-  TalkBack.
+  TalkBack. In a Godot game the readers say a little less: see [GODOT.md](GODOT.md#screen-readers).
 - **The focus shows** wherever the keyboard goes, and scrolls into view. A toast moves out of its way.
 - **The default themes** have 4.5 to 1 for text and 3 to 1 for outlines and icons, in every state.
 - **The desktop's text size** makes the whole app larger, and a request for less motion stops its animations.

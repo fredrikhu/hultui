@@ -12,9 +12,6 @@ builds it from this repository, as `samples/HultUI.Samples.Godot` does.
 | .NET | The .NET 11 SDK, and `net11.0` as the game's target |
 | Players' systems | Windows and Linux, x64. Not macOS, phones or the web |
 
-**Screen readers do not see HultUI's controls in a game yet.** Godot has its own support for them, which does not know what
-is inside the control. A game that promises it should keep Godot's controls for now.
-
 ## Set it up
 
 In the game's `.csproj`, set the target framework and add the package:
@@ -151,6 +148,31 @@ More about focus inside HultUI is in [FOCUS.md](FOCUS.md).
 - **HDR 2D:** with `rendering/viewport/hdr_2d` on, see-through panels look more see-through in Forward+ and Mobile, as Godot's
   own controls do. Solid ones and their text do not change.
 
+## Screen readers
+
+Narrator, NVDA and Orca read HultUI's controls in a game as they read Godot's own: what has the focus, its state and what is
+wrong with it, text by character and line, lists with an item's place, and what the app announces. The game does nothing for
+it. What makes a page good for a reader is in [ACCESSIBILITY.md](ACCESSIBILITY.md).
+
+- **The game must give the menu the focus** when it shows one, with `GrabFocus()`. A reader reads what has the focus, and Godot
+  leaves Tab alone until something has it.
+- **NVDA may say only the window's name** when the game takes long to start. It has then given up on the window, Godot's own
+  controls too, until the player goes to another window and back
+  ([godotengine/godot#125827](https://github.com/godotengine/godot/issues/125827)).
+- **Godot tells readers only when it finds one running.** Start the game with `--accessibility always` for other tools, such as
+  Accessibility Insights and UI tests.
+- **Without a reader it costs nothing.** With one, a changed frame takes up to half a millisecond more.
+
+Godot has no word for some things, and there a game says less than a HultUI app does:
+
+| In a game | What a reader says |
+|---|---|
+| A table | A list. Each row is read whole, without the names of its columns |
+| A dropdown | A button, with its value and whether it is open. Narrator says "combo box". Orca reads the value in the name: "Size: Medium" |
+| A heading | Its text. Narrator adds "heading level 2" |
+| A password field | A text field. The characters stay hidden from the reader |
+| A field with an error | The error's text, without the word "invalid" |
+
 ## Speed
 
 A menu that stands still costs nothing. One that changes is drawn once for that frame:
@@ -193,7 +215,6 @@ Assert.NotNull(session.Window.FindByText("3 coins"));
 
 ## What does not work yet
 
-- Screen readers, as said above.
 - The on-screen keyboard, files dropped on the window, and mouse pointers of the app's own.
 - The system's settings for reduced motion, contrast and text size: HultUI does not hear of them in a game.
 - Panels in the 3D world, on a wall or a screen in the game.
@@ -209,6 +230,8 @@ Assert.NotNull(session.Window.FindByText("3 coins"));
 | A paused menu does not answer | Its `ProcessMode` is not `Always` |
 | Clicks do not reach the game | An element over it has a background. Take it off, or set `IsHitTestVisible = false` |
 | A dropdown is cut off | The control is too small for it. Use one over the whole screen |
+| NVDA says the window's name and no more | The game started slowly. Go to another window and back |
+| A tool that reads the controls finds an empty window | Godot found no screen reader. Start the game with `--accessibility always` |
 | Tab does not leave for a Godot control | The two are in different trees of controls. Give them one parent `Control` |
 | The game walks while the player types | It polls the keys. Ask `HultUIApplicationHost.IsTyping` |
 

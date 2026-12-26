@@ -3,8 +3,9 @@
 **Status (2026-12-26): approved, and phase 1 is done: go.** The prototype and its report are in
 [`spikes/GodotHello`](../../spikes/GodotHello/README.md). Phase 2 is built, steps 2.1 to 2.6: the package
 `HultUI.Godot`, its guide ([GODOT.md](../GODOT.md)), a sample game and a CI job. **It is not published:** no AMD or Intel
-card has been tested, which is left of step 2.4 and comes first (§10, 1). After that comes phase 3, screen readers. Every
-decision in §9 is made.
+card has been tested, which is left of step 2.4 and comes first (§10, 1). Phase 3, screen readers, is built too, and heard
+with NVDA, Narrator and Orca (§4.6).
+Every decision in §9 is made.
 Checked against 72097074, which was `origin/main` on 2026-12-26.
 
 Goal: show HultUI's menus, HUDs and tools inside a game, drawn into the game's own picture and fed by its
@@ -22,8 +23,8 @@ input, without changing how HultUI's own apps work.
   about 10 ms, so 4K needs drawing on the GPU (§4.7). With Direct3D 12 the package does that: 0.2 to 0.3 ms a frame.
 - **HultUI itself gets two small public additions:** "is there UI at this point" and "was this input
   used" (§3). Everything else is a new package, `HultUI.Godot`.
-- **Screen readers need an adapter of their own (phase 3).** Until it exists, HultUI inside a game is
-  silent to them.
+- **Screen readers need an adapter of their own (phase 3).** It is built: readers get HultUI's controls through
+  Godot's own support for them (§4.6).
 - **The prototype works** in the editor and as an exported game, on Windows in all three renderers and on Linux in
   two (Mobile was not tried there).
 - **Existing apps:** no change in behaviour. The cost is one more package to build, test and support (§5).
@@ -222,18 +223,40 @@ closing gives HultUI's focus back to its button, wherever Godot's is by then.
 
 ### 4.6 Screen readers
 
-- **HultUI's Windows bridge must stay off here.** It answers for a window by hooking its messages, and Godot
-  has its own screen reader support for that same window. The adapter's window does not implement
-  `IWin32WindowHandle`, which is enough: HultUI then picks the bridge that does nothing.
-- **Godot can carry the tree.** `AccessibilityServer.CreateSubElement` makes elements that are not nodes,
-  with role, name, value, bounds, focus and actions. Godot documents it for Android, Linux, macOS and Windows.
-- **The adapter is an `IAccessibilityBridge`,** fed by the tree every bridge gets. It publishes under the
-  control's `GetAccessibilityElement` on `NotificationAccessibilityUpdate`, names the focused element in
-  `_GetFocusedAccessibilityElement`, and sends actions back through HultUI's action router.
-- **Announcements have no direct call.** `UpdateSetLive` marks an element whose changes are read, so an
-  announcement becomes a hidden element whose name changes. This is the least certain part.
-- **Size.** Android's bridge is about 2,500 lines. This one should be smaller, because Godot does the
-  platform work, but it will be large.
+- **HultUI's Windows bridge stays off here.** It answers for a window by hooking its messages, and Godot has its own
+  screen reader support for that same window, through AccessKit. The adapter's window does not implement
+  `IWin32WindowHandle`, so HultUI does not pick that bridge.
+- **Godot carries the tree.** `AccessibilityServer.CreateSubElement` makes elements that are not nodes, with role, name, value,
+  bounds, focus and actions. HultUI's lie under the control's own.
+- **`GodotAccessibilityBridge` is fed by the tree every bridge gets.** As a frame changes something it works out what each
+  element has to say (`GodotNodeMapper`, plain values, so plain tests cover it). In Godot's
+  `NotificationAccessibilityUpdate` it tells only what differs from last time. Actions go back through HultUI's action router.
+- **The engine ends the game over a tree that is wrong:** a child named twice, one never told, the focus on an element that is not
+  there. The fake Godot of the tests refuses the same, and a random test drives the bridge against it.
+- **Announcements have no call of their own.** One is a line in the tree that is there for 5 s, marked as one whose changes are
+  read. One made as the focus moves waits for the next update, or the focus would cut it off.
+- **Long content is told in part.** Of a list that serves its items, those in view, one each way and the current one. Of a long
+  text, the 100 lines around the caret and as many each way.
+- **What Godot has no word for:** a password field, a table with columns, a field's "invalid", and a combo box that is no text
+  field. They are a text field, a list, the error's text alone, and a button with "combo box" as its role's words.
+- **Linux gets less, and in another way** (`IGodotElements.ThroughAtSpi`). What AccessKit hands on to AT-SPI there:
+
+  | AccessKit | So the bridge |
+  |---|---|
+  | An element with a role in words of its own has the role "extended", which Orca says nothing for | gives none such words |
+  | Only a number and a text have a value | puts a dropdown's value in its name, as Godot's own dropdown does |
+  | Nothing says what is open | puts "Expanded" or "Collapsed" in the description |
+  | A list has the number of the set it is in, and Orca counts the list by that | puts each list in an element with the list's number |
+  | A field's change is the letters that are new: "1" for a time from 30 minutes to 31 | says the new value of a time field too. On Windows that is a spin button, as in HultUI's own bridge |
+
+- **Tab goes round** where the control is the only one that takes the focus: Godot leaves it where it is. Found with Orca.
+- **NVDA gives up on a window that starts slowly,** Godot's own controls too ([godotengine/godot#125827](https://github.com/godotengine/godot/issues/125827)):
+  it says the title and no more until the player goes to another window and back. The VM, which has no graphics card, starts every game slowly,
+  so each check there begins with that. Nothing in HultUI can mend it.
+- **Godot tells readers only when it finds one** (`--accessibility auto`). On Windows it looks for Narrator and for the system's flag,
+  which NVDA sets. The bridge asks once a second, and has no other cost without a reader.
+- **Speed with a reader** (Direct3D 12, about 2,250 elements): the first frame takes 45 ms, once. After it, a changed line of text
+  costs 0.03 ms more, a key in a text of 2,000 lines 0.1 ms, and a button that comes or goes 0.5 ms.
 
 ### 4.7 GPU drawing, for 4K
 
@@ -376,8 +399,8 @@ Each row is one PR.
 
 | Step | What | Needs | Size |
 |---|---|---|---|
-| 3.1 | The bridge: tree, focus, actions, announcements | 2.3 | L |
-| 3.2 | NVDA and Narrator in the reader VM, Orca through its harness, and the findings fixed | 3.1 | M |
+| 3.1 | The bridge: tree, focus, actions, announcements. **Done 2026-12-26** | 2.3 | L |
+| 3.2 | NVDA and Narrator in the reader VM, Orca through its harness, and the findings fixed. **Done 2026-12-26** ([24](24-reader-vm.md), 7.13 and 10.1) | 3.1 | M |
 
 ### Phase 4: Vulkan, OpenGL and 3D
 
@@ -407,7 +430,8 @@ Each row is one PR.
 | **The package, as a game uses it** | In a folder that has only the package: the tests inside Godot, the sample game played to its end through Godot's input, and what an export takes along (`scripts/godot/try_package.py`) | CI's `godot` job; the same command at the desk |
 | **Skia on Direct3D 12** | The surface against the one that draws in memory, the shaders made ahead, what is given back, and no rule of the API broken by the debug layer's account (`SkiaDirect3DRenderSurfaceTests`) | The normal suites on Windows: on its software card, and on each card the computer has |
 | **Real window** | The same tests, and pixels in each renderer, HDR 2D, clipboard, IME on and off, file dialogs, frame time | `run.py --window`, by hand. On Windows the window opens on a desktop of its own that nobody sees |
-| **Readers** | Phase 3 | The reader VM and the Orca harness |
+| **Screen readers, without one** | What each element says, and what is told when, against a fake Godot that refuses what the real one does (`tests/HultUI.Godot.Tests`). In a hidden window, what a real UIA client finds, does and hears (`ReaderTests`) | The normal suites; `run.py --window --filter ReaderTests`. Speed: `--filter ReaderSpeed` |
+| **Screen readers** | What NVDA and Narrator say (`scripts/reader-vm/checks/godot.json`), and Orca | The reader VM and the Orca harness |
 
 Godot's headless mode draws nothing, so pixels are checked in a window: each against what HultUI drew. No input method
 has composed in a real field yet: the tests hand the control what one would say.

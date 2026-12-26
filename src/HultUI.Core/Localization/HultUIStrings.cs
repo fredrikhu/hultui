@@ -458,6 +458,14 @@ public class HultUIStrings : StringTable
     /// <summary>On Android, after a name: what it is.</summary>
     public virtual string RoleSpinButton => "Spin button";
 
+    /// <summary>In a Godot game, after a name: what it is, where Godot has no such kind of control.</summary>
+    public virtual string RoleComboBox => "combo box";
+    /// <summary>In a Godot game, after a name: what it is.</summary>
+    public virtual string RoleTable => "table";
+    /// <summary>In a Godot game, after its words: what it is.</summary>
+    /// <param name="level">From 1, the largest.</param>
+    public virtual string RoleHeading(int level) => $"heading level {level}";
+
     /// <summary>On Linux: what a reader can do to a button, a link or a menu item.</summary>
     public virtual string ActionClick => "click";
     /// <summary>On Linux: what a reader can do to a check box or a switch.</summary>

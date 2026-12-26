@@ -8,9 +8,10 @@
 #   ... orca.sh build [ref]
 #       The walk app (scripts/orca/Walk) and the Fluent sample of a branch or commit of the Windows
 #       checkout, as scripts/wsl-test.sh takes one. Default: the checkout's own HEAD.
-#   ... orca.sh hear <display> <walk|fluent> <step>...
-#       Starts the app and Orca on virtual display <display>, does the steps, prints what was said after
-#       each. Runs on different displays (91, 92, 93) go side by side. A step is
+#   ... orca.sh hear <display> <walk|fluent|path> <step>...
+#       Starts the app, or the program at a full path (a Godot game exported for Linux, as of
+#       scripts/orca/GodotWalk), and Orca on virtual display <display>, does the steps, prints what was said
+#       after each. Runs on different displays (91, 92, 93) go side by side. A step is
 #         Tab  Alt+Down  Page_Down     a key or a chord, by its X name
 #         x5:Tab                       the key five times
 #         Tab~volume                   the key until something with "volume" is said, 45 times at most
@@ -60,7 +61,8 @@ hear)
     case $3 in
     walk) export APP=$clone/scripts/orca/Walk/bin/Release/net11.0/OrcaWalk ;;
     fluent) export APP=$clone/samples/HultUI.Samples.Fluent/bin/Release/net11.0/HultUI.Samples.Fluent ;;
-    *) echo "walk or fluent, not '$3'" >&2; exit 2 ;;
+    /*) export APP=$3 ;;
+    *) echo "walk, fluent or a full path, not '$3'" >&2; exit 2 ;;
     esac
     shift 3
     # Orca's files lie over /usr in a mount namespace of this run's own, gone when it ends.

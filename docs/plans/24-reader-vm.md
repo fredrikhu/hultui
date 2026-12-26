@@ -97,7 +97,7 @@ minutes before the first three checks, then 3.2, a restore, and 0.7 before the f
 | `New-ReaderVm.ps1` | Makes the VM from the ISO (answer file, unattended install, guest setup, a checkpoint `ready`) |
 | `Install-GuestTools.ps1` | Copies NVDA, the audio driver, ffmpeg, Git and the agent into the guest and installs them |
 | `Publish-GuestApps.ps1` | Publishes the apps (self-contained, win-x64) from a commit, in a detached worktree of its own, and copies them into the guest |
-| `Invoke-ReaderCheck.ps1` | Runs checks: one or more JSON files, NVDA, Narrator or both |
+| `Invoke-ReaderCheck.ps1` | Runs checks: one or more JSON files, NVDA, Narrator or both. `-DebugNvda` has NVDA log why it drops an event |
 | `Assert-Speech.ps1` | The assertions (§5), also usable on saved results |
 | `ConvertTo-Transcript.ps1` | Cuts the guest's audio per step and runs Whisper on it |
 | `New-JudgmentVideo.ps1` | Cuts a captioned clip per judgment item from a check's recording |
@@ -974,6 +974,39 @@ heard at such a change: Junction kept the repository NVDA's check had opened, so
 **A start by hand** (Win+R, the path, Enter; three in each reader) says it too. In one of Narrator's three the
 transcript has "traysample window" as one word, and the report calls that a failure.
 
+### 7.13 HultUI in a Godot game (plan 26, phase 3)
+
+`checks/godot.json` has the page of 7.11 in a Godot game (`scripts/orca/GodotWalk`), the sample game, and Godot's own controls to
+compare with. `Publish-GuestApps.ps1 -Apps coinfield,walk-godot -Godot <path>` exports both games; Godot needs its export
+templates for that.
+
+**What was heard (2026-12-26, runs `godot-p3-d` to `-f`):**
+
+| Step | NVDA | Narrator |
+|---|---|---|
+| Required field; a digit; Tab; back | "Code edit required blank", "Code: Enter five digits.", "Code edit required Enter five digits. 7" | "Code, edit, required", "code, enter five digits", "Code, edit, 7, enter 5 digits, required" |
+| Text area: Ctrl+Home, Right, Down | "one", "n", "two" | "one", "n", "two" |
+| Dropdown, opened, Down, Enter | "Size button Medium collapsed", "Medium 2 of 3", "Large 3 of 3", "Size button Large collapsed" | "Size, combo box, medium, collapsed, has pop-up", "Medium, 2 of 3, selected", "Large, 3 of 3, selected", "Size, combo box, large, collapsed" |
+| Number field, slider: a step up | "Copies spin button 5", "6"; "Volume slider 30", "31" | "copies, spin button, 5, minimum zero and maximum 100", "6"; "volume, slider, 30%", "31%" |
+| Time field, Up | "At spin button 09:30 AM", "10:30 AM" | "At, spin button, 9:30 a.m., editable", "10.30 a.m." |
+| Switch, radio button, expander | "pressed"; "Hourly radio button not checked 1 of 2", "checked"; "Details button collapsed", "expanded" | "wireless, button, on"; "radio button, non-selected, one of two", "selected"; "Details, button, expanded" |
+| Date field opened, Right, PageDown | "Tuesday, December 22, 2026 22 of 33", "Wednesday, December 23, 2026 not selected 23 of 33", "Saturday, January 30, 2027" | the same days, with their place |
+| A button that announces, twice | "1 files copied", "2 files copied" | the same |
+| Tabs, Right | "First tab selected 1 of 2", "Second tab selected 2 of 2" | "First tab item, one of two, selected", "second tab item, 2 of 2, selected" |
+| A list of 3,000, Down, End | "Lines list", "Line 1 1 of 3000", "Line 2 2 of 3000", "Line 3000 3000 of 3000" | the same, with "selected" |
+| The game asks before it ends | "Quit the game? dialog This round is lost.", "Stay button" | "quit the game, dialog, stay, button, this round is lost" |
+
+**What it means.**
+
+- **NVDA needs to leave the window once,** or it may say the title and nothing else. When Godot starts slowly NVDA takes the window for
+  one with no support of its own (godotengine/godot#125827), and Godot's own controls are silent too (run `godot-p3-b`). Every start is slow
+  in the VM. So each check opens the Start menu and closes it first, for NVDA only, with `alsoInFront`. Narrator needs nothing.
+- **`-DebugNvda`** has NVDA write what it does with each UI Automation event, and why it drops one. That is how the cause was found.
+- **A time field was silent as Up changed it** (run `godot-p3-d`), in both readers, for the reason in 7.11. It is a spin button here too now.
+- **Narrator missed one word once:** "Unable to move narrator cursor" after a letter and Ctrl+Left (run `godot-p3-f`). It did not come
+  back in ten tries in HultUI's field and ten in Godot's own (run `godot-words-a`), so the cause is not known.
+- **Less than in 7.11:** NVDA says "button" for a dropdown, and neither reader says "invalid": Godot has no such role or state.
+
 ## 8. Where the VM may differ from real hardware
 
 - **NVDA's modifier key.** The virtual keyboard sends Insert as a hardware key, which NVDA takes as its
@@ -1050,7 +1083,8 @@ script's first lines say how to use it.
   when the run ends. No window, no sound, and nothing installed: Orca's 14 packages lie unpacked in `~/orca-try`.
 - **Time:** `setup` once, `build` about a minute, `hear` about a second a key. Three runs side by side disturb
   nothing.
-- **The app** is `scripts/orca/Walk`, with one of each control, or the Fluent sample.
+- **The app** is `scripts/orca/Walk`, with one of each control, the Fluent sample, or any program by its full path: so the
+  exported Godot game `scripts/orca/GodotWalk`, which shows the same page (plan 26, 4.6).
 
 **What was heard (2026-12-25, Orca 50.3):**
 
@@ -1082,3 +1116,26 @@ script's first lines say how to use it.
   with a list of 3,000 rows. An app that focuses something at the start does not have that wait.
 - **It says some things twice:** a dropdown that closes is read as the focus comes back, and again as it collapses.
 - **Not covered:** GNOME's and KDE's own desktops, Wayland, braille, and how it sounds.
+
+### 10.1 HultUI in a Godot game (plan 26, phase 3)
+
+`scripts/orca/GodotWalk`, exported for Linux (`--export-release Linux`), copied into WSL and heard by its path. It draws in memory
+(Mesa) and needs nothing installed. Orca wakes Godot's support on its own.
+
+| Step | Orca (2026-12-26) |
+|---|---|
+| Fields | "Code, entry required", "Code: Enter five digits.", "Fixed, read only entry, abc", "Notes, entry, two" |
+| Dropdown opened, Down, Enter | "Size: Medium, button", "List with 3 items, Medium", "Large", "Size: Large, button" |
+| Field with a list, opened | "City, entry, Oslo. Collapsed.", "Oslo", "Expanded" |
+| Number field, slider | "Copies, spin button, 5", "6"; "Volume, slider, 30", "31" |
+| Date field opened, Right | "From: 12/22/2026, button", "Tuesday, December 22, 2026", "Wednesday, December 23, 2026, not selected" |
+| Time field, Up twice | "At, entry, 09:30 AM", "10:30 AM", "11:30 AM" |
+| Check box, switch, radio button, expander | "checked", "pressed", "selected", "Expanded", "Collapsed" |
+| A list of 3,000 rows, Down, End | "Lines, List with 3000 items, Line 1", "Line 2", "Line 3000" |
+| The sample game | "Go on, button", "Size of the menus: Normal, button", "Draw on the graphics card, toggle button pressed" |
+
+- **What Orca gets of a Godot game is less than of a HultUI app.** The list of what is missing, and what the bridge does about each, is
+  in plan 26, 4.6.
+- **Still silent:** a field with a list says nothing as the list closes with Escape. Orca follows the list's selection, and the focus never
+  left the field.
+- **After a new time Orca says the new letters too:** "10:30 AM", "10".

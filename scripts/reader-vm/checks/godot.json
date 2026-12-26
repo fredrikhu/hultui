@@ -1,0 +1,130 @@
+{
+  "about": "HultUI in a Godot game (plan 26, phase 3): the page of controls-walk.json again (scripts/orca/GodotWalk), more of it, and the sample game. What is said goes through Godot's own accessibility, AccessKit, and not through HultUI's bridge. The first step for NVDA goes to another window and back: when Godot starts slowly, as it does here without a graphics card, NVDA takes the window for one with no support of its own until then (godotengine/godot issue 125827). NVDA says the new value of Godot's own slider in some runs only, so that step asks for nothing.",
+  "checks": [
+    {
+      "name": "godot-native",
+      "proves": "the reader reads Godot's own controls, so that what it makes of HultUI's can be told from what it makes of Godot",
+      "app": "godot-native",
+      "readers": ["nvda", "narrator"],
+      "alsoInFront": ["explorer", "SearchHost", "StartMenuExperienceHost", "ShellExperienceHost"],
+      "steps": [
+        { "name": "away-and-back", "readers": ["nvda"], "keys": ["Win", "Escape"], "keyGapMs": 2500, "waitMs": 3000 },
+        { "name": "tab-check-box", "keys": ["Tab"], "waitMs": 3000, "shot": true, "dumpTree": true, "expect": { "says": ["remember me", "not checked|unchecked"] } },
+        { "name": "check", "keys": ["Space"], "expect": { "says": ["checked"] } },
+        { "name": "tab-field", "keys": ["Tab"], "expect": { "says": ["quantity"] } },
+        { "name": "tab-size", "keys": ["Tab"], "expect": { "says": ["size", "medium"] } },
+        { "name": "tab-slider", "keys": ["Tab"], "expect": { "says": ["volume", "30|thirty"] } },
+        { "name": "slider-right", "keys": ["Right"], "waitMs": 3000 }
+      ]
+    },
+    {
+      "name": "godot-walk-fields",
+      "proves": "in a Godot game a reader says a field's label, that it is required and what is wrong with it (Godot has no word for \"invalid\"), the characters the caret passes, the lines of a text area, and nothing of a password",
+      "app": "walk-godot",
+      "readers": ["nvda", "narrator"],
+      "alsoInFront": ["explorer", "SearchHost", "StartMenuExperienceHost", "ShellExperienceHost"],
+      "steps": [
+        { "name": "away-and-back", "readers": ["nvda"], "keys": ["Win", "Escape"], "keyGapMs": 2500, "waitMs": 3000 },
+        { "name": "tab-code", "keys": ["Tab"], "waitMs": 3000, "shot": true, "dumpTree": true, "expect": {"says": ["code", "required"]} },
+        { "name": "type-one", "keys": ["7"] },
+        { "name": "leave-tells-error", "keys": ["Tab"], "waitMs": 6000, "expect": {"says": ["enter five digits|enter 5 digits"]} },
+        { "name": "back-to-code", "keys": ["Shift+Tab"], "waitMs": 3000, "expect": {"says": ["code", "enter five digits|enter 5 digits"]} },
+        { "name": "tab-password", "keys": ["Tab"], "repeatUntil": {"says": "password", "max": 30}, "expect": {"says": ["password"], "saysNot": ["secret"]} },
+        { "name": "tab-notes", "keys": ["Tab"], "repeatUntil": {"says": "notes", "max": 30}, "expect": {"says": ["notes"]} },
+        { "name": "notes-top", "keys": ["Ctrl+Home"], "expect": {"says": ["one|1"]} },
+        { "name": "character-right", "keys": ["Right"], "expect": {"says": ["n|and"]} },
+        { "name": "line-down", "keys": ["Down"], "expect": {"says": ["two"]} },
+        { "name": "type-x", "keys": ["x"] },
+        { "name": "word-left", "keys": ["Ctrl+Left"], "expect": {"says": ["t|txwo|tswo"]} }
+      ]
+    },
+    {
+      "name": "godot-walk-values",
+      "proves": "a reader says a field that is read-only, and each new value of a dropdown, a number field, a slider, a time field, a check box, a switch and a radio button",
+      "app": "walk-godot",
+      "readers": ["nvda", "narrator"],
+      "alsoInFront": ["explorer", "SearchHost", "StartMenuExperienceHost", "ShellExperienceHost"],
+      "steps": [
+        { "name": "away-and-back", "readers": ["nvda"], "keys": ["Win", "Escape"], "keyGapMs": 2500, "waitMs": 3000 },
+        { "name": "tab-read-only", "keys": ["Tab"], "repeatUntil": {"says": "fixed", "max": 20}, "expect": {"says": ["fixed", "read only|read-only"]} },
+        { "name": "tab-dropdown", "keys": ["Tab"], "repeatUntil": {"says": "size", "max": 20}, "expect": {"says": ["size", "medium"]} },
+        { "name": "dropdown-open", "keys": ["Enter"], "waitMs": 2000, "expect": {"says": ["medium"]} },
+        { "name": "dropdown-next", "keys": ["Down"], "expect": {"says": ["large"]} },
+        { "name": "dropdown-choose", "keys": ["Enter"], "waitMs": 2000, "expect": {"says": ["large"]} },
+        { "name": "tab-number", "keys": ["Tab"], "repeatUntil": {"says": "copies", "max": 20}, "expect": {"says": ["copies", "5|five"]} },
+        { "name": "number-up", "keys": ["Up"], "expect": {"says": ["6|six"]} },
+        { "name": "tab-slider", "keys": ["Tab"], "repeatUntil": {"says": "volume", "max": 20}, "expect": {"says": ["volume", "30|thirty"]} },
+        { "name": "slider-right", "keys": ["Right"], "expect": {"says": ["31"]} },
+        { "name": "tab-past-date", "keys": ["Tab"] },
+        { "name": "tab-time", "keys": ["Tab"], "expect": {"says": ["30|930"]} },
+        { "name": "time-up", "keys": ["Up"], "expect": {"says": ["10"]} },
+        { "name": "tab-check-box", "keys": ["Tab"], "repeatUntil": {"says": "remember", "max": 20}, "expect": {"says": ["remember me", "not checked|unchecked"]} },
+        { "name": "check", "keys": ["Space"], "expect": {"says": ["checked"], "saysNot": ["not checked", "unchecked"]} },
+        { "name": "tab-switch", "keys": ["Tab"], "repeatUntil": {"says": "wireless", "max": 20}, "expect": {"says": ["wireless"]} },
+        { "name": "switch-on", "keys": ["Space"], "expect": {"says": ["checked|on|pressed"], "saysNot": ["not checked", "unchecked"]} },
+        { "name": "tab-radio", "keys": ["Tab"], "repeatUntil": {"says": "hourly", "max": 20}, "expect": {"says": ["radio button", "1 of 2|one of two"]} },
+        { "name": "choose", "keys": ["Space"], "expect": {"says": ["checked|selected"], "saysNot": ["not checked", "non-selected"]} }
+      ]
+    },
+    {
+      "name": "godot-walk-calendar",
+      "proves": "in an open date field a reader says the day the arrow keys are on, across a month's end too, and the field with its new date once a day is chosen",
+      "app": "walk-godot",
+      "readers": ["nvda", "narrator"],
+      "alsoInFront": ["explorer", "SearchHost", "StartMenuExperienceHost", "ShellExperienceHost"],
+      "steps": [
+        { "name": "away-and-back", "readers": ["nvda"], "keys": ["Win", "Escape"], "keyGapMs": 2500, "waitMs": 3000 },
+        { "name": "tab-date-field", "keys": ["Tab"], "repeatUntil": {"says": "from", "max": 20}, "expect": {"says": ["from|december 22"]} },
+        { "name": "open", "keys": ["Enter"], "waitMs": 2500, "shot": true, "dumpTree": true, "expect": {"says": ["december 22|22 december"]} },
+        { "name": "a-day-on", "keys": ["Right"], "expect": {"says": ["december 23|23 december"]} },
+        { "name": "a-week-on", "keys": ["Down"], "expect": {"says": ["december 30|30 december"]} },
+        { "name": "a-month-on", "keys": ["PageDown"], "expect": {"says": ["january 30|30 january"]} },
+        { "name": "a-week-back", "keys": ["Up"], "expect": {"says": ["january 23|23 january"]} },
+        { "name": "choose", "keys": ["Enter"], "waitMs": 2500, "expect": {"says": ["january 23|23 january|1 23 2027"]} }
+      ]
+    },
+    {
+      "name": "godot-walk-rest",
+      "proves": "in a Godot game a reader says a disabled button is passed over, what an app announces, an expander, tabs, and an item of a list of 3,000 with its place",
+      "app": "walk-godot",
+      "readers": ["nvda", "narrator"],
+      "alsoInFront": ["explorer", "SearchHost", "StartMenuExperienceHost", "ShellExperienceHost"],
+      "steps": [
+        { "name": "away-and-back", "readers": ["nvda"], "keys": ["Win", "Escape"], "keyGapMs": 2500, "waitMs": 3000 },
+        { "name": "tab-copy", "keys": ["Tab"], "repeatUntil": {"says": "copy", "max": 45}, "expect": {"says": ["copy"], "saysNot": ["delete"]} },
+        { "name": "press-copy", "keys": ["Enter"], "waitMs": 4000, "expect": {"says": ["1 files copied|one files copied|1 file copied"]} },
+        { "name": "press-copy-again", "keys": ["Enter"], "waitMs": 4000, "expect": {"says": ["2 files copied|two files copied"]} },
+        { "name": "tab-explain", "keys": ["Tab"], "expect": {"says": ["explain", "what this is for"]} },
+        { "name": "tab-details", "keys": ["Tab"], "expect": {"says": ["details", "collapsed"]} },
+        { "name": "open-details", "keys": ["Enter"], "expect": {"says": ["expanded"]} },
+        { "name": "tab-first", "keys": ["Tab"], "repeatUntil": {"says": "first", "max": 30}, "expect": {"says": ["first", "1 of 2|one of two"]} },
+        { "name": "tab-second", "keys": ["Right"], "expect": {"says": ["second", "2 of 2|two of two"]} },
+        { "name": "tab-card", "keys": ["Tab"], "repeatUntil": {"says": "card", "max": 30}, "expect": {"says": ["card"]} },
+        { "name": "tab-lines", "keys": ["Tab"], "repeatUntil": {"says": "lines", "max": 30}, "dumpTree": true, "expect": {"says": ["line 1|line one", "3000|3,000"]} },
+        { "name": "line-2", "keys": ["Down"], "expect": {"says": ["line 2|line two"]} },
+        { "name": "line-3", "keys": ["Down"], "expect": {"says": ["line 3|line three"]} },
+        { "name": "last-line", "keys": ["End"], "expect": {"says": ["3000|3,000"]} }
+      ]
+    },
+    {
+      "name": "godot-coinfield",
+      "proves": "a player with a reader finds the menu of the sample game, changes a setting, and is asked before the game ends",
+      "app": "coinfield",
+      "readers": ["nvda", "narrator"],
+      "alsoInFront": ["explorer", "SearchHost", "StartMenuExperienceHost", "ShellExperienceHost"],
+      "steps": [
+        { "name": "away-and-back", "readers": ["nvda"], "keys": ["Win", "Escape"], "keyGapMs": 2500, "waitMs": 3000 },
+        { "name": "pause", "keys": ["Escape"], "waitMs": 2500, "shot": true, "dumpTree": true, "expect": {"says": ["go on", "button"]} },
+        { "name": "tab-size", "keys": ["Tab"], "expect": {"says": ["size of the menus", "normal"]} },
+        { "name": "size-open", "keys": ["Enter"], "waitMs": 2000, "expect": {"says": ["normal"]} },
+        { "name": "size-large", "keys": ["Down"], "expect": {"says": ["large"]} },
+        { "name": "size-choose", "keys": ["Enter"], "waitMs": 2500, "expect": {"says": ["large"]} },
+        { "name": "tab-card", "keys": ["Tab"], "expect": {"says": ["draw on the graphics card"]} },
+        { "name": "tab-start-over", "keys": ["Tab"], "expect": {"says": ["start over"]} },
+        { "name": "tab-quit", "keys": ["Tab"], "expect": {"says": ["quit"]} },
+        { "name": "quit-asks", "keys": ["Enter"], "waitMs": 3000, "shot": true, "dumpTree": true, "expect": {"says": ["quit the game", "this round is lost"]} },
+        { "name": "stay", "keys": ["Escape"], "waitMs": 2500, "expect": {"says": ["quit"]} }
+      ]
+    }
+  ]
+}

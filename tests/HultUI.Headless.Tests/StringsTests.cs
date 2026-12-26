@@ -369,6 +369,7 @@ public sealed partial class StringsTests
         nameof(HultUIStrings.StateRequired),
         nameof(HultUIStrings.RoleLink), nameof(HultUIStrings.RoleTab), nameof(HultUIStrings.RoleMenuItem), nameof(HultUIStrings.RoleMenu),
         nameof(HultUIStrings.RoleMenuBar), nameof(HultUIStrings.RoleTreeItem), nameof(HultUIStrings.RoleSpinButton),
+        nameof(HultUIStrings.RoleComboBox), nameof(HultUIStrings.RoleTable), nameof(HultUIStrings.RoleHeading),
         nameof(HultUIStrings.ActionClick), nameof(HultUIStrings.ActionToggle), nameof(HultUIStrings.ActionSelect),
         nameof(HultUIStrings.WindowsCredentialManager), nameof(HultUIStrings.DesktopKeyring), nameof(HultUIStrings.DeviceSecureStorage),
         nameof(HultUIStrings.ProgramNotInstalled), nameof(HultUIStrings.OtherSettingWins), nameof(HultUIStrings.SystemSettingWins),

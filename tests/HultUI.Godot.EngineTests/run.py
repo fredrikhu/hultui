@@ -47,6 +47,9 @@ def run(args, name, settings, place):
             engine += ["--gpu-index", s["card"]]
         if s.get("rules") == "yes":
             engine += ["--gpu-validation"]
+        # Godot tells readers nothing while it finds none, and UI Automation asking is none to it.
+        if name.startswith("Reader"):
+            engine += ["--accessibility", "always"]
     user = [f"--filter={name}", f"--limit={args.limit}"] + [f"--{k}={s[k]}" for k in ("hdr", "stretch", "gpu", "rules") if k in s]
     user += ["--verbose=yes"] * args.verbose + ["--alone=yes"] * (args.window is not None and not args.here)
     # Its own settings folder: the editor settings and the saves of whoever works here are not ours.
@@ -107,7 +110,7 @@ def main():
         p.error(f"no test is called {args.filter}")
     # A measurement, for when it is asked for.
     if "speed" not in args.filter.lower():
-        classes.pop("SpeedTests", None)
+        classes = {c: f for c, f in classes.items() if not c.endswith("SpeedTests")}
     # Without a window, not those of which every test needs one.
     if args.window is None:
         classes = {c: f for c, f in classes.items()

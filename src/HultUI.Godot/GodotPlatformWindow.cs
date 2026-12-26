@@ -30,6 +30,8 @@ internal sealed class GodotPlatformWindow : IPlatformWindow
         Surface.Resize(PixelWidth, PixelHeight, DisplayScale);
     }
 
+    internal HultUIControl Control => _control;
+
     /// <summary>The card it is drawn on, or null: in memory.</summary>
     internal GodotDirect3D? Card { get; private set; }
 
