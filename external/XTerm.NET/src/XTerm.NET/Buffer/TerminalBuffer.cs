@@ -784,13 +784,16 @@ public class TerminalBuffer
     /// <param name="by">How many rows down its text moved; negative is up.</param>
     /// <param name="console">What <see cref="ConsoleWraps"/> gave before the move.</param>
     /// <param name="intoScrollback">Whether the rows that left the top are above the first one now.</param>
+    /// <param name="inOneLine">Whether the program took rows out of one line, or put rows into it
+    /// (<see cref="IsInsideOneLine"/>). It is one line still, with the new rows in it.</param>
     /// <remarks>
     /// <para>The mark is on the lower row of the two and goes with it, so without this a reflow joins it to
     /// whatever is above it now: the first and last rows of a line whose middle went away, or a blank row and
     /// the text below it. xterm.js does so. VTE ends the line at both edges, and so does this.</para>
     /// <para>Rows that move together stay together.</para>
     /// </remarks>
-    internal void EndLinesTornBy(int top, int bottom, int by, bool[]? console, bool intoScrollback = false)
+    internal void EndLinesTornBy(int top, int bottom, int by, bool[]? console, bool intoScrollback = false,
+                                 bool inOneLine = false)
     {
         if (console is not null)
         {
@@ -800,9 +803,11 @@ public class TerminalBuffer
         }
 
         if (by < 0)
-            Mark(top, false);
+            Mark(top, inOneLine);
         else if (top + by <= bottom)
-            Mark(top + by, false);
+            Mark(top + by, inOneLine);
+        for (var row = top; inOneLine && row < Math.Min(top + by, bottom + 1); row++)
+            Mark(row, true);
         Mark(bottom + 1, false);
 
         void Mark(int row, bool wrapped)
@@ -810,6 +815,26 @@ public class TerminalBuffer
             if (row < _rows && GetLine(_yBase + row) is { } line)
                 line.IsWrapped = wrapped;
         }
+    }
+
+    /// <summary>
+    /// Before a program deletes rows (DL) or inserts some (IL): whether the rows from <paramref name="first"/> to
+    /// <paramref name="last"/>, on the screen, all continue the one above them.
+    /// </summary>
+    /// <remarks>
+    /// <para>zsh edits a command longer than the screen is wide that way. When an edit moves the text by whole
+    /// rows, it deletes the row that went, or inserts one and writes it, and the command is one line still. VTE
+    /// ends the line there.</para>
+    /// <para>Not from the screen's first row: the program cannot know what is above it.</para>
+    /// </remarks>
+    internal bool IsInsideOneLine(int first, int last)
+    {
+        if (first <= 0)
+            return false;
+        for (var row = first; row <= last; row++)
+            if (GetLine(_yBase + row) is not { IsWrapped: true })
+                return false;
+        return true;
     }
 
     /// <summary>

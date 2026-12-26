@@ -4,7 +4,8 @@ namespace XTerm.Tests.Buffer;
 
 /// <summary>
 /// Rows that move in a part of the screen (a scroll in a region, IL, DL, RI) get other rows above them, and a
-/// resize does not join them to those. Behind ConPTY it joins what the console host joins.
+/// resize does not join them to those. IL and DL inside one line leave it one line. Behind ConPTY a resize joins
+/// what the console host joins.
 /// </summary>
 public class MovedRowsTests
 {
@@ -42,7 +43,6 @@ public class MovedRowsTests
     [InlineData(Region + Esc + "[5;1H\n")]
     [InlineData(Region + Esc + "[5;1H" + Esc + "D")]
     [InlineData(Region + Esc + "[S")]
-    [InlineData(Region + Esc + "[2;1H" + Esc + "[M")]
     public void OneRowUp(string output)
     {
         // klmnopqrst is gone, and there is a blank row before UVWXY.
@@ -52,7 +52,6 @@ public class MovedRowsTests
     [Theory]
     [InlineData(Region + Esc + "[2;1H" + Esc + "M")]
     [InlineData(Region + Esc + "[T")]
-    [InlineData(Region + Esc + "[2;1H" + Esc + "[L")]
     public void OneRowDown(string output)
     {
         // A blank row after abcdefghij, and KLMNOPQRST is gone.
@@ -64,12 +63,46 @@ public class MovedRowsTests
     [InlineData(Region + Esc + "[2T", "abcdefghij|||klmnopqrstuvwxy|UVWXY|end")]
     [InlineData(Region + Esc + "[9S", "abcdefghij|||||UVWXY|end")]
     [InlineData(Region + Esc + "[9T", "abcdefghij|||||UVWXY|end")]
-    [InlineData(Esc + "[2;1H" + Esc + "[M", "abcdefghij|uvwxy|" + Large + "|end")]
+    // From the middle of a line into the next one, its end, its start, and to the end of a region.
     [InlineData(Esc + "[2;1H" + Esc + "[2M", "abcdefghij|" + Large + "|end")]
-    [InlineData(Esc + "[3;1H" + Esc + "[L", "abcdefghijklmnopqrst||uvwxy|" + Large + "|end")]
+    [InlineData(Esc + "[2;1H" + Esc + "[3M", "abcdefghij|KLMNOPQRSTUVWXY|end")]
+    [InlineData(Esc + "[3;1H" + Esc + "[M", "abcdefghijklmnopqrst|" + Large + "|end")]
+    [InlineData(Esc + "[4;1H" + Esc + "[M", Small + "|KLMNOPQRSTUVWXY|end")]
+    [InlineData(Esc + "[1;3r" + Esc + "[2;1H" + Esc + "[2M", "abcdefghij|||" + Large + "|end")]
+    // Between two lines.
+    [InlineData(Esc + "[4;1H" + Esc + "[L", Small + "||" + Large + "|end")]
     public void MoreRows_AndTheRestOfTheScreen(string output, string text)
     {
         Assert.Equal(text, Widened(Make(Text + output)));
+    }
+
+    // ──── IL and DL inside one line ────
+
+    [Theory]
+    [InlineData(Esc + "[2;1H" + Esc + "[M", "abcdefghijuvwxy|" + Large + "|end")]
+    [InlineData(Region + Esc + "[2;1H" + Esc + "[M", "abcdefghijuvwxy|ABCDEFGHIJKLMNOPQRST||UVWXY|end")]
+    [InlineData(Esc + "[2;1H" + Esc + "[L0123456789", "abcdefghij0123456789klmnopqrstuvwxy|" + Large + "|end")]
+    [InlineData(Esc + "[3;1H" + Esc + "[L", "abcdefghijklmnopqrst          uvwxy|" + Large + "|end")]
+    [InlineData(Esc + "[2;1H" + Esc + "[2L", "abcdefghij                    klmnopqrstuvwxy|" + Large + "|end")]
+    [InlineData(Region + Esc + "[2;1H" + Esc + "[L", "abcdefghij          klmnopqrstuvwxy|ABCDEFGHIJ|UVWXY|end")]
+    // The row that the region's last one pushes out was the middle of the line, too.
+    [InlineData(Region + Esc + "[5;1H" + Esc + "[L", Small + "|ABCDEFGHIJ|UVWXY|end")]
+    public void RowsTakenOutOfALine_OrPutIntoIt_LeaveItOneLine(string output, string text)
+    {
+        Assert.Equal(text, Widened(Make(Text + output)));
+    }
+
+    [Fact]
+    public void ZshEditsALongCommandByWholeRows_AndItStaysOneLine()
+    {
+        // What zsh 5.9 sends at ten columns, with a shorter way to the second row: ten characters deleted there, then
+        // undone. The row it puts back ends with the next row's first character, so that it wraps.
+        const string command = "$ echo aaa bbbbbb ccc ddddd eee fff";
+        const string typed = "$ e\becho aaa \r" + Esc + "[K\r bbbbbb cc \r" + Esc + "[Kc\rc ddddd ee \r" + Esc + "[Ke\re fff";
+        const string delete = Esc + "[2A\r" + Esc + "[M", undo = Esc + "[L bbbbbb ccc" + Esc + "[A\r";
+        Assert.Equal(command, Widened(Make(typed)));
+        Assert.Equal("$ echo aaac ddddd eee fff", Widened(Make(typed + delete)));
+        Assert.Equal(command, Widened(Make(typed + delete + undo)));
     }
 
     [Fact]
@@ -90,6 +123,14 @@ public class MovedRowsTests
         var t = Make("0123456789" + Text + output, rows: 7);
         Assert.Equal(1, t.Buffer.YBase);
         Assert.StartsWith("0123456789|klmnopqrstuvwxy|", Widened(t));
+    }
+
+    [Fact]
+    public void ARowInsertedAboveTheScreensFirst_IsNotPartOfALineInTheScrollback()
+    {
+        var t = Make("0123456789" + Text + Esc + "[1;1H" + Esc + "[L", rows: 7);
+        Assert.Equal(1, t.Buffer.YBase);
+        Assert.StartsWith("0123456789||" + Small + "|", Widened(t));
     }
 
     [Theory]

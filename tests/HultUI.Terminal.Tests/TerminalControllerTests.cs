@@ -226,6 +226,11 @@ public class TerminalControllerTests
     [InlineData(TerminalConnectionTraits.KeepsNoScrollback, "\x1b[2;4r\x1b[S", "abcdefghijuvwxy|one||two", 3)]
     [InlineData(TerminalConnectionTraits.None, "\x1b[2;4r\x1b[T", "abcdefghij||klmnopqrstuvwxy|two", 3)]
     [InlineData(TerminalConnectionTraits.KeepsNoScrollback, "\x1b[2;4r\x1b[T", "abcdefghij          klmnopqrstuvwxy|two", 1)]
+    // Deleted and inserted inside the line, as zsh edits a long command: it is one line in both.
+    [InlineData(TerminalConnectionTraits.None, "\x1b[2;1H\x1b[M", "abcdefghijuvwxy|one|two", 3)]
+    [InlineData(TerminalConnectionTraits.KeepsNoScrollback, "\x1b[2;1H\x1b[M", "abcdefghijuvwxy|one|two", 3)]
+    [InlineData(TerminalConnectionTraits.None, "\x1b[2;1H\x1b[L0123456789", "abcdefghij0123456789klmnopqrstuvwxy|one|two", 1)]
+    [InlineData(TerminalConnectionTraits.KeepsNoScrollback, "\x1b[2;1H\x1b[L0123456789", "abcdefghij0123456789klmnopqrstuvwxy|one|two", 1)]
     public void RowsThatMove_EndTheLinesTheyTear(TerminalConnectionTraits traits, string output, string lines, int cursorRow)
     {
         using var t = Term.Headless(columns: 10, rows: 8, traits: traits);

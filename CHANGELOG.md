@@ -5,6 +5,17 @@ update the app. Newest first. Internal work that changes nothing an app sees is 
 
 ## Unreleased
 
+### Terminal: a long command edited in zsh stays one line
+
+**Fixed.** zsh deletes or inserts whole rows of the screen when an edit moves a long command by just that much, for example
+when you paste a row's worth of text or undo it. The terminal then took the command for two lines, so a wider window, a copy
+and a search cut it in two. It is one line now, and so is any other line that a program deletes rows from or inserts rows
+into. The command itself always ran as it should. Terminals on Windows are as before.
+
+**What to do.** Nothing.
+
+**Why.** See problem 52 in `docs/design/TERMINAL.md`.
+
 ### Terminal: text after an erase or a reset is where Windows' console has it, and lines stay apart after a reset
 
 **Fixed, on Windows.** When a program filled a row exactly and then erased, for example to the end of the line, the next
