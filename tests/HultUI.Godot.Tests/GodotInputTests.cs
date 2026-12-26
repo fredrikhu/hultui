@@ -3,6 +3,7 @@ using HultUI.Core.Styling;
 using CursorShape = global::Godot.Control.CursorShape;
 using GKey = global::Godot.Key;
 using GMask = global::Godot.KeyModifierMask;
+using GJoyButton = global::Godot.JoyButton;
 using GMouseButton = global::Godot.MouseButton;
 
 namespace HultUI.Godot.Tests;
@@ -170,5 +171,14 @@ public class GodotInputTests
         Assert.Equal(CursorShape.Fdiagsize, GodotInput.ToShape(CursorType.ResizeNWSE));
         Assert.Equal(CursorShape.Hsplit, GodotInput.ToShape(CursorType.ColResize));
         Assert.Equal(CursorShape.Vsplit, GodotInput.ToShape(CursorType.RowResize));
+    }
+
+    [Fact]
+    public void A_confirms_and_B_goes_back_and_the_rest_is_the_games()
+    {
+        var named = Enum.GetValues<GJoyButton>().Distinct().Where(b => GodotInput.ToKeyCode(b) != KeyCode.Unknown);
+        Assert.Equal([GJoyButton.A, GJoyButton.B], named);
+        Assert.Equal(KeyCode.Enter, GodotInput.ToKeyCode(GJoyButton.A));
+        Assert.Equal(KeyCode.Escape, GodotInput.ToKeyCode(GJoyButton.B));
     }
 }

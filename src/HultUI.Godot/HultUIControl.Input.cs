@@ -50,6 +50,7 @@ public partial class HultUIControl
             case G.InputEventMouseButton button when GodotInput.ToButton(button.ButtonIndex) is >= 0 and var index:
             {
                 var at = ToLayout(button.Position);
+                if (button.Pressed) GamepadInUse(false);
                 used = window.SendInput(new HInput.MouseButtonInput(at.X, at.Y, index, button.Pressed, Modifiers(button)));
                 if (button.Pressed) FollowPress();
                 break;
@@ -60,6 +61,7 @@ public partial class HultUIControl
                 break;
 
             case G.InputEventScreenTouch touch:
+                if (touch.Pressed) GamepadInUse(false);
                 used = SendTouch(window, touch.Index, touch.Position,
                     touch.Pressed ? TouchPhase.Down : touch.Canceled ? TouchPhase.Cancel : TouchPhase.Up);
                 if (!touch.Pressed) FollowPress();
@@ -70,7 +72,12 @@ public partial class HultUIControl
                 break;
 
             case G.InputEventKey key:
+                if (key.Pressed) KeyboardInUse(window);
                 used = SendKey(window, key);
+                break;
+
+            case var _ when ButtonOf(e) is { } button:
+                used = SendGamepad(window, e, button);
                 break;
         }
         // Does nothing when a handler has taken the control out of the scene.
@@ -129,9 +136,10 @@ public partial class HultUIControl
         _events.SetProcessInput(true);
         if (_window is not { } window) return;
         if (_platform is { TextInput.Composes: true }) SetInputMethod(true);
-        // By a click the press that follows picks the element; by Tab it is the end the focus came from.
+        // By a click the press that follows picks the element; by an arrow it is the nearest, and by Tab the end the focus
+        // came from.
         if (window.FocusedElement is not null || !HasFocus(ignoreHiddenFocus: true) || G.Input.IsMouseButtonPressed(G.MouseButton.Left)) return;
-        window.FocusEdge(first: !G.Input.IsActionPressed(FocusPreviousAction, exactMatch: true));
+        if (!ComesByArrow(window)) window.FocusEdge(first: !G.Input.IsActionPressed(FocusPreviousAction, exactMatch: true));
     }
 
     private void OnFocusExited()
@@ -139,7 +147,11 @@ public partial class HultUIControl
         _events.SetProcessInput(false);
         // At once: the field that gets the focus next turns it on for itself.
         SetInputMethod(false);
-        _window?.ClearFocus();
+        _held.Clear();
+        GamepadInUse(false);
+        if (_window is not { } window) return;
+        NoteWhereItLeft(window);
+        window.ClearFocus();
     }
 
     /// <summary>A press somewhere in the game while this control has the focus. One that is not HultUI's gives the keys back

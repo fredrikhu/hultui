@@ -400,4 +400,49 @@ public class DPadFocusTests
         session.Window.PressKey(KeyCode.Right);
         Assert.Same(cancel, Focused(session));    // nothing of the page behind it
     }
+
+    // The grid is 20 to 324 across and 20 to 148 down; the host's control is beside it, above it or over it.
+    [Theory]
+    [InlineData(-120, 116, KeyCode.Right, "G")]      // from the left, level with the last row
+    [InlineData(-120, 20, KeyCode.Right, "A")]
+    [InlineData(520, 68, KeyCode.Left, "F")]
+    [InlineData(216, -60, KeyCode.Down, "C")]         // from above, over the last column
+    [InlineData(20, 420, KeyCode.Up, "G")]
+    [InlineData(216, 420, KeyCode.Up, "I")]
+    [InlineData(400, 20, KeyCode.Right, "F")]        // nothing is that way: the nearest
+    public void AnArrowFromTheHost_GoesToWhatIsNearestThatWay(float x, float y, KeyCode arrow, string expected)
+    {
+        var (root, keys) = Grid();
+        using var session = HeadlessSession.Create(500, 400);
+        session.Window.SetRoot(root);
+        session.PumpFrame();
+        Assert.Null(Focused(session));
+
+        Assert.True(session.Window.Window.FocusFrom(new Rect(x, y, 80, 32), arrow));
+        Assert.Same(keys[expected[0] - 'A'], Focused(session));
+    }
+
+    [Fact]
+    public void AnArrowFromTheHost_DoesNotGoToWhatIsScrolledAway_NorWhereNothingTakesIt()
+    {
+        var column = Flex.Column(gap: 8);
+        var rows = Enumerable.Range(0, 20).Select(i => Key("Row " + i)).ToArray();
+        foreach (var k in rows) column.AddChild(k);
+        var scroll = ScrollView.Vertical().Height(Dimension.Px(112)).Width(Dimension.Px(200));
+        scroll.AddChild(column);
+        using var session = HeadlessSession.Create(500, 400);
+        session.Window.SetRoot(Flex.Column().AlignItems(AlignItems.FlexStart).Children(scroll));
+        session.PumpFrame();
+
+        // Rows are 40 apart: the third is the last one seen, and the fourth to twentieth are below the view.
+        Assert.True(session.Window.Window.FocusFrom(new Rect(0, 420, 80, 32), KeyCode.Up));
+        Assert.Same(rows[2], Focused(session));
+
+        session.Window.Window.ClearFocus();
+        Assert.False(session.Window.Window.FocusFrom(new Rect(0, 420, 80, 32), KeyCode.Tab));
+        session.Window.SetRoot(TextB.New("Nothing here takes the focus"));
+        session.PumpFrame();
+        Assert.False(session.Window.Window.FocusFrom(new Rect(0, 420, 80, 32), KeyCode.Up));
+        Assert.Null(Focused(session));
+    }
 }

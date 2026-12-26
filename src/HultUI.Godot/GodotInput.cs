@@ -3,6 +3,7 @@ using HultUI.Core.Styling;
 using CursorShape = global::Godot.Control.CursorShape;
 using GKey = global::Godot.Key;
 using GMask = global::Godot.KeyModifierMask;
+using GJoyButton = global::Godot.JoyButton;
 using GMouseButton = global::Godot.MouseButton;
 
 namespace HultUI.Godot;
@@ -73,6 +74,15 @@ internal static class GodotInput
         GKey.Mediastop => KeyCode.MediaStop,
         GKey.Medianext => KeyCode.MediaNext,
         GKey.Mediaprevious => KeyCode.MediaPrevious,
+        _ => KeyCode.Unknown,
+    };
+
+    /// <summary>The buttons that confirm and go back where the project does not say: A and B of an Xbox gamepad, cross and
+    /// circle of a PlayStation's. By their place, as Godot names them.</summary>
+    public static KeyCode ToKeyCode(GJoyButton button) => button switch
+    {
+        GJoyButton.A => KeyCode.Enter,
+        GJoyButton.B => KeyCode.Escape,
         _ => KeyCode.Unknown,
     };
 

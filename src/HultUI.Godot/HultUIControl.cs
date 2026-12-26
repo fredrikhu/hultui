@@ -23,6 +23,11 @@ namespace HultUI.Godot;
 /// it has its place in Godot's focus order. What HultUI draws nothing on is the game's, picture and clicks both. One that
 /// fills the screen for the whole UI is better than many small ones: a menu or a dialog cannot leave its control.</para>
 ///
+/// <para>A gamepad plays it by the project's <c>ui_</c> actions, as it does Godot's controls. The D-pad and the left stick
+/// move the focus. A and B are Enter and Escape, unless the project has buttons of its own for <c>ui_accept</c> and
+/// <c>ui_cancel</c>. The game says where the player begins, as with a menu of Godot's: call <c>GrabFocus</c> when it shows
+/// the control.</para>
+///
 /// <para>The tree is built when the control first enters the scene. It is kept, with what the player typed in it, while
 /// the control is out of the scene, and let go of when the control is freed.</para>
 /// </summary>
@@ -69,6 +74,8 @@ public partial class HultUIControl : G.Control
     }
 
     /// <summary>The HultUI window this control is, for dialogs, focus and the rest; null until it is in the scene.</summary>
+    /// <remarks>Its <see cref="Window.ArrowKeysMoveFocus"/> is the control's to set: on while the player uses the
+    /// gamepad.</remarks>
     public Window? Window => _window;
 
     /// <summary>Raised when the tree is built and <see cref="Window"/> is there.</summary>
@@ -108,11 +115,16 @@ public partial class HultUIControl : G.Control
 
     private void OnTreeEntered()
     {
+        WatchFocus(true);
         Mount();
         ShowOrHide();
     }
 
-    private void OnTreeExiting() => Show(false);
+    private void OnTreeExiting()
+    {
+        WatchFocus(false);
+        Show(false);
+    }
 
     private void Mount()
     {

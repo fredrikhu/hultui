@@ -127,6 +127,7 @@ public static class HultUIApplicationHost
         // Real time and not Godot's: with Engine.TimeScale at 0, the usual pause, a menu still has to move.
         var elapsed = Clock.Elapsed;
         Clock.Restart();
+        for (int i = 0; i < Controls.Count; i++) Controls[i].RepeatGamepad(elapsed);
         application.RunFrame(elapsed);
         for (int i = 0; i < Controls.Count; i++) Controls[i].AfterFrame();
         if (!application.IsRunning) _frames?.GetTree().Quit();
