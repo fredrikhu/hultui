@@ -14,7 +14,9 @@ public sealed class LinuxDesktopPreferencesTests
     private const string Appearance = LinuxDesktopPreferences.Appearance, Interface = LinuxDesktopPreferences.GnomeInterface,
         A11y = LinuxDesktopPreferences.GnomeA11y;
 
-    private static LinuxDesktopPreferences On(PrivateBus bus, Action? changed = null) => new(changed ?? (() => { }), bus.Address);
+    /// <summary>With all the time a busy machine may take for the portal's first answer.</summary>
+    private static LinuxDesktopPreferences On(PrivateBus bus, Action? changed = null) =>
+        new(changed ?? (() => { }), bus.Address) { FirstAnswer = TimeSpan.FromSeconds(10) };
 
     [Fact]
     public void WithoutABus_NothingIsAskedFor()
@@ -106,7 +108,8 @@ public sealed class LinuxDesktopPreferencesTests
     }
 
     /// <summary>A portal that takes its time holds the app up for a moment at most, and its answer is
-    /// then a change.</summary>
+    /// then a change. The moment is for the first property read alone: of the reads after it the quickest
+    /// is timed, since a busy machine can hold any one of them up, and a wait of 250 ms would each.</summary>
     [Fact]
     public void ASlowPortal_IsWaitedForOnce_AndItsAnswerIsAChange()
     {
@@ -117,14 +120,19 @@ public sealed class LinuxDesktopPreferencesTests
         portal.Set(Appearance, "contrast", 1u);
         bus.Serve(LinuxDesktopPreferences.Service, portal);
         using var called = new SemaphoreSlim(0);
-        using var preferences = On(bus, () => called.Release());
+        using var preferences = new LinuxDesktopPreferences(() => called.Release(), bus.Address);
 
         var waited = System.Diagnostics.Stopwatch.StartNew();
         Assert.False(preferences.Contrast.IsHigh);
         Assert.InRange(waited.ElapsedMilliseconds, 200, 5000);
-        waited.Restart();
-        Assert.False(preferences.ReducedMotion);
-        Assert.InRange(waited.ElapsedMilliseconds, 0, 200);
+        long least = long.MaxValue;
+        for (int i = 0; i < 5; i++)
+        {
+            waited.Restart();
+            Assert.False(preferences.ReducedMotion);
+            least = Math.Min(least, waited.ElapsedMilliseconds);
+        }
+        Assert.InRange(least, 0, 200);
 
         gate.Set();
         Assert.True(called.Wait(TimeSpan.FromSeconds(10)));

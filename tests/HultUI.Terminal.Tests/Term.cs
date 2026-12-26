@@ -4,6 +4,7 @@ using HultUI.Core.Elements;
 using HultUI.Headless;
 using HultUI.Terminal.Emulation;
 using HultUI.Terminal.Testing;
+using Xunit;
 
 namespace HultUI.Terminal.Tests;
 
@@ -62,14 +63,27 @@ internal sealed class Term : IDisposable
     }
 
     /// <summary>The program writes <paramref name="text"/>; returns once the emulator has it and
-    /// the UI thread has handled what it raised, with a frame drawn after.</summary>
+    /// the UI thread has handled what it raised, with a frame drawn after: one frame of virtual
+    /// time, however long the reader thread takes.</summary>
     public void Emit(string text)
+    {
+        EmitInNoTime(text);
+        Session.PumpFrame();
+    }
+
+    /// <summary><see cref="Emit"/> without the frame after it. The wait for the reader thread passes no virtual
+    /// time: <c>PumpUntil</c> passes some for as long as it waits, and on a busy machine that outlasted what a test
+    /// was about (the pause a changed screen is told of after, the 150 ms a synchronized update is held).</summary>
+    public void EmitInNoTime(string text)
     {
         var bytes = Encoding.UTF8.GetBytes(text);
         _emitted += bytes.Length;
         Connection.Emit(bytes);
-        Session.PumpUntil(() => Controller.BytesRead >= _emitted && !Controller.WakePending, TimeSpan.FromSeconds(10));
-        Session.PumpFrame();
+        Assert.True(SpinWait.SpinUntil(() =>
+        {
+            Session.PumpFrame(TimeSpan.Zero);
+            return Controller.BytesRead >= _emitted && !Controller.WakePending;
+        }, TimeSpan.FromSeconds(10)), "the emulator did not read what the program wrote");
     }
 
     /// <summary>Waits for the writer thread to deliver <paramref name="expected"/>, then takes
@@ -80,12 +94,17 @@ internal sealed class Term : IDisposable
         return Connection.TakeReceived();
     }
 
-    /// <summary>Everything the terminal sent within a few frames; for asserting what was not sent.</summary>
+    /// <summary>Everything the terminal sent within a few frames; for asserting what was not sent. The writer
+    /// thread delivers in order, so a mark sent last says when it has delivered the rest. A wait of 50 ms was
+    /// too short on a busy machine: keys were missing, and a key that should not have been sent would have been too.</summary>
     public string Settle()
     {
+        const string mark = "\uE000";   // private use: nothing types it
         Session.PumpFrames(3);
-        Thread.Sleep(50);
-        return Connection.TakeReceived();
+        Controller.Send(mark);
+        Assert.True(SpinWait.SpinUntil(() => Connection.Received.EndsWith(mark, StringComparison.Ordinal), TimeSpan.FromSeconds(10)),
+            "the writer thread did not deliver");
+        return Connection.TakeReceived()[..^mark.Length];
     }
 
     public TerminalSnapshot Snapshot()

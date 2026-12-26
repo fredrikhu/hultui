@@ -1,4 +1,4 @@
-using System.Diagnostics;
+using HultUI.Core.Rendering;
 using HultUI.Syntax;
 using Xunit;
 
@@ -20,84 +20,63 @@ public class HighlighterConcurrencyTests
     [Fact]
     public void AskingWhetherAFileCanBeHighlightedDoesNotWaitForARunningTokenize()
     {
-        // Warm both the registry and the per-extension answer, so what is timed below is a
+        // Warm both the registry and the per-extension answer, so what is asked below is a
         // cache hit — the case the UI actually makes, every row of every frame.
         Assert.True(SyntaxHighlighter.CanHighlight("warm.cs"));
 
-        var big = CSharp(3000);
-        using var started = new ManualResetEventSlim();
-        var tokenizeMs = 0L;
-        var tokenize = Task.Run(() =>
-        {
-            var sw = Stopwatch.StartNew();
-            started.Set();
-            SyntaxHighlighter.SpansForText("big.cs", big);
-            tokenizeMs = sw.ElapsedMilliseconds;
-        });
-
-        started.Wait(TimeSpan.FromSeconds(5));
-        Thread.Sleep(15);   // let it get well inside the parse
+        // The parse stops at its fifth line until the questions are answered: no clock says
+        // whether they waited for it. Asked behind it, they would wait until it gives up.
+        using var inside = new ManualResetEventSlim();
+        using var answered = new ManualResetEventSlim();
+        bool answeredMeanwhile = false;
+        var tokenize = Task.Run(() => SyntaxHighlighter.TokenizeLines("big.cs", CSharp(10), int.MaxValue,
+            CancellationToken.None, SteppingClock.Standing, TokenizeDiffResumeTests.CancelsAfter.Around(0, null, line =>
+            {
+                if (line != 5) return;
+                inside.Set();
+                answeredMeanwhile = answered.Wait(TimeSpan.FromSeconds(10));
+            })));
+        Assert.True(inside.Wait(TimeSpan.FromSeconds(30)), "the parse never ran");
 
         // The UI thread's question, many times over, while that parse is running.
-        var asked = Stopwatch.StartNew();
         for (int i = 0; i < 200; i++)
-            SyntaxHighlighter.CanHighlight($"file{i % 7}.cs");
-        asked.Stop();
+            Assert.True(SyntaxHighlighter.CanHighlight($"file{i % 7}.cs"));
+        answered.Set();
 
 #pragma warning disable xUnit1031 // the point of the test is to observe the parse while it runs
-        tokenize.Wait(TimeSpan.FromSeconds(30));
+        Assert.True(tokenize.Wait(TimeSpan.FromSeconds(30)));
 #pragma warning restore xUnit1031
-
-        // Guard against a machine so fast the parse finished before we asked — that would
-        // make the assertion below pass without proving anything.
-        Assert.True(tokenizeMs > 20,
-            $"the tokenize took only {tokenizeMs}ms, too short for this test to overlap it");
-        Assert.True(asked.ElapsedMilliseconds < tokenizeMs / 2,
-            $"200 cached CanHighlight calls took {asked.ElapsedMilliseconds}ms while a "
-            + $"{tokenizeMs}ms tokenize ran — they are queueing behind it again");
+        Assert.True(answeredMeanwhile, "CanHighlight is queueing behind a running tokenize again");
     }
 
     /// <summary>A tokenize nobody wants any more stops within a line of being told, and gives
     /// the gate to the next: Meridian stops a large response's tokenize when a newer response
     /// arrives or its tab closes, and the newer one must not wait for the stale one to finish.</summary>
     [Fact]
-    public async Task ACancelledTokenizeStopsAndTheNextOneRuns()
+    public void ACancelledTokenizeStopsAndTheNextOneRuns()
     {
-        var big = CSharp(3000);
-        Assert.NotNull(SyntaxHighlighter.TokenizeLines("warm.cs", CSharp(10)));
-
-        var whole = Stopwatch.StartNew();
-        Assert.NotNull(SyntaxHighlighter.TokenizeLines("big.cs", big, int.MaxValue, CancellationToken.None));
-        whole.Stop();
-
+        // Cancelled during its fifth line. Counted in lines, not timed: how long a tokenize runs on
+        // after a cancel is mostly the machine's doing.
         using var stop = new CancellationTokenSource();
-        using var started = new ManualResetEventSlim();
-        var stopped = new Stopwatch();
-        var run = Task.Run(() =>
+        int lines = 0;
+        Assert.ThrowsAny<OperationCanceledException>(() =>
+            SyntaxHighlighter.TokenizeLines("big.cs", CSharp(100), int.MaxValue, stop.Token, SteppingClock.Standing,
+                TokenizeDiffResumeTests.CancelsAfter.Around(5, stop, line => lines = line)));
+        Assert.Equal(5, lines);
+
+        // The gate is free: another thread's tokenize runs.
+        IReadOnlyList<TextSpan>[]? next = null;
+        var after = new Thread(() => next = SyntaxHighlighter.TokenizeLines("after.cs", CSharp(10), int.MaxValue, CancellationToken.None))
         {
-            started.Set();
-            return SyntaxHighlighter.TokenizeLines("big.cs", big, int.MaxValue, stop.Token);
-        });
-        Assert.True(started.Wait(TimeSpan.FromSeconds(5)));
-        Thread.Sleep(15);   // well inside the tokenize
-        stopped.Start();
-        stop.Cancel();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run);
-        stopped.Stop();
+            IsBackground = true,
+        };
+        after.Start();
+        Assert.True(after.Join(TimeSpan.FromSeconds(30)), "the cancelled tokenize still holds the gate");
+        Assert.NotNull(next);
 
-        Assert.True(whole.ElapsedMilliseconds > 60,
-            $"the whole tokenize took only {whole.ElapsedMilliseconds}ms, too short for this test to cancel inside it");
-        // Half the whole tokenize. The tokenize checks for a cancel on every line, so most of the
-        // time it runs on is the machine's: on the 2-core CI runner it twice ran on for about a
-        // third of the whole. One that ignored the cancel would run nearly all of it.
-        Assert.True(stopped.ElapsedMilliseconds < whole.ElapsedMilliseconds / 2,
-            $"the tokenize ran on for {stopped.ElapsedMilliseconds}ms after it was cancelled; the whole one takes {whole.ElapsedMilliseconds}ms");
-
-        // The gate is free: the next tokenize runs.
-        Assert.NotNull(SyntaxHighlighter.TokenizeLines("after.cs", CSharp(10), int.MaxValue, CancellationToken.None));
         // And one cancelled before it starts never takes it.
         Assert.ThrowsAny<OperationCanceledException>(() =>
-            SyntaxHighlighter.TokenizeLines("never.cs", big, int.MaxValue, new CancellationToken(canceled: true)));
+            SyntaxHighlighter.TokenizeLines("never.cs", CSharp(100), int.MaxValue, new CancellationToken(canceled: true)));
     }
 
     /// <summary>The line cap is the caller's; the two-argument overload keeps the default.</summary>

@@ -25,7 +25,10 @@ internal sealed class LinuxDesktopPreferences : IDesktopPreferences
     internal const string Appearance = "org.freedesktop.appearance";
     internal const string GnomeInterface = "org.gnome.desktop.interface";
     internal const string GnomeA11y = "org.gnome.desktop.a11y.interface";
-    private static readonly TimeSpan FirstAnswer = TimeSpan.FromMilliseconds(250);
+
+    /// <summary>The most the first property read waits for the portal. A test of what it answers gives it longer,
+    /// since on a busy machine even a quick portal takes more.</summary>
+    internal TimeSpan FirstAnswer = TimeSpan.FromMilliseconds(250);
 
     private readonly record struct Values(bool PortalReduced, bool AnimationsOff, bool PortalContrast, bool GnomeContrast, float TextScale)
     {

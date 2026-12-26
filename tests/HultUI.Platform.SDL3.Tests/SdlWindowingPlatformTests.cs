@@ -101,7 +101,8 @@ public sealed class SdlWindowingPlatformTests : IDisposable
     /// thread (<c>SDL_RunOnMainThread</c>, from another thread) runs at the start of SDL's next
     /// pump of the OS, which the pump's first poll does before it takes the queue — after the
     /// pump began, before its poll took the wake's event. Then a worker wakes the loop 50 ms into
-    /// a wait that stands for the loop's endless one.</para>
+    /// a wait that stands for the loop's endless one: long enough that no busy machine makes the
+    /// wake look like its end.</para>
     /// </summary>
     [Fact]
     public unsafe void AWakeThePumpTookItself_LeavesTheNextWakeToEndAWait()
@@ -136,12 +137,15 @@ public sealed class SdlWindowingPlatformTests : IDisposable
         });
         var waited = System.Diagnostics.Stopwatch.StartNew();
         waker.Start();
-        platform.WaitForEvents(3000);
+        platform.WaitForEvents(LongWaitMs);
         waker.Join();
 
-        Assert.True(waited.ElapsedMilliseconds is >= 30 and < 1500,
+        Assert.True(waited.ElapsedMilliseconds is >= 30 and < LongWaitMs / 2,
             $"a wait woken 50 ms in ran {waited.ElapsedMilliseconds} ms");
     }
+
+    /// <summary>A wait that only a lost wake lets run out.</summary>
+    private const int LongWaitMs = 20_000;
 
     /// <summary>The other places a wake can land: before the pump (its event is the pump's to take)
     /// and after the pump's poll, before the wait (its event ends the wait at once).</summary>
@@ -158,8 +162,8 @@ public sealed class SdlWindowingPlatformTests : IDisposable
         platform.Wake();
         Assert.True(WakeEventQueued());
         var waited = System.Diagnostics.Stopwatch.StartNew();
-        platform.WaitForEvents(3000);
-        Assert.True(waited.ElapsedMilliseconds < 1500, $"a wait with a wake queued ran {waited.ElapsedMilliseconds} ms");
+        platform.WaitForEvents(LongWaitMs);
+        Assert.True(waited.ElapsedMilliseconds < LongWaitMs / 2, $"a wait with a wake queued ran {waited.ElapsedMilliseconds} ms");
     }
 
     /// <summary>Whether a wake event is on SDL's queue: <c>Wake</c> pushes an event of a type it
