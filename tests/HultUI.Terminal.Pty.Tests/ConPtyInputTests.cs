@@ -253,6 +253,20 @@ public class ConPtyInputTests
     }
 
     [ProgramFact("dotnet", windowsOnly: true)]
+    public void OtherCommandsRightAfterAFullRow_LeaveTheTextWhereConPtyHasIt()
+    {
+        // Autowrap off, and a line size, forget the wrap too. DECIC and DECDC keep it, and change the last column
+        // of every row.
+        string[] commands = ["[?7l^[[?7h", "#5", "['}", "['~", "[2'}", "[2'~"];
+        AssertAgrees(screens: true,
+        [
+            .. commands.Select(command => ("10x14 60x14 15x14 n", new[] { $"abcdefghijklmnop|abcdefghij^[{command}xyz^[[12;1H", "z" })),
+            .. new[] { "['}", "['~" }.Select(command => ("10x14 n", new[] { $"abcdefgh\u6771^[{command}xyz^[[12;1H", "z" })),
+            .. new[] { "#5", "['}", "['~" }.Select(command => ("10x14 n", new[] { $"^[[?69h^[[2;6s^[[1;2Habcde^[{command}xyz^[[?69l^[[12;1H", "z" })),
+        ]);
+    }
+
+    [ProgramFact("dotnet", windowsOnly: true)]
     public void AfterAReset_TheRowsAreApartAsInConPty()
     {
         // ESC c blanks the screen, and the console has no wrapped row on it then. What is written on two of

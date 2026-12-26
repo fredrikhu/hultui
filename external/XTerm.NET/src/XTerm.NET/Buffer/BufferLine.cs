@@ -177,7 +177,7 @@ public class BufferLine : IEnumerable<BufferCell>
     /// <summary>
     /// Blanks both halves of a wide character that lies across <paramref name="column"/>'s left edge.
     /// </summary>
-    private void SplitWideAt(int column)
+    internal void SplitWideAt(int column)
     {
         if (column <= 0 || column >= _length || _cells[column].Width != 0 || _cells[column - 1].Width != 2)
             return;
@@ -640,7 +640,7 @@ public class BufferLine : IEnumerable<BufferCell>
 
     /// <summary>
     /// Drops every mark. Two things do this: line reuse, see <see cref="ResetInPlace"/>, and a
-    /// whole-screen clear -- ED, DECCOLM, the alternate screen blanked on the way out -- erasing
+    /// whole-screen clear -- ED, DECCOLM, RIS, the alternate screen blanked on the way out -- erasing
     /// the line in full. Reflow drops and re-anchors them too, but that is a move, not a loss.
     /// </summary>
     internal void ClearMarks() => _marks = null;

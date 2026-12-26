@@ -1555,7 +1555,8 @@ public partial class InputHandler
     }
 
     /// <summary>
-    /// The same for EL, ED, DECSEL and DECSED, and only behind ConPTY.
+    /// The same for EL, ED, DECSEL and DECSED, for a line size (DECDHL, DECSWL, DECDWL) and for autowrap being
+    /// switched off, and only behind ConPTY.
     /// </summary>
     /// <remarks>
     /// <para>Windows' console host forgets the wrap that is due (<c>AdaptDispatch::EraseInLine</c>,
@@ -1565,8 +1566,10 @@ public partial class InputHandler
     /// ED 0 and ED 2, and VTE for all but EL 0. VTE keeps it there on purpose. <c>grep --color</c> sends EL 0 at
     /// every colour change, and one at the end of a full row would take its last character
     /// (https://bugzilla.gnome.org/show_bug.cgi?id=740789).</para>
+    /// <para>For a line size DEC STD 070 asks for it too, and the host does the same when autowrap goes off
+    /// (<c>AdaptDispatch::SetLineRendition</c>, <c>_ModeParamsHelper</c>). xterm and xterm.js do neither.</para>
     /// </remarks>
-    private void SettleForErasing()
+    private void SettleAsConPty()
     {
         if (_terminal.Options.ResizeAsConPty)
             SettleForEditing();

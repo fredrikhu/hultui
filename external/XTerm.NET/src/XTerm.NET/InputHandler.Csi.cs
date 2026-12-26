@@ -56,6 +56,9 @@ public partial class InputHandler
     {
         var line = _buffer.Lines[_buffer.Y + _buffer.YBase];
         if (line == null) return;
+        // The console host takes no line size while there can be left and right margins.
+        if (finalChar is "3" or "4" or "5" or "6" && !_terminal.LeftRightMarginMode)
+            SettleAsConPty();
         switch (finalChar)
         {
             case "3": line.LineAttribute = LineAttribute.DoubleHeightTop; break;
@@ -382,7 +385,7 @@ public partial class InputHandler
     {
         var mode = parameters.GetParam(0, 0);
         if (mode is >= 0 and <= 3)
-            SettleForErasing();
+            SettleAsConPty();
 
         var hasBlocks = _buffer.HasMultiRowSizedRuns;
 
@@ -446,7 +449,7 @@ public partial class InputHandler
 
     private void EraseInLine(Params parameters, bool selective = false)
     {
-        SettleForErasing();
+        SettleAsConPty();
         var mode = parameters.GetParam(0, 0);
         var line = _buffer.Lines[_buffer.Y + _buffer.YBase];
         if (line == null)

@@ -193,6 +193,7 @@ public class TerminalOptions : ICloneable
     /// screen (a scroll in a region, IL, DL) join as they do in the host as well, also with a blank row. An
     /// erase (EL, ED 0 and 1, DECSEL, DECSED) leaves a wrapped line whole, and ends it without this option.
     /// Every erase forgets the wrap that is due after a full row, so the last cell is erased and written next.
+    /// So do a line size (DECDHL, DECSWL, DECDWL) and switching autowrap off.
     /// The host has no reverse wraparound, so modes 45 and 1045 do nothing.
     /// </remarks>
     public bool ResizeAsConPty { get; set; } = false;
