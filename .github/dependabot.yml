@@ -28,6 +28,10 @@ updates:
       # package tracks it, so both move by hand.
       - dependency-name: SSH.NET
       - dependency-name: SshNet.Agent
+      # The oldest Godot a game can use HultUI.Godot with, and the version is in projects that are
+      # not scanned too. A new one is a decision, made in all of them (scripts/godot/get_godot.py).
+      - dependency-name: GodotSharp
+      - dependency-name: Godot.SourceGenerators
     groups:
       # The managed packages and their native assets must stay on one release.
       skia:

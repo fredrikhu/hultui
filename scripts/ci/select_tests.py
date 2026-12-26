@@ -185,7 +185,7 @@ def describe(repo, result, files):
         ("junction", "skipped" if "junction" in result["skips"] else f"test Junction in {len(shards)} parts"),
         ("test-linux", f"build {SOLUTION}, test {count('framework', 'linux')} framework projects"
                        + "".join(f", {a}" for a in result["linux_apps"])),
-        ("meridian-keyring, android, docs", "always"),
+        ("meridian-keyring, android, docs, godot", "always"),
         ("test", "always: passes only if all of the above did"),
     ]
     lines = [f"Full run: {result['full']}." if result["full"]

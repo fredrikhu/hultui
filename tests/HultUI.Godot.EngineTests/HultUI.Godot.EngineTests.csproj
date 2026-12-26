@@ -14,12 +14,20 @@
     <IsPackable>false</IsPackable>
   </PropertyGroup>
 
-  <ItemGroup>
+  <!-- The package itself, when its version is given (scripts/godot/try_package.py): in CI. -->
+  <ItemGroup Condition="'$(HultUIVersion)' != ''">
+    <PackageReference Include="HultUI.Godot" Version="$(HultUIVersion)" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(HultUIVersion)' == ''">
     <!-- The Release build, as a game gets it from NuGet. Every project by name: one that only came along through
          another would be built as Debug. -->
     <HultUIProject Include="HultUI.Godot;HultUI;HultUI.Core;HultUI.Text;HultUI.Rendering.Skia;HultUI.Platform.SDL3" />
     <HultUIProject Include="HultUI.Platform.Accessibility.Windows;HultUI.Platform.Accessibility.Linux" />
     <ProjectReference Include="@(HultUIProject->'..\..\src\%(Identity)\%(Identity).csproj')" SetConfiguration="Configuration=Release" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Compile Include="..\Shared\Direct3DMessages.cs" Link="Shared\Direct3DMessages.cs" />
   </ItemGroup>
 

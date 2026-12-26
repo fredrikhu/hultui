@@ -194,6 +194,18 @@ class Workflow(unittest.TestCase):
             needs = re.search(r"^  installer:\n    needs: \[(.+)\]$", jobs, re.M)[1].split(", ")
             self.assertEqual(set(needs), tests | {"green-main"}, file.name)
 
+    def test_every_godot_project_names_the_godot_that_ci_gets(self):
+        # The package's GodotSharp is the oldest Godot a game can use, and a game's own must not be older.
+        version = re.search(r'^VERSION = "(.+)"$', (ROOT / "scripts/godot/get_godot.py").read_text("utf-8"), re.M)[1]
+        full = version if version.count(".") == 2 else version + ".0"
+        package = (ROOT / "src/HultUI.Godot/HultUI.Godot.csproj").read_text("utf-8")
+        self.assertEqual(re.findall(r'Include="Godot[\w.]*" Version="([^"]+)"', package), [full, full])
+        for folder in ("tests/HultUI.Godot.EngineTests", "samples/HultUI.Samples.Godot"):
+            project = next((ROOT / folder).glob("*.csproj")).read_text("utf-8")
+            self.assertIn(f'<Project Sdk="Godot.NET.Sdk/{full}">', project, folder)
+            minor = ".".join(version.split(".")[:2])
+            self.assertIn(f'config/features=PackedStringArray("{minor}"', (ROOT / folder / "project.godot").read_text("utf-8"), folder)
+
     def test_junctions_installer_runs_every_part(self):
         text = (ROOT / ".github/workflows/junction-installer.yml").read_text("utf-8")
         parts = json.loads(re.search(r"^        shard: (\[.+\])$", text, re.M)[1])

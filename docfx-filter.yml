@@ -1,0 +1,6 @@
+# What the API reference leaves out (docfx.json). Godot's generators write these into every class of
+# a game, for the engine, with a name for each private member.
+apiRules:
+  - exclude:
+      uidRegex: ^HultUI\.Godot\.HultUIControl\.(GodotInternal|MethodName|PropertyName|SignalName)$
+      type: Type

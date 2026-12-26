@@ -1,0 +1,31 @@
+<Project Sdk="Godot.NET.Sdk/4.8.0">
+
+  <!-- A small Godot game whose menus are HultUI (README.md, docs/GODOT.md). Not in HultUI.slnx: Godot builds it. -->
+  <PropertyGroup>
+    <!-- HultUI needs .NET 11. Written out: Godot's editor changes a value it cannot read to net10.0. -->
+    <TargetFramework>net11.0</TargetFramework>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <!-- Not "….Godot": a namespace that ends so hides Godot's own. -->
+    <RootNamespace>CoinField</RootNamespace>
+  </PropertyGroup>
+
+  <!-- A game of your own needs this one line. Here it is for scripts/godot/try_package.py, which gives the version of a
+       package it has just made. -->
+  <ItemGroup Condition="'$(HultUIVersion)' != ''">
+    <PackageReference Include="HultUI.Godot" Version="$(HultUIVersion)" />
+  </ItemGroup>
+
+  <!-- In the repository, HultUI is built with the game: as Release, or its speed would say nothing. Every project by name,
+       because one that only came along through another would be built as Debug. -->
+  <ItemGroup Condition="'$(HultUIVersion)' == ''">
+    <HultUIProject Include="HultUI.Godot;HultUI;HultUI.Core;HultUI.Text;HultUI.Rendering.Skia;HultUI.Platform.SDL3" />
+    <HultUIProject Include="HultUI.Platform.Accessibility.Windows;HultUI.Platform.Accessibility.Linux" />
+    <ProjectReference Include="@(HultUIProject->'..\..\src\%(Identity)\%(Identity).csproj')" SetConfiguration="Configuration=Release" />
+    <ProjectReference Include="..\..\src\HultUI.SourceGenerators\HultUI.SourceGenerators.csproj"
+                      SetConfiguration="Configuration=Release" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+  <Import Condition="'$(HultUIVersion)' == ''" Project="..\..\src\HultUI.Godot\buildTransitive\HultUI.Godot.targets" />
+
+</Project>

@@ -13,7 +13,7 @@ setup guide is in the history: `git show 65ff6ae6:docs/SELF-HOSTED-RUNNERS.md`.
 
 | Workflow | Runs on | Jobs | Proves or produces |
 |---|---|---|---|
-| `ci.yml` | push to `main`, a pull request into `main`, by hand | `plan`, `windows`, `windows-apps`, `junction` (four parts), `test-linux`, `meridian-keyring` (Linux, macOS), `android`, `docs`, `test`, `report-red-main` | the solution builds on both OSes, and its tests pass (which ones: the next section); Meridian's secrets in the real Linux and macOS keyrings; the Android spike's and Aperture's APKs, smoke-tested on an emulator (`scripts/android-smoke.ps1`); the DocFX site with warnings as errors |
+| `ci.yml` | push to `main`, a pull request into `main`, by hand | `plan`, `windows`, `windows-apps`, `junction` (four parts), `test-linux`, `meridian-keyring` (Linux, macOS), `android`, `docs`, `godot`, `test`, `report-red-main` | the solution builds on both OSes, and its tests pass (which ones: the next section); Meridian's secrets in the real Linux and macOS keyrings; the Android spike's and Aperture's APKs, smoke-tested on an emulator (`scripts/android-smoke.ps1`); the DocFX site with warnings as errors; `HultUI.Godot` from its package, inside Godot |
 | `<app>-installer.yml` (Junction, Vesper, Meridian, Aperture, Reel, Lattice, Tempo) | an `<app>-vX.Y.Z` tag, by hand | `test` (Junction: four parts, and `test-framework`), `test-linux` (Junction, Meridian, Lattice, Tempo), `installer`, `rpm` | the app's tests and those of the framework libraries it stands on (Releases), a NativeAOT build, an Inno Setup installer, and a Fedora RPM (`linux-rpm.yml`, built in a Fedora container, signed when `RPM_SIGNING_KEY` is set; `packaging/linux/README.md`); a GitHub release on a tag with both |
 | `aperture-android.yml` | an `aperture-android-vX.Y.Z` tag, by hand from `main` | `build`, `sign` | Aperture's Release APK, smoke-tested on an emulator (`scripts/android-release-smoke.ps1`), then signed with the release key in the `android-release` environment; a GitHub release on a tag (`docs/ANDROID.md`, Releases) |
 | `nuget.yml` | a `hultui-vX.Y.Z` tag, a pull request into `main` that touches what goes into a package, by hand | `pack`, `publish` (tag only, in the `nuget` environment) | the 28 framework packages, checked by `scripts/check_packages.py`; on a tag, published to nuget.org through Trusted Publishing with build provenance (`docs/PACKAGING.md`, Publishing) |
@@ -43,7 +43,7 @@ request runs only the app tests it could break directly, and `main` runs everyth
 | Build of `HultUI.slnx`, apps and samples included | always, Windows and Linux | always, Windows and Linux |
 | Framework tests: every test project but `tests/<App>.Tests`, so the samples' tests too | all, Windows and Linux | all, Windows and Linux |
 | An app's tests, `tests/<App>.Tests` | when the pull request changes that app | all |
-| `meridian-keyring`, `android`, `docs` | always | always |
+| `meridian-keyring`, `android`, `docs`, `godot` | always | always |
 
 On Linux, "all" is the test projects in `HultUI.CrossPlatform.slnf`.
 
@@ -78,6 +78,7 @@ A new app needs no change to CI: a folder `apps/<App>` with tests in `tests/<App
   time. The fourth runs every class not named there, so a new class is never missed. When one
   part takes much longer than the rest, move classes between the lists.
 - **`test-linux`** builds the solution and runs the framework's tests and the chosen apps'.
+- **`godot`** uses `HultUI.Godot` as a game does ([below](#the-godot-job)).
 - **`test`** is the last word. It fails unless every job before it passed: a failed, cancelled or
   timed-out job fails it, and so does one that was skipped without the plan saying so. It runs
   whatever happened before it, because GitHub counts a *skipped* required check as passed. Its
@@ -88,6 +89,30 @@ A new app needs no change to CI: a folder `apps/<App>` with tests in `tests/<App
 `main`'s ruleset requires `test`, `test-linux`, `android`, `docs` and
 `meridian-keyring (ubuntu-24.04)`. Keep those names, and never filter `ci.yml` by path: a required
 check that does not report blocks every merge.
+
+### The godot job
+
+`HultUI.Godot` is a package for games, and its real tests need a Godot. The job gets Godot 4.8 (98 MB, from Godot's release
+on GitHub, checked against the hash in `scripts/godot/get_godot.py`) and runs `scripts/godot/try_package.py`, which:
+
+1. packs `HultUI.Godot` and the HultUI packages it needs;
+2. runs the tests inside Godot (`tests/HultUI.Godot.EngineTests`) against that package, in a folder of their own that
+   takes nothing but the package from the repository's projects;
+3. builds the sample game with it and plays it to its end through Godot's input;
+4. publishes the sample as a Godot export does, for Windows and Linux, and looks at what comes along.
+
+It has no display and no graphics card, so what needs one is checked at the desk: drawing with Direct3D 12, and the look of
+the pictures (`run.py --window` in the tests' folder, on Windows). The parts that need no Godot are ordinary framework tests,
+`tests/HultUI.Godot.Tests`.
+
+To run the job at the desk:
+
+```powershell
+python scripts/godot/try_package.py --godot "C:\path\to\Godot_v4.8-stable_mono_win64_console.exe"
+```
+
+**A newer Godot** is one change to `VERSION` and the hashes in `get_godot.py` and to every project that names it.
+`scripts/ci/test_ci.py` checks that they agree. It raises the oldest Godot a game can use, so Dependabot does not propose it.
 
 ### Runs on main
 
@@ -150,6 +175,7 @@ What the jobs add to the image:
 | `mpv-natives` Windows | an MSYS2 MINGW64 toolchain and the packages `native/mpv/README.md` lists | through `msys2/setup-msys2` |
 | `mpv-natives` Linux | the apt list in `native/mpv/README.md` | |
 | `mpv-natives` Android | the build tools, gawk, and the NDK `versions.env` pins | installed with the image's `sdkmanager`; not yet run (plan 20 phase 5) |
+| `godot` | Godot, through `scripts/godot/get_godot.py` | not in the image |
 | `cef-natives` | `bzip2`, both `binutils` (a `strip` per RID), CEF's runtime libraries, Mesa | `native/cef/build.sh`, and the engine tests on the packed CEF |
 | `cef-helper` | `gcc-aarch64-linux-gnu` | to cross-compile the linux-arm64 helper |
 

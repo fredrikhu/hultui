@@ -24,11 +24,13 @@
             "src/HultUI.Icons.Files/HultUI.Icons.Files.csproj",
             "src/HultUI.Syntax/HultUI.Syntax.csproj",
             "src/HultUI.Charts/HultUI.Charts.csproj",
-            "src/HultUI.Diagrams/HultUI.Diagrams.csproj"
+            "src/HultUI.Diagrams/HultUI.Diagrams.csproj",
+            "src/HultUI.Godot/HultUI.Godot.csproj"
           ]
         }
       ],
       "dest": "docs/api",
+      "filter": "docfx-filter.yml",
       "namespaceLayout": "nested",
       "memberLayout": "separatePages",
       "outputFormat": "apiPage"
