@@ -556,7 +556,7 @@ public sealed class VulkanProbeTests
         Assert.True(run.ExitCode == 0, run.Output);
         Assert.Contains("probe: done", run.Output);
         Assert.Contains(renderer switch { "vulkan" => " vulkan device=", "software" => " software window=", _ => " gl=\"" }, run.Output);
-        Assert.Contains("probe: shown still=#FF0000 new=#00FF00 size=#0000FF window=#0000FF back=#0000FF mid=#FF00FF", run.Output);
+        Assert.Contains("probe: shown still=#C83C28 new=#3CC828 size=#283CC8 window=#283CC8 back=#283CC8 mid=#B43CC8", run.Output);
         Assert.Contains(renderer == "software"
             ? "probe: borrows still=60 new=22 size=22 window=60 back=2 mid=22"
             : "probe: borrows still=0 new=1 size=1 window=0 back=1 mid=2", run.Output);

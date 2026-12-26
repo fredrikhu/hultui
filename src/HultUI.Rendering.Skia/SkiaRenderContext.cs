@@ -1927,15 +1927,12 @@ public sealed class SkiaRenderContext : IRenderContext, IFadingImageContext, IDi
     /// its fourth byte holds — Skia's opaque fast path copies rather than blends —
     /// and a decoder's rgb0 leaves that byte as zero or garbage, which then reads as
     /// transparent wherever the destination alpha matters (a headless capture, a
-    /// layer). Identity on colour, 1 on alpha.
+    /// layer). Black under the frame: colour + 0, and alpha 1 whatever it was. Not a colour matrix,
+    /// which works on colours divided by their alpha: on the GPU, where the frame's texture has the
+    /// fourth byte as it came, one of zero turned every colour but the pure ones white or garish.
     /// </summary>
-    private static readonly SKColorFilter ForceOpaque = SKColorFilter.CreateColorMatrix(
-    [
-        1, 0, 0, 0, 0,
-        0, 1, 0, 0, 0,
-        0, 0, 1, 0, 0,
-        0, 0, 0, 0, 1,
-    ]);
+    private static readonly SKColorFilter ForceOpaque =
+        SKColorFilter.CreateBlendMode(SKColors.Black, SKBlendMode.DstOver);
 
     private void DrawGpuFrame(IGpuImageSource source, ISkiaExternalSurface gl, Rect destRect, ImageFit fit)
     {

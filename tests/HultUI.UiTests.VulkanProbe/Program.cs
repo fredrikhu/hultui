@@ -1065,6 +1065,8 @@ internal static class Program
         var empty = Flex.Row().FlexGrow(1).Background(Color.FromHex("#141418"));
         app.SetRoot(shown);
 
+        // The fourth byte stays 0, as a decoder may leave it. No colour is pure: one whose channels are all 0 or 255 comes
+        // out right even when the drawing divides by that byte.
         void Publish(int width, int height, byte b, byte g, byte r)
         {
             using var writer = sink.BeginWrite(width, height, PixelFormat.Bgrx8888);
@@ -1105,16 +1107,16 @@ internal static class Program
             }
         }
 
-        Publish(64, 64, 0, 0, 255);
+        Publish(64, 64, 40, 60, 200);
         Frames(2);
         int still = Frames(30);
         string red = Shown("still");
 
-        Publish(64, 64, 0, 255, 0);
+        Publish(64, 64, 40, 200, 60);
         int changed = Frames(11);
         string green = Shown("new");
 
-        Publish(32, 48, 255, 0, 0);
+        Publish(32, 48, 200, 60, 40);
         shown.MarkLayoutDirty();
         int resized = Frames(11);
         string blue = Shown("size");
@@ -1131,8 +1133,8 @@ internal static class Program
 
         // The left image borrows yellow; the right finds magenta published, and the sink lends it
         // yellow again, the frame already borrowed.
-        Publish(32, 48, 0, 255, 255);
-        midFrame = () => Publish(32, 48, 255, 0, 255);
+        Publish(32, 48, 40, 180, 200);
+        midFrame = () => Publish(32, 48, 200, 60, 180);
         int mid = Frames(11);
         string afterMid = Shown("mid");
 
