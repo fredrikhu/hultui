@@ -1,0 +1,137 @@
+using System.Diagnostics;
+using HultUI.Core.Styling;
+using G = global::Godot;
+
+namespace HultUI.Godot;
+
+/// <summary>
+/// Owns the one HultUI <see cref="Application"/> of a game, and runs its frame once in each of Godot's.
+///
+/// <para>Most games touch only <see cref="Theme"/> and <see cref="IsTyping"/>: the first <see cref="HultUIControl"/> in the
+/// scene starts the application, and it ends with the game. Changing scene keeps it.</para>
+/// </summary>
+/// <remarks>Everything here is for Godot's main thread, which is HultUI's UI thread. Work from another comes back with
+/// <see cref="Application.InvokeOnMainThread"/>, or after an <c>await</c> in a handler.</remarks>
+public static class HultUIApplicationHost
+{
+    private static readonly GodotWindowingPlatform Platform = new();
+    private static readonly List<HultUIControl> Controls = [];
+    private static readonly Stopwatch Clock = new();
+
+    private static Application? _application;
+    private static HultUIFrames? _frames;
+    private static PictureShader? _shader;
+    private static Theme _theme = Theme.Dark;
+
+    /// <summary>The running application, or null before the first <see cref="HultUIControl"/> is in the scene. It is there
+    /// when <see cref="HultUIControl.RootFactory"/> runs: the place to register fonts. Its
+    /// <see cref="Application.Quit"/> ends the game.</summary>
+    public static Application? Application => _application;
+
+    /// <summary>The theme of every control: <see cref="Theme.Dark"/> unless set, which can be before there is one.
+    /// Its background shows only where <see cref="HultUIControl.TransparentBackground"/> is off.</summary>
+    public static Theme Theme
+    {
+        get => _application?.Theme ?? _theme;
+        set
+        {
+            _theme = value;
+            if (_application is not null) _application.Theme = value;
+        }
+    }
+
+    /// <summary>
+    /// Whether the player is typing in a HultUI field. Ask it where the game polls: Godot sets
+    /// <c>Input.IsActionPressed</c> before any control sees the key, so a player walks while writing a W.
+    /// <code>if (!HultUIApplicationHost.IsTyping &amp;&amp; Input.IsActionPressed("walk")) …</code>
+    /// </summary>
+    /// <remarks>A game that takes its keys in <c>_UnhandledInput</c> does not need it: typed keys do not get there.</remarks>
+    public static bool IsTyping
+    {
+        get
+        {
+            foreach (var control in Controls)
+                if (control.IsTyping) return true;
+            return false;
+        }
+    }
+
+    internal static PictureShader Shader => _shader ??= new PictureShader();
+
+    /// <summary>A window for <paramref name="control"/>, and the application if this is the first.</summary>
+    internal static (Window Window, GodotPlatformWindow PlatformWindow) Mount(HultUIControl control)
+    {
+        var (width, height, _) = control.PixelSize();
+        string title = control.Name;
+        Platform.PendingControl = control;
+        Window window;
+        if (_application is null)
+        {
+            // The game's players are not developers: F11, F12 and Ctrl+Shift+I are the game's unless it asks for them.
+            _application = new Application(Platform, title, width, height)
+            {
+                Theme = _theme, DevToolsHotkeysEnabled = false,
+                // Between two scenes there may be no control.
+                ExitMode = ExitMode.OnQuit,
+            };
+            window = _application.PrimaryWindow;
+            Clock.Restart();
+        }
+        else
+        {
+            window = _application.CreateWindow(title, width, height);
+        }
+        Controls.Add(control);
+        if (_frames is null)
+        {
+            _frames = new HultUIFrames();
+            // The root is busy while a scene enters it.
+            control.GetTree().Root.CallDeferred(G.Node.MethodName.AddChild, _frames);
+        }
+        return (window, Platform.TakeLastCreated());
+    }
+
+    internal static void Unmount(HultUIControl control) => Controls.Remove(control);
+
+    internal static void RunFrame()
+    {
+        if (_application is not { } application) return;
+        // By index: what runs in a frame may add a control to the scene, or free one.
+        for (int i = 0; i < Controls.Count; i++) Controls[i].BeforeFrame();
+        // Real time and not Godot's: with Engine.TimeScale at 0, the usual pause, a menu still has to move.
+        var elapsed = Clock.Elapsed;
+        Clock.Restart();
+        application.RunFrame(elapsed);
+        for (int i = 0; i < Controls.Count; i++) Controls[i].AfterFrame();
+        if (!application.IsRunning) _frames?.GetTree().Quit();
+    }
+
+    /// <summary>The game ends.</summary>
+    internal static void Stop()
+    {
+        foreach (var control in Controls.ToArray()) control.Unmount();
+        _application?.Dispose();
+        _application = null;
+        _shader?.Dispose();
+        _shader = null;
+        _frames = null;
+    }
+}
+
+/// <summary>The node that runs HultUI's frame. A child of the root and not of a scene, so it stays when the scene
+/// changes and goes when the game ends.</summary>
+internal sealed partial class HultUIFrames : G.Node
+{
+    public HultUIFrames()
+    {
+        Name = "HultUI";
+        // Last, so what the game changes in its own _Process shows in the same frame; and also while the game is
+        // paused, or a pause menu would stand still.
+        ProcessPriority = int.MaxValue;
+        ProcessMode = ProcessModeEnum.Always;
+    }
+
+    public override void _Process(double delta) => HultUIApplicationHost.RunFrame();
+
+    public override void _ExitTree() => HultUIApplicationHost.Stop();
+}

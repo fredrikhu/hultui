@@ -834,4 +834,30 @@ public class HostInputTests
         // The app's own handlers are told what they were before.
         Assert.False(heard!.Handled);
     }
+
+    [Fact]
+    public void ASeeThroughWindow_PaintsNoBackground()
+    {
+        using var session = Open(Panel());
+        var window = Of(session);
+        var theme = session.Application.Theme.Background;
+        Assert.Equal((theme.R, theme.G, theme.B, theme.A), Pixel(session, Game));
+
+        // At once, with nothing else changed, and back again.
+        window.IsSeeThrough = true;
+        Assert.True(session.Application.RunFrame(TimeSpan.Zero));
+        Assert.Equal((0, 0, 0, 0), Pixel(session, Game));
+        Assert.Equal((0, 0, 0, 255), Pixel(session, new Point(50, 50)));
+        window.IsSeeThrough = false;
+        Assert.True(session.Application.RunFrame(TimeSpan.Zero));
+        Assert.Equal((theme.R, theme.G, theme.B, theme.A), Pixel(session, Game));
+
+        static (byte, byte, byte, byte) Pixel(HeadlessSession session, Point at)
+        {
+            using var image = session.Window.CapturePixels();
+            using var pixels = image.PeekPixels();
+            var color = pixels.GetPixelColor((int)at.X, (int)at.Y);
+            return (color.Red, color.Green, color.Blue, color.Alpha);
+        }
+    }
 }

@@ -1,8 +1,9 @@
 # HultUI in game engines: Godot first, then Unity
 
 **Status (2026-12-26): approved, and phase 1 is done: go.** The prototype and its report are in
-[`spikes/GodotHello`](../../spikes/GodotHello/README.md). Phase 2 has begun: steps 2.1 and 2.2 are done,
-and `Window` has both calls. Next is step 2.3, `HultUI.Godot`. Every decision in §9 is made.
+[`spikes/GodotHello`](../../spikes/GodotHello/README.md). Phase 2 has begun: steps 2.1 to 2.3
+are done, so `Window` has both calls and `src/HultUI.Godot` is a package that is not published yet. Next is step 2.4,
+drawing with Direct3D 12. Every decision in §9 is made.
 Checked against 72097074, which was `origin/main` on 2026-12-26.
 
 Goal: show HultUI's menus, HUDs and tools inside a game, drawn into the game's own picture and fed by its
@@ -108,16 +109,23 @@ From outside, the prototype sees everything but a key that scrolls, which `Windo
 - **.NET 11 at first.** The game's project targets `net11.0`, which works in the editor and exported. It must be
   written out: the editor changes a value it cannot read to `net10.0`. A `net10.0` build of HultUI waits for
   Unity (§9, 1).
+- **A class derived from the control may override anything** without calling the base: `_Ready`, `_Input`,
+  `_Notification` and the rest. Games attach their own class to a scene, and a forgotten base call would be a dead
+  menu. So the control listens to its own signals, and a hidden child node hears what comes without one.
 - **A naming trap.** Inside the namespace `HultUI.Godot`, the name `Godot` means that namespace and not the
   engine. The package's own code writes `global::Godot`.
 
 ### 4.2 Frame
 
-- One hidden node calls `RunFrame` once in each `_Process`, for every control in the game.
+- One hidden node calls `RunFrame` once in each `_Process`, for every control in the game. It runs last, so what
+  the game changed shows in the same frame, and it runs while the game is paused.
+- Animations go by real time and not by Godot's: with `Engine.TimeScale` at 0 a pause menu still moves.
 - Everything runs on Godot's main thread, the only thread that may touch a HultUI tree.
 - A window that was drawn hands its pixels to its texture. One that was not costs no copy and no upload.
 - The last control to leave the scene tree does not end the application. It ends with the game, so
-  changing scene does not build it again.
+  changing scene does not build it again. HultUI's `Application.Quit` ends the game.
+- A control taken out of the scene keeps its tree and what was typed in it. Freeing the control lets go of them.
+- A control nobody can see is hidden to HultUI too, and draws nothing.
 
 ### 4.3 Picture
 
@@ -126,7 +134,25 @@ From outside, the prototype sees everything but a key that scrolls, which `Windo
   blue. That shader also blends premultiplied colours.
 - **Tiles.** Sending the whole picture costs more than drawing it: 2.5 ms at 1080p, 8.5 ms at 4K. So it is cut into
   tiles of 256 × 256, each a layer of one `Texture2DArray`, and only a tile that changed is sent: 0.9 and 3.5 ms
-  for a scrolling list. This works in all three renderers.
+  for a scrolling list. This works in all three renderers. Over 256 tiles, at 8K, they are 512 pixels wide.
+- **Measured in the package** (step 2.3, i7-14700K, Vulkan, the prototype's page, what a changed frame costs the game's
+  thread in all):
+
+  | Size | One line of text | A list scrolls | Everything |
+  |---|---|---|---|
+  | 1920 × 1080 | 1.6 ms | 1.6 ms | 2.3 ms |
+  | 3840 × 2160 | 6.1 ms | 6.8 ms | 10.0 ms |
+
+  With other programs busy it is up to 2.1 and 2.9 ms at 1080p, and 10 and 14 ms at 4K. A frame without a change costs
+  nothing. **A small change costs almost as much as a large one,** because HultUI draws the whole picture again for
+  either. So a hovered button should cost about 6 ms at 4K too. Step 2.4 takes that away where Direct3D 12 is used.
+- **On the pixel.** Godot draws a control on a whole unit of its parent, and reports the place it was put at instead
+  (`gui/common/snap_controls_to_pixels`). The adapter works out the drawn place itself, or text would be a pixel off
+  between two units.
+- **Its own canvas item,** under the control's: the control's material, `_Draw` and children are free for the game.
+  `Modulate` and `SelfModulate` fade and tint it. What the game draws in `_Draw` is behind the UI, its children in front.
+- **The background** is the game unless `TransparentBackground` is off. `Window` has an internal switch for it
+  (`IsSeeThrough`), so every theme works as it is.
 - **Sharp text.** The texture has the size the control covers in the picture Godot draws, after the stretch
   transform and any camera or parent scale. `DisplayScale` follows from the same number.
 - **Colour.** Every pixel matches HultUI's own software drawing. With `rendering/viewport/hdr_2d` on, Forward+ and
@@ -142,8 +168,16 @@ From outside, the prototype sees everything but a key that scrolls, which `Windo
 | `_GuiInput`, touch | `TouchInput` | |
 | `InputEventKey` | `KeyInput`, `TextInputInput` | HultUI names keys by position: `PhysicalKeycode`. Text comes from `Unicode` |
 | `AcceptEvent` | §3.2 | Called only when HultUI used the event |
-| Gamepad | `KeyInput` | D-pad and left stick are arrows, A is Enter, B is Escape. `ArrowKeysMoveFocus` is on only while the gamepad is used, or HultUI takes the focus back from Godot |
+| `InputEventPanGesture` | `MouseWheelInput` | Two fingers on a touchpad, on Wayland and macOS |
+| Gamepad (step 2.5) | `KeyInput` | D-pad and left stick are arrows, A is Enter, B is Escape. `ArrowKeysMoveFocus` is on only while the gamepad is used, or HultUI takes the focus back from Godot |
 | `NotificationOsImeUpdate`, `ImeGetText` | `TextEditingInput` | The control sets `WindowSetImeActive` and `WindowSetImePosition` |
+
+**Emulated input is skipped.** Godot repeats a touch as a mouse, and a mouse as a touch where a project asks for it.
+HultUI takes both kinds itself, so it would act twice.
+
+**A press in the game takes the keys back** from a HultUI field, as a click beside a chat field should. Godot itself
+leaves the focus where it was. A game that polls `Input.IsActionPressed` sees every key all the same, before any control
+does: `HultUIApplicationHost.IsTyping` says when to leave them.
 
 **Focus across the edge.** Tab, or an arrow HultUI did not use, moves on to Godot's next control, and
 Godot's focus enters HultUI from the side it came from. `Window.MoveFocus` and `FocusEdge` do this for
@@ -154,10 +188,13 @@ closing gives HultUI's focus back to its button, wherever Godot's is by then.
 
 - **Clipboard:** text both ways. Godot can read a picture but not write one, and has no HTML or files.
 - **File dialogs:** `DisplayServer.FileDialogShow`, the system's own.
-- **Pointer shape:** the control's `_GetCursorShape`.
+- **Pointer shape:** the control's `MouseDefaultCursorShape`. `_GetCursorShape` is asked only when the mouse moves.
+  Godot has no shape for "none": the pointer is hidden through `Input.MouseMode`, unless the game has set that itself.
 - **Popups:** they stay inside their control and are cut off at its edge, as in WinForms. A game should use
   one full-screen control for its menus and HUD, not many small ones.
 - **Not offered:** tray icon, custom title bar, window placement. The game owns its window.
+- **Not there yet:** the desktop's reduced motion, contrast and text size, files dropped on the window, pointer
+  pictures of the app's own, and the on-screen keyboard. The inspector, a window of its own, is refused with a message.
 - **Not checked:** video (`HultUI.Media`) and web views (`HultUI.WebView`).
 
 ### 4.6 Screen readers
@@ -284,9 +321,9 @@ Each row is one PR.
 |---|---|---|---|
 | 2.1 | Design note: UI at a point, and used input. **Done, approved 2026-12-26: [HOST-INPUT.md](../design/HOST-INPUT.md)** | 1.2 | S |
 | 2.2 | Both in `Window`, with headless tests. **Done 2026-12-26** | 2.1 approved | M |
-| 2.3 | `HultUI.Godot`: control, frame, texture, mouse, touch, keyboard, IME, clipboard, dialogs, pointer shape | 2.2 | L |
+| 2.3 | `HultUI.Godot`: control, frame, texture, mouse, touch, keyboard, IME, clipboard, dialogs, pointer shape. **Done 2026-12-26,** with Tab in and out of the control; not packed before 2.6 | 2.2 | L |
 | 2.4 | Drawing on the GPU with Direct3D 12: the prototype's route as a surface of its own, shaders made while the game loads, and AMD and Intel cards tested (§4.7) | 2.3 | M |
-| 2.5 | Gamepad map, and focus in and out of the control | 2.3 | M |
+| 2.5 | Gamepad map, and focus in and out of the control with it | 2.3 | M |
 | 2.6 | Sample game, `docs/GODOT.md`, the CI job, packaging | 2.3 | M |
 
 ### Phase 3: screen readers
@@ -319,13 +356,13 @@ Each row is one PR.
 | Layer | What it covers | Where |
 |---|---|---|
 | **Headless HultUI tests** | §3's two additions | The normal suites |
-| **Plain unit tests** | Key, button and gamepad maps, size and scale. Written over plain values, because Godot's own objects need a running engine | The normal suites |
-| **Inside Godot, `--headless`** | The control in a real scene tree: input to handler, focus, disposal, scene change | A new CI job on Linux with a pinned Godot download |
-| **Real window** | Pixels in each renderer, HDR 2D, IME, frame time | By hand on Windows and Linux |
+| **Plain unit tests** | Key, button and gamepad maps, tiles, file filters (`tests/HultUI.Godot.Tests`). Written over plain values, because Godot's own objects need a running engine | The normal suites |
+| **Inside Godot, `--headless`** | The control in a real scene tree: input to handler, focus, disposal, scene change (`tests/HultUI.Godot.EngineTests`) | `run.py` there, on Windows and Linux; from 2.6 a new CI job on Linux with a pinned Godot download |
+| **Real window** | The same tests, and pixels in each renderer, HDR 2D, clipboard, IME on and off, file dialogs, frame time | `run.py --window`, by hand. On Windows the window opens on a desktop of its own that nobody sees |
 | **Readers** | Phase 3 | The reader VM and the Orca harness |
 
-Godot's headless mode draws nothing, so pixels are checked from HultUI's side there and by hand in a real
-window.
+Godot's headless mode draws nothing, so pixels are checked in a window: each against what HultUI drew. No input method
+has composed in a real field yet: the tests hand the control what one would say.
 
 ## 9. Decisions
 
