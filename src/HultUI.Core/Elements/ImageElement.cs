@@ -133,6 +133,9 @@ public class ImageElement : Element
     }
     private Rect? _sourceRect;
 
+    /// <summary>With a picture, or as a kind of its own (a video), which may draw without one.</summary>
+    internal override bool FillsBox => Source is not null || GetType() != typeof(ImageElement);
+
     /// <summary>Unbounded for <see cref="ImageFit.None"/>, which draws the source at its own size,
     /// centred and uncropped.</summary>
     public override Rect? PaintBounds(IRenderContext ctx) => Fit == ImageFit.None ? null : base.PaintBounds(ctx);

@@ -174,6 +174,18 @@ opens. Time the double tap with `PumpFrame(TimeSpan)` between the taps, as for a
 
 Events enter through the same single funnel as real SDL input, so hit-testing, capture, hover enter/leave, focus-on-click, drag thresholds, and click synthesis all exercise production code paths. `window.Clipboard` and `window.TextInputHost` are in-memory recorders — Ctrl+C lands in `Clipboard.Text`, and `TextInputHost.IsTextInputActive` asserts the IME was armed on focus. `TextInputHost.StartCount` and `StopCount` count the starts and stops, for a test that the input method is not restarted, and `CompositionClearCount` the compositions cancelled. A window's `RequestActivationToken` answers `headless-activation-1`, `-2`, … and `ActivationTokenRequests` lists what each was for.
 
+What a host asks of the window, such as a game that shows it over its own picture, is asked on the window itself.
+`SendInput` takes the place of the driver for that input: do not send the same one both ways.
+
+```csharp
+Assert.False(window.Window.HasUiAt(new Point(390, 290)));   // the game's
+bool used = window.Window.SendInput(
+    new InputEvent.KeyInput(KeyCode.Escape, KeyModifiers.None, IsDown: true, IsRepeat: false));
+```
+
+A new control that takes keys gets a line in `HostInputTests.Controls`: that test sends every key to every control and
+fails for one that changes what is drawn and is not marked as used (`tests/Shared/KeyUse.cs`).
+
 By default text always arrives, armed or not, which a real window does not do: SDL sends no
 text while text input is off, and a key typed then reads `Text == ""`. A test of what is armed
 sets `window.RequireArmedTextInput = true`; then

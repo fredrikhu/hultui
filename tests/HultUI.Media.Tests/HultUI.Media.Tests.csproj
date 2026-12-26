@@ -38,6 +38,8 @@
     <!-- A made-up language, to find text that is not from a string table. -->
     <Compile Include="..\Shared\MarkedStrings.cs" Link="Shared\MarkedStrings.cs" />
     <Compile Include="..\Shared\MarkedScene.cs" Link="Shared\MarkedScene.cs" />
+    <!-- Every key a control acts on is one SendInput says was used. -->
+    <Compile Include="..\Shared\KeyUse.cs" Link="Shared\KeyUse.cs" />
     <Compile Include="..\Shared\UseCultureAttribute.cs" Link="Shared\UseCultureAttribute.cs" />
   </ItemGroup>
 

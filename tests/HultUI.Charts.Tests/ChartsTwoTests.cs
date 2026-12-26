@@ -1,3 +1,4 @@
+using HultUI.Testing;
 using System.Globalization;
 using HultUI.Core.Accessibility;
 using HultUI.Core.Builders;
@@ -537,5 +538,22 @@ public sealed class ChartsTwoTests : IDisposable
         _session.PumpFrames(2);
         int count = src.ItemCount;
         Assert.True(count > 6);
+    }
+
+    /// <summary>Whole, and zoomed in to a frame, where Backspace zooms out.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void EveryKeyAFlameGraphActsOn_IsSaidToBeUsed(bool zoomed)
+    {
+        _session.Dispose();   // one at a time
+        Assert.Empty(KeyUse.Unmarked(() => new FlamePage().Mount(), out int used, (session, _) =>
+        {
+            session.Window.Window.FocusEdge(first: true);
+            if (!zoomed) return;
+            session.Window.PressKey(KeyCode.Down);
+            session.Window.PressKey(KeyCode.Enter);
+        }));
+        Assert.True(used >= 6, $"{used} keys");
     }
 }

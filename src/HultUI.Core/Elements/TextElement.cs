@@ -430,6 +430,9 @@ public partial class TextElement : Element
         // here — see OnPointerDown.
     }
 
+    /// <summary>A label is as wide as its column, not as its letters.</summary>
+    internal override bool FillsBox => false;
+
     private void OnKeyDown(KeyDownEvent evt)
     {
         _links?.OnKeyDown(evt);
@@ -449,11 +452,16 @@ public partial class TextElement : Element
                 // A grouped label's copy spans the whole group; the window handles it (it
                 // tracks the group holding the live selection, which outlives any one
                 // label), so don't also copy just this line.
-                if (!InGroup && HasSelection) Clipboard?.SetText(SelectedText);
+                if (!InGroup && HasSelection)
+                {
+                    Clipboard?.SetText(SelectedText);
+                    evt.UsedUnmarked = true;
+                }
                 break;
             case KeyCode.A when ctrl:
                 SelectAll();
                 MarkPaintDirty();
+                evt.UsedUnmarked = true;
                 break;
         }
     }

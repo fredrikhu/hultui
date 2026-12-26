@@ -276,6 +276,9 @@ public sealed class ErrorBoundary : Element
         if (!TreeDiffer.IsReconciling && Building == 0) FlushPendingMoves();
     }
 
+    /// <summary>It draws nothing: what it holds does.</summary>
+    internal override bool FillsBox => false;
+
     internal override void PatchFrom(Element source)
     {
         base.PatchFrom(source);

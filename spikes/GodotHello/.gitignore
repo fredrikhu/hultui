@@ -1,0 +1,6 @@
+.godot/
+override.cfg
+build/
+out/
+*.uid
+*.import

@@ -173,6 +173,9 @@ public sealed class ComponentHost : Element
         _component.Host = null;
     }
 
+    /// <summary>It draws nothing: what it holds does.</summary>
+    internal override bool FillsBox => false;
+
     internal override void PatchFrom(Element source)
     {
         // ComponentHost identity is tied to its component instance.

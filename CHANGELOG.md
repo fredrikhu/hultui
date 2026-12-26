@@ -5,6 +5,17 @@ update the app. Newest first. Internal work that changes nothing an app sees is 
 
 ## Unreleased
 
+### A host can ask whether a point is the UI's, and whether the UI used an input
+
+**New.** Two methods on `Window`, for a program that shows HultUI over a picture of its own, such as a game:
+`HasUiAt(Point)` says whether a press there is the UI's, and `SendInput(InputEvent)` handles an input and returns
+whether the UI used it. A click on empty screen or an Escape nothing closed is then the game's.
+
+**What to do.** Nothing in an app with a window of its own: input from the platform works as before. In content
+shown by such a host, set `Handled` on every key a handler acts on, or the host acts on it too.
+
+**Why.** See `docs/design/HOST-INPUT.md`.
+
 ### Terminal: a cleared screen no longer keeps parts of what was on it
 
 **Fixed.** When a program switched between 80 and 132 columns, or left the alternate screen with `CSI ? 1047 l`, the rows were

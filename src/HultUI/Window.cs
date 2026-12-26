@@ -1110,6 +1110,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         SetMnemonicCues(false);
         // The click that would place it goes to another window now.
         CancelPointerHold();
+        ForgetSentPresses();
         if (!keepPopups) DismissPopups();
         _a11yActivatedMs = -1;
         _a11yActivationHeld = false;
@@ -1499,40 +1500,43 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     }
 
     /// <summary>A bare arrow nothing used, with <see cref="ArrowKeysMoveFocus"/> on: the focus to the
-    /// nearest element that way in the scope Tab walks, or to its first stop when nothing has it.</summary>
-    private void MoveFocusInDirection(FocusDirection direction)
+    /// nearest element that way in the scope Tab walks, or to its first stop when nothing has it. False
+    /// when nothing is that way.</summary>
+    private bool MoveFocusInDirection(FocusDirection direction)
     {
-        if (FocusScope() is not { } scope) return;
+        if (FocusScope() is not { } scope) return false;
         var focused = _focusManager.FocusedElement;
         // Through a text's links in the order they are read, as Android's own text does, then out of it.
         if (LinkNodes.MoveWithin(scope, focused, forward: direction is FocusDirection.Down or FocusDirection.Right))
         {
             _focusFromKeyboard = true;
             RevealInScrollViews(focused!);
-            return;
+            return true;
         }
         var next = focused is not null && OverlayIndexOf(focused) != -2 && Encloses(scope, focused)
             ? FocusTraversal.FindInDirection(scope, focused, direction)
             : FocusTraversal.FindFirstReachable(scope);
-        if (next is null) return;
+        if (next is null) return false;
         _focusManager.SetFocus(next, direction is FocusDirection.Down or FocusDirection.Right
             ? FocusReason.Next : FocusReason.Previous);
         _focusFromKeyboard = true;
         RevealInScrollViews(next);
+        return true;
     }
 
     /// <summary>
     /// A scroll key nothing used scrolls the view the focus is in, as in a browser: a page whose one link
     /// or button is at the top is read on with the keys, though Tab has nowhere further to go. In a field
-    /// only the page keys do: the others are its caret's, also where the caret cannot move.
+    /// only the page keys do: the others are its caret's, also where the caret cannot move. False when
+    /// nothing scrolled.
     /// </summary>
-    private void ScrollByUnusedKey(KeyDownEvent down, Element? target)
+    private bool ScrollByUnusedKey(KeyDownEvent down, Element? target)
     {
         if (down.StopPropagation || down.Handled || down.IsComposing || _contextMenuElement is not null
             || target is null || !ReferenceEquals(target, _focusManager.FocusedElement) || !ScrollViewElement.IsScrollKey(down)
             || (down.TargetTakesText && down.Key is not (KeyCode.PageUp or KeyCode.PageDown)))
-            return;
-        ScrollViewElement.ScrollFrom(target, down.Key);
+            return false;
+        return ScrollViewElement.ScrollFrom(target, down.Key);
     }
 
     private static bool Encloses(Element outer, Element inner)
@@ -4635,6 +4639,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
                     EventDispatcher.Dispatch(escape, backTarget);
                     if (escape.StopPropagation || escape.Handled || _overlays.Count < overlaysBefore) break;
 
+                    _keyUnused = true;
                     Application.SystemBack?.Invoke();
                     break;
                 }
@@ -4655,8 +4660,10 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
                     if (tabEvent.StopPropagation)
                         break;
 
-                    if ((key.Modifiers & (KeyModifiers.Ctrl | KeyModifiers.Alt | KeyModifiers.Super)) == 0)
-                        MoveFocus(forward: !key.Modifiers.HasFlag(KeyModifiers.Shift));
+                    // A host's own controls come after the last element (SendInput): no wrap there.
+                    bool moved = (key.Modifiers & (KeyModifiers.Ctrl | KeyModifiers.Alt | KeyModifiers.Super)) == 0
+                        && MoveFocus(forward: !key.Modifiers.HasFlag(KeyModifiers.Shift), wrap: !_fromHost);
+                    _keyUnused = !moved && !tabEvent.Handled;
                     break;
                 }
 
@@ -4665,6 +4672,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
                 if (key.IsDown && OpensKeyboardOnEnter(key)) break;
 
                 var target = KeyTarget();
+                bool copied = false;
                 // Ctrl/Cmd+C over a grouped label copies the whole cross-label selection
                 // (the label's own handler skips grouped copy, so there's no double).
                 // Keyed off the group holding the selection rather than off the focused
@@ -4678,6 +4686,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
                 {
                     var text = copyGroup.SelectedText;
                     if (text.Length > 0) Clipboard?.SetText(text);
+                    copied = text.Length > 0;
                 }
                 if (key.IsDown)
                 {
@@ -4694,14 +4703,17 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
                     // The Menu key and Shift+F10, when nothing took them: the context menu of the
                     // key's target, or of its nearest ancestor that has one; in a list, of the row
                     // the keyboard is on first.
+                    bool acted;
                     if (!down.StopPropagation && !down.Handled && _contextMenuElement is null
                         && IsContextMenuKey(down) && target is not null)
-                        OpenContextMenu(target);
+                        acted = OpenContextMenu(target);
                     // A D-pad's arrow that nothing used moves the focus (docs/design/DPAD-FOCUS.md).
                     else if (_arrowKeysMoveFocus && !down.StopPropagation && !down.Handled
                         && _contextMenuElement is null && ArrowDirection(key) is { } direction)
-                        MoveFocusInDirection(direction);
-                    else ScrollByUnusedKey(down, target);
+                        acted = MoveFocusInDirection(direction);
+                    else acted = ScrollByUnusedKey(down, target);
+                    _keyUnused = !acted && !copied && !down.Handled && !down.StopPropagation
+                        && !down.UsedUnmarked && !down.TextSuppressed;
                 }
                 else
                 {

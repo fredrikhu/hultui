@@ -1,0 +1,22 @@
+; Engine configuration file. Written by hand for the plan 26 spike.
+; What a run varies (size, stretch, HDR 2D) comes from an override.cfg that scripts/run.sh writes.
+
+config_version=5
+
+[application]
+
+config/name="GodotHello"
+run/main_scene="res://Main.tscn"
+config/features=PackedStringArray("4.8", "C#", "Forward Plus")
+
+[display]
+
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+window/dpi/allow_hidpi=true
+
+[dotnet]
+
+project/assembly_name="GodotHello"

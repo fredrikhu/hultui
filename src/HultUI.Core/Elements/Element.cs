@@ -2871,6 +2871,14 @@ public abstract partial class Element
         }
     }
 
+    /// <summary>Whether the element fills its box with something to see, so a press anywhere in it is on
+    /// the element and not on what is behind the window (<see cref="HitTester.HasUiAt"/>). True unless a
+    /// type says otherwise: a new kind of element then takes the presses of what is behind it, which
+    /// shows at once, rather than letting them through, which does not. A box looks at its
+    /// background; a label is no wider than its letters to the eye, but its box is; what only holds
+    /// others says no.</summary>
+    internal virtual bool FillsBox => true;
+
     // ──── Measurement (overridden by leaf elements) ────
     /// <summary>The shape this element's content has of its own — a picture's width over its
     /// height — or 0 for none. The layout keeps it when the app gives one side and leaves the
