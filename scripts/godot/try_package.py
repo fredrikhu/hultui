@@ -11,8 +11,8 @@ sample  The sample game (samples/HultUI.Samples.Godot), built with the package a
 export  What Godot takes from .NET when it exports the sample, for Windows and Linux: HultUI's libraries for that system,
         and none of Skia's 125 MB of debug symbols. It needs neither Godot nor its export templates.
 
-HultUI.Godot is held back from releases (IsPackable in its project), so this is where its package is looked at. CI runs it
-in its `godot` job. The Godot is --godot, or GODOT, or `godot` on the path: 4.8, the .NET edition (get_godot.py). FOLDER,
+A release packs HultUI.Godot with the others and only looks at what is in it (nuget.yml). This uses it. CI runs it in its
+`godot` job. The Godot is --godot, or GODOT, or `godot` on the path: 4.8, the .NET edition (get_godot.py). FOLDER,
 artifacts/godot unless given, is emptied first. NuGet's own cache is read and not written, so nothing of this stays behind.
 """
 import argparse, os, re, shutil, subprocess, sys, time, zipfile
@@ -54,7 +54,7 @@ def needed():
 def pack(folder, version):
     for project in needed():
         run(["dotnet", "pack", project, "-c", "Release", "-o", folder / "packages", "--nologo", "-v", "q",
-             f"-p:Version={version}", "-p:IsPackable=true"])
+             f"-p:Version={version}"])
     with zipfile.ZipFile(folder / "packages" / f"HultUI.Godot.{version}.nupkg") as package:
         names = set(package.namelist())
         spec = package.read("HultUI.Godot.nuspec").decode("utf-8-sig")

@@ -31,6 +31,9 @@ game's project. Games run on Windows and Linux, x64.
 
 **Screen readers** (Narrator, NVDA and Orca) read the controls through Godot's own support for them.
 
+**Not tested on AMD graphics cards.** Its drawing on the card is tested on NVIDIA and on Intel's built-in graphics. Give players
+a setting for `HultUIApplicationHost.UseGraphicsCard`: false draws in memory instead, for a card that shows something wrong.
+
 **Not there yet:** an on-screen keyboard.
 
 The guide has the rest, from gamepads and pausing to speed and exporting:

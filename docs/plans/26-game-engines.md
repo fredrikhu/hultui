@@ -2,8 +2,8 @@
 
 **Status (2026-12-27): approved, and phase 1 is done: go.** The prototype and its report are in
 [`spikes/GodotHello`](../../spikes/GodotHello/README.md). Phase 2 is built, steps 2.1 to 2.6: the package
-`HultUI.Godot`, its guide ([GODOT.md](../GODOT.md)), a sample game and a CI job. **It is not published:** no AMD
-card has been tested, which is left of step 2.4 and comes first (§10, 1). Intel's UHD Graphics 770 passed on 2026-12-27.
+`HultUI.Godot`, its guide ([GODOT.md](../GODOT.md)), a sample game and a CI job. **It goes out with the next preview,
+0.1.0-preview.3,** and says that no AMD card has been tested (§9, 9). Intel's UHD Graphics 770 passed on 2026-12-27.
 Phase 3, screen readers, is built too, and heard
 with NVDA, Narrator and Orca (§4.6). So is phase 4: drawing with Vulkan (step 4.2), panels in the 3D world (step 4.3), and
 drawing with OpenGL (steps 4.4 and 4.5).
@@ -489,7 +489,7 @@ Each row is one PR.
 | 2.3 | `HultUI.Godot`: control, frame, texture, mouse, touch, keyboard, IME, clipboard, dialogs, pointer shape. **Done 2026-12-26,** with Tab in and out of the control; not packed before 2.6 | 2.2 | L |
 | 2.4 | Drawing on the GPU with Direct3D 12: the prototype's route as a surface of its own, and shaders made while the game loads (§4.7). **Done 2026-12-26, but for the test on an AMD card** (Intel: 2026-12-27) | 2.3 | M |
 | 2.5 | Gamepad map, and focus in and out of the control with it (§4.4). **Done 2026-12-26** | 2.3 | M |
-| 2.6 | Sample game (`samples/HultUI.Samples.Godot`), `docs/GODOT.md`, the CI job, packaging. **Done 2026-12-26.** Published only after the test on an AMD card | 2.3, 2.4 | M |
+| 2.6 | Sample game (`samples/HultUI.Samples.Godot`), `docs/GODOT.md`, the CI job, packaging. **Done 2026-12-26.** Ready to publish since 2026-12-27, with AMD named as untested (§9, 9) | 2.3, 2.4 | M |
 
 ### Phase 3: screen readers
 
@@ -545,7 +545,7 @@ computer. For the next two, `card=1` picks one by Godot's number, and `shared=ye
 
 ## 9. Decisions
 
-**All eight were approved on 2026-12-26.** 8 came from the prototype.
+**The first eight were approved on 2026-12-26.** 8 came from the prototype. 9 was decided on 2026-12-27.
 
 | # | Question | Recommendation |
 |---|---|---|
@@ -557,6 +557,7 @@ computer. For the next two, `card=1` picks one by Godot's number, and `shared=ye
 | 6 | **Home:** this repository or its own? | **This one,** beside `HultUI.WinForms`. A change to a host interface then breaks the build at once |
 | 7 | **Start:** now or later? | **Phase 1 now** that plan 25 is built. It touches nothing the other plans do |
 | 8 | **4K:** when does drawing on the GPU come? | **Right after step 2.3.** The test took away most of the risk and the work, and 1080p gains too: 0.2 ms instead of 2. Drawing on the CPU stays as the fallback |
+| 9 | **AMD:** publish before such a card is tested? | **Yes, and say so** in the package's description, its README and the guide. It draws on the card there as on others. A game can turn that off, and the test follows when there is a card |
 
 ## 10. Risks
 

@@ -511,9 +511,9 @@ jobs:
           retention-days: 3
 
   # HultUI.Godot as a game has it, from its package: the tests inside Godot, the sample game played to
-  # its end, and what an export takes along (docs/CI.md, The godot job). The package is held back
-  # from releases, so nothing else looks at it. Without a display, but for what draws with OpenGL: a
-  # screen in memory, and Mesa's card in software.
+  # its end, and what an export takes along (docs/CI.md, The godot job). A release only looks at what is
+  # in the package (nuget.yml). Without a display, but for what draws with OpenGL: a screen in memory,
+  # and Mesa's card in software.
   godot:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
