@@ -61,6 +61,7 @@ public partial class HultUIHost : Node
             _node = new HultUIHost { Name = "HultUIHost", ProcessPriority = int.MaxValue, ProcessMode = ProcessModeEnum.Always };
             control.GetTree().Root.CallDeferred(Node.MethodName.AddChild, _node);
         }
+        OpenGLCard.Shared?.EndAll();
         return (window, Platform.LastCreated!);
     }
 
@@ -69,10 +70,12 @@ public partial class HultUIHost : Node
     public override void _Process(double delta)
     {
         Direct3DSurface.FreeOld();
+        OpenGLCard.Shared?.NewFrame();
         if (_application is not { } app) return;
         for (int i = 0; i < Controls.Count; i++) Controls[i].BeforeFrame();
         long start = Stopwatch.GetTimestamp();
         LastFrameDrew = app.RunFrame(TimeSpan.FromSeconds(delta), ForceRender);
+        OpenGLCard.Shared?.EndAll();
         LastFrameMs = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
         if (LastFrameDrew && FirstFrames.Count < 6) FirstFrames.Add(LastFrameMs);
         SlowestFrameMs = Math.Max(SlowestFrameMs, LastFrameMs);

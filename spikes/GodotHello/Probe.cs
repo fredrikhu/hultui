@@ -14,12 +14,15 @@ public partial class Probe : Node
     {
         try
         {
+            if (Main.Arg("check") is not null) OpenGLCard.CheckState = true;
+            if (Main.Arg("prepare") is not null) await PrepareFirst();
             // The window, the first layout and the first upload.
             await Frames(10);
             GD.Print($"runtime {System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription}; Godot {Engine.GetVersionInfo()["string"]}; "
                 + $"{RenderingServer.GetCurrentRenderingMethod()} on {RenderingServer.GetCurrentRenderingDriverName()}; display {DisplayServer.GetName()}; "
                 + $"window {GetWindow().Size}; hdr2d {GetViewport().UseHdr2D}; route {Main.Ui.RouteInUse}; "
                 + $"ui {Main.Ui.Platform.PixelWidth}x{Main.Ui.Platform.PixelHeight} at {Main.Ui.Platform.DisplayScale:0.###}");
+            if (OpenGLCard.Shared is { } card) GD.Print($"     {card.About}");
             switch (What)
             {
                 case "selftest": await SelfTest(); break;
@@ -28,6 +31,9 @@ public partial class Probe : Node
                 case "pace": await Pace(); break;
                 case "first": await First(); break;
                 case "icu": await Icu(); break;
+                case "undisturbed": await Undisturbed(); break;
+                case "windows": await TwoWindows(); break;
+                case "change": await ContextChange(); break;
                 default: throw new ArgumentException($"No probe called {What}.");
             }
         }
@@ -41,6 +47,13 @@ public partial class Probe : Node
             foreach (var kind in said.GroupBy(m => m)) GD.Print($"     {kind.Count()} times {kind.Key}");
             Check("Direct3D has no complaint", !said.Any(m => m.StartsWith("error") || m.StartsWith("corruption")), said.Count);
         }
+        if (OpenGLCard.Shared?.Messages(Main.Arg("fault") is not null) is { } heard)
+        {
+            foreach (var kind in heard.GroupBy(m => m)) GD.Print($"     {kind.Count()} times {kind.Key}");
+            Check("OpenGL has no complaint", !heard.Any(m => m.StartsWith("error") || m.StartsWith("undefined")), heard.Count);
+        }
+        if (OpenGLCard.CheckState && OpenGLCard.Shared is not null)
+            Check("Godot's context is as Godot left it", OpenGLCard.Left.Count == 0, string.Join("; ", OpenGLCard.Left.Take(12)));
         GD.Print(_failed == 0 ? "PROBE OK" : $"PROBE FAILED ({_failed})");
         GetTree().Quit(_failed == 0 ? 0 : 1);
     }

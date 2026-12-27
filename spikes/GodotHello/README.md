@@ -1,9 +1,13 @@
-# Godot spike (plan 26, phase 1)
+# Godot spike (plan 26, phase 1 and step 4.4)
 
 **Result (2026-12-26): go. HultUI runs inside a Godot 4.8 game on .NET 11, on Windows and Linux, with no change
 to HultUI.** It draws exactly the pixels it draws in memory, and takes mouse, keyboard, text and gamepad.
 Drawing on the processor is fast enough at 1080p and not at 4K. **Drawing on the graphics card, with Direct3D 12, costs
 0.2 ms a frame at 4K.** What this changes in [plan 26](../../docs/plans/26-game-engines.md) is listed below.
+
+**Added 2026-12-27 (step 4.4): go for OpenGL too.** In Compatibility, drawing on the graphics card costs **0.4 ms a frame**
+at 1080p and at 4K, against 2.1 to 12 ms in memory. Godot's own drawing stays the same to the last bit. See
+[OpenGL](#drawing-on-the-graphics-card-opengl).
 
 ![HultUI over a 3D scene, Direct3D 12](results/windows-d3d12.png)
 
@@ -67,7 +71,7 @@ Godot's copy. At 120 Hz a scrolling list runs with a median of 8.35 ms and no fr
 - **Input:** all 27 checks of `selftest` pass, in the editor's build and exported.
 - **Resizing:** 600 sizes in a row leave no memory behind. Skia keeps up to 268 MB of old textures for later, so the
   spike lets go of those unused for two seconds.
-- **Without Direct3D 12** (Vulkan, OpenGL) the control goes back to drawing on the processor.
+- **With Vulkan** the control goes back to drawing on the processor. (`HultUI.Godot` has drawn there too since step 4.2.)
 
 The spike reaches three internal methods of `SkiaRenderContext` (`SetCanvas`, `SetPipeline`, `SetGpuContext`) through
 `UnsafeAccessor`. A real surface belongs in `HultUI.Rendering.Skia`, where they are at hand.
@@ -86,6 +90,95 @@ The spike reaches three internal methods of `SkiaRenderContext` (`SetCanvas`, `S
   here showed any. AMD and Intel cards are not tested.
 - **Godot has to draw on the main thread,** as projects are set up. With a separate render thread every call would have to
   move there.
+
+## Drawing on the graphics card (OpenGL)
+
+Tested on 2026-12-27 for step 4.4, in the Compatibility renderer, with `route=gpu`. Skia paints into a texture of ours, and
+Godot shows that texture as it is (`RenderingServer.TextureCreateFromNativeHandle`). **Nothing is copied,** where Direct3D 12
+needs one copy and Vulkan two. `OpenGLSurface.cs` and `OpenGL.cs` are all of it.
+
+**Two ways were built,** because Skia and Godot would otherwise change the same OpenGL settings:
+
+| | A context of our own, sharing textures with Godot's | Godot's context |
+|---|---|---|
+| Keeping Godot's settings | Nothing to do: each context has its own | More than 100 settings read before each painted frame and put back after it |
+| A change of contexts, or reading and putting back | 0.11 ms per painted frame | 0.02 ms |
+| Making the shaders beforehand | On a thread, beside the game | Only in the game's own frames |
+| Godot with a render thread of its own | Works, and is the cheapest case (0.04 ms) | Does not work from the game's thread |
+| When Godot or Skia changes | Nothing to follow | A setting that one of them starts to use is a fault until we add it |
+
+**Recommended: the context of our own.** It costs 0.1 ms more in a frame that changes, and nothing in one that does not.
+
+**The game's thread, per changed frame** (i7-14700K, RTX 4080, all routes in the same session):
+
+| Size | Changing | Processor, tiles | Own context | Godot's context |
+|---|---|---|---|---|
+| 1920 × 1080 | list | 2.1 ms | **0.4 ms** | 0.3 ms |
+| 1920 × 1080 | all | 2.6 ms | **0.4 ms** | 0.3 ms |
+| 3840 × 2160 | list | 8.7 ms | **0.4 ms** | 0.3 ms |
+| 3840 × 2160 | all | 12 ms | **0.4 ms** | 0.3 ms |
+
+With V-Sync on, frames are as even as before: a median of 8.33 ms at 120 Hz while a list scrolls, 99 % under 8.5 ms.
+
+**The first time something appears** (measured with a copy of Godot that the driver had no shaders for):
+
+| | First frame | First dialog |
+|---|---|---|
+| Nothing prepared | 141 ms | 20 ms |
+| Nothing prepared, the driver knows the shaders from an earlier run | 79 ms | 7 ms |
+| Shaders made beforehand on a thread | 43 ms | 5 ms |
+| For comparison: drawn in memory | 71 ms | 5 ms |
+
+Making them takes 0.75 s the first time on a computer and 0.2 s after that. The game runs on meanwhile, with a longest
+frame of 12 ms.
+
+**What was checked**
+
+| Check | Result |
+|---|---|
+| Godot shows the pixels Skia painted (`picture`) | Solid pixels are identical, see-through ones differ by at most 1 of 255. Two scales, and HDR 2D |
+| Godot's own drawing is as it was (`undisturbed`) | 24 frames with new textures, meshes, letters and shaders in each, five ways of blending, lights, clipping, a `SubViewport`, 4 × MSAA and glow. **Not one value differs** between HultUI at rest and HultUI painting in every frame |
+| The same against a game in which Skia never touched the card | At most 111 of a frame's 2.8 million values differ. Between two games that both draw in memory it is 106 |
+| That this check can fail | With nothing put back (`way=raw`), 420,000 values differ, by up to 167 |
+| A debug context's own complaints | None, and a fault made on purpose is reported |
+| 600 sizes in a row | No memory left behind |
+| A game with two windows, one closed again (`windows`) | Right in both |
+| Godot with a render thread of its own | All of the above. On Linux a start crashed now and then, by a fault of Godot's (below) |
+| Input (`selftest`) | All 27 checks |
+| Linux, on Xvfb with Mesa's software card | GLX, and EGL with OpenGL ES: picture and scene right. Input, and a render thread of its own: with GLX |
+| ANGLE (`driver=opengl3_angle`) | Stays in memory, as intended, and the picture is right |
+
+**What a build in the package has to do**
+
+- **Read what Godot has current at each painted frame,** and put exactly that back. Godot changes it with each of its windows.
+- **Have a hidden window of its own to draw to.** At the end of the game Godot's window is gone before the controls are, and
+  with it what our context was drawing to.
+- **Say who waits for whom.** Two contexts have no order between them on the card. A fence (`glFenceSync`) goes each way.
+- **Use two textures in turn where Godot has a render thread of its own.** With one, the game waited for the screen at each
+  painted frame: 8 ms.
+- **Look whether its context is still there.** With a render thread of its own, Godot 4.8 tries to take its context on the
+  game's thread when it opens a window. That fails with an error of Godot's, also while HultUI draws in memory, and our context
+  is gone from the thread.
+- **Give Skia no EGL functions under GLX.** `glXGetProcAddress` has an answer for every name. Skia then calls
+  `eglGetCurrentDisplay`, and the game ends with a segmentation fault. `SDL3Window` avoids the same in HultUI's own windows.
+- **Stay in memory with ANGLE,** which Godot carries inside itself, out of reach. Godot takes it for some older cards and
+  where there is no OpenGL 3.3.
+
+**Godot 4.8 can crash with a render thread of its own,** with HultUI or without. Godot's thread reads a page of letters
+while the main thread draws a new one into it ([godotengine/godot#126109](https://github.com/godotengine/godot/issues/126109),
+open on 2026-12-27). Godot calls that thread model experimental, and projects do not have it unless they ask for it.
+
+- **With HultUI on the card** it happened in about 1 of 100 starts on Linux, mostly while the computer was busy. The stack has
+  only Godot's code in it.
+- **A game with 60 labels and no HultUI** crashed in 2 of 15 starts, in the same nine places of Godot's code.
+- **The spike's game without HultUI** crashed once in 94 starts, in another place and with damaged memory. That one was not
+  traced. With HultUI in memory no start crashed, of about 300.
+
+**What is not known**
+
+- **AMD and Intel cards.** The change of contexts is work for the driver, and another driver may need longer for it.
+- **Wayland and macOS.** Wayland goes through EGL, which was tested on X11 only. macOS has no code yet and stays in memory.
+- **SkiaSharp 4.158 cannot keep compiled OpenGL shaders** between runs. The driver does that here, for each program.
 
 ## The picture
 
@@ -157,14 +250,17 @@ OpenGL windows, headless, three scales) and Linux (headless).
 - **`--gpu-validation` finds faults that Godot does not print.** The probes read them from the debug layer themselves;
   `fault=yes` makes one on purpose, to prove that they would show.
 - **SkiaSharp adds its own reference to a Direct3D 12 texture** and drops it again. Adding one for it leaks the texture.
+- **Godot tells of a drawn frame late** where it has a render thread of its own: `frame_post_draw` can come a frame after.
+  `undisturbed` therefore reads each frame as the next one begins.
+- **One `Image` for each tile.** With a render thread of its own, Godot reads an image after the call that handed it over.
+  This spike used one for all until step 4.4, and showed tiles in the wrong places. `HultUI.Godot` was mended in step 4.3.
 
 ## Not checked
 
 - A real keyboard, IME, gamepad and touch screen. The code for them is there, and the input above was made by the
   program.
 - An HDR screen, macOS, and Linux outside WSL. WSL's graphics are not a player's, so nothing was timed there.
-- More than one HultUI control at a time.
-- Drawing with Direct3D 12 on an AMD or Intel card, or on a slower one than an RTX 4080.
+- Drawing on an AMD or Intel graphics card, or on a slower one than an RTX 4080.
 - Screen readers: nothing is announced yet, as planned (phase 3).
 
 ## Running it
@@ -178,6 +274,8 @@ spikes/GodotHello/scripts/run.sh selftest headless=yes
 spikes/GodotHello/scripts/run.sh picture driver=d3d12 route=tiles hdr=yes
 spikes/GodotHello/scripts/run.sh upload driver=d3d12 route=tiles ui=3840x2160 change=all
 spikes/GodotHello/scripts/run.sh picture driver=d3d12 route=gpu resizes=600
+spikes/GodotHello/scripts/run.sh undisturbed method=gl_compatibility driver=opengl3 route=gpu debug=yes
+spikes/GodotHello/scripts/run.sh first method=gl_compatibility driver=opengl3 route=gpu prepare=yes
 ```
 
 `scripts/run.sh` lists every setting. `scripts/linux.sh` runs an exported Linux game in WSL, and `icu=no` hides ICU
@@ -189,7 +287,8 @@ from it.
 | `HultUIHost.cs` | The one application and its frame |
 | `GodotPlatform.cs` | HultUI's platform interfaces |
 | `UiTexture.cs` | The three upload routes and the shader |
-| `Direct3DSurface.cs` | Drawing on the graphics card with Direct3D 12 |
+| `CardSurface.cs`, `Direct3DSurface.cs` | Drawing on the graphics card, and with Direct3D 12 |
+| `OpenGLSurface.cs`, `OpenGL.cs` | Drawing there with OpenGL, and the contexts of Windows (WGL) and Linux (GLX and EGL) |
 | `GodotKeys.cs` | Keys, buttons and the gamepad map |
 | `Pages.cs`, `Main.cs` | The HultUI page, and the game around it |
 | `Probe*.cs` | The measurements above |
