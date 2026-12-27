@@ -6,13 +6,15 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
-    <!-- Direct3DCard calls Direct3D 12 through its tables of functions. -->
+    <!-- Direct3DCard and VulkanCard call their APIs through tables of functions. -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.*" />
     <PackageReference Include="xunit" Version="2.*" />
+    <!-- VulkanCard: the structs of Vulkan, as HultUI.Platform.SDL3 has them. -->
+    <PackageReference Include="Vortice.Vulkan" Version="3.3.0" />
     <PackageReference Include="xunit.runner.visualstudio" Version="4.*">
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
       <PrivateAssets>all</PrivateAssets>

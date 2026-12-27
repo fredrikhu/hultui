@@ -52,7 +52,7 @@ public sealed class SkiaRenderContext : IRenderContext, IFadingImageContext, IDi
     // with its reference to the source. Null on the raster surface, which reads the borrowed bytes
     // where they are and has nothing to upload.
     private GRContext? _gpu;
-    private SkiaDirect3DContext? _direct3D;
+    private SkiaCardContext? _card;
     private readonly Dictionary<IPixelImageSource, Uploaded> _uploaded = new();
     private readonly record struct Uploaded(SKImage Image, long Version, PixelFormat Format, uint Frame);
 
@@ -367,8 +367,8 @@ public sealed class SkiaRenderContext : IRenderContext, IFadingImageContext, IDi
     internal void SetGLSurface(ISkiaExternalSurface surface) => _glSurface = surface;
     /// <summary>The GPU context the surface draws with: pixel frames are uploaded to it once per version.</summary>
     internal void SetGpuContext(GRContext context) => _gpu = context;
-    /// <summary>As <see cref="SetGpuContext"/>, for a surface on Direct3D.</summary>
-    internal void SetDirect3D(SkiaDirect3DContext context) => (_gpu, _direct3D) = (context.Skia, context);
+    /// <summary>As <see cref="SetGpuContext"/>, for a surface on a host's device.</summary>
+    internal void SetCard(SkiaCardContext context) => (_gpu, _card) = (context.Skia, context);
     internal void SetPipeline(TextPipeline pipeline) => _pipeline = pipeline;
     internal SKCanvas Canvas => _canvas ?? throw new InvalidOperationException("No canvas set. Call BeginFrame first.");
 
@@ -1829,8 +1829,8 @@ public sealed class SkiaRenderContext : IRenderContext, IFadingImageContext, IDi
         new(SKFilterMode.Linear, SKMipmapMode.Linear);
 
     /// <summary>What a still picture is drawn from: its own image, which Skia uploads when it first has to, or on
-    /// Direct3D the texture the context keeps of it (<see cref="SkiaDirect3DContext.Textured"/>).</summary>
-    private SKImage? Still(SkiaImageSource source) => _direct3D is { } context ? context.Textured(source) : source.Image;
+    /// a host's device the texture the context keeps of it (<see cref="SkiaCardContext.Textured"/>).</summary>
+    private SKImage? Still(SkiaImageSource source) => _card is { } context ? context.Textured(source) : source.Image;
 
     public void DrawImage(IImageSource source, Rect destRect, ImageFit fit)
     {

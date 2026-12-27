@@ -14,8 +14,9 @@ namespace HultUI.Godot.EngineTests;
 using Picture = HultUI.Core.Builders.Image;
 using Text = HultUI.Core.Builders.Text;
 
-/// <summary>Drawing on the graphics card, and going to it and from it. Where Godot does not draw with Direct3D 12 they
-/// check that HultUI stays in memory (run.py --window driver=d3d12 driver=vulkan).</summary>
+/// <summary>Drawing on the graphics card, and going to it and from it. Where Godot draws with neither
+/// Direct3D 12 nor Vulkan they check that HultUI stays in memory (run.py --window driver=d3d12 driver=vulkan
+/// method=gl_compatibility,driver=opengl3).</summary>
 public partial class CardTests : Stage
 {
     private static bool OnCard => HultUIApplicationHost.Card is not null;
@@ -45,7 +46,12 @@ public partial class CardTests : Stage
     [EngineTest(Window = true)]
     public Task It_draws_where_it_says()
     {
-        bool can = RenderingServer.GetCurrentRenderingDriverName() == "d3d12" && RenderingServer.IsOnRenderThread();
+        bool can = RenderingServer.IsOnRenderThread() && RenderingServer.GetCurrentRenderingDriverName() switch
+        {
+            "d3d12" => true,
+            "vulkan" => GodotCard.OnSharedQueues || !GodotCard.SharesItsQueue(RenderingServer.GetRenderingDevice()),
+            _ => false,
+        };
         Equal(can && Runner.Arg("gpu") != "no", OnCard);
         return Task.CompletedTask;
     }
@@ -110,6 +116,16 @@ public partial class CardTests : Stage
         await Frames(20);
         foreach (var one in all)
             Equal((one.PlatformWindow!.PixelWidth, one.PlatformWindow.PixelHeight), (one.Picture!.Size.X, one.Picture.Size.Y));
+    }
+
+    // Or it stays on the card until the garbage collector comes by, as every size a control ever had.
+    [EngineTest(Window = true)]
+    public async Task Nobody_else_holds_the_texture()
+    {
+        var ui = await Show(Scene);
+        ui.Size = new Vector2(700, 600);
+        await Still(ui);
+        Equal(2, ui.Picture!.Texture!.GetReferenceCount(), "its own object here, and the material");
     }
 
     [EngineTest(Window = true)]

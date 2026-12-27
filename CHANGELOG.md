@@ -13,11 +13,11 @@ The software renderer was right all along.
 
 **What to do.** Nothing. Code that filled the byte with 255 to get round this can stop.
 
-### Skia can draw on a Direct3D 12 device of someone else's
+### Skia can draw on a Direct3D 12 or Vulkan device of someone else's
 
-**New.** `SkiaDirect3DContext` and `SkiaDirect3DRenderSurface` in `HultUI.Rendering.Skia`, for a program that shows HultUI
-over a picture it draws with Direct3D 12 itself, such as a game engine. HultUI paints into a texture on that program's
-device and queue, and the program copies or samples it.
+**New.** `SkiaDirect3DContext`, `SkiaVulkanContext` and `SkiaCardRenderSurface` in `HultUI.Rendering.Skia`, for a program that
+shows HultUI over a picture it draws with Direct3D 12 or Vulkan itself, such as a game engine. HultUI paints with that
+program's device and queue, and the program copies or samples the texture it is given.
 
 **What to do.** Nothing in an app with a window of its own: it draws with OpenGL or Vulkan as before.
 

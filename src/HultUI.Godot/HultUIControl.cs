@@ -250,7 +250,7 @@ public partial class HultUIControl : G.Control
         static int Pixels(float length) => Math.Clamp(G.Mathf.RoundToInt(length), 1, 16384);
     }
 
-    internal void BeforeFrame(GodotDirect3D? card)
+    internal void BeforeFrame(GodotCard? card)
     {
         _readers?.Tick(Environment.TickCount64, _userScale);
         if (_platform is not { IsHidden: false } platform) return;
@@ -265,7 +265,7 @@ public partial class HultUIControl : G.Control
         KeepOneFocus();
         // With HDR 2D on, Forward+ and Mobile hold linear light in the picture. Compatibility never does.
         picture.LinearTarget = GetViewport().UseHdr2D && G.RenderingServer.GetCurrentRenderingMethod() != "gl_compatibility";
-        if (platform.Drawn) HandOver(platform, picture);
+        if (platform.Drawn || picture.OnceMore) HandOver(platform, picture);
         // One texel on one pixel: the rectangle starts on a whole pixel and is as large as the picture. In every
         // frame, for a control or a camera that moves.
         var toPixels = ToPixels();
@@ -278,13 +278,14 @@ public partial class HultUIControl : G.Control
 
     private void HandOver(GodotPlatformWindow platform, ControlPicture picture)
     {
-        if (platform is { Card: { } card, Surface: SkiaDirect3DRenderSurface painted })
+        if (platform is { Card: { } card, Surface: SkiaCardRenderSurface painted })
         {
             // A minimized game draws no frame, and would keep every copy asked of it until it does.
             if (!GetWindow().CanDraw()) return;
             try
             {
-                picture.Show(painted, card);
+                if (platform.Drawn) picture.Show(painted, card);
+                else picture.ShowOnceMore(painted);
             }
             catch (InvalidOperationException e)
             {

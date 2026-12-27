@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 
 namespace HultUI.Rendering.Skia;
 
-/// <summary>What <see cref="SkiaDirect3DRenderSurface"/> asks of Direct3D 12 itself, through the device's own table of
+/// <summary>What <see cref="SkiaDirect3DContext"/> asks of Direct3D 12 itself, through the device's own table of
 /// functions: SkiaSharp has no wrapper of the API.</summary>
 internal static unsafe class Direct3D12
 {
@@ -64,10 +64,10 @@ internal static unsafe class Direct3D12
 /// some, a soft shadow's for one, without clearing or discarding them first. Direct3D 12 wants one of the two for a
 /// placed target, whose compression data is otherwise what the last one there left: wrong pixels, on the cards that keep
 /// such data. Here each gets a heap to itself, which comes zeroed and needs neither. The debug layer says so: error
-/// 1422 without this, none with it (<c>SkiaDirect3DRenderSurfaceTests</c>).</para>
+/// 1422 without this, none with it (<c>SkiaCardRenderSurfaceTests</c>).</para>
 ///
 /// <para>It counts pipelines too: each is a few milliseconds of shader compiling, so how many a frame made says
-/// whether they were prepared (<see cref="SkiaDirect3DContext.Prepare"/>).</para>
+/// whether they were prepared (<see cref="SkiaCardContext.Prepare"/>).</para>
 /// </summary>
 /// <remarks>A COM object by hand: a pointer to a table of functions, and behind it what those need. It answers for
 /// <c>ID3D12Device</c> and nothing newer, and Skia asks for nothing newer that it cannot do without. References are

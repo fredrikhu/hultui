@@ -57,10 +57,11 @@ public partial class Runner : Node
     }
 
     /// <summary>With <c>rules=yes</c>, that Godot, Skia and HultUI together broke no rule of Direct3D 12 since the last
-    /// call. Godot itself turns the layer on (--gpu-validation) and prints nothing it says.</summary>
+    /// call. Godot itself turns the layer on (--gpu-validation) and prints nothing it says. With Vulkan it prints all, and
+    /// run.py reads it.</summary>
     private static void CheckRules()
     {
-        if (Arg("rules") != "yes") return;
+        if (Arg("rules") != "yes" || RenderingServer.GetCurrentRenderingDriverName() != "d3d12") return;
         nint device = (nint)RenderingServer.GetRenderingDevice().GetDriverResource(RenderingDevice.DriverResource.LogicalDevice, default, 0);
         var said = Direct3DMessages.Take(device) ?? throw new CheckFailed("the debug layer is not on");
         var broken = Direct3DMessages.Broken(said);
@@ -86,6 +87,7 @@ public partial class Runner : Node
                 + $"window {GetWindow().Size}; HDR 2D {GetViewport().UseHdr2D}");
             bool window = DisplayServer.GetName() != "headless", alone = Arg("alone") == "yes";
             HultUIApplicationHost.UseGraphicsCard = Arg("gpu") != "no";
+            GodotCard.OnSharedQueues = Arg("shared") == "yes";
             string[] filters = (Arg("filter") ?? "").Split(',');
             // Without a display the window is 64 by 64, whatever the project says.
             if (!window) GetWindow().Size = new Vector2I(1000, 700);

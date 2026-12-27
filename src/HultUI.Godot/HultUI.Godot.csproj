@@ -8,8 +8,8 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <Description>HultUI for the Godot game engine (4.8 or later, .NET): a HultUI element tree as a Godot control, over the game's own picture. Godot keeps its window, its loop and its input; what HultUI draws nothing on stays the game's. Screen readers read its controls through Godot's own support for them. Windows and Linux.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
-    <!-- Complete, and held back until its drawing with Direct3D 12 is tested on an AMD and an Intel card
-         (docs/plans/26-game-engines.md, step 2.4). CI packs it all the same, with -p:IsPackable=true, and runs the tests
+    <!-- Complete, and held back until its drawing on the graphics card is tested on an AMD and an Intel one
+         (docs/plans/26-game-engines.md, steps 2.4 and 4.2). CI packs it all the same, with -p:IsPackable=true, and runs the tests
          inside Godot against that package (scripts/godot/). Taking this line out publishes it with the next release. -->
     <IsPackable>false</IsPackable>
   </PropertyGroup>
