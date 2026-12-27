@@ -49,6 +49,7 @@ internal static unsafe class NativePath
 
     static NativePath()
     {
+        if (OperatingSystem.IsBrowser()) return;   // LinkedSkia
         if (NativeTextBlob.LoadSkia() is not { } library)
         {
             Missing = $"{NativeTextBlob.Library} could not be loaded for SkiaSharp's assembly";
@@ -81,14 +82,15 @@ internal static unsafe class NativePath
     /// leaves the builder empty.</summary>
     internal static void Draw(SKCanvas canvas, SKPathBuilder builder, SKPaint paint)
     {
-        nint path = s_detach(builder.Handle);
+        nint path = Detach(builder.Handle);
         try
         {
-            s_draw(canvas.Handle, path, paint.Handle);
+            if (OperatingSystem.IsBrowser()) LinkedSkia.DrawPath(canvas.Handle, path, paint.Handle);
+            else s_draw(canvas.Handle, path, paint.Handle);
         }
         finally
         {
-            s_delete(path);
+            Delete(path);
         }
         GC.KeepAlive(builder);
         GC.KeepAlive(canvas);
@@ -99,16 +101,26 @@ internal static unsafe class NativePath
     /// leaves the builder empty.</summary>
     internal static void Clip(SKCanvas canvas, SKPathBuilder builder, SKClipOperation operation, bool antialias)
     {
-        nint path = s_detach(builder.Handle);
+        nint path = Detach(builder.Handle);
         try
         {
-            s_clip(canvas.Handle, path, (int)operation, antialias ? (byte)1 : (byte)0);
+            if (OperatingSystem.IsBrowser()) LinkedSkia.ClipPath(canvas.Handle, path, (int)operation, antialias);
+            else s_clip(canvas.Handle, path, (int)operation, antialias ? (byte)1 : (byte)0);
         }
         finally
         {
-            s_delete(path);
+            Delete(path);
         }
         GC.KeepAlive(builder);
         GC.KeepAlive(canvas);
+    }
+
+    private static nint Detach(nint builder) =>
+        OperatingSystem.IsBrowser() ? LinkedSkia.DetachPath(builder) : s_detach(builder);
+
+    private static void Delete(nint path)
+    {
+        if (OperatingSystem.IsBrowser()) LinkedSkia.DeletePath(path);
+        else s_delete(path);
     }
 }

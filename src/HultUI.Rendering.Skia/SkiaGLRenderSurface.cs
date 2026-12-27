@@ -30,8 +30,10 @@ public sealed class SkiaGLRenderSurface : IRenderSurface, ISkiaExternalSurface, 
     public SkiaGLRenderSurface(Func<string, IntPtr> glGetProcAddress, SkiaTextServices? text = null)
     {
         // A GL ES context (Android: SDL3Window asks for ES 3.0 there) needs Skia's GLES interface,
-        // which resolves the ES entry points and knows the ES feature set.
-        _glInterface = (OperatingSystem.IsAndroid()
+        // which resolves the ES entry points and knows the ES feature set. A browser build is linked
+        // with WebGL itself: Skia takes it from there, and there is nothing to resolve.
+        _glInterface = (OperatingSystem.IsBrowser() ? GRGlInterface.Create()
+            : OperatingSystem.IsAndroid()
                 ? GRGlInterface.CreateGles(name => glGetProcAddress(name))
                 : GRGlInterface.CreateOpenGl(name => glGetProcAddress(name)))
             ?? throw new InvalidOperationException("Failed to create SkiaSharp GL interface");

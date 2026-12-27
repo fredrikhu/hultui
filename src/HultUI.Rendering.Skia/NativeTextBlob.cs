@@ -57,6 +57,7 @@ internal static unsafe class NativeTextBlob
 
     static NativeTextBlob()
     {
+        if (OperatingSystem.IsBrowser()) return;   // LinkedSkia
         if (LoadSkia() is not { } library)
         {
             Missing = $"{Library} could not be loaded for SkiaSharp's assembly";
@@ -106,14 +107,15 @@ internal static unsafe class NativeTextBlob
     /// caller; the builder is left empty. 0 when it held none.</summary>
     internal static nint Make(SKTextBlobBuilder builder)
     {
-        nint blob = s_make(builder.Handle);
+        nint blob = OperatingSystem.IsBrowser() ? LinkedSkia.MakeTextBlob(builder.Handle) : s_make(builder.Handle);
         GC.KeepAlive(builder);
         return blob;
     }
 
     internal static void Draw(SKCanvas canvas, nint blob, float x, float y, SKPaint paint)
     {
-        s_draw(canvas.Handle, blob, x, y, paint.Handle);
+        if (OperatingSystem.IsBrowser()) LinkedSkia.DrawTextBlob(canvas.Handle, blob, x, y, paint.Handle);
+        else s_draw(canvas.Handle, blob, x, y, paint.Handle);
         GC.KeepAlive(canvas);
         GC.KeepAlive(paint);
     }
@@ -121,10 +123,15 @@ internal static unsafe class NativeTextBlob
     internal static SKRect Bounds(nint blob)
     {
         SKRect bounds;
-        s_bounds(blob, &bounds);
+        if (OperatingSystem.IsBrowser()) LinkedSkia.TextBlobBounds(blob, &bounds);
+        else s_bounds(blob, &bounds);
         return bounds;
     }
 
     /// <summary>Gives up the caller's reference: the blob is freed once nothing else holds one.</summary>
-    internal static void Unref(nint blob) => s_unref(blob);
+    internal static void Unref(nint blob)
+    {
+        if (OperatingSystem.IsBrowser()) LinkedSkia.UnrefTextBlob(blob);
+        else s_unref(blob);
+    }
 }

@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The measurements of spikes/WasmHello on a desktop runtime, to compare with. Not in HultUI.slnx. A folder of its
+       own, so that the two projects do not build into each other's obj. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>WasmHello</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <NoWarn>$(NoWarn);CS1591;CA1416</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\HultUI\HultUI.csproj" />
+    <ProjectReference Include="..\..\src\HultUI.Icons\HultUI.Icons.csproj" />
+    <ProjectReference Include="..\..\src\HultUI.RichText.Markdown\HultUI.RichText.Markdown.csproj" />
+    <ProjectReference Include="..\..\src\HultUI.SourceGenerators\HultUI.SourceGenerators.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\WasmHello\Bench.cs;..\WasmHello\BrowserPlatform.cs" LinkBase="Shared" />
+    <Compile Include="..\..\samples\HultUI.Samples.Fluent\*.cs" Exclude="..\..\samples\HultUI.Samples.Fluent\Program.cs"
+             LinkBase="Fluent" />
+    <Content Include="..\..\src\HultUI.Headless\Fonts\DejaVuSans.ttf;..\..\src\HultUI.Headless\Fonts\DejaVuSans-Bold.ttf;..\..\src\HultUI.Headless\Fonts\DejaVuSansMono.ttf"
+             LinkBase="fonts" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

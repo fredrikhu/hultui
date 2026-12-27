@@ -1,3 +1,5 @@
 # The spikes are throwaway; their build output is not worth carrying.
 */bin/
 */obj/
+# Copied from src/HultUI.Headless/Fonts by the build.
+WasmHello/wwwroot/fonts/

@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>HultUI</title>
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #202020; }
+    #canvas { display: block; width: 100vw; height: 100vh; outline: none; touch-action: none; }
+    /* Where HultUI's fields are typed in. It must be on the page to have the keyboard, and nobody is to see it. */
+    #typing { position: fixed; left: 0; top: 0; width: 1px; height: 1em; padding: 0; border: 0; opacity: 0; resize: none; pointer-events: none; }
+  </style>
+</head>
+<body>
+  <canvas id="canvas" tabindex="0"></canvas>
+  <textarea id="typing" autocomplete="off" autocapitalize="off" spellcheck="false" tabindex="-1" aria-hidden="true"></textarea>
+  <script type="module" src="main.js"></script>
+  <!-- ?shot: a headless browser takes its picture at the load event, which this holds back (scripts/serve.py). -->
+  <script>if (new URLSearchParams(location.search).has('shot')) document.write('<img src="/later" alt="" hidden>');</script>
+</body>
+</html>

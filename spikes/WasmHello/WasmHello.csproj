@@ -1,0 +1,45 @@
+<Project Sdk="Microsoft.NET.Sdk.WebAssembly">
+
+  <!-- Spike, deliberately not in HultUI.slnx: does HultUI run in a browser, and what does it cost (README.md)?
+       Needs the wasm-tools workload:  dotnet workload install wasm-tools
+       Compiled ahead of time:         dotnet publish -c Release -p:RunAOTCompilation=true -->
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>WasmHello</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <WasmEnableSIMD>true</WasmEnableSIMD>
+    <WasmBuildNative>true</WasmBuildNative>
+    <WasmFingerprintAssets>false</WasmFingerprintAssets>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\HultUI\HultUI.csproj" />
+    <ProjectReference Include="..\..\src\HultUI.Icons\HultUI.Icons.csproj" />
+    <ProjectReference Include="..\..\src\HultUI.RichText.Markdown\HultUI.RichText.Markdown.csproj" />
+    <ProjectReference Include="..\..\src\HultUI.SourceGenerators\HultUI.SourceGenerators.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <PackageReference Include="SkiaSharp.NativeAssets.WebAssembly" Version="4.158.1" />
+    <PackageReference Include="HarfBuzzSharp.NativeAssets.WebAssembly" Version="15.0.0.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The Fluent sample as it is, without its Program.cs. -->
+    <Compile Include="..\..\samples\HultUI.Samples.Fluent\*.cs" Exclude="..\..\samples\HultUI.Samples.Fluent\Program.cs"
+             LinkBase="Fluent" />
+    <!-- The page makes the WebGL context through Emscripten's GL object, which is where Skia looks for it. -->
+    <EmccExportedRuntimeMethod Include="GL" />
+  </ItemGroup>
+
+  <!-- The fonts the page fetches: a browser gives Skia none. Copied, so that there is one of each in the repository. -->
+  <Target Name="CopyFonts" BeforeTargets="ResolveStaticWebAssetsInputs;AssignTargetPaths;BeforeBuild">
+    <ItemGroup>
+      <PageFont Include="..\..\src\HultUI.Headless\Fonts\DejaVuSans.ttf;..\..\src\HultUI.Headless\Fonts\DejaVuSans-Bold.ttf;..\..\src\HultUI.Headless\Fonts\DejaVuSansMono.ttf" />
+    </ItemGroup>
+    <Copy SourceFiles="@(PageFont)" DestinationFolder="wwwroot\fonts" SkipUnchangedFiles="true" />
+  </Target>
+
+</Project>
