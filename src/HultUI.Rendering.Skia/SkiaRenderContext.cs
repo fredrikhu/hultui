@@ -401,6 +401,7 @@ public sealed class SkiaRenderContext : IRenderContext, IFadingImageContext, IDi
 
     public void EndFrame()
     {
+        _card?.Forget();
         Canvas.Flush();
         ReleaseHeldFrames();
         // Every frame draws the whole tree, so a source not drawn in this one has left the screen.

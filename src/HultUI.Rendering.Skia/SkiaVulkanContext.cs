@@ -141,8 +141,11 @@ public sealed unsafe class SkiaVulkanContext : SkiaCardContext
 
     /// <summary>The image Skia paints into, and the one the host reads.</summary>
     private sealed class Target(SkiaVulkanContext context, SKSurface surface, GRBackendTexture backend, VulkanDevice.Image painted,
-        VulkanDevice.Image shown, SkiaCardTexture texture) : SkiaCardTarget(surface, texture)
+        VulkanDevice.Image shown, SkiaCardTexture texture) : SkiaCardTarget
     {
+        public override SKSurface Surface => surface;
+        public override SkiaCardTexture Texture => texture;
+
         public override void HandOver(int width, int height)
         {
             if (context._layouts[painted.Handle] is not (var layout and not VulkanDevice.Undefined) || context.Failure is not null) return;
@@ -151,13 +154,14 @@ public sealed unsafe class SkiaVulkanContext : SkiaCardContext
             catch (InvalidOperationException e) { context.Failure = e; }
         }
 
-        public override void Drop()
+        public override void Drop(Action<SkiaCardTexture> letGo)
         {
-            Surface.Dispose();
+            surface.Dispose();
             backend.Dispose();
             context._layouts.Remove(painted.Handle);
             var vulkan = context._vulkan;
             context.Submit(() => vulkan.After(() => vulkan.Free(painted)));
+            letGo(texture);
         }
     }
 

@@ -5,26 +5,27 @@ using G = global::Godot;
 namespace HultUI.Godot;
 
 /// <summary>
-/// Drawing on the graphics card, with Godot's own Direct3D 12 or Vulkan device and queue. One for the game: made with its
-/// first control, and ready a few seconds later, when the shaders are. Until then, and wherever there is none, the controls
-/// are drawn in memory.
+/// Drawing on the graphics card, with Godot's own Direct3D 12 or Vulkan device and queue, or beside its OpenGL. One for the
+/// game: made with its first control, and ready up to a few seconds later, when the shaders are. Until then, and wherever
+/// there is none, the controls are drawn in memory.
 /// </summary>
-/// <remarks>For Godot's main thread, which has to be its render thread too: Godot allows calls to its
-/// <see cref="G.RenderingDevice"/> on no other.</remarks>
+/// <remarks>For Godot's main thread. With Direct3D 12 and Vulkan that has to be its render thread too: Godot allows calls to
+/// its <see cref="G.RenderingDevice"/> on no other.</remarks>
 internal sealed class GodotCard : IDisposable
 {
     /// <summary>How many frames after its last use a texture is released. Godot has at most four on their way to the
     /// screen, and does not say which the card has finished.</summary>
     private const int FramesInFlight = 8;
 
+    private readonly G.RenderingDevice? _godot;     // null with OpenGL
     private readonly SkiaCardContext _context;
     private readonly CancellationTokenSource _quit = new();
     private readonly Task _preparing;
     private readonly Queue<(SkiaCardTexture Texture, long Frame)> _leaving = [];
 
-    private GodotCard(G.RenderingDevice godot, SkiaCardContext context)
+    private GodotCard(G.RenderingDevice? godot, SkiaCardContext context)
     {
-        Godot = godot;
+        _godot = godot;
         _context = context;
         // A thread of its own, behind everything the game does: it works for seconds.
         var prepared = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -40,32 +41,41 @@ internal sealed class GodotCard : IDisposable
         }) { IsBackground = true, Name = "HultUI shaders", Priority = ThreadPriority.BelowNormal }.Start();
     }
 
-    /// <summary>Null where Godot draws with neither, or does so on a thread of its own, or in a queue that other threads
-    /// use.</summary>
+    /// <summary>Null where Godot draws with none of the three. With Direct3D 12 and Vulkan also where it does so on a thread of
+    /// its own, or in a queue that other threads use; and with the OpenGL that Godot carries inside itself (ANGLE).</summary>
     public static GodotCard? Open()
     {
-        if (!G.RenderingServer.IsOnRenderThread() || G.RenderingServer.GetRenderingDevice() is not { } godot) return null;
-        nint device = Get(godot, G.RenderingDevice.DriverResource.LogicalDevice), card = Get(godot, G.RenderingDevice.DriverResource.PhysicalDevice),
-            queue = Get(godot, G.RenderingDevice.DriverResource.CommandQueue);
-        if (device == 0 || card == 0 || queue == 0) return null;
         try
         {
-            switch (G.RenderingServer.GetCurrentRenderingDriverName())
-            {
-                case "d3d12":
-                    return new GodotCard(godot, new SkiaDirect3DContext(device, card, queue));
-                case "vulkan" when OnSharedQueues || !SharesItsQueue(godot):
-                    return new GodotCard(godot, new SkiaVulkanContext(Get(godot, G.RenderingDevice.DriverResource.TopmostObject), card, device,
-                        queue, (uint)Get(godot, G.RenderingDevice.DriverResource.QueueFamily), VulkanLoader.Find()));
-                default:
-                    return null;
-            }
+            string driver = G.RenderingServer.GetCurrentRenderingDriverName();
+            if (driver.StartsWith("opengl3", StringComparison.Ordinal))
+                return SkiaOpenGLContext.TryCreate(G.RenderingServer.IsOnRenderThread() ? null : OnGodotsThread) is { } openGL
+                    ? new GodotCard(null, openGL) : null;
+            if (!G.RenderingServer.IsOnRenderThread() || G.RenderingServer.GetRenderingDevice() is not { } godot) return null;
+            return OnDevice(godot, driver) is { } context ? new GodotCard(godot, context) : null;
         }
         catch (Exception e)
         {
             G.GD.PushWarning($"HultUI draws in memory, and not on the graphics card: {e.Message}");
             return null;
         }
+    }
+
+    private static void OnGodotsThread(Action work) => G.RenderingServer.CallOnRenderThread(G.Callable.From(work));
+
+    private static SkiaCardContext? OnDevice(G.RenderingDevice godot, string driver)
+    {
+        nint device = Get(godot, G.RenderingDevice.DriverResource.LogicalDevice), card = Get(godot, G.RenderingDevice.DriverResource.PhysicalDevice),
+            queue = Get(godot, G.RenderingDevice.DriverResource.CommandQueue);
+        if (device == 0 || card == 0 || queue == 0) return null;
+        return driver switch
+        {
+            "d3d12" => new SkiaDirect3DContext(device, card, queue),
+            "vulkan" when OnSharedQueues || !SharesItsQueue(godot) => new SkiaVulkanContext(
+                Get(godot, G.RenderingDevice.DriverResource.TopmostObject), card, device, queue,
+                (uint)Get(godot, G.RenderingDevice.DriverResource.QueueFamily), VulkanLoader.Find()),
+            _ => null,
+        };
     }
 
     private static nint Get(G.RenderingDevice godot, G.RenderingDevice.DriverResource what) => (nint)godot.GetDriverResource(what, default, 0);
@@ -85,8 +95,6 @@ internal sealed class GodotCard : IDisposable
     /// <summary>For a test on a card with one queue, where nothing loads meanwhile.</summary>
     internal static bool OnSharedQueues { get; set; }
 
-    public G.RenderingDevice Godot { get; }
-
     /// <summary>Its shaders are made and it can be drawn with; false again once something went wrong.</summary>
     public bool IsReady => _preparing.IsCompletedSuccessfully && !Failed;
 
@@ -95,6 +103,15 @@ internal sealed class GodotCard : IDisposable
 
     /// <summary>A surface on the card, while it <see cref="IsReady"/>.</summary>
     public SkiaCardRenderSurface NewSurface(SkiaTextServices text) => new(_context, LetGo, text);
+
+    /// <summary>What shows such a surface in Godot.</summary>
+    public CardTexture NewTexture() => _godot is null ? new SharedTexture() : new CopiedTexture(_godot);
+
+    /// <summary>What draws, for a test.</summary>
+    internal SkiaCardContext Context => _context;
+
+    /// <summary>HultUI has drawn, or failed to: Godot's own OpenGL is on this thread again.</summary>
+    public void HandBack() => _context.HandBack();
 
     /// <summary>Godot takes a texture that is new to it for one with nothing in it, and Vulkan then need not keep what
     /// HultUI had put there.</summary>
@@ -138,25 +155,86 @@ internal sealed class GodotCard : IDisposable
     }
 }
 
-/// <summary>What Godot shows of a <see cref="SkiaCardRenderSurface"/>: a texture of its own, and Skia's to copy from.</summary>
+/// <summary>What Godot shows of a <see cref="SkiaCardRenderSurface"/>.</summary>
+internal abstract class CardTexture : IDisposable
+{
+    /// <summary>In the frame Godot draws next, <paramref name="material"/> has the picture for its parameter of that
+    /// <paramref name="name"/>. True when that is another texture than before.</summary>
+    public abstract bool Show(SkiaCardRenderSurface drawn, G.ShaderMaterial material, G.StringName name);
+
+    /// <summary>Null for one that Godot has no object for.</summary>
+    public virtual G.Texture? Texture => null;
+
+    public abstract void Dispose();
+}
+
+/// <summary>With OpenGL: the very texture Skia paints into, or both of them.</summary>
+/// <remarks>Godot's RenderingServer knows it under a number, and does not own it. No object of Godot's stands for such a
+/// texture, so the material is told on the server too.</remarks>
+internal sealed class SharedTexture : CardTexture
+{
+    private readonly List<(SkiaCardTexture Of, G.Rid Rid)> _known = [];
+    private SkiaCardTexture? _shown;
+
+    public override bool Show(SkiaCardRenderSurface drawn, G.ShaderMaterial material, G.StringName name)
+    {
+        if (drawn.Texture is not { } texture || texture == _shown) return false;
+        G.Rid rid = default;
+        foreach (var known in _known)
+            if (known.Of == texture) rid = known.Rid;
+        int old = 0;
+        if (!rid.IsValid)
+        {
+            // Of another size: those before it are none of the surface's any more.
+            if (_known is [var (first, _), ..] && (first.Width != texture.Width || first.Height != texture.Height)) old = _known.Count;
+            rid = G.RenderingServer.TextureCreateFromNativeHandle(G.RenderingServer.TextureType.Type2D, G.Image.Format.Rgba8,
+                texture.Handle, texture.Width, texture.Height, 1);
+            if (!rid.IsValid) throw new InvalidOperationException($"Godot has no texture of {texture.Width}x{texture.Height} pixels.");
+            _known.Add((texture, rid));
+        }
+        G.RenderingServer.MaterialSetParam(material.GetRid(), name, rid);
+        _shown = texture;
+        for (int i = 0; i < old; i++) G.RenderingServer.FreeRid(_known[i].Rid);
+        _known.RemoveRange(0, old);
+        return true;
+    }
+
+    // The texture itself is the surface's.
+    public override void Dispose()
+    {
+        foreach (var (_, rid) in _known) G.RenderingServer.FreeRid(rid);
+        _known.Clear();
+        _shown = null;
+    }
+}
+
+/// <summary>With Direct3D 12 and Vulkan: a texture of Godot's own, and Skia's to copy from.</summary>
 /// <remarks>
 /// The copy cannot be left out in Godot 4.8. Its debug builds, the editor's among them, show no texture that Godot did
 /// not make, and Skia cannot paint into one it did (<see cref="SkiaCardRenderSurface"/>). It takes the card less than
 /// 0.1 ms at 4K.
 /// </remarks>
-internal sealed class CardTexture(GodotCard card) : IDisposable
+internal sealed class CopiedTexture(G.RenderingDevice godot) : CardTexture
 {
     private const G.RenderingDevice.DataFormat Format = G.RenderingDevice.DataFormat.R8G8B8A8Unorm;
 
-    private readonly G.RenderingDevice _godot = card.Godot;
+    private readonly G.RenderingDevice _godot = godot;
     private SkiaCardTexture? _of;
     private G.Rid _from, _to;
+    private G.Texture2Drd? _texture;
 
-    public G.Texture2Drd? Texture { get; private set; }
+    public override G.Texture? Texture => _texture;
 
-    /// <summary>Has Godot copy the picture in the frame it draws next. True when <see cref="Texture"/> is another one
-    /// than before.</summary>
-    public bool Copy(SkiaCardRenderSurface drawn)
+    public override bool Show(SkiaCardRenderSurface drawn, G.ShaderMaterial material, G.StringName name)
+    {
+        bool another = Copy(drawn);
+        if (another) GodotPicture.SetTexture(material, name, _texture!);
+        return another;
+    }
+
+    /// <summary>Has Godot copy the picture in the frame it draws next. True when it has another texture for it than
+    /// before.</summary>
+    private bool Copy(SkiaCardRenderSurface drawn)
     {
         if (drawn.Texture is not { } texture) return false;
         bool another = texture != _of;
@@ -178,7 +256,7 @@ internal sealed class CardTexture(GodotCard card) : IDisposable
                 G.RenderingDevice.TextureUsageBits.SamplingBit | G.RenderingDevice.TextureUsageBits.CanCopyFromBit,
                 texture.Handle, width, height, 1, 1);
             if (!_to.IsValid || !_from.IsValid) throw new InvalidOperationException($"Godot has no texture of {width}x{height} pixels.");
-            Texture = new G.Texture2Drd { TextureRdRid = _to };
+            _texture = new G.Texture2Drd { TextureRdRid = _to };
             _of = texture;
         }
         _godot.TextureCopy(_from, _to, G.Vector3.Zero, G.Vector3.Zero, new G.Vector3(drawn.PixelWidth, drawn.PixelHeight, 1), 0, 0, 0, 0);
@@ -187,14 +265,14 @@ internal sealed class CardTexture(GodotCard card) : IDisposable
 
     private void Free()
     {
-        Texture?.Dispose();
-        Texture = null;
+        _texture?.Dispose();
+        _texture = null;
         if (_from.IsValid) _godot.FreeRid(_from);
         if (_to.IsValid) _godot.FreeRid(_to);
         (_of, _from, _to) = (null, default, default);
     }
 
-    public void Dispose() => Free();
+    public override void Dispose() => Free();
 }
 
 /// <summary>What HultUI has to know of Vulkan that Godot does not say.</summary>

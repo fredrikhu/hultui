@@ -6,7 +6,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
-    <!-- Direct3DCard and VulkanCard call their APIs through tables of functions. -->
+    <!-- Direct3DCard, VulkanCard and OpenGLCard call their APIs through tables of functions. -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
@@ -49,6 +49,7 @@
     <!-- The measure every "allocates nothing" test uses: the least of a few rounds. -->
     <Compile Include="..\Shared\Allocations.cs" Link="Shared\Allocations.cs" />
     <Compile Include="..\Shared\Direct3DMessages.cs" Link="Shared\Direct3DMessages.cs" />
+    <Compile Include="..\Shared\OpenGLMessages.cs" Link="Shared\OpenGLMessages.cs" />
   </ItemGroup>
 
 </Project>

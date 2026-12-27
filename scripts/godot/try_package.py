@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Packs HultUI.Godot and uses it as a game would: from the package, in a folder that has nothing else of HultUI.
 
-    try_package.py [--godot PATH] [--folder FOLDER] [--only pack|tests|sample|export ...]
+    try_package.py [--godot PATH] [--folder FOLDER] [--only pack|tests|sample|export ...] [--opengl]
 
 pack    HultUI.Godot and every HultUI package it needs, as a release would, under a version no release has.
-tests   The tests inside Godot (tests/HultUI.Godot.EngineTests) against that package, without a display.
+tests   The tests inside Godot (tests/HultUI.Godot.EngineTests) against that package, without a display. With --opengl also
+        those of drawing on the graphics card, in Godot's Compatibility renderer. That needs a display, and on Linux a card
+        in software and a screen in memory will do: xvfb-run -a.
 sample  The sample game (samples/HultUI.Samples.Godot), built with the package and played (play_sample.gd).
 export  What Godot takes from .NET when it exports the sample, for Windows and Linux: HultUI's libraries for that system,
         and none of Skia's 125 MB of debug symbols. It needs neither Godot nor its export templates.
@@ -94,8 +96,15 @@ def lay_out(folder, version):
 """, "utf-8")
 
 
-def tests(folder, godot):
-    print(run([sys.executable, folder / TESTS / "run.py", "--godot", godot], cwd=folder).rstrip())
+def tests(folder, godot, opengl):
+    command = [sys.executable, folder / TESTS / "run.py", "--godot", godot]
+    print(run(command, cwd=folder).rstrip())
+    if opengl:
+        # On Windows OpenGL ES is ANGLE's, where HultUI draws in memory.
+        drivers = ["opengl3"] + ["opengl3_es"] * (sys.platform != "win32")
+        settings = [f"method=gl_compatibility,driver={d},rules=yes{t}" for d in drivers for t in ("", ",thread=separate")]
+        for name in ("CardTests", "BesideTests"):
+            print(run([*command, "--no-build", "--jobs", "2", "--filter", name, "--window", *settings], cwd=folder).rstrip())
 
 
 def sample(folder, godot):
@@ -134,6 +143,7 @@ def main():
     p.add_argument("--godot", default=os.environ.get("GODOT") or shutil.which("godot"))
     p.add_argument("--folder", type=Path, default=ROOT / "artifacts/godot")
     p.add_argument("--only", nargs="+", choices=["pack", "tests", "sample", "export"], default=["pack", "tests", "sample", "export"])
+    p.add_argument("--opengl", action="store_true")
     args = p.parse_args()
     sys.stdout.reconfigure(encoding="utf-8")
     if not args.godot and {"tests", "sample"} & set(args.only):
@@ -149,7 +159,7 @@ def main():
     pack(folder, version)
     lay_out(folder, version)
     if "tests" in args.only:
-        tests(folder, args.godot)
+        tests(folder, args.godot, args.opengl)
     if "sample" in args.only:
         sample(folder, args.godot)
     if "export" in args.only:

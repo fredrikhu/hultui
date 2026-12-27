@@ -6,7 +6,7 @@ namespace HultUI.Rendering.Skia;
 /// <summary>
 /// Skia on a graphics device that someone else owns, a game engine's: what the <see cref="SkiaCardRenderSurface"/>s on
 /// that device share. Shaders, glyphs and pictures are on the card once, however many surfaces draw with them.
-/// <see cref="SkiaDirect3DContext"/> or <see cref="SkiaVulkanContext"/>.
+/// <see cref="SkiaDirect3DContext"/>, <see cref="SkiaVulkanContext"/> or <see cref="SkiaOpenGLContext"/>.
 /// </summary>
 /// <remarks>For one thread at a time, as Skia's contexts are, and the host's queue stays the host's: what Skia submits
 /// lands between the host's own submissions.</remarks>
@@ -49,6 +49,61 @@ public abstract class SkiaCardContext : IDisposable
     /// <summary>What Skia paints into and the host reads.</summary>
     internal abstract SkiaCardTarget NewTarget(int width, int height);
 
+    // Whose turn it is on this thread. With Direct3D 12 and Vulkan Skia and the host do not mind each other; an OpenGL
+    // context belongs to a thread, and a thread has one.
+    private int _uses, _thread;
+    private bool _inFrame;
+
+    /// <summary>It is Skia's turn, until as many calls of <see cref="Done"/>. Around everything that may reach the card.</summary>
+    internal void Use()
+    {
+        // In this order, for HandBack on another thread.
+        if (_uses == 0) Volatile.Write(ref _thread, Environment.CurrentManagedThreadId);
+        Volatile.Write(ref _uses, _uses + 1);
+        if (_uses == 1) Begin();
+    }
+
+    internal void Done()
+    {
+        if (_uses > 0 && --_uses == 0) End();
+    }
+
+    /// <summary>As <see cref="Use"/>, for all that is drawn until <see cref="EndFrame"/>. False when Skia cannot have its
+    /// turn, and then nothing is to be drawn.</summary>
+    internal virtual bool BeginFrame()
+    {
+        if (_inFrame) return true;
+        _inFrame = true;
+        Use();
+        return true;
+    }
+
+    internal void EndFrame()
+    {
+        if (!_inFrame) return;
+        _inFrame = false;
+        Done();
+    }
+
+    /// <summary>
+    /// The host's turn again, whatever happened. For a host to call after its surfaces have drawn: a frame that threw got
+    /// as far as no <see cref="SkiaCardRenderSurface.Present"/>. Costs nothing after one that did, and does nothing while
+    /// another thread has its turn (<see cref="Prepare"/>).
+    /// </summary>
+    public void HandBack()
+    {
+        if (Volatile.Read(ref _uses) == 0 || Volatile.Read(ref _thread) != Environment.CurrentManagedThreadId) return;
+        _inFrame = false;
+        _uses = 0;
+        End();
+    }
+
+    private protected virtual void Begin() { }
+    private protected virtual void End() { }
+
+    /// <summary>This thread is not to use the context again.</summary>
+    private protected virtual void LeaveThread() { }
+
     /// <summary>
     /// Makes the shaders HultUI's drawing needs, by drawing a page nobody sees (<see cref="SkiaShaderPage"/>). Some 200
     /// of them take two seconds, and more on a card that never made them before: its driver keeps them after that.
@@ -60,6 +115,17 @@ public abstract class SkiaCardContext : IDisposable
     /// <exception cref="OperationCanceledException"><paramref name="cancellation"/> stopped it, a few milliseconds after
     /// it was asked to. What was made by then stays.</exception>
     public void Prepare(CancellationToken cancellation = default)
+    {
+        Use();
+        try { PaintShaderPage(cancellation); }
+        finally
+        {
+            Done();
+            LeaveThread();
+        }
+    }
+
+    private void PaintShaderPage(CancellationToken cancellation)
     {
         // On a surface like the ones that follow: Skia keeps its shaders by the kind of texture too, and one it makes
         // itself is another kind. With text services of its own, since the application's belong to the thread that lays
@@ -119,6 +185,13 @@ public abstract class SkiaCardContext : IDisposable
     {
         if (now - _tidied < TidyTicks) return;
         _tidied = now;
+        Use();
+        try { LetGoOfUnused(now); }
+        finally { Done(); }
+    }
+
+    private void LetGoOfUnused(long now)
+    {
         foreach (var (source, kept) in _pictures)
         {
             if (source.IsLoaded && Stopwatch.GetElapsedTime(kept.Drawn, now) < Unused) continue;
@@ -139,23 +212,49 @@ public abstract class SkiaCardContext : IDisposable
     private protected virtual void TidyDevice() { }
 
     /// <summary>Waits until the card has done all that was asked of it here.</summary>
-    internal virtual void Finish() => Skia.Flush(submit: true, synchronous: true);
+    internal virtual void Finish()
+    {
+        Use();
+        try { Flush(submit: true, synchronous: true); }
+        finally { Done(); }
+    }
 
     /// <summary>Waits until the card has done all that was asked of it. The surfaces go first.</summary>
     public void Dispose()
     {
-        foreach (var kept in _pictures.Values) kept.Texture?.Dispose();
-        _pictures.Clear();
-        Finish();
-        Skia.Dispose();
+        Use();
+        try
+        {
+            foreach (var kept in _pictures.Values) kept.Texture?.Dispose();
+            _pictures.Clear();
+            Finish();
+            DisposeSkia();
+        }
+        finally { Done(); }
         DisposeDevice();
+    }
+
+    private protected virtual void DisposeSkia() => Skia.Dispose();
+
+    /// <summary>
+    /// Has Skia forget what it believes is set on the card, before it asks anything of it. An app's own drawing may have used
+    /// the host in the middle of Skia's turn, to load a picture for instance, and with OpenGL that changes settings which
+    /// Skia would leave alone as already right.
+    /// </summary>
+    internal virtual void Forget() { }
+
+    /// <summary>Has Skia work out what was drawn, and submit it or not.</summary>
+    internal void Flush(bool submit, bool synchronous = false)
+    {
+        Forget();
+        Skia.Flush(submit, synchronous);
     }
 
     private protected abstract void DisposeDevice();
 }
 
-/// <summary>A picture on the graphics card that a host shows: an <c>ID3D12Resource</c> or a <c>VkImage</c>, whose colours
-/// are premultiplied sRGB, red first.</summary>
+/// <summary>A picture on the graphics card that a host shows: an <c>ID3D12Resource</c>, a <c>VkImage</c> or the number of an
+/// OpenGL texture. Its colours are premultiplied sRGB, red first.</summary>
 public sealed class SkiaCardTexture : IDisposable
 {
     private Action? _release;
@@ -179,14 +278,18 @@ public sealed class SkiaCardTexture : IDisposable
 }
 
 /// <summary>A texture with Skia painting into it, or into another that is copied to it.</summary>
-internal abstract class SkiaCardTarget(SKSurface surface, SkiaCardTexture texture)
+internal abstract class SkiaCardTarget
 {
-    public SKSurface Surface => surface;
-    public SkiaCardTexture Texture => texture;
+    public abstract SKSurface Surface { get; }
+    public abstract SkiaCardTexture Texture { get; }
+
+    /// <summary>A frame begins. True when <see cref="Surface"/> and <see cref="Texture"/> are others from now on.</summary>
+    public virtual bool Begin() => false;
 
     /// <summary>What Skia has submitted is to be in the <see cref="Texture"/> when the host next reads it.</summary>
     public virtual void HandOver(int width, int height) { }
 
-    /// <summary>All but the texture, which is the host's to give back. Nothing is painted that was not submitted.</summary>
-    public abstract void Drop();
+    /// <summary>All but the textures, each of which goes to <paramref name="letGo"/>: they are the host's to give back.
+    /// Nothing is painted that was not submitted.</summary>
+    public abstract void Drop(Action<SkiaCardTexture> letGo);
 }

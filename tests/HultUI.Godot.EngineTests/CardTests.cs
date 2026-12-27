@@ -14,9 +14,9 @@ namespace HultUI.Godot.EngineTests;
 using Picture = HultUI.Core.Builders.Image;
 using Text = HultUI.Core.Builders.Text;
 
-/// <summary>Drawing on the graphics card, and going to it and from it. Where Godot draws with neither
-/// Direct3D 12 nor Vulkan they check that HultUI stays in memory (run.py --window driver=d3d12 driver=vulkan
-/// method=gl_compatibility,driver=opengl3).</summary>
+/// <summary>Drawing on the graphics card, and going to it and from it. Where HultUI cannot draw there they check that it stays
+/// in memory (run.py --window driver=d3d12 driver=vulkan method=gl_compatibility,driver=opengl3
+/// method=gl_compatibility,driver=opengl3_angle).</summary>
 public partial class CardTests : Stage
 {
     private static bool OnCard => HultUIApplicationHost.Card is not null;
@@ -46,10 +46,12 @@ public partial class CardTests : Stage
     [EngineTest(Window = true)]
     public Task It_draws_where_it_says()
     {
-        bool can = RenderingServer.IsOnRenderThread() && RenderingServer.GetCurrentRenderingDriverName() switch
+        bool here = RenderingServer.IsOnRenderThread();
+        bool can = RenderingServer.GetCurrentRenderingDriverName() switch
         {
-            "d3d12" => true,
-            "vulkan" => GodotCard.OnSharedQueues || !GodotCard.SharesItsQueue(RenderingServer.GetRenderingDevice()),
+            "d3d12" => here,
+            "vulkan" => here && (GodotCard.OnSharedQueues || !GodotCard.SharesItsQueue(RenderingServer.GetRenderingDevice())),
+            "opengl3" or "opengl3_es" => true,
             _ => false,
         };
         Equal(can && Runner.Arg("gpu") != "no", OnCard);
@@ -125,7 +127,9 @@ public partial class CardTests : Stage
         var ui = await Show(Scene);
         ui.Size = new Vector2(700, 600);
         await Still(ui);
-        Equal(2, ui.Picture!.Texture!.GetReferenceCount(), "its own object here, and the material");
+        // With OpenGL Godot has no object for it that anybody could hold.
+        if (OnCard && RenderingServer.GetRenderingDevice() is null) Check(ui.Picture!.Texture is null);
+        else Equal(2, ui.Picture!.Texture!.GetReferenceCount(), "its own object here, and the material");
     }
 
     [EngineTest(Window = true)]
@@ -158,6 +162,12 @@ public partial class CardTests : Stage
         GetWindow().Mode = global::Godot.Window.ModeEnum.Minimized;
         try
         {
+            await Frames(30);
+            if (OS.GetName() == "Linux" && DisplayServer.WindowGetMode() != DisplayServer.WindowMode.Minimized)
+            {
+                GD.Print("TESTS no window manager here minimizes a window");
+                return;
+            }
             await Until(() => !GetWindow().CanDraw());
             int uploads = ui.Picture!.Uploads;
             for (int i = 0; i < 10; i++)

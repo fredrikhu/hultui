@@ -249,18 +249,21 @@ A menu that stands still costs nothing. One that changes is drawn once for that 
 | The game draws with | HultUI is drawn | A changed frame at 1080p | At 4K |
 |---|---|---|---|
 | Direct3D 12 (Windows, the default for new projects) or Vulkan | On the graphics card | 0.2 to 0.3 ms | 0.2 to 0.3 ms |
-| OpenGL (Compatibility) | In memory, and sent to the card | about 2 ms | 6 to 11 ms |
+| OpenGL (Compatibility) | On the graphics card | 0.3 to 0.5 ms | 0.3 to 0.5 ms |
+| Any of them, where HultUI cannot use the card | In memory, and sent to the card | about 2 ms | 6 to 11 ms |
 
-Measured on Windows with an i7-14700K and an RTX 4080. A slower processor needs longer for the second row.
+Measured on Windows with an i7-14700K and an RTX 4080. A slower processor needs longer for the last row.
 
-- **On the card it begins some seconds after the first control,** when the shaders are made. Until then it is drawn in memory,
-  and it looks the same.
+- **On the card it begins a little after the first control,** when the shaders are made: about a second with OpenGL, and some
+  seconds with the others. Until then it is drawn in memory, and it looks the same.
 - **`HultUIApplicationHost.UseGraphicsCard = false`** keeps it in memory. Offer it as a setting, for a player whose card shows
   something wrong.
-- **Leave Godot's rendering on the main thread,** as projects have it. With a thread of its own HultUI is drawn in memory.
+- **Leave Godot's rendering on the main thread,** as projects have it. With a thread of its own HultUI is drawn in memory,
+  except with OpenGL.
 - **With Vulkan, some cards draw it in memory too:** those with a single queue, Intel's older ones for instance. Godot's
   loading threads use that queue as well, and HultUI cannot take turns with them.
-- **A full screen of HultUI takes 71 MB of the card's memory at 4K** with Direct3D 12, and 106 with Vulkan.
+- **With OpenGL, it is drawn in memory through ANGLE,** which Godot takes on Windows for cards with poor OpenGL drivers.
+- **A full screen of HultUI takes 71 MB of the card's memory at 4K** with Direct3D 12, 106 with Vulkan and 35 with OpenGL.
 
 ## Export
 
@@ -293,6 +296,8 @@ Assert.NotNull(session.Window.FindByText("3 coins"));
   viewport only.
 - A tray icon, a custom title bar and the inspector window (F12): the window is the game's.
 - Video (`HultUI.Media`) and web pages (`HultUI.WebView`) in a game have not been tried.
+- With OpenGL ES, a `Canvas`'s drawing cannot read one of Godot's pictures back (`GetImage`). Read it before, in `_Process` for
+  instance. Loading a picture there works.
 
 ## When something is wrong
 
