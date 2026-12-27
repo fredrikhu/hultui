@@ -73,7 +73,14 @@ internal sealed unsafe class VulkanCard : GraphicsCard
         }
     }
 
-    public static bool CanBeChecked { get; } = Loader != 0 && HasLayer();
+    private static readonly uint LayerVersion = Loader == 0 ? 0 : VersionOfLayer();
+
+    public static bool CanBeChecked => LayerVersion != 0;
+
+    /// <summary>Before 1.3.283 the layer takes a copy to a part of a linear image for one beside it, where no barrier of ours
+    /// is, and reports each: ImageRangeEncoder starts from the size it has asked for. Ubuntu 24.04 has 1.3.275. There the card
+    /// has no linear images, and all else is checked as elsewhere.</summary>
+    private static bool LayerMisplacesLinear => CanBeChecked && LayerVersion < new VkVersion(1, 3, 283);
 
     private readonly VkInstance _instance;
     private readonly VkPhysicalDevice _physical;
@@ -124,8 +131,30 @@ internal sealed unsafe class VulkanCard : GraphicsCard
         _queue = queue;
     }
 
-    public override SkiaCardContext NewContext() =>
-        new SkiaVulkanContext(_instance.Handle, _physical.Handle, _device.Handle, _queue.Handle, _family, Loader);
+    public override SkiaCardContext NewContext()
+    {
+        delegate* unmanaged<VkInstance, byte*, nint> withoutLinear = &FindButLinear;
+        return new SkiaVulkanContext(_instance.Handle, _physical.Handle, _device.Handle, _queue.Handle, _family,
+            LayerMisplacesLinear ? (nint)withoutLinear : Loader);
+    }
+
+    private static nint _imageLimits;
+
+    [UnmanagedCallersOnly]
+    private static nint FindButLinear(VkInstance instance, byte* name)
+    {
+        nint found = ((delegate* unmanaged<VkInstance, byte*, nint>)Loader)(instance, name);
+        if (Marshal.PtrToStringUTF8((nint)name) != "vkGetPhysicalDeviceImageFormatProperties") return found;
+        _imageLimits = found;
+        return (nint)(delegate* unmanaged<VkPhysicalDevice, VkFormat, VkImageType, VkImageTiling, uint, uint, void*, VkResult>)&LimitsButLinear;
+    }
+
+    [UnmanagedCallersOnly]
+    private static VkResult LimitsButLinear(VkPhysicalDevice card, VkFormat format, VkImageType type, VkImageTiling tiling, uint usage, uint flags,
+        void* limits) =>
+        tiling == VkImageTiling.Linear ? VkResult.ErrorFormatNotSupported
+            : ((delegate* unmanaged<VkPhysicalDevice, VkFormat, VkImageType, VkImageTiling, uint, uint, void*, VkResult>)_imageLimits)(
+                card, format, type, tiling, usage, flags, limits);
 
     /// <summary>A context whose card takes no more work while <see cref="Fails"/>, as one that was lost.</summary>
     public SkiaVulkanContext NewContextThatFails()
@@ -308,18 +337,19 @@ internal sealed unsafe class VulkanCard : GraphicsCard
         return cards;
     }
 
-    private static bool HasLayer()
+    /// <summary>0 without the layer.</summary>
+    private static uint VersionOfLayer()
     {
         uint count = 0;
-        if (vkEnumerateInstanceLayerProperties(&count, null) != VkResult.Success || count == 0) return false;
+        if (vkEnumerateInstanceLayerProperties(&count, null) != VkResult.Success || count == 0) return 0;
         var layers = new VkLayerProperties[count];
         fixed (VkLayerProperties* to = layers)
         {
             vkEnumerateInstanceLayerProperties(&count, to);
             for (int i = 0; i < count; i++)
-                if (Marshal.PtrToStringUTF8((nint)to[i].layerName) == Layer) return true;
+                if (Marshal.PtrToStringUTF8((nint)to[i].layerName) == Layer) return layers[i].specVersion;
         }
-        return false;
+        return 0;
     }
 
     private static nint Of(VkInstance instance, string name)
