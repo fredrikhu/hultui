@@ -57,6 +57,11 @@ public partial class Runner : Node
         await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
     }
 
+    // Godot 4.8 breaks one rule itself on Intel's UHD 770, also where HultUI draws in memory: it loads its textures on a queue
+    // that only copies, and they are not in the state for that. HultUI and Skia have no such queue.
+    private static bool IsGodotsOwn((string Kind, int Id, string Text) said) =>
+        said.Id == 1334 && said.Text.Contains("D3D12_COMMAND_LIST_TYPE_COPY", StringComparison.Ordinal);
+
     /// <summary>With <c>rules=yes</c>, that Godot, Skia and HultUI together broke no rule of Direct3D 12 or OpenGL since the
     /// last call. Godot itself turns Direct3D 12's layer on (--gpu-validation) and prints nothing it says. With Vulkan it
     /// prints all, and run.py reads it.</summary>
@@ -82,6 +87,8 @@ public partial class Runner : Node
         if (RenderingServer.GetCurrentRenderingDriverName() != "d3d12") return;
         nint device = (nint)RenderingServer.GetRenderingDevice().GetDriverResource(RenderingDevice.DriverResource.LogicalDevice, default, 0);
         var said = Direct3DMessages.Take(device) ?? throw new CheckFailed("the debug layer is not on");
+        if (said.Count >= 1024) throw new CheckFailed("the debug layer kept no more than 1,024 messages");
+        said.RemoveAll(IsGodotsOwn);
         var broken = Direct3DMessages.Broken(said);
         if (broken.Count > 0) throw new CheckFailed("Direct3D 12: " + string.Join("\n      ", broken));
     }

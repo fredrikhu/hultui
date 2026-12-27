@@ -47,12 +47,12 @@ public static class HultUIApplicationHost
     /// <summary>
     /// Whether to draw on the graphics card where HultUI can: in a game that Godot draws with Direct3D 12, Vulkan or OpenGL.
     /// With the first two it cannot when Godot draws on a thread of its own, with Vulkan not on a card with a single queue, as
-    /// Intel's older ones have, and with OpenGL not through ANGLE. True unless set, and it can be set at any time, by a
+    /// Intel's UHD Graphics 770 is, and with OpenGL not through ANGLE. True unless set, and it can be set at any time, by a
     /// setting of the game for instance, for a player whose card shows something wrong.
     ///
     /// <para>The controls look the same either way. On the card a moving one takes the game 0.2 ms a frame at any size, with
-    /// OpenGL 0.4; in memory about 2 ms at 1080p and 10 at 4K. It begins up to some seconds after the first control, when the
-    /// shaders are made.</para>
+    /// OpenGL 0.4; in memory about 2 ms at 1080p and 10 at 4K. Graphics built into the processor take up to 1 ms at 1080p and
+    /// 4 at 4K. It begins up to some seconds after the first control, when the shaders are made.</para>
     /// </summary>
     public static bool UseGraphicsCard { get; set; } = true;
 

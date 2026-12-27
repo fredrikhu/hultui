@@ -2,8 +2,9 @@
 
 **Status (2026-12-27): approved, and phase 1 is done: go.** The prototype and its report are in
 [`spikes/GodotHello`](../../spikes/GodotHello/README.md). Phase 2 is built, steps 2.1 to 2.6: the package
-`HultUI.Godot`, its guide ([GODOT.md](../GODOT.md)), a sample game and a CI job. **It is not published:** no AMD or Intel
-card has been tested, which is left of step 2.4 and comes first (§10, 1). Phase 3, screen readers, is built too, and heard
+`HultUI.Godot`, its guide ([GODOT.md](../GODOT.md)), a sample game and a CI job. **It is not published:** no AMD
+card has been tested, which is left of step 2.4 and comes first (§10, 1). Intel's UHD Graphics 770 passed on 2026-12-27.
+Phase 3, screen readers, is built too, and heard
 with NVDA, Narrator and Orca (§4.6). So is phase 4: drawing with Vulkan (step 4.2), panels in the 3D world (step 4.3), and
 drawing with OpenGL (steps 4.4 and 4.5).
 Every decision in §9 is made.
@@ -289,6 +290,21 @@ and under 0.1 ms to copy.
 
 **With Vulkan it costs the same** (step 4.2, the same computer): 0.2 ms at both sizes, whatever changes.
 
+**On graphics built into the processor** (2026-12-27, the same computer's Intel UHD Graphics 770, driver 32.0.101.7088, for the
+whole frame at no fixed rate, so with the card's own time):
+
+| Size | Direct3D 12, on the card | Direct3D 12, in memory | Vulkan, in memory |
+|---|---|---|---|
+| 1920 × 1080 | 0.7 to 0.9 ms | 2.0 to 3.5 ms | 3.6 to 5.3 ms |
+| 3840 × 2160 | 2.8 to 4.1 ms | 7.0 to 15 ms | 6.7 to 15 ms |
+
+- **Every test passes there,** with Direct3D 12 and Vulkan, and nothing in HultUI's drawing had to change. The shaders take
+  2 to 2.5 s, with one frame of 14 to 17 ms meanwhile.
+- **With Vulkan a game's HultUI stays in memory on it:** the card has a single queue. The tests drew on the card all the same
+  (`shared=yes`), where nothing loads beside them. It would take 2.2 ms at 1080p and 9 at 4K, so 4K loses little.
+- **Godot itself breaks one rule there** with Direct3D 12 (1334, by Windows' debug layer), also where HultUI draws in memory: it
+  loads textures on a queue that only copies, and they are not in the state for that. The tests leave that one message out.
+
 - **The copy has to stay in Godot 4.8.** Skia loses the device when it paints into a texture Godot made, and Godot's
   debug builds refuse to show one Godot did not make.
 - **Memory is the fallback, and the start.** A control is drawn in memory until the shaders are made, and again when the
@@ -323,7 +339,7 @@ and under 0.1 ms to copy.
   main thread submits everything. While another makes the shaders, the main one submits for it, once in a frame and fewer
   than 40 times in all.
 - **Not on a card with a single queue.** There Godot loads on the queue it draws with, from whichever thread loads. HultUI
-  finds out by Godot's own rule for picking one, and stays in memory. Intel's older cards are like that, and Mesa's
+  finds out by Godot's own rule for picking one, and stays in memory. Intel's UHD Graphics 770 is like that, and Mesa's
   software card.
 - **On a lost card** Godot 4.8 ends the game, with HultUI or without.
 
@@ -344,7 +360,8 @@ neither Vulkan nor Direct3D 12. Drawing on the CPU stays as the fallback.
 - **It works where Godot has a render thread of its own,** which the two other ways leave to memory. Godot 4.8 itself can
   crash in that arrangement, by a fault of its own that the report describes. Godot calls it experimental.
 - **In memory stay** ANGLE, which Godot takes for some older cards, and macOS.
-- **Not known:** what the change of contexts costs with AMD's and Intel's drivers, and Wayland.
+- **Not known:** what the change of contexts costs with AMD's and Intel's drivers, and Wayland. Intel's OpenGL is not
+  tested: with the screens on an NVIDIA card beside it, Windows gave both Skia's tests and Godot that one's.
 
 **In the package** (step 4.5) it is as the prototype had it, on Windows (WGL) and Linux (GLX and EGL, and OpenGL ES there).
 A changed frame costs the game's thread 0.3 to 0.5 ms at both sizes, and 0.2 to 0.3 where Godot has a render thread. The shaders
@@ -470,9 +487,9 @@ Each row is one PR.
 | 2.1 | Design note: UI at a point, and used input. **Done, approved 2026-12-26: [HOST-INPUT.md](../design/HOST-INPUT.md)** | 1.2 | S |
 | 2.2 | Both in `Window`, with headless tests. **Done 2026-12-26** | 2.1 approved | M |
 | 2.3 | `HultUI.Godot`: control, frame, texture, mouse, touch, keyboard, IME, clipboard, dialogs, pointer shape. **Done 2026-12-26,** with Tab in and out of the control; not packed before 2.6 | 2.2 | L |
-| 2.4 | Drawing on the GPU with Direct3D 12: the prototype's route as a surface of its own, and shaders made while the game loads (§4.7). **Done 2026-12-26, but for the test on AMD and Intel cards** | 2.3 | M |
+| 2.4 | Drawing on the GPU with Direct3D 12: the prototype's route as a surface of its own, and shaders made while the game loads (§4.7). **Done 2026-12-26, but for the test on an AMD card** (Intel: 2026-12-27) | 2.3 | M |
 | 2.5 | Gamepad map, and focus in and out of the control with it (§4.4). **Done 2026-12-26** | 2.3 | M |
-| 2.6 | Sample game (`samples/HultUI.Samples.Godot`), `docs/GODOT.md`, the CI job, packaging. **Done 2026-12-26.** Published only after the test on AMD and Intel cards | 2.3, 2.4 | M |
+| 2.6 | Sample game (`samples/HultUI.Samples.Godot`), `docs/GODOT.md`, the CI job, packaging. **Done 2026-12-26.** Published only after the test on an AMD card | 2.3, 2.4 | M |
 
 ### Phase 3: screen readers
 
@@ -487,7 +504,7 @@ Each row is one PR.
 
 | Step | What | Needs | Size |
 |---|---|---|---|
-| 4.2 | Drawing on the GPU with Vulkan (§4.7). **Done 2026-12-27, but for the test on AMD and Intel cards** | 2.4 | M to L |
+| 4.2 | Drawing on the GPU with Vulkan (§4.7). **Done 2026-12-27, but for the test on an AMD card** | 2.4 | M to L |
 | 4.3 | Panels in the 3D world: the texture on a mesh, with the pointer given as a point on it (§4.9). **Done 2026-12-27, but for a try in virtual reality** | 2.3 | M |
 | 4.4 | Drawing on the GPU with OpenGL, for Compatibility: a prototype and its report, then go or no-go. **Prototype done 2026-12-27: go** (§4.7) | 4.2 | M for the prototype |
 | 4.5 | OpenGL in the package: `SkiaOpenGLContext` with the contexts of Windows and Linux, `GodotCard`, tests in Compatibility on both, the guide's table. **Done 2026-12-27, but for the test on AMD and Intel cards** (§4.7) | 4.4 | M |
@@ -517,8 +534,9 @@ Each row is one PR.
 Godot's headless mode draws nothing, so pixels are checked in a window: each against what HultUI drew. No input method
 has composed in a real field yet: the tests hand the control what one would say.
 
-**On another make of card,** four commands test what steps 2.4, 4.2 and 4.5 have left. `rules=yes` needs Windows' "Graphics
-Tools" feature for Direct3D 12, and the Vulkan SDK for Vulkan:
+**On another make of card,** four commands test what steps 2.4, 4.2 and 4.5 have left. The first runs on every card of the
+computer. For the next two, `card=1` picks one by Godot's number, and `shared=yes` draws on a card with a single queue.
+`rules=yes` needs Windows' "Graphics Tools" feature for Direct3D 12, and the Vulkan SDK for Vulkan:
 
 - `dotnet test tests/HultUI.Rendering.Skia.Tests -c Release --filter SkiaCard`
 - `python tests/HultUI.Godot.EngineTests/run.py --window driver=d3d12 driver=d3d12,rules=yes driver=d3d12,hdr=yes`
@@ -542,9 +560,9 @@ Tools" feature for Direct3D 12, and the Vulkan SDK for Vulkan:
 
 ## 10. Risks
 
-1. **Drawing on other cards.** Tested on one NVIDIA card and on two in software: Windows' own with Direct3D 12, and
-   Mesa's with Vulkan on Linux. The layers that check find no broken rule of HultUI's but one that does no harm. AMD and
-   Intel are not tested: the computer this was built on has neither. If one shows something wrong, `UseGraphicsCard` turns the drawing on the card off, for that make or for all.
+1. **Drawing on other cards.** Tested on an NVIDIA RTX 4080, on Intel's UHD Graphics 770 (not with OpenGL) and on two in
+   software: Windows' own with Direct3D 12, and Mesa's with Vulkan and OpenGL on Linux. The layers that check find no broken
+   rule of HultUI's but one that does no harm. AMD is not tested, nor Intel's separate cards (Arc). If one shows something wrong, `UseGraphicsCard` turns the drawing on the card off, for that make or for all.
 2. **Slower computers.** All timings are from a fast desktop processor. On one half as fast, 1080p would take over 4 ms
    while something moves.
 3. **Announcements in Godot.** The live-element route may be read late or twice. Phase 3 tries it first.
