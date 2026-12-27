@@ -134,7 +134,7 @@ internal sealed class ControlPicture : IDisposable
     }
 
     /// <summary>Hands the frame just drawn on the card to Godot: a copy there.</summary>
-    public void Show(SkiaDirect3DRenderSurface drawn, GodotDirect3D card)
+    public void Show(SkiaCardRenderSurface drawn, GodotCard card)
     {
         if (_onCard is null)
         {
@@ -144,7 +144,9 @@ internal sealed class ControlPicture : IDisposable
             _texture = null;
             _tiles = new PictureTiles();
         }
-        if (_onCard.Copy(drawn)) _material.SetShaderParameter(Names.Picture, _onCard.Texture!);
+        bool another = _onCard.Copy(drawn);
+        if (another) SetTexture(Names.Picture, _onCard.Texture!);
+        OnceMore = another && card.MayLoseTheFirst;
         var size = new G.Vector2I(drawn.PixelWidth, drawn.PixelHeight);
         if (size != Size) _material.SetShaderParameter(Names.Pixels, size);
         Size = size;
@@ -154,10 +156,23 @@ internal sealed class ControlPicture : IDisposable
         _changed = true;
     }
 
+    /// <summary>The picture Godot has may have been lost on its way: <see cref="ShowOnceMore"/>, in the next frame.</summary>
+    public bool OnceMore { get; private set; }
+
+    /// <summary>The same picture again.</summary>
+    public void ShowOnceMore(SkiaCardRenderSurface drawn)
+    {
+        OnceMore = false;
+        drawn.Present();
+        _onCard?.Copy(drawn);
+        _changed = true;
+    }
+
     /// <summary>Hands the frame just drawn in memory to Godot: the tiles of it that are new.</summary>
     public unsafe void Show(SkiaRasterRenderSurface drawn)
     {
         if (!drawn.PeekPixels(out nint pixels, out int stride)) return;
+        OnceMore = false;
         if (_onCard is not null)
         {
             _onCard.Dispose();
@@ -198,10 +213,21 @@ internal sealed class ControlPicture : IDisposable
         _texture = new G.Texture2DArray();
         _texture.CreateFromImages(layers);
         ((G.Collections.Array)layers).Dispose();
-        _material.SetShaderParameter(Names.Tiles, _texture);
+        SetTexture(Names.Tiles, _texture);
         _material.SetShaderParameter(Names.Side, _tiles.Side);
         old?.Dispose();
     }
+
+    // The Variant holds the texture too: left to the garbage collector, for as long as that takes. As the game ends it may be
+    // the collector's thread that lets go last, and Godot then finds a texture that was never freed.
+    private void SetTexture(G.StringName name, G.Texture texture)
+    {
+        using G.Variant value = texture;
+        _material.SetShaderParameter(name, value);
+    }
+
+    /// <summary>What Godot shows.</summary>
+    internal G.Texture? Texture => _onCard is null ? _texture : _onCard.Texture;
 
     public void Dispose()
     {

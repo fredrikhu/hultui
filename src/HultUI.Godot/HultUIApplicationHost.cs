@@ -21,7 +21,7 @@ public static class HultUIApplicationHost
     private static Application? _application;
     private static HultUIFrames? _frames;
     private static PictureShader? _shader;
-    private static GodotDirect3D? _card;
+    private static GodotCard? _card;
     private static bool _cardAskedFor;
     private static Theme _theme = Theme.Dark;
 
@@ -43,9 +43,10 @@ public static class HultUIApplicationHost
     }
 
     /// <summary>
-    /// Whether to draw on the graphics card where HultUI can: on Windows, in a game that Godot draws with Direct3D 12 and
-    /// not on a thread of its own. True unless set, and it can be set at any time, by a setting of the game for instance,
-    /// for a player whose card shows something wrong.
+    /// Whether to draw on the graphics card where HultUI can: in a game that Godot draws with Direct3D 12 or Vulkan, and not
+    /// on a thread of its own. With Vulkan it cannot on a card with a single queue, as Intel's older ones have. True unless
+    /// set, and it can be set at any time, by a setting of the game for instance, for a player whose card shows something
+    /// wrong.
     ///
     /// <para>The controls look the same either way. On the card a moving one takes the game 0.2 ms a frame at any size; in
     /// memory about 2 ms at 1080p and 10 at 4K. It begins some seconds after the first control, when the shaders are
@@ -54,7 +55,7 @@ public static class HultUIApplicationHost
     public static bool UseGraphicsCard { get; set; } = true;
 
     /// <summary>The card, once it can be drawn on.</summary>
-    internal static GodotDirect3D? Card => UseGraphicsCard && _card is { IsReady: true } ? _card : null;
+    internal static GodotCard? Card => UseGraphicsCard && _card is { IsReady: true } ? _card : null;
 
     /// <summary>Whether <see cref="Card"/> may still come.</summary>
     internal static bool CardIsComing => UseGraphicsCard && _card is { IsReady: false, Failed: false };
@@ -119,7 +120,7 @@ public static class HultUIApplicationHost
         if (UseGraphicsCard && !_cardAskedFor)
         {
             _cardAskedFor = true;
-            _card = GodotDirect3D.Open();
+            _card = GodotCard.Open();
         }
         _card?.Tidy();
         var card = Card;

@@ -259,11 +259,13 @@ jobs:
       # The tests that need a script's font skip without one, naming the package
       # ([HanFontsFact], [DevanagariFontsFact], [ColourEmojiFact]); Vesper's [SevenZipFact]
       # does the same for 7z. These make them run. Golden images bring their own DejaVu.
-      - name: Install fonts and 7-Zip
+      # Vulkan with a card in software, and what checks its use: SkiaCardRenderSurfaceTests.
+      - name: Install fonts, 7-Zip and Vulkan
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq --no-install-recommends \
-            fonts-dejavu-core fonts-noto-cjk fonts-noto-core fonts-noto-color-emoji 7zip
+            fonts-dejavu-core fonts-noto-cjk fonts-noto-core fonts-noto-color-emoji 7zip \
+            libvulkan1 mesa-vulkan-drivers vulkan-validationlayers
 
       # Ubuntu 23.10 and later forbid an unconfined program a user namespace
       # (kernel.apparmor_restrict_unprivileged_userns=1), so Chromium's sandbox cannot start, and

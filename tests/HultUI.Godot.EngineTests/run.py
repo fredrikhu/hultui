@@ -11,10 +11,12 @@ between; "" is Godot's own way:
 
     driver=vulkan|d3d12|opengl3  method=forward_plus|mobile|gl_compatibility
     size=1000x700  stretch=canvas_items|viewport|disabled  hdr=yes
-    gpu=no         HultUI draws in memory, also where it could on the graphics card (driver=d3d12)
+    gpu=no         HultUI draws in memory, also where it could on the graphics card (driver=d3d12 and vulkan)
     thread=separate|safe|unsafe  the thread Godot draws on
     card=1         the graphics card, by Godot's number: with driver=d3d12 the last is Windows' own, in software
-    rules=yes      driver=d3d12 under Windows' debug layer ("Graphics Tools"), and a test fails that breaks one of its rules
+    shared=yes     driver=vulkan on a card with a single queue, where HultUI would draw in memory: a card in software
+    rules=yes      under what checks the use of the graphics API, and a test fails that breaks a rule. driver=d3d12: Windows'
+                   debug layer ("Graphics Tools"). driver=vulkan: Khronos' validation layer, of the Vulkan SDK
 
     python run.py --filter Picture --window "" driver=d3d12 method=gl_compatibility,driver=opengl3 hdr=yes
 
@@ -29,6 +31,12 @@ HERE = Path(__file__).resolve().parent
 LEAKS = re.compile(r"leaked|still in use at exit|was never freed|ObjectDB instances", re.I)
 # What Godot complains of, but for the exceptions a test throws to see what they do.
 COMPLAINTS = re.compile(r"^(?:ERROR|WARNING|SCRIPT ERROR|USER ERROR): (?!.*the test's own).*", re.M)
+
+# What Vulkan's loader tells of its own work, and the one rule Godot 4.8 breaks itself, also where HultUI draws in memory:
+# in two frames it copies to the same buffer, with nothing between.
+CHATTER = re.compile(r"^Vulkan Debug Report: .*\n.*\n?", re.M)
+GODOTS_OWN = re.compile(r"^ERROR: Vulkan Debug Report: .*\n.*WRITE_AFTER_WRITE hazard detected\. vkCmdCopyBuffer .* writes to VkBuffer "
+                        r".*\n(?:.*\n)?? +at: .*\n?", re.M)
 
 
 def run(args, name, settings, place):
@@ -50,12 +58,17 @@ def run(args, name, settings, place):
         # Godot tells readers nothing while it finds none, and UI Automation asking is none to it.
         if name.startswith("Reader"):
             engine += ["--accessibility", "always"]
-    user = [f"--filter={name}", f"--limit={args.limit}"] + [f"--{k}={s[k]}" for k in ("hdr", "stretch", "gpu", "rules") if k in s]
+    user = [f"--filter={name}", f"--limit={args.limit}"] + [f"--{k}={s[k]}" for k in ("hdr", "stretch", "gpu", "rules", "shared") if k in s]
     user += ["--verbose=yes"] * args.verbose + ["--alone=yes"] * (args.window is not None and not args.here)
     # Its own settings folder: the editor settings and the saves of whoever works here are not ours.
     with tempfile.TemporaryDirectory(prefix="hultui-godot-", ignore_cleanup_errors=True) as home:
         env = dict(os.environ, APPDATA=home, LOCALAPPDATA=home, XDG_DATA_HOME=home, XDG_CONFIG_HOME=home)
-        command = [args.godot, "--path", str(HERE), *engine, "--", *user]
+        if s.get("rules") == "yes":
+            # Also what the card may do at once; and not only the first ten of a kind.
+            env["VK_KHRONOS_VALIDATION_VALIDATE_SYNC"] = "true"
+            env["VK_KHRONOS_VALIDATION_ENABLE_MESSAGE_LIMIT"] = "false"
+        # No test has a sound, and Godot complains where there is nothing to play one.
+        command = [args.godot, "--path", str(HERE), "--audio-driver", "Dummy", *engine, "--", *user]
         if args.window is not None and not args.here:
             import alone
             code, out = alone.run(command, env, args.limit + 30)
@@ -66,7 +79,9 @@ def run(args, name, settings, place):
             except subprocess.TimeoutExpired as e:
                 return name, settings, 3, f"{e.stdout or ''}\nTIMEOUT: Godot did not quit"
             code, out = ran.returncode, ran.stdout + ran.stderr
-    out = out.strip()
+    out = out.replace("\r\n", "\n").strip()
+    if s.get("rules") == "yes":
+        out = GODOTS_OWN.sub("", CHATTER.sub("", out))
     if code == 0 and "TESTS OK" not in out:
         out, code = out + "\nFAILED: the game ended before its tests did", 1
     if s.get("thread") == "separate":

@@ -33,7 +33,7 @@ internal sealed class GodotPlatformWindow : IPlatformWindow
     internal HultUIControl Control => _control;
 
     /// <summary>The card it is drawn on, or null: in memory.</summary>
-    internal GodotDirect3D? Card { get; private set; }
+    internal GodotCard? Card { get; private set; }
 
     internal GodotTextInput TextInput { get; }
 
@@ -69,7 +69,7 @@ internal sealed class GodotPlatformWindow : IPlatformWindow
     }
 
     /// <summary>Draws on <paramref name="card"/> from the next frame on, or in memory. That frame draws everything.</summary>
-    internal void DrawOn(GodotDirect3D? card)
+    internal void DrawOn(GodotCard? card)
     {
         if (_disposed || card == Card) return;
         IRenderSurface next;

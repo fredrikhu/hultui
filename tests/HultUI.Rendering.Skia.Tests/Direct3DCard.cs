@@ -5,12 +5,12 @@ namespace HultUI.Rendering.Skia.Tests;
 
 /// <summary>A Direct3D 12 device and queue with no window and no engine behind them: Windows' own software card (WARP),
 /// which every Windows has, or one of the computer's.</summary>
-internal sealed unsafe class Direct3DCard : IDisposable
+internal sealed unsafe class Direct3DCard : GraphicsCard
 {
     public nint Device { get; }
     public nint Adapter { get; }
     public nint Queue { get; }
-    public string Name { get; }
+    public override string Name { get; }
 
     private const int NotFound = unchecked((int)0x887A0002);
 
@@ -33,7 +33,7 @@ internal sealed unsafe class Direct3DCard : IDisposable
     /// <summary>Null where there is no such card, or none with Direct3D 12.</summary>
     /// <param name="card">A number from 0 up, or <see cref="Software"/>.</param>
     /// <param name="checkedByWindows">With the debug layer, which has to be installed ("Graphics Tools"), and says what
-    /// breaks a rule of the API: <see cref="Messages"/>. It stays on for every device the process makes later.</param>
+    /// breaks a rule of the API: <see cref="Broken"/>. It stays on for every device the process makes later.</param>
     public static Direct3DCard? Open(int card = Software, bool checkedByWindows = false)
     {
         if (!OperatingSystem.IsWindows()) return null;
@@ -74,7 +74,7 @@ internal sealed unsafe class Direct3DCard : IDisposable
         Queue = queue;
         char* text = stackalloc char[160];   // DXGI_ADAPTER_DESC, whose first field is the name, 128 letters
         ((delegate* unmanaged[Stdcall]<nint, char*, int>)Slot(adapter, 8))(adapter, text);
-        Name = new string(text);
+        Name = new string(text) + ", Direct3D 12";
     }
 
     /// <summary>Whether Windows' debug layer for Direct3D 12 ("Graphics Tools") is installed. Asking turns nothing on.</summary>
@@ -98,10 +98,13 @@ internal sealed unsafe class Direct3DCard : IDisposable
         return Marshal.Release(com);
     }
 
-    /// <summary>What the debug layer has said since the last call; null without it.</summary>
-    public List<(string Kind, int Id, string Text)>? Messages() => Direct3DMessages.Take(Device);
+    public override SkiaCardContext NewContext() => new SkiaDirect3DContext(Device, Adapter, Queue);
 
-    public void Dispose()
+    /// <inheritdoc/>
+    /// <remarks>By Windows' debug layer.</remarks>
+    public override List<string>? Broken() => Direct3DMessages.Take(Device) is { } said ? Direct3DMessages.Broken(said) : null;
+
+    public override void Dispose()
     {
         Marshal.Release(Queue);
         Marshal.Release(Device);

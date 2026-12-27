@@ -101,7 +101,7 @@ on GitHub, checked against the hash in `scripts/godot/get_godot.py`) and runs `s
 3. builds the sample game with it and plays it to its end through Godot's input;
 4. publishes the sample as a Godot export does, for Windows and Linux, and looks at what comes along.
 
-It has no display and no graphics card, so what needs one is checked at the desk: drawing with Direct3D 12, and the look of
+It has no display and no graphics card, so what needs one is checked at the desk: drawing on the card, and the look of
 the pictures (`run.py --window` in the tests' folder, on Windows). The parts that need no Godot are ordinary framework tests,
 `tests/HultUI.Godot.Tests`.
 
@@ -163,7 +163,7 @@ What the jobs add to the image:
 | Job | Adds | Why |
 |---|---|---|
 | every job that runs `dotnet` | `actions/setup-dotnet` with `global-json-file: global.json` | the repository's `global.json` asks for SDK 11.0.100 with `rollForward: latestFeature`, which setup-dotnet turns into the newest 11.0 SDK; the same file picks the SDK on every machine, so CI and a desk build alike |
-| `test-linux` | `fonts-dejavu-core fonts-noto-cjk fonts-noto-core fonts-noto-color-emoji 7zip` | see the next section |
+| `test-linux` | `fonts-dejavu-core fonts-noto-cjk fonts-noto-core fonts-noto-color-emoji 7zip libvulkan1 mesa-vulkan-drivers vulkan-validationlayers` | see the next section |
 | `test-linux` | `-p:EnableWindowsTargeting=true` on the build | the projects that target `net11.0-windows` compile on Linux only with it |
 | `test-linux`, `cef-natives` | `sysctl kernel.apparmor_restrict_unprivileged_userns=0` | Ubuntu 24.04 forbids an unconfined program a user namespace, so Chromium's sandbox cannot start: the CEF engine tests time out and `CefSandboxTests.OnThisMachine_TheSandboxCanStart` fails. The old runner, a Proxmox container, had its host's 0. Not something to ask of a user (`docs/design/WEBVIEW-LINUX-BRIEF.md`), but a hosted VM is thrown away after its job |
 | `meridian-keyring` Linux | `gnome-keyring libsecret-1-0 dbus-daemon`, then a private `dbus-run-session` with `gnome-keyring-daemon --unlock` | a Secret Service with an unlocked login keyring, for Meridian's `PlatformKeyringTests` (`MERIDIAN_KEYRING_TESTS=1`) and HultUI's `CredentialStoreTests` in Junction.Tests (`HULTUI_KEYRING_TESTS=1`) |
@@ -193,6 +193,7 @@ install:
 | `[DevanagariFontsFact]` | a font that shapes Devanagari | `fonts-noto-core` |
 | `[ColourEmojiFact]`, `[ColourEmojiTheory]` | a colour emoji face | `fonts-noto-color-emoji` |
 | `[SevenZipFact]` (Vesper) | a `7z` on the path | `7zip` |
+| `[EachCard]` (`HultUI.Rendering.Skia.Tests`) | a graphics card with Vulkan, or one in software; Windows always has one. `vulkan-validationlayers` makes the tests check the rules of Vulkan too | `mesa-vulkan-drivers` |
 | `[MpvFact]` | libmpv (`HULTUI_MPV_PATH`) | none: `mpv-natives.yml` points the backend tests at the build |
 | `[CefFact]` | a usable CEF (`HULTUI_CEF_DIR`) | none: `cef-natives.yml` points the engine tests at the packed CEF |
 
