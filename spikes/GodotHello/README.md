@@ -95,7 +95,8 @@ The spike reaches three internal methods of `SkiaRenderContext` (`SetCanvas`, `S
 
 Tested on 2026-12-27 for step 4.4, in the Compatibility renderer, with `route=gpu`. Skia paints into a texture of ours, and
 Godot shows that texture as it is (`RenderingServer.TextureCreateFromNativeHandle`). **Nothing is copied,** where Direct3D 12
-needs one copy and Vulkan two. `OpenGLSurface.cs` and `OpenGL.cs` are all of it.
+needs one copy and Vulkan two. `OpenGLSurface.cs` and `OpenGL.cs` are all of it. (`HultUI.Godot` draws this way too since
+step 4.5.)
 
 **Two ways were built,** because Skia and Godot would otherwise change the same OpenGL settings:
 

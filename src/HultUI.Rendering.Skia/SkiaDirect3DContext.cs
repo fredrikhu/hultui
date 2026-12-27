@@ -32,13 +32,17 @@ public sealed class SkiaDirect3DContext : SkiaCardContext
     internal override int Pipelines => _forSkia.Pipelines;
 
     /// <summary>One texture, which Skia paints into and the host reads.</summary>
-    private sealed class Target(SKSurface surface, GRBackendTexture backend, SkiaCardTexture texture) : SkiaCardTarget(surface, texture)
+    private sealed class Target(SKSurface surface, GRBackendTexture backend, SkiaCardTexture texture) : SkiaCardTarget
     {
+        public override SKSurface Surface => surface;
+        public override SkiaCardTexture Texture => texture;
+
         // Skia holds the texture itself until the card has done what was asked of it.
-        public override void Drop()
+        public override void Drop(Action<SkiaCardTexture> letGo)
         {
-            Surface.Dispose();
+            surface.Dispose();
             backend.Dispose();
+            letGo(texture);
         }
     }
 

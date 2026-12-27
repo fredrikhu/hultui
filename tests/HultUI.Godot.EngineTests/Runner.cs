@@ -1,5 +1,6 @@
 using System.Reflection;
 using Godot;
+using HultUI.Rendering.Skia;
 using HultUI.Testing;
 
 namespace HultUI.Godot.EngineTests;
@@ -56,12 +57,29 @@ public partial class Runner : Node
         await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
     }
 
-    /// <summary>With <c>rules=yes</c>, that Godot, Skia and HultUI together broke no rule of Direct3D 12 since the last
-    /// call. Godot itself turns the layer on (--gpu-validation) and prints nothing it says. With Vulkan it prints all, and
-    /// run.py reads it.</summary>
+    /// <summary>With <c>rules=yes</c>, that Godot, Skia and HultUI together broke no rule of Direct3D 12 or OpenGL since the
+    /// last call. Godot itself turns Direct3D 12's layer on (--gpu-validation) and prints nothing it says. With Vulkan it
+    /// prints all, and run.py reads it.</summary>
     private static void CheckRules()
     {
-        if (Arg("rules") != "yes" || RenderingServer.GetCurrentRenderingDriverName() != "d3d12") return;
+        if (Arg("rules") != "yes") return;
+        if (HultUIApplicationHost.Card?.Context is SkiaOpenGLContext context)
+        {
+            context.Use();
+            var wrong = Heard("ours");
+            context.Done();
+            // Godot's own is on this thread, unless it draws on another.
+            if (RenderingServer.IsOnRenderThread()) wrong.AddRange(Heard("Godot's"));
+            if (wrong.Count > 0) throw new CheckFailed("OpenGL: " + string.Join("\n      ", wrong));
+            return;
+
+            List<string> Heard(string whose)
+            {
+                if (!OpenGLMessages.Listen(context.Function)) throw new CheckFailed("this OpenGL says nothing of what is wrong");
+                return [.. OpenGLMessages.Take(context.Function).Select(said => $"{whose}: {said}")];
+            }
+        }
+        if (RenderingServer.GetCurrentRenderingDriverName() != "d3d12") return;
         nint device = (nint)RenderingServer.GetRenderingDevice().GetDriverResource(RenderingDevice.DriverResource.LogicalDevice, default, 0);
         var said = Direct3DMessages.Take(device) ?? throw new CheckFailed("the debug layer is not on");
         var broken = Direct3DMessages.Broken(said);

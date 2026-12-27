@@ -259,13 +259,14 @@ jobs:
       # The tests that need a script's font skip without one, naming the package
       # ([HanFontsFact], [DevanagariFontsFact], [ColourEmojiFact]); Vesper's [SevenZipFact]
       # does the same for 7z. These make them run. Golden images bring their own DejaVu.
-      # Vulkan with a card in software, and what checks its use: SkiaCardRenderSurfaceTests.
-      - name: Install fonts, 7-Zip and Vulkan
+      # Vulkan and OpenGL with a card in software, and what checks Vulkan's use: SkiaCardRenderSurfaceTests.
+      - name: Install fonts, 7-Zip, Vulkan and OpenGL
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq --no-install-recommends \
             fonts-dejavu-core fonts-noto-cjk fonts-noto-core fonts-noto-color-emoji 7zip \
-            libvulkan1 mesa-vulkan-drivers vulkan-validationlayers
+            libvulkan1 mesa-vulkan-drivers vulkan-validationlayers \
+            libegl1 libgl1 libgles2 libgl1-mesa-dri
 
       # Ubuntu 23.10 and later forbid an unconfined program a user namespace
       # (kernel.apparmor_restrict_unprivileged_userns=1), so Chromium's sandbox cannot start, and
@@ -511,7 +512,8 @@ jobs:
 
   # HultUI.Godot as a game has it, from its package: the tests inside Godot, the sample game played to
   # its end, and what an export takes along (docs/CI.md, The godot job). The package is held back
-  # from releases, so nothing else looks at it. Without a display, so nothing here draws on a card.
+  # from releases, so nothing else looks at it. Without a display, but for what draws with OpenGL: a
+  # screen in memory, and Mesa's card in software.
   godot:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -531,8 +533,15 @@ jobs:
           godot=$(python3 scripts/godot/get_godot.py "$RUNNER_TEMP/godot")
           echo "GODOT=$godot" >> "$GITHUB_ENV"
 
+      - name: Install a screen in memory, and OpenGL
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends \
+            xvfb xauth libegl1 libgl1 libgles2 libgl1-mesa-dri libglx-mesa0 \
+            libx11-6 libxcursor1 libxinerama1 libxrandr2 libxi6 libxext6 libxrender1 libxkbcommon0
+
       - name: Pack, test and play
-        run: python3 scripts/godot/try_package.py
+        run: xvfb-run -a -s "-screen 0 1400x1000x24" python3 scripts/godot/try_package.py --opengl
 
   # The last word on the run, and a required check. always(), because GitHub counts a skipped
   # check as passed: without it, one failed job would skip this one and let the merge through.

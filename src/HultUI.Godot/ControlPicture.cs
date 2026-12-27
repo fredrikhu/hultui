@@ -111,8 +111,8 @@ internal sealed class PictureShader(string code) : IDisposable
     }
 }
 
-/// <summary>What HultUI drew, in Godot: a texture, and the material that shows it. The texture is a copy of what was drawn
-/// on the graphics card (<see cref="CardTexture"/>), or tiles of what was drawn in memory.</summary>
+/// <summary>What HultUI drew, in Godot: a texture, and the material that shows it. The texture is what was drawn on the
+/// graphics card or a copy of it (<see cref="CardTexture"/>), or tiles of what was drawn in memory.</summary>
 internal class GodotPicture(PictureShader shader) : IDisposable
 {
     private PictureShader _shader = shader;
@@ -123,8 +123,8 @@ internal class GodotPicture(PictureShader shader) : IDisposable
 
     public G.ShaderMaterial Material => _material;
 
-    /// <summary>Another picture was handed over. A game that draws only changes (low processor mode) does not count a copy
-    /// on the card as one: whoever shows it has to.</summary>
+    /// <summary>Another picture was handed over. A game that draws only changes (low processor mode) does not count what was
+    /// done on the card as one: whoever shows it has to.</summary>
     protected bool Changed { get; set; }
 
     public PictureShader Shader
@@ -144,19 +144,18 @@ internal class GodotPicture(PictureShader shader) : IDisposable
     public int Uploads { get; private set; }
     public long LastBytes { get; private set; }
 
-    /// <summary>Hands the frame just drawn on the card to Godot: a copy there.</summary>
+    /// <summary>Hands the frame just drawn on the card to Godot, on the card.</summary>
     public void Show(SkiaCardRenderSurface drawn, GodotCard card)
     {
         if (_onCard is null)
         {
-            _onCard = new CardTexture(card);
+            _onCard = card.NewTexture();
             _material.Shader = _shader.OfTexture;
             _texture?.Dispose();
             _texture = null;
             _tiles = new PictureTiles();
         }
-        bool another = _onCard.Copy(drawn);
-        if (another) SetTexture(Names.Picture, _onCard.Texture!);
+        bool another = _onCard.Show(drawn, _material, Names.Picture);
         OnceMore = another && card.MayLoseTheFirst;
         var size = new G.Vector2I(drawn.PixelWidth, drawn.PixelHeight);
         if (size != Size) _material.SetShaderParameter(Names.Pixels, size);
@@ -174,7 +173,7 @@ internal class GodotPicture(PictureShader shader) : IDisposable
     {
         OnceMore = false;
         drawn.Present();
-        _onCard?.Copy(drawn);
+        _onCard?.Show(drawn, _material, Names.Picture);
         Changed = true;
     }
 
@@ -224,17 +223,17 @@ internal class GodotPicture(PictureShader shader) : IDisposable
         _texture = new G.Texture2DArray();
         _texture.CreateFromImages(layers);
         ((G.Collections.Array)layers).Dispose();
-        SetTexture(Names.Tiles, _texture);
+        SetTexture(_material, Names.Tiles, _texture);
         _material.SetShaderParameter(Names.Side, _tiles.Side);
         old?.Dispose();
     }
 
     // The Variant holds the texture too: left to the garbage collector, for as long as that takes. As the game ends it may be
     // the collector's thread that lets go last, and Godot then finds a texture that was never freed.
-    private void SetTexture(G.StringName name, G.Texture texture)
+    internal static void SetTexture(G.ShaderMaterial material, G.StringName name, G.Texture texture)
     {
         using G.Variant value = texture;
-        _material.SetShaderParameter(name, value);
+        material.SetShaderParameter(name, value);
     }
 
     /// <summary>What Godot shows.</summary>

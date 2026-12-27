@@ -4,13 +4,17 @@ using static Vortice.Vulkan.Vulkan;
 
 namespace HultUI.Rendering.Skia.Tests;
 
-/// <summary>A device and its queue as a game engine would have them, with no window and no engine: by Direct3D 12 or by
-/// Vulkan.</summary>
+/// <summary>A device and its queue as a game engine would have them, with no window and no engine: by Direct3D 12, by
+/// Vulkan or by OpenGL.</summary>
 internal abstract class GraphicsCard : IDisposable
 {
     public abstract string Name { get; }
 
     public abstract SkiaCardContext NewContext();
+
+    /// <summary>The host is on this thread, until it leaves it: with OpenGL only one thread has its context.</summary>
+    public virtual void ToThisThread() { }
+    public virtual void LeaveThisThread() { }
 
     /// <summary>The rules of the API that were broken since the last call, each once; null where nobody checks.</summary>
     public abstract List<string>? Broken();
@@ -25,11 +29,14 @@ internal abstract class GraphicsCard : IDisposable
         if (OperatingSystem.IsWindows()) all.Add($"d3d12 {Direct3DCard.Software}");
         foreach (int number in Direct3DCard.OfThisComputer()) all.Add($"d3d12 {number}");
         for (int number = 0; number < VulkanCard.Count; number++) all.Add($"vulkan {number}");
+        all.AddRange(OpenGLCard.OfThisComputer());
         return all;
     }
 
     public static GraphicsCard Open(string card)
     {
+        if (card.StartsWith("opengl", StringComparison.Ordinal))
+            return OpenGLCard.Open(card) ?? throw new InvalidOperationException($"{card} did not open");
         var parts = card.Split(' ');
         int number = int.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture);
         GraphicsCard? opened = parts[0] == "vulkan"
@@ -67,8 +74,9 @@ internal sealed unsafe class VulkanCard : GraphicsCard
             if (Loader == 0) return (_count = 0).Value;
             var instance = NewInstance(withLayer: false, 0);
             if (instance.IsNull) return (_count = 0).Value;
+            // It stays, and with it the drivers. One of them (WSL's, by Direct3D 12) is asked to tidy up after each thread that
+            // has used it, and when it was unloaded by then the process crashes.
             _count = Cards(instance).Length;
-            ((delegate* unmanaged<VkInstance, void*, void>)Of(instance, "vkDestroyInstance"))(instance, null);
             return _count.Value;
         }
     }

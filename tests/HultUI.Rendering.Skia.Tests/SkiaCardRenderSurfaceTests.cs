@@ -35,7 +35,11 @@ public sealed class CardFixture : IDisposable
 
     internal Opened On(string name)
     {
-        if (_opened.TryGetValue(name, out var opened)) return opened;
+        if (_opened.TryGetValue(name, out var opened))
+        {
+            opened.Card.ToThisThread();
+            return opened;
+        }
         var card = GraphicsCard.Open(name);
         var context = card.NewContext();
         context.Prepare();
@@ -59,16 +63,26 @@ public sealed class CardFixture : IDisposable
         texture.Dispose();
     };
 
+    /// <summary>And no host is on this thread after, since the next test may be on another. Linux has no two OpenGLs, by EGL
+    /// and by GLX, on a thread together.</summary>
     internal void Finish()
     {
-        foreach (var opened in _opened.Values) opened.Context.Finish();
+        foreach (var opened in _opened.Values) opened.Card.LeaveThisThread();
+        foreach (var opened in _opened.Values)
+        {
+            opened.Card.ToThisThread();
+            opened.Context.Finish();
+            opened.Card.LeaveThisThread();
+        }
     }
 
     public void Dispose()
     {
         foreach (var (card, context, _, _) in _opened.Values)
         {
+            card.ToThisThread();
             context.Dispose();
+            card.LeaveThisThread();
             card.Dispose();
         }
     }
@@ -105,6 +119,7 @@ public class SkiaCardRenderSurfaceTests(CardFixture cards) : IClassFixture<CardF
     /// <summary>A form behind a dialog: what an ordinary application is made of.</summary>
     internal static void Page(IRenderSurface surface, float width, float height, float scale, params SkiaImageSource[] pictures)
     {
+        Assert.True(surface.BeginFrame());
         var c = surface.RenderContext;
         var style = StyleResolver.DefaultStyle;
         c.BeginFrame(width, height, scale, Color.White);
@@ -231,6 +246,8 @@ public class SkiaCardRenderSurfaceTests(CardFixture cards) : IClassFixture<CardF
         while (!preparing.IsCompleted)
         {
             context.Serve();
+            context.HandBack();   // as at the end of each of its frames
+            if (card is OpenGLCard openGL) Assert.Equal(openGL.Context, openGL.Now);
             // The layer has a word for a queue that two threads are in at once.
             for (int i = 0; i < 200; i++) (card as VulkanCard)?.HostSubmits();
             Thread.Sleep(1);
@@ -270,6 +287,7 @@ public class SkiaCardRenderSurfaceTests(CardFixture cards) : IClassFixture<CardF
             using SkiaImageSource first = Picture(64, 64, SKColors.Red), second = Picture(64, 64, SKColors.Lime);
             foreach (var (picture, side) in new[] { (first, 128), (first, 16), (second, 16), (second, 128) })
             {
+                surface.BeginFrame();
                 surface.RenderContext.BeginFrame(320, 200, 1f, Color.White);
                 surface.RenderContext.DrawImage(picture, new Rect(10, 10, side, side), ImageFit.Fill);
                 surface.RenderContext.EndFrame();
@@ -279,6 +297,60 @@ public class SkiaCardRenderSurfaceTests(CardFixture cards) : IClassFixture<CardF
         context.Finish();
 
         if (card.Broken() is { } broken) Assert.True(broken is [], $"{card.Name}: {string.Join('\n', broken)}");
+    }
+
+    // With OpenGL the new texture is made behind Skia's back, where the picture's was.
+    [EachCard]
+    [MemberData(nameof(Cards))]
+    public void APicture_IsStillThere_WhenTheSurfaceHasANewSize(string name)
+    {
+        using var picture = Picture(64, 64, SKColors.Orange);
+        using var surface = NewSurface(cards.On(name).Context, 200, 100);
+        for (int i = 0; i < 3; i++)
+        {
+            surface.Resize(200 + 400 * i, 100, 1f);
+            surface.BeginFrame();
+            surface.RenderContext.BeginFrame(200, 100, 1f, Color.White);
+            surface.RenderContext.DrawImage(picture, new Rect(10, 10, 64, 64), ImageFit.Fill);
+            surface.RenderContext.EndFrame();
+            using var pixels = Pixels(surface);
+            Assert.Equal((SKColors.Orange, SKColors.White), (pixels.GetPixel(40, 40), pixels.GetPixel(100, 40)));
+        }
+    }
+
+    // An app draws a map itself, and loads a picture of it there through the host: in the middle of Skia's turn. Another
+    // picture in each frame, for what is lost would leave the last one. After it comes nothing new, a picture that the card
+    // does not have yet, or a video's: Skia asks something of the card at another time for each.
+    [EachCard]
+    [MemberData(nameof(Cards))]
+    public void WhatAnAppDoesWithOpenGL_InTheMiddleOfItsDrawing_IsNotSeen(string name)
+    {
+        var (card, context, _, _) = cards.On(name);
+        if (card is not OpenGLCard) return;
+        card.Broken();
+        using var orange = Picture(64, 64, SKColors.Orange);
+        using var video = new PixelFrameSink();
+        using var surface = NewSurface(context, 300, 100);
+        foreach (string then in new[] { "nothing new", "a picture", "a video" })
+        for (int i = 0; i < 4; i++)
+        {
+            byte shade = (byte)(60 + i * 40);
+            var (ground, color) = (new SKColor(shade, shade, shade), new SKColor(shade, 20, 200));
+            using var fresh = Picture(64, 64, color);
+            video.Write(1, 1, PixelFormat.Rgba8888, [shade, 20, 200, 255], 4);
+            surface.BeginFrame();
+            surface.RenderContext.BeginFrame(300, 100, 1f, new Color(shade, shade, shade));
+            surface.RenderContext.DrawImage(orange, new Rect(i * 10, 10, 64, 64), ImageFit.Fill);
+            if (i > 0) OpenGLCard.UseWithoutAWord(((SkiaOpenGLContext)context).Function);
+            if (then != "nothing new")
+                surface.RenderContext.DrawImage(then == "a video" ? video : fresh, new Rect(220, 10, 64, 64), ImageFit.Fill);
+            surface.RenderContext.DrawImage(orange, new Rect(110 + i * 10, 10, 64, 64), ImageFit.Fill);
+            surface.RenderContext.EndFrame();
+            using var pixels = Pixels(surface);
+            var seen = (then, i, pixels.GetPixel(40, 40), pixels.GetPixel(102, 40), pixels.GetPixel(142, 40), pixels.GetPixel(250, 40));
+            Assert.Equal((then, i, SKColors.Orange, ground, SKColors.Orange, then == "nothing new" ? ground : color), seen);
+            if (card.Broken() is { } broken) Assert.True(broken is [], $"{then}, {i}: {string.Join('\n', broken)}");
+        }
     }
 
     // A video, or what the game draws for a portrait: new pixels in every frame, large and small.
@@ -306,6 +378,7 @@ public class SkiaCardRenderSurfaceTests(CardFixture cards) : IClassFixture<CardF
                 sink.Write(64, 48, format, pixels, 64 * pixel.Length);
 
                 float side = i % 2 == 0 ? 120 : 12;
+                surface.BeginFrame();
                 surface.RenderContext.BeginFrame(320, 200, 1f, Color.White);
                 surface.RenderContext.DrawImage(sink, new Rect(10, 10, side, side), ImageFit.Fill);
                 surface.RenderContext.EndFrame();
@@ -324,7 +397,7 @@ public class SkiaCardRenderSurfaceTests(CardFixture cards) : IClassFixture<CardF
     public void WhatTheHostReads_IsWhatWasPainted(string name)
     {
         var (card, context, _, _) = cards.On(name);
-        if (card is not VulkanCard vulkan) return;   // by Direct3D 12 the two are one texture
+        if (card is Direct3DCard) return;   // the two are one texture, which the card sees to
         card.Broken();
         using var surface = NewSurface(context, 300, 200);
         foreach (var (width, height, asNew) in new[] { (300, 200, true), (280, 190, false), (900, 700, true), (900, 700, false) })
@@ -333,8 +406,237 @@ public class SkiaCardRenderSurfaceTests(CardFixture cards) : IClassFixture<CardF
             Page(surface, width, height, 1f);
             using var want = Pixels(surface);
             if (!asNew) surface.Present();   // the same once more
-            Assert.Equal(want.GetPixelSpan().ToArray(), vulkan.Read(surface.Texture!.Handle, width, height, asNew));
+            ulong texture = surface.Texture!.Handle;
+            Assert.Equal(want.GetPixelSpan().ToArray(),
+                card is VulkanCard vulkan ? vulkan.Read(texture, width, height, asNew) : ((OpenGLCard)card).Read(texture, width, height));
         }
+        if (card.Broken() is { } broken) Assert.Empty(broken);
+    }
+
+    // An engine sets what it needs for its next frame, and leaves the rest as it knows it to be. Skia changes most of it.
+    [EachCard]
+    [MemberData(nameof(Cards))]
+    public void TheHostHasItsOwnOpenGLBack_AfterEverythingThatDraws(string name)
+    {
+        var (card, context, _, _) = cards.On(name);
+        if (card is not OpenGLCard openGL) return;
+        var before = openGL.Settings();
+        using var picture = Picture(64, 64, SKColors.Red);
+        var surface = NewSurface(context, 300, 200);
+        void Same(string after)
+        {
+            Assert.True(openGL.Context == openGL.Now, $"{after}: the host has another context");
+            Assert.Equal(before, openGL.Settings());
+        }
+        Same("a new size");
+        Page(surface, 300, 200, 1f, picture);
+        Assert.NotEqual(openGL.Context, openGL.Now);
+        surface.Present();
+        Same("a frame");
+        surface.Present();
+        Same("the same once more");
+        Page(surface, 300, 200, 1f, picture);
+        surface.PresentCapturing().Dispose();
+        Same("a frame that is kept");
+
+        // One that threw as it was drawn, in the middle of something else that has a turn.
+        surface.BeginFrame();
+        context.Use();
+        surface.RenderContext.BeginFrame(300, 200, 1f, Color.White);
+        context.HandBack();
+        Same("half a frame");
+        context.HandBack();
+        Same("half a frame, twice given back");
+        Page(surface, 300, 200, 1f, picture);
+        Assert.NotEqual(openGL.Context, openGL.Now);
+        surface.Present();
+        Same("the frame after");
+
+        context.Tidy(Stopwatch.GetTimestamp() + 60 * Stopwatch.Frequency);
+        Same("tidying up");
+        surface.Dispose();
+        Same("a surface that is gone");
+        _letGo[^1].Dispose();
+        Same("its texture");
+        if (card.Broken() is { } broken) Assert.Empty(broken);
+    }
+
+    /// <summary>A host that draws on a thread of its own, with a frame of it for each of this one's, as Godot has it with
+    /// --render-thread separate.</summary>
+    private sealed class HostsThread : IDisposable
+    {
+        private readonly System.Collections.Concurrent.BlockingCollection<Action> _asked = [];
+        private readonly Thread _thread;
+        private Exception? _wrong;
+
+        public HostsThread(OpenGLCard card)
+        {
+            card.LeaveThisThread();
+            _thread = new Thread(() =>
+            {
+                card.ToThisThread();
+                foreach (var work in _asked.GetConsumingEnumerable())
+                    try { work(); }
+                    catch (Exception e) { _wrong ??= e; }
+                card.LeaveThisThread();
+            });
+            _thread.Start();
+        }
+
+        public void Ask(Action work) => _asked.Add(work);
+
+        /// <summary>All that was asked is done.</summary>
+        public void Sync()
+        {
+            using var done = new ManualResetEventSlim();
+            _asked.Add(done.Set);
+            done.Wait();
+            if (_wrong is not null) throw new InvalidOperationException("On the host's thread: " + _wrong.Message, _wrong);
+        }
+
+        public void Dispose()
+        {
+            _asked.CompleteAdding();
+            _thread.Join();
+            _asked.Dispose();
+        }
+    }
+
+    private static Color ColorOf(int frame) => new((byte)(frame * 7), (byte)(255 - frame * 5), 90);
+
+    /// <summary>One colour in the end, and until then others: some milliseconds of work for the card, so that whoever does not
+    /// wait for it sees one of those.</summary>
+    private static void PaintSlowly(OpenGLCard card, SkiaCardRenderSurface surface, Color color)
+    {
+        int layers = card.Name.Contains("llvmpipe", StringComparison.Ordinal) ? 30 : 1000;
+        var all = new Rect(0, 0, surface.PixelWidth, surface.PixelHeight);
+        Assert.True(surface.BeginFrame());
+        surface.RenderContext.BeginFrame(all.Width, all.Height, 1f, Color.Black);
+        for (int n = 0; n < layers; n++) surface.RenderContext.DrawRect(all, new Color((byte)n, 0, 200, 90));
+        surface.RenderContext.DrawRect(all, color);
+        surface.RenderContext.EndFrame();
+        surface.Present();
+    }
+
+    /// <summary>The first pixel that is not of the colour.</summary>
+    private static string? OtherThan(Color color, byte[] seen)
+    {
+        for (int at = 0; at < seen.Length; at += 4)
+            if (seen[at] != color.R || seen[at + 1] != color.G || seen[at + 2] != color.B)
+                return $"{seen[at]}, {seen[at + 1]}, {seen[at + 2]} at pixel {at / 4}";
+        return null;
+    }
+
+    // Two contexts are two streams of work to the card, and neither waits for the other by itself.
+    [EachCard]
+    [MemberData(nameof(Cards))]
+    public void TheHostsNextFrame_ComesAfterThePainting_AndBeforeTheNext(string name)
+    {
+        var (card, context, _, _) = cards.On(name);
+        if (card is not OpenGLCard openGL) return;
+        using var surface = NewSurface(context, 2000, 1000);
+        for (int i = 0; i < 12; i++)
+        {
+            PaintSlowly(openGL, surface, ColorOf(i));
+            // What the host asks of the card for this frame. It looks at the answer when the next is painted.
+            var read = openGL.StartReading(surface.Texture!.Handle, 2000, 1000);
+            PaintSlowly(openGL, surface, Color.Red);
+            Assert.Null(OtherThan(ColorOf(i), read()));
+        }
+    }
+
+    [EachCard]
+    [MemberData(nameof(Cards))]
+    public void AHostThatDrawsOnItsOwnThread_NeverShowsWhatIsBeingPainted(string name)
+    {
+        if (cards.On(name).Card is not OpenGLCard card) return;
+        using var host = new HostsThread(card);
+        using var context = card.NewContext(host.Ask);
+        // On a third thread, and then on this one.
+        OnAThread(() => context.Prepare()).GetAwaiter().GetResult();
+        List<SkiaCardTexture> letGo = [];
+        using var one = new SkiaCardRenderSurface(context, letGo.Add);
+        using var two = new SkiaCardRenderSurface(context, letGo.Add);
+        List<string> wrong = [];
+        HashSet<ulong> shown = [];
+        void Paint(SkiaCardRenderSurface surface, int i) => PaintSlowly(card, surface, ColorOf(i));
+        for (int i = 0; i < 36; i++)
+        {
+            int frame = i;
+            if (i % 12 == 0)
+            {
+                one.Resize(1500 + i * 25, 700, 1f);
+                two.Resize(1500 + i * 25, 700, 1f);
+            }
+            // The host's frame before this one is under way.
+            Paint(one, i);
+            if (i % 5 == 0) Paint(one, i);   // twice in one of the host's
+            if (i % 3 == 0) Paint(two, i);
+            ulong first = one.Texture!.Handle, second = two.Texture!.Handle;
+            shown.Add(first);
+            host.Sync();
+            host.Ask(() =>
+            {
+                foreach (var (texture, painted) in new[] { (first, frame), (second, frame - frame % 3) })
+                    for (int again = 0; again < 3; again++)
+                    {
+                        if (OtherThan(ColorOf(painted), card.Read(texture, 500, 250)) is { } other) wrong.Add($"frame {frame}: {other}");
+                    }
+            });
+        }
+        host.Sync();
+        Assert.Empty(wrong);
+        Assert.Equal(6, shown.Count);   // two, of each size
+        Assert.Equal(8, letGo.Count);
+        foreach (var texture in letGo) texture.Dispose();
+        host.Ask(() => { if (card.CanBeChecked) wrong.AddRange(OpenGLMessages.Take(card.Function).Select(s => "the host's: " + s)); });
+        host.Sync();
+        context.Use();
+        if (card.CanBeChecked) wrong.AddRange(OpenGLMessages.Take(context.Function));
+        context.Done();
+        Assert.Empty(wrong);
+    }
+
+    // As if another program part had taken it: the system refuses a context that is on another thread. GLX ends the process.
+    [EachCard]
+    [MemberData(nameof(Cards))]
+    public void AContextOpenGLNoLongerGives_IsToldOf_AndTheHostGoesOn(string name)
+    {
+        if (cards.On(name).Card is not OpenGLCard card || name == "opengl-glx") return;
+        var context = (SkiaOpenGLContext)card.NewContext();
+        var surface = new SkiaCardRenderSurface(context, texture => texture.Dispose());
+        surface.Resize(300, 200, 1f);
+        Page(surface, 300, 200, 1f);
+        surface.Present();
+        using (var taken = new ManualResetEventSlim())
+        using (var enough = new ManualResetEventSlim())
+        {
+            var skias = card.Of(context);
+            var other = OnAThread(() =>
+            {
+                bool has = card.Make(skias.Draws, skias.Context);
+                taken.Set();
+                enough.Wait();
+                card.LeaveThisThread();
+                Assert.True(has);
+            });
+            taken.Wait();
+            Assert.False(surface.BeginFrame());
+            enough.Set();
+            other.GetAwaiter().GetResult();
+        }
+        Assert.IsType<InvalidOperationException>(context.Failure);
+        Assert.Equal(card.Context, card.Now);
+        // It stays so, whatever is asked of it.
+        Assert.False(surface.BeginFrame());
+        surface.Present();
+        Assert.Throws<InvalidOperationException>(() => surface.Resize(900, 700, 1f));
+        context.Tidy(Stopwatch.GetTimestamp() + 60 * Stopwatch.Frequency);
+        ulong texture = surface.Texture!.Handle;
+        surface.Dispose();
+        Assert.False(card.IsTexture(texture));
+        context.Dispose();
+        Assert.Equal(card.Context, card.Now);
         if (card.Broken() is { } broken) Assert.Empty(broken);
     }
 
@@ -369,10 +671,17 @@ public class SkiaCardRenderSurfaceTests(CardFixture cards) : IClassFixture<CardF
     [MemberData(nameof(Cards))]
     public void ABrokenRule_IsHeardOf(string name)
     {
-        var card = cards.On(name).Card;
-        if (card is not VulkanCard vulkan || card.Broken() is null) return;
-        vulkan.BreakARule();
+        var (card, context, _, _) = cards.On(name);
+        if (card is Direct3DCard || card.Broken() is null) return;
+        if (card is VulkanCard vulkan) vulkan.BreakARule();
+        else OpenGLCard.BreakARule(((OpenGLCard)card).Function);
         Assert.NotEmpty(card.Broken()!);
+        if (context is not SkiaOpenGLContext ours) return;
+        ours.Use();
+        OpenGLCard.BreakARule(ours.Function);
+        ours.Done();
+        Assert.NotEmpty(card.Broken()!);
+        Assert.Empty(card.Broken()!);
     }
 
     [EachCard]
@@ -421,9 +730,11 @@ public class SkiaCardRenderSurfaceTests(CardFixture cards) : IClassFixture<CardF
             Assert.Equal(1, Direct3DCard.Holders(handle));
             Marshal.AddRef(handle);
         }
+        if (card is OpenGLCard before) Assert.True(before.IsTexture(texture.Handle));
         texture.Dispose();
         texture.Dispose();
         if (card is Direct3DCard) Assert.Equal(0, Marshal.Release(handle));
+        if (card is OpenGLCard after) Assert.False(after.IsTexture(texture.Handle));
     }
 
     [EachCard]
@@ -433,6 +744,7 @@ public class SkiaCardRenderSurfaceTests(CardFixture cards) : IClassFixture<CardF
         using var surface = NewSurface(cards.On(name).Context, 400, 200);
         void Fill(Color color)
         {
+            surface.BeginFrame();
             surface.RenderContext.BeginFrame(surface.PixelWidth, surface.PixelHeight, 1f, color);
             surface.RenderContext.DrawRect(new Rect(-50, -50, 5000, 5000), color);
             surface.RenderContext.EndFrame();
@@ -507,6 +819,14 @@ public class SkiaCardRenderSurfaceTests(CardFixture cards) : IClassFixture<CardF
             Assert.Equal(before, Held());
             return;
         }
+        if (cards.On(name).Card is OpenGLCard openGL)
+        {
+            var before = openGL.Shared();
+            DrawOnce(openGL);
+            Assert.Equal(before, openGL.Shared());
+            Assert.Equal(openGL.Context, openGL.Now);
+            return;
+        }
         var own = (VulkanCard)GraphicsCard.Open(name);
         DrawOnce(own);
         own.CloseDevice();
@@ -522,6 +842,7 @@ public class SkiaCardRenderSurfaceTests(CardFixture cards) : IClassFixture<CardF
         Assert.Throws<InvalidOperationException>(() => new SkiaVulkanContext(0, 0, 0, 0, 0, 0));
         using var surface = new SkiaCardRenderSurface(cards.On(name).Context, _letGo.Add);
         Assert.Throws<ArgumentOutOfRangeException>(() => surface.Resize(0, 100, 1f));
+        Assert.False(surface.BeginFrame());
         surface.Present();   // nothing yet, and nothing to do
         Assert.Null(surface.Texture);
     }

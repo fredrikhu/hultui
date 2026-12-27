@@ -170,7 +170,7 @@ public partial class PanelPictureTests : Stage
             await Frames(10);
             Equal(drawn + 1, Engine.GetFramesDrawn(), "frames drawn of one change");
             using var image = GetViewport().GetTexture().GetImage();
-            if (GetViewport().UseHdr2D) image.LinearToSrgb();
+            if (GetViewport().UseHdr2D && Linear) image.LinearToSrgb();
             var shown = image.GetPixelv(at);
             Check(shown.B > 0.98f && shown.R < 0.02f, $"{shown} is not blue");
         }

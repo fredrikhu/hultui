@@ -9,14 +9,15 @@ it a window opens, and the tests that look at pixels run too. On Windows that is
 one, where it never takes the focus, without those tests. Each SETTINGS is a run of its own, of settings with commas
 between; "" is Godot's own way:
 
-    driver=vulkan|d3d12|opengl3  method=forward_plus|mobile|gl_compatibility
+    driver=vulkan|d3d12|opengl3|opengl3_es|opengl3_angle  method=forward_plus|mobile|gl_compatibility (for opengl3)
     size=1000x700  stretch=canvas_items|viewport|disabled  hdr=yes
-    gpu=no         HultUI draws in memory, also where it could on the graphics card (driver=d3d12 and vulkan)
+    gpu=no         HultUI draws in memory, also where it could on the graphics card
     thread=separate|safe|unsafe  the thread Godot draws on
     card=1         the graphics card, by Godot's number: with driver=d3d12 the last is Windows' own, in software
     shared=yes     driver=vulkan on a card with a single queue, where HultUI would draw in memory: a card in software
     rules=yes      under what checks the use of the graphics API, and a test fails that breaks a rule. driver=d3d12: Windows'
-                   debug layer ("Graphics Tools"). driver=vulkan: Khronos' validation layer, of the Vulkan SDK
+                   debug layer ("Graphics Tools"). driver=vulkan: Khronos' validation layer, of the Vulkan SDK.
+                   driver=opengl3: the driver itself, NVIDIA's and Mesa's
 
     python run.py --filter Picture --window "" driver=d3d12 method=gl_compatibility,driver=opengl3 hdr=yes
 
@@ -29,8 +30,9 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 # What Godot says as it quits about what was never freed.
 LEAKS = re.compile(r"leaked|still in use at exit|was never freed|ObjectDB instances", re.I)
-# What Godot complains of, but for the exceptions a test throws to see what they do.
-COMPLAINTS = re.compile(r"^(?:ERROR|WARNING|SCRIPT ERROR|USER ERROR): (?!.*the test's own).*", re.M)
+# What Godot complains of, but for the exceptions a test throws to see what they do, and for the refresh that a screen in
+# memory does not have (Xvfb), which is told not to be waited for.
+COMPLAINTS = re.compile(r"^(?:ERROR|WARNING|SCRIPT ERROR|USER ERROR): (?!.*the test's own|Could not set V-Sync mode).*", re.M)
 
 # What Vulkan's loader tells of its own work, and the one rule Godot 4.8 breaks itself, also where HultUI draws in memory:
 # in two frames it copies to the same buffer, with nothing between.

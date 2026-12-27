@@ -24,6 +24,8 @@
     <!-- The headless platform: the text caches' trim for the low-memory signal, and its tests. -->
     <InternalsVisibleTo Include="HultUI.Headless" />
     <InternalsVisibleTo Include="HultUI.Headless.Tests" />
+    <!-- SkiaOpenGLContext: what OpenGL says was done wrong in it, with a game around it. -->
+    <InternalsVisibleTo Include="HultUI.Godot.EngineTests" />
   </ItemGroup>
 
   <ItemGroup>

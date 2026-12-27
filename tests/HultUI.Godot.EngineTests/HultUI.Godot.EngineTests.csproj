@@ -31,6 +31,7 @@
     <!-- Reads the game as a screen reader does (Reader.cs). -->
     <PackageReference Include="Interop.UIAutomationClient" Version="10.19041.0" />
     <Compile Include="..\Shared\Direct3DMessages.cs" Link="Shared\Direct3DMessages.cs" />
+    <Compile Include="..\Shared\OpenGLMessages.cs" Link="Shared\OpenGLMessages.cs" />
     <Compile Include="..\Shared\RandomPage.cs" Link="Shared\RandomPage.cs" />
   </ItemGroup>
 
