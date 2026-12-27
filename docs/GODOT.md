@@ -4,7 +4,7 @@
 a thing in the 3D world: a screen on a wall, a keypad. Godot keeps its window, its loop and its input. Where HultUI draws
 nothing, the game shows and takes the clicks.
 
-**It is not on nuget.org yet.** What is left is a test of its drawing on AMD and Intel graphics cards. Until then a game
+**It is not on nuget.org yet.** What is left is a test of its drawing on an AMD graphics card. Until then a game
 builds it from this repository, as `samples/HultUI.Samples.Godot` does.
 
 | Needs | |
@@ -254,13 +254,21 @@ A menu that stands still costs nothing. One that changes is drawn once for that 
 
 Measured on Windows with an i7-14700K and an RTX 4080. A slower processor needs longer for the last row.
 
+**On graphics built into the processor it takes longer, but far less than in memory.** Measured on Intel's UHD Graphics 770
+with Direct3D 12, for the whole frame, so with the card's own time:
+
+| | A changed frame at 1080p | At 4K |
+|---|---|---|
+| On the graphics card | 0.7 to 0.9 ms | 3 to 4 ms |
+| In memory | 2 to 3.5 ms | 7 to 15 ms |
+
 - **On the card it begins a little after the first control,** when the shaders are made: about a second with OpenGL, and some
   seconds with the others. Until then it is drawn in memory, and it looks the same.
 - **`HultUIApplicationHost.UseGraphicsCard = false`** keeps it in memory. Offer it as a setting, for a player whose card shows
   something wrong.
 - **Leave Godot's rendering on the main thread,** as projects have it. With a thread of its own HultUI is drawn in memory,
   except with OpenGL.
-- **With Vulkan, some cards draw it in memory too:** those with a single queue, Intel's older ones for instance. Godot's
+- **With Vulkan, some cards draw it in memory too:** those with a single queue, Intel's UHD Graphics 770 for instance. Godot's
   loading threads use that queue as well, and HultUI cannot take turns with them.
 - **With OpenGL, it is drawn in memory through ANGLE,** which Godot takes on Windows for cards with poor OpenGL drivers.
 - **A full screen of HultUI takes 71 MB of the card's memory at 4K** with Direct3D 12, 106 with Vulkan and 35 with OpenGL.
