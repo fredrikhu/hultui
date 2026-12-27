@@ -5,6 +5,17 @@ update the app. Newest first. Internal work that changes nothing an app sees is 
 
 ## Unreleased
 
+### HultUI in Godot games
+
+**New package.** `HultUI.Godot` shows a HultUI element tree in a game made with Godot 4.8 or later, .NET edition, on Windows and
+Linux: `HultUIControl` over the game's picture, and `HultUIPanel3D` on a mesh in the 3D world. The mouse, touch, the keyboard, the
+gamepad and screen readers work it.
+
+**Not tested on AMD graphics cards.** Its drawing on the card is tested on NVIDIA and on Intel's built-in graphics. Where a card
+shows something wrong, `HultUIApplicationHost.UseGraphicsCard = false` draws in memory.
+
+**What to do.** Nothing in an app with a window of its own. For a game, see `docs/GODOT.md`.
+
 ### Pixel frames without an alpha channel keep their colours on the GPU
 
 **Fixed.** A frame given to a `PixelFrameSink` as `Rgbx8888` or `Bgrx8888` came out white, or in garish colours, in a window

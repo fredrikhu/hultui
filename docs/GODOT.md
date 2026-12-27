@@ -4,8 +4,9 @@
 a thing in the 3D world: a screen on a wall, a keypad. Godot keeps its window, its loop and its input. Where HultUI draws
 nothing, the game shows and takes the clicks.
 
-**It is not on nuget.org yet.** What is left is a test of its drawing on an AMD graphics card. Until then a game
-builds it from this repository, as `samples/HultUI.Samples.Godot` does.
+**It is a preview, and not tested on AMD graphics cards.** Its drawing on the card is tested on NVIDIA and on Intel's built-in
+graphics. If a player's card shows something wrong, `HultUIApplicationHost.UseGraphicsCard = false` draws in memory instead
+([Speed](#speed)). It is on nuget.org from 0.1.0-preview.3 on.
 
 | Needs | |
 |---|---|
@@ -265,7 +266,7 @@ with Direct3D 12, for the whole frame, so with the card's own time:
 - **On the card it begins a little after the first control,** when the shaders are made: about a second with OpenGL, and some
   seconds with the others. Until then it is drawn in memory, and it looks the same.
 - **`HultUIApplicationHost.UseGraphicsCard = false`** keeps it in memory. Offer it as a setting, for a player whose card shows
-  something wrong.
+  something wrong. No AMD card has been tested.
 - **Leave Godot's rendering on the main thread,** as projects have it. With a thread of its own HultUI is drawn in memory,
   except with OpenGL.
 - **With Vulkan, some cards draw it in memory too:** those with a single queue, Intel's UHD Graphics 770 for instance. Godot's

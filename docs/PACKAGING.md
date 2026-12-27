@@ -3,8 +3,7 @@
 Every `src/` project packs; nothing else does (the root `Directory.Build.props`
 turns packing off repo-wide, `src/Directory.Build.props` turns it back on with the
 shared metadata). A new package can be held back until it is ready with
-`<IsPackable>false</IsPackable>` in its project file. `HultUI.Godot` is, until its drawing is
-tested on an AMD and an Intel graphics card ([below](#a-package-held-back)). One version for the whole family, set once as `VersionPrefix` /
+`<IsPackable>false</IsPackable>` in its project file; none is now. One version for the whole family, set once as `VersionPrefix` /
 `VersionSuffix` in the root props — currently `0.1.0-preview` — for a local pack; a release
 takes its version from its tag ([Publishing](#publishing)). Project-to-project
 references become exact-version package dependencies automatically.
@@ -13,10 +12,10 @@ references become exact-version package dependencies automatically.
 dotnet pack HultUI.slnx -c Release -o artifacts/packages
 ```
 
-packs the 27 framework packages in the solution, plus symbol packages (snupkg). The framework
-is 28: `HultUI.Platform.Android` is not in the solution, because it needs the .NET Android
+packs the 28 framework packages in the solution, plus symbol packages (snupkg). The framework
+is 29: `HultUI.Platform.Android` is not in the solution, because it needs the .NET Android
 workload, and the solution packs `HultUI.Platform.Accessibility.Android` without its Android
-layer for the same reason. A release packs all 28 from `nuget.yml`, with the workload and
+layer for the same reason. A release packs all 29 from `nuget.yml`, with the workload and
 `-p:HultUIAndroid=true`. The two natives packages are not framework packages: each has its own
 workflow and version.
 
@@ -35,7 +34,7 @@ natives packages carry their own. Every package carries `src/icon.png`, the Hult
 | `HultUI.Platform.Accessibility.Windows` / `.Linux` / `.Android` | UIA, AT-SPI and TalkBack bridges. The Android one is platform-neutral (net11.0) plus a net11.0-android layer, which a pack includes only with `-p:HultUIAndroid=true`. |
 | `HultUI.Platform.Android` | HultUI on Android 10 and later: `HultUIActivity`, the activity an app derives from, and the platform's services (Keystore secrets, runtime permissions, Back, TalkBack). `net11.0-android` only; needs the Android workload to build (`docs/ANDROID.md`). |
 | `HultUI.WinForms` | The WinForms host: mount a HultUI tree as a `System.Windows.Forms.Control`. The only `net11.0-windows` package, and the only one not in the cross-platform solution filter. |
-| `HultUI.Godot` | **Held back.** The Godot host: a HultUI tree as a Godot control ([GODOT.md](GODOT.md)). Brings `GodotSharp`, whose version is the oldest Godot a game can use. Its `buildTransitive` targets leave SkiaSharp's 125 MB of debug symbols out of the game. |
+| `HultUI.Godot` | The Godot host: a HultUI tree as a Godot control ([GODOT.md](GODOT.md)). Its drawing on the graphics card is not tested on AMD, and its description and README say so. Brings `GodotSharp`, whose version is the oldest Godot a game can use. Its `buildTransitive` targets leave SkiaSharp's 125 MB of debug symbols out of the game. First published with 0.1.0-preview.3. |
 | `HultUI.Headless` | Headless testing host — consumers test their apps with it. |
 | `HultUI.Media` | Video playback without a decoder: the backend contract, the reactive `MediaPlayer`, `VideoElement`, `VideoPlayer`, and a fake backend for tests. A decoder is a separate package. |
 | `HultUI.Media.Mpv` | The libmpv backend. Bindings and `MpvBackend` only; the native library is the consumer's, per its README. |
@@ -61,20 +60,13 @@ pointing at `artifacts/packages`, referencing `HultUI` + `HultUI.Headless`, usin
 rendered text. That exercises restore, the embedded analyzer, and the runtime in
 one page of code. (First verified 2026-08-16.)
 
-## A package held back
-
-`HultUI.Godot` is packed and used in CI, and published nowhere. `scripts/godot/try_package.py` packs it with
-`-p:IsPackable=true`, which wins over the line in the project file. In `artifacts/godot`, which takes nothing but the
-package from the repository's projects, it then runs the tests inside Godot, builds and plays the
+`HultUI.Godot` needs a game for that. `scripts/godot/try_package.py` packs it, and in `artifacts/godot`, which takes nothing but
+the package from the repository's projects, it runs the tests inside Godot, builds and plays the
 sample game, and looks at what an export takes along ([CI.md](CI.md#the-godot-job)).
 
 ```bash
 python scripts/godot/try_package.py --godot <Godot 4.8, .NET edition>
 ```
-
-To publish it, take `<IsPackable>false</IsPackable>` out of its project file. Correct the number of packages on this page and in
-[CI.md](CI.md), and the sentence in [GODOT.md](GODOT.md) that says it is not published. `nuget.yml` packs and checks it with
-the others as it is.
 
 What a pack must contain is checked by `scripts/check_packages.py <folder> <version>`, which
 `nuget.yml` runs on every pack: each framework package (not one held back) there exactly once, at that version, with
@@ -161,7 +153,7 @@ sources by local path in the symbol files, and only CI's packs are checked and a
 
 | Tag | Workflow | Publishes |
 |---|---|---|
-| `hultui-vX.Y.Z[-pre]` | `nuget.yml` | the 28 framework packages at `X.Y.Z[-pre]` |
+| `hultui-vX.Y.Z[-pre]` | `nuget.yml` | the 29 framework packages at `X.Y.Z[-pre]` |
 | `mpv-natives-vX.Y.Z[-pre]` | `mpv-natives.yml`, its `nuget` job | `HultUI.Media.Mpv.Natives` |
 | `cef-natives-vX.Y.Z[-pre]` | `cef-natives.yml`, its `nuget` job | `HultUI.WebView.Cef.Natives.linux-x64` and `.linux-arm64` |
 
