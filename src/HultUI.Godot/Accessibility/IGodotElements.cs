@@ -42,9 +42,9 @@ internal interface IGodotElements
 
     // ──── during an update ────
 
-    /// <summary>Puts all there is under the control's own element. <paramref name="scale"/> is how many of the control's units
-    /// one of HultUI's is.</summary>
-    void TellTop(G.Rid top, float scale, List<G.Rid> children, bool changed);
+    /// <summary>Puts all there is under the control's own element. <paramref name="place"/> is where in the control
+    /// HultUI's units are.</summary>
+    void TellTop(G.Rid top, G.Transform2D place, List<G.Rid> children, bool changed);
 
     /// <summary>What an element says, and its <paramref name="children"/> in order. The lines of its text are none of them.</summary>
     void Tell(G.Rid element, GodotNode node, List<G.Rid> children, Action<GodotActions, GodotRequest> asked);

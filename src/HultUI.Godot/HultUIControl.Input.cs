@@ -18,19 +18,31 @@ public partial class HultUIControl
 
     /// <summary>Godot asks who a click or the pointer belongs to: HultUI where it has something, else the game or the
     /// control behind.</summary>
-    public override bool _HasPoint(G.Vector2 point)
+    public override bool _HasPoint(G.Vector2 point) => HasUiAt(point);
+
+    /// <param name="at">In the tree's room (<see cref="Area"/>).</param>
+    internal bool HasUiAt(G.Vector2 at)
     {
         if (_window is null || _platform is not { IsHidden: false }) return false;
-        return _transparentBackground
-            ? _window.HasUiAt(ToLayout(point))
-            : new G.Rect2(G.Vector2.Zero, Size).HasPoint(point);
+        return _transparentBackground ? _window.HasUiAt(InLayout(at)) : new G.Rect2(G.Vector2.Zero, Area).HasPoint(at);
     }
 
     private void OnGuiInput(G.InputEvent e)
     {
         if (_window is not { } window) return;
+        bool used = Send(window, e);
+        // Does nothing when a handler has taken the control out of the scene.
+        if (Keeps(e, used)) AcceptEvent();
+    }
+
+    /// <summary>Whether an event goes no further. One of the mouse or a finger does not anyway, by this control's mouse
+    /// filter.</summary>
+    private protected virtual bool Keeps(G.InputEvent e, bool used) => used;
+
+    private bool Send(Window window, G.InputEvent e)
+    {
         // Godot repeats a touch as a mouse, or a mouse as a touch where the project asks for it. One of the two is enough.
-        if (e.Device == G.InputEvent.DeviceIdEmulation) return;
+        if (e.Device == G.InputEvent.DeviceIdEmulation) return false;
 
         bool used = false;
         switch (e)
@@ -38,7 +50,7 @@ public partial class HultUIControl
             case G.InputEventMouseMotion motion:
             {
                 var at = ToLayout(motion.Position);
-                var by = ToLayout(motion.Relative);
+                var by = InLayout(motion.Relative);
                 used = window.SendInput(new HInput.MouseMoveInput(at.X, at.Y, by.X, by.Y, Modifiers(motion)));
                 break;
             }
@@ -80,8 +92,7 @@ public partial class HultUIControl
                 used = SendGamepad(window, e, button);
                 break;
         }
-        // Does nothing when a handler has taken the control out of the scene.
-        if (used) AcceptEvent();
+        return used;
     }
 
     private static KeyModifiers Modifiers(G.InputEventWithModifiers e) => GodotInput.ToModifiers(e.GetModifiersMask());
@@ -125,7 +136,7 @@ public partial class HultUIControl
     }
 
     // Godot moves the focus for the left button alone, and not for a finger it does not repeat as a mouse.
-    private void FollowPress()
+    private protected void FollowPress()
     {
         if (_window?.FocusedElement is not null && !HasFocus() && CanHaveFocus) GrabFocus(hideFocus: true);
     }
@@ -208,7 +219,7 @@ public partial class HultUIControl
     {
         if (!_inputMethodOn || WindowId is not { } id) return;
         // Pixels of the window, the enlarging of the finished picture included.
-        var onScreen = GetViewport().GetScreenTransform() * GetGlobalTransformWithCanvas() * _caret;
+        var onScreen = GetViewport().GetScreenTransform() * ToViewport(_caret);
         InputMethodAt = (G.Vector2I)new G.Vector2(onScreen.Position.X, onScreen.End.Y).Round();
         GDisplay.WindowSetImePosition(InputMethodAt, id);
         GDisplay.WindowSetImeRect((G.Rect2I)onScreen, id);

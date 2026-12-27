@@ -37,7 +37,7 @@ internal sealed class Reader : IDisposable
     public void Frame(int ms = 200)
     {
         _now += ms;
-        Bridge.Tick(_now, Scale);
+        Bridge.Tick(_now, G.Transform2D.Identity.Scaled(new G.Vector2(Scale, Scale)));
         Session.PumpFrame(TimeSpan.FromMilliseconds(ms));
         if (Godot.IsListening) Godot.Flush(Bridge);
     }

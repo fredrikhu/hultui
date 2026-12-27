@@ -17,6 +17,8 @@ public partial class HultUIControl
     public override G.Rid _GetFocusedAccessibilityElement() =>
         _readers is { Focus: { IsValid: true } focus } ? focus : GetAccessibilityElement();
 
+    private protected bool IsRead => _readers is { IsActive: true };
+
     /// <summary>For the factory of HultUI's bridges.</summary>
     internal IAccessibilityBridge ShowToReaders(Window window)
     {

@@ -38,7 +38,7 @@ public partial class HultUIControl : G.Control
     private readonly HultUIControlEvents _events;
     private Window? _window;
     private GodotPlatformWindow? _platform;
-    private ControlPicture? _picture;
+    private GodotPicture? _picture;
     private Func<Element>? _rootFactory;
     private float _userScale = 1f;
     private bool _transparentBackground = true;
@@ -92,6 +92,7 @@ public partial class HultUIControl : G.Control
         {
             _transparentBackground = value;
             if (_window is not null) _window.IsSeeThrough = value;
+            BackgroundChanged();
         }
     }
 
@@ -109,7 +110,7 @@ public partial class HultUIControl : G.Control
     internal static float ClampUserScale(float value) => float.IsNaN(value) ? 1f : Math.Clamp(value, 0.5f, 3f);
 
     internal GodotPlatformWindow? PlatformWindow => _platform;
-    internal ControlPicture? Picture => _picture;
+    internal GodotPicture? Picture => _picture;
 
     // ──── life time ────
 
@@ -137,7 +138,7 @@ public partial class HultUIControl : G.Control
             _window.IsSeeThrough = _transparentBackground;
             // A desktop holds back a window being dragged larger. A panel that grows here is one of the game's animations.
             _window.ResizeThrottleMs = 0;
-            _picture = new ControlPicture(this, HultUIApplicationHost.Shader);
+            _picture = NewPicture();
             _window.SetRoot(_rootFactory());
         }
         catch
@@ -160,7 +161,7 @@ public partial class HultUIControl : G.Control
 
     /// <summary>The window is closing, by <see cref="Unmount"/> or by the app (<see cref="Window.Close"/>): the control is
     /// empty then, until it enters the scene again or is given a <see cref="RootFactory"/>.</summary>
-    internal void LetGo()
+    internal virtual void LetGo()
     {
         ShowMouse();
         SetInputMethod(false);
@@ -199,14 +200,37 @@ public partial class HultUIControl : G.Control
     /// <summary>The app called <see cref="Window.Hide"/>: the control goes.</summary>
     internal void HiddenByHultUI()
     {
-        if (!_showing) Visible = false;
+        if (!_showing) AppShows(false);
     }
 
     /// <summary>The app called <see cref="Window.Show"/>.</summary>
     internal void ShownByHultUI()
     {
-        if (!_showing) Visible = true;
+        if (!_showing) AppShows(true);
     }
+
+    // ──── where a panel in the 3D world differs (HultUIPanelControl) ────
+
+    internal virtual void AppShows(bool visible) => Visible = visible;
+
+    /// <summary>How large the tree's room is, in units: the control's own.</summary>
+    internal virtual G.Vector2 Area => Size;
+
+    /// <summary>Where a point of the control is in that room.</summary>
+    internal virtual G.Vector2 ToArea(G.Vector2 at) => at;
+
+    /// <summary>A part of that room in the viewport's units, or what is around it there.</summary>
+    internal virtual G.Rect2 ToViewport(G.Rect2 part) => GetGlobalTransformWithCanvas() * part;
+
+    /// <summary>From that room to the control, for screen readers.</summary>
+    internal virtual G.Transform2D FromArea => G.Transform2D.Identity;
+
+    /// <summary>Nobody sees it at the moment, and it is to be as it is when somebody does: nothing is drawn.</summary>
+    internal virtual bool IsOutOfView => false;
+
+    internal virtual GodotPicture NewPicture() => new ControlPicture(this, HultUIApplicationHost.CanvasShader, HultUIApplicationHost.White);
+
+    internal virtual void BackgroundChanged() { }
 
     // ──── picture ────
 
@@ -239,20 +263,20 @@ public partial class HultUIControl : G.Control
 
     /// <summary>The control's size in those pixels, and how many of them one of its units is: text is as sharp as
     /// Godot's own.</summary>
-    internal (int Width, int Height, float Scale) PixelSize() => PixelSize(Size, ToPixels());
-
-    private static (int Width, int Height, float Scale) PixelSize(G.Vector2 size, G.Transform2D toPixels)
+    internal (int Width, int Height, float Scale) PixelSize()
     {
         // At least one pixel, of a control no container has sized yet or that is scaled to nothing.
-        float scale = Math.Max(toPixels.X.Length(), 0.01f);
-        return (Pixels(size.X * scale), Pixels(size.Y * scale), scale);
+        float scale = Math.Max(PixelsPerUnitNow, 0.01f);
+        return (Pixels(Area.X * scale), Pixels(Area.Y * scale), scale);
 
         static int Pixels(float length) => Math.Clamp(G.Mathf.RoundToInt(length), 1, 16384);
     }
 
-    internal void BeforeFrame(GodotCard? card)
+    internal virtual float PixelsPerUnitNow => ToPixels().X.Length();
+
+    internal virtual void BeforeFrame(GodotCard? card)
     {
-        _readers?.Tick(Environment.TickCount64, _userScale);
+        _readers?.Tick(Environment.TickCount64, FromArea.ScaledLocal(new G.Vector2(_userScale, _userScale)));
         if (_platform is not { IsHidden: false } platform) return;
         platform.DrawOn(card);
         var (width, height, scale) = PixelSize();
@@ -263,9 +287,15 @@ public partial class HultUIControl : G.Control
     {
         if (_platform is not { IsHidden: false } platform || _picture is not { } picture) return;
         KeepOneFocus();
+        if (platform.Drawn || picture.OnceMore) HandOver(platform, picture);
+        Place(picture);
+    }
+
+    internal virtual void Place(GodotPicture shown)
+    {
+        var picture = (ControlPicture)shown;
         // With HDR 2D on, Forward+ and Mobile hold linear light in the picture. Compatibility never does.
         picture.LinearTarget = GetViewport().UseHdr2D && G.RenderingServer.GetCurrentRenderingMethod() != "gl_compatibility";
-        if (platform.Drawn || picture.OnceMore) HandOver(platform, picture);
         // One texel on one pixel: the rectangle starts on a whole pixel and is as large as the picture. In every
         // frame, for a control or a camera that moves.
         var toPixels = ToPixels();
@@ -276,7 +306,7 @@ public partial class HultUIControl : G.Control
         picture.Place(new G.Rect2(corner, back * (from + picture.Size) - corner), SelfModulate);
     }
 
-    private void HandOver(GodotPlatformWindow platform, ControlPicture picture)
+    private void HandOver(GodotPlatformWindow platform, GodotPicture picture)
     {
         if (platform is { Card: { } card, Surface: SkiaCardRenderSurface painted })
         {
@@ -297,6 +327,8 @@ public partial class HultUIControl : G.Control
         platform.Drawn = false;
     }
 
-    /// <summary>From this control's units to HultUI's, which the player's zoom makes larger.</summary>
-    private Point ToLayout(G.Vector2 at) => new(at.X / _userScale, at.Y / _userScale);
+    /// <summary>From a point of the control to HultUI's units, which the player's zoom makes larger.</summary>
+    private Point ToLayout(G.Vector2 at) => InLayout(ToArea(at));
+
+    private protected Point InLayout(G.Vector2 inArea) => new(inArea.X / _userScale, inArea.Y / _userScale);
 }

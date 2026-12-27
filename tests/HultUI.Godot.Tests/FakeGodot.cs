@@ -115,12 +115,12 @@ internal sealed class FakeGodot : IGodotElements
         return _update.TryGetValue(rid, out var told) ? told : _update[rid] = new Told();
     }
 
-    public void TellTop(G.Rid top, float scale, List<G.Rid> children, bool changed)
+    public void TellTop(G.Rid top, G.Transform2D place, List<G.Rid> children, bool changed)
     {
         _update![Own].Children.Add(top);
         if (!changed) return;
         var told = Begin(top);
-        (told.Scale, told.Children) = (scale, Alive(children));
+        (told.Scale, told.Children) = (place.X.X, Alive(children));
     }
 
     public void Tell(G.Rid rid, GodotNode node, List<G.Rid> children, Action<GodotActions, GodotRequest> asked)

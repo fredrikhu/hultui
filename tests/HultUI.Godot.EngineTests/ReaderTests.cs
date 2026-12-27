@@ -94,6 +94,37 @@ public partial class ReaderTests : Stage
     }
 
     [EngineTest(Alone = true, Window = true)]
+    public async Task AReaderFindsAPanelWhereThePlayerSeesIt()
+    {
+        int clicks = 0;
+        ButtonElement open = null!;
+        var panel = await ShowPanel(() => Flex.Column().Padding(100).AlignItems(Core.Layout.AlignItems.FlexStart).Children(
+            open = Button.New("Open").Width(200).Height(100).OnClick(_ => clicks++)), new Vector3(0.2f, 0.1f, -1.5f), with: p => p.UserScale = 1.25f);
+        using var reader = Read();
+        await TreeWith(reader, "button \"Open\"");
+        await Frames(30);
+        await AtItsPlace("at first");
+        GetViewport().GetCamera3D().Position = new Vector3(0.3f, -0.2f, 0.8f);
+        await Frames(60);
+        await AtItsPlace("after some steps");
+        await reader.Do<IUIAutomationInvokePattern>("Open", Invoke, p => p.Invoke());
+        await Until(() => clicks == 1);
+
+        async Task AtItsPlace(string when)
+        {
+            var corner = default(System.Drawing.Point);
+            ClientToScreen(Window, ref corner);
+            var box = open.WindowBorderBox;
+            Vector2 At(float x, float y) => GetWindow().GetFinalTransform() * On(panel, new Vector2(x, y) * panel.UserScale) + new Vector2(corner.X, corner.Y);
+            Vector2 from = At(box.X, box.Y), to = At(box.Right, box.Bottom);
+            var read = await reader.Of("Open", e => e.CurrentBoundingRectangle);
+            bool near = Math.Abs(read.left - from.X) <= 2 && Math.Abs(read.top - from.Y) <= 2
+                && Math.Abs(read.right - to.X) <= 2 && Math.Abs(read.bottom - to.Y) <= 2;
+            Check(near, $"{when} it is seen at {from}..{to} and read at {read.left},{read.top}..{read.right},{read.bottom}");
+        }
+    }
+
+    [EngineTest(Alone = true, Window = true)]
     public async Task AReaderDoesWhatAPlayerDoes()
     {
         int clicks = 0;

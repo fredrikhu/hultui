@@ -3,8 +3,11 @@
 Its window station has a clipboard, a pointer and a focus of its own, so a test can use all three without taking them
 from the person at the computer.
 """
-import ctypes, subprocess, tempfile
+import ctypes, subprocess, tempfile, threading
 from ctypes import wintypes as w
+
+# The whole process moves to another window station while it makes a desktop there: one thread at a time.
+MOVING = threading.Lock()
 
 
 class StartupInfo(ctypes.Structure):
@@ -39,14 +42,15 @@ def run(command, env, timeout):
             raise ctypes.WinError(ctypes.get_last_error())
         return result
 
-    ours = check(user.GetProcessWindowStation())
-    # No name: only an administrator may give one. Windows names it after the logon session.
-    station = check(user.CreateWindowStationW(None, 0, 0x37F, None))
-    check(user.SetProcessWindowStation(station))
-    try:
-        desktop = check(user.CreateDesktopW("hultui-tests", None, None, 0, 0x1FF, None))
-    finally:
-        check(user.SetProcessWindowStation(ours))
+    with MOVING:
+        ours = check(user.GetProcessWindowStation())
+        # No name: only an administrator may give one. Windows names it after the logon session.
+        station = check(user.CreateWindowStationW(None, 0, 0x37F, None))
+        check(user.SetProcessWindowStation(station))
+        try:
+            desktop = check(user.CreateDesktopW("hultui-tests", None, None, 0, 0x1FF, None))
+        finally:
+            check(user.SetProcessWindowStation(ours))
     name = ctypes.create_unicode_buffer(256)
     check(user.GetUserObjectInformationW(station, 2, name, ctypes.sizeof(name), None))
 

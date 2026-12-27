@@ -134,4 +134,51 @@ public partial class SpeedTests : Stage
 
         static double Median(List<double> of) { of.Sort(); return of[of.Count / 2]; }
     }
+
+    [EngineTest(Window = true)]
+    public async Task What_panels_in_the_world_cost()
+    {
+        DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled);
+        Engine.MaxFps = 0;
+        var camera = new Camera3D { Current = true };
+        World.AddChild(camera);
+        List<HultUIPanel3D> panels = [];
+        TextElement status = null!;
+        double none = (await Time(null)).Ms;
+        foreach (int count in new[] { 1, 10, 50 })
+        {
+            while (panels.Count < count)
+            {
+                int i = panels.Count;
+                panels.Add(await ShowPanel(() => Flex.Column(gap: 10).Padding(30).Children(
+                        status = Text.New($"Panel {i}").FontSize(30f), Button.New("Open the door").Height(60), Slider.New(50).Width(400), Text.New("Nothing yet")),
+                    count == 1 ? new Vector3(0, 0, -0.8f) : new Vector3(i % 10 - 4.5f, i / 10 - 2, -5), with: p => p.TransparentBackground = i % 2 == 0));
+            }
+            await Frames(60);
+            var rest = await Time(null);
+            int step = 0;
+            var turning = await Time(() => camera.RotationDegrees = new Vector3(0, 3 * MathF.Sin(++step * 0.05f), 0));
+            var changing = await Time(() => status.Content = $"Step {++step}");
+            GD.Print($"TESTS {count} panels: {rest.Ms - none:0.000} ms a frame at rest ({rest.Bytes} bytes), {turning.Ms - none:0.000} while the player turns ({turning.Bytes} bytes), "
+                + $"{changing.Ms - none:0.000} with a change in one; over the {none:0.000} without any");
+        }
+        Engine.MaxFps = 120;
+
+        async Task<(double Ms, long Bytes)> Time(Action? change)
+        {
+            List<double> took = [];
+            List<long> bytes = [];
+            for (int i = 0; i < 400; i++)
+            {
+                long from = GC.GetAllocatedBytesForCurrentThread(), at = Stopwatch.GetTimestamp();
+                change?.Invoke();
+                await Frames(1);
+                took.Add(Stopwatch.GetElapsedTime(at).TotalMilliseconds);
+                bytes.Add(GC.GetAllocatedBytesForCurrentThread() - from);
+            }
+            took.Sort();
+            bytes.Sort();
+            return (took[200], bytes[200]);
+        }
+    }
 }

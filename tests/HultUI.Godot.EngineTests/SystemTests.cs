@@ -199,6 +199,24 @@ public partial class SystemTests : Stage
         }
     }
 
+    [EngineTest(Alone = true)]
+    public async Task The_candidates_are_under_the_caret_of_a_panel()
+    {
+        TextInputElement field = null!;
+        var panel = await ShowPanel(() => Flex.Column().Padding(100).Children(field = TextInput.New("").Width(300).Height(34)),
+            new Vector3(0, 0, -1), new Vector3(0, 30, 0), p => p.UserScale = 1.5f);
+        await Click(Middle(panel, field));
+        await Type("abc");
+        await Frames(2);
+        Vector2 Corner(float x, float y) => GetViewport().GetScreenTransform() * On(panel, new Vector2(x, y) * 1.5f);
+        var box = field.WindowBorderBox;
+        Vector2 from = Corner(box.X, box.Y), to = Corner(box.X + 80, box.Bottom + 4), first = panel.Control.InputMethodAt;
+        Check(first.X > from.X && first.X < to.X && first.Y > from.Y && first.Y < to.Y, $"{first} is not in {from}..{to}");
+        await Type("defghi");
+        await Frames(2);
+        Check(panel.Control.InputMethodAt.X > first.X + 20, $"{panel.Control.InputMethodAt} after {first}");
+    }
+
     [EngineTest]
     public async Task What_is_composed_shows_and_is_typed()
     {

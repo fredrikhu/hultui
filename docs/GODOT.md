@@ -1,7 +1,8 @@
 # HultUI in a Godot game
 
-`HultUI.Godot` shows a HultUI element tree as a Godot control: menus, a HUD, an inventory, an editor inside the game.
-Godot keeps its window, its loop and its input. Where HultUI draws nothing, the game shows and takes the clicks.
+`HultUI.Godot` shows a HultUI element tree as a Godot control: menus, a HUD, an inventory, an editor inside the game. Or on
+a thing in the 3D world: a screen on a wall, a keypad. Godot keeps its window, its loop and its input. Where HultUI draws
+nothing, the game shows and takes the clicks.
 
 **It is not on nuget.org yet.** What is left is a test of its drawing on AMD and Intel graphics cards. Until then a game
 builds it from this repository, as `samples/HultUI.Samples.Godot` does.
@@ -148,6 +149,74 @@ More about focus inside HultUI is in [FOCUS.md](FOCUS.md).
 - **HDR 2D:** with `rendering/viewport/hdr_2d` on, see-through panels look more see-through in Forward+ and Mobile, as Godot's
   own controls do. Solid ones and their text do not change.
 
+## Panels in the 3D world
+
+`HultUIPanel3D` shows a tree on a surface in the world:
+
+```csharp
+using HultUI.Core.Builders;
+using HultUI.Godot;
+
+public partial class DoorPanel : HultUIPanel3D
+{
+    public event Action? Opened;
+
+    public DoorPanel()
+    {
+        LayoutSize = new Godot.Vector2(480, 320);
+        TransparentBackground = false;
+        RootFactory = () =>
+            Flex.Column(gap: 16).Padding(32).Children(
+                Text.New("Airlock 3").FontSize(32f),
+                Button.New("Open the door").OnClick(_ => Opened?.Invoke()));
+    }
+}
+```
+
+1. Add a `MeshInstance3D` to the scene, and give it a `QuadMesh` of 0.6 by 0.4 m: the proportions of `LayoutSize`.
+2. Attach the script to it, and press Play.
+
+- **The mesh is yours.** The picture follows its texture coordinates, so a curved screen works as well. Without a mesh the panel
+  makes a flat one, 1 m wide, that faces the node's +Z.
+- **It shines by itself, as a screen does.** No light or shadow falls on it. Fog and the environment's tone mapping change its
+  colours, as they do all others.
+- **Use `TransparentBackground = false` for a screen.** Godot then draws it as a solid thing. Glass and smoke near a see-through
+  one can come in the wrong order, as with all that is see-through in Godot.
+- **The keyboard and the gamepad work the panel with the focus:** after a click in it, or `GrabFocus()`. A click beside it gives
+  them back to the game. Tab and the arrows do not leave it, and none comes to it from a menu.
+
+### Who gets the mouse
+
+The mouse and a finger work a panel as they do a control, through the current camera of its viewport.
+
+- **What is on the screen comes first,** then the nearest panel. From behind, a panel takes nothing.
+- **A crosshair works.** With the mouse caught (`Input.MouseMode = Captured`) the pointer is in the middle of the screen. Motion
+  still reaches `_UnhandledInput`, so the player looks around, and drags a slider by it.
+- **A wall is in the way if it has a physics body** in one of the layers of `CollisionMask`, the first unless set. In a project
+  that runs 3D physics on a separate thread no wall is.
+- **`Reach`** is how far from the camera it works, in metres. There is no limit unless set.
+
+A game with a pointer of its own, such as a laser from the player's hand, gives the panel the point in each frame:
+
+```csharp
+panel.Reach = 0;   // not for the mouse
+
+var at = panel.PointOn(hand.GlobalPosition, -hand.GlobalBasis.Z);
+bool isUi = panel.Point(at, pressed: trigger > 0.5f);
+```
+
+`Point` says whether HultUI has something there. What is between the hand and the panel is the game's to find out: give `null`
+then.
+
+### Many panels
+
+- **A panel is drawn when it changes and a camera sees it.** One change costs what it does in a control.
+- **Panels that stand still cost little:** ten of them about 0.1 ms a frame, fifty 0.3 to 0.8 ms, at 1080p on the computer
+  below.
+- **`PixelsPerUnit` is how sharp it is,** 2 unless set. 800 by 450 units take 15 MB of the card's memory then with Direct3D 12,
+  and 22 with Vulkan. At 1 it is a third of that, and also less work for the card from far away: enough for all that nobody
+  reads from close up.
+
 ## Screen readers
 
 Narrator, NVDA and Orca read HultUI's controls in a game as they read Godot's own: what has the focus, its state and what is
@@ -220,7 +289,8 @@ Assert.NotNull(session.Window.FindByText("3 coins"));
 
 - The on-screen keyboard, files dropped on the window, and mouse pointers of the app's own.
 - The system's settings for reduced motion, contrast and text size: HultUI does not hear of them in a game.
-- Panels in the 3D world, on a wall or a screen in the game.
+- Panels in the 3D world have not been tried in virtual reality. On a split screen a panel answers the pointer in its own
+  viewport only.
 - A tray icon, a custom title bar and the inspector window (F12): the window is the game's.
 - Video (`HultUI.Media`) and web pages (`HultUI.WebView`) in a game have not been tried.
 
@@ -233,6 +303,9 @@ Assert.NotNull(session.Window.FindByText("3 coins"));
 | A paused menu does not answer | Its `ProcessMode` is not `Always` |
 | Clicks do not reach the game | An element over it has a background. Take it off, or set `IsHitTestVisible = false` |
 | A dropdown is cut off | The control is too small for it. Use one over the whole screen |
+| A panel in the world is of one colour, and does not answer | Its mesh has no texture coordinates |
+| A panel in the world shows, and does not answer | A physics body is before it, the player's own for instance: see `CollisionMask`. Or it is out of `Reach` |
+| A panel in the world cannot be seen | It faces away: a `QuadMesh` faces the node's +Z |
 | NVDA says the window's name and no more | The game started slowly. Go to another window and back |
 | A tool that reads the controls finds an empty window | Godot found no screen reader. Start the game with `--accessibility always` |
 | Tab does not leave for a Godot control | The two are in different trees of controls. Give them one parent `Control` |

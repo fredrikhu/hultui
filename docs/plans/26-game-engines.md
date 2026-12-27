@@ -4,7 +4,8 @@
 [`spikes/GodotHello`](../../spikes/GodotHello/README.md). Phase 2 is built, steps 2.1 to 2.6: the package
 `HultUI.Godot`, its guide ([GODOT.md](../GODOT.md)), a sample game and a CI job. **It is not published:** no AMD or Intel
 card has been tested, which is left of step 2.4 and comes first (§10, 1). Phase 3, screen readers, is built too, and heard
-with NVDA, Narrator and Orca (§4.6). Of phase 4, drawing with Vulkan is built (step 4.2).
+with NVDA, Narrator and Orca (§4.6). Of phase 4, drawing with Vulkan (step 4.2) and panels in the 3D world (step 4.3) are
+built.
 Every decision in §9 is made.
 Checked against 72097074, which was `origin/main` on 2026-12-26.
 
@@ -346,6 +347,28 @@ after the other. Drawing on the CPU stays as the fallback whatever the outcome.
 - **In the editor** the control is an empty rectangle and does not run HultUI. A game that is played runs in
   its own process, so reloading scripts in the editor is not a problem.
 
+### 4.9 Panels in the 3D world
+
+`HultUIPanel3D` (step 4.3) is a `MeshInstance3D`, so the game has its mesh, layers and visibility range in the editor.
+
+- **Inside it is a control over the whole viewport** with nothing to see, on a layer under all others. Godot asks it whether a
+  point is its own, and it answers with the ray through the camera. So hover, drags, the pointer's shape, the focus, the
+  keyboard, the gamepad and screen readers go the way they do for any control, and a HUD comes first.
+- **Not by Godot's picking through physics.** That comes after `_UnhandledInput`, only with the physics' steps and not with a
+  caught mouse, and it cannot say that HultUI used a click.
+- **The point is found on the mesh's own triangles** (`PanelShape`), by its texture coordinates. A drag past the edge goes on in
+  the plane of the last triangle.
+- **The player moves and the mouse does not:** once a frame each panel in view compares the ray with the last one.
+- **A caught mouse's motion goes on to the game.** Under a control's usual filter the player's view would stop dead at a panel.
+- **The shader takes the mean of what a pixel of the screen covers,** up to 64 reads. Godot has no smaller versions of a picture
+  that changes, and with one read text shimmers from far away.
+- **Out of view nothing is drawn.** The window counts as minimized, and an open menu stays open.
+- **For screen readers** the panel is where three of its corners are seen, four times a second at most.
+
+Two findings changed controls as well. With a render thread of its own, Godot looks into an image it was handed only later,
+and all tiles of a picture went through one: a picture drawn in memory could show one tile in several places. Each has its own
+now. And an empty `CanvasLayer` costs Godot 0.015 ms a frame in Compatibility, so a panel's is taken out of the drawing.
+
 ## 5. Impact on the rest of HultUI
 
 | Area | Impact |
@@ -433,7 +456,7 @@ Each row is one PR.
 | Step | What | Needs | Size |
 |---|---|---|---|
 | 4.2 | Drawing on the GPU with Vulkan (§4.7). **Done 2026-12-27, but for the test on AMD and Intel cards** | 2.4 | M to L |
-| 4.3 | Panels in the 3D world: the texture on a mesh, with the pointer given as a point on it | 2.3 | M |
+| 4.3 | Panels in the 3D world: the texture on a mesh, with the pointer given as a point on it (§4.9). **Done 2026-12-27, but for a try in virtual reality** | 2.3 | M |
 | 4.4 | Drawing on the GPU with OpenGL, for Compatibility: a prototype and its report, then go or no-go | 4.2 | M for the prototype |
 
 ### Phase 5: Unity
@@ -453,7 +476,7 @@ Each row is one PR.
 | **Inside Godot, `--headless`** | The control in a real scene tree: input to handler, focus, disposal, scene change (`tests/HultUI.Godot.EngineTests`) | `run.py` there, on Windows and Linux; CI's `godot` job on Linux |
 | **The package, as a game uses it** | In a folder that has only the package: the tests inside Godot, the sample game played to its end through Godot's input, and what an export takes along (`scripts/godot/try_package.py`) | CI's `godot` job; the same command at the desk |
 | **Skia on a host's device** | Direct3D 12 and Vulkan: the surface against the one that draws in memory, the shaders made ahead, what is given back, and no rule of the API broken by the account of Windows' debug layer or Khronos' validation layer (`SkiaCardRenderSurfaceTests`) | The normal suites: on Windows' software card, on Mesa's in CI's `test-linux`, and on each card the computer has |
-| **Real window** | The same tests, and pixels in each renderer, HDR 2D, clipboard, IME on and off, file dialogs, frame time | `run.py --window`, by hand. On Windows the window opens on a desktop of its own that nobody sees |
+| **Real window** | The same tests, and pixels in each renderer (a panel's too, straight on and from far away), HDR 2D, clipboard, IME on and off, file dialogs, frame time | `run.py --window`, by hand. On Windows the window opens on a desktop of its own that nobody sees |
 | **Screen readers, without one** | What each element says, and what is told when, against a fake Godot that refuses what the real one does (`tests/HultUI.Godot.Tests`). In a hidden window, what a real UIA client finds, does and hears (`ReaderTests`) | The normal suites; `run.py --window --filter ReaderTests`. Speed: `--filter ReaderSpeed` |
 | **Screen readers** | What NVDA and Narrator say (`scripts/reader-vm/checks/godot.json`), and Orca | The reader VM and the Orca harness |
 

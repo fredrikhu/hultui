@@ -20,7 +20,9 @@ public static class HultUIApplicationHost
 
     private static Application? _application;
     private static HultUIFrames? _frames;
-    private static PictureShader? _shader;
+    // For a control; in the 3D world, for a solid panel and a see-through one.
+    private static readonly PictureShader?[] Shaders = new PictureShader?[3];
+    private static G.ImageTexture? _white;
     private static GodotCard? _card;
     private static bool _cardAskedFor;
     private static Theme _theme = Theme.Dark;
@@ -76,7 +78,21 @@ public static class HultUIApplicationHost
         }
     }
 
-    internal static PictureShader Shader => _shader ??= new PictureShader();
+    internal static PictureShader CanvasShader => Shaders[0] ??= new PictureShader(PictureShader.Canvas);
+
+    internal static PictureShader WorldShader(bool seeThrough) =>
+        Shaders[seeThrough ? 2 : 1] ??= new PictureShader(PictureShader.InWorld(seeThrough));
+
+    internal static G.ImageTexture White
+    {
+        get
+        {
+            if (_white is not null) return _white;
+            using var white = G.Image.CreateEmpty(1, 1, false, G.Image.Format.Rgba8);
+            white.Fill(G.Colors.White);
+            return _white = G.ImageTexture.CreateFromImage(white);
+        }
+    }
 
     /// <summary>A window for <paramref name="control"/>, and the application if this is the first.</summary>
     internal static (Window Window, GodotPlatformWindow PlatformWindow) Mount(HultUIControl control)
@@ -144,8 +160,10 @@ public static class HultUIApplicationHost
         _card?.Dispose();
         _card = null;
         _cardAskedFor = false;
-        _shader?.Dispose();
-        _shader = null;
+        foreach (var shader in Shaders) shader?.Dispose();
+        Array.Clear(Shaders);
+        _white?.Dispose();
+        _white = null;
         _frames = null;
     }
 }
