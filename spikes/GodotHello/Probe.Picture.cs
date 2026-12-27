@@ -6,10 +6,11 @@ namespace GodotHello;
 // HultUI's own pixels are laid over the second one by hand.
 public partial class Probe
 {
-    private async Task Picture()
+    private async Task Picture(HultUIControl? of = null, string name = "")
     {
         Main.Still = true;
-        var ui = Main.Ui;
+        var ui = of ?? Main.Ui;
+        var viewport = ui.GetViewport();
         if (Main.Arg("resizes") is { } times)
         {
             // A window dragged by its edge: another texture in every frame, with frames still on their way.
@@ -38,10 +39,10 @@ public partial class Probe
             Check($"{times} resizes leave no memory behind", left - before < 10, $"{before:0} MB before, {most:0} at most, {after:0} after, {left:0} when let go{kept}");
         }
         await Frames(30);
-        var with = await Grab();
+        var with = await Grab(viewport);
         ui.Visible = false;
-        var without = await Grab();
-        var again = await Grab();
+        var without = await Grab(viewport);
+        var again = await Grab(viewport);
         ui.Visible = true;
         await Frames(3);
 
@@ -49,10 +50,10 @@ public partial class Probe
         Check("two pictures of the still scene are the same", Differ(without, again, 0) == 0, Differ(without, again, 0));
         var p = ui.Platform;
         Check("one HultUI pixel for each pixel of the screen", p.PixelWidth == w && p.PixelHeight == h, $"{p.PixelWidth}x{p.PixelHeight} on {w}x{h}");
-        if (p.PixelWidth != w || p.PixelHeight != h) { Save(with, "game"); return; }
+        if (p.PixelWidth != w || p.PixelHeight != h) { Save(with, name + "game"); return; }
 
         byte[] own = Pixels(ui);   // premultiplied BGRA
-        bool linear = HultUIControl.BlendsInLinearLight(GetViewport());
+        bool linear = HultUIControl.BlendsInLinearLight(viewport);
         var expected = new Shot(w, h, new byte[w * h * 3]);
         int overWhite = 0, opaque = 0, opaqueOff = 0, opaqueMax = 0, blended = 0, blendedOff = 0, blendedMax = 0, asOwnWindowMax = 0;
         long asOwnWindowSum = 0;
@@ -61,7 +62,7 @@ public partial class Probe
             int a = own[i * 4 + 3];
             int off = 0, plain = 0;
             // The scene can be brighter than white where the picture holds linear light, and the 8 bits read back cannot say by how much.
-            bool clipped = GetViewport().UseHdr2D && Math.Max(without.Rgb[i * 3], Math.Max(without.Rgb[i * 3 + 1], without.Rgb[i * 3 + 2])) == 255;
+            bool clipped = viewport.UseHdr2D && Math.Max(without.Rgb[i * 3], Math.Max(without.Rgb[i * 3 + 1], without.Rgb[i * 3 + 2])) == 255;
             for (int c = 0; c < 3; c++)
             {
                 int src = own[i * 4 + 2 - c];
@@ -91,17 +92,17 @@ public partial class Probe
         Check($"see-through pixels blend as {(linear ? "linear light" : "sRGB")} says, within 2", blendedOff == 0,
             $"{blended} pixels, {blendedOff} off, largest {blendedMax}; {overWhite} over a scene brighter than white, not judged");
         GD.Print($"     against blending as HultUI's own window does: largest {asOwnWindowMax}, mean {asOwnWindowSum / (double)Math.Max(1, blended):0.0}");
-        Save(with, "game");
-        Save(expected, "expected");
+        Save(with, name + "game");
+        Save(expected, name + "expected");
     }
 
     private readonly record struct Shot(int Width, int Height, byte[] Rgb);
 
-    private async Task<Shot> Grab()
+    private async Task<Shot> Grab(Viewport viewport)
     {
         await Frames(4);
         await ToSignal(RenderingServer.Singleton, RenderingServerInstance.SignalName.FramePostDraw);
-        using var image = GetViewport().GetTexture().GetImage();
+        using var image = viewport.GetTexture().GetImage();
         int w = image.GetWidth(), h = image.GetHeight();
         var rgb = new byte[w * h * 3];
         if (image.GetFormat() is Image.Format.Rgbah or Image.Format.Rgbh)

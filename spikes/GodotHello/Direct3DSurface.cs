@@ -24,7 +24,7 @@ namespace GodotHello;
 /// one they did not allocate (_texture_create_shared_from_slice in its Direct3D 12 driver).</item>
 /// </list>
 /// </remarks>
-internal sealed unsafe class Direct3DSurface : IRenderSurface
+internal sealed unsafe class Direct3DSurface : CardSurface
 {
     // What HultUI.Rendering.Skia's own surfaces do and one outside it cannot. A real surface would live there.
     [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "SetCanvas")]
@@ -64,7 +64,7 @@ internal sealed unsafe class Direct3DSurface : IRenderSurface
     }
 
     /// <summary>Null where Godot does not draw with Direct3D 12: the control then takes another route.</summary>
-    public static Direct3DSurface? Create(SkiaTextServices text) =>
+    public static new Direct3DSurface? Create(SkiaTextServices text) =>
         RenderingServer.GetRenderingDevice() is { } godot && RenderingServer.GetCurrentRenderingDriverName() == "d3d12"
             ? new Direct3DSurface(godot, text) : null;
 
@@ -82,11 +82,21 @@ internal sealed unsafe class Direct3DSurface : IRenderSurface
         return d3d.Messages();
     }
 
-    /// <summary>Megabytes of the graphics card's memory this process uses; -1 without Direct3D 12.</summary>
+    [DllImport("dxgi.dll")] private static extern int CreateDXGIFactory1(in Guid iid, out nint factory);
+
+    /// <summary>Megabytes of the graphics card's memory this process uses, with OpenGL too; -1 where nobody knows.</summary>
     public static double MemoryInUse()
     {
-        if (RenderingServer.GetRenderingDevice() is not { } godot || RenderingServer.GetCurrentRenderingDriverName() != "d3d12") return -1;
-        nint adapter = (nint)godot.GetDriverResource(RenderingDevice.DriverResource.PhysicalDevice, default, 0);
+        nint adapter;
+        if (RenderingServer.GetRenderingDevice() is { } godot && RenderingServer.GetCurrentRenderingDriverName() == "d3d12")
+            adapter = (nint)godot.GetDriverResource(RenderingDevice.DriverResource.PhysicalDevice, default, 0);
+        else
+        {
+            if (!OperatingSystem.IsWindows() || CreateDXGIFactory1(new Guid("770aae78-f26f-4dba-a829-253c83d1b387"), out nint factory) < 0) return -1;
+            nint first;   // the computer's first card, which is Godot's too where there is one
+            if (((delegate* unmanaged[Stdcall]<nint, uint, nint*, int>)(*(nint**)factory)[7])(factory, 0, &first) < 0) return -1;
+            adapter = first;
+        }
         Guid iid = new("645967a4-1392-4310-a798-8053ce3e93fd");   // IDXGIAdapter3
         if (Marshal.QueryInterface(adapter, in iid, out nint adapter3) < 0) return -1;
         ulong* info = stackalloc ulong[4];   // budget, in use, two about reservations
@@ -95,21 +105,10 @@ internal sealed unsafe class Direct3DSurface : IRenderSurface
         return info[1] / 1e6;
     }
 
-    public IRenderContext RenderContext => _renderContext;
-    public IMeasureContext MeasureContext => _text.MeasureContext;
-    public int PixelWidth { get; private set; }
-    public int PixelHeight { get; private set; }
+    public override IRenderContext RenderContext => _renderContext;
+    public override IMeasureContext MeasureContext => _text.MeasureContext;
 
-    /// <summary>The texture Godot shows. Another one after each Resize.</summary>
-    public Rid Texture { get; private set; }
-
-    /// <summary>Milliseconds this thread spent in the last frame's hand-over: Skia's flush and submit.</summary>
-    public double LastSubmitMs { get; private set; }
-
-    /// <summary>Waits in Present for the graphics card to finish. For measuring only.</summary>
-    public static bool WaitForPaint { get; set; }
-
-    public void Resize(int widthPx, int heightPx, float scaleFactor)
+    public override void Resize(int widthPx, int heightPx, float scaleFactor)
     {
         Free();
         PixelWidth = widthPx;
@@ -147,7 +146,7 @@ internal sealed unsafe class Direct3DSurface : IRenderSurface
         while (Leaving.TryPeek(out var old) && (ulong)Engine.GetFramesDrawn() > old.Frame + 8) Marshal.Release(Leaving.Dequeue().Resource);
     }
 
-    public void Present()
+    public override void Present()
     {
         long start = Stopwatch.GetTimestamp();
         _surface!.Canvas.Flush();
@@ -155,12 +154,10 @@ internal sealed unsafe class Direct3DSurface : IRenderSurface
         LastSubmitMs = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
     }
 
-    /// <summary>Once a frame. Skia keeps what it made for sizes that are gone, blurred shadows above all, up to its
-    /// limit of 268 MB; what no frame has used for two seconds goes.</summary>
-    public void Tidy() => _skia.PurgeUnusedResources(2000);
+    public override void Tidy() => _skia.PurgeUnusedResources(2000);
 
     /// <summary>Has Godot copy the painted texture in the frame it is about to draw.</summary>
-    public void HandOver()
+    public override void HandOver()
     {
         if (WaitForPaint) _godot.CaptureTimestamp("HultUI copy");
         _godot.TextureCopy(_ownRid, Texture, Vector3.Zero, Vector3.Zero, new Vector3(PixelWidth, PixelHeight, 1), 0, 0, 0, 0);
@@ -169,7 +166,7 @@ internal sealed unsafe class Direct3DSurface : IRenderSurface
 
     /// <summary>Milliseconds the graphics card spent on Godot's copy a few frames ago, measured while
     /// <see cref="WaitForPaint"/> is on; null when that frame had none.</summary>
-    public double? CopyMs()
+    public override double? CopyMs()
     {
         ulong from = 0, to = 0;
         for (uint i = 0; i < _godot.GetCapturedTimestampsCount(); i++)
@@ -180,8 +177,7 @@ internal sealed unsafe class Direct3DSurface : IRenderSurface
         return from > 0 && to > from ? (to - from) / 1e6 : null;
     }
 
-    /// <summary>What Skia keeps for the next frames. With <paramref name="letGo"/> it first frees all it can.</summary>
-    public string Kept(bool letGo = false)
+    public override string Kept(bool letGo = false)
     {
         if (letGo)
         {
@@ -192,8 +188,7 @@ internal sealed unsafe class Direct3DSurface : IRenderSurface
         return $"Skia keeps {count} things of {bytes / 1e6:0} MB, limit {_skia.GetResourceCacheLimit() / 1e6:0}; {Leaving.Count} textures leaving";
     }
 
-    /// <summary>The painted pixels, RGBA and premultiplied, read back from the graphics card. Waits for it.</summary>
-    public byte[] ReadPixels(int x, int y, int width, int height)
+    public override byte[] ReadPixels(int x, int y, int width, int height)
     {
         var pixels = new byte[width * height * 4];
         fixed (byte* to = pixels)
@@ -217,7 +212,7 @@ internal sealed unsafe class Direct3DSurface : IRenderSurface
         Texture = default;
     }
 
-    public void Dispose()
+    public override void Dispose()
     {
         Free();
         _renderContext.Dispose();

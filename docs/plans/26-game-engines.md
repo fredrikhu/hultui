@@ -5,7 +5,7 @@
 `HultUI.Godot`, its guide ([GODOT.md](../GODOT.md)), a sample game and a CI job. **It is not published:** no AMD or Intel
 card has been tested, which is left of step 2.4 and comes first (§10, 1). Phase 3, screen readers, is built too, and heard
 with NVDA, Narrator and Orca (§4.6). Of phase 4, drawing with Vulkan (step 4.2) and panels in the 3D world (step 4.3) are
-built.
+built. Drawing with OpenGL has a prototype and a report (step 4.4): go, and step 4.5 would build it.
 Every decision in §9 is made.
 Checked against 72097074, which was `origin/main` on 2026-12-26.
 
@@ -274,7 +274,7 @@ whether a list or everything changes). A menu that stands still costs nothing at
 |---|---|---|
 | Forward+ or Mobile on Direct3D 12 | Skia paints on Godot's device and queue into a texture of ours, and Godot copies it into its own | **Built (step 2.4):** `SkiaDirect3DContext` and `SkiaCardRenderSurface` in `HultUI.Rendering.Skia`, `GodotCard` in the package |
 | Forward+ or Mobile on Vulkan | The same, with one copy more: Skia paints into a texture Godot never sees | **Built (step 4.2):** `SkiaVulkanContext`, with the same surface and the same class in the package |
-| Compatibility (OpenGL) | Not tested: Skia paints into a texture in Godot's own OpenGL context, as `SkiaGLRenderSurface` does in a window | Step 4.4, a prototype first. Until then it stays on the CPU |
+| Compatibility (OpenGL) | Skia paints in an OpenGL context of our own into a texture that Godot shows as it is, with no copy | **Prototype: go (step 4.4).** 0.4 ms a frame at both sizes. Until step 4.5 it stays on the CPU |
 
 **Measured in the package** (step 2.4, i7-14700K, RTX 4080, the page of §4.3, what a changed frame costs the game's thread
 in all, both ways on the same day):
@@ -331,8 +331,22 @@ and under 0.1 ms to copy.
 projects keep Vulkan, and Linux uses it.
 
 **OpenGL last, after Vulkan.** Projects that choose Compatibility use it, and by default so do games on a computer with
-neither Vulkan nor Direct3D 12. Skia and Godot would change the same OpenGL state, so each has to find its own again
-after the other. Drawing on the CPU stays as the fallback whatever the outcome.
+neither Vulkan nor Direct3D 12. Drawing on the CPU stays as the fallback.
+
+**The prototype's answer for OpenGL is go** (step 4.4, 2026-12-27, [report](../../spikes/GodotHello/README.md#drawing-on-the-graphics-card-opengl)):
+
+- **A changed frame costs 0.4 ms** at 1080p and at 4K, against 2.1 to 2.6 ms and 8.7 to 12 ms in memory (RTX 4080).
+- **A context of our own, not Godot's.** Skia and Godot would change the same settings in one. Two contexts keep them apart
+  and share the texture. The change to ours and back takes 0.11 ms of the 0.4. Painting in Godot's own context saves that,
+  but it has to read and put back more than 100 settings, and it leaves the shaders to be made in the game's own frames.
+- **Godot's own drawing does not change by one bit** in 24 frames that use textures, meshes, shaders, lights and blending
+  while HultUI paints.
+- **It fits what is there.** A `SkiaOpenGLContext` beside the two others makes its shaders on a thread as they do. New is
+  that the base class has to say when a painted frame begins and ends, for the change of contexts.
+- **It works where Godot has a render thread of its own,** which the two other ways leave to memory. Godot 4.8 itself can
+  crash in that arrangement, by a fault of its own that the report describes. Godot calls it experimental.
+- **In memory stay** ANGLE, which Godot takes for some older cards, and macOS.
+- **Not known:** what the change of contexts costs with AMD's and Intel's drivers, and Wayland.
 
 ### 4.8 Shipping a game
 
@@ -457,7 +471,8 @@ Each row is one PR.
 |---|---|---|---|
 | 4.2 | Drawing on the GPU with Vulkan (§4.7). **Done 2026-12-27, but for the test on AMD and Intel cards** | 2.4 | M to L |
 | 4.3 | Panels in the 3D world: the texture on a mesh, with the pointer given as a point on it (§4.9). **Done 2026-12-27, but for a try in virtual reality** | 2.3 | M |
-| 4.4 | Drawing on the GPU with OpenGL, for Compatibility: a prototype and its report, then go or no-go | 4.2 | M for the prototype |
+| 4.4 | Drawing on the GPU with OpenGL, for Compatibility: a prototype and its report, then go or no-go. **Prototype done 2026-12-27: go** (§4.7) | 4.2 | M for the prototype |
+| 4.5 | OpenGL in the package: `SkiaOpenGLContext`, the contexts of Windows and Linux in `GodotCard`, tests in Compatibility on both, the guide's table. **Waits for the decision** | 4.4 | M |
 
 ### Phase 5: Unity
 

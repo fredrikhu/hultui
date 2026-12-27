@@ -8,7 +8,7 @@ public partial class Main : Node3D
     private readonly List<MeshInstance3D> _boxes = [];
 
     public Pages Pages { get; private set; } = null!;
-    public HultUIControl Ui { get; private set; } = null!;
+    public HultUIControl Ui { get; set; } = null!;
     public Control Layer { get; private set; } = null!;
     public Button Before { get; private set; } = null!;
     public LineEdit After { get; private set; } = null!;
@@ -31,7 +31,7 @@ public partial class Main : Node3D
 
         Before = new Button { Text = "Godot button", Position = new Vector2(560, 24), FocusMode = Control.FocusModeEnum.All };
         Layer.AddChild(Before);
-        Ui = AddUi();
+        if (Arg("prepare") is null) Ui = AddUi();   // with it, the probe adds it when the shaders are made
         After = new LineEdit { PlaceholderText = "Godot field", Position = new Vector2(560, 72), Size = new Vector2(160, 32) };
         Layer.AddChild(After);
 
@@ -79,6 +79,12 @@ public partial class Main : Node3D
             AddChild(box);
             _boxes.Add(box);
         }
+    }
+
+    /// <summary>The scene of one moment, the same each time it is asked for.</summary>
+    public void Pose(int step)
+    {
+        for (int i = 0; i < _boxes.Count; i++) _boxes[i].Rotation = new Vector3(0, step * 0.13f * (0.5f + i % 5 * 0.3f), 0);
     }
 
     public override void _Process(double delta)

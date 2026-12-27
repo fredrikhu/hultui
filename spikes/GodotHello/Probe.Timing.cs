@@ -25,7 +25,7 @@ public partial class Probe
         int step = 0;
         for (int i = 0; i < 120; i++) { Change(); await Frames(1); }
         var p = Main.Ui.Platform;
-        List<double> idle = [], drawn = [], uploaded = [], draw = [], call = [], sent = [];
+        List<double> idle = [], drawn = [], uploaded = [], draw = [], call = [], sent = [], changed = [];
         for (int round = 0; round < 6; round++)
         {
             await Block(false, false, idle);
@@ -37,10 +37,10 @@ public partial class Probe
         {
             // How long the card paints. At 60 frames a second, so that it is not still busy with Godot's last frame.
             Engine.MaxFps = 60;
-            Direct3DSurface.WaitForPaint = true;
+            CardSurface.WaitForPaint = true;
             List<double> painted = [], copied = [], asked = [];
             for (int i = 0; i < 150; i++) { Change(); await Frames(1); if (i < 30) continue; painted.Add(painter.LastSubmitMs); if (painter.CopyMs() is { } ms) copied.Add(ms); }
-            Direct3DSurface.WaitForPaint = false;
+            CardSurface.WaitForPaint = false;
             for (int i = 0; i < 60; i++)
             {
                 Change();
@@ -56,6 +56,7 @@ public partial class Probe
         GD.Print($"RESULT upload {p.PixelWidth}x{p.PixelHeight} {Main.Ui.RouteInUse} {RenderingServer.GetCurrentRenderingDriverName()}, {change} changing: "
             + $"draw {Median(draw):0.00} (p95 {At(draw, 0.95):0.00}) ms, upload call {Median(call):0.00} (p95 {At(call, 0.95):0.00}) ms; "
             + $"frame idle {a:0.00}, drawn {b:0.00}, drawn and uploaded {c:0.00} ms; upload in all {c - b:0.00} ms, {Median(sent) / 1e6:0.0} MB");
+        if (OpenGLCard.Shared is not null) GD.Print($"RESULT of that, changing contexts and back: {Median(changed):0.000} (p95 {At(changed, 0.95):0.000}) ms");
         Check("measured", uploaded.Count > 0);
 
         async Task Block(bool changing, bool upload, List<double> into)
@@ -72,6 +73,7 @@ public partial class Probe
                 last = now;
                 if (!upload) continue;
                 draw.Add(HultUIHost.LastFrameMs);
+                changed.Add(OpenGLCard.LastChangeMs);
                 call.Add(Main.Ui.LastUploadMs);
                 sent.Add(Main.Ui.LastUploadBytes);
             }

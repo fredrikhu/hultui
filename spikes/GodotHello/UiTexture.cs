@@ -14,7 +14,7 @@ public enum UploadRoute
     /// <summary>RenderingDevice.TextureUpdate into a real BGRA texture. Forward+ and Mobile only.</summary>
     Device,
 
-    /// <summary>Painted by the graphics card; see <see cref="Direct3DSurface"/>. Direct3D 12 only.</summary>
+    /// <summary>Painted by the graphics card; see <see cref="Direct3DSurface"/> and <see cref="OpenGLSurface"/>.</summary>
     Gpu,
 }
 
@@ -86,9 +86,19 @@ internal sealed class UiTexture : IDisposable
         LastBytes = 0;
         if (_painted == painted) return false;
         _painted = painted;
-        _deviceView ??= new Texture2Drd();
-        _deviceView.TextureRdRid = painted;
-        Material.SetShaderParameter("ui", _deviceView);
+        if (RenderingServer.GetRenderingDevice() is null)
+        {
+            // OpenGL: Godot has no resource over a texture that only its RenderingServer knows, so the material gets
+            // it there. The canvas needs a texture to stretch over the rectangle; the shader reads the other one.
+            _imageTexture ??= ImageTexture.CreateFromImage(Image.CreateEmpty(1, 1, false, Image.Format.Rgba8));
+            RenderingServer.MaterialSetParam(Material.GetRid(), "ui", painted);
+        }
+        else
+        {
+            _deviceView ??= new Texture2Drd();
+            _deviceView.TextureRdRid = painted;
+            Material.SetShaderParameter("ui", _deviceView);
+        }
         Material.SetShaderParameter("swap_red_blue", false);
         return true;
     }
@@ -97,11 +107,12 @@ internal sealed class UiTexture : IDisposable
     public void ForgetPainted()
     {
         if (_deviceView is not null) _deviceView.TextureRdRid = default;
+        else if (_painted.IsValid) RenderingServer.MaterialSetParam(Material.GetRid(), "ui", default(Rid));
         _painted = default;
     }
 
     private Rid _painted;
-    public Texture2D? Texture => _route is UploadRoute.Device or UploadRoute.Gpu ? _deviceView : _imageTexture;
+    public Texture2D? Texture => _deviceView is { } view ? view : _imageTexture;
 
     /// <summary>Bytes handed to Godot by the last upload.</summary>
     public long LastBytes { get; private set; }
@@ -178,7 +189,6 @@ internal sealed class UiTexture : IDisposable
             Material.SetShaderParameter("pixels", new Vector2I(width, height));
             Material.SetShaderParameter("columns", columns);
         }
-        _image ??= new Image();
         LastBytes = 0;
         for (int i = 0; i < _tiles.Length; i++)
         {
@@ -189,8 +199,9 @@ internal sealed class UiTexture : IDisposable
             while (y < lines && bgra.Slice((top + y) * stride + left * 4, bytes).SequenceEqual(held.AsSpan(y * Tile * 4, bytes))) y++;
             if (y == lines) continue;
             for (; y < lines; y++) bgra.Slice((top + y) * stride + left * 4, bytes).CopyTo(held.AsSpan(y * Tile * 4));
-            _image.SetData(Tile, Tile, false, Image.Format.Rgba8, held);
-            _array!.UpdateLayer(_image, i);
+            // One each: with a render thread of its own, Godot reads it later.
+            using var image = Image.CreateFromData(Tile, Tile, false, Image.Format.Rgba8, held);
+            _array!.UpdateLayer(image, i);
             LastBytes += held.Length;
         }
     }

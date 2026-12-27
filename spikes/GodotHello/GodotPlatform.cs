@@ -44,7 +44,7 @@ internal sealed class GodotPlatformWindow : IPlatformWindow
     public GodotPlatformWindow(HultUIControl control, SkiaTextServices text)
     {
         _control = control;
-        if (control.Route == UploadRoute.Gpu) Painter = Direct3DSurface.Create(text);
+        if (control.Route == UploadRoute.Gpu) Painter = CardSurface.Create(text);
         Raster = new SkiaRasterRenderSurface(text);
         var (w, h, scale) = control.PixelSize();
         PixelWidth = w;
@@ -57,8 +57,8 @@ internal sealed class GodotPlatformWindow : IPlatformWindow
     /// <summary>Draws where there is no <see cref="Painter"/>.</summary>
     public SkiaRasterRenderSurface Raster { get; }
 
-    /// <summary>Paints with the graphics card, where the route asks for it and Godot runs on Direct3D 12.</summary>
-    public Direct3DSurface? Painter { get; }
+    /// <summary>Paints with the graphics card, where the route asks for it and Godot runs on Direct3D 12 or OpenGL.</summary>
+    public CardSurface? Painter { get; }
 
     /// <summary>How opaque the picture is at a pixel. With the graphics card this waits for it to answer.</summary>
     public unsafe byte AlphaAt(int x, int y)
@@ -125,7 +125,7 @@ internal sealed class GodotPlatformWindow : IPlatformWindow
 
     public void SwapBuffers() => Drawn = true;
     public void SetCursor(CursorType cursor) => _control.ShowCursor(cursor);
-    public void MakeCurrent() { }
+    public void MakeCurrent() => Painter?.Begin();
     public void EnsureShown() { }
     public void Close() => IsOpen = false;
     public void Minimize() { }
