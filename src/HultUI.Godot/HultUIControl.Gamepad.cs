@@ -106,7 +106,7 @@ public partial class HultUIControl
     /// keyboard or a mouse, where a list and a field have the arrows, and not without Godot's focus: HultUI would keep one of
     /// its own, against the control that has it.
     /// </summary>
-    private void GamepadInUse(bool yes)
+    private protected void GamepadInUse(bool yes)
     {
         if (_window is not null) _window.ArrowKeysMoveFocus = yes;
     }

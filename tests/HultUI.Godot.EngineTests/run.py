@@ -119,8 +119,9 @@ def main():
     for f in sorted(HERE.glob("*Tests.cs")):
         text = f.read_text("utf-8")
         tests = [f"{f.stem}.{t}" for t in re.findall(r"\[EngineTest[^\]]*\]\s*public async Task (\w+)", text)]
-        if any(args.filter.lower() in t.lower() for t in tests):
-            classes[f.stem] = args.filter if args.filter and args.filter.lower() not in f.stem.lower() else f"{f.stem}."
+        # A run for each class, of its own tests: those with a reader need Godot started in another way.
+        if asked := [t for t in tests if args.filter.lower() in t.lower()]:
+            classes[f.stem] = f"{f.stem}." if len(asked) == len(tests) else ",".join(asked)
     if not classes:
         p.error(f"no test is called {args.filter}")
     # A measurement, for when it is asked for.
@@ -144,6 +145,9 @@ def main():
             lines = [l for l in lines if l.strip() and l.startswith(keep) and not l.startswith(("Godot Engine v", "ok "))]
         print(f"== {name or 'all'} {settings}".rstrip(), *lines, sep="\n   ")
     bad = sum(code != 0 for _, _, code, _ in done)
+    if all("TESTS OK: 0 passed" in out for *_, out in done):
+        print("FAILED: every test was skipped")
+        return 1
     print(f"{'OK' if not bad else 'FAILED'}: {len(done) - bad} of {len(done)} runs passed")
     return 1 if bad else 0
 

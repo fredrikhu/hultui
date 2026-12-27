@@ -4,16 +4,15 @@ using G = global::Godot;
 
 namespace HultUI.Godot;
 
-/// <summary>What every <see cref="ControlPicture"/> shares: the shader, in one form for each place a picture comes from,
-/// and a texture for Godot to stretch over it.</summary>
-internal sealed class PictureShader : IDisposable
+/// <summary>What the pictures of a kind share: the shader, in one form for each place a picture comes from.</summary>
+internal sealed class PictureShader(string code) : IDisposable
 {
     // The picture is a uniform of its own and not TEXTURE, and has no source_color hint: with HDR 2D on, Godot
     // decodes TEXTURE from sRGB as it samples, and decoding a premultiplied colour is wrong (decode(c * a) is not
     // decode(c) * a). Raw bytes in every renderer; the shader decodes them itself.
     //
     // COLOR comes in as the white texture times the control's modulate, which fades and tints Godot's own controls.
-    private const string Code = """
+    public const string Canvas = """
         shader_type canvas_item;
         render_mode blend_premul_alpha, unshaded;
 
@@ -32,6 +31,54 @@ internal sealed class PictureShader : IDisposable
             COLOR = vec4(c.rgb * tint.rgb * tint.a, c.a * tint.a);
         }
         """;
+
+    // In the 3D world the picture is seen from any side and distance. Godot's textures of a picture that changes have no
+    // smaller versions of it, and tiles could not be blended across their edges: so the shader takes the mean of what a
+    // pixel of the screen covers. That is as many samples as the picture has pixels there, up to 8 by 8: the smaller a panel
+    // is on the screen, the more for each pixel, and the fewer pixels. Close up a sample is between four pixels of the
+    // picture. From three across on each is one of them: they lie so close that none is missed, and it is a quarter of the
+    // work.
+    //
+    // Forward+ and Mobile take the colour in linear light. The Compatibility renderer takes sRGB, and decodes it itself.
+    private const string World = """
+        shader_type spatial;
+        render_mode unshaded;
+
+        uniform ivec2 pixels = ivec2(0);
+        PICTURE
+
+        vec4 between(vec2 at) {
+            at = clamp(at - 0.5, vec2(0.0), vec2(pixels - 1));
+            ivec2 a = ivec2(at);
+            ivec2 b = min(a + 1, pixels - 1);
+            vec2 part = at - vec2(a);
+            return mix(mix(pixel(a), pixel(ivec2(b.x, a.y)), part.x), mix(pixel(ivec2(a.x, b.y)), pixel(b), part.x), part.y);
+        }
+
+        void fragment() {
+            vec2 at = UV * vec2(pixels);
+            vec2 right = dFdx(at);
+            vec2 down = dFdy(at);
+            vec4 c = vec4(0.0);
+            if (pixels.x > 0) {
+                ivec2 n = ivec2(clamp(ceil(vec2(length(right), length(down)) - 0.01), vec2(1.0), vec2(8.0)));
+                for (int y = 0; y < n.y; y++)
+                    for (int x = 0; x < n.x; x++)
+                    {
+                        vec2 here = at + right * ((float(x) + 0.5) / float(n.x) - 0.5) + down * ((float(y) + 0.5) / float(n.y) - 0.5);
+                        c += n.x + n.y < 6 ? between(here) : pixel(clamp(ivec2(here), ivec2(0), pixels - 1));
+                    }
+                c /= float(n.x * n.y);
+            }
+            vec3 s = c.a > 0.0 ? c.rgb / c.a : vec3(0.0);
+            ALBEDO = OUTPUT_IS_SRGB ? s : mix(pow((s + vec3(0.055)) / 1.055, vec3(2.4)), s / 12.92, lessThan(s, vec3(0.04045)));
+            SEE_THROUGH
+        }
+        """;
+
+    /// <summary>For the 3D world. One that is not see-through is as solid as a wall to Godot, which draws those first and
+    /// knows what is behind them.</summary>
+    public static string InWorld(bool seeThrough) => World.Replace("SEE_THROUGH", seeThrough ? "ALPHA = c.a;" : "");
 
     private const string Tiles = """
         uniform sampler2DArray tiles : filter_nearest, repeat_disable;
@@ -54,53 +101,40 @@ internal sealed class PictureShader : IDisposable
         }
         """;
 
-    public PictureShader()
-    {
-        OfTiles = new G.Shader { Code = Code.Replace("PICTURE", Tiles) };
-        OfTexture = new G.Shader { Code = Code.Replace("PICTURE", OnCard) };
-        using var white = G.Image.CreateEmpty(1, 1, false, G.Image.Format.Rgba8);
-        white.Fill(G.Colors.White);
-        White = G.ImageTexture.CreateFromImage(white);
-    }
-
-    public G.Shader OfTiles { get; }
-    public G.Shader OfTexture { get; }
-    public G.ImageTexture White { get; }
+    public G.Shader OfTiles { get; } = new() { Code = code.Replace("PICTURE", Tiles) };
+    public G.Shader OfTexture { get; } = new() { Code = code.Replace("PICTURE", OnCard) };
 
     public void Dispose()
     {
-        White.Dispose();
         OfTiles.Dispose();
         OfTexture.Dispose();
     }
 }
 
-/// <summary>One control's picture in Godot: the texture, and a canvas item of its own under the control's. The texture is
-/// a copy of what was drawn on the graphics card (<see cref="CardTexture"/>), or tiles of what was drawn in memory.</summary>
-/// <remarks>Its own canvas item, so that the control's material and <c>_Draw</c> are free for the game.</remarks>
-internal sealed class ControlPicture : IDisposable
+/// <summary>What HultUI drew, in Godot: a texture, and the material that shows it. The texture is a copy of what was drawn
+/// on the graphics card (<see cref="CardTexture"/>), or tiles of what was drawn in memory.</summary>
+internal class GodotPicture(PictureShader shader) : IDisposable
 {
-    private readonly PictureShader _shader;
-    private readonly G.ShaderMaterial _material;
-    private readonly G.Rid _item;
+    private PictureShader _shader = shader;
+    private readonly G.ShaderMaterial _material = new() { Shader = shader.OfTiles };
     private PictureTiles _tiles = new();
-    private readonly G.Image _tile = new();
     private G.Texture2DArray? _texture;
     private CardTexture? _onCard;
-    private G.Rect2 _place;
-    private G.Color _tint;
-    private bool _linearTarget;
-    private bool _changed;
 
-    public ControlPicture(HultUIControl control, PictureShader shader)
+    public G.ShaderMaterial Material => _material;
+
+    /// <summary>Another picture was handed over. A game that draws only changes (low processor mode) does not count a copy
+    /// on the card as one: whoever shows it has to.</summary>
+    protected bool Changed { get; set; }
+
+    public PictureShader Shader
     {
-        _shader = shader;
-        _material = new G.ShaderMaterial { Shader = shader.OfTiles };
-        _item = G.RenderingServer.CanvasItemCreate();
-        G.RenderingServer.CanvasItemSetParent(_item, control.GetCanvasItem());
-        G.RenderingServer.CanvasItemSetMaterial(_item, _material.GetRid());
-        // Under the control's children, which count from 0.
-        G.RenderingServer.CanvasItemSetDrawIndex(_item, -1);
+        set
+        {
+            if (value == _shader) return;
+            _shader = value;
+            _material.Shader = _onCard is null ? value.OfTiles : value.OfTexture;
+        }
     }
 
     /// <summary>The size of the picture Godot has, in pixels; 0 before the first.</summary>
@@ -109,29 +143,6 @@ internal sealed class ControlPicture : IDisposable
     /// <summary>How many pictures were handed over, and the bytes of the last.</summary>
     public int Uploads { get; private set; }
     public long LastBytes { get; private set; }
-
-    /// <summary>Godot mixes colours in linear light here, as Forward+ and Mobile do with HDR 2D on.</summary>
-    public bool LinearTarget
-    {
-        set
-        {
-            if (value == _linearTarget) return;
-            _linearTarget = value;
-            _material.SetShaderParameter(Names.LinearTarget, value);
-        }
-    }
-
-    /// <summary>Shows the picture in <paramref name="place"/>, in the control's units, and tinted by its own
-    /// <c>SelfModulate</c>, which Godot hands on to nothing in the control. <c>Modulate</c> it does.</summary>
-    public void Place(G.Rect2 place, G.Color tint)
-    {
-        if ((!_changed && place == _place && tint == _tint) || Size == G.Vector2I.Zero) return;
-        _changed = false;
-        _place = place;
-        _tint = tint;
-        G.RenderingServer.CanvasItemClear(_item);
-        G.RenderingServer.CanvasItemAddTextureRect(_item, place, _shader.White.GetRid(), tile: false, tint);
-    }
 
     /// <summary>Hands the frame just drawn on the card to Godot: a copy there.</summary>
     public void Show(SkiaCardRenderSurface drawn, GodotCard card)
@@ -152,8 +163,7 @@ internal sealed class ControlPicture : IDisposable
         Size = size;
         LastBytes = 0;
         Uploads++;
-        // A game that draws only changes (low processor mode) does not count a copy as one.
-        _changed = true;
+        Changed = true;
     }
 
     /// <summary>The picture Godot has may have been lost on its way: <see cref="ShowOnceMore"/>, in the next frame.</summary>
@@ -165,7 +175,7 @@ internal sealed class ControlPicture : IDisposable
         OnceMore = false;
         drawn.Present();
         _onCard?.Copy(drawn);
-        _changed = true;
+        Changed = true;
     }
 
     /// <summary>Hands the frame just drawn in memory to Godot: the tiles of it that are new.</summary>
@@ -179,7 +189,7 @@ internal sealed class ControlPicture : IDisposable
             _onCard = null;
             _material.Shader = _shader.OfTiles;
             Size = G.Vector2I.Zero;     // every parameter anew
-            _changed = true;
+            Changed = true;
         }
         var size = new G.Vector2I(drawn.PixelWidth, drawn.PixelHeight);
         if (_tiles.Resize(size.X, size.Y)) MakeTexture();
@@ -196,8 +206,9 @@ internal sealed class ControlPicture : IDisposable
         Uploads++;
         for (int i = 0; (i = _tiles.NextChanged(picture, stride, i, out byte[] tile)) >= 0; i++)
         {
-            _tile.SetData(_tiles.Side, _tiles.Side, false, G.Image.Format.Rgba8, tile);
-            _texture!.UpdateLayer(_tile, i);
+            // An image for each: where Godot draws on a thread of its own, that thread looks into it later.
+            using var image = G.Image.CreateFromData(_tiles.Side, _tiles.Side, false, G.Image.Format.Rgba8, tile);
+            _texture!.UpdateLayer(image, i);
             LastBytes += tile.Length;
         }
     }
@@ -229,18 +240,79 @@ internal sealed class ControlPicture : IDisposable
     /// <summary>What Godot shows.</summary>
     internal G.Texture? Texture => _onCard is null ? _texture : _onCard.Texture;
 
-    public void Dispose()
+    public virtual void Dispose()
     {
-        G.RenderingServer.FreeRid(_item);
         _material.Dispose();
         _texture?.Dispose();
         _onCard?.Dispose();
-        _tile.Dispose();
     }
 
-    private static class Names
+    protected static class Names
     {
         public static readonly G.StringName Picture = "picture", Tiles = "tiles", Pixels = "pixels", Side = "side", Columns = "columns",
             SwapRedBlue = "swap_red_blue", LinearTarget = "linear_target";
+    }
+}
+
+/// <summary>One control's picture, on a canvas item of its own under the control's.</summary>
+/// <remarks>Its own, so that the control's material and <c>_Draw</c> are free for the game.</remarks>
+internal sealed class ControlPicture : GodotPicture
+{
+    private readonly G.Rid _white;
+    private readonly G.Rid _item;
+    private G.Rect2 _place;
+    private G.Color _tint;
+    private bool _linearTarget;
+
+    // White is a texture for Godot to stretch over the picture.
+    public ControlPicture(HultUIControl control, PictureShader shader, G.Texture2D white) : base(shader)
+    {
+        _white = white.GetRid();
+        _item = G.RenderingServer.CanvasItemCreate();
+        G.RenderingServer.CanvasItemSetParent(_item, control.GetCanvasItem());
+        G.RenderingServer.CanvasItemSetMaterial(_item, Material.GetRid());
+        // Under the control's children, which count from 0.
+        G.RenderingServer.CanvasItemSetDrawIndex(_item, -1);
+    }
+
+    /// <summary>Godot mixes colours in linear light here, as Forward+ and Mobile do with HDR 2D on.</summary>
+    public bool LinearTarget
+    {
+        set
+        {
+            if (value == _linearTarget) return;
+            _linearTarget = value;
+            Material.SetShaderParameter(Names.LinearTarget, value);
+        }
+    }
+
+    /// <summary>Shows the picture in <paramref name="place"/>, in the control's units, and tinted by its own
+    /// <c>SelfModulate</c>, which Godot hands on to nothing in the control. <c>Modulate</c> it does.</summary>
+    public void Place(G.Rect2 place, G.Color tint)
+    {
+        if ((!Changed && place == _place && tint == _tint) || Size == G.Vector2I.Zero) return;
+        Changed = false;
+        _place = place;
+        _tint = tint;
+        G.RenderingServer.CanvasItemClear(_item);
+        G.RenderingServer.CanvasItemAddTextureRect(_item, place, _white, tile: false, tint);
+    }
+
+    public override void Dispose()
+    {
+        G.RenderingServer.FreeRid(_item);
+        base.Dispose();
+    }
+}
+
+/// <summary>A panel's picture in the 3D world: its material is on the panel's mesh.</summary>
+internal sealed class PanelPicture(PictureShader shader) : GodotPicture(shader)
+{
+    /// <summary>After each frame.</summary>
+    public void Show()
+    {
+        if (!Changed) return;
+        Changed = false;
+        Material.SetShaderParameter(Names.Pixels, Size);
     }
 }

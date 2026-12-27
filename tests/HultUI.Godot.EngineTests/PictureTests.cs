@@ -20,7 +20,7 @@ public partial class PictureTests : Stage
     private static readonly GColor Ground = new(0.2f, 0.4f, 0.6f);
 
     /// <summary>Every kind of pixel: full, half and no cover, text, a shadow, and colours that tell the channels apart.</summary>
-    private static Element Scene() => Flex.Column(gap: 12).Padding(20).AlignItems(AlignItems.FlexStart).Children(
+    internal static Element Scene() => Flex.Column(gap: 12).Padding(20).AlignItems(AlignItems.FlexStart).Children(
         Box.New().Width(180).Height(60).Background(new HColor(220, 60, 30)),
         Box.New().Width(180).Height(60).Background(new HColor(30, 200, 90, 128)).CornerRadius(20),
         Text.New("Sharp text, WAVE 123").FontSize(18f).MaxLines(1).TextColor(HColor.White),
@@ -39,7 +39,8 @@ public partial class PictureTests : Stage
     {
         await Still(ui);
         using var screen = await Screen();
-        return Difference(ui, screen, ui.PictureAt, ground, fade);
+        bool linear = GetViewport().UseHdr2D && RenderingServer.GetCurrentRenderingMethod() != "gl_compatibility";
+        return Difference(ui, screen, ui.PictureAt, ground, fade, linear);
     }
 
     /// <summary>What HultUI drew, blue first, wherever it did.</summary>
@@ -52,13 +53,13 @@ public partial class PictureTests : Stage
         return pixels;
     }
 
-    private static unsafe (int Worst, double Share) Difference(HultUIControl ui, Image screen, Vector2I from, GColor ground, float fade)
+    /// <param name="linear">Whether Godot mixed the two in linear light.</param>
+    internal static unsafe (int Worst, double Share) Difference(HultUIControl ui, Image screen, Vector2I from, GColor ground, float fade, bool linear)
     {
         using var drawn = Drawn(ui);
         nint pixels = drawn.GetPixels();
         int stride = drawn.RowBytes;
         var shown = screen.GetData();
-        bool linear = ui.GetViewport().UseHdr2D && RenderingServer.GetCurrentRenderingMethod() != "gl_compatibility";
         int worst = 0;
         long off = 0, all = 0, covered = 0;
         float[] under = [ground.R, ground.G, ground.B];
@@ -291,6 +292,29 @@ public partial class PictureTests : Stage
             Equal(Colors.Blue, image.GetPixelv(at));
         }
         finally { OS.LowProcessorUsageMode = false; }
+    }
+
+    // Godot may draw on a thread of its own, and takes what it is handed when it gets there. A picture of many tiles is
+    // handed over while that thread is busy: each tile has to be its own by then, and not all of them the last.
+    [EngineTest(Window = true)]
+    public async Task Godot_may_be_late_to_take_it()
+    {
+        await Behind();
+        BoxElement ground = null!;
+        var ui = await Show(() => ground = Box.New().Width(900).Height(600).Children(Scene()), new Rect2(0, 0, 900, 600));
+        await Still(ui);
+        var busy = Callable.From(() => System.Threading.Thread.Sleep(30));
+        for (int i = 0; i < 3; i++)
+        {
+            ground.Background(new HColor((byte)(60 * i), 40, 90));
+            for (int frame = 0; frame < 3; frame++)
+            {
+                RenderingServer.CallOnRenderThread(busy);
+                await Frames(1);
+            }
+            var (worst, _) = await Compare(ui, Ground);
+            Check(worst <= 2, $"in round {i} a channel is off by {worst}");
+        }
     }
 
     [EngineTest(Window = true)]

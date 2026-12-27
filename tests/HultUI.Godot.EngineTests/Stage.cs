@@ -12,6 +12,7 @@ public abstract partial class Stage : Node
     private Game _game = null!;
 
     protected Control Layer { get; private set; } = null!;
+    protected Node3D World { get; private set; } = null!;
     protected int GameClicks => _game.Clicks;
     protected int GameWheels => _game.Wheels;
     protected List<Key> GameKeys => _game.Keys;
@@ -29,6 +30,7 @@ public abstract partial class Stage : Node
         Layer = new Control { MouseFilter = Control.MouseFilterEnum.Ignore };
         Layer.SetAnchorsPreset(Control.LayoutPreset.FullRect);
         canvas.AddChild(Layer);
+        AddChild(World = new Node3D());
     }
 
     public Task Settle() => Frames(2);
@@ -36,7 +38,7 @@ public abstract partial class Stage : Node
     /// <summary>Takes away what the test put up. Nothing of HultUI's is left after it.</summary>
     public async Task Clear()
     {
-        foreach (var child in Layer.GetChildren()) child.QueueFree();
+        foreach (var child in Layer.GetChildren().Concat(World.GetChildren())) child.QueueFree();
         await Frames(3);
         Equal(0, HultUIApplicationHost.Application?.Windows.Count ?? 0, "windows left");
         Equal(Input.MouseModeEnum.Visible, Input.MouseMode);
@@ -56,6 +58,29 @@ public abstract partial class Stage : Node
         await Frames(3);
         return ui;
     }
+
+    /// <summary>A panel in the 3D world that shows <paramref name="root"/>, and a camera at the world's middle that looks along
+    /// -Z, if there is none yet.</summary>
+    protected async Task<HultUIPanel3D> ShowPanel(Func<Element> root, Vector3 position, Vector3 turned = default, Action<HultUIPanel3D>? with = null)
+    {
+        if (GetViewport().GetCamera3D() is null) World.AddChild(new Camera3D { Current = true });
+        var panel = new HultUIPanel3D { RootFactory = root, Position = position, RotationDegrees = turned };
+        with?.Invoke(panel);
+        World.AddChild(panel);
+        await Frames(3);
+        return panel;
+    }
+
+    /// <summary>The middle of an element on a panel, in the root viewport's units.</summary>
+    protected static Vector2 Middle(HultUIPanel3D panel, Element element)
+    {
+        var box = element.WindowBorderBox;
+        return On(panel, new Vector2(box.X + box.Width / 2, box.Y + box.Height / 2) * panel.UserScale);
+    }
+
+    /// <summary>Where the player sees a place on a panel.</summary>
+    protected static Vector2 On(HultUIPanel3D panel, Vector2 at) =>
+        panel.OnScreen(at / panel.LayoutSize) ?? throw new CheckFailed($"{at} is behind the camera");
 
     protected static Control? FocusOwner(Node node) => node.GetViewport().GuiGetFocusOwner();
 

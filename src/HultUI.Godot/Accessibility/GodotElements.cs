@@ -40,14 +40,14 @@ internal sealed class GodotElements(G.Node host, Action acted) : IGodotElements
 
     public void Free(G.Rid element) => Server.FreeElement(element);
 
-    public void TellTop(G.Rid top, float scale, List<G.Rid> children, bool changed)
+    public void TellTop(G.Rid top, G.Transform2D place, List<G.Rid> children, bool changed)
     {
         var own = host.GetAccessibilityElement();
         // The node's name otherwise, which says nothing to a player.
         Server.UpdateSetName(own, "");
         Server.UpdateAddChild(own, top);
         if (!changed) return;
-        Server.UpdateSetTransform(top, G.Transform2D.Identity.Scaled(new G.Vector2(scale, scale)));
+        Server.UpdateSetTransform(top, place);
         foreach (var child in children) Server.UpdateAddChild(top, child);
     }
 

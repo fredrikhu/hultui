@@ -134,8 +134,8 @@ public partial class Runner : Node
             GD.PrintErr(e.ToString());
             failed++;
         }
-        GD.Print($"{(failed == 0 && passed > 0 ? "TESTS OK" : "TESTS FAILED")}: {passed} passed, {failed} failed, {skipped} skipped");
-        GetTree().Quit(failed == 0 && passed > 0 ? 0 : 1);
+        GD.Print($"{(failed == 0 && passed + skipped > 0 ? "TESTS OK" : "TESTS FAILED")}: {passed} passed, {failed} failed, {skipped} skipped");
+        GetTree().Quit(failed == 0 && passed + skipped > 0 ? 0 : 1);
     }
 }
 

@@ -4,6 +4,7 @@ using HultUI.Core.Elements;
 using HultUI.Core.Events;
 using HultUI.Core.Primitives;
 using HultUI.Godot.Accessibility;
+using G = global::Godot;
 using Live = Godot.AccessibilityServer.AccessibilityLiveMode;
 
 namespace HultUI.Godot.Tests;
@@ -38,9 +39,9 @@ public class ReaderActionTests
     public void AFrameWithNoReaderAllocatesNothingHere()
     {
         using var reader = new Reader(Box.New().Children(Button.New("Play")), listens: false);
-        reader.Bridge.Tick(1, 1);
+        reader.Bridge.Tick(1, G.Transform2D.Identity);
         long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 1000; i++) reader.Bridge.Tick(i, 1);
+        for (int i = 0; i < 1000; i++) reader.Bridge.Tick(i, G.Transform2D.Identity);
         Assert.Equal(before, GC.GetAllocatedBytesForCurrentThread());
     }
 

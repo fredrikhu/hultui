@@ -23,6 +23,9 @@ public partial class PauseMenu : HultUIControl
 
 Attach it to a `Control` that fills a `CanvasLayer`, and press Play.
 
+`HultUIPanel3D` does the same on a mesh in the 3D world: a screen on a wall, or a keypad. The mouse, a finger, a crosshair, the
+keyboard and the gamepad work it.
+
 **It needs** Godot 4.8 or later in the .NET edition, the .NET 11 SDK, and `<TargetFramework>net11.0</TargetFramework>` in the
 game's project. Games run on Windows and Linux, x64.
 

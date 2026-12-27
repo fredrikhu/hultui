@@ -2,5 +2,5 @@
 # a game, for the engine, with a name for each private member.
 apiRules:
   - exclude:
-      uidRegex: ^HultUI\.Godot\.HultUIControl\.(GodotInternal|MethodName|PropertyName|SignalName)$
+      uidRegex: ^HultUI\.Godot\.(HultUIControl|HultUIPanel3D)\.(GodotInternal|MethodName|PropertyName|SignalName)$
       type: Type

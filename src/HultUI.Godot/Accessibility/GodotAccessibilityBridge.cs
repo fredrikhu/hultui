@@ -90,7 +90,7 @@ internal sealed class GodotAccessibilityBridge(IGodotElements godot, IAccessibil
     private int _walk;
 
     private G.Rid _top;
-    private float _scale = 1f;
+    private G.Transform2D _place = G.Transform2D.Identity;
     private readonly List<G.Rid> _rootChildren = [];
     private readonly List<G.Rid> _topChildren = [];
     private bool _topChanged;
@@ -121,9 +121,9 @@ internal sealed class GodotAccessibilityBridge(IGodotElements godot, IAccessibil
         host.ActiveChanged();
     }
 
-    /// <summary>Once a frame, before HultUI's. Reads the time and little else while no reader is there. <paramref name="scale"/>
-    /// is how many of the control's units one of HultUI's is.</summary>
-    public void Tick(long now, float scale)
+    /// <summary>Once a frame, before HultUI's. Reads the time and little else while no reader is there.
+    /// <paramref name="place"/> is where in the control HultUI's units are.</summary>
+    public void Tick(long now, G.Transform2D place)
     {
         if (!_asked) return;
         // On Windows a reader that closes says nothing: Godot stops asking.
@@ -132,9 +132,9 @@ internal sealed class GodotAccessibilityBridge(IGodotElements godot, IAccessibil
             _listeningAt = now + ListeningEveryMs;
             Listen(godot.IsListening);
         }
-        if (scale != _scale)
+        if (place != _place)
         {
-            _scale = scale;
+            _place = place;
             TopChanged();
         }
         for (int i = _announcements.Count - 1; i >= 0; i--)
@@ -657,7 +657,7 @@ internal sealed class GodotAccessibilityBridge(IGodotElements godot, IAccessibil
         foreach (var said in _announcements)
             if (said.Told) _topChildren.Add(said.Rid);
         // Always: Godot has just told the control's own element anew, with no child of ours.
-        godot.TellTop(_top, _scale, _topChildren, first || _topChanged);
+        godot.TellTop(_top, _place, _topChildren, first || _topChanged);
         _topChanged = _askAgain;
     }
 

@@ -116,6 +116,9 @@ internal sealed class GodotPlatformWindow : IPlatformWindow
     public bool IsOpen { get; private set; } = true;
     public bool IsMaximized => false;
 
+    /// <summary>As good as: nothing is drawn until it is back in view, and its menus stay open.</summary>
+    public bool IsMinimized => _control.IsOutOfView;
+
     /// <summary>Kept, and shown nowhere: a control has no caption.</summary>
     public string Title { get; set; } = "";
 
