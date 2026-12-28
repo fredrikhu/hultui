@@ -403,17 +403,18 @@ internal sealed class LineSource(LineStyle style, string text, Core.Rendering.Te
 /// <see cref="ResolvedInheritedStyle"/> is about 60 bytes, a third of what a line not made saves.
 /// With the style go what a face is chosen by besides: the Han context of its paragraph
 /// (<see cref="ScriptLanguage.CjkContextOf"/>) and the UI culture Han without one follows.
-/// <see cref="Ellipsized"/> says a line is its range of the text, the last character's place taken
-/// by the ellipsis.
+/// <see cref="Mark"/> says a line is its range of the text, the last character's place taken by a
+/// mark: the ellipsis of a truncated line, or the hyphen of one broken at a soft hyphen; '\0' for
+/// neither.
 /// </summary>
 internal sealed class LineStyle(TextPipeline pipeline, ResolvedInheritedStyle style, string? hanContext,
-    System.Globalization.CultureInfo culture, bool ellipsized)
+    System.Globalization.CultureInfo culture, char mark)
 {
     public readonly TextPipeline Pipeline = pipeline;
     public readonly ResolvedInheritedStyle Style = style;
     public readonly string? HanContext = hanContext;
     public readonly System.Globalization.CultureInfo Culture = culture;
-    public readonly bool Ellipsized = ellipsized;
+    public readonly char Mark = mark;
 }
 
 /// <summary>A visual x-range on one line, in line-relative coordinates.</summary>
