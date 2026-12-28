@@ -498,6 +498,26 @@ few microseconds each. No row reached the 5 % bar. The lever left is not calling
 all, which costs Skia its GL out-of-memory detection (a question for the user, not taken). The
 DevTools "Flush" phase stays where it was: issuing and submitting the frame.
 
+### Skia's Graphite backend: measured and declined
+
+SkiaSharp 4 binds Graphite, Skia's newer GPU backend, beside Ganesh, which HultUI draws with. A probe
+drew the same scenes with both on the production Vulkan host (2026-11-18, SkiaSharp 4.156.1, RTX 4080;
+[the whole report](design/GRAPHITE-SPIKE.md)). Graphite can draw everything the Vulkan renderer draws.
+Declined, for three reasons:
+
+1. **SkiaSharp leaves out what Graphite would have fixed.** Skia's C++ API takes the acquire
+   semaphore, moves the image to its present layout itself and can store compiled pipelines.
+   SkiaSharp's binding passes none of the three through, so the fence, the host's layout barriers and
+   the start-up compiles would all stay.
+2. **Frame time is a wash.** 27 % faster on paths and images, 49 % slower on dense text, level on the
+   rest: 0.02 to 0.17 ms a frame either way. With the driver's shader cache cold, the first frame is
+   60 to 180 ms slower on every scene but text.
+3. **A port is as large as the Vulkan renderer was**, with an image provider, asynchronous readback and
+   a second set of Vulkan tests.
+
+Revisit when SkiaSharp hands Graphite the device's extensions and features, and binds persistent
+pipeline storage. 4.158.1 adds nothing to its Graphite binding (names compared 2026-12-28).
+
 ### Allocation items P4/P5: measured and declined
 
 The external review (2026-08-12) listed four remaining allocation/locality

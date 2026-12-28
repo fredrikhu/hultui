@@ -12,8 +12,8 @@ namespace HultUI.Rendering.Skia.Tests;
 /// <summary>
 /// The draws that are not plain fills and text, each on its own, drawn again every frame:
 /// gradients, a picture in a rounded clip, polygons, polylines, an opacity layer, a transform and
-/// a dashed border. The Graphite spike's mixed scene (its report, GRAPHITE-SPIKE.md, is on the
-/// unmerged spike branch) draws these 48 times a frame and allocated 1,092 B a frame on the
+/// a dashed border. The Graphite spike's mixed scene (docs/design/GRAPHITE-SPIKE.md) draws
+/// these 48 times a frame and allocated 1,092 B a frame on the
 /// production Ganesh renderer (SkiaVulkanRenderSurface), where cards of rounded rects, borders,
 /// shadows and text allocate nothing.
 ///
