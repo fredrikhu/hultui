@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using HultUI.Core.Builders;
 using HultUI.Core.Primitives;
 using HultUI.Diagrams;
@@ -23,11 +24,7 @@ static partial class Scenarios
                     return built;
                 });
                 ctx.Mount(Flex.Column().Children(page.Mount()));
-                for (int i = 0; i < 2_000 && surface?.EdgesRouted != true; i++)
-                {
-                    ctx.Pump();
-                    Thread.Sleep(1);
-                }
+                PumpUntilRouted(ctx, () => surface);
                 return new Op
                 {
                     Run = step =>
@@ -109,6 +106,18 @@ static partial class Scenarios
             ctx => Collapsing(ctx, motion: true));
     }
 
+    /// <summary>The edges are routed on the thread pool. Waited for by the clock: it was 2,000 turns of a
+    /// millisecond, and beside CI's other suites the routing did not get its share of the processors in them.</summary>
+    private static void PumpUntilRouted(Ctx ctx, Func<DiagramSurfaceElement?> surface)
+    {
+        var waited = Stopwatch.StartNew();
+        while (surface()?.EdgesRouted != true && waited.Elapsed < TimeSpan.FromMinutes(1))
+        {
+            ctx.Pump();
+            Thread.Sleep(1);
+        }
+    }
+
     private static Op Collapsing(Ctx ctx, bool motion)
     {
         var full = Graph(ctx.Rng, nodes: 300, containers: 12, edges: 1_000);
@@ -122,11 +131,7 @@ static partial class Scenarios
             return built;
         });
         ctx.Mount(Flex.Column().Children(page.Mount()));
-        for (int i = 0; i < 2_000 && surface?.EdgesRouted != true; i++)
-        {
-            ctx.Pump();
-            Thread.Sleep(1);
-        }
+        PumpUntilRouted(ctx, () => surface);
         return new Op
         {
             Run = step => { view = step % 2 == 0 ? collapsed : full; page.Refresh(); },
