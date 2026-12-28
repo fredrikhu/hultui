@@ -8,6 +8,7 @@ using HultUI.Core.Layout;
 using HultUI.Core.Primitives;
 using HultUI.Core.Styling;
 using HultUI.Headless;
+using HultUI.Testing;
 
 namespace PerfSuite;
 
@@ -472,16 +473,17 @@ static partial class Scenarios
     }
 
     /// <summary>What a screen reader does after a caret move: reads the line at the caret, on its
-    /// own thread, through the node's text source.</summary>
+    /// own thread, through the node's text source. A thread, not a pool task waited for: that wait can run
+    /// the task on the thread that waits, and what the UI thread reads itself does not mark the text as read.</summary>
     private static void ReadLineAtCaret(AccessibilityNode? tree, Element editor)
     {
         if (Find(tree, editor)?.TextSource is not { } source) return;
-        Task.Run(() =>
+        OtherThread.Run(() =>
         {
             if (source.AccessibleText is not { } text) return;
             int line = text.LineAt(Math.Max(0, text.Caret));
             _ = text.Text.Substring(text.LineStart(line), text.LineEnd(line) - text.LineStart(line));
-        }).Wait();
+        });
     }
 
     private static AccessibilityNode? Find(AccessibilityNode? node, Element element)

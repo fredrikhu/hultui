@@ -14,6 +14,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- For a scenario that reads as a screen reader does, from another thread. -->
+    <Compile Include="..\..\tests\Shared\OtherThread.cs" Link="Shared\OtherThread.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\src\HultUI\HultUI.csproj" />
     <ProjectReference Include="..\..\src\HultUI.Headless\HultUI.Headless.csproj" />
     <ProjectReference Include="..\..\src\HultUI.Themes\HultUI.Themes.csproj" />
