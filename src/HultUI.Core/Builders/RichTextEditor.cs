@@ -40,6 +40,15 @@ public static class RichTextEditorExtensions
     public static RichTextEditorElement OnImageRequested(this RichTextEditorElement el, Action handler)
     { el.ImageRequested = handler; return el; }
 
+    /// <summary>Pastes pictures: stores or uploads the picture data on the clipboard and answers the picture
+    /// to put in; see <see cref="RichTextEditorElement.ImagePasted"/>.</summary>
+    /// <param name="el">The editor.</param>
+    /// <param name="store">The picture data to store; its token is cancelled when the picture is called off.</param>
+    /// <param name="failed">Told what <paramref name="store"/> threw.</param>
+    public static RichTextEditorElement OnImagePasted(this RichTextEditorElement el,
+        Func<RichImageData, CancellationToken, Task<RichImage?>> store, Action<Exception>? failed = null)
+    { el.ImagePasted = store; el.ImagePasteFailed = failed; return el; }
+
     /// <summary>Tints <paramref name="search"/>'s matches — a <see cref="FindBar"/>'s — and keeps
     /// it bound to the document as it is edited; wire the bar's <see cref="FindBar.Reveal"/> to
     /// <see cref="RichTextEditorElement.RevealSearchMatch"/>.</summary>

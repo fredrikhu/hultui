@@ -298,7 +298,7 @@ public partial class RichTextEditorElement
         for (int i = from; i < blocks.Length; i++)
         {
             var bl = blocks[i];
-            float space = i == 0 ? 0 : SpaceBetween(doc[i - 1], bl.Block, bl.Style.FontSize);
+            float space = (i == 0 ? 0 : SpaceBetween(doc[i - 1], bl.Block, bl.Style.FontSize)) + SpaceForImagesToCome(i);
             y += space;
             if (bl.Table is { } table)
             {
@@ -319,7 +319,7 @@ public partial class RichTextEditorElement
             bl.Top = y;
             y += bl.Height;
         }
-        _documentHeight = y;
+        _documentHeight = y + SpaceForImagesToCome(blocks.Length);
 
         _pictures.Clear();
         foreach (var bl in blocks)
@@ -693,7 +693,7 @@ public partial class RichTextEditorElement
     {
         var doc = _state.Document;
         var look = LookNow();
-        float y = 0;
+        float y = SpaceForImagesToCome();
         for (int i = 0; i < doc.BlockCount; i++)
         {
             var block = doc[i];

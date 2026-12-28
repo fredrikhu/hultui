@@ -519,6 +519,9 @@ public sealed partial class RichEditState
         return true;
     }
 
+    /// <summary>What is typed next is a step of its own, though the caret has not moved.</summary>
+    internal void EndUndoStep() => _history.Seal();
+
     private void Restore(RichDocument doc, RichSelection selection)
     {
         Document = doc;

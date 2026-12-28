@@ -174,7 +174,7 @@ public partial class RichTextEditorElement
             case 'x' when shift: if (!ReadOnly && _state.ToggleStyle(InlineStyle.Strike)) AnnounceStyle(InlineStyle.Strike, HultUIStrings.Current.Strikethrough); return true;
             case 'x': if (!ReadOnly) Cut(); return true;
             case 'v': if (!ReadOnly) Paste(plainText: shift); return true;
-            case 'z': if (!ReadOnly) { if (shift) _state.Redo(); else _state.Undo(); } return true;
+            case 'z': if (!ReadOnly) { if (shift) _state.Redo(); else Undo(); } return true;
             case 'y': if (!ReadOnly) _state.Redo(); return true;
             case 'b': if (!ReadOnly && _state.ToggleStyle(InlineStyle.Bold)) AnnounceStyle(InlineStyle.Bold, HultUIStrings.Current.Bold); return true;
             case 'i': if (!ReadOnly && _state.ToggleStyle(InlineStyle.Italic)) AnnounceStyle(InlineStyle.Italic, HultUIStrings.Current.Italic); return true;
@@ -566,7 +566,9 @@ public partial class RichTextEditorElement
     }
 
     /// <summary>Pastes what another rich editor copied as it was; anything else as text, in the
-    /// marks typing would take. <paramref name="plainText"/> pastes text even when there is more.</summary>
+    /// marks typing would take; and a picture, where there is no text, by way of
+    /// <see cref="ImagePasted"/>. <paramref name="plainText"/> pastes text even when there is more, and
+    /// nothing else.</summary>
     public void Paste(bool plainText = false)
     {
         if (ReadOnly || Clipboard is null) return;
@@ -574,6 +576,15 @@ public partial class RichTextEditorElement
             _state.InsertFragment(fragment);
         else if (Clipboard.GetText() is { Length: > 0 } text)
             _state.InsertText(text);
+        else if (!plainText)
+            PasteImage();
+    }
+
+    // Undo as the keys and the menu do it. A picture that has not come yet is not in the document: the
+    // Undo that follows its paste calls it off, and does not take back what was typed before it.
+    private void Undo()
+    {
+        if (!CallOffLastImage()) _state.Undo();
     }
 
     // ── Context menu ──
@@ -627,7 +638,7 @@ public partial class RichTextEditorElement
 
         if (!ReadOnly)
         {
-            items.Add(ContextMenuItem.Edit(EditCommand.Undo, () => _state.Undo(), disabled: !_state.CanUndo));
+            items.Add(ContextMenuItem.Edit(EditCommand.Undo, Undo, disabled: !_state.CanUndo && LastImageToUndo is null));
             items.Add(ContextMenuItem.Edit(EditCommand.Redo, () => _state.Redo(), disabled: !_state.CanRedo));
             items.Add(ContextMenuItem.Separator());
             items.Add(ContextMenuItem.Edit(EditCommand.Cut, Cut, disabled: !hasSelection));
@@ -635,7 +646,8 @@ public partial class RichTextEditorElement
         items.Add(ContextMenuItem.Edit(EditCommand.Copy, Copy, disabled: !hasSelection));
         if (!ReadOnly)
             items.Add(ContextMenuItem.Edit(EditCommand.Paste, () => Paste(),
-                disabled: Clipboard?.GetText() is null && Clipboard?.HasFormat(RichClipboard.MimeType) != true));
+                disabled: Clipboard?.GetText() is null && Clipboard?.HasFormat(RichClipboard.MimeType) != true
+                    && ImageFormatToPaste is null));
         items.Add(ContextMenuItem.Separator());
         items.Add(ContextMenuItem.Edit(EditCommand.SelectAll, _state.SelectAll));
         return items;
