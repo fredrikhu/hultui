@@ -353,6 +353,7 @@ public sealed partial class Window
             DismissOnOutsideClick = true,
             IsHitTestable = true,
             FocusBefore = _focusManager.FocusedElement,
+            TabFromBefore = _focusManager.TabFrom,
         });
         _contextSubmenus.Add((flyout, sub));
     }

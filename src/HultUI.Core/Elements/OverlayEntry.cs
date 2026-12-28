@@ -1,3 +1,5 @@
+using HultUI.Core.Events;
+
 namespace HultUI.Core.Elements;
 
 internal sealed class OverlayEntry
@@ -33,6 +35,9 @@ internal sealed class OverlayEntry
     /// <summary>What had the focus when the overlay opened: where it goes back to when the
     /// overlay closes holding it.</summary>
     public Element? FocusBefore { get; init; }
+    /// <summary>Where Tab went on from when it opened (<see cref="FocusManager.TabFrom"/>), as it does again once
+    /// it closes.</summary>
+    public TabPlace? TabFromBefore { get; init; }
     /// <summary>The element an anchored overlay belongs to: a press on it while the overlay is
     /// open closes the overlay and goes no further.</summary>
     public Element? Anchor { get; init; }

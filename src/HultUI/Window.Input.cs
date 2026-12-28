@@ -527,8 +527,8 @@ public sealed partial class Window
                     _touchPressFocus = null;
                     if (!isOverlayHit || focusTarget is not null)
                     {
-                        if (PointerContext.IsTouch) HoldTouchPressFocus(focusTarget);
-                        else FocusForPress(focusTarget, button.Button);
+                        if (PointerContext.IsTouch) HoldTouchPressFocus(focusTarget, effectiveBtnPos);
+                        else FocusForPress(focusTarget, button.Button, target, effectiveBtnPos);
                     }
 
                     var downEvt = _pointerState.HandlePointerDown(target, effectiveBtnPos, button.Button, button.Modifiers);

@@ -7,6 +7,16 @@ namespace HultUI.Core.Events;
 internal enum FocusDirection : byte { Up, Down, Left, Right }
 
 /// <summary>
+/// A place Tab goes on from that is no stop itself: where a press was that focused nothing, or where what had
+/// the focus was before it left the tree. HTML calls it the sequential focus navigation starting point.
+/// </summary>
+/// <param name="At">The element the place is in, or after.</param>
+/// <param name="After">Past everything in <paramref name="At"/>, rather than before what is in it.</param>
+/// <param name="Link">In a text whose links are its only stops, the first link after the place, or the number
+/// of links; -1 in anything else.</param>
+internal readonly record struct TabPlace(Element At, bool After = false, int Link = -1);
+
+/// <summary>
 /// Collects focusable elements and provides next/previous navigation for Tab/Shift+Tab.
 /// Follows HTML <c>tabindex</c> semantics: positive values are sequenced first in ascending
 /// order, then zero values in document order. Negative values are skipped (still focusable
@@ -26,59 +36,88 @@ internal static class FocusTraversal
     /// a popup opens on its first control and not on the text above it, and arrow keys that walk the controls
     /// would end in the view, which spends them.
     /// </param>
-    public static Element? FindNext(Element root, Element? current, bool wrap = true, bool controlsOnly = false)
+    public static Element? FindNext(Element root, Element? current, bool wrap = true, bool controlsOnly = false) =>
+        Find(root, current, null, forward: true, wrap, controlsOnly);
+
+    /// <inheritdoc cref="FindNext"/>
+    public static Element? FindPrevious(Element root, Element? current, bool wrap = true, bool controlsOnly = false) =>
+        Find(root, current, null, forward: false, wrap, controlsOnly);
+
+    /// <summary>The stop after <paramref name="from"/>, or the one before it: in document order, whatever
+    /// their <see cref="Element.TabIndex"/>, as in a browser. The ends are as <see cref="FindNext"/>'s.</summary>
+    public static Element? FindFrom(Element root, TabPlace from, bool forward, bool wrap = true) =>
+        Find(root, null, from, forward, wrap, controlsOnly: false);
+
+    private static Element? Find(Element root, Element? current, TabPlace? from, bool forward, bool wrap, bool controlsOnly)
     {
         var scratch = RentList();
         try
         {
-            var focusable = CollectFocusable(root, scratch, current);
-            if (controlsOnly) focusable.RemoveAll(IsScrollStopOnly);
+            var walk = new Walk
+            {
+                Stops = scratch,
+                // What has the focus and is no stop, its TabIndex being negative, is a place too: a click on
+                // such a text sent the next Tab to the window's first control.
+                Place = from?.At ?? current,
+                After = from is { After: true },
+                Keeps = current is { IsEffectivelyEnabled: false } and not ScrollViewElement,
+                ControlsOnly = controlsOnly,
+            };
+            var focusable = CollectFocusable(root, ref walk);
             if (focusable.Count == 0) return null;
 
-            if (current is null)
-                return focusable[0];
-
-            int index = focusable.IndexOf(current);
-            if (index < 0)
-                return focusable[0];
-
-            int next = index + 1;
-            if (next >= focusable.Count)
+            var stops = focusable;
+            int next = current is null ? -1 : focusable.IndexOf(current);
+            if (next >= 0) next += forward ? 1 : -1;
+            else if (walk.At >= 0)
             {
-                if (!wrap) return null;
-                next = 0;
+                stops = scratch;
+                next = forward ? walk.At : walk.At - 1;
             }
-            return CanStop(focusable[next]) ? focusable[next] : null;
+            else return forward ? focusable[0] : focusable[^1];
+
+            if ((uint)next < (uint)stops.Count) return CanStop(stops[next]) ? stops[next] : null;
+            if (!wrap) return null;
+            var end = forward ? focusable[0] : focusable[^1];
+            return CanStop(end) ? end : null;
         }
         finally { ReturnList(scratch); }
     }
 
-    /// <inheritdoc cref="FindNext"/>
-    public static Element? FindPrevious(Element root, Element? current, bool wrap = true, bool controlsOnly = false)
+    /// <summary>
+    /// The place a press at <paramref name="at"/>, where its pointer events arrive, leaves for Tab to go on
+    /// from, <paramref name="pressed"/> being what it hit. On a box's own ground, between two controls or
+    /// beside them, that is past the last thing in the box above the press or before it on its line: at the
+    /// box itself, as Chrome has it, Tab would go to the box's first control from anywhere in it. In a text
+    /// whose links are its only stops, it is before the first link after the press.
+    /// </summary>
+    public static TabPlace PlaceOf(Element pressed, Point at)
     {
-        var scratch = RentList();
-        try
+        if (LinkNodes.Of(pressed) is { OnlyStops: true, KeyboardStops: true } links && pressed is { IsFocusable: true, TabIndex: >= 0 })
+            return new TabPlace(pressed, Link: links.FirstAfter(at));
+
+        var children = pressed.Children;
+        if (children.Count == 0) return new TabPlace(pressed);
+        at = pressed.PointerToLayout(at);
+        if (pressed is ScrollViewElement view) at = new Point(at.X + view.ScrollOffsetX, at.Y + view.ScrollOffsetY);
+        for (int i = children.Count - 1; i >= 0; i--)
         {
-            var focusable = CollectFocusable(root, scratch, current);
-            if (controlsOnly) focusable.RemoveAll(IsScrollStopOnly);
-            if (focusable.Count == 0) return null;
-
-            if (current is null)
-                return focusable[^1];
-
-            int index = focusable.IndexOf(current);
-            if (index < 0)
-                return focusable[^1];
-
-            int previous = index - 1;
-            if (previous < 0)
-            {
-                if (!wrap) return null;
-                previous = focusable.Count - 1;
-            }
-            return CanStop(focusable[previous]) ? focusable[previous] : null;
+            // Out of the flow (a card's close button, a list's header), its place says nothing of the order.
+            if (children[i].PositionRead.Type == Layout.PositionType.Absolute) continue;
+            var box = children[i].Layout.AbsoluteBorderBox;
+            if (box.Width <= 0 || box.Height <= 0) continue;
+            if (box.Bottom <= at.Y || (box.Y <= at.Y && box.Right <= at.X)) return new TabPlace(children[i], After: true);
         }
-        finally { ReturnList(scratch); }
+        return new TabPlace(pressed);
+    }
+
+    /// <summary>Whether Tab stops at something inside <paramref name="element"/>, itself aside.</summary>
+    public static bool HoldsStop(Element element)
+    {
+        var children = element.Children;
+        for (int i = 0; i < children.Count; i++)
+            if (children[i] is { IsFocusable: true, TabIndex: >= 0 } || HoldsStop(children[i])) return true;
+        return false;
     }
 
     /// <summary>
@@ -231,24 +270,28 @@ internal static class FocusTraversal
         var children = element.Children;
         for (int i = 0; i < children.Count; i++)
             if (!ReferenceEquals(children[i], header)) CollectReachable(children[i], result);
-        AddScrollStop(element, result, before);
+        if (element is ScrollViewElement view) AddScrollStop(view, result, before);
     }
 
     /// <summary>A scroll view that nothing in it scrolls, before what it holds
     /// (<see cref="ScrollViewElement.IsScrollStop"/>). <paramref name="before"/> is how many stops there
     /// were as the walk came to it.</summary>
-    private static void AddScrollStop(Element element, List<Element> result, int before)
+    private static bool AddScrollStop(ScrollViewElement view, List<Element> result, int before)
     {
-        if (element is ScrollViewElement view && view.IsScrollStop(holdsStop: result.Count > before))
-            result.Insert(before, view);
+        if (!view.IsScrollStop(holdsStop: result.Count > before)) return false;
+        result.Insert(before, view);
+        return true;
     }
 
-    private static readonly Predicate<Element> IsScrollStopOnly = static e => e is ScrollViewElement { IsFocusable: false };
-
     /// <summary>Everything Tab stops at in <paramref name="root"/>, itself included.</summary>
-    internal static List<Element> Stops(Element root) => CollectFocusable(root, [], null);
+    internal static List<Element> Stops(Element root)
+    {
+        var walk = new Walk { Stops = [] };
+        return CollectFocusable(root, ref walk);
+    }
 
-    private static bool Encloses(Element outer, Element inner)
+    /// <summary>Whether <paramref name="inner"/> is inside <paramref name="outer"/>, and not it.</summary>
+    internal static bool Encloses(Element outer, Element inner)
     {
         for (var e = inner.Parent; e is not null; e = e.Parent)
             if (ReferenceEquals(e, outer)) return true;
@@ -350,16 +393,40 @@ internal static class FocusTraversal
     }
 
     /// <summary>False for a disabled element the focus is on: its place is where Tab goes on from
-    /// (<see cref="CollectFocusable"/>), and it is no stop itself. A scroll view among the stops is one
+    /// (<see cref="Walk.Keeps"/>), and it is no stop itself. A scroll view among the stops is one
     /// (<see cref="AddScrollStop"/>), a disabled one too: the keys scroll it, as the wheel does.</summary>
     private static bool CanStop(Element element) => element.IsFocusable || element is ScrollViewElement;
 
-    /// <summary>Tab's stops, and <paramref name="current"/> where it stands though it is disabled now, so
-    /// Tab goes on from there: a button that disables itself as it is pressed sent the next Tab to the
-    /// window's first control.</summary>
-    private static List<Element> CollectFocusable(Element root, List<Element> inDocOrder, Element? current)
+    /// <summary>One walk of the tree for a Tab: the stops it finds, and where among them a place is.</summary>
+    private struct Walk()
     {
-        CollectRecursive(root, inDocOrder, current is { IsEffectivelyEnabled: false } and not ScrollViewElement ? current : null);
+        /// <summary>The stops, in document order.</summary>
+        public required List<Element> Stops;
+
+        /// <summary>The element to look for: what has the focus, or that of a <see cref="TabPlace"/>. Null for none.</summary>
+        public Element? Place;
+
+        /// <summary>Whether the place is past everything in <see cref="Place"/>, rather than before it.</summary>
+        public bool After;
+
+        /// <summary>Whether <see cref="Place"/> has the focus though it is disabled now: it is put among the stops
+        /// where it stands, so Tab goes on from there. A button that disables itself as it is pressed sent the
+        /// next Tab to the window's first control.</summary>
+        public bool Keeps;
+
+        /// <summary>How many of <see cref="Stops"/> come before the place; -1 until the walk meets it.</summary>
+        public int At = -1;
+
+        /// <summary>Whether to pass the scroll views that are stops for their keys only.</summary>
+        public bool ControlsOnly;
+    }
+
+    /// <summary>Tab's stops in its order: the walk's own list, when no element has a positive
+    /// <see cref="Element.TabIndex"/>.</summary>
+    private static List<Element> CollectFocusable(Element root, ref Walk walk)
+    {
+        CollectRecursive(root, ref walk);
+        var inDocOrder = walk.Stops;
 
         // Positive values are rare. Without one, every element collected has TabIndex 0, the
         // sort below keeps document order, and sorting it only cost a key array, a map and a
@@ -377,21 +444,27 @@ internal static class FocusTraversal
         return inDocOrder;
     }
 
-    private static void CollectRecursive(Element element, List<Element> result, Element? off)
+    private static void CollectRecursive(Element element, ref Walk walk)
     {
         // A list's header is met before the list: it stands above the rows, and Tab goes from the
         // column heads to the rows, as it did when the header was the list's sibling above it.
-        var header = ListHeaderHost.Of(element);
-        if (header is not null) CollectRecursive(header, result, off);
-        int before = result.Count;
-        if ((element.IsFocusable || ReferenceEquals(element, off)) && element.TabIndex >= 0)
-            result.Add(element);
+        var view = element as ScrollViewElement;
+        var header = view is null ? null : ListHeaderHost.Of(view);
+        if (header is not null) CollectRecursive(header, ref walk);
+        var stops = walk.Stops;
+        int before = stops.Count;
+        bool metBefore = view is not null && walk.At >= 0, isPlace = ReferenceEquals(element, walk.Place);
+        if ((element.IsFocusable || (isPlace && walk.Keeps)) && element.TabIndex >= 0)
+            stops.Add(element);
+        if (isPlace && !walk.After) walk.At = stops.Count;
 
         // By index: foreach over the Children interface boxes an enumerator per container,
         // and this walks the whole tree on every Tab.
         var children = element.Children;
         for (int i = 0; i < children.Count; i++)
-            if (!ReferenceEquals(children[i], header)) CollectRecursive(children[i], result, off);
-        AddScrollStop(element, result, before);
+            if (!ReferenceEquals(children[i], header)) CollectRecursive(children[i], ref walk);
+        if (isPlace && walk.After) walk.At = stops.Count;
+        // The view comes before a place in it.
+        if (view is not null && !walk.ControlsOnly && AddScrollStop(view, stops, before) && !metBefore && walk.At >= 0) walk.At++;
     }
 }
