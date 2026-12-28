@@ -5,22 +5,16 @@ update the app. Newest first. Internal work that changes nothing an app sees is 
 
 ## Unreleased
 
-### A colour picker
+### Hot reload shows more edits
 
-**New.** `ColorPicker.New(color)` is a field that opens a panel with a square of shades, a strip of hues and the colour as text, and
-`ColorPanel.New(color)` is that panel in place. `.AllowAlpha()` adds the opacity. The keyboard, touch and screen readers work all of it.
+**Fixed.** Under `dotnet watch`, adding a `[Reactive]` property threw a `NullReferenceException` in the components already on
+screen. An edit to what makes the elements in a `KeptElements`, or to the function of a `Computed<T>`, was applied and did not
+show. An `ErrorBoundary` with no component around it kept its fallback after the code was mended.
 
-**New.** `Color.ToHex()` writes a colour as `#1E90FF`, or `#1E90FF80` when it is not opaque, and `Color.TryFromHex` reads one that may
-be wrong, such as what someone typed.
+**Changed.** `Application.RebuildAll` has such a boundary try its content again. In a Debug build the field that the
+`[Reactive]` generator makes is no longer `readonly`.
 
-**Changed.** `Color.FromHex` also takes the short `#19F` and `#19F8`. A text of the right length with something else than digits in it
-now throws `ArgumentException`, as one of the wrong length did; it was `FormatException`.
-
-**What to do.** Nothing in most apps. If you have a type of your own named `ColorPicker` or `ColorPanel` in another namespace, a file
-that imports both may no longer compile: write `using ColorPicker = MyApp.ColorPicker;` in it. If you catch `FormatException` from
-`Color.FromHex`, catch `ArgumentException`, or use `TryFromHex`.
-
-**Why.** See `docs/ELEMENTS.md` §32.
+**What to do.** Nothing. What a save shows, and what needs a restart, is in the new `docs/HOT-RELOAD.md`.
 
 ### A line broken at a soft hyphen shows its hyphen
 
@@ -45,6 +39,35 @@ C++ grammar is much bigger than C's; about 16 MB of it stays until the theme cha
 
 **Why.** Oniguruma, which Onigwrap wraps, ended on 2025-04-24 and gets no more security fixes. See `docs/DECISIONS.md`, "The
 highlighter's regex engine is managed".
+
+### Long lines are coloured further
+
+**Changed.** `SyntaxHighlighter` colours a line on its first 20,000 characters, where it stopped at 2,000 (8,000 in JSON and XML). C++,
+CUDA and shell scripts still stop at 2,000, and so does a text that can hold them, such as a Markdown file with a C++ fence.
+
+**Faster.** A line in several colours that runs past the edge of its box draws only the colours inside it.
+
+**What to do.** Nothing. A long line has up to ten times as many `TextSpan`s as before: code that walks them all on every frame may want
+to skip those off screen.
+
+**Why.** See `docs/DECISIONS.md`, "A long line is coloured on its first 20,000 characters".
+
+### A colour picker
+
+**New.** `ColorPicker.New(color)` is a field that opens a panel with a square of shades, a strip of hues and the colour as text, and
+`ColorPanel.New(color)` is that panel in place. `.AllowAlpha()` adds the opacity. The keyboard, touch and screen readers work all of it.
+
+**New.** `Color.ToHex()` writes a colour as `#1E90FF`, or `#1E90FF80` when it is not opaque, and `Color.TryFromHex` reads one that may
+be wrong, such as what someone typed.
+
+**Changed.** `Color.FromHex` also takes the short `#19F` and `#19F8`. A text of the right length with something else than digits in it
+now throws `ArgumentException`, as one of the wrong length did; it was `FormatException`.
+
+**What to do.** Nothing in most apps. If you have a type of your own named `ColorPicker` or `ColorPanel` in another namespace, a file
+that imports both may no longer compile: write `using ColorPicker = MyApp.ColorPicker;` in it. If you catch `FormatException` from
+`Color.FromHex`, catch `ArgumentException`, or use `TryFromHex`.
+
+**Why.** See `docs/ELEMENTS.md` §32.
 
 ## 0.1.0-preview.3 (2026-12-27)
 
