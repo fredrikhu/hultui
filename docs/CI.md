@@ -121,7 +121,8 @@ python scripts/godot/try_package.py --godot "C:\path\to\Godot_v4.8-stable_mono_w
 `tests/HultUI.Samples.PerfSuite.Tests` runs every scenario of the
 [performance suite](https://github.com/fredrikhu/hultui/blob/main/samples/HultUI.Samples.PerfSuite/README.md) but those of Windows' UI Automation, and compares what
 four steps of each do with `counts.json` beside it. It is a framework test project like any other, so it runs in every pull
-request, on Windows and Linux, and takes about 20 seconds.
+request, on Windows and Linux, and takes about 20 seconds alone, up to
+a minute beside the other suites.
 
 **It compares counts, never times.** A hosted runner is too noisy to time anything, and these are the same on any machine:
 
