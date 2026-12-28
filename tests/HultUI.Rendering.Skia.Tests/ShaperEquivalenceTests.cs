@@ -52,13 +52,13 @@ public class ShaperEquivalenceTests(ITestOutputHelper output)
 
     internal static readonly string[] Corpus =
     [
-        // Latin: ligatures, kerning pairs, digits, punctuation, spaces, a tab.
+        // Latin: ligatures, kerning pairs, digits, punctuation, spaces. No tab: SKShaper gave the
+        // box of a missing character for one, and it is blank now (TabTests).
         "Office affine fluffy fjord ffi ffl fi fl",
         "AVATAR Wave To Ty Yo LT P. V. W.",
         "The quick brown fox jumps over the lazy dog.",
         "0123456789 1,234.56 3/4 1st 2nd -42 +7",
         "(12) [34] {56} <78> \"quoted\" 'single'",
-        "a\tb",
         "x",
         " ",
         "  leading and trailing  ",

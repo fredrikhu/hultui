@@ -25,14 +25,13 @@ public partial class JunctionApp
     {
         if (_settings.Appearance.Theme == id) return;
 
-        string wasSyntax = Nocturne.Theme.SyntaxTheme;
         _settings.Appearance.Theme = id;
         Persist();
 
         Nocturne.Use(id);
         Ui.InvalidateIconCache();          // glyphs are rasterized against the ramp
         _app.Theme = Nocturne.ToHultTheme();   // the framework's widgets hold their own copy
-        if (Nocturne.Theme.SyntaxTheme != wasSyntax) RetokenizeCode();
+        RetokenizeCode();   // two schemes can share a code theme, but not how it is fitted to their ground
         MarkDirty();
     }
 

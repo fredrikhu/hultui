@@ -705,7 +705,8 @@ public partial class JunctionApp
         var key = $"{_activeRepoPath}|{reference}|{path}";
         var loader = _fileContentLoaders.For(key);
         var repoPath = _activeRepoPath;
-        loader.Load(key, () => LoadFileContent(repoPath, reference, path));
+        // The colours come with the text, so another scheme loads it again, the old one up till then.
+        loader.Load($"{key}|{Nocturne.Theme.Id}", () => LoadFileContent(repoPath, reference, path));
         var content = loader.Value;
 
         var header = Flex.Row(gap: 10).AlignItems(AlignItems.Center).FlexShrink(0)

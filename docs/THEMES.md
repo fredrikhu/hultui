@@ -29,7 +29,7 @@ particular editor's rendering of it pixel for pixel.
 
 ```csharp
 app.Theme = ThemeCatalog.Nord.ToTheme();
-SyntaxHighlighter.SetTheme(ThemeCatalog.Nord.SyntaxTheme);   // an app that colours code
+SyntaxHighlighter.SetTheme(ThemeCatalog.Nord.SyntaxTheme, ThemeCatalog.Nord.Bg);   // an app that colours code
 ```
 
 `ToTheme()` gives the `Theme` the framework's controls draw with, and every scheme in the catalogue
@@ -109,7 +109,8 @@ theme. Three things must follow it, and none of them happen inside:
    re-applies it every style pass.
 3. **Drop cached syntax spans.** A span is a plain colour once handed out; nothing about it
    says which theme produced it, so every tokenized diff, preview and viewer keeps the old
-   palette until it is re-tokenized.
+   palette until it is re-tokenized. Two schemes with one `SyntaxTheme` need it too: their
+   comments are fitted to different grounds.
 
 Then rebuild.
 
@@ -214,6 +215,13 @@ views that draw a row per line, and `SpansForText(path, text)` one list for a `T
 `TextArea` that holds the whole text. The file's extension picks the grammar, and
 `CanHighlight(path)` says up front whether one exists. Tokenize on a worker: the first call
 loads the grammars, and a large file takes the low hundreds of milliseconds.
+
+Code themes set comments back from the code, and each was made for its own ground: on the ground of
+nine of the 11 schemes, comments had less than 4.5 to 1 (Nord and Everforest 2.1, Solarized Light 2.5). So
+`SetTheme(name, background)` takes the ground the code is drawn on, and a comment too faint there is
+moved toward black or white until it has 4.5 to 1. The other colours stay the theme's, also those
+under 4.5 to 1 (Solarized Light's strings and keywords have about 3), and on a diff's tinted rows a comment has
+3 to 4.5 to 1. `SetTheme(name)` alone changes nothing.
 
 A diff shows a few lines of two versions of a file, and `TokenizeDiff` colours only those. A
 line's colour depends on the lines above it (a block comment opened 900 lines up), so each

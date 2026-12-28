@@ -5,6 +5,23 @@ update the app. Newest first. Internal work that changes nothing an app sees is 
 
 ## Unreleased
 
+### A tab in a text is blank, four spaces wide
+
+**Fixed.** Fonts have no glyph for a tab, so one was drawn as the small box of a missing character, one box wide, and code
+indented with tabs had boxes in front and hardly any indent. A tab is blank now, `TextMeasure.TabSpaces` (4) spaces wide, in
+every text and text field. It is that wide wherever it stands: it does not line up with a column of the line above.
+
+**What to do.** Nothing, unless you worked out the width of a text with tabs from its characters: a tab counts as four spaces.
+An app that expands its tabs to spaces itself, to line them up, still can. `HorizontalPan.MeasureWidest` counts them.
+
+### Comments in code read in every colour scheme
+
+**New.** `SyntaxHighlighter.SetTheme(name, background)` takes the ground the code is drawn on, and moves a comment that is
+fainter than 4.5 to 1 there toward black or white until it reads. Nord's comments were 2.1 to 1. `SetTheme(name)` colours as before.
+
+**What to do.** Give the ground with the theme: `SyntaxHighlighter.SetTheme(scheme.SyntaxTheme, scheme.Bg)`. Colour the code on
+screen again whenever the scheme changes, also between two schemes with the same `SyntaxTheme`: their grounds differ.
+
 ### Pictures can be pasted into the rich text editor
 
 **New.** `RichTextEditorElement.ImagePasted` (`.OnImagePasted(store, failed)` in the builder): with it set, Ctrl+V and the menu's

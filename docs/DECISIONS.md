@@ -323,6 +323,19 @@ still cover every character.
   can set the letters on both sides of such a place closer, so the line measures narrower than its parts, by more than
   the tolerance, and the paragraph can still wrap once more at its own width. It has nothing to do with spaces.
 
+### A tab is four spaces wide, not a tab stop
+
+A tab was looked up as any other character, no font has it, and it came out as the box of a missing glyph (2026-12-28). It is
+blank now, `TextMeasure.TabSpaces` spaces wide.
+
+- **As wide wherever it stands.** A line's width is the sum of its words' widths, each shaped once and kept, and carets, wraps
+  and prefix tables add up the same sums. The width of a real tab stop depends on where the tab is in its line, so each
+  of those paths would have to know the line. Indentation, which is what nearly all tabs are, comes out the same.
+- **The shaper lays it**, as the space's glyph with a longer advance: one glyph for one character, so offsets hold, in either
+  direction. Letter spacing is added to it once.
+- **It stays in the text's own face**, as a space does: asking the system for a font with a tab split the line in two runs.
+- **A view that needs columns expands its tabs itself.** Junction's diff does, to the width its options set.
+
 ### A soft hyphen shows where a line breaks at it
 
 ICU has always let a line break at a soft hyphen (U+00AD), but the shaper gives the character no width and no ink, so

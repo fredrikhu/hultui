@@ -2972,7 +2972,7 @@ public partial class CommanderApp : Component, IDisposable
 
     private void SaveOptions()
     {
-        string wasTheme = Nocturne.Theme.SyntaxTheme;
+        string wasTheme = Nocturne.Theme.Id;
         bool textFaceChanged = _draft.TextFont != _settings.TextFont
             || Math.Abs(_draft.TextFontSize - _settings.TextFontSize) > 0.001f;
         _draft.TextFont ??= "";
@@ -2987,7 +2987,7 @@ public partial class CommanderApp : Component, IDisposable
         Nocturne.Use(_settings.Theme, _settings.Accent);   // repaint from the chosen scheme
         Icons.InvalidateCache();                    // icons bake the ramp — re-rasterize
         _app.Theme = Nocturne.ToHultTheme();        // refresh built-in widgets
-        if (Nocturne.Theme.SyntaxTheme != wasTheme) RetokenizeCode();
+        if (Nocturne.Theme.Id != wasTheme) RetokenizeCode();
         _optionsOpen = false;
         _genL++; _genR++;          // re-sort / re-filter with the new settings
         MarkDirty();

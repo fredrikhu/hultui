@@ -690,6 +690,10 @@ break: `"inter\u00ADnational"`. A line that breaks there is drawn with a hyphen;
 HultUI breaks words only where the text says so, and has no dictionaries. It works wherever text is laid out in
 lines, the rich text editor included, but not in a `TextArea`, which breaks its rows at white space alone.
 
+**Tabs.** A tab is blank, `TextMeasure.TabSpaces` (4) spaces wide wherever it stands, here and in the text fields. Tabs in
+front of a line indent it. There are no tab stops: a tab after other text leaves a gap, but does not line up with the line
+above. A view that needs columns replaces its tabs with spaces before it draws them, as Junction's diff does.
+
 **Selection (opt-in via `.Selectable()`):**
 
 - Click-drag to select, Shift-click to extend, Ctrl+A / Ctrl+C, right-click Copy
