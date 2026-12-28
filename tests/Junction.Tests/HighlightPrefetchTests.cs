@@ -446,6 +446,7 @@ public class HighlightPrefetchTests
         // What PickInitialFile prefetched is not this test's: let it go.
         session.PumpUntil(() => app.HighlightsPending == 0, TimeSpan.FromSeconds(30));
         Highlights(app).Clear();
+        typeof(JunctionApp).GetField("_highlightDrawn", All)!.SetValue(app, null);   // kept on screen otherwise
         typeof(JunctionApp).GetProperty(nameof(JunctionApp.HighlightLinesTokenized), All)!.SetValue(app, 0);
         Pick(app, path);
         Invoke(app, "RerenderView");

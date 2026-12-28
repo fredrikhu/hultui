@@ -379,6 +379,16 @@ public partial class JunctionApp
     private string? _highlightShown;
 
     /// <summary>
+    /// The diff the last build drew, and its colours; empty when it drew it plain. In Changes a
+    /// reload moves the generation the colours are keyed on, and in Commit an amend or a rebase gives
+    /// the commit another hash; until the file is read again there are none under the new key, and
+    /// the same rows were drawn plain until git had answered, half a second or more on a slow
+    /// repository, as if the file were opened again. A branch made or fetched was enough in Changes.
+    /// While the rows are the ones these colours were drawn on, the colours stay.
+    /// </summary>
+    private (GitFileDiff? Diff, FileHighlight? Colours) _highlightDrawn;
+
+    /// <summary>
     /// Throw away spans coloured by the previous theme. Spans are plain colours once handed
     /// out — nothing about one says which theme produced it — so a scheme change leaves every
     /// tokenized diff carrying the old palette until the cache is dropped and the next build
@@ -392,6 +402,7 @@ public partial class JunctionApp
         _highlightTextsOrder.Clear();
         HighlightTextsKeptBytes = 0;
         _highlightSeen.Clear();
+        _highlightDrawn = default;
         _highlightScheme++;
         _highlightNext = null;
         _highlightCancel?.Cancel();
@@ -404,20 +415,28 @@ public partial class JunctionApp
     private FileHighlight? HighlightForCurrent(GitFileDiff diff)
     {
         if (diff.Path.Length == 0) return null;
-        if (View == JunctionView.Commit)
-        {
-            // Multi-select compare: old side is the file at the oldest selected
-            // commit, new side at the newest (matches GetRangeDiff's line numbers).
-            if (_detailRange is { } r)
-                return HighlightFor(diff, ExternalDiffMode.Commit, r.HeadHash, r.BaseHash, onScreen: true);
-            if (_detailHash is { } hash)
-                return HighlightFor(diff, ExternalDiffMode.Commit, hash, onScreen: true);
-        }
-        if (View == JunctionView.Changes)
-            return HighlightFor(diff, _changeSelStaged ? ExternalDiffMode.Staged : ExternalDiffMode.Unstaged, null,
+        FileHighlight? colours;
+        // Multi-select compare: old side is the file at the oldest selected
+        // commit, new side at the newest (matches GetRangeDiff's line numbers).
+        if (View == JunctionView.Commit && _detailRange is { } r)
+            colours = HighlightFor(diff, ExternalDiffMode.Commit, r.HeadHash, r.BaseHash, onScreen: true);
+        else if (View == JunctionView.Commit && _detailHash is { } hash)
+            colours = HighlightFor(diff, ExternalDiffMode.Commit, hash, onScreen: true);
+        else if (View == JunctionView.Changes)
+            colours = HighlightFor(diff, _changeSelStaged ? ExternalDiffMode.Staged : ExternalDiffMode.Unstaged, null,
                 onScreen: true);
-        return null;
+        else return null;
+
+        if (colours is null && _highlightDrawn.Diff is { } drawn && SameLines(drawn, diff)) colours = _highlightDrawn.Colours;
+        _highlightDrawn = colours is null ? default : (diff, colours);
+        return colours;
     }
+
+    /// <summary>Whether two diffs of a file show the same lines at the same places.</summary>
+    private static bool SameLines(GitFileDiff a, GitFileDiff b) =>
+        ReferenceEquals(a, b)
+        || (a.Path == b.Path && a.Hunks.Count == b.Hunks.Count
+            && a.Hunks.Zip(b.Hunks).All(h => h.First.Lines.SequenceEqual(h.Second.Lines)));
 
     /// <summary>
     /// How many lines past each end of the diff's ranges the colours a save asks for before its rows
@@ -645,8 +664,9 @@ public partial class JunctionApp
             // reader made through the log (two builds a key instead of one). The view's
             // alone: colours are nothing the chrome shows (it built 0.45 times a key in the
             // Commit view's file walk). The rows on screen are kept and recoloured; so is a
-            // review's weave, which reads no colour (ReviewRowsFor).
-            if (ask.Key == _highlightShown)
+            // review's weave, which reads no colour (ReviewRowsFor). Not when they are the ones it
+            // drew already, carried across a reload (_highlightDrawn).
+            if (ask.Key == _highlightShown && !ReferenceEquals(result, _highlightDrawn.Colours))
             {
                 _reviewColoursLanded = true;
                 MarkViewDirty();

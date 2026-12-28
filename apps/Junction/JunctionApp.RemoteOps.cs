@@ -221,6 +221,7 @@ public partial class JunctionApp
             // times an hour, for nothing. (Both awaits above resume on the UI thread, so
             // touching app state here is safe.)
             if (string.Equals(before, after, StringComparison.Ordinal)) continue;
+            if (HoldReload(path, HeldReload.Refs)) continue;   // runs when the reload under way ends
             BumpDataGen(path);
             // Rerender, not MarkDirty: the bump re-keys every loader of this repo, and only
             // a tracked rebuild subscribes to the new ones (see OnExternalChange).

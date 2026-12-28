@@ -93,6 +93,10 @@ public partial class JunctionApp
         var loader = _blameLoaders.For(key);
         loader.Load(key, () => (IReadOnlyList<GitBlameLine>)RepoFor(repoPath).Blame(path, reference));
         var lines = loader.Value;
+        // What the selection was before it moved here on its own, until this one is read.
+        if (lines.Count == 0 && loader.IsLoading)
+            lines = EarlierSelections(reference).Select(h => _blameLoaders.For($"{repoPath}|{h}|{path}").Value)
+                .FirstOrDefault(l => l.Count > 0) ?? lines;
 
         if (lines.Count == 0)
             return Box.New().FlexGrow(1).JustifyContent(JustifyContent.Center).AlignItems(AlignItems.Center)

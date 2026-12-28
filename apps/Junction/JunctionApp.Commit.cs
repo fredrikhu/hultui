@@ -43,9 +43,10 @@ public partial class JunctionApp
         // _selectedFilePath) still describe the PREVIOUS commit. Rendering that would
         // flash the wrong commit's files/diff for a frame, so only show the loaded
         // body once its hash matches; until then keep the header (sourced from the
-        // history list) correct and show a neutral loading pane.
-        var ready = detail.Commit != null && detail.Commit.Hash == hash && detail.RangeBaseHash == null;
-        var commit = ready
+        // history list) correct and show a neutral loading pane. The commit an amend or a
+        // rebase replaced with this one is no other commit (EarlierSelections): its body stays.
+        var ready = StandsFor(detail.Commit?.Hash, hash) && detail.RangeBaseHash == null;
+        var commit = ready && detail.Commit!.Hash == hash
             ? detail.Commit
             : _history.Value.Commits.FirstOrDefault(c => c.Hash == hash);
 
@@ -61,7 +62,7 @@ public partial class JunctionApp
     {
         _detailHash = null;
         _detailRange = range;
-        SyncCommitFileTree($"{range.BaseHash}..{range.HeadHash}");
+        SyncCommitFileTree(range.HeadHash, range.BaseHash);
 
         var col = Flex.Column(gap: 0).FlexGrow(1);
         col.AddChild(_review is { Ready: true } review ? BuildReviewHeader(review) : BuildRangeHeader(range));
@@ -75,8 +76,8 @@ public partial class JunctionApp
 
         PrefetchRangeDetail(range);
         var detail = _commitDetail.Value;
-        var ready = detail.Commit != null && detail.Commit.Hash == range.HeadHash
-            && detail.RangeBaseHash == range.BaseHash;
+        var ready = StandsFor(detail.Commit?.Hash, range.HeadHash)
+            && detail.RangeBaseHash is { } from && StandsFor(from, range.BaseHash);
         col.AddChild(ready ? BuildCommitBody(detail) : BuildCommitBodyLoading());
         return col;
     }
@@ -922,11 +923,14 @@ public partial class JunctionApp
 
     /// <summary>Resets the tree when the Commit view moves to another commit (or range).
     /// Folders someone collapsed belong to the list they were collapsed in; carrying the
-    /// state to the next commit would fold away files they never chose to hide.</summary>
-    private void SyncCommitFileTree(string key)
+    /// state to the next commit would fold away files they never chose to hide. An amended or
+    /// rebased copy of the commit is not another one.</summary>
+    private void SyncCommitFileTree(string head, string? @base = null)
     {
-        if (_commitTreeKey == key) return;
-        _commitTreeKey = key;
+        var was = _commitTreeOf;
+        if (was == (head, @base)) return;
+        _commitTreeOf = (head, @base);
+        if (StandsFor(was.Head, head) && (@base is null ? was.Base is null : StandsFor(was.Base, @base))) return;
         _commitFilesTree.ClearOverrides();
         _commitTreeGen++;
         _commitCursorPath = null;

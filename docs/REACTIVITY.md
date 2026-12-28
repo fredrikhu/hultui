@@ -2054,6 +2054,37 @@ the UI thread (−24 %), 1,975 → 1,288 KB on all threads (−35 %), 17 → 15 
 reftable repository. In a real window (NativeAOT, a clone of this repository): 28 → 17 git
 commands, 1,740 → 1,215 KB on the UI thread and 10.6 → 6.5 MB on all threads a checkout.
 
+### One reload at a time
+
+A newer key drops the result of the load before it, not the load: its git commands run to their end. On
+a repository whose `git status` takes seconds, with something writing a file a second, Junction's watcher
+started the next status beside the ones still walking the working tree. Each was slower for the others,
+and none landed, since each was replaced before it did. What the watcher hears, a refused load's retry
+and a background fetch that brought something now wait while a reload of the repository runs, and become
+one when it ends (`HoldReload`, in `JunctionApp.HeldReloads.cs`). An `Effect` that reads the loaders'
+`IsLoading` hears the end. The app's own actions do not wait: someone is looking at what they did. Their
+loads read the repository after all that was heard, so they cover what waited, as they do what the watcher
+had not told yet. In a real window, a status of 3 s and a save a second for 15 s: 13 statuses, up to three
+at once → 6, one after the other. Opening Changes while the first status runs still starts its own.
+
+### Keep what is shown when only its key moved
+
+A key can move with nothing on screen changing, and a slot made for the new one is empty until its load
+lands. For a moment on a fast repository and for seconds on a slow one, the view then draws "Loading…",
+or code without its colours, as if the file were opened again. Three cases in Junction:
+
+- The colours of a working-tree diff are keyed on the data generation, and a ref that moves builds the
+  view at once. While the rows are the ones the last build drew, its colours stay (`_highlightDrawn`),
+  and the same colours landing build nothing.
+- An amend or a rebase gives the selected commit another hash. The selection follows it, and Commit and
+  Files show what they have of the copy it replaced until the new one is read (`EarlierSelections`), so
+  the scroll place and the open folders stay too.
+- Files browses HEAD until the log has said what to select, and then that commit, which is mostly HEAD's.
+
+A move of the reader's own keeps nothing: the last commit's file under the next one's name would be wrong.
+In a real window with git commands of 0.4 s and more, five branches made: Changes drew plain 5 times, 30
+frames in 240 (10 a second) → 0; five amends: Commit 4 times, 100 frames → 0, and Files 5 times, 22 → 0.
+
 ### What a build shows of files comes from what was read already
 
 A small read in `Build()` does not freeze anything a person would notice; it allocates on every
