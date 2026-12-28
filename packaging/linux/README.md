@@ -52,7 +52,7 @@ is usually only `mpv-libs` for Reel and Aperture, and `cef` for Meridian's web p
 ## What is in a package, and why
 
 - **The app** goes in `/usr/lib64/<package>/`: the Native AOT executable and the native libraries
-  it brings (SDL3, SkiaSharp, HarfBuzzSharp, and Oniguruma for the apps that highlight syntax).
+  it brings (SDL3, SkiaSharp and HarfBuzzSharp).
   They are private to it. The spec keeps RPM from offering them to other packages, and turns off
   `/usr/lib/.build-id` links, because the five apps carry identical copies and those links would
   make any two of them conflict.
