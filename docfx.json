@@ -46,6 +46,7 @@
         "exclude": [
           "design/meridian/**",
           "plans/**",
+          "release-notes/**",
           "**/*HANDOVER*.md"
         ]
       }

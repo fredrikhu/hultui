@@ -230,6 +230,10 @@ public sealed class DownloadedItem
 
     public List<DownloadedChapter> Chapters { get; set; } = [];
 
+    /// <summary>What the server had marked to skip (<see cref="MediaSegments"/>), for a film without it.
+    /// Empty as a rule, and then the chapters are read as they are online.</summary>
+    public List<DownloadedSegment> Segments { get; set; } = [];
+
     /// <summary>Where the server had the viewer at the moment of the download, or since, when a sync
     /// or a play from the file told it more.</summary>
     public bool Played { get; set; }
@@ -301,6 +305,14 @@ public sealed class DownloadedItem
             ? Math.Clamp(at.Ticks * 100.0 / total, 0, 100)
             : null,
     };
+}
+
+public sealed class DownloadedSegment
+{
+    [JsonConverter(typeof(JsonStringEnumConverter<SegmentKind>))]
+    public SegmentKind Kind { get; set; }
+    public long StartTicks { get; set; }
+    public long EndTicks { get; set; }
 }
 
 public sealed class DownloadedChapter

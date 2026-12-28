@@ -218,6 +218,7 @@ public sealed partial class ApertureApp : Component, IDisposable
         FocusPendingSearchField();
         FocusArrival();
         FocusAfterPlay();
+        FocusSkip();
         LetGoOfLeftCursorCard();
         DropKeptPageIfStale();
         AskToPruneArtWaits();
@@ -695,6 +696,9 @@ public sealed partial class ApertureApp : Component, IDisposable
                     break;
                 case "player.queue":
                     ToggleQueue();
+                    e.Handled = true;
+                    break;
+                case "player.skip" when Skip():
                     e.Handled = true;
                     break;
                 // Page keys step chapters without opening anything — the transport keys

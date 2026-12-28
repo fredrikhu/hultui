@@ -193,7 +193,7 @@ public class MetadataTests
 
     /// <summary>The real library over a server that answers with <paramref name="answer"/>'s JSON, or 204
     /// for null; <paramref name="asked"/> gets each request as "GET /path?query".</summary>
-    private static JellyfinLibrary Server(Func<string, string?> answer, out List<string> asked)
+    internal static JellyfinLibrary Server(Func<string, string?> answer, out List<string> asked)
     {
         var log = asked = [];
         var device = DeviceIdentity.New("aperture-tests");

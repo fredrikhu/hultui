@@ -42,6 +42,7 @@ public sealed partial class ApertureApp
                 // It may have been stopped, or something else started, while we asked.
                 if (_playingItem?.Id != item.Id) return;
                 _playingItem = full.Value;
+                ReadSegments();   // from its chapters, where the server marked none
                 Rerender();
             });
         });

@@ -21,6 +21,8 @@ C++ grammar is much bigger than C's; about 16 MB of it stays until the theme cha
 **Why.** Oniguruma, which Onigwrap wraps, ended on 2025-04-24 and gets no more security fixes. See `docs/DECISIONS.md`, "The
 highlighter's regex engine is managed".
 
+## 0.1.0-preview.3 (2026-12-27)
+
 ### HultUI in Godot games
 
 **New package.** `HultUI.Godot` shows a HultUI element tree in a game made with Godot 4.8 or later, .NET edition, on Windows and
@@ -1253,6 +1255,8 @@ too, or use `Click`.
 
 **Why.** A press on the wrong item could not be taken back (WCAG 2.5.2, plan 25 step 0.6).
 
+## 0.1.0-preview.2 (2026-12-21)
+
 ### Accessible rectangles are cut to the boxes that hide their overflow
 
 **Changed.** A node's rectangle (UIA's BoundingRectangle, AT-SPI's extents, Android's bounds) is
@@ -1289,6 +1293,47 @@ how a move to a display at another scale arrives; Reel's ReelApp.Preview.cs does
 source of your own returns encoded images, which the cache cannot size: have the `decode` you give
 the constructor scale them to `StillWidth`. `MpvFrameSource.GrabAsync` returns its BMPs at the
 width the cache last asked of it, 352 before it asked any.
+
+### `HorizontalPan`: the panned content keeps its width, so a step only moves it
+
+**What it does now.** `Cell(content)` gives the content two margins: left `-Offset` and right
+`Offset - MaxOffset`. The cell's stretch subtracts both, so the content is as wide as the cell
+plus `MaxOffset` at every offset; it was the cell plus `Offset`. A pan step moves the content and
+changes no width, so no text in it is shaped or laid out again. A `ViewportWidth` or
+`ContentWidth` that moves `MaxOffset` moves the cells too, at the same offset: the right margin
+follows it.
+
+**What changes on screen.** A line longer than the cell now reaches the cell's right edge at
+every offset short of the end. A label with right padding of its own (Junction's code labels
+have 10 px) used to end its long lines that much short of the edge, and a label clipped to whole
+characters (Vesper Commander's) ended at the last whole one. At the far right nothing changes.
+In Junction's unified diff at offset 0, rows with very long lines no longer squeeze the sign
+column by up to 1.8 px, so every row's code starts at the same x.
+
+**What to do.** Nothing, unless an app sets the right margin of content it gives `Cell`: the pan
+owns both horizontal margins now, as it owned the left. A panned label's box runs past the
+cell's right edge by `MaxOffset - Offset`, as it already ran past the left edge by `Offset`; the
+cell clips it, and its accessible rectangle is cut to the cell (see above).
+
+**Why.** Each step widened the content, and every line on screen was laid out again at its new
+width. Per step, before → after (plan 17 round 22):
+
+- Headless, a key / a sideways wheel notch: Junction's diff 5.0–12.6 / 3.7–51.4 KB → 0.19 /
+  0.11 KB; Vesper Commander's reader and compare view 5.5–12.0 / 5.4–32.5 KB → 0.19–0.32 /
+  0.11–0.14 KB. Shaper calls a step → 0.
+- Real window (NativeAOT, 100 %, 20 keys or 20 notches): Junction's Commit diff 4.8 / 3.8 KB →
+  0.11 / 0.07 KB, its split diff on long lines 23.6 / 50.0 KB → 0.11 / 0.07 KB; Vesper
+  Commander's reader on a 1 MB markdown file 65.5 / 35.6 KB → 1.1 / 0.11 KB (the 1.1 KB is one
+  20 KB allocation of the layout in the first steps).
+
+Every row now draws its whole line, which the cell clips: up to five times the glyphs a frame
+on lines of 800–1,700 characters. In a real window a pan frame on such lines cost about the same
+or less (median 0.85–1.33 ms against 0.96–1.79 ms); a CPU raster (headless) pays up to 0.9 ms
+more for a frame of 34,000 glyphs.
+
+## 0.1.0-preview.1 (2026-12-15)
+
+The first packages on nuget.org.
 
 ### A second launch brings its activation token: `Window.Raise(token)`
 
@@ -1347,43 +1392,6 @@ are on `ClipboardFormats`.
 `SetFiles` instead, which adds the cut mark each desktop needs. Vesper Commander did this with
 its own Win32 code and an in-process list; it now uses `SetFiles`/`GetFiles`, which is what makes
 its copy, cut and paste work with GNOME Files and Dolphin.
-
-### `HorizontalPan`: the panned content keeps its width, so a step only moves it
-
-**What it does now.** `Cell(content)` gives the content two margins: left `-Offset` and right
-`Offset - MaxOffset`. The cell's stretch subtracts both, so the content is as wide as the cell
-plus `MaxOffset` at every offset; it was the cell plus `Offset`. A pan step moves the content and
-changes no width, so no text in it is shaped or laid out again. A `ViewportWidth` or
-`ContentWidth` that moves `MaxOffset` moves the cells too, at the same offset: the right margin
-follows it.
-
-**What changes on screen.** A line longer than the cell now reaches the cell's right edge at
-every offset short of the end. A label with right padding of its own (Junction's code labels
-have 10 px) used to end its long lines that much short of the edge, and a label clipped to whole
-characters (Vesper Commander's) ended at the last whole one. At the far right nothing changes.
-In Junction's unified diff at offset 0, rows with very long lines no longer squeeze the sign
-column by up to 1.8 px, so every row's code starts at the same x.
-
-**What to do.** Nothing, unless an app sets the right margin of content it gives `Cell`: the pan
-owns both horizontal margins now, as it owned the left. A panned label's box runs past the
-cell's right edge by `MaxOffset - Offset`, as it already ran past the left edge by `Offset`; the
-cell clips it, and its accessible rectangle is cut to the cell (see above).
-
-**Why.** Each step widened the content, and every line on screen was laid out again at its new
-width. Per step, before → after (plan 17 round 22):
-
-- Headless, a key / a sideways wheel notch: Junction's diff 5.0–12.6 / 3.7–51.4 KB → 0.19 /
-  0.11 KB; Vesper Commander's reader and compare view 5.5–12.0 / 5.4–32.5 KB → 0.19–0.32 /
-  0.11–0.14 KB. Shaper calls a step → 0.
-- Real window (NativeAOT, 100 %, 20 keys or 20 notches): Junction's Commit diff 4.8 / 3.8 KB →
-  0.11 / 0.07 KB, its split diff on long lines 23.6 / 50.0 KB → 0.11 / 0.07 KB; Vesper
-  Commander's reader on a 1 MB markdown file 65.5 / 35.6 KB → 1.1 / 0.11 KB (the 1.1 KB is one
-  20 KB allocation of the layout in the first steps).
-
-Every row now draws its whole line, which the cell clips: up to five times the glyphs a frame
-on lines of 800–1,700 characters. In a real window a pan frame on such lines cost about the same
-or less (median 0.85–1.33 ms against 0.96–1.79 ms); a CPU raster (headless) pays up to 0.9 ms
-more for a frame of 34,000 glyphs.
 
 ### `HorizontalPan`: a pan step moves the cells on screen and no longer calls `onChanged`
 
@@ -1488,3 +1496,45 @@ the owner does not build for it. But:
 - a check that builds when the offset moves, run after a resize or a layout, still builds;
 - whatever the app updated from `onChanged` on a step (other than the cells) stays as it was
   until the next build, because `onChanged` no longer runs while cells are on screen.
+
+### Before this file began
+
+This file began on 2026-12-07. What came before is in the first packages, so an app that began with a package has nothing to
+do. An app that was built from an older source tree can find here what may ask something of it. The whole story of each is in
+the [release notes](docs/release-notes/README.md) of its month.
+
+**Changed.**
+
+- **Only Tab and Shift+Tab move the focus** (2026-12-05). Ctrl+Tab, Alt+Tab and Super+Tab did too when nothing handled
+  them. An app that wants one of them to move the focus binds it itself.
+- **Super is not Ctrl on Windows and Linux** (2026-11-18). A Ctrl shortcut no longer answers to the Windows key, and an app
+  can bind `Super+…` apart. Code that asked for Ctrl or Super itself can ask `KeyChord.IsPrimaryHeld`.
+- **A picture given one side keeps its shape** (2026-10-05). The other side follows from the picture. Give it both sides
+  to have the box as before.
+- **`AlignItems.Baseline` lines text up** (2026-10-04). It placed items at the start of the line, as `FlexStart` does.
+- **A dialog holds the keyboard** (2026-10-04). Keys and Tab stay in it, and Escape closes it with the default result.
+  `DialogOptions.DismissOnEscape = false` keeps it open.
+- **The wheel is shared between nested scroll views** (2026-10-04). A scroll view no longer stops the wheel event, so an app's
+  own `ScrollEvent` handler on it or around it runs now, and sees what is left of the motion. One that scrolls something follows
+  the three steps in [LAYOUT.md](docs/LAYOUT.md#nesting-scroll-views).
+- **Borders are drawn inside the box, on whole pixels of the display** (2026-08-31). They were centred on its edge, and
+  soft. Pictures that a test compares have to be made again.
+- **Scrollbars have round ends and widen under the pointer** (2026-08-30 and 31). `ScrollbarRadius = 0` and
+  `ScrollbarExpandOnHover = false` give the old look.
+- **Holding the middle button scrolls** (2026-08-27) in a scroll view that has something to scroll.
+  `MiddleClickAutoScroll = false` gives the button back to the app.
+- **An item that shrinks keeps the room its content needs** (2026-08-16), as in CSS. `MinWidth(0)` or `MinHeight(0)` lets it
+  shrink past that.
+
+**New.**
+
+- **Text:** `RichTextEditor` with a toolbar, find, tables, pictures and export as HTML and RTF; `HultUI.RichText.Markdown`;
+  `ComboBox`; `FindBar`; undo and redo in text fields; `TextInputElement.Select`, `InsertText` and `AtomicRuns`.
+- **Controls:** `TableView`, `Popover`, `Expander`, `MenuBar`, `CommandPalette`, `Kbd`, `Scrollbar`, and pickers for dates and
+  times. Tabs have keys, icons and menus, can be moved and dragged between strips, and scroll when they do not fit.
+- **Layout:** sticky positioning, `AspectRatio`, `Outline`, and virtual lists that flow into columns.
+- **Keyboard:** `ShortcutMap` and `KeyChord`, `&` mnemonics on buttons, check boxes and menus, and context menus opened
+  and worked by keys.
+- **Desktop:** `Application.DesktopColorScheme`, `Application.SetAppMetadata`, `Window.RequestActivationToken`,
+  `Window.Placement`, `SingleInstance`, and `AppFolders` and `JsonFile` for an app's files.
+- **Animation and tests:** `Repeat`, `Loop` and `Yoyo` on a tween; `HultUI.Headless` with display-list snapshots and golden images.

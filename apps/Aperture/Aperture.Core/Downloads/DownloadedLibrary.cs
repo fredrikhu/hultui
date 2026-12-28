@@ -142,6 +142,11 @@ public sealed class DownloadedLibrary : IMediaLibrary
     public Task<ApertureResult<IReadOnlyList<MediaGenre>>> GetGenresAsync(string libraryId, CancellationToken ct = default) =>
         Task.FromResult(ApertureResult<IReadOnlyList<MediaGenre>>.Success([]));
 
+    public Task<ApertureResult<IReadOnlyList<MediaSegment>>> GetSegmentsAsync(string itemId, CancellationToken ct = default) =>
+        Task.FromResult(ApertureResult<IReadOnlyList<MediaSegment>>.Success(
+            [.. (Done().FirstOrDefault(r => r.ItemId == itemId)?.Item.Segments ?? [])
+                .Select(s => new MediaSegment(s.Kind, new TimeSpan(s.StartTicks), new TimeSpan(s.EndTicks)))]));
+
     public Task<ApertureResult<MediaItem>> GetItemAsync(string itemId, CancellationToken ct = default)
     {
         if (Done().FirstOrDefault(r => r.ItemId == itemId) is { } record)

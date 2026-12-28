@@ -194,6 +194,8 @@ out of a shipped build. See [DevTools](docs/DEVTOOLS.md).
 - [Packaging](docs/PACKAGING.md) -- what ships, and the gates before anything is published
 - [Continuous Integration](docs/CI.md) -- the workflows, the GitHub-hosted runners they use, and the rules for a public repository
 - [Design Decisions](docs/DECISIONS.md) -- architectural rationale
+- [Changelog](CHANGELOG.md) -- what changed in each version, and what an app has to do about it
+- [Release notes by month](docs/release-notes/README.md) -- what was built, why, and what it took
 
 ### Building the docs site
 
@@ -258,8 +260,16 @@ these carry a whole product's worth of them.
 - OpenGL 3.3+ capable GPU
 - Windows, Linux (X11 or Wayland), or Android 10 and later ([ANDROID.md](docs/ANDROID.md))
 
-macOS is not supported: the libraries compile there, but no window has been tested on a Mac, and there
-is no accessibility, notification or credential support for it.
+Not supported:
+
+- **macOS:** the libraries compile there, but no window has been tested on a Mac, and there is no
+  accessibility, notification or credential support for it.
+- **iOS:** put off for now, because there are no Apple devices here to build and test on
+  ([the plan](docs/plans/20-mobile-support.md)).
+- **The browser (WebAssembly):** not planned. HultUI is for native windows.
+- **Vertical text:** lines run horizontally only, so Japanese or Chinese cannot be set from top to bottom.
+- **Global hotkeys:** no keys that work while another program has the keyboard. An app for Windows
+  only can register them with Windows ([how](docs/MULTI-WINDOW.md#global-hotkeys)).
 
 ## Security
 
