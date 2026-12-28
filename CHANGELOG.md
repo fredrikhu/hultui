@@ -17,6 +17,22 @@ graphics card are left out, and the file has no tags for screen readers.
 
 **What to do.** Nothing. To use it, see `docs/PDF.md`.
 
+### Syntax highlighting without a native library
+
+**Changed.** `HultUI.Syntax` uses TextMateSharp 3, whose regex engine, GregsEx, is managed code. `Onigwrap` and its
+`libonigwrap` are gone from an app's output. Most files colour several times faster.
+
+**Fixed.** Comments in XML files are coloured as comments. C++ files, `.h` files among them, are read as C++ rather than C, and
+`.gitignore` as an ignore list rather than a diff. HTML tags with a prefix, such as `th:block`, are no longer marked as errors.
+CSS and SCSS know newer CSS, such as `color-mix()` and container queries.
+
+**What to do.** Nothing, unless your code used Onigwrap's types through this package: reference `Onigwrap` yourself then. The
+first C++ file or `.h` file an app colours now takes about 0.2 s and 150 MB for a moment, off the UI thread, because the
+C++ grammar is much bigger than C's; about 16 MB of it stays until the theme changes.
+
+**Why.** Oniguruma, which Onigwrap wraps, ended on 2025-04-24 and gets no more security fixes. See `docs/DECISIONS.md`, "The
+highlighter's regex engine is managed".
+
 ## 0.1.0-preview.3 (2026-12-27)
 
 ### HultUI in Godot games
