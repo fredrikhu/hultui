@@ -9,7 +9,7 @@ namespace HultUI.Syntax;
 /// (plan 17). The highlighter still loads the registry for its first tokenize, which apps run
 /// off the UI thread.
 ///
-/// <para>Taken from TextMateSharp.Grammars 2.0.4. <c>SyntaxHighlightingTests</c> holds it to
+/// <para>Taken from TextMateSharp.Grammars 3.0.2. <c>SyntaxHighlightingTests</c> holds it to
 /// what the registry answers for every extension the registry lists, so a TextMateSharp update
 /// that adds or drops a language fails there: copy the new lists in from the failure.</para>
 /// </summary>
