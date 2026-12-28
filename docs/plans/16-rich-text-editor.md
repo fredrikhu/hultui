@@ -267,8 +267,8 @@ text labels (**B**, *I*, U̲, H1…) by default and takes app artwork per comman
      lays out from it, and `RichTextFormats` makes the runs of it when a reader first asks. A colour with
      transparency is told as what it comes to on the field, and none is told where the field is not
      opaque. A task list and a code block have no number in UI Automation, so `StyleName` alone says them.
-     Read back over a real AT-SPI bus (`samples/AtSpiVerify/atspi_formats.py`); not heard from a screen
-     reader yet. Android's editor is one node and has no attributes.
+     Read back over a real AT-SPI bus (`samples/AtSpiVerify/atspi_formats.py`), and heard in NVDA and
+     Narrator (plan 24, 7.14); not heard in Orca. Android's editor is one node and has no attributes.
    - **Not done.** AT-SPI `EditableText` (set-value on Linux). A reader moves the caret and the selection since
      2026-12-22 (UIA `Select`, plan 25 step 1.5a; AT-SPI `SetCaretOffset` and the selection's setters).
 6. **Markdown package.** Parse, write, `Raw`, round-trip corpus. **Done 2026-10-07**

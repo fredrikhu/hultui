@@ -42,6 +42,8 @@ public class WidthChangeEquivalenceTests
         "trailing spaces   ",
         "double  spaced  words  here",
         "\u00ADsoft hyphen first",              // a first segment of zero width
+        "The inter\u00ADnation\u00ADal\u00ADiza\u00ADtion of soft\u00ADware",   // lines that end in a hyphen
+        "Ελλη\u00ADνικό κεί\u00ADμενο",         // the hyphen in another face than its word
         "cafe\u0301 re\u0301sume\u0301 nai\u0308ve",   // zero-width combining marks
         "12345 67890 1029384756",               // digit fast path segments
         "tab\tseparated\tfields\there",
@@ -58,6 +60,7 @@ public class WidthChangeEquivalenceTests
         "commit שלום merged by אבג into main and then some",
         "אבג 123 (דהו) [זחט] 4.5% done",
         "שורה ראשונה\nשורה שנייה ארוכה יותר",
+        "مرح\u00ADبا بالع\u00ADالم and soft\u00ADware",
         "日本語のテキストを表示",
         "emoji \U0001F600 in the \U0001F680 middle",
     ];

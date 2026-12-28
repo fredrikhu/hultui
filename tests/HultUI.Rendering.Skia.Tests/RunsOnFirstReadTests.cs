@@ -46,6 +46,7 @@ public class RunsOnFirstReadTests
         "中文文本测试，标点符号。还有更多的文字在这里。 and some latin words",
         "東京に行きます and then 大阪 for some more words",
         "first line of words\nsecond line is longer than the first one\n",
+        "inter\u00ADnation\u00ADal\u00ADiza\u00ADtion of soft\u00ADware and of Ελλη\u00ADνικό κεί\u00ADμενο beside it",
     ];
 
     private static readonly (int? MaxLines, TextOverflow Overflow)[] Modes =

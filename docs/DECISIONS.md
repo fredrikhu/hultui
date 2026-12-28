@@ -323,6 +323,26 @@ still cover every character.
   can set the letters on both sides of such a place closer, so the line measures narrower than its parts, by more than
   the tolerance, and the paragraph can still wrap once more at its own width. It has nothing to do with spaces.
 
+### A soft hyphen shows where a line breaks at it
+
+ICU has always let a line break at a soft hyphen (U+00AD), but the shaper gives the character no width and no ink, so
+"inter|national" came out as two words. A line that breaks at one is now drawn with a hyphen (2026-12-28).
+
+- **The hyphen stands in the soft hyphen's place in the drawn line**, one character for one. So a line's offsets are
+  still the text's: carets, selections, spans, links and a reader's ranges need to know nothing of it. The text itself is
+  not changed, and a copy has the soft hyphen in it.
+- **It takes room.** A line ends at a soft hyphen only where the hyphen fits, else at the break before it. The
+  min-content width counts it too.
+- **Where the line has no break before it, it ends at the soft hyphen without one.** The letters fit and the hyphen
+  does not: drawn, it would run out of the box, and the other way out is to cut the syllable. A word cut between
+  characters has no hyphen either.
+- **U+2010 where the word's face has it, else "-"**, in the style of the soft hyphen, as CSS's `hyphenate-character: auto`.
+- **A `TextArea` does not break at soft hyphens**: its rows break at white space alone, so there is nothing to draw.
+- **Rejected: hyphenation dictionaries.** One a language, and none of the apps asks for it. A text that wants its words
+  broken can carry soft hyphens.
+- **Known limit:** after a Hebrew letter, the ICU this was tested with breaks no line at a soft hyphen (UAX #14, rule
+  LB21a), so there is no hyphen there either.
+
 ---
 
 ## Rendering
@@ -785,8 +805,8 @@ typed key).
 
 ### A long line is coloured on its first 2,000 characters (round 7)
 
-*The limits still hold, but the reason for them is gone: since TextMateSharp 3 the time grows with a line's length, not
-its square ([the highlighter's regex engine is managed](#the-highlighters-regex-engine-is-managed-2026-12-28)).*
+*Replaced on 2026-12-28: the limit is [20,000 characters](#a-long-line-is-coloured-on-its-first-20000-characters-2026-12-28), and
+2,000 in C++ and shell scripts. That a line is cut, and what a cut line leaves the next, still holds.*
 
 Tokenizing one line costs the square of its length: each doubling costs 3.2–3.8 times the time,
 likely because TextMateSharp's regex wrapper (Onigwrap 1.0.11) measures the whole line on every
@@ -1908,11 +1928,51 @@ took 0.5 s at most and passed 260 ms on 13 lines. Onigwrap took 59 s on `<a <a <
 took 3 MB. That is mostly the C++ grammar: on Onigwrap the same grammar allocates 32 MB, adds 51 MB to the working set (GregsEx:
 146 MB) and keeps 13 MB, and it colours a 5,210-line header (Redis's `server.h`) three times slower.
 
-**Left as they are:** the 2,000 and 8,000 characters a long line is coloured on. They were agreed for Onigwrap's cost and could be raised.
+**The limits on a long line** were left as they were here, and raised after it: see the next entry.
 
 Two tests rested on the old engine. `ATokenizeAllocatesLessThanTokenObjectsWould` counted the spans a tokenize returns, which used
 to be lost in Onigwrap's match results and are a fifth of an XML tokenize now: they are left out. Junction's tests of a walk left part-way
 waited 300 ms, in which the walk now finishes: they hold it at a line instead (`HeldWalkClock`).
+
+### A long line is coloured on its first 20,000 characters (2026-12-28)
+
+It was 2,000, and 8,000 in JSON and XML, for an engine whose time grew with the square of a line. The user asked for more now that the
+engine is managed. It is 20,000 for every language but C++, CUDA and shell scripts, which keep 2,000 (`SyntaxHighlighter.LongLine`,
+`SlowLongLine`). 20,000 is also where VS Code stops, though it then gives the line no colour at all.
+
+**An ordinary line is no limit any more.** Its time grows with its length. 32,000 dense characters, no budget, NativeAOT, Linux x64, in ms:
+
+| JS | C# | Java | Go | Rust | Python | CSS | PowerShell | Markdown | SQL | shell | YAML | HTML | JSON | XML | C++ |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 19 | 24 | 13 | 21 | 11 | 41 | 43 | 11 | 10 | 16 | 9 | 28 | 31 | 7 | 6 | 275 |
+
+**A hostile line is.** The 250 ms budget is looked at between matches, so one match can overrun it. Every bundled grammar was given lines
+of 41 repeated pieces after three starts, and of every pair of 39 characters. The worst line of each grammar, in ms:
+
+| Characters | C++ | CUDA | shell | Less | C# | AsciiDoc | any other |
+|---|---|---|---|---|---|---|---|
+| 2,000 | 427 | 436 | 23 | | 319 | | under 300 |
+| 5,000 | 2,941 | 2,891 | 178 | 61 | 553 | 165 | under 260 |
+| 20,000 | 20,987 | 20,320 | 2,602 | 571 | 464 | 361 | under 270 |
+
+C++ and CUDA take the square of `a::a::a::…`, and the shell of `<<<<…`. Nothing can stop them there, so they keep the limit they had. So
+does a text that can reach one of them, such as a Markdown file with a C++ or a shell fence, a Ruby file with a shell heredoc, and any Julia,
+Typst or LaTeX file (`EmbeddedLanguages.SlowOnLongLines`). The whole text has the lower limit, not only the lines in the
+fence: a grammar can enter another in the middle of a line, and the state a line starts in does not say which. Through `SyntaxHighlighter`
+itself the worst of 16,873 texts, each with a line of 25,000 characters, took 0.54 s. They were every extension, every Markdown fence, and
+scripts, styles, heredocs and doc comments.
+
+**Drawing it had to be made cheaper first.** A line in several colours is drawn a stretch at a time, and it drew every stretch, off screen
+or not. A panned row (a diff's code cell) now skips the stretches wholly left or right of the clip. The pixels are the same
+(`StretchCullTests`). One frame of a 1,200 × 800 window drawn in software, 30 rows of one 20,000-character line of JavaScript, in ms:
+
+| Characters coloured | 0 | 2,000 | 8,000 | 20,000 |
+|---|---|---|---|---|
+| Before | 15 | 18 | 66 | 136 |
+| Now | 15 | 6 | 9 | 16 |
+
+Two thousand coloured characters cost less than none, because the plain line is one stretch and is handed to Skia whole. Wrapped, a
+line costs what a screen of code does: 6 ms for a frame full of it, at 20,000 characters or 100,000.
 
 ### Right-to-left *text* is done; right-to-left *UI* is a separate project
 

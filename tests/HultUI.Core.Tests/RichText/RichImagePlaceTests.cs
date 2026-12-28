@@ -207,4 +207,30 @@ public class RichImagePlaceTests
         s.Features = RichTextFeatures.All & ~RichTextFeatures.Images;
         Assert.False(s.InsertImage(Cat, At(4, 0), out _));
     }
+
+    [Fact]
+    public void WhatGoesInAtAHeadingsEnd_LeavesBodyTextAfterIt_AsEnterDoes()
+    {
+        static RichEditState Title(int caret)
+        {
+            var s = new RichEditState(new RichDocument([RichBlock.Heading(1, "Title")]));
+            s.Select(RichSelection.Caret(0, caret));
+            return s;
+        }
+
+        Action<RichEditState>[] inserts =
+            [s => s.InsertImage(Cat), s => s.InsertRule(), s => s.InsertTable(1, 1), s => s.InsertImage(Cat, s.Selection.Focus, out _)];
+        foreach (var insert in inserts)
+        {
+            var s = Title(5);
+            insert(s);
+            Assert.Equal((BlockKind.Paragraph, 0), (s.Document[2].Kind, s.Document[2].HeadingLevel));
+
+            // The heading's own words stay a heading, on both sides.
+            s = Title(2);
+            insert(s);
+            Assert.Equal((BlockKind.Heading, 1), (s.Document[0].Kind, s.Document[0].HeadingLevel));
+            Assert.Equal((BlockKind.Heading, 1), (s.Document[2].Kind, s.Document[2].HeadingLevel));
+        }
+    }
 }

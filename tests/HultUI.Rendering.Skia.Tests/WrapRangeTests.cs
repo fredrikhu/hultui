@@ -52,6 +52,8 @@ public class WrapRangeTests
         """| 3 | 3730052 | a11y-selection-move-patch | Regression fix (7dc7e0e): a selection move marks IsSelected on the changed item nodes of the applied tree and hands the bridge a patch (`IAccessibilityBridge.ApplyPatchedProperties`, default = apply as a diff; UIA and AT-SPI override) instead of forcing a rebuild; falls back to a rebuild for no tree, a list mounted in the same handler, count change, composite rows, crossing 2,000. Event streams identical on 7dc7e0e's 12 scripts and two walks, except UIA VerticalScrollPercent 28 → 16 in a 200-item scrolling walk (one per refresh, not per key). Junction History AOT, UIA listening, 80 keys at 60 ms: a11y trees 82 → 50, a11y bytes per key 293.6 → 179 KB (−40 %), UI bytes 553 → 438 KB (−21 %). Walk row 380.6 → 227.6 KB/op, min −8…−15 % JIT/AOT; 0 slower. 9 + 3 tests, 7 mutations caught. |""",
         "C:\\Users\\someone\\source\\repos\\a-path-with-no-break-opportunities-at-all-in-it-anywhere\\that-runs-on-and-on\\File.cs and then words",
         "first line\nsecond line is longer than the first one and wraps where the first does not",
+        "The inter\u00ADnation\u00ADal\u00ADiza\u00ADtion and local\u00ADiza\u00ADtion of a com\u00ADpre\u00ADhen\u00ADsive docu\u00ADmen\u00ADta\u00ADtion, " +
+            "with soft hy\u00ADphens at every syl\u00ADla\u00ADble a line may end at, wher\u00ADever the width of the col\u00ADumn puts it",
     ];
 
     // Chinese, Japanese (with Latin words and full-width punctuation) and Korean (with spaces), made from

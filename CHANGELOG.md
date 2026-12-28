@@ -16,6 +16,9 @@ puts a picture in at a place and leaves the caret on its text. `RichTextEditorEl
 **Changed.** On Windows, `IClipboard.HasFormat("image/png")` and `GetData("image/png")` also answer for a picture that is on the
 clipboard as a bitmap alone, as Print Screen puts it there.
 
+**Fixed.** A picture, a rule or a table put in at the end of a heading left an empty heading after it. What is typed there is body
+text now, as after Enter.
+
 **What to do.** Set `OnImagePasted` where users may paste pictures. Without it nothing is pasted, as before. If your app has its
 own Undo button for an editor with pictures, call the editor's `Undo()` rather than `State.Undo()`, so that it can call off a
 picture that has not been stored yet. If it translates HultUI, there is one new string, `HultUIStrings.AddingPicture`.
@@ -27,6 +30,14 @@ alignment and the kind of paragraph of its text, on Windows (UI Automation text 
 Before, it told only where the headings are. On Android nothing changes: TalkBack is given the editor's text without its formatting.
 
 **What to do.** Nothing.
+
+### A line broken at a soft hyphen shows its hyphen
+
+**Fixed.** Text already broke at a soft hyphen (U+00AD) but drew nothing there, so `"inter\u00ADnational"` over two lines read
+as two words. The line now ends in a hyphen. The hyphen takes room, so such a line can break one place earlier than before, and
+the narrowest width of a text with soft hyphens (its min-content width) can be a hyphen wider.
+
+**What to do.** Nothing. Text without soft hyphens is laid out as before.
 
 ### Syntax highlighting without a native library
 
@@ -43,6 +54,18 @@ C++ grammar is much bigger than C's; about 16 MB of it stays until the theme cha
 
 **Why.** Oniguruma, which Onigwrap wraps, ended on 2025-04-24 and gets no more security fixes. See `docs/DECISIONS.md`, "The
 highlighter's regex engine is managed".
+
+### Long lines are coloured further
+
+**Changed.** `SyntaxHighlighter` colours a line on its first 20,000 characters, where it stopped at 2,000 (8,000 in JSON and XML). C++,
+CUDA and shell scripts still stop at 2,000, and so does a text that can hold them, such as a Markdown file with a C++ fence.
+
+**Faster.** A line in several colours that runs past the edge of its box draws only the colours inside it.
+
+**What to do.** Nothing. A long line has up to ten times as many `TextSpan`s as before: code that walks them all on every frame may want
+to skip those off screen.
+
+**Why.** See `docs/DECISIONS.md`, "A long line is coloured on its first 20,000 characters".
 
 ## 0.1.0-preview.3 (2026-12-27)
 

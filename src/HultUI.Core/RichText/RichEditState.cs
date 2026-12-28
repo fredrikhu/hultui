@@ -479,7 +479,7 @@ public sealed partial class RichEditState
         if (block.Kind == BlockKind.Heading)
         {
             // After a heading comes body text; a line opened above one is not a heading either.
-            if (tail.Text.Length == 0) tail = tail with { Kind = BlockKind.Paragraph, HeadingLevel = 0 };
+            if (tail.Text.Length == 0) tail = AfterHeading(tail);
             else if (head.Text.Length == 0) head = head with { Kind = BlockKind.Paragraph, HeadingLevel = 0 };
         }
         if (tail.Kind == BlockKind.TaskItem) tail = tail with { Checked = false };

@@ -1,5 +1,5 @@
 {
-  "about": "How a rich text looks, as a reader tells it, and a picture pasted into it (plan 24, 7.14). NVDA+F and Narrator+F say the formatting at the caret; the Fluent sample's Rich text page has a word of each kind, and guest/winui-reference has Windows' own RichEditBox to compare with, where the words are only recorded. 'nvdaIni' turns on NVDA's font attributes for one check, and Narrator+V twice is its level 5, all text details: both then walk a line run by run.",
+  "about": "How a rich text looks, as a reader tells it, and a picture pasted into it (plan 24, 7.14). NVDA+F and Narrator+F say the formatting at the caret; the Fluent sample's Rich text page has a word of each kind, and guest/winui-reference has Windows' own RichEditBox to compare with, where the words are only recorded. 'nvdaIni' turns on NVDA's font attributes for one check, and Narrator+V twice is its level 5, all text details: both then walk a line run by run. Narrator keeps its level from check to check, so that one puts it back.",
   "checks": [
     {
       "name": "fluent-formatting",
@@ -12,21 +12,21 @@
         { "name": "enter-goes-there", "keys": ["Enter"], "waitMs": 2000 },
         { "name": "click-in-the-notes", "click": { "x": 700, "y": 560, "of": "window" }, "shot": true, "expect": { "announced": true } },
         { "name": "ctrl-home", "keys": ["Ctrl+Home"], "expect": { "announced": true } },
-        { "name": "format-of-the-heading", "nvdaKeys": ["NVDA+f"], "narratorKeys": ["Narrator+f"], "expect": { "announced": true, "saysNot": ["italic", "strikethrough"] } },
+        { "name": "format-of-the-heading", "nvdaKeys": ["NVDA+f"], "narratorKeys": ["Narrator+f"], "expect": { "saysNot": ["italic", "strikethrough", "strike through"], "nvda": { "says": ["heading 1"] }, "narrator": { "says": ["semi bold"] } } },
         { "name": "down-to-the-text", "keys": ["Down"], "expect": { "says": ["text can be bold"] } },
-        { "name": "format-of-plain-text", "nvdaKeys": ["NVDA+f"], "narratorKeys": ["Narrator+f"], "dumpTree": true, "expect": { "announced": true, "nvda": { "saysNot": ["bold", "italic", "underlined", "strikethrough"] } } },
+        { "name": "format-of-plain-text", "nvdaKeys": ["NVDA+f"], "narratorKeys": ["Narrator+f"], "dumpTree": true, "expect": { "announced": true, "saysNot": ["bold", "italic", "underlined", "underline", "strikethrough", "strike through"] } },
         { "name": "to-bold", "keys": ["Ctrl+Right"], "repeatUntil": { "says": "bold", "max": 6 } },
-        { "name": "format-of-bold", "nvdaKeys": ["NVDA+f"], "narratorKeys": ["Narrator+f"], "expect": { "nvda": { "says": ["bold"], "saysNot": ["italic"] }, "narrator": { "says": ["bold"] } } },
+        { "name": "format-of-bold", "nvdaKeys": ["NVDA+f"], "narratorKeys": ["Narrator+f"], "expect": { "says": ["bold"], "saysNot": ["italic"] } },
         { "name": "to-italic", "keys": ["Ctrl+Right"], "repeatUntil": { "says": "italic", "max": 4 } },
-        { "name": "format-of-italic", "nvdaKeys": ["NVDA+f"], "narratorKeys": ["Narrator+f"], "expect": { "nvda": { "says": ["italic"], "saysNot": ["bold"] }, "narrator": { "says": ["italic"] } } },
+        { "name": "format-of-italic", "nvdaKeys": ["NVDA+f"], "narratorKeys": ["Narrator+f"], "expect": { "says": ["italic"], "saysNot": ["bold"] } },
         { "name": "to-underlined", "keys": ["Ctrl+Right"], "repeatUntil": { "says": "underlined", "max": 4 } },
-        { "name": "format-of-underlined", "nvdaKeys": ["NVDA+f"], "narratorKeys": ["Narrator+f"], "expect": { "nvda": { "says": ["underlined"] }, "narrator": { "says": ["underline|underlined"] } } },
+        { "name": "format-of-underlined", "nvdaKeys": ["NVDA+f"], "narratorKeys": ["Narrator+f"], "expect": { "says": ["underline|underlined"], "saysNot": ["italic"] } },
         { "name": "to-struck", "keys": ["Ctrl+Right"], "repeatUntil": { "says": "struck", "max": 4 } },
         { "name": "format-of-struck", "nvdaKeys": ["NVDA+f"], "narratorKeys": ["Narrator+f"], "expect": { "says": ["strikethrough|strike through"] } },
         { "name": "to-code", "keys": ["Ctrl+Right"], "repeatUntil": { "says": "code", "max": 4 } },
-        { "name": "format-of-code", "nvdaKeys": ["NVDA+f"], "narratorKeys": ["Narrator+f"], "expect": { "announced": true } },
+        { "name": "format-of-code", "nvdaKeys": ["NVDA+f"], "narratorKeys": ["Narrator+f"], "expect": { "says": ["monospace|mono space"] } },
         { "name": "to-the-link", "keys": ["Ctrl+Right"], "repeatUntil": { "says": "link", "max": 6 } },
-        { "name": "format-of-the-link", "nvdaKeys": ["NVDA+f"], "narratorKeys": ["Narrator+f"], "expect": { "announced": true } }
+        { "name": "format-of-the-link", "nvdaKeys": ["NVDA+f"], "narratorKeys": ["Narrator+f"], "expect": { "says": ["underline|underlined"] } }
       ]
     },
     {
@@ -42,9 +42,10 @@
         { "name": "click-in-the-notes", "click": { "x": 700, "y": 560, "of": "window" }, "expect": { "announced": true } },
         { "name": "all-text-details", "readers": ["narrator"], "narratorKeys": ["Narrator+v", "Narrator+v"], "keyGapMs": 2500, "expect": { "announced": true } },
         { "name": "ctrl-home", "keys": ["Ctrl+Home"], "maxWaitMs": 25000, "expect": { "announced": true } },
-        { "name": "down-to-the-text", "keys": ["Down"], "maxWaitMs": 30000, "expect": { "nvda": { "says": ["text can be", "bold", "no bold", "italic", "no italic", "underlined", "not underlined", "strikethrough", "no strikethrough"] }, "narrator": { "says": ["text can be"] } } },
+        { "name": "down-to-the-text", "keys": ["Down"], "maxWaitMs": 30000, "expect": { "nvda": { "says": ["text can be", "bold", "no bold", "italic", "no italic", "underlined", "not underlined", "strikethrough", "no strikethrough"] }, "narrator": { "says": ["text can be", "bold", "italic", "underline", "strikethrough|strike through"] } } },
         { "name": "down-to-heading-2", "keys": ["Down"], "repeatUntil": { "says": "decisions", "max": 3 }, "maxWaitMs": 25000, "expect": { "says": ["decisions"] } },
-        { "name": "down-to-the-list", "keys": ["Down"], "maxWaitMs": 25000, "expect": { "says": ["ship the editor"] } }
+        { "name": "down-to-the-list", "keys": ["Down"], "maxWaitMs": 25000, "expect": { "says": ["ship the editor"] } },
+        { "name": "back-to-control-details", "readers": ["narrator"], "narratorKeys": ["Narrator+Shift+v", "Narrator+Shift+v"], "keyGapMs": 2500, "expect": { "announced": true } }
       ]
     },
     {
@@ -74,7 +75,7 @@
       "readers": ["nvda", "narrator"],
       "steps": [
         { "name": "tab-to-the-notes", "keys": ["Tab"], "repeatUntil": { "says": "notes", "max": 6 } },
-        { "name": "ctrl-home", "keys": ["Ctrl+Home"], "expect": { "announced": true } },
+        { "name": "ctrl-home", "keys": ["Ctrl+Home"], "expect": { "nvda": { "announced": true } } },
         { "name": "format-of-the-heading", "nvdaKeys": ["NVDA+f"], "narratorKeys": ["Narrator+f"], "expect": { "announced": true } },
         { "name": "down-to-the-text", "keys": ["Down"], "expect": { "announced": true } },
         { "name": "format-of-plain-text", "nvdaKeys": ["NVDA+f"], "narratorKeys": ["Narrator+f"], "expect": { "announced": true } },

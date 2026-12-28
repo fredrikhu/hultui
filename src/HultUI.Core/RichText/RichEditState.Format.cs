@@ -317,7 +317,7 @@ public sealed partial class RichEditState
             var head = block.Slice(0, at.Offset);
             var tail = block.Slice(at.Offset, block.Text.Length);
             if (ReferenceEquals(head, tail)) tail = tail with { };
-            blocks = head.Text.Length > 0 ? [head, picture, tail] : [picture, tail];
+            blocks = head.Text.Length > 0 ? [head, picture, AfterHeading(tail)] : [picture, tail];
         }
         var behind = after = new RichPosition(at.Block + blocks.Length - 1, 0);
         int added = blocks.Length - 1;
@@ -366,13 +366,21 @@ public sealed partial class RichEditState
         var tail = block.Slice(cut.Offset, block.Text.Length);
         if (ReferenceEquals(head, tail)) tail = tail with { };
         var result = new List<RichBlock>();
-        if (head.Text.Length > 0) result.Add(head);
+        if (head.Text.Length > 0)
+        {
+            result.Add(head);
+            tail = AfterHeading(tail);
+        }
         int at = result.Count;
         result.AddRange(blocks);
         result.Add(tail);
         Commit(cut, result, caretInside ? at : result.Count - 1, 0, EditKind.Other);
         return true;
     }
+
+    // The line left after what was put in at a heading's end is body text, as after Enter there.
+    private static RichBlock AfterHeading(RichBlock tail) =>
+        tail is { Kind: BlockKind.Heading, Text.Length: 0 } ? tail with { Kind = BlockKind.Paragraph, HeadingLevel = 0 } : tail;
 
     /// <summary>Aligns every block the selection touches. In a table it aligns the whole column
     /// of each cell touched — Markdown's tables align columns, not cells — which needs
