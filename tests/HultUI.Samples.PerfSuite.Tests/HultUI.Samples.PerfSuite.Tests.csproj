@@ -10,6 +10,8 @@
     <!-- Everything is compiled once, optimized. With tiers, which allocations end up on the stack
          depends on how far the JIT has got, so on how busy the machine is. -->
     <TieredCompilation>false</TieredCompilation>
+    <!-- Four processors, whatever the machine has. -->
+    <RunSettingsFilePath>$(MSBuildThisFileDirectory)counts.runsettings</RunSettingsFilePath>
   </PropertyGroup>
 
   <ItemGroup>

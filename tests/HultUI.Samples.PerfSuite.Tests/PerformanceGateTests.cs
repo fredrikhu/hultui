@@ -8,7 +8,8 @@ namespace HultUI.Samples.PerfSuite.Tests;
 /// says it does. It compares counts, never times: bytes allocated on the UI thread, strings handed to
 /// the text shaper, component builds, elements made, frames drawn, and what the scenario itself
 /// counts (rows made, accessibility trees built, passes of the loop). A shared CI runner is too noisy to time anything,
-/// and these come out the same on any machine.
+/// and these come out the same on any machine, once each is told it has as many processors
+/// (<c>counts.runsettings</c>).
 ///
 /// <para>Doing less than recorded fails too: a gain nobody records can be lost again unseen. Either
 /// way, when the change is meant, <c>HULTUI_UPDATE_COUNTS=1</c> writes the new counts, and the diff
@@ -59,7 +60,18 @@ public class PerformanceGateTests(CountsFile file) : IClassFixture<CountsFile>
         Assert.True(changes.Count == 0,
             $"{scenario}: {string.Join(", ", changes)} over {Runner.CountedSteps} steps.\n" +
             $"If that is meant, more or less: {how}\n" +
-            $"Recorded on .NET {file.Runtime}, counted on .NET {Environment.Version}.");
+            $"Recorded on .NET {file.Runtime} with {CountsFile.Processors} processors, " +
+            $"counted on .NET {Environment.Version} with {Environment.ProcessorCount}.");
+    }
+
+    /// <summary>Some of .NET's collections allocate for each processor, so counts from a run without
+    /// <c>counts.runsettings</c> are the machine's own.</summary>
+    [Fact]
+    public void TheProcessors_AreThoseTheCountsAreRecordedWith()
+    {
+        Assert.True(Environment.ProcessorCount == CountsFile.Processors,
+            $"The tests ran with {Environment.ProcessorCount} processors, not {CountsFile.Processors}. `dotnet test` on the project " +
+            "sets them from counts.runsettings; another runner, or another --settings file, has to.");
     }
 
     [Fact]
