@@ -136,12 +136,14 @@ public static class SyntaxHighlighter
 
     // A line longer than LongLine is coloured on its first LongLine characters only, and the rest
     // draws plain. Like a line stopped at its budget, it leaves the next one the state it started
-    // in. The numbers are from TextMateSharp 2, whose regex engine (Onigwrap) took the square of a
-    // line's length: 80 ms for 2,000 dense characters of JavaScript, 17 s for 32,000. On
-    // TextMateSharp 3's (GregsEx) the time grows with the length, about 1 and 20 ms, so they could
-    // be higher (docs/DECISIONS.md, "The highlighter's regex engine is managed").
-    internal const int LongLine = 2_000;
-    internal const int LongDataLine = 8_000;
+    // in. An ordinary line's time grows with its length, 5 to 40 ms for 20,000 characters; the limit
+    // is for hostile ones. The budget is looked at between matches, and one match can take the square
+    // of the line in a few grammars (EmbeddedLanguages.SlowOnLongLines: 21 s for 20,000 characters of
+    // C++), so a text that can reach one of those is held to SlowLongLine. In every other the worst
+    // line of 20,000 found took 0.6 s (docs/DECISIONS.md, "A long line is coloured on its first
+    // 20,000 characters").
+    internal const int LongLine = 20_000;
+    internal const int SlowLongLine = 2_000;
 
     /// <summary>
     /// The most lines <see cref="TokenizeLines(string, string)"/> colours: a text with more
@@ -149,9 +151,9 @@ public static class SyntaxHighlighter
     /// no longer wants may pass its own cap to
     /// <see cref="TokenizeLines(string, string, int, CancellationToken, TimeProvider?)"/>; texts
     /// are still held to 2,000,000 characters and three seconds, after which the remaining lines
-    /// stay uncoloured. A line longer than 2,000 characters (8,000 in JSON and XML) is coloured
-    /// on those first characters only and the rest of it draws plain, which bounds what one
-    /// minified line can cost.
+    /// stay uncoloured. A line longer than 20,000 characters is coloured on those first characters
+    /// only and the rest of it draws plain, which bounds what one line can cost. In C++ and shell
+    /// scripts, and in a text that can hold them (a Markdown file with a C++ fence), that is 2,000.
     /// </summary>
     public const int DefaultMaxLines = 20_000;
 
@@ -210,9 +212,9 @@ public static class SyntaxHighlighter
         cancellationToken.ThrowIfCancellationRequested();
         lock (Gate)
         {
-            if (LanguageFor(path, text) is not { } language) return null;
-            return Tokenize(wrap is null ? language.Grammar : wrap(language.Grammar), language.Colours, text, maxLines,
-                clock ?? TimeProvider.System, cancellationToken);
+            if (LanguageFor(path, text, null, out int longLine) is not { } language) return null;
+            return Tokenize(wrap is null ? language.Grammar : wrap(language.Grammar), language.Colours, longLine, text,
+                maxLines, clock ?? TimeProvider.System, cancellationToken);
         }
     }
 
@@ -286,7 +288,8 @@ public static class SyntaxHighlighter
         lock (Gate)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (LanguageFor(path, newText ?? oldText!, newText is null ? null : oldText) is not { } language) return default;
+            if (LanguageFor(path, newText ?? oldText!, newText is null ? null : oldText, out int longLine) is not { } language)
+                return default;
 
             var oldLines = oldText is null ? [] : SplitLines(oldText, oldShown[^1].Last);
             var newLines = newText is null ? [] : SplitLines(newText, newShown[^1].Last);
@@ -301,8 +304,8 @@ public static class SyntaxHighlighter
                     oldText is null ? null : Uncoloured(oldLines.Count), newText is null ? null : Uncoloured(newLines.Count));
             var oldSide = new Side(w.OldResult, oldShown);
             var newSide = new Side(w.NewResult, newShown);
-            var walk = new LineWalk(wrap is null ? language.Grammar : wrap(language.Grammar), language.Colours, clock,
-                cancellationToken);
+            var walk = new LineWalk(wrap is null ? language.Grammar : wrap(language.Grammar), language.Colours, longLine,
+                clock, cancellationToken);
             if (w.Spent > TimeSpan.Zero) walk.Started = clock.GetTimestamp() - Ticks(w.Spent, clock);   // the budget goes on
             try
             {
@@ -694,23 +697,29 @@ public static class SyntaxHighlighter
     /// The grammar for <paramref name="path"/>, resolved from its extension, then
     /// from an alias, then — for extension-less files — from its name, to tokenize
     /// <paramref name="text"/> (and <paramref name="other"/>, a diff's second version)
-    /// with. Null when nothing bundled parses it.
+    /// with. Null when nothing bundled parses it. <paramref name="longLine"/> is how many characters
+    /// of a line of theirs are coloured.
     /// </summary>
-    private static Language? LanguageFor(string path, string text, string? other = null)
+    private static Language? LanguageFor(string path, string text, string? other, out int longLine)
     {
+        longLine = LongLine;
         if (ResolveExtension(path) is not { } ext) return null;
         EnsureRegistry();
         // Keyed by the resolved extension, so every alias shares one cached grammar.
-        if (LanguageByExt.TryGetValue(ext, out var language)) return language;
-        if (ScannedByExt.TryGetValue(ext, out var scanned)) return LanguageReaching(scanned, text, other);
-        var scope = _options!.GetScopeByExtension(ext);
-        if (scope != null && EmbeddedLanguages.Scans(scope))
+        if (!LanguageByExt.TryGetValue(ext, out var language))
         {
-            ScannedByExt[ext] = scope;
-            return LanguageReaching(scope, text, other);
+            if (ScannedByExt.TryGetValue(ext, out var scanned)) return LanguageReaching(scanned, text, other, out longLine);
+            var scope = _options!.GetScopeByExtension(ext);
+            if (scope != null && EmbeddedLanguages.Scans(scope))
+            {
+                ScannedByExt[ext] = scope;
+                return LanguageReaching(scope, text, other, out longLine);
+            }
+            language = scope == null ? null : LanguageForRoot(scope);
+            LanguageByExt[ext] = language;
         }
-        language = scope == null ? null : LanguageForRoot(scope);
-        LanguageByExt[ext] = language;
+        if (language is not null && EmbeddedLanguages.SlowOnLongLines.Contains(language.Grammar.GetScopeName()))
+            longLine = SlowLongLine;
         return language;
     }
 
@@ -735,7 +744,7 @@ public static class SyntaxHighlighter
     {
         lock (Gate)
         {
-            var language = LanguageFor(path, text);
+            var language = LanguageFor(path, text, null, out _);
             return Reachings.Find(r => r.Language == language)?.Loaded;
         }
     }
@@ -748,10 +757,12 @@ public static class SyntaxHighlighter
     /// grammar files, so it holds across themes, and has an entry per scope any grammar names.</summary>
     private static readonly Dictionary<string, string[]?> NamesByScope = new(StringComparer.Ordinal);
 
-    private static Language? LanguageReaching(string root, string text, string? other)
+    private static Language? LanguageReaching(string root, string text, string? other, out int longLine)
     {
         var parsed = new Dictionary<string, IRawGrammar>(StringComparer.Ordinal);
-        var reached = EmbeddedLanguages.Reach(root, text, other, LongLineFor(root), scope => NamesOf(scope, parsed));
+        var reached = EmbeddedLanguages.Reach(root, text, other, scope => NamesOf(scope, parsed));
+        // From what this text reaches, not from the registry it gets: which that is depends on the texts before it.
+        longLine = reached.Overlaps(EmbeddedLanguages.SlowOnLongLines) ? SlowLongLine : LongLine;
         if (reached.Count == 0) return null;
         for (int i = 0; i < Reachings.Count; i++)
         {
@@ -999,15 +1010,16 @@ public static class SyntaxHighlighter
 
     // ── Tokenization ─────────────────────────────────────────────────────
 
-    private static IReadOnlyList<TextSpan>[]? Tokenize(IGrammar grammar, Palette colours, string text, int maxLines,
-        TimeProvider clock, CancellationToken cancellationToken)
+    private static IReadOnlyList<TextSpan>[]? Tokenize(IGrammar grammar, Palette colours, int longLine, string text,
+        int maxLines, TimeProvider clock, CancellationToken cancellationToken)
     {
         var lines = SplitLines(text);
         if (lines.Count > maxLines) return null;
 
         var side = new Side(Uncoloured(lines.Count), EveryLine);
         IStateStack? state = null;
-        new LineWalk(grammar, colours, clock, cancellationToken).Run(lines, 0, lines.Count, ref state, ref side, ref Side.None);
+        new LineWalk(grammar, colours, longLine, clock, cancellationToken)
+            .Run(lines, 0, lines.Count, ref state, ref side, ref Side.None);
         return side.Result;
     }
 
@@ -1037,8 +1049,9 @@ public static class SyntaxHighlighter
         }
     }
 
-    /// <summary>A walk down lines, each from the state the one above left.</summary>
-    private sealed class LineWalk(IGrammar grammar, Palette colours, TimeProvider clock,
+    /// <summary>A walk down lines, each from the state the one above left and coloured on its first
+    /// <paramref name="longLine"/> characters.</summary>
+    private sealed class LineWalk(IGrammar grammar, Palette colours, int longLine, TimeProvider clock,
         CancellationToken cancellationToken)
     {
         /// <summary>What the budget of three seconds runs from.</summary>
@@ -1064,7 +1077,6 @@ public static class SyntaxHighlighter
 
         // TextMateSharp measures a line's budget on the wall clock only; MaxValue is none.
         private readonly TimeSpan _lineBudget = clock == TimeProvider.System ? LineBudget : TimeSpan.MaxValue;
-        private readonly int _longLine = LongLineFor(grammar.GetScopeName());
         private readonly List<TextSpan> _spans = new(32);
 
         /// <summary>Walks lines <paramref name="from"/> to <paramref name="to"/> from
@@ -1099,11 +1111,11 @@ public static class SyntaxHighlighter
             // A long line is tokenized on its first characters only and, like a line stopped at
             // its budget, leaves the state it started in. Walked for that state alone, it needs no
             // tokenize at all.
-            bool whole = line.Length <= _longLine;
+            bool whole = line.Length <= longLine;
             if (!whole)
             {
                 if (!inFirst && !inSecond) return StateOnly;
-                line = line[..(char.IsHighSurrogate(line.Span[_longLine - 1]) ? _longLine - 1 : _longLine)];
+                line = line[..(char.IsHighSurrogate(line.Span[longLine - 1]) ? longLine - 1 : longLine)];
             }
             long lineStarted = Stopwatch.GetTimestamp();
             ITokenizeLineResult2 tokenized;
@@ -1153,10 +1165,6 @@ public static class SyntaxHighlighter
             _lineBudget == TimeSpan.MaxValue || Stopwatch.GetElapsedTime(lineStarted) < _lineBudget;
 
     }
-
-    /// <summary>How many characters of a line the grammar of root scope <paramref name="scope"/> colours.</summary>
-    private static int LongLineFor(string scope) =>
-        scope is "source.json" or "source.json.comments" or "text.xml" ? LongDataLine : LongLine;
 
     // TextMateSharp encodes in each token the colour the theme gives it, matched as the scopes were
     // pushed, so a line comes back as numbers: no token objects and no lists of scope names, 28 % of

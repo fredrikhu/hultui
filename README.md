@@ -186,6 +186,7 @@ out of a shipped build. See [DevTools](docs/DEVTOOLS.md).
 - [Multi-Window](docs/MULTI-WINDOW.md) -- multiple windows with shared state
 - [Icons](docs/ICONS.md) -- SVG icon rendering, the bundled Phosphor set, and file-type glyphs
 - [DevTools](docs/DEVTOOLS.md) -- element inspector (Ctrl+Shift+I) and performance HUD (F12)
+- [Hot Reload](docs/HOT-RELOAD.md) -- see a change in the running app with `dotnet watch`, and what needs a restart
 - [Errors](docs/ERRORS.md) -- going on after your code throws, what is left when you do, and a fallback for a part that fails
 - [Threading Model](docs/THREADING.md) -- what the UI thread owns, and how to get back onto it
 - [Accessibility](docs/ACCESSIBILITY.md) -- what an app has to do for WCAG 2.2 AA, and how to check it

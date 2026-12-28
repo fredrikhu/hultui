@@ -22,6 +22,17 @@ fainter than 4.5 to 1 there toward black or white until it reads. Nord's comment
 **What to do.** Give the ground with the theme: `SyntaxHighlighter.SetTheme(scheme.SyntaxTheme, scheme.Bg)`. Colour the code on
 screen again whenever the scheme changes, also between two schemes with the same `SyntaxTheme`: their grounds differ.
 
+### Hot reload shows more edits
+
+**Fixed.** Under `dotnet watch`, adding a `[Reactive]` property threw a `NullReferenceException` in the components already on
+screen. An edit to what makes the elements in a `KeptElements`, or to the function of a `Computed<T>`, was applied and did not
+show. An `ErrorBoundary` with no component around it kept its fallback after the code was mended.
+
+**Changed.** `Application.RebuildAll` has such a boundary try its content again. In a Debug build the field that the
+`[Reactive]` generator makes is no longer `readonly`.
+
+**What to do.** Nothing. What a save shows, and what needs a restart, is in the new `docs/HOT-RELOAD.md`.
+
 ### A line broken at a soft hyphen shows its hyphen
 
 **Fixed.** Text already broke at a soft hyphen (U+00AD) but drew nothing there, so `"inter\u00ADnational"` over two lines read
@@ -45,6 +56,18 @@ C++ grammar is much bigger than C's; about 16 MB of it stays until the theme cha
 
 **Why.** Oniguruma, which Onigwrap wraps, ended on 2025-04-24 and gets no more security fixes. See `docs/DECISIONS.md`, "The
 highlighter's regex engine is managed".
+
+### Long lines are coloured further
+
+**Changed.** `SyntaxHighlighter` colours a line on its first 20,000 characters, where it stopped at 2,000 (8,000 in JSON and XML). C++,
+CUDA and shell scripts still stop at 2,000, and so does a text that can hold them, such as a Markdown file with a C++ fence.
+
+**Faster.** A line in several colours that runs past the edge of its box draws only the colours inside it.
+
+**What to do.** Nothing. A long line has up to ten times as many `TextSpan`s as before: code that walks them all on every frame may want
+to skip those off screen.
+
+**Why.** See `docs/DECISIONS.md`, "A long line is coloured on its first 20,000 characters".
 
 ## 0.1.0-preview.3 (2026-12-27)
 

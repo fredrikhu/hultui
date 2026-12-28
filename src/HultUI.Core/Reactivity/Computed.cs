@@ -17,6 +17,8 @@ public sealed class Computed<T> : IReactiveSource, IReactiveNode, IDependencyTra
     // subscribers have been told: a computed left dirty by a throw told nobody of the change that
     // mended it, and an effect reading it never ran again.
     private bool _failed;
+    // The code _value was computed with: hot reload can replace what _compute does (CodeUpdates).
+    private byte _code;
     private int _version;
     private HashSet<IReactiveNode>? _subscribers;
     private List<IReactiveSource>? _dependencies;
@@ -36,7 +38,7 @@ public sealed class Computed<T> : IReactiveSource, IReactiveNode, IDependencyTra
         get
         {
             ReactiveScope.TrackRead(this);
-            if (_dirty || _failed)
+            if (IsStale)
                 Recompute();
             return _value;
         }
@@ -51,12 +53,16 @@ public sealed class Computed<T> : IReactiveSource, IReactiveNode, IDependencyTra
 
     void IReactiveSource.Refresh()
     {
-        if (_dirty || _failed)
+        if (IsStale)
             Recompute();
     }
 
+    private bool IsStale => _dirty || _failed || _code != CodeUpdates.Version;
+
     private void Recompute()
     {
+        _code = CodeUpdates.Version;
+
         // Unsubscribe from old dependencies
         if (_dependencies is not null)
         {
