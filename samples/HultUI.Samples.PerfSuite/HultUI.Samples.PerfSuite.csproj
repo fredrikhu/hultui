@@ -9,6 +9,11 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- The performance gate runs the scenarios and compares what they count. -->
+    <InternalsVisibleTo Include="HultUI.Samples.PerfSuite.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\src\HultUI\HultUI.csproj" />
     <ProjectReference Include="..\..\src\HultUI.Headless\HultUI.Headless.csproj" />
     <ProjectReference Include="..\..\src\HultUI.Themes\HultUI.Themes.csproj" />

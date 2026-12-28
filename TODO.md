@@ -1,6 +1,10 @@
 # HultUI — Implementation TODO
 
 ## Just Completed
+- **A performance gate in CI** — `tests/HultUI.Samples.PerfSuite.Tests` runs the perf suite's scenarios in every pull
+  request, on Windows and Linux, and compares counts with `counts.json`: bytes allocated, shaper calls, component builds,
+  elements made and frames. No times: a hosted runner is too noisy. Doing less than recorded fails too, and
+  `HULTUI_UPDATE_COUNTS=1` records a change that is meant. See `docs/CI.md`, The performance gate.
 - **Text fields: programmatic selection, atomic runs and an editable combo box** —
   `TextInputElement.Select(anchor, caret)` and `InsertText(text)` (one undo step, raises
   `TextChanged`); `AtomicRuns` (`.FindAtomicRuns(fn)`) draws stretches of the value as other text

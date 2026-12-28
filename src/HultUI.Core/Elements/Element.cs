@@ -2362,6 +2362,10 @@ public abstract partial class Element
     // during one nested in it, carries that build's number or a higher one.
     [ThreadStatic] private static long _buildSerial;
 
+    /// <summary>How many component builds have begun on this thread. The performance suite reads it
+    /// before and after a step to count the step's.</summary>
+    internal static long BuildsBegun => _buildSerial;
+
     /// <summary>A move made while a component builds, in the order they were made: what
     /// <see cref="UndoMoves"/> takes back when the build throws. Unlike <see cref="PendingMove"/>
     /// it counts a move into a container the build has already put in its tree, too.</summary>
