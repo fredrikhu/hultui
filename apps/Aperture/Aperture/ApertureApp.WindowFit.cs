@@ -115,6 +115,7 @@ public sealed partial class ApertureApp
             room -= UpNextCardBottom;
             return new PlayerFit(room < UpNextCardHeight, room < LowUpNextCardHeight);
         }
+        if (SkipShows && room - UpNextCardBottom < SkipButtonHeight) return new PlayerFit(false, true);
         return new PlayerFit(false, player.IsTimingOpen && room - player.ControlsHeight < LowTimingHeight);
     }
 

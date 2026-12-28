@@ -405,6 +405,39 @@ public sealed class JellyfinLibrary : IMediaLibrary
         }, ct);
     }
 
+    public Task<ApertureResult<IReadOnlyList<MediaSegment>>> GetSegmentsAsync(string itemId, CancellationToken ct = default)
+    {
+        if (ParseId(itemId) is not { } id)
+            return Task.FromResult(ApertureResult<IReadOnlyList<MediaSegment>>.Fail(ApertureFailureKind.NotFound, $"'{itemId}' is not an item id"));
+        return Read(async () =>
+        {
+            var result = await _client.MediaSegments[id].GetAsync(cancellationToken: ct).ConfigureAwait(false);
+            return ApertureResult<IReadOnlyList<MediaSegment>>.Success(MapSegments(result?.Items));
+        }, ct);
+    }
+
+    /// <summary>The server's segments. One it cannot name ("Unknown") is no use: there is nothing to call the
+    /// button that skips it.</summary>
+    internal static IReadOnlyList<MediaSegment> MapSegments(IEnumerable<MediaSegmentDto>? segments)
+    {
+        var known = new List<MediaSegment>();
+        foreach (var dto in segments ?? [])
+        {
+            SegmentKind? kind = dto.Type switch
+            {
+                MediaSegmentDto_Type.Intro => SegmentKind.Intro,
+                MediaSegmentDto_Type.Recap => SegmentKind.Recap,
+                MediaSegmentDto_Type.Commercial => SegmentKind.Commercial,
+                MediaSegmentDto_Type.Preview => SegmentKind.Preview,
+                MediaSegmentDto_Type.Outro => SegmentKind.Credits,
+                _ => null,
+            };
+            if (kind is { } what && dto.StartTicks is { } start && dto.EndTicks is { } end)
+                known.Add(new MediaSegment(what, new TimeSpan(start), new TimeSpan(end)));
+        }
+        return MediaSegments.Tidy(known);
+    }
+
     /// <summary>A call whose failure is an answer. A request that ran out of time is one too: only the
     /// caller's own cancelling is thrown.</summary>
     private async Task<ApertureResult<T>> Read<T>(Func<Task<ApertureResult<T>>> call, CancellationToken ct)

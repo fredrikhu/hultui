@@ -350,6 +350,19 @@ public sealed class FakeMediaLibrary : IMediaLibrary
     /// <summary>Whether the user is the server's administrator, who alone may refresh metadata.</summary>
     public bool IsAdministrator { get; set; }
 
+    /// <summary>The segments a server's plugin has marked, by item id. None are, unless a test says so.</summary>
+    public Dictionary<string, IReadOnlyList<MediaSegment>> Segments { get; } = [];
+
+    /// <summary>The items whose segments were asked for. Not in Calls: asked beside the calls a test of
+    /// playback looks at.</summary>
+    public List<string> SegmentAsks { get; } = [];
+
+    public Task<ApertureResult<IReadOnlyList<MediaSegment>>> GetSegmentsAsync(string itemId, CancellationToken ct = default)
+    {
+        lock (SegmentAsks) SegmentAsks.Add(itemId);
+        return Task.FromResult(ApertureResult<IReadOnlyList<MediaSegment>>.Success(Segments.GetValueOrDefault(itemId) ?? []));
+    }
+
     /// <summary>How many times the app asked whether the user is one. Not recorded in Calls, as
     /// CanDownloadAsync is not: asked once as the library opens, beside the calls a test looks at.</summary>
     public int AdministratorAsks { get; private set; }

@@ -173,6 +173,7 @@ public sealed partial class ApertureApp
             // The stills and the chapter marks live on the full item, which a shelf card
             // is not — fetch it behind the picture.
             EnsurePlayingDetail(lib, item);
+            EnsureSegments(lib, item);
             if (target.Value.Transcoding)
                 Flash($"{lib.Server.Name} is transcoding this one", ToastSeverity.Warning);
         });
@@ -242,6 +243,10 @@ public sealed partial class ApertureApp
         var target = _playback;
         bool wasPlayed = _playingItem?.Played ?? false;
         var position = _player?.Position ?? TimeSpan.Zero;
+        // The next one plays from the credits: this one is watched, and the server says so only of one
+        // stopped near its end.
+        if (_watchedToTheEnd && _player?.Duration is { Ticks: > 0 } whole) position = whole;
+        _watchedToTheEnd = false;
         // A stream that never reached its resume point (it would not load, or was left before it
         // had) is not stopped at 0:00, and telling the server so wipes the place it was left at:
         // a failed https load on Android cleared a part-watched episode from Continue watching.
@@ -260,6 +265,7 @@ public sealed partial class ApertureApp
         _videoPlayer = null;
         _playback = null;
         _playingItem = null;
+        ForgetSegments();
         // The scrubber's sheets were this item's, also when the next episode keeps the sheet up.
         DropSheets();
         _reportOpen = false;
@@ -353,6 +359,7 @@ public sealed partial class ApertureApp
         _heartbeat = new Effect(() => Heartbeat(player));
         if (_videoPlayer is { } video) _sheetsWatch = new Effect(() => DropSheetsWithTheBar(video));
         WatchSubtitleOffset(player);
+        StartWatchingSegments(player);
     }
 
     private void StopWatchingPlayback()
@@ -364,6 +371,7 @@ public sealed partial class ApertureApp
         _sheetsWatch?.Dispose();
         _sheetsWatch = null;
         StopWatchingSubtitleOffset();
+        StopWatchingSegments();
     }
 
     /// <summary>
@@ -401,6 +409,7 @@ public sealed partial class ApertureApp
         }
 
         ApplyResumeSeek(player);
+        ReadSegments();   // the length can have come
         PumpTrackPreference(player);
 
         // Nothing is reported until the backend has actually started: a report at
@@ -483,7 +492,9 @@ public sealed partial class ApertureApp
         if (player.Duration is not { Ticks: > 0 }) return;
 
         _resumeApplied = true;
-        if (_resumeTo > TimeSpan.Zero) player.Seek(_resumeTo);
+        if (_resumeTo <= TimeSpan.Zero) return;
+        _lastAppSeek = (_resumeTo, _app.Time.GetTimestamp());
+        player.Seek(_resumeTo);
     }
 
     // ── The sheet ────────────────────────────────────────────────────────
@@ -532,6 +543,12 @@ public sealed partial class ApertureApp
             card.Key = "up-next";
             column.AddChild(card);
         }
+        else if (SkipShows && SkipOffer is { } segment)
+        {
+            var skip = BuildSkipButton(segment);
+            skip.Key = "skip";
+            column.AddChild(skip);
+        }
 
         // One panel at a time: they occupy the same side, and stacking them would hide
         // the picture entirely.
@@ -577,6 +594,10 @@ public sealed partial class ApertureApp
         });
         return sheet;
     }
+
+    /// <summary>A side panel is over the film.</summary>
+    private bool PlayerPanelIsOpen => (_reportOpen && CanReportProblems) || (_chaptersOpen && PlayingChapters.Count > 0)
+        || (_queueOpen && QueueIsRunning);
 
     /// <summary>Closes the side panel over the film (the report, the chapters or the queue), if one is
     /// open: one at a time, as they are shown. False when none was.</summary>

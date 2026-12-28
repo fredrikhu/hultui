@@ -391,6 +391,24 @@ Found on the lab servers, read only (`LiveRequestServerTests.TheOutSeasonLookAsk
 
 Only reading was tried on the lab server: the refresh itself is tested against a server in the test process.
 
+## Slice 10 — skip intro and credits (**done**, 2026-12-28)
+
+| | |
+|---|---|
+| Where they are | `GET /MediaSegments/{id}`, else the chapters' names (`Aperture.Core/MediaSegments.cs`) |
+| The button, S, the two settings | `ApertureApp.Skip.cs` |
+| Offline | the server's marks are kept with a download, as its chapters were |
+
+1. **The lab server has no segments at all**, as it has no plugin that makes them, and that is the usual state of
+   a Jellyfin server. 78 of 150 episodes sampled there have named chapters, so the names are what makes this
+   work today.
+2. **A name is a hint, so each has a limit.** Over 1,178 episodes "Opening" was 86 to 109 s long and "Intro" 21 to
+   1,347 s: a few files call the whole episode that. The limits are in `MediaSegments.KindOf`.
+3. **The credits can start at 79 % of an episode**, and Jellyfin marks as watched only what stopped past 90 %.
+   Going on from the credits reports the full length as where it stopped.
+4. **A seek is not where the film is yet.** The backend can report the old position after it, which put the
+   playhead back in the intro and brought the button up again; those reports are not looked at.
+
 ## Things deliberately not done
 
 - **A device profile, by default.** Aperture tells the server it can direct-play and

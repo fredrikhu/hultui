@@ -149,6 +149,17 @@ public sealed class MutedSeries
         || (TvdbId is { } tvdb && tvdb == tvdbId);
 }
 
+/// <summary>What the player does with an intro, or with the credits (<see cref="MediaSegment"/>).</summary>
+public enum SkipMode
+{
+    /// <summary>Offers a button that skips it.</summary>
+    Ask,
+    /// <summary>Skips it, and says so with a way back.</summary>
+    Auto,
+    /// <summary>Plays it, and says nothing.</summary>
+    Off,
+}
+
 /// <summary>How a library draws what it holds.</summary>
 public enum LibraryLayout { Grid, List }
 
@@ -217,6 +228,14 @@ public sealed class ApertureSettingsData
     /// reason to set one.
     /// </summary>
     public int? MaxStreamingKbps { get; set; }
+
+    /// <summary>What is done with what comes before the story: intros, recaps and advertisements.</summary>
+    [JsonConverter(typeof(JsonStringEnumConverter<SkipMode>))]
+    public SkipMode SkipIntros { get; set; }
+
+    /// <summary>What is done with what comes after it: credits, and previews of the next episode.</summary>
+    [JsonConverter(typeof(JsonStringEnumConverter<SkipMode>))]
+    public SkipMode SkipCredits { get; set; }
 
     /// <summary>Whether subtitles were on when they were last touched. Separate from the
     /// language because "off" is a choice a client must not quietly forget — a file whose

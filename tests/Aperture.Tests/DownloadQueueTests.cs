@@ -83,6 +83,27 @@ public sealed class DownloadQueueTests : IDisposable
         }
     }
 
+    /// <summary>What the server marked to skip is kept, for a film watched without it.</summary>
+    [Fact]
+    public async Task ADownload_KeepsWhatTheServerMarkedToSkip()
+    {
+        var files = new FakeFileServer(Bytes(20_000));
+        var library = Server(20_000);
+        var intro = new MediaSegment(SegmentKind.Intro, TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(90));
+        library.Segments["m1"] = [intro];
+        var (queue, _) = NewQueue(files, library);
+        using (queue)
+        {
+            queue.Attach(library);
+            Assert.True(queue.Enqueue(library.Item("m1")!));
+            await Until(() => StateOf(queue) == DownloadState.Done, "the download");
+
+            var offline = new DownloadedLibrary(library.Server, library.User, queue.Catalog, new ProgressStore(queue.Catalog.Folder));
+            Assert.Equal([intro], (await offline.GetSegmentsAsync("m1")).Value);
+            Assert.Empty((await offline.GetSegmentsAsync("m9")).Value);
+        }
+    }
+
     [Fact]
     public async Task ACut_ContinuesFromTheBytesOnDisk()
     {
