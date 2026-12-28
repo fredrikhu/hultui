@@ -29,12 +29,23 @@ internal sealed class WinFormsClipboard : IClipboard
     }
 
     public bool HasFormat(string mimeType)
-        => Retry(() => WinFormsClipboardApi.ContainsData(ToWindowsFormat(mimeType)));
+        => Retry(() => WinFormsClipboardApi.ContainsData(ToWindowsFormat(mimeType))
+            || (mimeType == ClipboardFormats.Png && WinFormsClipboardApi.ContainsImage()));
 
     public byte[]? GetData(string mimeType) => Retry(() =>
     {
         var format = ToWindowsFormat(mimeType);
-        if (!WinFormsClipboardApi.ContainsData(format)) return null;
+        if (!WinFormsClipboardApi.ContainsData(format))
+        {
+            // A screenshot, and what many programs copy, is a bitmap with no PNG beside it.
+            if (mimeType != ClipboardFormats.Png || WinFormsClipboardApi.GetImage() is not { } image) return null;
+            using (image)
+            using (var png = new MemoryStream())
+            {
+                image.Save(png, System.Drawing.Imaging.ImageFormat.Png);
+                return png.ToArray();
+            }
+        }
 
         return WinFormsClipboardApi.GetData(format) switch
         {

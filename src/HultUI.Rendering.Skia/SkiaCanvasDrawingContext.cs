@@ -106,6 +106,11 @@ internal sealed class SkiaCanvasDrawingContext : ICanvasDrawingContext
         font.Size = fontSize;
         if (_owner.CanvasTypeface is { } pinned) font.Typeface = pinned;
         float x = Bounds.X + position.X, y = Bounds.Y + position.Y + fontSize;
+        if (_owner.PdfText is { } pdf)
+        {
+            pdf.DrawString(Canvas, text, x, y, font, Fill(color));
+            return;
+        }
         if (_owner.TextAsOutlines)
         {
             // As the text renderer does under TextAsOutlines: the same pixels on every OS.

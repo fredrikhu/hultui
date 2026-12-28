@@ -1,4 +1,4 @@
-❯ dotnet run --project spikes/HdrInterop -- "D:\Downloads\Hells.Paradise.S01E05.The.Samurai.and.the.Woman.1080p.CR.WEB-DL.AAC2.0.H.264-KQRM.mkv"
+❯ dotnet run --project spikes/HdrInterop -- "D:\Videos\sample-1080p-h264.mkv"
 ── HDR interop spike ─────────────────────────────────
 platform: Windows
 
@@ -20,7 +20,7 @@ platform: Windows
     Vulkan read back         : 0,25, 0,5, 0,75
     → the two APIs share one image.
 
-[5] mpv → the shared image : Hells.Paradise.S01E05.The.Samurai.and.the.Woman.1080p.CR.WEB-DL.AAC2.0.H.264-KQRM.mkv
+[5] mpv → the shared image : sample-1080p-h264.mkv
     target-colorspace-hint   : no
     read back                : min 0, max 1, mean 0,133
     corners + centre         : (0,07,0,11,0,13)  (0,13,0,17,0,19)  (0,06,0,09,0,13)  (0,02,0,02,0,02)  (0,07,0,07,0,09)
@@ -28,7 +28,7 @@ platform: Windows
 
 VERDICT: mpv decoded into a Vulkan image through GL. The route works.
 
-❯ dotnet run --project spikes/HdrInterop -- "D:\Downloads\Hells.Paradise.S01E05.The.Samurai.and.the.Woman.1080p.CR.WEB-DL.AAC2.0.H.264-KQRM.mkv" --hint
+❯ dotnet run --project spikes/HdrInterop -- "D:\Videos\sample-1080p-h264.mkv" --hint
 ── HDR interop spike ─────────────────────────────────
 platform: Windows
 
@@ -50,7 +50,7 @@ platform: Windows
     Vulkan read back         : 0,25, 0,5, 0,75
     → the two APIs share one image.
 
-[5] mpv → the shared image : Hells.Paradise.S01E05.The.Samurai.and.the.Woman.1080p.CR.WEB-DL.AAC2.0.H.264-KQRM.mkv
+[5] mpv → the shared image : sample-1080p-h264.mkv
     target-colorspace-hint   : yes (--hint)
     read back                : min 0, max 1, mean 0,133
     corners + centre         : (0,07,0,11,0,13)  (0,13,0,17,0,19)  (0,06,0,09,0,13)  (0,02,0,02,0,02)  (0,07,0,07,0,09)

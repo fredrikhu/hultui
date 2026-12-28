@@ -370,7 +370,7 @@ public sealed class RichTextToolbar
     // In a table, nothing that makes a block: a cell is a cell.
     private static bool IsEnabled(RichTextEditorElement editor, RichTextCommand command) => command switch
     {
-        RichTextCommand.Undo => editor.State.CanUndo,
+        RichTextCommand.Undo => editor.CanUndo,
         RichTextCommand.Redo => editor.State.CanRedo,
         RichTextCommand.Paragraph or RichTextCommand.Heading1 or RichTextCommand.Heading2 or RichTextCommand.Heading3
             or RichTextCommand.BulletList or RichTextCommand.NumberedList or RichTextCommand.TaskList
@@ -438,7 +438,7 @@ public sealed class RichTextToolbar
         var s = editor.State;
         return command switch
         {
-            RichTextCommand.Undo => s.Undo(),
+            RichTextCommand.Undo => editor.Undo(),
             RichTextCommand.Redo => s.Redo(),
             RichTextCommand.Bold => s.ToggleStyle(InlineStyle.Bold),
             RichTextCommand.Italic => s.ToggleStyle(InlineStyle.Italic),

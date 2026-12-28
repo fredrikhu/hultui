@@ -305,11 +305,32 @@ internal static partial class UiaInterop
     /// a field's text by.</summary>
     public const int UIA_CultureAttributeId = 40004;
     public const int UIA_IsReadOnlyAttributeId = 40015;
-    /// <summary>What kind of paragraph a text is: <see cref="StyleId_Normal"/>, or a heading,
-    /// <see cref="StyleId_Custom"/> and its level (70001 to 70009).</summary>
+    // How a rich text looks and what kind of paragraph it is in (UiaTextFormat): the names NVDA and Narrator
+    // read formatting from. Sizes are in points, colours COLORREFs.
+    public const int UIA_BackgroundColorAttributeId = 40001;
+    public const int UIA_FontNameAttributeId = 40005;
+    public const int UIA_FontSizeAttributeId = 40006;
+    public const int UIA_FontWeightAttributeId = 40007;
+    public const int UIA_ForegroundColorAttributeId = 40008;
+    public const int UIA_HorizontalTextAlignmentAttributeId = 40009;
+    public const int UIA_IsItalicAttributeId = 40014;
+    public const int UIA_StrikethroughStyleAttributeId = 40026;
+    public const int UIA_UnderlineStyleAttributeId = 40030;
+    /// <summary>The style's name in the app's language.</summary>
+    public const int UIA_StyleNameAttributeId = 40033;
+    /// <summary>What kind of paragraph a text is: <see cref="StyleId_Normal"/>, a heading
+    /// (<see cref="StyleId_Custom"/> and its level: 70001 to 70009), a list or a quote.</summary>
     public const int UIA_StyleIdAttributeId = 40034;
     public const int StyleId_Custom = 70000;
     public const int StyleId_Normal = 70012;
+    public const int StyleId_Quote = 70014;
+    public const int StyleId_BulletedList = 70015;
+    public const int StyleId_NumberedList = 70016;
+    public const int HorizontalTextAlignment_Left = 0;
+    public const int HorizontalTextAlignment_Centered = 1;
+    public const int HorizontalTextAlignment_Right = 2;
+    public const int TextDecorationLineStyle_None = 0;
+    public const int TextDecorationLineStyle_Single = 1;
 
     // ──── Notifications
     public const int NotificationKind_Other = 4;

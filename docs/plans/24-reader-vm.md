@@ -1007,6 +1007,45 @@ templates for that.
   back in ten tries in HultUI's field and ten in Godot's own (run `godot-words-a`), so the cause is not known.
 - **Less than in 7.11:** NVDA says "button" for a dropdown, and neither reader says "invalid": Godot has no such role or state.
 
+### 7.14 How rich text looks, and a pasted picture (plan 16, stages 5 and 9)
+
+`checks/formatting.json` asks for the formatting at the caret (NVDA+F, Narrator+F) on each kind of word on the Fluent sample's Rich
+text page, reads the same line with the readers set to tell formatting as they read, and pastes a screenshot of the window
+(Alt+PrintScreen, which puts a bitmap on the clipboard and no PNG). The WinUI reference's `RichEditBox` is asked the same.
+`Publish-GuestApps.ps1 -Apps fluent,winui` builds both.
+
+**What was heard (2026-12-28, run `pr213-formatting-1`).** Asked for the formatting, in HultUI:
+
+| At | NVDA | Narrator |
+|---|---|---|
+| A level 1 heading | "style Heading 1 Segoe UI Variable Text 18.4 pt white on very dark grey align left" | "Font information, Segoe UI Variable Text, semi bold, size 18.4, background color black, foreground color white" |
+| Plain text | "style Paragraph Segoe UI Variable Text 10.5 pt white on very dark grey align left" | the same with "normal, size 10.5" |
+| Bold; italic | the same with "bold"; "italic" | "bold"; "italic" |
+| Underlined; struck | "underlined"; "strikethrough" | "single underline"; "single strike through" |
+| Code | "monospace 9.7 pt" | "monospace, normal, size 9.7, background color dark slate gray" |
+| A link | "light pale aqua-blue on very dark grey underlined" | "single underline, … foreground color light sky blue" |
+
+WinUI's is said in the same words, with no style: it gives no StyleName. Narrator gives its size only for a word that was formatted.
+
+Reading by line, and pasting:
+
+| Step | NVDA | Narrator |
+|---|---|---|
+| Down to the line with each kind | "Text can be bold bold no bold , italic italic no italic , underlined underlined not underlined , strikethrough struck no strikethrough , monospace 9.7 pt code …" | "Paragraph, size 10.5, end bold, text can be, bold bold end bold, italic italic end italic, underline underlined end underline, strikethrough struck no strikethrough, contains font, size, background color, code …" |
+| Ctrl+V | "Adding picture…" | "adding picture", and "picture" when it is there |
+| Up | "Picture" | "picture" |
+| Ctrl+Z, then Down from the heading | "Text can be bold, …": it is gone | the same |
+
+**What it means.**
+
+- **The runs are right:** both readers say each start and each end once, at the right word, and the tree's runs (`dumpTree` now
+  prints them) are the same in both.
+- **NVDA is told by its settings:** it says formatting as it reads only when that is turned on. A check's `nvdaIni` adds lines to
+  NVDA's settings for that check alone. Narrator's is its verbosity level, Narrator+V, which stays for the checks after it: a check
+  that changes it puts it back.
+- **The screenshots found what no reader would say:** pasted at a heading's end, the picture left an empty heading after it, so what
+  was typed next was one too. It is body text now, as after Enter there.
+
 ## 8. Where the VM may differ from real hardware
 
 - **NVDA's modifier key.** The virtual keyboard sends Insert as a hardware key, which NVDA takes as its

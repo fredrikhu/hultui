@@ -116,6 +116,42 @@ python scripts/godot/try_package.py --godot "C:\path\to\Godot_v4.8-stable_mono_w
 **A newer Godot** is one change to `VERSION` and the hashes in `get_godot.py` and to every project that names it.
 `scripts/ci/test_ci.py` checks that they agree. It raises the oldest Godot a game can use, so Dependabot does not propose it.
 
+### The performance gate
+
+`tests/HultUI.Samples.PerfSuite.Tests` runs every scenario of the
+[performance suite](https://github.com/fredrikhu/hultui/blob/main/samples/HultUI.Samples.PerfSuite/README.md) but those of Windows' UI Automation, and compares what
+four steps of each do with `counts.json` beside it. It is a framework test project like any other, so it runs in every pull
+request, on Windows and Linux, and takes about 20 seconds alone, up to
+a minute beside the other suites.
+
+**It compares counts, never times.** A hosted runner is too noisy to time anything, and these are the same on any machine:
+
+| Count | Must be |
+|---|---|
+| `bytes` allocated on the UI thread | within 0.5 % or 128 bytes, whichever is more |
+| `shaped`: strings handed to the text shaper | equal |
+| `builds`: component builds | equal |
+| `elements` made | equal |
+| `frames` drawn | equal |
+| `figure`: what the scenario itself counts, such as rows made or accessibility trees built | equal |
+
+**Doing less fails too.** A gain that nobody records can be lost again unseen. When a change is meant, more or less, record it
+and commit the file. Its diff shows what the pull request does to each scenario:
+
+```powershell
+$env:HULTUI_UPDATE_COUNTS = "1"; dotnet test tests/HultUI.Samples.PerfSuite.Tests -c Release; $env:HULTUI_UPDATE_COUNTS = $null
+```
+
+Add `--filter "DisplayName~text/wrap"` for some of the scenarios; the others keep their lines. A new scenario has no line, and
+fails until it is recorded.
+
+- **It says nothing about time.** A slower algorithm that allocates and builds as much passes. For time, compare captures
+  of the suite at the desk (its README, Captures and comparing them).
+- **A .NET update can move the bytes** with nothing changed here, as setup-dotnet takes the newest 11.0 SDK. The failure names
+  the .NET the counts were recorded on and the one that ran.
+- **Release only.** A Debug build skips it. The test process runs without tiered compilation, so that the bytes do not depend on
+  how far the JIT has got.
+
 ### Runs on main
 
 One full run on `main` goes at a time, and a newer merge does not cancel it. The next one waits.

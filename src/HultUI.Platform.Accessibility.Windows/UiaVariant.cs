@@ -46,6 +46,26 @@ internal struct UiaVariant
     public static UiaVariant FromBStr(string s) =>
         new() { Vt = VT_BSTR, PointerValue = Marshal.StringToBSTR(s) };
 
+    /// <summary>A text attribute's value: an int, a double, a bool or a string.</summary>
+    public static UiaVariant FromObject(object value) => value switch
+    {
+        int v => FromInt(v),
+        double v => FromDouble(v),
+        bool v => FromBool(v),
+        string v => FromBStr(v),
+        _ => throw new ArgumentException($"No VARIANT for a {value.GetType()}", nameof(value)),
+    };
+
+    /// <summary>What <see cref="FromObject"/> would be given for this VARIANT; null for any other type.</summary>
+    public readonly object? AsObject() => Vt switch
+    {
+        VT_I4 => IntValue,
+        VT_R8 => DoubleValue,
+        VT_BOOL => ShortValue != 0,
+        VT_BSTR => AsString() ?? "",
+        _ => null,
+    };
+
     /// <summary>The BSTR value as a string, or null when this VARIANT isn't a string.</summary>
     public readonly string? AsString() =>
         Vt == VT_BSTR && PointerValue != IntPtr.Zero ? Marshal.PtrToStringBSTR(PointerValue) : null;

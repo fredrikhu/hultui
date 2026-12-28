@@ -558,6 +558,23 @@ internal sealed class AtSpiObjectHandler : IPathMethodHandler
         w.WriteDictionaryEnd(attributes);
     }
 
+    /// <summary>A text's attributes. Its language is the one the app gave the element, not the app's own: the
+    /// user may have written the text.</summary>
+    private static void WriteTextAttributes(ref MessageWriter w, IReadOnlyList<(string Name, string Value)> all, string? language)
+    {
+        var attributes = w.WriteDictionaryStart();
+        foreach (var (name, value) in all) Write(ref w, name, value);
+        if (language is not null) Write(ref w, AtSpiConstants.AttributeLanguage, language);
+        w.WriteDictionaryEnd(attributes);
+
+        static void Write(ref MessageWriter w, string name, string value)
+        {
+            w.WriteDictionaryEntryStart();
+            w.WriteString(name);
+            w.WriteString(value);
+        }
+    }
+
     // ──────────────────────────── org.a11y.atspi.Table and .TableCell
 
     private void HandleTable(MethodContext context, string member, AtSpiAccessible node)
@@ -788,11 +805,13 @@ internal sealed class AtSpiObjectHandler : IPathMethodHandler
             case "GetAttributes":
             case "GetAttributeRun":
             {
-                var (style, start, end) = AtSpiText.GetStyleRun(text, reader.ReadInt32());
+                int offset = reader.ReadInt32();
+                // The older GetAttributes has no such argument, and answers what is not the default.
+                bool includeDefaults = member == "GetAttributeRun" && reader.ReadBool();
+                var (attributes, start, end) = AtSpiText.GetAttributeRun(text, offset, includeDefaults);
                 Reply(context, "a{ss}ii", (ref MessageWriter w) =>
                 {
-                    // Not the app's language: the user may have written the text.
-                    WriteAttributes(ref w, (AtSpiConstants.AttributeParagraphStyle, style), (AtSpiConstants.AttributeLanguage, node.Language));
+                    WriteTextAttributes(ref w, attributes, node.Language);
                     w.WriteInt32(start);
                     w.WriteInt32(end);
                 });
@@ -800,21 +819,16 @@ internal sealed class AtSpiObjectHandler : IPathMethodHandler
             }
             case "GetDefaultAttributes":
             case "GetDefaultAttributeSet":
-                Reply(context, "a{ss}", static (ref MessageWriter w) =>
-                {
-                    var d = w.WriteDictionaryStart();
-                    w.WriteDictionaryEnd(d);
-                });
+            {
+                var attributes = AtSpiText.GetDefaultAttributes(text);
+                Reply(context, "a{ss}", (ref MessageWriter w) => WriteTextAttributes(ref w, attributes, language: null));
                 break;
+            }
             case "GetAttributeValue":
             {
                 int offset = reader.ReadInt32();
-                string? value = reader.ReadString() switch
-                {
-                    AtSpiConstants.AttributeParagraphStyle => AtSpiText.GetStyleRun(text, offset).Style,
-                    AtSpiConstants.AttributeLanguage => node.Language,
-                    _ => null,
-                };
+                string name = reader.ReadString();
+                string? value = name == AtSpiConstants.AttributeLanguage ? node.Language : AtSpiText.GetAttributeValue(text, offset, name);
                 Reply(context, "s", (ref MessageWriter w) => w.WriteString(value ?? ""));
                 break;
             }

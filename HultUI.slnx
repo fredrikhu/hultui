@@ -101,6 +101,7 @@
     <Project Path="tests/HultUI.Samples.TodoList.Tests/HultUI.Samples.TodoList.Tests.csproj" />
     <Project Path="tests/HultUI.Samples.Checklist.Tests/HultUI.Samples.Checklist.Tests.csproj" />
     <Project Path="tests/HultUI.Samples.Fluent.Tests/HultUI.Samples.Fluent.Tests.csproj" />
+    <Project Path="tests/HultUI.Samples.PerfSuite.Tests/HultUI.Samples.PerfSuite.Tests.csproj" />
     <Project Path="tests/HultUI.UiTests/HultUI.UiTests.csproj" />
     <Project Path="tests/HultUI.UiTests.VulkanProbe/HultUI.UiTests.VulkanProbe.csproj" />
     <Project Path="tests/HultUI.Headless.Tests/HultUI.Headless.Tests.csproj" />

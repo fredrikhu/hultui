@@ -15,7 +15,7 @@ Two clients:
 -Tree prints instead every element in the control view of the focused element's window (core client): its
 control type, name and heading level, what a form says of it (its label, required, valid, its help text and what
 describes it) where it says any, what a table, a row or a cell says (its patterns, counts, place and headers), and for
-one with the Text pattern the style (StyleId) of each paragraph.
+one with the Text pattern the style (StyleId) of each paragraph and the font of each run of one format.
 #>
 param([int]$MaxLevels = 8, [switch]$Tree)
 $ErrorActionPreference = 'Stop'
@@ -122,7 +122,7 @@ namespace ReaderUia {
             Table(e, depth + 1, sb);
             object text = null;
             try { text = e.GetCurrentPattern(10014); } catch { }
-            if (text is IUIAutomationTextPattern) Styles((IUIAutomationTextPattern)text, depth + 1, sb);
+            if (text is IUIAutomationTextPattern) { Styles((IUIAutomationTextPattern)text, depth + 1, sb); Runs((IUIAutomationTextPattern)text, depth + 1, sb); }
             for (var c = walker.GetFirstChildElement(e); c != null; c = walker.GetNextSiblingElement(c)) Tree(walker, c, depth + 1, sb);
         }
 
@@ -191,6 +191,25 @@ namespace ReaderUia {
                     .Append(id == null ? "(empty)" : Marshal.IsComObject(id) ? "(not supported or mixed)" : id.ToString())
                     .Append(" StyleName ").AppendLine(name == null ? "(empty)" : Marshal.IsComObject(name) ? "(not supported or mixed)" : name.ToString());
                 if (r.Move(4, 1) == 0) break;
+            }
+        }
+
+        // The font of each run, as the Format unit cuts the text: a client that tells formatting goes by it.
+        static void Runs(IUIAutomationTextPattern pattern, int depth, StringBuilder sb) {
+            int[] ids = { 40005, 40006, 40007, 40014, 40030, 40026, 40008, 40001 };
+            string[] names = { "FontName", "FontSize", "FontWeight", "IsItalic", "UnderlineStyle", "StrikethroughStyle", "ForegroundColor", "BackgroundColor" };
+            var r = pattern.DocumentRange();
+            r.MoveEndpointByRange(1, r, 0);
+            for (int i = 0; i < 60; i++) {
+                r.ExpandToEnclosingUnit(1);
+                sb.Append(' ', depth * 2).Append("run \"").Append(r.GetText(60).Replace("\r", "\\r").Replace("\n", "\\n")).Append("\"");
+                for (int k = 0; k < ids.Length; k++) {
+                    object v = r.GetAttributeValue(ids[k]);
+                    if (v == null || Marshal.IsComObject(v)) continue;   // not supported, or mixed
+                    sb.Append(' ').Append(names[k]).Append(' ').Append(k >= 6 && v is int ? "0x" + ((int)v).ToString("X6") : v.ToString());
+                }
+                sb.AppendLine();
+                if (r.Move(1, 1) == 0) break;
             }
         }
 

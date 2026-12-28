@@ -1,0 +1,91 @@
+{
+  "about": "How a rich text looks, as a reader tells it, and a picture pasted into it (plan 24, 7.14). NVDA+F and Narrator+F say the formatting at the caret; the Fluent sample's Rich text page has a word of each kind, and guest/winui-reference has Windows' own RichEditBox to compare with, where the words are only recorded. 'nvdaIni' turns on NVDA's font attributes for one check, and Narrator+V twice is its level 5, all text details: both then walk a line run by run. Narrator keeps its level from check to check, so that one puts it back.",
+  "checks": [
+    {
+      "name": "fluent-formatting",
+      "proves": "a reader asked for the formatting at the caret says the font, and what is bold, italic, underlined or struck",
+      "app": "fluent",
+      "readers": ["nvda", "narrator"],
+      "steps": [
+        { "name": "alt-v-opens-view", "keys": ["Alt+V"], "expect": { "announced": true } },
+        { "name": "down-to-rich-text", "keys": ["Down"], "repeatUntil": { "says": "rich text", "max": 8 } },
+        { "name": "enter-goes-there", "keys": ["Enter"], "waitMs": 2000 },
+        { "name": "click-in-the-notes", "click": { "x": 700, "y": 560, "of": "window" }, "shot": true, "expect": { "announced": true } },
+        { "name": "ctrl-home", "keys": ["Ctrl+Home"], "expect": { "announced": true } },
+        { "name": "format-of-the-heading", "nvdaKeys": ["NVDA+f"], "narratorKeys": ["Narrator+f"], "expect": { "saysNot": ["italic", "strikethrough", "strike through"], "nvda": { "says": ["heading 1"] }, "narrator": { "says": ["semi bold"] } } },
+        { "name": "down-to-the-text", "keys": ["Down"], "expect": { "says": ["text can be bold"] } },
+        { "name": "format-of-plain-text", "nvdaKeys": ["NVDA+f"], "narratorKeys": ["Narrator+f"], "dumpTree": true, "expect": { "announced": true, "saysNot": ["bold", "italic", "underlined", "underline", "strikethrough", "strike through"] } },
+        { "name": "to-bold", "keys": ["Ctrl+Right"], "repeatUntil": { "says": "bold", "max": 6 } },
+        { "name": "format-of-bold", "nvdaKeys": ["NVDA+f"], "narratorKeys": ["Narrator+f"], "expect": { "says": ["bold"], "saysNot": ["italic"] } },
+        { "name": "to-italic", "keys": ["Ctrl+Right"], "repeatUntil": { "says": "italic", "max": 4 } },
+        { "name": "format-of-italic", "nvdaKeys": ["NVDA+f"], "narratorKeys": ["Narrator+f"], "expect": { "says": ["italic"], "saysNot": ["bold"] } },
+        { "name": "to-underlined", "keys": ["Ctrl+Right"], "repeatUntil": { "says": "underlined", "max": 4 } },
+        { "name": "format-of-underlined", "nvdaKeys": ["NVDA+f"], "narratorKeys": ["Narrator+f"], "expect": { "says": ["underline|underlined"], "saysNot": ["italic"] } },
+        { "name": "to-struck", "keys": ["Ctrl+Right"], "repeatUntil": { "says": "struck", "max": 4 } },
+        { "name": "format-of-struck", "nvdaKeys": ["NVDA+f"], "narratorKeys": ["Narrator+f"], "expect": { "says": ["strikethrough|strike through"] } },
+        { "name": "to-code", "keys": ["Ctrl+Right"], "repeatUntil": { "says": "code", "max": 4 } },
+        { "name": "format-of-code", "nvdaKeys": ["NVDA+f"], "narratorKeys": ["Narrator+f"], "expect": { "says": ["monospace|mono space"] } },
+        { "name": "to-the-link", "keys": ["Ctrl+Right"], "repeatUntil": { "says": "link", "max": 6 } },
+        { "name": "format-of-the-link", "nvdaKeys": ["NVDA+f"], "narratorKeys": ["Narrator+f"], "expect": { "says": ["underline|underlined"] } }
+      ]
+    },
+    {
+      "name": "fluent-formatting-by-line",
+      "proves": "a reader set to tell the formatting says it as it reads a line, where each run starts and ends",
+      "app": "fluent",
+      "readers": ["nvda", "narrator"],
+      "nvdaIni": ["[documentFormatting]", "\tfontAttributeReporting = 1", "\treportFontName = True", "\treportFontSize = True"],
+      "steps": [
+        { "name": "alt-v-opens-view", "keys": ["Alt+V"], "expect": { "announced": true } },
+        { "name": "down-to-rich-text", "keys": ["Down"], "repeatUntil": { "says": "rich text", "max": 8 } },
+        { "name": "enter-goes-there", "keys": ["Enter"], "waitMs": 2000 },
+        { "name": "click-in-the-notes", "click": { "x": 700, "y": 560, "of": "window" }, "expect": { "announced": true } },
+        { "name": "all-text-details", "readers": ["narrator"], "narratorKeys": ["Narrator+v", "Narrator+v"], "keyGapMs": 2500, "expect": { "announced": true } },
+        { "name": "ctrl-home", "keys": ["Ctrl+Home"], "maxWaitMs": 25000, "expect": { "announced": true } },
+        { "name": "down-to-the-text", "keys": ["Down"], "maxWaitMs": 30000, "expect": { "nvda": { "says": ["text can be", "bold", "no bold", "italic", "no italic", "underlined", "not underlined", "strikethrough", "no strikethrough"] }, "narrator": { "says": ["text can be", "bold", "italic", "underline", "strikethrough|strike through"] } } },
+        { "name": "down-to-heading-2", "keys": ["Down"], "repeatUntil": { "says": "decisions", "max": 3 }, "maxWaitMs": 25000, "expect": { "says": ["decisions"] } },
+        { "name": "down-to-the-list", "keys": ["Down"], "maxWaitMs": 25000, "expect": { "says": ["ship the editor"] } },
+        { "name": "back-to-control-details", "readers": ["narrator"], "narratorKeys": ["Narrator+Shift+v", "Narrator+Shift+v"], "keyGapMs": 2500, "expect": { "announced": true } }
+      ]
+    },
+    {
+      "name": "fluent-paste-picture",
+      "proves": "a screenshot, which Windows puts on the clipboard as a bitmap, is pasted as a picture, and the reader says that it is being added; Undo takes it away",
+      "app": "fluent",
+      "readers": ["nvda", "narrator"],
+      "steps": [
+        { "name": "alt-v-opens-view", "keys": ["Alt+V"], "expect": { "announced": true } },
+        { "name": "down-to-rich-text", "keys": ["Down"], "repeatUntil": { "says": "rich text", "max": 8 } },
+        { "name": "enter-goes-there", "keys": ["Enter"], "waitMs": 2000 },
+        { "name": "click-in-the-notes", "click": { "x": 700, "y": 560, "of": "window" }, "expect": { "announced": true } },
+        { "name": "ctrl-home", "keys": ["Ctrl+Home"], "expect": { "announced": true } },
+        { "name": "copy-the-window", "keys": ["Alt+PrintScreen"], "waitMs": 2500, "shot": true },
+        { "name": "end-of-the-heading", "keys": ["End"] },
+        { "name": "paste", "keys": ["Ctrl+v"], "waitMs": 4000, "shot": true, "expect": { "once": ["adding picture"] } },
+        { "name": "up-to-what-is-above", "keys": ["Up"], "shot": true, "expect": { "announced": true } },
+        { "name": "undo", "keys": ["Ctrl+z"], "waitMs": 2500, "shot": true },
+        { "name": "back-at-the-heading", "keys": ["Ctrl+Home"], "expect": { "says": ["meeting notes|meeting"] } },
+        { "name": "down-finds-no-picture", "keys": ["Down"], "shot": true, "expect": { "says": ["text can be bold"] } }
+      ]
+    },
+    {
+      "name": "winui-formatting",
+      "proves": "what a WinUI RichEditBox has a reader say when it is asked for the formatting: the words to compare with",
+      "app": "winui",
+      "readers": ["nvda", "narrator"],
+      "steps": [
+        { "name": "tab-to-the-notes", "keys": ["Tab"], "repeatUntil": { "says": "notes", "max": 6 } },
+        { "name": "ctrl-home", "keys": ["Ctrl+Home"], "expect": { "nvda": { "announced": true } } },
+        { "name": "format-of-the-heading", "nvdaKeys": ["NVDA+f"], "narratorKeys": ["Narrator+f"], "expect": { "announced": true } },
+        { "name": "down-to-the-text", "keys": ["Down"], "expect": { "announced": true } },
+        { "name": "format-of-plain-text", "nvdaKeys": ["NVDA+f"], "narratorKeys": ["Narrator+f"], "expect": { "announced": true } },
+        { "name": "make-a-word-bold", "keys": ["Ctrl+Shift+Right", "Ctrl+b", "Home"], "waitMs": 2500 },
+        { "name": "format-of-bold", "nvdaKeys": ["NVDA+f"], "narratorKeys": ["Narrator+f"], "expect": { "announced": true } },
+        { "name": "make-it-italic", "keys": ["Ctrl+Shift+Right", "Ctrl+b", "Ctrl+i", "Home"], "waitMs": 2500 },
+        { "name": "format-of-italic", "nvdaKeys": ["NVDA+f"], "narratorKeys": ["Narrator+f"], "expect": { "announced": true } },
+        { "name": "make-it-underlined", "keys": ["Ctrl+Shift+Right", "Ctrl+i", "Ctrl+u", "Home"], "waitMs": 2500, "shot": true },
+        { "name": "format-of-underlined", "nvdaKeys": ["NVDA+f"], "narratorKeys": ["Narrator+f"], "expect": { "announced": true } }
+      ]
+    }
+  ]
+}

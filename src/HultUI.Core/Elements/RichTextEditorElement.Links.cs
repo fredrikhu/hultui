@@ -18,6 +18,7 @@ public partial class RichTextEditorElement
 
     /// <summary>Counts the layouts made: with the scroll offset, where the links are.</summary>
     private int _layouts;
+    internal int LayoutPasses => _layouts;
 
     internal override IAccessibleContentSource? ContentSource => LinksNow();
 

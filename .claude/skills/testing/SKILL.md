@@ -13,6 +13,7 @@ The framework has three test layers plus ad-hoc verification. Pick the lowest la
 |---|---|---|
 | `tests/HultUI.Core.Tests` | unit | elements, layout, events, reactivity, styling, dialogs, a11y tree — no session, `StubMeasureContext` for text |
 | `tests/HultUI.Headless.Tests` | headless integration | HeadlessSession itself + framework behaviors needing real layout/render (e.g. `ScrollIntoViewTests`, `GeometryQueryTests`) |
+| `tests/HultUI.Samples.PerfSuite.Tests` | performance gate | every perf-suite scenario's allocated bytes, shaper calls, component builds, elements and frames against `counts.json`; no times. A change that moves them on purpose: `HULTUI_UPDATE_COUNTS=1` (`docs/CI.md`, The performance gate). Release only |
 | `tests/HultUI.Samples.TodoList.Tests` | component | sample app logic via direct tree-walk + `EventDispatcher.Dispatch` (no session) |
 | `tests/Junction.Tests` | app | `apps/Junction`: pure logic (diff/conflict/patch/graph parsing), `GitRepository` against real temp repos, plus the whole app hosted headless |
 | `tests/VesperCommander.Tests` | app | `apps/VesperCommander`: engines (find/sync/rename/diff/archive) plus headless hosting |

@@ -289,6 +289,51 @@ public sealed partial class RichEditState
         return InsertApart(cut, [RichBlock.Picture(image, cut.Block.Indent)], caretInside: true);
     }
 
+    /// <summary>
+    /// A picture at <paramref name="at"/> rather than over the selection, which stays on the text it is
+    /// on: for a picture that was asked for there and took time to come, in which more was typed. A caret
+    /// that has not left <paramref name="at"/> goes after it. On a picture, a rule or in a table, which
+    /// hold none, it goes after them.
+    /// </summary>
+    /// <param name="image">The picture.</param>
+    /// <param name="at">Where the block it is in splits around it.</param>
+    /// <param name="after">The start of the text after the picture: where another that belongs behind it
+    /// goes.</param>
+    public bool InsertImage(RichImage image, RichPosition at, out RichPosition after)
+    {
+        after = at = Document.Clamp(at);
+        if (!Features.Allows(RichTextFeatures.Images)) return false;
+
+        var block = Document[at.Block];
+        var picture = RichBlock.Picture(image, block.Indent);
+        RichBlock[] blocks;
+        if (block.IsVoid || block.IsTableCell)
+        {
+            if (Document.TableAt(at.Block) is { } table) at = new RichPosition(table.End - 1, Document[table.End - 1].Text.Length);
+            blocks = [Document[at.Block], picture, RichBlock.Paragraph() with { Indent = block.Indent }];
+        }
+        else
+        {
+            var head = block.Slice(0, at.Offset);
+            var tail = block.Slice(at.Offset, block.Text.Length);
+            if (ReferenceEquals(head, tail)) tail = tail with { };
+            blocks = head.Text.Length > 0 ? [head, picture, AfterHeading(tail)] : [picture, tail];
+        }
+        var behind = after = new RichPosition(at.Block + blocks.Length - 1, 0);
+        int added = blocks.Length - 1;
+
+        // What was typed with Ctrl+B on goes on being bold: the picture came by itself.
+        var selection = Selection;
+        Commit(at.Block, 1, blocks, new RichSelection(Kept(selection.Anchor), Kept(selection.Focus)), EditKind.Other, keepPending: true);
+        return true;
+
+        // A selection that ends where the picture goes does not take it in.
+        RichPosition Kept(RichPosition p) =>
+            p < at || (p == at && !selection.IsCollapsed && p == selection.End) ? p
+            : p.Block == at.Block ? behind with { Offset = p.Offset - at.Offset }
+            : p with { Block = p.Block + added };
+    }
+
     /// <summary>Changes the picture at <paramref name="block"/> — its source, its words, its
     /// width.</summary>
     public bool SetImage(int block, RichImage image)
@@ -321,13 +366,21 @@ public sealed partial class RichEditState
         var tail = block.Slice(cut.Offset, block.Text.Length);
         if (ReferenceEquals(head, tail)) tail = tail with { };
         var result = new List<RichBlock>();
-        if (head.Text.Length > 0) result.Add(head);
+        if (head.Text.Length > 0)
+        {
+            result.Add(head);
+            tail = AfterHeading(tail);
+        }
         int at = result.Count;
         result.AddRange(blocks);
         result.Add(tail);
         Commit(cut, result, caretInside ? at : result.Count - 1, 0, EditKind.Other);
         return true;
     }
+
+    // The line left after what was put in at a heading's end is body text, as after Enter there.
+    private static RichBlock AfterHeading(RichBlock tail) =>
+        tail is { Kind: BlockKind.Heading, Text.Length: 0 } ? tail with { Kind = BlockKind.Paragraph, HeadingLevel = 0 } : tail;
 
     /// <summary>Aligns every block the selection touches. In a table it aligns the whole column
     /// of each cell touched — Markdown's tables align columns, not cells — which needs

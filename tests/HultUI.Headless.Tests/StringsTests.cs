@@ -161,6 +161,15 @@ public sealed partial class StringsTests
             editor.State.SelectAll();
             scene.Key(KeyCode.Menu);
         },
+        ["a pasted picture the app is storing"] = scene =>
+        {
+            var editor = RichTextEditor.New(Doc(RichBlock.Paragraph(App("text")))).Width(400).Height(300)
+                .OnImagePasted((_, _) => new TaskCompletionSource<RichImage?>().Task);
+            scene.Show(editor);
+            editor.Focus();
+            scene.Window.Clipboard.Data["image/png"] = [1];
+            scene.Key(KeyCode.V, KeyModifiers.Ctrl);
+        },
         ["the bar over a finger's selection"] = scene =>
         {
             var link = RichBlock.Paragraph(App("text"), new RichSpan(0, 6, RichMarks.None with { Link = "https://a" }));

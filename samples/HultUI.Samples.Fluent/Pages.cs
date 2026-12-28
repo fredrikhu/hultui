@@ -446,6 +446,7 @@ public static class Pages
             .OnLinkRequested(app.NotesToolbar.OpenLinkEditor)
             .OnImageRequested(app.NotesToolbar.OpenPictureEditor)
             .Images(app.Picture)
+            .OnImagePasted(app.StorePicture, e => app.NotesExported = "Could not add the picture: " + e.Message)
             .HighlightSearch(app.NotesFind.IsOpen ? app.NotesFind.Search : null)
             .OnLinkActivated(url => app.ClickCount++)
             .ReadOnly(app.NotesReadOnly)
@@ -462,7 +463,8 @@ public static class Pages
             F.Body(p, "A RichTextEditor and its toolbar, on the framework's text pipeline. Markdown "
                     + "shortcuts work as you type, Ctrl+B/I/U format, Ctrl+K adds a link, Ctrl+F "
                     + "finds, and Tab nests a list item. In a table, Tab moves cell to cell and the "
-                    + "context menu adds rows and columns; a picture's address is a file path here.")
+                    + "context menu adds rows and columns. A picture's address is a file path here, and "
+                    + "one that is pasted, a screenshot say, is kept as a file.")
                 .TextColor(p.TextSecondary).Margin(new Thickness(0, 0, 16, 0)),
             Section(p, "Editor",
                 Flex.Column(gap: 10f).Children([
