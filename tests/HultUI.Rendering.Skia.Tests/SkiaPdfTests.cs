@@ -77,6 +77,28 @@ public class SkiaPdfTests
         Assert.Equal(Text.Replace(" ", ""), Page(Line(Text)).Text.Replace(" ", ""));
     }
 
+    /// <summary>The hyphen drawn where a line breaks at a soft hyphen is not in the word: a reader that is
+    /// told so joins the word again. One that was typed is.</summary>
+    [Theory]
+    [InlineData("inter\u00ADnational", false)]
+    [InlineData("inter\u00ADnational", true)]
+    [InlineData("inter\u2010national", false)]
+    [InlineData("inter\u2010national", true)]
+    [InlineData("inter-national", false)]
+    public void AWordBrokenAtAHyphen_IsCopiedAsItWasWritten(string word, bool coloured)
+    {
+        TextSpan[]? spans = coloured ? [new TextSpan(0, 3, Color.Red), new TextSpan(3, 3, Color.Blue)] : null;
+        using var text = Services();
+        float width = text.Pipeline.Layout("national", Style, float.PositiveInfinity, null, TextOverflow.Clip).Lines[0].Width + 1f;
+        Assert.Equal(2, text.Pipeline.Layout(word, Style, width, null, TextOverflow.Clip).Lines.Count);
+
+        var pdf = Page(ctx => ctx.DrawText(word, new Rect(10, 10, width, 80), Style, TextOverflow.Clip, null, spans));
+        var paragraph = Page(ctx => ctx.DrawParagraph(ctx.LayoutParagraph(word, Style, width, spans), new Point(10, 10)));
+
+        Assert.Equal(word, pdf.Text);
+        Assert.Equal(word, paragraph.Text);
+    }
+
     [Fact]
     public void ACanvasesOwnText_IsTextToo()
     {

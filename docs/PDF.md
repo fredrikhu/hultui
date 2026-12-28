@@ -1,7 +1,8 @@
 # Saving a PDF
 
 `Window.SavePdf` writes one page of PDF: what the window shows, one element of it, or content made for the page.
-Text and shapes stay text and shapes, so the page is sharp at any size and its text can be searched and copied.
+Text and shapes stay text and shapes, so the page is sharp at any size and its text can be searched and copied. A word
+broken at a soft hyphen is told to be one word.
 
 ```csharp
 await window.SavePdf("report.pdf");          // the window's content

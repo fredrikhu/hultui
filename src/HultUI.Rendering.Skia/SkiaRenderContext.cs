@@ -1108,6 +1108,7 @@ public sealed class SkiaRenderContext : IRenderContext, IFadingImageContext, IDi
             float baseX = bounds.X + alignOffset;
             float lineY = bounds.Y + line.OffsetY + line.Ascent;
 
+            PdfText?.StartLine(text, line);
             DrawRuns(line, baseX, lineY);
 
             if (style.Decoration != TextDecoration.None)
@@ -1159,6 +1160,7 @@ public sealed class SkiaRenderContext : IRenderContext, IFadingImageContext, IDi
             float baseX = bounds.X + alignOffset;
             float lineY = bounds.Y + line.OffsetY + line.Ascent;
 
+            PdfText?.StartLine(text, line);
             DrawSpannedLine(line, spans, style, baseX, lineY, bounds.Y + line.OffsetY);
 
             if (style.Decoration != TextDecoration.None)
@@ -1248,6 +1250,7 @@ public sealed class SkiaRenderContext : IRenderContext, IFadingImageContext, IDi
             float baseX = origin.X + p.LineLeft(i);
             float lineY = lineTop + line.Ascent;
 
+            PdfText?.StartLine(p.Text, line);
             if (spans is not null)
                 DrawSpannedLine(line, spans, style, baseX, lineY, lineTop);
             else

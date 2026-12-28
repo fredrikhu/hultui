@@ -22,6 +22,7 @@ internal sealed class PdfText : IDisposable
     private readonly SKTextBlobBuilder _builder = new();
     private readonly SKFont _font = new() { Subpixel = true, LinearMetrics = true, Hinting = SKFontHinting.None };
     private bool _drawing;
+    private ShapedRun? _hyphened;
 
     /// <summary>Ends the first drawing: the page's faces are cut down to the glyphs it used.</summary>
     public void CutFonts()
@@ -30,6 +31,17 @@ internal sealed class PdfText : IDisposable
         foreach (var (typeface, glyphs) in _used)
             if (FontSubset.Of(typeface, glyphs) is { } cut)
                 _cut[typeface] = cut;
+    }
+
+    /// <summary>Before the runs of a line of <paramref name="text"/> that wraps. Where it is broken at a soft
+    /// hyphen its last run ends in the hyphen drawn there, which is not in the word: the file gets the soft
+    /// hyphen, so a reader can join the word again.</summary>
+    public void StartLine(string text, TextLine line)
+    {
+        int end = line.Start + line.Length;
+        var runs = line.Runs;
+        _hyphened = end > 0 && end <= text.Length && text[end - 1] == '\u00AD' && runs.Count > 0
+            && runs[runs.Count - 1] is { Text: [.., '\u2010' or '-'] } last ? last : null;
     }
 
     /// <summary>A whole run at a baseline.</summary>
@@ -83,10 +95,11 @@ internal sealed class PdfText : IDisposable
         // Glyphs are laid out left to right, so a right-to-left run's first is its last character's.
         // A part of a run whose glyphs and characters do not pair off has no text of its own to say:
         // a reader then takes the characters the font names for the glyphs.
-        int length = run.Text.Length;
-        string? text = count == run.Glyphs.Length ? run.Text
+        string all = ReferenceEquals(run, _hyphened) ? run.Text[..^1] + '\u00AD' : run.Text;
+        int length = all.Length;
+        string? text = count == run.Glyphs.Length ? all
             : run.Glyphs.Length != length ? null
-            : run.IsRtl ? run.Text[(length - end)..(length - start)] : run.Text[start..end];
+            : run.IsRtl ? all[(length - end)..(length - start)] : all[start..end];
         Draw(canvas, (SKTypeface)run.Font.NativeHandle, run.FontSize, ids, places, text, run.IsRtl, x, y, paint);
     }
 
