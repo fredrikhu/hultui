@@ -138,6 +138,9 @@ public class ChromePartTests
             var s = fx.Session;
             void BuildsNothing(string what, Action keys)
             {
+                // The toast of the step before (the branch made, the name refused) builds the view
+                // when it goes, two seconds of frames after it came: that is not the characters'.
+                s.PumpUntil(() => !Get<HultUI.Core.Builders.ToastHost>(fx.App, "_toasts").IsShowing, Wait);
                 int builds = fx.App.Builds, chrome = fx.App.ChromeBuilds;
                 keys();
                 s.PumpFrames(3);

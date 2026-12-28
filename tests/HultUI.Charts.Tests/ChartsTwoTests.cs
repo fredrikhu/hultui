@@ -520,7 +520,9 @@ public sealed class ChartsTwoTests : IDisposable
             return new Frame($"F{made}", $"m{depth % 5}", rng.Next(0, 5), children);
         }
         var root = Make(0);
-        var started = System.Diagnostics.Stopwatch.StartNew();
+        // The processor time this process uses, not the clock's: CI runs the test projects side by side, and a full
+        // machine made half a second of work take 23. Tests here run one at a time, so the time is this one's.
+        var before = Environment.CpuUsage.TotalTime;
         Show(() => Flex.Column().Padding(20f).Children(
             ScrollViewElement.New().Height(500).Children(
                 Chart.Flame(root, f => f.Children)
@@ -529,7 +531,8 @@ public sealed class ChartsTwoTests : IDisposable
                     .Width(700))));
         var flame = (FlameGraphElement<Frame>)List.Element;
         Assert.InRange(flame.FrameCount, 1_000, 60_000);
-        Assert.True(started.Elapsed < TimeSpan.FromSeconds(10), $"took {started.Elapsed}");
+        var used = Environment.CpuUsage.TotalTime - before;
+        Assert.True(used < TimeSpan.FromSeconds(10), $"used {used} of processor time");
 
         // Every caller holds its callees: their boxes, side by side, inside its own.
         var src = (IAccessibleItemSource)flame;

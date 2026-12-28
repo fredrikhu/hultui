@@ -10,7 +10,7 @@ It sits next to two narrower benchmarks:
 |---|---|---|
 | [`HultUI.Samples.Benchmark`](../HultUI.Samples.Benchmark/README.md) | One workload in depth: the js-framework-benchmark table, comparable to a browser | A real window, GPU, end to end |
 | [`HultUI.Samples.TextBench`](../HultUI.Samples.TextBench/README.md) | The text pipeline, per call, in nanoseconds | No UI at all |
-| **this suite** | The breadth: 276 scenarios over every feature area (244 off Windows) | Headless, CPU raster, any OS |
+| **this suite** | The breadth: 276 scenarios over every feature area (245 off Windows) | Headless, CPU raster, any OS |
 
 Use it to show that a change to one feature costs the others nothing, and to follow a
 scenario over time.
@@ -133,6 +133,12 @@ Each rule is here because its absence produced a wrong number first.
   character reached the `TextArea`, the wheel really scrolled. An input that misses its
   target still renders a frame and times something; only the check tells. `--verify`
   runs every check without timing anything — run it after changing a scenario.
+
+## The gate in CI
+
+`tests/HultUI.Samples.PerfSuite.Tests` runs the scenarios in every pull request and fails when one allocates, shapes, builds
+or draws more or less than its line in `counts.json` says. It never looks at time. A new scenario, or a change that moves a
+count on purpose, needs `HULTUI_UPDATE_COUNTS=1`: see [docs/CI.md](../../docs/CI.md), The performance gate.
 
 ## Captures and comparing them
 
@@ -801,6 +807,8 @@ yield return new Scenario("group/what it does",
   `MarkLayoutDirty()` / `MarkStyleDirty()` yourself, as an app would.
 - **Aim input with `WindowBorderBox`**, never `Layout` boxes, which ignore scrolling.
 - **Give it a `Check`**, and see it fail once: make `Run` do nothing and run `--verify`.
+- **Record its counts**: the gate fails for a scenario it has no line for (The gate in CI). They must repeat exactly, so
+  nothing in a step may depend on the clock or on another thread's timing.
 - **What only the loop does** — how often it passes, ticks and renders while events arrive
   between frames — a pump cannot show: it is one pass that always may render. Run the loop
   in `Run` with `ctx.Session.RunLoop(until, eventEvery, onEvent)`, set `Frames = 0` (the loop

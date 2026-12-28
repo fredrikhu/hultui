@@ -935,6 +935,8 @@ static partial class Scenarios
         if (height / lines is < 10f or > 30f)
             return $"the TextArea is {height:0} px tall for {lines:N0} lines";
 
+        if (!ctx.HasPixels) return null;
+
         // Anti-aliased glyphs on the dark field: a key's teal and a string's orange each show as
         // pixels well off the grey of uncoloured text. Two dozen of each on the first screen.
         using var image = ctx.Window.CapturePixels();

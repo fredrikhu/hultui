@@ -23,23 +23,23 @@ public sealed class SshConfigFileTests : IDisposable
     [Fact]
     public void AHostsBlock_GivesItsKeyFileUserAndName()
     {
-        // As the user's own: one key per host, and nothing else.
+        // A typical setup: one key per host, and nothing else.
         var config = With(
-            "Host pathmaker.home",
-            "  HostName pathmaker.home",
+            "Host alpha.example",
+            "  HostName alpha.example",
             "  User root",
-            "  IdentityFile ~/.ssh/pathmaker",
+            "  IdentityFile ~/.ssh/alpha",
             "  IdentitiesOnly yes",
-            "Host steam.home",
+            "Host beta.example",
             "  User root",
-            "  IdentityFile ~/.ssh/steam");
+            "  IdentityFile ~/.ssh/beta");
 
-        var pathmaker = config.Resolve("pathmaker.home");
-        Assert.Equal(("pathmaker.home", "root", true), (pathmaker.HostName, pathmaker.User, pathmaker.IdentitiesOnly));
-        Assert.Equal([Path.Combine(Home, ".ssh", "pathmaker").Replace('\\', '/')], pathmaker.IdentityFiles.Select(Slashes));
+        var alpha = config.Resolve("alpha.example");
+        Assert.Equal(("alpha.example", "root", true), (alpha.HostName, alpha.User, alpha.IdentitiesOnly));
+        Assert.Equal([Path.Combine(Home, ".ssh", "alpha").Replace('\\', '/')], alpha.IdentityFiles.Select(Slashes));
 
-        var other = config.Resolve("jellyfin.home");
-        Assert.Equal(("jellyfin.home", null, false), (other.HostName, other.User, other.IdentitiesOnly));
+        var other = config.Resolve("other.example");
+        Assert.Equal(("other.example", null, false), (other.HostName, other.User, other.IdentitiesOnly));
         Assert.Empty(other.IdentityFiles);
         Assert.Null(other.Port);
     }
@@ -67,13 +67,13 @@ public sealed class SshConfigFileTests : IDisposable
     public void Patterns_Match_TheNameGiven_AndANegatedOne_Excludes()
     {
         var config = With(
-            "Host *.home !router.home",
+            "Host *.example !router.example",
             "  User admin",
             "Host web?",
             "  User www");
 
-        Assert.Equal("admin", config.Resolve("NAS.home").User); // names are not case-sensitive
-        Assert.Null(config.Resolve("router.home").User);
+        Assert.Equal("admin", config.Resolve("NAS.example").User); // names are not case-sensitive
+        Assert.Null(config.Resolve("router.example").User);
         Assert.Equal("www", config.Resolve("web1").User);
         Assert.Null(config.Resolve("web12").User);
     }

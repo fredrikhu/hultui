@@ -346,6 +346,9 @@ public sealed class SkiaRenderContext : IRenderContext, IFadingImageContext, IDi
         return builder.Detach();
     }
 
+    /// <summary>Set for a page of PDF: text is drawn by it, with its characters and each glyph once.</summary>
+    internal PdfText? PdfText { get; init; }
+
     /// <summary>The face canvas-element text draws in, when not the platform's default — a
     /// pinned collection's, so that text is pinned too.</summary>
     internal SKTypeface? CanvasTypeface { get; set; }
@@ -400,7 +403,10 @@ public sealed class SkiaRenderContext : IRenderContext, IFadingImageContext, IDi
         Canvas.ResetMatrix();
         Canvas.Scale(scaleFactor);
         _deviceMatrixKnown = false;
-        Canvas.Clear(clearColor is { } c ? ToSkColor(c) : SKColors.Transparent);
+        var clear = clearColor is { } c ? ToSkColor(c) : SKColors.Transparent;
+        if (PdfText is null) Canvas.Clear(clear);
+        // A page starts out empty, and a PDF has no clearing: a transparent clear would fill it black.
+        else if (clear.Alpha > 0) Canvas.DrawColor(clear, SKBlendMode.SrcOver);
     }
 
     public void EndFrame()
@@ -1106,6 +1112,7 @@ public sealed class SkiaRenderContext : IRenderContext, IFadingImageContext, IDi
             float baseX = bounds.X + alignOffset;
             float lineY = bounds.Y + line.OffsetY + line.Ascent;
 
+            PdfText?.StartLine(text, line);
             DrawRuns(line, baseX, lineY);
 
             if (style.Decoration != TextDecoration.None)
@@ -1157,6 +1164,7 @@ public sealed class SkiaRenderContext : IRenderContext, IFadingImageContext, IDi
             float baseX = bounds.X + alignOffset;
             float lineY = bounds.Y + line.OffsetY + line.Ascent;
 
+            PdfText?.StartLine(text, line);
             DrawSpannedLine(line, spans, style, baseX, lineY, bounds.Y + line.OffsetY);
 
             if (style.Decoration != TextDecoration.None)
@@ -1246,6 +1254,7 @@ public sealed class SkiaRenderContext : IRenderContext, IFadingImageContext, IDi
             float baseX = origin.X + p.LineLeft(i);
             float lineY = lineTop + line.Ascent;
 
+            PdfText?.StartLine(p.Text, line);
             if (spans is not null)
                 DrawSpannedLine(line, spans, style, baseX, lineY, lineTop);
             else
@@ -1456,7 +1465,16 @@ public sealed class SkiaRenderContext : IRenderContext, IFadingImageContext, IDi
         foreach (var r in _rangeBuffer)
         {
             if (r.X1 <= r.X0) continue;
-            if (baseX + r.X1 <= _stretchClip.Left || baseX + r.X0 >= _stretchClip.Right) continue;
+            // In a PDF a glyph is drawn once, in the stretch its middle is in, and can reach out of it.
+            float slack = PdfText is null ? 0f : line.Height;
+            if (baseX + r.X1 <= _stretchClip.Left - slack || baseX + r.X0 >= _stretchClip.Right + slack) continue;
+            if (PdfText is { } pdf)
+            {
+                for (int ri = 0; ri < runs.Count; ri++)
+                    pdf.DrawRunPart(Canvas, runs[ri], baseX + runs[ri].OffsetX, baselineY,
+                        r.X0 - runs[ri].OffsetX, r.X1 - runs[ri].OffsetX, _pooledPaint);
+                continue;
+            }
             int save = Canvas.Save();
             // Hard-edged (non-AA) clip so adjacent segments tile without seams; a glyph
             // crossing the boundary is drawn by both segments, each contributing its half.
@@ -1844,8 +1862,14 @@ public sealed class SkiaRenderContext : IRenderContext, IFadingImageContext, IDi
     /// a host's device the texture the context keeps of it (<see cref="SkiaCardContext.Textured"/>).</summary>
     private SKImage? Still(SkiaImageSource source) => _card is { } context ? context.Textured(source) : source.Image;
 
+    // Whether a source can be put on a page of PDF. A GPU source draws for its window's surface alone,
+    // and one asked for pixels before that surface has drawn it would make pixels from then on.
+    private static bool DrawsInPdf(IImageSource source) =>
+        source is not IGpuImageSource || source is GpuFrameSink { Mode: GpuSinkMode.Pixels };
+
     public void DrawImage(IImageSource source, Rect destRect, ImageFit fit)
     {
+        if (PdfText is not null && !DrawsInPdf(source)) return;
         // On a GL surface a GPU source is always drawn as one — no frame yet means
         // nothing this frame, not its pixel path. Elsewhere it is whatever else it is.
         //
@@ -2154,6 +2178,7 @@ public sealed class SkiaRenderContext : IRenderContext, IFadingImageContext, IDi
     /// </summary>
     public void DrawImage(IImageSource source, Rect destRect, Rect sourceRect, ImageSampling sampling)
     {
+        if (PdfText is not null && !DrawsInPdf(source)) return;
         SKImage image;
         bool forceOpaque = false, frameSource = false;
         if (source is IGpuImageSource && _glSurface is { SupportsExternalGL: true })
@@ -2656,6 +2681,11 @@ public sealed class SkiaRenderContext : IRenderContext, IFadingImageContext, IDi
     /// as outlines under <see cref="TextAsOutlines"/>.</summary>
     private void DrawRun(ShapedRun run, float x, float y)
     {
+        if (PdfText is { } pdf)
+        {
+            pdf.DrawRun(Canvas, run, x, y, _pooledPaint);
+            return;
+        }
         if (TextAsOutlines)
         {
             if (BuildShapedPath(run) is not { } path) return;
