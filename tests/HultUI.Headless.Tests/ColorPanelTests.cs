@@ -373,6 +373,59 @@ public class ColorPanelTests
         Assert.Single(told);
     }
 
+    /// <summary>A field that writes the colour out again after each key puts the alpha back as it is erased. The
+    /// app here builds again with every colour, and once more after every key, as a clock on the page would.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheAlpha_CanBeErased_AndTypedAgain(bool popup)
+    {
+        var page = new AlphaPage(popup);
+        using var session = HeadlessSession.Create(400, 400);
+        session.Window.SetRoot(page.Mount());
+        session.PumpFrame();
+        if (popup)
+        {
+            page.Picker.Current!.OpenPopup();
+            session.PumpFrames(2);
+        }
+        var panel = popup ? page.Picker.Current!.Panel! : page.Panel.Current!;
+        Text(panel).Focus();
+        session.Window.PressKey(KeyCode.End);
+
+        (string, string) After(Action act)
+        {
+            act();
+            session.PumpFrame();
+            page.Refresh();
+            session.PumpFrame();
+            return (Text(panel).Text, page.Color.ToHex());
+        }
+        void Erase() => session.Window.PressKey(KeyCode.Backspace);
+        Assert.Equal(("#0080FF8", "#0080FF80"), After(Erase));
+        Assert.Equal(("#0080FF", "#0080FF"), After(Erase));      // no alpha is opaque
+        Assert.Equal(("#0080F", "#0080FF"), After(Erase));
+        Assert.Equal(("#0080FF", "#0080FF"), After(() => session.Window.TypeText("F")));
+        Assert.Equal(("#0080FF4", "#0080FF"), After(() => session.Window.TypeText("4")));
+        Assert.Equal(("#0080FF40", "#0080FF40"), After(() => session.Window.TypeText("0")));
+
+        // Half an alpha is no colour: the one there is comes back, but only as the field is left.
+        Assert.Equal(("#0080FF4", "#0080FF40"), After(Erase));
+        Assert.Equal(("#0080FF40", "#0080FF40"), After(() => session.Window.PressKey(KeyCode.Tab)));
+    }
+
+    private sealed class AlphaPage(bool popup) : Component
+    {
+        public readonly Ref<ColorPanelElement> Panel = new();
+        public readonly Ref<ColorPickerElement> Picker = new();
+        public Color Color = Color.FromHex("#0080FF80");
+        public void Refresh() => MarkDirty();
+        private void Keep(Color color) { Color = color; MarkDirty(); }
+        public override Element Build() => Flex.Column().AlignItems(AlignItems.FlexStart).Children(popup
+            ? ColorPicker.New(Color).AllowAlpha().Changed(Keep).WithRef(Picker)
+            : ColorPanel.New(Color).AllowAlpha().Changed(Keep).WithRef(Panel));
+    }
+
     [Theory]
     [InlineData("#f80", "#FF8800")]
     [InlineData("f80", "#FF8800")]
