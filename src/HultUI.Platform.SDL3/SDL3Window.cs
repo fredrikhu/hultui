@@ -549,7 +549,7 @@ public sealed unsafe partial class SDL3Window : IPlatformWindow, IWindowChrome, 
     /// <summary>Extends the Windows custom frame's DWM caption region to
     /// <paramref name="px"/> physical pixels so the maximize button sits inside it
     /// (needed for the Snap Layouts flyout when not maximized). No-op off Windows
-    /// or when unchanged. Called by Window.cs once the button's layout is known.</summary>
+    /// or when unchanged. Called by Window.Chrome.cs once the button's layout is known.</summary>
     public void SetCaptionHeightPx(int px)
     {
         // The redundant IsWindows() check (implied by _customFrame being non-null)
