@@ -88,12 +88,21 @@ public class TabTests
     public void NothingIsDrawnForATab(TextDirection direction)
     {
         var style = Sans with { TextDirection = direction, TextAlign = TextAlign.Left, FontSize = 24f };
-        Assert.Equal(0, Ink("\t\t", style));
-        Assert.Equal(Ink("x" + FourSpaces + "y", style), Ink("x\ty", style));
-        Assert.True(Ink("x\ty", style) > 20, "the letters were not drawn");
+        Assert.Equal(0, Ink("\t\t", style, 0, 300));
+
+        // Between two letters, where the line has the tab. Not the picture of the same line with spaces:
+        // a tab parts a line in segments (UAX #9), so in a right-to-left paragraph the y is left of the x,
+        // and spaces between two Latin letters leave them as they are.
+        var line = NewPipeline().Layout("x\ty", style, float.PositiveInfinity, null).Lines[0];
+        var tab = Assert.Single(line.VisualRanges(1, 2));
+        Assert.Equal(direction == TextDirection.Rtl, line.CaretXAt(0) > tab.X0);
+        Assert.Equal(0, Ink("x\ty", style, (int)tab.X0 + 2, (int)tab.X1 - 2));
+        Assert.True(Ink("x\ty", style, 0, (int)tab.X0) > 10, "the letter left of the tab was not drawn");
+        Assert.True(Ink("x\ty", style, (int)tab.X1, 300) > 10, "the letter right of the tab was not drawn");
     }
 
-    private static int Ink(string text, ResolvedInheritedStyle style)
+    // The dark pixels of the text in the columns from..to.
+    private static int Ink(string text, ResolvedInheritedStyle style, int from, int to)
     {
         using var surface = new SkiaRasterRenderSurface();
         surface.Resize(300, 60, 1f);
@@ -105,7 +114,7 @@ public class TabTests
         var pixels = surface.ReadPixels(out _, out _, out int rowBytes);
         int inked = 0;
         for (int y = 0; y < 60; y++)
-            for (int x = 0; x < 300; x++)
+            for (int x = from; x < to; x++)
                 if (pixels[y * rowBytes + x * 4 + 1] < 200) inked++;
         return inked;
     }
