@@ -1144,6 +1144,105 @@ public sealed class TextPipeline
         }
     }
 
+    // ── The hyphen at a soft hyphen ──
+    //
+    // A soft hyphen (U+00AD) is a place a word may break, and shows only where a line breaks there: the shaper gives
+    // it no width and no ink, and a line that ends at one is drawn with a hyphen in that character's place. So every
+    // offset of the line is still the text's: a caret, a selection and a span map to it as to any other character.
+    // The hyphen takes room, as a word's letters do: a line ends at a soft hyphen only where the hyphen fits, else at
+    // the break before it. Where the line has none it ends there all the same and draws none, as a word cut between
+    // characters draws none: the letters fit, and a hyphen would run out of the box. A hyphen is drawn for a break
+    // the width made, not at the end of the text, before a newline or where one clipped line is cut.
+
+    private const char SoftHyphen = '\u00AD';
+
+    // The hyphen of a word in this style: U+2010 where its face has it, else the hyphen-minus every face has (CSS's
+    // hyphenate-character: auto).
+    private char HyphenOf(ResolvedInheritedStyle style) => HasGlyph(style, Hyphen) ? Hyphen : HyphenMinus;
+
+    // The segment the line from `from` ends with, where segment `last` is the last there is room for, and the hyphen
+    // drawn at its end (NoMark: none).
+    private int LineEnd(in Wrapping wrapping, int from, int last, float widest, out char hyphen)
+    {
+        hyphen = NoMark;
+        return wrapping.Text[wrapping.Breaks[last] - 1] == SoftHyphen
+            ? HyphenedEnd(wrapping, from, last, widest, out hyphen)
+            : last;
+    }
+
+    private int HyphenedEnd(in Wrapping wrapping, int from, int last, float widest, out char hyphen)
+    {
+        hyphen = NoMark;
+        for (int s = last; wrapping.Breaks[s] > from; s--)
+        {
+            int to = wrapping.Breaks[s];
+            if (wrapping.Text[to - 1] != SoftHyphen) return s;
+            // The width of the line as it would be drawn. Noted: at another width it may fit, or not (Over).
+            if (!Over(HyphenedWidth(wrapping, from, to, out char mark), widest))
+            {
+                hyphen = mark;
+                return s;
+            }
+        }
+        return last;
+    }
+
+    // The width of the line text[from..to) of any of the three passes, its last character a soft hyphen drawn as a
+    // hyphen, and which: what the line of those has (HyphenedLine, ShapeStyledLine, ShapeBidiLine).
+    private float HyphenedWidth(in Wrapping wrapping, int from, int to, out char hyphen)
+    {
+        var (text, style, spans) = (wrapping.Text, wrapping.Style, wrapping.Spans);
+        var own = spans is null ? style : EffectiveStyleAt(style, spans, to - 1);
+        hyphen = HyphenOf(own);
+        if (wrapping.Levels is { } levels)
+            return MeasureBidi(text, from, to - 1, style, levels, wrapping.Memo, spans)
+                + MeasureRange(MarkString(hyphen), 0, 1, own, rtl: (levels[to - 1] & 1) == 1);
+        if (spans is not null)
+            return StyledRuns(text, from, to - 1, style, spans, hyphen, ParagraphHanContext(), _lineRuns, into: null).Width;
+        return MeasureHyphened(text, from, to, style, hyphen, out _);
+    }
+
+    // The width of the plain line text[from..to), its last character drawn as the hyphen, and how many runs it has.
+    private float MeasureHyphened(string text, int from, int to, ResolvedInheritedStyle style, char hyphen, out int runs)
+    {
+        int length = to - from;
+        Span<char> line = length <= 256 ? stackalloc char[length] : new char[length];
+        text.AsSpan(from, length - 1).CopyTo(line);
+        line[^1] = hyphen;
+        var fontRuns = Kept(_measuredRuns);
+        ItemizeChars(line, 0, style, ParagraphHanContext(), fontRuns);
+        float width = MeasureChars(line, fontRuns, style);
+        runs = fontRuns.Count;
+        fontRuns.Clear();   // the runs' faces are not kept alive by the scratch list
+        return width;
+    }
+
+    // ShapeLineText(text, from, to) for a line that ends at a soft hyphen. Its height is that of its text: a hyphen
+    // from another face never moves a line.
+    private TextLine HyphenedLine(string text, int from, int to, ResolvedInheritedStyle style, char hyphen)
+    {
+        var fontRuns = Kept(_lineRuns);
+        ItemizeRange(text, from, to, style, fontRuns);
+        var (ascent, descent, leading) = LineMetrics(fontRuns, style);
+        TextLine line;
+        if (ComposeRunsWhenRead)
+        {
+            float width = MeasureHyphened(text, from, to, style, hyphen, out int runs);
+            _runsNotMade += runs;
+            line = new TextLine(new LineSource(StyleOf(style, hyphen), text, null), to - from, width, ascent, descent, leading);
+        }
+        else
+        {
+            string content = string.Concat(text.AsSpan(from, to - from - 1), MarkString(hyphen));
+            ItemizeRange(content, 0, content.Length, style, fontRuns);
+            var runs = ShapeRuns(content, fontRuns, style.FontSize, style.LetterSpacing, out float width);
+            line = new TextLine(runs, width, ascent, descent, leading);
+        }
+        fontRuns.Clear();   // the runs' faces are not kept alive by the scratch list
+        (line.Start, line.Length) = (from, to - from);
+        return line;
+    }
+
     /// <summary>
     /// Cuts <c>text[from..to]</c> into lines at character boundaries, appending all but the
     /// final remainder to <paramref name="lines"/> and returning where that remainder starts.
@@ -1322,15 +1421,16 @@ public sealed class TextPipeline
 
     private TextLine ShapeStyledLine(string text, int from, int to,
         ResolvedInheritedStyle style, IReadOnlyList<Core.Rendering.TextSpan> spans, TextMemo? memo,
-        bool appendEllipsis = false)
+        char mark = NoMark)
     {
-        int sourceLength = to - from + (appendEllipsis ? 1 : 0);
-        // Trailing whitespace is trimmed for width, as in ShapeLineText.
-        to = InkEnd(text, from, to);
+        int sourceLength = to - from + (mark == Ellipsis ? 1 : 0);
+        // Trailing whitespace is trimmed for width, as in ShapeLineText. A hyphen takes the place
+        // of the soft hyphen the line ends in.
+        to = IsHyphen(mark) ? to - 1 : InkEnd(text, from, to);
 
         // A first layout with many spans makes its runs now (MostSpansCopied).
         var runs = ComposeRunsWhenRead && (memo is not null || spans.Count <= MostSpansCopied) ? null : new List<ShapedRun>();
-        var extent = StyledRuns(text, from, to, style, spans, appendEllipsis, ParagraphHanContext(), _lineRuns, runs);
+        var extent = StyledRuns(text, from, to, style, spans, mark, ParagraphHanContext(), _lineRuns, runs);
 
         if (extent.Runs == 0)
         {
@@ -1349,7 +1449,7 @@ public sealed class TextPipeline
         else
         {
             _runsNotMade += extent.Runs;
-            line = new TextLine(SourceOf(text, style, spans, memo, appendEllipsis), to - from + (appendEllipsis ? 1 : 0),
+            line = new TextLine(SourceOf(text, style, spans, memo, mark), to - from + (mark == NoMark ? 0 : 1),
                 extent.Width, ascent, extent.Descent, leading);
         }
         line.Start = from;
@@ -1365,13 +1465,13 @@ public sealed class TextPipeline
         public float Width, Ascent, Descent, Leading;
     }
 
-    // The runs of the styled line text[from..to], in order, and what they come to. With `into`,
+    // The runs of the styled line text[from..to] and its mark, in order, and what they come to. With `into`,
     // shaped and added to it; without, measured (MeasureRun): the same widths added in the same
     // order, so a line's width and metrics are the same to the bit whether its runs are made with
     // it or when read (ComposeRuns, which calls this with the Han context the line was laid out
     // in and a list of its own).
     private StyledExtent StyledRuns(string text, int from, int to, ResolvedInheritedStyle style,
-        IReadOnlyList<Core.Rendering.TextSpan> spans, bool appendEllipsis, string? hanContext, List<RunRange> fontRuns,
+        IReadOnlyList<Core.Rendering.TextSpan> spans, char mark, string? hanContext, List<RunRange> fontRuns,
         List<ShapedRun>? into)
     {
         var extent = new StyledExtent();
@@ -1388,12 +1488,15 @@ public sealed class TextPipeline
         fontRuns.Clear();   // the runs' faces are not kept alive by the scratch list
 
         // The ellipsis is the element's own text, not the span's: a truncation mark
-        // rendered bold because the last word happened to be bold reads as content.
-        if (appendEllipsis)
+        // rendered bold because the last word happened to be bold reads as content. A hyphen
+        // is the word's: it takes the style of the soft hyphen it is drawn for, at `to`.
+        if (mark != NoMark)
         {
-            ItemizeChars(EllipsisString, 0, style, hanContext, Kept(fontRuns));
+            var eff = mark == Ellipsis ? style : EffectiveStyleAt(style, spans, to);
+            string drawn = MarkString(mark);
+            ItemizeChars(drawn, 0, eff, hanContext, Kept(fontRuns));
             foreach (var (runStart, runEnd, font) in fontRuns)
-                AddStyledRun(ref extent, EllipsisString, runStart, runEnd, font, style.FontSize, style.LetterSpacing, into);
+                AddStyledRun(ref extent, drawn, runStart, runEnd, font, eff.FontSize, eff.LetterSpacing, into);
             fontRuns.Clear();
         }
         return extent;
@@ -1437,7 +1540,7 @@ public sealed class TextPipeline
             }
             else hi = mid - 1;
         }
-        return StyledLine(text, start, SnapPrefix(text, best), style, spans, memo, appendEllipsis: true);
+        return StyledLine(text, start, SnapPrefix(text, best), style, spans, memo, Ellipsis);
     }
 
     // Styled twin of FitPrefix: gallop out, then bisect, measuring with spans.
@@ -1471,6 +1574,7 @@ public sealed class TextPipeline
         var lines = RentLines();
         int textOffset = 0;
         float widest = WidestLine(maxWidth);
+        var wrapping = new Wrapping(text, allBreaks, style, Memo: memo, Spans: spans);
         float lineWidth = 0;
 
         for (int s = 1; s < allBreaks.Count; s++)
@@ -1507,10 +1611,16 @@ public sealed class TextPipeline
 
             if (lineWidth > 0)
             {
-                lines.Add(StyledLine(text, textOffset, segStart, style, spans, memo));
-                textOffset = segStart;
+                int last = LineEnd(wrapping, textOffset, s - 1, widest, out char hyphen);
+                lines.Add(StyledLine(text, textOffset, allBreaks[last], style, spans, memo, hyphen));
+                textOffset = allBreaks[last];
                 lineWidth = 0;
                 if (maxLines.HasValue && lines.Count >= maxLines.Value) break;
+                if (last < s - 1)
+                {
+                    s = last;   // the next line starts with the segments this one had no room to end after
+                    continue;
+                }
                 if (Math.Min(segWidth, segInk) <= widest)
                 {
                     lineWidth = segWidth;
@@ -1789,9 +1899,9 @@ public sealed class TextPipeline
 
     // A range of one string's text; Owner is its entry's Id, a number no other entry has, so a
     // string laid out again after its entry was evicted starts with nothing remembered, and the
-    // key keeps nothing of the entry alive. Ellipsis tells a line with the mark from the same
-    // range without it, and is false for widths.
-    private readonly record struct MemoRange(int Owner, int From, int To, bool Ellipsis);
+    // key keeps nothing of the entry alive. Mark tells a line with an ellipsis or a hyphen from the
+    // same range without it, and is NoMark for widths.
+    private readonly record struct MemoRange(int Owner, int From, int To, char Mark);
 
     private sealed class TextMemo
     {
@@ -1924,19 +2034,19 @@ public sealed class TextPipeline
 
     // A remembered line, copied for this layout, or null. No delegates here: a lambda over
     // these parameters would allocate its closure on every call, hits included.
-    private TextLine? RememberedLine(TextMemo memo, string text, int from, int to, bool appendEllipsis)
+    private TextLine? RememberedLine(TextMemo memo, string text, int from, int to, char mark)
     {
-        if (from == 0 && to == text.Length && !appendEllipsis)
+        if (from == 0 && to == text.Length && mark == NoMark)
             return memo.WholeLine is { } whole ? CopyOf(whole) : null;
-        return _memoLines.TryGet(new MemoRange(memo.Id, from, to, appendEllipsis), out var line) ? CopyOf(line) : null;
+        return _memoLines.TryGet(new MemoRange(memo.Id, from, to, mark), out var line) ? CopyOf(line) : null;
     }
 
     // Remembers a line RememberedLine did not have, and hands it to the layout that built it.
     // runsNotMade is how many runs the line will make, when it has not made them yet.
-    private TextLine Remember(TextMemo memo, string text, int from, int to, bool appendEllipsis, TextLine line,
+    private TextLine Remember(TextMemo memo, string text, int from, int to, char mark, TextLine line,
         int runsNotMade = 0)
     {
-        if (from == 0 && to == text.Length && !appendEllipsis)
+        if (from == 0 && to == text.Length && mark == NoMark)
         {
             // The entry keeps more now: it counts for it.
             memo.WholeLine = line;
@@ -1954,7 +2064,7 @@ public sealed class TextPipeline
                 memo.TextWeighed = true;
                 bytes += 2 * text.Length + SpanBytes * (memo.Spans?.Length ?? 0);
             }
-            _memoLines.Add(new MemoRange(memo.Id, from, to, appendEllipsis), line, bytes);
+            _memoLines.Add(new MemoRange(memo.Id, from, to, mark), line, bytes);
         }
         return line;
     }
@@ -1988,7 +2098,7 @@ public sealed class TextPipeline
         IReadOnlyList<Core.Rendering.TextSpan>? spans)
     {
         if (memo is null) return MeasureBidi(text, from, to, style, levels, spans);
-        var key = new MemoRange(memo.Id, from, to, Ellipsis: false);
+        var key = new MemoRange(memo.Id, from, to, NoMark);
         if (!_memoWidths.TryGet(key, out float width))
         {
             width = MeasureBidi(text, from, to, style, levels, spans);
@@ -1998,12 +2108,12 @@ public sealed class TextPipeline
     }
 
     private TextLine BidiLine(string text, int from, int to, ResolvedInheritedStyle style, byte[] levels,
-        TextMemo? memo, IReadOnlyList<Core.Rendering.TextSpan>? spans, bool appendEllipsis = false, bool rtlParagraph = false)
+        TextMemo? memo, IReadOnlyList<Core.Rendering.TextSpan>? spans, char mark = NoMark, bool rtlParagraph = false)
     {
-        if (memo is null) return ShapeBidiLine(text, from, to, style, levels, spans, appendEllipsis, rtlParagraph);
-        return RememberedLine(memo, text, from, to, appendEllipsis)
-            ?? Remember(memo, text, from, to, appendEllipsis,
-                ShapeBidiLine(text, from, to, style, levels, spans, appendEllipsis, rtlParagraph));
+        if (memo is null) return ShapeBidiLine(text, from, to, style, levels, spans, mark, rtlParagraph);
+        return RememberedLine(memo, text, from, to, mark)
+            ?? Remember(memo, text, from, to, mark,
+                ShapeBidiLine(text, from, to, style, levels, spans, mark, rtlParagraph));
     }
 
     // The styled path's twins of those above.
@@ -2031,7 +2141,7 @@ public sealed class TextPipeline
         IReadOnlyList<Core.Rendering.TextSpan> spans, TextMemo? memo)
     {
         if (memo is null) return MeasureStyled(text, from, to, style, spans);
-        var key = new MemoRange(memo.Id, from, to, Ellipsis: false);
+        var key = new MemoRange(memo.Id, from, to, NoMark);
         if (!_memoWidths.TryGet(key, out float width))
         {
             width = MeasureStyled(text, from, to, style, spans);
@@ -2041,14 +2151,14 @@ public sealed class TextPipeline
     }
 
     private TextLine StyledLine(string text, int from, int to, ResolvedInheritedStyle style,
-        IReadOnlyList<Core.Rendering.TextSpan> spans, TextMemo? memo, bool appendEllipsis = false)
+        IReadOnlyList<Core.Rendering.TextSpan> spans, TextMemo? memo, char mark = NoMark)
     {
-        if (memo is null) return ShapeStyledLine(text, from, to, style, spans, null, appendEllipsis);
-        if (RememberedLine(memo, text, from, to, appendEllipsis) is { } remembered)
+        if (memo is null) return ShapeStyledLine(text, from, to, style, spans, null, mark);
+        if (RememberedLine(memo, text, from, to, mark) is { } remembered)
             return remembered;
         int runsBefore = _runsNotMade;
-        var line = ShapeStyledLine(text, from, to, style, spans, memo, appendEllipsis);
-        return Remember(memo, text, from, to, appendEllipsis, line, _runsNotMade - runsBefore);
+        var line = ShapeStyledLine(text, from, to, style, spans, memo, mark);
+        return Remember(memo, text, from, to, mark, line, _runsNotMade - runsBefore);
     }
 
     private float MeasureBidi(string text, int from, int to, ResolvedInheritedStyle style, byte[] levels,
@@ -2088,10 +2198,10 @@ public sealed class TextPipeline
     /// pieces of a right-to-left segment placed right to left like its font runs.
     /// </summary>
     private TextLine ShapeBidiLine(string text, int from, int to, ResolvedInheritedStyle style, byte[] paraLevels,
-        IReadOnlyList<Core.Rendering.TextSpan>? spans, bool appendEllipsis = false, bool rtlParagraph = false)
+        IReadOnlyList<Core.Rendering.TextSpan>? spans, char mark = NoMark, bool rtlParagraph = false)
     {
-        int sourceLength = to - from + (appendEllipsis ? 1 : 0);
-        to = InkEnd(text, from, to);
+        int sourceLength = to - from + (mark == Ellipsis ? 1 : 0);
+        to = IsHyphen(mark) ? to - 1 : InkEnd(text, from, to);
 
         // Each segment's level, and where its runs start in the runs of the line, in logical
         // order: kept lists, as the segments are (nothing below fills them again).
@@ -2114,21 +2224,22 @@ public sealed class TextPipeline
                 var eff = spans is null ? style : EffectiveStyleAt(style, spans, i);
                 ItemizeRange(text, i, b, eff, Kept(_lineRuns));
                 foreach (var (runStart, runEnd, font) in _lineRuns)
-                {
-                    // Right-to-left runs bypass the word cache and digit fast path: their
-                    // space-split assumptions are unproven for RTL (Arabic joining does not
-                    // cross spaces, but "likely sound" is not proven — docs/plans/14-bidi.md).
-                    // They are shaped whole, and kept whole (RtlRun).
-                    var shaped = (level & 1) == 1
-                        ? Spaced(RtlRun(text, runStart, runEnd - runStart, font, eff.FontSize), eff.LetterSpacing)
-                        : ShapeWithSpacing(text[runStart..runEnd], font, eff.FontSize, eff.LetterSpacing);
-                    shaped.Level = level;
-                    lineRuns.Add(shaped);
-                    maxAscent = Math.Max(maxAscent, Math.Abs(font.Ascent) * eff.FontSize);
-                    maxDescent = Math.Max(maxDescent, font.Descent * eff.FontSize);
-                    maxLeading = Math.Max(maxLeading, font.Leading * eff.FontSize);
-                }
+                    AddRun(text, runStart, runEnd, font, eff, level);
             }
+        }
+        // The hyphen reads where the soft hyphen it is drawn for does, at `to`: after the letters
+        // before it, on their left where they run right to left. It is a segment of its own, in that
+        // character's level and style.
+        if (IsHyphen(mark))
+        {
+            byte level = paraLevels[to];
+            levels.Add(level);
+            firstRuns.Add(lineRuns.Count);
+            var eff = spans is null ? style : EffectiveStyleAt(style, spans, to);
+            string hyphen = MarkString(mark);
+            ItemizeRange(hyphen, 0, hyphen.Length, eff, Kept(_lineRuns));
+            foreach (var (runStart, runEnd, font) in _lineRuns)
+                AddRun(hyphen, runStart, runEnd, font, eff, level);
         }
         _lineRuns.Clear();   // the runs' faces are not kept alive by the scratch list
 
@@ -2147,11 +2258,11 @@ public sealed class TextPipeline
             }
         }
 
-        var logicalRuns = new List<ShapedRun>(lineRuns.Count + (appendEllipsis ? 1 : 0));
+        var logicalRuns = new List<ShapedRun>(lineRuns.Count + (mark == Ellipsis ? 1 : 0));
         logicalRuns.AddRange(lineRuns);
         lineRuns.Clear();   // the line keeps its runs; the kept list does not
 
-        if (appendEllipsis)
+        if (mark == Ellipsis)
         {
             var ellipsis = ShapeWithSpacing(EllipsisString,
                 _fonts.Resolve(style.FontFamily, style.FontWeight, style.FontSlant),
@@ -2178,6 +2289,22 @@ public sealed class TextPipeline
 
         (maxAscent, maxLeading) = ApplyLineHeight(maxAscent, maxDescent, maxLeading, style.LineHeight);
         return new TextLine(logicalRuns, x, maxAscent, maxDescent, maxLeading) { Start = from, Length = sourceLength };
+
+        void AddRun(string source, int start, int end, IResolvedFont font, ResolvedInheritedStyle eff, byte level)
+        {
+            // Right-to-left runs bypass the word cache and digit fast path: their
+            // space-split assumptions are unproven for RTL (Arabic joining does not
+            // cross spaces, but "likely sound" is not proven — docs/plans/14-bidi.md).
+            // They are shaped whole, and kept whole (RtlRun).
+            var shaped = (level & 1) == 1
+                ? Spaced(RtlRun(source, start, end - start, font, eff.FontSize), eff.LetterSpacing)
+                : ShapeWithSpacing(source[start..end], font, eff.FontSize, eff.LetterSpacing);
+            shaped.Level = level;
+            lineRuns.Add(shaped);
+            maxAscent = Math.Max(maxAscent, Math.Abs(font.Ascent) * eff.FontSize);
+            maxDescent = Math.Max(maxDescent, font.Descent * eff.FontSize);
+            maxLeading = Math.Max(maxLeading, font.Leading * eff.FontSize);
+        }
     }
 
     // BiDi twin of BuildEllipsizedLine. The prefix is logical — truncation removes
@@ -2200,7 +2327,7 @@ public sealed class TextPipeline
             else hi = mid - 1;
         }
         return BidiLine(text, start, SnapPrefix(text, best), style, levels, bidi, spans,
-            appendEllipsis: true, rtlParagraph);
+            Ellipsis, rtlParagraph);
     }
 
     // The direction-aware twin of ComputeWrapped: same greedy break logic over
@@ -2263,11 +2390,17 @@ public sealed class TextPipeline
 
             if (line.Width > 0)
             {
-                lines.Add(BidiLine(text, textOffset, segStart, style, levels, bidi, spans));
+                int last = LineEnd(wrapping, textOffset, s - 1, widest, out char hyphen);
+                lines.Add(BidiLine(text, textOffset, allBreaks[last], style, levels, bidi, spans, hyphen));
                 EndLine(wrapping, line);
                 line = default;
-                textOffset = segStart;
+                textOffset = allBreaks[last];
                 if (maxLines.HasValue && lines.Count >= maxLines.Value) break;
+                if (last < s - 1)
+                {
+                    s = last;   // the next line starts with the segments this one had no room to end after
+                    continue;
+                }
                 if (Takes(wrapping, widest, ref line, s, segWidth, segInk))
                     continue;
             }
@@ -2423,7 +2556,8 @@ public sealed class TextPipeline
     /// <summary>
     /// The narrowest width at which this text does not overflow: the widest segment
     /// between line-break opportunities (CSS min-content width). Trailing whitespace
-    /// at a break does not count towards it, because that is where the line ends.
+    /// at a break does not count towards it, because that is where the line ends; the hyphen
+    /// drawn at a soft hyphen does.
     /// </summary>
     public float MinContentWidth(string text, ResolvedInheritedStyle style,
         IReadOnlyList<Core.Rendering.TextSpan>? spans = null)
@@ -2442,6 +2576,13 @@ public sealed class TextPipeline
         for (int i = 1; i < offsets.Count; i++)
         {
             int from = offsets[i - 1], to = offsets[i];
+            if (text[to - 1] == SoftHyphen && to < text.Length && text[to] != '\n')
+            {
+                // A line may end here, with a hyphen.
+                widest = Math.Max(widest, HyphenedWidth(new Wrapping(text, offsets, style, Spans: styled ? spans : null),
+                    from, to, out _));
+                continue;
+            }
             to = InkEnd(text, from, to);
             if (to <= from) continue;
             widest = Math.Max(widest, styled
@@ -2454,6 +2595,19 @@ public sealed class TextPipeline
     }
 
     private const string EllipsisString = "…"; // …
+
+    // What a line draws after its text (LineStyle.Mark): nothing, the ellipsis of a truncated line,
+    // or the hyphen of one broken at a soft hyphen (HyphenOf).
+    private const char NoMark = '\0', Ellipsis = '…', Hyphen = '\u2010', HyphenMinus = '-';
+
+    private static bool IsHyphen(char mark) => mark is Hyphen or HyphenMinus;
+
+    private static string MarkString(char mark) => mark switch
+    {
+        Ellipsis => EllipsisString,
+        Hyphen => "\u2010",
+        _ => "-",
+    };
 
     /// <summary>
     /// One truncation policy for all three layout paths, whose line builders differ (plain,
@@ -2581,14 +2735,14 @@ public sealed class TextPipeline
         int length = best + EllipsisString.Length;
         Span<char> line = length <= 256 ? stackalloc char[length] : new char[length];
         tail.AsSpan(0, best).CopyTo(line);
-        EllipsisString.CopyTo(line[best..]);
+        line[best] = Ellipsis;
         var fontRuns = Kept(_lineRuns);
         ItemizeChars(line, 0, style, ParagraphHanContext(), fontRuns);
         var (ascent, descent, leading) = LineMetrics(fontRuns, style);
         float lineWidth = MeasureChars(line, fontRuns, style);
         _runsNotMade += fontRuns.Count;
         fontRuns.Clear();   // the runs' faces are not kept alive by the scratch list
-        return new TextLine(new LineSource(StyleOf(style, ellipsized: true), text, null), length, lineWidth, ascent,
+        return new TextLine(new LineSource(StyleOf(style, Ellipsis), text, null), length, lineWidth, ascent,
             descent, leading)
         {
             Start = start,
@@ -3171,7 +3325,8 @@ public sealed class TextPipeline
     //    alone, and is all on L then (InkEnd). Checked: it ends in none.
     //  - L's height is known. L is a prefix of a one-run string, so it is that run cut
     //    short, or nothing (a line of spaces, trimmed), which has the primary font's
-    //    height. Checked: the two heights are the same number.
+    //    height. Checked: the two heights are the same number. (A hyphen drawn at its end
+    //    adds nothing to its height: HyphenedLine.)
     private OneLineEllipsis ProveOneLineEllipsis(string text, ResolvedInheritedStyle style, ShapedText shaped)
     {
         var prefixes = PrefixWidthsOf(shaped, text, style);
@@ -4046,12 +4201,18 @@ public sealed class TextPipeline
             if (line.Width > 0)
             {
                 // Break here — emit line up to previous segment
-                AddLine(textOffset, allBreaks[s - 1]);
+                int last = LineEnd(wrapping, textOffset, s - 1, widest, out char hyphen);
+                AddLine(textOffset, allBreaks[last], hyphen);
                 EndLine(wrapping, line);
                 line = default;
-                textOffset = allBreaks[s - 1];
+                textOffset = allBreaks[last];
                 if (maxLines.HasValue && lines.Count >= maxLines.Value)
                     break;
+                if (last < s - 1)
+                {
+                    s = last;   // the next line starts with the segments this one had no room to end after
+                    continue;
+                }
                 if (Takes(wrapping, widest, ref line, s, segWidth, segInk))
                     continue;
             }
@@ -4105,15 +4266,18 @@ public sealed class TextPipeline
 
         return new Size(maxLineWidth, totalHeight);
 
-        void AddLine(int from, int to)
+        void AddLine(int from, int to, char hyphen = NoMark)
         {
-            if (sizes is not null) SizeLineText(text, from, to, style, sizes);
-            else lines.Add(NewLine(from, to));
+            if (sizes is not null) SizeLineText(text, from, to, style, sizes, hyphen);
+            else lines.Add(NewLine(from, to, hyphen));
         }
 
-        TextLine NewLine(int from, int to) => measureOnly is null
-            ? ShapeLineText(text, from, to, style, start: from)
-            : MeasureLineText(text, from, to, style, measureOnly);
+        // A measured line is replaced by an ellipsized one, whatever it ends in: no hyphen, whose
+        // width nothing reads and which adds nothing to its height.
+        TextLine NewLine(int from, int to, char hyphen) =>
+            measureOnly is not null ? MeasureLineText(text, from, to, style, measureOnly)
+            : hyphen != NoMark ? HyphenedLine(text, from, to, style, hyphen)
+            : ShapeLineText(text, from, to, style, start: from);
     }
 
     // Cached width-independent shaping of a string. <see cref="SingleLine"/> is
@@ -4206,7 +4370,7 @@ public sealed class TextPipeline
     private LineSource SourceOf(string text, ResolvedInheritedStyle style) =>
         _lineSource is { } kept && ReferenceEquals(kept.Text, text)
             ? kept
-            : _lineSource = new LineSource(StyleOf(style, ellipsized: false), text, null);
+            : _lineSource = new LineSource(StyleOf(style, NoMark), text, null);
 
     // A styled line's source: its memo's, kept for every width, whose spans are a copy already; a
     // string's first layout has none, and copies the spans into a source of its own. Those are the
@@ -4220,35 +4384,37 @@ public sealed class TextPipeline
     internal const int MostSpansCopied = 32;
 
     private LineSource SourceOf(string text, ResolvedInheritedStyle style, IReadOnlyList<Core.Rendering.TextSpan> spans,
-        TextMemo? memo, bool ellipsized)
+        TextMemo? memo, char mark)
     {
         if (memo is not null)
         {
-            ref var kept = ref ellipsized ? ref memo.EllipsizedLines : ref memo.Lines;
-            return kept ??= new LineSource(StyleOf(style, ellipsized), text, memo.Spans);
+            // A hyphened line's is its own: few lines are, and the hyphen can differ between them.
+            if (IsHyphen(mark)) return new LineSource(StyleOf(style, mark), text, memo.Spans);
+            ref var kept = ref mark == Ellipsis ? ref memo.EllipsizedLines : ref memo.Lines;
+            return kept ??= new LineSource(StyleOf(style, mark), text, memo.Spans);
         }
         if (_lineSource is not { } layout || !ReferenceEquals(layout.Text, text))
-            layout = _lineSource = new LineSource(StyleOf(style, false), text, MetricSpansOf(spans));
-        return ellipsized ? new LineSource(StyleOf(style, true), text, layout.Spans) : layout;
+            layout = _lineSource = new LineSource(StyleOf(style, NoMark), text, MetricSpansOf(spans));
+        return mark == NoMark ? layout : new LineSource(StyleOf(style, mark), text, layout.Spans);
     }
 
     // Keyed by value, as the prefix measurers are: a style is a struct. The last one is looked at
     // first: a list's labels are of one style, and hashing a style for each was 5 % of a label.
-    private Dictionary<(ResolvedInheritedStyle Style, string? HanContext, bool Ellipsized), LineStyle>? _lineStyles;
+    private Dictionary<(ResolvedInheritedStyle Style, string? HanContext, char Mark), LineStyle>? _lineStyles;
     private LineStyle? _lineStyle;
     private const int LineStyleCacheMaxSize = 64;
 
     // Only reached once a line of the paragraph has itemized, so _hanContext is the paragraph's.
-    private LineStyle StyleOf(ResolvedInheritedStyle style, bool ellipsized)
+    private LineStyle StyleOf(ResolvedInheritedStyle style, char mark)
     {
-        if (_lineStyle is { } last && last.Ellipsized == ellipsized && last.HanContext == _hanContext && last.Style == style)
+        if (_lineStyle is { } last && last.Mark == mark && last.HanContext == _hanContext && last.Style == style)
             return last;
         var styles = _lineStyles ??= new();
-        if (!styles.TryGetValue((style, _hanContext, ellipsized), out var kept))
+        if (!styles.TryGetValue((style, _hanContext, mark), out var kept))
         {
             if (styles.Count >= LineStyleCacheMaxSize)
                 styles.Clear();
-            styles[(style, _hanContext, ellipsized)] = kept = new LineStyle(this, style, _hanContext, _culture!, ellipsized);
+            styles[(style, _hanContext, mark)] = kept = new LineStyle(this, style, _hanContext, _culture!, mark);
         }
         return _lineStyle = kept;
     }
@@ -4287,14 +4453,14 @@ public sealed class TextPipeline
         if (source.Spans is { } spans)
         {
             var styled = new List<ShapedRun>();
-            StyledRuns(text, start, start + drawnLength - (line.Ellipsized ? EllipsisString.Length : 0), style, spans,
-                line.Ellipsized, line.HanContext, _composedRuns, styled);
+            StyledRuns(text, start, start + drawnLength - (line.Mark == NoMark ? 0 : 1), style, spans,
+                line.Mark, line.HanContext, _composedRuns, styled);
             return styled;
         }
 
-        if (line.Ellipsized)
+        if (line.Mark != NoMark)
         {
-            text = string.Concat(text.AsSpan(start, drawnLength - EllipsisString.Length), EllipsisString);
+            text = string.Concat(text.AsSpan(start, drawnLength - 1), MarkString(line.Mark));
             start = 0;
         }
         ItemizeChars(text.AsSpan(start, drawnLength), start, style, line.HanContext, Kept(_composedRuns));
@@ -4354,13 +4520,16 @@ public sealed class TextPipeline
     // ShapeLineText(text, from, to) with its runs made when read, added into sizes and not made: the
     // line's width and height (Ascent + Descent + Leading, as TextLine.Height adds them) from the same
     // font runs, measured the same way.
-    private void SizeLineText(string text, int from, int to, ResolvedInheritedStyle style, LineSizes sizes)
+    // With a hyphen, HyphenedLine's.
+    private void SizeLineText(string text, int from, int to, ResolvedInheritedStyle style, LineSizes sizes,
+        char hyphen = NoMark)
     {
         int end = InkEnd(text, from, to);
         var fontRuns = Kept(_lineRuns);
         ItemizeRange(text, from, end, style, fontRuns);
         var (ascent, descent, leading) = LineMetrics(fontRuns, style);
-        float width = fontRuns.Count > 0 ? MeasureRuns(text, fontRuns, style) : 0f;
+        float width = hyphen != NoMark ? MeasureHyphened(text, from, to, style, hyphen, out _)
+            : fontRuns.Count > 0 ? MeasureRuns(text, fontRuns, style) : 0f;
         fontRuns.Clear();   // the runs' faces are not kept alive by the scratch list
         sizes.Add(width, ascent + descent + leading);
     }

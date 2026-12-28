@@ -165,6 +165,7 @@ public class RunsOnFirstReadTests(ITestOutputHelper output)
         "commit שלום merged by the team אבג into main and then some",
         "emoji \U0001F600 in the \U0001F680 middle of a few words",
         "first line of words\nsecond line is longer than the first\n",
+        "inter\u00ADnation\u00ADal\u00ADiza\u00ADtion of soft\u00ADware and of Ελλη\u00ADνικό κεί\u00ADμενο beside it",
         "averyveryveryveryveryveryveryverylongwordthathasnowheretobreakatallinthiscolumn and more",
     ];
 
