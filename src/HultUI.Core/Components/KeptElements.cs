@@ -53,6 +53,8 @@ public sealed class KeptElements<TState> where TState : IEquatable<TState>
     private readonly List<string> _gone = [];
     private int _build = Unbuilt;
     private int _pruneAt = 64;
+    // The code the elements were made with: hot reload can change what a state makes (CodeUpdates).
+    private byte _code;
 
     /// <summary>How many elements are remembered: those made or handed back, until enough have
     /// gathered that left the window or are older than the build before.</summary>
@@ -82,6 +84,11 @@ public sealed class KeptElements<TState> where TState : IEquatable<TState>
     public bool TryKeep(string key, in TState state, [NotNullWhen(true)] out Element? element, string? place = null)
     {
         element = null;
+        if (_code != CodeUpdates.Version)
+        {
+            _code = CodeUpdates.Version;
+            _entries.Clear();
+        }
         ref var entry = ref CollectionsMarshal.GetValueRefOrNullRef(_entries, key);
         if (Unsafe.IsNullRef(ref entry)) return false;
         if (_build != Unbuilt && entry.Build != _build - 1) return false;

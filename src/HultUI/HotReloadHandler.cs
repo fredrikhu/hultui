@@ -1,25 +1,27 @@
 #if !NATIVE_AOT
+using HultUI.Core.Reactivity;
+
 [assembly: System.Reflection.Metadata.MetadataUpdateHandler(typeof(HultUI.HotReloadHandler))]
 
 namespace HultUI;
 
 /// <summary>
-/// Integrates with .NET hot reload. When dotnet watch applies a code change,
-/// the runtime calls ClearCache then UpdateApplication, triggering a full
-/// rebuild of all mounted components.
+/// Integrates with .NET hot reload. When dotnet watch or an IDE applies a code change,
+/// it calls ClearCache and then UpdateApplication, which has every mounted component
+/// build again. What that does and does not show is in docs/HOT-RELOAD.md.
 /// </summary>
 internal static class HotReloadHandler
 {
-    /// <summary>Called by the runtime to clear any caches before updating.</summary>
-    public static void ClearCache(Type[]? updatedTypes) { }
+    /// <summary>Called once the code is replaced, before any <see cref="UpdateApplication"/>: what the
+    /// old code computed or made is not to be handed out again.</summary>
+    public static void ClearCache(Type[]? updatedTypes) => CodeUpdates.Applied();
 
-    /// <summary>Called by the runtime after metadata has been updated.</summary>
+    /// <summary>Called after every handler's <see cref="ClearCache"/>.</summary>
     public static void UpdateApplication(Type[]? updatedTypes)
     {
-        // The runtime invokes update handlers from its own thread, not the UI thread,
-        // so rebuilding every mounted component directly here would run Build() and
-        // reconcile the live tree off-thread. Queue it instead; the run loop drains
-        // the queue on its next pass (at worst one 16 ms wait away).
+        // Update handlers are called on hot reload's own thread, not the UI thread, so
+        // rebuilding every mounted component directly here would run Build() and
+        // reconcile the live tree off-thread. Post it instead, which wakes the run loop.
         Application.InvokeOnMainThread(() => Application.Current?.RebuildAll());
     }
 }

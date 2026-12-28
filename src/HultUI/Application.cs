@@ -1920,7 +1920,8 @@ public sealed class Application : IDisposable
     /// overlays (a dialog, a popover) too, then marks all windows for re-render.
     /// Use after changing global state (e.g. a theme palette swap) that components
     /// read but don't subscribe to reactively. Hot reload also uses this when code
-    /// changes apply.
+    /// changes apply. An <see cref="ErrorBoundary"/> that shows its fallback tries its
+    /// content again, as the build of a component around it has it do.
     /// </summary>
     public void RebuildAll()
     {
@@ -1944,14 +1945,23 @@ public sealed class Application : IDisposable
         foreach (var window in _windows) window.StringsChanged();
     }
 
-    private static void ForceRebuildTree(Element element)
+    private static void ForceRebuildTree(Element element, bool inComponent = false)
     {
         if (element is ComponentHost host)
+        {
             host.ForceRebuild();
+            inComponent = true;
+        }
+        else if (!inComponent && element is ErrorBoundary { Error: not null } boundary)
+        {
+            // Nothing around it builds it again, as around the root's component. Inside a
+            // component the build just made it anew, and what failed there has been tried.
+            boundary.TryAgain();
+        }
 
         // By index: a build that fails can have an ErrorBoundary replace what is in it.
         for (int i = 0; i < element.Children.Count; i++)
-            ForceRebuildTree(element.Children[i]);
+            ForceRebuildTree(element.Children[i], inComponent);
     }
 
     public void Dispose()

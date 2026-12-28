@@ -262,6 +262,12 @@ Press **F12** at any time while your app is running to toggle the DevTools overl
 
 This is built into every HultUI application. No extra setup required.
 
+## Hot Reload
+
+Start the app with `dotnet watch` instead of `dotnet run`, and a change to a component shows in the running window when you
+save, with its state kept. The trees in this guide are made in `Program.cs`, outside any component, so a change to them
+restarts the app instead. What shows at once and what needs a restart is in [Hot reload](HOT-RELOAD.md).
+
 ## Next Steps
 
 - [Layout Guide](LAYOUT.md) -- flexbox layout in depth: grow, shrink, wrap, alignment, nesting
