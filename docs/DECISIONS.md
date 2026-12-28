@@ -728,6 +728,9 @@ typed key).
 
 ### A long line is coloured on its first 2,000 characters (round 7)
 
+*The limits still hold, but the reason for them is gone: since TextMateSharp 3 the time grows with a line's length, not
+its square ([the highlighter's regex engine is managed](#the-highlighters-regex-engine-is-managed-2026-12-28)).*
+
 Tokenizing one line costs the square of its length: each doubling costs 3.2–3.8 times the time,
 likely because TextMateSharp's regex wrapper (Onigwrap 1.0.11) measures the whole line on every
 search. With no budget, as on a headless clock, a 32,000-character line took 16.3 s of JavaScript and
@@ -1807,6 +1810,52 @@ Declined:
 
 **The terminal's own chords come after the app's.** An app that already used one keeps it, and `Rebind` finds the
 terminal another.
+
+### The highlighter's regex engine is managed (2026-12-28)
+
+`HultUI.Syntax` ran its grammars on Onigwrap, a native build of Oniguruma. Oniguruma ended on 2025-04-24, so the C
+code that read any file a user opened got no more security fixes. TextMateSharp 3 replaces it with GregsEx, a managed port of
+Oniguruma 6.9.10, and `HultUI.Syntax` moved from 2.0.5 to 3.0.2 (approved by the user). A mistake in it can cost time or
+throw, and both are caught (the budgets, and a line that throws draws plain). It cannot overwrite memory.
+
+The other ways out were a maintained Oniguruma fork shipped as HultUI's own native, a translation to .NET's `Regex`, which
+lacks constructs the grammars use, and a tokenizer with no TextMate grammars. All cost more and gain nothing over this.
+**The risk taken:** GregsEx was about two months old and has one author. If it fails us, TextMateSharp's 2.x line still runs on
+Onigwrap.
+
+**The colours are the same where the grammars are.** 3,080 files with 73 extensions or names (this repository and 12 open-source ones,
+768,658 lines, 1,616,950 spans in Dark+) went through both engines with TextMateSharp 3.0.2's grammars: every span is identical, on
+JIT and on NativeAOT. Against 2.0.5 as it shipped, 420 files change, all from its grammars and the choice of one: XML comments are
+coloured, C++ and `.h` files use the C++ grammar rather than C's, `.gitignore` its own rather than a diff's, `.html` the one VS Code
+uses, and CSS is newer.
+
+NativeAOT, Linux x64, four cores of a cloud container, the least of a few runs:
+
+| | Onigwrap (2.0.5) | GregsEx (3.0.2) |
+|---|---|---|
+| C#, `TextElement.cs`: first / again | 127 / 83 ms | 25 / 5 ms |
+| JavaScript, undici's `fetch/index.js` | 503 / 330 ms | 61 / 15 ms |
+| Rust, ripgrep's `main.rs` | 51 / 47 ms | 5 / 2 ms |
+| Markdown, `README.md` | 48 / 10 ms | 36 / 1 ms |
+| Kept after the first JavaScript file (managed memory only; Onigwrap's own is not counted) | 2.1 MB | 4.7 MB |
+| One line of JavaScript, 2,000 / 32,000 characters, no budget | 812 ms / not run | 1 / 19 ms |
+| One line of C#, 2,000 / 32,000 | 330 ms / not run | 1 / 24 ms |
+| One line of C++, 2,000 / 32,000 | not run | 15 / 275 ms |
+| One line of JSON, 8,000 / 32,000 | 109 ms / not run | 2 / 7 ms |
+
+**Hostile lines.** Every bundled grammar was given 2,000 characters of each of 41 repeated pieces (`<a `, `((`, `a::` …), after
+nothing, `x = ` and `class A`, 7,503 lines on JIT. The 250 ms budget is looked at between matches, so one match can overrun it: GregsEx
+took 0.5 s at most and passed 260 ms on 13 lines. Onigwrap took 59 s on `<a <a <a …` in C#.
+
+**What it costs.** The first C++ file, `.h` files included, allocates 156 MB in 0.2 s and keeps 16 MB until the theme changes, where it
+took 3 MB. That is mostly the C++ grammar: on Onigwrap the same grammar allocates 32 MB, adds 51 MB to the working set (GregsEx:
+146 MB) and keeps 13 MB, and it colours a 5,210-line header (Redis's `server.h`) three times slower.
+
+**Left as they are:** the 2,000 and 8,000 characters a long line is coloured on. They were agreed for Onigwrap's cost and could be raised.
+
+Two tests rested on the old engine. `ATokenizeAllocatesLessThanTokenObjectsWould` counted the spans a tokenize returns, which used
+to be lost in Onigwrap's match results and are a fifth of an XML tokenize now: they are left out. Junction's tests of a walk left part-way
+waited 300 ms, in which the walk now finishes: they hold it at a line instead (`HeldWalkClock`).
 
 ### Right-to-left *text* is done; right-to-left *UI* is a separate project
 

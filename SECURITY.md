@@ -47,7 +47,7 @@ In scope, for example:
   OS keyring, and masked input leaking through the clipboard, accessibility or an IME;
 - untrusted input the code parses: archives (a member path escaping its folder), git
   repositories, HTTP responses and HTML previews, terminal escape sequences, media files,
-  and web content in `HultUI.WebView`;
+  source files coloured by `HultUI.Syntax`, and web content in `HultUI.WebView`;
 - the release and CI workflows in `.github/workflows/`, and what the installers put on a
   machine;
 - HultUI's patches to the vendored `external/XTerm.NET/`.
@@ -55,7 +55,8 @@ In scope, for example:
 Out of scope:
 
 - vulnerabilities in upstream projects (SkiaSharp, SDL, libmpv and FFmpeg, CEF and
-  Chromium, WebView2, SSH.NET, XTerm.NET itself and others): report those upstream. Do
-  tell us if HultUI ships an affected version or uses the library in an unsafe way;
+  Chromium, WebView2, SSH.NET, TextMateSharp and its regex engine GregsEx, XTerm.NET itself
+  and others): report those upstream. Do tell us if HultUI ships an affected version or uses
+  the library in an unsafe way;
 - attacks that need control of the user's account or machine already;
 - scanner output with no demonstrated impact.
