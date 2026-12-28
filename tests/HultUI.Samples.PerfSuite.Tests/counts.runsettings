@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RunSettings>
+  <RunConfiguration>
+    <EnvironmentVariables>
+      <!-- The process is told it has the processors the counts were recorded with (CountsFile.Processors),
+           whatever the machine has. .NET's concurrent collections make a lock for each: SkiaSharp keeps one such
+           collection for every canvas, so a new window cost 888 bytes more on a PC of 28. No
+           runtimeconfig setting says it, only this variable, read when the process starts. -->
+      <DOTNET_PROCESSOR_COUNT>4</DOTNET_PROCESSOR_COUNT>
+    </EnvironmentVariables>
+  </RunConfiguration>
+</RunSettings>
