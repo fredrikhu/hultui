@@ -155,7 +155,43 @@ public class ReactiveGeneratorTests
         Assert.Contains("new(default)", output);
     }
 
-    private static (string generatedSource, IReadOnlyList<Diagnostic> diagnostics) RunGenerator(string source)
+    /// <summary>Hot reload adds a property to components that are there already, and their initializers
+    /// have run, so the signal is null in them until they first use it.</summary>
+    [Fact]
+    public void InADebugBuild_AComponentWithoutTheSignal_MakesIt()
+    {
+        var (output, diagnostics) = RunGenerator("""
+            using HultUI.Core.Reactivity;
+
+            public partial class MyComp
+            {
+                [Reactive] public partial int Count { get; set; }
+            }
+            """, OptimizationLevel.Debug);
+        Assert.Empty(diagnostics);
+        Assert.Contains("private Signal<int> __count_signal = new(default!);", output);
+        Assert.Contains("get => (__count_signal ??= new(default!)).Value;", output);
+        Assert.Contains("set => (__count_signal ??= new(default!)).Value = value;", output);
+    }
+
+    /// <summary>What ships has no hot reload, and pays nothing for it.</summary>
+    [Fact]
+    public void InAReleaseBuild_TheSignalIsReadonly()
+    {
+        var (output, _) = RunGenerator("""
+            using HultUI.Core.Reactivity;
+
+            public partial class MyComp
+            {
+                [Reactive] public partial int Count { get; set; }
+            }
+            """);
+        Assert.Contains("private readonly Signal<int> __count_signal = new(default!);", output);
+        Assert.DoesNotContain("??=", output);
+    }
+
+    private static (string generatedSource, IReadOnlyList<Diagnostic> diagnostics) RunGenerator(
+        string source, OptimizationLevel level = OptimizationLevel.Release)
     {
         var coreAssembly = typeof(ReactiveAttribute).Assembly;
         var references = new List<MetadataReference>
@@ -177,7 +213,7 @@ public class ReactiveGeneratorTests
             "TestAssembly",
             [CSharpSyntaxTree.ParseText(source)],
             references,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, optimizationLevel: level));
 
         var generator = new ReactiveGenerator();
         GeneratorDriver driver = CSharpGeneratorDriver.Create(generator);
