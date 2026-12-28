@@ -32,6 +32,13 @@ public class FluentSampleTests
         session.PumpFrames(3);
     }
 
+    /// <summary>Scrolls the page to an element: a click aimed off the viewport hits nothing, and says nothing.</summary>
+    private static void ScrollTo(HeadlessSession session, Element root, AccessibilityRole role, string name)
+    {
+        FirstOfType<ScrollViewElement>(root)!.ScrollIntoView(session.Window.FindByRole(role, name)!.Element);
+        session.PumpFrames(6);
+    }
+
     // ──────────────────────────────────────────────────────────────────────
     // The palette reaches the framework's own widgets
     // ──────────────────────────────────────────────────────────────────────
@@ -352,9 +359,7 @@ public class FluentSampleTests
         var (session, app, root) = Start();
         using var _ = session;
         GoTo(session, "Controls gallery");
-        // Below the fold: a click aimed off the viewport hits nothing.
-        session.Window.Wheel(800, 600, 0, -6);
-        session.PumpFrames(6);
+        ScrollTo(session, root, AccessibilityRole.Table, "Downloads");
 
         session.Window.FindByRole(AccessibilityRole.ColumnHeader, "Size")!.Click();
         session.PumpFrames(2);
@@ -401,6 +406,44 @@ public class FluentSampleTests
         session.PumpFrames(2);
         Assert.False(app.EmptyBinFlyout.IsOpen);
         Assert.Equal(1, app.ClickCount);
+    }
+
+    /// <summary>
+    /// The gallery's colour picker is the framework's in Fluent's look: a field in the control fill, a
+    /// panel on the Flyout fill. The marker beside it has the colour while it is being chosen, and Escape
+    /// gives both the one before.
+    /// </summary>
+    [Fact]
+    public void TheColourPickerPaintsTheMarkerAsItIsUsed()
+    {
+        var (session, app, root) = Start();
+        using var _ = session;
+        GoTo(session, "Controls gallery");
+        var before = app.Highlight;
+        Assert.Equal(before, Marker());
+
+        session.Window.FindByRole(AccessibilityRole.ComboBox, "Highlight color")!.Element.Focus();
+        session.Window.PressKey(KeyCode.Enter);
+        session.PumpFrames(2);
+        var picker = FirstOfType<ColorPickerElement>(root)!;
+        Assert.True(picker.IsOpen);
+        Assert.Equal(app.Palette.Flyout, ((BoxElement)session.Window.FindByAutomationId("color-picker")!.Element).BackgroundColor);
+
+        session.Window.PressKey(KeyCode.PageDown);
+        session.PumpFrames(2);
+        Assert.NotEqual(before, app.Highlight);
+        Assert.Equal(before.A, app.Highlight.A);
+        Assert.Equal(app.Highlight, Marker());
+        // The page was built again under it.
+        Assert.True(FirstOfType<ColorPickerElement>(root)!.IsOpen);
+
+        session.Window.PressKey(KeyCode.Escape);
+        session.PumpFrames(2);
+        Assert.False(FirstOfType<ColorPickerElement>(root)!.IsOpen);
+        Assert.Equal(before, app.Highlight);
+        Assert.Equal(before, Marker());
+
+        Color Marker() => ((BoxElement)session.Window.FindByText("Highlighted text")!.Element.Parent!).BackgroundColor;
     }
 
     /// <summary>The form says what each field needs: its label as the name, required, and what is wrong with
@@ -534,16 +577,14 @@ public class FluentSampleTests
     [Fact]
     public void TheExpanderJoinsItsPanelWhenOpen()
     {
-        var (session, app, _root) = Start();
+        var (session, app, root) = Start();
         using var _ = session;
 
         GoTo(session, "Controls gallery");
 
         // The expander is the last thing on a long page. Scroll to it rather than growing the
-        // window: a click aimed below the viewport hits nothing and reports nothing, so a test
-        // that skipped this would pass with the header never having been pressed.
-        session.Window.Wheel(800, 600, 0, -20);
-        session.PumpFrames(6);
+        // window: a test that skipped this would pass with the header never having been pressed.
+        ScrollTo(session, root, AccessibilityRole.Button, "Notifications");
 
         var closed = (BoxElement)session.Window.FindByRole(AccessibilityRole.Button, "Notifications")!.Element;
         Assert.Equal(new CornerRadius(4f), closed.CornerRadius);
@@ -570,13 +611,11 @@ public class FluentSampleTests
         using var _ = session;
 
         GoTo(session, "Controls gallery");
-        session.Window.Wheel(800, 600, 0, -20);
-        session.PumpFrames(6);
+        ScrollTo(session, root, AccessibilityRole.Button, "Notifications");
         session.Window.FindByRole(AccessibilityRole.Button, "Notifications")!.Click();
         session.PumpFrames(3);
         // The panel opened below the header; bring it into view before clicking in it.
-        session.Window.Wheel(800, 600, 0, -20);
-        session.PumpFrames(6);
+        ScrollTo(session, root, AccessibilityRole.Switch, "Store");
 
         Assert.True(app.NotifyMail);
         Assert.False(app.NotifyStore);

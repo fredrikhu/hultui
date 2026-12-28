@@ -56,6 +56,7 @@ public sealed partial class FluentApp : Component
     [Reactive] public partial int RadioChoice { get; set; }
     [Reactive] public partial double Volume { get; set; }
     [Reactive] public partial int ComboChoice { get; set; }
+    [Reactive] public partial Color Highlight { get; set; }
     [Reactive] public partial bool ExpanderOpen { get; set; }
     [Reactive] public partial bool NotifyMail { get; set; }
     [Reactive] public partial bool NotifyCalendar { get; set; }
@@ -299,6 +300,7 @@ public sealed partial class FluentApp : Component
         ToggleA = true;
         Volume = 62;
         ComboChoice = 1;
+        Highlight = Color.FromHex("#FCE10050");
         NotifyMail = true;
         NotifyCalendar = true;
         InfoBarShown = true;
