@@ -46,7 +46,7 @@ public static class StyleResolver
 
     internal static void ReportUnresolved(Element element)
     {
-        // ponytail: the first ten for the process; a counter per element if those are all one element.
+        // The first ten for the process; a counter per element if those are all one element.
         if (UnresolvedAtLayout is not { } report || Interlocked.Increment(ref s_unresolvedReports) > 10) return;
         report(DescribeUnresolved(element));
     }
@@ -60,8 +60,9 @@ public static class StyleResolver
             if (!ReferenceEquals(e, element)) b.Append(" < ");
             b.Append(e.GetType().Name);
             if (e.Key is { } key) b.Append(" key=").Append(key);
+            // How long a text, not what it says: a report ends in a log, and the text may be anyone's.
             if (e is TextElement { Content: { Length: > 0 } text })
-                b.Append(" \"").Append(text.Length > 40 ? text[..40] + "…" : text).Append('"');
+                b.Append(" of ").Append(text.Length).Append(" characters");
             bool resolved = e.ResolvedInherited.FontFamily is not null;
             if (resolved) resolvedSeen++;
             b.Append(resolved ? " (resolved, " : " (unresolved, ").Append(e.DirtyFlags);

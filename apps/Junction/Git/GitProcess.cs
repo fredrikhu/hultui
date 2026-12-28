@@ -129,6 +129,35 @@ public static class GitProcess
         return process;
     }
 
+    /// <summary>
+    /// The command as a log or an error may say it: without what a person wrote in it (a commit, tag or
+    /// stash message, the text or the author searched for) and without a remote's address, each left
+    /// out as "…". A log is a file that gets passed on.
+    /// </summary>
+    internal static string CommandText(IReadOnlyList<string> args)
+    {
+        // Past the options before the command: "-c diff.autoRefreshIndex=false diff …".
+        int at = 0;
+        while (at < args.Count && args[at].StartsWith('-')) at += args[at] == "-c" ? 2 : 1;
+        var command = at < args.Count ? args[at] : "";
+        var sub = at + 1 < args.Count ? args[at + 1] : "";
+
+        var said = new string[args.Count];
+        for (int i = 0; i < args.Count; i++)
+        {
+            var arg = args[i];
+            said[i] = i > at && args[i - 1] is "-m" or "--message" && command is "commit" or "tag" or "stash" or "merge" ? "…"
+                : command == "clone" && i == at + 1 ? "…"
+                : command == "remote" && sub is "add" or "set-url" && i > at + 2 ? "…"
+                : arg.Length > 2 && arg[0] == '-' && arg[1] is 'S' or 'G' ? arg[..2] + "…"
+                : arg.StartsWith("--author=", StringComparison.Ordinal) ? "--author=…"
+                : arg.StartsWith("--grep=", StringComparison.Ordinal) ? "--grep=…"
+                : arg.StartsWith("--message=", StringComparison.Ordinal) ? "--message=…"
+                : arg;
+        }
+        return JunctionLog.WithoutAddresses(string.Join(' ', said));
+    }
+
     /// <summary>Logs a command slow enough to notice (<see cref="JunctionLog"/>): its whole time from
     /// <paramref name="asked"/>, how much of that it waited for a thread (a run off the caller's thread)
     /// and how much starting the process took — which the virus scanner and the background sweep can
@@ -136,7 +165,7 @@ public static class GitProcess
     private static void Log(string workingDirectory, string[] args, long asked, long started, long launched, int exitCode)
     {
         if (!JunctionLog.Slow(asked, out var ms)) return;
-        var command = string.Join(' ', args);
+        var command = CommandText(args);
         if (command.Length > 160) command = command[..160] + "…";
         var queued = (long)Stopwatch.GetElapsedTime(asked, started).TotalMilliseconds;
         var start = (long)Stopwatch.GetElapsedTime(started, launched).TotalMilliseconds;
@@ -280,7 +309,7 @@ public static class GitProcess
                 : $"timed out after {timeout.TotalMinutes:N0} min";
             Log(workingDirectory, args, asked, started, launched, -1);
             return new GitResult(-1, "",
-                $"git {string.Join(' ', args)} {why} and was stopped."
+                $"git {CommandText(args)} {why} and was stopped."
                 + (partial.Length > 0 ? $"\n{partial}" : ""));
         }
 
@@ -476,7 +505,7 @@ public static class GitProcess
             try { process.Kill(entireProcessTree: true); } catch { /* already gone */ }
             process.WaitForExit();
             Log(workingDirectory, args, started, started, launched, -1);
-            return new GitResult(-1, "", $"git {string.Join(' ', args)} timed out");
+            return new GitResult(-1, "", $"git {CommandText(args)} timed out");
         }
         process.WaitForExit();
         Log(workingDirectory, args, started, started, launched, process.ExitCode);
@@ -502,7 +531,7 @@ public record GitResult(int ExitCode, string Stdout, string Stderr)
 public sealed class GitCommandException : Exception
 {
     public GitCommandException(IReadOnlyList<string> args, GitResult result)
-        : base($"git {string.Join(' ', args)} failed ({result.ExitCode}): {result.Stderr.Trim()}")
+        : base($"git {GitProcess.CommandText(args)} failed ({result.ExitCode}): {result.Stderr.Trim()}")
     {
         Args = args;
         Result = result;

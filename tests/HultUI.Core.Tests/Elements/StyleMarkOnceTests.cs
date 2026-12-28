@@ -62,7 +62,7 @@ public class StyleMarkOnceTests
 
         var text = StyleResolver.DescribeUnresolved(label);
 
-        Assert.StartsWith("measured before its style was resolved: TextElement \"a label that joined after the pass\" (unresolved, ", text);
+        Assert.StartsWith("measured before its style was resolved: TextElement of 34 characters (unresolved, ", text);
         // Joining marked the row and the root for style, so here the pass would have reached it.
         Assert.Matches(@" < BoxElement \(resolved, [^)]*Style\) < BoxElement key=root \(resolved, [^)]*Style", text);
     }
