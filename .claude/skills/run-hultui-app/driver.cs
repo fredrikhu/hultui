@@ -426,6 +426,56 @@ Aperture.Core.Testing.FakeMediaLibrary DemoLibrary()
         fake.ResumeIds.Add("m" + i);
     }
     fake.NextUpIds.Add("e5");
+    // Signed in as the server's administrator, so the metadata can be refreshed too, and one film with
+    // the lot for its Metadata page.
+    fake.IsAdministrator = true;
+    fake.Update(fake.Item("m1")! with
+    {
+        Genres = ["Science Fiction", "Mystery"], CommunityRating = 7.9f, OfficialRating = "PG-13",
+        Overview = "A made-up film with every kind of metadata there is.", DateAdded = fake.Made.AddDays(-40),
+    });
+    fake.Metadata["m1"] = new Aperture.Core.ItemMetadata
+    {
+        Item = fake.Item("m1")!,
+        OriginalTitle = "Solens gång", Tagline = "Nothing drifts for ever.",
+        Released = new DateTimeOffset(1965, 3, 20, 0, 0, 0, TimeSpan.Zero), CriticRating = 92,
+        Studios = ["Northlight Pictures", "Studio Alder"], Countries = ["Sweden", "France"], OriginalLanguage = "Swedish",
+        Tags = ["space station", "memory", "based on a novel", "slow cinema"],
+        Ids = [new("Imdb", "tt0000001"), new("Tmdb", "1"), new("TmdbCollection", "22")],
+        Links = [new("IMDb", new Uri("https://www.imdb.com/title/tt0000001")), new("TMDB", new Uri("https://www.themoviedb.org/movie/1"))],
+        LockedFields = ["Overview", "OfficialRating"],
+        Path = "/media/films/Soldrift (1965)/Soldrift (1965) Remux-2160p.mkv",
+        Files =
+        [
+            new Aperture.Core.MediaFile
+            {
+                Name = "Soldrift (1965) Remux-2160p", Container = "mkv", Size = 63_700_000_000, BitRate = 54_200_000,
+                Path = "/media/films/Soldrift (1965)/Soldrift (1965) Remux-2160p.mkv",
+                Tracks =
+                [
+                    new(Aperture.Core.MediaTrackKind.Video)
+                    {
+                        Width = 3840, Height = 1634, Codec = "hevc", Profile = "Main 10", FrameRate = 23.976, BitDepth = 10,
+                        BitRate = 49_100_000, DynamicRange = "Dolby Vision with HDR10", AspectRatio = "2.35:1",
+                        ColorSpace = "bt2020nc", PixelFormat = "yuv420p10le",
+                    },
+                    new(Aperture.Core.MediaTrackKind.Audio)
+                    {
+                        Language = "Swedish", Codec = "truehd", Profile = "Dolby TrueHD + Dolby Atmos", ChannelLayout = "7.1",
+                        SampleRate = 48000, BitDepth = 24, BitRate = 4_300_000, Default = true,
+                    },
+                    new(Aperture.Core.MediaTrackKind.Audio)
+                    {
+                        Language = "English", Codec = "aac", Profile = "LC", ChannelLayout = "stereo", SampleRate = 48000,
+                        BitRate = 192_000, Title = "Director's commentary",
+                    },
+                    new(Aperture.Core.MediaTrackKind.Subtitle) { Language = "English", Codec = "PGSSUB", Default = true },
+                    new(Aperture.Core.MediaTrackKind.Subtitle) { Language = "English", Codec = "subrip", HearingImpaired = true, Title = "SDH" },
+                    new(Aperture.Core.MediaTrackKind.Subtitle) { Language = "Swedish", Codec = "subrip", External = true, Forced = true },
+                ],
+            },
+        ],
+    };
     return fake;
 }
 

@@ -448,6 +448,13 @@ public partial class ApertureAppHostTests
         ("The library, as a list", (_, app, _) => { app.ClearGridFilters(); app.SetLayout(LibraryLayout.List); }),
         ("A film", (_, app, _) => { app.SetLayout(LibraryLayout.Grid); app.Navigate(new Route(ApertureView.Detail, "m2", "Soldrift")); }),
         ("The download sheet", (session, _, _) => ClickInView(session, "detail-download")),
+        ("The film's metadata", (session, app, _) => { session.Window.PressKey(KeyCode.Escape); app.ShowMetadata(app.Library!.GetItemAsync("m2").Result.Value); }),
+        ("Refreshing it", (session, _, _) =>
+        {
+            ClickInView(session, "metadata-refresh");
+            PumpAWhile(session);
+            ClickInView(session, "refresh-replace");
+        }),
         ("A series", (session, app, _) => { session.Window.PressKey(KeyCode.Escape); app.Navigate(new Route(ApertureView.Detail, "s3", "Low Tide")); }),
         ("A season", Page(ApertureView.Detail, "s3-s2", "Season 2")),
         ("An episode", Page(ApertureView.Detail, "e1", "I Went to Market")),
@@ -589,7 +596,7 @@ public partial class ApertureAppHostTests
     }
 
     /// <summary>What opens over a whole page or over the film, and is closed before the rest is used.</summary>
-    private static readonly string[] Layers = ["download-sheet", "signout-question", "report", "chapters", "queue"];
+    private static readonly string[] Layers = ["download-sheet", "refresh-dialog", "signout-question", "report", "chapters", "queue"];
 
     private static bool IsWithin(Element element, Element layer)
     {
@@ -624,6 +631,8 @@ public partial class ApertureAppHostTests
                       new MediaPerson("p2", "Lev Ostrander", PersonKind.Director, null, null),
                       new MediaPerson("p4", "Marguerite van der Aalst", PersonKind.Writer, null, null)],
         });
+        library.IsAdministrator = true;
+        library.Metadata["m2"] = LongMetadata(library.Item("m2")!);
         library.AddItem(new MediaItem
         {
             Id = "s3", Name = "Low Tide", Kind = MediaKind.Series, TmdbId = 2002, ProductionYear = 2019, PrimaryImageTag = "tag-s3",

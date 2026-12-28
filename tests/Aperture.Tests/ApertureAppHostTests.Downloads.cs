@@ -308,6 +308,8 @@ public partial class ApertureAppHostTests
             Assert.NotNull(session.Window.FindByAutomationId("rail-downloads"));
 
             PumpUntil(session, () => session.Window.FindByAutomationId("resume-m1") is not null, "the downloaded card");
+            // Nor a way to its metadata, which the server keeps (ApertureApp.Metadata.cs).
+            Assert.DoesNotContain(app.CardMenu(app.Library!.GetItemAsync("m1").Result.Value), i => i.Label.Contains("metadata", StringComparison.Ordinal));
             session.Window.FindByAutomationId("resume-m1")!.Click();
             PumpUntil(session, () => backend.Source is not null, "the player");
             Assert.True(backend.Source!.Uri!.IsFile);

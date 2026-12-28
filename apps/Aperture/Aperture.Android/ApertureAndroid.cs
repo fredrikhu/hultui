@@ -70,6 +70,7 @@ internal static class ApertureAndroid
         Func<IMediaBackend>? backends = MpvBackend.IsAvailable ? () => new MpvBackend() : null;
         var settings = new ApertureSettings(CredentialStore.Default);
         var context = global::Android.App.Application.Context;
+        WebLink.Opener = (url, _) => OpenInBrowser(context, url);
         IDownloadPlatform? downloads = IsTelevision(context) ? null : AndroidDownloads.Get(context);
         var aperture = new ApertureApp(app, app.PrimaryWindow, settings, Demo ? DemoLibrary.Make(DemoServer) : null,
             backends, downloads: downloads);
@@ -78,6 +79,22 @@ internal static class ApertureAndroid
         app.Run();
         _app = null;
         if (aperture.DisposeKeepingDownloads() is { } kept) Keep(kept);
+    }
+
+    /// <summary>A web page in the phone's browser, or in the app that owns the address. Null when it was
+    /// handed over.</summary>
+    private static string? OpenInBrowser(Context context, Uri url)
+    {
+        try
+        {
+            context.StartActivity(new Intent(Intent.ActionView, global::Android.Net.Uri.Parse(url.AbsoluteUri))
+                .AddFlags(ActivityFlags.NewTask));
+            return null;
+        }
+        catch (ActivityNotFoundException)
+        {
+            return "nothing on this device opens web pages";
+        }
     }
 
     /// <summary>A TV downloads nothing: the remote has no use for it, and the box has little room.</summary>

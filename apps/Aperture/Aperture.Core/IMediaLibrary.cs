@@ -75,6 +75,35 @@ public interface IMediaLibrary : IDisposable
     /// <summary>One item in full — the detail page's overview, cast, ratings.</summary>
     Task<ApertureResult<MediaItem>> GetItemAsync(string itemId, CancellationToken ct = default);
 
+    /// <summary>
+    /// Everything the server knows about an item, for the Metadata page. A library that keeps no more
+    /// than its lists (the downloads, offline) refuses, and the page is not offered.
+    /// </summary>
+    Task<ApertureResult<ItemMetadata>> GetMetadataAsync(string itemId, CancellationToken ct = default) =>
+        Task.FromResult(ApertureResult<ItemMetadata>.Fail(ApertureFailureKind.Forbidden, "This library keeps no metadata"));
+
+    /// <summary>
+    /// Whether the signed-in user may have the server refresh metadata, which it lets only an
+    /// administrator do. A library that cannot say answers no, and nothing offers it.
+    /// </summary>
+    Task<ApertureResult<bool>> CanRefreshMetadataAsync(CancellationToken ct = default) =>
+        Task.FromResult(ApertureResult<bool>.Success(false));
+
+    /// <summary>
+    /// Asks the server to refresh the metadata of an item, or of a library and everything in it. The
+    /// server queues it and answers at once: that this worked says only that it was asked. When it is
+    /// done, <see cref="GetMetadataStampAsync"/> says something else than before.
+    /// </summary>
+    Task<ApertureResult<bool>> RefreshMetadataAsync(string itemId, MetadataRefresh refresh, CancellationToken ct = default) =>
+        Task.FromResult(ApertureResult<bool>.Fail(ApertureFailureKind.Forbidden, "Metadata cannot be refreshed here"));
+
+    /// <summary>
+    /// A mark of the item as the server last saved it, which moves each time it saves the item and at
+    /// nothing else (watching it does not). Compared, never read. Null when the server gives none.
+    /// </summary>
+    Task<ApertureResult<string?>> GetMetadataStampAsync(string itemId, CancellationToken ct = default) =>
+        Task.FromResult(ApertureResult<string?>.Success(null));
+
     /// <summary>Where an image lives, for the poster cache to fetch. Never null-checked by
     /// the caller: an item with no tag simply gets no URL.</summary>
     Uri? ImageUrl(string itemId, ImageKind kind, string? tag, int? maxWidth = null, int? maxHeight = null);

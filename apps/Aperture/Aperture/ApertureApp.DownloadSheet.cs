@@ -274,29 +274,9 @@ public sealed partial class ApertureApp
                 : quality == DownloadQuality.Original && _choices is null ? "…" : null;
             string what = quality == DownloadQuality.Original ? "The file as it is" : "A smaller copy";
 
-            var dot = Box.New().Width(16f).Height(16f).CornerRadius(8f).FlexShrink(0)
-                .BorderColor(chosen ? Halide.Accent : Halide.TextMuted).BorderWidth(1.5f)
-                .JustifyContent(JustifyContent.Center).AlignItems(AlignItems.Center);
-            if (chosen) dot.AddChild(Box.New().Width(8f).Height(8f).CornerRadius(4f).Background(Halide.Accent));
-
-            var row = Flex.Row(gap: Halide.S3).AlignItems(AlignItems.Center)
-                .Padding(new Thickness(Halide.S2, Halide.S3, Halide.S2, Halide.S3))
-                .CornerRadius(Halide.Radius1)
-                .Cursor(CursorType.Pointer)
-                .AccessibleRole(AccessibilityRole.RadioButton)
-                .AccessibleName(size is { } s && s != "…" ? $"{label}, {what}, {s}" : $"{label}, {what}")
-                .AccessibleSelected(chosen)
-                .AutomationId("download-quality-" + quality.ToString().ToLowerInvariant());
-            if (chosen) row.Background(Halide.Raised);
-            row.AddChild(dot);
-            var words = Flex.Column(gap: 2).FlexGrow(1).FlexShrink(1).MinWidth(Dimension.Px(0));
-            words.AddChild(Ui.Line(label, 13f, Halide.Text));
-            words.AddChild(Ui.Line(what, 11.5f, Halide.TextMuted));
-            row.AddChild(words);
-            if (size is not null)
-                (Halide.Narrow ? words : row).AddChild(Ui.Line(size, 12f, Halide.TextDim).FlexShrink(0));
-            row.Pressable(() => Choose(quality));
-            return row.HoverBg(Halide.Raised);
+            return ChoiceRow(label, what, size, chosen, () => Choose(quality),
+                "download-quality-" + quality.ToString().ToLowerInvariant(),
+                size is { } s && s != "…" ? $"{label}, {what}, {s}" : $"{label}, {what}");
         }
 
         /// <summary>A copy's one audio track, and a picture subtitle to draw into it: chips, each with

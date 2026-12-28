@@ -407,7 +407,7 @@ public static class JellyfinConnection
     /// factories, which is what makes the server's dash-less ids readable (see
     /// <see cref="JellyfinSerialization"/>).
     /// </summary>
-    private static HttpClientRequestAdapter NewAdapter(JellyfinAuthProvider auth, HttpClient http, string baseUrl) =>
+    internal static HttpClientRequestAdapter NewAdapter(JellyfinAuthProvider auth, HttpClient http, string baseUrl) =>
         new(auth, JellyfinSerialization.ParseNodeFactory, JellyfinSerialization.SerializationWriterFactory, http)
         {
             BaseUrl = baseUrl,

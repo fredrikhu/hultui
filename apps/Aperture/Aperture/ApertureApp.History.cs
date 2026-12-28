@@ -214,7 +214,7 @@ public sealed partial class ApertureApp
         _cursorCardIndex = -1;
         _pendingCursorFocus = _cursorIndex >= 0;
         _pendingArrivalFocus = _cursorIndex < 0
-            && visit.Route.View is ApertureView.Detail or ApertureView.DiscoverTitle;
+            && visit.Route.View is ApertureView.Detail or ApertureView.DiscoverTitle or ApertureView.Metadata;
         // Search is a view whose whole content is one field: arriving there means typing —
         // unless coming back to a result the cursor was on, which takes the keyboard instead.
         if (visit.Route.View == ApertureView.Search && _cursorIndex < 0) _pendingSearchFocus = true;

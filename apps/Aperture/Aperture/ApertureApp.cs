@@ -54,6 +54,8 @@ public enum ApertureView
     Downloads,
     /// <summary>One report and its conversation; the Id is the server's issue id.</summary>
     Issue,
+    /// <summary>Everything the server knows about an item (ApertureApp.Metadata.cs).</summary>
+    Metadata,
 }
 
 /// <summary>
@@ -291,6 +293,7 @@ public sealed partial class ApertureApp : Component, IDisposable
             // New seasons of series watched through: on whatever page is open, so the row is ready
             // when Home is next drawn (ApertureApp.NewSeasons.cs).
             EnsureSeasonWatch();
+            EnsureMetadataPermission();
         }
 
         var row = Flex.Row(gap: 0).FlexGrow(1).AlignItems(AlignItems.Stretch);
@@ -319,6 +322,7 @@ public sealed partial class ApertureApp : Component, IDisposable
             ApertureView.Issues => BuildIssuesView(),
             ApertureView.Issue => BuildIssueView(Current),
             ApertureView.Downloads => BuildDownloadsView(),
+            ApertureView.Metadata => BuildMetadataView(Current),
             // Offline there is no Home: the downloads are what there is.
             _ when IsOffline => BuildDownloadsView(),
             _ => BuildHomeView(),
@@ -817,6 +821,7 @@ public sealed partial class ApertureApp : Component, IDisposable
         StopProgressTimer();
         StopArrivalWatch();
         StopSeasonWatch();
+        ForgetRefreshes();
         DropKeptPage();
         _quickConnectCts?.Cancel();
         _quickConnectCts?.Dispose();

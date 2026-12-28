@@ -114,6 +114,38 @@ public sealed partial class ApertureApp
     }
 
     /// <summary>
+    /// One of a dialog's choices, as a radio button with what it means under its name:
+    /// <paramref name="trailing"/> at its right end, or under the rest in a narrow window.
+    /// </summary>
+    private static Element ChoiceRow(string label, string what, string? trailing, bool chosen, Action choose,
+        string automationId, string accessibleName, int whatLines = 1)
+    {
+        var dot = Box.New().Width(16f).Height(16f).CornerRadius(8f).FlexShrink(0)
+            .BorderColor(chosen ? Halide.Accent : Halide.TextMuted).BorderWidth(1.5f)
+            .JustifyContent(JustifyContent.Center).AlignItems(AlignItems.Center);
+        if (chosen) dot.AddChild(Box.New().Width(8f).Height(8f).CornerRadius(4f).Background(Halide.Accent));
+
+        var row = Flex.Row(gap: Halide.S3).AlignItems(AlignItems.Center)
+            .Padding(new Thickness(Halide.S2, Halide.S3, Halide.S2, Halide.S3))
+            .CornerRadius(Halide.Radius1)
+            .Cursor(CursorType.Pointer)
+            .AccessibleRole(AccessibilityRole.RadioButton)
+            .AccessibleName(accessibleName)
+            .AccessibleSelected(chosen)
+            .AutomationId(automationId);
+        if (chosen) row.Background(Halide.Raised);
+        row.AddChild(dot);
+        var words = Flex.Column(gap: 2).FlexGrow(1).FlexShrink(1).MinWidth(Dimension.Px(0));
+        words.AddChild(Ui.Line(label, 13f, Halide.Text));
+        words.AddChild(Ui.Line(what, 11.5f, Halide.TextMuted).MaxLines(whatLines));
+        row.AddChild(words);
+        if (trailing is not null)
+            (Halide.Narrow ? words : row).AddChild(Ui.Line(trailing, 12f, Halide.TextDim).FlexShrink(0));
+        row.Pressable(choose);
+        return row.HoverBg(Halide.Raised);
+    }
+
+    /// <summary>
     /// A row of a list: a picture and what it is about, then what stands at its right end (its state, its
     /// verbs). <paramref name="stacked"/>, those are a line of their own under it: beside the words they
     /// left them no width, and the last verbs were off the screen.
