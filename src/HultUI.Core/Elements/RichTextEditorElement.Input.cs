@@ -22,7 +22,7 @@ public partial class RichTextEditorElement
 
     /// <summary>Runs when a person asks to add a picture, or to change the one selected
     /// (<see cref="RichEditState.CurrentImage"/>): the toolbar's Picture button, the context menu.
-    /// An app shows its own picker and calls <see cref="RichEditState.InsertImage"/> or
+    /// An app shows its own picker and calls <see cref="RichEditState.InsertImage(RichImage)"/> or
     /// <see cref="RichEditState.SetImage"/>. Without it, nothing offers pictures.</summary>
     public Action? ImageRequested { get; set; }
 

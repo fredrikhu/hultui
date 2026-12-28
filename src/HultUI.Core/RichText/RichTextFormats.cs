@@ -16,6 +16,9 @@ internal enum RichParagraphStyle : byte { Normal, Heading, BulletedList, Numbere
 /// <param name="Family">The font asked for.</param>
 /// <param name="Points">Its size in points, to a tenth: what both platforms count fonts in.</param>
 /// <param name="Weight">400 for regular, 700 for bold.</param>
+/// <param name="Italic">Italic or oblique.</param>
+/// <param name="Underline">A line under it.</param>
+/// <param name="Strikethrough">A line through it.</param>
 /// <param name="Foreground">The text's colour, opaque.</param>
 /// <param name="Background">What is behind it, opaque; null where the field lets through what is under it.</param>
 /// <param name="Align">Left, centre or right; null where the text's own direction decides.</param>

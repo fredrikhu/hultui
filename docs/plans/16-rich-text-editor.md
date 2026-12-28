@@ -155,14 +155,14 @@ click.
 
 **Clipboard.** Copy writes `text/plain`, `text/html` (written by us; browsers and Word read
 it) and `application/x-hultui-rich` (the fragment, for lossless paste between editors).
-Paste prefers the internal format, then plain text. HTML paste is not in v1: it needs an
+Paste prefers the internal format, then plain text, then picture data ([Pictures and
+tables](#pictures-and-tables)). HTML paste is not in v1: it needs an
 HTML parser, and Core takes no dependencies; the Markdown package can offer it later.
 
 **Accessibility.** Role `TextInput` (multi-line), value and `IAccessibleTextSource` over
 the plain text, so UIA's text pattern and AT-SPI text work as for the terminal (TextArea
-offers only a value). Formatting attributes on text ranges (UIA `FontWeight`, `IsItalic`)
-are a follow-up. As built (stage 5), the drawn lines are the lines and a picture reads as
-its words.
+offers only a value), with the text's formatting as attributes. As built (stage 5), the drawn
+lines are the lines and a picture reads as its words.
 
 ## Element surface
 
@@ -259,8 +259,17 @@ text labels (**B**, *I*, U̲, H1…) by default and takes app artwork per comman
      snapshot above. AT-SPI is unit-tested only, as for the terminal.
    - **Cost.** With a bridge on, a keystroke in a 5,000-block document is 1.40 ms, 0.26 ms more
      than without a text source: the snapshot walks every drawn line.
-   - **Not done.** AT-SPI `EditableText` (set-value on Linux). Formatting as text attributes (UIA
-     `FontWeight`, `IsItalic`; AT-SPI attribute runs). A reader moves the caret and the selection since
+   - **Formatting** (2026-12-28). A reader is told the font, size, weight, italic, underline,
+     strikethrough, colours, alignment and kind of paragraph: UI Automation's text attributes
+     (`GetAttributeValue`, `FindAttribute`, the Format unit) and AT-SPI's attribute runs, in GTK's names,
+     which Orca knows. It is what is drawn, not what is marked: a heading is semi-bold and larger, a link
+     underlined. `RichTextLook` is the one place that makes a style of a block and its marks; the editor
+     lays out from it, and `RichTextFormats` makes the runs of it when a reader first asks. A colour with
+     transparency is told as what it comes to on the field, and none is told where the field is not
+     opaque. A task list and a code block have no number in UI Automation, so `StyleName` alone says them.
+     Read back over a real AT-SPI bus (`samples/AtSpiVerify/atspi_formats.py`); not heard from a screen
+     reader yet. Android's editor is one node and has no attributes.
+   - **Not done.** AT-SPI `EditableText` (set-value on Linux). A reader moves the caret and the selection since
      2026-12-22 (UIA `Select`, plan 25 step 1.5a; AT-SPI `SetCaretOffset` and the selection's setters).
 6. **Markdown package.** Parse, write, `Raw`, round-trip corpus. **Done 2026-10-07**
    (`src/HultUI.RichText.Markdown`: `RichMarkdown.Parse`/`Write`/`WriteInline`, `Features`;
@@ -383,8 +392,9 @@ directions has had no test.
    **Since:** Junction's Create MR description bar has a Table button, with Phosphor's `table`
    glyph added to the bundle.
 
-   **Not done:** pasting picture data (needs an upload hook), resizing a picture or a column by
-   dragging.
+   **Since (2026-12-28):** pictures are pasted as data; see "Pasting" below.
+
+   **Not done:** resizing a picture or a column by dragging.
 
 ## Pictures and tables
 
@@ -405,8 +415,22 @@ in the text pipeline, so it stays out of scope. Markdown with one stays `Raw`.
 - **Commands.** `InsertImage(RichImage)` and `SetImage(block, RichImage)`. The toolbar's Picture
   button opens its own picture editor: an address and a description. An app with a picker of its
   own leaves the button out and raises its picker from `ImageRequested`, which the context menu's
-  "Change picture…" also raises. Pasting image data needs an upload hook from the app and is not
-  part of this stage.
+  "Change picture…" also raises.
+- **Pasting** (2026-12-28). A document holds where a picture is, never its pixels, so picture data on the
+  clipboard is the app's to store: `ImagePasted` is given the file and answers with the `RichImage` to put
+  in. Text is pasted first when there is any, because Word and Excel put a picture of a copy beside it.
+  - **Until it is stored it is not in the document**, which an app may save at any moment. A block with no
+    address, as web editors put in, would be saved with it. The editor keeps the place instead, follows it
+    through each edit (`RichPositions.Follow`, by the text that changed) and draws a line there. What is
+    typed at the place goes after the picture. Two pasted at one place stand in the order they were
+    pasted, whichever is stored first.
+  - **An app that answers at once** gets one edit, over the selection, as `InsertImage` makes. Otherwise the
+    selection goes at the paste and the picture comes as a step of its own, with the caret left on its text
+    and the view where it was scrolled to.
+  - **Called off** by the Undo right after the paste, by another document handed in, and when the editor
+    stops taking edits or leaves for good. The app's token is cancelled then.
+  - **On Windows a screenshot is a bitmap**, with no PNG beside it. Both clipboards read it as `image/png`.
+    It is made opaque: the fourth byte of its pixels is padding, and mostly 0.
 
 **A table is a run of cell blocks.** `BlockKind.TableCell` is one block per cell, row by row, with
 `Row` and `Column` from 0. A table is a maximal run of cells, and a cell at (0, 0) starts a new one.

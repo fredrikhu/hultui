@@ -36,7 +36,7 @@ public static class RichTextEditorExtensions
     { el.ImageResolver = resolve; return el; }
 
     /// <summary>The toolbar's Picture button and the context menu's Change picture: show a
-    /// picker, then <see cref="RichEditState.InsertImage"/> or <see cref="RichEditState.SetImage"/>.</summary>
+    /// picker, then <see cref="RichEditState.InsertImage(RichImage)"/> or <see cref="RichEditState.SetImage"/>.</summary>
     public static RichTextEditorElement OnImageRequested(this RichTextEditorElement el, Action handler)
     { el.ImageRequested = handler; return el; }
 
