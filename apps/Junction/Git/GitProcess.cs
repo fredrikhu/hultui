@@ -120,6 +120,60 @@ public static class GitProcess
         return psi;
     }
 
+    /// <summary>Starts git, noting when it was asked to start and when it had.</summary>
+    private static Process Start(ProcessStartInfo psi, out long started, out long launched)
+    {
+        started = Stopwatch.GetTimestamp();
+        var process = Process.Start(psi)!;
+        launched = Stopwatch.GetTimestamp();
+        return process;
+    }
+
+    /// <summary>
+    /// The command as a log or an error may say it: without what a person wrote in it (a commit, tag or
+    /// stash message, the text or the author searched for) and without a remote's address, each left
+    /// out as "…". A log is a file that gets passed on.
+    /// </summary>
+    internal static string CommandText(IReadOnlyList<string> args)
+    {
+        // Past the options before the command: "-c diff.autoRefreshIndex=false diff …".
+        int at = 0;
+        while (at < args.Count && args[at].StartsWith('-')) at += args[at] == "-c" ? 2 : 1;
+        var command = at < args.Count ? args[at] : "";
+        var sub = at + 1 < args.Count ? args[at + 1] : "";
+
+        var said = new string[args.Count];
+        for (int i = 0; i < args.Count; i++)
+        {
+            var arg = args[i];
+            said[i] = i > at && args[i - 1] is "-m" or "--message" && command is "commit" or "tag" or "stash" or "merge" ? "…"
+                : command == "clone" && i == at + 1 ? "…"
+                : command == "remote" && sub is "add" or "set-url" && i > at + 2 ? "…"
+                : arg.Length > 2 && arg[0] == '-' && arg[1] is 'S' or 'G' ? arg[..2] + "…"
+                : arg.StartsWith("--author=", StringComparison.Ordinal) ? "--author=…"
+                : arg.StartsWith("--grep=", StringComparison.Ordinal) ? "--grep=…"
+                : arg.StartsWith("--message=", StringComparison.Ordinal) ? "--message=…"
+                : arg;
+        }
+        return JunctionLog.WithoutAddresses(string.Join(' ', said));
+    }
+
+    /// <summary>Logs a command slow enough to notice (<see cref="JunctionLog"/>): its whole time from
+    /// <paramref name="asked"/>, how much of that it waited for a thread (a run off the caller's thread)
+    /// and how much starting the process took — which the virus scanner and the background sweep can
+    /// make the larger part.</summary>
+    private static void Log(string workingDirectory, string[] args, long asked, long started, long launched, int exitCode)
+    {
+        if (!JunctionLog.Slow(asked, out var ms)) return;
+        var command = CommandText(args);
+        if (command.Length > 160) command = command[..160] + "…";
+        var queued = (long)Stopwatch.GetElapsedTime(asked, started).TotalMilliseconds;
+        var start = (long)Stopwatch.GetElapsedTime(started, launched).TotalMilliseconds;
+        JunctionLog.Write($"git {command} [{workingDirectory}] {ms} ms"
+            + (queued > 0 ? $" (queued {queued} ms, start {start} ms)" : $" (start {start} ms)")
+            + $" exit {exitCode}");
+    }
+
     // The repositories a test does something in front of each git command against (BeforeRun).
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Action<IReadOnlyList<string>>>
         s_before = new(StringComparer.Ordinal);
@@ -192,16 +246,20 @@ public static class GitProcess
         TimeSpan timeout,
         CancellationToken cancellationToken,
         string[] args)
-        => Task.Run(
-            () => RunCoreAsync(workingDirectory, askPassHandler, timeout, cancellationToken, args),
+    {
+        var asked = Stopwatch.GetTimestamp();
+        return Task.Run(
+            () => RunCoreAsync(workingDirectory, askPassHandler, timeout, cancellationToken, args, asked),
             CancellationToken.None);
+    }
 
     private static async Task<GitResult> RunCoreAsync(
         string workingDirectory,
         Func<string, Task<string?>>? askPassHandler,
         TimeSpan timeout,
         CancellationToken cancellationToken,
-        string[] args)
+        string[] args,
+        long asked)
     {
         var psi = StartInfo(workingDirectory, args);
         psi.RedirectStandardOutput = true;
@@ -212,7 +270,7 @@ public static class GitProcess
         using var bridge = askPassHandler != null ? new AskPassBridge() : null;
         bridge?.ConfigureProcess(psi);
 
-        using var process = Process.Start(psi)!;
+        using var process = Start(psi, out var started, out var launched);
 
         // Close stdin immediately so SSH can't read from the terminal.
         if (psi.RedirectStandardInput)
@@ -249,14 +307,16 @@ public static class GitProcess
             var why = cancellationToken.IsCancellationRequested
                 ? "was cancelled"
                 : $"timed out after {timeout.TotalMinutes:N0} min";
+            Log(workingDirectory, args, asked, started, launched, -1);
             return new GitResult(-1, "",
-                $"git {string.Join(' ', args)} {why} and was stopped."
+                $"git {CommandText(args)} {why} and was stopped."
                 + (partial.Length > 0 ? $"\n{partial}" : ""));
         }
 
         var stdout = await stdoutTask.ConfigureAwait(false);
         var stderr = await stderrTask.ConfigureAwait(false);
 
+        Log(workingDirectory, args, asked, started, launched, process.ExitCode);
         return new GitResult(process.ExitCode, stdout, stderr);
     }
 
@@ -289,11 +349,12 @@ public static class GitProcess
             foreach (var kv in env)
                 psi.Environment[kv.Key] = kv.Value;
 
-        using var process = Process.Start(psi)!;
+        using var process = Start(psi, out var started, out var launched);
         var stdout = process.StandardOutput.ReadToEnd();
         var stderr = process.StandardError.ReadToEnd();
         process.WaitForExit();
 
+        Log(workingDirectory, args, started, started, launched, process.ExitCode);
         return new GitResult(process.ExitCode, stdout, stderr);
     }
 
@@ -318,7 +379,7 @@ public static class GitProcess
         psi.StandardOutputEncoding = Utf8NoBom;
         psi.StandardErrorEncoding = Utf8NoBom;
 
-        using var process = Process.Start(psi)!;
+        using var process = Start(psi, out var started, out var launched);
         // Read alongside: a git that fills the error pipe while the output is read would wait forever.
         var stderr = process.StandardError.ReadToEndAsync();
         var pool = ReadBuffers;
@@ -339,6 +400,7 @@ public static class GitProcess
                 if (read == 0)
                 {
                     process.WaitForExit();
+                    Log(workingDirectory, args, started, started, launched, process.ExitCode);
                     return (new GitResult(process.ExitCode, new string(buffer, 0, length),
                         stderr.GetAwaiter().GetResult()), true);
                 }
@@ -351,6 +413,7 @@ public static class GitProcess
             try { process.Kill(); } catch (InvalidOperationException) { } catch (System.ComponentModel.Win32Exception) { }
             process.StandardOutput.Close();
             process.WaitForExit();
+            Log(workingDirectory, args, started, started, launched, -1);
             return (new GitResult(-1, kept, stderr.GetAwaiter().GetResult()), false);
         }
         finally { pool.Return(buffer); }
@@ -381,11 +444,12 @@ public static class GitProcess
         psi.RedirectStandardOutput = true;
         psi.RedirectStandardError = true;
 
-        using var process = Process.Start(psi)!;
+        using var process = Start(psi, out var started, out var launched);
         using var buffer = new MemoryStream();
         process.StandardOutput.BaseStream.CopyTo(buffer);
         process.StandardError.ReadToEnd();
         process.WaitForExit();
+        Log(workingDirectory, args, started, started, launched, process.ExitCode);
         return (process.ExitCode == 0, buffer.ToArray());
     }
 
@@ -399,13 +463,14 @@ public static class GitProcess
         psi.StandardErrorEncoding = Utf8NoBom;
         psi.StandardInputEncoding = Utf8NoBom;
 
-        using var process = Process.Start(psi)!;
+        using var process = Start(psi, out var started, out var launched);
         process.StandardInput.Write(stdin);
         process.StandardInput.Close();
         var stdout = process.StandardOutput.ReadToEnd();
         var stderr = process.StandardError.ReadToEnd();
         process.WaitForExit();
 
+        Log(workingDirectory, args, started, started, launched, process.ExitCode);
         return new GitResult(process.ExitCode, stdout, stderr);
     }
 
@@ -426,7 +491,7 @@ public static class GitProcess
         psi.StandardErrorEncoding = Utf8NoBom;
         psi.StandardInputEncoding = Utf8NoBom;
 
-        using var process = Process.Start(psi)!;
+        using var process = Start(psi, out var started, out var launched);
         var stdout = process.StandardOutput.ReadToEndAsync();
         var stderr = process.StandardError.ReadToEndAsync();
         try
@@ -439,9 +504,11 @@ public static class GitProcess
         {
             try { process.Kill(entireProcessTree: true); } catch { /* already gone */ }
             process.WaitForExit();
-            return new GitResult(-1, "", $"git {string.Join(' ', args)} timed out");
+            Log(workingDirectory, args, started, started, launched, -1);
+            return new GitResult(-1, "", $"git {CommandText(args)} timed out");
         }
         process.WaitForExit();
+        Log(workingDirectory, args, started, started, launched, process.ExitCode);
         return new GitResult(process.ExitCode, stdout.Result, stderr.Result);
     }
 }
@@ -464,7 +531,7 @@ public record GitResult(int ExitCode, string Stdout, string Stderr)
 public sealed class GitCommandException : Exception
 {
     public GitCommandException(IReadOnlyList<string> args, GitResult result)
-        : base($"git {string.Join(' ', args)} failed ({result.ExitCode}): {result.Stderr.Trim()}")
+        : base($"git {GitProcess.CommandText(args)} failed ({result.ExitCode}): {result.Stderr.Trim()}")
     {
         Args = args;
         Result = result;

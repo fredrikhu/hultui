@@ -57,6 +57,12 @@ public sealed class GitWatcher : IDisposable
     /// ref), and the index rewritten, which is told only when its entries changed. Whether
     /// <see cref="OnDue"/> is reading the index outside the lock. Guarded by <see cref="_lock"/>.</summary>
     private bool _windowTold, _windowIndex, _busy;
+    /// <summary>The first event of the window that is told, for the log (see <see cref="LogTold"/>),
+    /// and its pacing: when it last wrote a line (-1: never), the changes heard by then, and the
+    /// callbacks posted since. Guarded by <see cref="_lock"/>.</summary>
+    private object? _why;
+    private long _loggedAtMs = -1, _heardAtLog;
+    private int _unlogged;
     /// <summary>A hash of the index's entries when it was last read (see <see cref="IndexPrint"/>),
     /// or null before the first read. Only <see cref="OnDue"/> touches it, one at a time.</summary>
     private ulong? _indexPrint;
@@ -230,7 +236,7 @@ public sealed class GitWatcher : IDisposable
         // Only care about HEAD, the index and the files beside them that a ref moving writes
         var name = Path.GetFileName(e.FullPath);
         if (name == "index") ScheduleIndex();
-        else if (IsRefsFile(name)) ScheduleRefresh(refs: true, rules: name == "config");
+        else if (IsRefsFile(name)) ScheduleRefresh(refs: true, rules: name == "config", e);
     }
 
     // Git writes HEAD, the config, the packed refs and the index to a lock file and renames it
@@ -244,7 +250,7 @@ public sealed class GitWatcher : IDisposable
     {
         var name = Path.GetFileName(e.FullPath);
         if (name == "index") ScheduleIndex();
-        else if (IsRefsFile(name)) ScheduleRefresh(refs: true, rules: name == "config");
+        else if (IsRefsFile(name)) ScheduleRefresh(refs: true, rules: name == "config", e);
     }
 
     private static bool IsRefsFile(string name) =>
@@ -252,7 +258,7 @@ public sealed class GitWatcher : IDisposable
 
     private void OnReftableRenamed(object sender, RenamedEventArgs e)
     {
-        if (e.Name == "tables.list") ScheduleRefresh(refs: true);
+        if (e.Name == "tables.list") ScheduleRefresh(refs: true, e: e);
     }
 
     // A build beside the app writes hundreds of files under bin\ and obj\, which git ignores and
@@ -268,10 +274,10 @@ public sealed class GitWatcher : IDisposable
             || e.FullPath.EndsWith(GitAtEnd, StringComparison.Ordinal))
         {
             if (PathComparer.Equals(e.Name, InfoExclude) || PathComparer.Equals(old, InfoExclude))
-                ScheduleRefresh(refs: false, rules: true);
+                ScheduleRefresh(refs: false, rules: true, e);
             return;
         }
-        if (e.Name is not { } name) { ScheduleRefresh(refs: false); return; }
+        if (e.Name is not { } name) { ScheduleRefresh(refs: false, e: e); return; }
 
         var verdict = Classify(name, e.ChangeType == WatcherChangeTypes.Deleted ? null : e.FullPath,
             e.ChangeType == WatcherChangeTypes.Changed);
@@ -281,9 +287,9 @@ public sealed class GitWatcher : IDisposable
             if (was > verdict) verdict = was;
         }
         if (verdict != Verdict.Ignored && (IsGitignore(name) || IsGitignore(old)))
-            ScheduleRefresh(refs: false, rules: true);
+            ScheduleRefresh(refs: false, rules: true, e);
         else if (verdict == Verdict.Told)
-            ScheduleRefresh(refs: false);
+            ScheduleRefresh(refs: false, e: e);
     }
 
     private static bool IsGitignore(string? path) =>
@@ -417,12 +423,14 @@ public sealed class GitWatcher : IDisposable
     {
         bool lockOnly = e.Name?.EndsWith(".lock", StringComparison.Ordinal) == true
             || (e.ChangeType == WatcherChangeTypes.Changed && Directory.Exists(e.FullPath));
-        ScheduleRefresh(refs: !lockOnly);
+        ScheduleRefresh(refs: !lockOnly, e: e);
     }
 
     /// <param name="rules">The rules of what git ignores may have changed (a .gitignore, the
     /// config, .git/info/exclude): what git said of folders is forgotten.</param>
-    private void ScheduleRefresh(bool refs, bool rules = false)
+    /// <param name="e">The event, kept for the log when it is the window's first: formatted only
+    /// for a line that is written, since a build sends hundreds a second.</param>
+    private void ScheduleRefresh(bool refs, bool rules = false, FileSystemEventArgs? e = null)
     {
         lock (_lock)
         {
@@ -430,6 +438,7 @@ public sealed class GitWatcher : IDisposable
             if (rules) ForgetFolders();
             _refsMoved |= refs;
             _windowTold = true;
+            _why ??= e;
             Heard();
         }
     }
@@ -470,6 +479,7 @@ public sealed class GitWatcher : IDisposable
     {
         bool moved, told, index, baseline;
         long heard;
+        object? why;
         string[]? waiting = null, ask = null;
         int gen;
         lock (_lock)
@@ -488,6 +498,8 @@ public sealed class GitWatcher : IDisposable
             if (_ask.Count > 0) { ask = [.. _ask]; _ask.Clear(); }
             if (!told && !index && waiting == null) return;
             _windowTold = _windowIndex = false;
+            why = _why;
+            _why = null;
             moved = _refsMoved;
             _refsMoved = false;
             heard = _heard;
@@ -512,6 +524,7 @@ public sealed class GitWatcher : IDisposable
                 if (index && IndexChanged())
                 {
                     told = true;
+                    why ??= "the index's entries";
                     lock (_lock) ForgetFolders();   // a file may be tracked under a folder now, or no longer
                 }
                 if (!told && waiting != null)
@@ -525,7 +538,7 @@ public sealed class GitWatcher : IDisposable
                             foreach (var (folder, answer) in answers) _folders[folder] = answer;
                         }
                         foreach (var path in waiting)
-                            if (Shows(path)) { told = true; break; }
+                            if (Shows(path)) { told = true; why ??= path; break; }
                     }
                 }
             }
@@ -534,7 +547,36 @@ public sealed class GitWatcher : IDisposable
             if (!told) return;
         }
         lock (_lock) _posted = Math.Max(_posted, heard);
+        LogTold(moved, why, heard);
         _post(() => Tell(moved, heard));
+    }
+
+    /// <summary>
+    /// Tells <see cref="JunctionLog"/> what is reloading this repository: one line every ten seconds
+    /// at most, with how many callbacks were posted and how many changes heard since the last, and
+    /// the first change of the window of the one that wrote it. A repository reloaded every second
+    /// or two by something that keeps writing into it shows as a line every ten seconds, not
+    /// thousands. Off the UI thread.
+    /// </summary>
+    private void LogTold(bool moved, object? why, long heard)
+    {
+        if (!JunctionLog.On) return;
+        long now = NowMs(), since, changes;
+        int callbacks;
+        lock (_lock)
+        {
+            _unlogged++;
+            if (_loggedAtMs >= 0 && now - _loggedAtMs < 10_000) return;
+            since = _loggedAtMs >= 0 ? now - _loggedAtMs : now;
+            callbacks = _unlogged;
+            changes = heard - _heardAtLog;
+            _unlogged = 0;
+            _heardAtLog = heard;
+            _loggedAtMs = now;
+        }
+        var what = why is FileSystemEventArgs e ? $"{e.ChangeType} {Path.GetRelativePath(_repoPath, e.FullPath)}" : why ?? "?";
+        JunctionLog.Write($"watcher [{_repoPath}] {callbacks} reload(s), {changes} change(s) heard in {since / 1000.0:N0} s; "
+            + $"the last for {(moved ? "a ref" : "the work tree or index")}, first heard: {what}");
     }
 
     /// <summary>Reads the index and says whether its entries differ from the last read (or
@@ -730,6 +772,7 @@ public sealed class GitWatcher : IDisposable
             // An index write forgotten is not read either: the next one is compared with what
             // was read before it, so a change the reload may have missed is never taken as seen.
             _windowTold = _windowIndex = false;
+            _why = null;
             _waiting.Clear();
             _ask.Clear();
             if (_armed)

@@ -79,6 +79,10 @@ public sealed class SkiaFontCollection : IFontCollection
 
     public IResolvedFont Resolve(string familyName, FontWeight weight, FontSlant slant)
     {
+        // Null only for an element the style pass never reached, whose style is still the empty
+        // default (StyleResolver.UnresolvedAtLayout says which). It took the process down here, in
+        // the middle of a layout; the default family draws it instead, until the pass gets to it.
+        familyName ??= StyleResolver.DefaultStyle.FontFamily;
         var key = new FontKey(familyName, weight, slant);
         if (_fontCache.TryGetValue(key, out var cached))
             return cached;

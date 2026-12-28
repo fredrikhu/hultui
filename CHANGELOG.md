@@ -126,6 +126,16 @@ that imports both may no longer compile: write `using ColorPicker = MyApp.ColorP
 
 ## 0.1.0-preview.3 (2026-12-27)
 
+### Text with no font family no longer ends the app
+
+**Fixed.** An element laid out before its style was resolved has no font family, and the Skia fonts threw on it in the middle of
+the layout, which took the process down. It is laid out in the default family now, until the style reaches it.
+
+**New.** `StyleResolver.UnresolvedAtLayout` is told which element it was, and where on the way up the mark for style stopped, for
+an app's log. It gives a text's length, not the text.
+
+**What to do.** Nothing. Set it if you keep a log: an element it names was not marked for style when it joined.
+
 ### HultUI in Godot games
 
 **New package.** `HultUI.Godot` shows a HultUI element tree in a game made with Godot 4.8 or later, .NET edition, on Windows and

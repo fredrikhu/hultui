@@ -772,13 +772,27 @@ public partial class JunctionApp : Component, IDisposable
     private const int MaxLoadRetries = 3;
 
     /// <summary>Runs a view's load off the UI thread. A refused query schedules a retry
-    /// and still throws, so the loader keeps what it had.</summary>
-    private T LoadOrRetry<T>(string path, Func<T> load)
+    /// and still throws, so the loader keeps what it had. A slow load, and every failed one,
+    /// goes to <see cref="JunctionLog"/> under <paramref name="view"/>, the method that asked:
+    /// the loader drops a failure without a word, and its retries wait seconds.</summary>
+    private T LoadOrRetry<T>(string path, Func<T> load, [CallerMemberName] string view = "")
     {
-        try { return load(); }
-        catch (GitCommandException)
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
+        try
         {
+            var value = load();
+            if (JunctionLog.Slow(started, out var ms)) JunctionLog.Write($"load {view} [{path}] {ms} ms");
+            return value;
+        }
+        catch (GitCommandException ex)
+        {
+            JunctionLog.Write($"load {view} [{path}] refused after {JunctionLog.Ms(started)} ms, retrying: {ex.Message}");
             _app.Post(() => ScheduleLoadRetry(path));
+            throw;
+        }
+        catch (Exception ex)
+        {
+            JunctionLog.Write($"load {view} [{path}] failed after {JunctionLog.Ms(started)} ms: {ex}");
             throw;
         }
     }
