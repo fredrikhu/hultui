@@ -108,8 +108,8 @@ public class PhosphorTests
     [Fact]
     public void PhosphorAloneBringsNoSyntaxHighlighter()
     {
-        // An app that wants only these icons should not ship a TextMate grammar engine and a
-        // native regex library. Restore writes HultUI.Icons' whole closure, projects and
+        // An app that wants only these icons should not ship a TextMate grammar engine and its
+        // regex library. Restore writes HultUI.Icons' whole closure, projects and
         // packages, into its assets file. FileIcons, which asks HultUI.Syntax what is code,
         // lives in HultUI.Icons.Files for this reason.
         using var assets = JsonDocument.Parse(File.ReadAllText(FindRepoFile("src/HultUI.Icons/obj/project.assets.json")));
@@ -120,7 +120,7 @@ public class PhosphorTests
         Assert.Contains("HultUI.Rendering.Skia", closure);   // it is the graph, not an empty file
         Assert.Empty(closure.Where(n => n.Equals("HultUI.Syntax", StringComparison.OrdinalIgnoreCase)
                                         || n.StartsWith("TextMateSharp", StringComparison.OrdinalIgnoreCase)
-                                        || n.StartsWith("Onigwrap", StringComparison.OrdinalIgnoreCase)));
+                                        || n.StartsWith("GregsEx", StringComparison.OrdinalIgnoreCase)));
     }
 
     /// <summary>Walks up from the test binary to the repo root. Tests run from bin/.</summary>

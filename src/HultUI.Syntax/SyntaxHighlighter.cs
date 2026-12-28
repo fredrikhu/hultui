@@ -133,12 +133,12 @@ public static class SyntaxHighlighter
     internal static readonly TimeSpan LineBudget = TimeSpan.FromMilliseconds(250);
     private static readonly TimeSpan FileBudget = TimeSpan.FromSeconds(3);
 
-    // Tokenizing one line costs the square of its length (each search measures the whole
-    // line): with no budget a 32,000-character line took 17 s of JavaScript and 27 s of C#. A
-    // line longer than LongLine is coloured on its first LongLine characters only, and the rest
-    // draws plain; 2,000 dense characters take 80 ms of JavaScript, 130 ms of C#. JSON and XML
-    // tokenize about 17 times cheaper, and 8,000 of theirs take 70 and 40 ms. Like a line
-    // stopped at its budget, a cut line leaves the next one the state it started in.
+    // A line longer than LongLine is coloured on its first LongLine characters only, and the rest
+    // draws plain. Like a line stopped at its budget, it leaves the next one the state it started
+    // in. The numbers are from TextMateSharp 2, whose regex engine (Onigwrap) took the square of a
+    // line's length: 80 ms for 2,000 dense characters of JavaScript, 17 s for 32,000. On
+    // TextMateSharp 3's (GregsEx) the time grows with the length, about 1 and 20 ms, so they could
+    // be higher (docs/DECISIONS.md, "The highlighter's regex engine is managed").
     internal const int LongLine = 2_000;
     internal const int LongDataLine = 8_000;
 
@@ -149,8 +149,8 @@ public static class SyntaxHighlighter
     /// <see cref="TokenizeLines(string, string, int, CancellationToken, TimeProvider?)"/>; texts
     /// are still held to 2,000,000 characters and three seconds, after which the remaining lines
     /// stay uncoloured. A line longer than 2,000 characters (8,000 in JSON and XML) is coloured
-    /// on those first characters only and the rest of it draws plain: a line's tokenize costs the
-    /// square of its length.
+    /// on those first characters only and the rest of it draws plain, which bounds what one
+    /// minified line can cost.
     /// </summary>
     public const int DefaultMaxLines = 20_000;
 
@@ -503,7 +503,7 @@ public static class SyntaxHighlighter
         return true;
     }
 
-    // Internal in TextMateSharp 2.0.5; a test pins it.
+    // Internal in TextMateSharp 3.0.2; a test pins it.
     [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "get_BeginRuleCapturedEOL")]
     private static extern bool BeginRuleCapturedEol(StateStack state);
 

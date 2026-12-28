@@ -9,7 +9,7 @@
     each other.
 
     Kept apart from HultUI.Icons for that reference: HultUI.Syntax brings TextMateSharp
-    and its native regex engine, which an app that wants only the Phosphor set should
+    and its regex engine, which an app that wants only the Phosphor set should
     not ship.
   -->
   <PropertyGroup>
