@@ -36,6 +36,9 @@ With `ATSPI_HEADINGS=1` the harness shows a title whose heading level changes ev
 text editor with headings; `atspi_headings.py` then checks the `level` attribute, that a client which keeps it follows a change, and the
 editor's `paragraph-style` runs, and exits with 1 if one is wrong.
 
+With `ATSPI_FORMATS=1` it shows a rich text editor with bold, coloured and struck text, for `atspi_formats.py`:
+the attribute runs Orca reads a text's fonts and colours from, with and without the defaults.
+
 With `ATSPI_FORM=1` it shows a labelled, required field that turns invalid and valid again every two seconds;
 `atspi_form.py` then checks the label's relation both ways, the `required` and `invalid-entry` states and the
 description, from the cache of a client that keeps them, and exits with 1 if one is wrong.

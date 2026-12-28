@@ -57,10 +57,12 @@ public sealed class RichTextSharedTextTests : IDisposable
         OtherThread.Run(() => editor.AccessibleTextSource!.AccessibleText!);
 
     /// <summary>The text made afresh from the editor's layout as it is now.</summary>
-    private static AccessibleText Fresh(RichTextEditorElement editor) =>
-        (AccessibleText)typeof(RichTextEditorElement)
-            .GetMethod("BuildAccessibleText", BindingFlags.NonPublic | BindingFlags.Instance)!
-            .Invoke(editor, [editor.Document, true, HultUIStrings.Current.Picture])!;
+    private static AccessibleText Fresh(RichTextEditorElement editor)
+    {
+        object? Call(string method, params object?[] arguments) => typeof(RichTextEditorElement)
+            .GetMethod(method, BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(editor, arguments);
+        return (AccessibleText)Call("BuildAccessibleText", editor.Document, Call("LookNow"), true, HultUIStrings.Current.Picture)!;
+    }
 
     /// <summary>A reader reads, the key moves the caret, the frame tells it, and the reader reads
     /// again: the text of the version the move made.</summary>

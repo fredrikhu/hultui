@@ -1,7 +1,9 @@
+using System.Globalization;
 using System.Runtime.Versioning;
 using HultUI.Core.Accessibility;
-using HultUI.Core.Localization;
 using HultUI.Core.Primitives;
+using HultUI.Core.RichText;
+using HultUI.Core.Styling;
 
 namespace HultUI.Platform.Accessibility.Linux;
 
@@ -69,15 +71,63 @@ internal static class AtSpiText
         return t.Text[start..end];
     }
 
-    /// <summary>The run of one paragraph style at <paramref name="offset"/>: a heading, with the name its
-    /// style has in the app's language ("Heading 2"), or the text up to the next one, which has none.
-    /// The whole text where it has no kinds of paragraph.</summary>
-    public static (string? Style, int Start, int End) GetStyleRun(AccessibleText t, int offset)
+    /// <summary>The run of one format at <paramref name="offset"/>, and its attributes under the names and with
+    /// the values GTK gives them, which are ATK's: what Orca says the formatting of the text at the caret from.
+    /// The whole text, with none, where it has no formatting of its own.</summary>
+    /// <param name="includeDefaults">Whether those that are a plain paragraph's
+    /// (<see cref="GetDefaultAttributes"/>) are among them.</param>
+    public static (IReadOnlyList<(string Name, string Value)> Attributes, int Start, int End) GetAttributeRun(
+        AccessibleText t, int offset, bool includeDefaults)
     {
-        if (t.Headings is not { } headings) return (null, 0, CharacterCount(t));
-        var (start, end, level) = headings.PartAt(Math.Clamp(ToOffset(t, offset), 0, t.Length));
-        return (level > 0 ? HultUIStrings.Current.Heading(level) : null, ToCharacter(t, start), ToCharacter(t, end));
+        if (t.Formats is not { } formats) return ([], 0, CharacterCount(t));
+        var run = formats.RunAt(Math.Clamp(ToOffset(t, offset), 0, t.Length));
+        var attributes = AttributesOf(run.Format);
+        if (!includeDefaults)
+        {
+            var defaults = AttributesOf(formats.Default);
+            attributes.RemoveAll(defaults.Contains);
+        }
+        return (attributes, ToCharacter(t, run.Start), ToCharacter(t, run.End));
     }
+
+    /// <summary>A plain paragraph's attributes; none where the text has no formatting of its own.</summary>
+    public static IReadOnlyList<(string Name, string Value)> GetDefaultAttributes(AccessibleText t) =>
+        t.Formats is { } formats ? AttributesOf(formats.Default) : [];
+
+    /// <summary>One attribute at <paramref name="offset"/>, or null where the text there has none of that name.</summary>
+    public static string? GetAttributeValue(AccessibleText t, int offset, string name)
+    {
+        foreach (var attribute in GetAttributeRun(t, offset, includeDefaults: true).Attributes)
+            if (attribute.Name == name) return attribute.Value;
+        return null;
+    }
+
+    private static List<(string Name, string Value)> AttributesOf(in RichTextFormat f)
+    {
+        var all = new List<(string, string)>(12)
+        {
+            (AtSpiConstants.AttributeFamilyName, f.Family),
+            (AtSpiConstants.AttributeSize, f.Points.ToString(CultureInfo.InvariantCulture)),
+            (AtSpiConstants.AttributeWeight, f.Weight.ToString(CultureInfo.InvariantCulture)),
+            (AtSpiConstants.AttributeStyle, f.Italic ? "italic" : "normal"),
+            (AtSpiConstants.AttributeUnderline, f.Underline ? "single" : "none"),
+            (AtSpiConstants.AttributeStrikethrough, f.Strikethrough ? "true" : "false"),
+            (AtSpiConstants.AttributeForeground, Rgb(f.Foreground)),
+        };
+        if (f.Background is { } background) all.Add((AtSpiConstants.AttributeBackground, Rgb(background)));
+        if (f.Align is { } align)
+            all.Add((AtSpiConstants.AttributeJustification, align switch
+            {
+                TextAlign.Center => "center",
+                TextAlign.Right => "right",
+                _ => "left",
+            }));
+        // Named in the app's language: "Heading 2". A plain paragraph has no style to tell.
+        if (f.Style != RichParagraphStyle.Normal) all.Add((AtSpiConstants.AttributeParagraphStyle, f.StyleName));
+        return all;
+    }
+
+    private static string Rgb(Color c) => string.Create(CultureInfo.InvariantCulture, $"{c.R},{c.G},{c.B}");
 
     /// <summary>The unit of <paramref name="granularity"/> holding <paramref name="offset"/>.</summary>
     public static (string Text, int Start, int End) GetStringAtOffset(AccessibleText t, int offset, uint granularity)

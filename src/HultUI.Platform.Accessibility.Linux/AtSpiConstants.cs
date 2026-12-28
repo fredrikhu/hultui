@@ -254,6 +254,24 @@ internal static class AtSpiConstants
     /// as a combo box's choice.</summary>
     public const string AttributeValueText = "valuetext";
 
+    // How a text looks: GTK's names (gtkaccessibletext.h), which were ATK's, and Orca's for the attributes it says.
+    public const string AttributeFamilyName = "family-name";
+    /// <summary>In points.</summary>
+    public const string AttributeSize = "size";
+    /// <summary>400 for regular, 700 for bold.</summary>
+    public const string AttributeWeight = "weight";
+    /// <summary>"normal" or "italic".</summary>
+    public const string AttributeStyle = "style";
+    /// <summary>"none" or "single".</summary>
+    public const string AttributeUnderline = "underline";
+    /// <summary>"false" or "true".</summary>
+    public const string AttributeStrikethrough = "strikethrough";
+    /// <summary>"red,green,blue", each 0 to 255.</summary>
+    public const string AttributeForeground = "fg-color";
+    public const string AttributeBackground = "bg-color";
+    /// <summary>"left", "center" or "right".</summary>
+    public const string AttributeJustification = "justification";
+
     /// <summary>The name of the style a paragraph has ("Heading 2"), as LibreOffice gives it.</summary>
     public const string AttributeParagraphStyle = "paragraph-style";
 

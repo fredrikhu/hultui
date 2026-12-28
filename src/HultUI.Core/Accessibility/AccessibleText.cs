@@ -76,7 +76,8 @@ public sealed class AccessibleText
         VisibleStart = source.VisibleStart;
         VisibleEnd = source.VisibleEnd;
         IsReadOnly = source.IsReadOnly;
-        _headings = source._headings;
+        _formats = source._formats;
+        _look = source._look;
         _surrogatePairs = source._surrogatePairs;
         _paragraphStarts = source._paragraphStarts;
         _lineStarts = source._lineStarts;
@@ -127,25 +128,27 @@ public sealed class AccessibleText
     public bool IsReadOnly { get; }
     public AccessibleTextGeometry? Geometry { get; }
 
-    /// <summary>The document a rich text is of: what <see cref="Headings"/> are found in.</summary>
-    internal RichDocument RichText { init => _headings = value; }
+    /// <summary>The document a rich text is of, and the look it is drawn in: what <see cref="Formats"/> are
+    /// found in.</summary>
+    internal (RichDocument Document, RichTextLook Look) RichText { init => (_formats, _look) = (value.Document, value.Look); }
 
-    /// <summary>Which of the paragraphs are headings, for a rich text; null for text that has no kinds of
-    /// paragraph. Worked out the first time a reader asks, on any thread: an editor makes one of these texts
-    /// a keystroke, and few are asked. Two threads that ask at once make the same.</summary>
-    internal RichTextHeadings? Headings => Volatile.Read(ref _headings) switch
+    /// <summary>The runs of one format in a rich text; null for text that has no formatting of its own. Worked
+    /// out the first time a reader asks, on any thread: an editor makes one of these texts a keystroke, and few
+    /// are asked. Two threads that ask at once make the same.</summary>
+    internal RichTextFormats? Formats => Volatile.Read(ref _formats) switch
     {
-        RichDocument document => Found(new RichTextHeadings(document, Text)),
-        var found => (RichTextHeadings?)found,
+        RichDocument document => Found(new RichTextFormats(document, _look!, Text)),
+        var found => (RichTextFormats?)found,
     };
 
     // The document until then, and what was found in it from then on.
-    private object? _headings;
+    private object? _formats;
+    private readonly RichTextLook? _look;
 
-    private RichTextHeadings Found(RichTextHeadings headings)
+    private RichTextFormats Found(RichTextFormats formats)
     {
-        Volatile.Write(ref _headings, headings);
-        return headings;
+        Volatile.Write(ref _formats, formats);
+        return formats;
     }
 
     // ──── Surrogate pairs ────

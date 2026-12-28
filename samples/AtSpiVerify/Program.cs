@@ -2,8 +2,10 @@ using HultUI.Core.Accessibility;
 using HultUI.Core.Builders;
 using HultUI.Core.Components;
 using HultUI.Core.Elements;
+using HultUI.Core.Primitives;
 using HultUI.Core.Reactivity;
 using HultUI.Core.RichText;
+using HultUI.Core.Styling;
 using HultUI.Headless;
 using HultUI.Platform.Accessibility.Linux;
 
@@ -73,6 +75,24 @@ if (Environment.GetEnvironmentVariable("ATSPI_HEADINGS") == "1")
         title.HeadingLevel = (step % 3) switch { 0 => 1, 1 => 3, _ => 0 };
         for (int t = 0; t < 20 && !hstop; t++) { session.PumpFrame(TimeSpan.FromMilliseconds(100)); Thread.Sleep(100); }
     }
+    return;
+}
+
+// ── Formats mode (ATSPI_FORMATS=1): a rich text editor with bold, coloured and linked text, for
+//    atspi_formats.py: the attribute runs Orca reads a text's fonts and colours from.
+if (Environment.GetEnvironmentVariable("ATSPI_FORMATS") == "1")
+{
+    column.AddChild(RichTextEditor.New(new RichDocument(
+    [
+        RichBlock.Heading(1, "Letter"),
+        RichBlock.Paragraph("One bold word", new RichSpan(4, 4, new RichMarks(InlineStyle.Bold | InlineStyle.Italic))),
+        RichBlock.Paragraph("red", new RichSpan(0, 3, new RichMarks(InlineStyle.Strike, Color: new Color(200, 16, 32), Highlight: new Color(255, 240, 0)))),
+        RichBlock.Of(BlockKind.BulletItem, "item"),
+    ])).AccessibleName("Letter text").FontFamily("Inter, sans-serif").FontSize(16).TextColor(new Color(17, 34, 51))
+        .Style(new TextInputStyle { Background = Color.White }).Width(300).Height(160));
+    bool rstop = false;
+    Console.CancelKeyPress += (_, e) => { e.Cancel = true; rstop = true; };
+    while (!rstop) { session.PumpFrame(TimeSpan.FromMilliseconds(100)); Thread.Sleep(100); }
     return;
 }
 
