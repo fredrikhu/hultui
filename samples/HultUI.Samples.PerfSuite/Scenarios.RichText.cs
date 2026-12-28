@@ -231,14 +231,15 @@ static partial class Scenarios
                 return TypeInListRow(ctx, editor => ToldCaret(bridge.CurrentTree, editor));
             });
 
-        yield return new Scenario("a11y/type in a rich text editor inside a VirtualList row, UIA",
-            "The same comment card with the UIA bridge: what a key makes again, and the trees it builds",
-            ctx =>
-            {
-                var rig = UiaRig.Install(ctx.Window);
-                var applied = Applied(rig);
-                return TypeInListRow(ctx, _ => applied(0));
-            });
+        if (OperatingSystem.IsWindows())
+            yield return new Scenario("a11y/type in a rich text editor inside a VirtualList row, UIA",
+                "The same comment card with the UIA bridge: what a key makes again, and the trees it builds",
+                ctx =>
+                {
+                    var rig = UiaRig.Install(ctx.Window);
+                    var applied = Applied(rig);
+                    return TypeInListRow(ctx, _ => applied(0));
+                });
     }
 
     /// <summary>Each step a character or an erased one in a comment card that is a row of a list,
