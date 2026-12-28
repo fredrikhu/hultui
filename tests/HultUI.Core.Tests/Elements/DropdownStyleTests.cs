@@ -46,10 +46,12 @@ public class DropdownStyleTests
         var number = NumericUpDown.New(3).Style(Compact);
         var date = DatePicker.New().Style(Compact);
         var time = TimePicker.New().Style(Compact);
+        var color = ColorPicker.New(Color.Red).Style(Compact);
         Assert.Same(Compact, dropdown.Style);
         Assert.Same(Compact, number.Style);
         Assert.Same(Compact, date.Style);
         Assert.Same(Compact, time.Style);
+        Assert.Same(Compact, color.Style);
 
         var liveDropdown = Dropdown.New(["a", "b"], 0);
         liveDropdown.PatchFrom(dropdown);
@@ -68,6 +70,10 @@ public class DropdownStyleTests
         var liveTime = TimePicker.New();
         liveTime.PatchFrom(time);
         Assert.Same(Compact, liveTime.Style);
+
+        var liveColor = ColorPicker.New(Color.Red);
+        liveColor.PatchFrom(color);
+        Assert.Same(Compact, liveColor.Style);
     }
 
     [Fact]

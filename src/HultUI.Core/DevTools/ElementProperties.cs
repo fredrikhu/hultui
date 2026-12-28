@@ -292,9 +292,7 @@ public static class ElementProperties
                     : $"{r.TopLeft:0.##} {r.TopRight:0.##} {r.BottomRight:0.##} {r.BottomLeft:0.##}";
 
     public static string Format(Color c) =>
-        c.A == 0 ? "transparent"
-        : c.A == 255 ? $"#{c.R:X2}{c.G:X2}{c.B:X2}"
-        : $"#{c.R:X2}{c.G:X2}{c.B:X2}{c.A:X2}";
+        c.A == 0 ? "transparent" : c.ToHex();
 
     public static string Format(Transform2D t)
     {

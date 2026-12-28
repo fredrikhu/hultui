@@ -262,6 +262,8 @@ public static class ElementExtensions
     public static DatePickerElement ReadOnly(this DatePickerElement el, bool value = true) { el.ReadOnly = value; return el; }
     /// <summary>The time can be read, not changed; see <see cref="TimePickerElement.ReadOnly"/>.</summary>
     public static TimePickerElement ReadOnly(this TimePickerElement el, bool value = true) { el.ReadOnly = value; return el; }
+    /// <summary>The colour can be read, not changed; see <see cref="ColorPickerElement.ReadOnly"/>.</summary>
+    public static ColorPickerElement ReadOnly(this ColorPickerElement el, bool value = true) { el.ReadOnly = value; return el; }
     /// <summary>A reusable look for this field, laid over the theme's; see <see cref="DropdownStyle"/>.</summary>
     public static DropdownElement Style(this DropdownElement el, DropdownStyle? style) { el.Style = style; return el; }
     /// <inheritdoc cref="Style(DropdownElement, DropdownStyle?)"/>
@@ -270,6 +272,14 @@ public static class ElementExtensions
     public static DatePickerElement Style(this DatePickerElement el, DropdownStyle? style) { el.Style = style; return el; }
     /// <inheritdoc cref="Style(DropdownElement, DropdownStyle?)"/>
     public static TimePickerElement Style(this TimePickerElement el, DropdownStyle? style) { el.Style = style; return el; }
+    /// <inheritdoc cref="Style(DropdownElement, DropdownStyle?)"/>
+    public static ColorPickerElement Style(this ColorPickerElement el, DropdownStyle? style) { el.Style = style; return el; }
+
+    // ──── The colour pickers ────
+    /// <summary>The colour can be see-through; see <see cref="ColorPanelElement.AllowAlpha"/>.</summary>
+    public static ColorPickerElement AllowAlpha(this ColorPickerElement el, bool value = true) { el.AllowAlpha = value; return el; }
+    /// <inheritdoc cref="AllowAlpha(ColorPickerElement, bool)"/>
+    public static ColorPanelElement AllowAlpha(this ColorPanelElement el, bool value = true) { el.AllowAlpha = value; return el; }
 
     // ──── Slider properties ────
     public static SliderElement Value(this SliderElement el, double value) { el.Value = value; return el; }

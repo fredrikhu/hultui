@@ -202,7 +202,7 @@ public sealed class FieldElement : BoxElement
     private (Rect Box, CornerRadius Corners)? Edge() => _error is null || _outlineWidth <= 0 ? null : _link.Target switch
     {
         BoxElement box and (TextInputElement or TextAreaElement or RichTextEditorElement) => (box.Layout.AbsoluteBorderBox, box.CornerRadius),
-        Element field and (DropdownElement or NumericUpDownElement or DatePickerElement or TimePickerElement) => (field.Layout.AbsoluteBorderBox, _dropdownCorners),
+        Element field and (DropdownElement or NumericUpDownElement or DatePickerElement or TimePickerElement or ColorPickerElement) => (field.Layout.AbsoluteBorderBox, _dropdownCorners),
         _ => null,
     };
 

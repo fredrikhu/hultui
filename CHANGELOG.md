@@ -90,6 +90,23 @@ graphics card are left out, and the file has no tags for screen readers.
 
 **What to do.** Nothing. To use it, see `docs/PDF.md`.
 
+### A colour picker
+
+**New.** `ColorPicker.New(color)` is a field that opens a panel with a square of shades, a strip of hues and the colour as text, and
+`ColorPanel.New(color)` is that panel in place. `.AllowAlpha()` adds the opacity. The keyboard, touch and screen readers work all of it.
+
+**New.** `Color.ToHex()` writes a colour as `#1E90FF`, or `#1E90FF80` when it is not opaque, and `Color.TryFromHex` reads one that may
+be wrong, such as what someone typed.
+
+**Changed.** `Color.FromHex` also takes the short `#19F` and `#19F8`. A text of the right length with something else than digits in it
+now throws `ArgumentException`, as one of the wrong length did; it was `FormatException`.
+
+**What to do.** Nothing in most apps. If you have a type of your own named `ColorPicker` or `ColorPanel` in another namespace, a file
+that imports both may no longer compile: write `using ColorPicker = MyApp.ColorPicker;` in it. If you catch `FormatException` from
+`Color.FromHex`, catch `ArgumentException`, or use `TryFromHex`.
+
+**Why.** See `docs/ELEMENTS.md` §32.
+
 ## 0.1.0-preview.3 (2026-12-27)
 
 ### HultUI in Godot games

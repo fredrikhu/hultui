@@ -99,7 +99,11 @@ Every handler but one marks the arrows it acts on. Changes:
   and Right (it is horizontal); Up and Down are left for the focus, as Android's `SeekBar` does.
   `VideoPlayer`'s check for a slider target stays harmless.
 - **`DropdownElement` and `DatePickerElement`, closed:** Down opens them, so the D-pad could never
-  pass one. With the switch on, a closed one leaves Up and Down alone; OK (Enter) opens it.
+  pass one. With the switch on, a closed one leaves Up and Down alone; OK (Enter) opens it. So does `ColorPickerElement`
+  (December 2026).
+- **`ColorPanelElement`** (December 2026): its square uses all four arrows, and the only way down to the strips would be to darken the
+  colour to black. With the switch on, the square is two sliders one above the other, saturation and brightness: Left and Right
+  change the one with the focus, Up and Down go to the other and out.
 - **`VirtualListElement.KeyboardScrollEnabled`** eats Up and Down for any focused row inside the
   list (it does not check the target). With the switch on it leaves keys whose target is not the
   list itself.

@@ -4,8 +4,9 @@ namespace HultUI.Core.Styling;
 
 /// <summary>
 /// The closed face of a <see cref="Elements.DropdownElement"/> — and, deliberately, of
-/// <see cref="Elements.DatePickerElement"/> and <see cref="Elements.TimePickerElement"/>
-/// too, so a form does not end up with three differently-shaped boxes in one row. The
+/// <see cref="Elements.DatePickerElement"/>, <see cref="Elements.TimePickerElement"/> and
+/// <see cref="Elements.ColorPickerElement"/> too, so a form does not end up with four differently-shaped
+/// boxes in one row. The
 /// open list reuses <see cref="ContextMenuTheme"/> and the open calendar
 /// <see cref="CalendarTheme"/>, so a themed menu and a themed dropdown always match.
 /// </summary>
@@ -76,8 +77,8 @@ public sealed class DropdownTheme : IThemeExtension<DropdownTheme>
 
 /// <summary>
 /// What one dropdown-shaped field looks like — a <see cref="Elements.DropdownElement"/>,
-/// <see cref="Elements.NumericUpDownElement"/>, <see cref="Elements.DatePickerElement"/> or
-/// <see cref="Elements.TimePickerElement"/> — every knob optional. The element's own
+/// <see cref="Elements.NumericUpDownElement"/>, <see cref="Elements.DatePickerElement"/>,
+/// <see cref="Elements.TimePickerElement"/> or <see cref="Elements.ColorPickerElement"/> — every knob optional. The element's own
 /// <c>Style</c> resolves ahead of <see cref="DropdownTheme"/>, which the palette fills.
 ///
 /// <para>Declare one as a static and apply it with <c>.Style(...)</c> for a reusable shape a

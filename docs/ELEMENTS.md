@@ -804,7 +804,7 @@ goes away the live element that becomes the password field may be one that was b
 and its place in Tab's order, which a disabled one does not. Typing, paste, cut, undo, an input method and a
 reader's `SetValue` do nothing. Its menu has Copy and Select All, and a phone shows no keyboard for it. Enter,
 Backspace and the other editing keys go on to the app. Setting `Text` from code still works. `TextArea`, `RichTextEditor`,
-`ComboBox`, `NumericUpDown`, `DatePicker` and `TimePicker` have it too. It looks like any other field; give it another
+`ComboBox`, `NumericUpDown`, `DatePicker`, `TimePicker` and `ColorPicker` have it too. It looks like any other field; give it another
 `TextInputStyle` if the difference should show.
 
 **`MaxLength`** is the most the user can put in, counted in UTF-16 units as HTML's `maxlength` is: "é" is one
@@ -1674,8 +1674,8 @@ wide picker — takes a `DropdownStyle` through `.Style(...)`: every knob of
 `PlaceholderTextColor`, `ChevronColor`, `CornerRadius`, `BorderWidth`,
 `FocusBorderWidth`, `Padding`, `FontSize`, `MinWidth`, `ChevronGap`, `ChevronShape`,
 `ChevronStrokeWidth`, `PopupGap`), laid over the theme by `DropdownTheme.Resolve`. The
-same `.Style(...)` exists on `DropdownElement`, `DatePickerElement` and
-`TimePickerElement`, so one declared style reshapes any field in the family. Declare it
+same `.Style(...)` exists on `DropdownElement`, `DatePickerElement`,
+`TimePickerElement` and `ColorPickerElement`, so one declared style reshapes any field in the family. Declare it
 once as a static; it is compared by reference.
 
 ```csharp
@@ -3846,3 +3846,53 @@ Field.New(Checkbox.New(Terms, "I accept the terms").OnCheckedChanged(v => Terms 
   Null colours come from the palette; the error's is `Theme.ErrorColor`.
 - For a layout of your own use `LabelFor`, `AccessibleRequired` and `AccessibleError` (Common Properties,
   "Accessibility"), and draw the rest yourself.
+
+---
+
+## 32. Colour pickers
+
+Two elements in `HultUI.Core.Elements`, builders in `HultUI.Core.Builders`:
+
+```csharp
+ColorPicker.New(_accent)                       // ColorPickerElement: a field that opens the panel
+    .Changed(c => _accent = c)                 // Action<Color>, with every colour on the way
+
+ColorPanel.New(_accent)                        // ColorPanelElement: the same panel, in place
+    .AllowAlpha()                              // with a strip for the opacity; both have it
+    .Changed(c => _accent = c)
+```
+
+The panel is a square of one hue's shades (grey to full colour across, black to bright up), a strip of hues, one of opacity with
+`AllowAlpha`, and the colour as text to read, copy or type.
+
+| Element | Properties |
+|---|---|
+| `ColorPickerElement` | `Value`, `AllowAlpha`, `ReadOnly`, `Style`, `OnValueChanged`; `IsOpen`, `Panel`, `DisplayText`, `OpenPopup()`, `ClosePopup()` |
+| `ColorPanelElement` | `Value`, `AllowAlpha`, `OnValueChanged` |
+
+- **The colour is live.** The callback runs with each colour the user passes, at most once a frame while dragging, so what the
+  colour is for changes as they look. Enter or a press outside closes the panel and keeps the colour. Escape puts back the one there
+  was when it opened, and tells that too. If each colour is dear to use, keep the last one and use it when the user is done.
+- **Setting `Value` from code never raises the callback.**
+- **`Value` is opaque unless `AllowAlpha` is set**, whatever the alpha of the colour it was given.
+- **A grey keeps its hue.** Grey has no hue and black no saturation, so the panel holds what the user chose beside the
+  colour: dragged down to black and up again, the thumb comes back to where it was. An app that builds again with each colour
+  does not lose it.
+- **Text**: `#RRGGBB`, with `AllowAlpha` also `#RRGGBBAA`, with or without the `#`. Six or eight digits are taken as they are typed. The
+  short `#RGB` is taken with Enter or as the focus leaves, since it is also how a long one begins. What is no colour goes back to the
+  one there is. `Color.TryFromHex` and `Color.ToHex` read and write the same text.
+- **Size**: the panel is 240 wide unless it is given a width, and the square is two thirds as high as it is wide.
+
+**Keyboard.** In the square Left and Right change the saturation and Up and Down the brightness, by 1 % or with Shift by 10 %;
+Page Up and Page Down the brightness by 10 %; Home and End go to the left and the right edge. The strips are sliders. On a D-pad the
+square is two sliders one above the other: Left and Right change one, Up and Down go to the other and on
+(`docs/design/DPAD-FOCUS.md` §4).
+
+**Accessibility.** The field is a combo box with the colour as its value; name it with `.AccessibleName(...)` or put it in a
+[Field](#31-field). The panel it opens is a dialog with that name. The square is two sliders, Saturation and Brightness, in per cent,
+since no platform has a slider with two values. Give a panel in place an `AccessibleName` of its own.
+
+**Themes.** The field borrows `Theme.Dropdown`, as the date and time fields do, and takes a `DropdownStyle` through `.Style(...)`.
+The panel's text field, borders and focus rings are the theme's; its colours are what it is about, and the same in every theme.
+
+There is no palette of ready-made colours and no dropper to pick one from the screen.

@@ -1,6 +1,7 @@
 using HultUI.Core.Accessibility;
 using HultUI.Core.Builders;
 using HultUI.Core.Elements;
+using HultUI.Core.Primitives;
 using HultUI.Platform.Accessibility.Linux;
 using Xunit;
 
@@ -67,6 +68,7 @@ public class AtSpiStateTests
         }
         var date = Bits(DatePicker.New(new DateOnly(2026, 12, 23)).ReadOnly());
         Assert.True(Has(date, AtSpiConstants.StateReadOnly));
+        Assert.True(Has(Bits(ColorPicker.New(Color.Red).ReadOnly()), AtSpiConstants.StateReadOnly));
         Assert.False(Has(Bits(ButtonElement.New("Save")), AtSpiConstants.StateEditable));
     }
 

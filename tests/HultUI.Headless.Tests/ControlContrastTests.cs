@@ -35,6 +35,7 @@ public class ControlContrastTests
         ["number field"] = (() => NumericUpDownElement.New(5), Look.LeftEdge),
         ["date picker"] = (() => DatePickerElement.New(new DateOnly(2026, 12, 22)), Look.LeftEdge),
         ["time picker"] = (() => TimePickerElement.New(new TimeOnly(9, 30)), Look.LeftEdge),
+        ["colour picker"] = (() => ColorPickerElement.New(Color.FromHex("#1E90FF")), Look.LeftEdge),
         ["check box"] = (() => CheckboxElement.New(), Look.LeftEdge),
         ["checked box"] = (() => CheckboxElement.New(true), Look.LeftEdge),
         ["radio button"] = (() => RadioButtonElement.New("g"), Look.LeftEdge),

@@ -146,6 +146,18 @@ public class HultUIStrings : StringTable
     public virtual string Am => "AM";
     /// <summary>After noon, on a 12-hour clock whose culture has no word of its own.</summary>
     public virtual string Pm => "PM";
+    /// <summary>Spoken name of what a colour picker's square sets from side to side: from grey to the full
+    /// colour.</summary>
+    public virtual string ColorSaturation => "Saturation";
+    /// <summary>Spoken name of what a colour picker's square sets up and down: from black to the full
+    /// colour.</summary>
+    public virtual string ColorBrightness => "Brightness";
+    /// <summary>Spoken name of a colour picker's strip of the rainbow's colours.</summary>
+    public virtual string ColorHue => "Hue";
+    /// <summary>Spoken name of a colour picker's strip from see-through to solid.</summary>
+    public virtual string ColorOpacity => "Opacity";
+    /// <summary>Spoken name of the field in a colour picker where the colour is typed, as "#1E90FF".</summary>
+    public virtual string ColorHex => "Hex colour";
     /// <summary>Spoken name of a spinner.</summary>
     public virtual string Loading => "Loading";
     /// <summary>Spoken name of the divider between two panes.</summary>
