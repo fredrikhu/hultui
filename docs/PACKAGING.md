@@ -49,7 +49,7 @@ natives packages carry their own. Every package carries `src/icon.png`, the Hult
 | `HultUI.Terminal.XTermNet` | The terminal emulator engine behind `HultUI.Terminal`: XTerm.NET (MIT) built from `external/XTerm.NET`, upstream at a pinned commit plus HultUI's patches (`docs/design/TERMINAL.md`). Its own assembly name, so it never collides with the stock `XTerm.NET.dll`; carries upstream's licence under `licenses/XTerm.NET/`. |
 | `HultUI.Charts` | Bar, line, scatter, histogram, flame graph and sparkline charts, as elements built in `Build()` over the app's own rows (`docs/CHARTS.md`). Depends on `HultUI.Core` alone. NativeAOT-clean. First published with 0.1.0-preview.2. |
 | `HultUI.Diagrams` | Nodes in nested frames with routed edges, on a surface that pans, zooms, collapses and drills down (`docs/DIAGRAMS.md`). Brings `Msagl` 1.2.1 (MIT, netstandard2.0, no dependencies of its own) for placement inside a frame and for edge routing. NativeAOT-clean. First published with 0.1.0-preview.2. |
-| `HultUI.Icons`, `HultUI.Icons.Files`, `HultUI.Syntax`, `HultUI.Themes` | Satellite libraries. `HultUI.Icons` (the Phosphor set) brings no `HultUI.Syntax`; `HultUI.Icons.Files` (file-type glyphs) does, with TextMateSharp and Onigwrap (`docs/ICONS.md`). |
+| `HultUI.Icons`, `HultUI.Icons.Files`, `HultUI.Syntax`, `HultUI.Themes` | Satellite libraries. `HultUI.Icons` (the Phosphor set) brings no `HultUI.Syntax`; `HultUI.Icons.Files` (file-type glyphs) does, with TextMateSharp and GregsEx, its regex engine (`docs/ICONS.md`). |
 | `HultUI.SourceGenerators` | The generator/analyzers standalone, for Core-only projects. Development dependency; no lib output, no symbols package. |
 
 ## Verifying a pack

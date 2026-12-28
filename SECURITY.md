@@ -23,7 +23,8 @@ HultUI has one maintainer, so this is best effort, not a guaranteed response tim
 1. The report becomes a private draft advisory, visible only to you and the maintainer.
 2. Once the problem is confirmed, the fix is worked on in a private fork, with you if you
    want to take part.
-3. The fix ships: on `main` for the framework, in a new release for an app.
+3. The fix ships: for the framework on `main` and in a new version on nuget.org, for an app in
+   a new release.
 4. The advisory is published, crediting you unless you'd rather not be named, with a CVE
    when the problem warrants one.
 
@@ -34,8 +35,8 @@ ordinary bug in it can move to a public issue.
 
 | Component | Gets security fixes |
 |---|---|
-| The framework (`src/`, the `HultUI.*` packages) | `main`. The packages are not published to a feed yet (`0.1.0-preview`), so fixes land on `main` only. |
-| The apps: Junction, Vesper Commander, Meridian, Aperture, Reel | The latest release of each (`<app>-vX.Y.Z`). A fix ships in the next release; older releases are not patched. |
+| The framework (`src/`, the `HultUI.*` packages on nuget.org) | `main` and the latest version on nuget.org. Every version so far is a preview (`0.1.0-preview.N`). A fix lands on `main` and ships in the next one; older versions are not patched. |
+| The apps: Junction, Vesper Commander, Meridian, Aperture, Reel, Tempo, Lattice | The latest release of each (`<app>-vX.Y.Z`). A fix ships in the next release; older releases are not patched. |
 | The native packages (mpv natives, CEF natives, the CEF helper) | The latest release. |
 | Samples and spikes | No: they are examples, not products. |
 
@@ -47,7 +48,7 @@ In scope, for example:
   OS keyring, and masked input leaking through the clipboard, accessibility or an IME;
 - untrusted input the code parses: archives (a member path escaping its folder), git
   repositories, HTTP responses and HTML previews, terminal escape sequences, media files,
-  and web content in `HultUI.WebView`;
+  source files coloured by `HultUI.Syntax`, and web content in `HultUI.WebView`;
 - the release and CI workflows in `.github/workflows/`, and what the installers put on a
   machine;
 - HultUI's patches to the vendored `external/XTerm.NET/`.
@@ -55,7 +56,8 @@ In scope, for example:
 Out of scope:
 
 - vulnerabilities in upstream projects (SkiaSharp, SDL, libmpv and FFmpeg, CEF and
-  Chromium, WebView2, SSH.NET, XTerm.NET itself and others): report those upstream. Do
-  tell us if HultUI ships an affected version or uses the library in an unsafe way;
+  Chromium, WebView2, SSH.NET, TextMateSharp and its regex engine GregsEx, XTerm.NET itself
+  and others): report those upstream. Do tell us if HultUI ships an affected version or uses
+  the library in an unsafe way;
 - attacks that need control of the user's account or machine already;
 - scanner output with no demonstrated impact.

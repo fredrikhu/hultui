@@ -21,7 +21,7 @@ namespace Junction.Tests;
 [Collection("JunctionDiff")]
 public class HighlightGenerationTests
 {
-    private const int FileLines = 9_000;   // a walk of about 1.5 s here
+    private const int FileLines = 9_000;   // of which about 1,000 are walked before it is left (HeldWalkClock)
     private const int ChangedLine = FileLines - 10;
     private const string HugeLine = "    int Changed = 2;";
     private const string SmallLine = "    int Small = 2;";
@@ -138,27 +138,26 @@ public class HighlightGenerationTests
         session.PumpFrames(2);
     }
 
-    /// <summary>Huge.cs's walk under way, then Small.cs selected, uncoloured, which cancels it; until a
-    /// walk is kept with its texts (a busy machine may still be reading at the key). Huge.cs's key.</summary>
+    /// <summary>Huge.cs's walk held part-way, then Small.cs selected, uncoloured, which cancels it; until
+    /// the walk is kept with its texts. Huge.cs's key.</summary>
     private static string LeavePartWay(HeadlessSession session, JunctionApp app)
     {
-        for (int tries = 0; ; tries++)
-        {
-            int read = app.HighlightsRead;
-            Highlights(app).Clear();   // the view opened on Huge.cs, and may have coloured it
-            Invoke(app, "SelectChange", "src/Huge.cs", false);
-            session.PumpFrame();
-            string key = ShownKey(app);
-            Assert.True(SpinWait.SpinUntil(() => app.HighlightsRead > read, Wait), "the tokenize never got past its rest");
-            Thread.Sleep(300);   // no frame runs, so nothing cancels it
+        var clock = (HeldWalkClock)app.HighlightClock!;
+        clock.Hold();
+        Highlights(app).Clear();   // the view opened on Huge.cs, and may have coloured it
+        Invoke(app, "SelectChange", "src/Huge.cs", false);
+        session.PumpFrame();
+        string key = ShownKey(app);
+        clock.WaitHeld();
 
-            Highlights(app).Clear();   // a file whose colours are known leaves the walk going
-            Invoke(app, "SelectChange", "src/Small.cs", false);
-            session.PumpUntil(() => app.HighlightsPending == 0 && ShownIsCached(app) && Field(app, "_highlightRunning") is null, Wait);
-            Assert.False(Highlights(app).Contains(key), "the whole file was coloured before the key");
-            if (KeptTexts(app).Contains(key) && WalkKept(app, key)) return key;
-            Assert.True(tries < 5, "no walk was kept in six visits");
-        }
+        Highlights(app).Clear();   // a file whose colours are known leaves the walk going
+        Invoke(app, "SelectChange", "src/Small.cs", false);
+        session.PumpUntil(() => Field(app, "_highlightCancel") is CancellationTokenSource { IsCancellationRequested: true }, Wait);
+        clock.Release();
+        session.PumpUntil(() => app.HighlightsPending == 0 && ShownIsCached(app) && Field(app, "_highlightRunning") is null, Wait);
+        Assert.False(Highlights(app).Contains(key), "the whole file was coloured before the key");
+        Assert.True(KeptTexts(app).Contains(key) && WalkKept(app, key), "no walk was kept with the texts");
+        return key;
     }
 
     /// <summary>A working-tree event in the repository, as the watcher posts it, with the diff's colours
@@ -265,7 +264,7 @@ public class HighlightGenerationTests
     private static bool Coloured(HeadlessSession session, string code) =>
         Spans(session, code) is { Count: > 0 } spans && spans.Any(s => s.Color.A > 0);
 
-    /// <summary>Two modified C# files in the working tree, Huge.cs (a walk of about 1.5 s, its changed
+    /// <summary>Two modified C# files in the working tree, Huge.cs (9,000 lines, its changed
     /// line inside a block comment opened above the hunk) and Small.cs; the Changes view on screen, the
     /// watchers quiet (disposed, still listed, so a build does not start them again): the test's own
     /// calls are the events.</summary>
@@ -289,7 +288,7 @@ public class HighlightGenerationTests
                 ActiveRepoPath = repo.Path,
                 Workspaces = [new WorkspaceData { Id = "w1", Name = "Tests", RepoPaths = [repo.Path] }],
                 ActiveWorkspaceId = "w1",
-            });
+            }) { HighlightClock = new HeldWalkClock() };
             session.Application.SetRoot(app.Mount());
             session.PumpFrame();
             session.Window.PressKey(KeyCode.Digit4);

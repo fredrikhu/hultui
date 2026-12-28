@@ -24,7 +24,7 @@ focusable, focus kept across layout changes), which is what every TV app relies 
 ## 2. The rule
 
 **A bare arrow that nothing used moves the focus.** In `Window`'s key path, after a key down has
-been dispatched to the focused element and bubbled (`Window.cs`, the general branch), an Up,
+been dispatched to the focused element and bubbled (`Window.Input.cs`, the general branch), an Up,
 Down, Left or Right with no modifiers that came back with neither `Handled` nor
 `StopPropagation` moves the focus to the nearest focusable element in that direction.
 - **Candidates:** focusable, `TabIndex >= 0` (a roving list shows one stop, as for Tab), in the

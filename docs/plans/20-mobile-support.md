@@ -50,7 +50,7 @@ cache or the sources listed at the end.
 | **ICU** | Not as HultUI loads it today (§2.7) | Not as HultUI loads it today | `src/HultUI.Text/IcuLibrary.cs` |
 | **libmpv** | Builds for Android exist (mpv-android's build scripts, NDK). HultUI's own build (`native/mpv/`) covers only Windows and Linux | MPVKit-style builds exist, but their maintainers call them learning material, and `vo=gpu-next` there is "not production ready". The render API has no Metal type | `src/HultUI.Media.Mpv.Natives/README.md`; MPVKit READMEs (sources). HultUI renders mpv through `MPV_RENDER_API_TYPE` OpenGL (`src/HultUI.Media.Mpv/Mpv.cs:205`, `MpvBackend.CreateGLContext`) |
 | **Jellyfin.Sdk + Kiota (Aperture)** | Managed only. Should just work | Managed only. Should just work | `apps/Aperture/Aperture.Core/*.csproj` |
-| **TextMateSharp (Syntax)** | No natives: its `onigwrap` ships for Mac Catalyst but not Android or iOS | No | `project.assets.json`. Affects Junction and Meridian only |
+| **TextMateSharp (Syntax)** | Managed only since TextMateSharp 3 (2026-12-28). Should just work; not tried. Before, its native `onigwrap` had no Android or iOS build | Managed only. Should just work; not tried | `project.assets.json`. Affects Junction, Meridian and Vesper Commander |
 
 ### Why the build strips the mobile natives, and what turning them back on takes
 
@@ -326,7 +326,7 @@ rewrite.
 |---|---|---|---|
 | **Aperture** (Jellyfin client) | Strong: browsing and playing a media library is a phone, tablet and TV job. Its shelves already have keyboard and D-pad-style navigation: arrow keys move a cursor across cards and shelves (`apps/Aperture/Aperture/ApertureApp.Cursor.cs:396`) | `HultUI.Media.Mpv` (libmpv), `CredentialStore` (token), Jellyfin.Sdk + Kiota (managed), HTTP to a LAN server. No WebView | **The target.** Needs mpv natives per platform, a secret store, a network config, and phone-width layouts |
 | **Reel** (video player) | Medium: local files on phones live behind the system picker and `content://` URIs | `HultUI.Media.Mpv`, file dialogs, file associations (`FileAssociations.cs`, desktop) | **Second.** It shares the player UI (`HultUI.Media.VideoPlayer`) with Aperture, so it costs little once Aperture plays. Needs stream-based file opening |
-| **Junction** (git client) | Weak: desktop tool. Needs the git CLI and TextMateSharp's onigwrap, neither on mobile | git, Syntax, keyring (GitLab) | No |
+| **Junction** (git client) | Weak: desktop tool. Needs the git CLI, which mobile does not have | git, Syntax, keyring (GitLab) | No |
 | **Vesper Commander** | Weak: a dual-pane file manager has no file system to manage on iOS, and little on Android under scoped storage | file system, OLE drag, terminal | No |
 | **Meridian** (HTTP client) | Weak: request editing is keyboard-heavy. Its web preview needs a WebView | WebView, Syntax, keyring | No |
 
