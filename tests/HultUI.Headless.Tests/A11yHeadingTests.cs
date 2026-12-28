@@ -355,6 +355,59 @@ public class A11yHeadingTests
         Assert.Null(Find(70001, backward: false));
     }
 
+    /// <summary>The other attributes of a rich text, each in the VARIANT UI Automation gives it, and the format
+    /// unit, which walks the runs: a reader's "next change of format".</summary>
+    [WindowsFact]
+    [SupportedOSPlatform("windows")]
+    public void UIA_ARichTextsFonts_AreAttributes_AndTheirRunsAreItsFormatUnit()
+    {
+        using var rig = new UiaRig();
+        var bold = new RichMarks(InlineStyle.Bold);
+        var editor = RichTextEditor.New(new RichDocument(
+        [
+            RichBlock.Paragraph("One bold word", new RichSpan(4, 4, bold)), RichBlock.Paragraph("Bold", new RichSpan(0, 4, bold)),
+            RichBlock.Paragraph("plain"),
+        ])).FontFamily("Inter, sans-serif").FontSize(16).AccessibleName("Letter").Width(400).Height(400);
+        rig.Session.Window.SetRoot(Flex.Column().Children(editor));
+        Settle(rig.Session);
+
+        object Get(UiaTextRange range, int id)
+        {
+            Assert.Equal(0, range.GetAttributeValue(id, out var value));
+            if (value.AsObject() is { } told)
+            {
+                value.Free();
+                return told;
+            }
+            Assert.Equal(UiaVariant.VT_UNKNOWN, value.Vt);
+            Marshal.Release(value.PointerValue);
+            return "reserved";
+        }
+        var r = Document(rig, editor);
+        Assert.Equal("Inter", Get(r, UiaInterop.UIA_FontNameAttributeId));
+        Assert.Equal(12.0, Get(r, UiaInterop.UIA_FontSizeAttributeId));
+        Assert.Equal(false, Get(r, UiaInterop.UIA_IsItalicAttributeId));
+        Assert.Equal("Paragraph", Get(r, UiaInterop.UIA_StyleNameAttributeId));
+        Assert.Equal("reserved", Get(r, UiaInterop.UIA_FontWeightAttributeId));
+
+        Assert.Equal(0, r.ExpandToEnclosingUnit(Format));
+        var read = new List<(string, object)>();
+        int moved;
+        do
+        {
+            read.Add((TextOf(r), Get(r, UiaInterop.UIA_FontWeightAttributeId)));
+            Assert.Equal(0, r.Move(Format, 1, out moved));
+        }
+        while (moved == 1);
+        Assert.Equal([("One ", 400), ("bold", 700), (" word\n", 400), ("Bold\n", 700), ("plain", 400)], read);
+
+        r = Document(rig, editor);
+        Assert.Equal(0, r.FindAttribute(UiaInterop.UIA_FontWeightAttributeId, UiaVariant.FromInt(700), 1, out var native));
+        Assert.Equal("Bold\n", TextOf(Take(native)));
+        Assert.Equal(0, r.FindAttribute(UiaInterop.UIA_IsItalicAttributeId, UiaVariant.FromBool(true), 0, out native));
+        Assert.Equal(IntPtr.Zero, native);
+    }
+
     /// <summary>Text with no kinds of paragraph says so, and its format unit stays a word.</summary>
     [WindowsFact]
     [SupportedOSPlatform("windows")]
@@ -373,6 +426,12 @@ public class A11yHeadingTests
         Assert.Equal("one ", TextOf(r));
     }
 
+    private static (string? Style, int Start, int End) StyleRun(AccessibleText text, int offset)
+    {
+        var (attributes, start, end) = AtSpiText.GetAttributeRun(text, offset, includeDefaults: true);
+        return (attributes.FirstOrDefault(a => a.Name == "paragraph-style").Value, start, end);
+    }
+
     [Fact]
     public void ATSPI_ARichTextsHeadings_AreAParagraphStyle_AndAnEditMovesThem()
     {
@@ -384,23 +443,23 @@ public class A11yHeadingTests
         Settle(session);
 
         AccessibleText Text() => ((IAtSpiTree)bridge).Find(AtSpiConstants.AccessiblePathPrefix + editor.Id.Value)!.CurrentText!;
-        Assert.Equal(("Heading 1", 0, 8), AtSpiText.GetStyleRun(Text(), 3));
-        Assert.Equal((null, 8, 33), AtSpiText.GetStyleRun(Text(), 8));
-        Assert.Equal(("Heading 2", 33, 43), AtSpiText.GetStyleRun(Text(), 40));
-        Assert.Equal(("Heading 2", 55, 60), AtSpiText.GetStyleRun(Text(), 999));
+        Assert.Equal(("Heading 1", 0, 8), StyleRun(Text(), 3));
+        Assert.Equal((null, 8, 33), StyleRun(Text(), 8));
+        Assert.Equal(("Heading 2", 33, 43), StyleRun(Text(), 40));
+        Assert.Equal(("Heading 2", 55, 60), StyleRun(Text(), 999));
 
         // A caret move's text shares the tables of the one before it; an edit's has its own.
         editor.Focus();
         session.Window.PressKey(KeyCode.End, KeyModifiers.Ctrl);
         Settle(session);
         Assert.Equal(60, Text().Caret);
-        Assert.Equal(("Heading 1", 0, 8), AtSpiText.GetStyleRun(Text(), 3));
+        Assert.Equal(("Heading 1", 0, 8), StyleRun(Text(), 3));
         session.Window.PressKey(KeyCode.Home, KeyModifiers.Ctrl);
         Settle(session);
         Assert.Equal(0, Text().Caret);
         session.Window.TypeText("The ");
         Settle(session);
         Assert.Equal("The Meeting", Text().Text.Split('\n')[0]);
-        Assert.Equal(("Heading 1", 0, 12), AtSpiText.GetStyleRun(Text(), 10));
+        Assert.Equal(("Heading 1", 0, 12), StyleRun(Text(), 10));
     }
 }

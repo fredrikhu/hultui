@@ -13,8 +13,7 @@ public partial class RichTextEditorElement
 
     private RichTextTheme _rt = new();
     private Color _linkColor, _codeBackground, _quoteBar, _quoteText, _checked, _checkedText, _rule, _rawText;
-    private Color _checkBorder, _tableBorder, _tableHeader, _ring, _findHit, _findCurrent;
-    private int _themeStamp;
+    private Color _checkBorder, _tableBorder, _tableHeader, _ring, _findHit, _findCurrent, _field;
 
     private void ApplyRichTheme(Theme theme)
     {
@@ -40,7 +39,7 @@ public partial class RichTextEditorElement
         if (ReferenceEquals(rt, _rt) && link == _linkColor && code == _codeBackground && bar == _quoteBar
             && quote == _quoteText && check == _checked && checkedText == _checkedText && rule == _rule
             && raw == _rawText && checkBorder == _checkBorder && tableBorder == _tableBorder && tableHeader == _tableHeader
-            && ring == _ring && findHit == _findHit && findCurrent == _findCurrent)
+            && ring == _ring && findHit == _findHit && findCurrent == _findCurrent && BackgroundColor == _field)
             return;
 
         // Heading sizes, the code face and the spacing are the rich text theme's: an editor as tall
@@ -49,93 +48,28 @@ public partial class RichTextEditorElement
         (_rt, _linkColor, _codeBackground, _quoteBar, _quoteText) = (rt, link, code, bar, quote);
         (_checked, _checkedText, _rule, _rawText, _checkBorder) = (check, checkedText, rule, raw, checkBorder);
         (_tableBorder, _tableHeader, _ring, _findHit, _findCurrent) = (tableBorder, tableHeader, ring, findHit, findCurrent);
-        _themeStamp++;
+        _field = BackgroundColor;
+        _look = null;
         MarkPaintDirty();
     }
 
-    /// <summary>The style a block's text is laid out in: the element's, sized and weighted for a
-    /// heading, in the code face for code, muted for a quote or a done task, weighted for a
-    /// table's header.</summary>
-    private ResolvedInheritedStyle BlockStyle(RichBlock block, ResolvedInheritedStyle body)
+    // The theme's part of it with the text style around: what blocks are laid out and drawn in, and what a
+    // reader is told of their fonts and colours. Made again when either changes.
+    private RichTextLook? _look;
+
+    private RichTextLook LookNow()
     {
-        var style = body with
+        var body = ResolvedInherited;
+        // As Render fills the field: a theme may give the focused one a colour of its own.
+        var background = _focused && FocusBackground is { } focused ? focused : _field;
+        return _look is { } look && look.Body == body && look.Background == background ? look : _look = new RichTextLook
         {
-            TextAlign = block.Align switch
-            {
-                BlockAlign.Center => TextAlign.Center,
-                BlockAlign.End => TextAlign.End,
-                _ => TextAlign.Start,
-            },
+            Body = body, Theme = _rt, Link = _linkColor, CodeBackground = _codeBackground, QuoteText = _quoteText,
+            CheckedText = _checkedText, RawText = _rawText, Background = background,
         };
-        switch (block.Kind)
-        {
-            case BlockKind.Heading:
-                return style with
-                {
-                    FontSize = body.FontSize * _rt.HeadingScaleOf(block.HeadingLevel),
-                    FontWeight = _rt.HeadingWeight,
-                };
-            case BlockKind.CodeBlock:
-                return style with { FontFamily = _rt.CodeFamily, FontSize = body.FontSize * _rt.CodeScale, TextAlign = TextAlign.Start };
-            case BlockKind.Raw:
-                return style with
-                {
-                    FontFamily = _rt.CodeFamily, FontSize = body.FontSize * _rt.CodeScale,
-                    TextColor = _rawText, TextAlign = TextAlign.Start,
-                };
-            case BlockKind.Quote:
-                return style with { TextColor = _quoteText };
-            case BlockKind.TaskItem when block.Checked:
-                return style with
-                {
-                    TextColor = _checkedText,
-                    Decoration = _rt.StrikeCheckedText ? TextDecoration.LineThrough : style.Decoration,
-                };
-            case BlockKind.TableCell when block.Row == 0:
-                return style with { FontWeight = _rt.TableHeaderWeight };
-            default:
-                return style;
-        }
-    }
-
-    /// <summary>A block's marks as the spans its paragraph is shaped and drawn with: what each
-    /// mark looks like is decided here, from the theme. An exact array: a list of them was a
-    /// list and its array for every block laid out.</summary>
-    private TextSpan[]? SpansOf(RichBlock block, ResolvedInheritedStyle style)
-    {
-        if (block.IsPreformatted || block.Spans.Length == 0) return null;
-        var spans = new TextSpan[block.Spans.Length];
-        for (int i = 0; i < spans.Length; i++)
-        {
-            var span = block.Spans[i];
-            var m = span.Marks;
-            bool code = m.Has(InlineStyle.Code);
-            var decoration = TextDecoration.None;
-            if (m.Has(InlineStyle.Underline) || m.Link is not null) decoration |= TextDecoration.Underline;
-            if (m.Has(InlineStyle.Strike)) decoration |= TextDecoration.LineThrough;
-
-            spans[i] = new TextSpan(
-                span.Start, span.Length,
-                m.Link is not null ? _linkColor : m.Color ?? (m.Highlight is { } marker ? TextOn(marker) : default),
-                m.Highlight ?? (code ? _codeBackground : default),
-                decoration,
-                m.Has(InlineStyle.Bold) ? FontWeight.Bold : null,
-                m.Has(InlineStyle.Italic) ? FontSlant.Italic : null,
-                m.Size ?? (code ? style.FontSize * _rt.CodeScale : null),
-                m.Family ?? (code ? _rt.CodeFamily : null));
-        }
-        return spans;
     }
 
     private static Color Tint(Color c, byte alpha) => new(c.R, c.G, c.B, alpha);
-
-    // Text on a highlight whose own colour was not chosen: dark on a light marker, light on a
-    // dark one. The theme's text colour would put white on yellow in a dark theme.
-    private static Color TextOn(Color background)
-    {
-        float luminance = (0.2126f * background.R + 0.7152f * background.G + 0.0722f * background.B) / 255f;
-        return luminance > 0.55f ? new Color(17, 17, 17) : new Color(250, 250, 250);
-    }
 
     // ── Block layout ──
 
@@ -233,8 +167,7 @@ public partial class RichTextEditorElement
     private readonly List<BlockLayout> _pictures = [];
     private RichDocument? _laidOutDocument;
     private float _laidOutWidth = -1;
-    private int _laidOutStamp = -1;
-    private ResolvedInheritedStyle _laidOutBody;
+    private RichTextLook? _laidOutLook;
     private float _documentHeight;
     private IRenderContext? _renderCtx;
 
@@ -248,27 +181,25 @@ public partial class RichTextEditorElement
     private void EnsureLayout(IRenderContext ctx, float width)
     {
         var doc = _state.Document;
-        var body = ResolvedInherited;
-        bool sameFrame = width == _laidOutWidth && _themeStamp == _laidOutStamp && body == _laidOutBody
-            && ReferenceEquals(ctx, _renderCtx);
+        var look = LookNow();
+        bool sameFrame = width == _laidOutWidth && look.LaysOutAs(_laidOutLook) && ReferenceEquals(ctx, _renderCtx);
+        _laidOutLook = look;
         if (sameFrame && ReferenceEquals(doc, _laidOutDocument)) return;
 
         _renderCtx = ctx;
         _layouts++;
         if (sameFrame && _laidOutDocument is { } old && old.BlockCount == _blocks.Count)
-            Relayout(ctx, old, doc, width, body);
+            Relayout(ctx, old, doc, width, look);
         else
-            LayoutAll(ctx, doc, width, body, keep: sameFrame);
+            LayoutAll(ctx, doc, width, look, keep: sameFrame);
 
         _laidOutDocument = doc;
         _laidOutWidth = width;
-        _laidOutStamp = _themeStamp;
-        _laidOutBody = body;
     }
 
     // Every block: the first layout, a new width or theme, a document handed in, a picture that
     // arrived. With `keep`, a block laid out before at this width keeps its layout.
-    private void LayoutAll(IRenderContext ctx, RichDocument doc, float width, ResolvedInheritedStyle body, bool keep)
+    private void LayoutAll(IRenderContext ctx, RichDocument doc, float width, RichTextLook look, bool keep)
     {
         Dictionary<RichBlock, BlockLayout>? reuse = null;
         if (keep && _blocks.Count > 0)
@@ -279,12 +210,12 @@ public partial class RichTextEditorElement
         }
         _blocks.Clear();
         CollectionsMarshal.SetCount(_blocks, doc.BlockCount);
-        LayOut(ctx, doc, CollectionsMarshal.AsSpan(_blocks), 0, doc.BlockCount, width, body, reuse);
+        LayOut(ctx, doc, CollectionsMarshal.AsSpan(_blocks), 0, doc.BlockCount, width, look, reuse);
         Place(doc, 0);
     }
 
     // After an edit: what it replaced, widened to whole tables, is laid out; the rest is moved.
-    private void Relayout(IRenderContext ctx, RichDocument old, RichDocument doc, float width, ResolvedInheritedStyle body)
+    private void Relayout(IRenderContext ctx, RichDocument old, RichDocument doc, float width, RichTextLook look)
     {
         var a = old.Blocks;
         var b = doc.Blocks;
@@ -331,24 +262,24 @@ public partial class RichTextEditorElement
             all.Slice(oldEnd, suffix).CopyTo(all.Slice(end, suffix));
             if (b.Length < oldCount) CollectionsMarshal.SetCount(_blocks, b.Length);
         }
-        LayOut(ctx, doc, CollectionsMarshal.AsSpan(_blocks), start, end, width, body, reuse);
+        LayOut(ctx, doc, CollectionsMarshal.AsSpan(_blocks), start, end, width, look, reuse);
         Place(doc, start);
     }
 
     // Lays out blocks [from, to) into `into`, whole tables at a time.
     private void LayOut(IRenderContext ctx, RichDocument doc, Span<BlockLayout> into, int from, int to, float width,
-        ResolvedInheritedStyle body, Dictionary<RichBlock, BlockLayout>? reuse)
+        RichTextLook look, Dictionary<RichBlock, BlockLayout>? reuse)
     {
         for (int i = from; i < to; i++)
         {
             var block = doc[i];
             if (block.IsTableCell && doc.TableAt(i) is { } range)
             {
-                BuildTable(ctx, doc, range, width, body, reuse, into);
+                BuildTable(ctx, doc, range, width, look, reuse, into);
                 i = range.End - 1;
                 continue;
             }
-            into[i] = reuse is not null && reuse.Remove(block, out var kept) ? kept : Build(ctx, block, width, body);
+            into[i] = reuse is not null && reuse.Remove(block, out var kept) ? kept : Build(ctx, block, width, look);
         }
     }
 
@@ -367,7 +298,7 @@ public partial class RichTextEditorElement
         for (int i = from; i < blocks.Length; i++)
         {
             var bl = blocks[i];
-            float space = i == 0 ? 0 : SpaceBetween(doc[i - 1], bl.Block, bl.Style.FontSize);
+            float space = (i == 0 ? 0 : SpaceBetween(doc[i - 1], bl.Block, bl.Style.FontSize)) + SpaceForImagesToCome(i);
             y += space;
             if (bl.Table is { } table)
             {
@@ -388,16 +319,16 @@ public partial class RichTextEditorElement
             bl.Top = y;
             y += bl.Height;
         }
-        _documentHeight = y;
+        _documentHeight = y + SpaceForImagesToCome(blocks.Length);
 
         _pictures.Clear();
         foreach (var bl in blocks)
             if (bl.Block.Kind == BlockKind.Image) _pictures.Add(bl);
     }
 
-    private BlockLayout Build(IRenderContext ctx, RichBlock block, float width, ResolvedInheritedStyle body)
+    private BlockLayout Build(IRenderContext ctx, RichBlock block, float width, RichTextLook look)
     {
-        var style = BlockStyle(block, body);
+        var style = look.StyleOf(block);
         float indent = block.Indent * _rt.IndentWidth;
         float textX = indent, textY = 0, padRight = 0, padBottom = 0;
 
@@ -426,7 +357,7 @@ public partial class RichTextEditorElement
         }
 
         float textWidth = Math.Max(1f, width - textX - padRight);
-        var paragraph = ctx.LayoutParagraph(block.Text, style, textWidth, SpansOf(block, style));
+        var paragraph = ctx.LayoutParagraph(block.Text, style, textWidth, look.SpansOf(block, style));
         return new BlockLayout
         {
             Block = block, Paragraph = paragraph, Style = style, TextX = textX, TextY = textY,
@@ -513,7 +444,7 @@ public partial class RichTextEditorElement
     /// Junction's Markdown view shares it — and each row is as tall as its tallest cell.
     /// </summary>
     private TableLayout BuildTable(IRenderContext ctx, RichDocument doc, RichTableRange range, float width,
-        ResolvedInheritedStyle body, Dictionary<RichBlock, BlockLayout>? reuse, Span<BlockLayout> into)
+        RichTextLook look, Dictionary<RichBlock, BlockLayout>? reuse, Span<BlockLayout> into)
     {
         float border = _rt.TableBorderWidth;
         var pad = _rt.TableCellPadding;
@@ -523,9 +454,9 @@ public partial class RichTextEditorElement
             var block = doc[k];
             BlockLayout? kept = null;
             if (reuse is not null && reuse.Remove(block, out var old)) kept = old;
-            var style = BlockStyle(block, body);
+            var style = look.StyleOf(block);
             float natural = kept is { NaturalWidth: >= 0 } ? kept.NaturalWidth
-                : ctx.LayoutParagraph(block.Text, style, float.PositiveInfinity, SpansOf(block, style)).Size.Width;
+                : ctx.LayoutParagraph(block.Text, style, float.PositiveInfinity, look.SpansOf(block, style)).Size.Width;
             into[k] = kept ?? new BlockLayout { Block = block, Paragraph = null, Style = style, TextX = 0, TextY = pad.Top };
             into[k].NaturalWidth = natural;
             int column = range.ColumnOf(k);
@@ -544,7 +475,7 @@ public partial class RichTextEditorElement
                 var bl = into[k];
                 float textWidth = Math.Max(1f, columnX[c + 1] - columnX[c] - border - pad.Horizontal);
                 if (bl.Paragraph is not { } p || p.MaxWidth != textWidth)
-                    bl.Paragraph = ctx.LayoutParagraph(bl.Block.Text, bl.Style, textWidth, SpansOf(bl.Block, bl.Style));
+                    bl.Paragraph = ctx.LayoutParagraph(bl.Block.Text, bl.Style, textWidth, look.SpansOf(bl.Block, bl.Style));
                 bl.Table = table;
                 bl.CellRow = r;
                 bl.CellColumn = c;
@@ -761,12 +692,12 @@ public partial class RichTextEditorElement
     private float MeasureDocumentHeight(IMeasureContext ctx, float width)
     {
         var doc = _state.Document;
-        var body = ResolvedInherited;
-        float y = 0;
+        var look = LookNow();
+        float y = SpaceForImagesToCome();
         for (int i = 0; i < doc.BlockCount; i++)
         {
             var block = doc[i];
-            var style = BlockStyle(block, body);
+            var style = look.StyleOf(block);
             if (i > 0) y += SpaceBetween(doc[i - 1], block, style.FontSize);
             if (block.Kind == BlockKind.Rule) { y += _rt.RuleHeight; continue; }
             if (block.Kind == BlockKind.Image)
@@ -776,7 +707,7 @@ public partial class RichTextEditorElement
             }
             if (block.IsTableCell && doc.TableAt(i) is { } range)
             {
-                y += MeasureTableHeight(ctx, doc, range, width, body);
+                y += MeasureTableHeight(ctx, doc, range, width, look);
                 i = range.End - 1;
                 continue;
             }
@@ -791,14 +722,14 @@ public partial class RichTextEditorElement
                 padRight = _rt.CodeBlockPadding.Right;
                 pads = _rt.CodeBlockPadding.Vertical;
             }
-            y += pads + MeasureTextHeight(ctx, block, style, Math.Max(1f, width - textX - padRight));
+            y += pads + MeasureTextHeight(ctx, look, block, style, Math.Max(1f, width - textX - padRight));
         }
         return y;
     }
 
     // BuildTable's arithmetic on the measure context.
     private float MeasureTableHeight(IMeasureContext ctx, RichDocument doc, RichTableRange range, float width,
-        ResolvedInheritedStyle body)
+        RichTextLook look)
     {
         float border = _rt.TableBorderWidth;
         var pad = _rt.TableCellPadding;
@@ -806,8 +737,8 @@ public partial class RichTextEditorElement
         for (int k = range.Start; k < range.End; k++)
         {
             var block = doc[k];
-            var style = BlockStyle(block, body);
-            float natural = ctx.MeasureText(block.Text, style, float.PositiveInfinity, null, TextOverflow.Clip, SpansOf(block, style)).Width;
+            var style = look.StyleOf(block);
+            float natural = ctx.MeasureText(block.Text, style, float.PositiveInfinity, null, TextOverflow.Clip, look.SpansOf(block, style)).Width;
             naturals[range.ColumnOf(k)] = Math.Max(naturals[range.ColumnOf(k)], natural);
         }
         var columnX = ColumnEdges(naturals, width, border, pad);
@@ -819,7 +750,7 @@ public partial class RichTextEditorElement
             {
                 var block = doc[range.IndexOf(r, c)];
                 float textWidth = Math.Max(1f, columnX[c + 1] - columnX[c] - border - pad.Horizontal);
-                tallest = Math.Max(tallest, pad.Vertical + MeasureTextHeight(ctx, block, BlockStyle(block, body), textWidth));
+                tallest = Math.Max(tallest, pad.Vertical + MeasureTextHeight(ctx, look, block, look.StyleOf(block), textWidth));
             }
             h += tallest + border;
         }
@@ -827,9 +758,9 @@ public partial class RichTextEditorElement
     }
 
     // Empty text and a final newline each still take a line, as the paragraph does.
-    private float MeasureTextHeight(IMeasureContext ctx, RichBlock block, ResolvedInheritedStyle style, float width)
+    private float MeasureTextHeight(IMeasureContext ctx, RichTextLook look, RichBlock block, ResolvedInheritedStyle style, float width)
     {
         string text = block.Text.Length == 0 || block.Text.EndsWith('\n') ? block.Text + (char)0x200B : block.Text;
-        return ctx.MeasureText(text, style, width, null, TextOverflow.Clip, SpansOf(block, style)).Height;
+        return ctx.MeasureText(text, style, width, null, TextOverflow.Clip, look.SpansOf(block, style)).Height;
     }
 }

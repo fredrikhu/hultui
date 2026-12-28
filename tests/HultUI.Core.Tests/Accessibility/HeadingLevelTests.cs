@@ -201,40 +201,38 @@ public class HeadingLevelTests
 
     // ── Rich text ──
 
-    private static (string Text, int Level) Part(RichDocument doc, RichTextHeadings headings, int offset)
-    {
-        var (start, end, level) = headings.PartAt(offset);
-        return (doc.ToPlainText()[start..end], level);
-    }
+    private static AccessibleText TextOf(RichDocument doc) => NodeOf(RichTextEditorElement.New(doc)).CurrentText!;
 
     [Fact]
-    public void ARichText_IsHeadings_AndTheTextBetweenThem()
+    public void ARichTextsHeadings_AreRunsOfTheirOwn()
     {
         var doc = new RichDocument(
         [
             RichBlock.Paragraph("Before"),
             RichBlock.Heading(1, "Meeting"),
             RichBlock.Paragraph("One"),
-            RichBlock.Of(BlockKind.BulletItem, "Two"),
+            RichBlock.Paragraph("Two"),
             RichBlock.Heading(2, "Decisions"),
             RichBlock.Heading(2, "To do"),
             RichBlock.Paragraph(""),
             RichBlock.Heading(3, ""),
         ]);
-        var headings = new RichTextHeadings(doc, doc.ToPlainText());
+        var text = TextOf(doc);
         var found = new List<(string, int)>();
-        for (int at = 0; ; at = headings.PartAt(at).End)
+        for (int at = 0; ;)
         {
-            found.Add(Part(doc, headings, at));
+            var (start, end, format, _) = text.Formats!.RunAt(at);
+            found.Add((text.Text[start..end], format.HeadingLevel));
             if (at == doc.Length) break;
+            at = end;
         }
         // Each heading is one of its own, two in a row too, with the line break that ends it.
         Assert.Equal(
             [("Before\n", 0), ("Meeting\n", 1), ("One\nTwo\n", 0), ("Decisions\n", 2), ("To do\n", 2), ("\n", 0), ("", 3)], found);
-        // Every offset is of the part that covers it.
+        // Every offset is of the run that covers it.
         for (int at = 0; at <= doc.Length; at++)
         {
-            var (start, end, _) = headings.PartAt(at);
+            var (start, end, _, _) = text.Formats.RunAt(at);
             Assert.True(start <= at && (at < end || end == doc.Length), $"{at}: [{start}, {end})");
         }
     }
@@ -242,15 +240,19 @@ public class HeadingLevelTests
     /// <summary>Found in the text the editor gives a reader, where a picture has words the document has
     /// not.</summary>
     [Fact]
-    public void APicturesWords_CountInTheParts()
+    public void APicturesWords_CountInTheRuns()
     {
-        var doc = new RichDocument([RichBlock.Picture(new RichImage("a.png", "A cat")), RichBlock.Heading(2, "After"),
-            RichBlock.Picture(new RichImage("b.png", "A dog"))]);
-        var text = NodeOf(RichTextEditorElement.New(doc)).CurrentText!;
+        var text = TextOf(new RichDocument([RichBlock.Picture(new RichImage("a.png", "A cat")), RichBlock.Heading(2, "After"),
+            RichBlock.Picture(new RichImage("b.png", "A dog"))]));
         Assert.Equal("A cat\nAfter\nA dog", text.Text);
-        Assert.Equal((0, 6, 0), text.Headings!.PartAt(3));
-        Assert.Equal((6, 12, 2), text.Headings.PartAt(6));
-        Assert.Equal((12, 17, 0), text.Headings.PartAt(17));
-        Assert.Same(text.Headings, text.Headings);
+        (int, int, int) Run(int at)
+        {
+            var (start, end, format, _) = text.Formats!.RunAt(at);
+            return (start, end, format.HeadingLevel);
+        }
+        Assert.Equal((0, 6, 0), Run(3));
+        Assert.Equal((6, 12, 2), Run(6));
+        Assert.Equal((12, 17, 0), Run(17));
+        Assert.Same(text.Formats, text.Formats);
     }
 }

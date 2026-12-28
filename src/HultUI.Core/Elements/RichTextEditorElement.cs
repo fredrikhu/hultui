@@ -133,7 +133,15 @@ public partial class RichTextEditorElement : BoxElement, IScrollbarDraggable, IA
 
     private protected override void OnTakesEditsChanged()
     {
-        if (!TakesEdits) CancelComposition();
+        if (TakesEdits) return;
+        CancelComposition();
+        CallOffImages();
+    }
+
+    protected override void OnUnmounted()
+    {
+        base.OnUnmounted();
+        CallOffImages();
     }
 
     private void CancelComposition()
@@ -253,6 +261,7 @@ public partial class RichTextEditorElement : BoxElement, IScrollbarDraggable, IA
         _preferredX = -1;
         _upstream = false;
         _pressedLink = -1;
+        MoveImagesToCome();
         if (_links is { Current: >= 0 }) FindLinks(_state.Document);   // the keyboard stays on its link
         if (_autoHeight is not null) MarkLayoutDirty();
         MarkPaintDirty();
@@ -299,6 +308,8 @@ public partial class RichTextEditorElement : BoxElement, IScrollbarDraggable, IA
         LinkActivated = e.LinkActivated;
         LinkRequested = e.LinkRequested;
         ImageRequested = e.ImageRequested;
+        ImagePasted = e.ImagePasted;
+        ImagePasteFailed = e.ImagePasteFailed;
         // Set every build, changed or not: a picture that has arrived since is drawn now.
         ImageResolver = e.ImageResolver;
         Search = e.Search;

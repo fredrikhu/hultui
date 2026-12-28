@@ -501,7 +501,7 @@ public class RichTableTests
             if (rng.Next(3) == 0) s.Select(Any(), Any());
             else s.Select(RichSelection.Caret(Any()));
             var before = s.Document;
-            switch (rng.Next(14))
+            switch (rng.Next(15))
             {
                 case 0: s.InsertText("q"); break;
                 case 1: s.InsertText("w\nv"); break;
@@ -517,6 +517,7 @@ public class RichTableTests
                 case 11: s.InsertTable(rng.Next(1, 3), rng.Next(1, 3)); break;
                 case 12: s.SetBlockKind(rng.Next(2) == 0 ? BlockKind.BulletItem : BlockKind.Paragraph); break;
                 case 13: s.InsertImage(new RichImage("r")); break;
+                case 14: s.InsertImage(new RichImage("r"), Any(), out _); break;
             }
             if (!ReferenceEquals(before, s.Document)) steps++;
             Assert.Same(s.Document, RichTable.Normalize(s.Document));

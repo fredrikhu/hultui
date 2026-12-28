@@ -277,6 +277,7 @@ function Invoke-OneCheck {
     $wantVideo = $Record -or ($ReaderName -eq 'narrator') -or @($Check.steps | Where-Object { Get-Field (Get-Field $_ 'expect' $null) 'judgment' $null }).Count -gt 0
 
     Invoke-Guest { Get-ChildItem 'C:\harness\out' -File | Remove-Item -Force }
+    $nvdaIni = @(Get-Field $Check 'nvdaIni' $null | Where-Object { $_ }) -join "`n"
     $started = @(); $recorderPids = @()
     try {
         $r = Invoke-GuestDesktop -ScriptText "(Start-Process powershell.exe -ArgumentList '-NoProfile -ExecutionPolicy Bypass -File C:\harness\foreground.ps1' -WindowStyle Hidden -PassThru).Id"
@@ -295,6 +296,15 @@ function Invoke-OneCheck {
                     $ini = [IO.File]::ReadAllText($f) -replace 'loggingLevel = IO', 'loggingLevel = DEBUG'
                     if ($ini -notmatch '\[debugLog\]') { $ini += "`n[debugLog]`n`tUIA = True`n`tevents = True`n" }
                     [IO.File]::WriteAllText($f, $ini)
+                }
+            }
+            # A check's own "nvdaIni": lines added to NVDA's settings, for that check alone.
+            if ($nvdaIni) {
+                Invoke-Guest -ArgumentList $nvdaIni -Script {
+                    param($lines)
+                    $f = 'C:\Users\reader\AppData\Roaming\nvda\nvda.ini'
+                    Copy-Item $f "$f.before" -Force
+                    [IO.File]::AppendAllText($f, "`n$lines`n")
                 }
             }
             $r = Invoke-GuestDesktop -ScriptText "(Start-Process 'C:\Program Files\NVDA\nvda.exe' -PassThru).Id"
@@ -382,6 +392,13 @@ function Invoke-OneCheck {
         Invoke-Guest -ArgumentList (, [int[]]$started) -Script {
             param($ids)
             foreach ($i in ($ids | Sort-Object -Descending)) { if (Get-Process -Id $i -ErrorAction SilentlyContinue) { Stop-Process -Id $i -Force } }
+        }
+        if ($ReaderName -eq 'nvda' -and $nvdaIni) {
+            # After NVDA has ended: it writes its settings as it goes.
+            Invoke-Guest {
+                $f = 'C:\Users\reader\AppData\Roaming\nvda\nvda.ini'
+                if (Test-Path "$f.before") { Move-Item "$f.before" $f -Force }
+            }
         }
         Start-Sleep -Seconds 1
         $s = Get-ReaderSession

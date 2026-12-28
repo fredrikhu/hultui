@@ -22,7 +22,7 @@ public partial class RichTextEditorElement
 
     /// <summary>Runs when a person asks to add a picture, or to change the one selected
     /// (<see cref="RichEditState.CurrentImage"/>): the toolbar's Picture button, the context menu.
-    /// An app shows its own picker and calls <see cref="RichEditState.InsertImage"/> or
+    /// An app shows its own picker and calls <see cref="RichEditState.InsertImage(RichImage)"/> or
     /// <see cref="RichEditState.SetImage"/>. Without it, nothing offers pictures.</summary>
     public Action? ImageRequested { get; set; }
 
@@ -174,7 +174,7 @@ public partial class RichTextEditorElement
             case 'x' when shift: if (!ReadOnly && _state.ToggleStyle(InlineStyle.Strike)) AnnounceStyle(InlineStyle.Strike, HultUIStrings.Current.Strikethrough); return true;
             case 'x': if (!ReadOnly) Cut(); return true;
             case 'v': if (!ReadOnly) Paste(plainText: shift); return true;
-            case 'z': if (!ReadOnly) { if (shift) _state.Redo(); else _state.Undo(); } return true;
+            case 'z': if (!ReadOnly) { if (shift) _state.Redo(); else Undo(); } return true;
             case 'y': if (!ReadOnly) _state.Redo(); return true;
             case 'b': if (!ReadOnly && _state.ToggleStyle(InlineStyle.Bold)) AnnounceStyle(InlineStyle.Bold, HultUIStrings.Current.Bold); return true;
             case 'i': if (!ReadOnly && _state.ToggleStyle(InlineStyle.Italic)) AnnounceStyle(InlineStyle.Italic, HultUIStrings.Current.Italic); return true;
@@ -566,7 +566,9 @@ public partial class RichTextEditorElement
     }
 
     /// <summary>Pastes what another rich editor copied as it was; anything else as text, in the
-    /// marks typing would take. <paramref name="plainText"/> pastes text even when there is more.</summary>
+    /// marks typing would take; and a picture, where there is no text, by way of
+    /// <see cref="ImagePasted"/>. <paramref name="plainText"/> pastes text even when there is more, and
+    /// nothing else.</summary>
     public void Paste(bool plainText = false)
     {
         if (ReadOnly || Clipboard is null) return;
@@ -574,7 +576,17 @@ public partial class RichTextEditorElement
             _state.InsertFragment(fragment);
         else if (Clipboard.GetText() is { Length: > 0 } text)
             _state.InsertText(text);
+        else if (!plainText)
+            PasteImage();
     }
+
+    /// <summary>Undo as Ctrl+Z, the menu and the toolbar do it: the last edit
+    /// (<see cref="RichEditState.Undo"/>), or, right after a picture was pasted that the app has not stored
+    /// yet, that picture, which is not in the document and is called off.</summary>
+    public bool Undo() => CallOffLastImage() || _state.Undo();
+
+    /// <summary>Whether <see cref="Undo"/> has something to take back.</summary>
+    public bool CanUndo => LastImageToUndo is not null || _state.CanUndo;
 
     // ── Context menu ──
 
@@ -627,7 +639,7 @@ public partial class RichTextEditorElement
 
         if (!ReadOnly)
         {
-            items.Add(ContextMenuItem.Edit(EditCommand.Undo, () => _state.Undo(), disabled: !_state.CanUndo));
+            items.Add(ContextMenuItem.Edit(EditCommand.Undo, () => Undo(), disabled: !CanUndo));
             items.Add(ContextMenuItem.Edit(EditCommand.Redo, () => _state.Redo(), disabled: !_state.CanRedo));
             items.Add(ContextMenuItem.Separator());
             items.Add(ContextMenuItem.Edit(EditCommand.Cut, Cut, disabled: !hasSelection));
@@ -635,7 +647,8 @@ public partial class RichTextEditorElement
         items.Add(ContextMenuItem.Edit(EditCommand.Copy, Copy, disabled: !hasSelection));
         if (!ReadOnly)
             items.Add(ContextMenuItem.Edit(EditCommand.Paste, () => Paste(),
-                disabled: Clipboard?.GetText() is null && Clipboard?.HasFormat(RichClipboard.MimeType) != true));
+                disabled: Clipboard?.GetText() is null && Clipboard?.HasFormat(RichClipboard.MimeType) != true
+                    && ImageFormatToPaste is null));
         items.Add(ContextMenuItem.Separator());
         items.Add(ContextMenuItem.Edit(EditCommand.SelectAll, _state.SelectAll));
         return items;

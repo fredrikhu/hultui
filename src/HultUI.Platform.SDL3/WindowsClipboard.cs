@@ -19,13 +19,16 @@ namespace HultUI.Platform.SDL3;
 /// every Windows app actually reads), HTML becomes the registered "HTML Format" with the
 /// header Word and browsers require, RTF the registered "Rich Text Format", and a
 /// <c>text/uri-list</c> of <c>file:</c> URIs becomes <c>CF_HDROP</c>, the file list Explorer
-/// copies and pastes (<see cref="WindowsFileList"/>). Anything
+/// copies and pastes (<see cref="WindowsFileList"/>). A picture is read from the registered
+/// "PNG", or else from the bitmap (<c>CF_DIB</c>) that a screenshot is
+/// (<see cref="WindowsBitmap"/>). Anything
 /// unmapped is registered under its MIME string and round-trips verbatim between HultUI
 /// apps.</para>
 /// </summary>
 [SupportedOSPlatform("windows")]
 internal static partial class WindowsClipboard
 {
+    private const uint CF_DIB = 8;
     private const uint CF_UNICODETEXT = 13;
     private const uint CF_HDROP = 15;
     private const uint GMEM_MOVEABLE = 0x0002;
@@ -72,12 +75,26 @@ internal static partial class WindowsClipboard
         }
     }
 
-    public static bool HasFormat(string mime) => IsClipboardFormatAvailable(FormatFor(mime));
+    public static bool HasFormat(string mime) =>
+        IsClipboardFormatAvailable(FormatFor(mime)) || (mime == ClipboardFormats.Png && IsClipboardFormatAvailable(CF_DIB));
 
     public static byte[]? TryGetData(nint hwnd, string mime)
     {
         uint format = FormatFor(mime);
-        if (!IsClipboardFormatAvailable(format)) return null;
+        if (!IsClipboardFormatAvailable(format))
+        {
+            // Windows makes a CF_DIB of any bitmap that is put on the clipboard.
+            if (mime != ClipboardFormats.Png || !IsClipboardFormatAvailable(CF_DIB)) return null;
+            format = CF_DIB;
+        }
+        if (Read(hwnd, mime, format) is not { } raw) return null;
+        // With the clipboard closed again: a screenshot takes a while to make a PNG of.
+        return format == CF_DIB ? WindowsBitmap.ToPng(raw) : raw;
+    }
+
+    // What the clipboard has in `format`, decoded as `mime` where the two are one.
+    private static byte[]? Read(nint hwnd, string mime, uint format)
+    {
         if (!Open(hwnd)) return null;
 
         try

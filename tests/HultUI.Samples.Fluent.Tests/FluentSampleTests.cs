@@ -3,6 +3,7 @@ using HultUI.Core.Builders;
 using HultUI.Core.Elements;
 using HultUI.Core.Events;
 using HultUI.Core.Primitives;
+using HultUI.Core.RichText;
 using HultUI.Headless;
 using Xunit;
 
@@ -488,6 +489,40 @@ public class FluentSampleTests
         finally
         {
             File.Delete(path);
+        }
+    }
+
+    /// <summary>A picture pasted into the notes is kept as a file and drawn from it, and what is typed until
+    /// then stands after it.</summary>
+    [Fact]
+    public void APictureIsPastedIntoTheNotes()
+    {
+        var (session, app, _root) = Start();
+        using var _ = session;
+        GoTo(session, "Rich text");
+        var editor = app.NotesEditor.Current!;
+        var png = Pages.AuroraPng(120, 40);
+        session.Window.Clipboard.Data["image/png"] = png;
+        editor.Focus();
+        editor.State.Select(RichSelection.Caret(1, 4));
+        session.PumpFrame();
+        session.Window.PressKey(KeyCode.V, KeyModifiers.Ctrl);
+        session.PumpFrame();
+        session.Window.TypeText("!");
+        Assert.StartsWith("Text!", app.Notes[1].Text);
+
+        session.PumpUntil(() => app.Notes[2].Kind == BlockKind.Image, TimeSpan.FromSeconds(10));
+        session.PumpFrames(2);
+        var picture = app.Notes[2].Image!;
+        try
+        {
+            Assert.Equal(png, File.ReadAllBytes(picture.Source));
+            Assert.Equal((120, 40), (app.Picture(picture.Source)!.IntrinsicSize.Width, app.Picture(picture.Source)!.IntrinsicSize.Height));
+            Assert.Equal(("Text", "! can be"), (app.Notes[1].Text, app.Notes[3].Text[..8]));
+        }
+        finally
+        {
+            File.Delete(picture.Source);
         }
     }
 

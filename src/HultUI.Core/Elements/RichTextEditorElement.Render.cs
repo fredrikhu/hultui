@@ -108,6 +108,8 @@ public partial class RichTextEditorElement
                 ctx.DrawParagraph(para, new Point(originX + bl.TextX, originY + bl.Top + bl.TextY));
         }
 
+        DrawImagesToCome(ctx, originX, originY, content.Width, top, bottom);
+
         if (IsEmpty && Placeholder.Length > 0 && !_composition.IsActive && _blocks.Count > 0)
         {
             var bl = _blocks[0];
@@ -179,11 +181,16 @@ public partial class RichTextEditorElement
         }
 
         // Not (yet) a picture: a line naming it.
-        ctx.DrawRoundedRect(r, new CornerRadius(_rt.CodeBlockCornerRadius), _codeBackground, Color.Transparent, Thickness.Zero);
         var image = bl.Block.Image;
         string name = image is null ? "" : image.Alt.Length > 0 ? image.Alt : NameOf(image.Source);
-        string label = bl.Picture is null ? name : HultUIStrings.Current.PictureLoading(name);
-        var style = bl.Style with { TextColor = _rawText, TextAlign = TextAlign.Start, Decoration = TextDecoration.None };
+        DrawPictureLine(ctx, r, bl.Picture is null ? name : HultUIStrings.Current.PictureLoading(name), bl.Style);
+    }
+
+    // A line where a picture is to be, with what there is to say of it.
+    private void DrawPictureLine(IRenderContext ctx, Rect r, string label, ResolvedInheritedStyle textStyle)
+    {
+        ctx.DrawRoundedRect(r, new CornerRadius(_rt.CodeBlockCornerRadius), _codeBackground, Color.Transparent, Thickness.Zero);
+        var style = textStyle with { TextColor = _rawText, TextAlign = TextAlign.Start, Decoration = TextDecoration.None };
         float h = ctx.MeasureText(label.Length > 0 ? label : " ", style).Height;
         float pad = _rt.CodeBlockPadding.Left;
         ctx.DrawText(label, new Rect(r.X + pad, r.Y + (r.Height - h) / 2, Math.Max(0, r.Width - 2 * pad), h), style,
