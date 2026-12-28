@@ -685,6 +685,11 @@ A `TextSpan`'s `Decoration` is `Underline`, `LineThrough` or `DottedUnderline`, 
 under the text where `Underline` draws a solid line (an escape such as `\xE9` that stands for
 something the text cannot show); with both set, `Underline` wins.
 
+**Soft hyphens.** A soft hyphen (U+00AD, `"\u00AD"` in C#) in the text marks a place where a long word may
+break: `"inter\u00ADnational"`. A line that breaks there is drawn with a hyphen; anywhere else it shows nothing.
+HultUI breaks words only where the text says so, and has no dictionaries. It works wherever text is laid out in
+lines, the rich text editor included, but not in a `TextArea`, which breaks its rows at white space alone.
+
 **Selection (opt-in via `.Selectable()`):**
 
 - Click-drag to select, Shift-click to extend, Ctrl+A / Ctrl+C, right-click Copy

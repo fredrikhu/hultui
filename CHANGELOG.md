@@ -22,6 +22,14 @@ that imports both may no longer compile: write `using ColorPicker = MyApp.ColorP
 
 **Why.** See `docs/ELEMENTS.md` §32.
 
+### A line broken at a soft hyphen shows its hyphen
+
+**Fixed.** Text already broke at a soft hyphen (U+00AD) but drew nothing there, so `"inter\u00ADnational"` over two lines read
+as two words. The line now ends in a hyphen. The hyphen takes room, so such a line can break one place earlier than before, and
+the narrowest width of a text with soft hyphens (its min-content width) can be a hyphen wider.
+
+**What to do.** Nothing. Text without soft hyphens is laid out as before.
+
 ### Syntax highlighting without a native library
 
 **Changed.** `HultUI.Syntax` uses TextMateSharp 3, whose regex engine, GregsEx, is managed code. `Onigwrap` and its
