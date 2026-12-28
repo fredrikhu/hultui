@@ -144,6 +144,55 @@ public class PtyConnectionTests
         AssertGone(pid);
     }
 
+    /// <summary>The program ends by itself and is closed from another thread just as the terminal is closed,
+    /// which kills it: the two took one Process apart between them, and the kill threw.</summary>
+    [Fact]
+    public void AClose_WaitsForAKillUnderWay_AndNoKillComesAfterIt()
+    {
+        var pty = new SlowToKill();
+        var connection = new PtyConnection(pty, "program");
+        Exception? thrown = null;
+        var killer = new Thread(() => { try { connection.Terminate(); } catch (Exception ex) { thrown = ex; } });
+        killer.Start();
+        Assert.True(pty.Killing.Wait(PtyTerm.Patience), "the program was not killed");
+
+        var closer = new Thread(connection.Dispose);
+        closer.Start();
+        Assert.False(pty.Disposed.Wait(TimeSpan.FromMilliseconds(200)), "closed in the middle of the kill");
+        pty.Killed.Set();
+        Assert.True(killer.Join(PtyTerm.Patience) && closer.Join(PtyTerm.Patience));
+        Assert.Null(thrown);
+        Assert.True(pty.Disposed.IsSet);
+
+        connection.Terminate();
+        Assert.Equal(1, pty.Kills);
+    }
+
+    /// <summary>A pseudoterminal whose kill takes until <see cref="Killed"/>.</summary>
+    private sealed class SlowToKill : Porta.Pty.IPtyConnection
+    {
+        public ManualResetEventSlim Killing { get; } = new();
+        public ManualResetEventSlim Killed { get; } = new();
+        public ManualResetEventSlim Disposed { get; } = new();
+        public int Kills { get; private set; }
+
+        public Stream ReaderStream { get; } = new MemoryStream();
+        public Stream WriterStream { get; } = new MemoryStream();
+        public int Pid => 1;
+        public int ExitCode => 0;
+        public event EventHandler<Porta.Pty.PtyExitedEventArgs>? ProcessExited { add { } remove { } }
+        public bool WaitForExit(int milliseconds) => false;
+        public void Resize(int cols, int rows) { }
+        public void Dispose() => Disposed.Set();
+
+        public void Kill()
+        {
+            Kills++;
+            Killing.Set();
+            Killed.Wait(PtyTerm.Patience);
+        }
+    }
+
     private static void AssertGone(int pid)
     {
         var clock = Stopwatch.StartNew();

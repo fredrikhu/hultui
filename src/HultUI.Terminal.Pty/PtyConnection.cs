@@ -29,7 +29,13 @@ public sealed class PtyConnection : ITerminalConnection
     private readonly ConnectionExit _exit = new();
     private int _closed;
 
-    private PtyConnection(IPtyConnection pty, string program)
+    /// <summary>Held for a kill, and for the moment a close begins. Porta.Pty's Kill and Dispose use one
+    /// <c>Process</c> with nothing between them, and a kill in the middle of its dispose is a
+    /// NullReferenceException: a terminal closed just as its program ended by itself, when the close
+    /// comes from another thread (<see cref="CloseWhenRead"/>).</summary>
+    private readonly Lock _ending = new();
+
+    internal PtyConnection(IPtyConnection pty, string program)
     {
         _pty = pty;
         Program = program;
@@ -124,9 +130,13 @@ public sealed class PtyConnection : ITerminalConnection
 
     public void Terminate()
     {
-        try { _pty.Kill(); }
-        catch (Exception ex) when (ex is IOException or ObjectDisposedException or InvalidOperationException
-            or System.ComponentModel.Win32Exception) { }
+        lock (_ending)
+        {
+            if (_closed != 0) return; // closed after the program's end, or by Dispose, which ends it
+            try { _pty.Kill(); }
+            catch (Exception ex) when (ex is IOException or ObjectDisposedException or InvalidOperationException
+                or System.ComponentModel.Win32Exception) { }
+        }
     }
 
     private void OnProcessExited(object? sender, PtyExitedEventArgs e) => ProgramEnded(e.ExitCode);
@@ -156,7 +166,10 @@ public sealed class PtyConnection : ITerminalConnection
 
     private void Close()
     {
-        if (Interlocked.Exchange(ref _closed, 1) != 0) return;
+        // The dispose itself is outside the lock: no kill starts once this is set, and whoever ends the
+        // program does not wait for it.
+        lock (_ending)
+            if (Interlocked.Exchange(ref _closed, 1) != 0) return;
         try { _pty.Dispose(); }
         catch (Exception ex) when (ex is IOException or ObjectDisposedException or InvalidOperationException) { }
     }
