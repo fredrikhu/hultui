@@ -252,10 +252,14 @@ public sealed class SkiaRenderContext : IRenderContext, IFadingImageContext, IDi
 
     // Per spanned line, for each run: whether its glyphs are in X order (0 not asked yet, 1 yes,
     // 2 no, 3 drawn whole: no extent is known) and its ink extent; and the margin in layout units
-    // that covers two device pixels under the canvas matrix (NaN: stretches draw whole runs).
+    // that covers two device pixels under the canvas matrix (NaN: stretches draw whole runs). And
+    // the clip in the canvas's own space, outside which a stretch draws nothing.
     private byte[] _runXOrder = new byte[16];
     private InkExtent[] _runInk = new InkExtent[16];
     private float _stretchMargin;
+    private SKRect _stretchClip;
+    private static readonly SKRect Everywhere = new(float.NegativeInfinity, float.NegativeInfinity,
+        float.PositiveInfinity, float.PositiveInfinity);
 
     // The same runs as glyph outlines, for TextAsOutlines.
     private readonly Dictionary<ShapedRun, SKPath?> _runPathCache = new(SameGlyphs.Instance);
@@ -1268,14 +1272,16 @@ public sealed class SkiaRenderContext : IRenderContext, IFadingImageContext, IDi
     }
 
     /// <summary>Whether DrawText skips the lines of a label of several lines that are wholly
-    /// outside the clip, as DrawParagraph always has. Off, it draws every line, as before: the
-    /// reference the pixel tests hold it to.</summary>
+    /// outside the clip, as DrawParagraph always has, and a line in several colours the stretches
+    /// left and right of it. Off, it draws every line and stretch, as before: the reference the
+    /// pixel tests hold it to.</summary>
     internal bool CullsTextLines { get; set; } = true;
 
     // Whether a line whose box starts at lineTop is wholly above or below the clip, in the
     // canvas's own space (LocalClipBounds: any transform and layer are in it). A line's height of
     // slack each way covers what hangs out of its box: ascenders, descenders and stacked marks
-    // past a tight line height, an underline. Nothing is skipped sideways.
+    // past a tight line height, an underline. Sideways only a coloured line's stretches are skipped
+    // (DrawLineSegment).
     private static bool LineOutsideClip(float lineTop, float lineHeight, SKRect clip) =>
         lineTop > clip.Bottom + lineHeight || lineTop + 2 * lineHeight < clip.Top;
 
@@ -1382,7 +1388,8 @@ public sealed class SkiaRenderContext : IRenderContext, IFadingImageContext, IDi
         // Glyphs, one stretch of one colour at a time. Spans that meet in the same colour — a bold
         // word in the line's own colour, a code span — are one stretch under one clip: a clip and
         // a redraw of the runs under it for every span edge was most of a styled line's cost.
-        // Each stretch draws only the glyphs that can reach it (DrawRunPart).
+        // Each stretch draws only the glyphs that can reach it (DrawRunPart), and one wholly left or
+        // right of the clip draws nothing: a panned line of minified code has thousands off screen.
         PrepareStretches(runs.Count);
         int stretch = 0, at = 0;
         var colour = style.TextColor;
@@ -1458,6 +1465,9 @@ public sealed class SkiaRenderContext : IRenderContext, IFadingImageContext, IDi
         foreach (var r in _rangeBuffer)
         {
             if (r.X1 <= r.X0) continue;
+            // In a PDF a glyph is drawn once, in the stretch its middle is in, and can reach out of it.
+            float slack = PdfText is null ? 0f : line.Height;
+            if (baseX + r.X1 <= _stretchClip.Left - slack || baseX + r.X0 >= _stretchClip.Right + slack) continue;
             if (PdfText is { } pdf)
             {
                 for (int ri = 0; ri < runs.Count; ri++)
@@ -1484,9 +1494,12 @@ public sealed class SkiaRenderContext : IRenderContext, IFadingImageContext, IDi
     // reaches at most a pixel past its outline, and the hard-edged clip takes in pixels whose
     // centre is inside it, half a pixel past its edge; a device pixel is 1/σ layout units at
     // most, σ the matrix's smaller singular value (a rotation leaves it 1, a scale-down makes it
-    // small). Under perspective, or a matrix that collapses x, stretches draw whole runs.
+    // small). Under perspective, or a matrix that collapses x, stretches draw whole runs. And the
+    // clip, a device pixel wider than it is (LocalClipBounds), which covers the half pixel past its
+    // edge a stretch's own clip can take in.
     private void PrepareStretches(int runCount)
     {
+        _stretchClip = CullsTextLines ? Canvas.LocalClipBounds : Everywhere;
         if (_runXOrder.Length < runCount)
         {
             _runXOrder = new byte[Math.Max(runCount, 2 * _runXOrder.Length)];

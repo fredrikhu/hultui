@@ -5,18 +5,6 @@ update the app. Newest first. Internal work that changes nothing an app sees is 
 
 ## Unreleased
 
-### A window can save a PDF
-
-**New.** `Window.SavePdf(path)` writes one page of PDF: the window's content, one element of it, or content made for the page,
-which can have a width (A4's unless you give one) and a theme of its own. Text can be searched and copied, and only the
-characters the page uses are put in the file. `PdfOptions` has the title, the author and the background.
-`SkiaPdf.Page` in `HultUI.Rendering.Skia` does the same for a program that draws with an `IRenderContext` itself.
-
-**What it does not do.** No page breaks and no print dialog: there is one page, however long. Videos and web pages drawn by the
-graphics card are left out, and the file has no tags for screen readers.
-
-**What to do.** Nothing. To use it, see `docs/PDF.md`.
-
 ### A line broken at a soft hyphen shows its hyphen
 
 **Fixed.** Text already broke at a soft hyphen (U+00AD) but drew nothing there, so `"inter\u00ADnational"` over two lines read
@@ -40,6 +28,30 @@ C++ grammar is much bigger than C's; about 16 MB of it stays until the theme cha
 
 **Why.** Oniguruma, which Onigwrap wraps, ended on 2025-04-24 and gets no more security fixes. See `docs/DECISIONS.md`, "The
 highlighter's regex engine is managed".
+
+### Long lines are coloured further
+
+**Changed.** `SyntaxHighlighter` colours a line on its first 20,000 characters, where it stopped at 2,000 (8,000 in JSON and XML). C++,
+CUDA and shell scripts still stop at 2,000, and so does a text that can hold them, such as a Markdown file with a C++ fence.
+
+**Faster.** A line in several colours that runs past the edge of its box draws only the colours inside it.
+
+**What to do.** Nothing. A long line has up to ten times as many `TextSpan`s as before: code that walks them all on every frame may want
+to skip those off screen.
+
+**Why.** See `docs/DECISIONS.md`, "A long line is coloured on its first 20,000 characters".
+
+### A window can save a PDF
+
+**New.** `Window.SavePdf(path)` writes one page of PDF: the window's content, one element of it, or content made for the page,
+which can have a width (A4's unless you give one) and a theme of its own. Text can be searched and copied, and only the
+characters the page uses are put in the file. `PdfOptions` has the title, the author and the background.
+`SkiaPdf.Page` in `HultUI.Rendering.Skia` does the same for a program that draws with an `IRenderContext` itself.
+
+**What it does not do.** No page breaks and no print dialog: there is one page, however long. Videos and web pages drawn by the
+graphics card are left out, and the file has no tags for screen readers.
+
+**What to do.** Nothing. To use it, see `docs/PDF.md`.
 
 ## 0.1.0-preview.3 (2026-12-27)
 

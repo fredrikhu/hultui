@@ -114,7 +114,8 @@ internal sealed class PdfText : IDisposable
             return;
         }
 
-        _font.Typeface = _cut.GetValueOrDefault(typeface, typeface);
+        // A canvas can draw other characters this time (a clock): what the copy lacks is drawn with the face itself.
+        _font.Typeface = _cut.TryGetValue(typeface, out var cut) && _used[typeface].IsSupersetOf(glyphs) ? cut : typeface;
         _font.Size = size;
         if (string.IsNullOrEmpty(text))
         {

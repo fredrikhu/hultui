@@ -118,6 +118,53 @@ public class SkiaPdfTests
         Assert.Equal(Code, Page(Line(Code, [.. spans])).Text);
     }
 
+    /// <summary>A panned line of code can have thousands of stretches off screen. They are left out, and
+    /// every letter that shows is there.</summary>
+    [Fact]
+    public void ALineInSeveralColours_PannedUnderAClip_HasTheLettersThatShow()
+    {
+        string code = string.Concat(Enumerable.Range(0, 100).Select(i => (char)('A' + i % 26)));
+        var red = Color.FromHex("#EF4444");
+        var spans = Enumerable.Range(0, code.Length / 2).Select(i => new TextSpan(i * 2, 1, red));
+        var clip = new Rect(100, 0, 100, 60);
+        using var text = Services();
+        var glyphs = text.Pipeline.Layout(code, Style, float.PositiveInfinity, 1, TextOverflow.Clip).Lines[0].Runs[0].Glyphs;
+        const float Left = -150;
+        int first = Array.FindIndex(glyphs, g => Left + g.X + g.Advance > clip.X);
+        int last = Array.FindLastIndex(glyphs, g => Left + g.X < clip.Right);
+
+        string shown = Page(ctx =>
+        {
+            ctx.PushClip(clip);
+            ctx.DrawText(code, new Rect(Left, 10, 5000, 40), Style, TextOverflow.Clip, 1, [.. spans]);
+            ctx.Pop();
+        }).Text;
+
+        Assert.Contains(code[first..(last + 1)], shown);
+        Assert.Contains(shown, code);
+        Assert.InRange(shown.Length, last + 1 - first, last + 1 - first + 12);
+    }
+
+    /// <summary>A canvas that shows the time draws other digits the second time than those its font was
+    /// cut down to. They are drawn with the whole font, not left blank.</summary>
+    [Fact]
+    public void TextThatDiffersInTheSecondDrawing_IsDrawnAllTheSame()
+    {
+        int drawn = 0;
+        var pdf = Page(ctx => Line(drawn++ == 0 ? "12:00" : "12:34")(ctx));
+
+        Assert.Equal((2, "12:34"), (drawn, pdf.Text));
+        using var data = SKData.CreateCopy(Assert.Single(pdf.FontFiles));
+        using var embedded = SKTypeface.FromData(data);
+        using var font = new SKFont(embedded, 100);
+        using var whole = SKTypeface.FromFile(FontFile);
+        foreach (ushort glyph in whole.GetGlyphs("34"))
+        {
+            using var path = font.GetGlyphPath(glyph);
+            Assert.False(path is null || path.IsEmpty);
+        }
+    }
+
     /// <summary>The whole face is 760 KB. SkiaSharp's Skia embeds it whole: without the subsetter, one
     /// word makes a file of 390 KB.</summary>
     [Fact]
