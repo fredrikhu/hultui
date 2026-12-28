@@ -135,6 +135,9 @@ Linux, no free win in steady frame time, and an allocation regression to fix fir
 - **The real upside is Graphite.** 4.155 binds Skia's Graphite backend for Vulkan, Dawn and
   Metal (`SKGraphiteContext` and related types). Using it means a new render backend for HultUI,
   as the Vulkan work was, so it gets its own plan after this one, to be decided by measurement.
+  **Measured 2026-11-18 and declined on SkiaSharp 4.156** ([GRAPHITE-SPIKE.md](../design/GRAPHITE-SPIKE.md)):
+  its binding passes none of the three fixes through, frame time is a wash, and a first frame with a
+  cold driver cache is 60 to 180 ms slower.
 
 **Steps:**
 
