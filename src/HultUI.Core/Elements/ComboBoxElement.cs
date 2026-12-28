@@ -506,7 +506,7 @@ public class ComboBoxElement : TextInputElement, IWindowClaimant
 
     /// <summary>Sees a fault of a source's task that is no longer awaited, so that it does not
     /// surface as an unobserved task exception.</summary>
-    private static void ObserveFault(Task task) =>
+    internal static void ObserveFault(Task task) =>
         task.ContinueWith(static t => _ = t.Exception, CancellationToken.None,
             TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
 

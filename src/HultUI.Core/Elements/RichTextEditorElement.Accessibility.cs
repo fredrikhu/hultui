@@ -83,7 +83,7 @@ public partial class RichTextEditorElement
         float x = box.X, y = box.Y - _scrollY;
         if (_viewFrame is not { } frame || frame.X != x || frame.Y != y) _viewFrame = new ViewFrame(x, y);
         if (_textVersion is { } version && AccessibilityClients.Active
-            && (version.Key.Width != _laidOutWidth || version.Key.Stamp != _laidOutStamp || !version.LaidOut))
+            && (version.Key.Width != _laidOutWidth || !ReferenceEquals(version.Key.Look, _laidOutLook) || !version.LaidOut))
             NotifyAccessibilityPropertyChanged(AccessibilityProperties.Text);
     }
 
@@ -135,19 +135,19 @@ public partial class RichTextEditorElement
         return key == KeyNow();
     }
 
-    private TextKey KeyNow() => new(_state.Document, _state.Selection, _laidOutWidth, _laidOutStamp, _scrollY, ReadOnly,
+    private TextKey KeyNow() => new(_state.Document, _state.Selection, _laidOutWidth, _laidOutLook ?? LookNow(), _scrollY, ReadOnly,
         HultUIStrings.Current.Picture);
 
     /// <param name="Picture">What a picture with no words of its own is read as. Kept with the version, whose
     /// offsets count its letters and whose text may be made later: the app may change its language between.</param>
-    private readonly record struct TextKey(RichDocument Document, RichSelection Selection, float Width, int Stamp,
+    private readonly record struct TextKey(RichDocument Document, RichSelection Selection, float Width, RichTextLook Look,
         float Scroll, bool ReadOnly, string Picture)
     {
         /// <summary>Whether <paramref name="other"/> is the same document (the same instance) laid
         /// out at the same width, theme and scroll, with the same read-only state and words: whether only the
         /// caret or the selection can differ.</summary>
         public bool DiffersOnlyInSelection(TextKey other) =>
-            ReferenceEquals(Document, other.Document) && Width == other.Width && Stamp == other.Stamp
+            ReferenceEquals(Document, other.Document) && Width == other.Width && ReferenceEquals(Look, other.Look)
             && Scroll == other.Scroll && ReadOnly == other.ReadOnly && Picture == other.Picture;
     }
 
@@ -294,7 +294,7 @@ public partial class RichTextEditorElement
             // this one's caret and selection, its tables shared.
             var text = from is { _fromLayout: true } && from._madeOn == visible && from.LaidOut == LaidOut
                 ? new AccessibleText(from._text!, _focus, _anchor, _focus)
-                : Owner.BuildAccessibleText(Key.Document, LaidOut, Key.Picture);
+                : Owner.BuildAccessibleText(Key.Document, Key.Look, LaidOut, Key.Picture);
             _madeOn = visible;
             Volatile.Write(ref _text, text);
             _fromLayout = true;
@@ -308,7 +308,7 @@ public partial class RichTextEditorElement
             var text = new AccessibleText(PlainText, _focus, _anchor, _focus, geometry: null,
                 _visibleStart, _visibleEnd, isReadOnly: Key.ReadOnly)
             {
-                RichText = Key.Document,
+                RichText = (Key.Document, Key.Look),
             };
             return Interlocked.CompareExchange(ref _text, text, null) ?? text;
         }
@@ -334,7 +334,7 @@ public partial class RichTextEditorElement
     private static string PictureWords(RichImage? image, string picture) =>
         image is { Alt.Length: > 0 } ? image.Alt.ReplaceLineEndings(" ") : picture;
 
-    private AccessibleText BuildAccessibleText(RichDocument doc, bool laidOut, string picture)
+    private AccessibleText BuildAccessibleText(RichDocument doc, RichTextLook look, bool laidOut, string picture)
     {
         // The text: the plain text, and a picture's words where it has none of its own.
         int count = doc.BlockCount;
@@ -409,7 +409,7 @@ public partial class RichTextEditorElement
         return new AccessibleText(text, Offset(s.Focus), Offset(s.Anchor), Offset(s.Focus), geometry,
             visibleStart, visibleEnd, isReadOnly: ReadOnly, lineStarts: lineStarts)
         {
-            RichText = doc,
+            RichText = (doc, look),
         };
     }
 
@@ -526,7 +526,7 @@ public partial class RichTextEditorElement
 
     /// <summary>
     /// A reader's selection, from <paramref name="anchor"/> to <paramref name="caret"/>: offsets in
-    /// the text the editor offers a reader (<see cref="BuildAccessibleText(RichDocument, bool, string)"/>: the
+    /// the text the editor offers a reader (<see cref="BuildAccessibleText(RichDocument, RichTextLook, bool, string)"/>: the
     /// blocks one after another, a <c>'\n'</c> between two, a picture as its words), made positions in
     /// the document. An offset in a picture's words is the picture. As a click there would leave it:
     /// no edit; told to the reader as a caret move.

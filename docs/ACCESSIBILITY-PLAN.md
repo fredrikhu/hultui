@@ -1101,9 +1101,22 @@ Elements expose these to UIA today (property/pattern → how to opt in):
   0 when the level is gone (on an empty value libatspi 2.60 tells a client that caches attributes none of
   them again; seen live). A heading in the rich text
   editor is no node but a run of its text: UIA's StyleId attribute (70001 to 70009, Normal 70012, and the
-  "mixed" value over several) with the Format unit as a heading or the text between two, as Word has it, and
-  AT-SPI's `paragraph-style` with the style's name, as LibreOffice has it. Android's editor is one node,
-  so its headings are not told there.
+  "mixed" value over several), as Word has it, and AT-SPI's `paragraph-style` with the style's name, as
+  LibreOffice has it. Android's editor is one node, so its headings are not told there.
+- **How rich text looks** (2026-12-28, docs/plans/16 stage 5) — the font, its size in points and weight,
+  italic, underline, strikethrough, the colours, the alignment and the kind of paragraph, as they are drawn:
+
+  | | UIA attribute | AT-SPI attribute |
+  |---|---|---|
+  | Font, size, weight | FontName, FontSize, FontWeight | `family-name`, `size`, `weight` |
+  | Italic | IsItalic | `style`: `italic` or `normal` |
+  | Lines | UnderlineStyle, StrikethroughStyle: 1 or 0 | `underline`: `single` or `none`; `strikethrough`: `true` or `false` |
+  | Colours | ForegroundColor, BackgroundColor | `fg-color`, `bg-color`: `r,g,b` |
+  | Alignment | HorizontalTextAlignment | `justification` |
+  | Kind of paragraph | StyleId and StyleName | `paragraph-style`, but for a plain one |
+
+  UIA's Format unit is a run of one format, and a heading is always one of its own. AT-SPI's names and
+  values are GTK's. Any other text (a label, a text area, the terminal) has no attributes of its own.
 - **A form's fields** (2026-12-22, plan 25 step 1.5b) — `LabelFor(ref)`, `AccessibleRequired`,
   `AccessibleError`. The label's words are the field's name on every platform. The rest:
 
@@ -1314,7 +1327,7 @@ providers), a UIA `ItemContainer` on virtualized lists.
   - **Windows:** the text pattern, `ITextProvider2` and `ITextRangeProvider`, as native
     vtables like the other patterns. Units: character (a surrogate pair whole), word (a
     run with the blanks after it), line, paragraph; format (but in a rich text, see
-    Headings) and page take the next larger one, as UIA asks. Ranges never move onto the
+    How rich text looks) and page take the next larger one, as UIA asks. Ranges never move onto the
     empty end. `Select` (2026-12-22, plan 25 step 1.5a) selects the range in a field, or
     places the caret at an empty one, read-only fields included, through the router as
     TalkBack's does (`IUiaHostBridge.SetSelection`); a password, a disabled field, a

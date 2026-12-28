@@ -22,6 +22,32 @@ fainter than 4.5 to 1 there toward black or white until it reads. Nord's comment
 **What to do.** Give the ground with the theme: `SyntaxHighlighter.SetTheme(scheme.SyntaxTheme, scheme.Bg)`. Colour the code on
 screen again whenever the scheme changes, also between two schemes with the same `SyntaxTheme`: their grounds differ.
 
+### Pictures can be pasted into the rich text editor
+
+**New.** `RichTextEditorElement.ImagePasted` (`.OnImagePasted(store, failed)` in the builder): with it set, Ctrl+V and the menu's
+Paste take a picture that was copied as data, such as a screenshot. The app is given the file and answers with the `RichImage` to
+put in, once it has saved or uploaded it. The user goes on editing meanwhile, and a line, "Adding picture…", shows where the
+picture will be. The document never holds a picture that has no address yet. `RichEditState.InsertImage(image, at, out after)`
+puts a picture in at a place and leaves the caret on its text. `RichTextEditorElement.Undo()` and `CanUndo` are what Ctrl+Z does.
+
+**Changed.** On Windows, `IClipboard.HasFormat("image/png")` and `GetData("image/png")` also answer for a picture that is on the
+clipboard as a bitmap alone, as Print Screen puts it there.
+
+**Fixed.** A picture, a rule or a table put in at the end of a heading left an empty heading after it. What is typed there is body
+text now, as after Enter.
+
+**What to do.** Set `OnImagePasted` where users may paste pictures. Without it nothing is pasted, as before. If your app has its
+own Undo button for an editor with pictures, call the editor's `Undo()` rather than `State.Undo()`, so that it can call off a
+picture that has not been stored yet. If it translates HultUI, there is one new string, `HultUIStrings.AddingPicture`.
+
+### Screen readers are told how rich text looks
+
+**New.** The rich text editor tells a screen reader the font, its size and weight, italic, underline, strikethrough, the colours, the
+alignment and the kind of paragraph of its text, on Windows (UI Automation text attributes) and Linux (AT-SPI text attributes).
+Before, it told only where the headings are. On Android nothing changes: TalkBack is given the editor's text without its formatting.
+
+**What to do.** Nothing.
+
 ### Hot reload shows more edits
 
 **Fixed.** Under `dotnet watch`, adding a `[Reactive]` property threw a `NullReferenceException` in the components already on

@@ -368,6 +368,9 @@ public class HultUIStrings : StringTable
     public virtual string Insert => "Insert";
     /// <summary>In a picture's place while it loads: its description, or its file's name.</summary>
     public virtual string PictureLoading(string picture) => $"{picture} — loading…";
+    /// <summary>Where a pasted picture is to be, until the app has stored it, and said to a screen reader
+    /// then.</summary>
+    public virtual string AddingPicture => "Adding picture…";
 
     // ── The rich text editor's menu ──
 
