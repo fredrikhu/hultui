@@ -76,8 +76,8 @@ static partial class Scenarios
 
         // The flex-shrink path, which nothing else here exercises: every container below
         // holds more than fits, so each resize step redistributes the overflow by shrink
-        // factor. TODO.md asks for this before an automatic minimum size (CSS
-        // min-width:auto) is attempted, so that its cost shows.
+        // factor. The automatic minimum size (CSS min-width:auto, plan 13) is worked out
+        // only here, so this is where its cost shows.
         yield return new Scenario("layout/shrink 300 overfull rows resize",
             "300 rows of 8 items whose bases add up to more than the width (mixed shrink factors), resize drag",
             ctx =>
