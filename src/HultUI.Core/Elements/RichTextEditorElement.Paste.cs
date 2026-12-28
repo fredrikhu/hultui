@@ -81,6 +81,7 @@ public partial class RichTextEditorElement
             _needsScrollToCaret = true;
             ImagesToComeChanged();
             Announce(HultUIStrings.Current.AddingPicture);
+            SelectionChanged?.Invoke();   // a toolbar's Undo has something to take back
         }
         Await(coming, stored);
     }
@@ -138,6 +139,7 @@ public partial class RichTextEditorElement
         if (LastImageToUndo is not { } last) return false;
         CallOff(last);
         PutInImages();   // one that waited for it
+        SelectionChanged?.Invoke();
         return true;
     }
 

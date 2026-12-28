@@ -297,11 +297,23 @@ public class RichTextPictureTests
         rig.Store(0, "late.png");
         Assert.Equal("abc", rig.Text);
 
+        // The toolbar's Undo too, where it is the only thing to undo.
+        rig.Window.PressKey(KeyCode.Z, KeyModifiers.Ctrl);
+        Assert.Equal(("ab", false), (rig.Text, rig.Editor.CanUndo));
+        int looks = 0;
+        rig.Editor.SelectionChanged = () => looks++;
+        rig.PastePicture();
+        Assert.Equal((true, false, 1), (rig.Editor.CanUndo, rig.State.CanUndo, looks));
+        Assert.True(RichTextToolbar.Execute(rig.Editor, RichTextCommand.Undo));
+        Assert.Equal((false, 2), (rig.Editor.CanUndo, looks));
+        Assert.True(rig.Asked[1].Cancelled.IsCancellationRequested);
+        rig.Window.TypeText("c");
+
         rig.PastePicture();
         rig.Window.TypeText("d");
         rig.Window.PressKey(KeyCode.Z, KeyModifiers.Ctrl);
-        Assert.Equal(("abc", false), (rig.Text, rig.Asked[1].Cancelled.IsCancellationRequested));
-        rig.Store(1, "cat.png");
+        Assert.Equal(("abc", false), (rig.Text, rig.Asked[2].Cancelled.IsCancellationRequested));
+        rig.Store(2, "cat.png");
         Assert.Equal("abc|<cat.png>|", rig.Text);
     }
 

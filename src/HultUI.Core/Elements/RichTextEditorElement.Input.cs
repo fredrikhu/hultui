@@ -580,12 +580,13 @@ public partial class RichTextEditorElement
             PasteImage();
     }
 
-    // Undo as the keys and the menu do it. A picture that has not come yet is not in the document: the
-    // Undo that follows its paste calls it off, and does not take back what was typed before it.
-    private void Undo()
-    {
-        if (!CallOffLastImage()) _state.Undo();
-    }
+    /// <summary>Undo as Ctrl+Z, the menu and the toolbar do it: the last edit
+    /// (<see cref="RichEditState.Undo"/>), or, right after a picture was pasted that the app has not stored
+    /// yet, that picture, which is not in the document and is called off.</summary>
+    public bool Undo() => CallOffLastImage() || _state.Undo();
+
+    /// <summary>Whether <see cref="Undo"/> has something to take back.</summary>
+    public bool CanUndo => LastImageToUndo is not null || _state.CanUndo;
 
     // ── Context menu ──
 
@@ -638,7 +639,7 @@ public partial class RichTextEditorElement
 
         if (!ReadOnly)
         {
-            items.Add(ContextMenuItem.Edit(EditCommand.Undo, Undo, disabled: !_state.CanUndo && LastImageToUndo is null));
+            items.Add(ContextMenuItem.Edit(EditCommand.Undo, () => Undo(), disabled: !CanUndo));
             items.Add(ContextMenuItem.Edit(EditCommand.Redo, () => _state.Redo(), disabled: !_state.CanRedo));
             items.Add(ContextMenuItem.Separator());
             items.Add(ContextMenuItem.Edit(EditCommand.Cut, Cut, disabled: !hasSelection));

@@ -78,7 +78,7 @@ public sealed partial class WindowsClipboardFileListTests
     /// Runs the test on an STA thread (WinForms' clipboard is OLE's) with a message-only window
     /// to own the clipboard: opened without a window, <c>SetClipboardData</c> fails.
     /// </summary>
-    private static void OnClipboard(Action<nint> body, [CallerMemberName] string test = "")
+    internal static void OnClipboard(Action<nint> body, [CallerMemberName] string test = "")
     {
         ExceptionDispatchInfo? failure = null;
         var thread = new Thread(() =>

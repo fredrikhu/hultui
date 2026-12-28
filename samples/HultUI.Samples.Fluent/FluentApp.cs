@@ -123,7 +123,20 @@ public sealed partial class FluentApp : Component
         return _pictures[source] = made;
     }
 
-    /// <summary>What the last export did, under the editor: where it went, or why it did not.</summary>
+    /// <summary>A picture pasted into the notes, kept as a file: an app with a server would upload it, and
+    /// answer with its address. It takes as long as that might, so that the editor's line in its place is
+    /// seen.</summary>
+    public async Task<HultUI.Core.RichText.RichImage?> StorePicture(HultUI.Core.RichText.RichImageData picture, CancellationToken cancelled)
+    {
+        await Task.Delay(700, cancelled);
+        var folder = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "HultUI Fluent pictures")).FullName;
+        var path = Path.Combine(folder, $"{Guid.NewGuid():N}{(picture.MimeType == "image/jpeg" ? ".jpg" : ".png")}");
+        await File.WriteAllBytesAsync(path, picture.Bytes, cancelled);
+        return new HultUI.Core.RichText.RichImage(path);
+    }
+
+    /// <summary>What the last export did, under the editor: where it went, or why it did not; and why a
+    /// pasted picture could not be kept.</summary>
     [Reactive] public partial string? NotesExported { get; set; }
 
     /// <summary>The notes written out where the person picks: a web page, or RTF for a word
