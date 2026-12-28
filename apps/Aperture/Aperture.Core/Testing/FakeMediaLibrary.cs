@@ -333,6 +333,66 @@ public sealed class FakeMediaLibrary : IMediaLibrary
             : ApertureResult<MediaItem>.Fail(ApertureFailureKind.NotFound, "No such item"));
     }
 
+    /// <summary>What the Metadata page shows of an item beyond the item itself, by item id; unset shows
+    /// the item alone.</summary>
+    public Dictionary<string, ItemMetadata> Metadata { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    public Task<ApertureResult<ItemMetadata>> GetMetadataAsync(string itemId, CancellationToken ct = default)
+    {
+        Calls.Add($"GetMetadata({itemId})");
+        if (Failure() is { } f) return Task.FromResult(ApertureResult<ItemMetadata>.Fail(f));
+        if (!_items.TryGetValue(itemId, out var item))
+            return Task.FromResult(ApertureResult<ItemMetadata>.Fail(ApertureFailureKind.NotFound, "No such item"));
+        return Task.FromResult(ApertureResult<ItemMetadata>.Success(
+            Metadata.TryGetValue(itemId, out var set) ? set with { Item = item } : new ItemMetadata { Item = item }));
+    }
+
+    /// <summary>Whether the user is the server's administrator, who alone may refresh metadata.</summary>
+    public bool IsAdministrator { get; set; }
+
+    /// <summary>How many times the app asked whether the user is one. Not recorded in Calls, as
+    /// CanDownloadAsync is not: asked once as the library opens, beside the calls a test looks at.</summary>
+    public int AdministratorAsks { get; private set; }
+
+    /// <summary>How many of those asks fail before one is answered.</summary>
+    public int AdministratorAsksToFail { get; set; }
+
+    public Task<ApertureResult<bool>> CanRefreshMetadataAsync(CancellationToken ct = default) =>
+        Task.FromResult(AdministratorAsks++ < AdministratorAsksToFail
+            ? ApertureResult<bool>.Fail(ApertureFailureKind.Timeout, "No answer")
+            : ApertureResult<bool>.Success(IsAdministrator));
+
+    /// <summary>Every refresh asked for, in order.</summary>
+    public List<(string ItemId, MetadataRefresh Refresh)> Refreshes { get; } = [];
+
+    private readonly Dictionary<string, int> _stamps = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Takes the refresh and changes nothing, as the server does: it is done when a test says so
+    /// (<see cref="FinishRefresh"/>).</summary>
+    public Task<ApertureResult<bool>> RefreshMetadataAsync(string itemId, MetadataRefresh refresh, CancellationToken ct = default)
+    {
+        Calls.Add($"RefreshMetadata({itemId}, {refresh.Kind})");
+        if (Failure() is { } f) return Task.FromResult(ApertureResult<bool>.Fail(f));
+        if (!IsAdministrator)
+            return Task.FromResult(ApertureResult<bool>.Fail(ApertureFailureKind.Forbidden, "Administrators only", 403));
+        Refreshes.Add((itemId, refresh));
+        return Task.FromResult(ApertureResult<bool>.Success(true));
+    }
+
+    /// <summary>The server has got to a refresh: the item as it found it, saved, so its stamp moves.</summary>
+    public void FinishRefresh(MediaItem item)
+    {
+        Update(item);
+        lock (_stamps) _stamps[item.Id] = _stamps.GetValueOrDefault(item.Id) + 1;
+    }
+
+    public Task<ApertureResult<string?>> GetMetadataStampAsync(string itemId, CancellationToken ct = default)
+    {
+        Calls.Add($"GetMetadataStamp({itemId})");
+        if (Failure() is { } f) return Task.FromResult(ApertureResult<string?>.Fail(f));
+        lock (_stamps) return Task.FromResult(ApertureResult<string?>.Success("stamp-" + _stamps.GetValueOrDefault(itemId)));
+    }
+
     // The size goes into the URL as the real server's does, so a test can see what size the
     // app asked for, and the same picture at two sizes is two cache entries here too.
     public Uri? ImageUrl(string itemId, ImageKind kind, string? tag, int? maxWidth = null, int? maxHeight = null) =>

@@ -171,7 +171,7 @@ public sealed partial class ApertureApp
         return block;
     }
 
-    /// <summary>Play (or Resume, with where from), then the two toggles. Nothing else: a
+    /// <summary>Play (or Resume, with where from), then the two toggles, and "…" for the rest: a
     /// detail page that opens with six buttons hides the one that matters.</summary>
     private Element ActionRow(MediaItem item)
     {
@@ -242,6 +242,8 @@ public sealed partial class ApertureApp
             item.IsFavorite ? "In favourites" : "Add to favourites",
             item.IsFavorite, () => ToggleFavorite(item), "detail-favorite"));
         if (MissingSeasonsButton(item) is { } missing) row.AddChild(missing);
+        // Its metadata, shown and refreshed (ApertureApp.Metadata.cs).
+        if (MoreButton(item) is { } more) row.AddChild(more);
         MarkArrivalFocus(row, verbs, verbsKnown);
         return row;
     }

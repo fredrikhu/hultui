@@ -284,6 +284,16 @@ public sealed partial class ApertureApp
         chips.AddChild(ViewChip());
         var refresh = Ui.IconButton(Icons.Refresh, "Refresh (F5)", Refresh, 15f, Halide.TextMuted, "library-refresh");
         bar.AddChild(refresh);
+        // For the server's administrator: the metadata of the whole library.
+        if (CanRefreshMetadata)
+            bar.AddChild(MenuButton($"More for {title}", "library-more", () =>
+            [
+                new ContextMenuItem
+                {
+                    Label = "Refresh metadata…",
+                    Action = () => OpenRefreshDialog(new RefreshTarget(libraryId, title, null)),
+                },
+            ], plain: true));
         if (!strip) return bar;
 
         float side = Halide.CloseSide;

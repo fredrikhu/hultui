@@ -115,6 +115,31 @@ An item's page hands its first verb (Play, Resume, Request) the keyboard as it o
 Enter on a card and Enter again plays it. Over a film the player's own keys apply, with
 Escape, Space, F, C, Q and Page Up/Down as listed in `Shortcuts.cs`.
 
+## Metadata
+
+**Show metadata** is in the "…" beside a title's buttons and in a card's menu. It opens a page with what
+the server knows of the item: titles, dates, ratings, studios and tags; its ids at IMDb, TMDB and the
+rest, with links that open in the browser (web addresses only, and none on a TV); when it was added and
+what is locked; and each file with its size, bitrate and tracks. The values can be selected and copied.
+Where a file is on the server's disk is shown to its administrators.
+
+**Refresh metadata…** is beside it, on that page, and in a library's bar for all of it. Only an
+administrator sees it, as only an administrator may ask. The choices are Jellyfin's own:
+
+| | What the server does |
+|---|---|
+| Scan for new and updated files | reads what has changed on disk |
+| Search for missing metadata | asks the providers again and fills the gaps |
+| Replace all metadata | asks them again and overwrites what is there, except what is locked |
+
+With the last two, the images and the seek bar's previews can be replaced as well.
+
+The server only says that it has queued a refresh, never that one is done. So Aperture looks at the item's
+`Etag`, which moves when the item is saved, every 3 seconds for two minutes, and not while a film plays.
+When it moves, the open page and the card are read again in place. A scan that finds nothing saves
+nothing, so there is nothing to say of one. A whole library is not watched: it can take hours, and F5
+shows how far it has come.
+
 ## Signing in
 
 **Signing in** takes a password or a code. Quick Connect asks the server for a

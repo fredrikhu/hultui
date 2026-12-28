@@ -100,6 +100,30 @@ public class LiveServerTests
         Assert.All(resume.Value, i => Assert.True(i.IsPlayable, $"{i.Kind} '{i.Name}' is not playable"));
     }
 
+    /// <summary>Everything about one item, and the stamp a refresh is watched by. Only read: nothing here
+    /// asks the server to refresh anything.</summary>
+    [LiveServerFact]
+    public async Task AnItemsMetadata_ComesWithItsFileAndAStamp()
+    {
+        using var library = await LiveServer.ConnectAsync(Ct);
+        var item = await FirstPlayableAsync(library);
+        if (Absent(item is null, "The server has nothing playable.")) return;
+
+        var metadata = await library.GetMetadataAsync(item!.Id, Ct);
+        Assert.True(metadata.Ok, metadata.Failure?.Message);
+        Assert.Equal(item.Id, metadata.Value.Item.Id);
+        Assert.NotNull(metadata.Value.Item.DateAdded);
+        var file = metadata.Value.Files[0];
+        Assert.True(file.Size > 0);
+        Assert.Contains(file.Tracks, t => t.Kind == MediaTrackKind.Video && t is { Width: > 0, Height: > 0, Codec: not null });
+        Assert.All(metadata.Value.Links, l => Assert.StartsWith("http", l.Url.Scheme));
+
+        var stamp = await library.GetMetadataStampAsync(item.Id, Ct);
+        Assert.True(stamp.Ok, stamp.Failure?.Message);
+        Assert.False(string.IsNullOrEmpty(stamp.Value));
+        Assert.Equal(stamp.Value, (await library.GetMetadataStampAsync(item.Id, Ct)).Value);
+    }
+
     [LiveServerFact]
     public async Task PlaybackYieldsAStreamTheServerWillActuallySend()
     {
